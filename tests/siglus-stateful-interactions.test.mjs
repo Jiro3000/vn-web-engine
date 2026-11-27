@@ -1521,3 +1521,162 @@ test('Final Audit Ghidra fixes (disc-024..025): math.angle/asin/acos/atan (39.16
     globalThis.localStorage = prevStorage;
   }
 });
+
+test('Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/input edges, objbtngroup start reset, editbox, and nested 112/113/115 channels', async () => {
+  // 1. disc-026: Native 0x6c0e20 (input.clear), 0x6c0f70 (input.next), 0x6c0ba0 (keylist.clear),
+  //    0x6c0c00 (keylist.next), and 0x553230 (key[vk]): edges stay readable all frame, clear on next frame or input.clear().
+  const disp = Object.assign(Object.create(SiglusDisplay.prototype), {
+    keys: [
+      {down: false, edge: undefined, pending: []},
+      {down: false, edge: undefined, pending: []},
+    ],
+    vkDown: new Set([87]), // 'W' held
+    vkPressed: new Set([87, 38]), // 'W' and ArrowUp pressed pending
+    vkReleased: new Set([83]), // 'S' released pending
+    vkSampledPressed: new Set(),
+    vkSampledReleased: new Set(),
+    wheelDelta: 2,
+    sampledWheel: 0,
+    edits: new Map([[0, {input: {value: 'UMA'}, result: 'Enter'}]]),
+  });
+
+  // Before sampleInput(), pending press isn't visible yet; after sampleInput() it stays readable multiple times in same frame
+  assert.equal(disp.virtualKeyState(87, 1), 0);
+  disp.sampleInput();
+  assert.equal(disp.virtualKeyState(87, 1), 1, 'W on_down visible after sampleInput');
+  assert.equal(disp.virtualKeyState(87, 1), 1, 'W on_down stays 1 on second read in same frame');
+  assert.equal(disp.virtualKeyState(38, 1), 1, 'ArrowUp on_down visible after sampleInput');
+  assert.equal(disp.virtualKeyState(83, 4), 1, 'S on_up visible after sampleInput');
+  assert.equal(disp.virtualKeyState(87, 6), 1, 'W is_down reflects live held state');
+  assert.equal(disp.inputWheel(), 2, 'mouse.wheel sampled cleanly');
+
+  // Next frame clears unrepeated edges without touching held vkDown
+  disp.sampleInput();
+  assert.equal(disp.virtualKeyState(87, 1), 0, 'W on_down clears on next frame');
+  assert.equal(disp.virtualKeyState(38, 1), 0, 'ArrowUp on_down clears on next frame');
+  assert.equal(disp.virtualKeyState(83, 4), 0, 'S on_up clears on next frame');
+  assert.equal(disp.virtualKeyState(87, 6), 1, 'W is_down still held');
+  assert.equal(disp.inputWheel(), 0);
+
+  // input.clear() (0x6c0e20) clears BOTH mouse AND keyboard pending + sampled edges, preserving vkDown
+  disp.vkPressed.add(82);
+  disp.sampleKeyInput();
+  assert.equal(disp.virtualKeyState(82, 1), 1);
+  disp.vkPressed.add(72); // pending for next frame
+  disp.wheelDelta = -3;
+  disp.clearInput(false);
+  assert.equal(disp.virtualKeyState(82, 1), 0, 'input.clear clears sampled key edges');
+  disp.sampleInput();
+  assert.equal(disp.virtualKeyState(72, 1), 0, 'input.clear clears pending key edges');
+  assert.equal(disp.inputWheel(), 0, 'input.clear clears pending wheel delta');
+  assert.equal(disp.virtualKeyState(87, 6), 1, 'input.clear(false) preserves held vkDown');
+
+  // editbox.clear_input (97.1 -> 0x54fc20 case 0x61 member 1) clears result across all editboxes
+  assert.equal(disp.editBox(0, 4, () => 0, () => ''), 1);
+  disp.clearEditBoxInputs();
+  assert.equal(disp.editBox(0, 4, () => 0, () => ''), 0);
+  assert.equal(disp.editBox(0, 3, () => 0, () => ''), 'UMA');
+
+  // 2. disc-027: objbtngroup.start (case 2, 0x5668e0 -> 0x5d1900) MUST clear prior start_cancel flag & stale decision
+  const synced = [];
+  const player = makeMockPlayer({
+    display: {
+      ...disp,
+      syncObjectButtonGroups: (groups) => synced.push([...groups]),
+      buttonState: () => -1,
+      clearKeyInput: () => disp.clearKeyInput(),
+      sampleKeyInput: () => disp.sampleKeyInput(),
+      clearMouseInput: () => disp.clearMouseInput(),
+      sampleMouseInput: () => disp.sampleMouseInput(),
+      clearEditBoxInputs: () => disp.clearEditBoxInputs(),
+      editBox: (id, cmd, n, s) => disp.editBox(id, cmd, n, s),
+      virtualKeyState: (vk, op) => disp.virtualKeyState(vk, op),
+    },
+    activeGroups: new Set(),
+    cancelGroups: new Set(),
+    decisions: new Map(),
+    frameActions: new Map(),
+    frameActionCounters: new Map(),
+    game: {
+      saveKey: 'siglus:test',
+      config: new Map(),
+      pack: {commandNames: [], commandScenes: [], sceneNames: [], scene: () => ({commandNames: []})},
+    },
+  });
+  const call = (path, ...args) => player.command({path, args, named: [], scene: '___mng_hhp', line: 1});
+
+  await call([38, 6, -1, 3, 10]); // start_cancel
+  assert.equal(player.cancelGroups.has(3), true);
+  player.decisions.set(3, 42);
+  await call([38, 6, -1, 3, 2]); // start (non-cancel) must clear cancelGroups and stale decision (-2)
+  assert.equal(player.cancelGroups.has(3), false, 'objbtngroup.start must clear prior start_cancel flag');
+  assert.equal(await call([38, 6, -1, 3, 3]), -2, 'objbtngroup.start must clear stale decision to -2');
+
+  // 3. Player keylist.clear (24.3) / keylist.next (24.5) / mouse.clear (46.4) / mouse.next (46.8) / editbox.clear_input (97.1)
+  disp.vkPressed.add(74);
+  await call([24, 5]); // keylist.next
+  assert.equal(await call([24, -1, 74, 1]), 1);
+  await call([24, 3]); // keylist.clear
+  assert.equal(await call([24, -1, 74, 1]), 0);
+  disp.wheelDelta = 4;
+  await call([46, 8]); // mouse.next
+  assert.equal(disp.inputWheel(), 4);
+  await call([46, 4]); // mouse.clear
+  assert.equal(disp.inputWheel(), 0);
+  disp.edits.get(0).result = 'Escape';
+  await call([97, 1]); // editbox.clear_input
+  assert.equal(await call([97, -1, 0, 5]), 0);
+
+  // 4. Nested grandchild 113 (y_rep_eve) and 115 (frame_action_ch) channels (used by ___mng_urace_flow_race)
+  await call([38, 2, -1, 10, 93, 4], 2); // allocate parent 10 + child list
+  await call([38, 2, -1, 10, 93, -1, 1, 93, 4], 3); // allocate child 1 + grandchild list
+  await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 48], 0, 0); // instantiate grandchild 2
+  await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 113, -1, 1, 0], 48, 200, 0, 0);
+  const rootObj = player.objects[0].get(10);
+  const grandChild = rootObj?.children?.get(1)?.children?.get(2);
+  assert.equal(grandChild?.positionOffsets?.y?.[1], 48);
+  assert.equal(grandChild?.offsetEvents?.y?.has(1), true);
+  await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 113, -1, 1, 3]); // end
+  assert.equal(grandChild?.offsetEvents?.y?.has(1), false);
+  assert.equal(grandChild?.positionOffsets?.y?.[1], 48);
+
+  await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 115, 1], 2); // resize(2)
+  assert.equal(await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 115, 2]), 2, 'frame_action_ch.get_size');
+  await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 115, -1, 0, 1], -1, '$$fa_swim_uma_tip');
+  assert.equal(player.frameActions.has('38.2.-1.10.93.-1.1.93.-1.2.115.-1.0'), true);
+  await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 115, -1, 0, 2]);
+  assert.equal(player.frameActions.has('38.2.-1.10.93.-1.1.93.-1.2.115.-1.0'), false);
+
+  // 5. disc-029: Native 0x636220 returns empty album (undefined / cutCount=0) for missing G00 instead of throwing
+  const emptyDisp = Object.assign(Object.create(SiglusDisplay.prototype), {
+    files: new Map(),
+    media: new Map(),
+    graphicCache: new Map(),
+    inFlightGraphics: new Map(),
+    compositeCache: new Map(),
+    inFlightComposites: new Map(),
+    objectMasks: new Map(),
+    pendingObjectMasks: new Map(),
+    maskUrlCache: new Map(),
+  });
+  assert.equal(await emptyDisp.objectGraphic('__mng_hp_enemy01', 0), undefined);
+  assert.equal(await emptyDisp.graphicCutCount('__mng_hp_enemy01'), 0);
+  await emptyDisp.setObjectMask(0, '__mng_ur_paddock_practice_mask');
+  assert.deepEqual(emptyDisp.objectMasks.get(0), {name: '__mng_ur_paddock_practice_mask', x: 0, y: 0});
+
+  // 6. disc-030: object.162 (0xa2) & 163 (0xa3) @ 0x55c61f..0x55c66a (called by ___mng_hhp_effect on object ref)
+  assert.equal(await call([38, 2, -1, 10, 162], 0), 0);
+  await player.command({path: [38, 2, -1, 10, 162], args: [1], named: [0], scene: '___mng_hhp_effect', line: 117});
+  assert.equal(player.objects[0].get(10).renderFlags, 1);
+  await call([38, 2, -1, 10, 163]);
+  assert.equal(player.objects[0].get(10).renderFlags, 0);
+
+  // 7. disc-031: x_rep_eve (112) & y_rep_eve (113) turn/loop (op 1/2/8/9, 0x55dea0 -> 0x55db90)
+  assert.equal(await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 112, -1, 0, 2], -10, 10, 300, 0, 0), 0);
+  assert.equal(grandChild.positionOffsets.x[0], 10);
+  assert.equal(grandChild.offsetEvents.x.get(0).time.iterations, Infinity);
+  assert.equal(grandChild.offsetEvents.x.get(0).time.direction, 'alternate');
+  assert.equal(await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 112, -1, 0, 5]), 1, 'turn event reports active=1');
+  await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 112, -1, 0, 3]);
+  assert.equal(await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 112, -1, 0, 5]), 0);
+});

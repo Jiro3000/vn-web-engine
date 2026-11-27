@@ -3140,13 +3140,16 @@ test('Multi-subsystem audit regressions: audio Firefox/fade/duck, VM post-jump/l
   assert.equal(volMuted, 0);
   assert.ok(volHalf > 0 && volHalf < volFull);
 
-  // 3. SiglusDisplay: virtualKeyState(vk, 5) consumes vkReleased (not vkDown), editBox missing-id returns safe defaults,
+  // 3. SiglusDisplay: virtualKeyState(vk, 5) reads sampled release edge (non-destructively within a frame,
+  //    cleared on next sampleKeyInput(), matching native 0x553230 + 0x6c0c00), editBox missing-id returns safe defaults,
   //    and setScreenEffect uses SVG color matrix instead of effectTint.
   let filterApplied = '';
   const display = Object.assign(Object.create(SiglusDisplay.prototype), {
     vkDown: new Set([38]),
     vkPressed: new Set(),
     vkReleased: new Set([40]),
+    vkSampledPressed: new Set(),
+    vkSampledReleased: new Set(),
     edits: new Map(),
     effectTint: {style: {display: ''}},
     sceneLayers: {
@@ -3162,9 +3165,12 @@ test('Multi-subsystem audit regressions: audio Firefox/fade/duck, VM post-jump/l
     colorFilterUrl: (m) => `url(#cm:${m.slice(0, 8)})`,
     appendColorMatrix: () => {},
   });
+  display.sampleKeyInput();
   assert.equal(display.virtualKeyState(38, 5), 0, 'held key without release must return 0 for command 5');
-  assert.equal(display.virtualKeyState(40, 5), 1, 'released key must return 1 once for command 5');
-  assert.equal(display.virtualKeyState(40, 5), 0);
+  assert.equal(display.virtualKeyState(40, 5), 1, 'released key must return 1 for command 5 in sampled frame');
+  assert.equal(display.virtualKeyState(40, 5), 1, 'second read in same frame stays 1 until next sampleKeyInput');
+  display.sampleKeyInput();
+  assert.equal(display.virtualKeyState(40, 5), 0, 'next frame clears sampled release edge');
   assert.equal(display.editBox(99, 3, () => 0, () => ''), '');
   assert.equal(display.editBox(99, 4, () => 0, () => ''), 0);
   assert.equal(display.editBox(99, 5, () => 0, () => ''), 0);

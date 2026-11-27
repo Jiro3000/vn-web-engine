@@ -213,8 +213,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/display.ts',
     area: 'display',
     description: 'Invert offsetEvent expiry check (>= -> <) in serializeDrawObject',
-    target: 'if (elapsed >= Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)) continue;',
-    replacement: 'if (elapsed < Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)) continue;',
+    target: 'if (!infinite && elapsed + 1e-6 >= Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)) continue;',
+    replacement: 'if (!infinite && elapsed + 1e-6 < Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)) continue;',
   },
 
   // --- mwnd.ts ---
@@ -547,6 +547,67 @@ export const MUTATION_CATALOG = [
     description: 'Restrict system (31) bit-view aliasing back to 1-bit (list===3) only, breaking Z.bit16 (31.6.-1.*)',
     target: '    if (page === 31 && list !== undefined && INTLIST_BIT_WIDTH[list] && array === -1 && path[3] !== undefined && path[3] >= 0) {',
     replacement: '    if (page === 31 && list === 3 && array === -1 && path[3] !== undefined && path[3] >= 0) {',
+  },
+  {
+    id: 'display.key-edge-frame-sync',
+    file: 'src/engines/siglus/display.ts',
+    area: 'minigame-input',
+    description: 'virtualKeyState(vk, 1) must read vkSampledPressed non-destructively rather than deleting on read (disc-026, 0x553230)',
+    target: `      case 1:
+        return Number(this.vkSampledPressed.has(vk));`,
+    replacement: `      case 1: {
+        const v = this.vkSampledPressed.has(vk);
+        this.vkSampledPressed.delete(vk);
+        return Number(v);
+      }`,
+  },
+  {
+    id: 'display.clear-input-clears-keys',
+    file: 'src/engines/siglus/display.ts',
+    area: 'minigame-input',
+    description: 'input.clear() (0x6c0e20) must clear keyboard edges via clearKeyInput() as well as mouse edges (disc-026)',
+    target: `  clearInput(reset = false): void {
+    this.clearMouseInput(reset);
+    this.clearKeyInput(reset);
+  }`,
+    replacement: `  clearInput(reset = false): void {
+    this.clearMouseInput(reset);
+    if (reset) this.clearKeyInput(reset);
+  }`,
+  },
+  {
+    id: 'player.objbtngroup-start-resets-cancel',
+    file: 'src/engines/siglus/player.ts',
+    area: 'minigame-objbtngroup',
+    description: 'objbtngroup.start (case 2, 0x5668e0 -> 0x5d1900) must clear prior start_cancel flag and stale decision (disc-027)',
+    target: `        if (command === 10) this.cancelGroups.add(group);
+        else this.cancelGroups.delete(group);
+        this.decisions.delete(group);`,
+    replacement: `        if (command === 10) this.cancelGroups.add(group);`,
+  },
+  {
+    id: 'display.missing-g00-nonfatal',
+    file: 'src/engines/siglus/display.ts',
+    area: 'minigame-assets',
+    description: 'objectGraphic must return undefined (not throw) for missing G00 matching native 0x636220 (disc-029)',
+    target: '      if (error instanceof MissingSiglusImageError) return undefined;',
+    replacement: '      if (error instanceof MissingSiglusImageError) throw error;',
+  },
+  {
+    id: 'player.object-162-163-flags',
+    file: 'src/engines/siglus/player.ts',
+    area: 'minigame-object',
+    description: 'object.162/163 (0x55c61f) must clear renderFlags on 163 and set bit 0 from named arg 0 (disc-030)',
+    target: '      let flags = command === 163 ? 0 : (object.renderFlags ?? 0);',
+    replacement: '      let flags = object.renderFlags ?? 0;',
+  },
+  {
+    id: 'player.rep-eve-turn-alternate',
+    file: 'src/engines/siglus/player.ts',
+    area: 'minigame-object',
+    description: 'x_rep_eve/y_rep_eve turn (op 2/9) must use alternate direction (disc-031, 0x55db90)',
+    target: "        const direction = operation === 2 || operation === 9 ? 'alternate' : 'normal';",
+    replacement: "        const direction = 'normal';",
   },
 ];
 

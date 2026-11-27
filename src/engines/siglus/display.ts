@@ -270,6 +270,7 @@ export interface DrawObject {
   clip?: [number, number, number, number, number];
   sourceClipEnabled?: boolean;
   sourceClipBounds?: [number, number, number, number];
+  renderFlags?: number;
   pushKeep?: boolean;
   alphaTest?: boolean;
   disabled?: boolean;
@@ -412,6 +413,7 @@ export interface SerializedDrawObject {
   sourceClip?: [number, number, number, number];
   sourceClipEnabled?: boolean;
   sourceClipBounds?: [number, number, number, number];
+  renderFlags?: number;
   pushKeep?: boolean;
   alphaTest?: boolean;
   disabled?: boolean;
@@ -435,7 +437,8 @@ export function serializeDrawObject(
     if (!events?.size) continue;
     for (const [index, event] of events) {
       const elapsed = Math.max(0, now - event.started);
-      if (elapsed >= Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)) continue;
+      const infinite = event.time.iterations === Infinity;
+      if (!infinite && elapsed + 1e-6 >= Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)) continue;
       (offsetEvents[axis] ??= []).push([index, {from: event.from, elapsed, time: {...event.time}}]);
     }
   }
@@ -519,6 +522,7 @@ export function serializeDrawObject(
     clip: object.clip ? [...object.clip] : undefined,
     sourceClipEnabled: object.sourceClipEnabled,
     sourceClipBounds: object.sourceClipBounds ? [...object.sourceClipBounds] : undefined,
+    renderFlags: object.renderFlags,
     pushKeep: object.pushKeep,
     alphaTest: object.alphaTest,
     disabled: object.disabled,
@@ -654,6 +658,8 @@ function registerAnimatedNumber(name: string): void {
   registeredNumberProperties.add(name);
 }
 
+class MissingSiglusImageError extends Error {}
+
 export class SiglusDisplay {
   readonly stage = document.createElement('div');
   private readonly sceneLayers = document.createElement('div');
@@ -781,7 +787,7 @@ export class SiglusDisplay {
   private readonly inFlightGraphics = new Map<string, Promise<Graphic>>();
   private readonly compositeCache = new Map<string, {graphic: Graphic; bytes: number}>();
   private compositeCacheBytes = 0;
-  private readonly inFlightComposites = new Map<string, Promise<Graphic>>();
+  private readonly inFlightComposites = new Map<string, Promise<Graphic | undefined>>();
   private readonly maskUrlCache = new Map<string, string>();
   private readonly maskWipeCache = new Map<string, CustomMaskWipe>();
   private readonly hitPaths = new WeakMap<Graphic, string>();
@@ -806,6 +812,8 @@ export class SiglusDisplay {
   private readonly vkDown = new Set<number>();
   private readonly vkPressed = new Set<number>();
   private readonly vkReleased = new Set<number>();
+  private readonly vkSampledPressed = new Set<number>();
+  private readonly vkSampledReleased = new Set<number>();
   private readonly disabledShortcutKeys = new Set<number>();
   private wheelDelta = 0;
   private sampledWheel = 0;
@@ -1070,8 +1078,10 @@ export class SiglusDisplay {
       'wheel',
       (event) => {
         if (!event.deltaY) return;
-        if (!this.systemInput && !this.objectButtonGroups?.size) return;
-        event.preventDefault();
+        // Native 0x6c0f70 accumulates mouse.wheel (46.5) unconditionally for any script polling
+        // input (including minigames outside modal/objbtngroup contexts); preventDefault during
+        // active UI/button capture.
+        if (this.systemInput || this.objectButtonGroups?.size) event.preventDefault();
         // Native Siglus mouse.wheel (46.5) is positive on wheel-down (next page / scroll down)
         // and negative on wheel-up (prev page / scroll up), matching DOM deltaY sign.
         this.wheelDelta += Math.sign(event.deltaY);
@@ -1239,35 +1249,41 @@ export class SiglusDisplay {
     return {down: false, pending: []};
   }
 
-  clearInput(reset = false): void {
+  // Native 1.1.141.3 0x6c0a10 (mouse.clear): clears mouse button/wheel edges.
+  clearMouseInput(reset = false): void {
     for (const key of this.keys) {
       key.edge = undefined;
       key.pending.length = 0;
       if (reset) key.down = false;
     }
     this.sampledWheel = 0;
-    if (reset) {
-      this.wheelDelta = 0;
-      this.vkDown.clear();
-      this.vkPressed.clear();
-      this.vkReleased.clear();
-    }
+    this.wheelDelta = 0;
   }
 
+  // Native 1.1.141.3 0x6c0ba0 (keylist.clear): clears all 256 keyboard pending & sampled edges.
+  clearKeyInput(reset = false): void {
+    this.vkPressed.clear();
+    this.vkReleased.clear();
+    this.vkSampledPressed.clear();
+    this.vkSampledReleased.clear();
+    if (reset) this.vkDown.clear();
+  }
+
+  // Native 1.1.141.3 0x6c0e20 (input.clear): calls mouse.clear (0x6c0a10) + keylist.clear (0x6c0ba0).
+  clearInput(reset = false): void {
+    this.clearMouseInput(reset);
+    this.clearKeyInput(reset);
+  }
+
+  // Native 1.1.141.3 0x553230 (key[vk]): reads current-frame sampled edges non-destructively
+  // until the next sampleKeyInput() / clearKeyInput() (0x6c0c00 / 0x6c0ba0).
   virtualKeyState(vk: number, command: number): number {
     switch (command) {
-      case 1: {
-        // on_down (0x54f1c0)
-        const v = this.vkPressed.has(vk);
-        this.vkPressed.delete(vk);
-        return Number(v);
-      }
+      case 1:
+        return Number(this.vkSampledPressed.has(vk));
       case 4:
-      case 5: {
-        const v = this.vkReleased.has(vk);
-        this.vkReleased.delete(vk);
-        return Number(v);
-      }
+      case 5:
+        return Number(this.vkSampledReleased.has(vk));
       case 6:
         return Number(this.vkDown.has(vk));
       case 7:
@@ -1283,7 +1299,8 @@ export class SiglusDisplay {
     else this.disabledShortcutKeys.delete(vk);
   }
 
-  sampleInput(): void {
+  // Native 1.1.141.3 0x6c0b60 (mouse.next): advances mouse button edges and wheel delta.
+  sampleMouseInput(): void {
     for (const key of this.keys) {
       const next = key.pending.shift();
       key.edge = next !== undefined && next !== key.down ? next : undefined;
@@ -1291,6 +1308,23 @@ export class SiglusDisplay {
     }
     this.sampledWheel = this.wheelDelta;
     this.wheelDelta = 0;
+  }
+
+  // Native 1.1.141.3 0x6c0c00 + 0x6c0f70 (keylist.next): clears previous frame's sampled edges
+  // and promotes pending press/release edges into the current frame.
+  sampleKeyInput(): void {
+    this.vkSampledPressed.clear();
+    for (const vk of this.vkPressed) this.vkSampledPressed.add(vk);
+    this.vkPressed.clear();
+    this.vkSampledReleased.clear();
+    for (const vk of this.vkReleased) this.vkSampledReleased.add(vk);
+    this.vkReleased.clear();
+  }
+
+  // Native 1.1.141.3 0x6c0f70 (input.next): advances mouse + keyboard frame state together.
+  sampleInput(): void {
+    this.sampleMouseInput();
+    this.sampleKeyInput();
   }
 
   inputState(index: number, command: number): number | undefined {
@@ -1443,6 +1477,11 @@ export class SiglusDisplay {
         edit.input.focus({preventScroll: true});
         return 0;
     }
+  }
+
+  clearEditBoxInputs(): void {
+    // Native 1.1.141.3 0x54fc20 case 0x61 member 1 (editbox.clear_input): resets result (+0x14c) on all boxes.
+    for (const edit of this.edits.values()) edit.result = '';
   }
 
   clearEdits(): void {
@@ -2261,7 +2300,7 @@ export class SiglusDisplay {
       this.media.set(path, pending);
     } else {
       const file = this.files.get(path);
-      if (!file) throw new Error(`Missing Siglus image ${name}`);
+      if (!file) throw new MissingSiglusImageError(`Missing Siglus image ${name}`);
       pending = this.readG00(file);
       this.media.set(path, pending);
       void pending.catch(() => {
@@ -2339,7 +2378,15 @@ export class SiglusDisplay {
     if (this.files.has(`g00/${split.toLowerCase()}.g00`)) return this.graphic(split);
     const cut = embeddedCut(this.files, name);
     if (cut) [name, pattern] = cut;
-    const resource = await this.resource(name);
+    let resource: G00Image;
+    try {
+      resource = await this.resource(name);
+    } catch (error) {
+      // Native 1.1.141.3 0x636220 lines 6294-6306: missing G00 logs a non-fatal warning and
+      // returns an empty album (null graphic) without aborting the running script.
+      if (error instanceof MissingSiglusImageError) return undefined;
+      throw error;
+    }
     // 1.1.102.1 (0x6c4bae) clamps a composite layer's cut before drawing it.
     if (compositeLayer && resource.count > 0) pattern = Math.max(0, Math.min(pattern, resource.count - 1));
     if (pattern >= resource.count) return;
@@ -2349,10 +2396,15 @@ export class SiglusDisplay {
   async graphicCutCount(name: string): Promise<number> {
     if (!name) return 0;
     if (isCompositeGraphic(name)) return 1;
-    return (await this.resource(embeddedCut(this.files, name)?.[0] ?? name)).count;
+    try {
+      return (await this.resource(embeddedCut(this.files, name)?.[0] ?? name)).count;
+    } catch (error) {
+      if (error instanceof MissingSiglusImageError) return 0;
+      throw error;
+    }
   }
 
-  private async compositeGraphic(specification: string): Promise<Graphic> {
+  private async compositeGraphic(specification: string): Promise<Graphic | undefined> {
     const cached = this.compositeCache.get(specification);
     if (cached) {
       this.compositeCache.delete(specification);
@@ -2364,11 +2416,13 @@ export class SiglusDisplay {
     const job = (async () => {
       const {explicitDim, layers: parsed} = parseSiglusCompositeSpec(specification);
       const frames = await Promise.all(parsed.map((p) => this.objectGraphic(p.name, p.pattern, true)));
-      const loaded = parsed.map((p, idx) => {
+      const loaded: {frame: Graphic; dx: number; dy: number; blend?: string}[] = [];
+      for (let idx = 0; idx < parsed.length; idx++) {
         const frame = frames[idx];
-        if (!frame) throw new Error('Missing Siglus composite image component ' + p.part);
-        return {frame, dx: p.dx, dy: p.dy, blend: p.blend};
-      });
+        if (!frame) return undefined;
+        const p = parsed[idx]!;
+        loaded.push({frame, dx: p.dx, dy: p.dy, blend: p.blend});
+      }
       const {width, height, baseX, baseY, baseCenterX, baseCenterY, placements} = layoutSiglusCompositeLayers(
         loaded,
         explicitDim,
@@ -2425,7 +2479,18 @@ export class SiglusDisplay {
         this.maskUrlCache.delete(key);
         this.maskUrlCache.set(key, url);
       } else {
-        const graphic = await this.graphic(name);
+        let graphic: Graphic;
+        try {
+          graphic = await this.graphic(name);
+        } catch (error) {
+          if (error instanceof MissingSiglusImageError) {
+            if (this.pendingObjectMasks.get(slot) !== update) return;
+            const {x = 0, y = 0} = this.objectMasks.get(slot) ?? {};
+            this.objectMasks.set(slot, {name, x, y});
+            return;
+          }
+          throw error;
+        }
         if (this.pendingObjectMasks.get(slot) !== update) return;
         const canvas =
           graphic.image instanceof HTMLCanvasElement ? graphic.image : this.node(graphic);
@@ -3561,7 +3626,8 @@ export class SiglusDisplay {
         const elapsed = performance.now() - started;
         if (object.pattern < 0 || object.pattern >= count) canvas.style.opacity = '0';
         for (let index = 0; index < count; index++) {
-          const graphic = (object.frames[index] ??= await this.graphic(object.name, index));
+          const graphic = (object.frames[index] ??= await this.objectGraphic(object.name, index));
+          if (!graphic) continue;
           const image = index === object.pattern ? canvas : this.node(graphic);
           if (image !== canvas) content.append(image);
           image.style.left = `${(graphic.x - graphic.centerX) - (frame.x - frame.centerX)}px`;
@@ -4084,7 +4150,9 @@ export class SiglusDisplay {
       for (const [index, offset] of object.offsetEvents?.[axis] ?? []) {
         const elapsed = Math.max(0, now - offset.started);
         const total = Number(offset.time.duration ?? 0) + Number(offset.time.delay ?? 0);
-        if (elapsed >= total) continue;
+        const isInfinite = offset.time.iterations === Infinity;
+        if (!isInfinite && elapsed >= total) continue;
+        if (isInfinite && Number(offset.time.duration ?? 0) <= 0) continue;
         const delta = offset.from - (offsets?.[index] ?? 0);
         const start = axis === 'x' ? `${delta}px 0px` : `0px ${delta}px`;
         const animation = element.animate(

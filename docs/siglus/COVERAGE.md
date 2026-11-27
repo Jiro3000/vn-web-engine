@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-11-27T16:46:47.377Z`
+Generated: `2026-11-27T19:57:28.163Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-11-27T16:46:47.377Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 450 | 291 | 168 | 1,228 | 1,399 | 592 | 95 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 454 | 298 | 168 | 1,279 | 1,586 | 405 | 95 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
-| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 35 | 30 | 19 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 217 | 134 | 39 | 751 | 920 | 335 | 11 | 0 |
-| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 112 | 100 | 94 | 271 | 253 | 142 | 0 | 0 |
-| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 80 | 24 | 11 | 169 | 172 | 115 | 83 | 0 |
+| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 32 | 19 | 30 | 47 | 0 | 1 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 220 | 139 | 39 | 791 | 1,057 | 198 | 11 | 0 |
+| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 112 | 100 | 94 | 280 | 303 | 92 | 0 | 0 |
+| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 80 | 24 | 11 | 171 | 172 | 115 | 83 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-11-27T15:47:59.314Z`
-- Total Mutants: **61** | Killed: **61** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-11-27T19:57:13.487Z`
+- Total Mutants: **67** | Killed: **67** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -43,26 +43,26 @@ Generated: `2026-11-27T16:46:47.377Z`
 | 943 | `cmd:18` | `command` | `p` | 179,425 | 8 | yes | no |
 | 919 | `prop:83.0.-1.*` | `property` | `cur_call` | 117,821 | 8 | yes | no |
 | 874 | `cmd:62` | `command` | `namae` | 93,260 | 7 | yes | no |
-| 825 | `prop:83.2097152000` | `property` | `cur_call` | 22,256 | 8 | yes | no |
 | 817 | `cmd:10` | `command` | `wait` | 19,319 | 8 | yes | no |
 | 814 | `prop:31.-1.*` | `property` | `Z` | 18,260 | 8 | yes | no |
 | 807 | `prop:83.1.-1.*` | `property` | `cur_call` | 16,152 | 8 | yes | no |
 | 806 | `cmd:55` | `command` | `koekoe` | 15,937 | 8 | yes | no |
-| 803 | `prop:83.2097152001` | `property` | `cur_call` | 15,141 | 8 | yes | no |
 | 769 | `cmd:13` | `command` | `nl` | 14,524 | 7 | yes | no |
-| 761 | `prop:83.2097152002` | `property` | `cur_call` | 7,093 | 8 | yes | no |
-| 744 | `prop:83.2097152003` | `property` | `cur_call` | 5,269 | 8 | yes | no |
-| 708 | `prop:83.2097152004` | `property` | `cur_call` | 2,767 | 8 | yes | no |
 | 704 | `cmd:70.25.-1.*.0` | `command` | `screen` | 2,603 | 8 | yes | no |
-| 703 | `prop:83.2097152005` | `property` | `cur_call` | 2,565 | 8 | yes | no |
 | 686 | `cmd:61` | `command` | `root_61` | 1,872 | 8 | yes | no |
-| 686 | `prop:83.2097152006` | `property` | `cur_call` | 1,891 | 8 | yes | no |
 | 680 | `cmd:131` | `command` | `root_131` | 5,382 | 6 | yes | no |
-| 674 | `cmd:53.-1.*.1` | `command` | `frame_action_ch` | 1,518 | 8 | yes | no |
 | 674 | `prop:32.-1.*` | `property` | `S` | 48,278 | 2 | yes | no |
 | 672 | `prop:30.-1.*` | `property` | `G` | 8,301 | 5 | yes | no |
 | 667 | `prop:27.-1.*` | `property` | `root_27` | 7,601 | 5 | yes | no |
 | 666 | `cmd:54` | `command` | `frame_action` | 1,328 | 8 | yes | no |
+| 658 | `cmd:158` | `command` | `root_158` | 3,618 | 6 | yes | no |
+| 633 | `cmd:7` | `command` | `root_7` | 732 | 8 | yes | no |
+| 632 | `cmd:74` | `command` | `root_74` | 1,272 | 7 | yes | no |
+| 630 | `prop:25.-1.*` | `property` | `root_25` | 22,294 | 2 | yes | no |
+| 624 | `cmd:51` | `command` | `root_51` | 623 | 8 | yes | no |
+| 619 | `cmd:76` | `command` | `root_76` | 1,024 | 7 | yes | no |
+| 613 | `cmd:70.25.-1.*.10` | `command` | `screen` | 2,902 | 5 | yes | no |
+| 608 | `prop:26.-1.*` | `property` | `root_26` | 839 | 7 | yes | no |
 
 ## Tier C Cross-Version Semantic Verification Summary (8 Revisions)
 

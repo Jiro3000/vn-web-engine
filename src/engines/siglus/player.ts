@@ -2749,6 +2749,7 @@ export class SiglusPlayer {
       clip: saved.clip ? [...saved.clip] : undefined,
       sourceClipEnabled: saved.sourceClip ? true : saved.sourceClipEnabled,
       sourceClipBounds: sourceClipBounds ? [...sourceClipBounds] : undefined,
+      renderFlags: saved.renderFlags,
       pushKeep: saved.pushKeep,
       alphaTest: saved.alphaTest,
       disabled: saved.disabled,
@@ -3281,10 +3282,12 @@ export class SiglusPlayer {
 
   private groupCommand(group: number, command: number): Value | undefined {
     switch (command) {
-      case 2: // start
-      case 10: // start_cancel
+      case 2: // start (1.1.141.3 0x5668e0 -> 0x5d1900: clears cancel flag and resets decided = -2)
+      case 10: // start_cancel (0x5668e0: sets cancel flag +0x143=1 and resets decided = -2)
         this.activeGroups.add(group);
         if (command === 10) this.cancelGroups.add(group);
+        else this.cancelGroups.delete(group);
+        this.decisions.delete(group);
         this.display.syncObjectButtonGroups(this.activeGroups);
         return 0;
       case 3: {
@@ -4909,8 +4912,8 @@ export class SiglusPlayer {
         case 96: // frame
           await this.tickFrameActions();
           await this.renderObjects();
-          if (root === 6 && !this.inputSampled && (this.systemCallActive || this.activeGroups.size)) {
-            await this.nextInput();
+          if (root === 6 && !this.inputSampled) {
+            if (this.systemCallActive || this.activeGroups.size) await this.nextInput();
             this.sampleInputNow();
           }
           this.inputSampled = false;
@@ -6427,10 +6430,14 @@ export class SiglusPlayer {
       if (member === 54 || member === 55) this.endMsgByKeyDisabled = member === 54;
       return 0;
     }
+    if (root === 97 && member === 1 && path.length === 2) {
+      this.display.clearEditBoxInputs();
+      return 0;
+    }
     if (root === 97 && member === -1 && path.length === 4)
       return this.display.editBox(path[2]!, path[3]!, n, s);
     if (root === 24) {
-      // keylist (0x54efb0 -> 0x54f1c0)
+      // keylist (1.1.141.3 0x552ff0 -> 0x553230 / 0x6c0ba0 / 0x6c0c00)
       if (member === -1 && path.length === 4) {
         const key = path[2]!;
         const operation = path[3]!;
@@ -6444,6 +6451,14 @@ export class SiglusPlayer {
       }
       if (member === 0) {
         await this.waitAtPage();
+        return 0;
+      }
+      if (member === 3) {
+        this.display.clearKeyInput();
+        return 0;
+      }
+      if (member === 5) {
+        this.display.sampleKeyInput();
         return 0;
       }
     }
@@ -6951,7 +6966,16 @@ export class SiglusPlayer {
       if (operation === 15) return Math.trunc(flick?.millimetresPerSecond ?? 0);
       return this.display.inputState(button, operation!);
     }
-    if (root === 46 && (member === 4 || member === 8)) return 0;
+    if (root === 46 && member === 4) {
+      // 1.1.141.3 0x552e20 case 4 -> 0x6c0a10: mouse.clear
+      this.display.clearMouseInput();
+      return 0;
+    }
+    if (root === 46 && member === 8) {
+      // 1.1.141.3 0x552e20 case 8 -> 0x6c0b60: mouse.next
+      this.display.sampleMouseInput();
+      return 0;
+    }
     if (root === 46 && member === 10) {
       // 1.1.141.3 converts the requested logical coordinates to the native window's cursor position.
       this.display.movePointer(n(0), n(1));
@@ -7715,6 +7739,8 @@ export class SiglusPlayer {
         (command !== undefined && command >= 154 && command <= 157) ||
         command === 160 ||
         command === 161 ||
+        command === 162 ||
+        command === 163 ||
         command === 172 ||
         command === 175)
     )
@@ -8263,12 +8289,29 @@ export class SiglusPlayer {
         object.offsetEvents?.[axis]?.delete(indexInList);
         return 0;
       }
-      if (operation === 5) return Number(remaining > 0);
+      if (operation === 5) return Number(event?.time.iterations === Infinity || remaining > 0);
       if (operation === 4 || operation === 10) {
         await this.renderObjects();
         return remaining > 0 ? this.delay(remaining, operation === 10) : 0;
       }
-      // 1.1.141.3 dispatches indexed set and set_real through the same event receiver.
+      // 1.1.141.3 0x55dea0 -> 0x55db90: 0/7=set/set_real, 1/8=loop/loop_real, 2/9=turn/turn_real.
+      if (operation === 1 || operation === 2 || operation === 8 || operation === 9) {
+        const offsets = ((object.positionOffsets ??= {})[axis] ??= []);
+        const events = ((object.offsetEvents ??= {})[axis] ??= new Map());
+        const start = n(0);
+        const target = n(1);
+        const duration = Math.max(0, n(2));
+        const waitDelay = Math.max(0, n(3));
+        const easing = eventEasing(n(4));
+        const direction = operation === 2 || operation === 9 ? 'alternate' : 'normal';
+        events.set(indexInList, {
+          from: start,
+          started: performance.now(),
+          time: {duration, delay: waitDelay, easing, fill: 'both', iterations: Infinity, direction},
+        });
+        offsets[indexInList] = target;
+        return 0;
+      }
       if (operation !== 0 && operation !== 7) return undefined;
       const offsets = ((object.positionOffsets ??= {})[axis] ??= []);
       const events = ((object.offsetEvents ??= {})[axis] ??= new Map());
@@ -8444,6 +8487,14 @@ export class SiglusPlayer {
       // Native 0x555d2a writes the same enable flag and LTRB bounds as properties 149–153.
       object.sourceClipEnabled = Boolean(n(0));
       object.sourceClipBounds = [n(1), n(2), n(3), n(4)];
+    } else if (command === 162 || command === 163) {
+      // Native 1.1.141.3 0x5593a0 cases 0xa2 (162) & 0xa3 (163) @ 0x55c61f..0x55c66a:
+      // 163 clears object+0x9d8; both apply named arg 0 to bit 0 of object+0x9d8.
+      let flags = command === 163 ? 0 : (object.renderFlags ?? 0);
+      const positional = args.length - named.length;
+      const idx0 = named.indexOf(0);
+      if (idx0 >= 0) flags = n(positional + idx0) ? flags | 1 : flags & ~1;
+      object.renderFlags = flags;
     } else if (command === 48) {
       const nextX = n(0);
       const nextY = n(1);
