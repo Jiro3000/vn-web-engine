@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {SiglusAudio, siglusVolumeGain} from '../dist/engines/siglus/audio.js';
-import {SiglusDisplay, serializeDrawObject} from '../dist/engines/siglus/display.js';
+import {SiglusDisplay, compositeReverseSubtract, serializeDrawObject} from '../dist/engines/siglus/display.js';
 import {parseMwndLayout, computeWakuButtonOrigin} from '../dist/engines/siglus/mwnd.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {SiglusVm} from '../dist/engines/siglus/vm.js';
@@ -1894,4 +1894,150 @@ test('Batch 3 leaf-verification (disc-035): SYSCOMMENU.LOCAL_EXTRA_SWITCH.NNN de
   assert.equal(await player.command({path: [63, 301], args: [2], named: [], scene: 's', line: 3}), 0);
   await player.command({path: [63, 300], args: [0, 0], named: [], scene: 's', line: 4});
   assert.equal(await player.command({path: [63, 301], args: [0], named: [], scene: 's', line: 5}), 0);
+});
+
+test('Engine parity (disc-036..039): wipe/mask_wipe order-layer range & named args, animated stage.effect, quake start_all scoping, and blend mode 2 reverse subtract', async () => {
+  // 1) disc-036: wipe (7) preserves objects outside [startOrder..endOrder]/[startLayer..endLayer],
+  //    wipe_all (23) wipes higher orders, and mask_wipe (51) honors named time/speedMode/wipeType=1.
+  const wipeCalls = [];
+  const maskCalls = [];
+  const pWipe = makeMockPlayer({
+    backButtonGroups: new Map(),
+    options: new Map(),
+    display: {
+      finishWipe() {},
+      closeMessage() {},
+      clearFace() {},
+      setScreenEffect() {},
+      async loadMaskWipe(name, softness, reverse) {
+        maskCalls.push({name, softness, reverse});
+        return {softness, width: 4, height: 4, values: new Uint8Array(16)};
+      },
+      async show(_objs, duration, _choose, spec, speedMode) {
+        wipeCalls.push({duration, hasSpec: Boolean(spec), speedMode});
+      },
+    },
+  });
+  pWipe.objects[0].set(1, makeBaseObject({name: 'bg', order: 0, layer: 10}));
+  pWipe.objects[0].set(2, makeBaseObject({name: 'hud_hi_order', order: 1, layer: 0}));
+  pWipe.objects[0].set(3, makeBaseObject({name: 'overlay_hi_layer', order: 0, layer: 500}));
+  // Normal wipe (7) with named start_layer=0, end_layer=100 (named IDs 6, 7):
+  // slot 1 (order 0, layer 10) is in range -> cleared; slot 2 (order 1) and slot 3 (layer 500) survive!
+  await pWipe.command({path: [7], args: [0, 300, 0, 100], named: [6, 7], scene: 's', line: 1});
+  assert.equal(pWipe.objects[0].has(1), false);
+  assert.equal(pWipe.objects[0].has(2), true);
+  assert.equal(pWipe.objects[0].has(3), true);
+  // wipe_all (23) defaults endOrder=INT32_MAX, clearing slot 2 (order 1) and slot 3 (layer 500)
+  await pWipe.command({path: [23], args: [0, 200], named: [], scene: 's', line: 2});
+  assert.equal(pWipe.objects[0].size, 0);
+  // mask_wipe (51) with named time=850 (id 1) and speed_mode=2 (id 2)
+  await pWipe.command({path: [51], args: ['wipe_mask', 850, 2], named: [1, 2], scene: 's', line: 3});
+  assert.equal(wipeCalls.at(-1).duration, 850);
+  assert.equal(wipeCalls.at(-1).speedMode, 2);
+  assert.equal(wipeCalls.at(-1).hasSpec, true);
+  assert.equal(maskCalls.at(-1).name, 'wipe_mask');
+  // mask_wipe (51) with wipeType=1 (instant) must run 0ms with no mask
+  await pWipe.command({path: [51], args: ['wipe_mask', 1, 700], named: [], scene: 's', line: 4});
+  assert.equal(wipeCalls.at(-1).duration, 0);
+  assert.equal(wipeCalls.at(-1).hasSpec, false);
+
+  // 2) disc-037: stage.effect animated intEvent (set/loop/turn), x/y offset, and order scoping (affectAll)
+  const effectSnapshots = [];
+  const pFx = makeMockPlayer({
+    stageEffects: new Map(),
+    display: {
+      setScreenEffect(state) {
+        effectSnapshots.push(state);
+      },
+    },
+  });
+  // Stage front effect 38.4.-1.0: x=12, y=-8, mono_eve.set(200, 500, 0, 2, 20)
+  pFx.property([38, 4, -1, 0, 0], 12);
+  pFx.property([38, 4, -1, 0, 1], -8);
+  await pFx.command({path: [38, 4, -1, 0, 17, 0], args: [200, 500, 0, 2, 20], named: [], scene: 's', line: 10});
+  const fx1 = effectSnapshots.at(-1);
+  assert.equal(fx1.x, 12);
+  assert.equal(fx1.y, -8);
+  assert.equal(fx1.mono, 200);
+  assert.equal(fx1.affectAll, false);
+  assert.equal(fx1.events?.get(3)?.mode, 0);
+  assert.equal(fx1.events?.get(3)?.from, 20);
+  assert.equal(fx1.events?.get(3)?.target, 200);
+  assert.equal(fx1.events?.get(3)?.easing, 2);
+  assert.equal(await pFx.command({path: [38, 4, -1, 0, 17, 5], args: [], named: [], scene: 's', line: 11}), 1);
+  // loop (op 1) and turn (op 2) emit repeating mode 1/2 events with endAt=Infinity
+  await pFx.command({path: [38, 4, -1, 0, 20, 1], args: [0, 180, 400, 0, 0], named: [], scene: 's', line: 12});
+  assert.equal(effectSnapshots.at(-1).events?.get(6)?.mode, 1);
+  assert.equal(effectSnapshots.at(-1).events?.get(6)?.endAt, Infinity);
+  await pFx.command({path: [38, 4, -1, 0, 20, 2], args: [10, 150, 300, 0, 1], named: [], scene: 's', line: 13});
+  assert.equal(effectSnapshots.at(-1).events?.get(6)?.mode, 2);
+  assert.equal(effectSnapshots.at(-1).events?.get(6)?.from, 10);
+  // Raising end_order (prop 29) >= MWND.ORDER (200) or using screen.effect (70.31.*) sets affectAll=true
+  pFx.property([38, 4, -1, 0, 29], 250);
+  assert.equal(effectSnapshots.at(-1).affectAll, true);
+  pFx.property([38, 4, -1, 0, 29], 0);
+  assert.equal(effectSnapshots.at(-1).affectAll, false);
+  pFx.property([70, 31, -1, 0, 6], 100);
+  assert.equal(effectSnapshots.at(-1).affectAll, true);
+
+  // 3) disc-038: screen.quake[] start (0..3) shakes stageContent only; start_all (4..7) & high end_order shake sceneLayers
+  const quakeCalls = [];
+  const pQuake = makeMockPlayer({
+    display: {
+      startQuake(slot, period, cycles, decayCycles, power, direction, centered, shakeAll) {
+        quakeCalls.push({kind: 'move', slot, shakeAll});
+        return period * Math.max(1, cycles);
+      },
+      startZoomQuake(slot, period, cycles, decayCycles, power, cx, cy, shakeAll) {
+        quakeCalls.push({kind: 'zoom', slot, shakeAll});
+        return period * Math.max(1, cycles);
+      },
+    },
+  });
+  await pQuake.command({path: [70, 25, -1, 0, 0], args: [0, 100, 1, [16, 2]], named: [], scene: 's', line: 20});
+  assert.equal(quakeCalls.at(-1).shakeAll, false);
+  await pQuake.command({path: [70, 25, -1, 0, 4], args: [0, 100, 1, [16, 2]], named: [], scene: 's', line: 21});
+  assert.equal(quakeCalls.at(-1).shakeAll, true);
+  // Explicit overload 2+ (7 args): begin_order=0, end_order=300 >= MWND.ORDER(200) -> shakeAll=true even on op 0
+  await pQuake.command({path: [70, 25, -1, 0, 0], args: [2, 100, 1, 0, 0, 300, [64, 0, 0]], named: [], scene: 's', line: 22});
+  assert.equal(quakeCalls.at(-1).kind, 'zoom');
+  assert.equal(quakeCalls.at(-1).shakeAll, true);
+  // Verify SiglusDisplay routes shakeAll=false to stageContent and shakeAll=true to sceneLayers
+  const animTargets = [];
+  const fakeDisp = Object.assign(Object.create(SiglusDisplay.prototype), {
+    width: 1280,
+    height: 720,
+    quakes: new Map(),
+    stageContent: {
+      style: {},
+      animate() {
+        animTargets.push('stageContent');
+        return {cancel() {}, onfinish: null};
+      },
+    },
+    sceneLayers: {
+      style: {},
+      animate() {
+        animTargets.push('sceneLayers');
+        return {cancel() {}, onfinish: null};
+      },
+    },
+  });
+  fakeDisp.startQuake(0, 100, 1, 0, 20, [1, 0], false, false);
+  fakeDisp.startQuake(1, 100, 1, 0, 20, [1, 0], false, true);
+  fakeDisp.startZoomQuake(2, 100, 1, 0, 64, 0, 0, false);
+  fakeDisp.startZoomQuake(3, 100, 1, 0, 64, 0, 0, true);
+  assert.deepEqual(animTargets, ['stageContent', 'sceneLayers', 'stageContent', 'sceneLayers']);
+
+  // 4) disc-039: blend mode 2 reverse subtraction (compositeReverseSubtract) pixel math & clamping
+  const dst = new Uint8ClampedArray([
+    100, 50, 200, 255, // pixel (0,0)
+    30, 255, 10, 180,  // pixel (1,0)
+  ]);
+  const src = new Uint8ClampedArray([
+    40, 100, 100, 255, // full alpha: (100-40=60, max(0,50-100)=0, 200-100=100), alpha preserved 255
+    100, 100, 20, 128, // half alpha: sub = trunc(c*128/255) = (50, 50, 10) -> (0, 205, 0), alpha preserved 180
+  ]);
+  compositeReverseSubtract(dst, 2, 1, src, 2, 1, 0, 0);
+  assert.deepEqual([...dst], [60, 0, 100, 255, 0, 205, 0, 180]);
 });

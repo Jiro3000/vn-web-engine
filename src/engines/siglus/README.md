@@ -565,8 +565,11 @@ skippable wait at `0x15aed` while the incoming wipe is still active.
 
 - The browser uses fractional inherited opacity. The native renderer
   divides multiplied parent and child alpha by 255 with integer truncation
-  at each level. Mode 2 reverse subtraction remains unimplemented. The
-  return and exit scenes wait out the scripted confirmation fade.
+  at each level. Mode 2 reverse subtraction uses exact pixel subtraction
+  (`dst - trunc(src * a / 255)`) for composite G00 layers and an inverted
+  RGB matrix with `mix-blend-mode: multiply` (`dst * (1 - a * src)`) on live
+  DOM sprite/GAN layers. The return and exit scenes wait out the scripted
+  confirmation fade.
 
 - History can resume a stored checkpoint from the current runtime or a newer
   browser save. The browser keeps checkpoints per page within the configured
@@ -620,9 +623,10 @@ skippable wait at `0x15aed` while the incoming wipe is still active.
 - Character stacking, relative pose offsets and motion still use browser
   approximations. The browser's text layout, day cards, transition masks,
   dizziness and motion effects approximate the script's native
-  compositing. Flash and zoom quake presets retain the earlier
-  browser approximation. Range-scoped quakes and the exact result of
-  opening a system menu during a quake need verification.
+  compositing. Translation (`type 0/1`) and zoom (`type 2`,
+  `0x3e800 / (256 - power)`) quakes follow the native `0x54ea00`/`0x60a3a0`
+  waveforms and order-scoped `start` vs `start_all` targets; the exact result
+  of opening a system menu during a quake still needs verification.
   The embedded PE sets the message slide flag and duration at `0x550813`
   and schedules a line offset at `0x5da999`. The browser slides the text
   within the configured row count and keeps the full message for history.

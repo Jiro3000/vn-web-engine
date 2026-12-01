@@ -113,6 +113,62 @@ export interface ObjectIntEvent {
   endAt: number;
 }
 
+export interface ScreenEffectState {
+  x?: number;
+  y?: number;
+  z?: number;
+  mono: number;
+  reverse: number;
+  bright: number;
+  dark: number;
+  colorR: number;
+  colorG: number;
+  colorB: number;
+  colorRate: number;
+  addR: number;
+  addG: number;
+  addB: number;
+  /** True when effect covers message/overlays (screen.effect 70.31.* or endOrder >= mwndOrder). */
+  affectAll?: boolean;
+  /** Active animated intEvent channels keyed by effect prop index 0..13. */
+  events?: ReadonlyMap<number, ObjectIntEvent>;
+}
+
+/**
+ * Pixel-exact D3D9 D3DBLENDOP_REVSUBTRACT (blend mode 2) for composite G00 layers:
+ * dstRGB = max(0, dstRGB - trunc(srcRGB * srcA / 255)), preserving dstA.
+ */
+export function compositeReverseSubtract(
+  dstData: Uint8ClampedArray,
+  dstWidth: number,
+  dstHeight: number,
+  srcData: Uint8ClampedArray,
+  srcWidth: number,
+  srcHeight: number,
+  drawX: number,
+  drawY: number,
+): void {
+  const ox = Math.trunc(drawX);
+  const oy = Math.trunc(drawY);
+  const x0 = Math.max(0, ox);
+  const y0 = Math.max(0, oy);
+  const x1 = Math.min(dstWidth, ox + srcWidth);
+  const y1 = Math.min(dstHeight, oy + srcHeight);
+  for (let y = y0; y < y1; y++) {
+    const sy = y - oy;
+    for (let x = x0; x < x1; x++) {
+      const sx = x - ox;
+      const si = (sy * srcWidth + sx) * 4;
+      const sa = srcData[si + 3]!;
+      if (sa === 0) continue;
+      const di = (y * dstWidth + x) * 4;
+      dstData[di] = Math.max(0, dstData[di]! - Math.trunc((srcData[si]! * sa) / 255));
+      dstData[di + 1] = Math.max(0, dstData[di + 1]! - Math.trunc((srcData[si + 1]! * sa) / 255));
+      dstData[di + 2] = Math.max(0, dstData[di + 2]! - Math.trunc((srcData[si + 2]! * sa) / 255));
+    }
+  }
+}
+
 /** Evaluates a Siglus object intEvent at timestamp `now`, returning undefined once a one-shot event finishes. */
 export function evalObjectIntEvent(ev: ObjectIntEvent, now: number): number | undefined {
   const elapsed = now - ev.started;
@@ -663,10 +719,13 @@ class MissingSiglusImageError extends Error {}
 export class SiglusDisplay {
   readonly stage = document.createElement('div');
   private readonly sceneLayers = document.createElement('div');
+  private readonly stageContent = document.createElement('div');
   private readonly layers = document.createElement('div');
   private readonly cast = document.createElement('div');
   private readonly effect = document.createElement('div');
   private readonly effectTint = document.createElement('div');
+  private screenEffectRaf?: number;
+  private screenEffectFilterEl?: SVGFilterElement;
   private readonly activeEffects = new Map<number, StageEffect>();
   private readonly pendingEffects = new Map<number, StageEffect | null>();
   private castTransition?: Promise<void>;
@@ -904,10 +963,11 @@ export class SiglusDisplay {
     this.editLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:3';
     this.sceneLayers.style.cssText = 'position:absolute;inset:0;pointer-events:none';
     this.sceneLayers.dataset.siglusSceneLayers = '';
+    this.stageContent.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+    this.stageContent.dataset.siglusStageContent = '';
+    this.stageContent.append(this.layers, this.cast, this.effect);
     this.sceneLayers.append(
-      this.layers,
-      this.cast,
-      this.effect,
+      this.stageContent,
       this.message,
       this.controls,
       this.systemFrontLayer,
@@ -1227,6 +1287,7 @@ export class SiglusDisplay {
   setScenePaused(paused: boolean): void {
     const animations = [
       ...this.sceneLayers.getAnimations(),
+      ...this.stageContent.getAnimations(),
       ...[this.layers, this.cast, this.effect].flatMap((layer) =>
         layer.getAnimations({subtree: true}),
       ),
@@ -2436,10 +2497,35 @@ export class SiglusDisplay {
       const context = composition.getContext('2d', {willReadFrequently: true})!;
       for (const [idx, {frame, blend}] of loaded.entries()) {
         if (frame.width <= 0 || frame.height <= 0) continue;
-        context.globalCompositeOperation =
-          blend === '3' ? 'multiply' : blend === '1' ? 'lighter' : 'source-over';
         const {drawX, drawY} = placements[idx]!;
-        context.drawImage(frame.image, drawX, drawY);
+        if (blend === '2') {
+          const srcCanvas = new OffscreenCanvas(frame.width, frame.height);
+          const srcCtx = srcCanvas.getContext('2d', {willReadFrequently: true})!;
+          srcCtx.drawImage(frame.image, 0, 0);
+          const srcImg = srcCtx.getImageData(0, 0, frame.width, frame.height);
+          const dstImg = context.getImageData(0, 0, width, height);
+          compositeReverseSubtract(
+            dstImg.data,
+            width,
+            height,
+            srcImg.data,
+            frame.width,
+            frame.height,
+            drawX,
+            drawY,
+          );
+          context.putImageData(dstImg, 0, 0);
+        } else {
+          context.globalCompositeOperation =
+            blend === '4'
+              ? 'screen'
+              : blend === '3'
+                ? 'multiply'
+                : blend === '1'
+                  ? 'lighter'
+                  : 'source-over';
+          context.drawImage(frame.image, drawX, drawY);
+        }
       }
       const result: Graphic = {
         image: composition.transferToImageBitmap(),
@@ -2719,7 +2805,8 @@ export class SiglusDisplay {
       };
     }
     const layers = [this.layers, this.cast, this.effect, this.message, this.controls].filter(
-      (layer) => layer.parentElement === this.sceneLayers,
+      (layer) =>
+        layer.parentElement === this.sceneLayers || layer.parentElement === this.stageContent,
     );
     const include = limit && ((element: HTMLElement) => {
       const value = element === this.message || element === this.controls
@@ -3140,7 +3227,7 @@ export class SiglusDisplay {
         if (
           fan &&
           duration > 0 &&
-          this.cast.parentElement !== this.sceneLayers &&
+          this.cast.parentElement !== this.stageContent &&
           (generation === this.stageGeneration || this.cast.parentElement !== this.layers)
         ) {
           this.cast.inert = false;
@@ -3496,6 +3583,10 @@ export class SiglusDisplay {
           }
           const ganBlendTarget = clip && !object.children ? clip.viewport : ganLayer;
           if (object.blend === 1) ganBlendTarget.style.mixBlendMode = 'plus-lighter';
+          if (object.blend === 2) {
+            ganBlendTarget.style.mixBlendMode = 'multiply';
+            ganLayer.style.filter = this.reverseSubtractFilterUrl();
+          }
           if (object.blend === 3) ganBlendTarget.style.mixBlendMode = 'multiply';
           if (object.blend === 4) ganBlendTarget.style.mixBlendMode = 'screen';
           this.applyObjectPosition(ganLayer, object);
@@ -3618,6 +3709,7 @@ export class SiglusDisplay {
       }
       const blendTarget = clip && !object.children ? clip.viewport : element;
       if (object.blend === 1) blendTarget.style.mixBlendMode = 'plus-lighter';
+      if (object.blend === 2) blendTarget.style.mixBlendMode = 'multiply';
       if (object.blend === 3) blendTarget.style.mixBlendMode = 'multiply';
       if (object.blend === 4) blendTarget.style.mixBlendMode = 'screen';
       this.applyObjectPosition(element, object, placement.originX, placement.originY);
@@ -4197,6 +4289,14 @@ export class SiglusDisplay {
     filter.append(transform);
   }
 
+  private reverseSubtractFilterUrl(): string {
+    // Native D3D9 blend mode 2 (D3DBLENDOP_REVSUBTRACT): invert RGB while keeping alpha,
+    // paired with mix-blend-mode: multiply -> out = dst * (1 - srcA * srcRGB).
+    return this.colorFilterUrl('blend:revsub', (filter) => {
+      this.appendColorMatrix(filter, '-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0');
+    });
+  }
+
   private toneCurveFilterUrl(index: number): string | undefined {
     const curve = this.toneCurves?.get(index);
     if (!curve) return;
@@ -4294,6 +4394,7 @@ export class SiglusDisplay {
     }
     const toneFilter =
       object.tonecurveNo !== undefined ? this.toneCurveFilterUrl(object.tonecurveNo) : undefined;
+    const subFilter = object.blend === 2 ? this.reverseSubtractFilterUrl() : undefined;
     const staticColorFilter = (cp: DrawObject['colorProps']): string => {
       if (!cp) return '';
       const needsMatrix =
@@ -4337,6 +4438,7 @@ export class SiglusDisplay {
       const needsAnimatedMatrix =
         activeColorEvents.length > 1 ||
         Boolean(toneFilter) ||
+        Boolean(subFilter) ||
         Boolean(baseCp.colorRate && baseCp.colorRate > 0) ||
         Boolean(baseCp.bright && baseCp.bright > 0) ||
         Boolean(baseCp.addR || baseCp.addG || baseCp.addB) ||
@@ -4368,7 +4470,7 @@ export class SiglusDisplay {
         filterEl.append(matrixEl);
         this.colorFilterSvg.firstElementChild!.append(filterEl);
         const dynUrl = `url(#${filterId})`;
-        element.style.filter = [dynUrl, toneFilter].filter(Boolean).join(' ');
+        element.style.filter = [dynUrl, toneFilter, subFilter].filter(Boolean).join(' ');
         const identityMatrix = '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0';
         const sample = (t: number): boolean => {
           let running = false;
@@ -4386,7 +4488,9 @@ export class SiglusDisplay {
         const stillRunning = sample(now);
         if (!stillRunning) {
           filterEl.remove();
-          element.style.filter = [staticColorFilter(object.colorProps), toneFilter].filter(Boolean).join(' ');
+          element.style.filter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
+            .filter(Boolean)
+            .join(' ');
         } else {
           let mounted = false;
           let unmountedTicks = 0;
@@ -4403,7 +4507,7 @@ export class SiglusDisplay {
             }
             if (!sample(performance.now())) {
               cleanup();
-              element.style.filter = [staticColorFilter(object.colorProps), toneFilter]
+              element.style.filter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
                 .filter(Boolean)
                 .join(' ');
               return;
@@ -4443,7 +4547,9 @@ export class SiglusDisplay {
         anim.currentTime = Math.max(0, now - ev.started);
       }
     } else {
-      const staticFilter = [staticColorFilter(object.colorProps), toneFilter].filter(Boolean).join(' ');
+      const staticFilter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
+        .filter(Boolean)
+        .join(' ');
       if (staticFilter) element.style.filter = staticFilter;
     }
     const hasLoopScale = Boolean(
@@ -5235,7 +5341,7 @@ export class SiglusDisplay {
     } finally {
       for (const gan of retired) this.removeStageEffect(gan);
       this.cast.replaceChildren(...cast.children);
-      if (this.cast.parentElement !== this.sceneLayers) this.layers.after(this.cast);
+      if (this.cast.parentElement !== this.stageContent) this.layers.after(this.cast);
       this.cast.inert = false;
       cast.remove();
       for (const effect of this.activeEffects.values())
@@ -5284,6 +5390,7 @@ export class SiglusDisplay {
     power: number,
     direction: readonly [number, number],
     centered = false,
+    shakeAll = false,
   ): number {
     this.quakes.get(slot)?.animation.cancel();
     this.quakes.delete(slot);
@@ -5328,7 +5435,8 @@ export class SiglusDisplay {
       const [x, y] = displacement(Math.round(duration * offset));
       return {offset, translate: `${x}px ${y}px`, easing: 'steps(1, end)'};
     });
-    const animation = this.sceneLayers.animate(keyframes, {
+    const target = (shakeAll ? this.sceneLayers : this.stageContent) ?? this.sceneLayers;
+    const animation = target.animate(keyframes, {
       duration,
       iterations: infinite ? Infinity : 1,
       composite: 'add',
@@ -5348,6 +5456,7 @@ export class SiglusDisplay {
     power: number,
     centerX: number,
     centerY: number,
+    shakeAll = false,
   ): number {
     this.quakes.get(slot)?.animation.cancel();
     this.quakes.delete(slot);
@@ -5357,7 +5466,8 @@ export class SiglusDisplay {
     if (period <= 0 || duration <= 0) return 0;
     const originX = this.width / 2 + centerX;
     const originY = this.height / 2 + centerY;
-    this.sceneLayers.style.transformOrigin = `${originX}px ${originY}px`;
+    const target = (shakeAll ? this.sceneLayers : this.stageContent) ?? this.sceneLayers;
+    target.style.transformOrigin = `${originX}px ${originY}px`;
     // Native 1.1.141.3 0x60a3a0 lines 154-181: clamp power [0, 255], peak = trunc(0x3e800 / (256 - power)),
     // quadratic ease 1000 -> mid -> peak -> mid -> 1000.
     const clampedPower = Math.max(0, Math.min(255, power | 0));
@@ -5387,7 +5497,7 @@ export class SiglusDisplay {
       }
       return {offset, transform: `scale(${(permille / 1000).toFixed(4)})`};
     });
-    const animation = this.sceneLayers.animate(keyframes, {
+    const animation = target.animate(keyframes, {
       duration,
       iterations: infinite ? Infinity : 1,
     });
@@ -5699,24 +5809,127 @@ export class SiglusDisplay {
     }
   }
 
-  setScreenEffect(state: {
-    mono: number;
-    reverse: number;
-    bright: number;
-    dark: number;
-    colorR: number;
-    colorG: number;
-    colorB: number;
-    colorRate: number;
-    addR: number;
-    addG: number;
-    addB: number;
-  }): void {
+  private clearScreenEffectAnimation(): void {
+    if (this.screenEffectRaf !== undefined) {
+      cancelAnimationFrame(this.screenEffectRaf);
+      this.screenEffectRaf = undefined;
+    }
+    this.screenEffectFilterEl?.remove();
+    this.screenEffectFilterEl = undefined;
+  }
+
+  setScreenEffect(state: ScreenEffectState): void {
+    this.clearScreenEffectAnimation();
     this.effectTint.style.display = 'none';
-    const matrix = computeColorMatrix(state);
-    this.sceneLayers.style.filter = matrix
-      ? this.colorFilterUrl(matrix, (filter) => this.appendColorMatrix(filter, matrix))
-      : '';
+    const target = (state.affectAll ? this.sceneLayers : this.stageContent) ?? this.sceneLayers;
+    const other = target === this.sceneLayers ? this.stageContent : this.sceneLayers;
+    if (other && other !== target) {
+      other.style.filter = '';
+      other.style.translate = '';
+    }
+    const applyStatic = (cur: ScreenEffectState): void => {
+      const matrix = computeColorMatrix(cur);
+      target.style.filter = matrix
+        ? this.colorFilterUrl(matrix, (filter) => this.appendColorMatrix(filter, matrix))
+        : '';
+      const x = Math.trunc(cur.x ?? 0);
+      const y = Math.trunc(cur.y ?? 0);
+      target.style.translate = x || y ? `${x}px ${y}px` : '';
+    };
+    const events = state.events;
+    if (!events || !events.size) {
+      applyStatic(state);
+      return;
+    }
+    const now = performance.now();
+    const active: [number, ObjectIntEvent][] = [];
+    for (const [prop, ev] of events) {
+      if (ev.duration > 0 && (ev.mode !== 0 || now < ev.endAt)) active.push([prop, ev]);
+    }
+    if (!active.length) {
+      applyStatic(state);
+      return;
+    }
+    const propKeys: Readonly<Record<number, keyof ScreenEffectState>> = {
+      0: 'x',
+      1: 'y',
+      2: 'z',
+      3: 'mono',
+      4: 'reverse',
+      5: 'bright',
+      6: 'dark',
+      7: 'colorR',
+      8: 'colorG',
+      9: 'colorB',
+      10: 'colorRate',
+      11: 'addR',
+      12: 'addG',
+      13: 'addB',
+    };
+    const hasColorEvent = active.some(([prop]) => prop >= 3 && prop <= 13);
+    let matrixEl: SVGFEColorMatrixElement | undefined;
+    const identityMatrix = '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0';
+    if (hasColorEvent && typeof document !== 'undefined') {
+      if (!this.colorFilterSvg) {
+        const svg = document.createElementNS(svgNamespace, 'svg');
+        svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
+        svg.append(document.createElementNS(svgNamespace, 'defs'));
+        this.stage.append(svg);
+        this.colorFilterSvg = svg;
+      }
+      const filterId = `siglus-screen-fx-${++this.dynamicColorFilterId}`;
+      const filterEl = document.createElementNS(svgNamespace, 'filter');
+      filterEl.id = filterId;
+      filterEl.setAttribute('color-interpolation-filters', 'sRGB');
+      matrixEl = document.createElementNS(svgNamespace, 'feColorMatrix');
+      matrixEl.setAttribute('type', 'matrix');
+      filterEl.append(matrixEl);
+      this.colorFilterSvg.firstElementChild!.append(filterEl);
+      this.screenEffectFilterEl = filterEl;
+      target.style.filter = `url(#${filterId})`;
+    } else {
+      const matrix = computeColorMatrix(state);
+      target.style.filter = matrix
+        ? this.colorFilterUrl(matrix, (filter) => this.appendColorMatrix(filter, matrix))
+        : '';
+    }
+    const sample = (t: number): boolean => {
+      let running = false;
+      const cur: ScreenEffectState = {...state};
+      for (const [prop, ev] of active) {
+        const v = evalObjectIntEvent(ev, t);
+        if (v !== undefined) {
+          running = true;
+          const clamped = prop >= 3 && prop <= 13 ? Math.max(0, Math.min(255, Math.trunc(v))) : Math.trunc(v);
+          const key = propKeys[prop];
+          if (key) (cur as unknown as Record<string, number>)[key] = clamped;
+        }
+      }
+      if (matrixEl) matrixEl.setAttribute('values', computeColorMatrix(cur) ?? identityMatrix);
+      const x = Math.trunc(cur.x ?? 0);
+      const y = Math.trunc(cur.y ?? 0);
+      target.style.translate = x || y ? `${x}px ${y}px` : '';
+      return running;
+    };
+    if (!sample(now)) {
+      this.clearScreenEffectAnimation();
+      applyStatic(state);
+      return;
+    }
+    if (typeof requestAnimationFrame !== 'function') return;
+    const tick = () => {
+      if (this.signal.aborted) {
+        this.clearScreenEffectAnimation();
+        return;
+      }
+      if (!sample(performance.now())) {
+        this.clearScreenEffectAnimation();
+        applyStatic(state);
+        return;
+      }
+      this.screenEffectRaf = requestAnimationFrame(tick);
+    };
+    this.screenEffectRaf = requestAnimationFrame(tick);
   }
 
   closeMessage(): void {
@@ -6336,6 +6549,7 @@ export class SiglusDisplay {
   }
 
   dispose(): void {
+    this.clearScreenEffectAnimation();
     this.g00Worker?.terminate();
     this.systemLayerDraws.delete(this.systemLayer);
     this.systemLayerDraws.delete(this.systemFrontLayer);

@@ -46,6 +46,8 @@ import {
   orderedObjects,
   serializeDrawObject,
   type DrawObject,
+  type ObjectIntEvent,
+  type ScreenEffectState,
   type SerializedDrawObject,
   type SiglusBackground,
   type SiglusCaptureOptions,
@@ -76,6 +78,13 @@ interface SiglusAuditObserver {
   commands: Set<string>;
   properties: Set<string>;
   gameexe: Set<string>;
+}
+
+interface WipeRange {
+  startOrder: number;
+  endOrder: number;
+  startLayer: number;
+  endLayer: number;
 }
 
 const fadeTimes = [
@@ -337,7 +346,7 @@ export class SiglusPlayer {
   private readonly messageOpenAnimations = new Map<number, {type?: number; time?: number}>();
   private readonly messageFilterFiles = new Map<number, string>();
   private readonly messageFrameFiles = new Map<number, string>();
-  private readonly stageEffects = new Map<string, {props: Map<number, number>; events: Map<number, {endAt: number; target: number}>}>();
+  private readonly stageEffects = new Map<string, {props: Map<number, number>; events: Map<number, ObjectIntEvent>}>();
   private readonly maskEvents = new Map<string, {endAt: number; target: number}>();
   private messageObjectsDirty = false;
   private systemObjects?: Map<number, DrawObject>;
@@ -3394,8 +3403,9 @@ export class SiglusPlayer {
     spec: WipeSpec | undefined,
     waitFlag: boolean,
     speedMode = 0,
+    range?: WipeRange,
   ): Promise<void> {
-    const run = this.wipe(duration, spec, speedMode);
+    const run = this.wipe(duration, spec, speedMode, range);
     this.pendingWipe = run;
     if (waitFlag) {
       await run;
@@ -3435,7 +3445,12 @@ export class SiglusPlayer {
     }
   }
 
-  private async wipe(ms: number, fan?: WipeSpec, speedMode = 0): Promise<void> {
+  private async wipe(
+    ms: number,
+    fan?: WipeSpec,
+    speedMode = 0,
+    range?: WipeRange,
+  ): Promise<void> {
     this.lastInputSampleAt = -Infinity;
     this.lastInputSampleScene = undefined;
     const wipeNow = performance.now();
@@ -3514,11 +3529,20 @@ export class SiglusPlayer {
     this.display.finishWipe();
     const back = this.objects[1]!;
     const copiedIds = new Set<number>();
-    for (const [id, object] of this.objects[0]!)
-      if (object.wipeCopy && !back.has(id)) {
+    // 1.1.141.3 0x616060 lines 203-219: front objects outside (startOrder, startLayer)..(endOrder, endLayer)
+    // or marked wipe_copy=1 survive the wipe unless overwritten/erased by an entry in back.
+    for (const [id, object] of this.objects[0]!) {
+      const order = object.order ?? 0;
+      const layer = object.layer ?? 0;
+      const inRange =
+        !range ||
+        ((range.startOrder < order || (range.startOrder === order && range.startLayer <= layer)) &&
+          (order < range.endOrder || (order === range.endOrder && layer <= range.endLayer)));
+      if ((object.wipeCopy || !inRange) && !back.has(id)) {
         back.set(id, this.copyObject(object));
         copiedIds.add(id);
       }
+    }
     // 1.1.141.3 0x616060 lines 210-218: back.wipe_erase (prop 92) clears the slot on front
     // without preserving a front object that had wipe_copy=1.
     for (const [id, backObj] of [...back]) {
@@ -3537,7 +3561,7 @@ export class SiglusPlayer {
     this.objects[0] = nextFront;
     // 1.1.141.3 0x616060 consumes the prepared back page even if no script has set wipe_copy.
     back.clear();
-    this.promoteStageEffectsOnWipe();
+    this.promoteStageEffectsOnWipe(wipeNow);
     this.objectsDirty = false;
     this.objectMoves = undefined;
     const pendingGroups = this.backButtonGroups.size;
@@ -4455,7 +4479,7 @@ export class SiglusPlayer {
 
   private effectSlot(key: string): {
     props: Map<number, number>;
-    events: Map<number, {endAt: number; target: number}>;
+    events: Map<number, ObjectIntEvent>;
   } {
     let slot = this.stageEffects.get(key);
     if (!slot) {
@@ -4487,7 +4511,7 @@ export class SiglusPlayer {
     return 0;
   }
 
-  private promoteStageEffectsOnWipe(): void {
+  private promoteStageEffectsOnWipe(now = performance.now()): void {
     // 1.1.141.3 0x616060 lines 321-347: for each effect slot, if front.wipe_copy (31) == 0
     // or back.wipe_erase (32) == 1, copy back (37.<idx>) to front (38.<idx>) and re-init back (0x609350).
     if (!this.stageEffects?.size) return;
@@ -4505,9 +4529,17 @@ export class SiglusPlayer {
       const backWipeErase = (back?.props.get(32) ?? 0) !== 0;
       if (!frontWipeCopy || backWipeErase) {
         if (back && (back.props.size > 0 || back.events.size > 0)) {
+          const events = new Map<number, ObjectIntEvent>();
+          for (const [ch, ev] of back.events) {
+            events.set(ch, {
+              ...ev,
+              started: now,
+              endAt: ev.mode === 0 ? now + ev.duration + ev.delay : Infinity,
+            });
+          }
           this.stageEffects.set(frontKey, {
             props: new Map(back.props),
-            events: new Map(back.events),
+            events,
           });
         } else {
           this.stageEffects.delete(frontKey);
@@ -4533,17 +4565,56 @@ export class SiglusPlayer {
     if (tail.length === 2) {
       const channel = tail[0]!;
       const op = tail[1]!;
-      // 1.1.141.3 0x54e240: intevent channels 14..27 (0xe..0x1b) map to props 0..13 (x/y/z + mono..add_b).
+      // 1.1.141.3 0x54e240 + 0x609bb0 + 0x5d3d40: intevent channels 14..27 (0xe..0x1b) map to props 0..13.
       const prop = channel >= 14 && channel <= 27 ? channel - 14 : -1;
       if (prop < 0) return undefined;
+      const clampVal = (v: number) => (prop >= 3 && prop <= 13 ? Math.min(255, Math.max(0, v)) : v);
       if (op === 0 || op === 7) {
-        const rawTarget = Number(args[0] ?? 0) | 0;
-        const target = prop >= 3 && prop <= 13 ? Math.min(255, Math.max(0, rawTarget)) : rawTarget;
+        // set / set_real: (target, time, delay, speed_mode[, start])
+        const target = clampVal(Number(args[0] ?? 0) | 0);
         const duration = Math.max(0, Number(args[1] ?? 0));
         const waitDelay = Math.max(0, Number(args[2] ?? 0));
+        const easing = Number(args[3] ?? 0) | 0;
+        const from = args.length >= 5 ? clampVal(Number(args[4] ?? 0) | 0) : (slot.props.get(prop) ?? 0);
+        const now = performance.now();
         slot.props.set(prop, target);
         if (duration + waitDelay > 0 && !this.skipping) {
-          slot.events.set(channel, {endAt: performance.now() + duration + waitDelay, target});
+          slot.events.set(channel, {
+            mode: 0,
+            from,
+            target,
+            duration,
+            delay: waitDelay,
+            easing,
+            started: now,
+            endAt: now + duration + waitDelay,
+          });
+        } else {
+          slot.events.delete(channel);
+        }
+        this.applyScreenEffects();
+        return 0;
+      }
+      if (op === 1 || op === 8 || op === 2 || op === 9) {
+        // loop / loop_real (mode=1) & turn / turn_real (mode=2): (start, end, time, delay, speed_mode)
+        const from = clampVal(Number(args[0] ?? 0) | 0);
+        const target = clampVal(Number(args[1] ?? 0) | 0);
+        const duration = Math.max(0, Number(args[2] ?? 0));
+        const waitDelay = Math.max(0, Number(args[3] ?? 0));
+        const easing = Number(args[4] ?? 0) | 0;
+        const now = performance.now();
+        slot.props.set(prop, target);
+        if (duration > 0) {
+          slot.events.set(channel, {
+            mode: op === 1 || op === 8 ? 1 : 2,
+            from,
+            target,
+            duration,
+            delay: waitDelay,
+            easing,
+            started: now,
+            endAt: Infinity,
+          });
         } else {
           slot.events.delete(channel);
         }
@@ -4559,17 +4630,23 @@ export class SiglusPlayer {
       }
       if (op === 4 || op === 10) {
         const ev = slot.events.get(channel);
-        if (ev && !this.skipping) {
+        if (ev && ev.mode === 0 && !this.skipping) {
           const remaining = Math.ceil(ev.endAt - performance.now());
-          if (remaining > 0) await this.delay(remaining, op === 10);
+          if (remaining > 0) {
+            const skipped = await this.delay(remaining, op === 10);
+            slot.events.delete(channel);
+            this.applyScreenEffects();
+            return op === 10 ? Number(skipped) : 0;
+          }
         }
         slot.events.delete(channel);
+        this.applyScreenEffects();
         return 0;
       }
       if (op === 5) {
         const ev = slot.events.get(channel);
         if (!ev) return 0;
-        if (performance.now() >= ev.endAt) {
+        if (ev.mode === 0 && performance.now() >= ev.endAt) {
           slot.events.delete(channel);
           return 0;
         }
@@ -4580,7 +4657,14 @@ export class SiglusPlayer {
   }
 
   private applyScreenEffects(): void {
-    const agg = {
+    const now = performance.now();
+    const mwndOrder = Number(this.game?.config?.get('MWND.ORDER') ?? 200) | 0;
+    const activeEvents = new Map<number, ObjectIntEvent>();
+    let affectAll = false;
+    const agg: ScreenEffectState = {
+      x: 0,
+      y: 0,
+      z: 0,
       mono: 0,
       reverse: 0,
       bright: 0,
@@ -4593,24 +4677,56 @@ export class SiglusPlayer {
       addG: 0,
       addB: 0,
     };
-    for (const [key, {props}] of this.stageEffects) {
+    for (const [key, {props, events}] of this.stageEffects) {
       // Only front (38.*) and screen (70.*) effects affect the visible stage
       if (!key.startsWith('38.') && !key.startsWith('70.')) continue;
-      agg.mono = Math.max(agg.mono, props.get(3) ?? 0);
-      agg.reverse = Math.max(agg.reverse, props.get(4) ?? 0);
-      agg.bright = Math.max(agg.bright, props.get(5) ?? 0);
-      agg.dark = Math.max(agg.dark, props.get(6) ?? 0);
+      let hasActive = false;
+      const x = props.get(0) ?? 0;
+      const y = props.get(1) ?? 0;
+      const z = props.get(2) ?? 0;
+      if (x || y || z) {
+        agg.x = (agg.x ?? 0) + x;
+        agg.y = (agg.y ?? 0) + y;
+        agg.z = (agg.z ?? 0) + z;
+        hasActive = true;
+      }
+      const mono = props.get(3) ?? 0;
+      const reverse = props.get(4) ?? 0;
+      const bright = props.get(5) ?? 0;
+      const dark = props.get(6) ?? 0;
       const rate = props.get(10) ?? 0;
+      const addR = props.get(11) ?? 0;
+      const addG = props.get(12) ?? 0;
+      const addB = props.get(13) ?? 0;
+      if (mono || reverse || bright || dark || rate || addR || addG || addB) hasActive = true;
+      agg.mono = Math.max(agg.mono, mono);
+      agg.reverse = Math.max(agg.reverse, reverse);
+      agg.bright = Math.max(agg.bright, bright);
+      agg.dark = Math.max(agg.dark, dark);
       if (rate > agg.colorRate) {
         agg.colorRate = rate;
         agg.colorR = props.get(7) ?? 0;
         agg.colorG = props.get(8) ?? 0;
         agg.colorB = props.get(9) ?? 0;
       }
-      agg.addR = Math.max(agg.addR, props.get(11) ?? 0);
-      agg.addG = Math.max(agg.addG, props.get(12) ?? 0);
-      agg.addB = Math.max(agg.addB, props.get(13) ?? 0);
+      agg.addR = Math.max(agg.addR, addR);
+      agg.addG = Math.max(agg.addG, addG);
+      agg.addB = Math.max(agg.addB, addB);
+      for (const [channel, ev] of events) {
+        if (ev.mode === 0 && now >= ev.endAt) continue;
+        const prop = channel - 14;
+        if (prop >= 0 && prop <= 13) {
+          activeEvents.set(prop, ev);
+          hasActive = true;
+        }
+      }
+      if (hasActive) {
+        const endOrder = props.get(29) ?? 0;
+        if (key.startsWith('70.') || endOrder >= mwndOrder) affectAll = true;
+      }
     }
+    agg.affectAll = affectAll;
+    if (activeEvents.size) agg.events = activeEvents;
     this.display.setScreenEffect(agg);
   }
 
@@ -4983,13 +5099,17 @@ export class SiglusPlayer {
           break;
         case 7:
         case 23: {
-          // global.wipe (7) / global.wipe_all (23) (0x6a7cd0):
+          // global.wipe (7) / global.wipe_all (23) (0x56e0d0 -> 0x6b3640):
           // named IDs: 0=type, 1=time, 2=speed_mode, 3=option[], 4=start_order, 5=end_order,
           // 6=start_layer, 7=end_layer, 8=wait (default 1)
           const positional = args.length - command.named.length;
           const parameter = (id: number) => {
             const index = command.named.indexOf(id);
             return index >= 0 ? args[positional + index] : id < positional ? args[id] : undefined;
+          };
+          const named = (id: number) => {
+            const index = command.named.indexOf(id);
+            return index >= 0 ? args[positional + index] : undefined;
           };
           const wipeType = Number(parameter(0) ?? 0);
           // 1.1.141.3 0x56e0d0 line 137: default wipe duration is 500ms (instant 0ms for type 1).
@@ -4998,6 +5118,12 @@ export class SiglusPlayer {
           const rawOptions = parameter(3);
           const options = Array.isArray(rawOptions) ? rawOptions.map((v) => Number(v)) : [];
           const waitFlag = parameter(8) === undefined ? true : Boolean(Number(parameter(8)));
+          const range: WipeRange = {
+            startOrder: Number(named(4) ?? 0) | 0,
+            endOrder: Number(named(5) ?? (root === 23 ? 2147483647 : 0)) | 0,
+            startLayer: Number(named(6) ?? -2147483648) | 0,
+            endLayer: Number(named(7) ?? 2147483647) | 0,
+          };
           let spec: Parameters<SiglusPlayer['wipe']>[1];
           if (wipeType === 60 && options.length > 0) {
             const softness = Number(options[0] ?? 0);
@@ -5011,7 +5137,7 @@ export class SiglusPlayer {
           } else if (wipeType !== 0 && wipeType !== 1) {
             spec = proceduralWipeMask(wipeType, 256, 144, options);
           }
-          await this.runWipeCommand(duration, spec, waitFlag, speedMode);
+          await this.runWipeCommand(duration, spec, waitFlag, speedMode, range);
           break;
         }
         case 8:
@@ -5097,21 +5223,40 @@ export class SiglusPlayer {
             this.pendingWipe = undefined;
           }
           break;
-        case 50: // global.mask_wipe_all (0x56aba0 -> 0x6a7e50)
+        case 50: // global.mask_wipe_all (0x56e0d0 -> 0x6b3730)
         case 51: {
-          // global.mask_wipe(mask_name, wipe_type, duration, start_time?, options?...)
+          // 1.1.141.3 0x56e0d0 lines 189-268:
+          // positional: (mask_name, wipe_type?, time?, speed_mode?, options[]?)
+          // named IDs: 0=type, 1=time, 2=speed_mode, 3=option[], 4=start_order, 5=end_order,
+          // 6=start_layer, 7=end_layer, 8=wait (default 1)
           const positional = args.length - command.named.length;
-          const waitIndex = command.named.indexOf(8);
-          const waitFlag =
-            waitIndex >= 0 ? Boolean(Number(args[positional + waitIndex])) : true;
+          const named = (id: number) => {
+            const index = command.named.indexOf(id);
+            return index >= 0 ? args[positional + index] : undefined;
+          };
           const maskName = s(0);
-          // 1.1.141.3 0x56e0d0 lines 137 & 190-198: mask_wipe default time is 500ms when omitted.
-          const duration = positional >= 3 ? n(2) : 500;
-          const options = args.find(Array.isArray);
-          const softness = Array.isArray(options) ? wipeSoftness(Number(options[0] ?? 0)) : 0;
-          const reverse = Array.isArray(options) && Boolean(options[1] ?? 0);
-          const mask = maskName ? await this.display.loadMaskWipe(maskName, softness, reverse) : undefined;
-          await this.runWipeCommand(duration, mask, waitFlag);
+          const wipeType = Number(named(0) ?? (positional >= 2 ? args[1] : 0));
+          const rawTime = Number(named(1) ?? (positional >= 3 ? args[2] : 500));
+          const duration = wipeType === 1 ? 0 : rawTime;
+          const speedMode = Number(named(2) ?? (positional >= 4 ? args[3] : 0));
+          const rawOptions =
+            named(3) ??
+            (positional >= 5 && Array.isArray(args[4]) ? args[4] : args.find(Array.isArray));
+          const options = Array.isArray(rawOptions) ? rawOptions.map((v) => Number(v)) : [];
+          const waitFlag = named(8) === undefined ? true : Boolean(Number(named(8)));
+          const range: WipeRange = {
+            startOrder: Number(named(4) ?? 0) | 0,
+            endOrder: Number(named(5) ?? (root === 50 ? 2147483647 : 0)) | 0,
+            startLayer: Number(named(6) ?? -2147483648) | 0,
+            endLayer: Number(named(7) ?? 2147483647) | 0,
+          };
+          const softness = wipeSoftness(Number(options[0] ?? 0));
+          const reverse = Boolean(options[1] ?? 0);
+          const mask =
+            wipeType === 1 || !maskName
+              ? undefined
+              : await this.display.loadMaskWipe(maskName, softness, reverse);
+          await this.runWipeCommand(duration, mask, waitFlag, speedMode, range);
           break;
         }
         case 54:
@@ -6635,6 +6780,14 @@ export class SiglusPlayer {
         const period = n(1);
         const cycles = n(2);
         const decayCycles = args.length >= 5 ? n(3) : 0;
+        // 1.1.141.3 0x54ea00 lines 89-134: ops 0..3 default order=[0, 0] (stage only);
+        // ops 4..7 (start_all*) default order=[INT32_MIN, INT32_MAX] (all orders incl. mwnd);
+        // overload 2+ (args.length >= 7) supplies explicit begin_order (arg4), end_order (arg5).
+        const defaultAll = operation >= 4;
+        const beginOrder = args.length >= 7 ? n(4) | 0 : defaultAll ? -2147483648 : 0;
+        const endOrder = args.length >= 7 ? n(5) | 0 : defaultAll ? 2147483647 : 0;
+        const mwndOrder = Number(this.game?.config?.get('MWND.ORDER') ?? 200) | 0;
+        const shakeAll = endOrder >= mwndOrder || beginOrder < 0;
         if (this.skipping || this.quakeStopped) return 0;
         let duration = 0;
         if (type === 0 || type === 1) {
@@ -6661,6 +6814,7 @@ export class SiglusPlayer {
             Number(parameters[0] ?? 0),
             direction,
             type === 1,
+            shakeAll,
           );
         } else if (type === 2) {
           // 0x54ea00 & 0x60a3a0 start_zoom: [power, center_x, center_y]
@@ -6672,6 +6826,7 @@ export class SiglusPlayer {
             Number(parameters[0] ?? 0),
             Number(parameters[1] ?? 0),
             Number(parameters[2] ?? 0),
+            shakeAll,
           );
         } else {
           return 0;

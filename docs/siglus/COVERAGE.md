@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-01T14:14:42.554Z`
+Generated: `2026-12-01T14:47:43.955Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-12-01T14:14:42.554Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 458 | 333 | 207 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 468 | 339 | 210 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
-| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 33 | 20 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 222 | 160 | 65 | 791 | 1,254 | 0 | 12 | 0 |
-| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 112 | 111 | 105 | 280 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 82 | 26 | 12 | 171 | 277 | 0 | 93 | 0 |
+| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 20 | 30 | 47 | 0 | 1 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 228 | 162 | 66 | 791 | 1,254 | 0 | 12 | 0 |
+| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 115 | 113 | 107 | 280 | 395 | 0 | 0 | 0 |
+| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 83 | 27 | 12 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-01T14:14:30.892Z`
-- Total Mutants: **74** | Killed: **74** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-01T14:46:40.665Z`
+- Total Mutants: **80** | Killed: **80** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -94,3 +94,7 @@ Generated: `2026-12-01T14:14:42.554Z`
 - `disc-033` [fixed]: screen.quake type 0 wrongly parsed parameter[1] as degrees instead of the native 8-way compass table (0..7, out-of-range -> [0,0]), type 1 lacked bidirectional centered [-power/2..+power/2] waveform, and type 2 zoom quake used sine scaling instead of native quadratic 0x3e800/(256-power).
 - `disc-034` [fixed]: global.koe_stop (68) ignored both its 100ms 0-arg default fade and explicit arg0 fade, and global.wipe/wipe_all/mask_wipe (7/23/50/51) defaulted omitted duration to 0ms instead of native 500ms.
 - `disc-035` [fixed]: syscom 301 (get_local_extra_switch_onoff) returned 0 instead of reading the 3rd-field default_onoff from SYSCOMMENU.LOCAL_EXTRA_SWITCH.%03d, and SiglusDisplay.showHistory omitted MSGBK.MOJI_SHADOW_COLOR, ACTIVE_MOJI_{FUCHI,SHADOW}_COLOR, FILTER_MARGIN, and SEPARATOR_{TOP,BOTTOM}_FILE.
+- `disc-036` [fixed]: global.mask_wipe/mask_wipe_all (50/51) omitted named arg parsing (type=0, time=1, speed_mode=2, option=3, start/end_order=4/5, start/end_layer=6/7) and wipeType=1 instant behavior, and wipe/wipe_all (7/23) ignored 0x616060 (startOrder,startLayer)..(endOrder,endLayer) front-object preservation.
+- `disc-037` [fixed]: stage.effect (37.4/38.4/70.31) snapped intevent values immediately instead of animating over duration via 0x5d3d40/0x609bb0 (missing loop/turn ops 1/2/8/9), dropped x/y offsets, and applied stage-scoped color filters over message/system layers instead of stageContent.
+- `disc-038` [fixed]: screen.quake[] (70.25.-1.*, 0x54ea00) shook message/system overlays even on stage-only ops 0..3 (default order [0, 0]) and ignored explicit overload 2+ begin_order/end_order (args 4/5); ops 0..3 now animate stageContent while start_all (ops 4..7) and endOrder>=MWND.ORDER animate sceneLayers.
+- `disc-039` [fixed]: Object blend mode 2 (D3DBLENDOP_REVSUBTRACT) was unimplemented on stage objects/GAN layers and composite G00 layers (which also omitted blend=4 screen); added pixel-exact compositeReverseSubtract and inverted-RGB multiply SVG filter.
