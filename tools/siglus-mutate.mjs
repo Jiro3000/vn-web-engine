@@ -519,9 +519,9 @@ export const MUTATION_CATALOG = [
     id: 'vm.str-search-last-empty',
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/string',
-    description: 'Return receiver.length instead of native -1 for str.search_last("")',
-    target: '        return needle.length === 0 ? -1 : foldAscii(receiver).lastIndexOf(needle);',
-    replacement: '        return foldAscii(receiver).lastIndexOf(needle);',
+    description: 'Return -1 instead of native receiver.length for str.search_last("") (0x55e792..0x55e7df)',
+    target: '        return foldAscii(receiver).lastIndexOf(needle);',
+    replacement: '        return needle.length === 0 ? -1 : foldAscii(receiver).lastIndexOf(needle);',
   },
   // --- Final Audit: math.angle (39.22) & intlist bit16/bit8 mapping (0x55d587..0x55d629) ---
   {
@@ -580,10 +580,14 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/player.ts',
     area: 'minigame-objbtngroup',
     description: 'objbtngroup.start (case 2, 0x5668e0 -> 0x5d1900) must clear prior start_cancel flag and stale decision (disc-027)',
-    target: `        if (command === 10) this.cancelGroups.add(group);
-        else this.cancelGroups.delete(group);
+    target: `        } else {
+          this.cancelGroups.delete(group);
+          this.groupCancelSe.delete(group);
+        }
         this.decisions.delete(group);`,
-    replacement: `        if (command === 10) this.cancelGroups.add(group);`,
+    replacement: `        } else {
+          this.groupCancelSe.delete(group);
+        }`,
   },
   {
     id: 'display.missing-g00-nonfatal',
@@ -864,6 +868,119 @@ export const MUTATION_CATALOG = [
     description: 'releaseSystemObjects must clear systemFrontObjects on EXCALL exit (disc-055)',
     target: '    this.systemFrontObjects = undefined;\n    this.systemFrontObjectsDirty = false;',
     replacement: '    this.systemFrontObjectsDirty = false;',
+  },
+  // --- Batch 2 (disc-056..063): VM string/intlist, intEvent base preservation, object init_param/string_param, objbtngroup, bgm/pcmch, script flags ---
+  {
+    id: 'vm.str-upper-ascii-only',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'vm/string',
+    description: 'str.upper must fold ASCII a-z only, not fullwidth/Unicode (disc-056, 0x6bba90)',
+    target: "        return receiver.replace(/[a-z]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 32));",
+    replacement: '        return receiver.toUpperCase();',
+  },
+  {
+    id: 'vm.str-get-code-oob',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'vm/string',
+    description: 'str.get_code must return -1 (not 0) when out of bounds (disc-056, 0x55e7f1)',
+    target: '        return index >= 0 && index < receiver.length ? receiver.charCodeAt(index) : -1;',
+    replacement: '        return index >= 0 && index < receiver.length ? receiver.charCodeAt(index) : 0;',
+  },
+  {
+    id: 'vm.str-tonum-no-space-skip',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'vm/string',
+    description: 'str.tonum must not skip leading whitespace and must wrap signed 32-bit (disc-056, 0x6bd940)',
+    target: '        if (first < 0 || first > 9) return 0;',
+    replacement: '        if (first < 0 || first > 9) return Number.parseInt(receiver, 10) || 0;',
+  },
+  {
+    id: 'vm.str-mid-len-negative-start',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'vm/string',
+    description: 'str.mid_len must use raw signed start for limit = rawStart + len (disc-056, 0x55e150)',
+    target: '        const limit = rawStart + (Number(args[1] ?? 0) | 0);',
+    replacement: '        const limit = Math.max(0, rawStart) + (Number(args[1] ?? 0) | 0);',
+  },
+  {
+    id: 'vm.intlist-curcall-bit-view',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'vm/intlist',
+    description: 'isIntListReceiver must allow cur_call.L [83, 0] bit views (disc-057, 0x55d3d0)',
+    target: '    if (receiver.length === 2 && receiver[0] === localRoot && receiver[1] === 0) return true;',
+    replacement: '    if (receiver.length === 2 && receiver[0] === localRoot && receiver[1] === 0) return false;',
+  },
+  {
+    id: 'display.intevent-unknown-easing',
+    file: 'src/engines/siglus/display.ts',
+    area: 'display/intevent',
+    description: 'evalObjectIntEvent must return undefined on unknown easing != 0,1,2 (disc-058, 0x5d3d40)',
+    target: '  if (ev.easing !== 0 && ev.easing !== 1 && ev.easing !== 2) return undefined;',
+    replacement: '  if (false) return undefined;',
+  },
+  {
+    id: 'player.intevent-loop-preserves-base',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/intevent',
+    description: 'intEvent.loop/turn (op 1/2) must not overwrite base_value with target (disc-058, 0x5d2100/0x5d2140)',
+    target: '      // intevent.loop / loop_real (0x5d2100, mode=1) & turn / turn_real (0x5d2140, mode=2):\n      // (start, end, time, delay, type); preserves base_value (+0x04) rather than overwriting with target.\n      const from = n(0) | 0;\n      const target = n(1) | 0;\n      const duration = Math.max(0, n(2));\n      const waitDelay = Math.max(0, n(3));\n      const easing = n(4);\n      const now = performance.now();\n      events.set(key, {',
+    replacement: '      const from = n(0) | 0;\n      const target = n(1) | 0;\n      const duration = Math.max(0, n(2));\n      const waitDelay = Math.max(0, n(3));\n      const easing = n(4);\n      const now = performance.now();\n      setVal(target);\n      events.set(key, {',
+  },
+  {
+    id: 'player.intevent-end-preserves-base',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/intevent',
+    description: 'intEvent.end (op 3) must not overwrite base_value with ev.target (disc-058, 0x55db90)',
+    target: '      // intevent.end (0x55db90 case 3): marks loop_type=-1 without overwriting base_value (+0x04).\n      events.delete(key);',
+    replacement: '      const ev = events.get(key);\n      if (ev) setVal(ev.target);\n      events.delete(key);',
+  },
+  {
+    id: 'player.intevent-wait-keeps-loop',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/intevent',
+    description: 'intEvent.wait (op 4) must only delete mode===0 events, preserving active loop/turn (disc-058)',
+    target: '      if (ev && ev.mode === 0) {\n        if (!this.skipping) {\n          const rem = Math.ceil(ev.endAt - performance.now());\n          if (rem > 0) {\n            const skipped = await this.delay(rem, op === 10);\n            events.delete(key);\n            return op === 10 ? Number(skipped) : 0;\n          }\n        }\n        events.delete(key);\n      }',
+    replacement: '      if (ev && ev.mode === 0 && !this.skipping) {\n        const rem = Math.ceil(ev.endAt - performance.now());\n        if (rem > 0) {\n          const skipped = await this.delay(rem, op === 10);\n          events.delete(key);\n          return op === 10 ? Number(skipped) : 0;\n        }\n      }\n      events.delete(key);',
+  },
+  {
+    id: 'player.object-init-param-clears-flags-gan',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/object',
+    description: 'object.init_param (37) must clear flags, gan, and frameActions (disc-059, 0x5f5730)',
+    target: '        existing.flags?.fill(0);\n        existing.gan = undefined;',
+    replacement: '        existing.gan = existing.gan;',
+  },
+  {
+    id: 'player.objbtngroup-get-result',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/objbtngroup',
+    description: 'objbtngroup.get_result (15) must return lastGroupResults without clearing (disc-060, 0x5668e0)',
+    target: '      case 15:\n        // get_result (1.1.141.3 0x5668e0 case 0xf, +0x134): reads last result without clearing.\n        return this.lastGroupResults.get(group) ?? -2;',
+    replacement: '      case 15:\n        return -2;',
+  },
+  {
+    id: 'player.object-set-string-param-arg-order',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/object',
+    description: 'object.set_string_param (104) arg6=shadowMode and arg7=outlineColor (disc-061, 0x5593a0)',
+    target: '      object.text.shadowMode = args.length >= 7 ? n(6) : -1;\n      object.text.outlineColor = args.length >= 8 ? n(7) : defaults.fuchiColor;',
+    replacement: '      object.text.outlineColor = args.length >= 7 ? n(6) : defaults.fuchiColor;\n      object.text.shadowMode = args.length >= 8 ? n(7) : -1;',
+  },
+  {
+    id: 'player.bgm-play-wait-forces-nonloop',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/audio',
+    description: 'bgm.play with wait_flag=1 must force loop=false (disc-062, 0x563ce0)',
+    target: '          const loop = waitFlag ? false : Boolean(named(1) ?? (member === 0 || member === 16));',
+    replacement: '          const loop = Boolean(named(1) ?? (member === 0 || member === 16));',
+  },
+  {
+    id: 'player.script-75-flag-only',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/script',
+    description: 'script.75 must read skipUnreadOverride only, not config playback.skipUnread (disc-063, 0x56334b)',
+    target: '      return Number(Boolean(this.skipUnreadOverride));',
+    replacement: '      return Number(Boolean(this.skipUnreadOverride || this.playback.skipUnread));',
   },
 ];
 

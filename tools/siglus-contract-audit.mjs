@@ -363,7 +363,7 @@ const OVERLOAD_CONTRACTS = {
   'object:101': {name: 'object.get_pixel_color_r', verify: ({player}) => /command >= 100 && command <= 103/.test(player)},
   'object:102': {name: 'object.get_pixel_color_g', verify: ({player}) => /command >= 100 && command <= 103/.test(player)},
   'object:103': {name: 'object.get_pixel_color_b', verify: ({player}) => /command >= 100 && command <= 103/.test(player)},
-  'object:104': {name: 'object.set_string_param', verify: ({player}) => /command === 104 && object\.text[\s\S]{0,600}args\.length >= 8/.test(player)},
+  'object:104': {name: 'object.set_string_param', verify: ({player}) => /command === 104 && object\.text[\s\S]{0,1200}args\.length >= 8/.test(player)},
   'object:120': {name: 'object.create_movie', verify: ({player}) => /command === 120 \|\| command === 121/.test(player)},
   'object:121': {name: 'object.create_movie_loop', verify: ({player}) => /command === 120 \|\| command === 121/.test(player)},
 };

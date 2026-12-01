@@ -192,16 +192,8 @@ export function evalObjectIntEvent(ev: ObjectIntEvent, now: number): number | un
     const frac = (t % ev.duration) / ev.duration;
     p = cycle & 1 ? 1 - frac : frac;
   }
-  const eased =
-    ev.easing === 0
-      ? p
-      : ev.easing === 1
-        ? p * p
-        : ev.easing === 2
-          ? 1 - (1 - p) * (1 - p)
-          : p >= 1
-            ? 1
-            : 0;
+  if (ev.easing !== 0 && ev.easing !== 1 && ev.easing !== 2) return undefined;
+  const eased = ev.easing === 0 ? p : ev.easing === 1 ? p * p : 1 - (1 - p) * (1 - p);
   return ev.from + (ev.target - ev.from) * eased;
 }
 
@@ -290,7 +282,10 @@ export interface DrawObject {
   offsetEventCounts?: Partial<Record<'x' | 'y' | 'z' | 'tr', number>>;
   frameActionChannelCount?: number;
   offsetEvents?: Partial<
-    Record<'x' | 'y', Map<number, {from: number; started: number; time: KeyframeAnimationOptions}>>
+    Record<
+      'x' | 'y',
+      Map<number, {from: number; to?: number; started: number; time: KeyframeAnimationOptions}>
+    >
   >;
   patternCycle?: {count: number; duration: number; started: number; savedElapsed?: number};
   button?: {
@@ -478,6 +473,7 @@ export interface SerializedDrawObject {
   offsetEventCounts?: DrawObject['offsetEventCounts'];
   offsetEvents?: Partial<Record<'x' | 'y', [number, {
     from: number;
+    to?: number;
     elapsed: number;
     time: KeyframeAnimationOptions;
   }][]>>;
@@ -531,7 +527,15 @@ export function serializeDrawObject(
       const elapsed = Math.max(0, now - event.started);
       const infinite = event.time.iterations === Infinity;
       if (!infinite && elapsed + 1e-6 >= Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)) continue;
-      (offsetEvents[axis] ??= []).push([index, {from: event.from, elapsed, time: {...event.time}}]);
+      (offsetEvents[axis] ??= []).push([
+        index,
+        {
+          from: event.from,
+          ...(event.to !== undefined ? {to: event.to} : {}),
+          elapsed,
+          time: {...event.time},
+        },
+      ]);
     }
   }
   const serializeAxisEvents = (
@@ -4515,12 +4519,15 @@ export class SiglusDisplay {
         const isInfinite = offset.time.iterations === Infinity;
         if (!isInfinite && elapsed >= total) continue;
         if (isInfinite && Number(offset.time.duration ?? 0) <= 0) continue;
-        const delta = offset.from - (offsets?.[index] ?? 0);
-        const start = axis === 'x' ? `${delta}px 0px` : `0px ${delta}px`;
+        const base = offsets?.[index] ?? 0;
+        const startDelta = offset.from - base;
+        const endDelta = (offset.to ?? base) - base;
+        const start = axis === 'x' ? `${startDelta}px 0px` : `0px ${startDelta}px`;
+        const end = axis === 'x' ? `${endDelta}px 0px` : `0px ${endDelta}px`;
         const animation = element.animate(
           [
             {translate: start, composite: 'add'},
-            {translate: '0px 0px', composite: 'add'},
+            {translate: end, composite: 'add'},
           ],
           offset.time,
         );

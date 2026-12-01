@@ -580,6 +580,8 @@ test('page waits run exported frame callbacks in their declaring scene and wake 
     pendingFrameWatchers: new Set(),
     pendingButtonCalls: [],
     decisions: new Map(),
+    lastGroupResults: new Map(),
+    lastGroupActions: new Map(),
     pruneDeadButtonGroups() {},
     renderObjects: async () => {},
     delay: async () => 1,
@@ -889,7 +891,11 @@ test('ending an object button group removes its sprites from pointer routing', (
     display: Object.assign(display, {syncObjectButtonGroups: SiglusDisplay.prototype.syncObjectButtonGroups}),
     activeGroups: new Set([4]),
     cancelGroups: new Set(),
+    groupCancelSe: new Map(),
     decisions: new Map(),
+    lastGroupResults: new Map(),
+    lastGroupActions: new Map(),
+    groupProps: new Map(),
   };
   const command = (group, member) => SiglusPlayer.prototype.groupCommand.call(player, group, member);
   command(4, 5);

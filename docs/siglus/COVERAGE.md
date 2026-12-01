@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-01T20:16:04.086Z`
+Generated: `2026-12-01T20:55:02.599Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-12-01T20:16:04.086Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 488 | 365 | 219 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,073 | 2,086 | 490 | 370 | 221 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
-| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 21 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 241 | 177 | 74 | 791 | 1,254 | 0 | 12 | 0 |
+| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 23 | 30 | 47 | 0 | 1 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,254 | 1,266 | 243 | 182 | 74 | 791 | 1,254 | 0 | 12 | 0 |
 | `property` | 395 | 395 | 395 | 395 | 395 | 395 | 115 | 114 | 107 | 280 | 395 | 0 | 0 | 0 |
 | `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 90 | 37 | 12 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-01T20:14:24.045Z`
-- Total Mutants: **99** | Killed: **99** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-01T20:53:41.889Z`
+- Total Mutants: **113** | Killed: **113** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -114,3 +114,11 @@ Generated: `2026-12-01T20:16:04.086Z`
 - `disc-053` [fixed]: global.koe (18/90/91) and playVoiceSafe() now suppress voice playback when voiceMode===1 (text-only) and apply jitan voiceSpeedRate/100 according to voiceSpeedSwitches[auto ? 1 : 0].
 - `disc-054` [fixed]: Parsed and wired LOAD.WIPE (with syscom.load 256 args[3] wipe flag -> pendingLoadWipe), CHRKOE.NOT_LOOK_NAME_STR, MSGBK.MSG_CLICK_ACTION (1=voice replay, 2=jump), EXCALL/MSGBK/MWND.ORDER and MWND.*_LAYER_REP, EMOJI.NNN, and CONFIG.MESSAGE_CHRCOLOR.ONOFF.
 - `disc-055` [fixed]: Removed dead write-only fields (lastInputSampleAt, lastInputSampleScene, filter, filterFrame), added script 64.20 mouseMoveByKeyDisabled clear alongside 64.19, and hardened releaseSystemObjects() to clear systemFrontObjects, systemFrontObjectsDirty, and EXCALL backButtonGroups (>=100000).
+- `disc-056` [fixed]: Aligned SiglusVm string leaf commands to native x86: ASCII-only upper/lower folding, get_code out-of-bounds returning -1, tonum without leading whitespace skip + 32-bit signed wrap, mid_len negative-start raw limit, and search_last('') returning receiver.length (correcting Ghidra __fastcall omission in disc-023).
+- `disc-057` [fixed]: Extended intlist bit views (bit/bit2/bit4/bit16/bit8) and recursive sets/clear/get_size to all intlist containers (A..F, cur_call.L, declared local/scene/global intlists), made out-of-bounds clear/setList non-throwing, defaulted unset G[] to 0, and coerced Z[] writes to signed 32-bit int.
+- `disc-058` [fixed]: Preserved intEvent base_value (+0x04) across loop/turn and end across all 4 surfaces (runObjectIntEvent, x_rep_eve/y_rep_eve via offsetEvents.to, effectCommand, maskEvents), kept active loop/turn events alive on wait/wait_key, cleared finished tr_eve opacity on wait, and returned undefined in evalObjectIntEvent for unknown easing != 0/1/2.
+- `disc-059` [fixed]: object.init_param (command 37) now also clears object.flags, object.gan, frameActionChannelCount, and object-scoped frameActions/frameActionCounters.
+- `disc-060` [fixed]: Implemented objbtngroup get_result (15) & get_result_button_action (16), init (4) resetting groupProps, optional cancel_se_no on start_cancel (10)/sel_cancel (1), stage.objbtngroup alloc(1)/free(2), and EXCALL groupCancelSe/lastGroupResults/lastGroupActions cleanup in releaseSystemObjects().
+- `disc-061` [fixed]: Fixed swapped args[6] (shadowMode) vs args[7] (outlineColor) and 4-arg/7-arg MWND color defaults on object.set_string_param (command 104).
+- `disc-062` [fixed]: bgm.play with named(2) wait_flag=1 now forces loop=false so playback finishes; pcmch.play/ready guards positional file on positional > 0 and applies native source precedence (file > bgm_name > koe_no > se_no).
+- `disc-063` [fixed]: script.75 now reads only script flag +0x354 (skipUnreadOverride) independently of config playback.skipUnread.

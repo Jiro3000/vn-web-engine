@@ -35,6 +35,7 @@ import {
   parseDefaultSelMwndNo,
   parseLoadWipeConfig,
   parseMwndAnimation,
+  parseMwndColors,
   parseMwndLayout,
   parseNoSaveObjectIds,
   type MwndAnimation,
@@ -539,8 +540,11 @@ export class SiglusPlayer {
   private wait?: (value: number) => void;
   private readonly activeGroups = new Set<number>();
   private readonly cancelGroups = new Set<number>();
+  private readonly groupCancelSe = new Map<number, number>();
   private readonly backButtonGroups = new Map<number, boolean>();
   private readonly decisions = new Map<number, number>();
+  private readonly lastGroupResults = new Map<number, number>();
+  private readonly lastGroupActions = new Map<number, number>();
   private decisionReady?: () => void;
   private objectsDirty = false;
   private objectMoves?: Set<DrawObject>;
@@ -848,6 +852,8 @@ export class SiglusPlayer {
           let cancelled = false;
           for (const group of this.cancelGroups) {
             if (!this.systemCallActive || group >= 100_000) {
+              const cancelSe = this.groupCancelSe.get(group) ?? -1;
+              if (cancelSe >= 0) void this.playSystemSound(cancelSe);
               this.choose({id: -1, group});
               cancelled = true;
             }
@@ -1451,7 +1457,13 @@ export class SiglusPlayer {
       if (group >= 100_000) {
         this.activeGroups.delete(group);
         this.cancelGroups.delete(group);
+        this.groupCancelSe.delete(group);
         this.decisions.delete(group);
+      }
+    }
+    for (const map of [this.groupCancelSe, this.lastGroupResults, this.lastGroupActions]) {
+      for (const group of [...map.keys()]) {
+        if (group >= 100_000) map.delete(group);
       }
     }
     for (const group of [...this.backButtonGroups.keys()]) {
@@ -1629,11 +1641,11 @@ export class SiglusPlayer {
     }
     if (page === 32 && list === -1 && array !== undefined && path.length === 3) {
       // Both G[] and the G bit view address the same list (1.1.141.3 at 0x54fe1f).
-      if (value !== undefined && this.galleryFlags.get(array) !== Number(value)) {
+      if (value !== undefined && this.galleryFlags.get(array) !== (Number(value) | 0)) {
         this.galleryFlags.set(array, Number(value) | 0);
         this.persistGalleryFlags();
       }
-      return this.galleryFlags.get(array);
+      return this.galleryFlags.get(array) ?? 0;
     }
     if (page === 31 && list !== undefined && INTLIST_BIT_WIDTH[list] && array === -1 && path[3] !== undefined && path[3] >= 0) {
       // 1.1.141.3 0x55d587..0x55d629: Z.bit/bit2/bit4/bit16(6)/bit8(7) views alias this.system.
@@ -1651,8 +1663,8 @@ export class SiglusPlayer {
       return ((this.system.get(wordIdx) ?? 0) >>> shift) & mask;
     }
     if (page === 31 && list === -1 && array !== undefined) {
-      if (value !== undefined && this.system.get(array) !== Number(value)) {
-        this.system.set(array, Number(value));
+      if (value !== undefined && this.system.get(array) !== (Number(value) | 0)) {
+        this.system.set(array, Number(value) | 0);
         localStorage.setItem(this.game.saveKey + ':system', JSON.stringify([...this.system]));
       }
       return this.system.get(array) ?? 0;
@@ -2824,6 +2836,7 @@ export class SiglusPlayer {
         const events = saved.offsetEvents[axis];
         if (events?.length) offsetEvents[axis] = new Map(events.map(([index, event]) => [index, {
           from: event.from,
+          ...(event.to !== undefined ? {to: event.to} : {}),
           started: now - event.elapsed,
           time: {...event.time},
         }]));
@@ -3222,7 +3235,10 @@ export class SiglusPlayer {
     this.stagedSelectionSave = undefined;
     this.activeGroups.clear();
     this.cancelGroups.clear();
+    this.groupCancelSe?.clear();
     this.decisions.clear();
+    this.lastGroupResults?.clear();
+    this.lastGroupActions?.clear();
     this.display.syncObjectButtonGroups(this.activeGroups);
     this.timeStopped = false;
     this.userMessageHidden = false;
@@ -3525,38 +3541,71 @@ export class SiglusPlayer {
   }
 
   private choose(target: NonNullable<DrawObject['button']>): void {
-    const {id, group, seNo, buttonCall} = target;
+    const {id, group, seNo, actionNo, buttonCall} = target;
     this.skip = false;
     if (seNo !== undefined && seNo >= 0) void this.playButtonSound(seNo, 'decide');
     this.decisions.set(group, id);
+    this.lastGroupResults.set(group, id);
+    this.lastGroupActions.set(group, actionNo ?? 0);
     if (buttonCall) this.pendingButtonCalls.push(buttonCall);
     this.decisionReady?.();
     if (this.waitingForPage && this.frameActions.size) this.wait?.(6);
   }
 
-  private groupCommand(group: number, command: number): Value | undefined {
+  private groupCommand(
+    group: number,
+    command: number,
+    args: readonly Argument[] = [],
+  ): Value | undefined {
+    const baseGroup = group >= 100_000 ? group - 100_000 : group;
     switch (command) {
       case 2: // start (1.1.141.3 0x5668e0 -> 0x5d1900: clears cancel flag and resets decided = -2)
-      case 10: // start_cancel (0x5668e0: sets cancel flag +0x143=1 and resets decided = -2)
+      case 10: // start_cancel (0x5668e0: sets cancel flag +0x143=1, cancel_se_no +0x130, and resets decided = -2)
         this.activeGroups.add(group);
-        if (command === 10) this.cancelGroups.add(group);
-        else this.cancelGroups.delete(group);
+        if (command === 10) {
+          this.cancelGroups.add(group);
+          const cancelSe = args.length >= 1 ? Number(args[0]) | 0 : -1;
+          if (cancelSe >= 0) this.groupCancelSe.set(group, cancelSe);
+          else this.groupCancelSe.delete(group);
+        } else {
+          this.cancelGroups.delete(group);
+          this.groupCancelSe.delete(group);
+        }
         this.decisions.delete(group);
+        this.lastGroupResults.set(group, -2);
+        this.lastGroupActions.set(group, 0);
         this.display.syncObjectButtonGroups(this.activeGroups);
         return 0;
       case 3: {
-        // get_decided_no
+        // get_decided_no (0x5668e0 case 3)
         if (!this.activeGroups.has(group)) return -2;
         const result = this.decisions.get(group) ?? -2;
         this.decisions.delete(group);
         return result;
       }
-      case 4: // init
+      case 15:
+        // get_result (1.1.141.3 0x5668e0 case 0xf, +0x134): reads last result without clearing.
+        return this.lastGroupResults.get(group) ?? -2;
+      case 16:
+        // get_result_button_action (1.1.141.3 0x5668e0 case 0x10, +0x138).
+        return this.lastGroupActions.get(group) ?? 0;
+      case 4: // init (1.1.141.3 0x5668e0 -> 0x5d1860: also resets order/layer/cancel_priority +0x124..+0x12c)
       case 5: // end
         // Native 1.1.102.1 (0x53a642) stops input for the group.
         this.activeGroups.delete(group);
         this.cancelGroups.delete(group);
+        this.groupCancelSe.delete(group);
         this.decisions.delete(group);
+        this.lastGroupResults.set(group, -2);
+        if (command === 4) {
+          this.lastGroupActions.delete(group);
+          for (const key of [...this.groupProps.keys()]) {
+            const isEx = group >= 100_000;
+            if (isEx ? key.startsWith('65.') && key.includes(`.6.-1.${baseGroup}.`) : !key.startsWith('65.') && key.includes(`.6.-1.${baseGroup}.`)) {
+              this.groupProps.delete(key);
+            }
+          }
+        }
         this.display.syncObjectButtonGroups(this.activeGroups);
         return 0;
       case 6: // get_hit_no
@@ -3567,8 +3616,12 @@ export class SiglusPlayer {
     return undefined;
   }
 
-  private async selectGroup(group: number, cancel: boolean): Promise<number> {
-    this.groupCommand(group, cancel ? 10 : 2);
+  private async selectGroup(
+    group: number,
+    cancel: boolean,
+    args: readonly Argument[] = [],
+  ): Promise<number> {
+    this.groupCommand(group, cancel ? 10 : 2, args);
     try {
       await this.renderObjects();
       for (;;) {
@@ -4074,7 +4127,10 @@ export class SiglusPlayer {
       if (group < 100_000) {
         this.activeGroups.delete(group);
         this.cancelGroups.delete(group);
+        this.groupCancelSe.delete(group);
         this.decisions.delete(group);
+        this.lastGroupResults.delete(group);
+        this.lastGroupActions.delete(group);
       }
     }
     this.display.syncObjectButtonGroups(this.activeGroups);
@@ -4877,14 +4933,14 @@ export class SiglusPlayer {
         return 0;
       }
       if (op === 1 || op === 8 || op === 2 || op === 9) {
-        // loop / loop_real (mode=1) & turn / turn_real (mode=2): (start, end, time, delay, speed_mode)
+        // loop / loop_real (0x5d2100, mode=1) & turn / turn_real (0x5d2140, mode=2):
+        // preserves base prop value (+0x04) rather than overwriting with target.
         const from = clampVal(Number(args[0] ?? 0) | 0);
         const target = clampVal(Number(args[1] ?? 0) | 0);
         const duration = Math.max(0, Number(args[2] ?? 0));
         const waitDelay = Math.max(0, Number(args[3] ?? 0));
         const easing = Number(args[4] ?? 0) | 0;
         const now = performance.now();
-        slot.props.set(prop, target);
         if (duration > 0) {
           slot.events.set(channel, {
             mode: op === 1 || op === 8 ? 1 : 2,
@@ -4903,8 +4959,7 @@ export class SiglusPlayer {
         return 0;
       }
       if (op === 3) {
-        const ev = slot.events.get(channel);
-        if (ev) slot.props.set(prop, ev.target);
+        // Native 1.1.141.3 0x55db90 case 3: stops active event so cur_value restores to base prop (+0x04).
         slot.events.delete(channel);
         this.applyScreenEffects();
         return 0;
@@ -5967,10 +6022,17 @@ export class SiglusPlayer {
         }
         return this.counter(this.systemCounters, id, operation, args);
       }
+      if ((member === 1 || member === 2) && path[2] === 6 && path.length === 4 && (path[3] === 1 || path[3] === 2)) {
+        // 1.1.141.3 0x566580 lines 2258-2270: excall stage.objbtngroup.alloc(1)/free(2) resets EXCALL groups.
+        for (const group of [...this.activeGroups]) {
+          if (group >= 100_000) this.groupCommand(group, 4);
+        }
+        return 0;
+      }
       if ((member === 1 || member === 2) && path[2] === 6 && path.length === 6 && path[3] === -1) {
         const group = 100_000 + path[4]!;
-        if (path[5] === 0 || path[5] === 1) return this.selectGroup(group, path[5] === 1);
-        return this.groupCommand(group, path[5]!);
+        if (path[5] === 0 || path[5] === 1) return this.selectGroup(group, path[5] === 1, args);
+        return this.groupCommand(group, path[5]!, args);
       }
       if (path.length === 3 && (member === 1 || member === 2) && path[2] === 2) return undefined;
       if ((member === 1 || member === 2) && path[2] === 2)
@@ -5993,9 +6055,22 @@ export class SiglusPlayer {
         return 0;
       }
     }
+    if ((root === 37 || root === 38) && member === 6 && path.length === 3 && (path[2] === 1 || path[2] === 2)) {
+      // 1.1.141.3 0x566580 lines 2258-2270: stage.objbtngroup.alloc(1)/free(2).
+      if (root === 37) {
+        for (const group of [...this.backButtonGroups.keys()]) {
+          if (group < 100_000) this.backButtonGroups.delete(group);
+        }
+      } else {
+        for (const group of [...this.activeGroups]) {
+          if (group < 100_000) this.groupCommand(group, 4);
+        }
+      }
+      return 0;
+    }
     if (root === 38 && member === 6 && path.length === 5 && path[2] === -1) {
-      if (path[4] === 0 || path[4] === 1) return this.selectGroup(path[3]!, path[4] === 1);
-      return this.groupCommand(path[3]!, path[4]!);
+      if (path[4] === 0 || path[4] === 1) return this.selectGroup(path[3]!, path[4] === 1, args);
+      return this.groupCommand(path[3]!, path[4]!, args);
     }
     if (root === 37 && member === 6 && path.length === 5 && path[2] === -1) {
       // Both pages use 0x566580 and 0x5668e0. The back page has independent groups.
@@ -6786,8 +6861,11 @@ export class SiglusPlayer {
         this.releaseSystemObjects();
         this.activeGroups.clear();
         this.cancelGroups.clear();
+        this.groupCancelSe.clear();
         this.backButtonGroups.clear();
         this.decisions.clear();
+        this.lastGroupResults.clear();
+        this.lastGroupActions.clear();
         this.display.syncObjectButtonGroups(this.activeGroups);
         this.timeStopped = false;
         this.userMessageHidden = false;
@@ -7026,7 +7104,10 @@ export class SiglusPlayer {
       this.skipUnreadOverride = Boolean(n(0));
       return 0;
     }
-    if (root === 64 && member === 75) return Number(this.skipUnread);
+    if (root === 64 && member === 75) {
+      // 1.1.141.3 0x56334b: reads script flag +0x354 only (independent of config skipUnread).
+      return Number(Boolean(this.skipUnreadOverride));
+    }
     if (root === 64 && (member === 25 || member === 27)) {
       // 1.1.102.1 (0x537091/0x5370a7) uses -1 to defer to the user's interval.
       this.speed = member === 25 ? n(0) | 0 : -1;
@@ -7585,13 +7666,13 @@ export class SiglusPlayer {
         return 0;
       }
       if (op === 1 || op === 8 || op === 2 || op === 9) {
+        // Native 1.1.141.3 0x5d2100/0x5d2140: loop/turn preserves base offset (+0x04).
         const from = n(0) | 0;
         const target = n(1) | 0;
         const duration = Math.max(0, n(2));
         const waitDelay = Math.max(0, n(3));
         const easing = n(4) | 0;
         const now = performance.now();
-        this.display.setObjectMaskOffset(slot, axis, target);
         if (duration > 0) {
           const ev: ObjectIntEvent = {
             mode: op === 1 || op === 8 ? 1 : 2,
@@ -7613,8 +7694,7 @@ export class SiglusPlayer {
         return 0;
       }
       if (op === 3) {
-        const ev = this.maskEvents.get(evKey);
-        if (ev) this.display.setObjectMaskOffset(slot, axis, ev.target);
+        // Native 1.1.141.3 0x55db90 case 3: stops event and restores base offset (+0x04).
         this.maskEvents.delete(evKey);
         this.display.setObjectMaskEvent?.(slot, axis, undefined);
         this.invalidateMainObjects();
@@ -7777,7 +7857,9 @@ export class SiglusPlayer {
         // 1.1.141.3 0x563ce0: named arg 2 is wait_flag on bgm.play/play_oneshot.
         if (command.named.every((id) => [0, 1, 3, 5, ...(ready ? [] : [2, 4, 6])].includes(id))) {
           const name = String(named(0) ?? s(0));
-          const loop = Boolean(named(1) ?? (member === 0 || member === 16));
+          const waitFlag = !ready && Boolean(named(2));
+          // 1.1.141.3 0x563ce0 lines 431-455: wait_flag=1 forces loop=false so playback finishes.
+          const loop = waitFlag ? false : Boolean(named(1) ?? (member === 0 || member === 16));
           const start = Number(named(3) ?? -1);
           const fadeOut = Math.max(
             0,
@@ -7788,7 +7870,7 @@ export class SiglusPlayer {
             const fadeIn = Math.max(0, Number(named(4) ?? (positional > 1 ? n(1) : 0)));
             this.recordBgmListened(name);
             this.audio.bgmStart(name, loop, fadeIn, fadeOut, Number(named(6) ?? 0), start);
-            if (Boolean(named(2))) return this.waitAudio('bgm', false);
+            if (waitFlag) return this.waitAudio('bgm', false);
           }
           return 0;
         }
@@ -7881,8 +7963,18 @@ export class SiglusPlayer {
         const bgmNameVal = namedValue(10);
         const bgmName = typeof bgmNameVal === 'string' ? bgmNameVal : undefined;
         const fileIndex = command.named.indexOf(7);
-        const file = fileIndex < 0 ? args[0] : args[positional + fileIndex];
-        const resource = bgmName ?? voice ?? seFile ?? file;
+        // 1.1.141.3 0x5644d0 lines 546-645: file (positional or named(7)) > bgm_name (10) > koe_no (8) > se_no (9).
+        const file =
+          fileIndex >= 0
+            ? args[positional + fileIndex]
+            : positional > 0
+              ? args[0]
+              : undefined;
+        const resource =
+          (typeof file === 'string' && file ? file : undefined) ??
+          bgmName ??
+          voice ??
+          seFile;
         if (typeof resource === 'string' || typeof resource === 'number') {
           const isReady = opcode === 11 || opcode === 16;
           // 1.1.141.3 0x5644d0: clamp named(3) volumeType to [-1..31], else default 2.
@@ -8194,6 +8286,17 @@ export class SiglusPlayer {
         existing.disabled = undefined;
         existing.pushKeep = undefined;
         existing.alphaTest = undefined;
+        // Native 1.1.141.3 0x5f5730 lines 742-746: also resets f[] (0x560c70), frame_action/ch (0x5cfff0/0x5d06c0), and GAN (0x691ea0).
+        existing.flags?.fill(0);
+        existing.gan = undefined;
+        existing.frameActionChannelCount = undefined;
+        const prefix = this.frameActionKey(path.slice(0, index + 2)) + '.';
+        for (const key of [...this.frameActions.keys()]) {
+          if (key.startsWith(prefix)) {
+            this.frameActions.delete(key);
+            this.frameActionCounters.delete(key);
+          }
+        }
       }
       return 0;
     }
@@ -9002,11 +9105,11 @@ export class SiglusPlayer {
       if (operation === 5) return Number(event?.time.iterations === Infinity || remaining > 0);
       if (operation === 4 || operation === 10) {
         await this.renderObjects();
+        if (event?.time.iterations === Infinity) return 0;
         return remaining > 0 ? this.delay(remaining, operation === 10) : 0;
       }
-      // 1.1.141.3 0x55dea0 -> 0x55db90: 0/7=set/set_real, 1/8=loop/loop_real, 2/9=turn/turn_real.
+      // 1.1.141.3 0x55dea0 -> 0x55db90: 0/7=set/set_real, 1/8=loop/loop_real (0x5d2100), 2/9=turn/turn_real (0x5d2140).
       if (operation === 1 || operation === 2 || operation === 8 || operation === 9) {
-        const offsets = ((object.positionOffsets ??= {})[axis] ??= []);
         const events = ((object.offsetEvents ??= {})[axis] ??= new Map());
         const start = n(0);
         const target = n(1);
@@ -9016,10 +9119,10 @@ export class SiglusPlayer {
         const direction = operation === 2 || operation === 9 ? 'alternate' : 'normal';
         events.set(indexInList, {
           from: start,
+          to: target,
           started: performance.now(),
           time: {duration, delay: waitDelay, easing, fill: 'both', iterations: Infinity, direction},
         });
-        offsets[indexInList] = target;
         return 0;
       }
       if (operation !== 0 && operation !== 7) return undefined;
@@ -9081,6 +9184,10 @@ export class SiglusPlayer {
             animation[1] + animation[2] - (performance.now() - object.opacityStarted),
             event === 10,
           );
+          object.opacity = undefined;
+          object.opacityStarted = undefined;
+          object.opacityElapsed = undefined;
+          if (object.intEvents?.get('ch:72')?.mode === 0) object.intEvents.delete('ch:72');
           return event === 10 ? Number(Boolean(skipped)) : 0;
         }
         return 0;
@@ -9161,15 +9268,19 @@ export class SiglusPlayer {
       return undefined;
     }
     if (command === 104 && object.text) {
-      // object.set_string_param (0x5f6a90): (size, spaceX, spaceY, maxChars, color, shadowColor, outlineColor[, shadowMode])
+      // Native 1.1.141.3 0x5593a0 case 0x68 (lines 1123-1163):
+      // al=2 (4 args): (size, spaceX, spaceY, maxChars) -> colors default to MWND.{MOJI,SHADOW,FUCHI}_COLOR, shadowMode=-1.
+      // al=0 (7 args): (size, spaceX, spaceY, maxChars, color, shadowColor, shadowMode) -> outlineColor=MWND.FUCHI_COLOR.
+      // al=1 (8 args): (size, spaceX, spaceY, maxChars, color, shadowColor, shadowMode, outlineColor).
+      const defaults = parseMwndColors(this.game.config, -1);
       object.text.size = n(0);
       if (args.length >= 2) object.text.spaceX = n(1);
       if (args.length >= 3) object.text.spaceY = n(2);
       if (args.length >= 4) object.text.maxChars = n(3);
-      if (args.length >= 5) object.text.color = n(4);
-      if (args.length >= 6) object.text.shadowColor = n(5);
-      if (args.length >= 7) object.text.outlineColor = n(6);
-      if (args.length >= 8) object.text.shadowMode = n(7);
+      object.text.color = args.length >= 5 ? n(4) : defaults.mojiColor;
+      object.text.shadowColor = args.length >= 6 ? n(5) : defaults.shadowColor;
+      object.text.shadowMode = args.length >= 7 ? n(6) : -1;
+      object.text.outlineColor = args.length >= 8 ? n(7) : defaults.fuchiColor;
     } else if (command === 60) {
       // object.clear_button_call (0x55c5d9 -> 0x602590)
       object.buttonCall = undefined;
@@ -9278,15 +9389,14 @@ export class SiglusPlayer {
       return 0;
     }
     if (op === 1 || op === 8 || op === 2 || op === 9) {
-      // intevent.loop / loop_real (0x5c2d00, mode=1) & turn / turn_real (0x5c2d40, mode=2):
-      // (start, end, time, delay, type)
+      // intevent.loop / loop_real (0x5d2100, mode=1) & turn / turn_real (0x5d2140, mode=2):
+      // (start, end, time, delay, type); preserves base_value (+0x04) rather than overwriting with target.
       const from = n(0) | 0;
       const target = n(1) | 0;
       const duration = Math.max(0, n(2));
       const waitDelay = Math.max(0, n(3));
       const easing = n(4);
       const now = performance.now();
-      setVal(target);
       events.set(key, {
         mode: op === 1 || op === 8 ? 1 : 2,
         from,
@@ -9300,25 +9410,25 @@ export class SiglusPlayer {
       return 0;
     }
     if (op === 3) {
-      // intevent.end (0x5590e0): snap to target and mark inactive
-      const ev = events.get(key);
-      if (ev) setVal(ev.target);
+      // intevent.end (0x55db90 case 3): marks loop_type=-1 without overwriting base_value (+0x04).
       events.delete(key);
       return 0;
     }
     if (op === 4 || op === 10) {
-      // intevent.wait (4) / wait_key (10) (0x677bc0)
+      // intevent.wait (4) / wait_key (10) (0x677bc0): only waits/clears one-shot (mode=0) events.
       await this.renderObjects();
       const ev = events.get(key);
-      if (ev && ev.mode === 0 && !this.skipping) {
-        const rem = Math.ceil(ev.endAt - performance.now());
-        if (rem > 0) {
-          const skipped = await this.delay(rem, op === 10);
-          events.delete(key);
-          return op === 10 ? Number(skipped) : 0;
+      if (ev && ev.mode === 0) {
+        if (!this.skipping) {
+          const rem = Math.ceil(ev.endAt - performance.now());
+          if (rem > 0) {
+            const skipped = await this.delay(rem, op === 10);
+            events.delete(key);
+            return op === 10 ? Number(skipped) : 0;
+          }
         }
+        events.delete(key);
       }
-      events.delete(key);
       return 0;
     }
     if (op === 5) {

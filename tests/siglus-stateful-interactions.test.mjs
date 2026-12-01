@@ -4,6 +4,7 @@ import {SiglusAudio, siglusVolumeGain} from '../dist/engines/siglus/audio.js';
 import {
   SiglusDisplay,
   compositeReverseSubtract,
+  evalObjectIntEvent,
   orderedObjects,
   serializeDrawObject,
 } from '../dist/engines/siglus/display.js';
@@ -103,6 +104,9 @@ function makeMockPlayer(overrides = {}) {
     messageFont: {name: 'Default', bold: false, shadow: 0},
     activeGroups: new Set(),
     cancelGroups: new Set(),
+    groupCancelSe: new Map(),
+    lastGroupResults: new Map(),
+    lastGroupActions: new Map(),
     groupProps: new Map(),
     excallFlags: new Map(),
     backButtonGroups: new Map(),
@@ -1537,10 +1541,10 @@ test('Phase 5 Batch 6+7 Ghidra fixes (disc-018..023): CONFIG.*.ONOFF dot keys, s
   await vm.run('u0', 0);
   assert.deepEqual(log, ['resumed:910'], 'pruned intermediate user-command frame u1 must NOT resume');
 
-  // str.mid negative start + str.search_last("") === -1
+  // str.mid negative start + str.search_last("") === receiver.length (verified raw x86 1.1.141.3 0x55e792..0x55e7df, disc-056)
   assert.equal(vm.stringCommand('abcdef', 3, [-2, 4]), 'ab', 'str.mid(-2, 4) matches native end=rawStart+len=2');
   assert.equal(vm.stringCommand('abcdef', 3, [-5, 2]), '', 'str.mid(-5, 2) returns empty');
-  assert.equal(vm.stringCommand('abcdef', 11, ['']), -1, 'str.search_last("") returns -1 in native');
+  assert.equal(vm.stringCommand('abcdef', 11, ['']), 6, 'str.search_last("") returns receiver.length in native x86');
   assert.equal(vm.stringCommand('ababa', 11, ['ba']), 3);
 });
 
@@ -1754,9 +1758,12 @@ test('Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/
   await call([38, 2, -1, 10, 163]);
   assert.equal(player.objects[0].get(10).renderFlags, 0);
 
-  // 7. disc-031: x_rep_eve (112) & y_rep_eve (113) turn/loop (op 1/2/8/9, 0x55dea0 -> 0x55db90)
+  // 7. disc-031 + disc-058: x_rep_eve (112) & y_rep_eve (113) turn/loop (op 1/2/8/9, 0x55dea0 -> 0x5d2140)
+  // Native loop/turn preserves base positionOffsets (0) and stores [from, to] on the offsetEvent.
   assert.equal(await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 112, -1, 0, 2], -10, 10, 300, 0, 0), 0);
-  assert.equal(grandChild.positionOffsets.x[0], 10);
+  assert.equal(grandChild.positionOffsets?.x?.[0] ?? 0, 0);
+  assert.equal(grandChild.offsetEvents.x.get(0).from, -10);
+  assert.equal(grandChild.offsetEvents.x.get(0).to, 10);
   assert.equal(grandChild.offsetEvents.x.get(0).time.iterations, Infinity);
   assert.equal(grandChild.offsetEvents.x.get(0).time.direction, 'alternate');
   assert.equal(await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 112, -1, 0, 5]), 1, 'turn event reports active=1');
@@ -2574,4 +2581,175 @@ test('disc-053 & disc-055: global.koe honors koe_mode==1 suppression and jitan s
   assert.equal(player.systemFrontObjects, undefined);
   assert.equal(player.backButtonGroups.has(100_005), false);
   assert.equal(player.backButtonGroups.has(1), true);
+});
+
+test('disc-056 & disc-057: VM string leaf parity (upper/lower/get_code/tonum/mid_len/search_last) & universal intlist bit views/clear/G/Z coercion', async () => {
+  const vm = new SiglusVm(
+    {sceneNames: [], commandNames: [], commandScenes: [], properties: [], scene: () => undefined},
+    {trace() {}, property: () => undefined, command: async () => undefined},
+    new AbortController().signal,
+  );
+  // disc-056: ASCII-only upper/lower (0x6bba90 / 0x6bbaf0)
+  assert.equal(vm.stringCommand('aBcéＡｂ', 0, []), 'ABCéＡｂ', 'str.upper folds ASCII a-z only');
+  assert.equal(vm.stringCommand('aBcÉＡｂ', 1, []), 'abcÉＡｂ', 'str.lower folds ASCII A-Z only');
+  // get_code out-of-bounds returns -1 (0x55e7f1..0x55e81c)
+  assert.equal(vm.stringCommand('AB', 13, [0]), 65);
+  assert.equal(vm.stringCommand('AB', 13, [-1]), -1);
+  assert.equal(vm.stringCommand('AB', 13, [2]), -1);
+  // tonum: no leading whitespace skip, optional +/-, 32-bit signed wrap (0x6bd940)
+  assert.equal(vm.stringCommand('  42', 12, []), 0, 'tonum does not skip leading spaces');
+  assert.equal(vm.stringCommand('+123abc', 12, []), 123);
+  assert.equal(vm.stringCommand('-45', 12, []), -45);
+  assert.equal(vm.stringCommand('4294967297', 12, []), 1, 'tonum wraps mod 2^32');
+  // mid_len negative start uses rawStart for limit = rawStart + len (0x55e150 lines 254-290)
+  assert.equal(vm.stringCommand('abcdef', 8, [-2, 4]), 'ab', 'mid_len(-2, 4) -> limit=2 -> ab');
+  assert.equal(vm.stringCommand('abcdef', 8, [-5, 2]), '', 'mid_len(-5, 2) -> limit=-3 -> empty');
+
+  // disc-057: cur_call.L bit views (83.0.7.-1.i = bit8) & non-throwing out-of-bounds clear
+  const fakeFrame = {
+    scene: {name: 'main', properties: []},
+    locals: new Map(),
+    declarations: new Map(),
+    localListSizes: new Map(),
+  };
+  // Write via cur_call.L.bit8[1] = 0xAB, read back via cur_call.L[0]
+  vm.property(fakeFrame, [83, 0, 7, -1, 1], 0xab);
+  assert.equal(vm.property(fakeFrame, [83, 0, -1, 0]), 0xab00);
+  assert.equal(vm.property(fakeFrame, [83, 0, 7, -1, 1]), 0xab);
+  // setList skips negative indices silently (0x560da0) while writing valid indices
+  vm.setList(fakeFrame, [25], [-1, 55, 66], 11);
+  assert.equal(vm.property(fakeFrame, [25, -1, 0]), 66);
+
+  // G[] returns 0 when unset & Z[] coerces signed 32-bit int
+  const prevStorage = globalThis.localStorage;
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    const player = makeMockPlayer({
+      system: new Map(),
+      galleryFlags: new Map(),
+      persistGalleryFlags() {},
+    });
+    assert.equal(player.property([32, -1, 9]), 0, 'unset G[9] returns 0');
+    player.property([31, -1, 3], 4294967298);
+    assert.equal(player.property([31, -1, 3]), 2, 'Z[3] coerces to signed 32-bit int');
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});
+
+test('disc-058..061: intEvent base preservation & easing, object.init_param cleanup, objbtngroup get_result/init/cancel_se, set_string_param args', async () => {
+  // disc-058: evalObjectIntEvent returns undefined for unknown easing (0x5d3d40)
+  assert.equal(
+    evalObjectIntEvent({mode: 0, from: 0, target: 100, started: 0, delay: 0, duration: 100, endAt: 100, easing: 5}, 50),
+    undefined,
+  );
+  assert.equal(
+    evalObjectIntEvent({mode: 0, from: 0, target: 100, started: 0, delay: 0, duration: 100, endAt: 100, easing: 0}, 50),
+    50,
+  );
+
+  const player = makeMockPlayer({
+    frameActions: new Map([['38.2.-1.4.114', {path: [38, 2, -1, 4, 114], scene: 'main', command: 'cb', args: [], real: false, counter: 0}]]),
+    frameActionCounters: new Map([['38.2.-1.4.114', 5]]),
+    renderObjects: async () => {},
+    delay: async () => false,
+  });
+  const call = (path, ...args) => player.command({path, args, named: [], scene: 'main', line: 1});
+  player.objects[0].set(4, makeBaseObject({x: 25, flags: [1, 2, 3], gan: {file: 'g.gan', index: 0, loop: true, started: 0}, frameActionChannelCount: 2}));
+
+  // disc-058: x_eve (51) loop/turn preserves base_value (x=25), wait keeps loop alive, end preserves base_value (25)
+  await call([38, 2, -1, 4, 51, 1], 10, 90, 200, 0, 0);
+  assert.equal(player.objects[0].get(4).x, 25, 'intEvent.loop must not overwrite base x');
+  assert.equal(await call([38, 2, -1, 4, 51, 5]), 1);
+  await call([38, 2, -1, 4, 51, 4]);
+  assert.equal(await call([38, 2, -1, 4, 51, 5]), 1, 'intEvent.wait must leave active loop event running');
+  await call([38, 2, -1, 4, 51, 3]);
+  assert.equal(player.objects[0].get(4).x, 25, 'intEvent.end must not overwrite base x with target');
+  assert.equal(await call([38, 2, -1, 4, 51, 5]), 0);
+
+  // disc-059: object.init_param (37) clears flags, gan, frameActionChannelCount, and object frameActions
+  await call([38, 2, -1, 4, 37]);
+  assert.deepEqual(player.objects[0].get(4).flags, [0, 0, 0]);
+  assert.equal(player.objects[0].get(4).gan, undefined);
+  assert.equal(player.objects[0].get(4).frameActionChannelCount, undefined);
+  assert.equal(player.frameActions.has('38.2.-1.4.114'), false);
+
+  // disc-060: objbtngroup start_cancel(10) stores cancelSe, choose records get_result(15) & get_result_button_action(16), init(4) clears groupProps
+  await call([38, 6, -1, 2, 10], 7);
+  assert.equal(player.groupCancelSe.get(2), 7);
+  player.property([38, 6, -1, 2, 8], 42);
+  assert.equal(player.property([38, 6, -1, 2, 8]), 42);
+  player.choose({id: 3, group: 2, actionNo: 9});
+  assert.equal(await call([38, 6, -1, 2, 3]), 3, 'get_decided_no consumes decision');
+  assert.equal(await call([38, 6, -1, 2, 3]), -2, 'second get_decided_no returns -2');
+  assert.equal(await call([38, 6, -1, 2, 15]), 3, 'get_result preserves last decided id');
+  assert.equal(await call([38, 6, -1, 2, 16]), 9, 'get_result_button_action preserves actionNo');
+  await call([38, 6, -1, 2, 4]);
+  assert.equal(player.property([38, 6, -1, 2, 8]), 0, 'objbtngroup.init clears groupProps');
+  assert.equal(await call([38, 6, -1, 2, 15]), -2);
+
+  // disc-061: object.set_string_param (104) native arg order (arg6=shadowMode, arg7=outlineColor) & 4-arg MWND defaults
+  player.game.config.set('MWND.MOJI_COLOR', '11');
+  player.game.config.set('MWND.SHADOW_COLOR', '12');
+  player.game.config.set('MWND.FUCHI_COLOR', '13');
+  player.objects[0].set(5, makeBaseObject({text: {value: 'hi', size: 20, spaceX: 0, spaceY: 0, maxChars: 0, color: 0, shadowColor: 0, outlineColor: 0, shadowMode: 0}}));
+  await call([38, 2, -1, 5, 104], 24, 1, 2, 10);
+  assert.equal(player.objects[0].get(5).text.color, 11);
+  assert.equal(player.objects[0].get(5).text.shadowColor, 12);
+  assert.equal(player.objects[0].get(5).text.shadowMode, -1);
+  assert.equal(player.objects[0].get(5).text.outlineColor, 13);
+  await call([38, 2, -1, 5, 104], 28, 2, 3, 20, 4, 5, 2, 6);
+  assert.equal(player.objects[0].get(5).text.shadowMode, 2, 'arg6 is shadowMode');
+  assert.equal(player.objects[0].get(5).text.outlineColor, 6, 'arg7 is outlineColor');
+});
+
+test('disc-062 & disc-063: bgm.play wait_flag forces non-loop, pcmch positional guard & precedence, script 64.75/38/39/85/86', async () => {
+  const bgmStarts = [];
+  const pcmCalls = [];
+  const duckCalls = [];
+  const player = makeMockPlayer({
+    audio: {
+      bgmStart: (name, loop) => bgmStarts.push({name, loop}),
+      pcmStart: (ch, req) => pcmCalls.push({ch, req}),
+      pcm: (ch, req) => {
+        pcmCalls.push({ch, req});
+        return Promise.resolve();
+      },
+      setVoiceDuck: (level) => duckCalls.push(level),
+    },
+    waitAudio: async () => 0,
+    playback: {skipUnread: true, voiceDuckEnabled: true, voiceDuckLevel: 80},
+    skipUnreadOverride: false,
+    systemSkipDisabled: false,
+    skipAllowed: true,
+    recordBgmListened() {},
+  });
+  // disc-062: bgm.play with named(2) wait_flag=1 forces loop=false (0x563ce0 lines 431-455)
+  await player.command({path: [42, 0], args: ['track01', 1], named: [2], scene: 'main', line: 1});
+  assert.equal(bgmStarts.length, 1);
+  assert.equal(bgmStarts[0].loop, false);
+
+  // disc-062: pcmch.play with only named bgm_name (id 10) must NOT mistake args[0] for positional file
+  await player.command({path: [44, -1, 1, 0], args: ['bgm_alias_01'], named: [10], scene: 'main', line: 2});
+  assert.equal(pcmCalls.length, 1);
+  assert.equal(pcmCalls[0].req.resource, 'bgm_alias_01');
+  assert.equal(pcmCalls[0].req.bgmName, 'bgm_alias_01');
+
+  // disc-063: script 64.75 reads skipUnreadOverride ONLY (not playback.skipUnread)
+  assert.equal(await player.command({path: [64, 75], args: [], named: [], scene: 'main', line: 3}), 0);
+  await player.command({path: [64, 74], args: [1], named: [], scene: 'main', line: 4});
+  assert.equal(await player.command({path: [64, 75], args: [], named: [], scene: 'main', line: 5}), 1);
+  // script 64.36/37 bgm_fade (+0x497), 64.83..86 skip_disable/ctrl_skip_disable (+0x350/+0x351)
+  await player.command({path: [64, 36], args: [], named: [], scene: 'main', line: 6});
+  await player.command({path: [64, 37], args: [], named: [], scene: 'main', line: 7});
+  assert.deepEqual(duckCalls, [80, 255]);
+  await player.command({path: [64, 85], args: [1], named: [], scene: 'main', line: 8});
+  assert.equal(await player.command({path: [64, 83], args: [], named: [], scene: 'main', line: 9}), 1);
+  await player.command({path: [64, 86], args: [1], named: [], scene: 'main', line: 10});
+  assert.equal(await player.command({path: [64, 84], args: [], named: [], scene: 'main', line: 11}), 1);
 });
