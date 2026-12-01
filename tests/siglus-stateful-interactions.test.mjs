@@ -1731,3 +1731,167 @@ test('Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/
   await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 112, -1, 0, 3]);
   assert.equal(await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 112, -1, 0, 5]), 0);
 });
+
+test('Batch 1 leaf-verification (disc-032): stage effect wipe promotion, wipe_copy/wipe_erase, and INT32_MIN/INT32_MAX layer defaults (0x609350 & 0x616060)', async () => {
+  const display = {
+    messageWindow: 0,
+    finishWipe() {},
+    closeMessage() {},
+    clearFace() {},
+    setScreenEffect(agg) {
+      display.lastEffect = agg;
+    },
+    show: async () => {},
+    showObjects: async () => {},
+    syncObjectButtonGroups() {},
+  };
+  const player = Object.create(SiglusPlayer.prototype);
+  Object.assign(player, {
+    display,
+    objects: [new Map(), new Map()],
+    stageEffects: new Map(),
+    messageFaces: new Map(),
+    options: new Map(),
+    backButtonGroups: new Map(),
+    activeGroups: new Set(),
+    cancelGroups: new Set(),
+    decisions: new Map(),
+    frameActions: new Map(),
+    frameActionCounters: new Map(),
+    objectMovies: new Set(),
+    excallAllocated: false,
+    objectsDirty: false,
+    messageObjectsDirty: false,
+    systemObjectsDirty: false,
+    systemFrontObjectsDirty: false,
+    unhandledCommands: new Map(),
+    unhandledProperties: new Map(),
+    game: {config: new Map(), pack: {sceneNames: [], commandNames: []}},
+  });
+
+  // 1. Default begin_layer (33) = INT32_MIN, end_layer (34) = INT32_MAX (0x609350)
+  assert.equal(player.property([37, 4, -1, 0, 33]), -2147483648, 'begin_layer defaults to INT32_MIN');
+  assert.equal(player.property([37, 4, -1, 0, 34]), 2147483647, 'end_layer defaults to INT32_MAX');
+  assert.equal(player.property([38, 4, -1, 0, 31]), 0, 'wipe_copy defaults to 0');
+
+  // 2. Back-stage effect promotes to front on wipe and back resets (0x616060)
+  player.property([37, 4, -1, 0, 3], 180); // back.effect[0].mono = 180
+  player.property([37, 4, -1, 0, 6], 64); // back.effect[0].dark = 64
+  assert.equal(player.property([38, 4, -1, 0, 3]), 0, 'front effect untouched before wipe');
+  await player.wipe(0);
+  assert.equal(player.property([38, 4, -1, 0, 3]), 180, 'back.effect[0].mono promoted to front on wipe');
+  assert.equal(player.property([38, 4, -1, 0, 6]), 64, 'back.effect[0].dark promoted to front on wipe');
+  assert.equal(player.property([37, 4, -1, 0, 3]), 0, 'back.effect[0] re-initialized after wipe');
+  assert.equal(display.lastEffect.mono, 180, 'promoted front effect applied to display');
+
+  // 3. front.effect[0].wipe_copy = 1 preserves front across wipe unless back.effect[0].wipe_erase = 1
+  player.property([38, 4, -1, 0, 31], 1);
+  player.property([37, 4, -1, 0, 3], 50);
+  await player.wipe(0);
+  assert.equal(player.property([38, 4, -1, 0, 3]), 180, 'front.wipe_copy=1 preserves front effect');
+  player.property([37, 4, -1, 0, 32], 1); // back.wipe_erase = 1
+  await player.wipe(0);
+  assert.equal(player.property([38, 4, -1, 0, 3]), 50, 'back.wipe_erase=1 overrides front.wipe_copy=1');
+  assert.equal(player.property([37, 4, -1, 0, 32]), 0, 'back.wipe_erase reset after promotion');
+});
+
+test('Batch 2 leaf-verification (disc-033..034): quake compass dir + centered/zoom waveforms (0x54ea00/0x60a3a0), koe_stop 100ms default fade (0x54fc20), and wipe 500ms default duration (0x56e0d0)', async () => {
+  const quakeCalls = [];
+  const stopCalls = [];
+  const wipeCalls = [];
+  const player = Object.create(SiglusPlayer.prototype);
+  Object.assign(player, {
+    display: {
+      startQuake(slot, period, cycles, decayCycles, power, direction, centered) {
+        quakeCalls.push({slot, period, cycles, decayCycles, power, direction, centered});
+        return period * (cycles + decayCycles);
+      },
+      startZoomQuake(slot, period, cycles, decayCycles, power, cx, cy) {
+        quakeCalls.push({zoom: true, slot, period, cycles, decayCycles, power, cx, cy});
+        return period * (cycles + decayCycles);
+      },
+    },
+    audio: {
+      stop(channel, fade) {
+        stopCalls.push({channel, fade});
+      },
+    },
+    runWipeCommand: async (duration) => {
+      wipeCalls.push(duration);
+    },
+    quakeStopped: false,
+    unhandledCommands: new Map(),
+    unhandledProperties: new Map(),
+    game: {config: new Map(), pack: {sceneNames: [], commandNames: []}},
+  });
+
+  // 1. disc-033: type 0 uses 8-way compass table (dir=4 -> [0, 1] down, NOT 4 degrees)
+  await player.command({path: [70, 25, -1, 0, 0], args: [0, 100, 1, [20, 4]], named: [], scene: 's', line: 1});
+  assert.deepEqual(quakeCalls[0].direction, [0, 1], 'quake type 0 dir=4 must map to compass down [0, 1]');
+  assert.equal(quakeCalls[0].centered, false);
+
+  // Out-of-range dir_idx yields [0, 0] (not masked & 7)
+  await player.command({path: [70, 25, -1, 0, 0], args: [1, 100, 1, [20, 8]], named: [], scene: 's', line: 2});
+  assert.deepEqual(quakeCalls[1].direction, [0, 0], 'quake dir_idx=8 must yield [0, 0], not wrap to 0');
+  assert.equal(quakeCalls[1].centered, true, 'quake type 1 passes centered=true');
+
+  // Verify SiglusDisplay.startQuake centered bidirectional waveform & startZoomQuake 0x3e800/(256-power) peak
+  let capturedKeyframes = null;
+  const fakeDisplay = Object.create(SiglusDisplay.prototype);
+  Object.assign(fakeDisplay, {
+    width: 1280,
+    height: 720,
+    quakes: new Map(),
+    sceneLayers: {
+      style: {},
+      animate(kf) {
+        capturedKeyframes = kf;
+        return {playState: 'running', cancel() {}, onfinish: null};
+      },
+    },
+  });
+  fakeDisplay.startQuake(0, 100, 1, 0, 20, [1, 0], true);
+  // At phase = 75ms (3/4 period), centered type 1 is at negative peak -halfPower = -10px
+  const atThreeQuarters = capturedKeyframes.find((k) => Math.abs(k.offset - 0.75) < 0.01);
+  assert.equal(atThreeQuarters.translate, '-10px 0px', 'centered quake reaches -power/2 at 3T/4');
+
+  fakeDisplay.startZoomQuake(1, 100, 1, 0, 128, 0, 0);
+  // power=128 -> trunc(0x3e800 / (256 - 128)) = 2000 -> scale(2.0000) at phase = T/2
+  const atHalf = capturedKeyframes.find((k) => Math.abs(k.offset - 0.5) < 0.01);
+  assert.equal(atHalf.transform, 'scale(2.0000)', 'zoom quake peak at power=128 is 2.0000x (0x60a3a0)');
+
+  // 2. disc-034: koe_stop (68) defaults fade to 100ms, honors explicit fade arg
+  await player.command({path: [68], args: [], named: [], scene: 's', line: 3});
+  await player.command({path: [68], args: [250], named: [], scene: 's', line: 4});
+  assert.deepEqual(stopCalls, [
+    {channel: 'voice', fade: 100},
+    {channel: 'voice', fade: 250},
+  ]);
+
+  // 3. disc-034: wipe (7) with omitted time defaults to 500ms (instant 0ms for type=1)
+  await player.command({path: [7], args: [0], named: [], scene: 's', line: 5});
+  await player.command({path: [7], args: [1], named: [], scene: 's', line: 6});
+  await player.command({path: [51], args: [''], named: [], scene: 's', line: 7});
+  assert.deepEqual(wipeCalls, [500, 0, 500]);
+});
+
+test('Batch 3 leaf-verification (disc-035): SYSCOMMENU.LOCAL_EXTRA_SWITCH.NNN default onoff (0x699d00)', async () => {
+  const player = Object.create(SiglusPlayer.prototype);
+  Object.assign(player, {
+    localExtraSwitches: new Map(),
+    unhandledCommands: new Map(),
+    unhandledProperties: new Map(),
+    game: {
+      config: new Map([
+        ['SYSCOMMENU.LOCAL_EXTRA_SWITCH.000', '1, 1, 1, "Switch 0"'],
+        ['SYSCOMMENU.LOCAL_EXTRA_SWITCH.001', '1, 1, 0, "Switch 1"'],
+      ]),
+      pack: {sceneNames: [], commandNames: []},
+    },
+  });
+  assert.equal(await player.command({path: [63, 301], args: [0], named: [], scene: 's', line: 1}), 1);
+  assert.equal(await player.command({path: [63, 301], args: [1], named: [], scene: 's', line: 2}), 0);
+  assert.equal(await player.command({path: [63, 301], args: [2], named: [], scene: 's', line: 3}), 0);
+  await player.command({path: [63, 300], args: [0, 0], named: [], scene: 's', line: 4});
+  assert.equal(await player.command({path: [63, 301], args: [0], named: [], scene: 's', line: 5}), 0);
+});

@@ -5283,6 +5283,7 @@ export class SiglusDisplay {
     decayCycles: number,
     power: number,
     direction: readonly [number, number],
+    centered = false,
   ): number {
     this.quakes.get(slot)?.animation.cancel();
     this.quakes.delete(slot);
@@ -5290,7 +5291,8 @@ export class SiglusDisplay {
     const effectiveCycles = infinite ? 1 : cycles;
     const duration = period * (effectiveCycles + decayCycles);
     if (period <= 0 || duration <= 0) return 0;
-    // Four quadratic quarters. The last cycles decay linearly in amplitude.
+    // Native 1.1.141.3 0x60a3a0: four quadratic quarters; type 0 is one-sided [0..power],
+    // type 1 (centered) is bidirectional [-power/2..+power/2]. Last decayCycles decay linearly.
     const quarter = Math.trunc(period / 4);
     const half = Math.trunc(period / 2);
     const lastQuarter = Math.trunc((period * 3) / 4);
@@ -5303,15 +5305,22 @@ export class SiglusDisplay {
     const displacement = (elapsed: number): readonly [number, number] => {
       const phase = elapsed % period;
       let amplitude = 0;
-      if (phase < quarter) amplitude = easeIn(0, halfPower, phase);
-      else if (phase < half) amplitude = easeOut(halfPower, power, phase - quarter);
-      else if (phase < lastQuarter) amplitude = easeIn(power, halfPower, phase - half);
-      else amplitude = easeOut(halfPower, 0, phase - lastQuarter);
+      if (centered) {
+        if (phase < quarter) amplitude = easeOut(0, halfPower, phase);
+        else if (phase < half) amplitude = easeIn(halfPower, 0, phase - quarter);
+        else if (phase < lastQuarter) amplitude = easeOut(0, -halfPower, phase - half);
+        else amplitude = easeIn(-halfPower, 0, phase - lastQuarter);
+      } else {
+        if (phase < quarter) amplitude = easeIn(0, halfPower, phase);
+        else if (phase < half) amplitude = easeOut(halfPower, power, phase - quarter);
+        else if (phase < lastQuarter) amplitude = easeIn(power, halfPower, phase - half);
+        else amplitude = easeOut(halfPower, 0, phase - lastQuarter);
+      }
       if (!infinite && decayCycles > 0 && elapsed >= period * effectiveCycles) {
         const remaining = 1 - (elapsed - period * effectiveCycles) / (period * decayCycles);
         amplitude = Math.trunc(amplitude * remaining);
       }
-      return [Math.round(direction[0] * amplitude), Math.round(direction[1] * amplitude)];
+      return [Math.trunc(direction[0] * amplitude), Math.trunc(direction[1] * amplitude)];
     };
     const samples = Math.min(duration, 2000);
     const keyframes = Array.from({length: samples + 1}, (_, index) => {
@@ -5349,17 +5358,34 @@ export class SiglusDisplay {
     const originX = this.width / 2 + centerX;
     const originY = this.height / 2 + centerY;
     this.sceneLayers.style.transformOrigin = `${originX}px ${originY}px`;
+    // Native 1.1.141.3 0x60a3a0 lines 154-181: clamp power [0, 255], peak = trunc(0x3e800 / (256 - power)),
+    // quadratic ease 1000 -> mid -> peak -> mid -> 1000.
+    const clampedPower = Math.max(0, Math.min(255, power | 0));
+    const peak = Math.trunc(0x3e800 / (256 - clampedPower));
+    const mid = Math.trunc((peak - 1000) / 2) + 1000;
+    const quarter = Math.trunc(period / 4);
+    const half = Math.trunc(period / 2);
+    const lastQuarter = Math.trunc((period * 3) / 4);
+    const easeIn = (from: number, to: number, time: number) => {
+      const t = Math.max(0, Math.min(quarter, time));
+      return quarter ? Math.trunc(from + ((to - from) * t ** 2) / quarter ** 2) : to;
+    };
+    const easeOut = (from: number, to: number, time: number) => easeIn(to, from, quarter - time);
     const samples = Math.min(duration, 1000);
     const keyframes = Array.from({length: samples + 1}, (_, index) => {
       const offset = index / samples;
       const elapsed = Math.round(duration * offset);
-      const phase = (elapsed % period) / period;
-      let amp = Math.sin(phase * Math.PI * 2) * (power / 1000);
+      const phase = elapsed % period;
+      let permille = 1000;
+      if (phase < quarter) permille = easeIn(1000, mid, phase);
+      else if (phase < half) permille = easeOut(mid, peak, phase - quarter);
+      else if (phase < lastQuarter) permille = easeIn(peak, mid, phase - half);
+      else permille = easeOut(mid, 1000, phase - lastQuarter);
       if (!infinite && decayCycles > 0 && elapsed >= period * effectiveCycles) {
-        amp *= 1 - (elapsed - period * effectiveCycles) / (period * decayCycles);
+        const remaining = 1 - (elapsed - period * effectiveCycles) / (period * decayCycles);
+        permille = Math.trunc((permille - 1000) * remaining) + 1000;
       }
-      const scale = Math.max(0.1, 1 + amp);
-      return {offset, transform: `scale(${scale.toFixed(4)})`};
+      return {offset, transform: `scale(${(permille / 1000).toFixed(4)})`};
     });
     const animation = this.sceneLayers.animate(keyframes, {
       duration,
@@ -5991,10 +6017,11 @@ export class SiglusDisplay {
     if (filterFile && this.files.has(`g00/${filterFile.toLowerCase()}.g00`)) {
       const filterFrame = await this.graphic(filterFile);
       const filterOff = computeSpriteOffset(0, 0, filterFrame);
+      const [fl, ft] = numbers('MSGBK.FILTER_MARGIN', [0, 0, 0, 0]);
       const filterCanvas = this.node(filterFrame);
       filterCanvas.dataset.siglusHistoryFilter = '';
-      filterCanvas.style.left = `${filterOff.left}px`;
-      filterCanvas.style.top = `${filterOff.top}px`;
+      filterCanvas.style.left = `${filterOff.left + (fl ?? 0)}px`;
+      filterCanvas.style.top = `${filterOff.top + (ft ?? 0)}px`;
       filterCanvas.style.pointerEvents = 'none';
       const filterColor = numbers('MSGBK.FILTER_COLOR', [0, 0, 0, 255]);
       filterCanvas.style.opacity = String(Math.max(0, Math.min(255, filterColor[3] ?? 255)) / 255);
@@ -6017,13 +6044,24 @@ export class SiglusDisplay {
       this.tableColor(Number(this.config.get('MSGBK.ACTIVE_MOJI_COLOR') ?? -1)) ?? textColor;
     const fuchiColor =
       this.tableColor(Number(this.config.get('MSGBK.MOJI_FUCHI_COLOR') ?? -1)) ?? 'black';
+    const shadowColor = this.tableColor(Number(this.config.get('MSGBK.MOJI_SHADOW_COLOR') ?? -1));
+    const activeFuchiColor =
+      this.tableColor(Number(this.config.get('MSGBK.ACTIVE_MOJI_FUCHI_COLOR') ?? -1)) ?? fuchiColor;
+    const activeShadowColor =
+      this.tableColor(Number(this.config.get('MSGBK.ACTIVE_MOJI_SHADOW_COLOR') ?? -1)) ??
+      shadowColor;
+    const buildShadow = (fuchi: string, shadow?: string) =>
+      `1px 0 0 ${fuchi},-1px 0 0 ${fuchi},0 1px 0 ${fuchi},0 -1px 0 ${fuchi}` +
+      (shadow ? `,2px 2px 0 ${shadow}` : '');
+    const normalShadow = buildShadow(fuchiColor, shadowColor);
+    const activeShadow = buildShadow(activeFuchiColor, activeShadowColor);
     const scrollHeight = Math.max(100, height! - top! - bottom!);
     const scrollWidth = Math.min(
       Math.max(100, width! - left! - right!),
       textLeft + columns! * (fontSize + letterSpace!),
     );
     const scroll = document.createElement('div');
-    scroll.style.cssText = `position:absolute;left:${x! + left!}px;top:${y! + top!}px;width:${scrollWidth}px;height:${scrollHeight}px;overflow:auto;scrollbar-width:none;user-select:text;color:${textColor};text-shadow:1px 0 0 ${fuchiColor},-1px 0 0 ${fuchiColor},0 1px 0 ${fuchiColor},0 -1px 0 ${fuchiColor};font-size:${fontSize}px;line-height:${fontSize + lineSpace!}px;letter-spacing:${letterSpace}px`;
+    scroll.style.cssText = `position:absolute;left:${x! + left!}px;top:${y! + top!}px;width:${scrollWidth}px;height:${scrollHeight}px;overflow:auto;scrollbar-width:none;user-select:text;color:${textColor};text-shadow:${normalShadow};font-size:${fontSize}px;line-height:${fontSize + lineSpace!}px;letter-spacing:${letterSpace}px`;
     scroll.style.fontFamily = this.message.style.fontFamily;
     overlay.append(scroll);
     const loadButtonSpec = async (kind: string) => {
@@ -6093,8 +6131,20 @@ export class SiglusDisplay {
       const spec = await loadButtonSpec(kind);
       return spec ? buildHistoryButton(spec, label, action) : undefined;
     };
-    const divider = quoted('MSGBK.SEPARATOR_FILE');
-    const separator = divider && (await this.graphic(divider));
+    const loadSeparator = async (key: string) => {
+      const name = quoted(key);
+      return name && this.files.has(`g00/${name.toLowerCase()}.g00`)
+        ? this.graphic(name)
+        : undefined;
+    };
+    const separator = await loadSeparator('MSGBK.SEPARATOR_FILE');
+    const separatorTop = await loadSeparator('MSGBK.SEPARATOR_TOP_FILE');
+    const separatorBottom = await loadSeparator('MSGBK.SEPARATOR_BOTTOM_FILE');
+    if (separatorTop && entries.length) {
+      const line = this.node(separatorTop);
+      line.style.position = 'relative';
+      scroll.append(line);
+    }
     const replaySpec = await loadButtonSpec('KOE_BTN');
     const jumpSpec = await loadButtonSpec('LOAD_BTN');
     // When LOAD_BTN occupies the left gutter (bx < -80, e.g. SSR POS=-260,0), placing
@@ -6102,17 +6152,19 @@ export class SiglusDisplay {
     const inlineNameRow = Boolean(jumpSpec && jumpSpec.bx < -80);
     let closeHistory: (entry?: SiglusHistoryEntry) => void = () => {};
     let focusedRow: HTMLElement | undefined;
-    for (const entry of entries) {
+    for (const [entryIndex, entry] of entries.entries()) {
       const row = document.createElement('div');
       row.style.cssText =
         'position:relative;white-space:pre-wrap;overflow-wrap:anywhere;padding:6px 0';
       row.dataset.siglusHistoryEntry = '';
-      if (activeTextColor !== textColor) {
+      if (activeTextColor !== textColor || activeShadow !== normalShadow) {
         row.addEventListener('pointerenter', () => {
-          row.style.color = activeTextColor;
+          if (activeTextColor !== textColor) row.style.color = activeTextColor;
+          if (activeShadow !== normalShadow) row.style.textShadow = activeShadow;
         });
         row.addEventListener('pointerleave', () => {
           row.style.color = '';
+          row.style.textShadow = '';
         });
       }
       let name: HTMLElement | undefined;
@@ -6155,8 +6207,9 @@ export class SiglusDisplay {
       if (entry === focus) focusedRow = row;
       if (name) row.append(name, body);
       else row.append(body);
-      if (separator) {
-        const line = this.node(separator);
+      const rowSep = entryIndex < entries.length - 1 ? separator : (separatorBottom ?? separator);
+      if (rowSep) {
+        const line = this.node(rowSep);
         line.style.position = 'relative';
         row.append(line);
       }

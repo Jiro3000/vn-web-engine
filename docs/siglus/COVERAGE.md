@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-11-27T19:57:28.163Z`
+Generated: `2026-12-01T14:14:42.554Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,48 +21,23 @@ Generated: `2026-11-27T19:57:28.163Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 454 | 298 | 168 | 1,279 | 1,586 | 405 | 95 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 458 | 333 | 207 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
-| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 32 | 19 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 220 | 139 | 39 | 791 | 1,057 | 198 | 11 | 0 |
-| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 112 | 100 | 94 | 280 | 303 | 92 | 0 | 0 |
-| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 80 | 24 | 11 | 171 | 172 | 115 | 83 | 0 |
+| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 33 | 20 | 30 | 47 | 0 | 1 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 222 | 160 | 65 | 791 | 1,254 | 0 | 12 | 0 |
+| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 112 | 111 | 105 | 280 | 395 | 0 | 0 | 0 |
+| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 82 | 26 | 12 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-11-27T19:57:13.487Z`
-- Total Mutants: **67** | Killed: **67** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-01T14:14:30.892Z`
+- Total Mutants: **74** | Killed: **74** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
 
 | Priority | Entry ID | Kind | Surface | Calls (8 games) | Games | Modified in 1.1.141.3 | Stale |
 | ---: | --- | --- | --- | ---: | ---: | --- | --- |
-| 1058 | `cmd:84` | `command` | `sel_or_text` | 1,384,254 | 8 | yes | no |
-| 991 | `cmd:14` | `command` | `r` | 423,216 | 8 | yes | no |
-| 943 | `cmd:18` | `command` | `p` | 179,425 | 8 | yes | no |
-| 919 | `prop:83.0.-1.*` | `property` | `cur_call` | 117,821 | 8 | yes | no |
-| 874 | `cmd:62` | `command` | `namae` | 93,260 | 7 | yes | no |
-| 817 | `cmd:10` | `command` | `wait` | 19,319 | 8 | yes | no |
-| 814 | `prop:31.-1.*` | `property` | `Z` | 18,260 | 8 | yes | no |
-| 807 | `prop:83.1.-1.*` | `property` | `cur_call` | 16,152 | 8 | yes | no |
-| 806 | `cmd:55` | `command` | `koekoe` | 15,937 | 8 | yes | no |
-| 769 | `cmd:13` | `command` | `nl` | 14,524 | 7 | yes | no |
-| 704 | `cmd:70.25.-1.*.0` | `command` | `screen` | 2,603 | 8 | yes | no |
-| 686 | `cmd:61` | `command` | `root_61` | 1,872 | 8 | yes | no |
-| 680 | `cmd:131` | `command` | `root_131` | 5,382 | 6 | yes | no |
-| 674 | `prop:32.-1.*` | `property` | `S` | 48,278 | 2 | yes | no |
-| 672 | `prop:30.-1.*` | `property` | `G` | 8,301 | 5 | yes | no |
-| 667 | `prop:27.-1.*` | `property` | `root_27` | 7,601 | 5 | yes | no |
-| 666 | `cmd:54` | `command` | `frame_action` | 1,328 | 8 | yes | no |
-| 658 | `cmd:158` | `command` | `root_158` | 3,618 | 6 | yes | no |
-| 633 | `cmd:7` | `command` | `root_7` | 732 | 8 | yes | no |
-| 632 | `cmd:74` | `command` | `root_74` | 1,272 | 7 | yes | no |
-| 630 | `prop:25.-1.*` | `property` | `root_25` | 22,294 | 2 | yes | no |
-| 624 | `cmd:51` | `command` | `root_51` | 623 | 8 | yes | no |
-| 619 | `cmd:76` | `command` | `root_76` | 1,024 | 7 | yes | no |
-| 613 | `cmd:70.25.-1.*.10` | `command` | `screen` | 2,902 | 5 | yes | no |
-| 608 | `prop:26.-1.*` | `property` | `root_26` | 839 | 7 | yes | no |
 
 ## Tier C Cross-Version Semantic Verification Summary (8 Revisions)
 
@@ -115,3 +90,7 @@ Generated: `2026-11-27T19:57:28.163Z`
 - `disc-023` [fixed]: Fixed VM user-command (include >= 0) call unwinding when intermediate caller is pruned by del_call_stack/clear_call_stack, fixed str.mid negative start clamping end=clamp(rawStart+len, clampedStart, len), and fixed str.search_last("") returning native -1.
 - `disc-024` [fixed]: CFG scanner uncovered cmd:39.22 (math.angle / atan2(y2-y1, x2-x1) in [0..3599] tenths of a degree) called in fortune-world:__va_effect_ss_cmd_particle, which was missing in player.ts; also implemented Tier B math.asin (16), math.acos (17), and math.atan (18) with native round-half-away-from-zero (0x55eea0).
 - `disc-025` [fixed]: Native intlist dispatcher 0x55d3d0 maps member 6 to bit16 (16-bit unsigned) and member 7 to bit8 (8-bit unsigned), NOT 1<<(m-3). player.ts omitted 31.6.-1.* (Z.bit16, 30 occurrences across tsukikana & ssr) leaving it unaliased to this.system and unpersisted, and swapped 6/7 in object.f bit views. Fixed across Z (31), G (32), object.f (111), and VM A..F (25..30).
+- `disc-032` [fixed]: effect.begin_layer (prop 33) and end_layer (prop 34) defaulted to 0 instead of native INT32_MIN (-2147483648) / INT32_MAX (2147483647), and stage wipe never promoted back-stage effects (37.4.-1.*) to front (38.4.-1.*) with wipe_copy (31) / wipe_erase (32) semantics.
+- `disc-033` [fixed]: screen.quake type 0 wrongly parsed parameter[1] as degrees instead of the native 8-way compass table (0..7, out-of-range -> [0,0]), type 1 lacked bidirectional centered [-power/2..+power/2] waveform, and type 2 zoom quake used sine scaling instead of native quadratic 0x3e800/(256-power).
+- `disc-034` [fixed]: global.koe_stop (68) ignored both its 100ms 0-arg default fade and explicit arg0 fade, and global.wipe/wipe_all/mask_wipe (7/23/50/51) defaulted omitted duration to 0ms instead of native 500ms.
+- `disc-035` [fixed]: syscom 301 (get_local_extra_switch_onoff) returned 0 instead of reading the 3rd-field default_onoff from SYSCOMMENU.LOCAL_EXTRA_SWITCH.%03d, and SiglusDisplay.showHistory omitted MSGBK.MOJI_SHADOW_COLOR, ACTIVE_MOJI_{FUCHI,SHADOW}_COLOR, FILTER_MARGIN, and SEPARATOR_{TOP,BOTTOM}_FILE.
