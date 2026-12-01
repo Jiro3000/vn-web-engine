@@ -1565,17 +1565,11 @@ test('Audit B: DrawObject persistent field parity across SerializedDrawObject, s
     'frames',
     'movie',
     'slotId',
-    'intEvents',
-    'scaleEvents',
-    'positionEvents',
-    'offsetEvents',
-    'patternCycle',
-    // Serialized as a relative phase inside the opacity checkpoint.
+    // Serialized as relative phases inside the opacity and movement checkpoints.
     'opacityStarted',
     'opacityElapsed',
-    'horizontalMotion',
-    'movement',
     'movementStarted',
+    'movementElapsed',
   ]);
 
   const serFnStart = displaySrc.indexOf('export function serializeDrawObject(');

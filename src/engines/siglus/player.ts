@@ -313,6 +313,33 @@ interface PlayerSave {
   };
   stageObjects?: [[number, SerializedDrawObject][], [number, SerializedDrawObject][]];
   stageEffects?: [string, [number, number][]][];
+  stageEffectEvents?: [
+    string,
+    [
+      number,
+      {
+        mode: 0 | 1 | 2;
+        from: number;
+        target: number;
+        duration: number;
+        delay: number;
+        easing: number;
+        elapsed: number;
+      },
+    ][],
+  ][];
+  maskEvents?: [
+    string,
+    {
+      mode: 0 | 1 | 2;
+      from: number;
+      target: number;
+      duration: number;
+      delay: number;
+      easing: number;
+      elapsed: number;
+    },
+  ][];
   excallFlags?: [number, number][];
   pcmEvents?: [
     number,
@@ -387,6 +414,7 @@ export class SiglusPlayer {
   private mouseMoveByKeyDisabled = false;
   private autoModeMojiCnt = 0;
   private pendingWipe?: Promise<void>;
+  private wipeKeyWaitMode = -1;
   private systemFrontObjects?: Map<number, DrawObject>;
   private systemFrontObjectsDirty = false;
   private systemFont?: ScriptFontOverride;
@@ -773,7 +801,7 @@ export class SiglusPlayer {
       height,
       this.controller.signal,
       () => {
-        if (this.systemOption('SKIP_WIPE_ANIME_ONOFF') && this.display.finishWipe()) return;
+        if (this.canSkipWipe() && this.display.finishWipe()) return;
         if (this.systemCallActive) return;
         if (this.userMessageHidden) {
           this.revealMessage();
@@ -2672,6 +2700,50 @@ export class SiglusPlayer {
       stageEffects: this.stageEffects.size
         ? [...this.stageEffects].map(([k, v]) => [k, [...v.props]])
         : undefined,
+      stageEffectEvents: (() => {
+        const out: NonNullable<PlayerSave['stageEffectEvents']> = [];
+        for (const [k, v] of this.stageEffects) {
+          const evs: NonNullable<PlayerSave['stageEffectEvents']>[number][1] = [];
+          for (const [prop, ev] of v.events) {
+            const elapsed = Math.max(0, now - ev.started);
+            if (ev.mode === 0 && elapsed + 1e-6 >= ev.duration + ev.delay) continue;
+            evs.push([
+              prop,
+              {
+                mode: ev.mode,
+                from: ev.from,
+                target: ev.target,
+                duration: ev.duration,
+                delay: ev.delay,
+                easing: ev.easing,
+                elapsed,
+              },
+            ]);
+          }
+          if (evs.length) out.push([k, evs]);
+        }
+        return out.length ? out : undefined;
+      })(),
+      maskEvents: (() => {
+        const out: NonNullable<PlayerSave['maskEvents']> = [];
+        for (const [k, ev] of this.maskEvents) {
+          const elapsed = Math.max(0, now - ev.started);
+          if (ev.mode === 0 && elapsed + 1e-6 >= ev.duration + ev.delay) continue;
+          out.push([
+            k,
+            {
+              mode: ev.mode,
+              from: ev.from,
+              target: ev.target,
+              duration: ev.duration,
+              delay: ev.delay,
+              easing: ev.easing,
+              elapsed,
+            },
+          ]);
+        }
+        return out.length ? out : undefined;
+      })(),
       excallFlags: this.excallFlags.size ? [...this.excallFlags] : undefined,
       pcmEvents: this.pcmEvents.size
         ? [...this.pcmEvents].map(([slot, ev]) => [
@@ -2704,10 +2776,27 @@ export class SiglusPlayer {
   }
 
   private async deserializeDrawObject(saved: SerializedDrawObject): Promise<DrawObject> {
+    const now = performance.now();
     const sourceClipBounds = saved.sourceClip ?? saved.sourceClipBounds;
+    const restoreAxisEvents = (
+      savedEvents?: SerializedDrawObject['positionEvents'],
+    ): DrawObject['positionEvents'] => {
+      if (!savedEvents) return undefined;
+      const out: NonNullable<DrawObject['positionEvents']> = {};
+      for (const axis of ['x', 'y'] as const) {
+        const ev = savedEvents[axis];
+        if (ev)
+          out[axis] = {
+            from: ev.from,
+            started: now - ev.elapsed,
+            time: {...ev.time},
+            savedElapsed: ev.elapsed,
+          };
+      }
+      return out.x || out.y ? out : undefined;
+    };
     const offsetEvents: NonNullable<DrawObject['offsetEvents']> = {};
     if (saved.offsetEvents) {
-      const now = performance.now();
       for (const axis of ['x', 'y'] as const) {
         const events = saved.offsetEvents[axis];
         if (events?.length) offsetEvents[axis] = new Map(events.map(([index, event]) => [index, {
@@ -2717,6 +2806,27 @@ export class SiglusPlayer {
         }]));
       }
     }
+    const intEvents = saved.intEvents?.length
+      ? new Map(
+          saved.intEvents.map(([key, ev]) => {
+            const started = now - ev.elapsed;
+            return [
+              key,
+              {
+                mode: ev.mode,
+                from: ev.from,
+                target: ev.target,
+                duration: ev.duration,
+                delay: ev.delay,
+                easing: ev.easing,
+                started,
+                endAt: ev.mode === 0 ? started + ev.duration + ev.delay : Infinity,
+                savedElapsed: ev.elapsed,
+              },
+            ] as [string, ObjectIntEvent];
+          }),
+        )
+      : undefined;
     const object: DrawObject = {
       type: saved.type,
       name: saved.name,
@@ -2736,6 +2846,7 @@ export class SiglusPlayer {
       pattern: saved.pattern,
       scale: saved.scale ? [saved.scale[0], saved.scale[1]] : undefined,
       scaleZ: saved.scaleZ,
+      scaleEvents: restoreAxisEvents(saved.scaleEvents),
       rotateX: saved.rotateX,
       rotateY: saved.rotateY,
       rotateZ: saved.rotateZ,
@@ -2744,6 +2855,7 @@ export class SiglusPlayer {
       centerRep: saved.centerRep ? [saved.centerRep[0], saved.centerRep[1]] : undefined,
       centerRepZ: saved.centerRepZ,
       colorProps: saved.colorProps ? {...saved.colorProps} : undefined,
+      intEvents: intEvents,
       mask: saved.mask,
       blend: saved.blend,
       tonecurveNo: saved.tonecurveNo,
@@ -2759,6 +2871,7 @@ export class SiglusPlayer {
       emoteRepX: saved.emoteRepX,
       emoteRepY: saved.emoteRepY,
       rect: saved.rect ? {...saved.rect} : undefined,
+      positionEvents: restoreAxisEvents(saved.positionEvents),
       positionOffsets: saved.positionOffsets
         ? {
             x: saved.positionOffsets.x?.slice(),
@@ -2768,6 +2881,14 @@ export class SiglusPlayer {
         : undefined,
       offsetEventCounts: saved.offsetEventCounts && {...saved.offsetEventCounts},
       offsetEvents: offsetEvents.x || offsetEvents.y ? offsetEvents : undefined,
+      patternCycle: saved.patternCycle
+        ? {
+            count: saved.patternCycle.count,
+            duration: saved.patternCycle.duration,
+            started: now - saved.patternCycle.elapsed,
+            savedElapsed: saved.patternCycle.elapsed,
+          }
+        : undefined,
       frameActionChannelCount: saved.frameActionChannelCount,
       button: saved.button ? {...saved.button} : undefined,
       buttonCall: saved.buttonCall ? {...saved.buttonCall} : undefined,
@@ -2775,7 +2896,7 @@ export class SiglusPlayer {
       movieMeta: saved.movieMeta ? {...saved.movieMeta} : undefined,
       text: saved.text ? {...saved.text} : undefined,
       weather: saved.weather
-        ? {mode: saved.weather.mode, params: {...saved.weather.params}, started: performance.now()}
+        ? {mode: saved.weather.mode, params: {...saved.weather.params}, started: now}
         : undefined,
       gan: saved.gan ? {...saved.gan} : undefined,
       number: saved.number ? {...saved.number} : undefined,
@@ -2787,6 +2908,19 @@ export class SiglusPlayer {
       alphaTest: saved.alphaTest,
       disabled: saved.disabled,
       buttonState: saved.buttonState,
+      horizontalMotion: saved.horizontalMotion
+        ? {
+            from: saved.horizontalMotion.from,
+            duration: saved.horizontalMotion.duration,
+            delay: saved.horizontalMotion.delay,
+            easing: saved.horizontalMotion.easing,
+            started: now - saved.horizontalMotion.elapsed,
+            savedElapsed: saved.horizontalMotion.elapsed,
+          }
+        : undefined,
+      movement: saved.movement ? [...saved.movement.values] : undefined,
+      movementStarted: saved.movement ? now - saved.movement.elapsed : undefined,
+      movementElapsed: saved.movement?.elapsed,
     };
     if (saved.rect) {
       const {left, top, right, bottom, r, g, b, a} = saved.rect;
@@ -3177,11 +3311,47 @@ export class SiglusPlayer {
       ? {...save.messagePointerAction}
       : undefined;
     this.messagePointerChanged = false;
+    const restoreNow = performance.now();
     this.maskEvents.clear();
+    for (const [key, savedEv] of save.maskEvents ?? []) {
+      const started = restoreNow - savedEv.elapsed;
+      const ev: ObjectIntEvent = {
+        mode: savedEv.mode,
+        from: savedEv.from,
+        target: savedEv.target,
+        duration: savedEv.duration,
+        delay: savedEv.delay,
+        easing: savedEv.easing,
+        started,
+        endAt: savedEv.mode === 0 ? started + savedEv.duration + savedEv.delay : Infinity,
+      };
+      this.maskEvents.set(key, ev);
+      const dot = key.lastIndexOf('.');
+      const slot = Number(key.slice(0, dot));
+      const axis = key.slice(dot + 1) as 'x' | 'y';
+      if (Number.isInteger(slot) && (axis === 'x' || axis === 'y')) {
+        this.display.setObjectMaskEvent?.(slot, axis, ev);
+      }
+    }
     this.stageEffects.clear();
+    const savedEffectEvents = new Map(save.stageEffectEvents ?? []);
     for (const [key, entries] of save.stageEffects ?? []) {
       const props = new Map(entries);
-      this.stageEffects.set(key, {props, events: new Map()});
+      const events = new Map<number, ObjectIntEvent>();
+      for (const [prop, savedEv] of savedEffectEvents.get(key) ?? []) {
+        const started = restoreNow - savedEv.elapsed;
+        events.set(prop, {
+          mode: savedEv.mode,
+          from: savedEv.from,
+          target: savedEv.target,
+          duration: savedEv.duration,
+          delay: savedEv.delay,
+          easing: savedEv.easing,
+          started,
+          endAt: savedEv.mode === 0 ? started + savedEv.duration + savedEv.delay : Infinity,
+        });
+      }
+      this.stageEffects.set(key, {props, events});
     }
     this.applyScreenEffects();
     this.display.finishWipe();
@@ -3404,18 +3574,33 @@ export class SiglusPlayer {
     return this.skipping || this.systemOption('NO_WIPE_ANIME_ONOFF') ? 0 : ms;
   }
 
+  private canSkipWipe(): boolean {
+    // 1.1.141.3 0x6b3800 lines 87-90: key_wait_mode 0 disables skip, 1 forces skip,
+    // any other value (default -1) uses system config SKIP_WIPE_ANIME_ONOFF (+0x196).
+    if (this.wipeKeyWaitMode === 0) return false;
+    if (this.wipeKeyWaitMode === 1) return true;
+    return this.systemOption('SKIP_WIPE_ANIME_ONOFF');
+  }
+
   private async runWipeCommand(
     duration: number,
     spec: WipeSpec | undefined,
     waitFlag: boolean,
     speedMode = 0,
     range?: WipeRange,
+    keyWaitMode = -1,
+    startTime = 0,
   ): Promise<void> {
-    const run = this.wipe(duration, spec, speedMode, range);
+    this.wipeKeyWaitMode = keyWaitMode;
+    const effectiveDuration = startTime > 0 ? Math.max(0, duration - startTime) : duration;
+    const run = this.wipe(effectiveDuration, spec, speedMode, range);
     this.pendingWipe = run;
     if (waitFlag) {
       await run;
-      if (this.pendingWipe === run) this.pendingWipe = undefined;
+      if (this.pendingWipe === run) {
+        this.pendingWipe = undefined;
+        this.wipeKeyWaitMode = -1;
+      }
       return;
     }
     void run
@@ -3423,27 +3608,44 @@ export class SiglusPlayer {
         if (!this.controller.signal.aborted) console.error(error);
       })
       .finally(() => {
-        if (this.pendingWipe === run) this.pendingWipe = undefined;
+        if (this.pendingWipe === run) {
+          this.pendingWipe = undefined;
+          this.wipeKeyWaitMode = -1;
+        }
       });
   }
 
   private reanchorObjectEvents(object: DrawObject, now: number): void {
     if (object.opacityStarted !== undefined) object.opacityStarted = now;
-    if (object.movementStarted !== undefined) object.movementStarted = now;
-    if (object.horizontalMotion) object.horizontalMotion.started = now;
+    if (object.movementStarted !== undefined) {
+      object.movementStarted = now;
+      object.movementElapsed = undefined;
+    }
+    if (object.horizontalMotion) {
+      object.horizontalMotion.started = now;
+      object.horizontalMotion.savedElapsed = undefined;
+    }
+    if (object.patternCycle) {
+      object.patternCycle.started = now;
+      object.patternCycle.savedElapsed = undefined;
+    }
     for (const ev of [
       object.positionEvents?.x,
       object.positionEvents?.y,
       object.scaleEvents?.x,
       object.scaleEvents?.y,
     ]) {
-      if (ev) ev.started = now;
+      if (ev) {
+        ev.started = now;
+        ev.savedElapsed = undefined;
+      }
     }
     for (const map of [object.offsetEvents?.x, object.offsetEvents?.y]) {
       for (const ev of map?.values() ?? []) ev.started = now;
     }
     for (const ev of object.intEvents?.values() ?? []) {
       ev.started = now;
+      ev.savedElapsed = undefined;
       if (ev.mode === 0) ev.endAt = now + ev.duration + ev.delay;
     }
     if (object.children) {
@@ -4252,9 +4454,14 @@ export class SiglusPlayer {
 
   private replayGeneration = 0;
 
-  private async playVoiceSafe(id: number, channel: string, character?: number): Promise<boolean> {
+  private async playVoiceSafe(
+    id: number,
+    channel: string,
+    character?: number,
+    playbackRate?: number,
+  ): Promise<boolean> {
     try {
-      await this.audio.voice(id, channel, character);
+      await this.audio.voice(id, channel, character, undefined, playbackRate);
       return true;
     } catch (error) {
       if (error instanceof MissingSiglusVoiceError) return false;
@@ -5107,7 +5314,8 @@ export class SiglusPlayer {
         case 23: {
           // global.wipe (7) / global.wipe_all (23) (0x56e0d0 -> 0x6b3640):
           // named IDs: 0=type, 1=time, 2=speed_mode, 3=option[], 4=start_order, 5=end_order,
-          // 6=start_layer, 7=end_layer, 8=wait (default 1)
+          // 6=start_layer, 7=end_layer, 8=wait (default 1), 9=key_wait_mode (default -1),
+          // 10=real_time_flag, 11=start_time (ms, default 0)
           const positional = args.length - command.named.length;
           const parameter = (id: number) => {
             const index = command.named.indexOf(id);
@@ -5124,6 +5332,8 @@ export class SiglusPlayer {
           const rawOptions = parameter(3);
           const options = Array.isArray(rawOptions) ? rawOptions.map((v) => Number(v)) : [];
           const waitFlag = parameter(8) === undefined ? true : Boolean(Number(parameter(8)));
+          const keyWaitMode = named(9) === undefined ? -1 : Number(named(9)) | 0;
+          const startTime = Math.max(0, Number(named(11) ?? 0) | 0);
           const range: WipeRange = {
             startOrder: Number(named(4) ?? 0) | 0,
             endOrder: Number(named(5) ?? (root === 23 ? 2147483647 : 0)) | 0,
@@ -5143,7 +5353,7 @@ export class SiglusPlayer {
           } else if (wipeType !== 0 && wipeType !== 1) {
             spec = proceduralWipeMask(wipeType, 256, 144, options);
           }
-          await this.runWipeCommand(duration, spec, waitFlag, speedMode, range);
+          await this.runWipeCommand(duration, spec, waitFlag, speedMode, range, keyWaitMode, startTime);
           break;
         }
         case 8:
@@ -5234,7 +5444,8 @@ export class SiglusPlayer {
           // 1.1.141.3 0x56e0d0 lines 189-268:
           // positional: (mask_name, wipe_type?, time?, speed_mode?, options[]?)
           // named IDs: 0=type, 1=time, 2=speed_mode, 3=option[], 4=start_order, 5=end_order,
-          // 6=start_layer, 7=end_layer, 8=wait (default 1)
+          // 6=start_layer, 7=end_layer, 8=wait (default 1), 9=key_wait_mode (default -1),
+          // 10=real_time_flag, 11=start_time (ms, default 0)
           const positional = args.length - command.named.length;
           const named = (id: number) => {
             const index = command.named.indexOf(id);
@@ -5250,6 +5461,8 @@ export class SiglusPlayer {
             (positional >= 5 && Array.isArray(args[4]) ? args[4] : args.find(Array.isArray));
           const options = Array.isArray(rawOptions) ? rawOptions.map((v) => Number(v)) : [];
           const waitFlag = named(8) === undefined ? true : Boolean(Number(named(8)));
+          const keyWaitMode = named(9) === undefined ? -1 : Number(named(9)) | 0;
+          const startTime = Math.max(0, Number(named(11) ?? 0) | 0);
           const range: WipeRange = {
             startOrder: Number(named(4) ?? 0) | 0,
             endOrder: Number(named(5) ?? (root === 50 ? 2147483647 : 0)) | 0,
@@ -5262,7 +5475,7 @@ export class SiglusPlayer {
             wipeType === 1 || !maskName
               ? undefined
               : await this.display.loadMaskWipe(maskName, softness, reverse);
-          await this.runWipeCommand(duration, mask, waitFlag, speedMode, range);
+          await this.runWipeCommand(duration, mask, waitFlag, speedMode, range, keyWaitMode, startTime);
           break;
         }
         case 54:
@@ -5339,21 +5552,32 @@ export class SiglusPlayer {
           return 0;
         case 99: // global.koe_wait_key
           return this.waitAudio('voice', true);
-        case 87: // global.exkoe_play(koe_no, chara_no?, sample_flag?)
-          if (!this.skipping)
-            this.audio.voiceStart(n(0), 'voice', args.length > 1 ? n(1) : undefined);
-          return 0;
-        case 88: // global.exkoe_play_wait(koe_no, chara_no?)
+        case 87:
+        case 88:
+        case 89: {
+          // 1.1.141.3 0x54fc20 cases 0x57..0x59 -> 0x60e7a0:
+          // named IDs: 0=koe_no, 1=chara_no, 2=wait_flag, 3=key_wait_flag, 4=play_speed_flag
+          const positional = args.length - command.named.length;
+          const namedNumber = (id: number): number | undefined => {
+            const idx = command.named.indexOf(id);
+            return idx >= 0 ? n(positional + idx) : undefined;
+          };
+          const koeNo = namedNumber(0) ?? (positional >= 1 ? n(0) : 0);
+          const charaRaw = namedNumber(1) ?? (positional >= 2 ? n(1) : undefined);
+          const charaNo = charaRaw !== undefined && charaRaw >= 0 ? charaRaw : undefined;
+          const waitFlag =
+            namedNumber(2) !== undefined ? Boolean(namedNumber(2)) : root === 88 || root === 89;
+          const keyWaitFlag =
+            namedNumber(3) !== undefined ? Boolean(namedNumber(3)) : root === 89;
+          const playbackRate = Boolean(namedNumber(4)) ? this.voiceSpeedRate / 100 : 1;
           if (this.skipping) return 0;
-          if (!(await this.playVoiceSafe(n(0), 'voice', args.length > 1 ? n(1) : undefined)))
+          if (!waitFlag) {
+            this.audio.voiceStart(koeNo, 'voice', charaNo, undefined, playbackRate);
             return 0;
-          await this.waitAudio('voice', false);
-          return 0;
-        case 89: // global.exkoe_play_wait_key(koe_no, chara_no?)
-          if (this.skipping) return 0;
-          if (!(await this.playVoiceSafe(n(0), 'voice', args.length > 1 ? n(1) : undefined)))
-            return 0;
-          return this.waitAudio('voice', true);
+          }
+          if (!(await this.playVoiceSafe(koeNo, 'voice', charaNo, playbackRate))) return 0;
+          return this.waitAudio('voice', keyWaitFlag);
+        }
         case 72:
           this.messageFaces.delete(this.display.messageWindow);
           this.display.clearFace();
@@ -5363,12 +5587,23 @@ export class SiglusPlayer {
           break;
         case 75:
           return this.saveTitle;
-        case 103: // global.wait_wipe
+        case 103: {
+          // 1.1.141.3 0x54fc20 case 0x67 -> 0x6b3800: named(0) = key_wait_mode (default -1).
+          const positional = args.length - command.named.length;
+          const idx0 = command.named.indexOf(0);
+          const keyWaitMode = idx0 >= 0 ? n(positional + idx0) | 0 : -1;
           if (this.pendingWipe) {
-            await this.pendingWipe;
-            this.pendingWipe = undefined;
+            const prevMode = this.wipeKeyWaitMode;
+            this.wipeKeyWaitMode = keyWaitMode;
+            try {
+              await this.pendingWipe;
+            } finally {
+              this.pendingWipe = undefined;
+              this.wipeKeyWaitMode = prevMode === keyWaitMode ? -1 : prevMode;
+            }
           }
           return 0;
+        }
         case 131:
           return command.scene;
         case 84:
@@ -5406,16 +5641,21 @@ export class SiglusPlayer {
           this.stagedSelectionSave = undefined;
           break;
         case 144: {
-          // 1.1.102.1 (0x52579b -> 0x635c10 -> 0x5e7ca0) renders through the
-          // specified order/layer pair and writes a PNG named for its Unix timestamp.
+          // 1.1.141.3 0x54fc20 case 0x90 (1.1.102.1 0x52579b -> 0x635c10 -> 0x5e7ca0):
+          // named IDs: 0=end_order, 1=end_layer, 2=disp_flag (default 1), 3=width, 4=height.
           const named = command.named ?? [];
           const positional = args.length - named.length;
-          const limit = [0, 1].map((id) => {
+          const namedNum = (id: number, fallback: number): number => {
             const index = named.indexOf(id);
-            return index < 0 ? 0x7fffffff : n(positional + index) | 0;
-          }) as [number, number];
+            return index < 0 ? fallback : n(positional + index) | 0;
+          };
+          const limit: [number, number] = [namedNum(0, 0x7fffffff), namedNum(1, 0x7fffffff)];
+          const width = Math.max(0, namedNum(3, 0));
+          const height = Math.max(0, namedNum(4, 0));
           const timestamp = Math.floor(Date.now() / 1000);
-          return (await this.storeCapture(`${timestamp}.png`, 0, 0, {limit})) ? timestamp | 0 : 0;
+          return (await this.storeCapture(`${timestamp}.png`, width, height, {limit}))
+            ? timestamp | 0
+            : 0;
         }
         case 113:
           this.savePoint = undefined;
@@ -6690,7 +6930,21 @@ export class SiglusPlayer {
       }
     }
     if (root === 145) {
-      // msgbk (0x551590): 1=insert_msg, 2=go_next_msg, 3=add_msg, 4=add_koe, 5=add_namae
+      // msgbk (1.1.141.3 0x555b20 -> 0x555860 -> 0x65a830):
+      // 1=insert_msg, 2=go_next_msg, 3=add_msg, 4=add_koe, 5=add_namae, 6=clear
+      // 0x555860 named args: 0=scene_name (str), 1=line_no (int), 2=no_save_flag (int)
+      const positional = args.length - command.named.length;
+      const namedSceneIdx = command.named.indexOf(0);
+      const namedNoSaveIdx = command.named.indexOf(2);
+      const namedScene = namedSceneIdx >= 0 ? s(positional + namedSceneIdx) : undefined;
+      const noSaveFlag = namedNoSaveIdx >= 0 ? Boolean(n(positional + namedNoSaveIdx)) : false;
+      const hasValidScene = (): boolean => {
+        if (!namedScene) return true;
+        const names = this.game?.pack?.sceneNames;
+        if (!names?.length) return true;
+        const lower = namedScene.toLowerCase();
+        return names.some((name) => name.toLowerCase() === lower);
+      };
       const ensureLast = (): {
         name: string;
         text: {text: string; ruby?: string}[];
@@ -6700,7 +6954,7 @@ export class SiglusPlayer {
         if (last) {
           const mutable = {name: last.name, text: [...last.text], voices: [...last.voices]};
           const point = this.historyPoints.get(last);
-          if (point) this.historyPoints.set(mutable, point);
+          if (point && !noSaveFlag) this.historyPoints.set(mutable, point);
           this.backlog[this.backlog.length - 1] = mutable;
           return mutable;
         }
@@ -6709,7 +6963,7 @@ export class SiglusPlayer {
         return created;
       };
       if (member === 1) {
-        this.backlog.push({name: '', text: [{text: s(0)}], voices: []});
+        if (hasValidScene()) this.backlog.push({name: '', text: [{text: s(0)}], voices: []});
         return 0;
       }
       if (member === 2) {
@@ -6717,15 +6971,17 @@ export class SiglusPlayer {
         return 0;
       }
       if (member === 3) {
-        ensureLast().text.push({text: s(0)});
+        if (hasValidScene()) ensureLast().text.push({text: s(0)});
         return 0;
       }
       if (member === 4) {
-        ensureLast().voices.push({id: n(0), character: args.length > 1 ? n(1) : undefined});
+        if (hasValidScene()) {
+          ensureLast().voices.push({id: n(0), character: positional > 1 ? n(1) : undefined});
+        }
         return 0;
       }
       if (member === 5) {
-        ensureLast().name = s(0);
+        if (hasValidScene()) ensureLast().name = s(0);
         return 0;
       }
       if (member === 6) {
@@ -7805,9 +8061,12 @@ export class SiglusPlayer {
       const movie = await SiglusOmvPlayback.open(source, this.controller.signal, command === 121);
       this.objectMovies.add(movie);
       const positional = args.length - named.length;
+      // 1.1.141.3 0x55b415..0x55b551: named(0)=auto_free (default 1), named(1)=real_time_flag (default 1), named(2)=ready_only (default 0)
       const autoFreeIdx = named.indexOf(0);
+      const realTimeIdx = named.indexOf(1);
       const readyIdx = named.indexOf(2);
       const autoFree = autoFreeIdx >= 0 ? Boolean(n(positional + autoFreeIdx)) : true;
+      const realTime = realTimeIdx >= 0 ? Boolean(n(positional + realTimeIdx)) : true;
       const readyOnly = readyIdx >= 0 ? Boolean(n(positional + readyIdx)) : false;
       const object: DrawObject = {
         ...emptyDrawObject(),
@@ -7817,7 +8076,7 @@ export class SiglusPlayer {
         x: positional >= 4 ? n(2) : 0,
         y: positional >= 4 ? n(3) : 0,
         movie,
-        movieMeta: {loop: command === 121, autoFree, readyOnly},
+        movieMeta: {loop: command === 121, autoFree, readyOnly, realTime},
       };
       page.set(id!, object);
       if (!readyOnly) movie.play();

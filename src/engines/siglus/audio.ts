@@ -584,8 +584,9 @@ export class SiglusAudio {
     channel = 'voice',
     character?: number,
     volumeType?: number,
+    playbackRate?: number,
   ): void {
-    void this.voice(id, channel, character, volumeType).catch(() => {});
+    void this.voice(id, channel, character, volumeType, playbackRate).catch(() => {});
   }
 
   async voice(
@@ -593,6 +594,7 @@ export class SiglusAudio {
     channel = 'voice',
     character?: number,
     volumeType?: number,
+    playbackRate?: number,
   ): Promise<void> {
     if (channel === 'se') channel = this.allocateSeVoice();
     const request = {};
@@ -604,6 +606,7 @@ export class SiglusAudio {
       this.start(channel, buffer, 'KOE', {
         resource: id,
         volumeType,
+        playbackRate,
         character:
           character === undefined ? undefined : (this.voiceGroups.get(character) ?? character),
       });
@@ -892,6 +895,7 @@ export class SiglusAudio {
       pcm,
       bgm,
       sourceRate = buffer.sampleRate,
+      playbackRate = 1,
     }: {
       loop?: boolean;
       loopStart?: number;
@@ -907,12 +911,18 @@ export class SiglusAudio {
       pcm?: SiglusPcmSource;
       bgm?: BgmTrack;
       sourceRate?: number;
+      playbackRate?: number;
     } = {},
   ): void {
     if (this.closed) return;
     const isDuckSource = channel === 'voice' || Boolean(bgmFadeSource);
     this.stop(channel, 0, isDuckSource);
     const source = this.context.createBufferSource();
+    const rate =
+      Number.isFinite(playbackRate) && playbackRate > 0
+        ? Math.max(0.25, Math.min(4, playbackRate))
+        : 1;
+    if (source.playbackRate) source.playbackRate.value = rate;
     const gain = this.context.createGain();
     const volume = this.playbackVolume(channel, kind, character, volumeType, bgmFadeTarget);
     const now = this.context.currentTime;
@@ -944,7 +954,7 @@ export class SiglusAudio {
       pcm,
       bgm,
       startsAt,
-      duration: Math.max(0, source.loopEnd - start),
+      duration: Math.max(0, source.loopEnd - start) / rate,
       loop,
     });
     if (!loop && source.loopEnd < buffer.duration)

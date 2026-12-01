@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-01T15:17:13.053Z`
+Generated: `2026-12-01T17:48:17.230Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-12-01T15:17:13.053Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 476 | 348 | 219 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 479 | 351 | 219 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
 | `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 21 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 236 | 170 | 74 | 791 | 1,254 | 0 | 12 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 239 | 173 | 74 | 791 | 1,254 | 0 | 12 | 0 |
 | `property` | 395 | 395 | 395 | 395 | 395 | 395 | 115 | 114 | 107 | 280 | 395 | 0 | 0 | 0 |
 | `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 83 | 27 | 12 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-01T15:17:02.358Z`
-- Total Mutants: **85** | Killed: **85** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-01T17:46:47.532Z`
+- Total Mutants: **91** | Killed: **91** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -101,3 +101,8 @@ Generated: `2026-12-01T15:17:13.053Z`
 - `disc-040` [fixed]: SiglusAudio.setChannelLevel/start did not track volumeFadeEnds for wait_fade (0x612990, bgm 42.5/15 & pcmch 44.-1.*.7/8), and pcmch.play/ready (44.-1.*.0/11, 0x5644d0/0x60f820) rejected named(1) wait_flag and named(5) bgm_fade2_target.
 - `disc-041` [fixed]: global.mask[].x_eve/y_eve (135.-1.*.2/3, 0x55be20->0x5590e0) snapped mask offsets immediately instead of animating maskPosition via ObjectIntEvent, and wait (op 4/10) awaited Infinity on looping mode 1/2 mask events.
 - `disc-042` [fixed]: object.click_disable (prop 139, 0x5594ef) did not mark stage objects dirty when toggled and SiglusDisplay never disabled pointer/click hit-testing on clickDisable buttons.
+- `disc-043` [fixed]: global.exkoe_play/wait/wait_key (87..89, 0x54fc20 cases 0x57..0x59 -> 0x60e7a0) ignored named args 0..4 and checked args.length > 1 instead of positional > 1, misinterpreting named(4)=play_speed_flag as chara_no and dropping playbackRate.
+- `disc-044` [fixed]: global.capture_to_file (144, 0x54fc20 case 0x90) hardcoded capture dimensions 0x0 and ignored named(3)=width and named(4)=height passed by camera capture scenes.
+- `disc-045` [fixed]: global.wipe/wipe_all/mask_wipe/mask_wipe_all (7/23/50/51, 0x56e0d0 -> 0x6b3640 -> 0x6b3800) dropped named(9)=key_wait_mode and named(11)=start_time, and global.wait_wipe (103, 0x54fc20 case 0x67) dropped named(0)=key_wait_mode.
+- `disc-046` [fixed]: msgbk (145, 0x555b20 -> 0x555860) ignored named(0)=scene_name, named(1)=line_no, and named(2)=no_save_flag (and add_koe misread named args as chara_no), and object.create_movie (120..143, 0x55b415..0x55b551) dropped named(1)=real_time_flag.
+- `disc-047` [fixed]: serializeDrawObject/captureSave omitted live DrawObject animations (intEvents, scaleEvents, positionEvents, patternCycle, horizontalMotion, movement), stageEffects[].events, and maskEvents across save/load round-trips, and orderedObjects ignored object.childSortType.

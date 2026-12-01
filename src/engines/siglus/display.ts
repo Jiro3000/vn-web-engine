@@ -111,6 +111,7 @@ export interface ObjectIntEvent {
   easing: number;
   started: number;
   endAt: number;
+  savedElapsed?: number;
 }
 
 export interface ScreenEffectState {
@@ -276,6 +277,7 @@ export interface DrawObject {
         from: number;
         started: number;
         time: KeyframeAnimationOptions;
+        savedElapsed?: number;
       }
     >
   >;
@@ -285,7 +287,7 @@ export interface DrawObject {
   offsetEvents?: Partial<
     Record<'x' | 'y', Map<number, {from: number; started: number; time: KeyframeAnimationOptions}>>
   >;
-  patternCycle?: {count: number; duration: number; started: number};
+  patternCycle?: {count: number; duration: number; started: number; savedElapsed?: number};
   button?: {
     id: number;
     group: number;
@@ -297,7 +299,7 @@ export interface DrawObject {
   children?: Map<number, DrawObject>;
   childCount?: number;
   movie?: SiglusOmvPlayback;
-  movieMeta?: {loop: boolean; autoFree: boolean; readyOnly: boolean};
+  movieMeta?: {loop: boolean; autoFree: boolean; readyOnly: boolean; realTime?: boolean};
   text?: {
     value: string;
     font?: string;
@@ -341,9 +343,11 @@ export interface DrawObject {
     delay: number;
     easing: number;
     started: number;
+    savedElapsed?: number;
   };
   movement?: [target: number, duration: number, delay: number, easing: number, start: number];
   movementStarted?: number;
+  movementElapsed?: number;
 }
 
 export interface SiglusGanCheckpoint {
@@ -424,6 +428,9 @@ export interface SerializedDrawObject {
   pattern: number;
   scale?: [number, number];
   scaleZ?: number;
+  scaleEvents?: Partial<
+    Record<'x' | 'y', {from: number; elapsed: number; time: KeyframeAnimationOptions}>
+  >;
   rotateX?: number;
   rotateY?: number;
   rotateZ?: number;
@@ -432,6 +439,18 @@ export interface SerializedDrawObject {
   centerRep?: [number, number];
   centerRepZ?: number;
   colorProps?: DrawObject['colorProps'];
+  intEvents?: [
+    string,
+    {
+      mode: 0 | 1 | 2;
+      from: number;
+      target: number;
+      duration: number;
+      delay: number;
+      easing: number;
+      elapsed: number;
+    },
+  ][];
   mask?: number;
   blend?: number;
   tonecurveNo?: number;
@@ -447,6 +466,9 @@ export interface SerializedDrawObject {
   emoteRepX?: number;
   emoteRepY?: number;
   rect?: DrawObject['rect'];
+  positionEvents?: Partial<
+    Record<'x' | 'y', {from: number; elapsed: number; time: KeyframeAnimationOptions}>
+  >;
   positionOffsets?: DrawObject['positionOffsets'];
   offsetEventCounts?: DrawObject['offsetEventCounts'];
   offsetEvents?: Partial<Record<'x' | 'y', [number, {
@@ -454,6 +476,7 @@ export interface SerializedDrawObject {
     elapsed: number;
     time: KeyframeAnimationOptions;
   }][]>>;
+  patternCycle?: {count: number; duration: number; elapsed: number};
   frameActionChannelCount?: number;
   button?: DrawObject['button'];
   buttonCall?: {scene: string; command: string};
@@ -474,6 +497,14 @@ export interface SerializedDrawObject {
   alphaTest?: boolean;
   disabled?: boolean;
   buttonState?: 'normal' | 'select' | 'disable';
+  horizontalMotion?: {
+    from: number;
+    duration: number;
+    delay: number;
+    easing: number;
+    elapsed: number;
+  };
+  movement?: {values: NonNullable<DrawObject['movement']>; elapsed: number};
 }
 
 function objectGanElapsed(gan: NonNullable<DrawObject['gan']>, now: number): number {
@@ -498,6 +529,45 @@ export function serializeDrawObject(
       (offsetEvents[axis] ??= []).push([index, {from: event.from, elapsed, time: {...event.time}}]);
     }
   }
+  const serializeAxisEvents = (
+    events?: DrawObject['positionEvents'],
+  ): SerializedDrawObject['positionEvents'] => {
+    if (!events) return undefined;
+    const out: NonNullable<SerializedDrawObject['positionEvents']> = {};
+    for (const axis of ['x', 'y'] as const) {
+      const ev = events[axis];
+      if (!ev) continue;
+      const elapsed = ev.savedElapsed ?? Math.max(0, now - ev.started);
+      const infinite = ev.time.iterations === Infinity;
+      if (!infinite && elapsed + 1e-6 >= Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0)) continue;
+      out[axis] = {from: ev.from, elapsed, time: {...ev.time}};
+    }
+    return out.x || out.y ? out : undefined;
+  };
+  const intEvents: NonNullable<SerializedDrawObject['intEvents']> = [];
+  for (const [key, ev] of object.intEvents ?? []) {
+    const elapsed = ev.savedElapsed ?? Math.max(0, now - ev.started);
+    if (ev.mode === 0 && elapsed + 1e-6 >= ev.duration + ev.delay) continue;
+    intEvents.push([
+      key,
+      {
+        mode: ev.mode,
+        from: ev.from,
+        target: ev.target,
+        duration: ev.duration,
+        delay: ev.delay,
+        easing: ev.easing,
+        elapsed,
+      },
+    ]);
+  }
+  const horizontalElapsed = object.horizontalMotion
+    ? (object.horizontalMotion.savedElapsed ?? Math.max(0, now - object.horizontalMotion.started))
+    : 0;
+  const movementElapsed = object.movement
+    ? (object.movementElapsed ??
+      (object.movementStarted === undefined ? 0 : Math.max(0, now - object.movementStarted)))
+    : 0;
   return {
     type: object.type,
     name: object.name,
@@ -518,6 +588,7 @@ export function serializeDrawObject(
     pattern: object.pattern,
     scale: object.scale ? [object.scale[0], object.scale[1]] : undefined,
     scaleZ: object.scaleZ,
+    scaleEvents: serializeAxisEvents(object.scaleEvents),
     rotateX: object.rotateX,
     rotateY: object.rotateY,
     rotateZ: object.rotateZ,
@@ -526,6 +597,7 @@ export function serializeDrawObject(
     centerRep: object.centerRep ? [object.centerRep[0], object.centerRep[1]] : undefined,
     centerRepZ: object.centerRepZ,
     colorProps: object.colorProps ? {...object.colorProps} : undefined,
+    intEvents: intEvents.length ? intEvents : undefined,
     mask: object.mask,
     blend: object.blend,
     tonecurveNo: object.tonecurveNo,
@@ -541,6 +613,7 @@ export function serializeDrawObject(
     emoteRepX: object.emoteRepX,
     emoteRepY: object.emoteRepY,
     rect: object.rect ? {...object.rect} : undefined,
+    positionEvents: serializeAxisEvents(object.positionEvents),
     positionOffsets: object.positionOffsets
       ? {
           x: object.positionOffsets.x?.slice(),
@@ -550,6 +623,13 @@ export function serializeDrawObject(
       : undefined,
     offsetEventCounts: object.offsetEventCounts && {...object.offsetEventCounts},
     offsetEvents: offsetEvents.x || offsetEvents.y ? offsetEvents : undefined,
+    patternCycle: object.patternCycle
+      ? {
+          count: object.patternCycle.count,
+          duration: object.patternCycle.duration,
+          elapsed: object.patternCycle.savedElapsed ?? Math.max(0, now - object.patternCycle.started),
+        }
+      : undefined,
     frameActionChannelCount: object.frameActionChannelCount,
     button: object.button ? {...object.button} : undefined,
     buttonCall: object.buttonCall ? {...object.buttonCall} : undefined,
@@ -583,16 +663,33 @@ export function serializeDrawObject(
     alphaTest: object.alphaTest,
     disabled: object.disabled,
     buttonState: object.buttonState,
+    horizontalMotion:
+      object.horizontalMotion &&
+      horizontalElapsed + 1e-6 < object.horizontalMotion.duration + object.horizontalMotion.delay
+        ? {
+            from: object.horizontalMotion.from,
+            duration: object.horizontalMotion.duration,
+            delay: object.horizontalMotion.delay,
+            easing: object.horizontalMotion.easing,
+            elapsed: horizontalElapsed,
+          }
+        : undefined,
+    movement:
+      object.movement && movementElapsed + 1e-6 < object.movement[1] + object.movement[2]
+        ? {values: [...object.movement], elapsed: movementElapsed}
+        : undefined,
   };
 }
 
 export function orderedObjects(
   objects: ReadonlyMap<number, DrawObject>,
   assignSlotId = false,
+  childSortType = 0,
 ): DrawObject[] {
   return [...objects]
     .sort(
       ([a, first], [b, second]) =>
+        (childSortType === 1 ? (second.z ?? 0) - (first.z ?? 0) : 0) ||
         (first.order ?? 0) - (second.order ?? 0) ||
         (first.layer ?? 0) - (second.layer ?? 0) ||
         a - b,
@@ -4269,7 +4366,7 @@ export class SiglusDisplay {
     ];
     await this.appendObjects(
       children,
-      orderedObjects(object.children!),
+      orderedObjects(object.children!, false, object.childSortType ?? 0),
       button,
       animate,
       parentOpacity,

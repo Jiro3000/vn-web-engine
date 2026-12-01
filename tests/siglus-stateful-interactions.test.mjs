@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {SiglusAudio, siglusVolumeGain} from '../dist/engines/siglus/audio.js';
-import {SiglusDisplay, compositeReverseSubtract, serializeDrawObject} from '../dist/engines/siglus/display.js';
+import {
+  SiglusDisplay,
+  compositeReverseSubtract,
+  orderedObjects,
+  serializeDrawObject,
+} from '../dist/engines/siglus/display.js';
 import {parseMwndLayout, computeWakuButtonOrigin} from '../dist/engines/siglus/mwnd.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {SiglusVm} from '../dist/engines/siglus/vm.js';
@@ -2155,4 +2160,201 @@ test('Engine parity (disc-040..042): audio set_volume fadeRemaining & pcmch wait
   // Re-enabling marks dirty again
   assert.equal(pClick.property([38, 2, -1, 5, 139], 0), 0);
   assert.equal(pClick.objectsDirty, true);
+});
+
+test('disc-043..047: exkoe named args, capture_to_file dimensions, wipe key_wait_mode/start_time, msgbk named args, and live event serialization', async () => {
+  // 1) disc-043: global.exkoe_play (87, 0x54fc20 case 0x57 -> 0x60e7a0)
+  // Calling exkoe_play(koeNo=1005, named(4)=1) must NOT pass named(4) as charaNo and must apply voiceSpeedRate/100.
+  const voiceCalls = [];
+  const pKoe = makeMockPlayer({
+    voiceSpeedRate: 150,
+    audio: {
+      voiceStart(id, ch, chara, volType, rate) {
+        voiceCalls.push({id, ch, chara, volType, rate});
+      },
+      async voice(id, ch, chara, volType, rate) {
+        voiceCalls.push({id, ch, chara, volType, rate, waited: true});
+      },
+    },
+    async waitAudio(_ch, skippable) {
+      return skippable ? 1 : 0;
+    },
+  });
+  await pKoe.command({path: [87], args: [1005, 1], named: [4], scene: 's', line: 1});
+  assert.equal(voiceCalls.length, 1);
+  assert.equal(voiceCalls[0].id, 1005);
+  assert.equal(voiceCalls[0].chara, undefined);
+  assert.equal(voiceCalls[0].rate, 1.5);
+  // Named arg 2 (wait_flag=1) + named arg 3 (key_wait_flag=1) + named arg 1 (chara_no=7)
+  const waitRes = await pKoe.command({
+    path: [87],
+    args: [2009, 7, 1, 1],
+    named: [1, 2, 3],
+    scene: 's',
+    line: 2,
+  });
+  assert.equal(waitRes, 1);
+  assert.equal(voiceCalls[1].chara, 7);
+  assert.equal(voiceCalls[1].rate, 1);
+  assert.equal(voiceCalls[1].waited, true);
+
+  // 2) disc-044: global.capture_to_file (144, 0x54fc20 case 0x90) honors named(3)=width and named(4)=height
+  const captureCalls = [];
+  const pCap = makeMockPlayer({
+    async storeCapture(file, width, height, opts) {
+      captureCalls.push({file, width, height, opts});
+      return true;
+    },
+  });
+  const ts = await pCap.command({
+    path: [144],
+    args: [10, 640, 360],
+    named: [0, 3, 4],
+    scene: 's',
+    line: 3,
+  });
+  assert.ok(ts > 0);
+  assert.equal(captureCalls.length, 1);
+  assert.equal(captureCalls[0].width, 640);
+  assert.equal(captureCalls[0].height, 360);
+  assert.deepEqual(captureCalls[0].opts.limit, [10, 0x7fffffff]);
+
+  // 3) disc-045: global.wipe (7) named(9)=key_wait_mode & named(11)=start_time + wait_wipe (103) named(0)
+  const wipeCalls = [];
+  const pWipe = makeMockPlayer({
+    wipeKeyWaitMode: -1,
+    options: new Map([['SKIP_WIPE_ANIME_ONOFF', true]]),
+    async wipe(ms, spec, speedMode, range) {
+      wipeCalls.push({ms, speedMode, range, canSkip: this.canSkipWipe()});
+    },
+  });
+  // named(1)=500, named(9)=0 (disable skip even though SKIP_WIPE_ANIME_ONOFF=true), named(11)=200 (start_time)
+  await pWipe.command({
+    path: [7],
+    args: [500, 0, 200],
+    named: [1, 9, 11],
+    scene: 's',
+    line: 4,
+  });
+  assert.equal(wipeCalls.length, 1);
+  assert.equal(wipeCalls[0].ms, 300);
+  assert.equal(wipeCalls[0].canSkip, false);
+  // named(9)=1 forces skip even when SKIP_WIPE_ANIME_ONOFF=false
+  pWipe.options.set('SKIP_WIPE_ANIME_ONOFF', false);
+  await pWipe.command({path: [7], args: [400, 1], named: [1, 9], scene: 's', line: 5});
+  assert.equal(wipeCalls[1].ms, 400);
+  assert.equal(wipeCalls[1].canSkip, true);
+  // wait_wipe (103) named(0)=0 overrides wipeKeyWaitMode while awaiting pendingWipe
+  let observedWaitSkip = null;
+  pWipe.options.set('SKIP_WIPE_ANIME_ONOFF', true);
+  pWipe.pendingWipe = new Promise((resolve) => {
+    queueMicrotask(() => {
+      observedWaitSkip = pWipe.canSkipWipe();
+      resolve();
+    });
+  });
+  await pWipe.command({path: [103], args: [0], named: [0], scene: 's', line: 6});
+  assert.equal(observedWaitSkip, false);
+
+  // 4) disc-046: msgbk (145, 0x555b20 -> 0x555860) named(0)=scene & positional separation
+  const pMsg = makeMockPlayer({
+    game: {
+      config: new Map(),
+      files: new Map(),
+      pack: {sceneNames: ['_00_mess', '_01_story']},
+    },
+    backlog: [],
+    historyPoints: new WeakMap(),
+  });
+  // Unknown scene in named(0) skips insertion (native 0x555860 returns -1)
+  await pMsg.command({
+    path: [145, 3],
+    args: ['ignored_text', 'nonexistent_scene', 10],
+    named: [0, 1],
+    scene: '_00_mess',
+    line: 7,
+  });
+  assert.equal(pMsg.backlog.length, 0);
+  // Known scene inserts text cleanly
+  await pMsg.command({
+    path: [145, 3],
+    args: ['kept_text', '_00_mess', 10],
+    named: [0, 1],
+    scene: '_00_mess',
+    line: 8,
+  });
+  assert.equal(pMsg.backlog.length, 1);
+  assert.equal(pMsg.backlog[0].text[0].text, 'kept_text');
+  // add_koe (145.4) with 1 positional arg + named(0)=scene must NOT treat named(0) as charaNo
+  await pMsg.command({
+    path: [145, 4],
+    args: [4201, '_00_mess'],
+    named: [0],
+    scene: '_00_mess',
+    line: 9,
+  });
+  assert.deepEqual(pMsg.backlog[0].voices, [{id: 4201, character: undefined}]);
+
+  // 5) disc-047: serializeDrawObject preserves live intEvents, scaleEvents, positionEvents, patternCycle,
+  // horizontalMotion, movement, and orderedObjects honors childSortType === 1 (z descending)
+  const now = 10_000;
+  const liveObj = makeBaseObject({
+    name: 'anim_sprite',
+    intEvents: new Map([
+      [
+        'ch:51',
+        {mode: 1, from: 0, target: 100, duration: 500, delay: 0, easing: 0, started: now - 120, endAt: Infinity},
+      ],
+      [
+        'ch:64',
+        {mode: 0, from: 0, target: 50, duration: 100, delay: 0, easing: 0, started: now - 500, endAt: now - 400},
+      ],
+    ]),
+    positionEvents: {x: {from: 10, started: now - 50, time: {duration: 300, delay: 0}}},
+    scaleEvents: {y: {from: 1000, started: now - 30, time: {duration: 400, delay: 0}}},
+    patternCycle: {count: 4, duration: 200, started: now - 80},
+    horizontalMotion: {from: 0, duration: 400, delay: 0, easing: 1, started: now - 100},
+    movement: [200, 500, 0, 0, 0],
+    movementStarted: now - 75,
+  });
+  const ser = serializeDrawObject(liveObj, now);
+  // Active looping intEvent survives, completed one-shot intEvent is pruned
+  assert.equal(ser.intEvents?.length, 1);
+  assert.equal(ser.intEvents[0][0], 'ch:51');
+  assert.equal(ser.intEvents[0][1].elapsed, 120);
+  assert.equal(ser.positionEvents?.x?.elapsed, 50);
+  assert.equal(ser.scaleEvents?.y?.elapsed, 30);
+  assert.equal(ser.patternCycle?.elapsed, 80);
+  assert.equal(ser.horizontalMotion?.elapsed, 100);
+  assert.equal(ser.movement?.elapsed, 75);
+
+  const pRestore = makeMockPlayer({
+    display: {
+      async objectGraphic(name) {
+        return {image: null, width: 64, height: 64, x: 0, y: 0, centerX: 32, centerY: 32, name};
+      },
+    },
+  });
+  const restored = await pRestore.deserializeDrawObject(ser);
+  assert.equal(restored.intEvents?.get('ch:51')?.mode, 1);
+  assert.equal(restored.intEvents?.get('ch:51')?.endAt, Infinity);
+  assert.equal(restored.positionEvents?.x?.from, 10);
+  assert.equal(restored.scaleEvents?.y?.from, 1000);
+  assert.equal(restored.patternCycle?.count, 4);
+  assert.equal(restored.horizontalMotion?.duration, 400);
+  assert.deepEqual(restored.movement, [200, 500, 0, 0, 0]);
+
+  // childSortType === 1 sorts children by descending z before order/layer/id
+  const children = new Map([
+    [0, makeBaseObject({name: 'near', z: 10})],
+    [1, makeBaseObject({name: 'far', z: 50})],
+  ]);
+  assert.deepEqual(
+    orderedObjects(children, false, 0).map((o) => o.name),
+    ['near', 'far'],
+  );
+  assert.deepEqual(
+    orderedObjects(children, false, 1).map((o) => o.name),
+    ['far', 'near'],
+  );
 });
