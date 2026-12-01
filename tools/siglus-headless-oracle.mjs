@@ -696,6 +696,7 @@ async function runGameOracle(gameId, profile, {choicePick = 0} = {}) {
     messageOpenAnimations: new Map(),
     messageFilterFiles: new Map(),
     messageFrameFiles: new Map(),
+    mwndWindowOverrides: new Map(),
     messageButtonOffsets: new Map(),
     stageEffects: new Map(),
     maskEvents: new Map(),

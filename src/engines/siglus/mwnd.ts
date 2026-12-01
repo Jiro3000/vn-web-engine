@@ -48,6 +48,7 @@ export interface MwndLayout {
   textWidth: number;
   textHeight: number;
   vertical: boolean;
+  columns: number;
   rows: number;
   mojiSize: number;
   mojiSpace: [number, number];
@@ -256,6 +257,7 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
     textWidth,
     textHeight,
     vertical,
+    columns,
     rows,
     mojiSize,
     mojiSpace: [spacing, lineSpace],

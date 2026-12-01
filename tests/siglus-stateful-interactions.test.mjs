@@ -90,6 +90,11 @@ function makeMockPlayer(overrides = {}) {
     pageControls() {},
     clearSystemObjects() {},
     syncObjectButtonGroups() {},
+    isMessageOpen() {
+      return !this.message.hidden;
+    },
+    setMessageFrameFile: async () => {},
+    setMessageFilterFile: async () => {},
   });
   return Object.assign(Object.create(SiglusPlayer.prototype), {
     game: {config, pack: {commandNames: [], commandScenes: [], sceneNames: ['main']}},
@@ -97,6 +102,12 @@ function makeMockPlayer(overrides = {}) {
     objects: [new Map(), new Map()],
     systemObjects: new Map(),
     systemBackObjects: new Map(),
+    messageFaces: new Map(),
+    messageOpenAnimations: new Map(),
+    messageCloseAnimations: new Map(),
+    messageFrameFiles: new Map(),
+    messageFilterFiles: new Map(),
+    mwndWindowOverrides: new Map(),
     excallAllocated: false,
     systemCallDepth: 0,
     excallJoypadModeOverride: -1,
@@ -2173,12 +2184,14 @@ test('Engine parity (disc-040..042): audio set_volume fadeRemaining & pcmch wait
   assert.equal(evSet.from, 10);
   assert.equal(evSet.target, 100);
   assert.equal(evSet.easing, 2);
-  // loop (op 1): mode=1, endAt=Infinity; calling wait (op 4) must NOT invoke delay(Infinity)!
+  // loop (op 1): mode=1, endAt=Infinity; calling wait (op 4) must NOT invoke delay(Infinity) AND must preserve loop event (disc-069)!
   await pMask.command({path: [135, -1, 0, 2, 1], args: [0, 200, 400, 0, 0], named: [], scene: 's', line: 11});
   assert.equal(maskEventLog.at(-1).ev.mode, 1);
   assert.equal(maskEventLog.at(-1).ev.endAt, Infinity);
   await pMask.command({path: [135, -1, 0, 2, 4], args: [], named: [], scene: 's', line: 12});
   assert.equal(delayCalls.length, 0);
+  assert.equal(pMask.maskEvents.get('0.x')?.mode, 1, 'wait on loop mask event preserves active loop');
+  await pMask.command({path: [135, -1, 0, 2, 3], args: [], named: [], scene: 's', line: 13});
   assert.equal(maskEventLog.at(-1).ev, undefined);
 
   // 4) disc-042: object.click_disable (prop 139) marks stage objects dirty only when changed
@@ -2752,4 +2765,178 @@ test('disc-062 & disc-063: bgm.play wait_flag forces non-loop, pcmch positional 
   assert.equal(await player.command({path: [64, 83], args: [], named: [], scene: 'main', line: 9}), 1);
   await player.command({path: [64, 86], args: [1], named: [], scene: 'main', line: 10});
   assert.equal(await player.command({path: [64, 84], args: [], named: [], scene: 'main', line: 11}), 1);
+});
+
+test('disc-064 & disc-070: stage.mwnd (0x553e80) open/close/check_open/anime/waku/filter/window_pos/size/moji_cnt/layer/order/koe', async () => {
+  const voiceCalls = [];
+  const waited = [];
+  const player = makeMockPlayer({
+    audio: {
+      voiceStart: (id, ch, chara) => voiceCalls.push({id, ch, chara}),
+      stop: () => {},
+    },
+    playVoiceSafe: async (id, ch, chara) => {
+      voiceCalls.push({id, ch, chara, safe: true});
+      return true;
+    },
+    waitAudio: async (ch, skippable) => {
+      waited.push({ch, skippable});
+      return 0;
+    },
+    systemOption: () => false,
+  });
+  player.game.config.set('MWND.000.OPEN_ANIME_TYPE', '2');
+  player.game.config.set('MWND.000.OPEN_ANIME_TIME', '250');
+  player.game.config.set('MWND.000.CLOSE_ANIME_TYPE', '3');
+  player.game.config.set('MWND.000.CLOSE_ANIME_TIME', '300');
+  player.game.config.set('MWND.000.MOJI_CNT', '28, 4');
+  player.game.config.set('WAKU.000.WAKU_FILE', '"waku_default"');
+  player.game.config.set('WAKU.000.FILTER_FILE', '"filter_default"');
+  const call = (op, ...args) => player.command({path: [38, 3, -1, 0, op], args, named: [], scene: 'main', line: 1});
+
+  // check_open (65): visible=true -> 1, close_nowait (22) -> 0
+  player.display.message.hidden = false;
+  assert.equal(await call(65), 1);
+  player.display.closeMessage = () => {
+    player.display.message.hidden = true;
+  };
+  await call(22);
+  assert.equal(await call(65), 0);
+
+  // Open/close anime getters/setters/resets (33..48, 0x55531f..0x55549e)
+  assert.equal(await call(36), 2, 'get_default_open_anime_type');
+  assert.equal(await call(40), 3, 'get_default_close_anime_type');
+  assert.equal(await call(48), 2, 'get_open_anime_type defaults to config');
+  assert.equal(await call(47), 250, 'get_open_anime_time defaults to config');
+  assert.equal(await call(38), 3, 'get_close_anime_type defaults to config');
+  assert.equal(await call(46), 300, 'get_close_anime_time defaults to config');
+  await call(37, 5);
+  await call(34, 420);
+  assert.equal(await call(48), 5);
+  assert.equal(await call(47), 420);
+  await call(41);
+  assert.equal(await call(48), 2, 'init_open_anime_type restores default');
+
+  // window_pos/size/moji_cnt (66..77): note 76=cnt_y (rows=4), 77=cnt_x (cols=28) per 0x55530f/0x5552ff
+  assert.equal(await call(76), 4, 'case 76 reads cnt_y ([esi+0x164])');
+  assert.equal(await call(77), 28, 'case 77 reads cnt_x ([esi+0x160])');
+  await call(75, 40, 5);
+  assert.equal(await call(76), 5);
+  assert.equal(await call(77), 40);
+  await call(68, 100, 200);
+  assert.equal(await call(70), 100);
+  assert.equal(await call(71), 200);
+  await call(69, 800, 300);
+  assert.equal(await call(72), 800);
+  assert.equal(await call(73), 300);
+
+  // waku/filter getters & resets (78..83)
+  assert.equal(await call(80), 'waku_default');
+  assert.equal(await call(83), 'filter_default');
+  await call(78, 'waku_custom');
+  await call(81, 'filter_custom');
+  assert.equal(await call(80), 'waku_custom');
+  assert.equal(await call(83), 'filter_custom');
+  await call(79);
+  assert.equal(await call(80), 'waku_default');
+
+  // layer(10) & order(11)
+  await call(10, 5);
+  await call(11, 250);
+  assert.equal(await call(10), 5);
+  assert.equal(await call(11), 250);
+
+  // disc-070: stage.mwnd[0].koe (9) with named(0) wait_flag=1 & koe_play_wait_key (27)
+  await player.command({path: [38, 3, -1, 0, 9], args: [5001, 2, 1], named: [0], scene: 'main', line: 2});
+  assert.equal(voiceCalls.length, 1);
+  assert.equal(waited.length, 1);
+  assert.equal(waited[0].skippable, false);
+  await call(27, 5002);
+  assert.equal(waited.length, 2);
+  assert.equal(waited[1].skippable, true);
+});
+
+test('disc-065..068: script koe_dont_stop (64.42..45), bgm same-loop idempotency (0x60dba0), pcmevent named args (0x5652f0), counter.set frame_mode (0x5c9290)', async () => {
+  const voiceStops = [];
+  const bgmStarts = [];
+  let loopingBgm = '';
+  const pcmCalls = [];
+  let configDontStop = true;
+  const player = makeMockPlayer({
+    audio: {
+      stop: (ch, fade) => voiceStops.push({ch, fade}),
+      isLoopingBgm: (name) => loopingBgm.toLowerCase() === name.toLowerCase(),
+      bgmStart: (name, loop) => {
+        bgmStarts.push({name, loop});
+        if (loop) loopingBgm = name;
+      },
+      pauseBgm: () => {},
+      pcm: (ch, req) => {
+        pcmCalls.push({ch, req});
+        return Promise.resolve();
+      },
+      effectDurationMs: async () => 0,
+    },
+    systemOption: (key) => (key === 'KOE_DONT_STOP_ONOFF' ? configDontStop : false),
+    recordBgmListened() {},
+    pcmEvents: new Map(),
+    sceneCounters: new Map(),
+    controller: new AbortController(),
+  });
+
+  // disc-065: script 64.42..45 override config KOE_DONT_STOP_ONOFF on global.clear (11)
+  await player.command({path: [11], args: [], named: [], scene: 'main', line: 1});
+  assert.equal(voiceStops.length, 0, 'config KOE_DONT_STOP_ONOFF=1 keeps voice playing');
+  await player.command({path: [64, 44], args: [1], named: [], scene: 'main', line: 2});
+  assert.equal(await player.command({path: [64, 45], args: [], named: [], scene: 'main', line: 3}), 1);
+  await player.command({path: [11], args: [], named: [], scene: 'main', line: 4});
+  assert.deepEqual(voiceStops, [{ch: 'voice', fade: 100}], 'koe_dont_stop_off overrides config with 100ms fade');
+  await player.command({path: [64, 42], args: [1], named: [], scene: 'main', line: 5});
+  assert.equal(await player.command({path: [64, 43], args: [], named: [], scene: 'main', line: 6}), 1);
+  await player.command({path: [11], args: [], named: [], scene: 'main', line: 7});
+  assert.equal(voiceStops.length, 1, 'koe_dont_stop_on takes precedence over koe_dont_stop_off');
+
+  // disc-066: bgm.play (42.0) with fade/named args skips restart when same track already looping (0x60dba0)
+  await player.command({path: [42, 0], args: ['BGM01', 500], named: [], scene: 'main', line: 8});
+  await player.command({path: [42, 0], args: ['bgm01', 500], named: [], scene: 'main', line: 9});
+  assert.equal(bgmStarts.length, 1, 're-playing same looping track is a no-op');
+  // Also exercise bgm.pause (42.10) & back.objbtngroup.start (37.6.-1.0.2)
+  assert.equal(await player.command({path: [42, 10], args: [200], named: [], scene: 'main', line: 10}), 0);
+  assert.equal(await player.command({path: [37, 6, -1, 0, 2], args: [], named: [], scene: 'main', line: 11}), 0);
+  assert.equal(player.backButtonGroups.get(0), false);
+
+  // disc-066 on real SiglusAudio.bgm(): same looping track returns early without touching loadBgm
+  let bgmLoads = 0;
+  const fakeAudio = Object.assign(Object.create(SiglusAudio.prototype), {
+    closed: false,
+    pendingBgm: undefined,
+    playing: new Map([['bgm', {bgm: {name: 'TrackA', loop: true}}]]),
+    loadBgm: async () => {
+      bgmLoads++;
+      throw new Error('should not load');
+    },
+  });
+  await fakeAudio.bgm('tracka', true);
+  assert.equal(bgmLoads, 0, 'SiglusAudio.bgm() skips reload when same track is already looping');
+
+  // disc-067: pcmevent named(3) volumeType clamped to [-1..31] else 2; named(4) bgm_fade_target & named(11) bgm_fade_source
+  await player.command({
+    path: [52, -1, 0, 0],
+    args: [1, ['rain'], 99, 1, 1],
+    named: [3, 4, 11],
+    scene: 'main',
+    line: 12,
+  });
+  const evCfg = player.pcmEvents.get(0).config;
+  assert.equal(evCfg.options.volumeType, 2, 'out-of-range volumeType defaults to 2 (0x5652f0)');
+  assert.equal(evCfg.options.bgmFadeTarget, true, 'named(4) sets bgmFadeTarget');
+  assert.equal(evCfg.options.bgmFadeSource, true, 'named(11) sets bgmFadeSource');
+  player.stopPcmEvent(0, false);
+
+  // disc-068: counter.set(v) in frame_mode preserves range and inverse-maps elapsed (0x5c9290)
+  await player.command({path: [40, -1, 0, 10], args: [100, 200, 1000], named: [], scene: 'main', line: 13});
+  await player.command({path: [40, -1, 0, 4], args: [], named: [], scene: 'main', line: 14}); // pause
+  await player.command({path: [40, -1, 0, 0], args: [150], named: [], scene: 'main', line: 15}); // set(150)
+  assert.equal(await player.command({path: [40, -1, 0, 1], args: [], named: [], scene: 'main', line: 16}), 150);
+  assert.ok(player.sceneCounters.get(0).range, 'counter.set preserves frame_mode range');
 });

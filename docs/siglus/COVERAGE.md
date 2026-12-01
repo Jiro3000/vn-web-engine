@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-01T20:55:02.599Z`
+Generated: `2026-12-01T21:12:53.942Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-12-01T20:55:02.599Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,073 | 2,086 | 490 | 370 | 221 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,073 | 2,086 | 492 | 372 | 221 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
 | `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 23 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,254 | 1,266 | 243 | 182 | 74 | 791 | 1,254 | 0 | 12 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,254 | 1,266 | 245 | 184 | 74 | 791 | 1,254 | 0 | 12 | 0 |
 | `property` | 395 | 395 | 395 | 395 | 395 | 395 | 115 | 114 | 107 | 280 | 395 | 0 | 0 | 0 |
 | `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 90 | 37 | 12 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-01T20:53:41.889Z`
-- Total Mutants: **113** | Killed: **113** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-01T21:10:58.960Z`
+- Total Mutants: **123** | Killed: **123** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -122,3 +122,10 @@ Generated: `2026-12-01T20:55:02.599Z`
 - `disc-061` [fixed]: Fixed swapped args[6] (shadowMode) vs args[7] (outlineColor) and 4-arg/7-arg MWND color defaults on object.set_string_param (command 104).
 - `disc-062` [fixed]: bgm.play with named(2) wait_flag=1 now forces loop=false so playback finishes; pcmch.play/ready guards positional file on positional > 0 and applies native source precedence (file > bgm_name > koe_no > se_no).
 - `disc-063` [fixed]: script.75 now reads only script flag +0x354 (skipUnreadOverride) independently of config playback.skipUnread.
+- `disc-064` [fixed]: Completed stage.mwnd[idx] native parity: open_wait/open_nowait/close_wait/close_nowait/end_close/clear/size/check_open(65), full open/close anime getters/setters/resets (33..48), waku/filter getters/resets (78..83), layer/order (10..11), and window_pos/size/moji_cnt (66..77 with verified native 76=cnt_y [esi+0x164] vs 77=cnt_x [esi+0x160]).
+- `disc-065` [fixed]: Implemented script 64.42..45 (set/get koe_dont_stop_on & koe_dont_stop_off) and wired native voice-stop precedence ((!+0x379) && (+0x37a || !KOE_DONT_STOP_ONOFF)) with 100ms fade on page advance and global/mwnd clear.
+- `disc-066` [fixed]: SiglusAudio.bgm() and bgm.play (42.0) now treat re-playing the same track (ASCII case-insensitive) with both old and new loop=true as a no-op instead of restarting or fading out the playing BGM.
+- `disc-067` [fixed]: Validated pcmevent named(3) volumeType to [-1..31] (else default 2), wired named(4) bgm_fade_target and named(11) bgm_fade_source, and cleared prior pcmevent timers on restart without stopping unrelated SE.
+- `disc-068` [fixed]: counter.set(v) (case 0) now preserves active frame_mode range (+0xa2) and inverse-maps v to clamped elapsed time [0, loop ? duration-1 : duration] instead of destroying the frame range.
+- `disc-069` [fixed]: mask[slot].x_eve/y_eve wait/wait_key (op 4/10) now only clears one-shot (mode===0) events, preserving active loop/turn mask animations.
+- `disc-070` [fixed]: Implemented stage.mwnd[idx] voice commands 9 (koe with named 0=wait_flag), 26 (koe_play_wait), and 27 (koe_play_wait_key) with voiceMode===1 suppression and jitan voicePlaybackRate.

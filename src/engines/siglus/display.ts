@@ -6080,6 +6080,10 @@ export class SiglusDisplay {
     this.pendingOpenAnimation = anime && anime.type > 0 && anime.time > 0 ? anime : undefined;
   }
 
+  isMessageOpen(): boolean {
+    return !this.message.hidden && this.message.style.display !== 'none';
+  }
+
   openMessage(anime?: MwndAnimation): void {
     const wasHidden = this.message.hidden || this.message.style.display === 'none';
     this.message.hidden = false;

@@ -384,9 +384,14 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     // Stage MWND (S.3.*)
     if (parts[1] === '3') {
       const m = Number(parts[4]);
+      const mwndStart = playerSrc.indexOf('if (root === 38 && member === 3) {');
+      const mwndEnd = playerSrc.indexOf('if (root === 65) {', mwndStart);
+      const mwndBody = mwndStart >= 0 ? playerSrc.slice(mwndStart, mwndEnd > mwndStart ? mwndEnd : mwndStart + 8000) : '';
       const ok =
         (kind === 'property' && [30, 32, 53].includes(m)) ||
-        (kind === 'command' && (playerSrc.includes(`path[4] === ${m}`) || [1, 2, 30, 32, 33, 34, 35, 39, 42, 43, 44, 53, 81, 82].includes(m)));
+        (kind === 'command' &&
+          (new RegExp(`\\b(?:op|path\\[4\\]) === ${m}\\b`).test(mwndBody) ||
+            (m >= 66 && m <= 77 && mwndBody.includes('op >= 66 && op <= 77'))));
       return {implemented: ok, handler: 'src/engines/siglus/player.ts#mwnd'};
     }
     // Stage Effect (S.4.*)

@@ -387,6 +387,8 @@ export class SiglusAudio {
     startSample?: number,
   ): Promise<void> {
     if (this.closed) return;
+    // Native 1.1.141.3 0x60dba0 lines 157-173: re-playing the same track with both old and new loop=true is a no-op.
+    if (loop && this.isLoopingBgm(name)) return;
     const request = {};
     this.preparedBgm = undefined;
     this.pendingBgmPaused = false;

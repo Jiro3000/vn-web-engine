@@ -38,6 +38,7 @@ import {
   parseMwndColors,
   parseMwndLayout,
   parseNoSaveObjectIds,
+  parseWakuConfig,
   type MwndAnimation,
 } from './mwnd.js';
 import {
@@ -321,7 +322,13 @@ interface PlayerSave {
     systemSkipDisabled?: boolean;
     quakeStopped?: boolean;
     cgTableDisabled?: boolean;
+    scriptKoeDontStopOn?: boolean;
+    scriptKoeDontStopOff?: boolean;
   };
+  mwndWindowOverrides?: [
+    number,
+    {pos?: [number, number]; size?: [number, number]; mojiCnt?: [number, number]; layer?: number; order?: number},
+  ][];
   stageObjects?: [[number, SerializedDrawObject][], [number, SerializedDrawObject][]];
   stageEffects?: [string, [number, number][]][];
   stageEffectEvents?: [
@@ -358,7 +365,7 @@ interface PlayerSave {
       mode?: 'oneshot' | 'loop' | 'random';
       pcmchNo: number;
       entries: {file: string; minTime: number; maxTime: number; probability: number}[];
-      options: {volumeType?: number; bgmFadeTarget?: boolean; character?: number};
+      options: {volumeType?: number; bgmFadeTarget?: boolean; bgmFadeSource?: boolean; character?: number};
     },
   ][];
   namaeValues?: [number, string][];
@@ -384,6 +391,10 @@ export class SiglusPlayer {
   private readonly messageOpenAnimations = new Map<number, {type?: number; time?: number}>();
   private readonly messageFilterFiles = new Map<number, string>();
   private readonly messageFrameFiles = new Map<number, string>();
+  private readonly mwndWindowOverrides = new Map<
+    number,
+    {pos?: [number, number]; size?: [number, number]; mojiCnt?: [number, number]; layer?: number; order?: number}
+  >();
   private readonly stageEffects = new Map<string, {props: Map<number, number>; events: Map<number, ObjectIntEvent>}>();
   private readonly maskEvents = new Map<string, ObjectIntEvent>();
   private messageObjectsDirty = false;
@@ -406,6 +417,8 @@ export class SiglusPlayer {
   private mwndBtnTouchEnabled = true;
   private endMsgByKeyDisabled = false;
   private scriptMessageNowait = false;
+  private scriptKoeDontStopOn = false;
+  private scriptKoeDontStopOff = false;
   private scriptMwndOpenAnimeForce = false;
   private keyWaitDisabled = false;
   private scriptFlag10 = false;
@@ -620,7 +633,7 @@ export class SiglusPlayer {
         mode: 'oneshot' | 'loop' | 'random';
         pcmchNo: number;
         entries: {file: string; minTime: number; maxTime: number; probability: number}[];
-        options: {volumeType?: number; bgmFadeTarget?: boolean; character?: number};
+        options: {volumeType?: number; bgmFadeTarget?: boolean; bgmFadeSource?: boolean; character?: number};
       };
     }
   >();
@@ -1365,13 +1378,31 @@ export class SiglusPlayer {
     const now = performance.now();
     const elapsed = counter ? (counter.pausedAt ?? now) - counter.start : 0;
     switch (member) {
-      case 0: // set
-        counters.set(id, {
-          start: now,
-          from: Number(args[0] ?? 0) | 0,
-          ...(!counter || counter.pausedAt !== undefined ? {pausedAt: now} : {}),
-        });
+      case 0: {
+        // set (1.1.141.3 0x5c9290..0x5c9306): in frame_mode (+0xa2 != 0), preserves range and inverse-maps value to elapsed.
+        const val = Number(args[0] ?? 0) | 0;
+        if (counter?.range) {
+          const {from, range} = counter;
+          let nextElapsed = 0;
+          if (range.to !== from) {
+            const raw = Math.trunc((range.duration * (val - from)) / (range.to - from));
+            const maxElapsed = range.loop ? range.duration - 1 : range.duration;
+            nextElapsed = Math.max(0, Math.min(maxElapsed, raw));
+          }
+          const refTime = counter.pausedAt ?? now;
+          counters.set(id, {
+            ...counter,
+            start: refTime - nextElapsed,
+          });
+        } else {
+          counters.set(id, {
+            start: now,
+            from: val,
+            ...(!counter || counter.pausedAt !== undefined ? {pausedAt: now} : {}),
+          });
+        }
         return 0;
+      }
       case 1: {
         // get
         return this.counterValue(counter, elapsed);
@@ -2187,14 +2218,24 @@ export class SiglusPlayer {
       this.msgAsyncMode = false;
       this.msgAsyncModeOnce = false;
     }
-    if (!this.systemOption('KOE_DONT_STOP_ONOFF')) {
+    // 1.1.141.3 0x55424e lines 304-309: stop voice (100ms fade, 0x612760) unless script_koe_dont_stop_on (+0x379),
+    // or when script_koe_dont_stop_off (+0x37a) overrides config KOE_DONT_STOP_ONOFF (+0x199).
+    if (this.shouldStopVoiceOnClear()) {
       this.replayGeneration++;
-      this.audio.stop('voice');
+      this.audio.stop('voice', 100);
       this.audio.stop('history-voice');
     }
     // The next page can set its face before its first name or text command.
     this.messageFaces.delete(messageWindow);
     this.pendingText = false;
+  }
+
+  private shouldStopVoiceOnClear(): boolean {
+    // 1.1.141.3 0x55424e lines 304-309: (!+0x379) && (+0x37a || !config+0x199)
+    return (
+      !this.scriptKoeDontStopOn &&
+      (this.scriptKoeDontStopOff || !this.systemOption('KOE_DONT_STOP_ONOFF'))
+    );
   }
 
   private messageAnimation(
@@ -2720,7 +2761,21 @@ export class SiglusPlayer {
         systemSkipDisabled: this.systemSkipDisabled || undefined,
         quakeStopped: this.quakeStopped || undefined,
         cgTableDisabled: this.cgTableDisabled || undefined,
+        scriptKoeDontStopOn: this.scriptKoeDontStopOn || undefined,
+        scriptKoeDontStopOff: this.scriptKoeDontStopOff || undefined,
       },
+      mwndWindowOverrides: this.mwndWindowOverrides?.size
+        ? [...this.mwndWindowOverrides].map(([k, v]) => [
+            k,
+            {
+              ...(v.pos ? {pos: [v.pos[0], v.pos[1]] as [number, number]} : {}),
+              ...(v.size ? {size: [v.size[0], v.size[1]] as [number, number]} : {}),
+              ...(v.mojiCnt ? {mojiCnt: [v.mojiCnt[0], v.mojiCnt[1]] as [number, number]} : {}),
+              ...(v.layer !== undefined ? {layer: v.layer} : {}),
+              ...(v.order !== undefined ? {order: v.order} : {}),
+            },
+          ])
+        : undefined,
       stageObjects:
         this.objects[0]!.size || this.objects[1]!.size
           ? [
@@ -3291,6 +3346,18 @@ export class SiglusPlayer {
     this.endMsgByKeyDisabled = save.controls?.endMsgByKeyDisabled ?? false;
     this.scriptMessageNowait = save.controls?.scriptMessageNowait ?? false;
     this.cgTableDisabled = save.controls?.cgTableDisabled ?? false;
+    this.scriptKoeDontStopOn = save.controls?.scriptKoeDontStopOn ?? false;
+    this.scriptKoeDontStopOff = save.controls?.scriptKoeDontStopOff ?? false;
+    this.mwndWindowOverrides?.clear();
+    for (const [win, ov] of save.mwndWindowOverrides ?? []) {
+      this.mwndWindowOverrides?.set(win, {
+        ...(ov.pos ? {pos: [ov.pos[0], ov.pos[1]] as [number, number]} : {}),
+        ...(ov.size ? {size: [ov.size[0], ov.size[1]] as [number, number]} : {}),
+        ...(ov.mojiCnt ? {mojiCnt: [ov.mojiCnt[0], ov.mojiCnt[1]] as [number, number]} : {}),
+        ...(ov.layer !== undefined ? {layer: ov.layer} : {}),
+        ...(ov.order !== undefined ? {order: ov.order} : {}),
+      });
+    }
     this.skipTriggerArmed = false;
     this.skipTriggerFired = false;
     this.msgAsyncMode = false;
@@ -3985,6 +4052,7 @@ export class SiglusPlayer {
     this.messageFaces?.clear();
     this.messageOpenAnimations?.clear();
     this.messageCloseAnimations?.clear();
+    this.mwndWindowOverrides?.clear();
     if (this.selectionSaves) this.selectionSaves.length = 0;
     this.stagedSelectionSave = undefined;
     this.timeStopped = false;
@@ -5134,9 +5202,10 @@ export class SiglusPlayer {
     slot: number,
     pcmchNo: number,
     entries: readonly {file: string; minTime: number; maxTime: number; probability: number}[],
-    options: {volumeType?: number; bgmFadeTarget?: boolean; character?: number},
+    options: {volumeType?: number; bgmFadeTarget?: boolean; bgmFadeSource?: boolean; character?: number},
   ): void {
-    this.stopPcmEvent(slot, true);
+    // 1.1.141.3 0x5652f0 line 472 -> 0x607130: resets prior event state without fading unrelated SE.
+    this.stopPcmEvent(slot, false);
     if (!entries.length) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -5177,6 +5246,7 @@ export class SiglusPlayer {
               volumeType: options.volumeType,
               character: options.character,
               bgmFadeTarget: options.bgmFadeTarget,
+              bgmFadeSource: options.bgmFadeSource,
             },
             false,
             0,
@@ -5202,11 +5272,11 @@ export class SiglusPlayer {
     slot: number,
     pcmchNo: number,
     entries: readonly {file: string; minTime: number; maxTime: number}[],
-    options: {volumeType?: number; bgmFadeTarget?: boolean; character?: number},
+    options: {volumeType?: number; bgmFadeTarget?: boolean; bgmFadeSource?: boolean; character?: number},
     loop: boolean,
   ): void {
-    // Native 0x5652f0 modes 0 (start_oneshot) and 1 (start_loop)
-    this.stopPcmEvent(slot, true);
+    // Native 0x5652f0 modes 0 (start_oneshot) and 1 (start_loop); line 472 resets prior state without fading SE.
+    this.stopPcmEvent(slot, false);
     if (!entries.length) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -5249,6 +5319,7 @@ export class SiglusPlayer {
               volumeType: options.volumeType,
               character: options.character,
               bgmFadeTarget: options.bgmFadeTarget,
+              bgmFadeSource: options.bgmFadeSource,
             },
             false,
             0,
@@ -5494,11 +5565,12 @@ export class SiglusPlayer {
           this.pendingText = false;
           break;
         }
-        case 11: // clear
+        case 11: // clear (1.1.141.3 0x55424e lines 289-314)
           this.display.clearText();
           this.messageFaces.delete(this.display.messageWindow);
           this.pageVoices = [];
           this.pendingText = false;
+          if (this.shouldStopVoiceOnClear()) this.audio?.stop('voice', 100);
           break;
         case 12:
           this.beginMessage();
@@ -5850,66 +5922,194 @@ export class SiglusPlayer {
     }
     if ((root === 37 || root === 38) && member === 2) return this.objectCommand({...command, path});
     if (root === 38 && member === 3) {
-      if (path[2] === -1 && path.length === 5 && path[4] === 8) {
-        this.display.setMessageTextColor(args.length ? n(0) : -1, path[3]);
-        return 0;
-      }
-      if (path[2] === -1 && path.length === 5 && path[4] === 1) {
-        if (path[3] === this.display.messageWindow)
-          this.display.openMessage(this.messageAnimation('open', path[3]!));
-        return 0;
-      }
-      if (path[2] === -1 && path.length === 5 && path[4] === 2) {
-        this.messageFaces.delete(path[3]!);
-        if (path[3] !== this.display.messageWindow) return 0;
-        const anime = this.messageAnimation('close', path[3]!);
-        if (anime.type > 0 && anime.time > 0) {
-          await this.display.closeMessageWithAnimation(anime);
-        } else this.display.closeMessage();
-        this.pageVoices = [];
-        this.pendingText = false;
-        return 0;
-      }
-      if (path[2] === -1 && path.length === 5 && (path[4] === 33 || path[4] === 39)) {
-        // 1.1.102.1 0x529122 and 0x529164 read the configured timings before script overrides.
-        return parseMwndAnimation(this.game.config, path[3]!, path[4] === 33 ? 'open' : 'close').time;
-      }
-      if (path[2] === -1 && path.length === 5 && (path[4] === 34 || path[4] === 42)) {
-        const index = path[3]!;
-        const settings = this.messageOpenAnimations.get(index) ?? {};
-        if (path[4] === 34) settings.time = n(0);
-        if (path[4] === 42) delete settings.time;
-        if (settings.type === undefined && settings.time === undefined)
-          this.messageOpenAnimations.delete(index);
-        else this.messageOpenAnimations.set(index, settings);
-        return 0;
-      }
-      if (path[2] === -1 && path.length === 5 && (path[4] === 81 || path[4] === 82)) {
-        // 1.1.141.3 routes member 82 through the configured filter reset at 0x5f41d0.
-        const file = path[4] === 81 ? s(0) : '';
-        if (file) this.messageFilterFiles.set(path[3]!, file);
-        else this.messageFilterFiles.delete(path[3]!);
-        await this.display.setMessageFilterFile(path[3]!, file);
-        return 0;
-      }
-      if (path[2] === -1 && path.length === 5 && path[4] === 78) {
-        const file = s(0);
-        if (file) this.messageFrameFiles.set(path[3]!, file);
-        else this.messageFrameFiles.delete(path[3]!);
-        await this.display.setMessageFrameFile(path[3]!, file);
-        return 0;
-      }
-      if (path[2] === -1 && path.length === 5 && [35, 43, 44, 45].includes(path[4]!)) {
-        const index = path[3]!;
-        const settings = this.messageCloseAnimations.get(index) ?? {};
-        if (path[4] === 35) settings.time = n(0);
-        if (path[4] === 44) delete settings.time;
-        if (path[4] === 45) settings.type = n(0);
-        if (path[4] === 43) delete settings.type;
-        if (settings.type === undefined && settings.time === undefined)
-          this.messageCloseAnimations.delete(index);
-        else this.messageCloseAnimations.set(index, settings);
-        return 0;
+      // Native 1.1.141.3 0x553e80 (jump table 0x555520): stage.mwnd[idx].*
+      if (path[2] === -1 && path.length === 5) {
+        const idx = path[3]!;
+        const op = path[4]!;
+        if (op === 1 || op === 15 || op === 16) {
+          // 1=open (0x554036), 15=open_wait (0x554095), 16=open_nowait (0x5540b0)
+          if (idx === this.display.messageWindow) {
+            this.display.openMessage(op === 16 ? undefined : this.messageAnimation('open', idx));
+          }
+          return 0;
+        }
+        if (op === 2 || op === 13 || op === 14 || op === 22) {
+          // 2=close / 13=close_wait (0x5540d1), 14=end_close (0x5540df), 22=close_nowait (0x554fe8)
+          this.messageFaces.delete(idx);
+          if (idx !== this.display.messageWindow) return 0;
+          if (op === 14 && !this.display.isMessageOpen()) return 0;
+          if (op === 2 || op === 13) {
+            const anime = this.messageAnimation('close', idx);
+            if (anime.type > 0 && anime.time > 0) {
+              await this.display.closeMessageWithAnimation(anime);
+            } else this.display.closeMessage();
+          } else {
+            this.display.closeMessage();
+          }
+          this.pageVoices = [];
+          this.pendingText = false;
+          return 0;
+        }
+        if (op === 3) {
+          // clear (0x55424e lines 289-314)
+          this.messageFaces.delete(idx);
+          if (idx === this.display.messageWindow) {
+            this.display.clearText();
+            this.pageVoices = [];
+            this.pendingText = false;
+          }
+          if (this.shouldStopVoiceOnClear()) this.audio?.stop('voice', 100);
+          return 0;
+        }
+        if (op === 7) {
+          // size([n]) (0x554cae)
+          if (idx === this.display.messageWindow) {
+            const textSize = args.length ? n(0) : undefined;
+            this.queueMessageAction(() => this.display.setTextSize(textSize));
+          }
+          return 0;
+        }
+        if (op === 8) {
+          this.display.setMessageTextColor(args.length ? n(0) : -1, idx);
+          return 0;
+        }
+        if (op === 9 || op === 26 || op === 27) {
+          // 9=koe (0x554e94 -> 0x659930, named 0=wait_flag, 1=no_auto_mode), 26=koe_play_wait, 27=koe_play_wait_key
+          const positional = args.length - command.named.length;
+          const waitIdx = command.named.indexOf(0);
+          const waitFlag = op === 26 || op === 27 || (waitIdx >= 0 && Boolean(n(positional + waitIdx)));
+          const koeId = n(0);
+          const chara = positional > 1 ? n(1) : undefined;
+          this.pageVoices = [...this.pageVoices, {id: koeId, character: chara}];
+          if (this.skipping) return 0;
+          if (waitFlag) {
+            if (!(await this.playVoiceSafe(koeId, 'voice', chara, this.voicePlaybackRate()))) return 0;
+            return this.waitAudio('voice', op === 27);
+          }
+          if (this.voiceMode !== 1) {
+            this.audio.voiceStart(koeId, 'voice', chara, undefined, this.voicePlaybackRate());
+          }
+          return 0;
+        }
+        if (op === 10 || op === 11) {
+          // 10=layer (+0x128, 0x5550c6), 11=order (+0x12c, 0x5550f4)
+          const cur = this.mwndWindowOverrides.get(idx);
+          if (!args.length) {
+            if (op === 10) return cur?.layer ?? 0;
+            return cur?.order ?? (Number(this.game.config.get('MWND.ORDER') ?? 200) | 0);
+          }
+          const next = cur ?? {};
+          if (op === 10) next.layer = n(0) | 0;
+          else next.order = n(0) | 0;
+          this.mwndWindowOverrides.set(idx, next);
+          return 0;
+        }
+        if (op === 65) {
+          // check_open (0x5540bc -> [esi + 0x1d6])
+          return idx === this.display.messageWindow ? Number(this.display.isMessageOpen()) : 0;
+        }
+        if (op >= 66 && op <= 77) {
+          // 66..77 (0x42..0x4d, 0x55518e..0x555315): window_pos, window_size, window_moji_cnt.
+          // Note native x86: 76 (0x4c -> 0x55530f) reads [esi+0x164] (cnt_y); 77 (0x4d -> 0x5552ff) reads [esi+0x160] (cnt_x).
+          const layout = parseMwndLayout(this.game.config, idx);
+          const ov = this.mwndWindowOverrides.get(idx);
+          if (op === 66) {
+            if (ov) delete ov.pos;
+            return 0;
+          }
+          if (op === 67) {
+            if (ov) delete ov.size;
+            return 0;
+          }
+          if (op === 68) {
+            const next = ov ?? {};
+            next.pos = [n(0) | 0, n(1) | 0];
+            this.mwndWindowOverrides.set(idx, next);
+            return 0;
+          }
+          if (op === 69) {
+            const next = ov ?? {};
+            next.size = [n(0) | 0, n(1) | 0];
+            this.mwndWindowOverrides.set(idx, next);
+            return 0;
+          }
+          if (op === 70) return (ov?.pos ?? layout.windowPos)[0];
+          if (op === 71) return (ov?.pos ?? layout.windowPos)[1];
+          if (op === 72) return (ov?.size ?? layout.windowSize)[0];
+          if (op === 73) return (ov?.size ?? layout.windowSize)[1];
+          if (op === 74) {
+            if (ov) delete ov.mojiCnt;
+            return 0;
+          }
+          if (op === 75) {
+            const next = ov ?? {};
+            next.mojiCnt = [n(0) | 0, n(1) | 0];
+            this.mwndWindowOverrides.set(idx, next);
+            return 0;
+          }
+          if (op === 76) return ov?.mojiCnt ? ov.mojiCnt[1] : layout.rows;
+          if (op === 77) return ov?.mojiCnt ? ov.mojiCnt[0] : layout.columns;
+        }
+        if (op === 33 || op === 36 || op === 39 || op === 40) {
+          // 1.1.141.3 0x555427..0x55549e: default open/close anime type & time from Gameexe.
+          const cfg = parseMwndAnimation(this.game.config, idx, op === 33 || op === 36 ? 'open' : 'close');
+          return op === 36 || op === 40 ? cfg.type : cfg.time;
+        }
+        if (op === 38 || op === 46 || op === 47 || op === 48) {
+          // 1.1.141.3 0x5553e7..0x55541d: active (overridden or default) open/close anime type & time.
+          const isOpen = op === 47 || op === 48;
+          const base = parseMwndAnimation(this.game.config, idx, isOpen ? 'open' : 'close');
+          const ov = isOpen ? this.messageOpenAnimations.get(idx) : this.messageCloseAnimations.get(idx);
+          return op === 38 || op === 48 ? (ov?.type ?? base.type) : (ov?.time ?? base.time);
+        }
+        if (op === 34 || op === 37 || op === 41 || op === 42) {
+          // 34=set_open_anime_time, 37=set_open_anime_type, 41=init_open_anime_type, 42=init_open_anime_time
+          const settings = this.messageOpenAnimations.get(idx) ?? {};
+          if (op === 34) settings.time = n(0) | 0;
+          if (op === 37) settings.type = n(0) | 0;
+          if (op === 41) delete settings.type;
+          if (op === 42) delete settings.time;
+          if (settings.type === undefined && settings.time === undefined)
+            this.messageOpenAnimations.delete(idx);
+          else this.messageOpenAnimations.set(idx, settings);
+          return 0;
+        }
+        if (op === 35 || op === 43 || op === 44 || op === 45) {
+          // 35=set_close_anime_time, 43=init_close_anime_type, 44=init_close_anime_time, 45=set_close_anime_type
+          const settings = this.messageCloseAnimations.get(idx) ?? {};
+          if (op === 35) settings.time = n(0) | 0;
+          if (op === 44) delete settings.time;
+          if (op === 45) settings.type = n(0) | 0;
+          if (op === 43) delete settings.type;
+          if (settings.type === undefined && settings.time === undefined)
+            this.messageCloseAnimations.delete(idx);
+          else this.messageCloseAnimations.set(idx, settings);
+          return 0;
+        }
+        if (op === 78 || op === 79) {
+          // 78=set_waku_file (0x553f8c -> 0x5f3f50), 79=init_waku_file (0x553f7c -> 0x5f3e50)
+          const file = op === 78 ? s(0) : '';
+          if (file) this.messageFrameFiles.set(idx, file);
+          else this.messageFrameFiles.delete(idx);
+          await this.display.setMessageFrameFile(idx, file);
+          return 0;
+        }
+        if (op === 80 || op === 83) {
+          // 80=get_waku_file (0x553fb6), 83=get_filter_file (0x554013)
+          const override = op === 80 ? this.messageFrameFiles.get(idx) : this.messageFilterFiles.get(idx);
+          if (override !== undefined) return override;
+          const wakuNo = parseMwndLayout(this.game.config, idx).wakuNo;
+          const waku = wakuNo >= 0 ? parseWakuConfig(this.game.config, wakuNo) : undefined;
+          return (op === 80 ? waku?.wakuFile : waku?.filterFile) ?? '';
+        }
+        if (op === 81 || op === 82) {
+          // 81=set_filter_file (0x553fe9 -> 0x5f42d0), 82=init_filter_file (0x553fd9 -> 0x5f41d0)
+          const file = op === 81 ? s(0) : '';
+          if (file) this.messageFilterFiles.set(idx, file);
+          else this.messageFilterFiles.delete(idx);
+          await this.display.setMessageFilterFile(idx, file);
+          return 0;
+        }
       }
       if (path[4] === 30 || path[4] === 53) return this.objectCommand(command);
       if (path.length === 6 && path[2] === -1 && path[4] === 32 && path[5] === 3) {
@@ -6879,10 +7079,12 @@ export class SiglusPlayer {
         this.display.clearMessageFilterFiles();
         this.messageFrameFiles.clear();
         this.display.clearMessageFrameFiles();
+        this.mwndWindowOverrides.clear();
         this.display.closeMessage();
         this.pendingText = false;
         this.readSkipEnabled = this.autoEnabled = false;
         this.scriptHistoryRecordingDisabled = this.scriptAutoSavePointDisabled = false;
+        this.scriptKoeDontStopOn = this.scriptKoeDontStopOff = false;
         this.cgTableDisabled = false;
         this.savePoint = undefined;
         this.sceneCounters.clear();
@@ -7125,6 +7327,19 @@ export class SiglusPlayer {
       // The input helper reads it only for calls that honor shortcut suppression.
       this.display.setShortcutKeyDisabled(n(0), member === 40);
       return 0;
+    }
+    if (root === 64 && member !== undefined && member >= 42 && member <= 45) {
+      // 1.1.141.3 0x5631d0 cases 0x2a..0x2d: set/get koe_dont_stop_on (+0x379) and koe_dont_stop_off (+0x37a).
+      if (member === 42) {
+        this.scriptKoeDontStopOn = Boolean(n(0));
+        return 0;
+      }
+      if (member === 43) return Number(this.scriptKoeDontStopOn);
+      if (member === 44) {
+        this.scriptKoeDontStopOff = Boolean(n(0));
+        return 0;
+      }
+      return Number(this.scriptKoeDontStopOff);
     }
     if (root === 64 && member === 52) {
       // 1.1.141.3 0x563875 stores script.cursor_no read by 0x68cf29.
@@ -7581,9 +7796,15 @@ export class SiglusPlayer {
         const hasChannel = positional > 0 && typeof args[0] === 'number';
         const pcmchNo = hasChannel ? n(0) : -1;
         const startIdx = hasChannel ? 1 : 0;
+        // 1.1.141.3 0x5652f0 lines 491-515: volumeType (named 3) validated to [-1..31] else 2;
+        // bgm_fade_target (4) / bgm_fade2_target (5) / chara_no (6) / bgm_fade_source (11).
+        const rawVol = namedNumber(3);
+        const volumeType =
+          rawVol === undefined ? undefined : rawVol >= -1 && rawVol <= 31 ? rawVol | 0 : 2;
         const opts = {
-          volumeType: namedNumber(3),
-          bgmFadeTarget: Boolean(namedNumber(5)),
+          volumeType,
+          bgmFadeTarget: Boolean(namedNumber(4)) || Boolean(namedNumber(5)),
+          bgmFadeSource: Boolean(namedNumber(11)),
           character: namedNumber(6),
         };
         if (op === 2) {
@@ -7701,19 +7922,22 @@ export class SiglusPlayer {
         return 0;
       }
       if (op === 4 || op === 10) {
+        // 1.1.141.3 0x55db90 / 0x677bc0: wait/wait_key only waits/clears one-shot (mode=0) events, preserving loop/turn.
         if (this.objectsDirty) await this.renderObjects();
         const ev = this.maskEvents.get(evKey);
-        if (ev && ev.mode === 0 && !this.skipping) {
-          const rem = Math.ceil(ev.endAt - performance.now());
-          if (rem > 0) {
-            const skipped = await this.delay(rem, op === 10);
-            this.maskEvents.delete(evKey);
-            this.display.setObjectMaskEvent?.(slot, axis, undefined);
-            return op === 10 ? Number(skipped) : 0;
+        if (ev && ev.mode === 0) {
+          if (!this.skipping) {
+            const rem = Math.ceil(ev.endAt - performance.now());
+            if (rem > 0) {
+              const skipped = await this.delay(rem, op === 10);
+              this.maskEvents.delete(evKey);
+              this.display.setObjectMaskEvent?.(slot, axis, undefined);
+              return op === 10 ? Number(skipped) : 0;
+            }
           }
+          this.maskEvents.delete(evKey);
+          this.display.setObjectMaskEvent?.(slot, axis, undefined);
         }
-        this.maskEvents.delete(evKey);
-        this.display.setObjectMaskEvent?.(slot, axis, undefined);
         return 0;
       }
       if (op === 5) {
@@ -7869,6 +8093,8 @@ export class SiglusPlayer {
           else {
             const fadeIn = Math.max(0, Number(named(4) ?? (positional > 1 ? n(1) : 0)));
             this.recordBgmListened(name);
+            // 1.1.141.3 0x60dba0 lines 157-173: same track with both old and new loop=true is a no-op.
+            if (loop && this.audio.isLoopingBgm?.(name)) return 0;
             this.audio.bgmStart(name, loop, fadeIn, fadeOut, Number(named(6) ?? 0), start);
             if (waitFlag) return this.waitAudio('bgm', false);
           }

@@ -193,8 +193,12 @@ const NAMED_ARG_CONTRACTS = {
   },
   '52.-1.*.2': {
     name: 'pcmevent.start_random',
-    handledIds: new Set([3, 5, 6]),
-    verify: ({player}) => /volumeType: namedNumber\(3\)/.test(player) && /character: namedNumber\(6\)/.test(player),
+    handledIds: new Set([3, 4, 5, 6, 11]),
+    verify: ({player}) =>
+      /rawVol = namedNumber\(3\)/.test(player) &&
+      /Boolean\(namedNumber\(4\)\)/.test(player) &&
+      /Boolean\(namedNumber\(11\)\)/.test(player) &&
+      /character: namedNumber\(6\)/.test(player),
   },
   '63.314': {
     name: 'syscom.create_capture_buffer',
