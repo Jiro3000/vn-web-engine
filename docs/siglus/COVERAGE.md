@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-01T14:47:43.955Z`
+Generated: `2026-12-01T15:17:13.053Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-12-01T14:47:43.955Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 468 | 339 | 210 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 476 | 348 | 219 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
-| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 20 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 228 | 162 | 66 | 791 | 1,254 | 0 | 12 | 0 |
-| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 115 | 113 | 107 | 280 | 395 | 0 | 0 | 0 |
+| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 21 | 30 | 47 | 0 | 1 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 236 | 170 | 74 | 791 | 1,254 | 0 | 12 | 0 |
+| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 115 | 114 | 107 | 280 | 395 | 0 | 0 | 0 |
 | `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 83 | 27 | 12 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-01T14:46:40.665Z`
-- Total Mutants: **80** | Killed: **80** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-01T15:17:02.358Z`
+- Total Mutants: **85** | Killed: **85** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -98,3 +98,6 @@ Generated: `2026-12-01T14:47:43.955Z`
 - `disc-037` [fixed]: stage.effect (37.4/38.4/70.31) snapped intevent values immediately instead of animating over duration via 0x5d3d40/0x609bb0 (missing loop/turn ops 1/2/8/9), dropped x/y offsets, and applied stage-scoped color filters over message/system layers instead of stageContent.
 - `disc-038` [fixed]: screen.quake[] (70.25.-1.*, 0x54ea00) shook message/system overlays even on stage-only ops 0..3 (default order [0, 0]) and ignored explicit overload 2+ begin_order/end_order (args 4/5); ops 0..3 now animate stageContent while start_all (ops 4..7) and endOrder>=MWND.ORDER animate sceneLayers.
 - `disc-039` [fixed]: Object blend mode 2 (D3DBLENDOP_REVSUBTRACT) was unimplemented on stage objects/GAN layers and composite G00 layers (which also omitted blend=4 screen); added pixel-exact compositeReverseSubtract and inverted-RGB multiply SVG filter.
+- `disc-040` [fixed]: SiglusAudio.setChannelLevel/start did not track volumeFadeEnds for wait_fade (0x612990, bgm 42.5/15 & pcmch 44.-1.*.7/8), and pcmch.play/ready (44.-1.*.0/11, 0x5644d0/0x60f820) rejected named(1) wait_flag and named(5) bgm_fade2_target.
+- `disc-041` [fixed]: global.mask[].x_eve/y_eve (135.-1.*.2/3, 0x55be20->0x5590e0) snapped mask offsets immediately instead of animating maskPosition via ObjectIntEvent, and wait (op 4/10) awaited Infinity on looping mode 1/2 mask events.
+- `disc-042` [fixed]: object.click_disable (prop 139, 0x5594ef) did not mark stage objects dirty when toggled and SiglusDisplay never disabled pointer/click hit-testing on clickDisable buttons.

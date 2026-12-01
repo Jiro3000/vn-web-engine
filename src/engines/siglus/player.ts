@@ -347,7 +347,7 @@ export class SiglusPlayer {
   private readonly messageFilterFiles = new Map<number, string>();
   private readonly messageFrameFiles = new Map<number, string>();
   private readonly stageEffects = new Map<string, {props: Map<number, number>; events: Map<number, ObjectIntEvent>}>();
-  private readonly maskEvents = new Map<string, {endAt: number; target: number}>();
+  private readonly maskEvents = new Map<string, ObjectIntEvent>();
   private messageObjectsDirty = false;
   private systemObjects?: Map<number, DrawObject>;
   private systemBackObjects?: Map<number, DrawObject>;
@@ -1706,7 +1706,13 @@ export class SiglusPlayer {
     }
     if (property === 139) {
       // object.click_disable (+0x1b8, 0x5594ef)
-      if (value !== undefined) object.clickDisable = Boolean(value);
+      if (value !== undefined) {
+        const next = Boolean(value);
+        if (Boolean(object.clickDisable) !== next) {
+          object.clickDisable = next;
+          this.markObjectsDirty(path);
+        }
+      }
       return Number(Boolean(object.clickDisable));
     }
     if (property === 44) {
@@ -7113,7 +7119,7 @@ export class SiglusPlayer {
       this.invalidateMainObjects();
       return 0;
     }
-    // global.mask[].x_eve (2) / y_eve (3) intevent commands (0x55be20 -> 0x5590e0)
+    // global.mask[].x_eve (2) / y_eve (3) intevent commands (0x55be20 -> 0x5590e0 -> 0x5d3d40)
     if (
       root === 135 &&
       member === -1 &&
@@ -7128,15 +7134,56 @@ export class SiglusPlayer {
         const target = n(0) | 0;
         const duration = Math.max(0, n(1));
         const waitDelay = Math.max(0, n(2));
+        const easing = n(3) | 0;
+        const from =
+          args.length >= 5 ? n(4) | 0 : (this.display.getObjectMaskOffset?.(slot, axis) ?? 0);
+        const now = performance.now();
         this.display.setObjectMaskOffset(slot, axis, target);
-        this.maskEvents.set(evKey, {endAt: performance.now() + duration + waitDelay, target});
+        if (duration + waitDelay > 0 && !this.skipping) {
+          const ev: ObjectIntEvent = {
+            mode: 0,
+            from,
+            target,
+            duration,
+            delay: waitDelay,
+            easing,
+            started: now,
+            endAt: now + duration + waitDelay,
+          };
+          this.maskEvents.set(evKey, ev);
+          this.display.setObjectMaskEvent?.(slot, axis, ev);
+        } else {
+          this.maskEvents.delete(evKey);
+          this.display.setObjectMaskEvent?.(slot, axis, undefined);
+        }
         this.invalidateMainObjects();
         return 0;
       }
       if (op === 1 || op === 8 || op === 2 || op === 9) {
+        const from = n(0) | 0;
         const target = n(1) | 0;
+        const duration = Math.max(0, n(2));
+        const waitDelay = Math.max(0, n(3));
+        const easing = n(4) | 0;
+        const now = performance.now();
         this.display.setObjectMaskOffset(slot, axis, target);
-        this.maskEvents.set(evKey, {endAt: Infinity, target});
+        if (duration > 0) {
+          const ev: ObjectIntEvent = {
+            mode: op === 1 || op === 8 ? 1 : 2,
+            from,
+            target,
+            duration,
+            delay: waitDelay,
+            easing,
+            started: now,
+            endAt: Infinity,
+          };
+          this.maskEvents.set(evKey, ev);
+          this.display.setObjectMaskEvent?.(slot, axis, ev);
+        } else {
+          this.maskEvents.delete(evKey);
+          this.display.setObjectMaskEvent?.(slot, axis, undefined);
+        }
         this.invalidateMainObjects();
         return 0;
       }
@@ -7144,28 +7191,32 @@ export class SiglusPlayer {
         const ev = this.maskEvents.get(evKey);
         if (ev) this.display.setObjectMaskOffset(slot, axis, ev.target);
         this.maskEvents.delete(evKey);
+        this.display.setObjectMaskEvent?.(slot, axis, undefined);
         this.invalidateMainObjects();
         return 0;
       }
       if (op === 4 || op === 10) {
         if (this.objectsDirty) await this.renderObjects();
         const ev = this.maskEvents.get(evKey);
-        if (ev && !this.skipping) {
+        if (ev && ev.mode === 0 && !this.skipping) {
           const rem = Math.ceil(ev.endAt - performance.now());
           if (rem > 0) {
             const skipped = await this.delay(rem, op === 10);
             this.maskEvents.delete(evKey);
+            this.display.setObjectMaskEvent?.(slot, axis, undefined);
             return op === 10 ? Number(skipped) : 0;
           }
         }
         this.maskEvents.delete(evKey);
+        this.display.setObjectMaskEvent?.(slot, axis, undefined);
         return 0;
       }
       if (op === 5) {
         const ev = this.maskEvents.get(evKey);
         if (!ev) return 0;
-        if (performance.now() >= ev.endAt) {
+        if (ev.mode === 0 && performance.now() >= ev.endAt) {
           this.maskEvents.delete(evKey);
+          this.display.setObjectMaskEvent?.(slot, axis, undefined);
           return 0;
         }
         return 1;
@@ -7385,7 +7436,7 @@ export class SiglusPlayer {
       }
       if (
         (opcode === 0 || opcode === 2 || opcode === 11 || opcode === 16) &&
-        command.named.every((id) => [0, 2, 3, 4, 6, 7, 8, 9, 10, 11].includes(id))
+        command.named.every((id) => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(id))
       ) {
         const positional = args.length - command.named.length;
         const namedNumber = (id: number): number | undefined => {
@@ -7423,13 +7474,17 @@ export class SiglusPlayer {
             loop: opcode === 2 || opcode === 16 || Boolean(namedNumber(0)),
             volumeType,
             character: namedNumber(6),
-            bgmFadeTarget: Boolean(namedNumber(4)),
+            bgmFadeTarget: Boolean(namedNumber(4)) || Boolean(namedNumber(5)),
             bgmFadeSource: Boolean(namedNumber(11)),
           };
           const fade = Math.max(0, namedNumber(2) ?? (positional > 1 ? n(1) : 0));
+          const waitFlag = !isReady && Boolean(namedNumber(1));
           if (bgmName && !isReady) this.recordBgmListened(bgmName);
           if (isReady) await this.audio.pcm(channel, pcmSource, true, fade);
-          else this.audio.pcmStart(channel, pcmSource, false, fade);
+          else {
+            this.audio.pcmStart(channel, pcmSource, false, fade);
+            if (waitFlag) return this.waitAudio(key, false);
+          }
           return 0;
         }
       }

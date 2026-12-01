@@ -130,6 +130,7 @@ export class SiglusAudio {
   private readonly playing = new Map<string, Playing>();
   private nextSeVoice = 0;
   private readonly fadeEnds = new Map<string, number>();
+  private readonly volumeFadeEnds = new Map<string, number>();
   private readonly indexes = new Map<string, ReturnType<typeof ovkIndex>>();
   private readonly ovkSources = new Map<string, ByteSource>();
   private readonly effects = new Map<string, Promise<AudioBuffer>>();
@@ -920,7 +921,11 @@ export class SiglusAudio {
     gain.gain.setValueAtTime(initial, now);
     if (fade > 0) {
       if (startsAt > now) gain.gain.setValueAtTime(0, startsAt);
-      gain.gain.linearRampToValueAtTime(volume, startsAt + fade / 1000);
+      const fadeEnd = startsAt + fade / 1000;
+      gain.gain.linearRampToValueAtTime(volume, fadeEnd);
+      this.volumeFadeEnds?.set(channel, fadeEnd);
+    } else {
+      this.volumeFadeEnds?.delete(channel);
     }
     source.buffer = buffer;
     source.loop = loop;
@@ -1167,11 +1172,15 @@ export class SiglusAudio {
     if (!playing) return;
     const {gain, kind, character, volumeType, bgmFadeTarget} = playing;
     const time = this.context.currentTime;
+    const fadeSec = Math.max(0, fade) / 1000;
     this.holdAndCancelGain(gain.gain, time);
     gain.gain.linearRampToValueAtTime(
       this.playbackVolume(channel, kind, character, volumeType, bgmFadeTarget),
-      time + Math.max(0, fade) / 1000,
+      time + fadeSec,
     );
+    // 1.1.141.3 0x612990: record volume fade end timestamp so wait_fade waits for set_volume/min/max ramps.
+    if (fadeSec > 0) this.volumeFadeEnds?.set(channel, time + fadeSec);
+    else this.volumeFadeEnds?.delete(channel);
   }
 
   private updateVoiceDuckGains(duckingStarted: boolean): void {
@@ -1235,9 +1244,17 @@ export class SiglusAudio {
     return Math.max(0, Math.ceil((endsAt - this.context.currentTime) * 1000));
   }
 
+  private stopFadeRemaining(channel: string): number {
+    if (channel === 'se') return Math.max(...seVoices.map((voice) => this.stopFadeRemaining(voice)));
+    const end = this.fadeEnds.get(channel) ?? 0;
+    return Math.max(0, Math.ceil((end - this.context.currentTime) * 1000));
+  }
+
   fadeRemaining(channel: string): number {
     if (channel === 'se') return Math.max(...seVoices.map((voice) => this.fadeRemaining(voice)));
-    const end = this.fadeEnds.get(channel) ?? 0;
+    const stopEnd = this.fadeEnds.get(channel) ?? 0;
+    const volEnd = this.volumeFadeEnds?.get(channel) ?? 0;
+    const end = Math.max(stopEnd, volEnd);
     return Math.max(0, Math.ceil((end - this.context.currentTime) * 1000));
   }
 
@@ -1250,10 +1267,10 @@ export class SiglusAudio {
     if (channel === 'se') {
       for (const voice of seVoices)
         if (this.playing.has(voice) || this.pendingPromises.has(voice)) return 1;
-      return this.fadeRemaining(channel) > 0 ? 2 : 0;
+      return this.stopFadeRemaining(channel) > 0 ? 2 : 0;
     }
     if (this.playing.has(channel) || this.pendingPromises.has(channel)) return 1;
-    return this.fadeRemaining(channel) > 0 ? 2 : 0;
+    return this.stopFadeRemaining(channel) > 0 ? 2 : 0;
   }
 
   private stopActiveChannel(channel: string, fade = 0, skipDuckUpdate = false): void {
@@ -1261,6 +1278,7 @@ export class SiglusAudio {
     const fadeSec = Math.max(0, fade) / 1000;
     if (fadeSec === 0) {
       this.fadeEnds.delete(channel);
+      this.volumeFadeEnds?.delete(channel);
       const fadingSet = this.fading.get(channel);
       if (fadingSet) {
         this.fading.delete(channel);
@@ -1339,6 +1357,7 @@ export class SiglusAudio {
     this.playing.clear();
     this.fading.clear();
     this.fadeEnds.clear();
+    this.volumeFadeEnds.clear();
     this.voiceDuckingActive = false;
     this.channelLevels.delete('se');
     this.channelLevels.delete('pcm');

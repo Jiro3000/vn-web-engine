@@ -733,7 +733,7 @@ export class SiglusDisplay {
   private objectButtonGroups?: ReadonlySet<number>;
   private readonly objectMasks = new Map<
     number,
-    {name?: string; url?: string; x: number; y: number}
+    {name?: string; url?: string; x: number; y: number; xEvent?: ObjectIntEvent; yEvent?: ObjectIntEvent}
   >();
   private readonly pendingObjectMasks = new Map<number, object>();
   private objectMaskRestoreGeneration = 0;
@@ -2572,8 +2572,14 @@ export class SiglusDisplay {
         } catch (error) {
           if (error instanceof MissingSiglusImageError) {
             if (this.pendingObjectMasks.get(slot) !== update) return;
-            const {x = 0, y = 0} = this.objectMasks.get(slot) ?? {};
-            this.objectMasks.set(slot, {name, x, y});
+            const prev = this.objectMasks.get(slot);
+            this.objectMasks.set(slot, {
+              name,
+              x: prev?.x ?? 0,
+              y: prev?.y ?? 0,
+              ...(prev?.xEvent ? {xEvent: prev.xEvent} : {}),
+              ...(prev?.yEvent ? {yEvent: prev.yEvent} : {}),
+            });
             return;
           }
           throw error;
@@ -2587,8 +2593,15 @@ export class SiglusDisplay {
           this.maskUrlCache.delete(this.maskUrlCache.keys().next().value!);
         }
       }
-      const {x = 0, y = 0} = this.objectMasks.get(slot) ?? {};
-      this.objectMasks.set(slot, {name, url, x, y});
+      const prev = this.objectMasks.get(slot);
+      this.objectMasks.set(slot, {
+        name,
+        url,
+        x: prev?.x ?? 0,
+        y: prev?.y ?? 0,
+        ...(prev?.xEvent ? {xEvent: prev.xEvent} : {}),
+        ...(prev?.yEvent ? {yEvent: prev.yEvent} : {}),
+      });
     } finally {
       if (this.pendingObjectMasks.get(slot) === update) this.pendingObjectMasks.delete(slot);
     }
@@ -2602,6 +2615,86 @@ export class SiglusDisplay {
     }
     entry[axis] = value | 0;
     return entry[axis];
+  }
+
+  setObjectMaskEvent(slot: number, axis: 'x' | 'y', event?: ObjectIntEvent): void {
+    let entry = this.objectMasks.get(slot);
+    if (!entry) {
+      if (!event) return;
+      entry = {x: 0, y: 0};
+      this.objectMasks.set(slot, entry);
+    }
+    if (axis === 'x') entry.xEvent = event;
+    else entry.yEvent = event;
+  }
+
+  private applyObjectMask(
+    element: HTMLElement,
+    mask: {url?: string; x: number; y: number; xEvent?: ObjectIntEvent; yEvent?: ObjectIntEvent},
+    baseOffsetX: number,
+    baseOffsetY: number,
+  ): void {
+    if (!mask.url) return;
+    element.dataset.siglusMasked = '1';
+    element.style.maskImage = `url("${mask.url}")`;
+    element.style.maskMode = 'luminance';
+    element.style.maskRepeat = 'no-repeat';
+    const staticPos = `${mask.x - baseOffsetX}px ${mask.y - baseOffsetY}px`;
+    element.style.maskPosition = staticPos;
+    const now = performance.now();
+    const active = (ev?: ObjectIntEvent) =>
+      ev && ev.duration > 0 && (ev.mode !== 0 || now < ev.endAt) ? ev : undefined;
+    const xEv = active(mask.xEvent);
+    const yEv = active(mask.yEvent);
+    if (!xEv && !yEv) return;
+    if ((xEv && !yEv) || (!xEv && yEv)) {
+      const ev = (xEv ?? yEv)!;
+      const fromX = (xEv ? xEv.from : mask.x) - baseOffsetX;
+      const fromY = (yEv ? yEv.from : mask.y) - baseOffsetY;
+      const toX = (xEv ? xEv.target : mask.x) - baseOffsetX;
+      const toY = (yEv ? yEv.target : mask.y) - baseOffsetY;
+      if (typeof element.animate === 'function') {
+        const anim = element.animate(
+          {maskPosition: [`${fromX}px ${fromY}px`, `${toX}px ${toY}px`]},
+          {
+            duration: ev.duration,
+            delay: ev.delay,
+            easing: eventEasing(ev.easing),
+            fill: 'both',
+            iterations: ev.mode === 0 ? 1 : Infinity,
+            direction: ev.mode === 2 ? 'alternate' : 'normal',
+          },
+        );
+        anim.currentTime = Math.max(0, now - ev.started);
+      }
+      return;
+    }
+    // Dual independent axis events: sample via rAF until finished or unmounted.
+    const sample = (t: number): boolean => {
+      const vx = xEv ? evalObjectIntEvent(xEv, t) : undefined;
+      const vy = yEv ? evalObjectIntEvent(yEv, t) : undefined;
+      const cx = (vx !== undefined ? Math.trunc(vx) : mask.x) - baseOffsetX;
+      const cy = (vy !== undefined ? Math.trunc(vy) : mask.y) - baseOffsetY;
+      element.style.maskPosition = `${cx}px ${cy}px`;
+      return vx !== undefined || vy !== undefined;
+    };
+    if (!sample(now) || typeof requestAnimationFrame !== 'function') {
+      element.style.maskPosition = staticPos;
+      return;
+    }
+    let mounted = false;
+    let unmountedTicks = 0;
+    const tick = () => {
+      if (this.signal.aborted) return;
+      if (element.isConnected) mounted = true;
+      else if (mounted || ++unmountedTicks > 8) return;
+      if (!sample(performance.now())) {
+        element.style.maskPosition = staticPos;
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
 
   getObjectMaskOffset(slot: number, axis: 'x' | 'y'): number {
@@ -3575,11 +3668,7 @@ export class SiglusDisplay {
           ]);
           const ganMask = object.mask === undefined ? undefined : this.objectMasks.get(object.mask);
           if (ganMask?.url) {
-            ganLayer.dataset.siglusMasked = '1';
-            ganLayer.style.maskImage = `url("${ganMask.url}")`;
-            ganLayer.style.maskMode = 'luminance';
-            ganLayer.style.maskRepeat = 'no-repeat';
-            ganLayer.style.maskPosition = `${ganMask.x - parentOrigin[0] - object.x}px ${ganMask.y - parentOrigin[1] - object.y}px`;
+            this.applyObjectMask(ganLayer, ganMask, parentOrigin[0] + object.x, parentOrigin[1] + object.y);
           }
           const ganBlendTarget = clip && !object.children ? clip.viewport : ganLayer;
           if (object.blend === 1) ganBlendTarget.style.mixBlendMode = 'plus-lighter';
@@ -3701,11 +3790,7 @@ export class SiglusDisplay {
       tagStageSlot(clip?.viewport ?? element, object);
       const mask = object.mask === undefined ? undefined : this.objectMasks.get(object.mask);
       if (mask?.url) {
-        element.dataset.siglusMasked = '1';
-        element.style.maskImage = `url("${mask.url}")`;
-        element.style.maskMode = 'luminance';
-        element.style.maskRepeat = 'no-repeat';
-        element.style.maskPosition = `${mask.x - parentOrigin[0] - placement.placedX}px ${mask.y - parentOrigin[1] - placement.placedY}px`;
+        this.applyObjectMask(element, mask, parentOrigin[0] + placement.placedX, parentOrigin[1] + placement.placedY);
       }
       const blendTarget = clip && !object.children ? clip.viewport : element;
       if (object.blend === 1) blendTarget.style.mixBlendMode = 'plus-lighter';
@@ -3808,8 +3893,9 @@ export class SiglusDisplay {
           role === 'load' ||
           role === 'music' ||
           role === 'config';
-        content.disabled = !supported || Boolean(object.disabled);
-        content.style.pointerEvents = supported ? 'auto' : 'none';
+        const clickDisabled = Boolean(object.clickDisable);
+        content.disabled = !supported || Boolean(object.disabled) || clickDisabled;
+        content.style.pointerEvents = supported && !clickDisabled ? 'auto' : 'none';
         content.style.cursor = 'pointer';
         content.setAttribute(
           'aria-label',

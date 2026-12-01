@@ -2041,3 +2041,118 @@ test('Engine parity (disc-036..039): wipe/mask_wipe order-layer range & named ar
   compositeReverseSubtract(dst, 2, 1, src, 2, 1, 0, 0);
   assert.deepEqual([...dst], [60, 0, 100, 255, 0, 205, 0, 180]);
 });
+
+test('Engine parity (disc-040..042): audio set_volume fadeRemaining & pcmch wait_flag/bgm_fade2, animated mask x_eve/y_eve wait guard, and object.click_disable dirtying', async () => {
+  // 1) disc-040a: SiglusAudio.setChannelLevel(fade > 0) populates fadeRemaining() while channelState() stays 1 (playing)
+  const fakeGain = {
+    value: 1,
+    cancelAndHoldAtTime() {},
+    cancelScheduledValues() {},
+    setValueAtTime() {},
+    linearRampToValueAtTime() {},
+  };
+  const fakeAudio = Object.assign(Object.create(SiglusAudio.prototype), {
+    context: {currentTime: 10},
+    playing: new Map([['bgm', {gain: {gain: fakeGain}, kind: 'BGM'}]]),
+    pendingPromises: new Map(),
+    channelLevels: new Map(),
+    levels: new Map(),
+    disabled: new Set(),
+    soundLevels: new Map(),
+    soundDisabled: new Set(),
+    characterLevels: new Map(),
+    mutedCharacters: new Set(),
+    fadeEnds: new Map(),
+    volumeFadeEnds: new Map(),
+    config: new Map(),
+    voiceDuck: 1,
+    voiceDuckingActive: false,
+  });
+  fakeAudio.setChannelLevel('bgm', 64, 1500);
+  assert.equal(fakeAudio.fadeRemaining('bgm'), 1500);
+  assert.equal(fakeAudio.channelState('bgm'), 1);
+  fakeAudio.setChannelLevel('bgm', 255, 0);
+  assert.equal(fakeAudio.fadeRemaining('bgm'), 0);
+
+  // 2) disc-040b: pcmch.play (44.-1.*.0) accepts named(1)=wait_flag & named(5)=bgm_fade2_target (0x5644d0)
+  const pcmStarts = [];
+  const waitedChannels = [];
+  const pAudio = makeMockPlayer({
+    audio: {
+      pcmStart(ch, src, ready, fade) {
+        pcmStarts.push({ch, src, ready, fade});
+      },
+      channelState() {
+        return 0;
+      },
+    },
+    async waitAudio(key, skippable) {
+      waitedChannels.push({key, skippable});
+      return 0;
+    },
+  });
+  await pAudio.command({
+    path: [44, -1, 2, 0],
+    args: ['wind_loop', 1, 1],
+    named: [1, 5],
+    scene: 's',
+    line: 1,
+  });
+  assert.equal(pcmStarts.length, 1);
+  assert.equal(pcmStarts[0].ch, 2);
+  assert.equal(pcmStarts[0].src.bgmFadeTarget, true);
+  assert.deepEqual(waitedChannels, [{key: 'pcm2', skippable: false}]);
+
+  // 3) disc-041: mask.x_eve/y_eve (135.-1.*.2/3) stores full ObjectIntEvent, passes to display,
+  //    and wait (op 4) on a looping event (mode 1) does NOT call delay(Infinity).
+  const maskEventLog = [];
+  const delayCalls = [];
+  let maskOffsetX = 10;
+  const pMask = makeMockPlayer({
+    maskEvents: new Map(),
+    display: {
+      getObjectMaskOffset(_slot, axis) {
+        return axis === 'x' ? maskOffsetX : 0;
+      },
+      setObjectMaskOffset(_slot, axis, val) {
+        if (axis === 'x') maskOffsetX = val;
+        return val;
+      },
+      setObjectMaskEvent(slot, axis, ev) {
+        maskEventLog.push({slot, axis, ev});
+      },
+    },
+    async delay(ms, skippable) {
+      delayCalls.push({ms, skippable});
+      return false;
+    },
+  });
+  // set (op 0): from defaults to current offset (10), target=100, duration=500, delay=0, easing=2
+  await pMask.command({path: [135, -1, 0, 2, 0], args: [100, 500, 0, 2], named: [], scene: 's', line: 10});
+  const evSet = maskEventLog.at(-1).ev;
+  assert.equal(evSet.mode, 0);
+  assert.equal(evSet.from, 10);
+  assert.equal(evSet.target, 100);
+  assert.equal(evSet.easing, 2);
+  // loop (op 1): mode=1, endAt=Infinity; calling wait (op 4) must NOT invoke delay(Infinity)!
+  await pMask.command({path: [135, -1, 0, 2, 1], args: [0, 200, 400, 0, 0], named: [], scene: 's', line: 11});
+  assert.equal(maskEventLog.at(-1).ev.mode, 1);
+  assert.equal(maskEventLog.at(-1).ev.endAt, Infinity);
+  await pMask.command({path: [135, -1, 0, 2, 4], args: [], named: [], scene: 's', line: 12});
+  assert.equal(delayCalls.length, 0);
+  assert.equal(maskEventLog.at(-1).ev, undefined);
+
+  // 4) disc-042: object.click_disable (prop 139) marks stage objects dirty only when changed
+  const pClick = makeMockPlayer();
+  pClick.objects[0].set(5, makeBaseObject({name: 'btn_ok'}));
+  pClick.objectsDirty = false;
+  assert.equal(pClick.property([38, 2, -1, 5, 139], 1), 1);
+  assert.equal(pClick.objectsDirty, true);
+  pClick.objectsDirty = false;
+  // No-op write leaves objectsDirty false
+  assert.equal(pClick.property([38, 2, -1, 5, 139], 1), 1);
+  assert.equal(pClick.objectsDirty, false);
+  // Re-enabling marks dirty again
+  assert.equal(pClick.property([38, 2, -1, 5, 139], 0), 0);
+  assert.equal(pClick.objectsDirty, true);
+});
