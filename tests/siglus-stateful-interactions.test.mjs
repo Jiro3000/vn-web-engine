@@ -117,6 +117,57 @@ function makeMockPlayer(overrides = {}) {
   });
 }
 
+test('slow dialogue exposes the message buttons before showing the page wait icon', async () => {
+  const player = makeMockPlayer({
+    messageButtonsEnabled: true,
+    loadEnabled: true,
+    system: new Map(),
+    vm: {},
+  });
+  const display = player.display;
+  const action = {id: 1, type: 'load', state: 0};
+  const button = {disabled: true};
+  const menus = [];
+  let icon = false;
+  let text = '';
+  Object.assign(display, {
+    frameIndex: 0,
+    controls: {hidden: true},
+    activeFrameActions: [{action, button, pointerState: 'normal', refresh() {}}],
+    pageControls: SiglusDisplay.prototype.pageControls,
+    updateWaitIcon: (visible) => { icon = visible; },
+    appendRun: (first) => {
+      text = first;
+      return {reveal: (value) => { text = value; }};
+    },
+  });
+  player.delay = () => new Promise((resolve) => { player.wait = resolve; });
+  player.playButtonSound = async () => {};
+  player.callSystemScene = async (scene) => {
+    assert.equal(display.controls.hidden, true);
+    menus.push(scene);
+  };
+
+  const printing = player.revealRun('Hello', Array.from('Hello'), 20, false);
+  assert.equal(text, 'H');
+  assert.equal(display.controls.hidden, false);
+  assert.equal(button.disabled, false);
+  assert.equal(icon, false);
+  display.activateFrameAction(action);
+  await printing;
+
+  player.delay = async () => {
+    assert.equal(display.controls.hidden, false);
+    assert.equal(icon, true);
+    return 1;
+  };
+  await player.waitAtPage();
+  assert.equal(text, 'Hello');
+  assert.deepEqual(menus, ['LOAD_SCENE']);
+  assert.equal(display.controls.hidden, false);
+  assert.equal(icon, false);
+});
+
 test('Stateful interaction: seeded object + intEvent + wipe + save/load round-trip preserves mid-animation state', async () => {
   const rng = mulberry32(0x51610501);
   const player = makeMockPlayer();

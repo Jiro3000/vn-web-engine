@@ -726,6 +726,7 @@ export class SiglusDisplay {
     }
   >();
   private activateFrameAction?: (action: SiglusFrameAction) => void;
+  private waitIconRequested = false;
   private frameActionStateResolver?: (
     action: SiglusFrameAction,
   ) => 'hidden' | 'disabled' | 'enabled';
@@ -1787,7 +1788,7 @@ export class SiglusDisplay {
       );
       this.positionMessageButtons();
       if (this.activateFrameAction) {
-        this.pageControls(this.activateFrameAction, this.frameActionStateResolver);
+        this.pageControls(this.activateFrameAction, this.frameActionStateResolver, this.waitIconRequested);
       }
       return;
     }
@@ -6241,10 +6242,12 @@ export class SiglusDisplay {
   pageControls(
     activate?: (action: SiglusFrameAction) => void,
     state?: (action: SiglusFrameAction) => 'hidden' | 'disabled' | 'enabled',
+    waitIcon = Boolean(activate),
   ): void {
     this.activateFrameAction = activate;
     this.frameActionStateResolver = state;
-    this.updateWaitIcon(Boolean(activate) && !this.message.hidden);
+    this.waitIconRequested = waitIcon;
+    this.updateWaitIcon(waitIcon);
     this.controls.hidden =
       !activate || this.frameIndex < 0 || !this.activeFrameActions.length || this.message.hidden;
     if (this.controls.hidden) {

@@ -83,7 +83,7 @@ test('Siglus label calls bind mixed arguments to the integer and string lists', 
   ]);
 });
 
-test('entering the menu resets startup objects on both pages before the title wipe', async () => {
+test('startup wipes consume the prepared page and enter the menu with a clean stage', async () => {
   const invoke = (path, operands = [], forms = []) => [
     8,
     ...path.flatMap(int),
@@ -129,7 +129,6 @@ test('entering the menu resets startup objects on both pages before the title wi
     },
     objects: [new Map(), new Map()],
     dayStage: false,
-    usesWipeCopy: false,
     cgTable: new Map(),
     activeGroups: new Set(),
     cancelGroups: new Set(),
@@ -146,6 +145,6 @@ test('entering the menu resets startup objects on both pages before the title wi
 
   await player.start();
 
-  assert.deepEqual(presented, [['startup-notice'], ['startup-notice'], ['title-art']]);
+  assert.deepEqual(presented, [['startup-notice'], [], ['title-art']]);
   for (const page of player.objects) assert.equal(page.has(32), false);
 });

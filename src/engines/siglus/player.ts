@@ -304,7 +304,6 @@ interface PlayerSave {
   };
   stageObjects?: [[number, SerializedDrawObject][], [number, SerializedDrawObject][]];
   stageEffects?: [string, [number, number][]][];
-  usesWipeCopy?: boolean;
   excallFlags?: [number, number][];
   pcmEvents?: [
     number,
@@ -331,7 +330,6 @@ export class SiglusPlayer {
   private readonly display: SiglusDisplay;
   private readonly audio: SiglusAudio;
   private readonly objects = [new Map<number, DrawObject>(), new Map<number, DrawObject>()];
-  private usesWipeCopy = false;
   private readonly messageObjects = new Map<number, Map<number, DrawObject>>();
   private readonly messageFaces = new Map<number, Map<number, DrawObject>>();
   private readonly messageButtonOffsets = new Map<string, number[]>();
@@ -979,7 +977,6 @@ export class SiglusPlayer {
         const frame = vm.frames.at(-1);
         return frame && {scene: frame.scene, line: frame.line, pc: frame.pc};
       }),
-      usesWipeCopy: this.usesWipeCopy,
       unhandledCommands: [...this.unhandledCommands],
       unhandledProperties: [...this.unhandledProperties],
     };
@@ -1690,10 +1687,7 @@ export class SiglusPlayer {
       return Number(object.visible);
     }
     if (property === 56) {
-      if (value !== undefined) {
-        this.usesWipeCopy = true;
-        object.wipeCopy = Boolean(value);
-      }
+      if (value !== undefined) object.wipeCopy = Boolean(value);
       return Number(Boolean(object.wipeCopy));
     }
     if (property === 92) {
@@ -2152,6 +2146,7 @@ export class SiglusPlayer {
 
   private beginMessage(): void {
     if (this.pendingText) return;
+    this.requestedFrameAction = undefined;
     this.pageReadFlags = [];
     this.display.clearText();
     this.display.prepareOpenAnimation(this.messageAnimation('open'));
@@ -2211,9 +2206,14 @@ export class SiglusPlayer {
     const run = this.display.appendRun(first);
     const started = performance.now();
     let visible = first && !run.ruby ? 1 : 0;
+    const trackMessageFrame = !asyncMode && this.messageButtonsEnabled;
     this.printing = true;
     try {
+      this.showMessageControls(false, false);
+      if (trackMessageFrame) this.queueMessageFrameInput();
       while (visible < characters.length) {
+        if (trackMessageFrame && (this.pendingFrameWatchers.size || this.messagePointerChanged))
+          await this.refreshMessageFrame();
         if (this.skipping || this.revealWholePage) {
           this.revealWholePage = true;
           run.reveal(value);
@@ -2375,6 +2375,30 @@ export class SiglusPlayer {
     if (scene) await this.vm.callScene(scene, command, parameters);
   }
 
+  private showMessageControls(pageWait: boolean, readSkipping: boolean): void {
+    if (!this.messageButtonsEnabled || (this.skipping && !readSkipping)) {
+      this.display.pageControls();
+      return;
+    }
+    this.display.pageControls(
+      (action) => {
+        if (this.requestedFrameAction) return;
+        if (this.waitingForPage) {
+          this.requestedFrameAction = action;
+          this.wait?.(1);
+        } else if (this.printing && !this.keyWaitDisabled) {
+          // Dispatch through the page wait so saves use the completed page checkpoint.
+          this.requestedFrameAction = action;
+          this.revealWholePage = true;
+          if (this.finishAsyncReveal) this.finishAsyncReveal();
+          else this.wait?.(1);
+        }
+      },
+      (action) => this.frameActionState(action, readSkipping),
+      pageWait,
+    );
+  }
+
   private async waitAtPage(): Promise<void> {
     this.lastInputSampleAt = -Infinity;
     this.lastInputSampleScene = undefined;
@@ -2389,17 +2413,8 @@ export class SiglusPlayer {
       const showControls = this.messageButtonsEnabled && (!this.skipping || readSkipping);
       if (showControls) {
         this.queueMessageFrameInput();
-        this.display.pageControls(
-          (action) => {
-            if (this.requestedFrameAction) return;
-            this.requestedFrameAction = action;
-            if (this.waitingForPage) this.wait?.(1);
-          },
-          (action) => this.frameActionState(action, readSkipping),
-        );
-      } else {
-        this.display.pageControls();
       }
+      this.showMessageControls(true, readSkipping);
       let result = 1;
       try {
         const autoActive = (this.autoEnabled || this.scriptAutoMode) && !this.userMessageHidden;
@@ -2455,7 +2470,11 @@ export class SiglusPlayer {
         } while (result === 6);
       } finally {
         this.waitingForPage = false;
-        if (!readSkipping || result !== 0) this.display.pageControls();
+        if (this.requestedFrameAction || result === 3 || result === 5 || result === 7) {
+          this.display.pageControls();
+        } else if (!readSkipping || result !== 0) {
+          this.showMessageControls(false, readSkipping);
+        }
       }
       const menu = this.requestedFrameAction;
       this.requestedFrameAction = undefined;
@@ -2638,7 +2657,6 @@ export class SiglusPlayer {
       stageEffects: this.stageEffects.size
         ? [...this.stageEffects].map(([k, v]) => [k, [...v.props]])
         : undefined,
-      usesWipeCopy: this.usesWipeCopy || undefined,
       excallFlags: this.excallFlags.size ? [...this.excallFlags] : undefined,
       pcmEvents: this.pcmEvents.size
         ? [...this.pcmEvents].map(([slot, ev]) => [
@@ -3099,7 +3117,6 @@ export class SiglusPlayer {
       this.localExtraSwitches.set(index, value);
     this.excallFlags.clear();
     for (const [slot, val] of save.excallFlags ?? []) this.excallFlags.set(slot, val);
-    this.usesWipeCopy = save.usesWipeCopy ?? false;
     this.namaeValues.clear();
     for (const [slot, val] of save.namaeValues ?? []) this.namaeValues.set(slot, val);
     if (save.namaeIds) {
@@ -3428,7 +3445,7 @@ export class SiglusPlayer {
       // without touching the underlying main stage, cast, or message window.
       const back = this.systemBackObjects;
       const copiedIds = new Set<number>();
-      if (this.usesWipeCopy && this.systemObjects) {
+      if (this.systemObjects) {
         for (const [id, object] of this.systemObjects) {
           if (object.wipeCopy && !back.has(id)) {
             back.set(id, this.copyObject(object));
@@ -3440,7 +3457,7 @@ export class SiglusPlayer {
       for (const [id, obj] of this.systemObjects) {
         if (!copiedIds.has(id)) this.reanchorObjectEvents(obj, wipeNow);
       }
-      if (this.usesWipeCopy) back.clear();
+      back.clear();
       this.systemObjectsDirty = false;
     this.systemObjectMoves = undefined;
       if (this.activeGroups.size || this.cancelGroups.size) {
@@ -3497,12 +3514,11 @@ export class SiglusPlayer {
     this.display.finishWipe();
     const back = this.objects[1]!;
     const copiedIds = new Set<number>();
-    if (this.usesWipeCopy)
-      for (const [id, object] of this.objects[0]!)
-        if (object.wipeCopy && !back.has(id)) {
-          back.set(id, this.copyObject(object));
-          copiedIds.add(id);
-        }
+    for (const [id, object] of this.objects[0]!)
+      if (object.wipeCopy && !back.has(id)) {
+        back.set(id, this.copyObject(object));
+        copiedIds.add(id);
+      }
     // Commit front/back swap and frame_action promotion atomically before yielding
     // so wait=0 wipes and subsequent restore/wipe calls never corrupt objects[0].
     const nextFront = this.copyObjects(back);
@@ -3510,7 +3526,8 @@ export class SiglusPlayer {
       if (!copiedIds.has(id)) this.reanchorObjectEvents(obj, wipeNow);
     }
     this.objects[0] = nextFront;
-    if (this.usesWipeCopy) back.clear();
+    // 1.1.141.3 0x616060 consumes the prepared back page even if no script has set wipe_copy.
+    back.clear();
     this.objectsDirty = false;
     this.objectMoves = undefined;
     const pendingGroups = this.backButtonGroups.size;
@@ -3520,7 +3537,7 @@ export class SiglusPlayer {
       else this.cancelGroups.delete(group);
       this.decisions.delete(group);
     }
-    if (this.usesWipeCopy) this.backButtonGroups.clear();
+    this.backButtonGroups.clear();
     this.pruneDeadButtonGroups();
     if (pendingGroups) this.display.syncObjectButtonGroups(this.activeGroups);
     // Promote back-stage object frame_actions (37.2.-1.<id>...) to front-stage (38.2.-1.<id>...)
@@ -3553,12 +3570,12 @@ export class SiglusPlayer {
     this.currentCast = [];
     this.currentCastCostumes = [];
     if (this.systemBackObjects && this.systemBackObjects.size) {
-      if (this.usesWipeCopy && this.systemObjects)
+      if (this.systemObjects)
         for (const [id, object] of this.systemObjects)
           if (object.wipeCopy && !this.systemBackObjects.has(id))
             this.systemBackObjects.set(id, this.copyObject(object));
       this.systemObjects = this.copyObjects(this.systemBackObjects);
-      if (this.usesWipeCopy) this.systemBackObjects.clear();
+      this.systemBackObjects.clear();
       this.systemObjectMoves = undefined;
       this.systemObjectsDirty = true;
       await this.renderObjects();

@@ -2754,7 +2754,6 @@ test('SiglusPlayer commits wait=0 wipe synchronously before async display, suppo
   const player = Object.assign(Object.create(SiglusPlayer.prototype), {
     controller: new AbortController(),
     objects: [new Map(), new Map([[12, backParent]])],
-    usesWipeCopy: true,
     activeGroups: new Set(),
     cancelGroups: new Set(),
     backButtonGroups: new Map(),
