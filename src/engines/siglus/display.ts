@@ -23,17 +23,22 @@ import {
   computeWakuButtonOrigin,
   listConfiguredWakuIndices,
   parseButtonActionStates,
+  parseDefaultMwndNo,
+  parseEmojiTable,
   parseIconConfig,
+  parseLayerOrders,
   parseMwndColors,
   parseMwndLayout,
   parseSpaceHideObjectIds,
   parseWakuConfig,
   type ButtonActionSet,
   type ButtonActionState,
+  type EmojiSpec,
   type IconConfig,
   type MwndAnimation,
   type MwndLayout,
   type NameAlign,
+  type SiglusLayerOrders,
   type WakuConfig,
 } from './mwnd.js';
 import {layoutObjectText} from './object-text.js';
@@ -844,7 +849,17 @@ export class SiglusDisplay {
     number,
     {file: string; layer?: HTMLCanvasElement; frame?: Graphic}
   >();
-  private messageColors = {text: 'white', shadow: 'black', fuchi: 'black'};
+  private messageColors = {
+    text: 'white',
+    shadow: 'black',
+    fuchi: 'black',
+    nameText: 'white',
+    nameShadow: 'black',
+    nameFuchi: 'black',
+  };
+  private readonly layerOrders: SiglusLayerOrders;
+  private readonly emojiTable: ReadonlyMap<number, EmojiSpec>;
+  private hasMessageFaces = false;
   private readonly frameActionsByWaku = new Map<
     number,
     {
@@ -1004,8 +1019,6 @@ export class SiglusDisplay {
   private slideOrigin = 0;
   private slideStarted = 0;
   private slideFrame = 0;
-  private filter?: HTMLCanvasElement;
-  private filterFrame?: Graphic;
   readonly windowDisplay: BrowserWindowDisplayHost;
   private readonly click: (event: MouseEvent) => void;
   private readonly pointerDown: (event: PointerEvent) => void;
@@ -1026,6 +1039,9 @@ export class SiglusDisplay {
     toggleHideMessage?: () => boolean,
   ) {
     this.spaceHideIds = parseSpaceHideObjectIds(config);
+    this.layerOrders = parseLayerOrders(config);
+    this.emojiTable = parseEmojiTable(config);
+    this.windowIndex = parseDefaultMwndNo(config);
     root.replaceChildren(this.stage);
     this.stage.dataset.textMode = this.textMode;
     // Keep focus and history scrolling from moving the fixed game viewport.
@@ -1694,8 +1710,9 @@ export class SiglusDisplay {
     }
     this.setMessageFont(this.config.get('CONFIG.FONT.NAME')?.split('"')[1]);
     await this.prepareWakuLayers();
-    await this.prepareFrameActions(0);
-    this.selectMessageWindow(0);
+    const defaultMwnd = parseDefaultMwndNo(this.config);
+    await this.prepareFrameActions(Math.max(0, parseMwndLayout(this.config, defaultMwnd).wakuNo));
+    this.selectMessageWindow(defaultMwnd);
   }
 
   private async prepareWakuLayers(): Promise<void> {
@@ -1736,20 +1753,22 @@ export class SiglusDisplay {
         wakuLayer,
         wakuFrame,
       });
-      if (config.iconNo >= 0 && !this.waitIcons.has(config.iconNo)) {
-        const iconCfg = parseIconConfig(this.config, config.iconNo);
-        if (iconCfg.file && this.files.has(`g00/${iconCfg.file.toLowerCase()}.g00`)) {
-          const res = await this.resource(iconCfg.file);
-          const count = Math.max(1, Math.min(res.count, iconCfg.count, 64));
-          const frames: Graphic[] = [];
-          for (let cut = 0; cut < count; cut++) frames.push(await this.graphic(iconCfg.file, cut));
-          this.waitIcons.set(config.iconNo, {config: iconCfg, frames});
+      for (const iconId of [config.iconNo, config.pageIconNo]) {
+        if (iconId >= 0 && !this.waitIcons.has(iconId)) {
+          const iconCfg = parseIconConfig(this.config, iconId);
+          if (iconCfg.file && this.files.has(`g00/${iconCfg.file.toLowerCase()}.g00`)) {
+            const res = await this.resource(iconCfg.file);
+            const count = Math.max(1, Math.min(res.count, iconCfg.count, 64));
+            const frames: Graphic[] = [];
+            for (let cut = 0; cut < count; cut++) frames.push(await this.graphic(iconCfg.file, cut));
+            this.waitIcons.set(iconId, {config: iconCfg, frames});
+          }
         }
       }
     }
   }
 
-  private updateWaitIcon(visible: boolean): void {
+  private updateWaitIcon(visible: boolean, pageWait = true): void {
     if (this.waitIconTimer !== undefined) {
       clearInterval(this.waitIconTimer);
       this.waitIconTimer = undefined;
@@ -1758,15 +1777,27 @@ export class SiglusDisplay {
     this.waitIconElement = undefined;
     if (!visible || this.message.hidden) return;
     const asset = this.wakuAssets.get(this.frameIndex);
-    if (!asset || asset.config.iconNo < 0) return;
-    const icon = this.waitIcons.get(asset.config.iconNo);
+    // 1.1.141.3 0x6a1210: PAGE_ICON_NO overrides ICON_NO on page waits when >= 0.
+    const chosenIconNo =
+      asset && pageWait && asset.config.pageIconNo >= 0
+        ? asset.config.pageIconNo
+        : (asset?.config.iconNo ?? -1);
+    if (!asset || chosenIconNo < 0) return;
+    const icon = this.waitIcons.get(chosenIconNo);
     if (!icon?.frames.length) return;
     const [anchor, ix, iy] = asset.config.iconPos;
     const windowSize = this.mwndLayout?.windowSize ?? [this.width, this.height];
     const first = icon.frames[0]!;
-    const origin = computeWakuButtonOrigin(anchor, [0, 0], windowSize, ix, iy, first);
+    // 1.1.141.3 0x6a1210: ICON_POS_TYPE 1 = fixed anchor relative to window, 0 = default/text-relative anchor.
+    const origin =
+      asset.config.iconPosType === 0 && anchor === 0 && ix === 0 && iy === 0
+        ? {
+            left: this.textMetrics.x + this.textMetrics.width - first.width,
+            top: this.textMetrics.y + this.textMetrics.rows * (this.messageTextSize + this.textMetrics.lineSpace) - first.height,
+          }
+        : computeWakuButtonOrigin(anchor, [0, 0], windowSize, ix, iy, first);
     const canvas = this.node(first);
-    canvas.dataset.siglusWaitIcon = String(asset.config.iconNo);
+    canvas.dataset.siglusWaitIcon = String(chosenIconNo);
     canvas.style.left = `${origin.left}px`;
     canvas.style.top = `${origin.top}px`;
     canvas.style.zIndex = '2';
@@ -1900,22 +1931,16 @@ export class SiglusDisplay {
     const cfg = asset?.config ?? parseWakuConfig(this.config, Math.max(0, index));
     const override = this.messageFilterOverrides.get(this.windowIndex);
     if (override?.layer && override.frame) {
-      this.filter = override.layer;
-      this.filterFrame = override.frame;
       override.layer.hidden = false;
       this.paintMessageFilter(cfg, override.layer, override.frame, this.lastFilterColor);
-    } else {
-      this.filter = asset?.filterLayer;
-      this.filterFrame = asset?.filterFrame;
-      if (asset?.filterLayer && asset.filterFrame) {
-        asset.filterLayer.hidden = false;
-        this.paintMessageFilter(
-          asset.config,
-          asset.filterLayer,
-          asset.filterFrame,
-          this.lastFilterColor,
-        );
-      }
+    } else if (asset?.filterLayer && asset.filterFrame) {
+      asset.filterLayer.hidden = false;
+      this.paintMessageFilter(
+        asset.config,
+        asset.filterLayer,
+        asset.filterFrame,
+        this.lastFilterColor,
+      );
     }
     const frameOverride = this.messageFrameOverrides.get(this.windowIndex);
     if (frameOverride?.layer) frameOverride.layer.hidden = false;
@@ -2107,7 +2132,12 @@ export class SiglusDisplay {
       context.fillText(text, x, canvasY);
     };
     const speakerSize = this.speakerMetrics.size;
-    if (this.currentName && speakerSize > 0 && this.mwndLayout?.nameDispMode !== 2) {
+    const hideNameForFace = Boolean(this.mwndLayout?.faceHideName && this.hasMessageFaces);
+    if (this.currentName && speakerSize > 0 && this.mwndLayout?.nameDispMode !== 2 && !hideNameForFace) {
+      // 1.1.141.3 0x5ef2b0: C_elm_mwnd_name::set_name uses NAME_{MOJI,SHADOW,FUCHI}_COLOR cascade.
+      context.fillStyle = this.messageColors.nameText;
+      context.strokeStyle = this.messageColors.nameFuchi;
+      context.shadowColor = this.messageShadow & 1 ? this.messageColors.nameShadow : 'transparent';
       context.font = `${weight} ${speakerSize}px ${family}`;
       if ('letterSpacing' in context) {
         (context as CanvasRenderingContext2D & {letterSpacing: string}).letterSpacing =
@@ -2123,6 +2153,9 @@ export class SiglusDisplay {
       if ('letterSpacing' in context) {
         (context as CanvasRenderingContext2D & {letterSpacing: string}).letterSpacing = '0px';
       }
+      context.fillStyle = this.messageColors.text;
+      context.strokeStyle = this.messageColors.fuchi;
+      context.shadowColor = this.messageShadow & 1 ? this.messageColors.shadow : 'transparent';
     }
     const size = this.messageTextSize;
     if (!size || !this.currentText.length) return;
@@ -2267,11 +2300,27 @@ export class SiglusDisplay {
       text: this.tableColor(mwColors.mojiColor) ?? 'white',
       shadow: this.tableColor(mwColors.shadowColor) ?? 'black',
       fuchi: this.tableColor(mwColors.fuchiColor) ?? 'black',
+      nameText: this.tableColor(mwColors.nameMojiColor) ?? 'white',
+      nameShadow: this.tableColor(mwColors.nameShadowColor) ?? 'black',
+      nameFuchi: this.tableColor(mwColors.nameFuchiColor) ?? 'black',
     };
     this.text.style.color = this.messageColors.text;
-    this.speaker.style.color = this.messageColors.text;
+    this.speaker.style.color = this.messageColors.nameText;
+    this.speaker.hidden = Boolean(layout.faceHideName && this.hasMessageFaces);
     this.positionMessageButtons();
     this.setTextSize();
+  }
+
+  get messageWindowLayout(): MwndLayout | undefined {
+    return this.mwndLayout;
+  }
+
+  get orders(): SiglusLayerOrders {
+    return this.layerOrders;
+  }
+
+  emojiSpec(index: number): EmojiSpec | undefined {
+    return this.emojiTable.get(index);
   }
 
   get messageWindow(): number {
@@ -2422,7 +2471,13 @@ export class SiglusDisplay {
   }
 
   async showMessageFaces(objects: Iterable<DrawObject>): Promise<void> {
-    const layer = await this.drawObjects(objects, () => {}, false);
+    const list = [...objects];
+    this.hasMessageFaces = list.some((o) => o.visible);
+    if (this.mwndLayout?.faceHideName) {
+      this.speaker.hidden = this.hasMessageFaces;
+      if (this.textMode === 'native') this.paintMessageText();
+    }
+    const layer = await this.drawObjects(list, () => {}, false);
     this.portrait.replaceChildren(layer);
   }
   private readonly loadedFonts: FontFace[] = [];
@@ -3282,6 +3337,32 @@ export class SiglusDisplay {
     const originY = normal?.centerY ?? 0;
     const normalColor = this.tableColor(template.textColor) ?? 'white';
     const hitColor = this.tableColor(template.textHitColor) ?? normalColor;
+    // 1.1.141.3 0x69d250: SELBTN.nnn.{MOJI_SHADOW_COLOR, MOJI_FUCHI_COLOR, MOJI_HIT_SHADOW_COLOR, MOJI_HIT_FUCHI_COLOR, LINE_WIDTH}
+    const buildSelbtnTextShadow = (shadowIdx: number, fuchiIdx: number): string => {
+      const shadowCol = this.tableColor(shadowIdx);
+      const fuchiCol = this.tableColor(fuchiIdx);
+      const parts: string[] = [];
+      if (fuchiCol) {
+        parts.push(
+          `1px 0 0 ${fuchiCol}`,
+          `-1px 0 0 ${fuchiCol}`,
+          `0 1px 0 ${fuchiCol}`,
+          `0 -1px 0 ${fuchiCol}`,
+        );
+      }
+      if (shadowCol) parts.push(`1px 2px 3px ${shadowCol}`);
+      return parts.join(', ');
+    };
+    const normalShadow = buildSelbtnTextShadow(template.textShadowColor, template.textFuchiColor);
+    const hitShadow =
+      buildSelbtnTextShadow(
+        template.textHitShadowColor >= 0 ? template.textHitShadowColor : template.textShadowColor,
+        template.textHitFuchiColor >= 0 ? template.textHitFuchiColor : template.textFuchiColor,
+      ) || normalShadow;
+    const wrapStyle =
+      template.lineWidth > 0
+        ? `max-width:${template.lineWidth}px;white-space:pre-wrap;overflow-wrap:anywhere;text-align:${template.textAlignX === 1 ? 'center' : template.textAlignX === 2 ? 'right' : 'left'}`
+        : 'white-space:nowrap';
     const labelAnchorX = originX + template.textX;
     const labelAnchorY = originY + template.textY;
     const labelTx =
@@ -3326,8 +3407,9 @@ export class SiglusDisplay {
       const label = document.createElement('span');
       label.textContent = item.text;
       label.style.cssText = usePositionedLabel
-        ? `position:absolute;left:${labelAnchorX}px;top:${labelAnchorY}px;transform:translate(${labelTx},${labelTy});font-size:${template.fontSize}px;line-height:1;color:${itemNormalColor};pointer-events:none;white-space:nowrap`
-        : `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:${template.fontSize}px;color:${itemNormalColor};text-shadow:0 2px 4px rgba(0,0,0,0.85);pointer-events:none;white-space:nowrap`;
+        ? `position:absolute;left:${labelAnchorX}px;top:${labelAnchorY}px;transform:translate(${labelTx},${labelTy});font-size:${template.fontSize}px;line-height:1;color:${itemNormalColor};pointer-events:none;${wrapStyle}`
+        : `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:${template.fontSize}px;color:${itemNormalColor};text-shadow:0 2px 4px rgba(0,0,0,0.85);pointer-events:none;${wrapStyle}`;
+      if (normalShadow) label.style.textShadow = normalShadow;
       label.style.fontFamily = this.message.style.fontFamily;
       button.append(label);
       if (!isDisabled) {
@@ -3335,18 +3417,22 @@ export class SiglusDisplay {
           onHover?.();
           paintState(hover, actionStates.hit);
           label.style.color = hitColor;
+          if (hitShadow) label.style.textShadow = hitShadow;
         });
         button.addEventListener('pointerleave', () => {
           paintState(normal, actionStates.normal);
           label.style.color = itemNormalColor;
+          label.style.textShadow = normalShadow;
         });
         button.addEventListener('pointerdown', () => {
           paintState(pressed, actionStates.push);
           label.style.color = hitColor;
+          if (hitShadow) label.style.textShadow = hitShadow;
         });
         button.addEventListener('pointerup', () => {
           paintState(hover, actionStates.hit);
           label.style.color = hitColor;
+          if (hitShadow) label.style.textShadow = hitShadow;
         });
         button.addEventListener('click', (event) => {
           event.stopPropagation();
@@ -5929,6 +6015,13 @@ export class SiglusDisplay {
     this.portrait.replaceChildren();
     this.currentFace = undefined;
     this.currentFaceCostume = undefined;
+    if (this.hasMessageFaces) {
+      this.hasMessageFaces = false;
+      if (this.mwndLayout?.faceHideName) {
+        this.speaker.hidden = false;
+        if (this.textMode === 'native') this.paintMessageText();
+      }
+    }
   }
 
   private cancelMessageVisibilityAnimation(): void {
@@ -6543,6 +6636,8 @@ export class SiglusDisplay {
     }
     const replaySpec = await loadButtonSpec('KOE_BTN');
     const jumpSpec = await loadButtonSpec('LOAD_BTN');
+    // 1.1.141.3 0x69d250: MSGBK.MSG_CLICK_ACTION (0=none, 1=replay voice, 2=load checkpoint).
+    const msgClickAction = Number(this.config.get('MSGBK.MSG_CLICK_ACTION') ?? 0) | 0;
     // When LOAD_BTN occupies the left gutter (bx < -80, e.g. SSR POS=-260,0), placing
     // the speaker name inside the message column above the dialogue prevents button overlap.
     const inlineNameRow = Boolean(jumpSpec && jumpSpec.bx < -80);
@@ -6553,6 +6648,19 @@ export class SiglusDisplay {
       row.style.cssText =
         'position:relative;white-space:pre-wrap;overflow-wrap:anywhere;padding:6px 0';
       row.dataset.siglusHistoryEntry = '';
+      if (msgClickAction === 1 && entry.voices.length) {
+        row.style.cursor = 'pointer';
+        row.addEventListener('click', (event) => {
+          event.stopPropagation();
+          play(entry, replaySpec?.se ?? -1);
+        });
+      } else if (msgClickAction === 2 && canJump(entry)) {
+        row.style.cursor = 'pointer';
+        row.addEventListener('click', (event) => {
+          event.stopPropagation();
+          closeHistory(entry);
+        });
+      }
       if (activeTextColor !== textColor || activeShadow !== normalShadow) {
         row.addEventListener('pointerenter', () => {
           if (activeTextColor !== textColor) row.style.color = activeTextColor;

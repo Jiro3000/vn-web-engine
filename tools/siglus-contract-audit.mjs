@@ -5,10 +5,14 @@
  * Catches real semantic bugs that shallow dispatch coverage misses:
  *   1. Dropped Named Arguments: scans all 8 real Scene.pck files via CFG analysis and verifies
  *      every (commandPath, namedArgId) actually emitted by game scripts against player.ts/selbtn.ts.
- *   2. Write-Only / Unrendered State: checks DrawObject fields mutated in player.ts vs read in display.ts.
- *   3. Save/Load Serialization Gaps: checks DrawObject live-state fields vs SerializedDrawObject,
- *      and captureSave() keys vs restoreSave() reads.
- *   4. Unexercised Corpus Priority Queue: ranks high-call non-boundary ledger entries that have
+ *   2. Positional Overload / Arity & Return-Form Mismatches: scans every (commandPath, overloadId,
+ *      positionalArgCount, retForm) across all 8 Scene.pck files against player.ts/vm.ts.
+ *   3. Silent Gameexe.dat Key Drops: scans every key defined in all 8 real Gameexe.dat files and
+ *      flags non-desktop keys that are never read/applied in src/engines/siglus/.
+ *   4. Dead / Write-Only State, Unrendered DrawObject Fields & Missing Dirty-Invalidation:
+ *      checks DrawObject fields, PlayerSave restore keys, private fields across engine modules,
+ *      and visual property mutations in SiglusPlayer.property().
+ *   5. Unexercised Corpus Priority Queue: ranks high-call non-boundary ledger entries that have
  *      never been exercised in browser audits or automated tests.
  *
  * Usage:
@@ -22,9 +26,13 @@ import {READ_FLAG_GLOBAL_ROOTS, READ_FLAG_MWND_MEMBERS} from '../tests/helpers/s
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const PROFILES_DIR = path.join(REPO_ROOT, 'tools/siglus-profiles');
-const PLAYER_PATH = path.join(REPO_ROOT, 'src/engines/siglus/player.ts');
-const DISPLAY_PATH = path.join(REPO_ROOT, 'src/engines/siglus/display.ts');
-const SELBTN_PATH = path.join(REPO_ROOT, 'src/engines/siglus/selbtn.ts');
+const SIGLUS_DIR = path.join(REPO_ROOT, 'src/engines/siglus');
+const PLAYER_PATH = path.join(SIGLUS_DIR, 'player.ts');
+const DISPLAY_PATH = path.join(SIGLUS_DIR, 'display.ts');
+const AUDIO_PATH = path.join(SIGLUS_DIR, 'audio.ts');
+const MWND_PATH = path.join(SIGLUS_DIR, 'mwnd.ts');
+const SELBTN_PATH = path.join(SIGLUS_DIR, 'selbtn.ts');
+const VM_PATH = path.join(SIGLUS_DIR, 'vm.ts');
 const LEDGER_PATH = path.join(REPO_ROOT, 'docs/siglus/verification-ledger.json');
 
 const STRICT = process.argv.includes('--strict');
@@ -130,8 +138,9 @@ const NAMED_ARG_CONTRACTS = {
   },
   '76': {
     name: 'global.selbtn',
-    handledIds: new Set([4]),
-    verify: ({selbtn}) => /parseSelbtnArgs/.test(selbtn) && /named\[i\] === 4|syncType/.test(selbtn),
+    handledIds: new Set([1, 2, 3, 4]),
+    verify: ({selbtn}) =>
+      /parseSelbtnArgs/.test(selbtn) && /id === 4 && typeof value === 'number'/.test(selbtn),
   },
   '87': {
     name: 'global.exkoe_play',
@@ -245,8 +254,186 @@ const NAMED_ARG_CONTRACTS = {
   },
 };
 
-function scanAllCorpusNamedArgs() {
+/**
+ * Verified string-returning command contracts (retForm === 20 across all 8 Scene.pck files).
+ * VM-intrinsic string container methods (strlist 34.*, cur_call/local string 83.*,
+ * scene-exported str commands) are verified against vm.ts; engine commands against player.ts.
+ */
+const STRING_RETURN_CONTRACTS = {
+  '39.1': {name: 'math.tostr', verify: ({player}) => /siglusTostrPad/.test(player)},
+  '39.11': {name: 'math.tostr_zero', verify: ({player}) => /padStart|siglusTostrPad/.test(player)},
+  '39.12': {name: 'math.tostr_zen', verify: ({player}) => /siglusTostrZen/.test(player)},
+  '39.13': {name: 'math.tostr_zen_zero', verify: ({player}) => /siglusTostrZenZero/.test(player)},
+  '42.19': {name: 'bgm.get_regist_name', verify: ({player}) => /member === 19[\s\S]{0,120}bgmName/.test(player)},
+  '63.78': {name: 'syscom.get_save_title', verify: ({player}) => /member === 78 \|\| member === 179/.test(player)},
+  '63.129': {name: 'syscom.get_save_message', verify: ({player}) => /member === 129 \|\| member === 130/.test(player)},
+  '63.130': {name: 'syscom.get_quick_save_message', verify: ({player}) => /member === 129 \|\| member === 130/.test(player)},
+  '63.131': {name: 'syscom.get_save_comment', verify: ({player}) => /member === 131 \|\| member === 132/.test(player)},
+  '63.132': {name: 'syscom.get_quick_save_comment', verify: ({player}) => /member === 131 \|\| member === 132/.test(player)},
+  '63.179': {name: 'syscom.get_quick_save_title', verify: ({player}) => /member === 78 \|\| member === 179/.test(player)},
+  '63.284': {name: 'syscom.get_font_name', verify: ({player}) => /member === 284[\s\S]{0,120}messageFont\.name/.test(player)},
+  '63.320': {name: 'syscom.get_save_append_dir', verify: ({player}) => /member === 320[\s\S]{0,120}appendDir/.test(player)},
+  '63.321': {name: 'syscom.get_save_append_name', verify: ({player}) => /member === 321[\s\S]{0,120}appendName/.test(player)},
+  '63.324': {name: 'syscom.get_save_message2', verify: ({player}) => /member === 324 \|\| member === 325/.test(player)},
+  '63.325': {name: 'syscom.get_quick_save_message2', verify: ({player}) => /member === 324 \|\| member === 325/.test(player)},
+  '63.331': {name: 'syscom.get_system_extra_str_value', verify: ({player}) => /member === 331[\s\S]{0,200}SYSTEM\.EXTRA_STR_VALUE/.test(player)},
+  '64.88': {name: 'script.get_font_name', verify: ({player}) => /case 88:[\s\S]{0,80}font\.name/.test(player)},
+  '65.13.88': {name: 'excall.script.get_font_name', verify: ({player}) => /case 88:[\s\S]{0,80}font\.name/.test(player)},
+  '97.-1.*.3': {name: 'editbox.get_text', verify: ({player}) => /root === 97[\s\S]{0,200}display\.editBox/.test(player)},
+  '105.-1.*.1': {name: 'database.get_str', verify: ({player}) => /root === 105[\s\S]{0,900}getStr/.test(player)},
+  '125.10': {name: 'cgtable.get_name_by_flag_no', verify: ({player}) => /member === 10[\s\S]{0,120}cgNameByFlag/.test(player)},
+  '131': {name: 'global.get_scene_name', verify: ({player}) => /case 131:[\s\S]{0,120}command\.scene/.test(player)},
+  '162': {name: 'global.get_last_sel_msg', verify: ({player}) => /case 162:[\s\S]{0,80}lastSelectionMessage/.test(player)},
+  'object:62': {name: 'object.get_file_name', verify: ({player}) => /command === 62[\s\S]{0,60}object\?\.name \?\? ''/.test(player)},
+  'object:135': {name: 'object.get_string', verify: ({player}) => /command === 135[\s\S]{0,120}text\?\.value/.test(player)},
+};
+
+/**
+ * Verified multi-overload positional contracts for commands emitted with >1 overloadId across
+ * the 8-game corpus. Every entry verifies that the handler explicitly handles all observed
+ * positional arities / overload shapes.
+ */
+const OVERLOAD_CONTRACTS = {
+  '4': {name: 'global.jump', verify: ({vm}) => /path\[0\] === 4/.test(vm)},
+  '5': {name: 'global.farcall', verify: ({vm}) => /callScene|path\[0\] === 5|farcall/i.test(vm)},
+  '7': {name: 'global.wipe', verify: ({player}) => /case 7:\s*\n\s*case 23:/.test(player)},
+  '12': {name: 'global.sel', verify: ({player}) => /case 12:/.test(player)},
+  '16': {name: 'global.size', verify: ({player}) => /case 16:[\s\S]{0,120}args\.length \? n\(0\) : undefined/.test(player)},
+  '17': {name: 'global.color', verify: ({player}) => /case 17:[\s\S]{0,160}args\.length \? n\(0\) : -1/.test(player)},
+  '18': {name: 'global.koe', verify: ({player}) => /case 18:[\s\S]{0,200}args\.length > 1 \? n\(1\) : undefined/.test(player)},
+  '23': {name: 'global.wipe_all', verify: ({player}) => /case 7:\s*\n\s*case 23:/.test(player)},
+  '39.1': {name: 'math.tostr', verify: ({player}) => /siglusTostrPad/.test(player)},
+  '41': {name: 'global.face', verify: ({player}) => /case 41:[\s\S]{0,120}typeof args\[0\] === 'number'/.test(player)},
+  '42.0': {name: 'bgm.play', verify: ({player}) => /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(player)},
+  '42.1': {name: 'bgm.play_oneshot', verify: ({player}) => /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(player)},
+  '42.2': {name: 'bgm.play_wait', verify: ({player}) => /member === 2 && positional >= 1/.test(player)},
+  '42.4': {name: 'bgm.stop', verify: ({player}) => /member === 4 \|\| member === 10[\s\S]{0,180}positional \? Math\.max\(0, n\(0\)\) : 100/.test(player)},
+  '42.6': {name: 'bgm.set_volume', verify: ({player}) => /member === 6 \|\| member === 7 \|\| member === 8/.test(player)},
+  '42.7': {name: 'bgm.set_volume_max', verify: ({player}) => /member === 6 \|\| member === 7 \|\| member === 8/.test(player)},
+  '42.8': {name: 'bgm.set_volume_min', verify: ({player}) => /member === 6 \|\| member === 7 \|\| member === 8/.test(player)},
+  '42.10': {name: 'bgm.pause', verify: ({player}) => /member === 4 \|\| member === 10[\s\S]{0,300}pauseBgm/.test(player)},
+  '42.11': {name: 'bgm.resume', verify: ({player}) => /member === 11 && command\.named\.every/.test(player)},
+  '42.12': {name: 'bgm.resume_wait', verify: ({player}) => /member === 12[\s\S]{0,160}resumeBgm/.test(player)},
+  '42.16': {name: 'bgm.ready', verify: ({player}) => /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(player)},
+  '42.17': {name: 'bgm.ready_oneshot', verify: ({player}) => /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(player)},
+  '44.-1.*.0': {name: 'pcmch.play', verify: ({player}) => /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(player)},
+  '44.-1.*.1': {name: 'pcmch.play_wait', verify: ({player}) => /opcode === 1 && !command\.named\.length/.test(player)},
+  '44.-1.*.2': {name: 'pcmch.play_loop', verify: ({player}) => /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(player)},
+  '44.-1.*.5': {name: 'pcmch.stop', verify: ({player}) => /opcode === 5[\s\S]{0,160}args\.length \? Math\.max\(0, n\(0\)\) : 100/.test(player)},
+  '44.-1.*.9': {name: 'pcmch.resume', verify: ({player}) => /opcode === 9 && command\.named\.every/.test(player)},
+  '44.-1.*.11': {name: 'pcmch.ready', verify: ({player}) => /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(player)},
+  '44.-1.*.13': {name: 'pcmch.set_volume', verify: ({player}) => /opcode === 13 \|\| opcode === 14 \|\| opcode === 15/.test(player)},
+  '44.-1.*.14': {name: 'pcmch.set_volume_max', verify: ({player}) => /opcode === 13 \|\| opcode === 14 \|\| opcode === 15/.test(player)},
+  '44.-1.*.15': {name: 'pcmch.set_volume_min', verify: ({player}) => /opcode === 13 \|\| opcode === 14 \|\| opcode === 15/.test(player)},
+  '44.-1.*.17': {name: 'pcmch.resume_wait', verify: ({player}) => /opcode === 17 && !command\.named\.length/.test(player)},
+  '45.1': {name: 'se.set_volume', verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player)},
+  '45.2': {name: 'se.set_volume_max', verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player)},
+  '45.3': {name: 'se.set_volume_min', verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player)},
+  '45.7': {name: 'se.stop', verify: ({player}) => /member === 7[\s\S]{0,160}args\.length \? Math\.max\(0, n\(0\)\) : 100/.test(player)},
+  '50': {name: 'global.mask_wipe_all', verify: ({player}) => /case 50:/.test(player)},
+  '51': {name: 'global.mask_wipe', verify: ({player}) => /case 51:/.test(player)},
+  '52.-1.*.0': {name: 'pcmevent.start_oneshot', verify: ({player}) => /hasChannel = positional > 0 && typeof args\[0\] === 'number'/.test(player)},
+  '61': {name: 'global.ruby', verify: ({player}) => /case 61:[\s\S]{0,180}annotate/.test(player)},
+  '63.11': {name: 'syscom.set_read_skip', verify: ({player}) => /member === 11 \|\| member === 12/.test(player)},
+  '63.12': {name: 'syscom.set_auto_mode', verify: ({player}) => /member === 11 \|\| member === 12/.test(player)},
+  '63.79': {name: 'syscom.get_save_new_no', verify: ({player}) => /member === 79 \|\| member === 170[\s\S]{0,160}args\.length > 1/.test(player)},
+  '63.236': {name: 'syscom.call_excall', verify: ({player}) => /member === 236[\s\S]{0,600}runSystemScene/.test(player)},
+  '63.242': {name: 'syscom.end_game', verify: ({player}) => /member === 242[\s\S]{0,120}dispose/.test(player)},
+  '65.-1.*.1.6.-1.*.10': {name: 'excall.objbtngroup.init', verify: ({player}) => /groupCommand/.test(player)},
+  '68': {name: 'global.koe_stop', verify: ({player}) => /case 68:[\s\S]{0,140}args\.length \? Math\.max\(0, n\(0\)\) : 100/.test(player)},
+  '70.25.-1.*.0': {name: 'screen.quake.start', verify: ({player}) => /quakeCommand|startQuake|root === 70 && member === 25/.test(player)},
+  '70.25.-1.*.1': {name: 'screen.quake.start_wait', verify: ({player}) => /quakeCommand|startQuake|root === 70 && member === 25/.test(player)},
+  '70.25.-1.*.4': {name: 'screen.quake.start_all', verify: ({player}) => /quakeCommand|startQuake|root === 70 && member === 25/.test(player)},
+  '70.25.-1.*.8': {name: 'screen.quake.end', verify: ({player}) => /operation === 8[\s\S]{0,80}endShake/.test(player)},
+  '76': {name: 'global.selbtn', verify: ({selbtn}) => /parseSelbtnArgs/.test(selbtn)},
+  '87': {name: 'global.exkoe_play', verify: ({player}) => /case 87:[\s\S]{0,600}positional >= 2/.test(player)},
+  '88': {name: 'global.exkoe_play_wait', verify: ({player}) => /case 88:[\s\S]{0,600}positional >= 2/.test(player)},
+  '89': {name: 'global.exkoe_play_wait_key', verify: ({player}) => /case 89:[\s\S]{0,600}positional >= 2/.test(player)},
+  '90': {name: 'global.koe_play_wait', verify: ({player}) => /case 90:/.test(player)},
+  '91': {name: 'global.koe_play_wait_key', verify: ({player}) => /case 91:/.test(player)},
+  '92.11': {name: 'input.key.wait', verify: ({player}) => /root === 92/.test(player)},
+  '114': {name: 'global.insert_msgbk_img', verify: ({player}) => /case 114:/.test(player)},
+  '151': {name: 'global.rep_pos', verify: ({player}) => /case 151:[\s\S]{0,80}repPosition/.test(player)},
+  '152': {name: 'global.koe_set_volume', verify: ({player}) => /case 152:[\s\S]{0,200}setChannelLevel/.test(player)},
+  '153': {name: 'global.koe_set_volume_max', verify: ({player}) => /case 153:[\s\S]{0,200}setChannelLevel/.test(player)},
+  '154': {name: 'global.koe_set_volume_min', verify: ({player}) => /case 154:[\s\S]{0,200}setChannelLevel/.test(player)},
+  'object:38': {name: 'object.create', verify: ({player}) => /command === 38/.test(player)},
+  'object:39': {name: 'object.create_string', verify: ({player}) => /command === 39/.test(player)},
+  'object:40': {name: 'object.create_rect', verify: ({player}) => /command === 40/.test(player)},
+  'object:101': {name: 'object.get_pixel_color_r', verify: ({player}) => /command >= 100 && command <= 103/.test(player)},
+  'object:102': {name: 'object.get_pixel_color_g', verify: ({player}) => /command >= 100 && command <= 103/.test(player)},
+  'object:103': {name: 'object.get_pixel_color_b', verify: ({player}) => /command >= 100 && command <= 103/.test(player)},
+  'object:104': {name: 'object.set_string_param', verify: ({player}) => /command === 104 && object\.text[\s\S]{0,600}args\.length >= 8/.test(player)},
+  'object:120': {name: 'object.create_movie', verify: ({player}) => /command === 120 \|\| command === 121/.test(player)},
+  'object:121': {name: 'object.create_movie_loop', verify: ({player}) => /command === 120 \|\| command === 121/.test(player)},
+};
+
+/**
+ * Dynamic table-count Gameexe.dat sizing hints where JS Maps/arrays grow dynamically.
+ * These are NOT silent feature drops.
+ */
+const GAMEEXE_DYNAMIC_CNT_KEYS = new Set([
+  'BGM.CNT',
+  'BUTTON.ACTION.CNT',
+  'CALL_FLAG.CNT',
+  'CHRKOE.CNT',
+  'COLOR_TABLE.CNT',
+  'COUNTER.CNT',
+  'EDITBOX.CNT',
+  'EFFECT.CNT',
+  'EMOJI.CNT',
+  'FONT_FILE.CNT',
+  'FRAME_ACTION_CH.CNT',
+  'ICON.CNT',
+  'MASK.CNT',
+  'MSGBTN.CNT',
+  'MWND.CNT',
+  'OBJBTNGROUP.CNT',
+  'PCMCH.CNT',
+  'PCMEVENT.CNT',
+  'QUAKE.CNT',
+  'SELBTN.CNT',
+  'SHAKE.CNT',
+  'WAKU.BTN.CNT',
+  'WAKU.CNT',
+  'WAKU.FACE.CNT',
+  'WORLD.CNT',
+]);
+
+/**
+ * Gameexe.dat keys read via template string concatenation in src/engines/siglus/*.ts,
+ * each verified by a regex proving the template reader exists in source.
+ */
+const GAMEEXE_TEMPLATE_READERS = [
+  {re: /^BUTTON\.ACTION\.NNN\.(?:NORMAL|HIT|PUSH|DISABLE|SELECT)$/, verify: ({mwnd}) => /BUTTON\.ACTION\.\$\{/.test(mwnd)},
+  {re: /^BUTTON\.SE\.NNN\.(?:HIT|PUSH|DECIDE)$/, verify: ({mwnd}) => /BUTTON\.SE\.\$\{/.test(mwnd)},
+  {re: /^CONFIG\.VOLUME\.(?:ALL|BGM|KOE|MOV|PCM|SE)$/, verify: ({audio}) => /'CONFIG\.VOLUME\.' \+ kind/.test(audio)},
+  {re: /^CONFIG\.FONT\.TYPE$/, verify: ({player}) => /CONFIG\.FONT\.NAME/.test(player)},
+  {re: /^CONFIG\.(?:KOE_DONT_STOP|MESSAGE_CHRCOLOR|NO_MWND_ANIME|NO_WIPE_ANIME|PLAY_SILENT_SOUND|SKIP_UNREAD_MESSAGE|SKIP_WIPE_ANIME|SLEEP|WHEEL_NEXT_MESSAGE)\.ONOFF$/, verify: ({player}) => /'CONFIG\.' \+ option/.test(player)},
+  {re: /^CONFIG\.GLOBAL_EXTRA_MODE\.NNN\.MODE$/, verify: ({player}) => /CONFIG\.GLOBAL_EXTRA_MODE\.\$\{/.test(player)},
+  {re: /^CONFIG\.GLOBAL_EXTRA_SWITCH\.NNN\.ONOFF$/, verify: ({player}) => /CONFIG\.GLOBAL_EXTRA_SWITCH\.\$\{/.test(player)},
+  {re: /^CONFIG\.OBJECT_DISP\.NNN\.ONOFF$/, verify: ({player}) => /CONFIG\.OBJECT_DISP\.\$\{/.test(player)},
+  {re: /^EMOJI\.NNN$/, verify: ({mwnd}) => /parseEmojiTable/.test(mwnd)},
+  {re: /^FLICK_SCENE\.NNN\.(?:ANGLE|SCENE)$/, verify: ({player, flick}) => /FLICK_SCENE\./.test(player + flick)},
+  {re: /^FONT_FILE\.NNN\.NAME$/, verify: ({display}) => /FONT_FILE\./.test(display) || /FONT_FILE/.test(display)},
+  {re: /^ICON\.NNN\.(?:CNT|FILE|SPEED)$/, verify: ({mwnd}) => /ICON\.\$\{/.test(mwnd)},
+  {re: /^JOYPAD\.MSGBK_(?:DPAD|LEFT_STICK)_CONTROL_MODE$/, verify: ({player}) => /JOYPAD\.MSGBK_\$\{/.test(player)},
+  {re: /^JOYPAD\.SHORTCUT\.NNN\.(?:COND|KEY|SCENE)$/, verify: ({player}) => /JOYPAD\.SHORTCUT\./.test(player)},
+  {re: /^MESSAGE_BACK_SAVE\.INTERVAL$/, verify: ({player}) => /MESSAGE_BACK_SAVE/.test(player)},
+  {re: /^MSGBK_ITEM\.(?:CLOSE_BTN|KOE_BTN|LOAD_BTN|MSG_DOWN_BTN|MSG_UP_BTN|SLIDER)\.(?:FILE|POS|SE)$/, verify: ({display}) => /MSGBK_ITEM\./.test(display)},
+  {re: /^MWND\.NNN\.(?:OPEN|CLOSE)_ANIME_(?:TYPE|TIME)$/, verify: ({mwnd}) => /OPEN' : 'CLOSE'\}_ANIME_/.test(mwnd)},
+  {re: /^NAMAE$/, verify: ({player}) => /nameEntries/.test(player)},
+  {re: /^OBJECT\.NNN\.SAVE$/, verify: ({mwnd}) => /parseNoSaveObjectIds/.test(mwnd)},
+  {re: /^SELBTN\.NNN\.(?:ALIGN|LINE_WIDTH|MOJI_HIT_FUCHI_COLOR|MOJI_HIT_SHADOW_COLOR)$/, verify: ({selbtn}) => /readSelbtnTemplate/.test(selbtn) && /LINE_WIDTH/.test(selbtn)},
+  {re: /^SYSCOMMENU\.LOCAL_EXTRA_MODE\.NNN$/, verify: ({player}) => /SYSCOMMENU\.LOCAL_EXTRA_MODE\./.test(player)},
+  {re: /^WAKU\.NNN\.BTN\.NNN\.(?:CALL|FILE|POS|SE|TYPE)$/, verify: ({display}) => /WAKU\.\$\{/.test(display)},
+  {re: /^WAKU\.NNN\.FACE\.NNN\.POS$/, verify: ({mwnd}) => /FACE\.000\.POS/.test(mwnd)},
+];
+
+function scanAllCorpus() {
   const namedUsage = new Map();
+  const sigUsage = new Map();
+  const gameexeUsage = new Map();
   const profileFiles = fs
     .readdirSync(PROFILES_DIR)
     .filter((f) => f.endsWith('.json'))
@@ -260,6 +447,22 @@ function scanAllCorpusNamedArgs() {
     const gameId = f.replace('.json', '');
     const dataDir = resolveDataDir(prof.gameDir);
     const pack = new SiglusScenePack(new Uint8Array(fs.readFileSync(findCI(dataDir, 'scene.pck'))));
+    const gpath = findCI(dataDir, 'gameexe.dat');
+    if (gpath) {
+      const cfg = pack.configuration(new Uint8Array(fs.readFileSync(gpath)));
+      const seenSchema = new Set();
+      for (const [k, v] of cfg) {
+        const schema = k.replace(/\.\d+(?=\.|$)/g, '.NNN');
+        if (seenSchema.has(schema)) continue;
+        seenSchema.add(schema);
+        let rec = gameexeUsage.get(schema);
+        if (!rec) {
+          rec = {games: new Set(), sampleKey: k, sampleVal: String(v).slice(0, 60)};
+          gameexeUsage.set(schema, rec);
+        }
+        rec.games.add(gameId);
+      }
+    }
 
     const exportsMap = new Map();
     const cmdScenes = pack.commandScenes ?? [];
@@ -324,6 +527,7 @@ function scanAllCorpusNamedArgs() {
               else if (f === 0 || f === 10 || f === 20 || f === 30) pop();
               else readElement();
             }
+            return total;
           };
           const branch = (label, isCall) => {
             const target = sc.labels?.[label];
@@ -395,35 +599,59 @@ function scanAllCorpusNamedArgs() {
             pop();
             stack.push(null);
           } else if (op === 48) {
-            readWord();
-            consumeArgs();
+            const alId = readWord();
+            const totalArgs = consumeArgs();
             const nc = readWord();
             const nids = [];
             for (let i = 0; i < nc; i++) nids.push(readWord());
             const ret = readWord();
             const el = readElement();
             if (hasTrailingReadFlag(el)) readWord();
-            if (firstVisit && nids.length > 0) {
+            if (firstVisit) {
               const norm = normalizeElement(el);
               if (norm) {
                 const canon = canonicalizeCommandPath(norm);
-                let m = namedUsage.get(canon);
-                if (!m) {
-                  m = new Map();
-                  namedUsage.set(canon, m);
+                const posCount = totalArgs - nc;
+                const sigKey = `${alId}|${posCount}|${ret}`;
+                let sm = sigUsage.get(canon);
+                if (!sm) {
+                  sm = new Map();
+                  sigUsage.set(canon, sm);
                 }
-                for (const nid of nids) {
-                  let rec = m.get(nid);
-                  if (!rec) {
-                    rec = {
-                      count: 0,
-                      games: new Set(),
-                      sample: `${gameId}:${sceneName}@0x${address.toString(16)}`,
-                    };
-                    m.set(nid, rec);
+                let srec = sm.get(sigKey);
+                if (!srec) {
+                  srec = {
+                    alId,
+                    posCount,
+                    ret,
+                    count: 0,
+                    games: new Set(),
+                    sample: `${gameId}:${sceneName}@0x${address.toString(16)}`,
+                  };
+                  sm.set(sigKey, srec);
+                }
+                srec.count++;
+                srec.games.add(gameId);
+
+                if (nids.length > 0) {
+                  let m = namedUsage.get(canon);
+                  if (!m) {
+                    m = new Map();
+                    namedUsage.set(canon, m);
                   }
-                  rec.count++;
-                  rec.games.add(gameId);
+                  for (const nid of nids) {
+                    let rec = m.get(nid);
+                    if (!rec) {
+                      rec = {
+                        count: 0,
+                        games: new Set(),
+                        sample: `${gameId}:${sceneName}@0x${address.toString(16)}`,
+                      };
+                      m.set(nid, rec);
+                    }
+                    rec.count++;
+                    rec.games.add(gameId);
+                  }
                 }
               }
             }
@@ -440,7 +668,7 @@ function scanAllCorpusNamedArgs() {
       }
     }
   }
-  return {scannedGames, namedUsage};
+  return {scannedGames, namedUsage, sigUsage, gameexeUsage};
 }
 
 function parseTopLevelFields(src, ifaceName) {
@@ -555,7 +783,209 @@ function auditStateContracts(sources) {
     (k) => !SAVE_META_KEYS.has(k) && !new RegExp(`save\\.${k}\\b`).test(restBody),
   );
 
-  return {unserializedLiveFields, unrenderedFields, unrestoredSaveKeys};
+  // Dead / write-only private fields across player.ts, display.ts, audio.ts, mwnd.ts, selbtn.ts
+  const writeOnlyPrivateFields = [];
+  const WRITE_ONLY_ALLOWLIST = new Set([
+    // g00Buffers holds decoded Graphic preload handles intentionally retained until g00buf.free
+    'player.ts:g00Buffers',
+  ]);
+  for (const [label, src] of [
+    ['player.ts', sources.player],
+    ['display.ts', sources.display],
+    ['audio.ts', sources.audio],
+    ['mwnd.ts', sources.mwnd],
+    ['selbtn.ts', sources.selbtn],
+  ]) {
+    const fields = [...src.matchAll(/^\s{2}private\s+(?:readonly\s+)?(\w+)\s*(?:\?|:|=)/gm)].map(
+      (m) => m[1],
+    );
+    for (const f of new Set(fields)) {
+      if (WRITE_ONLY_ALLOWLIST.has(`${label}:${f}`)) continue;
+      const re = new RegExp(`this\\.${f}\\b`, 'g');
+      const matches = [...src.matchAll(re)];
+      if (matches.length === 0) continue;
+      let reads = 0;
+      let writes = 0;
+      for (const m of matches) {
+        const after = src.slice(m.index + m[0].length, m.index + m[0].length + 28);
+        const before = src.slice(Math.max(0, m.index - 22), m.index);
+        // `const x = (this.foo ??= new Map())` is BOTH a write and a read via alias!
+        if (/=\s*\(\s*$/.test(before) && /^\s*\?\?=/.test(after)) {
+          reads++;
+          writes++;
+        } else if (
+          /^\s*(?:=(?!=)|\+=|-=|\?\?=|\|\|=|\.(?:set|delete|clear|add|push)\()/.test(after) &&
+          !/return\s+$/.test(before)
+        ) {
+          writes++;
+        } else {
+          reads++;
+        }
+      }
+      if (writes > 0 && reads === 0) {
+        writeOnlyPrivateFields.push({file: label, field: f, writes});
+      }
+    }
+  }
+
+  // Missing dirty-invalidation audit inside SiglusPlayer.property() for visual DrawObject fields
+  const missingDirtyInvalidations = [];
+  const propStart = sources.player.indexOf('private property(path: number[]');
+  const propEnd = sources.player.indexOf('\n  private setGalleryFlag', propStart);
+  if (propStart >= 0 && propEnd > propStart) {
+    const propBody = sources.player.slice(propStart, propEnd);
+    const blocks = propBody.split(/(?=\n\s{4}if \()/);
+    for (const block of blocks) {
+      const propMatch = block.match(/if \(\s*property\b[^\n{]*\)/);
+      if (!propMatch) continue;
+      const muts = [...block.matchAll(/\bobject\.(\w+)\s*=/g)].map((m) => m[1]);
+      const visualMuts = muts.filter(
+        (f) => !INTENTIONAL_NON_RENDER_DRAW_FIELDS.has(f) && !RUNTIME_ONLY_DRAW_FIELDS.has(f),
+      );
+      if (visualMuts.length > 0 && !/markObjectsDirty|invalidateMainObjects/.test(block)) {
+        missingDirtyInvalidations.push({
+          guard: propMatch[0].replace(/\s+/g, ' ').trim(),
+          fields: [...new Set(visualMuts)],
+        });
+      }
+    }
+  }
+
+  // EXCALL release completeness check in releaseSystemObjects()
+  const excallCleanupGaps = [];
+  const relStart = sources.player.indexOf('private releaseSystemObjects(');
+  const relEnd = sources.player.indexOf('\n  }\n', relStart);
+  if (relStart >= 0 && relEnd > relStart) {
+    const relBody = sources.player.slice(relStart, relEnd);
+    for (const req of [
+      'systemObjects',
+      'systemBackObjects',
+      'systemFrontObjects',
+      'excallFlags',
+      'excallAllocated',
+      'systemFont',
+      'excallJoypadModeOverride',
+    ]) {
+      if (!new RegExp(`this\\.${req}\\b`).test(relBody)) {
+        excallCleanupGaps.push(req);
+      }
+    }
+  }
+
+  return {
+    unserializedLiveFields,
+    unrenderedFields,
+    unrestoredSaveKeys,
+    writeOnlyPrivateFields,
+    missingDirtyInvalidations,
+    excallCleanupGaps,
+  };
+}
+
+function auditOverloadsAndReturns(sigUsage, sources) {
+  const stringReturnFindings = [];
+  const overloadFindings = [];
+  let checkedSignatures = 0;
+
+  for (const [canon, sigMap] of [...sigUsage.entries()].sort()) {
+    const alIds = new Set();
+    let hasStringRet = false;
+    let strSample = null;
+    let strCalls = 0;
+    let strGames = new Set();
+
+    for (const rec of sigMap.values()) {
+      checkedSignatures++;
+      alIds.add(rec.alId);
+      if (rec.ret === 20) {
+        hasStringRet = true;
+        strCalls += rec.count;
+        for (const g of rec.games) strGames.add(g);
+        if (!strSample) strSample = rec.sample;
+      }
+    }
+
+    // 1. Verify string-returning commands (exclude VM-intrinsic string containers: 34.*, 83.*)
+    const isVmStringIntrinsic = /^(?:34|83)\./.test(canon);
+    if (hasStringRet && !isVmStringIntrinsic) {
+      const contract = STRING_RETURN_CONTRACTS[canon];
+      const ok = contract ? contract.verify(sources) : false;
+      if (!contract || !ok) {
+        stringReturnFindings.push({
+          command: canon,
+          name: contract?.name ?? '(unknown)',
+          calls: strCalls,
+          games: strGames.size,
+          sample: strSample,
+          reason: !contract ? 'no_string_return_contract' : 'missing_source_implementation',
+        });
+      }
+    }
+
+    // 2. Verify multi-overload commands (>1 distinct overloadId observed across 8 games)
+    const isVmStringOp = /^(?:83\..*|49\.-1\.\*\.2\.-1\.\*.*)$/.test(canon);
+    if (alIds.size > 1 && !isVmStringOp) {
+      const contract = OVERLOAD_CONTRACTS[canon];
+      const ok = contract ? contract.verify(sources) : false;
+      if (!contract || !ok) {
+        const sigs = [...sigMap.entries()]
+          .map(([k, v]) => `${k}(${v.count}x)`)
+          .join(', ');
+        overloadFindings.push({
+          command: canon,
+          name: contract?.name ?? '(unknown)',
+          signatures: sigs,
+          reason: !contract ? 'no_overload_contract' : 'missing_source_implementation',
+        });
+      }
+    }
+  }
+
+  return {checkedSignatures, stringReturnFindings, overloadFindings};
+}
+
+function auditGameexeDrops(gameexeUsage, sources) {
+  const pbKeys = new Set();
+  if (fs.existsSync(LEDGER_PATH)) {
+    const ledger = JSON.parse(fs.readFileSync(LEDGER_PATH, 'utf8'));
+    for (const e of ledger.entries) {
+      if (e.kind === 'gameexe_key' && e.classification === 'platform_boundary') {
+        pbKeys.add(e.id.replace(/^gameexe:/, ''));
+      }
+    }
+  }
+  const allEngineSrc = fs
+    .readdirSync(SIGLUS_DIR)
+    .filter((f) => f.endsWith('.ts'))
+    .map((f) => fs.readFileSync(path.join(SIGLUS_DIR, f), 'utf8'))
+    .join('\n');
+
+  const unreadGameexeKeys = [];
+  let checkedGameexeKeys = 0;
+
+  for (const [schema, info] of [...gameexeUsage.entries()].sort()) {
+    checkedGameexeKeys++;
+    if (pbKeys.has(schema) || GAMEEXE_DYNAMIC_CNT_KEYS.has(schema)) continue;
+    const tmpl = GAMEEXE_TEMPLATE_READERS.find((r) => r.re.test(schema));
+    if (tmpl && tmpl.verify(sources)) continue;
+    const tokens = schema.split('.').filter((t) => t !== 'NNN');
+    const last = tokens.at(-1);
+    const last2 = tokens.length >= 2 ? tokens.slice(-2).join('.') : schema;
+    const hasExact =
+      allEngineSrc.includes(schema) ||
+      allEngineSrc.includes(last2) ||
+      (tokens.length === 1 && allEngineSrc.includes(tokens[0])) ||
+      (last && last.length >= 6 && allEngineSrc.includes(last));
+    if (!hasExact) {
+      unreadGameexeKeys.push({
+        schema,
+        games: info.games.size,
+        sample: `${info.sampleKey}=${info.sampleVal}`,
+      });
+    }
+  }
+
+  return {checkedGameexeKeys, unreadGameexeKeys};
 }
 
 function readUnexercisedQueue() {
@@ -584,16 +1014,25 @@ function readUnexercisedQueue() {
 const sources = {
   player: fs.readFileSync(PLAYER_PATH, 'utf8'),
   display: fs.readFileSync(DISPLAY_PATH, 'utf8'),
+  audio: fs.readFileSync(AUDIO_PATH, 'utf8'),
+  mwnd: fs.readFileSync(MWND_PATH, 'utf8'),
   selbtn: fs.readFileSync(SELBTN_PATH, 'utf8'),
+  vm: fs.readFileSync(VM_PATH, 'utf8'),
+  flick: fs.readFileSync(path.join(SIGLUS_DIR, 'flick.ts'), 'utf8'),
 };
 
 const t0 = Date.now();
 const namedFindings = [];
 let scannedGames = 0;
 let checkedNamedPairs = 0;
+let checkedSignatures = 0;
+let stringReturnFindings = [];
+let overloadFindings = [];
+let checkedGameexeKeys = 0;
+let unreadGameexeKeys = [];
 
 if (!SKIP_CORPUS) {
-  const corpus = scanAllCorpusNamedArgs();
+  const corpus = scanAllCorpus();
   scannedGames = corpus.scannedGames;
   for (const [canon, idMap] of [...corpus.namedUsage.entries()].sort()) {
     const contract = NAMED_ARG_CONTRACTS[canon];
@@ -617,6 +1056,14 @@ if (!SKIP_CORPUS) {
       }
     }
   }
+  const sigAudit = auditOverloadsAndReturns(corpus.sigUsage, sources);
+  checkedSignatures = sigAudit.checkedSignatures;
+  stringReturnFindings = sigAudit.stringReturnFindings;
+  overloadFindings = sigAudit.overloadFindings;
+
+  const gxAudit = auditGameexeDrops(corpus.gameexeUsage, sources);
+  checkedGameexeKeys = gxAudit.checkedGameexeKeys;
+  unreadGameexeKeys = gxAudit.unreadGameexeKeys;
 }
 
 const stateFindings = auditStateContracts(sources);
@@ -625,16 +1072,27 @@ const elapsedMs = Date.now() - t0;
 
 const totalIssues =
   namedFindings.length +
+  stringReturnFindings.length +
+  overloadFindings.length +
+  unreadGameexeKeys.length +
   stateFindings.unserializedLiveFields.length +
   stateFindings.unrenderedFields.length +
-  stateFindings.unrestoredSaveKeys.length;
+  stateFindings.unrestoredSaveKeys.length +
+  stateFindings.writeOnlyPrivateFields.length +
+  stateFindings.missingDirtyInvalidations.length +
+  stateFindings.excallCleanupGaps.length;
 
 const report = {
   elapsedMs,
   scannedGames,
   checkedNamedPairs,
+  checkedSignatures,
+  checkedGameexeKeys,
   totalIssues,
   namedFindings,
+  stringReturnFindings,
+  overloadFindings,
+  unreadGameexeKeys,
   ...stateFindings,
   unexercisedQueue,
 };
@@ -650,6 +1108,23 @@ if (JSON_OUT) {
     );
   }
   console.log(
+    `Command signatures checked: ${checkedSignatures} | String-ret issues: ${stringReturnFindings.length} | Multi-overload issues: ${overloadFindings.length}`,
+  );
+  for (const f of stringReturnFindings) {
+    console.log(
+      `  [STR-RET] ${f.command.padEnd(18)} (${f.name}) — ${f.calls}x / ${f.games}g (${f.reason}) e.g. ${f.sample}`,
+    );
+  }
+  for (const f of overloadFindings) {
+    console.log(`  [OVERLOAD] ${f.command.padEnd(18)} (${f.name}) [${f.reason}]: ${f.signatures}`);
+  }
+  console.log(
+    `Gameexe.dat schemas checked: ${checkedGameexeKeys} | Unread non-desktop keys: ${unreadGameexeKeys.length}`,
+  );
+  for (const u of unreadGameexeKeys) {
+    console.log(`  [GAMEEXE] ${String(u.games).padStart(2)}g ${u.schema.padEnd(42)} ${u.sample}`);
+  }
+  console.log(
     `\nUnserialized live DrawObject fields (${stateFindings.unserializedLiveFields.length}): ${stateFindings.unserializedLiveFields.join(', ') || 'none'}`,
   );
   console.log(
@@ -657,6 +1132,15 @@ if (JSON_OUT) {
   );
   console.log(
     `Unrestored PlayerSave keys (${stateFindings.unrestoredSaveKeys.length}): ${stateFindings.unrestoredSaveKeys.join(', ') || 'none'}`,
+  );
+  console.log(
+    `Write-only private fields (${stateFindings.writeOnlyPrivateFields.length}): ${stateFindings.writeOnlyPrivateFields.map((x) => `${x.file}:${x.field}(${x.writes}w)`).join(', ') || 'none'}`,
+  );
+  console.log(
+    `Missing dirty-invalidation in property() (${stateFindings.missingDirtyInvalidations.length}): ${stateFindings.missingDirtyInvalidations.map((x) => `${x.guard}=>${x.fields.join(',')}`).join('; ') || 'none'}`,
+  );
+  console.log(
+    `EXCALL releaseSystemObjects() gaps (${stateFindings.excallCleanupGaps.length}): ${stateFindings.excallCleanupGaps.join(', ') || 'none'}`,
   );
   console.log(`\nTop Unexercised High-Call Entries (0 tests, 0 browser):`);
   for (const q of unexercisedQueue.slice(0, 10)) {

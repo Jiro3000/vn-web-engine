@@ -7,8 +7,20 @@ import {
   orderedObjects,
   serializeDrawObject,
 } from '../dist/engines/siglus/display.js';
-import {parseMwndLayout, computeWakuButtonOrigin} from '../dist/engines/siglus/mwnd.js';
+import {
+  parseChrkoeNotLookName,
+  parseDefaultMwndNo,
+  parseDefaultSelMwndNo,
+  parseEmojiTable,
+  parseLayerOrders,
+  parseLoadWipeConfig,
+  parseMwndColors,
+  parseMwndLayout,
+  parseWakuConfig,
+  computeWakuButtonOrigin,
+} from '../dist/engines/siglus/mwnd.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
+import {parseSelbtnArgs, readSelbtnTemplate} from '../dist/engines/siglus/selbtn.js';
 import {SiglusVm} from '../dist/engines/siglus/vm.js';
 import {g00MaskValues, proceduralWipeMask, selectPcmEventIndex, wipeSoftness} from '../dist/engines/siglus/wipe.js';
 import {parseCgTable} from '../dist/formats/siglus/cgtable.js';
@@ -93,6 +105,21 @@ function makeMockPlayer(overrides = {}) {
     cancelGroups: new Set(),
     groupProps: new Map(),
     excallFlags: new Map(),
+    backButtonGroups: new Map(),
+    localExtraSwitches: new Map(),
+    localExtraSwitchEnable: new Map(),
+    localExtraSwitchExist: new Map(),
+    localExtraModeValues: new Map(),
+    localExtraModeEnable: new Map(),
+    localExtraModeExist: new Map(),
+    voiceMode: 0,
+    voiceSpeedSwitches: [false, false, false],
+    voiceSpeedRate: 100,
+    autoEnabled: false,
+    scriptAutoMode: false,
+    pageVoices: [],
+    backlog: [],
+    options: new Map(),
     sceneCounters: new Map(),
     systemCounters: new Map(),
     frameActions: new Map(),
@@ -2357,4 +2384,194 @@ test('disc-043..047: exkoe named args, capture_to_file dimensions, wipe key_wait
     orderedObjects(children, false, 1).map((o) => o.name),
     ['far', 'near'],
   );
+});
+
+test('disc-048: selbtn parses native named args 1..4 (0x54fc20) and template LINE_WIDTH/hit colors', () => {
+  // 0x54fc20 case 0x4c: leading int=templateNo, named(1)=captureFlag, named(2)=selStartCallScene,
+  // named(3)=selStartCallZNo, named(4)=syncType
+  const parsed = parseSelbtnArgs(
+    [2, 'Opt A', 1, -1, 'Opt B', 2, 5, 1, '__sel_hook', 42, 3],
+    [1, 2, 3, 4],
+  );
+  assert.equal(parsed.templateNo, 2);
+  assert.equal(parsed.items.length, 2);
+  assert.equal(parsed.captureFlag, true);
+  assert.equal(parsed.selStartCallScene, '__sel_hook');
+  assert.equal(parsed.selStartCallZNo, 42);
+  assert.equal(parsed.syncType, 3);
+
+  const cfg = new Map([
+    ['SELBTN.000.LINE_WIDTH', '940'],
+    ['SELBTN.000.MOJI_COLOR', '1'],
+    ['SELBTN.000.MOJI_SHADOW_COLOR', '2'],
+    ['SELBTN.000.MOJI_FUCHI_COLOR', '3'],
+    ['SELBTN.000.MOJI_HIT_COLOR', '10'],
+    ['SELBTN.000.MOJI_HIT_SHADOW_COLOR', '20'],
+    ['SELBTN.000.MOJI_HIT_FUCHI_COLOR', '21'],
+  ]);
+  const tmpl = readSelbtnTemplate(cfg, 0);
+  assert.equal(tmpl.lineWidth, 940);
+  assert.equal(tmpl.textShadowColor, 2);
+  assert.equal(tmpl.textFuchiColor, 3);
+  assert.equal(tmpl.textHitShadowColor, 20);
+  assert.equal(tmpl.textHitFuchiColor, 21);
+});
+
+test('disc-049: syscom local_extra_mode (23,57..59,62..64) & local_extra_switch (300..306) defaults & bounds', async () => {
+  const player = makeMockPlayer();
+  player.game.config.set('SYSCOMMENU.LOCAL_EXTRA_MODE.000', '1, 1, 2, "Mode0"');
+  player.game.config.set('SYSCOMMENU.LOCAL_EXTRA_MODE.001', '1, 0, 1, "Mode1"');
+  player.game.config.set('SYSCOMMENU.LOCAL_EXTRA_SWITCH.000', '1, 1, 1, "Sw0"');
+  const sys = (member, args = []) =>
+    player.command({path: [63, member], args, named: [], scene: 'main', line: 1});
+
+  // Defaults from Gameexe SYSCOMMENU.LOCAL_EXTRA_MODE
+  assert.equal(await sys(57, [0]), 2);
+  assert.equal(await sys(59, [0]), 1);
+  assert.equal(await sys(63, [0]), 1);
+  assert.equal(await sys(64, [0]), 1);
+  assert.equal(await sys(64, [1]), 0); // exist=1, enable=0 -> check=0
+  // Out-of-bounds idx > 3 returns 0 (0x56a587..0x56a651)
+  assert.equal(await sys(57, [4]), 0);
+  assert.equal(await sys(64, [4]), 0);
+
+  // Mutations
+  await sys(23, [0, 3]);
+  assert.equal(await sys(57, [0]), 3);
+  await sys(58, [1, 1]);
+  assert.equal(await sys(64, [1]), 1);
+  await sys(62, [1, 0]);
+  assert.equal(await sys(64, [1]), 0);
+
+  // local_extra_switch 300..306
+  assert.equal(await sys(301, [0]), 1);
+  assert.equal(await sys(303, [0]), 1);
+  assert.equal(await sys(305, [0]), 1);
+  assert.equal(await sys(306, [0]), 1);
+  await sys(302, [0, 0]);
+  assert.equal(await sys(306, [0]), 0);
+});
+
+test('disc-050..052 & disc-054: MWND name colors, defaults, novelMode, msgBackInsertNl, WAKU icon, LOAD.WIPE, CHRKOE, orders, emoji', () => {
+  const cfg = new Map([
+    ['MWND.DEFAULT_MWND_NO', '2'],
+    ['MWND.DEFAULT_SEL_MWND_NO', '3'],
+    ['MWND.MOJI_COLOR', '1'],
+    ['MWND.SHADOW_COLOR', '2'],
+    ['MWND.FUCHI_COLOR', '3'],
+    ['MWND.000.NAME_MOJI_COLOR', '21'],
+    ['MWND.000.NAME_FUCHI_COLOR', '22'],
+    ['MWND.000.NOVEL_MODE', '1'],
+    ['MWND.000.MSG_BACK_INSERT_NL', '0'],
+    ['MWND.000.FACE_HIDE_NAME', '1'],
+    ['MWND.000.TALK_MARGIN', '26, 36, 0, 36'],
+    ['MWND.000.OVERFLOW_CHECK_SIZE', '200'],
+    ['MWND.000.NAME_WINDOW_SIZE', '571, 52'],
+    ['WAKU.000.ICON_NO', '0'],
+    ['WAKU.000.PAGE_ICON_NO', '2'],
+    ['WAKU.000.ICON_POS_TYPE', '1'],
+    ['LOAD.WIPE', '4, 350'],
+    ['CHRKOE.NOT_LOOK_NAME_STR', '"???"'],
+    ['EXCALL.ORDER', '120'],
+    ['MSGBK.ORDER', '95'],
+    ['MWND.ORDER', '210'],
+    ['MWND.MOJI_LAYER_REP', '55'],
+    ['EMOJI.000', '"ef_kn_moji00", 26'],
+  ]);
+
+  assert.equal(parseDefaultMwndNo(cfg), 2);
+  assert.equal(parseDefaultSelMwndNo(cfg), 3);
+  const colors = parseMwndColors(cfg, 0);
+  assert.equal(colors.mojiColor, 1);
+  assert.equal(colors.nameMojiColor, 21);
+  assert.equal(colors.nameShadowColor, 2); // falls back to MWND.SHADOW_COLOR (0x5ef2b0)
+  assert.equal(colors.nameFuchiColor, 22);
+
+  const layout = parseMwndLayout(cfg, 0);
+  assert.equal(layout.novelMode, true);
+  assert.equal(layout.msgBackInsertNl, false);
+  assert.equal(layout.faceHideName, true);
+  assert.deepEqual(layout.talkMargin, [26, 36, 0, 36]);
+  assert.equal(layout.overflowCheckSize, 200);
+  assert.deepEqual(layout.nameWindowSize, [571, 52]);
+
+  const waku = parseWakuConfig(cfg, 0);
+  assert.equal(waku.pageIconNo, 2);
+  assert.equal(waku.iconPosType, 1);
+
+  assert.deepEqual(parseLoadWipeConfig(cfg), {type: 4, time: 350});
+  assert.equal(parseChrkoeNotLookName(cfg), '???');
+  const orders = parseLayerOrders(cfg);
+  assert.equal(orders.excallOrder, 120);
+  assert.equal(orders.msgbkOrder, 95);
+  assert.equal(orders.mwndOrder, 210);
+  assert.equal(orders.mojiLayerRep, 55);
+  const emojis = parseEmojiTable(cfg);
+  assert.deepEqual(emojis.get(0), {index: 0, file: 'ef_kn_moji00', size: 26});
+
+  // NOVEL_MODE=1 preserves prior text in beginMessage; MSG_BACK_INSERT_NL=0 merges same-speaker backlog
+  let clearCount = 0;
+  const player = makeMockPlayer({
+    game: {config: cfg, pack: {commandNames: [], commandScenes: [], sceneNames: ['main']}},
+    display: {
+      messageWindow: 0,
+      clearText: () => {
+        clearCount++;
+      },
+      prepareOpenAnimation: () => {},
+    },
+    messageOpenAnimations: new Map(),
+    messageCloseAnimations: new Map(),
+  });
+  player.beginMessage();
+  assert.equal(clearCount, 0, 'NOVEL_MODE=1 must not auto-clear text on beginMessage');
+  player.addHistory({name: 'Alice', text: [{text: 'Line1'}], voices: []});
+  player.addHistory({name: 'Alice', text: [{text: 'Line2'}], voices: []});
+  assert.equal(player.backlog.length, 1, 'MSG_BACK_INSERT_NL=0 merges consecutive same-speaker entries');
+  assert.equal(player.backlog[0].text.length, 2);
+});
+
+test('disc-053 & disc-055: global.koe honors koe_mode==1 suppression and jitan speed; releaseSystemObjects clears systemFrontObjects & EXCALL backButtonGroups', async () => {
+  const voiceCalls = [];
+  const player = makeMockPlayer({
+    audio: {
+      voiceStart: (id, ch, chara, _fade, rate) => voiceCalls.push({id, ch, chara, rate}),
+    },
+    voiceSpeedSwitches: [true, false, false],
+    voiceSpeedRate: 150,
+    voiceMode: 0,
+    systemFrontObjects: new Map([[1, makeBaseObject()]]),
+    backButtonGroups: new Map([
+      [1, true],
+      [100_005, true],
+    ]),
+  });
+
+  // Normal mode with jitan switch[0]=true -> playbackRate 1.5 (0x659930)
+  await player.command({path: [18], args: [1001, 2], named: [], scene: 'main', line: 1});
+  assert.equal(voiceCalls.length, 1);
+  assert.equal(voiceCalls[0].rate, 1.5);
+
+  // Auto mode with jitan switch[1]=false -> playbackRate 1.0
+  player.autoEnabled = true;
+  await player.command({path: [18], args: [1002, 2], named: [], scene: 'main', line: 2});
+  assert.equal(voiceCalls.length, 2);
+  assert.equal(voiceCalls[1].rate, 1);
+
+  // koe_mode === 1 (text-only, 0x62f190) suppresses voice playback completely
+  player.voiceMode = 1;
+  await player.command({path: [18], args: [1003, 2], named: [], scene: 'main', line: 3});
+  assert.equal(voiceCalls.length, 2);
+
+  // script 64.19 / 64.20 toggle mouseMoveByKeyDisabled
+  await player.command({path: [64, 19], args: [], named: [], scene: 'main', line: 4});
+  assert.equal(player.mouseMoveByKeyDisabled, true);
+  await player.command({path: [64, 20], args: [], named: [], scene: 'main', line: 5});
+  assert.equal(player.mouseMoveByKeyDisabled, false);
+
+  // releaseSystemObjects clears systemFrontObjects and EXCALL backButtonGroups (>=100000) while preserving main group 1
+  player.releaseSystemObjects();
+  assert.equal(player.systemFrontObjects, undefined);
+  assert.equal(player.backButtonGroups.has(100_005), false);
+  assert.equal(player.backButtonGroups.has(1), true);
 });

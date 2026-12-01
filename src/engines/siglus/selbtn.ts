@@ -10,6 +10,9 @@ export interface SelbtnItem {
 export interface SelbtnCall {
   readonly templateNo: number;
   readonly items: readonly SelbtnItem[];
+  readonly captureFlag?: boolean;
+  readonly selStartCallScene?: string;
+  readonly selStartCallZNo?: number;
   readonly syncType?: number;
 }
 
@@ -22,6 +25,7 @@ export interface SelbtnTemplate {
   readonly repY: number;
   readonly maxYCount: number;
   readonly xRep: number;
+  readonly lineWidth: number;
   readonly alignX: number;
   readonly alignY: number;
   readonly fontSize: number;
@@ -30,7 +34,11 @@ export interface SelbtnTemplate {
   readonly textAlignX: number;
   readonly textAlignY: number;
   readonly textColor: number;
+  readonly textShadowColor: number;
+  readonly textFuchiColor: number;
   readonly textHitColor: number;
+  readonly textHitShadowColor: number;
+  readonly textHitFuchiColor: number;
   readonly btnAction: number;
   readonly openAnime: readonly [type: number, time: number];
   readonly closeAnime: readonly [type: number, time: number];
@@ -74,14 +82,21 @@ export function parseSelbtnArgs(args: readonly Argument[], named: readonly numbe
     }
     items.push({index: items.length, text: entry, dispFlag, colorMode});
   }
+  // Native 1.1.141.3 0x54fc20 case 0x4c -> 0x65b990/0x65bc20:
+  // named(1)=capture_flag, named(2)=sel_start_call_scn, named(3)=sel_start_call_z_no, named(4)=sync_type
+  let captureFlag: boolean | undefined;
+  let selStartCallScene: string | undefined;
+  let selStartCallZNo: number | undefined;
   let syncType: number | undefined;
   for (let i = 0; i < named.length; i++) {
     const id = named[i]!;
     const value = args[positionalCount + i];
-    if (id === 1 && typeof value === 'number') syncType = value;
-    else if (id === 3 && typeof value === 'number') templateNo = value;
+    if (id === 1 && typeof value === 'number') captureFlag = value !== 0;
+    else if (id === 2 && typeof value === 'string') selStartCallScene = value;
+    else if (id === 3 && typeof value === 'number') selStartCallZNo = value | 0;
+    else if (id === 4 && typeof value === 'number') syncType = value | 0;
   }
-  return {templateNo, items, syncType};
+  return {templateNo, items, captureFlag, selStartCallScene, selStartCallZNo, syncType};
 }
 
 export function readSelbtnTemplate(config: ReadonlyMap<string, string>, templateNo: number): SelbtnTemplate {
@@ -93,6 +108,10 @@ export function readSelbtnTemplate(config: ReadonlyMap<string, string>, template
       Number.isFinite(parts?.[1]) ? parts![1]! : fallback[1],
     ];
   };
+  const intOpt = (key: string, fallback: number): number => {
+    const raw = config.get(prefix + key);
+    return raw !== undefined && Number.isFinite(Number(raw.trim())) ? Number(raw.trim()) | 0 : fallback;
+  };
   const baseFile = config.get(prefix + 'BASE_FILE')?.split('"')[1] ?? '';
   const backFile = config.get(prefix + 'BACK_FILE')?.split('"')[1] ?? '';
   const [baseX, baseY] = pair('BASE_POS', [960, 540]);
@@ -103,16 +122,14 @@ export function readSelbtnTemplate(config: ReadonlyMap<string, string>, template
   const fontSize = Number(config.get(prefix + 'MOJI_SIZE')?.split(',')[0]?.trim() ?? 36) || 36;
   const maxYCount = Number(config.get(prefix + 'MAX_Y_CNT') ?? 0) || 0;
   const xRep = Number(config.get(prefix + 'X_REP') ?? 0) || 0;
-  const textColorRaw = config.get(prefix + 'MOJI_COLOR');
-  const textHitColorRaw = config.get(prefix + 'MOJI_HIT_COLOR');
-  const btnActionRaw = config.get(prefix + 'BTN_ACTION');
-  const textColor = textColorRaw !== undefined && Number.isFinite(Number(textColorRaw)) ? Number(textColorRaw) | 0 : -1;
-  const textHitColor =
-    textHitColorRaw !== undefined && Number.isFinite(Number(textHitColorRaw))
-      ? Number(textHitColorRaw) | 0
-      : -1;
-  const btnAction =
-    btnActionRaw !== undefined && Number.isFinite(Number(btnActionRaw)) ? Number(btnActionRaw) | 0 : 1;
+  const lineWidth = Math.max(0, intOpt('LINE_WIDTH', 0));
+  const textColor = intOpt('MOJI_COLOR', -1);
+  const textShadowColor = intOpt('MOJI_SHADOW_COLOR', -1);
+  const textFuchiColor = intOpt('MOJI_FUCHI_COLOR', -1);
+  const textHitColor = intOpt('MOJI_HIT_COLOR', -1);
+  const textHitShadowColor = intOpt('MOJI_HIT_SHADOW_COLOR', -1);
+  const textHitFuchiColor = intOpt('MOJI_HIT_FUCHI_COLOR', -1);
+  const btnAction = intOpt('BTN_ACTION', 1);
   const openAnime = pair('OPEN_ANIME', [0, 0]);
   const closeAnime = pair('CLOSE_ANIME', [0, 0]);
   const decideAnime = pair('DECIDE_ANIME', [0, 0]);
@@ -125,6 +142,7 @@ export function readSelbtnTemplate(config: ReadonlyMap<string, string>, template
     repY,
     maxYCount,
     xRep,
+    lineWidth,
     alignX,
     alignY,
     fontSize,
@@ -133,7 +151,11 @@ export function readSelbtnTemplate(config: ReadonlyMap<string, string>, template
     textAlignX,
     textAlignY,
     textColor,
+    textShadowColor,
+    textFuchiColor,
     textHitColor,
+    textHitShadowColor,
+    textHitFuchiColor,
     btnAction,
     openAnime: [Math.max(0, openAnime[0] | 0), Math.max(0, openAnime[1] | 0)],
     closeAnime: [Math.max(0, closeAnime[0] | 0), Math.max(0, closeAnime[1] | 0)],

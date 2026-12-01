@@ -31,7 +31,11 @@ import {
 } from './math.js';
 import {
   parseButtonSe,
+  parseChrkoeNotLookName,
+  parseDefaultSelMwndNo,
+  parseLoadWipeConfig,
   parseMwndAnimation,
+  parseMwndLayout,
   parseNoSaveObjectIds,
   type MwndAnimation,
 } from './mwnd.js';
@@ -137,6 +141,7 @@ const systemOptions = [
   ['KOE_DONT_STOP_ONOFF', 122, 123, 124],
   ['SKIP_UNREAD_MESSAGE_ONOFF', 125, 126, 127],
   ['PLAY_SILENT_SOUND_ONOFF', 250, 257, 243],
+  ['MESSAGE_CHRCOLOR_ONOFF', -1, -1, -1],
 ] as const;
 type SystemOption = (typeof systemOptions)[number][0];
 
@@ -292,6 +297,11 @@ interface PlayerSave {
     skipUnread?: boolean;
     messageAnimationsOff?: boolean;
     localExtraSwitches?: [number, number][];
+    localExtraSwitchEnable?: [number, number][];
+    localExtraSwitchExist?: [number, number][];
+    localExtraModeValues?: [number, number][];
+    localExtraModeEnable?: [number, number][];
+    localExtraModeExist?: [number, number][];
     msgBackEnabled?: boolean;
     scriptMsgBackDisabled?: boolean;
     scriptHistoryRecordingDisabled?: boolean;
@@ -437,6 +447,11 @@ export class SiglusPlayer {
   private requestedFrameAction?: SiglusFrameAction;
   private readonly globalExtraSwitches = new Map<number, boolean>();
   private readonly localExtraSwitches = new Map<number, number>();
+  private readonly localExtraSwitchEnable = new Map<number, number>();
+  private readonly localExtraSwitchExist = new Map<number, number>();
+  private readonly localExtraModeValues = new Map<number, number>();
+  private readonly localExtraModeEnable = new Map<number, number>();
+  private readonly localExtraModeExist = new Map<number, number>();
   private readonly pendingFrameWatchers = new Set<(typeof messageFrameWatchers)[number]>();
   private messagePointerAction?: {channel: number; scene: string; command: string};
   private messagePointerChanged = false;
@@ -463,8 +478,6 @@ export class SiglusPlayer {
   private systemMenuEnabled = true;
   private userMessageHidden = false;
   private inputSampled = false;
-  private lastInputSampleAt = -Infinity;
-  private lastInputSampleScene: string | undefined;
   private readonly pointerFlicks = [undefined, undefined] as (ReturnType<typeof measureSiglusFlick> | undefined)[];
   private readonly pointerFlickPending = [false, false];
   private readonly pointerFlickActive = [false, false];
@@ -520,8 +533,6 @@ export class SiglusPlayer {
       this.pointerFlickActive[button] = this.pointerFlickPending[button]!;
       this.pointerFlickPending[button] = false;
     }
-    this.lastInputSampleAt = performance.now();
-    this.lastInputSampleScene = this.vm.currentPosition()?.scene;
   }
   private readonly filterDefaults: [number, number, number, number];
   private readonly filterColor: [number, number, number, number];
@@ -536,6 +547,7 @@ export class SiglusPlayer {
   private pages = 0;
   private pendingText = false;
   private pendingLoadSound = false;
+  private pendingLoadWipe = false;
   private printing = false;
   private revealWholePage = false;
   private speed = -1;
@@ -1016,6 +1028,10 @@ export class SiglusPlayer {
       }),
       unhandledCommands: [...this.unhandledCommands],
       unhandledProperties: [...this.unhandledProperties],
+      mouseMoveByKeyDisabled: this.mouseMoveByKeyDisabled,
+      messageChrColor: this.systemOption('MESSAGE_CHRCOLOR_ONOFF'),
+      chrkoeNotLookName: parseChrkoeNotLookName(this.game.config),
+      defaultSelMwndNo: parseDefaultSelMwndNo(this.game.config),
     };
   }
 
@@ -1221,8 +1237,6 @@ export class SiglusPlayer {
     if (outermost) {
       this.systemFrontObjects = new Map();
       this.inputSampled = false;
-      this.lastInputSampleAt = -Infinity;
-      this.lastInputSampleScene = undefined;
       this.display.setSystemInput(true);
       // Native 0x621ec0: mouse cursor is always visible while EXCALL is active.
       this.display.stage.style.cursor = '';
@@ -1234,8 +1248,6 @@ export class SiglusPlayer {
       if (outermost) {
         this.systemFrontObjects = undefined;
         this.systemFrontObjectsDirty = false;
-        this.lastInputSampleAt = -Infinity;
-        this.lastInputSampleScene = undefined;
         this.display.clearSystemFrontObjects();
         for (const [key, action] of [...this.frameActions])
           if (action.modalFront) {
@@ -1421,6 +1433,8 @@ export class SiglusPlayer {
     this.excallAllocated = false;
     this.systemObjects = undefined;
     this.systemBackObjects = undefined;
+    this.systemFrontObjects = undefined;
+    this.systemFrontObjectsDirty = false;
     this.systemObjectsDirty = false;
     this.systemObjectMoves = undefined;
     this.excallFlags.clear();
@@ -1439,6 +1453,9 @@ export class SiglusPlayer {
         this.cancelGroups.delete(group);
         this.decisions.delete(group);
       }
+    }
+    for (const group of [...this.backButtonGroups.keys()]) {
+      if (group >= 100_000) this.backButtonGroups.delete(group);
     }
     for (const key of [...this.groupProps.keys()]) {
       if (key.startsWith('65.')) this.groupProps.delete(key);
@@ -2191,7 +2208,10 @@ export class SiglusPlayer {
     if (this.pendingText) return;
     this.requestedFrameAction = undefined;
     this.pageReadFlags = [];
-    this.display.clearText();
+    // 1.1.141.3 0x6a1f20: MWND.nnn.NOVEL_MODE=1 preserves prior page text until explicit clear.
+    if (!parseMwndLayout(this.game.config, this.display.messageWindow).novelMode) {
+      this.display.clearText();
+    }
     this.display.prepareOpenAnimation(this.messageAnimation('open'));
     this.pendingText = true;
     this.pageCharacters = 0;
@@ -2443,8 +2463,6 @@ export class SiglusPlayer {
   }
 
   private async waitAtPage(): Promise<void> {
-    this.lastInputSampleAt = -Infinity;
-    this.lastInputSampleScene = undefined;
     if (!this.systemCallActive) {
       this.pruneDeadButtonGroups(true);
       if (!this.skipping) {
@@ -2667,6 +2685,11 @@ export class SiglusPlayer {
         skipUnread: this.skipUnreadOverride,
         messageAnimationsOff: this.scriptMessageAnimationsDisabled || undefined,
         localExtraSwitches: this.localExtraSwitches.size ? [...this.localExtraSwitches] : undefined,
+        localExtraSwitchEnable: this.localExtraSwitchEnable.size ? [...this.localExtraSwitchEnable] : undefined,
+        localExtraSwitchExist: this.localExtraSwitchExist.size ? [...this.localExtraSwitchExist] : undefined,
+        localExtraModeValues: this.localExtraModeValues.size ? [...this.localExtraModeValues] : undefined,
+        localExtraModeEnable: this.localExtraModeEnable.size ? [...this.localExtraModeEnable] : undefined,
+        localExtraModeExist: this.localExtraModeExist.size ? [...this.localExtraModeExist] : undefined,
         msgBackEnabled: this.msgBackEnabled,
         scriptMsgBackDisabled: this.scriptMsgBackDisabled || undefined,
         scriptHistoryRecordingDisabled: this.scriptHistoryRecordingDisabled || undefined,
@@ -3264,6 +3287,21 @@ export class SiglusPlayer {
     this.localExtraSwitches.clear();
     for (const [index, value] of save.controls?.localExtraSwitches ?? [])
       this.localExtraSwitches.set(index, value);
+    this.localExtraSwitchEnable.clear();
+    for (const [index, value] of save.controls?.localExtraSwitchEnable ?? [])
+      this.localExtraSwitchEnable.set(index, value);
+    this.localExtraSwitchExist.clear();
+    for (const [index, value] of save.controls?.localExtraSwitchExist ?? [])
+      this.localExtraSwitchExist.set(index, value);
+    this.localExtraModeValues.clear();
+    for (const [index, value] of save.controls?.localExtraModeValues ?? [])
+      this.localExtraModeValues.set(index, value);
+    this.localExtraModeEnable.clear();
+    for (const [index, value] of save.controls?.localExtraModeEnable ?? [])
+      this.localExtraModeEnable.set(index, value);
+    this.localExtraModeExist.clear();
+    for (const [index, value] of save.controls?.localExtraModeExist ?? [])
+      this.localExtraModeExist.set(index, value);
     this.excallFlags.clear();
     for (const [slot, val] of save.excallFlags ?? []) this.excallFlags.set(slot, val);
     this.namaeValues.clear();
@@ -3393,11 +3431,25 @@ export class SiglusPlayer {
     await this.restoreCastCostumes(save);
     this.pendingBackground = undefined;
     this.stagedBackground = undefined;
+    const loadWipeDuration = this.pendingLoadWipe
+      ? this.wipeDuration(parseLoadWipeConfig(this.game.config).time)
+      : 0;
+    this.pendingLoadWipe = false;
     if (save.background) {
-      await this.display.setBackground(save.background, 0, undefined, false, save.sceneCovered);
+      await this.display.setBackground(
+        save.background,
+        loadWipeDuration,
+        undefined,
+        false,
+        save.sceneCovered,
+      );
     } else {
       // A checkpoint can have an empty object page, even if the current scene does not.
-      await this.display.show(orderedObjects(this.objects[0]!, true), 0, (button) => this.choose(button));
+      await this.display.show(
+        orderedObjects(this.objects[0]!, true),
+        loadWipeDuration,
+        (button) => this.choose(button),
+      );
       this.objectsDirty = false;
       this.objectMoves = undefined;
     }
@@ -3659,8 +3711,6 @@ export class SiglusPlayer {
     speedMode = 0,
     range?: WipeRange,
   ): Promise<void> {
-    this.lastInputSampleAt = -Infinity;
-    this.lastInputSampleScene = undefined;
     const wipeNow = performance.now();
     if (this.excallAllocated && this.systemBackObjects) {
       // Native 0x6a7cd0 (C_tnm_wipe::start): when EXCALL is allocated (target=1),
@@ -4447,6 +4497,15 @@ export class SiglusPlayer {
 
   private addHistory(entry: SiglusHistoryEntry): void {
     if (!entry.text.length) return;
+    // 1.1.141.3 0x6a1f20: MWND.nnn.MSG_BACK_INSERT_NL controls whether a new entry opens a
+    // separate backlog line or appends to the current backlog entry.
+    const insertNl = parseMwndLayout(this.game.config, this.display.messageWindow).msgBackInsertNl;
+    const last = this.backlog.at(-1);
+    if (!insertNl && last && last.name === entry.name) {
+      last.text = [...last.text, ...entry.text];
+      last.voices = [...last.voices, ...entry.voices];
+      return;
+    }
     this.backlog.push(entry);
     const limit = Number(this.game.config.get('MSGBK.HISTORY_CNT') ?? 1000);
     if (this.backlog.length > limit) this.backlog.splice(0, this.backlog.length - limit);
@@ -4454,12 +4513,21 @@ export class SiglusPlayer {
 
   private replayGeneration = 0;
 
+  private voicePlaybackRate(): number {
+    // 1.1.141.3 0x659930: apply voiceSpeedRate (+0x158) when jitan switch matches current mode
+    // (switch[1] in auto mode, switch[0] in normal mode); otherwise 100 (1.0x).
+    const auto = this.autoEnabled || this.scriptAutoMode;
+    return this.voiceSpeedSwitches[auto ? 1 : 0] ? this.voiceSpeedRate / 100 : 1;
+  }
+
   private async playVoiceSafe(
     id: number,
     channel: string,
     character?: number,
     playbackRate?: number,
   ): Promise<boolean> {
+    // 1.1.141.3 0x62f190: koe_mode == 1 (text-only) suppresses voice playback.
+    if (this.voiceMode === 1) return false;
     try {
       await this.audio.voice(id, channel, character, undefined, playbackRate);
       return true;
@@ -5413,8 +5481,15 @@ export class SiglusPlayer {
             ...this.pageVoices,
             {id: n(0), character: args.length > 1 ? n(1) : undefined},
           ];
-          if (!this.skipping)
-            this.audio.voiceStart(n(0), 'voice', args.length > 1 ? n(1) : undefined);
+          // 1.1.141.3 0x62f190 & 0x659930: suppress when koe_mode==1; apply jitan voiceSpeedRate.
+          if (!this.skipping && this.voiceMode !== 1)
+            this.audio.voiceStart(
+              n(0),
+              'voice',
+              args.length > 1 ? n(1) : undefined,
+              undefined,
+              this.voicePlaybackRate(),
+            );
           break;
         case 2: // global.owari: end script cleanly and return to title menu
           return this.vm.returnToMenu();
@@ -5505,7 +5580,14 @@ export class SiglusPlayer {
             {id: n(0), character: args.length > 1 ? n(1) : undefined},
           ];
           if (this.skipping) return 0;
-          if (!(await this.playVoiceSafe(n(0), 'voice', args.length > 1 ? n(1) : undefined)))
+          if (
+            !(await this.playVoiceSafe(
+              n(0),
+              'voice',
+              args.length > 1 ? n(1) : undefined,
+              this.voicePlaybackRate(),
+            ))
+          )
             return 0;
           await this.waitAudio('voice', false);
           return 0;
@@ -5520,7 +5602,14 @@ export class SiglusPlayer {
             {id: n(0), character: args.length > 1 ? n(1) : undefined},
           ];
           if (this.skipping) return 0;
-          if (!(await this.playVoiceSafe(n(0), 'voice', args.length > 1 ? n(1) : undefined)))
+          if (
+            !(await this.playVoiceSafe(
+              n(0),
+              'voice',
+              args.length > 1 ? n(1) : undefined,
+              this.voicePlaybackRate(),
+            ))
+          )
             return 0;
           return this.waitAudio('voice', true);
         case 93: // global.next_msg (0x5da150: multi-message sub-block advance)
@@ -5952,21 +6041,99 @@ export class SiglusPlayer {
         this.display.stage.focus({preventScroll: true});
         return 0;
       }
-      if (member === 300) {
-        this.localExtraSwitches.set(n(0), Number(Boolean(n(1))));
-        return 0;
-      }
-      if (member === 301) {
-        // 1.1.141.3 0x699d00: SYSCOMMENU.LOCAL_EXTRA_SWITCH.%03d = exist, enable, default_onoff, label.
+      if (member !== undefined && member >= 300 && member <= 306) {
+        // 1.1.141.3 0x56a461..0x56a54c & 0x699d00:
+        // SYSCOMMENU.LOCAL_EXTRA_SWITCH.%03d = exist, enable, default_onoff, label (idx in 0..3).
         const idx = n(0) | 0;
-        const override = this.localExtraSwitches.get(idx);
-        if (override !== undefined) return override;
-        if (idx < 0) return 0;
-        const raw = this.game.config.get(
-          `SYSCOMMENU.LOCAL_EXTRA_SWITCH.${String(idx).padStart(3, '0')}`,
-        );
-        const parts = raw?.split(',');
-        return parts && parts.length >= 3 ? Number(Number.parseInt(parts[2]!, 10) !== 0) : 0;
+        const cfgField = (field: number): number => {
+          if (idx < 0 || idx > 3) return 0;
+          const raw = this.game.config.get(
+            `SYSCOMMENU.LOCAL_EXTRA_SWITCH.${String(idx).padStart(3, '0')}`,
+          );
+          const parts = raw?.split(',');
+          return parts && parts.length > field ? Number(Number.parseInt(parts[field]!, 10) !== 0) : 0;
+        };
+        if (member === 300) {
+          if (idx >= 0 && idx <= 3) this.localExtraSwitches.set(idx, Number(Boolean(n(1))));
+          return 0;
+        }
+        if (member === 301) {
+          if (idx < 0 || idx > 3) return 0;
+          return this.localExtraSwitches.get(idx) ?? cfgField(2);
+        }
+        if (member === 302) {
+          if (idx >= 0 && idx <= 3) this.localExtraSwitchEnable.set(idx, Number(Boolean(n(1))));
+          return 0;
+        }
+        if (member === 303) {
+          if (idx < 0 || idx > 3) return 0;
+          return this.localExtraSwitchEnable.get(idx) ?? cfgField(1);
+        }
+        if (member === 304) {
+          if (idx >= 0 && idx <= 3) this.localExtraSwitchExist.set(idx, Number(Boolean(n(1))));
+          return 0;
+        }
+        if (member === 305) {
+          if (idx < 0 || idx > 3) return 0;
+          return this.localExtraSwitchExist.get(idx) ?? cfgField(0);
+        }
+        // member === 306: check_local_extra_switch_enable (0x66cc20: exist && enable)
+        if (idx < 0 || idx > 3) return 0;
+        const exist = this.localExtraSwitchExist.get(idx) ?? cfgField(0);
+        const enable = this.localExtraSwitchEnable.get(idx) ?? cfgField(1);
+        return Number(Boolean(exist && enable));
+      }
+      if (
+        member === 23 ||
+        member === 57 ||
+        member === 58 ||
+        member === 59 ||
+        member === 62 ||
+        member === 63 ||
+        member === 64
+      ) {
+        // 1.1.141.3 0x56a564..0x56a651 & 0x66cc50 & 0x699d00 lines 3245-3249:
+        // SYSCOMMENU.LOCAL_EXTRA_MODE.%03d = exist, enable, default_value, label (idx in 0..3).
+        const idx = n(0) | 0;
+        const cfgField = (field: number): number => {
+          if (idx < 0 || idx > 3) return 0;
+          const raw = this.game.config.get(
+            `SYSCOMMENU.LOCAL_EXTRA_MODE.${String(idx).padStart(3, '0')}`,
+          );
+          const parts = raw?.split(',');
+          if (!parts || parts.length <= field) return 0;
+          const v = Number.parseInt(parts[field]!, 10) || 0;
+          return field === 2 ? v : Number(v !== 0);
+        };
+        if (member === 23) {
+          if (idx >= 0 && idx <= 3) this.localExtraModeValues.set(idx, n(1) | 0);
+          return 0;
+        }
+        if (member === 57) {
+          if (idx < 0 || idx > 3) return 0;
+          return this.localExtraModeValues.get(idx) ?? cfgField(2);
+        }
+        if (member === 58) {
+          if (idx >= 0 && idx <= 3) this.localExtraModeEnable.set(idx, Number(Boolean(n(1))));
+          return 0;
+        }
+        if (member === 59) {
+          if (idx < 0 || idx > 3) return 0;
+          return this.localExtraModeEnable.get(idx) ?? cfgField(1);
+        }
+        if (member === 62) {
+          if (idx >= 0 && idx <= 3) this.localExtraModeExist.set(idx, Number(Boolean(n(1))));
+          return 0;
+        }
+        if (member === 63) {
+          if (idx < 0 || idx > 3) return 0;
+          return this.localExtraModeExist.get(idx) ?? cfgField(0);
+        }
+        // member === 64: check_local_extra_mode_enable (0x66cc50: exist && enable)
+        if (idx < 0 || idx > 3) return 0;
+        const exist = this.localExtraModeExist.get(idx) ?? cfgField(0);
+        const enable = this.localExtraModeEnable.get(idx) ?? cfgField(1);
+        return Number(Boolean(exist && enable));
       }
       if (member === 14 || member === 15 || member === 17) {
         const slot = n(0);
@@ -6285,9 +6452,10 @@ export class SiglusPlayer {
       if (member === 256 || member === 20) {
         const save = member === 256 ? slot : quick;
         if (save && this.loadEnabled) {
-          // Native tnm_syscom_load (0x661c20 @ 0x661cc4) & tnm_syscom_quick_load (0x661e70 @ 0x661f1a):
-          // when args[2] (se_flag) is non-zero, play SE.005 (_sys005_load) after playback reset.
+          // Native tnm_syscom_load (0x66be60) & tnm_syscom_quick_load (0x66bf30):
+          // args[2] (se_flag) plays SE.005; args[3] (wipe_flag) applies LOAD.WIPE duration.
           this.pendingLoadSound = Boolean(n(2));
+          this.pendingLoadWipe = member === 256 && args.length >= 4 && Boolean(n(3));
           if (this.systemCallActive) {
             this.selectedSave = save;
             this.vm.returnFromHostScene();
@@ -6845,8 +7013,9 @@ export class SiglusPlayer {
       return 0;
     }
     if (root === 20 && (member === 2 || member === 3)) return this.movie(s(0), member === 3);
-    if (root === 64 && member === 19) {
-      this.mouseMoveByKeyDisabled = true;
+    if (root === 64 && (member === 19 || member === 20)) {
+      // 1.1.141.3 0x563... cases 0x13/0x14: set/clear +0x38d (mouse_move_by_key_disable).
+      this.mouseMoveByKeyDisabled = member === 19;
       return 0;
     }
     if (root === 64 && member === 76) {

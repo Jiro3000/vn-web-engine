@@ -27,6 +27,9 @@ export interface MwndColors {
   mojiColor: number;
   shadowColor: number;
   fuchiColor: number;
+  nameMojiColor: number;
+  nameShadowColor: number;
+  nameFuchiColor: number;
 }
 
 export interface MwndAnimation {
@@ -36,6 +39,7 @@ export interface MwndAnimation {
 
 export interface MwndLayout {
   index: number;
+  novelMode: boolean;
   extendType: number;
   windowPos: [number, number];
   windowSize: [number, number];
@@ -56,11 +60,16 @@ export interface MwndLayout {
   nameBracket: boolean;
   nameExtendType: number;
   nameAlign: NameAlign;
+  nameWindowSize: [number, number];
   nameAnchorX: number;
   nameAnchorY: number;
   nameMojiSize: number;
   nameMojiSpace: [number, number];
   nameMojiCnt: number;
+  faceHideName: boolean;
+  msgBackInsertNl: boolean;
+  talkMargin: [number, number, number, number];
+  overflowCheckSize: number;
 }
 
 export interface WakuConfig {
@@ -71,6 +80,8 @@ export interface WakuConfig {
   filterConfigTr: boolean;
   facePos: [number, number];
   iconNo: number;
+  pageIconNo: number;
+  iconPosType: number;
   iconPos: [anchor: number, x: number, y: number];
 }
 
@@ -126,6 +137,9 @@ function parseQuoted(config: ReadonlyMap<string, string>, key: string): string |
  */
 export function parseMwndLayout(config: ReadonlyMap<string, string>, index: number): MwndLayout {
   const prefix = `MWND.${String(index).padStart(3, '0')}.`;
+  // 1.1.141.3 0x6a1f20 lines 2174-2287: NOVEL_MODE, NAME_WINDOW_SIZE, TALK_MARGIN,
+  // OVERFLOW_CHECK_SIZE, MSG_BACK_INSERT_NL, FACE_HIDE_NAME.
+  const novelMode = Number(config.get(prefix + 'NOVEL_MODE') ?? 0) !== 0;
   const extendType = Number(config.get(prefix + 'EXTEND_TYPE') ?? 0) | 0;
   const [screenW, screenH] = parseNumbers(config, 'SCREEN_SIZE', [1920, 1080]) as [number, number];
   const [wx, wy] = parseNumbers(config, prefix + 'WINDOW_POS', [7, 727]) as [number, number];
@@ -215,8 +229,25 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
     nameAnchorY = originY + nameMargin[1]!;
   }
 
+  const nameWindowSize = parseNumbers(config, prefix + 'NAME_WINDOW_SIZE', [0, 0]) as [
+    number,
+    number,
+  ];
+  const faceHideName = Number(config.get(prefix + 'FACE_HIDE_NAME') ?? 0) !== 0;
+  const msgBackInsertNlRaw = config.get(prefix + 'MSG_BACK_INSERT_NL');
+  const msgBackInsertNl =
+    msgBackInsertNlRaw === undefined ? true : Number(msgBackInsertNlRaw.trim()) !== 0;
+  const talkMargin = parseNumbers(config, prefix + 'TALK_MARGIN', [0, 0, 0, 0]) as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  const overflowCheckSize = Math.max(0, Number(config.get(prefix + 'OVERFLOW_CHECK_SIZE') ?? 0) | 0);
+
   return {
     index,
+    novelMode,
     extendType,
     windowPos: [wx, wy],
     windowSize: [ww, wh],
@@ -237,11 +268,16 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
     nameBracket,
     nameExtendType,
     nameAlign,
+    nameWindowSize,
     nameAnchorX,
     nameAnchorY,
     nameMojiSize,
     nameMojiSpace,
     nameMojiCnt,
+    faceHideName,
+    msgBackInsertNl,
+    talkMargin,
+    overflowCheckSize,
   };
 }
 
@@ -425,6 +461,9 @@ export function parseWakuConfig(config: ReadonlyMap<string, string>, index: numb
     : 'WAKU.000.FACE.000.POS';
   const [faceX, faceY] = parseNumbers(config, faceKey, [24, 24]) as [number, number];
   const iconNo = Number(config.get(prefix + 'ICON_NO') ?? -1);
+  // 1.1.141.3 0x6a1210 lines 2706-2718: PAGE_ICON_NO (+0x24478) & ICON_POS_TYPE (+0x2447c).
+  const pageIconNo = Number(config.get(prefix + 'PAGE_ICON_NO') ?? -1);
+  const iconPosType = Number(config.get(prefix + 'ICON_POS_TYPE') ?? 0);
   const iconPos = parseNumbers(config, prefix + 'ICON_POS', [0, 0, 0]) as [number, number, number];
   return {
     index,
@@ -434,6 +473,8 @@ export function parseWakuConfig(config: ReadonlyMap<string, string>, index: numb
     filterConfigTr: Number(config.get(prefix + 'FILTER_CONFIG_TR') ?? 1) !== 0,
     facePos: [faceX, faceY],
     iconNo: Number.isFinite(iconNo) ? iconNo | 0 : -1,
+    pageIconNo: Number.isFinite(pageIconNo) ? pageIconNo | 0 : -1,
+    iconPosType: Number.isFinite(iconPosType) ? iconPosType | 0 : 0,
     iconPos,
   };
 }
@@ -595,25 +636,129 @@ export function parseNoSaveObjectIds(config: ReadonlyMap<string, string>): Reado
 }
 
 /**
- * Resolves `MWND.MOJI_COLOR`, `MWND.SHADOW_COLOR`, and `MWND.FUCHI_COLOR` palette indices
- * (with optional per-window `MWND.nnn.*` overrides). Returns `-1` when unset.
+ * Resolves `MWND.MOJI_COLOR`, `MWND.SHADOW_COLOR`, `MWND.FUCHI_COLOR` and per-window
+ * `NAME_{MOJI,SHADOW,FUCHI}_COLOR` palette indices following native `C_elm_mwnd_name::set_name`
+ * (`1.1.141.3 0x5ef2b0`, `0x6a1f20`): NAME_*_COLOR -> MWND.nnn.*_COLOR -> MWND.*_COLOR.
+ * Returns `-1` when unset.
  */
 export function parseMwndColors(
   config: ReadonlyMap<string, string>,
   mwndIndex: number,
 ): MwndColors {
   const prefix = `MWND.${String(Math.max(0, mwndIndex)).padStart(3, '0')}.`;
-  const read = (suffix: string): number => {
-    const raw = config.get(prefix + suffix) ?? config.get('MWND.' + suffix);
+  const readInt = (key: string): number => {
+    const raw = config.get(key);
     if (raw === undefined) return -1;
     const n = Number(raw.trim());
     return Number.isFinite(n) ? n | 0 : -1;
   };
-  return {
-    mojiColor: read('MOJI_COLOR'),
-    shadowColor: read('SHADOW_COLOR'),
-    fuchiColor: read('FUCHI_COLOR'),
+  const read = (suffix: string): number => {
+    const perWin = readInt(prefix + suffix);
+    return perWin >= 0 ? perWin : readInt('MWND.' + suffix);
   };
+  const mojiColor = read('MOJI_COLOR');
+  const shadowColor = read('SHADOW_COLOR');
+  const fuchiColor = read('FUCHI_COLOR');
+  const readName = (nameKey: string, fallback: number): number => {
+    const v = readInt(prefix + nameKey);
+    return v >= 0 ? v : fallback;
+  };
+  return {
+    mojiColor,
+    shadowColor,
+    fuchiColor,
+    nameMojiColor: readName('NAME_MOJI_COLOR', mojiColor),
+    nameShadowColor: readName('NAME_SHADOW_COLOR', shadowColor),
+    nameFuchiColor: readName('NAME_FUCHI_COLOR', fuchiColor),
+  };
+}
+
+/**
+ * Parses `MWND.DEFAULT_MWND_NO` and `MWND.DEFAULT_SEL_MWND_NO` (`1.1.141.3 0x69d250`).
+ */
+export function parseDefaultMwndNo(config: ReadonlyMap<string, string>): number {
+  const n = Number(config.get('MWND.DEFAULT_MWND_NO') ?? 0);
+  return Number.isFinite(n) && n >= 0 ? n | 0 : 0;
+}
+
+export function parseDefaultSelMwndNo(config: ReadonlyMap<string, string>): number {
+  const n = Number(config.get('MWND.DEFAULT_SEL_MWND_NO') ?? 0);
+  return Number.isFinite(n) && n >= 0 ? n | 0 : 0;
+}
+
+/**
+ * Parses `LOAD.WIPE = type, time` (`1.1.141.3 0x699d00` line 3422).
+ */
+export function parseLoadWipeConfig(
+  config: ReadonlyMap<string, string>,
+): {type: number; time: number} {
+  const [type, time] = parseNumbers(config, 'LOAD.WIPE', [0, 0]);
+  return {type: Math.max(0, type! | 0), time: Math.max(0, time! | 0)};
+}
+
+/**
+ * Parses `CHRKOE.NOT_LOOK_NAME_STR` (`1.1.141.3 0x699d00`, default "？？？").
+ */
+export function parseChrkoeNotLookName(config: ReadonlyMap<string, string>): string {
+  return parseQuoted(config, 'CHRKOE.NOT_LOOK_NAME_STR') ?? '？？？';
+}
+
+export interface SiglusLayerOrders {
+  mwndOrder: number;
+  msgbkOrder: number;
+  excallOrder: number;
+  filterLayerRep: number;
+  wakuLayerRep: number;
+  faceLayerRep: number;
+  shadowLayerRep: number;
+  fuchiLayerRep: number;
+  mojiLayerRep: number;
+}
+
+/**
+ * Parses native stage/overlay order & MWND sub-layer rep offsets (`1.1.141.3 0x69d250`).
+ */
+export function parseLayerOrders(config: ReadonlyMap<string, string>): SiglusLayerOrders {
+  const num = (key: string, fallback: number): number => {
+    const raw = config.get(key);
+    if (raw === undefined) return fallback;
+    const n = Number(raw.trim());
+    return Number.isFinite(n) ? n | 0 : fallback;
+  };
+  return {
+    mwndOrder: num('MWND.ORDER', 200),
+    msgbkOrder: num('MSGBK.ORDER', 90),
+    excallOrder: num('EXCALL.ORDER', 100),
+    filterLayerRep: num('MWND.FILTER_LAYER_REP', 0),
+    wakuLayerRep: num('MWND.WAKU_LAYER_REP', 10),
+    faceLayerRep: num('MWND.FACE_LAYER_REP', 20),
+    shadowLayerRep: num('MWND.SHADOW_LAYER_REP', 30),
+    fuchiLayerRep: num('MWND.FUCHI_LAYER_REP', 40),
+    mojiLayerRep: num('MWND.MOJI_LAYER_REP', 50),
+  };
+}
+
+export interface EmojiSpec {
+  readonly index: number;
+  readonly file: string;
+  readonly size: number;
+}
+
+/**
+ * Parses `EMOJI.nnn = "file", size` (`1.1.141.3 0x69d250`).
+ */
+export function parseEmojiTable(config: ReadonlyMap<string, string>): ReadonlyMap<number, EmojiSpec> {
+  const table = new Map<number, EmojiSpec>();
+  for (const [key, value] of config) {
+    const match = /^EMOJI\.(\d+)$/.exec(key);
+    if (!match) continue;
+    const index = Number(match[1]);
+    const parts = value.split(',');
+    const file = parts[0]?.split('"')[1]?.trim() ?? '';
+    const size = Number(parts[1]?.trim() ?? 0) | 0;
+    if (file) table.set(index, {index, file, size});
+  }
+  return table;
 }
 
 /**

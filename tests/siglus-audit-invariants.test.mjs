@@ -1517,8 +1517,22 @@ test('parseSpaceHideObjectIds and parseMwndColors resolve config keys accurately
     ['MWND.003.MOJI_COLOR', '12'],
   ]);
   assert.deepEqual([...parseSpaceHideObjectIds(cfg)].sort((a, b) => a - b), [47, 58]);
-  assert.deepEqual(parseMwndColors(cfg, 0), {mojiColor: 0, shadowColor: 1, fuchiColor: 2});
-  assert.deepEqual(parseMwndColors(cfg, 3), {mojiColor: 12, shadowColor: 1, fuchiColor: 2});
+  assert.deepEqual(parseMwndColors(cfg, 0), {
+    mojiColor: 0,
+    shadowColor: 1,
+    fuchiColor: 2,
+    nameMojiColor: 0,
+    nameShadowColor: 1,
+    nameFuchiColor: 2,
+  });
+  assert.deepEqual(parseMwndColors(cfg, 3), {
+    mojiColor: 12,
+    shadowColor: 1,
+    fuchiColor: 2,
+    nameMojiColor: 12,
+    nameShadowColor: 1,
+    nameFuchiColor: 2,
+  });
 });
 
 test('Audit B: DrawObject persistent field parity across SerializedDrawObject, serialize/deserialize, and copyObject', () => {
@@ -1724,7 +1738,14 @@ test(
 
     // 1. Concrete SSR value checks
     assert.deepEqual([...parseSpaceHideObjectIds(cfg)].sort((a, b) => a - b), [47, 58, 79, 120, 121]);
-    assert.deepEqual(parseMwndColors(cfg, 0), {mojiColor: 0, shadowColor: 1, fuchiColor: 1});
+    assert.deepEqual(parseMwndColors(cfg, 0), {
+      mojiColor: 0,
+      shadowColor: 1,
+      fuchiColor: 1,
+      nameMojiColor: 0,
+      nameShadowColor: 1,
+      nameFuchiColor: 1,
+    });
     assert.deepEqual(parseButtonSe(cfg, 7), {hit: 13, push: -1, decide: 14});
     assert.deepEqual(parseButtonSe(cfg, 8), {hit: 13, push: -1, decide: -1});
     assert.equal(parseButtonActionStates(cfg, 1).select.cutOffset, 3);
@@ -2235,6 +2256,11 @@ test('get_save_message strips newlines, messagePointerAction round-trips capture
     selectionReturnFlags: [true, true],
     skipAllowed: true,
     localExtraSwitches: new Set(),
+    localExtraSwitchEnable: new Map(),
+    localExtraSwitchExist: new Map(),
+    localExtraModeValues: new Map(),
+    localExtraModeEnable: new Map(),
+    localExtraModeExist: new Map(),
     msgBackEnabled: true,
     hideMwndEnabled: true,
     mwndBtnTouchEnabled: true,

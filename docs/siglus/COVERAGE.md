@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-01T17:48:17.230Z`
+Generated: `2026-12-01T20:16:04.086Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-12-01T17:48:17.230Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 479 | 351 | 219 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 488 | 365 | 219 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
 | `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 21 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 239 | 173 | 74 | 791 | 1,254 | 0 | 12 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 241 | 177 | 74 | 791 | 1,254 | 0 | 12 | 0 |
 | `property` | 395 | 395 | 395 | 395 | 395 | 395 | 115 | 114 | 107 | 280 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 83 | 27 | 12 | 171 | 277 | 0 | 93 | 0 |
+| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 90 | 37 | 12 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-01T17:46:47.532Z`
-- Total Mutants: **91** | Killed: **91** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-01T20:14:24.045Z`
+- Total Mutants: **99** | Killed: **99** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -106,3 +106,11 @@ Generated: `2026-12-01T17:48:17.230Z`
 - `disc-045` [fixed]: global.wipe/wipe_all/mask_wipe/mask_wipe_all (7/23/50/51, 0x56e0d0 -> 0x6b3640 -> 0x6b3800) dropped named(9)=key_wait_mode and named(11)=start_time, and global.wait_wipe (103, 0x54fc20 case 0x67) dropped named(0)=key_wait_mode.
 - `disc-046` [fixed]: msgbk (145, 0x555b20 -> 0x555860) ignored named(0)=scene_name, named(1)=line_no, and named(2)=no_save_flag (and add_koe misread named args as chara_no), and object.create_movie (120..143, 0x55b415..0x55b551) dropped named(1)=real_time_flag.
 - `disc-047` [fixed]: serializeDrawObject/captureSave omitted live DrawObject animations (intEvents, scaleEvents, positionEvents, patternCycle, horizontalMotion, movement), stageEffects[].events, and maskEvents across save/load round-trips, and orderedObjects ignored object.childSortType.
+- `disc-048` [fixed]: parseSelbtnArgs() mis-mapped global.selbtn/mwnd.selbtn named args (native: named(1)=captureFlag, named(2)=selStartCallScene, named(3)=selStartCallZNo, named(4)=syncType; previously 1=syncType, 3=templateNo, 4 dropped), and readSelbtnTemplate()/showSelbtn() omitted SELBTN.nnn.{LINE_WIDTH, MOJI_SHADOW_COLOR, MOJI_FUCHI_COLOR, MOJI_HIT_SHADOW_COLOR, MOJI_HIT_FUCHI_COLOR}.
+- `disc-049` [fixed]: Implemented missing syscom local_extra_mode commands (23, 57, 58, 59, 62, 63, 64) and local_extra_switch enable/exist/check commands (302..306) with 0..3 bounds checks, SYSCOMMENU.LOCAL_EXTRA_{MODE,SWITCH}.%03d config defaults, and save/load serialization.
+- `disc-050` [fixed]: Implemented 3-tier native speaker name color cascade (NAME_{MOJI,SHADOW,FUCHI}_COLOR -> MWND.nnn.*_COLOR -> MWND.*_COLOR) in both Native canvas and DOM rendering, plus MWND.DEFAULT_MWND_NO and MWND.DEFAULT_SEL_MWND_NO defaults.
+- `disc-051` [fixed]: Parsed and applied MWND.nnn.{NOVEL_MODE, MSG_BACK_INSERT_NL, FACE_HIDE_NAME, TALK_MARGIN, OVERFLOW_CHECK_SIZE, NAME_WINDOW_SIZE}: NOVEL_MODE preserves text across beginMessage(), MSG_BACK_INSERT_NL=0 merges same-speaker backlog lines, and FACE_HIDE_NAME suppresses speaker name while face portrait is shown.
+- `disc-052` [fixed]: Parsed WAKU.nnn.{PAGE_ICON_NO, ICON_POS_TYPE}; preloaded pageIconNo into waitIcons and honored page-vs-key icon selection and positioning in updateWaitIcon().
+- `disc-053` [fixed]: global.koe (18/90/91) and playVoiceSafe() now suppress voice playback when voiceMode===1 (text-only) and apply jitan voiceSpeedRate/100 according to voiceSpeedSwitches[auto ? 1 : 0].
+- `disc-054` [fixed]: Parsed and wired LOAD.WIPE (with syscom.load 256 args[3] wipe flag -> pendingLoadWipe), CHRKOE.NOT_LOOK_NAME_STR, MSGBK.MSG_CLICK_ACTION (1=voice replay, 2=jump), EXCALL/MSGBK/MWND.ORDER and MWND.*_LAYER_REP, EMOJI.NNN, and CONFIG.MESSAGE_CHRCOLOR.ONOFF.
+- `disc-055` [fixed]: Removed dead write-only fields (lastInputSampleAt, lastInputSampleScene, filter, filterFrame), added script 64.20 mouseMoveByKeyDisabled clear alongside 64.19, and hardened releaseSystemObjects() to clear systemFrontObjects, systemFrontObjectsDirty, and EXCALL backButtonGroups (>=100000).

@@ -78,10 +78,23 @@ const argv = process.argv.slice(2);
 const targetGame = argv.find((a) => !a.startsWith('--')) ?? 'all';
 const STRICT = argv.includes('--strict');
 const VERBOSE = argv.includes('--verbose');
+const DEEP = argv.includes('--deep');
+const SKIP_SUBSCENES = argv.includes('--skip-subscenes');
 const maxCommandsArg = argv.find((a) => a.startsWith('--max-commands='));
 const maxPagesArg = argv.find((a) => a.startsWith('--max-pages='));
-const MAX_COMMANDS = maxCommandsArg ? Number(maxCommandsArg.split('=')[1]) : 15000;
-const MAX_PAGES = maxPagesArg ? Number(maxPagesArg.split('=')[1]) : 100;
+const branchesArg = argv.find((a) => a.startsWith('--branches='));
+const MAX_COMMANDS = maxCommandsArg ? Number(maxCommandsArg.split('=')[1]) : DEEP ? 150000 : 15000;
+const MAX_PAGES = maxPagesArg ? Number(maxPagesArg.split('=')[1]) : DEEP ? 1000 : 100;
+const TIMEOUT_MS = DEEP ? 20000 : 5000;
+const BRANCHES = branchesArg
+  ? branchesArg
+      .split('=')[1]
+      .split(',')
+      .map((v) => Number(v.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 0)
+  : DEEP
+    ? [0, 1, 2]
+    : [0];
 
 function findCI(dir, lower) {
   if (!fs.existsSync(dir)) return null;
@@ -624,7 +637,7 @@ function checkForNaNs(obj, label, out) {
   }
 }
 
-async function runGameOracle(gameId, profile) {
+async function runGameOracle(gameId, profile, {choicePick = 0} = {}) {
   const t0 = Date.now();
   globalThis.localStorage.clear();
   const dataDir = resolveDataDir(profile.gameDir);
@@ -654,10 +667,17 @@ async function runGameOracle(gameId, profile) {
   const observedProperties = new Set();
   const scenesVisited = new Set();
   const saveDiffFailures = [];
+  const rewindDiffFailures = [];
+  const slotOpFailures = [];
+  const excallLeakFailures = [];
   const nanViolations = [];
   let commandCount = 0;
   let pageCount = 0;
   let saveChecks = 0;
+  let rewindChecks = 0;
+  let slotOpChecks = 0;
+  let subscenesRun = 0;
+  let pendingRewindTarget = null;
   let stoppedReason = 'completed';
 
   // Construct headless SiglusPlayer reusing all real methods and field defaults
@@ -738,6 +758,11 @@ async function runGameOracle(gameId, profile) {
     options: new Map(),
     globalExtraSwitches: new Map(),
     localExtraSwitches: new Map(),
+    localExtraSwitchEnable: new Map(),
+    localExtraSwitchExist: new Map(),
+    localExtraModeValues: new Map(),
+    localExtraModeEnable: new Map(),
+    localExtraModeExist: new Map(),
     pendingFrameWatchers: new Set(),
     pageReadFlags: [],
     pageVoices: [],
@@ -752,7 +777,6 @@ async function runGameOracle(gameId, profile) {
     systemCallDepth: 0,
     joypadModeOverride: -1,
     excallJoypadModeOverride: -1,
-    lastInputSampleAt: -Infinity,
     pointerFlicks: [undefined, undefined],
     pointerFlickPending: [false, false],
     pointerFlickActive: [false, false],
@@ -823,7 +847,7 @@ async function runGameOracle(gameId, profile) {
       };
       scan(map);
       if (buttons.length > 0) {
-        let chosen = buttons[0];
+        let chosen = buttons[choicePick % buttons.length];
         const t = profile.title;
         if (t?.dismissDialog && curScene === t.dismissDialog.scene) {
           const id = Number(t.dismissDialog.confirmButtonId);
@@ -859,8 +883,26 @@ async function runGameOracle(gameId, profile) {
   };
   player.pageInput = async () => {
     pageCount++;
+    // Backlog / history rewind state-diff oracle: capture at page 10 (and every 50 pages),
+    // advance 2 pages, rewind back to captured snapshot, deep-diff, then restore forward page.
+    if (pendingRewindTarget && pageCount === pendingRewindTarget.targetPage) {
+      await verifyRewindRoundTrip(pendingRewindTarget);
+      pendingRewindTarget = null;
+    } else if (!pendingRewindTarget && (pageCount === 10 || pageCount % 100 === 0)) {
+      const snap = player.captureSave(false, true, 0);
+      pendingRewindTarget = {
+        tag: `rewind#${pageCount}`,
+        scene: player.vm?.currentPosition?.()?.scene,
+        targetPage: pageCount + 2,
+        snapshot: JSON.parse(JSON.stringify(snap)),
+        normalized: normalizeSnapshotForDiff(snap),
+      };
+    }
     if (pageCount % 25 === 0) {
       await verifySaveRoundTrip(`page#${pageCount}`);
+    }
+    if (slotOpChecks === 0 && pageCount === 15) {
+      await verifyMultiSlotOperations();
     }
     if (pageCount >= MAX_PAGES) {
       stoppedReason = `reached maxPages=${MAX_PAGES}`;
@@ -868,10 +910,11 @@ async function runGameOracle(gameId, profile) {
     }
   };
   player.runSelbtn = async (cmd) => {
-    // Pick first enabled choice deterministically
-    return 0;
+    // Count string choice labels in cmd.args and select choicePick % count
+    const choices = (cmd?.args ?? []).filter((a) => typeof a === 'string' && a.length > 0);
+    return choices.length > 0 ? choicePick % choices.length : 0;
   };
-  // Resolve button-group waits immediately by picking a live button (preferring New Game / first button)
+  // Resolve button-group waits immediately by picking a live button (preferring choicePick)
   const origAwaitDecision = player.awaitDecision?.bind(player);
   player.awaitDecision = async (group) => {
     const map = group >= 100_000 ? player.systemObjects : player.objects[0];
@@ -886,7 +929,7 @@ async function runGameOracle(gameId, profile) {
       }
     };
     scan(map);
-    if (buttons.length > 0) return buttons[0];
+    if (buttons.length > 0) return buttons[choicePick % buttons.length];
     if (origAwaitDecision) return 0;
     return 0;
   };
@@ -895,10 +938,13 @@ async function runGameOracle(gameId, profile) {
     if (!player.vm?.currentPosition?.()) return;
     saveChecks++;
     const origWaitAtPage = player.waitAtPage;
+    const origNow = performance.now.bind(performance);
+    const frozenNow = origNow();
     player.waitAtPage = async () => {};
+    performance.now = () => frozenNow;
     try {
-      // Test true JSON save/load idempotency without advancing past the current page:
-      // snap1 -> restoreSave({waitsForInput: false}) -> snapA -> restoreSave(snapA) -> snapB
+      // Test true JSON save/load idempotency at a frozen timestamp without advancing past the page:
+      // snap0 -> restoreSave -> snapA -> restoreSave -> snapB
       // Comparing snapA vs snapB verifies 100% lossless serialization across full JSON round-trip.
       const snap0 = player.captureSave(false, true, 0);
       const parsed0 = JSON.parse(JSON.stringify(snap0));
@@ -916,7 +962,233 @@ async function runGameOracle(gameId, profile) {
       checkForNaNs(player.objects[0], `${tag}:objects[0]`, nanViolations);
       checkForNaNs(player.stageEffects, `${tag}:stageEffects`, nanViolations);
     } finally {
+      performance.now = origNow;
       player.waitAtPage = origWaitAtPage;
+    }
+  }
+
+  async function verifyRewindRoundTrip(target) {
+    if (!player.vm?.currentPosition?.()) return;
+    rewindChecks++;
+    const origWaitAtPage = player.waitAtPage;
+    const origNow = performance.now.bind(performance);
+    const frozenNow = origNow();
+    player.waitAtPage = async () => {};
+    performance.now = () => frozenNow;
+    try {
+      // Save current forward state so we can resume seamlessly after rewind verification
+      const forwardSnap = JSON.parse(JSON.stringify(player.captureSave(false, true, 0)));
+      // Rewind to the earlier checkpoint after advancing 2 live pages
+      await player.restoreSave({...target.snapshot, waitsForInput: false});
+      const afterRewind = player.captureSave(false, true, 0);
+      // Compare against a 2nd round-trip of the earlier checkpoint (strips first-restore normalization)
+      await player.restoreSave({...JSON.parse(JSON.stringify(afterRewind)), waitsForInput: false});
+      const afterRewind2 = player.captureSave(false, true, 0);
+      const diffs = deepDiff(
+        normalizeSnapshotForDiff(afterRewind),
+        normalizeSnapshotForDiff(afterRewind2),
+      );
+      if (diffs.length > 0) {
+        rewindDiffFailures.push({tag: target.tag, scene: target.scene, diffs: diffs.slice(0, 8)});
+      }
+      // Restore back to forward page so the route continues normally
+      await player.restoreSave({...forwardSnap, waitsForInput: false});
+    } finally {
+      performance.now = origNow;
+      player.waitAtPage = origWaitAtPage;
+    }
+  }
+
+  async function verifyMultiSlotOperations() {
+    if (!player.vm?.currentPosition?.()) return;
+    slotOpChecks++;
+    const callSyscom = (member, args = []) =>
+      player.command({
+        path: [63, member],
+        args,
+        named: [],
+        scene: player.vm.currentPosition()?.scene ?? '',
+        line: 0,
+      });
+    try {
+      // Ensure a savePoint exists
+      player.savePoint = player.captureSave(true, true, 0);
+      const saved0 = await callSyscom(249, [0, 0, 0]);
+      if (saved0 !== 1) slotOpFailures.push(`save(0) returned ${saved0}`);
+      await callSyscom(180, [0, 'oracle-slot-0']);
+      const c0 = await callSyscom(131, [0]);
+      if (c0 !== 'oracle-slot-0') slotOpFailures.push(`comment(0) mismatch: ${c0}`);
+
+      // Copy slot 0 -> slot 2
+      const copied = await callSyscom(67, [0, 2]);
+      if (copied !== 1) slotOpFailures.push(`copy(0->2) returned ${copied}`);
+      const c2 = await callSyscom(131, [2]);
+      if (c2 !== 'oracle-slot-0') slotOpFailures.push(`copied comment(2) mismatch: ${c2}`);
+
+      // Save distinct slot 1, then swap slot 1 <-> slot 2
+      player.savePoint = player.captureSave(true, true, 0);
+      await callSyscom(249, [1, 0, 0]);
+      await callSyscom(180, [1, 'oracle-slot-1']);
+      const swapped = await callSyscom(22, [1, 2]);
+      if (swapped !== 1) slotOpFailures.push(`swap(1<->2) returned ${swapped}`);
+      if ((await callSyscom(131, [1])) !== 'oracle-slot-0') slotOpFailures.push('swap failed slot 1');
+      if ((await callSyscom(131, [2])) !== 'oracle-slot-1') slotOpFailures.push('swap failed slot 2');
+
+      // Verify newestSlot and delete slot 2
+      const newest = await callSyscom(79, [0, 10]);
+      if (newest < 0 || newest > 2) slotOpFailures.push(`newestSlot out of range: ${newest}`);
+      const del2 = await callSyscom(19, [2]);
+      if (del2 !== 1) slotOpFailures.push(`delete(2) returned ${del2}`);
+      if ((await callSyscom(69, [2])) !== 0) slotOpFailures.push('slot 2 still exists after delete');
+      if ((await callSyscom(69, [0])) !== 1) slotOpFailures.push('slot 0 missing after deleting slot 2');
+    } catch (e) {
+      slotOpFailures.push(String(e?.message ?? e));
+    }
+  }
+
+  async function probeSystemAndExtraScenes() {
+    if (SKIP_SUBSCENES || choicePick !== 0) return;
+    const loadAfterRaw = game.config.get('LOAD_AFTER_CALL');
+    const loadAfterScene = loadAfterRaw?.split('"')[1];
+    const excallPatterns = [
+      /^__sys_menu_(?:config|save_load|cancel)/i,
+      /^_sys_menu_(?:config|sl|cancel)/i,
+      /^__sys_(?:config|saveload|quick_menu|extra)/i,
+      /^_0[13]_?(?:config|save|load|cancel)$/i,
+    ];
+    const extraPatterns = [/^_extra/i, /^___mng_hhp$/i, /^___mng_/i];
+
+    const excallTargets = [];
+    if (loadAfterScene && game.pack.sceneNames.includes(loadAfterScene)) {
+      excallTargets.push(loadAfterScene);
+    }
+    for (const pat of excallPatterns) {
+      const hit = game.pack.sceneNames.find((s) => pat.test(s) && !excallTargets.includes(s));
+      if (hit) excallTargets.push(hit);
+    }
+    const extraTargets = [];
+    for (const pat of extraPatterns) {
+      for (const s of game.pack.sceneNames) {
+        if (pat.test(s) && !extraTargets.includes(s) && !excallTargets.includes(s)) {
+          extraTargets.push(s);
+          if (extraTargets.length >= 2) break;
+        }
+      }
+      if (extraTargets.length >= 2) break;
+    }
+
+    const targetsToProbe = [
+      ...excallTargets.slice(0, 4).map((scene) => ({scene, isExcall: true})),
+      ...extraTargets.slice(0, 2).map((scene) => ({scene, isExcall: false})),
+    ];
+
+    for (const {scene, isExcall} of targetsToProbe) {
+      subscenesRun++;
+      // Create a fresh AbortController & snapshot-isolated command budget for each subscene probe
+      const subController = new AbortController();
+      const prevController = player.controller;
+      const prevVm = player.vm;
+      const beforeObjKeys = [...player.objects[0].keys()].sort((a, b) => a - b).join(',');
+      const beforeEffects = player.stageEffects.size;
+      const beforeMasks = player.maskEvents.size;
+      let subCmds = 0;
+
+      player.controller = subController;
+      player.vm = new SiglusVm(
+        game.pack,
+        {
+          command: async (cmd) => {
+            subCmds++;
+            commandCount++;
+            if (cmd.scene) scenesVisited.add(cmd.scene);
+            if (cmd.path.length > 0 && cmd.path[0] >= 0 && cmd.path[0] < 0x10000) {
+              observedCommands.add(player.normalizePathKey(cmd.path));
+            }
+            if (cmd.path.length === 1 && cmd.path[0] === 6) {
+              pickActiveButton();
+            }
+            if (subCmds >= 1500) {
+              subController.abort(new Error('SUBSCENE_LIMIT'));
+            }
+            return origCommand(cmd);
+          },
+          property: (p, value) => {
+            if (p.length > 0 && p[0] >= 0 && p[0] < 0x10000) {
+              observedProperties.add(player.normalizePathKey(p));
+            }
+            return origProperty(p, value);
+          },
+          trace: () => {},
+          resetStageForMenu: () => player.resetStageForMenu(),
+          yieldDelay: () => 0,
+          message: () => {},
+        },
+        subController.signal,
+        {scene: menu?.split('"')[1] ?? '_titlemenu', entry: Number(entry ?? 0)},
+      );
+
+      const subTimer = setTimeout(() => subController.abort(new Error('SUBSCENE_LIMIT')), 400);
+      try {
+        if (isExcall) {
+          // Run the scene through real player.runSystemScene() setup + teardown using vm.run()
+          const origCallScene = player.vm.callScene.bind(player.vm);
+          let outerCall = true;
+          player.vm.callScene = async (s, e = 0, p = []) => {
+            if (outerCall) {
+              outerCall = false;
+              return player.vm.run(s, typeof e === 'number' ? e : 0);
+            }
+            return origCallScene(s, e, p);
+          };
+          await player.runSystemScene(scene, 0, []);
+        } else {
+          await player.vm.run(scene);
+        }
+      } catch (err) {
+        if (
+          err?.message !== 'SUBSCENE_LIMIT' &&
+          subController.signal.reason?.message !== 'SUBSCENE_LIMIT' &&
+          err?.message !== 'ORACLE_LIMIT'
+        ) {
+          excallLeakFailures.push(`${scene}: runtime error: ${String(err?.message ?? err)}`);
+        }
+      } finally {
+        clearTimeout(subTimer);
+        player.controller = prevController;
+        player.vm = prevVm;
+      }
+
+      if (isExcall) {
+        // Strict EXCALL isolation assertions after runSystemScene exits!
+        const leaks = [];
+        if (player.excallAllocated) leaks.push('excallAllocated=true');
+        if (player.systemObjects && player.systemObjects.size > 0) leaks.push(`systemObjects=${player.systemObjects.size}`);
+        if (player.systemBackObjects && player.systemBackObjects.size > 0) leaks.push(`systemBackObjects=${player.systemBackObjects.size}`);
+        if (player.systemFrontObjects && player.systemFrontObjects.size > 0) leaks.push(`systemFrontObjects=${player.systemFrontObjects.size}`);
+        if (player.excallFlags.size > 0) leaks.push(`excallFlags=${player.excallFlags.size}`);
+        if (player.excallJoypadModeOverride !== -1) leaks.push(`excallJoypadModeOverride=${player.excallJoypadModeOverride}`);
+        if (player.systemFont !== undefined) leaks.push('systemFont!=undefined');
+        for (const g of player.activeGroups) {
+          if (g >= 100_000) leaks.push(`activeGroup=${g}`);
+        }
+        for (const g of player.cancelGroups) {
+          if (g >= 100_000) leaks.push(`cancelGroup=${g}`);
+        }
+        for (const k of player.groupProps.keys()) {
+          if (k.startsWith('65.')) leaks.push(`groupProp=${k}`);
+        }
+        for (const [, a] of player.frameActions) {
+          if (a.path?.[0] === 65 || a.modalFront) leaks.push('leakedFrameAction');
+        }
+        const afterObjKeys = [...player.objects[0].keys()].sort((a, b) => a - b).join(',');
+        if (afterObjKeys !== beforeObjKeys) leaks.push('mainObjectsMutated');
+        if (player.stageEffects.size !== beforeEffects) leaks.push('stageEffectsMutated');
+        if (player.maskEvents.size !== beforeMasks) leaks.push('maskEventsMutated');
+        if (leaks.length > 0) {
+          excallLeakFailures.push(`${scene}: ${leaks.join(', ')}`);
+        }
+      }
+      checkForNaNs(player.objects[0], `subscene:${scene}:objects[0]`, nanViolations);
     }
   }
 
@@ -969,9 +1241,9 @@ async function runGameOracle(gameId, profile) {
   );
 
   const timeoutTimer = setTimeout(() => {
-    stoppedReason = 'timeout(5000ms)';
+    stoppedReason = `timeout(${TIMEOUT_MS}ms)`;
     controller.abort(new Error('ORACLE_LIMIT'));
-  }, 5000);
+  }, TIMEOUT_MS);
   let runtimeError = null;
   try {
     await player.loadCgTable();
@@ -981,7 +1253,11 @@ async function runGameOracle(gameId, profile) {
       await verifySaveRoundTrip('end');
     }
   } catch (err) {
-    if (err?.message !== 'ORACLE_LIMIT' && controller.signal.reason?.message !== 'ORACLE_LIMIT') {
+    if (
+      err?.message !== 'ORACLE_LIMIT' &&
+      controller.signal.reason?.message !== 'ORACLE_LIMIT' &&
+      !(err?.name === 'AbortError' && controller.signal.aborted)
+    ) {
       runtimeError = String(err?.stack ?? err);
     } else if (saveChecks === 0 && commandCount > 0) {
       // Run one save/load round-trip at the stop boundary!
@@ -995,8 +1271,15 @@ async function runGameOracle(gameId, profile) {
     clearTimeout(timeoutTimer);
   }
 
+  // Run multi-slot ops if we didn't reach page 15, and probe EXCALL / extra / minigame scenes
+  if (!runtimeError && commandCount > 0) {
+    if (slotOpChecks === 0) await verifyMultiSlotOperations();
+    await probeSystemAndExtraScenes();
+  }
+
   return {
     gameId,
+    choicePick,
     elapsedMs: Date.now() - t0,
     commandCount,
     pageCount,
@@ -1006,7 +1289,13 @@ async function runGameOracle(gameId, profile) {
     observedCommands,
     observedProperties,
     saveChecks,
+    rewindChecks,
+    slotOpChecks,
+    subscenesRun,
     saveDiffFailures,
+    rewindDiffFailures,
+    slotOpFailures,
+    excallLeakFailures,
     nanViolations,
     unhandledCommands: [...player.unhandledCommands.entries()],
     unhandledProperties: [...player.unhandledProperties.entries()],
@@ -1041,35 +1330,50 @@ async function main() {
       console.log(`  [SKIP] ${gameId}: directory not mounted`);
       continue;
     }
-    const res = await runGameOracle(gameId, prof);
-    results.push(res);
-    for (const c of res.observedCommands) allCmds.add(c);
-    for (const p of res.observedProperties) allProps.add(p);
-    const status =
-      !res.runtimeError &&
-      res.unhandledCommands.length === 0 &&
-      res.unhandledProperties.length === 0 &&
-      res.saveDiffFailures.length === 0 &&
-      res.nanViolations.length === 0
-        ? 'PASS'
-        : 'FAIL';
-    console.log(
-      `  [${status}] ${gameId.padEnd(15)} | ${String(res.elapsedMs).padStart(5)}ms | cmds=${String(res.commandCount).padStart(5)} | pages=${String(res.pageCount).padStart(3)} | scenes=${String(res.scenesVisited).padStart(2)} | uniq=${res.uniqueCommands}c/${res.uniqueProperties}p | saveChecks=${res.saveChecks} | diffs=${res.saveDiffFailures.length} | unhand=${res.unhandledCommands.length}/${res.unhandledProperties.length} | NaN=${res.nanViolations.length}`,
-    );
-    if (res.runtimeError) console.log(`         ERROR: ${res.runtimeError.split('\n')[0]}`);
-    for (const [k, v] of res.unhandledCommands.slice(0, 5)) {
-      console.log(`         UNHANDLED CMD: ${k} (${v.count}x @ ${v.scene}:${v.line})`);
+    for (const choicePick of BRANCHES) {
+      const res = await runGameOracle(gameId, prof, {choicePick});
+      results.push(res);
+      for (const c of res.observedCommands) allCmds.add(c);
+      for (const p of res.observedProperties) allProps.add(p);
+      const status =
+        !res.runtimeError &&
+        res.unhandledCommands.length === 0 &&
+        res.unhandledProperties.length === 0 &&
+        res.saveDiffFailures.length === 0 &&
+        res.rewindDiffFailures.length === 0 &&
+        res.slotOpFailures.length === 0 &&
+        res.excallLeakFailures.length === 0 &&
+        res.nanViolations.length === 0
+          ? 'PASS'
+          : 'FAIL';
+      const label = BRANCHES.length > 1 ? `${gameId}[b${choicePick}]` : gameId;
+      console.log(
+        `  [${status}] ${label.padEnd(18)} | ${String(res.elapsedMs).padStart(5)}ms | cmds=${String(res.commandCount).padStart(6)} | pages=${String(res.pageCount).padStart(4)} | scenes=${String(res.scenesVisited).padStart(2)} | uniq=${res.uniqueCommands}c/${res.uniqueProperties}p | save=${res.saveChecks} rew=${res.rewindChecks} slot=${res.slotOpChecks} sub=${res.subscenesRun} | diffs=${res.saveDiffFailures.length}/${res.rewindDiffFailures.length} leak=${res.excallLeakFailures.length} unhand=${res.unhandledCommands.length}/${res.unhandledProperties.length} NaN=${res.nanViolations.length}`,
+      );
+      if (res.runtimeError) console.log(`         ERROR: ${res.runtimeError.split('\n')[0]}`);
+      for (const [k, v] of res.unhandledCommands.slice(0, 5)) {
+        console.log(`         UNHANDLED CMD: ${k} (${v.count}x @ ${v.scene}:${v.line})`);
+      }
+      for (const [k, v] of res.unhandledProperties.slice(0, 5)) {
+        console.log(`         UNHANDLED PROP: ${k} (${v.count}x @ ${v.scene}:${v.line})`);
+      }
+      for (const d of res.saveDiffFailures.slice(0, 3)) {
+        console.log(`         SAVE DIFF @ ${d.tag} (${d.scene}): ${d.diffs.join(' ; ')}`);
+      }
+      for (const d of res.rewindDiffFailures.slice(0, 3)) {
+        console.log(`         REWIND DIFF @ ${d.tag} (${d.scene}): ${d.diffs.join(' ; ')}`);
+      }
+      for (const s of res.slotOpFailures.slice(0, 5)) {
+        console.log(`         SLOT OP FAIL: ${s}`);
+      }
+      for (const l of res.excallLeakFailures.slice(0, 5)) {
+        console.log(`         EXCALL LEAK: ${l}`);
+      }
+      for (const n of res.nanViolations.slice(0, 5)) {
+        console.log(`         NaN: ${n}`);
+      }
+      if (VERBOSE && res.runtimeError) console.log(res.runtimeError);
     }
-    for (const [k, v] of res.unhandledProperties.slice(0, 5)) {
-      console.log(`         UNHANDLED PROP: ${k} (${v.count}x @ ${v.scene}:${v.line})`);
-    }
-    for (const d of res.saveDiffFailures.slice(0, 3)) {
-      console.log(`         SAVE DIFF @ ${d.tag} (${d.scene}): ${d.diffs.join(' ; ')}`);
-    }
-    for (const n of res.nanViolations.slice(0, 5)) {
-      console.log(`         NaN: ${n}`);
-    }
-    if (VERBOSE && res.runtimeError) console.log(res.runtimeError);
   }
 
   let newlyObserved = [];
@@ -1088,11 +1392,14 @@ async function main() {
       r.unhandledCommands.length ||
       r.unhandledProperties.length ||
       r.saveDiffFailures.length ||
+      r.rewindDiffFailures.length ||
+      r.slotOpFailures.length ||
+      r.excallLeakFailures.length ||
       r.nanViolations.length,
   ).length;
 
   console.log(
-    `\n=== Headless Oracle Summary (${Date.now() - tStart} ms, ${results.length} games): ${results.length - totalFailures}/${results.length} PASS | ${allCmds.size} unique cmds, ${allProps.size} unique props | ${newlyObserved.length} newly exercised beyond Brave ===`,
+    `\n=== Headless Oracle Summary (${Date.now() - tStart} ms, ${results.length} runs): ${results.length - totalFailures}/${results.length} PASS | ${allCmds.size} unique cmds, ${allProps.size} unique props | ${newlyObserved.length} newly exercised beyond Brave ===`,
   );
   if (newlyObserved.length > 0) {
     console.log(`  Newly exercised: ${newlyObserved.slice(0, 20).join(', ')}${newlyObserved.length > 20 ? ' ...' : ''}`);
