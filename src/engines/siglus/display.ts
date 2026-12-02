@@ -988,6 +988,8 @@ export class SiglusDisplay {
   private wipeAnimations: Animation[] = [];
   private suppressNextStageClick = false;
   private systemInput = false;
+  // Native 0x552e20 mouse buttons: left/right only. Keyboard state lives in the vk* sets (0x6c0c00)
+  // because 0x553230 reads the two surfaces independently.
   private readonly keys = [this.inputKey(), this.inputKey()];
   private readonly vkDown = new Set<number>();
   private readonly vkPressed = new Set<number>();
@@ -1142,22 +1144,8 @@ export class SiglusDisplay {
         this.stage.ownerDocument.getSelection()?.removeAllRanges();
     };
     this.key = (event) => {
-      if (
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement
-      ) {
-        return;
-      }
-      const vk = event.keyCode || 0;
-      if (vk > 0 && vk < 256) {
-        if (event.type === 'keydown') {
-          if (!this.vkDown.has(vk)) this.vkPressed.add(vk);
-          this.vkDown.add(vk);
-        } else {
-          this.vkDown.delete(vk);
-          this.vkReleased.add(vk);
-        }
-      }
+      const vk = this.recordKeyInput(event);
+      if (vk < 0) return;
       if (this.disabledShortcutKeys.has(vk)) {
         event.preventDefault();
         return;
@@ -1175,9 +1163,6 @@ export class SiglusDisplay {
       }
       const keyIndex =
         event.key === 'Escape' ? 1 : event.key === 'Enter' || event.key === ' ' ? 0 : -1;
-      if (keyIndex !== -1 && !event.repeat) {
-        pushKey(keyIndex, event.type === 'keydown');
-      }
       if (
         event.key === 'Escape' &&
         event.type === 'keydown' &&
@@ -1459,6 +1444,28 @@ export class SiglusDisplay {
     this.clearKeyInput(reset);
   }
 
+  /**
+   * Native 1.1.141.3 0x6c0c00: keyboard sampling is independent of the 0x552e20 mouse buttons.
+   * Recording a key never changes the mouse button state read by 0x553230.
+   */
+  recordKeyInput(event: KeyboardEvent): number {
+    const editing =
+      (typeof HTMLInputElement !== 'undefined' && event.target instanceof HTMLInputElement) ||
+      (typeof HTMLTextAreaElement !== 'undefined' && event.target instanceof HTMLTextAreaElement);
+    if (editing) return -1;
+    const vk = event.keyCode || 0;
+    if (vk > 0 && vk < 256) {
+      if (event.type === 'keydown') {
+        if (!this.vkDown.has(vk)) this.vkPressed.add(vk);
+        this.vkDown.add(vk);
+      } else {
+        this.vkDown.delete(vk);
+        this.vkReleased.add(vk);
+      }
+    }
+    return vk;
+  }
+
   // Native 1.1.141.3 0x553230 (key[vk]): reads current-frame sampled edges non-destructively
   // until the next sampleKeyInput() / clearKeyInput() (0x6c0c00 / 0x6c0ba0).
   virtualKeyState(vk: number, command: number): number {
@@ -1511,6 +1518,7 @@ export class SiglusDisplay {
     this.sampleKeyInput();
   }
 
+  /** Native 1.1.141.3 0x552e20/0x553230: mouse button state (0=left, 1=right), independent of keys. */
   inputState(index: number, command: number): number | undefined {
     const key = this.keys[index]!;
     switch (command) {

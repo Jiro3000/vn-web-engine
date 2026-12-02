@@ -4238,3 +4238,77 @@ test('mouse flick angle command uses native 0..1800 tenths-of-a-degree scale (1.
   player.pointerFlicks[0] = {angle: 0, pixelsPerSecond: 0, millimetresPerSecond: 0};
   assert.equal(await op(7, 0), 1800);
 });
+
+test('input[0]/input[1] aggregate the native confirm/cancel source lists (1.1.141.3 0x645a20 -> 0x645280)', async () => {
+  const player = makeMockPlayer();
+  const input = (member, operation) => player.command({path: [86, member, operation], args: [], named: []});
+  // Lists built at 0x645df4 (0xa87540 = {VK_LBUTTON, VK_RETURN, 'X', pad A}) and
+  // 0x645ebf (0xa87550 = {VK_RBUTTON, VK_ESCAPE, 'Z', pad B}) are OR-ed by 0x645280.
+  player.display.inputState = (index, operation) => (index === 0 && operation === 1 ? 1 : 0);
+  player.display.virtualKeyState = (vk, operation) => (vk === 88 && operation === 1 ? 1 : 0);
+  player.joypad = {state: (index, operation) => (index === 5 && operation === 6 ? 1 : 0)};
+  assert.equal(await input(0, 1), 1, 'left mouse button confirms');
+  assert.equal(await input(1, 1), 0, 'confirm sources never cancel');
+  player.display.inputState = () => 0;
+  assert.equal(await input(0, 1), 1, "the 'X' key confirms");
+  player.display.virtualKeyState = (vk) => (vk === 32 ? 1 : 0);
+  assert.equal(await input(0, 1), 0, 'space is not in the native confirm list');
+  player.display.virtualKeyState = (vk, operation) => (vk === 90 && operation === 6 ? 1 : 0);
+  assert.equal(await input(1, 6), 1, "the 'Z' key cancels");
+  assert.equal(await input(0, 6), 0);
+  player.display.virtualKeyState = () => 0;
+  player.joypad = {state: (index, operation) => (index === 4 && operation === 6 ? 1 : 0)};
+  assert.equal(await input(0, 6), 1, 'pad A confirms');
+  assert.equal(await input(1, 6), 0);
+});
+
+test('keyboard input never feeds the native mouse button surface (1.1.141.3 0x553230 vs 0x6c0c00)', () => {
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    keys: [{down: false, pending: []}, {down: false, pending: []}],
+    vkDown: new Set(),
+    vkPressed: new Set(),
+    vkReleased: new Set(),
+    vkSampledPressed: new Set(),
+    vkSampledReleased: new Set(),
+    disabledShortcutKeys: new Set(),
+  });
+  assert.equal(display.recordKeyInput({target: null, keyCode: 13, type: 'keydown'}), 13);
+  display.recordKeyInput({target: null, keyCode: 32, type: 'keydown'});
+  display.recordKeyInput({target: null, keyCode: 27, type: 'keydown'});
+  display.sampleMouseInput();
+  display.sampleKeyInput();
+  // 0x552e20 -> 0x553230 reads the mouse button slice only; the keys live in the vk sets.
+  assert.equal(display.inputState(0, 6), 0, 'Enter/Space must not hold mouse.left');
+  assert.equal(display.inputState(0, 1), 0, 'Enter/Space must not press mouse.left');
+  assert.equal(display.inputState(1, 6), 0, 'Escape must not hold mouse.right');
+  assert.equal(display.virtualKeyState(13, 1), 1);
+  assert.equal(display.virtualKeyState(32, 1), 1);
+  assert.equal(display.virtualKeyState(27, 1), 1);
+  display.keys[0].pending.push(true);
+  display.sampleMouseInput();
+  assert.equal(display.inputState(0, 1), 1, 'pointer events still drive the mouse surface');
+  assert.equal(display.inputState(0, 6), 1);
+});
+
+test('directional input ORs keyboard, d-pad and stick for every state (1.1.141.3 0x645a20)', async () => {
+  const player = makeMockPlayer();
+  player.game.config.set('JOYPAD.DPAD_CONTROL_MODE', '1');
+  player.game.config.set('JOYPAD.LEFT_STICK_CONTROL_MODE', '1');
+  player.joypad = {state: (index, operation) => (index === 16 && operation === 7 ? 1 : 0)};
+  player.display.virtualKeyState = (vk, operation) => (vk === 38 && operation === 1 ? 1 : 0);
+  const dir = (member, operation) => player.command({path: [86, member, operation], args: [], named: []});
+  // 0x645a20 builds {VK_UP, 0x200, 0x210} (0x645bc4..0x645c17) and 0x645280 ORs the list.
+  assert.equal(await dir(6, 7), 1, 'the stick alone reporting up makes is_up true');
+  assert.equal(await dir(6, 1), 1, 'the keyboard alone still reports the pressed edge');
+  player.display.virtualKeyState = () => 0;
+  player.joypad = {
+    state: (index, operation) =>
+      operation === 6 && index === 0 ? 1 : operation === 7 && index === 16 ? 1 : 0,
+  };
+  assert.equal(await dir(6, 6), 1, 'held d-pad reports is_down');
+  // A held d-pad with a released stick still satisfies is_up because the list is OR-ed.
+  assert.equal(await dir(6, 7), 1, 'is_up is a disjunction over every enabled source');
+  player.game.config.set('JOYPAD.DPAD_CONTROL_MODE', '0');
+  player.game.config.set('JOYPAD.LEFT_STICK_CONTROL_MODE', '0');
+  assert.equal(await dir(6, 6), 0, 'keyboard-only direction query still returns a number');
+});

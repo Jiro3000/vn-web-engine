@@ -597,7 +597,7 @@ export class SiglusPlayer {
     return allowed && this.joypad.active;
   }
 
-  private joypadDirectionState(direction: number, command: number): number | undefined {
+  private joypadDirectionState(direction: number, command: number): number {
     const config = this.game.config;
     const mode = (key: string): number => {
       const normal = Number(config.get(`JOYPAD.${key}`) ?? 1);
@@ -607,10 +607,14 @@ export class SiglusPlayer {
     // The virtual arrow group adds these inputs only in mode 1 (0x645be2–0x645d68).
     const dpad = mode('DPAD_CONTROL_MODE') === 1;
     const stick = mode('LEFT_STICK_CONTROL_MODE') === 1;
-    if (!dpad && !stick) return undefined;
-    const states = [dpad ? this.joypad.state(direction, command) : undefined,
-      stick ? this.joypad.state(16 + direction, command) : undefined];
-    return command === 7 ? Number(states.every((state) => state !== 0)) : Number(states.includes(1));
+    if (!dpad && !stick) return 0;
+    // 0x645a20 appends every enabled pad code to the direction list and 0x645280 ORs the matches.
+    return Number(
+      [dpad ? this.joypad.state(direction, command) : undefined,
+        stick ? this.joypad.state(16 + direction, command) : undefined].some(
+        (state) => state === 1,
+      ),
+    );
   }
 
   private sampleInputNow(): void {
@@ -7725,13 +7729,8 @@ export class SiglusPlayer {
       if (member === -1 && path.length === 4) {
         const key = path[2]!;
         const operation = path[3]!;
-        if (key >= 0x402 && key <= 0x405) {
-          const direction = key - 0x402;
-          const keyboard = this.display.virtualKeyState([38, 40, 37, 39][direction]!, operation);
-          const controller = this.joypadDirectionState(direction, operation);
-          return controller === undefined ? keyboard : operation === 7 ? keyboard & controller : keyboard | controller;
-        }
-        // 1.1.141.3 0x552ff0 line 419: virtual key index must be < 0x100 (256); out-of-range returns 0.
+        // 1.1.141.3 0x552ff0 0x55302d–0x55304c rejects any key index above 0xFF; only the
+        // input receiver (root 86) resolves 0x400..0x405 through 0x645a20.
         if (key < 0 || key >= 256) return 0;
         return this.display.virtualKeyState(key, operation);
       }
@@ -7825,15 +7824,26 @@ export class SiglusPlayer {
       await this.waitAtPage();
       return 0;
     }
-    if (root === 86 && (member === 0 || member === 1) && path.length === 3)
-      return this.display.inputState(member, path[2]!);
+    if (root === 86 && (member === 0 || member === 1) && path.length === 3) {
+      // 1.1.141.3 0x552c40 member 0/1 -> 0x553230(0x400/0x401) -> 0x645a20 -> 0x645280:
+      // confirm = {VK_LBUTTON, VK_RETURN, 'X', pad A}, cancel = {VK_RBUTTON, VK_ESCAPE, 'Z', pad B}
+      // (lists built at 0x645df4/0x645ebf from 0xa87540/0xa87550) matched as a disjunction.
+      const operation = path[2]!;
+      const keys = member === 0 ? [13, 88] : [27, 90];
+      return Number(
+        this.display.inputState(member, operation) === 1 ||
+          keys.some((vk) => this.display.virtualKeyState(vk, operation) === 1) ||
+          this.joypad.state(member === 0 ? 4 : 5, operation) === 1,
+      );
+    }
     if (root === 86 && member !== undefined && member >= 6 && member <= 9 && path.length === 3) {
       // 1.1.141.3 0x552c40 -> 0x553230: 6=up(0x402), 7=down(0x403), 8=left(0x404), 9=right(0x405).
+      // 0x645a20 adds VK_UP/DOWN/LEFT/RIGHT plus the enabled pad d-pad/stick codes and 0x645280
+      // ORs every list entry for the requested state, including is_up (op 7).
       const direction = member - 6;
       const operation = path[2]!;
       const keyboard = this.display.virtualKeyState([38, 40, 37, 39][direction]!, operation);
-      const controller = this.joypadDirectionState(direction, operation);
-      return controller === undefined ? keyboard : operation === 7 ? keyboard & controller : keyboard | controller;
+      return Number(keyboard === 1 || this.joypadDirectionState(direction, operation) === 1);
     }
     if (root === 86 && member === 10) {
       // 1.1.141.3 0x552dc3: input.get_last_input_device (0 = keyboard/mouse).

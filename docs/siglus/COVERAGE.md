@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-02T03:18:34.827Z`
+Generated: `2026-12-02T19:09:19.854Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,12 +21,12 @@ Generated: `2026-12-02T03:18:34.827Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 557 | 448 | 259 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 559 | 450 | 259 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
 | `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 30 | 30 | 47 | 0 | 1 | 0 |
 | `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 280 | 219 | 96 | 791 | 1,254 | 0 | 12 | 0 |
 | `property` | 395 | 395 | 395 | 395 | 395 | 395 | 122 | 130 | 107 | 280 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 113 | 62 | 21 | 171 | 277 | 0 | 93 | 0 |
+| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 115 | 64 | 21 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
@@ -172,3 +172,7 @@ Generated: `2026-12-02T03:18:34.827Z`
 - `disc-111` [fixed]: script.start_bgm_fade / end_bgm_fade (64.36/37) now maintain a persistent scriptBgmFade (+0x497) flag on SiglusAudio/PlayerSave instead of clobbering voiceDuck; voice-triggered BGM ducking now requires effective KOE volume > 0.
 - `disc-112` [fixed]: Implemented missing script (root 64) flags and getters with save/load persistence: 64.9 (get_mwnd_anime_off, +0x37e), 64.56/57 (+0x381), 64.68..73 (+0x49d..+0x49f), and 64.77..82 (mouse_cursor_hide_onoff +0x364 & hide_time +0x368 overrides with -1 reset).
 - `disc-113` [fixed]: evalObjectIntEvent now truncates evaluated values to signed integers matching native (int) casts and preserves signed delay_time (allowing negative pre-advance); runObjectIntEvent wait/wait_key (4/10) now clears stale DOM positionEvents/scaleEvents/horizontalMotion.
+- `disc-114` [fixed]: input[0]/input[1] (86.0/86.1) now aggregate the native confirm/cancel source lists: confirm = {VK_LBUTTON, VK_RETURN, 'X', pad A 0x204} and cancel = {VK_RBUTTON, VK_ESCAPE, 'Z', pad B 0x205}, built at 0x645df4/0x645ebf from 0xa87540/0xa87550 and matched as a disjunction by 0x645280. Previously only the pointer surface was read, so X/Z and pad A/B never registered and Space incorrectly did.
+- `disc-115` [fixed]: Mouse button queries (46.6/46.7 operations 1/4/5/6/7) now read only the native mouse button slice; the shared input state previously also carried Enter/Space/Escape presses, so mouse.left.is_down was true while Return was held and mouse.right.is_down while Escape was held. Keyboard state is recorded exclusively in the 0x6c0c00 keylist.
+- `disc-116` [fixed]: Directional input (86.6..86.9) now ORs the keyboard, d-pad and stick entries of the 0x645a20 list for every state, including is_up (op 7); the previous code AND-ed the enabled pad sources and AND-ed the controller result with the keyboard for op 7. key[0x402..0x405] (root 24) no longer invents a directional remap because 0x552ff0 rejects key indices above 0xFF.
+- `disc-117` [fixed]: Mouse flick angle command (46.6/46.7 op 0) now uses native cvttsd2si((180.0 - (angle / float(pi)) * 180.0) * 10.0) returning 0..1800 tenths of a degree instead of 0..10.
