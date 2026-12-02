@@ -4216,3 +4216,25 @@ test('Batch 7 native parity & Stage 3 burn-down: FLAG/CALL_FLAG sizes & strlist/
   assert.equal(await cmd([63, 144], 1), 0);
   assert.deepEqual(charEnabledCalls, [[1, undefined]]);
 });
+
+test('mouse flick angle command uses native 0..1800 tenths-of-a-degree scale (1.1.141.3 0x5533a5)', async () => {
+  const player = makeMockPlayer({
+    pointerFlicks: [undefined, {angle: 0, pixelsPerSecond: 0, millimetresPerSecond: 0}],
+    pointerFlickActive: [false, false],
+  });
+  const op = (member, operation) => player.command({path: [46, member, operation], args: [], named: []});
+  // member 6 reads button slot 1 (right); member 7 reads button slot 0 (left).
+  // trunc((180 - (angle / Math.fround(Math.PI)) * 180) * 10)
+  assert.equal(await op(6, 0), 1800);
+  player.pointerFlicks[1] = {angle: Math.PI / 2, pixelsPerSecond: 0, millimetresPerSecond: 0};
+  assert.equal(await op(6, 0), 900);
+  player.pointerFlicks[1] = {angle: Math.fround(Math.PI), pixelsPerSecond: 0, millimetresPerSecond: 0};
+  assert.equal(await op(6, 0), 0);
+  player.pointerFlicks[1] = {angle: -Math.PI / 2, pixelsPerSecond: 0, millimetresPerSecond: 0};
+  // Native divisor 0xa86d10 is float(pi) > Math.PI, so -Math.PI/2 truncates to 2699 while -float(pi)/2 gives 2700.
+  assert.equal(await op(6, 0), 2699);
+  player.pointerFlicks[1] = {angle: -Math.fround(Math.PI) / 2, pixelsPerSecond: 0, millimetresPerSecond: 0};
+  assert.equal(await op(6, 0), 2700);
+  player.pointerFlicks[0] = {angle: 0, pixelsPerSecond: 0, millimetresPerSecond: 0};
+  assert.equal(await op(7, 0), 1800);
+});

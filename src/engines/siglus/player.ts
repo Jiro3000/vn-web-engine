@@ -8359,7 +8359,8 @@ export class SiglusPlayer {
       // 0x553389–0x5533fb exposes the sampled release gesture without consuming it.
       const flick = this.pointerFlicks?.[button];
       if (operation === 10) return Number(this.pointerFlickActive?.[button] ?? false);
-      if (operation === 0) return Math.trunc((1 - (flick?.angle ?? 0) / Math.fround(Math.PI)) * 10);
+      // 1.1.141.3 0x5533a5–0x5533ca: cvttsd2si((180.0 - (angle / float(pi)) * 180.0) * 10.0)
+      if (operation === 0) return Math.trunc((180 - ((flick?.angle ?? 0) / Math.fround(Math.PI)) * 180) * 10);
       if (operation === 14) return Math.trunc(flick?.pixelsPerSecond ?? 0);
       if (operation === 15) return Math.trunc(flick?.millimetresPerSecond ?? 0);
       return this.display.inputState(button, operation!);
