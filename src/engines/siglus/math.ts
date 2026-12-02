@@ -7,6 +7,11 @@
 const PI_OVER_180_F32 = Math.fround(Math.PI / 180);
 const RAD_TO_DEG_F32 = Math.fround(180 / Math.PI);
 
+function siglusTruncateInt32(value: number): number {
+  const integer = Math.trunc(value);
+  return integer >= -0x80000000 && integer <= 0x7fffffff ? integer || 0 : -0x80000000;
+}
+
 /** Native 1.1.141.3 0x55eea0: round-half-away-from-zero to int32. */
 function siglusRoundHalfAway(value: number): number {
   if (value > 0) return Math.trunc(value + 0.5) | 0;
@@ -14,20 +19,44 @@ function siglusRoundHalfAway(value: number): number {
   return 0;
 }
 
+function siglusScaledTrig(deg10: number, scale: number, trig: (radians: number) => number): number {
+  // 0x55f107 and 0x55f143 use mulss, divss and mulss before truncating.
+  const scaledRadians = Math.fround(Math.fround(deg10 | 0) * PI_OVER_180_F32);
+  const radians = Math.fround(scaledRadians / 10);
+  const scaled = Math.fround(Math.fround(trig(radians)) * Math.fround(scale | 0));
+  return siglusTruncateInt32(scaled);
+}
+
 export function siglusSin(deg10: number, scale: number): number {
-  const rad = Math.fround((Math.fround(deg10 | 0) * PI_OVER_180_F32) / 10);
-  return Math.trunc(Math.fround(Math.sin(rad)) * Math.fround(scale | 0)) | 0;
+  return siglusScaledTrig(deg10, scale, Math.sin);
 }
 
 export function siglusCos(deg10: number, scale: number): number {
-  const rad = Math.fround((Math.fround(deg10 | 0) * PI_OVER_180_F32) / 10);
-  return Math.trunc(Math.fround(Math.cos(rad)) * Math.fround(scale | 0)) | 0;
+  return siglusScaledTrig(deg10, scale, Math.cos);
 }
 
 /** Native 1.1.141.3 0x55f165 -> 0x562eb0 (math.tan): angle in tenths of a degree. */
 export function siglusTan(deg10: number, scale: number): number {
   const rad = Math.fround((Math.fround(deg10 | 0) * PI_OVER_180_F32) / 10);
   return Math.trunc(Math.fround(Math.tan(rad)) * Math.fround(scale | 0)) | 0;
+}
+
+/** Native 1.1.141.3 0x55f333 subtracts in int32 before evaluating the interpolation as doubles. */
+export function siglusLinear(x: number, startX: number, startY: number, endX: number, endY: number): number {
+  const span = (endX - startX) | 0;
+  if (span === 0) return startY | 0;
+  const dx = (x - startX) | 0;
+  const dy = (endY - startY) | 0;
+  return siglusTruncateInt32((startY | 0) + (dy * dx) / span);
+}
+
+/** Native 1.1.141.3 0x55f033..0x55f101: log2 divides by the float result of logf(2). */
+export function siglusLog(value: number, scale: number, base: 'e' | 2 | 10): number {
+  const input = Math.max(1, value | 0);
+  const logarithm = base === 10 ? Math.log10(input)
+    : base === 2 ? Math.log(input) / Math.fround(Math.log(2))
+    : Math.log(input);
+  return siglusTruncateInt32(logarithm * (scale | 0));
 }
 
 /** Native 1.1.141.3 0x55f187 (math.asin): returns angle in tenths of a degree. */

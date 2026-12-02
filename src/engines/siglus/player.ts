@@ -23,6 +23,8 @@ import {
   siglusAsin,
   siglusAtan,
   siglusCos,
+  siglusLinear,
+  siglusLog,
   siglusSin,
   siglusTan,
   siglusTostrPad,
@@ -108,7 +110,19 @@ const emptyDrawObject = (): DrawObject => ({
   pattern: 0,
   visible: false,
 });
-const systemFlags = new Set([6, 7, 133, 134, 223, 251, 258]);
+const systemFlags = new Set([6, 7, 133, 134]);
+const syscomMenuFirstMember = {
+  MSG_BACK: 194,
+  READ_SKIP: 202,
+  AUTO_SKIP: 209,
+  AUTO_MODE: 216,
+  HIDE_MWND: 223,
+  SAVE: 251,
+  LOAD: 258,
+};
+type SyscomMenu = keyof typeof syscomMenuFirstMember;
+type SyscomMenuFlags = readonly [exists: boolean, enabled: boolean];
+type SyscomMenus = Partial<Record<SyscomMenu, SyscomMenuFlags>>;
 // In 1.1.102.1, members 30/31 set the flag read by the script diagnostics panel at 0x573b42.
 const scriptFlags = new Set([
   30, 31, 12, 13, 32, 33, 48, 51, 54, 55,
@@ -157,6 +171,41 @@ const playbackLimits = {
 const playbackSwitches = ['messageNowait', 'voiceDuckEnabled'] as const;
 type PlaybackSettings = Record<keyof typeof playbackLimits, number> &
   Record<(typeof playbackSwitches)[number], boolean>;
+
+// 1.1.141.3 0x54d970 (screen): direct screen effect props alias screen.effect[0] ([screen+0x144]).
+const SCREEN_PROP_TO_EFFECT: Record<number, number> = {
+  10: 0, // x (+0xa4)
+  26: 1, // y (+0xd0)
+  27: 2, // z (+0xfc)
+  0: 3, // mono (+0x128)
+  2: 4, // reverse (+0x154)
+  3: 5, // bright (+0x180)
+  4: 6, // dark (+0x1ac)
+  5: 7, // color_r (+0x1d8)
+  6: 8, // color_g (+0x204)
+  7: 9, // color_b (+0x230)
+  8: 10, // color_rate (+0x25c)
+  19: 11, // add_r (+0x288)
+  20: 12, // add_g (+0x2b4)
+  21: 13, // add_b (+0x2e0)
+};
+// 1.1.141.3 0x54d970 (screen): direct screen intEvent channels alias screen.effect[0] channels 14..27.
+const SCREEN_EVENT_TO_EFFECT: Record<number, number> = {
+  28: 14, // x_eve (+0xa0)
+  29: 15, // y_eve (+0xcc)
+  30: 16, // z_eve (+0xf8)
+  11: 17, // mono_eve (+0x124)
+  12: 18, // reverse_eve (+0x150)
+  13: 19, // bright_eve (+0x17c)
+  14: 20, // dark_eve (+0x1a8)
+  15: 21, // color_r_eve (+0x1d4)
+  16: 22, // color_g_eve (+0x200)
+  17: 23, // color_b_eve (+0x22c)
+  18: 24, // color_rate_eve (+0x258)
+  22: 25, // add_r_eve (+0x284)
+  23: 26, // add_g_eve (+0x2b0)
+  24: 27, // add_b_eve (+0x2dc)
+};
 
 interface RealCounter {
   start: number;
@@ -292,8 +341,8 @@ interface PlayerSave {
     messageButtons: boolean;
     returnMenu?: [enabled: boolean, visible: boolean];
     disabledButtons: number[];
-    save: boolean;
-    load: boolean;
+    save?: boolean;
+    load?: boolean;
     selectionReturnFlags?: [boolean, boolean];
     controlSkip: boolean;
     skipUnread?: boolean;
@@ -309,7 +358,9 @@ interface PlayerSave {
     scriptHistoryRecordingDisabled?: boolean;
     scriptAutoSavePointDisabled?: boolean;
     shortcutDisabled?: boolean;
+    syscomMenus?: SyscomMenus;
     hideMwndEnabled?: boolean;
+    scriptHideMwndDisabled?: boolean;
     mwndBtnTouchEnabled?: boolean;
     endMsgByKeyDisabled?: boolean;
     scriptMessageNowait?: boolean;
@@ -408,12 +459,11 @@ export class SiglusPlayer {
   private readonly selectionSaves: PlayerSave[] = [];
   private stagedSelectionSave?: PlayerSave;
   private selectionReturnFlags: [boolean, boolean] = [true, true];
-  private msgBackEnabled = true;
   private scriptMsgBackDisabled = false;
   private scriptHistoryRecordingDisabled = false;
   private scriptAutoSavePointDisabled = false;
   private shortcutDisabled = false;
-  private hideMwndEnabled = true;
+  private scriptHideMwndDisabled = false;
   private mwndBtnTouchEnabled = true;
   private endMsgByKeyDisabled = false;
   private scriptMessageNowait = false;
@@ -458,6 +508,8 @@ export class SiglusPlayer {
     return this.systemCallDepth > 0;
   }
   private readSkipEnabled = false;
+  private playTimeBase = 0n;
+  private playTimeStartedAt?: number;
   private requestedFrameAction?: SiglusFrameAction;
   private readonly globalExtraSwitches = new Map<number, boolean>();
   private readonly localExtraSwitches = new Map<number, number>();
@@ -572,11 +624,10 @@ export class SiglusPlayer {
   private readonly movies: BrowserFullscreenMoviePlayer;
   private readonly objectMovies = new Set<SiglusOmvPlayback>();
   private vm!: SiglusVm;
-  private saveEnabled = true;
   private messageButtonsEnabled = true;
   private returnMenuState?: [enabled: boolean, visible: boolean];
+  private syscomMenus?: SyscomMenus;
   private readonly disabledMessageButtons = new Set<number>();
-  private loadEnabled = true;
   private saveStore?: IndexedDbStore;
   private readonly saves = new Map<number, PlayerSave>();
   private readonly quickSaves = new Map<number, PlayerSave>();
@@ -607,12 +658,12 @@ export class SiglusPlayer {
   private readonly castAnchors = new Map<string, Value>();
   private readonly usesLegacyIncludes: boolean;
   private readonly databases = new Map<number, Promise<SiglusDbs | undefined>>();
-  private readonly g00Buffers = new Map<number, unknown>();
   private readonly bgmListened = new Set<string>();
   private readonly cgTable = new Map<string, number>();
   private readonly cgNameByFlag = new Map<number, string>();
   private readonly cgFlags = new Set<number>();
   private readonly cgFlagLimit: number;
+  private cgEntryFlags?: readonly (number | undefined)[];
   private cgTableLoaded = false;
   private cgTableDisabled = false;
   private readonly noSaveObjectIds: ReadonlySet<number>;
@@ -621,6 +672,7 @@ export class SiglusPlayer {
   private readonly namaeAliases = new Map<string, string>();
   private readonly frameActions = new Map<string, ActiveFrameAction>();
   private readonly frameActionCounters = new Map<string, RealCounter>();
+  private readonly endingFrameActions = new Set<string>();
   private readonly pendingButtonCalls: {scene: string; command: string}[] = [];
   private flushingButtonCalls = false;
   private mainFrameActionDepth?: number;
@@ -889,7 +941,7 @@ export class SiglusPlayer {
           this.revealMessage();
           return true;
         }
-        if ((this.waitingForPage || this.printing) && this.hideMwndEnabled && !this.messageHidden) {
+        if ((this.waitingForPage || this.printing) && this.hideMwndAvailable() && !this.messageHidden) {
           this.setUserMessageHidden(true);
           return true;
         }
@@ -904,9 +956,7 @@ export class SiglusPlayer {
           this.waitingForPage &&
           !this.systemCallActive &&
           !this.userMessageHidden &&
-          this.msgBackEnabled &&
-          !this.scriptMsgBackDisabled &&
-          this.backlog.length
+          this.msgBackAvailable()
         ) {
           event.preventDefault();
           this.wait?.(5);
@@ -967,6 +1017,7 @@ export class SiglusPlayer {
     for (const type of ['focus', 'blur'] as const)
       document.defaultView?.addEventListener(type, refreshFrameInput, frameInputOptions);
     document.addEventListener('visibilitychange', refreshFrameInput, frameInputOptions);
+    document.defaultView?.addEventListener('pagehide', () => this.persistPlayTime(), frameInputOptions);
     this.movies = new BrowserFullscreenMoviePlayer({
       document: root.ownerDocument,
       container: this.display.stage,
@@ -994,7 +1045,8 @@ export class SiglusPlayer {
     if (bgmtable) {
       try {
         for (const name of JSON.parse(bgmtable) as string[])
-          if (typeof name === 'string') this.bgmListened.add(name.toLowerCase());
+          if (typeof name === 'string' && this.audio.hasBgmTrack(name))
+            this.bgmListened.add(name.toLowerCase());
       } catch {
         // Ignore malformed bgmtable record
       }
@@ -1105,6 +1157,7 @@ export class SiglusPlayer {
     this.applyMessageFont();
     this.applyScreenSettings();
     this.display.setMessageFilter(this.filterColor);
+    this.startPlayTime();
     const [menu, entry] = (this.game.config.get('MENU_SCENE') ?? '"_titlemenu", 0').split(',');
     this.vm = new SiglusVm(
       this.game.pack,
@@ -1305,6 +1358,29 @@ export class SiglusPlayer {
     if (value === undefined) this.options.delete(option);
     else this.options.set(option, value);
     this.persistOptions();
+  }
+
+  private startPlayTime(): number {
+    if (this.playTimeStartedAt === undefined) {
+      const stored = globalThis.localStorage?.getItem(this.game.saveKey + ':play-time');
+      this.playTimeBase = stored && /^-?\d{1,19}$/.test(stored) ? BigInt.asIntN(64, BigInt(stored)) : 0n;
+      this.playTimeStartedAt = Math.trunc(performance.now());
+    }
+    return this.playTimeStartedAt;
+  }
+
+  private totalPlayTime(): bigint {
+    const startedAt = this.startPlayTime();
+    return BigInt.asIntN(64, this.playTimeBase + BigInt(Math.trunc(performance.now()) - startedAt));
+  }
+
+  private persistPlayTime(): void {
+    if (this.playTimeStartedAt === undefined) return;
+    try {
+      globalThis.localStorage?.setItem(this.game.saveKey + ':play-time', this.totalPlayTime().toString());
+    } catch (error) {
+      console.warn('Could not save Siglus play time', error);
+    }
   }
 
   private persistOptions(): void {
@@ -1752,6 +1828,11 @@ export class SiglusPlayer {
     ) {
       return this.effectProperty(`${path[0]}.${path[3]}`, path[4]!, value);
     }
+    if (path[0] === 70 && path.length === 2) {
+      // 1.1.141.3 0x54d970 (screen): direct screen props alias screen.effect[0] ([screen+0x144]).
+      const mappedProp = SCREEN_PROP_TO_EFFECT[path[1]!];
+      if (mappedProp !== undefined) return this.effectProperty('70.0', mappedProp, value);
+    }
     // objbtngroup properties (0x562970): 8=order, 13=layer (e.g. excall[i].front.objbtngroup[g].order/layer)
     if (
       (path[0] === 65 && path[1] === -1 && path[3] === 1 && path[4] === 6 && path[5] === -1 && path.length === 8) ||
@@ -2165,7 +2246,7 @@ export class SiglusPlayer {
     if (continuesMessage) {
       this.root.dataset.page = String(++this.pages);
       this.tracePage();
-      if (!this.skipping && this.saveEnabled && !this.scriptAutoSavePointDisabled) {
+      if (!this.skipping && this.syscomMenuFlags('SAVE')[1] && !this.scriptAutoSavePointDisabled) {
         this.savePoint = {
           ...this.captureSave(),
           messagePause: {readFlags: [...this.pageReadFlags], voices: this.pageVoices},
@@ -2189,8 +2270,8 @@ export class SiglusPlayer {
       ? {...this.display.saveMessage(), voices: this.pageVoices}
       : undefined;
     if (history) this.addHistory(history);
-    const makeSavePoint = this.saveEnabled && !this.scriptAutoSavePointDisabled;
-    const needHistoryPoint = makeSavePoint && this.loadEnabled;
+    const makeSavePoint = this.syscomMenuFlags('SAVE')[1] && !this.scriptAutoSavePointDisabled;
+    const needHistoryPoint = makeSavePoint && this.syscomMenuFlags('LOAD')[1];
     const needSavePoint = makeSavePoint && !this.skipping;
     const baseSnapshot = needHistoryPoint || needSavePoint ? this.captureSave(true, false) : undefined;
     if (needHistoryPoint && baseSnapshot) {
@@ -2211,13 +2292,7 @@ export class SiglusPlayer {
     if (!this.keyWaitDisabled) {
       await this.waitAtPage();
     }
-    this.autoModeMojiCnt = 0;
-    // 1.1.141.3 0x554270 (mwnd.clear): clear skip_trigger_fired (+0x1a5) and one-shot async mode.
-    this.skipTriggerFired = false;
-    if (this.msgAsyncModeOnce) {
-      this.msgAsyncMode = false;
-      this.msgAsyncModeOnce = false;
-    }
+    this.clearMessageWaitState(messageWindow);
     // 1.1.141.3 0x55424e lines 304-309: stop voice (100ms fade, 0x612760) unless script_koe_dont_stop_on (+0x379),
     // or when script_koe_dont_stop_off (+0x37a) overrides config KOE_DONT_STOP_ONOFF (+0x199).
     if (this.shouldStopVoiceOnClear()) {
@@ -2228,6 +2303,17 @@ export class SiglusPlayer {
     // The next page can set its face before its first name or text command.
     this.messageFaces.delete(messageWindow);
     this.pendingText = false;
+  }
+
+  private clearMessageWaitState(window: number): void {
+    // 1.1.141.3 0x55424e resets the skip trigger, one-shot async mode and auto character count.
+    this.skipTriggerFired = false;
+    if (this.msgAsyncModeOnce) {
+      this.msgAsyncMode = false;
+      this.msgAsyncModeOnce = false;
+    }
+    this.autoModeMojiCnt = 0;
+    if (this.voiceAutoWaitBypassWindow === window) this.voiceAutoWaitBypassWindow = undefined;
   }
 
   private shouldStopVoiceOnClear(): boolean {
@@ -2392,8 +2478,47 @@ export class SiglusPlayer {
     this.root.dispatchEvent(new CustomEvent('siglus-page', {detail: {skipping: this.skipping}}));
   }
 
+  private syscomMenuFlags(menu: SyscomMenu): SyscomMenuFlags {
+    const menus = (this.syscomMenus ??= {});
+    if (menus[menu]) return menus[menu];
+    // 1.1.141.3 Gameexe (0x695023..0x695047, 0x69b61d..0x69b782) and runtime defaults (0x66b460).
+    const [exists = '1', enabled = '1'] = this.game?.config?.get(`SYSCOMMENU.${menu}`)?.split(',') ?? [];
+    return (menus[menu] = [Number(exists) !== 0, Number(enabled) !== 0]);
+  }
+
+  private msgBackAvailable(): boolean {
+    // 1.1.141.3 0x66b8d0: MSG_BACK requires exist (+0xe), enable (+0xf), backlog > 0, and !scriptMsgBackDisabled.
+    const [exists, enabled] = this.syscomMenuFlags('MSG_BACK');
+    return exists && enabled && !this.scriptMsgBackDisabled && this.backlog.length > 0;
+  }
+
+  private saveAvailable(): boolean {
+    // 1.1.141.3 0x66bad0: SAVE requires exist (+0x10), enable (+0x11), and an available save checkpoint.
+    const [exists, enabled] = this.syscomMenuFlags('SAVE');
+    return exists && enabled && Boolean(this.savePoint);
+  }
+
+  private loadAvailable(): boolean {
+    // 1.1.141.3 0x66bc50: LOAD requires exist (+0x12) and enable (+0x13) independently of save slots.
+    const [exists, enabled] = this.syscomMenuFlags('LOAD');
+    return exists && enabled;
+  }
+
+  private hideMwndAvailable(): boolean {
+    const [exists, enabled] = this.syscomMenuFlags('HIDE_MWND');
+    return exists && enabled && !this.scriptHideMwndDisabled;
+  }
+
+  private readSkipAvailable(): boolean {
+    const [exists, enabled] = this.syscomMenuFlags('READ_SKIP');
+    return (
+      exists && enabled &&
+      (this.pageAlreadyRead || Boolean(this.skipUnreadOverride) || this.systemOption('SKIP_UNREAD_MESSAGE_ONOFF'))
+    );
+  }
+
   private setUserMessageHidden(hidden: boolean): void {
-    if (hidden && !this.hideMwndEnabled) return;
+    if (hidden && !this.syscomMenuFlags('HIDE_MWND')[1]) return;
     if (hidden) this.readSkipEnabled = this.autoEnabled = false;
     this.userMessageHidden = hidden;
     this.display.setMessageDisplayed(!hidden && !this.messageHidden);
@@ -2416,38 +2541,37 @@ export class SiglusPlayer {
     let enabled: boolean;
     switch (type) {
       case 'auto_mode':
-        enabled = true;
+        enabled = this.syscomMenuFlags('AUTO_MODE').every(Boolean);
         break;
       case 'global_switch':
       case 'none':
         enabled = Boolean(call);
         break;
       case 'read_skip':
-        enabled =
-          this.readSkipEnabled || (this.skipAllowed && (this.pageAlreadyRead || this.skipUnread));
+        enabled = this.readSkipAvailable();
         break;
       case 'config':
         enabled = this.game.config.has('CONFIG_SCENE');
         break;
       case 'msg_log':
-        enabled = this.msgBackEnabled && !this.scriptMsgBackDisabled && this.backlog.length > 0;
+        enabled = this.msgBackAvailable();
         break;
       case 'koe_play':
         enabled = Boolean(this.backlog.at(-1)?.voices.length);
         break;
       case 'close_mwnd':
-        enabled = this.hideMwndEnabled;
+        enabled = this.hideMwndAvailable();
         break;
       case 'return_sel':
         enabled = this.selectionReturnFlags.every(Boolean) && this.selectionSaves.length > 0;
         break;
       case 'save':
       case 'qsave':
-        enabled = this.saveEnabled && Boolean(this.savePoint);
+        enabled = this.saveAvailable();
         break;
       case 'load':
       case 'qload':
-        enabled = this.loadEnabled && (type !== 'qload' || this.quickSaves.size > 0);
+        enabled = this.loadAvailable() && (type !== 'qload' || this.quickSaves.size > 0);
         break;
       default:
         enabled = false;
@@ -2544,7 +2668,10 @@ export class SiglusPlayer {
             : this.playback.autoMinimumWait
           : 0;
         const autoChars = this.autoModeMojiCnt || this.pageCharacters;
-        let waitingForVoice = autoActive && this.audio?.channelState?.('voice') === 1;
+        let waitingForVoice =
+          autoActive &&
+          this.voiceAutoWaitBypassWindow !== this.display.messageWindow &&
+          this.audio?.channelState?.('voice') === 1;
         let deadline =
           !autoActive || waitingForVoice
             ? undefined
@@ -2622,9 +2749,9 @@ export class SiglusPlayer {
       else if (type === 'save') await this.callSystemScene('SAVE_SCENE');
       else if (type === 'load') await this.callSystemScene('LOAD_SCENE');
       else if (type === 'qsave') {
-        if (this.saveEnabled && this.savePoint && this.saveStore) {
+        if (this.saveAvailable() && this.saveStore) {
           const snapshot: PlayerSave = {
-            ...this.attachHistoryToSave(this.savePoint),
+            ...this.attachHistoryToSave(this.savePoint!),
             timestamp: Date.now(),
             thumbnail: this.display.captureThumbnail(),
           };
@@ -2632,7 +2759,7 @@ export class SiglusPlayer {
           await this.playSystemSound(4);
         }
       } else if (type === 'qload') {
-        if (this.loadEnabled) {
+        if (this.loadAvailable()) {
           const slot = this.newestSlot(this.quickSaves);
           const target = slot >= 0 ? this.quickSaves.get(slot) : undefined;
           if (target) {
@@ -2731,8 +2858,6 @@ export class SiglusPlayer {
         messageButtons: this.messageButtonsEnabled,
         returnMenu: this.returnMenuState && [...this.returnMenuState],
         disabledButtons: [...this.disabledMessageButtons],
-        save: this.saveEnabled,
-        load: this.loadEnabled,
         selectionReturnFlags: [...this.selectionReturnFlags],
         controlSkip: this.skipAllowed,
         skipUnread: this.skipUnreadOverride,
@@ -2743,12 +2868,12 @@ export class SiglusPlayer {
         localExtraModeValues: this.localExtraModeValues.size ? [...this.localExtraModeValues] : undefined,
         localExtraModeEnable: this.localExtraModeEnable.size ? [...this.localExtraModeEnable] : undefined,
         localExtraModeExist: this.localExtraModeExist.size ? [...this.localExtraModeExist] : undefined,
-        msgBackEnabled: this.msgBackEnabled,
         scriptMsgBackDisabled: this.scriptMsgBackDisabled || undefined,
         scriptHistoryRecordingDisabled: this.scriptHistoryRecordingDisabled || undefined,
         scriptAutoSavePointDisabled: this.scriptAutoSavePointDisabled || undefined,
         shortcutDisabled: this.shortcutDisabled || undefined,
-        hideMwndEnabled: this.hideMwndEnabled,
+        syscomMenus: this.syscomMenus && {...this.syscomMenus},
+        scriptHideMwndDisabled: this.scriptHideMwndDisabled || undefined,
         mwndBtnTouchEnabled: this.mwndBtnTouchEnabled,
         endMsgByKeyDisabled: this.endMsgByKeyDisabled || undefined,
         scriptMessageNowait: this.scriptMessageNowait || undefined,
@@ -3313,6 +3438,7 @@ export class SiglusPlayer {
       if (entry) this.historyPoints.set(entry, point);
     }
     this.pageVoices = [...(save.messagePause?.voices ?? [])];
+    this.voiceAutoWaitBypassWindow = undefined;
     this.pageReadFlags = [...(save.messagePause?.readFlags ?? [])];
     this.revealWholePage = false;
     this.systemMenuEnabled = save.controls?.systemMenu ?? true;
@@ -3320,8 +3446,6 @@ export class SiglusPlayer {
     this.returnMenuState = save.controls?.returnMenu && [...save.controls.returnMenu];
     this.disabledMessageButtons.clear();
     for (const id of save.controls?.disabledButtons ?? []) this.disabledMessageButtons.add(id);
-    this.saveEnabled = save.controls?.save ?? true;
-    this.loadEnabled = save.controls?.load ?? true;
     this.selectionReturnFlags = [...(save.controls?.selectionReturnFlags ?? [true, true])];
     this.skipAllowed = save.controls?.controlSkip ?? true;
     this.skipUnreadOverride = save.controls?.skipUnread;
@@ -3336,12 +3460,23 @@ export class SiglusPlayer {
     for (const [group, cancel] of save.controls?.backButtonGroups ?? [])
       this.backButtonGroups.set(group, cancel);
     this.scriptMessageAnimationsDisabled = save.controls?.messageAnimationsOff ?? false;
-    this.msgBackEnabled = save.controls?.msgBackEnabled ?? true;
     this.scriptMsgBackDisabled = save.controls?.scriptMsgBackDisabled ?? false;
     this.scriptHistoryRecordingDisabled = save.controls?.scriptHistoryRecordingDisabled ?? false;
     this.scriptAutoSavePointDisabled = save.controls?.scriptAutoSavePointDisabled ?? false;
     this.shortcutDisabled = save.controls?.shortcutDisabled ?? false;
-    this.hideMwndEnabled = save.controls?.hideMwndEnabled ?? true;
+    this.syscomMenus = save.controls?.syscomMenus && {...save.controls.syscomMenus};
+    for (const [menu, legacy] of [
+      ['HIDE_MWND', save.controls?.hideMwndEnabled],
+      ['MSG_BACK', save.controls?.msgBackEnabled],
+      ['SAVE', save.controls?.save],
+      ['LOAD', save.controls?.load],
+    ] as const) {
+      if (!this.syscomMenus?.[menu] && legacy !== undefined) {
+        const [exists] = this.syscomMenuFlags(menu);
+        this.syscomMenus = {...this.syscomMenus, [menu]: [exists, legacy]};
+      }
+    }
+    this.scriptHideMwndDisabled = save.controls?.scriptHideMwndDisabled ?? false;
     this.mwndBtnTouchEnabled = save.controls?.mwndBtnTouchEnabled ?? true;
     this.endMsgByKeyDisabled = save.controls?.endMsgByKeyDisabled ?? false;
     this.scriptMessageNowait = save.controls?.scriptMessageNowait ?? false;
@@ -4050,6 +4185,7 @@ export class SiglusPlayer {
     this.clearStageObjectPages();
     this.messageObjects?.clear();
     this.messageFaces?.clear();
+    this.voiceAutoWaitBypassWindow = undefined;
     this.messageOpenAnimations?.clear();
     this.messageCloseAnimations?.clear();
     this.mwndWindowOverrides?.clear();
@@ -4359,6 +4495,25 @@ export class SiglusPlayer {
     return String(this.stageProperties.get('$bs_dress_info.-1.' + slot) || '01');
   }
 
+  private async startMovie(name: string): Promise<void> {
+    // 1.1.141.3 0x565100 case 0 (mov.play): starts non-blocking movie playback (0x5daee0).
+    this.movieError = undefined;
+    this.root.dataset.movie = name;
+    this.display.pageControls();
+    const volume = siglusVolumeGain(this.audio.volume('MOV'));
+    const attenuation = volume > 0 ? 2000 * Math.log10(volume) : -10000;
+    if (!(await this.movies.play({path: name, attenuation, renderer: 0}))) {
+      delete this.root.dataset.movie;
+      throw new Error('Missing Siglus movie ' + name);
+    }
+  }
+
+  private stopMovie(): void {
+    // 1.1.141.3 0x565100 case 1 (mov.stop): stops active fullscreen movie (0x5daf30).
+    this.movies.close();
+    delete this.root.dataset.movie;
+  }
+
   private async movie(name: string, skippable: boolean): Promise<number> {
     this.skip = false;
     this.readSkipEnabled = false;
@@ -4618,6 +4773,7 @@ export class SiglusPlayer {
   private historyTarget?: PlayerSave;
   private historyOpen = false;
   private pageVoices: SiglusHistoryEntry['voices'] = [];
+  private voiceAutoWaitBypassWindow?: number;
 
   private addHistory(entry: SiglusHistoryEntry): void {
     if (!entry.text.length) return;
@@ -4642,6 +4798,34 @@ export class SiglusPlayer {
     // (switch[1] in auto mode, switch[0] in normal mode); otherwise 100 (1.0x).
     const auto = this.autoEnabled || this.scriptAutoMode;
     return this.voiceSpeedSwitches[auto ? 1 : 0] ? this.voiceSpeedRate / 100 : 1;
+  }
+
+  private async messageVoice(command: SiglusCommand, op: 9 | 26 | 27, window: number): Promise<number> {
+    const {args, named, readFlag, scene} = command;
+    const positional = args.length - named.length;
+    const id = Number(positional > 0 ? args[0] : 0);
+    const character = positional > 1 ? Number(args[1]) : undefined;
+    const namedFlag = (key: number): boolean => {
+      const index = named.indexOf(key);
+      return index >= 0 && Boolean(Number(args[positional + index]));
+    };
+    // 1.1.141.3 0x65995e checks the cue's read flag before deciding whether to skip it.
+    if (readFlag !== undefined && readFlag >= 0) {
+      if (!this.skipUnread && !this.readFlags.get(scene)?.has(readFlag)) this.readSkipEnabled = false;
+      this.pageReadFlags.push({scene, flag: readFlag});
+    }
+    this.pageVoices = [...this.pageVoices, {id, character}];
+    // 0x659976: koe named(1) bypasses skip suppression. named(0) is saved at +0x1fd
+    // and bypasses the voice portion of a subsequent auto page wait (0x67da98).
+    if (this.voiceMode === 1 || (this.skipping && !(op === 9 && namedFlag(1)))) return 0;
+    this.voiceAutoWaitBypassWindow = op === 9 && namedFlag(0) ? window : undefined;
+    const rate = this.voicePlaybackRate();
+    if (op === 9) {
+      this.audio.voiceStart(id, 'voice', character, undefined, rate);
+      return 0;
+    }
+    if (!(await this.playVoiceSafe(id, 'voice', character, rate))) return 0;
+    return this.waitAudio('voice', op === 27);
   }
 
   private async playVoiceSafe(
@@ -4695,7 +4879,7 @@ export class SiglusPlayer {
               if (!this.controller.signal.aborted) console.error(error);
             });
           },
-          (entry) => this.loadEnabled && this.historyPoints.has(entry),
+          (entry) => this.loadAvailable() && this.historyPoints.has(entry),
           focus,
         );
       } finally {
@@ -4730,7 +4914,7 @@ export class SiglusPlayer {
 
   private recordBgmListened(name: string): void {
     const key = name.toLowerCase();
-    if (!key || this.bgmListened.has(key)) return;
+    if (this.bgmListened.has(key) || !this.audio.hasBgmTrack(key)) return;
     this.bgmListened.add(key);
     localStorage.setItem(this.game.saveKey + ':bgmtable', JSON.stringify([...this.bgmListened]));
   }
@@ -4744,16 +4928,16 @@ export class SiglusPlayer {
     const file = this.game.files.get(`dat/${lower}`) ?? this.game.files.get(lower);
     if (!file) return;
     const parsed = parseCgTable(new Uint8Array(await file.read(0, file.size)));
-    for (const entry of parsed.entries) {
-      if (entry.flagNo >= 0 && (!this.cgFlagLimit || entry.flagNo < this.cgFlagLimit)) {
-        if (entry.name) {
-          this.cgTable.set(entry.name.toLowerCase(), entry.flagNo);
-          if (!this.cgNameByFlag.has(entry.flagNo)) {
-            this.cgNameByFlag.set(entry.flagNo, entry.name);
-          }
-        }
+    const flags: (number | undefined)[] = [];
+    for (const {name, flagNo} of parsed.entries) {
+      const valid = flagNo >= 0 && (!this.cgFlagLimit || flagNo < this.cgFlagLimit);
+      flags.push(valid ? flagNo : undefined);
+      if (valid && name) {
+        this.cgTable.set(name.toLowerCase(), flagNo);
+        if (!this.cgNameByFlag.has(flagNo)) this.cgNameByFlag.set(flagNo, name);
       }
     }
+    this.cgEntryFlags = flags;
   }
 
   private recordCgSeen(name: string): void {
@@ -4843,15 +5027,18 @@ export class SiglusPlayer {
     });
   }
 
-  private startFrameAction(
+  private async startFrameAction(
     faPath: readonly number[],
     scene: string,
     endTime: number,
     command: string,
     extraArgs: readonly Argument[],
     realTime: boolean,
-  ): void {
+  ): Promise<void> {
     const key = this.frameActionKey(faPath);
+    // 1.1.141.3 0x5d0454 -> 0x5cfff0(1) -> 0x5d0090: overwriting an active frame_action runs end_action first.
+    const previous = this.frameActions.get(key);
+    if (previous) await this.runFrameActionEnd(key, previous);
     const now = performance.now();
     // 1.1.137.0 (0x6990f0) looks up the normalized name in the global table first.
     const name = command.toLowerCase();
@@ -4871,10 +5058,63 @@ export class SiglusPlayer {
     this.frameActionCounters.set(key, {start: now, from: 0});
   }
 
-  private endFrameAction(faPath: readonly number[]): void {
+  private async endFrameAction(faPath: readonly number[]): Promise<void> {
     const key = this.frameActionKey(faPath);
+    // 1.1.141.3 0x5607c4 -> 0x5cfff0(1) -> 0x5d0090: end() triggers final callback with is_end_action=1.
+    const active = this.frameActions.get(key);
+    if (active) {
+      await this.runFrameActionEnd(key, active);
+    } else {
+      this.frameActions.delete(key);
+      this.frameActionCounters.delete(key);
+    }
+  }
+
+  private async runFrameActionEnd(key: string, action: ActiveFrameAction): Promise<void> {
+    // 1.1.141.3 0x5d0090: clear active slot, set is_end_action=1 ([esi+0x2c8]), pin counter to
+    // (end_time === -1 ? 0 : end_time) via 0x5c9290, invoke callback once, then clear is_end_action=0.
     this.frameActions.delete(key);
-    this.frameActionCounters.delete(key);
+    const pack = this.game?.pack;
+    const canRun = Boolean(
+      typeof this.vm?.callScene === 'function' &&
+        pack &&
+        (pack.commandNames.includes(action.command) ||
+          pack.scene(action.scene).commandNames.includes(action.command)),
+    );
+    if (!canRun) {
+      this.frameActionCounters.delete(key);
+      return;
+    }
+    const now = performance.now();
+    const endCounter = action.endTime === -1 ? 0 : action.endTime;
+    this.frameActionCounters.set(key, {start: now, from: endCounter, pausedAt: now});
+    const ending = this.endingFrameActions;
+    ending?.add(key);
+    const previousDepth = this.mainFrameActionDepth;
+    try {
+      const p = action.path;
+      const isExcallAction = p[0] === 65;
+      const ownerPath =
+        p.length >= 2 && p.at(-1) === 52
+          ? p.slice(0, -1)
+          : p.length >= 4 && p.at(-3) === 115 && p.at(-2) === -1
+            ? p.slice(0, -3)
+            : undefined;
+      const params: Argument[] = ownerPath
+        ? [action.path, ownerPath, ...action.args]
+        : [action.path, ...action.args];
+      this.mainFrameActionDepth = !isExcallAction && !action.modalFront ? this.systemCallDepth : undefined;
+      await this.vm.callScene(action.scene, action.command, params);
+    } finally {
+      this.mainFrameActionDepth = previousDepth;
+      ending?.delete(key);
+      if (!this.frameActions.has(key)) this.frameActionCounters.delete(key);
+    }
+  }
+
+  private isFrameActionEnding(faPath: readonly number[]): number {
+    // 1.1.141.3 0x5607e9..0x5607fe: case 4 (is_end_action) returns byte ptr [esi + 0x2c8] != 0.
+    return Number(Boolean(this.endingFrameActions?.has(this.frameActionKey(faPath))));
   }
 
   private frameActionKey(path: readonly number[]): string {
@@ -5159,8 +5399,7 @@ export class SiglusPlayer {
         // while G_excall.is_ready (excallAllocated) frame_actions continue ticking.
         if (isExcallAction ? !this.excallAllocated : this.timeStopped) continue;
         if (action.endTime >= 0 && now - action.started >= action.endTime) {
-          this.frameActions.delete(key);
-          this.frameActionCounters.delete(key);
+          await this.runFrameActionEnd(key, action);
           continue;
         }
         const canRun =
@@ -5463,7 +5702,7 @@ export class SiglusPlayer {
         case 60: // Native 1.1.141.3 dispatches directly to the success return at 0x551e30.
           return 0;
         case 1: // global.selpoint (0x54cdbc)
-          if (this.saveEnabled) this.rememberSelection(this.captureSave());
+          if (this.syscomMenuFlags('SAVE')[1]) this.rememberSelection(this.captureSave());
           break;
         case 149: // 1.1.141.3 at 0x550ec3 copies the current checkpoint to a temporary slot.
           this.stagedSelectionSave = this.savePoint;
@@ -5570,6 +5809,7 @@ export class SiglusPlayer {
           this.messageFaces.delete(this.display.messageWindow);
           this.pageVoices = [];
           this.pendingText = false;
+          this.clearMessageWaitState(this.display.messageWindow);
           if (this.shouldStopVoiceOnClear()) this.audio?.stop('voice', 100);
           break;
         case 12:
@@ -5604,20 +5844,7 @@ export class SiglusPlayer {
           break;
         }
         case 18:
-          this.pageVoices = [
-            ...this.pageVoices,
-            {id: n(0), character: args.length > 1 ? n(1) : undefined},
-          ];
-          // 1.1.141.3 0x62f190 & 0x659930: suppress when koe_mode==1; apply jitan voiceSpeedRate.
-          if (!this.skipping && this.voiceMode !== 1)
-            this.audio.voiceStart(
-              n(0),
-              'voice',
-              args.length > 1 ? n(1) : undefined,
-              undefined,
-              this.voicePlaybackRate(),
-            );
-          break;
+          return this.messageVoice(command, 9, this.display.messageWindow);
         case 2: // global.owari: end script cleanly and return to title menu
           return this.vm.returnToMenu();
         case 138: // 1.1.141.3 0x54fc20 case 0x8a -> 0x5c71f0: del_call_stack(n)
@@ -5697,48 +5924,9 @@ export class SiglusPlayer {
         case 77:
           return this.runSelbtn(command, root === 77);
         case 90:
-          if (command.readFlag !== undefined && command.readFlag >= 0) {
-            if (!this.readFlags.get(command.scene)?.has(command.readFlag) && !this.skipUnread)
-              this.readSkipEnabled = false;
-            this.pageReadFlags.push({scene: command.scene, flag: command.readFlag});
-          }
-          this.pageVoices = [
-            ...this.pageVoices,
-            {id: n(0), character: args.length > 1 ? n(1) : undefined},
-          ];
-          if (this.skipping) return 0;
-          if (
-            !(await this.playVoiceSafe(
-              n(0),
-              'voice',
-              args.length > 1 ? n(1) : undefined,
-              this.voicePlaybackRate(),
-            ))
-          )
-            return 0;
-          await this.waitAudio('voice', false);
-          return 0;
+          return this.messageVoice(command, 26, this.display.messageWindow);
         case 91:
-          if (command.readFlag !== undefined && command.readFlag >= 0) {
-            if (!this.readFlags.get(command.scene)?.has(command.readFlag) && !this.skipUnread)
-              this.readSkipEnabled = false;
-            this.pageReadFlags.push({scene: command.scene, flag: command.readFlag});
-          }
-          this.pageVoices = [
-            ...this.pageVoices,
-            {id: n(0), character: args.length > 1 ? n(1) : undefined},
-          ];
-          if (this.skipping) return 0;
-          if (
-            !(await this.playVoiceSafe(
-              n(0),
-              'voice',
-              args.length > 1 ? n(1) : undefined,
-              this.voicePlaybackRate(),
-            ))
-          )
-            return 0;
-          return this.waitAudio('voice', true);
+          return this.messageVoice(command, 27, this.display.messageWindow);
         case 93: // global.next_msg (0x5da150: multi-message sub-block advance)
           break;
         case 108: // global.namae (0x5bee20 -> 0x6791b0, ret=strref(23))
@@ -5787,6 +5975,7 @@ export class SiglusPlayer {
             namedNumber(3) !== undefined ? Boolean(namedNumber(3)) : root === 89;
           const playbackRate = Boolean(namedNumber(4)) ? this.voiceSpeedRate / 100 : 1;
           if (this.skipping) return 0;
+          this.voiceAutoWaitBypassWindow = undefined;
           if (!waitFlag) {
             this.audio.voiceStart(koeNo, 'voice', charaNo, undefined, playbackRate);
             return 0;
@@ -5927,9 +6116,10 @@ export class SiglusPlayer {
         const idx = path[3]!;
         const op = path[4]!;
         if (op === 1 || op === 15 || op === 16) {
-          // 1=open (0x554036), 15=open_wait (0x554095), 16=open_nowait (0x5540b0)
+          // 1 and 15 queue the animation wait. 16 starts the same animation without waiting.
           if (idx === this.display.messageWindow) {
-            this.display.openMessage(op === 16 ? undefined : this.messageAnimation('open', idx));
+            const opening = this.display.openMessage(this.messageAnimation('open', idx));
+            if (op !== 16) await opening;
           }
           return 0;
         }
@@ -5953,6 +6143,7 @@ export class SiglusPlayer {
         if (op === 3) {
           // clear (0x55424e lines 289-314)
           this.messageFaces.delete(idx);
+          this.clearMessageWaitState(idx);
           if (idx === this.display.messageWindow) {
             this.display.clearText();
             this.pageVoices = [];
@@ -5973,24 +6164,7 @@ export class SiglusPlayer {
           this.display.setMessageTextColor(args.length ? n(0) : -1, idx);
           return 0;
         }
-        if (op === 9 || op === 26 || op === 27) {
-          // 9=koe (0x554e94 -> 0x659930, named 0=wait_flag, 1=no_auto_mode), 26=koe_play_wait, 27=koe_play_wait_key
-          const positional = args.length - command.named.length;
-          const waitIdx = command.named.indexOf(0);
-          const waitFlag = op === 26 || op === 27 || (waitIdx >= 0 && Boolean(n(positional + waitIdx)));
-          const koeId = n(0);
-          const chara = positional > 1 ? n(1) : undefined;
-          this.pageVoices = [...this.pageVoices, {id: koeId, character: chara}];
-          if (this.skipping) return 0;
-          if (waitFlag) {
-            if (!(await this.playVoiceSafe(koeId, 'voice', chara, this.voicePlaybackRate()))) return 0;
-            return this.waitAudio('voice', op === 27);
-          }
-          if (this.voiceMode !== 1) {
-            this.audio.voiceStart(koeId, 'voice', chara, undefined, this.voicePlaybackRate());
-          }
-          return 0;
-        }
+        if (op === 9 || op === 26 || op === 27) return this.messageVoice(command, op, idx);
         if (op === 10 || op === 11) {
           // 10=layer (+0x128, 0x5550c6), 11=order (+0x12c, 0x5550f4)
           const cur = this.mwndWindowOverrides.get(idx);
@@ -6292,8 +6466,34 @@ export class SiglusPlayer {
       if (member === 68) return Number(this.game.config.get('SAVE.CNT') ?? 0);
       if (member === 168) return Number(this.game.config.get('QUICK_SAVE.CNT') ?? 0);
       if (member === 208) return Number(this.autoSkipEnabled);
-      // Getter for the message-window hide permission set by syscom 223 (0x56a40a).
-      if (member === 224) return Number(this.hideMwndEnabled);
+      if (member === 5) {
+        this.syscomMenus = undefined;
+        return 0;
+      }
+      if (member !== undefined) {
+        const menuEntry = (Object.entries(syscomMenuFirstMember) as [SyscomMenu, number][]).find(
+          ([, first]) => member >= first && member <= first + 4,
+        );
+        if (menuEntry) {
+          const [menu, first] = menuEntry;
+          const operation = member - first;
+          // 1.1.141.3 0x56a67d..0x56ad83: set/get enable, set/get exist, then check availability.
+          const [exists, enabled] = this.syscomMenuFlags(menu);
+          if (operation === 1) return Number(enabled);
+          if (operation === 3) return Number(exists);
+          if (operation === 4) {
+            if (menu === 'MSG_BACK') return Number(this.msgBackAvailable());
+            if (menu === 'READ_SKIP') return Number(this.readSkipAvailable());
+            if (menu === 'HIDE_MWND') return Number(this.hideMwndAvailable());
+            if (menu === 'SAVE') return Number(this.saveAvailable());
+            if (menu === 'LOAD') return Number(this.loadAvailable());
+            return Number(exists && enabled);
+          }
+          const flags: SyscomMenuFlags = operation === 0 ? [exists, Boolean(n(0))] : [Boolean(n(0)), enabled];
+          this.syscomMenus = {...this.syscomMenus, [menu]: flags};
+          return 0;
+        }
+      }
       if (member !== undefined && member >= 237 && member <= 241) {
         // Menu presence and availability are independent native flags (0x56a7fe–0x56a87d).
         const [visible = '1', enabled = '1'] = this.game.config.get('SYSCOMMENU.RETURN_MENU')?.split(',') ?? [];
@@ -6627,10 +6827,6 @@ export class SiglusPlayer {
           n(0),
           args.length > 1 ? n(1) : Infinity,
         );
-      if (member === 252) return Number(this.saveEnabled);
-      // Siglus 1.1.102.1 0x634b90 also requires an available save checkpoint.
-      if (member === 255) return Number(this.saveEnabled && Boolean(this.savePoint));
-      if (member === 259 || member === 262) return Number(this.loadEnabled);
       const slot = this.saveSlot(n(0));
       const quick = this.quickSaves.get(n(0));
       if (member === 78 || member === 179) return (member === 78 ? slot : quick)?.title ?? '';
@@ -6709,7 +6905,7 @@ export class SiglusPlayer {
         return 1;
       }
       if (member === 249 || member === 18) {
-        if (!this.saveEnabled || !this.savePoint) return 0;
+        if (!this.syscomMenuFlags('SAVE')[1] || !this.savePoint) return 0;
         // In 1.1.102.1 the absolute save index can also address quick slots
         // (0x633260); the quick-save command adds the regular slot count (0x633360).
         const [slots, index] =
@@ -6726,7 +6922,7 @@ export class SiglusPlayer {
       }
       if (member === 256 || member === 20) {
         const save = member === 256 ? slot : quick;
-        if (save && this.loadEnabled) {
+        if (save && this.syscomMenuFlags('LOAD')[1]) {
           // Native tnm_syscom_load (0x66be60) & tnm_syscom_quick_load (0x66bf30):
           // args[2] (se_flag) plays SE.005; args[3] (wipe_flag) applies LOAD.WIPE duration.
           this.pendingLoadSound = Boolean(n(2));
@@ -6819,19 +7015,6 @@ export class SiglusPlayer {
         }
         return 0;
       }
-      if (member === 194) {
-        this.msgBackEnabled = Boolean(n(0));
-        return 0;
-      }
-      if (member === 198) {
-        // syscom.check_msg_back_enable (0x661640)
-        return Number(
-          this.msgBackEnabled &&
-            !this.scriptMsgBackDisabled &&
-            this.backlog.length > 0 &&
-            !this.systemCallActive,
-        );
-      }
       if (member === 207) {
         this.autoSkipEnabled = Boolean(n(0));
         return 0;
@@ -6850,7 +7033,7 @@ export class SiglusPlayer {
         return 0;
       }
       if (member === 200) {
-        this.readSkipEnabled = Boolean(n(0));
+        this.readSkipEnabled = Boolean(n(0)) && this.readSkipAvailable();
         return 0;
       }
       if (member === 310) {
@@ -6872,8 +7055,34 @@ export class SiglusPlayer {
         return 0;
       }
       if (member === 201) return Number(this.readSkipEnabled);
-      if (member === 206)
-        return Number(this.skipAllowed && (this.pageAlreadyRead || this.skipUnread));
+      if (member === 199) {
+        // 1.1.141.3 0x56a9da converts signed accumulated milliseconds to five output refs.
+        const time = this.totalPlayTime();
+        const parts = [
+          time / 86_400_000n,
+          (time / 3_600_000n) % 24n,
+          (time / 60_000n) % 60n,
+          (time / 1000n) % 60n,
+          time % 1000n,
+        ];
+        for (const [index, part] of parts.entries()) {
+          const ref = args[index];
+          if (Array.isArray(ref)) this.vm.assign(ref as readonly number[], Number(BigInt.asIntN(32, part)));
+        }
+        return 0;
+      }
+      if (member === 229) {
+        // 1.1.141.3 0x56ac21 accepts day, hour, minute, second, and millisecond without clamping.
+        this.playTimeBase =
+          BigInt(n(0) | 0) * 86_400_000n +
+          BigInt(n(1) | 0) * 3_600_000n +
+          BigInt(n(2) | 0) * 60_000n +
+          BigInt(n(3) | 0) * 1000n +
+          BigInt(n(4) | 0);
+        this.playTimeStartedAt = Math.trunc(performance.now());
+        this.persistPlayTime();
+        return 0;
+      }
       if (member === 236) {
         // Native 0x649e80 resolves the scene name and starts a system call
         // at entry zero or the supplied index, with only int/string arguments.
@@ -6895,8 +7104,6 @@ export class SiglusPlayer {
       // 1.1.102.1 (0x6356f0) tests both flags and the saved selection stack.
       if (member === 234)
         return Number(this.selectionReturnFlags.every(Boolean) && this.selectionSaves.length > 0);
-      if (member === 213) return 0;
-      if (member === 220 || member === 227) return 1;
       if (member === 221) {
         this.setUserMessageHidden(Boolean(n(0)));
         return 0;
@@ -6923,7 +7130,7 @@ export class SiglusPlayer {
       if (member === 145) return Number(this.audio.characterEnabled(n(0)));
       if (member === 188) return this.audio.characterLevel(n(0));
       if (member === 143 || member === 144) {
-        this.audio.setCharacterEnabled(n(0), member === 144 || Boolean(n(1)));
+        this.audio.setCharacterEnabled(n(0), member === 143 ? Boolean(n(1)) : undefined);
         return 0;
       }
       if (member === 186 || member === 187) {
@@ -6992,7 +7199,7 @@ export class SiglusPlayer {
       if (member === 269) {
         const endCount = Number(this.game.config.get('END_SAVE.CNT') ?? 0);
         const endSave = endCount > 0 ? this.endSaves.get(0) : undefined;
-        if (!endSave || !this.loadEnabled) return 0;
+        if (!endSave || !this.syscomMenuFlags('LOAD')[1]) return 0;
         // End-load takes warning, sound, and transition flags (1.1.141.3 at 0x66c480).
         this.pendingLoadSound = Boolean(n(1));
         if (this.systemCallActive) {
@@ -7008,7 +7215,7 @@ export class SiglusPlayer {
       }
       if (member === 271) {
         const endCount = Number(this.game.config.get('END_SAVE.CNT') ?? 0);
-        if (endCount <= 0 || !this.saveEnabled || !this.savePoint) return 0;
+        if (endCount <= 0 || !this.syscomMenuFlags('SAVE')[1] || !this.savePoint) return 0;
         await this.writeSlot(this.endSaves, 0, {...this.savePoint, timestamp: Date.now()});
         if (n(1)) await this.playSystemSound(4);
         return 1;
@@ -7024,7 +7231,7 @@ export class SiglusPlayer {
           return 1;
         }
         if (member === 273) {
-          if (!save || !this.loadEnabled) return 0;
+          if (!save || !this.syscomMenuFlags('LOAD')[1]) return 0;
           this.pendingLoadSound = Boolean(n(2));
           if (this.systemCallActive) {
             this.selectedSave = save;
@@ -7139,9 +7346,6 @@ export class SiglusPlayer {
       if (systemFlags.has(member!)) {
         if (member === 6 || member === 7) this.systemMenuEnabled = member === 6;
         if (member === 133 || member === 134) this.mwndBtnTouchEnabled = member === 133;
-        if (member === 223) this.hideMwndEnabled = Boolean(n(0));
-        if (member === 251) this.saveEnabled = Boolean(n(0));
-        if (member === 258) this.loadEnabled = Boolean(n(0));
         return 0;
       }
     }
@@ -7292,6 +7496,14 @@ export class SiglusPlayer {
       this.scriptMessageAnimationsDisabled = Boolean(n(0));
       return 0;
     }
+    if (root === 20 && member === 0) {
+      await this.startMovie(s(0));
+      return 0;
+    }
+    if (root === 20 && member === 1) {
+      this.stopMovie();
+      return 0;
+    }
     if (root === 20 && (member === 2 || member === 3)) return this.movie(s(0), member === 3);
     if (root === 64 && (member === 19 || member === 20)) {
       // 1.1.141.3 0x563... cases 0x13/0x14: set/clear +0x38d (mouse_move_by_key_disable).
@@ -7341,6 +7553,11 @@ export class SiglusPlayer {
       }
       return Number(this.scriptKoeDontStopOff);
     }
+    if (root === 64 && (member === 46 || member === 47)) {
+      // 1.1.141.3 0x56354f/0x563560 set and clear the script hide prohibition.
+      this.scriptHideMwndDisabled = member === 46;
+      return 0;
+    }
     if (root === 64 && member === 52) {
       // 1.1.141.3 0x563875 stores script.cursor_no read by 0x68cf29.
       this.mouseCursorNo = n(0) | 0;
@@ -7379,9 +7596,12 @@ export class SiglusPlayer {
           const controller = this.joypadDirectionState(direction, operation);
           return controller === undefined ? keyboard : operation === 7 ? keyboard & controller : keyboard | controller;
         }
+        // 1.1.141.3 0x552ff0 line 419: virtual key index must be < 0x100 (256); out-of-range returns 0.
+        if (key < 0 || key >= 256) return 0;
         return this.display.virtualKeyState(key, operation);
       }
-      if (member === 0) {
+      if (member === 0 || member === 1) {
+        // 1.1.141.3 0x552ff0 lines 463-491: 0=wait, 1=wait_key.
         await this.waitAtPage();
         return 0;
       }
@@ -7465,13 +7685,35 @@ export class SiglusPlayer {
       this.inputSampled = true;
       return 0;
     }
+    if (root === 86 && (member === 4 || member === 5)) {
+      // 1.1.141.3 0x552c40: 4=input.wait, 5=input.wait_key.
+      await this.waitAtPage();
+      return 0;
+    }
     if (root === 86 && (member === 0 || member === 1) && path.length === 3)
       return this.display.inputState(member, path[2]!);
+    if (root === 86 && member !== undefined && member >= 6 && member <= 9 && path.length === 3) {
+      // 1.1.141.3 0x552c40 -> 0x553230: 6=up(0x402), 7=down(0x403), 8=left(0x404), 9=right(0x405).
+      const direction = member - 6;
+      const operation = path[2]!;
+      const keyboard = this.display.virtualKeyState([38, 40, 37, 39][direction]!, operation);
+      const controller = this.joypadDirectionState(direction, operation);
+      return controller === undefined ? keyboard : operation === 7 ? keyboard & controller : keyboard | controller;
+    }
+    if (root === 86 && member === 10) {
+      // 1.1.141.3 0x552dc3: input.get_last_input_device (0 = keyboard/mouse).
+      return 0;
+    }
     if (
       ((root === 37 || root === 38) && member === 4 && path[2] === -1 && path.length >= 5) ||
       (root === 70 && member === 31 && path[2] === -1 && path.length >= 5)
     ) {
       return this.effectCommand(`${root}.${path[3]}`, path.slice(4), args);
+    }
+    if (root === 70 && path.length === 3) {
+      // 1.1.141.3 0x54d970 (screen): direct screen intEvent channels alias screen.effect[0] (0x55db90).
+      const mappedChannel = SCREEN_EVENT_TO_EFFECT[member!];
+      if (mappedChannel !== undefined) return this.effectCommand('70.0', [mappedChannel, path[2]!], args);
     }
     if (root === 70 && member === 9) {
       const idx = n(0) | 0;
@@ -7566,24 +7808,26 @@ export class SiglusPlayer {
     }
     if (root === 79 && path.length === 2) {
       if (member === 2) {
-        this.endFrameAction([79]);
+        await this.endFrameAction([79]);
         return 0;
       }
+      if (member === 4) return this.isFrameActionEnding([79]);
       if (member === 1 || member === 3) {
-        this.startFrameAction([79], command.scene, n(0), s(1), args.slice(2), member === 3);
+        await this.startFrameAction([79], command.scene, n(0), s(1), args.slice(2), member === 3);
         return 0;
       }
     }
     if (root === 53 && member === -1 && path.length === 4) {
       const faPath = path.slice(0, 3);
       if (path[3] === 2) {
-        this.endFrameAction(faPath);
+        await this.endFrameAction(faPath);
         if (path[2] === this.messagePointerAction?.channel) {
           this.messagePointerAction = undefined;
           this.messagePointerChanged = false;
         }
         return 0;
       }
+      if (path[3] === 4) return this.isFrameActionEnding(faPath);
       if (
         path[3] === 1 &&
         n(0) === -1 &&
@@ -7607,7 +7851,7 @@ export class SiglusPlayer {
       )
         return 0;
       if (path[3] === 1 || path[3] === 3) {
-        this.startFrameAction(faPath, command.scene, n(0), s(1), args.slice(2), path[3] === 3);
+        await this.startFrameAction(faPath, command.scene, n(0), s(1), args.slice(2), path[3] === 3);
         return 0;
       }
     }
@@ -7648,6 +7892,12 @@ export class SiglusPlayer {
     }
     // 1.1.141.3 converts FILETIME to Unix seconds at 0x763c74 and returns the low word.
     if (root === 92 && member === 15) return Math.floor(Date.now() / 1000) | 0;
+    // 1.1.141.3 0x5692e0 case 0x10 (system.get_language): returns literal "ja" (0xa5166c).
+    if (root === 92 && member === 16) return 'ja';
+    // 1.1.141.3 0x5692e0 cases 0x11..0x14 (msgbox_ok/okcancel/yesno/yesnocancel): headless default OK/Yes (1).
+    if (root === 92 && member !== undefined && member >= 17 && member <= 20) return 1;
+    // 1.1.141.3 0x5692e0 case 0x15: clears debug log flag (+0xb80).
+    if (root === 92 && member === 21) return 0;
     // 1.1.141.3 0x54fc20 case 0x69 member 1 (database.cnt) and 0x55fb30 (database[n]):
     // 0=get_num, 1=get_str, 3=check_item_no, 4=check_column_no, 5=find_num,
     // 6=find_str (case-insensitive), 7=find_str_real (exact).
@@ -7687,13 +7937,15 @@ export class SiglusPlayer {
         }
         return 0;
       }
-      if (member === 4) return new Set(this.cgTable.values()).size;
-      if (member === 5) return this.cgFlags.size;
-      if (member === 6) {
-        const total = new Set(this.cgTable.values()).size;
-        const look = this.cgFlags.size;
-        if (!total || !look) return 0;
-        return Math.min(100, Math.max(1, Math.trunc((look * 100) / total)));
+      // 0x55f889 and 0x689930 count rows. Several rows can refer to the same flag.
+      if (member === 4) return this.cgEntryFlags?.length ?? 0;
+      if (member === 5 || member === 6) {
+        const flags = this.cgEntryFlags;
+        if (!flags?.length) return 0;
+        let viewed = 0;
+        for (const flag of flags) if (flag !== undefined && this.cgFlags.has(flag)) viewed++;
+        if (member === 5 || viewed === 0) return viewed;
+        return Math.max(1, Math.trunc((viewed * 100) / flags.length));
       }
       if (member === 7) {
         // 1.1.141.3 0x55f780: cgtable.set_disable (+0x496 = 1)
@@ -7726,10 +7978,13 @@ export class SiglusPlayer {
         return count;
       }
       if (member === 1) {
-        return Number(this.bgmListened.has(s(0).toLowerCase()));
+        // 0x550247 returns -1 when the Gameexe track lookup fails.
+        const key = s(0).toLowerCase();
+        return this.audio.hasBgmTrack(key) ? Number(this.bgmListened.has(key)) : -1;
       }
       if (member === 2) {
         const key = s(0).toLowerCase();
+        if (!this.audio.hasBgmTrack(key)) return 0;
         if (n(1)) this.bgmListened.add(key);
         else this.bgmListened.delete(key);
         localStorage.setItem(this.game.saveKey + ':bgmtable', JSON.stringify([...this.bgmListened]));
@@ -7751,20 +8006,21 @@ export class SiglusPlayer {
     }
     if (root === 124) {
       if (path.length === 2 && member === 0) {
-        this.g00Buffers.clear();
+        this.display.clearG00Buffers();
         return 0;
       }
-      if (path.length === 2 && member === 2) {
-        return Number(this.game.config.get('G00BUF.CNT') ?? 0);
-      }
+      // 1.1.141.3 0x696542 initializes G00BUF.CNT to 16.
+      const configuredCount = Number(this.game.config.get('G00BUF.CNT') ?? 16);
+      const count = Number.isInteger(configuredCount) && configuredCount >= 0 && configuredCount <= 256
+        ? configuredCount
+        : 16;
+      if (path.length === 2 && member === 2) return count;
       if (member === -1 && path.length === 4) {
         const slot = path[2]!;
-        if (path[3] === 0) {
-          this.g00Buffers.set(slot, await this.display.objectGraphic(s(0), 0));
-          return 0;
-        }
-        if (path[3] === 1) {
-          this.g00Buffers.delete(slot);
+        const op = path[3];
+        if (op === 0 || op === 1) {
+          // 0x561bb2 checks the configured buffer array before loading or releasing anything.
+          if (slot >= 0 && slot < count) await this.display.setG00Buffer(slot, op === 0 ? s(0) : undefined);
           return 0;
         }
       }
@@ -7990,8 +8246,14 @@ export class SiglusPlayer {
     }
     if (root === 188 && member === 0 && path.length === 5 && path[2] === -1)
       return this.joypad.state(path[3]!, path[4]!);
-    if (root === 39 && member === 0)
-      return n(0) + Math.floor(Math.random() * (Math.max(0, n(1) - n(0)) + 1));
+    if (root === 39 && member === 0) {
+      // 1.1.141.3 0x55efb6..0x55efe7 (math.rand): swaps [a, b] when a > b.
+      const a = n(0) | 0;
+      const b = n(1) | 0;
+      const lo = Math.min(a, b);
+      const hi = Math.max(a, b);
+      return (lo + Math.floor(Math.random() * (hi - lo + 1))) | 0;
+    }
     if (root === 39 && member === 1) {
       if (args.length === 1) return String(n(0));
       if (args.length === 2) return siglusTostrPad(n(0), n(1), ' ');
@@ -8004,10 +8266,7 @@ export class SiglusPlayer {
       if (segments.every(Array.isArray))
         return timetable(n(0) - n(1), n(2), segments as readonly (readonly number[])[]);
     }
-    if (root === 39 && member === 9)
-      return n(3) === n(1)
-        ? n(2)
-        : Math.trunc(n(2) + ((n(0) - n(1)) * (n(4) - n(2))) / (n(3) - n(1)));
+    if (root === 39 && member === 9) return siglusLinear(n(0), n(1), n(2), n(3), n(4));
     if (root === 39 && member === 11) {
       return siglusTostrPad(n(0), n(1), '0');
     }
@@ -8017,9 +8276,10 @@ export class SiglusPlayer {
     if (root === 39 && member === 12) return siglusTostrZen(n(0), args.length > 1 ? n(1) : 0);
     if (root === 39 && member === 13) return siglusTostrZenZero(n(0), n(1));
     if (root === 39 && member === 14) {
-      // 1.1.141.3 0x55eed0 case 14 (math.sqrt): negative clamped to 0 before sqrt.
+      // 1.1.141.3 0x55efec..0x55f02e (math.sqrt): clamps val >= 0, multiplies sqrt(val) by scale (arg1), truncates to int32.
       const v = n(0) | 0;
-      return v <= 0 ? 0 : Math.trunc(Math.sqrt(v)) | 0;
+      const scale = args.length >= 2 ? (n(1) | 0) : 1;
+      return v <= 0 ? 0 : Math.trunc(Math.sqrt(v) * scale) | 0;
     }
     if (root === 39 && member === 15) {
       // 1.1.141.3 math dispatch at 0x55f26a squares signed int32 deltas before sqrt.
@@ -8031,8 +8291,23 @@ export class SiglusPlayer {
     if (root === 39 && member === 16) return siglusAsin(n(0), n(1));
     if (root === 39 && member === 17) return siglusAcos(n(0), n(1));
     if (root === 39 && member === 18) return siglusAtan(n(0), n(1));
+    if (root === 39 && (member === 19 || member === 20 || member === 21))
+      return siglusLog(n(0), args.length >= 2 ? n(1) : 1, member === 20 ? 2 : member === 21 ? 10 : 'e');
     if (root === 39 && member === 22) return siglusAngle(n(0), n(1), n(2), n(3));
-    if (root === 39 && member === 10) return Math.min(Math.max(n(1), n(0)), n(2));
+    if (root === 39 && member === 23) {
+      // 1.1.141.3 0x55f657 -> 0x6bace0 (math.tochar): swprintf("%c", code & 0xffff).
+      const code = n(0) & 0xffff;
+      return code === 0 ? '' : String.fromCharCode(code);
+    }
+    if (root === 39 && member === 10) {
+      // 1.1.141.3 0x55ef5b..0x55ef9a (math.limit): swaps [min, max] when min > max before clamping val.
+      const a = n(0) | 0;
+      const val = n(1) | 0;
+      const b = n(2) | 0;
+      const lo = Math.min(a, b);
+      const hi = Math.max(a, b);
+      return Math.min(Math.max(val, lo), hi) | 0;
+    }
     if (root === 42) {
       const positional = args.length - command.named.length;
       const named = (id: number) => {
@@ -8269,7 +8544,14 @@ export class SiglusPlayer {
       }
       return 0;
     }
-    if (root !== undefined && root >= 23 && root <= 28 && member === 10) return 0;
+    if (root === 32 && member === 10) {
+      // 1.1.141.3 0x55d3d0 line 522 -> 0x560c70: G.init clears global gallery flags.
+      if (this.galleryFlags.size) {
+        this.galleryFlags.clear();
+        this.persistGalleryFlags();
+      }
+      return 0;
+    }
     this.recordUnhandled(this.unhandledCommands, path, command.scene, command.line);
     return undefined;
   }
@@ -9465,11 +9747,12 @@ export class SiglusPlayer {
         const faPath = path.slice(0, index + 5);
         const op = path[index + 5];
         if (op === 2) {
-          this.endFrameAction(faPath);
+          await this.endFrameAction(faPath);
           return 0;
         }
+        if (op === 4) return this.isFrameActionEnding(faPath);
         if (op === 1 || op === 3) {
-          this.startFrameAction(faPath, scene, n(0), String(args[1] ?? ''), args.slice(2), op === 3);
+          await this.startFrameAction(faPath, scene, n(0), String(args[1] ?? ''), args.slice(2), op === 3);
           return 0;
         }
       }
@@ -9484,11 +9767,12 @@ export class SiglusPlayer {
         return 0;
       }
       if (op === 2) {
-        this.endFrameAction(faPath);
+        await this.endFrameAction(faPath);
         return 0;
       }
+      if (op === 4) return this.isFrameActionEnding(faPath);
       if (op === 1 || op === 3) {
-        this.startFrameAction(faPath, scene, n(0), String(args[1] ?? ''), args.slice(2), op === 3);
+        await this.startFrameAction(faPath, scene, n(0), String(args[1] ?? ''), args.slice(2), op === 3);
         return 0;
       }
       return undefined;
@@ -9673,13 +9957,13 @@ export class SiglusPlayer {
   async dispose(): Promise<void> {
     if (this.controller.signal.aborted) return;
     this.flushReadFlags();
+    this.persistPlayTime();
     this.controller.abort();
     for (const active of this.pcmEvents.values()) active.cancel();
     this.pcmEvents.clear();
     this.frameActions.clear();
     this.frameActionCounters.clear();
     this.pendingButtonCalls.length = 0;
-    this.g00Buffers.clear();
     this.movies.close();
     this.saveStore?.close();
     this.display.dispose();

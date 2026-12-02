@@ -132,6 +132,8 @@ function makeMockPlayer(overrides = {}) {
     voiceSpeedRate: 100,
     autoEnabled: false,
     scriptAutoMode: false,
+    readFlags: new Map(),
+    pageReadFlags: [],
     pageVoices: [],
     backlog: [],
     options: new Map(),
@@ -139,6 +141,7 @@ function makeMockPlayer(overrides = {}) {
     systemCounters: new Map(),
     frameActions: new Map(),
     frameActionCounters: new Map(),
+    endingFrameActions: new Set(),
     pendingFrameWatchers: new Set(),
     pendingButtonCalls: [],
     decisions: new Map(),
@@ -154,7 +157,6 @@ function makeMockPlayer(overrides = {}) {
     selectionReturnFlags: [true, true],
     disabledMessageButtons: new Set(),
     mwndBtnTouchEnabled: true,
-    hideMwndEnabled: true,
     historyOpen: false,
     renderObjects: async () => {},
     delay: async () => 0,
@@ -163,6 +165,240 @@ function makeMockPlayer(overrides = {}) {
     ...overrides,
   });
 }
+
+test('Auto Skip menu availability follows Gameexe and both syscom flags', async () => {
+  const player = makeMockPlayer({autoSkipEnabled: false});
+  const sys = (member, ...args) => player.command({path: [63, member], args, named: []});
+  assert.equal(await sys(213), 1, 'both flags default to enabled');
+
+  const configured = makeMockPlayer();
+  configured.game.config.set('SYSCOMMENU.AUTO_SKIP', '0, 1, "Auto Skip"');
+  const configSys = (member, ...args) => configured.command({path: [63, member], args, named: []});
+  assert.equal(await configSys(210), 1);
+  assert.equal(await configSys(212), 0);
+  assert.equal(await configSys(213), 0);
+  await configSys(211, -1);
+  assert.equal(await configSys(213), 1);
+  await configSys(209, 0);
+  assert.equal(await configSys(213), 0);
+  await configSys(5);
+  assert.equal(await configSys(210), 1);
+  assert.equal(await configSys(212), 0);
+  assert.equal(await sys(208), 0, 'menu presence does not start Auto Skip');
+});
+
+test('Auto Mode menu flags control authored Auto buttons independently of active mode', async () => {
+  const player = makeMockPlayer({autoEnabled: false});
+  player.game.config.set('SYSCOMMENU.AUTO_MODE', '1, 0, "Auto Mode"');
+  const sys = (member, ...args) => player.command({path: [63, member], args, named: []});
+  const button = {id: 0, type: 'auto_mode', state: 0};
+  assert.equal(await sys(220), 0);
+  assert.equal(await sys(217), 0);
+  assert.equal(await sys(219), 1);
+  assert.equal(player.frameActionState(button, false), 'disabled');
+  await sys(216, 1);
+  assert.equal(await sys(220), 1);
+  assert.equal(player.frameActionState(button, false), 'enabled');
+  await sys(214, 1);
+  await sys(218, 0);
+  assert.equal(await sys(220), 0);
+  assert.equal(await sys(215), 1);
+  assert.equal(player.frameActionState({...button, state: 1}, false), 'disabled');
+  await sys(5);
+  assert.equal(await sys(217), 0);
+  assert.equal(await sys(219), 1);
+});
+
+test('Hide Message Window combines Gameexe flags with the script prohibition', async () => {
+  const player = makeMockPlayer();
+  player.game.config.set('SYSCOMMENU.HIDE_MWND', '0, 1, "Hide Window"');
+  const sys = (member, ...args) => player.command({path: [63, member], args, named: []});
+  const script = (member) => player.command({path: [64, member], args: [], named: []});
+  const button = {id: 0, type: 'close_mwnd'};
+  assert.equal(await sys(227), 0);
+  assert.equal(await sys(224), 1);
+  assert.equal(await sys(226), 0);
+  assert.equal(player.frameActionState(button, false), 'disabled');
+  await sys(225, 1);
+  assert.equal(await sys(227), 1);
+  assert.equal(player.frameActionState(button, false), 'enabled');
+  await script(46);
+  assert.equal(await sys(227), 0);
+  assert.equal(player.frameActionState(button, false), 'disabled');
+  await script(47);
+  assert.equal(await sys(227), 1);
+  await sys(223, 0);
+  assert.equal(await sys(224), 0);
+  assert.equal(await sys(227), 0);
+  await sys(5);
+  assert.equal(await sys(224), 1);
+  assert.equal(await sys(226), 0);
+});
+
+test('Read Skip requires an available menu and a read page or an unread-skip setting', async () => {
+  const player = makeMockPlayer({pageAlreadyRead: true, skipAllowed: true, readSkipEnabled: false});
+  player.game.config.set('SYSCOMMENU.READ_SKIP', '1, 0, "Read Skip"');
+  const sys = (member, ...args) => player.command({path: [63, member], args, named: []});
+  const button = {id: 0, type: 'read_skip', state: 0};
+
+  assert.equal(await sys(206), 0);
+  assert.equal(await sys(203), 0);
+  assert.equal(await sys(205), 1);
+  await sys(200, 1);
+  assert.equal(await sys(201), 0);
+  assert.equal(player.frameActionState(button, false), 'disabled');
+  await sys(202, 1);
+  player.skipAllowed = false;
+  assert.equal(await sys(206), 1, 'the Control key restriction applies independently');
+  assert.equal(player.frameActionState(button, false), 'enabled');
+  player.pageAlreadyRead = false;
+  assert.equal(await sys(206), 0);
+  player.skipUnreadOverride = true;
+  assert.equal(await sys(206), 1);
+  player.skipUnreadOverride = false;
+  player.game.config.set('CONFIG.SKIP_UNREAD_MESSAGE.ONOFF', '1');
+  assert.equal(await sys(206), 1);
+  await sys(204, 0);
+  assert.equal(await sys(206), 0);
+  await sys(5);
+  assert.equal(await sys(203), 0);
+  assert.equal(await sys(205), 1);
+});
+
+test('total play time advances, persists per game and normalizes the five components', async (t) => {
+  let now = 100;
+  t.mock.method(performance, 'now', () => now);
+  const stored = new Map();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value)},
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  });
+  const values = new Map();
+  const create = () => {
+    const player = makeMockPlayer({
+      vm: {assign: ([index], value) => values.set(index, value), currentPosition: () => undefined},
+      unhandledCommands: new Map(),
+    });
+    player.game.saveKey = 'test-play-time';
+    return player;
+  };
+  const run = (player, member, args) => player.command({path: [63, member], args, named: []});
+  const refs = [[0], [1], [2], [3], [4]];
+  const player = create();
+  await run(player, 229, [2, 25, 0, 59, 1500]);
+  await run(player, 199, refs);
+  assert.deepEqual([...values.values()], [3, 1, 1, 0, 500]);
+  now += 2500;
+  await run(player, 199, refs);
+  assert.deepEqual([...values.values()], [3, 1, 1, 3, 0]);
+  player.persistPlayTime();
+
+  const next = create();
+  await run(next, 199, refs);
+  assert.deepEqual([...values.values()], [3, 1, 1, 3, 0]);
+  await run(next, 229, [2147483647, 0, 0, 0, 1]);
+  await run(next, 199, refs);
+  assert.deepEqual([...values.values()], [2147483647, 0, 0, 0, 1]);
+  await run(next, 229, [0, 0, 0, 0, -1001]);
+  await run(next, 199, refs);
+  assert.deepEqual([...values.values()], [0, 0, 0, -1, -1]);
+  const other = create();
+  other.game.saveKey = 'separate-game';
+  await run(other, 199, refs);
+  assert.deepEqual([...values.values()], [0, 0, 0, 0, 0]);
+});
+
+test('Siglus logarithms use the single-precision log2 divisor and signed conversion overflow', async () => {
+  const player = makeMockPlayer();
+  const math = (member, ...args) => player.command({path: [39, member], args, named: []});
+  assert.equal(await math(20, 2, 1), 0);
+  assert.equal(await math(20, 1024, 1), 9);
+  assert.equal(await math(20, 3, 1_000_000_000), 1_584_962_496);
+  assert.equal(await math(19, 5, 50_000), 80_471);
+  assert.equal(await math(21, 5, 50_000), 34_948);
+  for (const member of [19, 20, 21]) {
+    assert.equal(await math(member, 2147483647, 2147483647), -2147483648);
+    assert.equal(await math(member, 2147483647, -2147483647), -2147483648);
+    assert.equal(await math(member, -7, 50), 0);
+  }
+});
+
+test('Save menu requires both flags and an available checkpoint', async () => {
+  const player = makeMockPlayer({saveEnabled: true, savePoint: {title: 'checkpoint'}});
+  player.game.config.set('SYSCOMMENU.SAVE', '0, 1, "Save"');
+  const sys = (member, ...args) => player.command({path: [63, member], args, named: []});
+  const button = {id: 0, type: 'save'};
+  assert.equal(await sys(255), 0);
+  assert.equal(await sys(252), 1);
+  assert.equal(await sys(254), 0);
+  assert.equal(player.frameActionState(button, false), 'disabled');
+  await sys(253, 1);
+  assert.equal(await sys(255), 1);
+  assert.equal(player.frameActionState(button, false), 'enabled');
+  player.savePoint = undefined;
+  assert.equal(await sys(255), 0);
+  player.savePoint = {title: 'checkpoint'};
+  await sys(251, 0);
+  assert.equal(await sys(255), 0);
+  await sys(5);
+  assert.equal(await sys(252), 1);
+  assert.equal(await sys(254), 0);
+});
+
+test('Load menu availability is independent of save slots', async () => {
+  const player = makeMockPlayer({loadEnabled: true});
+  player.game.config.set('SYSCOMMENU.LOAD', '0, 1, "Load"');
+  const sys = (member, ...args) => player.command({path: [63, member], args, named: []});
+  const button = {id: 0, type: 'load'};
+  assert.equal(await sys(262), 0);
+  assert.equal(await sys(259), 1);
+  assert.equal(await sys(261), 0);
+  assert.equal(player.frameActionState(button, false), 'disabled');
+  await sys(260, 1);
+  assert.equal(await sys(262), 1);
+  assert.equal(player.frameActionState(button, false), 'enabled');
+  assert.equal(player.frameActionState({...button, type: 'qload'}, false), 'disabled');
+  player.quickSaves.set(0, {title: 'quick save'});
+  assert.equal(player.frameActionState({...button, type: 'qload'}, false), 'enabled');
+  await sys(258, 0);
+  assert.equal(await sys(262), 0);
+  assert.equal(player.frameActionState({...button, type: 'qload'}, false), 'disabled');
+  await sys(5);
+  assert.equal(await sys(259), 1);
+  assert.equal(await sys(261), 0);
+});
+
+test('Message Back menu checks its flags, history entries, and the script prohibition', async () => {
+  const entry = {name: '', text: [{text: 'line'}], voices: []};
+  const player = makeMockPlayer({backlog: [entry], msgBackEnabled: true});
+  player.game.config.set('SYSCOMMENU.MSG_BACK', '0, 1, "History"');
+  const sys = (member, ...args) => player.command({path: [63, member], args, named: []});
+  const script = (member) => player.command({path: [64, member], args: [], named: []});
+  const button = {id: 0, type: 'msg_log'};
+  assert.equal(await sys(198), 0);
+  assert.equal(await sys(195), 1);
+  assert.equal(await sys(197), 0);
+  assert.equal(player.frameActionState(button, false), 'disabled');
+  await sys(196, 1);
+  assert.equal(await sys(198), 1);
+  assert.equal(player.frameActionState(button, false), 'enabled');
+  await script(12);
+  assert.equal(await sys(198), 0);
+  await script(13);
+  player.backlog.length = 0;
+  assert.equal(await sys(198), 0);
+  player.backlog.push(entry);
+  await sys(194, 0);
+  assert.equal(await sys(198), 0);
+  await sys(5);
+  assert.equal(await sys(195), 1);
+  assert.equal(await sys(197), 0);
+});
 
 test('slow dialogue exposes the message buttons before showing the page wait icon', async () => {
   const player = makeMockPlayer({
@@ -957,6 +1193,121 @@ test('Phase 5 Ghidra fix: cgtable root 78 (0x55f780) supports set_disable=7, set
   }
 });
 
+test('BGM listened state applies only to tracks declared in Gameexe', async (t) => {
+  const saved = new Map();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {setItem: (key, value) => saved.set(key, value)},
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  });
+  const audio = Object.assign(Object.create(SiglusAudio.prototype), {
+    bgmTable: new Map([['bgm_title', []], ['bgm_ending', []]]),
+  });
+  const player = makeMockPlayer({audio, bgmListened: new Set(['old_unknown'])});
+  const call = (member, ...args) => player.command({path: [123, member], args, named: []});
+
+  assert.equal(await call(1, 'old_unknown'), -1);
+  assert.equal(await call(1, 'BGM_TITLE'), 0);
+  await call(2, 'missing', 1);
+  player.recordBgmListened('unlisted_file');
+  assert.equal(saved.size, 0);
+
+  player.recordBgmListened('BGM_TITLE');
+  assert.equal(await call(1, 'bgm_title'), 1);
+  assert.ok(JSON.parse(saved.values().next().value).includes('bgm_title'));
+  await call(2, 'BGM_TITLE', 0);
+  assert.equal(await call(1, 'bgm_title'), 0);
+  await call(2, 'BGM_ENDING', 1);
+  assert.equal(await call(1, 'bgm_ending'), 1);
+});
+
+test('CG completion counts table entries that share a viewed flag', async () => {
+  const rows = [['CG_A', 10], ['CG_A_ALIAS', 10], ['CG_B', 20], ['CG_INVALID', 100]];
+  const bytes = new Uint8Array(32 + rows.length * 36);
+  const view = new DataView(bytes.buffer);
+  const encoder = new TextEncoder();
+  bytes.set(encoder.encode('CGTABLE'));
+  view.setInt32(16, rows.length, true);
+  for (const [index, [name, flag]] of rows.entries()) {
+    bytes.set(encoder.encode(name), 32 + index * 36);
+    view.setInt32(64 + index * 36, flag, true);
+  }
+  const player = makeMockPlayer({
+    game: {
+      config: new Map([['CGTABLE_FILE', '"table.cgm"']]),
+      files: new Map([['dat/table.cgm', {size: bytes.length, read: async () => bytes}]]),
+    },
+    cgTable: new Map(),
+    cgNameByFlag: new Map(),
+    cgFlagLimit: 100,
+    cgFlags: new Set([10, 99, 100]),
+  });
+  const call = (member) => player.command({path: [78, member], args: [], named: []});
+
+  assert.equal(await call(4), 4);
+  assert.equal(await call(5), 2);
+  assert.equal(await call(6), 50);
+  player.cgFlags.add(20);
+  assert.equal(await call(5), 3);
+  assert.equal(await call(6), 75);
+});
+
+test('G00 buffer slots retain resources for all cuts and reject out-of-range slots', async () => {
+  let reads = 0;
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    files: new Map([['g00/scene.g00', {}]]),
+    media: new Map(),
+    g00Buffers: new Map(),
+    readG00: async () => {
+      reads++;
+      return {count: 4};
+    },
+    graphic: async (_name, pattern) => ({pattern}),
+  });
+  const player = makeMockPlayer({display, g00Buffers: new Map()});
+  const call = (path, ...args) => player.command({path: [124, ...path], args, named: []});
+  assert.equal(await call([2]), 16);
+  player.game.config.set('G00BUF.CNT', '2');
+
+  await call([-1, 0, 0], 'Scene');
+  await call([-1, 1, 0], 'scene');
+  display.media.clear();
+  assert.deepEqual(await display.objectGraphic('scene', 3), {pattern: 3});
+  assert.equal(reads, 1);
+  await call([-1, 0, 1]);
+  assert.equal(await display.graphicCutCount('scene'), 4);
+  assert.equal(reads, 1);
+
+  await call([0]);
+  await call([-1, -1, 0], 'scene');
+  await call([-1, 2, 0], 'scene');
+  assert.equal(reads, 1);
+  assert.equal(await display.graphicCutCount('scene'), 4);
+  assert.equal(reads, 2);
+});
+
+test('math linear interpolation uses signed 32-bit differences and return values', async () => {
+  const player = makeMockPlayer();
+  const linear = (...args) => player.command({path: [39, 9], args, named: []});
+  assert.equal(await linear(1, 0, -10, 3, 1), -6);
+  assert.equal(await linear(8, 2, -6, 2, 11), -6);
+  assert.equal(await linear(-2147483648, 1, 0, 2, 1), 2147483647);
+  assert.equal(await linear(1, 0, 2147483647, 2, -2147483648), 2147483647);
+  assert.equal(await linear(2147483647, 0, 10, 1, 12), -2147483648);
+});
+
+test('math sine and cosine retain native float32 rounding before integer conversion', async () => {
+  const player = makeMockPlayer();
+  const call = (member, ...args) => player.command({path: [39, member], args, named: []});
+  assert.equal(await call(6, 302, 100000), 50302);
+  assert.equal(await call(7, 2426, 10000), -4602);
+  assert.equal(await call(6, 0, -1000), 0);
+});
+
 test('Phase 5 Ghidra fix: counter root 40 (0x560090) supports start_frame=10, start_frame_loop=12, and check_value=7', async () => {
   const player = makeMockPlayer();
   const call = (path, ...args) => player.command({path, args, named: []});
@@ -1695,6 +2046,7 @@ test('Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/
     decisions: new Map(),
     frameActions: new Map(),
     frameActionCounters: new Map(),
+    endingFrameActions: new Set(),
     game: {
       saveKey: 'siglus:test',
       config: new Map(),
@@ -1808,6 +2160,7 @@ test('Batch 1 leaf-verification (disc-032): stage effect wipe promotion, wipe_co
     decisions: new Map(),
     frameActions: new Map(),
     frameActionCounters: new Map(),
+    endingFrameActions: new Set(),
     objectMovies: new Set(),
     excallAllocated: false,
     objectsDirty: false,
@@ -2111,7 +2464,6 @@ test('Engine parity (disc-040..042): audio set_volume fadeRemaining & pcmch wait
     soundLevels: new Map(),
     soundDisabled: new Set(),
     characterLevels: new Map(),
-    mutedCharacters: new Set(),
     fadeEnds: new Map(),
     volumeFadeEnds: new Map(),
     config: new Map(),
@@ -2767,21 +3119,10 @@ test('disc-062 & disc-063: bgm.play wait_flag forces non-loop, pcmch positional 
   assert.equal(await player.command({path: [64, 84], args: [], named: [], scene: 'main', line: 11}), 1);
 });
 
-test('disc-064 & disc-070: stage.mwnd (0x553e80) open/close/check_open/anime/waku/filter/window_pos/size/moji_cnt/layer/order/koe', async () => {
-  const voiceCalls = [];
-  const waited = [];
+test('disc-064: stage.mwnd open/close/check_open, animations, frame, layout and layering', async () => {
   const player = makeMockPlayer({
     audio: {
-      voiceStart: (id, ch, chara) => voiceCalls.push({id, ch, chara}),
       stop: () => {},
-    },
-    playVoiceSafe: async (id, ch, chara) => {
-      voiceCalls.push({id, ch, chara, safe: true});
-      return true;
-    },
-    waitAudio: async (ch, skippable) => {
-      waited.push({ch, skippable});
-      return 0;
     },
     systemOption: () => false,
   });
@@ -2845,15 +3186,122 @@ test('disc-064 & disc-070: stage.mwnd (0x553e80) open/close/check_open/anime/wak
   await call(11, 250);
   assert.equal(await call(10), 5);
   assert.equal(await call(11), 250);
+});
 
-  // disc-070: stage.mwnd[0].koe (9) with named(0) wait_flag=1 & koe_play_wait_key (27)
-  await player.command({path: [38, 3, -1, 0, 9], args: [5001, 2, 1], named: [0], scene: 'main', line: 2});
-  assert.equal(voiceCalls.length, 1);
-  assert.equal(waited.length, 1);
-  assert.equal(waited[0].skippable, false);
-  await call(27, 5002);
-  assert.equal(waited.length, 2);
-  assert.equal(waited[1].skippable, true);
+test('message window open_nowait animates and open_wait joins the running animation', async () => {
+  const animations = [];
+  const player = makeMockPlayer({systemOption: () => false});
+  player.game.config.set('MWND.000.OPEN_ANIME_TYPE', '2');
+  player.game.config.set('MWND.000.OPEN_ANIME_TIME', '250');
+  player.display.signal = new AbortController().signal;
+  player.display.message.hidden = true;
+  player.display.message.animate = (_frames, {duration}) => {
+    const completion = Promise.withResolvers();
+    animations.push({duration, finish: completion.resolve});
+    return {finished: completion.promise, cancel: completion.reject};
+  };
+  const call = (op) => player.command({path: [38, 3, -1, 0, op], args: [], named: [], scene: 'main', line: 1});
+  await call(16);
+  assert.equal(animations[0].duration, 250);
+  let completed = false;
+  const waiting = call(15).then(() => {
+    completed = true;
+  });
+  await Promise.resolve();
+  assert.equal(completed, false);
+  assert.equal(animations.length, 1);
+  animations[0].finish();
+  await waiting;
+  assert.equal(await call(65), 1);
+
+  const closing = player.display.closeMessageWithAnimation({type: 1, time: 300});
+  await call(16);
+  await closing;
+  assert.equal(await call(65), 1);
+});
+
+test('message window voice commands distinguish auto pacing, explicit waits, and skip eligibility', async () => {
+  const voiceCalls = [];
+  const waits = [];
+  const delays = [];
+  const player = makeMockPlayer({
+    audio: {
+      voiceStart: (id, _channel, character, _volume, rate) => voiceCalls.push({id, character, rate}),
+      voice: async (id, _channel, character, _volume, rate) => voiceCalls.push({id, character, rate}),
+      channelState: () => 1,
+    },
+    waitAudio: async (_channel, skippable) => {
+      waits.push(skippable);
+      return Number(skippable);
+    },
+    delay: async (ms) => {
+      delays.push(ms);
+      return 1;
+    },
+    vm: {},
+    playback: {autoCharacterWait: 0, autoMinimumWait: 500},
+    pageCharacters: 0,
+    skipAllowed: true,
+    skipUnreadOverride: false,
+    readSkipEnabled: true,
+    autoEnabled: true,
+    voiceSpeedSwitches: [false, true, false],
+    voiceSpeedRate: 150,
+  });
+  const call = (path, args, named = [], readFlag) =>
+    player.command({path, args, named, readFlag, scene: 'main', line: 1});
+  const window = (op) => [38, 3, -1, 0, op];
+
+  await call(window(9), [5000]);
+  assert.equal(voiceCalls.length, 0);
+  await call(window(9), [5007, 1, 0], [0, 1]);
+  assert.equal(voiceCalls.length, 0, 'named(0) alone leaves skip suppression active');
+  await call(window(9), [5001, 2, 1, 1], [1, 0]);
+  assert.deepEqual(voiceCalls, [{id: 5001, character: 2, rate: 1.5}]);
+  assert.deepEqual(waits, []);
+  player.readSkipEnabled = false;
+  await player.waitAtPage();
+  assert.ok(delays.at(-1) > 100, 'named(0) uses the normal auto timer while audio is active');
+
+  player.readSkipEnabled = true;
+  await call([18], [5002], [], 8);
+  assert.equal(player.readSkipEnabled, false);
+  assert.deepEqual(player.pageReadFlags, [{scene: 'main', flag: 8}]);
+  assert.deepEqual(voiceCalls.at(-1), {id: 5002, character: undefined, rate: 1.5});
+  await player.waitAtPage();
+  assert.equal(delays.at(-1), 100, 'a regular cue waits for active voice before the auto timer');
+
+  player.readSkipEnabled = true;
+  assert.equal(await call(window(26), [5003], [], 9), 0);
+  assert.equal(await call(window(27), [5004]), 1);
+  assert.deepEqual(player.pageReadFlags.at(-1), {scene: 'main', flag: 9});
+  assert.deepEqual(waits, [false, true]);
+  assert.deepEqual(player.pageVoices.map(({id}) => id), [5000, 5007, 5001, 5002, 5003, 5004]);
+
+  player.voiceMode = 1;
+  await call(window(9), [5005]);
+  await call(window(26), [5006]);
+  assert.deepEqual(voiceCalls.map(({id}) => id), [5001, 5002, 5003, 5004]);
+});
+
+test('global and indexed message clears reset one-shot waits and honor the voice stop override', async () => {
+  const stops = [];
+  const player = makeMockPlayer({audio: {stop: (...args) => stops.push(args)}});
+  for (const [path, keepVoice] of [[[11], false], [[38, 3, -1, 0, 3], true]]) {
+    Object.assign(player, {
+      skipTriggerFired: true,
+      msgAsyncMode: true,
+      msgAsyncModeOnce: true,
+      autoModeMojiCnt: 10,
+      scriptKoeDontStopOn: keepVoice,
+    });
+    await player.command({path, args: [], named: [], scene: 'main', line: 1});
+    assert.equal(player.skipTriggerFired, false);
+    assert.equal(player.msgAsyncMode, false);
+    assert.equal(player.msgAsyncModeOnce, false);
+    assert.equal(player.autoModeMojiCnt, 0);
+  }
+  assert.deepEqual(stops, [['voice', 100]]);
 });
 
 test('disc-065..068: script koe_dont_stop (64.42..45), bgm same-loop idempotency (0x60dba0), pcmevent named args (0x5652f0), counter.set frame_mode (0x5c9290)', async () => {
@@ -2939,4 +3387,128 @@ test('disc-065..068: script koe_dont_stop (64.42..45), bgm same-loop idempotency
   await player.command({path: [40, -1, 0, 0], args: [150], named: [], scene: 'main', line: 15}); // set(150)
   assert.equal(await player.command({path: [40, -1, 0, 1], args: [], named: [], scene: 'main', line: 16}), 150);
   assert.ok(player.sceneCounters.get(0).range, 'counter.set preserves frame_mode range');
+});
+
+test('Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, screen aliases, mov, input/keylist, frame_action end_action, system (disc-090..095)', async () => {
+  const movieCalls = [];
+  const screenEffects = [];
+  const keyQueries = [];
+  const callbackLog = [];
+  const player = makeMockPlayer({
+    root: {dataset: {}},
+    unhandledCommands: new Map(),
+    stageEffects: new Map(),
+    movies: {
+      playing: false,
+      play: async (req) => {
+        movieCalls.push(['play', req.path]);
+        return true;
+      },
+      close: () => {
+        movieCalls.push(['close']);
+      },
+    },
+    audio: {
+      volume: () => 255,
+    },
+    display: {
+      pageControls() {},
+      setScreenEffect(agg) {
+        screenEffects.push(agg);
+      },
+      virtualKeyState(vk, op) {
+        keyQueries.push([vk, op]);
+        return vk === 38 && op === 1 ? 1 : 0;
+      },
+      clearKeyInput() {},
+      sampleKeyInput() {},
+      clearInput() {},
+      inputState: () => 0,
+    },
+    joypadDirectionState: () => undefined,
+    waitAtPage: async () => {},
+    persistGalleryFlags() {},
+    galleryFlags: new Map([[0, 7], [5, 99]]),
+    game: {
+      config: new Map([['MWND.ORDER', '200']]),
+      saveKey: 'test-b4',
+      files: new Map(),
+      pack: {
+        commandNames: ['cb_fa'],
+        commandScenes: [0, 0],
+        sceneNames: ['main'],
+        scene: () => ({commandNames: ['cb_fa']}),
+      },
+    },
+  });
+  player.vm = {
+    currentPosition: () => ({scene: 'main', line: 1}),
+    callScene: async (scene, cmd, params) => {
+      const isEnd = await player.command({path: [79, 4], args: [], named: [], scene: 'main', line: 1});
+      const counter = player.frameActionCounter([79], 1, []);
+      callbackLog.push({scene, cmd, isEnd, counter, paramsLen: params.length});
+    },
+  };
+
+  // disc-090: G.init (32.10) clears galleryFlags; unknown root 23.10 is NOT swallowed as a no-op
+  assert.equal(await player.command({path: [32, 10], args: [], named: [], scene: 'main', line: 1}), 0);
+  assert.equal(player.galleryFlags.size, 0, 'G.init (32.10) clears galleryFlags');
+  assert.equal(await player.command({path: [23, 10], args: [], named: [], scene: 'main', line: 1}), undefined);
+
+  // disc-091: math.rand (39.0) & math.limit (39.10) swap reversed bounds; math.sqrt (39.14) multiplies by scale; math.tochar (39.23)
+  for (let i = 0; i < 20; i++) {
+    const r = await player.command({path: [39, 0], args: [10, 5], named: [], scene: 'main', line: 2});
+    assert.ok(r >= 5 && r <= 10, `math.rand(10, 5) must swap bounds, got ${r}`);
+  }
+  assert.equal(await player.command({path: [39, 10], args: [100, 50, 10], named: [], scene: 'main', line: 3}), 50);
+  assert.equal(await player.command({path: [39, 10], args: [100, 5, 10], named: [], scene: 'main', line: 3}), 10);
+  assert.equal(await player.command({path: [39, 10], args: [100, 200, 10], named: [], scene: 'main', line: 3}), 100);
+  assert.equal(await player.command({path: [39, 14], args: [2, 1000], named: [], scene: 'main', line: 4}), 1414);
+  assert.equal(await player.command({path: [39, 14], args: [-5, 1000], named: [], scene: 'main', line: 4}), 0);
+  assert.equal(await player.command({path: [39, 23], args: [65], named: [], scene: 'main', line: 5}), 'A');
+  assert.equal(await player.command({path: [39, 23], args: [0], named: [], scene: 'main', line: 5}), '');
+
+  // disc-092: direct screen (root 70) props & intEvents alias screen.effect[0] (70.0)
+  assert.equal(player.property([70, 0], 180), 180); // screen.mono -> effect[0].mono (prop 3)
+  assert.equal(player.property([70, 31, -1, 0, 3]), 180, 'screen.mono aliases screen.effect[0].mono');
+  assert.equal(player.property([70, 10], 42), 42); // screen.x -> effect[0].x (prop 0)
+  assert.equal(player.property([70, 31, -1, 0, 0]), 42, 'screen.x aliases screen.effect[0].x');
+  assert.equal(await player.command({path: [70, 11, 0], args: [200, 0, 0, 0], named: [], scene: 'main', line: 6}), 0);
+  assert.equal(player.property([70, 0]), 200, 'screen.mono_eve.set updates screen.mono');
+  assert.ok(screenEffects.at(-1).mono === 200 && screenEffects.at(-1).affectAll === true);
+
+  // disc-093: mov.play (20.0) starts non-blocking movie; mov.stop (20.1) closes it
+  assert.equal(await player.command({path: [20, 0], args: ['intro'], named: [], scene: 'main', line: 7}), 0);
+  assert.equal(player.root.dataset.movie, 'intro');
+  assert.equal(await player.command({path: [20, 1], args: [], named: [], scene: 'main', line: 8}), 0);
+  assert.equal(player.root.dataset.movie, undefined);
+  assert.deepEqual(movieCalls, [['play', 'intro'], ['close']]);
+
+  // disc-094: input 86.6..9 directions, 86.4/5 wait, 86.10 device; keylist 24.1 & <256 bounds guard
+  assert.equal(await player.command({path: [86, 6, 1], args: [], named: [], scene: 'main', line: 9}), 1);
+  assert.equal(await player.command({path: [86, 10], args: [], named: [], scene: 'main', line: 9}), 0);
+  assert.equal(await player.command({path: [86, 4], args: [], named: [], scene: 'main', line: 9}), 0);
+  assert.equal(await player.command({path: [24, 1], args: [], named: [], scene: 'main', line: 9}), 0);
+  keyQueries.length = 0;
+  assert.equal(await player.command({path: [24, -1, 300, 1], args: [], named: [], scene: 'main', line: 9}), 0);
+  assert.equal(keyQueries.length, 0, 'keylist index >= 256 must return 0 without querying virtualKeyState');
+
+  // disc-095: frame_action end() & overwrite run final callback with is_end_action()=1 and counter=endTime (0x5d0090)
+  assert.equal(await player.command({path: [79, 4], args: [], named: [], scene: 'main', line: 10}), 0);
+  await player.command({path: [79, 1], args: [500, 'cb_fa', 7], named: [], scene: 'main', line: 10});
+  assert.equal(callbackLog.length, 0);
+  // Starting a replacement frame_action triggers end_action on the previous one first (0x5d0454 -> 0x5cfff0(1))
+  await player.command({path: [79, 1], args: [-1, 'cb_fa', 9], named: [], scene: 'main', line: 11});
+  assert.equal(callbackLog.length, 1);
+  assert.deepEqual(callbackLog[0], {scene: 'main', cmd: 'cb_fa', isEnd: 1, counter: 500, paramsLen: 2});
+  // Explicit frame_action.end() triggers final callback with counter=0 when endTime=-1
+  await player.command({path: [79, 2], args: [], named: [], scene: 'main', line: 12});
+  assert.equal(callbackLog.length, 2);
+  assert.deepEqual(callbackLog[1], {scene: 'main', cmd: 'cb_fa', isEnd: 1, counter: 0, paramsLen: 2});
+  assert.equal(await player.command({path: [79, 4], args: [], named: [], scene: 'main', line: 12}), 0);
+
+  // system 92.16 (get_language) & 92.17..20 (msgbox) & 92.21
+  assert.equal(await player.command({path: [92, 16], args: [], named: [], scene: 'main', line: 13}), 'ja');
+  assert.equal(await player.command({path: [92, 17], args: ['ok'], named: [], scene: 'main', line: 13}), 1);
+  assert.equal(await player.command({path: [92, 21], args: [], named: [], scene: 'main', line: 13}), 0);
 });

@@ -22,6 +22,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import {readSiglusBgmTable} from '../dist/engines/siglus/audio.js';
 import {parseNoSaveObjectIds} from '../dist/engines/siglus/mwnd.js';
 import {openSiglusGame, SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {SiglusVm} from '../dist/engines/siglus/vm.js';
@@ -453,7 +454,8 @@ function makeHeadlessDisplay(config, width, height) {
   });
 }
 
-function makeHeadlessAudio() {
+function makeHeadlessAudio(config) {
+  const bgmTable = readSiglusBgmTable(config);
   const levels = new Map([
     ['bgm', 255],
     ['voice', 255],
@@ -462,6 +464,7 @@ function makeHeadlessAudio() {
   let bgm = undefined;
   const pcm = new Map();
   const audio = {
+    hasBgmTrack: (name) => bgmTable.has(name.toLowerCase()),
     async resume() {},
     close() {},
     resetPlayback() {
@@ -662,7 +665,7 @@ async function runGameOracle(gameId, profile, {choicePick = 0} = {}) {
   };
 
   const display = makeHeadlessDisplay(game.config, width || 1280, height || 720);
-  const audio = makeHeadlessAudio();
+  const audio = makeHeadlessAudio(game.config);
   const observedCommands = new Set();
   const observedProperties = new Set();
   const scenesVisited = new Set();
@@ -707,11 +710,7 @@ async function runGameOracle(gameId, profile, {choicePick = 0} = {}) {
     historyPoints: new WeakMap(),
     selectionSaves: [],
     selectionReturnFlags: [true, true],
-    msgBackEnabled: true,
-    hideMwndEnabled: true,
     mwndBtnTouchEnabled: true,
-    saveEnabled: true,
-    loadEnabled: true,
     systemMenuEnabled: true,
     messageButtonsEnabled: true,
     disabledMessageButtons: new Set(),
@@ -741,7 +740,6 @@ async function runGameOracle(gameId, profile, {choicePick = 0} = {}) {
     stageProperties: new Map(),
     castAnchors: new Map(),
     databases: new Map(),
-    g00Buffers: new Map(),
     bgmListened: new Set(),
     cgTable: new Map(),
     cgNameByFlag: new Map(),
@@ -755,6 +753,7 @@ async function runGameOracle(gameId, profile, {choicePick = 0} = {}) {
     namaeAliases: new Map(),
     frameActions: new Map(),
     frameActionCounters: new Map(),
+    endingFrameActions: new Set(),
     pendingButtonCalls: [],
     pcmEvents: new Map(),
     currentCast: [],

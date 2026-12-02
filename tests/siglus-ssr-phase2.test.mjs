@@ -142,14 +142,14 @@ test('Phase 2A VM string.mid_len (member 8) and string.get_code (member 13) matc
     ...probeStr(8, [1, 5]), // "雨B音" (5 cols)
     ...probeInt(13, [0]), // 'A' = 65
     ...probeInt(13, [1]), // '雨' = 0x96e8 = 38632
-    ...probeInt(13, [-1]), // out of bounds -> 0
-    ...probeInt(13, [99]), // out of bounds -> 0
+    ...probeInt(13, [-1]), // rejected index -> -1
+    ...probeInt(13, [99]), // past the end -> -1 (0x55e814)
     0x16,
   ];
 
   const {calls} = await runVm(code, ['A雨B音C']);
   const results = calls.map((c) => c.args[0]);
-  assert.deepEqual(results, ['A', 'A', 'A雨', '雨B', '雨B', '雨B音', 65, 0x96e8, 0, 0]);
+  assert.deepEqual(results, ['A', 'A', 'A雨', '雨B', '雨B', '雨B音', 65, 0x96e8, -1, -1]);
 });
 
 test('Phase 2A VM readIntList / writeIntList round-trips global and call-local intlists', async () => {

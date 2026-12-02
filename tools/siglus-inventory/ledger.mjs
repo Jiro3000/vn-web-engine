@@ -344,8 +344,10 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       };
     }
     const ok =
-      vmSrc.includes('path[0]! >= 23 && path[0]! <= 31') &&
-      ([1, 3, 8, 10].includes(last) || (rootNum === 31 && last === 10 && playerSrc.includes('if (root === 31 && member === 10)')));
+      vmSrc.includes('path[0]! >= 25 && path[0]! <= 32') &&
+      ([1, 3, 8, 9, 10].includes(last) ||
+        (rootNum === 31 && last === 10 && playerSrc.includes('if (root === 31 && member === 10)')) ||
+        (rootNum === 32 && last === 10 && playerSrc.includes('if (root === 32 && member === 10)')));
     return {implemented: ok, handler: 'src/engines/siglus/vm.ts#execute'};
   }
 
@@ -431,8 +433,12 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       playerSrc.slice(0, headerEnd > 0 ? headerEnd : 5000) +
       '\n' +
       playerSrc.slice(playerSrc.indexOf('if (root === 63) {'), playerSrc.indexOf('if (root === 64 && (member === 0'));
+    const menuStarts = [...sysBody.matchAll(/\b(?:MSG_BACK|READ_SKIP|AUTO_SKIP|AUTO_MODE|HIDE_MWND|SAVE|LOAD):\s*(\d+)/g)].map(
+      (match) => Number(match[1]),
+    );
     const inTable =
       new RegExp(`\\b${m}\\b`).test(sysBody) ||
+      menuStarts.some((first) => m >= first && m <= first + 4) ||
       (m >= 0 && m <= 3) ||
       (m >= 70 && m <= 77) ||
       (m >= 153 && m <= 161) ||

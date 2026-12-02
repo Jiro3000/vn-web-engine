@@ -18,12 +18,15 @@ export function timetable(
       previous = target;
       continue;
     }
-    const position = (elapsed - start) / (end - start);
+    const sinceStart = elapsed - start;
+    const sinceEnd = elapsed - end;
+    const duration = end - start;
     const distance = target - previous;
     let value = previous;
-    if (mode === 0) value += distance * position;
-    else if (mode === 1) value += distance * position ** 2;
-    else if (mode === 2) value = target - distance * (1 - position) ** 2;
+    // 0x55f431 multiplies by the time offsets before dividing by the duration.
+    if (mode === 0) value += (distance * sinceStart) / duration;
+    else if (mode === 1) value += ((distance * sinceStart * sinceStart) / duration) / duration;
+    else if (mode === 2) value = target - ((distance * sinceEnd * sinceEnd) / duration) / duration;
     return Math.trunc(value + (value < 0 ? -0.5 : 0.5)) || 0;
   }
   return previous;

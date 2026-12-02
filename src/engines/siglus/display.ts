@@ -956,6 +956,7 @@ export class SiglusDisplay {
   private messageShadow = 2;
   private readonly portrait = document.createElement('div');
   private readonly media = new Map<string, Promise<G00Image>>();
+  private readonly g00Buffers = new Map<number, {path: string; image: Promise<G00Image>}>();
   private g00Worker?: WorkerPool<WorkerSource, G00Resource>;
   private readonly graphicCache = new Map<string, {graphic: Graphic; bytes: number}>();
   private graphicCacheBytes = 0;
@@ -1010,6 +1011,7 @@ export class SiglusDisplay {
   private currentText: SiglusTextFragment[] = [];
   private messageTextColors = new Map<number, number>();
   private messageVisibilityAnimation?: Animation;
+  private messageOpening?: Promise<void>;
   private pendingOpenAnimation?: MwndAnimation;
   private selectionTemplate?: SelbtnTemplate;
   private windowIndex = 0;
@@ -2519,6 +2521,9 @@ export class SiglusDisplay {
     } else {
       const file = this.files.get(path);
       if (!file) throw new MissingSiglusImageError(`Missing Siglus image ${name}`);
+      for (const buffer of this.g00Buffers.values()) {
+        if (buffer.path === path) return buffer.image;
+      }
       pending = this.readG00(file);
       this.media.set(path, pending);
       void pending.catch(() => {
@@ -2527,6 +2532,26 @@ export class SiglusDisplay {
       if (this.media.size > 24) this.media.delete(this.media.keys().next().value!);
     }
     return pending;
+  }
+
+  async setG00Buffer(slot: number, name?: string): Promise<void> {
+    if (name === undefined) {
+      this.g00Buffers.delete(slot);
+      return;
+    }
+    // 0x5d1050 keeps a shared G00 resource alive for every cut while the slot is occupied.
+    const buffer = {path: `g00/${name.toLowerCase()}.g00`, image: this.resource(name)};
+    this.g00Buffers.set(slot, buffer);
+    try {
+      await buffer.image;
+    } catch (error) {
+      if (this.g00Buffers.get(slot) === buffer) this.g00Buffers.delete(slot);
+      if (!(error instanceof MissingSiglusImageError)) throw error;
+    }
+  }
+
+  clearG00Buffers(): void {
+    this.g00Buffers.clear();
   }
 
   private async readG00(file: ByteSource): Promise<G00Image> {
@@ -6035,6 +6060,7 @@ export class SiglusDisplay {
     if (!this.messageVisibilityAnimation) return;
     this.messageVisibilityAnimation.cancel();
     this.messageVisibilityAnimation = undefined;
+    this.messageOpening = undefined;
   }
 
   private messageAnimationKeyframes(type: number, closing: boolean): Keyframe[] {
@@ -6053,7 +6079,7 @@ export class SiglusDisplay {
     return closing ? [end, start] : [start, end];
   }
 
-  private playMessageOpenAnimation(anime: MwndAnimation): void {
+  private playMessageOpenAnimation(anime: MwndAnimation): Promise<void> | undefined {
     this.cancelMessageVisibilityAnimation();
     if (
       anime.type <= 0 ||
@@ -6066,14 +6092,14 @@ export class SiglusDisplay {
       easing: 'ease-out',
     });
     this.messageVisibilityAnimation = animation;
-    void animation.finished.then(
-      () => {
-        if (this.messageVisibilityAnimation === animation) {
-          this.messageVisibilityAnimation = undefined;
-        }
-      },
-      () => {},
-    );
+    const finish = () => {
+      if (this.messageVisibilityAnimation === animation) {
+        this.messageVisibilityAnimation = undefined;
+        this.messageOpening = undefined;
+      }
+    };
+    this.messageOpening = animation.finished.then(finish, finish);
+    return this.messageOpening;
   }
 
   prepareOpenAnimation(anime?: MwndAnimation): void {
@@ -6084,16 +6110,16 @@ export class SiglusDisplay {
     return !this.message.hidden && this.message.style.display !== 'none';
   }
 
-  openMessage(anime?: MwndAnimation): void {
+  openMessage(anime?: MwndAnimation): Promise<void> | undefined {
     const wasHidden = this.message.hidden || this.message.style.display === 'none';
     this.message.hidden = false;
     this.message.style.display = '';
     this.pendingOpenAnimation = undefined;
+    if (!wasHidden && this.messageOpening) return this.messageOpening;
     if (wasHidden && anime && anime.type > 0 && anime.time > 0) {
-      this.playMessageOpenAnimation(anime);
-    } else {
-      this.cancelMessageVisibilityAnimation();
+      return this.playMessageOpenAnimation(anime);
     }
+    this.cancelMessageVisibilityAnimation();
   }
 
   private clearScreenEffectAnimation(): void {
@@ -6250,11 +6276,8 @@ export class SiglusDisplay {
         // Cancelled by abort or a subsequent open/close call.
       } finally {
         this.signal.removeEventListener('abort', cancel);
-        if (this.messageVisibilityAnimation === animation) {
-          animation.cancel();
-          this.messageVisibilityAnimation = undefined;
-        }
       }
+      if (this.messageVisibilityAnimation !== animation) return;
     }
     this.closeMessage();
   }
@@ -6874,6 +6897,7 @@ export class SiglusDisplay {
     this.inFlightComposites.clear();
     this.maskUrlCache.clear();
     this.maskWipeCache.clear();
+    this.clearG00Buffers();
     this.media.clear();
     this.clearSelectionButtons();
     this.clearStageEffects();

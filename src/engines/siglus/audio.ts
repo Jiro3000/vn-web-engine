@@ -11,6 +11,16 @@ import type {NwaRequest} from './nwa-worker.js';
 
 export class MissingSiglusVoiceError extends Error {}
 
+export function readSiglusBgmTable(config: ReadonlyMap<string, string>): Map<string, string[]> {
+  const table = new Map<string, string[]>();
+  for (const [key, value] of config) {
+    if (!/^BGM\.\d+$/.test(key)) continue;
+    const name = value.split('"')[1]?.toLowerCase();
+    if (name) table.set(name, value.split(','));
+  }
+  return table;
+}
+
 interface Playing {
   source: AudioBufferSourceNode | ScheduledPcmRange;
   gain: GainNode;
@@ -119,7 +129,7 @@ export class SiglusAudio {
     {source: SiglusPcmSource; buffer: AudioBuffer; bgm?: BgmTrack; start?: number}
   >();
   private preparedBgm?: BgmTrack;
-  private readonly bgmTable = new Map<string, string[]>();
+  private readonly bgmTable: ReadonlyMap<string, string[]>;
   private readonly bgmCache = new Map<string, BgmCacheEntry>();
   private bgmCacheBytes = 0;
   private readonly nwaStreams = new Map<string, Promise<PcmRangeSource>>();
@@ -144,9 +154,11 @@ export class SiglusAudio {
   private readonly bgmFadeInLen: number;
   private readonly bgmFadeOutStart: number;
   private readonly bgmFadeOutLen: number;
+  private readonly characterGroupCount: number;
   private readonly voiceGroups = new Map<number, number>();
+  private readonly characterDefaults = new Map<number, {enabled: boolean; level: number}>();
   private readonly characterLevels = new Map<number, number>();
-  private readonly mutedCharacters = new Set<number>();
+  private readonly characterSwitches = new Map<number, boolean>();
   private readonly fading = new Map<string, Set<Playing>>();
   private voiceDuckingActive = false;
   private pendingBgmPaused = false;
@@ -165,22 +177,31 @@ export class SiglusAudio {
     this.bgmFadeInLen = readMs('BGMFADE2.IN_TIME_LEN');
     this.bgmFadeOutStart = readMs('BGMFADE2.OUT_START_TIME');
     this.bgmFadeOutLen = readMs('BGMFADE2.OUT_TIME_LEN');
+    this.bgmTable = readSiglusBgmTable(config);
+    // 1.1.141.3 0x695883 defaults CHRKOE.CNT to 64.
+    this.characterGroupCount = Math.max(0, Number(config.get('CHRKOE.CNT') ?? 64) | 0);
     for (const [key, value] of config) {
-      if (/^BGM\.\d+$/.test(key)) {
-        const bgmName = value.split('"')[1]?.toLowerCase();
-        if (bgmName) this.bgmTable.set(bgmName, value.split(','));
-        continue;
-      }
-      const group = /^CHRKOE\.(\d+)$/.exec(key)?.[1];
+      const index = /^CHRKOE\.(\d+)$/.exec(key)?.[1];
+      if (index === undefined) continue;
+      const group = Number(index);
+      if (!this.hasCharacterGroup(group)) continue;
       const members = /\(([^()]*)\)\s*$/.exec(value)?.[1];
-      if (group === undefined || !members) continue;
-      for (const member of members.split(','))
-        this.voiceGroups.set(Number(member.trim()), Number(group));
+      const defaults = /^"[^"]*"\s*,\s*-?\d+\s*,\s*"[^"]*"\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,/.exec(value);
+      if (defaults) {
+        this.characterDefaults.set(group, {
+          enabled: Number(defaults[1]) !== 0,
+          level: Math.max(0, Math.min(255, Number(defaults[2]))),
+        });
+      }
+      for (const member of members?.split(',') ?? []) {
+        const id = member.trim();
+        if (id && Number.isInteger(Number(id))) this.voiceGroups.set(Number(id), group);
+      }
     }
     const saved = root.ownerDocument.defaultView?.localStorage.getItem(settingsKey);
     if (!saved) return;
     try {
-      const {levels, disabled, characters, mutedCharacters} = JSON.parse(saved);
+      const {levels, disabled, characters, characterSwitches, mutedCharacters} = JSON.parse(saved);
       for (const kind of mixKinds) {
         const level = levels?.[kind];
         if (typeof level === 'number' && Number.isFinite(level))
@@ -189,12 +210,17 @@ export class SiglusAudio {
       }
       if (Array.isArray(characters))
         for (const entry of characters) {
-          if (Array.isArray(entry) && Number.isInteger(entry[0]) && Number.isFinite(entry[1]))
+          if (Array.isArray(entry) && this.hasCharacterGroup(entry[0]) && Number.isFinite(entry[1]))
             this.characterLevels.set(entry[0], Math.max(0, Math.min(255, entry[1])));
         }
-      if (Array.isArray(mutedCharacters))
+      if (Array.isArray(characterSwitches)) {
+        for (const entry of characterSwitches)
+          if (Array.isArray(entry) && this.hasCharacterGroup(entry[0]) && typeof entry[1] === 'boolean')
+            this.characterSwitches.set(entry[0], entry[1]);
+      } else if (Array.isArray(mutedCharacters)) {
         for (const group of mutedCharacters)
-          if (Number.isInteger(group)) this.mutedCharacters.add(group);
+          if (this.hasCharacterGroup(group)) this.characterSwitches.set(group, false);
+      }
     } catch {
       // An unreadable settings record falls back to the installation defaults.
     }
@@ -202,6 +228,10 @@ export class SiglusAudio {
 
   resume(): Promise<void> {
     return this.host.resume();
+  }
+
+  hasBgmTrack(name: string): boolean {
+    return this.bgmTable.has(name.toLowerCase());
   }
 
   private async decodeSound(
@@ -609,8 +639,7 @@ export class SiglusAudio {
         resource: id,
         volumeType,
         playbackRate,
-        character:
-          character === undefined ? undefined : (this.voiceGroups.get(character) ?? character),
+        character: character === undefined ? undefined : this.voiceGroups.get(character),
       });
       if (channel === 'voice') {
         this.root.dataset.voice = String(id);
@@ -821,8 +850,7 @@ export class SiglusAudio {
       volumeType,
       bgmFadeTarget,
       bgmFadeSource,
-      character:
-        character === undefined ? undefined : (this.voiceGroups.get(character) ?? character),
+      character: character === undefined ? undefined : this.voiceGroups.get(character),
       pcm: source,
     });
   }
@@ -1041,24 +1069,32 @@ export class SiglusAudio {
       : 0;
   }
 
+  private hasCharacterGroup(group: number): boolean {
+    return Number.isInteger(group) && group >= 0 && group < this.characterGroupCount;
+  }
+
   characterLevel(group: number): number {
-    return this.characterLevels.get(group) ?? 255;
+    if (!this.hasCharacterGroup(group)) return 0;
+    return this.characterLevels.get(group) ?? this.characterDefaults.get(group)?.level ?? 255;
   }
 
   characterEnabled(group: number): boolean {
-    return !this.mutedCharacters.has(group);
+    if (!this.hasCharacterGroup(group)) return false;
+    return this.characterSwitches.get(group) ?? this.characterDefaults.get(group)?.enabled ?? true;
   }
 
   setCharacterLevel(group: number, level?: number): void {
+    if (!this.hasCharacterGroup(group)) return;
     if (level === undefined) this.characterLevels.delete(group);
     else this.characterLevels.set(group, Math.max(0, Math.min(255, level)));
     this.updateGains('ALL');
     this.saveMix();
   }
 
-  setCharacterEnabled(group: number, enabled: boolean): void {
-    if (enabled) this.mutedCharacters.delete(group);
-    else this.mutedCharacters.add(group);
+  setCharacterEnabled(group: number, enabled?: boolean): void {
+    if (!this.hasCharacterGroup(group)) return;
+    if (enabled === undefined) this.characterSwitches.delete(group);
+    else this.characterSwitches.set(group, enabled);
     this.updateGains('ALL');
     this.saveMix();
   }
@@ -1105,7 +1141,7 @@ export class SiglusAudio {
         levels: Object.fromEntries(this.levels),
         disabled: [...this.disabled],
         characters: [...this.characterLevels],
-        mutedCharacters: [...this.mutedCharacters],
+        characterSwitches: [...this.characterSwitches],
       }),
     );
   }

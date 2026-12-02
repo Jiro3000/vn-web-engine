@@ -304,7 +304,7 @@ const OVERLOAD_CONTRACTS = {
   '12': {name: 'global.sel', verify: ({player}) => /case 12:/.test(player)},
   '16': {name: 'global.size', verify: ({player}) => /case 16:[\s\S]{0,120}args\.length \? n\(0\) : undefined/.test(player)},
   '17': {name: 'global.color', verify: ({player}) => /case 17:[\s\S]{0,160}args\.length \? n\(0\) : -1/.test(player)},
-  '18': {name: 'global.koe', verify: ({player}) => /case 18:[\s\S]{0,200}args\.length > 1 \? n\(1\) : undefined/.test(player)},
+  '18': {name: 'global.koe', verify: ({player}) => /case 18:\s*\n\s*return this\.messageVoice\(/.test(player)},
   '23': {name: 'global.wipe_all', verify: ({player}) => /case 7:\s*\n\s*case 23:/.test(player)},
   '39.1': {name: 'math.tostr', verify: ({player}) => /siglusTostrPad/.test(player)},
   '41': {name: 'global.face', verify: ({player}) => /case 41:[\s\S]{0,120}typeof args\[0\] === 'number'/.test(player)},
@@ -790,8 +790,6 @@ function auditStateContracts(sources) {
   // Dead / write-only private fields across player.ts, display.ts, audio.ts, mwnd.ts, selbtn.ts
   const writeOnlyPrivateFields = [];
   const WRITE_ONLY_ALLOWLIST = new Set([
-    // g00Buffers holds decoded Graphic preload handles intentionally retained until g00buf.free
-    'player.ts:g00Buffers',
   ]);
   for (const [label, src] of [
     ['player.ts', sources.player],

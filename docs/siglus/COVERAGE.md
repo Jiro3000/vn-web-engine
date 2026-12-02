@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-01T21:12:53.942Z`
+Generated: `2026-12-02T00:40:07.420Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-12-01T21:12:53.942Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,073 | 2,086 | 492 | 372 | 221 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 517 | 395 | 238 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
-| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 23 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,254 | 1,266 | 245 | 184 | 74 | 791 | 1,254 | 0 | 12 | 0 |
+| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 27 | 30 | 47 | 0 | 1 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 261 | 198 | 87 | 791 | 1,254 | 0 | 12 | 0 |
 | `property` | 395 | 395 | 395 | 395 | 395 | 395 | 115 | 114 | 107 | 280 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 90 | 37 | 12 | 171 | 277 | 0 | 93 | 0 |
+| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 99 | 46 | 12 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-01T21:10:58.960Z`
-- Total Mutants: **123** | Killed: **123** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-02T00:39:03.121Z`
+- Total Mutants: **142** | Killed: **142** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -128,4 +128,29 @@ Generated: `2026-12-01T21:12:53.942Z`
 - `disc-067` [fixed]: Validated pcmevent named(3) volumeType to [-1..31] (else default 2), wired named(4) bgm_fade_target and named(11) bgm_fade_source, and cleared prior pcmevent timers on restart without stopping unrelated SE.
 - `disc-068` [fixed]: counter.set(v) (case 0) now preserves active frame_mode range (+0xa2) and inverse-maps v to clamped elapsed time [0, loop ? duration-1 : duration] instead of destroying the frame range.
 - `disc-069` [fixed]: mask[slot].x_eve/y_eve wait/wait_key (op 4/10) now only clears one-shot (mode===0) events, preserving active loop/turn mask animations.
-- `disc-070` [fixed]: Implemented stage.mwnd[idx] voice commands 9 (koe with named 0=wait_flag), 26 (koe_play_wait), and 27 (koe_play_wait_key) with voiceMode===1 suppression and jitan voicePlaybackRate.
+- `disc-070` [fixed]: Global and indexed message-window koe use the cue's read flag before checking skip. Named argument 0 bypasses the voice portion of the later auto page wait. Named argument 1 bypasses skip suppression. The explicit wait commands wait at the voice command.
+- `disc-071` [fixed]: Message-window open and open_wait await the opening animation. open_nowait starts the same animation and returns. Reopening cancels a pending close.
+- `disc-072` [fixed]: Global and indexed message-window clear reset the fired skip trigger, one-shot async text mode, and auto character count.
+- `disc-073` [fixed]: bgmtable.get_listened returns -1 for undeclared tracks. Listened state is recorded only for declared Gameexe tracks.
+- `disc-074` [fixed]: CG completion counts table entries, including multiple entries sharing a flag. Stored flags without a table entry do not affect completion.
+- `disc-075` [fixed]: Math command 39.9 uses signed 32-bit differences and returns INT32_MIN when integer conversion overflows.
+- `disc-076` [fixed]: math.timetable follows the native multiplication and division order for linear and quadratic easing to preserve half-step rounding.
+- `disc-077` [fixed]: math.sin and math.cos round the argument and the scaled result at each single-precision operation before truncation.
+- `disc-078` [fixed]: Character voice controls use Gameexe CHRKOE defaults at startup and reset. Invalid group queries return zero and invalid setters leave the settings alone.
+- `disc-079` [fixed]: Voices and PCM sources with an unlisted character number no longer inherit settings from a group with the same number.
+- `disc-080` [fixed]: G00 preload slots retain the shared image resource for all cuts until the last slot releases it. Slot operations validate indices against the Gameexe count, which defaults to 16.
+- `disc-081` [fixed]: Auto Skip availability uses separate Gameexe presence and enable flags. Syscom 209–213 can update and query both flags, including the combined check.
+- `disc-082` [fixed]: Auto Mode availability uses separate Gameexe presence and enable flags through syscom 216–220. The message-frame Auto button tests both.
+- `disc-083` [fixed]: Hide Message Window availability requires both Gameexe menu flags and permits a script veto. The script query, message-frame button, and Space shortcut all honor that state.
+- `disc-084` [fixed]: Read Skip requires both menu flags and either a read page or permission to skip unread text. Syscom setters, the availability query, and the message-frame button honor those checks.
+- `disc-085` [fixed]: Syscom 199 and 229 read and set the accumulated clock as signed days, hours, minutes, seconds, and milliseconds. The clock advances during the session and is saved per game.
+- `disc-086` [fixed]: Math commands 39.19 through 39.21 use signed truncation with INT32_MIN on overflow. The base-2 handler divides the double-precision natural logarithm by single-precision logf(2).
+- `disc-087` [fixed]: Save menu availability uses separate Gameexe SYSCOMMENU.SAVE exist and enable flags alongside an active save checkpoint through syscom 251–255, frame buttons, and syscom 5 reset.
+- `disc-088` [fixed]: Load menu availability uses separate Gameexe SYSCOMMENU.LOAD exist and enable flags through syscom 258–262 independently of save slots, while quick-load frame buttons also require an existing quick save.
+- `disc-089` [fixed]: Message Back menu availability combines Gameexe SYSCOMMENU.MSG_BACK exist and enable flags, non-empty backlog, and script prohibition across syscom 194–198, message-frame buttons, and wheel/PageUp navigation.
+- `disc-090` [fixed]: Global intlist (A..F, Z, G) supports member 9 (get_size=2000), G.init (32.10) clears galleryFlags, and removed erroneous 23..28 no-op fallthrough in player.ts.
+- `disc-091` [fixed]: math.rand (39.0) and math.limit (39.10) swap reversed bounds; math.sqrt (39.14) multiplies sqrt(val) by scale (arg1) before truncation; added math.tochar (39.23).
+- `disc-092` [fixed]: Direct screen (root 70) effect properties (0, 2..8, 10, 19..21, 26, 27) and intEvent channels (11..18, 22..24, 28..30) alias screen.effect[0] (slot 70.0).
+- `disc-093` [fixed]: Added non-blocking mov.play (20.0) and mov.stop (20.1) alongside blocking mov.play_wait (20.2) and mov.play_wait_key (20.3).
+- `disc-094` [fixed]: Added input wait/wait_key (86.4/5), directional queries up/down/left/right (86.6..9), get_last_input_device (86.10), key.wait_key (24.1), and keylist < 256 bounds check.
+- `disc-095` [fixed]: frame_action end/overwrite/expiration invoke final callback with is_end_action()=1 (member 4) and counter pinned to endTime (or 0 when -1); added system.get_language (92.16) and msgbox/debug ops (92.17..21).

@@ -988,11 +988,16 @@ export class SiglusVm {
                 frame.stack.push(value);
               }
             };
-            if (path.length === 2 && path[0]! >= 23 && path[0]! <= 32) {
-              if (path[0]! >= 25 && path[1] === 1) {
+            if (path.length === 2 && path[0]! >= 25 && path[0]! <= 32) {
+              if (path[1] === 1) {
                 // 1.1.102.1 (0x5313aa): assign consecutive integer list entries.
                 this.setList(frame, path.slice(0, 1), args);
                 pushResult(0);
+                break;
+              }
+              if (path[1] === 9) {
+                // Native 1.1.141.3 0x55d3d0 line 535 -> 0x55d663: intlist.get_size returns element count.
+                pushResult(2000);
                 break;
               }
               if (path[1] === 10 && path[0]! <= 30) {

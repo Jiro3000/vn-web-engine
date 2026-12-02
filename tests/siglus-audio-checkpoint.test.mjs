@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {BlobSource} from '../dist/core/source.js';
 import {SiglusAudio} from '../dist/engines/siglus/audio.js';
+import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {SiglusVm} from '../dist/engines/siglus/vm.js';
 import {ovkIndex} from '../dist/formats/siglus/sound.js';
 
@@ -28,8 +29,9 @@ test('a save sound can finish decoding while a button sound starts on another vo
   assert.equal(audio.channelState('se'), 0);
 });
 
-function mockAudio(t, files, config = []) {
+function mockAudio(t, files, config = [], localStorage) {
   const document = new EventTarget();
+  if (localStorage) document.defaultView = Object.assign(new EventTarget(), {localStorage});
   let context;
   class Context extends EventTarget {
     currentTime = 10;
@@ -116,6 +118,69 @@ function mockAudio(t, files, config = []) {
   t.after(() => audio.dispose());
   return {audio, context};
 }
+
+test('character volume and enable controls use Gameexe defaults and group bounds', async (t) => {
+  const storage = new Map([
+    ['', JSON.stringify({characters: [[2, 30], [12, 100]], mutedCharacters: [2, 12]})],
+  ]);
+  const {audio} = mockAudio(t, [], [
+    ['CHRKOE.CNT', '3'],
+    ['CHRKOE.001', '"Muted, by default", 1, "", 0, 95, (17)'],
+    ['CHRKOE.002', '"Legacy group", 1, "", (21)'],
+  ], {
+    getItem: (key) => storage.get(key),
+    setItem: (key, value) => storage.set(key, value),
+  });
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {
+    game: {config: new Map()},
+    audio,
+    saves: new Map(),
+    quickSaves: new Map(),
+  });
+  const call = (member, ...args) => player.command({path: [63, member], args, named: []});
+
+  assert.equal(await call(145, 1), 0);
+  assert.equal(await call(188, 1), 95);
+  assert.equal(await call(145, 2), 0);
+  assert.equal(await call(188, 2), 30);
+  await call(143, 1, 1);
+  await call(186, 1, 120);
+  assert.equal(audio.characterEnabled(1), true);
+  assert.equal(audio.characterLevel(1), 120);
+  assert.deepEqual(JSON.parse(storage.get('')).characterSwitches, [[2, false], [1, true]]);
+  await call(144, 1);
+  await call(187, 1);
+  await call(144, 2);
+  await call(187, 2);
+  assert.equal(audio.characterEnabled(1), false);
+  assert.equal(audio.characterLevel(1), 95);
+  assert.equal(audio.characterEnabled(2), true);
+  assert.equal(audio.characterLevel(2), 255);
+  const saved = storage.get('');
+  await call(143, 12, 1);
+  await call(186, -1, 120);
+  assert.equal(await call(145, 12), 0);
+  assert.equal(await call(188, -1), 0);
+  assert.equal(storage.get(''), saved);
+});
+
+test('voice and PCM playback use only explicitly assigned character groups', async (t) => {
+  const {audio} = mockAudio(t, [], [
+    ['CHRKOE.CNT', '3'],
+    ['CHRKOE.002', '"Group 2", 1, "", (17)'],
+  ]);
+  const started = [];
+  audio.voiceBuffer = async () => ({duration: 1});
+  audio.start = (_channel, _buffer, _kind, options) => started.push(options.character);
+
+  await audio.voice(900, 'voice', 2);
+  await audio.voice(901, 'voice', 17);
+  audio.preparedPcm.set('pcm1', {source: {resource: 902, character: 2}, buffer: {}});
+  audio.resumePcm(1);
+  audio.preparedPcm.set('pcm1', {source: {resource: 903, character: 17}, buffer: {}});
+  audio.resumePcm(1);
+  assert.deepEqual(started, [undefined, 2, undefined, 2]);
+});
 
 function source(bytes) {
   return new BlobSource(new Blob([bytes]));

@@ -22,3 +22,9 @@ test('Siglus timetable supports linear and quadratic interpolation with signed r
   assert.equal(timetable(50, 10, [[0, 100, 30, 2]]), 25);
   assert.equal(timetable(100, 10, [[100, 100, 30]]), 30);
 });
+
+test('Siglus timetable preserves half steps through linear and quadratic easing', () => {
+  assert.equal(timetable(7, 0, [[0, 10, 45]]), 32);
+  assert.equal(timetable(5, -100, [[0, 6, -46, 1]]), -63);
+  assert.equal(timetable(1, 0, [[0, 6, 18, 2]]), 6);
+});

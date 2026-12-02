@@ -316,7 +316,6 @@ test('Siglus 1.1.141.3 EXCALL joypad fallback, MWND button count, return_sel, cu
     joypadModeOverride: -1,
     historyOpen: false,
     mwndBtnTouchEnabled: true,
-    hideMwndEnabled: true,
     disabledMessageButtons: new Set(),
     selectionReturnFlags: [true, true],
     selectionSaves: [],
@@ -347,11 +346,11 @@ test('Siglus 1.1.141.3 EXCALL joypad fallback, MWND button count, return_sel, cu
   // 2. MWND button count (38.3.-1.0.32.3 -> 0x555122 -> 0x559315)
   assert.equal(await call([38, 3, -1, 0, 32, 3]), 3);
 
-  // 3. frameActionState for return_sel, hideMwndEnabled, and mwndBtnTouchEnabled
+  // 3. Frame actions honor return-to-selection, hide-window, and touch availability.
   assert.equal(player.frameActionState({id: 2, type: 'return_sel'}, false), 'disabled');
   player.selectionSaves.push({version: 1});
   assert.equal(player.frameActionState({id: 2, type: 'return_sel'}, false), 'enabled');
-  player.hideMwndEnabled = false;
+  await call([63, 223], 0);
   assert.equal(player.frameActionState({id: 14, type: 'close_mwnd'}, false), 'disabled');
   player.mwndBtnTouchEnabled = false;
   assert.equal(player.frameActionState({id: 2, type: 'return_sel'}, false), 'disabled');
@@ -456,6 +455,7 @@ test('message portraits survive continuation waits and expire at the end of a pa
     pageVoices: [],
     pages: 0,
     pendingText: true,
+    scriptAutoSavePointDisabled: true,
     scriptHistoryRecordingDisabled: true,
     systemOption: () => true,
     tracePage() {},
@@ -818,10 +818,9 @@ test('absolute save and load commands share the configured quick slots', async (
     root: {dataset: {}},
     saves: new Map(),
     quickSaves: new Map([[3, {comment: 'overwrite'}]]),
-    saveEnabled: true,
-    loadEnabled: true,
     savePoint: {version: 1, vm: {}},
     stagePath: (path) => path,
+    syscomMenuFlags: SiglusPlayer.prototype.syscomMenuFlags,
     saveSlotAddress: SiglusPlayer.prototype.saveSlotAddress,
     saveSlot: SiglusPlayer.prototype.saveSlot,
     writeSlot: async (slots, index, save) => slots.set(index, save),
@@ -2268,7 +2267,6 @@ test('get_save_message strips newlines, messagePointerAction round-trips capture
     localExtraModeEnable: new Map(),
     localExtraModeExist: new Map(),
     msgBackEnabled: true,
-    hideMwndEnabled: true,
     mwndBtnTouchEnabled: true,
     objects: [new Map(), new Map()],
     noSaveObjectIds: new Set(),
@@ -2315,6 +2313,11 @@ test('get_save_message strips newlines, messagePointerAction round-trips capture
   player.messageButtonOffsets.set('0.1.54', [15, 5]);
   await player.command({path: [37, 6, -1, 3, 2], args: [], named: []});
   assert.equal(player.activeGroups.has(3), false);
+  const sys = (member, ...args) => player.command({path: [63, member], args, named: []});
+  const script = (member) => player.command({path: [64, member], args: [], named: []});
+  await sys(209, 0);
+  await sys(218, 0);
+  await script(46);
   const captured = player.captureSave(false);
   assert.deepEqual(captured.controls.backButtonGroups, [[3, false]]);
   assert.equal(captured.messageFaces[0][1][0][1].name, 'portrait');
@@ -2323,6 +2326,9 @@ test('get_save_message strips newlines, messagePointerAction round-trips capture
     scene: '_04mwbtn_hide',
     command: 't_mwnd_btn_check',
   });
+  await sys(209, 1);
+  await sys(218, 1);
+  await script(47);
   player.messagePointerAction = undefined;
   player.messageFaces.clear();
   await player.restoreSave({...captured, background: undefined});
@@ -2330,8 +2336,14 @@ test('get_save_message strips newlines, messagePointerAction round-trips capture
   assert.equal(player.messageFaces.get(0).get(0).name, 'portrait');
   assert.equal(buttonOffsets.get('0.1.x'), 20);
   assert.deepEqual(restoredStage.at(-1), ['saved stage']);
+  assert.equal(await sys(213), 0);
+  assert.equal(await sys(220), 0);
+  assert.equal(await sys(227), 0);
+  await script(47);
+  assert.equal(await sys(227), 1);
   await player.restoreSave({
     ...captured,
+    controls: {...captured.controls, syscomMenus: undefined, hideMwndEnabled: false, scriptHideMwndDisabled: undefined},
     messageFaces: undefined,
     messagePointerAction: undefined,
     messageButtonOffsets: undefined,
@@ -2342,6 +2354,8 @@ test('get_save_message strips newlines, messagePointerAction round-trips capture
   assert.equal(player.messagePointerAction, undefined);
   assert.equal(buttonOffsets.get('0.1.x'), 0);
   assert.deepEqual(restoredStage.at(-1), []);
+  assert.equal(await sys(224), 0);
+  assert.equal(await sys(227), 0);
 
   // 3. waitAtPage only queues message-frame hover input when showControls is true (source + behavior)
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
@@ -2873,8 +2887,7 @@ test('Native 1.1.141.3 dialogue wait (64.48/64.51/64.21/64.22), skip/auto flags 
     objectsDirty: false,
     pendingText: true,
     pages: 0,
-    saveEnabled: false,
-    loadEnabled: false,
+    syscomMenus: {SAVE: [true, false], LOAD: [true, false]},
     skip: false,
     readSkipEnabled: false,
     skipAllowed: true,
@@ -3138,8 +3151,10 @@ test('Multi-subsystem audit regressions: audio Firefox/fade/duck, VM post-jump/l
     levels: new Map(),
     soundLevels: new Map(),
     disabled: new Set(),
+    characterGroupCount: 64,
+    characterDefaults: new Map(),
     characterLevels: new Map([[3, 128]]),
-    mutedCharacters: new Set([4]),
+    characterSwitches: new Map([[4, false]]),
     config: new Map(),
     voiceDuck: 1,
     voiceDuckingActive: false,
