@@ -81,6 +81,8 @@ function makeMockPlayer(overrides = {}) {
     objectGraphic: async (name, pat = 0) => ({name, width: 64, height: 48, pattern: pat}),
     graphicCutCount: async () => 4,
     setMessageFont() {},
+    setMessageDisplayed() {},
+    sampleInput() {},
     finishMessageSlide() {},
     clearText() {},
     setMessageSlide() {},
@@ -154,11 +156,13 @@ function makeMockPlayer(overrides = {}) {
     endSaves: new Map(),
     innerSaves: new Map(),
     selectionSaves: [],
-    selectionReturnFlags: [true, true],
+    lastKoeNo: -1,
+    lastKoeChar: -1,
     disabledMessageButtons: new Set(),
     mwndBtnTouchEnabled: true,
     historyOpen: false,
     renderObjects: async () => {},
+    sampleInputNow() {},
     delay: async () => 0,
     pruneDeadButtonGroups() {},
     releaseUnusedObjectMovies() {},
@@ -3022,6 +3026,7 @@ test('disc-058..061: intEvent base preservation & easing, object.init_param clea
     frameActions: new Map([['38.2.-1.4.114', {path: [38, 2, -1, 4, 114], scene: 'main', command: 'cb', args: [], real: false, counter: 0}]]),
     frameActionCounters: new Map([['38.2.-1.4.114', 5]]),
     renderObjects: async () => {},
+    sampleInputNow() {},
     delay: async () => false,
   });
   const call = (path, ...args) => player.command({path, args, named: [], scene: 'main', line: 1});
@@ -3511,4 +3516,147 @@ test('Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, scree
   assert.equal(await player.command({path: [92, 16], args: [], named: [], scene: 'main', line: 13}), 'ja');
   assert.equal(await player.command({path: [92, 17], args: ['ok'], named: [], scene: 'main', line: 13}), 1);
   assert.equal(await player.command({path: [92, 21], args: [], named: [], scene: 'main', line: 13}), 0);
+});
+
+test('Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_flag, replay_koe, quick append/savepoint meta, wipe60 softness & qsave/qload QUICK_SAVE.CNT (disc-096..disc-102)', async () => {
+  const voiceStarts = [];
+  const wipeSpecs = [];
+  const config = new Map([
+    ['SYSCOMMENU.RETURN_SEL', '0, 1, "Return Sel"'],
+    ['SYSCOMMENU.RETURN_MENU', '1, 0, "Return Menu"'],
+    ['SYSCOMMENU.GAME_END', '1, 1, "Game End"'],
+    ['SYSCOMMENU.CONFIG', '1, 0, "Config"'],
+    ['SYSCOMMENU.LOCAL_EXTRA_SWITCH.000', '1, 1, 0, "Sw0"'],
+    ['SYSCOMMENU.LOCAL_EXTRA_MODE.000', '1, 1, 2, "Mode0"'],
+    ['CONFIG_SCENE', '"__sys_menu_config"'],
+    ['SAVE.CNT', '10'],
+    ['QUICK_SAVE.CNT', '0'],
+  ]);
+  const player = makeMockPlayer({
+    game: {
+      gameId: 'batch5-test',
+      appendDir: 'app_dir',
+      appendName: 'app_name',
+      config,
+      pack: {sceneNames: ['main'], commandNames: [], commandScenes: []},
+    },
+    audio: {
+      voiceStart: (...args) => voiceStarts.push(args),
+      stop: () => {},
+    },
+    voiceSpeedSwitches: [false, false, true],
+    voiceSpeedRate: 150,
+    voiceMode: 1, // muted: messageVoice must STILL record lastKoeNo/lastKoeChar (0x659930)
+    runWipeCommand: async (_dur, spec) => {
+      wipeSpecs.push(spec);
+    },
+  });
+  const sys = (member, ...args) => player.command({path: [63, member], args, named: [], scene: 'main', line: 1});
+  const btn = {id: 0, state: 0};
+
+  // disc-096: RETURN_SEL reads Gameexe SYSCOMMENU.RETURN_SEL and requires selectionSaves.length > 0
+  assert.equal(await sys(231), 1, 'RETURN_SEL enable from Gameexe');
+  assert.equal(await sys(233), 0, 'RETURN_SEL exist from Gameexe');
+  player.selectionSaves.push({version: 1});
+  assert.equal(await sys(234), 0, 'RETURN_SEL unavailable when exist=0');
+  assert.equal(player.frameActionState({...btn, type: 'return_sel'}, false), 'disabled');
+  await sys(232, 1);
+  assert.equal(await sys(234), 1);
+  assert.equal(player.frameActionState({...btn, type: 'return_sel'}, false), 'enabled');
+
+  // disc-097: RETURN_MENU unified into syscomMenus & reset by syscom 5
+  assert.equal(await sys(238), 0, 'RETURN_MENU enable defaults from Gameexe');
+  assert.equal(await sys(240), 1, 'RETURN_MENU exist defaults from Gameexe');
+  assert.equal(await sys(241), 0);
+  await sys(237, 1);
+  assert.equal(await sys(241), 1);
+
+  // disc-098: GAME_END (244..248) & CONFIG frame button checks SYSCOMMENU.CONFIG
+  assert.equal(await sys(245), 1);
+  assert.equal(await sys(247), 1);
+  assert.equal(await sys(248), 1);
+  await sys(244, 0);
+  assert.equal(await sys(245), 0);
+  assert.equal(await sys(248), 0);
+  await sys(244, 1);
+  await sys(246, 0);
+  assert.equal(await sys(247), 0);
+  assert.equal(await sys(248), 0);
+  assert.equal(player.frameActionState({...btn, type: 'config'}, false), 'disabled', 'CONFIG disabled by SYSCOMMENU.CONFIG=1,0');
+  config.set('SYSCOMMENU.CONFIG', '1, 1, "Config"');
+  await sys(5);
+  assert.equal(player.frameActionState({...btn, type: 'config'}, false), 'enabled');
+
+  // disc-099: syscom 5 resets readSkip, autoSkip, hideMwnd, all syscomMenus, and localExtra switches/modes
+  player.readSkipEnabled = true;
+  player.autoSkipEnabled = true;
+  player.userMessageHidden = true;
+  await sys(232, 1);
+  await sys(237, 1);
+  await sys(244, 0);
+  await sys(300, 0, 1); // local_extra_switch[0] = 1 (Gameexe default 0)
+  await sys(302, 0, 0); // local_extra_switch enable = 0 (Gameexe default 1)
+  await sys(23, 0, 5); // local_extra_mode[0] = 5 (Gameexe default 2)
+  assert.equal(await sys(301, 0), 1);
+  assert.equal(await sys(303, 0), 0);
+  assert.equal(await sys(57, 0), 5);
+  await sys(5);
+  assert.equal(player.readSkipEnabled, false, 'syscom 5 clears readSkipEnabled');
+  assert.equal(player.autoSkipEnabled, false, 'syscom 5 clears autoSkipEnabled');
+  assert.equal(player.userMessageHidden, false, 'syscom 5 clears userMessageHidden');
+  assert.equal(await sys(233), 0, 'syscom 5 restores RETURN_SEL exist from Gameexe');
+  assert.equal(await sys(238), 0, 'syscom 5 restores RETURN_MENU enable from Gameexe');
+  assert.equal(await sys(245), 1, 'syscom 5 restores GAME_END enable from Gameexe');
+  assert.equal(await sys(301, 0), 0, 'syscom 5 restores local_extra_switch value');
+  assert.equal(await sys(303, 0), 1, 'syscom 5 restores local_extra_switch enable');
+  assert.equal(await sys(57, 0), 2, 'syscom 5 restores local_extra_mode value');
+
+  // disc-100: replay_koe (288/289/291/292/293), messageVoice recording even when muted, clearMessageWaitState reset, koe_play frame button
+  assert.equal(await sys(289), -1);
+  assert.equal(await sys(291), -1);
+  assert.equal(await sys(292), 0);
+  assert.equal(player.frameActionState({...btn, type: 'koe_play'}, false), 'disabled');
+  await player.command({path: [18], args: [1203, 7], named: [], scene: 'main', line: 2});
+  assert.equal(voiceStarts.length, 0, 'muted voiceMode=1 skips immediate playback');
+  assert.equal(await sys(289), 1203, 'lastKoeNo recorded even when muted (0x659930)');
+  assert.equal(await sys(291), 7, 'lastKoeChar recorded even when muted');
+  assert.equal(await sys(292), 1);
+  assert.equal(player.frameActionState({...btn, type: 'koe_play'}, false), 'enabled');
+  await sys(288);
+  assert.equal(voiceStarts.length, 1);
+  assert.deepEqual(voiceStarts[0], [1203, 'voice', 7, undefined, 1.5], 'replay_koe uses voiceSpeedSwitches[2]');
+  await sys(293);
+  assert.equal(await sys(289), -1);
+  assert.equal(await sys(291), -1);
+  assert.equal(await sys(292), 0);
+  assert.equal(player.frameActionState({...btn, type: 'koe_play'}, false), 'disabled');
+  await player.command({path: [18], args: [500], named: [], scene: 'main', line: 3});
+  assert.equal(await sys(289), 500);
+  assert.equal(await sys(291), -1);
+  player.clearMessageWaitState(0);
+  assert.equal(await sys(289), -1, 'clearMessageWaitState clears lastKoeNo (0x5542e0)');
+
+  // disc-101: syscom 322/323 (quick save append_dir/name) & 294/295 (current save-point title/message)
+  assert.equal(await sys(322, 0), '', 'missing quick save returns empty append_dir');
+  assert.equal(await sys(323, 0), '', 'missing quick save returns empty append_name');
+  player.quickSaves.set(0, {version: 1, appendDir: 'qdir', appendName: 'qname'});
+  assert.equal(await sys(322, 0), 'qdir');
+  assert.equal(await sys(323, 0), 'qname');
+  player.savePoint = {
+    version: 1,
+    title: 'Chapter 1',
+    message: {text: [{text: 'Hello\n'}, {text: 'World'}]},
+  };
+  assert.equal(await sys(294), 'Chapter 1');
+  assert.equal(await sys(295), 'HelloWorld');
+
+  // disc-102: wipe mode 60 negative softness -> 0 (0x61c210) & qsave/qload honor QUICK_SAVE.CNT > 0 (0x602670)
+  await player.command({path: [7], args: [60, 300, 0, [-3, 1, 0]], named: [], scene: 'main', line: 4});
+  assert.equal(wipeSpecs.length, 1);
+  assert.equal(wipeSpecs[0].softness, 0, 'negative wipe60 softness maps to 0 (sharp edge)');
+  assert.equal(player.frameActionState({...btn, type: 'qsave'}, false), 'disabled', 'qsave disabled when QUICK_SAVE.CNT=0');
+  assert.equal(player.frameActionState({...btn, type: 'qload'}, false), 'disabled', 'qload disabled when QUICK_SAVE.CNT=0');
+  config.set('QUICK_SAVE.CNT', '5');
+  assert.equal(player.frameActionState({...btn, type: 'qsave'}, false), 'enabled');
+  assert.equal(player.frameActionState({...btn, type: 'qload'}, false), 'enabled');
 });

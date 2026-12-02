@@ -433,9 +433,11 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       playerSrc.slice(0, headerEnd > 0 ? headerEnd : 5000) +
       '\n' +
       playerSrc.slice(playerSrc.indexOf('if (root === 63) {'), playerSrc.indexOf('if (root === 64 && (member === 0'));
-    const menuStarts = [...sysBody.matchAll(/\b(?:MSG_BACK|READ_SKIP|AUTO_SKIP|AUTO_MODE|HIDE_MWND|SAVE|LOAD):\s*(\d+)/g)].map(
-      (match) => Number(match[1]),
-    );
+    const menuStarts = [
+      ...sysBody.matchAll(
+        /\b(?:MSG_BACK|READ_SKIP|AUTO_SKIP|AUTO_MODE|HIDE_MWND|RETURN_SEL|RETURN_MENU|GAME_END|SAVE|LOAD):\s*(\d+)/g,
+      ),
+    ].map((match) => Number(match[1]));
     const inTable =
       new RegExp(`\\b${m}\\b`).test(sysBody) ||
       menuStarts.some((first) => m >= first && m <= first + 4) ||

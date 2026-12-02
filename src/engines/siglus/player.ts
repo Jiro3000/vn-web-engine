@@ -117,10 +117,13 @@ const syscomMenuFirstMember = {
   AUTO_SKIP: 209,
   AUTO_MODE: 216,
   HIDE_MWND: 223,
+  RETURN_SEL: 230,
+  RETURN_MENU: 237,
+  GAME_END: 244,
   SAVE: 251,
   LOAD: 258,
 };
-type SyscomMenu = keyof typeof syscomMenuFirstMember;
+type SyscomMenu = keyof typeof syscomMenuFirstMember | 'CONFIG';
 type SyscomMenuFlags = readonly [exists: boolean, enabled: boolean];
 type SyscomMenus = Partial<Record<SyscomMenu, SyscomMenuFlags>>;
 // In 1.1.102.1, members 30/31 set the flag read by the script diagnostics panel at 0x573b42.
@@ -375,6 +378,8 @@ interface PlayerSave {
     cgTableDisabled?: boolean;
     scriptKoeDontStopOn?: boolean;
     scriptKoeDontStopOff?: boolean;
+    lastKoeNo?: number;
+    lastKoeChar?: number;
   };
   mwndWindowOverrides?: [
     number,
@@ -458,7 +463,8 @@ export class SiglusPlayer {
   private readonly groupProps = new Map<string, number>();
   private readonly selectionSaves: PlayerSave[] = [];
   private stagedSelectionSave?: PlayerSave;
-  private selectionReturnFlags: [boolean, boolean] = [true, true];
+  private lastKoeNo = -1;
+  private lastKoeChar = -1;
   private scriptMsgBackDisabled = false;
   private scriptHistoryRecordingDisabled = false;
   private scriptAutoSavePointDisabled = false;
@@ -625,7 +631,6 @@ export class SiglusPlayer {
   private readonly objectMovies = new Set<SiglusOmvPlayback>();
   private vm!: SiglusVm;
   private messageButtonsEnabled = true;
-  private returnMenuState?: [enabled: boolean, visible: boolean];
   private syscomMenus?: SyscomMenus;
   private readonly disabledMessageButtons = new Set<number>();
   private saveStore?: IndexedDbStore;
@@ -2314,6 +2319,9 @@ export class SiglusPlayer {
     }
     this.autoModeMojiCnt = 0;
     if (this.voiceAutoWaitBypassWindow === window) this.voiceAutoWaitBypassWindow = undefined;
+    // 1.1.141.3 0x5542e0/0x5542ea: clear latest replayable koe (+0x338/+0x33c) on message clear.
+    this.lastKoeNo = -1;
+    this.lastKoeChar = -1;
   }
 
   private shouldStopVoiceOnClear(): boolean {
@@ -2509,6 +2517,12 @@ export class SiglusPlayer {
     return exists && enabled && !this.scriptHideMwndDisabled;
   }
 
+  private returnSelAvailable(): boolean {
+    // 1.1.141.3 0x56a790 -> 0x66c970: RETURN_SEL requires exist (+0x1a), enable (+0x1b), and a selection checkpoint.
+    const [exists, enabled] = this.syscomMenuFlags('RETURN_SEL');
+    return exists && enabled && this.selectionSaves.length > 0;
+  }
+
   private readSkipAvailable(): boolean {
     const [exists, enabled] = this.syscomMenuFlags('READ_SKIP');
     return (
@@ -2551,27 +2565,38 @@ export class SiglusPlayer {
         enabled = this.readSkipAvailable();
         break;
       case 'config':
-        enabled = this.game.config.has('CONFIG_SCENE');
+        // 1.1.141.3 0x602670 case 0xb: CONFIG button requires CONFIG_SCENE plus SYSCOMMENU.CONFIG (+0x16/+0x17).
+        enabled = this.game.config.has('CONFIG_SCENE') && this.syscomMenuFlags('CONFIG').every(Boolean);
         break;
       case 'msg_log':
         enabled = this.msgBackAvailable();
         break;
       case 'koe_play':
-        enabled = Boolean(this.backlog.at(-1)?.voices.length);
+        // 1.1.141.3 0x602670: koe_play button checks latest voice ID ([0xae1a84 + 0x338] >= 0).
+        enabled = this.lastKoeNo >= 0;
         break;
       case 'close_mwnd':
         enabled = this.hideMwndAvailable();
         break;
       case 'return_sel':
-        enabled = this.selectionReturnFlags.every(Boolean) && this.selectionSaves.length > 0;
+        enabled = this.returnSelAvailable();
         break;
       case 'save':
-      case 'qsave':
         enabled = this.saveAvailable();
         break;
+      case 'qsave':
+        // 1.1.141.3 0x602670 case 7: qsave also requires QUICK_SAVE.CNT > 0.
+        enabled = this.saveAvailable() && Number(this.game?.config?.get('QUICK_SAVE.CNT') ?? 1) > 0;
+        break;
       case 'load':
+        enabled = this.loadAvailable();
+        break;
       case 'qload':
-        enabled = this.loadAvailable() && (type !== 'qload' || this.quickSaves.size > 0);
+        // 1.1.141.3 0x602670 case 8: qload also requires QUICK_SAVE.CNT > 0 and an existing quick save.
+        enabled =
+          this.loadAvailable() &&
+          Number(this.game?.config?.get('QUICK_SAVE.CNT') ?? 1) > 0 &&
+          this.quickSaves.size > 0;
         break;
       default:
         enabled = false;
@@ -2742,10 +2767,18 @@ export class SiglusPlayer {
       if (call) await this.callSystemScene(call);
       else if (type === 'msg_log') await this.openHistory();
       else if (type === 'close_mwnd') this.setUserMessageHidden(true);
-      else if (type === 'koe_play')
-        void this.replayHistoryVoice(this.backlog.at(-1)).catch((error) => {
-          if (!this.controller.signal.aborted) console.error(error);
-        });
+      else if (type === 'koe_play') {
+        if (this.lastKoeNo >= 0) {
+          const rate = this.voiceSpeedSwitches[2] ? this.voiceSpeedRate / 100 : 1;
+          this.audio.voiceStart(
+            this.lastKoeNo,
+            'voice',
+            this.lastKoeChar >= 0 ? this.lastKoeChar : undefined,
+            undefined,
+            rate,
+          );
+        }
+      }
       else if (type === 'save') await this.callSystemScene('SAVE_SCENE');
       else if (type === 'load') await this.callSystemScene('LOAD_SCENE');
       else if (type === 'qsave') {
@@ -2856,9 +2889,7 @@ export class SiglusPlayer {
       controls: {
         systemMenu: this.systemMenuEnabled,
         messageButtons: this.messageButtonsEnabled,
-        returnMenu: this.returnMenuState && [...this.returnMenuState],
         disabledButtons: [...this.disabledMessageButtons],
-        selectionReturnFlags: [...this.selectionReturnFlags],
         controlSkip: this.skipAllowed,
         skipUnread: this.skipUnreadOverride,
         messageAnimationsOff: this.scriptMessageAnimationsDisabled || undefined,
@@ -2888,6 +2919,8 @@ export class SiglusPlayer {
         cgTableDisabled: this.cgTableDisabled || undefined,
         scriptKoeDontStopOn: this.scriptKoeDontStopOn || undefined,
         scriptKoeDontStopOff: this.scriptKoeDontStopOff || undefined,
+        lastKoeNo: this.lastKoeNo >= 0 ? this.lastKoeNo : undefined,
+        lastKoeChar: this.lastKoeNo >= 0 ? this.lastKoeChar : undefined,
       },
       mwndWindowOverrides: this.mwndWindowOverrides?.size
         ? [...this.mwndWindowOverrides].map(([k, v]) => [
@@ -3443,10 +3476,8 @@ export class SiglusPlayer {
     this.revealWholePage = false;
     this.systemMenuEnabled = save.controls?.systemMenu ?? true;
     this.messageButtonsEnabled = save.controls?.messageButtons ?? true;
-    this.returnMenuState = save.controls?.returnMenu && [...save.controls.returnMenu];
     this.disabledMessageButtons.clear();
     for (const id of save.controls?.disabledButtons ?? []) this.disabledMessageButtons.add(id);
-    this.selectionReturnFlags = [...(save.controls?.selectionReturnFlags ?? [true, true])];
     this.skipAllowed = save.controls?.controlSkip ?? true;
     this.skipUnreadOverride = save.controls?.skipUnread;
     this.joypadModeOverride = save.controls?.joypadModeOverride ?? -1;
@@ -3476,6 +3507,16 @@ export class SiglusPlayer {
         this.syscomMenus = {...this.syscomMenus, [menu]: [exists, legacy]};
       }
     }
+    if (!this.syscomMenus?.RETURN_SEL && save.controls?.selectionReturnFlags) {
+      const [enabled, exists] = save.controls.selectionReturnFlags;
+      this.syscomMenus = {...this.syscomMenus, RETURN_SEL: [exists, enabled]};
+    }
+    if (!this.syscomMenus?.RETURN_MENU && save.controls?.returnMenu) {
+      const [enabled, visible] = save.controls.returnMenu;
+      this.syscomMenus = {...this.syscomMenus, RETURN_MENU: [visible, enabled]};
+    }
+    this.lastKoeNo = save.controls?.lastKoeNo ?? -1;
+    this.lastKoeChar = save.controls?.lastKoeChar ?? -1;
     this.scriptHideMwndDisabled = save.controls?.scriptHideMwndDisabled ?? false;
     this.mwndBtnTouchEnabled = save.controls?.mwndBtnTouchEnabled ?? true;
     this.endMsgByKeyDisabled = save.controls?.endMsgByKeyDisabled ?? false;
@@ -4815,6 +4856,9 @@ export class SiglusPlayer {
       this.pageReadFlags.push({scene, flag: readFlag});
     }
     this.pageVoices = [...this.pageVoices, {id, character}];
+    // 1.1.141.3 0x659930 lines 470-471: always record latest koe (+0x338/+0x33c) even when skipped or muted.
+    this.lastKoeNo = id | 0;
+    this.lastKoeChar = character !== undefined ? character | 0 : -1;
     // 0x659976: koe named(1) bypasses skip suppression. named(0) is saved at +0x1fd
     // and bypasses the voice portion of a subsequent auto page wait (0x67da98).
     if (this.voiceMode === 1 || (this.skipping && !(op === 9 && namedFlag(1)))) return 0;
@@ -5779,7 +5823,8 @@ export class SiglusPlayer {
             const quadrant = Number(options[1] ?? 0);
             const reverse = Boolean(options[2] ?? 0);
             spec = {
-              softness: softness < 0 || softness >= 8 ? 1 : 1 - 2 ** -softness,
+              // 1.1.141.3 0x61c210: negative softness maps to 0 (sharp edge), not 1.
+              softness: wipeSoftness(softness),
               quadrant: quadrant >= 0 && quadrant < 4 ? quadrant : 0,
               reverse,
             };
@@ -6467,11 +6512,22 @@ export class SiglusPlayer {
       if (member === 168) return Number(this.game.config.get('QUICK_SAVE.CNT') ?? 0);
       if (member === 208) return Number(this.autoSkipEnabled);
       if (member === 5) {
+        // 1.1.141.3 0x66b460: reset runtime toggles (*DAT_00ae19e0 = 0: readSkip, autoSkip, hideMwnd),
+        // all SYSCOMMENU exist/enable flags, and local_extra switch/mode state back to Gameexe defaults.
+        this.readSkipEnabled = false;
+        this.autoSkipEnabled = false;
+        if (this.userMessageHidden) this.setUserMessageHidden(false);
         this.syscomMenus = undefined;
+        this.localExtraSwitches?.clear();
+        this.localExtraSwitchEnable?.clear();
+        this.localExtraSwitchExist?.clear();
+        this.localExtraModeValues?.clear();
+        this.localExtraModeEnable?.clear();
+        this.localExtraModeExist?.clear();
         return 0;
       }
       if (member !== undefined) {
-        const menuEntry = (Object.entries(syscomMenuFirstMember) as [SyscomMenu, number][]).find(
+        const menuEntry = (Object.entries(syscomMenuFirstMember) as [keyof typeof syscomMenuFirstMember, number][]).find(
           ([, first]) => member >= first && member <= first + 4,
         );
         if (menuEntry) {
@@ -6485,6 +6541,7 @@ export class SiglusPlayer {
             if (menu === 'MSG_BACK') return Number(this.msgBackAvailable());
             if (menu === 'READ_SKIP') return Number(this.readSkipAvailable());
             if (menu === 'HIDE_MWND') return Number(this.hideMwndAvailable());
+            if (menu === 'RETURN_SEL') return Number(this.returnSelAvailable());
             if (menu === 'SAVE') return Number(this.saveAvailable());
             if (menu === 'LOAD') return Number(this.loadAvailable());
             return Number(exists && enabled);
@@ -6493,16 +6550,6 @@ export class SiglusPlayer {
           this.syscomMenus = {...this.syscomMenus, [menu]: flags};
           return 0;
         }
-      }
-      if (member !== undefined && member >= 237 && member <= 241) {
-        // Menu presence and availability are independent native flags (0x56a7fe–0x56a87d).
-        const [visible = '1', enabled = '1'] = this.game.config.get('SYSCOMMENU.RETURN_MENU')?.split(',') ?? [];
-        const flags = (this.returnMenuState ??= [Number(enabled) !== 0, Number(visible) !== 0]);
-        if (member === 241) return Number(flags[0] && flags[1]);
-        const index = member < 239 ? 0 : 1;
-        if (member === 238 || member === 240) return Number(flags[index]);
-        flags[index] = Boolean(n(0));
-        return 0;
       }
       if (member === 329) return Number(this.historyOpen);
       // Native 0x62f510 tests the input mode in the current context.
@@ -6832,6 +6879,9 @@ export class SiglusPlayer {
       if (member === 78 || member === 179) return (member === 78 ? slot : quick)?.title ?? '';
       if (member === 320) return slot ? (slot.appendDir ?? this.game.appendDir ?? '') : '';
       if (member === 321) return slot ? (slot.appendName ?? this.game.appendName ?? '') : '';
+      // 1.1.141.3 0x56bd71 / 0x56bdbe: quick-save append_dir (+0x28) / append_name (+0x228).
+      if (member === 322) return quick ? (quick.appendDir ?? this.game.appendDir ?? '') : '';
+      if (member === 323) return quick ? (quick.appendName ?? this.game.appendName ?? '') : '';
       if (member === 180 || member === 181) {
         const save = member === 180 ? slot : quick;
         if (save) {
@@ -7095,15 +7145,34 @@ export class SiglusPlayer {
         await this.runSystemScene(scene, n(1), parameters);
         return 1;
       }
-      if (member === 230 || member === 232) {
-        this.selectionReturnFlags[member === 230 ? 0 : 1] = Boolean(n(0));
+      if (member === 288) {
+        // 1.1.141.3 0x56a946 -> 0x66cb40: replay latest koe with replay jitan switch (+0x156 = voiceSpeedSwitches[2]).
+        if (this.lastKoeNo >= 0) {
+          const rate = this.voiceSpeedSwitches[2] ? this.voiceSpeedRate / 100 : 1;
+          this.audio.voiceStart(
+            this.lastKoeNo,
+            'voice',
+            this.lastKoeChar >= 0 ? this.lastKoeChar : undefined,
+            undefined,
+            rate,
+          );
+        }
         return 0;
       }
-      if (member === 231 || member === 233)
-        return Number(this.selectionReturnFlags[member === 231 ? 0 : 1]);
-      // 1.1.102.1 (0x6356f0) tests both flags and the saved selection stack.
-      if (member === 234)
-        return Number(this.selectionReturnFlags.every(Boolean) && this.selectionSaves.length > 0);
+      // 1.1.141.3 0x56a950..0x56a9af: latest koe_no (+0x338), chara_no (+0x33c), check (>= 0), and clear (-1).
+      if (member === 289) return this.lastKoeNo;
+      if (member === 291) return this.lastKoeChar;
+      if (member === 292) return Number(this.lastKoeNo >= 0);
+      if (member === 293) {
+        this.lastKoeNo = -1;
+        this.lastKoeChar = -1;
+        return 0;
+      }
+      // 1.1.141.3 0x56a9b4 / 0x56a9c7: current save-point title ([0xae1aa4]+0x40) and message ([0xae1aa4]+0x58).
+      if (member === 294) return this.savePoint?.title ?? this.saveTitle ?? '';
+      if (member === 295) {
+        return (this.savePoint?.message?.text.map(({text}) => text).join('') ?? '').replace(/[\r\n]+/g, '');
+      }
       if (member === 221) {
         this.setUserMessageHidden(Boolean(n(0)));
         return 0;
@@ -7292,6 +7361,8 @@ export class SiglusPlayer {
         this.readSkipEnabled = this.autoEnabled = false;
         this.scriptHistoryRecordingDisabled = this.scriptAutoSavePointDisabled = false;
         this.scriptKoeDontStopOn = this.scriptKoeDontStopOff = false;
+        this.lastKoeNo = -1;
+        this.lastKoeChar = -1;
         this.cgTableDisabled = false;
         this.savePoint = undefined;
         this.sceneCounters.clear();

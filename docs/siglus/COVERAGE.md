@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-02T00:40:07.420Z`
+Generated: `2026-12-02T01:22:22.492Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-12-02T00:40:07.420Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 517 | 395 | 238 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 525 | 403 | 248 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
-| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 27 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 261 | 198 | 87 | 791 | 1,254 | 0 | 12 | 0 |
+| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 28 | 30 | 47 | 0 | 1 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 263 | 200 | 90 | 791 | 1,254 | 0 | 12 | 0 |
 | `property` | 395 | 395 | 395 | 395 | 395 | 395 | 115 | 114 | 107 | 280 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 99 | 46 | 12 | 171 | 277 | 0 | 93 | 0 |
+| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 105 | 52 | 18 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-02T00:39:03.121Z`
-- Total Mutants: **142** | Killed: **142** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-02T01:18:59.842Z`
+- Total Mutants: **150** | Killed: **150** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -154,3 +154,10 @@ Generated: `2026-12-02T00:40:07.420Z`
 - `disc-093` [fixed]: Added non-blocking mov.play (20.0) and mov.stop (20.1) alongside blocking mov.play_wait (20.2) and mov.play_wait_key (20.3).
 - `disc-094` [fixed]: Added input wait/wait_key (86.4/5), directional queries up/down/left/right (86.6..9), get_last_input_device (86.10), key.wait_key (24.1), and keylist < 256 bounds check.
 - `disc-095` [fixed]: frame_action end/overwrite/expiration invoke final callback with is_end_action()=1 (member 4) and counter pinned to endTime (or 0 when -1); added system.get_language (92.16) and msgbox/debug ops (92.17..21).
+- `disc-096` [fixed]: RETURN_SEL (syscom 230..234) unified into syscomMenus reading Gameexe SYSCOMMENU.RETURN_SEL exist/enable defaults, checked by returnSelAvailable() in both syscom 234 and return_sel frame button, with legacy save migration.
+- `disc-097` [fixed]: RETURN_MENU (syscom 237..241) unified into syscomMenus reading Gameexe SYSCOMMENU.RETURN_MENU and properly reset by syscom 5 (init_syscom_flag), with legacy save migration.
+- `disc-098` [fixed]: Added GAME_END menu controls (syscom 244..248) reading SYSCOMMENU.GAME_END, and made CONFIG message-frame button enforce SYSCOMMENU.CONFIG exist/enable alongside CONFIG_SCENE.
+- `disc-099` [fixed]: syscom 5 (init_syscom_flag) now resets runtime toggles (*DAT_00ae19e0 = 0: readSkipEnabled, autoSkipEnabled, userMessageHidden), all SYSCOMMENU exist/enable flags, and all 6 local_extra switch/mode maps back to Gameexe defaults.
+- `disc-100` [fixed]: Added replay_koe suite (syscom 288/289/291/292/293), unconditional lastKoeNo/lastKoeChar recording in messageVoice (even when muted/skipping), reset on clearMessageWaitState and return_to_menu, voiceSpeedSwitches[2] (+0x156) jitan rate on replay, and koe_play frame button parity.
+- `disc-101` [fixed]: Added syscom 322/323 (get_quick_save_append_dir/name) and syscom 294/295 (current save-point title [0xae1aa4+0x40] and message [0xae1aa4+0x58]).
+- `disc-102` [fixed]: Wipe mode 60 now uses wipeSoftness() so negative softness maps to 0 (sharp edge) instead of 1, and qsave/qload frame buttons enforce QUICK_SAVE.CNT > 0.
