@@ -1,6 +1,6 @@
 {
   "schema": "siglus-mutation-report/v1",
-  "generatedAt": "2026-12-02T01:18:59.842Z",
+  "generatedAt": "2026-12-02T02:18:24.113Z",
   "testSuites": [
     "tests/siglus-audit-invariants.test.mjs",
     "tests/siglus-stateful-interactions.test.mjs",
@@ -14,8 +14,8 @@
     "tests/siglus-timetable.test.mjs"
   ],
   "summary": {
-    "total": 150,
-    "killed": 150,
+    "total": 160,
+    "killed": 160,
     "surviving": 0,
     "equivalent": 0,
     "invalid": 0,
@@ -29,8 +29,8 @@
       "area": "vm",
       "description": "Drop division-by-zero guard in binary op 4 (returns Infinity/0 bug)",
       "status": "killed",
-      "durationMs": 2704,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (6.340458ms)"
+      "durationMs": 3647,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (33.13ms)"
     },
     {
       "id": "vm.mod-by-zero-guard",
@@ -38,8 +38,8 @@
       "area": "vm",
       "description": "Corrupt modulo-by-zero guard in binary op 5",
       "status": "killed",
-      "durationMs": 2718,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (23.116625ms)"
+      "durationMs": 2683,
+      "killedBy": "✖ Stateful interaction: SiglusVm signed 32-bit math, div-by-zero, GOSUB/RETURN, and checkpoint restore (4.422875ms)"
     },
     {
       "id": "vm.imul-32bit-wrap",
@@ -47,8 +47,8 @@
       "area": "vm",
       "description": "Replace signed 32-bit Math.imul with JS float multiply",
       "status": "killed",
-      "durationMs": 2290,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (9.335042ms)"
+      "durationMs": 2901,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (4.427ms)"
     },
     {
       "id": "vm.read-args-reverse",
@@ -56,8 +56,8 @@
       "area": "vm",
       "description": "Omit stack-argument reversal in Frame.readArguments",
       "status": "killed",
-      "durationMs": 2508,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (24.209833ms)"
+      "durationMs": 3506,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (55.991084ms)"
     },
     {
       "id": "vm.checkpoint-active-frame",
@@ -65,8 +65,8 @@
       "area": "vm",
       "description": "Ignore sceneJumps activeFrame mapping in SiglusVm.checkpoint",
       "status": "killed",
-      "durationMs": 2661,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (12.235333ms)"
+      "durationMs": 3091,
+      "killedBy": "✖ Stateful interaction: SiglusVm signed 32-bit math, div-by-zero, GOSUB/RETURN, and checkpoint restore (28.06075ms)"
     },
     {
       "id": "vm.trailing-read-flag-global",
@@ -74,8 +74,8 @@
       "area": "vm",
       "description": "Always return false for single-element global readFlag check",
       "status": "killed",
-      "durationMs": 3513,
-      "killedBy": "✖ SiglusVm.peekUpcomingVoices extracts upcoming literal koe IDs without mutating VM state (3.293167ms)"
+      "durationMs": 4309,
+      "killedBy": "✖ SiglusVm.peekUpcomingVoices extracts upcoming literal koe IDs without mutating VM state (6.140917ms)"
     },
     {
       "id": "player.dirty-guard-visible",
@@ -83,8 +83,8 @@
       "area": "player",
       "description": "Remove no-op write guard on object.visible (causes spurious DOM dirtying)",
       "status": "killed",
-      "durationMs": 2556,
-      "killedBy": "✖ Stateful interaction: read-only queries and no-op writes NEVER trigger objectsDirty or systemObjectsDirty (4.625458ms)"
+      "durationMs": 3791,
+      "killedBy": "✖ Stateful interaction: read-only queries and no-op writes NEVER trigger objectsDirty or systemObjectsDirty (4.9215ms)"
     },
     {
       "id": "player.counter-pause-retain",
@@ -92,8 +92,8 @@
       "area": "player",
       "description": "Skip setting pausedAt on counter.pause (member 4)",
       "status": "killed",
-      "durationMs": 2144,
-      "killedBy": "✖ camera input can stop and resume its EXCALL counter without resetting elapsed time (2.323292ms)"
+      "durationMs": 3263,
+      "killedBy": "✖ camera input can stop and resume its EXCALL counter without resetting elapsed time (1.306833ms)"
     },
     {
       "id": "player.counter-resume-offset",
@@ -101,8 +101,8 @@
       "area": "player",
       "description": "Fail to clear pausedAt on counter.resume (member 5)",
       "status": "killed",
-      "durationMs": 1963,
-      "killedBy": "✖ camera input can stop and resume its EXCALL counter without resetting elapsed time (1.819ms)"
+      "durationMs": 3052,
+      "killedBy": "✖ camera input can stop and resume its EXCALL counter without resetting elapsed time (1.919917ms)"
     },
     {
       "id": "player.counter-check-active-paused",
@@ -110,8 +110,8 @@
       "area": "player",
       "description": "Ignore pausedAt === undefined in counter.check_active (member 14)",
       "status": "killed",
-      "durationMs": 2464,
-      "killedBy": "✖ camera input can stop and resume its EXCALL counter without resetting elapsed time (1.965334ms)"
+      "durationMs": 4371,
+      "killedBy": "✖ camera input can stop and resume its EXCALL counter without resetting elapsed time (2.096875ms)"
     },
     {
       "id": "player.excall-release-frameactions-scope",
@@ -119,8 +119,8 @@
       "area": "player",
       "description": "Delete story frameActions too on EXCALL releaseSystemObjects",
       "status": "killed",
-      "durationMs": 2261,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (9.692875ms)"
+      "durationMs": 2549,
+      "killedBy": "✖ Stateful interaction: EXCALL entry/exit isolates systemObjects, fonts, button groups, and frame_actions from story state (3.355417ms)"
     },
     {
       "id": "player.excall-release-groups-scope",
@@ -128,8 +128,8 @@
       "area": "player",
       "description": "Clear story button groups (< 100000) during EXCALL releaseSystemObjects",
       "status": "killed",
-      "durationMs": 1983,
-      "killedBy": "✖ Stateful interaction: EXCALL entry/exit isolates systemObjects, fonts, button groups, and frame_actions from story state (1.313292ms)"
+      "durationMs": 3762,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (87.906917ms)"
     },
     {
       "id": "player.excall-joypad-fallback",
@@ -137,8 +137,8 @@
       "area": "player",
       "description": "Drop defaultMode fallback in EXCALL joypadModeActive",
       "status": "killed",
-      "durationMs": 2629,
-      "killedBy": "✖ Siglus 1.1.141.3 EXCALL joypad fallback, MWND button count, return_sel, cursor_no, unified save copy/swap, and intEvent tracking (1.303917"
+      "durationMs": 2518,
+      "killedBy": "✖ Siglus 1.1.141.3 EXCALL joypad fallback, MWND button count, return_sel, cursor_no, unified save copy/swap, and intEvent tracking (1.717084"
     },
     {
       "id": "player.object-hit-state-disabled",
@@ -146,8 +146,8 @@
       "area": "player",
       "description": "Ignore disabled flag in object.get_button_hit_state (123)",
       "status": "killed",
-      "durationMs": 1897,
-      "killedBy": "✖ Siglus object.get_button_hit_state (123) reports normal, hover, and push without dirtying stage (4.27075ms)"
+      "durationMs": 2726,
+      "killedBy": "✖ Siglus object.get_button_hit_state (123) reports normal, hover, and push without dirtying stage (1.940042ms)"
     },
     {
       "id": "display.wheel-sign",
@@ -155,8 +155,8 @@
       "area": "display",
       "description": "Invert mouse.wheel delta sign (+Math.sign -> -Math.sign)",
       "status": "killed",
-      "durationMs": 2229,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (22.517625ms)"
+      "durationMs": 2027,
+      "killedBy": "✖ scrollview wheel sign, read-only object commands, no-op property writes, and system position fast-path (4.135625ms)"
     },
     {
       "id": "display.hover-se-dedup",
@@ -164,8 +164,8 @@
       "area": "display",
       "description": "Drop hover SE deduplication guard in enterButtonHover",
       "status": "killed",
-      "durationMs": 2754,
-      "killedBy": "✖ Native 1.1.141.3 dialogue wait (64.48/64.51/64.21/64.22), skip/auto flags (64.0..86), and hover-sound deduplication (3.70375ms)"
+      "durationMs": 2600,
+      "killedBy": "✖ Native 1.1.141.3 dialogue wait (64.48/64.51/64.21/64.22), skip/auto flags (64.0..86), and hover-sound deduplication (4.501542ms)"
     },
     {
       "id": "display.leave-hover-inert-guard",
@@ -173,8 +173,8 @@
       "area": "display",
       "description": "Drop detached/inert node guard in leaveButtonHover",
       "status": "killed",
-      "durationMs": 1695,
-      "killedBy": "✖ Native 1.1.141.3 dialogue wait (64.48/64.51/64.21/64.22), skip/auto flags (64.0..86), and hover-sound deduplication (1.482916ms)"
+      "durationMs": 3779,
+      "killedBy": "✖ Native 1.1.141.3 dialogue wait (64.48/64.51/64.21/64.22), skip/auto flags (64.0..86), and hover-sound deduplication (4.174ms)"
     },
     {
       "id": "display.button-hit-path-empty-bounds",
@@ -182,7 +182,7 @@
       "area": "display",
       "description": "Corrupt empty-bounds hit path in buttonHitPath",
       "status": "killed",
-      "durationMs": 2075,
+      "durationMs": 2375,
       "killedBy": "✖ Stateful interaction: display buttonHitPath empty bounds, numberGraphicCache LRU cap, G00 Type 2 negative dedup length, and Scene.pck stri"
     },
     {
@@ -191,7 +191,7 @@
       "area": "display",
       "description": "Disable LRU eviction cap (> 256) in numberGraphicCache",
       "status": "killed",
-      "durationMs": 2080,
+      "durationMs": 3087,
       "killedBy": "✖ Stateful interaction: display buttonHitPath empty bounds, numberGraphicCache LRU cap, G00 Type 2 negative dedup length, and Scene.pck stri"
     },
     {
@@ -200,8 +200,8 @@
       "area": "display",
       "description": "Always drop active opacity event in serializeDrawObject",
       "status": "killed",
-      "durationMs": 1861,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (3.744084ms)"
+      "durationMs": 1720,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (26.095917ms)"
     },
     {
       "id": "display.serialize-offset-event-expiry",
@@ -209,8 +209,8 @@
       "area": "display",
       "description": "Invert offsetEvent expiry check (>= -> <) in serializeDrawObject",
       "status": "killed",
-      "durationMs": 2252,
-      "killedBy": "✖ Siglus resolves position events on message buttons and restores indexed object events (12.654333ms)"
+      "durationMs": 3222,
+      "killedBy": "✖ Siglus resolves position events on message buttons and restores indexed object events (6.688083ms)"
     },
     {
       "id": "mwnd.vertical-mode-flag",
@@ -218,8 +218,8 @@
       "area": "mwnd",
       "description": "Break vertical text mode detection (TATEYOKO_MODE === 1 -> === 2)",
       "status": "killed",
-      "durationMs": 2828,
-      "killedBy": "✖ Siglus vertical text swaps the message inline and block extents (5.928708ms)"
+      "durationMs": 3974,
+      "killedBy": "✖ Siglus vertical text swaps the message inline and block extents (25.040083ms)"
     },
     {
       "id": "mwnd.name-align-right-sign",
@@ -227,8 +227,8 @@
       "area": "mwnd",
       "description": "Add instead of subtract nameMsgX for NAME_WINDOW_ALIGN == 2",
       "status": "killed",
-      "durationMs": 2915,
-      "killedBy": "✖ Stateful interaction: mwnd text color, vertical layout, wipe/audio curves, and format edge invariants (4.853208ms)"
+      "durationMs": 2199,
+      "killedBy": "✖ Stateful interaction: mwnd text color, vertical layout, wipe/audio curves, and format edge invariants (5.421375ms)"
     },
     {
       "id": "wipe.softness-upper-clamp",
@@ -236,8 +236,8 @@
       "area": "wipe",
       "description": "Return 0 instead of 1 when wipe softness option exceeds table length",
       "status": "killed",
-      "durationMs": 1730,
-      "killedBy": "✖ Stateful interaction: mwnd text color, vertical layout, wipe/audio curves, and format edge invariants (3.323292ms)"
+      "durationMs": 2249,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (6.24375ms)"
     },
     {
       "id": "wipe.g00-mask-reverse",
@@ -245,8 +245,8 @@
       "area": "wipe",
       "description": "Drop reverse polarity inversion in g00MaskValues",
       "status": "killed",
-      "durationMs": 2267,
-      "killedBy": "✖ Stateful interaction: mwnd text color, vertical layout, wipe/audio curves, and format edge invariants (2.216458ms)"
+      "durationMs": 3543,
+      "killedBy": "✖ Stateful interaction: mwnd text color, vertical layout, wipe/audio curves, and format edge invariants (3.052167ms)"
     },
     {
       "id": "wipe.pcm-event-2x-weight",
@@ -254,8 +254,8 @@
       "area": "wipe",
       "description": "Weight non-previous PCM event entries 1x instead of native 2x",
       "status": "killed",
-      "durationMs": 2843,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (6.789834ms)"
+      "durationMs": 2512,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (70.549875ms)"
     },
     {
       "id": "audio.dsound-volume-curve-scale",
@@ -263,8 +263,8 @@
       "area": "audio",
       "description": "Corrupt DirectSound log-dB scale factor (5000 -> 2000)",
       "status": "killed",
-      "durationMs": 2434,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (5.805ms)"
+      "durationMs": 2027,
+      "killedBy": "✖ Stateful interaction: mwnd text color, vertical layout, wipe/audio curves, and format edge invariants (15.483125ms)"
     },
     {
       "id": "g00.type1-palette-bounds",
@@ -272,8 +272,8 @@
       "area": "formats/g00",
       "description": "Drop invalid palette index bounds check in G00 Type 1 decoder",
       "status": "killed",
-      "durationMs": 2733,
-      "killedBy": "✖ G00 Type 1 expands palette indices with their stored alpha (36.538083ms)"
+      "durationMs": 2259,
+      "killedBy": "✖ G00 Type 1 expands palette indices with their stored alpha (3.903625ms)"
     },
     {
       "id": "g00.type2-negative-dedup-length",
@@ -281,8 +281,8 @@
       "area": "formats/g00",
       "description": "Drop Math.abs on deduplicated negative Type 2 cut length",
       "status": "killed",
-      "durationMs": 2385,
-      "killedBy": "✖ Stateful interaction: display buttonHitPath empty bounds, numberGraphicCache LRU cap, G00 Type 2 negative dedup length, and Scene.pck stri"
+      "durationMs": 2269,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (4.884292ms)"
     },
     {
       "id": "dbs.getnum-type-guard",
@@ -290,8 +290,8 @@
       "area": "formats/dbs",
       "description": "Drop type === \"V\" guard in SiglusDbs.getNum",
       "status": "killed",
-      "durationMs": 2119,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (7.278541ms)"
+      "durationMs": 1977,
+      "killedBy": "✖ Stateful interaction: mwnd text color, vertical layout, wipe/audio curves, and format edge invariants (7.225917ms)"
     },
     {
       "id": "dbs.checkcolumn-code",
@@ -299,8 +299,8 @@
       "area": "formats/dbs",
       "description": "Swap int/string return codes (2 : 1 -> 1 : 2) in SiglusDbs.checkColumn",
       "status": "killed",
-      "durationMs": 2168,
-      "killedBy": "✖ SiglusDbs supports hasRow, checkColumn, and typed linear-scan cell reads (5.591166ms)"
+      "durationMs": 1954,
+      "killedBy": "✖ SiglusDbs supports hasRow, checkColumn, and typed linear-scan cell reads (3.042625ms)"
     },
     {
       "id": "dbs.findstr-case-sensitivity",
@@ -308,8 +308,8 @@
       "area": "formats/dbs",
       "description": "Always fold case in SiglusDbs.findStr (breaks find_str_real 105.-1.*.7)",
       "status": "killed",
-      "durationMs": 2178,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (13.571875ms)"
+      "durationMs": 3493,
+      "killedBy": "✖ Phase 5 Ghidra fix: database root 105 dispatch (0x55fb30) supports check_item_no=3, check_column_no=4, find_num=5, find_str=6, find_str_re"
     },
     {
       "id": "player.database-check-item-member",
@@ -317,7 +317,7 @@
       "area": "player/database",
       "description": "Reintroduce off-by-one member ID (3 -> 2) for database.check_item_no",
       "status": "killed",
-      "durationMs": 2579,
+      "durationMs": 5174,
       "killedBy": "✖ Phase 5 Ghidra fix: database root 105 dispatch (0x55fb30) supports check_item_no=3, check_column_no=4, find_num=5, find_str=6, find_str_re"
     },
     {
@@ -326,8 +326,8 @@
       "area": "player/cgtable",
       "description": "Drop cgTableDisabled guard in recordCgSeen (breaks cgtable.set_disable 78.7)",
       "status": "killed",
-      "durationMs": 2123,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (8.1105ms)"
+      "durationMs": 3005,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (7.375917ms)"
     },
     {
       "id": "player.math-sqrt-negative-clamp",
@@ -335,8 +335,8 @@
       "area": "player/math",
       "description": "Take sqrt(abs(v)) instead of clamping negative inputs to 0 in math.sqrt (39.14)",
       "status": "killed",
-      "durationMs": 2170,
-      "killedBy": "✖ Phase 5 Ghidra fix: math root 39 (0x55eed0) supports tostr(val,width), tan=8, tostr_zen_zero=13, and sqrt=14 (2.884833ms)"
+      "durationMs": 3053,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (83.7775ms)"
     },
     {
       "id": "player.pcmevent-random-prob-slot",
@@ -344,8 +344,8 @@
       "area": "player/pcmevent",
       "description": "Read probability from entry[3] instead of native entry[1] in pcmevent.start_random",
       "status": "killed",
-      "durationMs": 2094,
-      "killedBy": "✖ Phase 5 Batch 2 Ghidra fix: pcmevent.start_random (52.-1.*.2, 0x5652f0) parses [file, prob, minTime, maxTime] and stop(stopSound) respects"
+      "durationMs": 2653,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (12.426042ms)"
     },
     {
       "id": "vm.callstack-prune-propagate",
@@ -353,8 +353,8 @@
       "area": "vm/callstack",
       "description": "Skip pruned-frame propagation after farcall return (breaks del_call_stack 138)",
       "status": "killed",
-      "durationMs": 1594,
-      "killedBy": "✖ Phase 5 Batch 2 Ghidra fix: global 138/139/140/141 (0x54fc20 -> 0x5c71f0) manipulate VM call stack without wiping backlog (3.713667ms)"
+      "durationMs": 2530,
+      "killedBy": "✖ Phase 5 Batch 2 Ghidra fix: global 138/139/140/141 (0x54fc20 -> 0x5c71f0) manipulate VM call stack without wiping backlog (3.03275ms)"
     },
     {
       "id": "player.msgbk-clear-member",
@@ -362,8 +362,8 @@
       "area": "player/msgbk",
       "description": "No-op msgbk.clear (145.6) backlog clear",
       "status": "killed",
-      "durationMs": 1492,
-      "killedBy": "✖ Phase 5 Batch 2 Ghidra fix: msgbk.clear (145.6, 0x555b20) clears backlog and database.cnt (105.1, 0x54fc20) returns database count (2.3876"
+      "durationMs": 3268,
+      "killedBy": "✖ Phase 5 Batch 2 Ghidra fix: msgbk.clear (145.6, 0x555b20) clears backlog and database.cnt (105.1, 0x54fc20) returns database count (2.0838"
     },
     {
       "id": "cgtable.v2-stride",
@@ -371,8 +371,8 @@
       "area": "formats/cgtable",
       "description": "Use v1 stride (36) instead of v2 stride (60) for CGTABLE2",
       "status": "killed",
-      "durationMs": 2022,
-      "killedBy": "✖ parseCgTable decodes CGTABLE2 with packedFlag=0 XOR+LZSS payloads and CGTABLE v1 (6.120125ms)"
+      "durationMs": 2291,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (18.468083ms)"
     },
     {
       "id": "compression.lzss-backref-count",
@@ -380,8 +380,8 @@
       "area": "formats/compression",
       "description": "Corrupt LZSS back-reference minimum match length (+ 2 -> + 3)",
       "status": "killed",
-      "durationMs": 2492,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (6.825333ms)"
+      "durationMs": 2921,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (8.297584ms)"
     },
     {
       "id": "compression.xor-unaligned-prefix",
@@ -389,8 +389,8 @@
       "area": "formats/compression",
       "description": "Skip unaligned prefix bytes in xorByteInPlace",
       "status": "killed",
-      "durationMs": 1906,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (4.148417ms)"
+      "durationMs": 3480,
+      "killedBy": "✖ Optimized unpackSiglusLz, xorByteInPlace, and decodeOwp preserve exact byte parity across aligned/unaligned buffers (4.721958ms)"
     },
     {
       "id": "scene-pack.string-table-xor-key",
@@ -398,8 +398,8 @@
       "area": "formats/scene-pack",
       "description": "Corrupt Scene.pck UTF-16 string table XOR key mask",
       "status": "killed",
-      "durationMs": 1767,
-      "killedBy": "✖ Stateful interaction: display buttonHitPath empty bounds, numberGraphicCache LRU cap, G00 Type 2 negative dedup length, and Scene.pck stri"
+      "durationMs": 2604,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (4.553875ms)"
     },
     {
       "id": "player.object-create-string-disp",
@@ -407,8 +407,8 @@
       "area": "player/object",
       "description": "Revert 1-arg create_string (39) visible default from false back to true",
       "status": "killed",
-      "durationMs": 2203,
-      "killedBy": "✖ Phase 5 Batch 4 Ghidra fixes: object 1-arg disp defaults, color clamping [0..255], get_pixel_color default pat=0, init_param, getters, and"
+      "durationMs": 2962,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (12.370583ms)"
     },
     {
       "id": "player.object-color-clamp",
@@ -416,8 +416,8 @@
       "area": "player/object",
       "description": "Drop [0, 255] clamping on object color properties (28..34, 57..59)",
       "status": "killed",
-      "durationMs": 2364,
-      "killedBy": "✖ Phase 5 Batch 4 Ghidra fixes: object 1-arg disp defaults, color clamping [0..255], get_pixel_color default pat=0, init_param, getters, and"
+      "durationMs": 2959,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (15.24225ms)"
     },
     {
       "id": "player.object-tr-clamp",
@@ -425,7 +425,7 @@
       "area": "player/object",
       "description": "Drop [0, 255] clamping on object transparency property (27)",
       "status": "killed",
-      "durationMs": 1876,
+      "durationMs": 2233,
       "killedBy": "✖ Phase 5 Batch 4 Ghidra fixes: object 1-arg disp defaults, color clamping [0..255], get_pixel_color default pat=0, init_param, getters, and"
     },
     {
@@ -434,7 +434,7 @@
       "area": "player/object",
       "description": "Use object.pattern instead of native pat=0 for 2-arg get_pixel_color (100..103)",
       "status": "killed",
-      "durationMs": 1865,
+      "durationMs": 2967,
       "killedBy": "✖ Phase 5 Batch 4 Ghidra fixes: object 1-arg disp defaults, color clamping [0..255], get_pixel_color default pat=0, init_param, getters, and"
     },
     {
@@ -443,8 +443,8 @@
       "area": "player/object",
       "description": "Reset world to 0 instead of native -1 in object.init_param (37)",
       "status": "killed",
-      "durationMs": 2637,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (4.855208ms)"
+      "durationMs": 1904,
+      "killedBy": "✖ Phase 5 Batch 4 Ghidra fixes: object 1-arg disp defaults, color clamping [0..255], get_pixel_color default pat=0, init_param, getters, and"
     },
     {
       "id": "player.syscom-msg-speed-clamp",
@@ -452,8 +452,8 @@
       "area": "player/syscom",
       "description": "Revert syscom.set_message_speed (46) upper clamp from native 100 back to 255",
       "status": "killed",
-      "durationMs": 1915,
-      "killedBy": "✖ Phase 5 Batch 5 Ghidra fixes: syscom (0x569f60) message_speed [0..100], auto_min_wait [0..5000], koe_mode clamp, get_quick_save_value (184"
+      "durationMs": 2164,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (7.888125ms)"
     },
     {
       "id": "player.syscom-auto-min-wait-clamp",
@@ -461,7 +461,7 @@
       "area": "player/syscom",
       "description": "Revert syscom.set_auto_mode_min_wait (54) upper clamp from native 5000 back to 10000",
       "status": "killed",
-      "durationMs": 2548,
+      "durationMs": 2606,
       "killedBy": "✖ Phase 5 Batch 5 Ghidra fixes: syscom (0x569f60) message_speed [0..100], auto_min_wait [0..5000], koe_mode clamp, get_quick_save_value (184"
     },
     {
@@ -470,7 +470,7 @@
       "area": "player/syscom",
       "description": "Drop {0,1,2} clamp in syscom.set_koe_mode (148)",
       "status": "killed",
-      "durationMs": 2445,
+      "durationMs": 2193,
       "killedBy": "✖ Phase 5 Batch 5 Ghidra fixes: syscom (0x569f60) message_speed [0..100], auto_min_wait [0..5000], koe_mode clamp, get_quick_save_value (184"
     },
     {
@@ -479,7 +479,7 @@
       "area": "player/syscom",
       "description": "Read normal slot instead of quick slot in syscom.get_quick_save_value (184)",
       "status": "killed",
-      "durationMs": 2012,
+      "durationMs": 4032,
       "killedBy": "✖ Phase 5 Batch 5 Ghidra fixes: syscom (0x569f60) message_speed [0..100], auto_min_wait [0..5000], koe_mode clamp, get_quick_save_value (184"
     },
     {
@@ -488,8 +488,8 @@
       "area": "player/config",
       "description": "Revert CONFIG.<NAME>.ONOFF dot normalization back to broken underscore lookup",
       "status": "killed",
-      "durationMs": 2235,
-      "killedBy": "✖ Read Skip requires an available menu and a read page or an unread-skip setting (5.001666ms)"
+      "durationMs": 2604,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (6.524416ms)"
     },
     {
       "id": "player.syscom-extra-str-value",
@@ -497,7 +497,7 @@
       "area": "player/syscom",
       "description": "Drop CNT bounds check in syscom.get_system_extra_str_value (331)",
       "status": "killed",
-      "durationMs": 2550,
+      "durationMs": 1972,
       "killedBy": "✖ Phase 5 Batch 6+7 Ghidra fixes (disc-018..023): CONFIG.*.ONOFF dot keys, syscom 330/331/164..166/189..191/311..319 defaults, effect clamps"
     },
     {
@@ -506,7 +506,7 @@
       "area": "player/syscom",
       "description": "Ignore CONFIG.MOUSE_CURSOR_HIDE_TIME default in syscom 319",
       "status": "killed",
-      "durationMs": 2046,
+      "durationMs": 2712,
       "killedBy": "✖ Phase 5 Batch 6+7 Ghidra fixes (disc-018..023): CONFIG.*.ONOFF dot keys, syscom 330/331/164..166/189..191/311..319 defaults, effect clamps"
     },
     {
@@ -515,8 +515,8 @@
       "area": "player/effect",
       "description": "Drop [0, 255] clamping on effect properties 3..13 (0x54e240)",
       "status": "killed",
-      "durationMs": 2952,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (8.246417ms)"
+      "durationMs": 1855,
+      "killedBy": "✖ Phase 5 Batch 6+7 Ghidra fixes (disc-018..023): CONFIG.*.ONOFF dot keys, syscom 330/331/164..166/189..191/311..319 defaults, effect clamps"
     },
     {
       "id": "player.pcmch-stop-default-fade",
@@ -524,7 +524,7 @@
       "area": "player/audio",
       "description": "Revert pcmch.stop() 0-arg default fade from 100ms back to 0ms",
       "status": "killed",
-      "durationMs": 2567,
+      "durationMs": 2360,
       "killedBy": "✖ Phase 5 Batch 6+7 Ghidra fixes (disc-018..023): CONFIG.*.ONOFF dot keys, syscom 330/331/164..166/189..191/311..319 defaults, effect clamps"
     },
     {
@@ -533,7 +533,7 @@
       "area": "vm/call-stack",
       "description": "Drop prunedFrames check after user-defined include command returns",
       "status": "killed",
-      "durationMs": 1916,
+      "durationMs": 2808,
       "killedBy": "✖ Phase 5 Batch 6+7 Ghidra fixes (disc-018..023): CONFIG.*.ONOFF dot keys, syscom 330/331/164..166/189..191/311..319 defaults, effect clamps"
     },
     {
@@ -542,8 +542,8 @@
       "area": "vm/string",
       "description": "Return -1 instead of native receiver.length for str.search_last(\"\") (0x55e792..0x55e7df)",
       "status": "killed",
-      "durationMs": 2981,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (13.803333ms)"
+      "durationMs": 2091,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (24.1865ms)"
     },
     {
       "id": "math.angle-quadrant-wrap",
@@ -551,7 +551,7 @@
       "area": "math",
       "description": "Drop +3600 modulo wrap in siglusAngle (39.22, 0x55f2c0) so Q3/Q4 angles go negative",
       "status": "killed",
-      "durationMs": 2457,
+      "durationMs": 2146,
       "killedBy": "✖ Final Audit Ghidra fixes (disc-024..025): math.angle/asin/acos/atan (39.16/17/18/22, 0x55f187..0x55f32e) and intlist bit16/bit8 mapping (6"
     },
     {
@@ -560,7 +560,7 @@
       "area": "player/intlist",
       "description": "Swap native 6=bit16 and 7=bit8 widths in INTLIST_BIT_WIDTH (0x55d5ed/0x55d60f)",
       "status": "killed",
-      "durationMs": 1855,
+      "durationMs": 2782,
       "killedBy": "✖ Final Audit Ghidra fixes (disc-024..025): math.angle/asin/acos/atan (39.16/17/18/22, 0x55f187..0x55f32e) and intlist bit16/bit8 mapping (6"
     },
     {
@@ -569,7 +569,7 @@
       "area": "player/intlist",
       "description": "Restrict system (31) bit-view aliasing back to 1-bit (list===3) only, breaking Z.bit16 (31.6.-1.*)",
       "status": "killed",
-      "durationMs": 2489,
+      "durationMs": 1761,
       "killedBy": "✖ Final Audit Ghidra fixes (disc-024..025): math.angle/asin/acos/atan (39.16/17/18/22, 0x55f187..0x55f32e) and intlist bit16/bit8 mapping (6"
     },
     {
@@ -578,8 +578,8 @@
       "area": "minigame-input",
       "description": "virtualKeyState(vk, 1) must read vkSampledPressed non-destructively rather than deleting on read (disc-026, 0x553230)",
       "status": "killed",
-      "durationMs": 2161,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (14.672708ms)"
+      "durationMs": 2084,
+      "killedBy": "✖ Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/input edges, objbtngroup start reset, editbox, and nested 112/11"
     },
     {
       "id": "display.clear-input-clears-keys",
@@ -587,8 +587,8 @@
       "area": "minigame-input",
       "description": "input.clear() (0x6c0e20) must clear keyboard edges via clearKeyInput() as well as mouse edges (disc-026)",
       "status": "killed",
-      "durationMs": 2072,
-      "killedBy": "✖ Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/input edges, objbtngroup start reset, editbox, and nested 112/11"
+      "durationMs": 3205,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (108.733042ms)"
     },
     {
       "id": "player.objbtngroup-start-resets-cancel",
@@ -596,8 +596,8 @@
       "area": "minigame-objbtngroup",
       "description": "objbtngroup.start (case 2, 0x5668e0 -> 0x5d1900) must clear prior start_cancel flag and stale decision (disc-027)",
       "status": "killed",
-      "durationMs": 2317,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (20.14025ms)"
+      "durationMs": 1914,
+      "killedBy": "✖ Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/input edges, objbtngroup start reset, editbox, and nested 112/11"
     },
     {
       "id": "display.missing-g00-nonfatal",
@@ -605,8 +605,8 @@
       "area": "minigame-assets",
       "description": "objectGraphic must return undefined (not throw) for missing G00 matching native 0x636220 (disc-029)",
       "status": "killed",
-      "durationMs": 2146,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (7.98525ms)"
+      "durationMs": 1903,
+      "killedBy": "✖ Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/input edges, objbtngroup start reset, editbox, and nested 112/11"
     },
     {
       "id": "player.object-162-163-flags",
@@ -614,8 +614,8 @@
       "area": "minigame-object",
       "description": "object.162/163 (0x55c61f) must clear renderFlags on 163 and set bit 0 from named arg 0 (disc-030)",
       "status": "killed",
-      "durationMs": 2434,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (2.942709ms)"
+      "durationMs": 2560,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (7.211417ms)"
     },
     {
       "id": "player.rep-eve-turn-alternate",
@@ -623,8 +623,8 @@
       "area": "minigame-object",
       "description": "x_rep_eve/y_rep_eve turn (op 2/9) must use alternate direction (disc-031, 0x55db90)",
       "status": "killed",
-      "durationMs": 2543,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (11.707333ms)"
+      "durationMs": 1743,
+      "killedBy": "✖ Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/input edges, objbtngroup start reset, editbox, and nested 112/11"
     },
     {
       "id": "player.effect-layer-defaults",
@@ -632,7 +632,7 @@
       "area": "player/effect",
       "description": "effect begin_layer (33) / end_layer (34) must default to INT32_MIN / INT32_MAX (disc-032, 0x609350)",
       "status": "killed",
-      "durationMs": 1884,
+      "durationMs": 1676,
       "killedBy": "✖ Batch 1 leaf-verification (disc-032): stage effect wipe promotion, wipe_copy/wipe_erase, and INT32_MIN/INT32_MAX layer defaults (0x609350 "
     },
     {
@@ -641,8 +641,8 @@
       "area": "player/effect",
       "description": "stage wipe must promote back effects (37.*) to front (38.*) honoring wipe_copy/wipe_erase (disc-032, 0x616060)",
       "status": "killed",
-      "durationMs": 1800,
-      "killedBy": "✖ Batch 1 leaf-verification (disc-032): stage effect wipe promotion, wipe_copy/wipe_erase, and INT32_MIN/INT32_MAX layer defaults (0x609350 "
+      "durationMs": 2553,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (8.207583ms)"
     },
     {
       "id": "player.quake-compass-bounds",
@@ -650,7 +650,7 @@
       "area": "player/screen",
       "description": "quake dir_idx outside [0..7] must yield [0, 0] rather than wrapping (disc-033, 0x60a3a0)",
       "status": "killed",
-      "durationMs": 1739,
+      "durationMs": 1648,
       "killedBy": "✖ Batch 2 leaf-verification (disc-033..034): quake compass dir + centered/zoom waveforms (0x54ea00/0x60a3a0), koe_stop 100ms default fade (0"
     },
     {
@@ -659,8 +659,8 @@
       "area": "display/screen",
       "description": "zoom quake peak must use 0x3e800/(256-power) (disc-033, 0x60a3a0)",
       "status": "killed",
-      "durationMs": 2879,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (23.442125ms)"
+      "durationMs": 2689,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (23.472125ms)"
     },
     {
       "id": "player.koe-stop-default-fade",
@@ -668,8 +668,8 @@
       "area": "player/global",
       "description": "global.koe_stop (68) 0-arg overload must default fade to 100ms (disc-034, 0x54fc20)",
       "status": "killed",
-      "durationMs": 1636,
-      "killedBy": "✖ Batch 2 leaf-verification (disc-033..034): quake compass dir + centered/zoom waveforms (0x54ea00/0x60a3a0), koe_stop 100ms default fade (0"
+      "durationMs": 2716,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (4.40075ms)"
     },
     {
       "id": "player.wipe-default-500ms",
@@ -677,8 +677,8 @@
       "area": "player/global",
       "description": "global.wipe (7/23) omitted duration must default to 500ms (disc-034, 0x56e0d0)",
       "status": "killed",
-      "durationMs": 1999,
-      "killedBy": "✖ Batch 2 leaf-verification (disc-033..034): quake compass dir + centered/zoom waveforms (0x54ea00/0x60a3a0), koe_stop 100ms default fade (0"
+      "durationMs": 2014,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (6.50175ms)"
     },
     {
       "id": "player.local-extra-switch-default",
@@ -686,8 +686,8 @@
       "area": "player/syscom",
       "description": "syscom 301 must read 3rd field default_onoff from SYSCOMMENU.LOCAL_EXTRA_SWITCH.%03d (disc-035, 0x699d00)",
       "status": "killed",
-      "durationMs": 2101,
-      "killedBy": "✖ Batch 3 leaf-verification (disc-035): SYSCOMMENU.LOCAL_EXTRA_SWITCH.NNN default onoff (0x699d00) (0.821916ms)"
+      "durationMs": 1957,
+      "killedBy": "✖ Batch 3 leaf-verification (disc-035): SYSCOMMENU.LOCAL_EXTRA_SWITCH.NNN default onoff (0x699d00) (1.505417ms)"
     },
     {
       "id": "player.wipe-order-range-preserve",
@@ -695,8 +695,8 @@
       "area": "player/wipe",
       "description": "wipe must preserve front objects outside (startOrder,startLayer)..(endOrder,endLayer) (disc-036, 0x616060)",
       "status": "killed",
-      "durationMs": 1627,
-      "killedBy": "✖ Engine parity (disc-036..039): wipe/mask_wipe order-layer range & named args, animated stage.effect, quake start_all scoping, and blend mo"
+      "durationMs": 2482,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (18.535916ms)"
     },
     {
       "id": "player.mask-wipe-named-time",
@@ -704,8 +704,8 @@
       "area": "player/wipe",
       "description": "mask_wipe (50/51) must honor named arg 1 (time) over positional default (disc-036, 0x56e0d0)",
       "status": "killed",
-      "durationMs": 2516,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (10.667292ms)"
+      "durationMs": 1789,
+      "killedBy": "✖ Engine parity (disc-036..039): wipe/mask_wipe order-layer range & named args, animated stage.effect, quake start_all scoping, and blend mo"
     },
     {
       "id": "player.effect-event-loop-turn",
@@ -713,7 +713,7 @@
       "area": "player/effect",
       "description": "stage.effect loop/turn (op 1/2/8/9) must set mode 1/2 rather than one-shot mode 0 (disc-037, 0x5d3d40)",
       "status": "killed",
-      "durationMs": 3012,
+      "durationMs": 1785,
       "killedBy": "✖ Engine parity (disc-036..039): wipe/mask_wipe order-layer range & named args, animated stage.effect, quake start_all scoping, and blend mo"
     },
     {
@@ -722,8 +722,8 @@
       "area": "player/effect",
       "description": "stage.effect (38.4.*) with endOrder < mwndOrder must stay stage-scoped (affectAll=false) (disc-037)",
       "status": "killed",
-      "durationMs": 2066,
-      "killedBy": "✖ Engine parity (disc-036..039): wipe/mask_wipe order-layer range & named args, animated stage.effect, quake start_all scoping, and blend mo"
+      "durationMs": 2707,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (6.659125ms)"
     },
     {
       "id": "player.quake-start-all-order",
@@ -731,8 +731,8 @@
       "area": "player/screen",
       "description": "screen.quake start_all (ops 4..7) and endOrder >= mwndOrder must set shakeAll=true (disc-038, 0x54ea00)",
       "status": "killed",
-      "durationMs": 2540,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (11.342875ms)"
+      "durationMs": 2283,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (29.054875ms)"
     },
     {
       "id": "display.composite-revsub-clamp",
@@ -740,7 +740,7 @@
       "area": "display/blend",
       "description": "compositeReverseSubtract (blend mode 2) must subtract src*sa/255 and clamp at 0 (disc-039)",
       "status": "killed",
-      "durationMs": 2694,
+      "durationMs": 1954,
       "killedBy": "✖ Engine parity (disc-036..039): wipe/mask_wipe order-layer range & named args, animated stage.effect, quake start_all scoping, and blend mo"
     },
     {
@@ -749,8 +749,8 @@
       "area": "audio/fade",
       "description": "setChannelLevel(fade > 0) must record volumeFadeEnds so wait_fade waits for volume ramps (disc-040, 0x612990)",
       "status": "killed",
-      "durationMs": 2391,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (17.163ms)"
+      "durationMs": 2393,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (11.145541ms)"
     },
     {
       "id": "player.pcmch-play-named-wait",
@@ -758,7 +758,7 @@
       "area": "player/audio",
       "description": "pcmch.play (44.-1.*.0) must honor named(1) wait_flag (disc-040, 0x5644d0/0x60f820)",
       "status": "killed",
-      "durationMs": 3538,
+      "durationMs": 1880,
       "killedBy": "✖ Engine parity (disc-040..042): audio set_volume fadeRemaining & pcmch wait_flag/bgm_fade2, animated mask x_eve/y_eve wait guard, and objec"
     },
     {
@@ -767,7 +767,7 @@
       "area": "player/mask",
       "description": "mask.x_eve/y_eve wait (op 4/10) must only delay on one-shot mode===0 events (disc-041/069)",
       "status": "killed",
-      "durationMs": 1960,
+      "durationMs": 2647,
       "killedBy": "✖ Engine parity (disc-040..042): audio set_volume fadeRemaining & pcmch wait_flag/bgm_fade2, animated mask x_eve/y_eve wait guard, and objec"
     },
     {
@@ -776,7 +776,7 @@
       "area": "player/mask",
       "description": "mask.x_eve/y_eve loop/turn (op 1/2/8/9) must record mode 1/2 rather than mode 0 (disc-041)",
       "status": "killed",
-      "durationMs": 2506,
+      "durationMs": 3654,
       "killedBy": "✖ Engine parity (disc-040..042): audio set_volume fadeRemaining & pcmch wait_flag/bgm_fade2, animated mask x_eve/y_eve wait guard, and objec"
     },
     {
@@ -785,7 +785,7 @@
       "area": "player/object",
       "description": "object.click_disable (prop 139) must mark objects dirty when toggled (disc-042, 0x5594ef)",
       "status": "killed",
-      "durationMs": 3145,
+      "durationMs": 3085,
       "killedBy": "✖ Engine parity (disc-040..042): audio set_volume fadeRemaining & pcmch wait_flag/bgm_fade2, animated mask x_eve/y_eve wait guard, and objec"
     },
     {
@@ -794,8 +794,8 @@
       "area": "player/audio",
       "description": "global.exkoe_play (87..89) must apply voiceSpeedRate/100 when named(4) is set (disc-043, 0x550a80)",
       "status": "killed",
-      "durationMs": 2314,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (10.676209ms)"
+      "durationMs": 3670,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (32.10125ms)"
     },
     {
       "id": "player.capture-to-file-dimensions",
@@ -803,8 +803,8 @@
       "area": "player/capture",
       "description": "global.capture_to_file (144) must honor named(3)=width and named(4)=height (disc-044, 0x54fc20)",
       "status": "killed",
-      "durationMs": 2495,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (52.789959ms)"
+      "durationMs": 2214,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (14.366417ms)"
     },
     {
       "id": "player.wipe-start-time-subtract",
@@ -812,7 +812,7 @@
       "area": "player/wipe",
       "description": "global.wipe/mask_wipe named(11)=start_time must reduce remaining duration (disc-045, 0x6b3640)",
       "status": "killed",
-      "durationMs": 2481,
+      "durationMs": 2484,
       "killedBy": "✖ disc-043..047: exkoe named args, capture_to_file dimensions, wipe key_wait_mode/start_time, msgbk named args, and live event serialization"
     },
     {
@@ -821,7 +821,7 @@
       "area": "player/wipe",
       "description": "wipe/wait_wipe key_wait_mode=0 must disable wipe skip even when SKIP_WIPE_ANIME_ONOFF is on (disc-045, 0x6b3800)",
       "status": "killed",
-      "durationMs": 1773,
+      "durationMs": 2671,
       "killedBy": "✖ disc-043..047: exkoe named args, capture_to_file dimensions, wipe key_wait_mode/start_time, msgbk named args, and live event serialization"
     },
     {
@@ -830,8 +830,8 @@
       "area": "player/msgbk",
       "description": "msgbk named(0)=scene must reject unknown scene names (disc-046, 0x555860)",
       "status": "killed",
-      "durationMs": 2680,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (18.589042ms)"
+      "durationMs": 3236,
+      "killedBy": "✖ disc-043..047: exkoe named args, capture_to_file dimensions, wipe key_wait_mode/start_time, msgbk named args, and live event serialization"
     },
     {
       "id": "display.ordered-objects-child-sort-type",
@@ -839,8 +839,8 @@
       "area": "display/object",
       "description": "orderedObjects must honor childSortType === 1 descending z order (disc-047)",
       "status": "killed",
-      "durationMs": 2063,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (15.508583ms)"
+      "durationMs": 3335,
+      "killedBy": "✖ disc-043..047: exkoe named args, capture_to_file dimensions, wipe key_wait_mode/start_time, msgbk named args, and live event serialization"
     },
     {
       "id": "selbtn.named-arg-4-sync-type",
@@ -848,8 +848,8 @@
       "area": "selbtn",
       "description": "global.selbtn must map named(4) to syncType per native 0x54fc20 case 0x4c (disc-048)",
       "status": "killed",
-      "durationMs": 1590,
-      "killedBy": "✖ disc-048: selbtn parses native named args 1..4 (0x54fc20) and template LINE_WIDTH/hit colors (3.537916ms)"
+      "durationMs": 2318,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (9.093541ms)"
     },
     {
       "id": "selbtn.template-line-width",
@@ -857,8 +857,8 @@
       "area": "selbtn",
       "description": "readSelbtnTemplate must parse SELBTN.nnn.LINE_WIDTH (disc-048, 0x69d250)",
       "status": "killed",
-      "durationMs": 2289,
-      "killedBy": "✖ disc-048: selbtn parses native named args 1..4 (0x54fc20) and template LINE_WIDTH/hit colors (3.35675ms)"
+      "durationMs": 2422,
+      "killedBy": "✖ disc-048: selbtn parses native named args 1..4 (0x54fc20) and template LINE_WIDTH/hit colors (3.445584ms)"
     },
     {
       "id": "player.syscom-local-extra-mode-check",
@@ -866,8 +866,8 @@
       "area": "player/syscom",
       "description": "syscom.check_local_extra_mode_enable (64) must require both exist && enable (disc-049, 0x66cc50)",
       "status": "killed",
-      "durationMs": 2540,
-      "killedBy": "✖ disc-049: syscom local_extra_mode (23,57..59,62..64) & local_extra_switch (300..306) defaults & bounds (0.925084ms)"
+      "durationMs": 2430,
+      "killedBy": "✖ disc-049: syscom local_extra_mode (23,57..59,62..64) & local_extra_switch (300..306) defaults & bounds (3.086792ms)"
     },
     {
       "id": "mwnd.name-color-cascade",
@@ -875,8 +875,8 @@
       "area": "mwnd",
       "description": "parseMwndColors must apply NAME_MOJI_COLOR before MWND.MOJI_COLOR fallback (disc-050, 0x5ef2b0)",
       "status": "killed",
-      "durationMs": 2192,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (22.177167ms)"
+      "durationMs": 2137,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (9.663333ms)"
     },
     {
       "id": "player.novel-mode-preserve-text",
@@ -884,8 +884,8 @@
       "area": "player/mwnd",
       "description": "beginMessage must skip clearText when MWND.nnn.NOVEL_MODE=1 (disc-051, 0x6a1f20)",
       "status": "killed",
-      "durationMs": 2072,
-      "killedBy": "✖ disc-050..052 & disc-054: MWND name colors, defaults, novelMode, msgBackInsertNl, WAKU icon, LOAD.WIPE, CHRKOE, orders, emoji (1.549416ms)"
+      "durationMs": 2240,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (8.430333ms)"
     },
     {
       "id": "mwnd.waku-page-icon-no",
@@ -893,8 +893,8 @@
       "area": "mwnd",
       "description": "parseWakuConfig must parse WAKU.nnn.PAGE_ICON_NO (disc-052, 0x6a1210)",
       "status": "killed",
-      "durationMs": 2381,
-      "killedBy": "✖ disc-050..052 & disc-054: MWND name colors, defaults, novelMode, msgBackInsertNl, WAKU icon, LOAD.WIPE, CHRKOE, orders, emoji (4.00275ms)"
+      "durationMs": 2980,
+      "killedBy": "✖ disc-050..052 & disc-054: MWND name colors, defaults, novelMode, msgBackInsertNl, WAKU icon, LOAD.WIPE, CHRKOE, orders, emoji (2.836625ms)"
     },
     {
       "id": "player.koe-mode-text-only-suppress",
@@ -902,7 +902,7 @@
       "area": "player/audio",
       "description": "global.koe (18) must suppress voice playback when voiceMode === 1 (disc-053, 0x62f190)",
       "status": "killed",
-      "durationMs": 2229,
+      "durationMs": 2304,
       "killedBy": "✖ disc-053 & disc-055: global.koe honors koe_mode==1 suppression and jitan speed; releaseSystemObjects clears systemFrontObjects & EXCALL ba"
     },
     {
@@ -911,7 +911,7 @@
       "area": "player/excall",
       "description": "releaseSystemObjects must clear systemFrontObjects on EXCALL exit (disc-055)",
       "status": "killed",
-      "durationMs": 1776,
+      "durationMs": 3938,
       "killedBy": "✖ disc-053 & disc-055: global.koe honors koe_mode==1 suppression and jitan speed; releaseSystemObjects clears systemFrontObjects & EXCALL ba"
     },
     {
@@ -920,7 +920,7 @@
       "area": "vm/string",
       "description": "str.upper must fold ASCII a-z only, not fullwidth/Unicode (disc-056, 0x6bba90)",
       "status": "killed",
-      "durationMs": 2375,
+      "durationMs": 2192,
       "killedBy": "✖ disc-056 & disc-057: VM string leaf parity (upper/lower/get_code/tonum/mid_len/search_last) & universal intlist bit views/clear/G/Z coerci"
     },
     {
@@ -929,7 +929,7 @@
       "area": "vm/string",
       "description": "str.get_code must return -1 (not 0) when out of bounds (disc-056, 0x55e7f1)",
       "status": "killed",
-      "durationMs": 2678,
+      "durationMs": 4290,
       "killedBy": "✖ disc-056 & disc-057: VM string leaf parity (upper/lower/get_code/tonum/mid_len/search_last) & universal intlist bit views/clear/G/Z coerci"
     },
     {
@@ -938,7 +938,7 @@
       "area": "vm/string",
       "description": "str.tonum must not skip leading whitespace and must wrap signed 32-bit (disc-056, 0x6bd940)",
       "status": "killed",
-      "durationMs": 1835,
+      "durationMs": 3071,
       "killedBy": "✖ disc-056 & disc-057: VM string leaf parity (upper/lower/get_code/tonum/mid_len/search_last) & universal intlist bit views/clear/G/Z coerci"
     },
     {
@@ -947,7 +947,7 @@
       "area": "vm/string",
       "description": "str.mid_len must use raw signed start for limit = rawStart + len (disc-056, 0x55e150)",
       "status": "killed",
-      "durationMs": 1920,
+      "durationMs": 2723,
       "killedBy": "✖ disc-056 & disc-057: VM string leaf parity (upper/lower/get_code/tonum/mid_len/search_last) & universal intlist bit views/clear/G/Z coerci"
     },
     {
@@ -956,8 +956,8 @@
       "area": "vm/intlist",
       "description": "isIntListReceiver must allow cur_call.L [83, 0] bit views (disc-057, 0x55d3d0)",
       "status": "killed",
-      "durationMs": 2488,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (32.038042ms)"
+      "durationMs": 3091,
+      "killedBy": "✖ disc-056 & disc-057: VM string leaf parity (upper/lower/get_code/tonum/mid_len/search_last) & universal intlist bit views/clear/G/Z coerci"
     },
     {
       "id": "display.intevent-unknown-easing",
@@ -965,8 +965,8 @@
       "area": "display/intevent",
       "description": "evalObjectIntEvent must return undefined on unknown easing != 0,1,2 (disc-058, 0x5d3d40)",
       "status": "killed",
-      "durationMs": 2205,
-      "killedBy": "✖ disc-058..061: intEvent base preservation & easing, object.init_param cleanup, objbtngroup get_result/init/cancel_se, set_string_param arg"
+      "durationMs": 2480,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (7.588125ms)"
     },
     {
       "id": "player.intevent-loop-preserves-base",
@@ -974,8 +974,8 @@
       "area": "player/intevent",
       "description": "intEvent.loop/turn (op 1/2) must not overwrite base_value with target (disc-058, 0x5d2100/0x5d2140)",
       "status": "killed",
-      "durationMs": 2133,
-      "killedBy": "✖ disc-058..061: intEvent base preservation & easing, object.init_param cleanup, objbtngroup get_result/init/cancel_se, set_string_param arg"
+      "durationMs": 2875,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (3.930542ms)"
     },
     {
       "id": "player.intevent-end-preserves-base",
@@ -983,7 +983,7 @@
       "area": "player/intevent",
       "description": "intEvent.end (op 3) must not overwrite base_value with ev.target (disc-058, 0x55db90)",
       "status": "killed",
-      "durationMs": 1826,
+      "durationMs": 3282,
       "killedBy": "✖ disc-058..061: intEvent base preservation & easing, object.init_param cleanup, objbtngroup get_result/init/cancel_se, set_string_param arg"
     },
     {
@@ -992,7 +992,7 @@
       "area": "player/intevent",
       "description": "intEvent.wait (op 4) must only delete mode===0 events, preserving active loop/turn (disc-058)",
       "status": "killed",
-      "durationMs": 1949,
+      "durationMs": 3191,
       "killedBy": "✖ disc-058..061: intEvent base preservation & easing, object.init_param cleanup, objbtngroup get_result/init/cancel_se, set_string_param arg"
     },
     {
@@ -1001,8 +1001,8 @@
       "area": "player/object",
       "description": "object.init_param (37) must clear flags, gan, and frameActions (disc-059, 0x5f5730)",
       "status": "killed",
-      "durationMs": 2165,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (14.163916ms)"
+      "durationMs": 3439,
+      "killedBy": "✖ disc-058..061: intEvent base preservation & easing, object.init_param cleanup, objbtngroup get_result/init/cancel_se, set_string_param arg"
     },
     {
       "id": "player.objbtngroup-get-result",
@@ -1010,7 +1010,7 @@
       "area": "player/objbtngroup",
       "description": "objbtngroup.get_result (15) must return lastGroupResults without clearing (disc-060, 0x5668e0)",
       "status": "killed",
-      "durationMs": 1887,
+      "durationMs": 2737,
       "killedBy": "✖ disc-058..061: intEvent base preservation & easing, object.init_param cleanup, objbtngroup get_result/init/cancel_se, set_string_param arg"
     },
     {
@@ -1019,8 +1019,8 @@
       "area": "player/object",
       "description": "object.set_string_param (104) arg6=shadowMode and arg7=outlineColor (disc-061, 0x5593a0)",
       "status": "killed",
-      "durationMs": 2507,
-      "killedBy": "✖ disc-058..061: intEvent base preservation & easing, object.init_param cleanup, objbtngroup get_result/init/cancel_se, set_string_param arg"
+      "durationMs": 2805,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (10.855291ms)"
     },
     {
       "id": "player.bgm-play-wait-forces-nonloop",
@@ -1028,8 +1028,8 @@
       "area": "player/audio",
       "description": "bgm.play with wait_flag=1 must force loop=false (disc-062, 0x563ce0)",
       "status": "killed",
-      "durationMs": 1694,
-      "killedBy": "✖ disc-062 & disc-063: bgm.play wait_flag forces non-loop, pcmch positional guard & precedence, script 64.75/38/39/85/86 (0.987792ms)"
+      "durationMs": 2654,
+      "killedBy": "✖ disc-062 & disc-063: bgm.play wait_flag forces non-loop, pcmch positional guard & precedence, script 64.75/38/39/85/86 (1.4415ms)"
     },
     {
       "id": "player.script-75-flag-only",
@@ -1037,8 +1037,8 @@
       "area": "player/script",
       "description": "script.75 must read skipUnreadOverride only, not config playback.skipUnread (disc-063, 0x56334b)",
       "status": "killed",
-      "durationMs": 2124,
-      "killedBy": "✖ disc-062 & disc-063: bgm.play wait_flag forces non-loop, pcmch positional guard & precedence, script 64.75/38/39/85/86 (0.962ms)"
+      "durationMs": 2691,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (4.318667ms)"
     },
     {
       "id": "player.mwnd-moji-cnt-xy-order",
@@ -1046,8 +1046,8 @@
       "area": "player/mwnd",
       "description": "stage.mwnd case 76 reads cnt_y and case 77 reads cnt_x (disc-064, 0x55530f/0x5552ff)",
       "status": "killed",
-      "durationMs": 2602,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (73.890917ms)"
+      "durationMs": 2003,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (7.934625ms)"
     },
     {
       "id": "player.mwnd-check-open-65",
@@ -1055,8 +1055,8 @@
       "area": "player/mwnd",
       "description": "stage.mwnd.check_open (65) must report display.isMessageOpen() (disc-064, 0x5540bc)",
       "status": "killed",
-      "durationMs": 1712,
-      "killedBy": "✖ disc-064: stage.mwnd open/close/check_open, animations, frame, layout and layering (1.297083ms)"
+      "durationMs": 2204,
+      "killedBy": "✖ disc-064: stage.mwnd open/close/check_open, animations, frame, layout and layering (1.327042ms)"
     },
     {
       "id": "player.mwnd-anime-getter-override",
@@ -1064,8 +1064,8 @@
       "area": "player/mwnd",
       "description": "stage.mwnd anime getters (38/46/47/48) must return active override over config default (disc-064, 0x5553e7)",
       "status": "killed",
-      "durationMs": 1979,
-      "killedBy": "✖ disc-064: stage.mwnd open/close/check_open, animations, frame, layout and layering (0.933667ms)"
+      "durationMs": 2302,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (6.5315ms)"
     },
     {
       "id": "player.koe-dont-stop-script-flags",
@@ -1073,8 +1073,8 @@
       "area": "player/audio",
       "description": "shouldStopVoiceOnClear must check scriptKoeDontStopOn (+0x379) and scriptKoeDontStopOff (+0x37a) (disc-065, 0x55424e)",
       "status": "killed",
-      "durationMs": 2910,
-      "killedBy": "✖ global and indexed message clears reset one-shot waits and honor the voice stop override (2.648083ms)"
+      "durationMs": 1768,
+      "killedBy": "✖ global and indexed message clears reset one-shot waits and honor the voice stop override (3.942666ms)"
     },
     {
       "id": "audio.bgm-same-loop-noop",
@@ -1082,7 +1082,7 @@
       "area": "audio/bgm",
       "description": "SiglusAudio.bgm() must be a no-op when re-playing the same looping track (disc-066, 0x60dba0)",
       "status": "killed",
-      "durationMs": 1376,
+      "durationMs": 2049,
       "killedBy": "✖ disc-065..068: script koe_dont_stop (64.42..45), bgm same-loop idempotency (0x60dba0), pcmevent named args (0x5652f0), counter.set frame_m"
     },
     {
@@ -1091,8 +1091,8 @@
       "area": "player/audio",
       "description": "bgm.play (42.0) must skip bgmStart when same track is already looping (disc-066, 0x60dba0)",
       "status": "killed",
-      "durationMs": 2266,
-      "killedBy": "✖ disc-065..068: script koe_dont_stop (64.42..45), bgm same-loop idempotency (0x60dba0), pcmevent named args (0x5652f0), counter.set frame_m"
+      "durationMs": 2582,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (3.262458ms)"
     },
     {
       "id": "player.pcmevent-voltype-clamp",
@@ -1100,8 +1100,8 @@
       "area": "player/audio",
       "description": "pcmevent named(3) volumeType must default to 2 when outside [-1..31] (disc-067, 0x5652f0)",
       "status": "killed",
-      "durationMs": 2295,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (22.017958ms)"
+      "durationMs": 2115,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (8.650083ms)"
     },
     {
       "id": "player.pcmevent-named-fade-target",
@@ -1109,8 +1109,8 @@
       "area": "player/audio",
       "description": "pcmevent must honor named(4) bgm_fade_target alongside named(5) (disc-067, 0x5652f0)",
       "status": "killed",
-      "durationMs": 2024,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (9.57175ms)"
+      "durationMs": 2011,
+      "killedBy": "✖ disc-065..068: script koe_dont_stop (64.42..45), bgm same-loop idempotency (0x60dba0), pcmevent named args (0x5652f0), counter.set frame_m"
     },
     {
       "id": "player.counter-set-frame-mode-preserve",
@@ -1118,8 +1118,8 @@
       "area": "player/counter",
       "description": "counter.set(v) in frame_mode must preserve range and inverse-map elapsed (disc-068, 0x5c9290)",
       "status": "killed",
-      "durationMs": 1874,
-      "killedBy": "✖ disc-065..068: script koe_dont_stop (64.42..45), bgm same-loop idempotency (0x60dba0), pcmevent named args (0x5652f0), counter.set frame_m"
+      "durationMs": 2632,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (11.430417ms)"
     },
     {
       "id": "player.mwnd-koe-wait-flag",
@@ -1127,8 +1127,8 @@
       "area": "player/mwnd",
       "description": "stage.mwnd.koe named(0) must bypass the voice wait in auto mode (disc-070, 0x67da98)",
       "status": "killed",
-      "durationMs": 2235,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (10.373334ms)"
+      "durationMs": 1767,
+      "killedBy": "✖ message window voice commands distinguish auto pacing, explicit waits, and skip eligibility (1.228ms)"
     },
     {
       "id": "math.linear-int32-overflow",
@@ -1136,8 +1136,8 @@
       "area": "math/linear",
       "description": "math.linear (39.9) must return INT32_MIN on overflow via siglusTruncateInt32 (disc-075, 0x55f333)",
       "status": "killed",
-      "durationMs": 2389,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (17.461959ms)"
+      "durationMs": 1771,
+      "killedBy": "✖ math linear interpolation uses signed 32-bit differences and return values (0.840459ms)"
     },
     {
       "id": "timing.timetable-mul-before-div",
@@ -1145,8 +1145,8 @@
       "area": "timing/timetable",
       "description": "math.timetable must multiply by time offset before dividing by duration (disc-076, 0x55f431)",
       "status": "killed",
-      "durationMs": 1692,
-      "killedBy": "✖ Siglus timetable preserves half steps through linear and quadratic easing (0.613042ms)"
+      "durationMs": 1971,
+      "killedBy": "✖ Siglus timetable preserves half steps through linear and quadratic easing (0.863041ms)"
     },
     {
       "id": "math.trig-fround-intermediate",
@@ -1154,8 +1154,8 @@
       "area": "math/trig",
       "description": "siglusScaledTrig must fround intermediate angle division before trig (disc-077, 0x55f107)",
       "status": "killed",
-      "durationMs": 1579,
-      "killedBy": "✖ math sine and cosine retain native float32 rounding before integer conversion (2.135875ms)"
+      "durationMs": 2946,
+      "killedBy": "✖ math sine and cosine retain native float32 rounding before integer conversion (1.871375ms)"
     },
     {
       "id": "audio.chrkoe-group-bounds",
@@ -1163,8 +1163,8 @@
       "area": "audio/chrkoe",
       "description": "hasCharacterGroup must enforce [0..characterGroupCount-1] bounds (disc-078, 0x695883)",
       "status": "killed",
-      "durationMs": 2072,
-      "killedBy": "✖ character volume and enable controls use Gameexe defaults and group bounds (156.50275ms)"
+      "durationMs": 1804,
+      "killedBy": "✖ character volume and enable controls use Gameexe defaults and group bounds (34.223ms)"
     },
     {
       "id": "display.g00buf-retain-resource",
@@ -1172,8 +1172,8 @@
       "area": "display/g00buf",
       "description": "SiglusDisplay.resource() must return retained G00 buffer across cache eviction (disc-080, 0x5d1050)",
       "status": "killed",
-      "durationMs": 2501,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (29.80275ms)"
+      "durationMs": 2660,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (21.418292ms)"
     },
     {
       "id": "player.syscom-hide-mwnd-script-veto",
@@ -1181,7 +1181,7 @@
       "area": "player/syscom",
       "description": "hideMwndAvailable must honor scriptHideMwndDisabled veto (disc-083, 0x66b7f0)",
       "status": "killed",
-      "durationMs": 1427,
+      "durationMs": 2719,
       "killedBy": "✖ get_save_message strips newlines, messagePointerAction round-trips captureSave/restoreSave, waitAtPage gates hover polling on showControls"
     },
     {
@@ -1190,8 +1190,8 @@
       "area": "player/syscom",
       "description": "readSkipAvailable must check pageAlreadyRead or unread-skip permission (disc-084, 0x66b750)",
       "status": "killed",
-      "durationMs": 2644,
-      "killedBy": "✖ Read Skip requires an available menu and a read page or an unread-skip setting (3.375208ms)"
+      "durationMs": 2542,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (14.406834ms)"
     },
     {
       "id": "math.log2-f32-divisor",
@@ -1199,8 +1199,8 @@
       "area": "math/log",
       "description": "siglusLog base-2 must divide by float32 logf(2) (disc-086, 0x55f090)",
       "status": "killed",
-      "durationMs": 1861,
-      "killedBy": "✖ Siglus logarithms use the single-precision log2 divisor and signed conversion overflow (0.923083ms)"
+      "durationMs": 2267,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (9.77275ms)"
     },
     {
       "id": "player.syscom-save-exist-flag",
@@ -1208,8 +1208,8 @@
       "area": "player/syscom",
       "description": "saveAvailable must require both exist and enable flags alongside savePoint (disc-087, 0x66bad0)",
       "status": "killed",
-      "durationMs": 1740,
-      "killedBy": "✖ Save menu requires both flags and an available checkpoint (1.137042ms)"
+      "durationMs": 2972,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (10.903583ms)"
     },
     {
       "id": "player.syscom-load-exist-flag",
@@ -1217,8 +1217,8 @@
       "area": "player/syscom",
       "description": "loadAvailable must require both exist and enable flags (disc-088, 0x66bc50)",
       "status": "killed",
-      "durationMs": 2218,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (8.978042ms)"
+      "durationMs": 1752,
+      "killedBy": "✖ Load menu availability is independent of save slots (0.845583ms)"
     },
     {
       "id": "player.syscom-msg-back-exist-flag",
@@ -1226,8 +1226,8 @@
       "area": "player/syscom",
       "description": "msgBackAvailable must require exist, enable, !scriptMsgBackDisabled, and backlog > 0 (disc-089, 0x66b8d0)",
       "status": "killed",
-      "durationMs": 2032,
-      "killedBy": "✖ Message Back menu checks its flags, history entries, and the script prohibition (11.288291ms)"
+      "durationMs": 1911,
+      "killedBy": "✖ Message Back menu checks its flags, history entries, and the script prohibition (6.313334ms)"
     },
     {
       "id": "player.g-init-clears-gallery",
@@ -1235,8 +1235,8 @@
       "area": "player/intlist",
       "description": "G.init (32.10) must clear galleryFlags (disc-090, 0x560c70)",
       "status": "killed",
-      "durationMs": 2605,
-      "killedBy": "✖ Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, screen aliases, mov, input/keylist, frame_action end_action, system ("
+      "durationMs": 2920,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (7.369334ms)"
     },
     {
       "id": "player.math-limit-swap-bounds",
@@ -1244,8 +1244,8 @@
       "area": "player/math",
       "description": "math.limit (39.10) must swap bounds when min > max (disc-091, 0x55ef5b)",
       "status": "killed",
-      "durationMs": 2051,
-      "killedBy": "✖ Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, screen aliases, mov, input/keylist, frame_action end_action, system ("
+      "durationMs": 1964,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (23.777375ms)"
     },
     {
       "id": "player.math-sqrt-scale",
@@ -1253,8 +1253,8 @@
       "area": "player/math",
       "description": "math.sqrt (39.14) must multiply sqrt(val) by arg1 scale before truncation (disc-091, 0x55efec)",
       "status": "killed",
-      "durationMs": 2263,
-      "killedBy": "✖ Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, screen aliases, mov, input/keylist, frame_action end_action, system ("
+      "durationMs": 2687,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (31.6805ms)"
     },
     {
       "id": "player.screen-direct-prop-alias",
@@ -1262,8 +1262,8 @@
       "area": "player/screen",
       "description": "direct screen (root 70) props must alias screen.effect[0] (disc-092, 0x54d970)",
       "status": "killed",
-      "durationMs": 2036,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (17.2765ms)"
+      "durationMs": 2470,
+      "killedBy": "✖ Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, screen aliases, mov, input/keylist, frame_action end_action, system ("
     },
     {
       "id": "player.mov-play-nonblocking",
@@ -1271,7 +1271,7 @@
       "area": "player/mov",
       "description": "mov.play (20.0) must start non-blocking playback (disc-093, 0x565100)",
       "status": "killed",
-      "durationMs": 1632,
+      "durationMs": 2453,
       "killedBy": "✖ Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, screen aliases, mov, input/keylist, frame_action end_action, system ("
     },
     {
@@ -1280,8 +1280,8 @@
       "area": "player/input",
       "description": "keylist (24.-1.key) must reject key >= 256 without querying virtualKeyState (disc-094, 0x552ff0)",
       "status": "killed",
-      "durationMs": 2151,
-      "killedBy": "✖ Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, screen aliases, mov, input/keylist, frame_action end_action, system ("
+      "durationMs": 2784,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (122.045416ms)"
     },
     {
       "id": "player.frame-action-end-counter",
@@ -1289,8 +1289,8 @@
       "area": "player/frame_action",
       "description": "runFrameActionEnd must pin counter to endTime (or 0 for -1) before callback (disc-095, 0x5d0090)",
       "status": "killed",
-      "durationMs": 2908,
-      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (7.114875ms)"
+      "durationMs": 2157,
+      "killedBy": "✖ Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, screen aliases, mov, input/keylist, frame_action end_action, system ("
     },
     {
       "id": "player.frame-action-is-end-flag",
@@ -1298,8 +1298,8 @@
       "area": "player/frame_action",
       "description": "isFrameActionEnding (member 4) must return 1 during end_action callback (disc-095, 0x5607e9)",
       "status": "killed",
-      "durationMs": 2435,
-      "killedBy": "✖ Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, screen aliases, mov, input/keylist, frame_action end_action, system ("
+      "durationMs": 2317,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (9.954291ms)"
     },
     {
       "id": "player.syscom-return-sel-gameexe",
@@ -1307,8 +1307,8 @@
       "area": "player/syscom",
       "description": "returnSelAvailable must check SYSCOMMENU.RETURN_SEL exist & enable alongside selectionSaves (disc-096, 0x66c970)",
       "status": "killed",
-      "durationMs": 1963,
-      "killedBy": "✖ return-to-selection availability requires both flags and a checkpoint (3.137916ms)"
+      "durationMs": 3010,
+      "killedBy": "✖ return-to-selection availability requires both flags and a checkpoint (1.550417ms)"
     },
     {
       "id": "player.syscom-config-btn-flags",
@@ -1316,7 +1316,7 @@
       "area": "player/syscom",
       "description": "CONFIG frame button must require SYSCOMMENU.CONFIG exist & enable (disc-098, 0x602670)",
       "status": "killed",
-      "durationMs": 2346,
+      "durationMs": 1927,
       "killedBy": "✖ Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_flag, replay_koe, quick append/savepoint meta, wipe60 softness &"
     },
     {
@@ -1325,8 +1325,8 @@
       "area": "player/syscom",
       "description": "syscom 5 (init_syscom_flag) must clear localExtraSwitches and runtime toggles (disc-099, 0x66b460)",
       "status": "killed",
-      "durationMs": 2065,
-      "killedBy": "✖ Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_flag, replay_koe, quick append/savepoint meta, wipe60 softness &"
+      "durationMs": 2315,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (49.563708ms)"
     },
     {
       "id": "player.syscom-replay-koe-jitan-switch",
@@ -1334,7 +1334,7 @@
       "area": "player/koe",
       "description": "syscom 288 (replay_koe) must use voiceSpeedSwitches[2] (+0x156), not switch 0 (disc-100, 0x66cb40)",
       "status": "killed",
-      "durationMs": 3462,
+      "durationMs": 2613,
       "killedBy": "✖ Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_flag, replay_koe, quick append/savepoint meta, wipe60 softness &"
     },
     {
@@ -1343,8 +1343,8 @@
       "area": "player/koe",
       "description": "clearMessageWaitState must reset lastKoeNo to -1 (disc-100, 0x5542e0)",
       "status": "killed",
-      "durationMs": 2085,
-      "killedBy": "✖ Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_flag, replay_koe, quick append/savepoint meta, wipe60 softness &"
+      "durationMs": 2442,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (4.695958ms)"
     },
     {
       "id": "player.syscom-quick-append-dir",
@@ -1352,7 +1352,7 @@
       "area": "player/syscom",
       "description": "syscom 322 must return quick-save append_dir (disc-101, 0x56bd71)",
       "status": "killed",
-      "durationMs": 2083,
+      "durationMs": 4420,
       "killedBy": "✖ Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_flag, replay_koe, quick append/savepoint meta, wipe60 softness &"
     },
     {
@@ -1361,7 +1361,7 @@
       "area": "player/wipe",
       "description": "wipe mode 60 must use wipeSoftness() so negative softness maps to 0 (disc-102, 0x61c210)",
       "status": "killed",
-      "durationMs": 1195,
+      "durationMs": 2619,
       "killedBy": "✖ Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_flag, replay_koe, quick append/savepoint meta, wipe60 softness &"
     },
     {
@@ -1370,8 +1370,98 @@
       "area": "player/syscom",
       "description": "qsave frame button must check QUICK_SAVE.CNT > 0 (disc-102, 0x602670)",
       "status": "killed",
-      "durationMs": 1501,
-      "killedBy": "✖ Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_flag, replay_koe, quick append/savepoint meta, wipe60 softness &"
+      "durationMs": 2817,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (7.24ms)"
+    },
+    {
+      "id": "audio.sound-level-aliases-mix-kinds",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "audio/volume",
+      "description": "soundLevel(0..4) must alias BGM/KOE/PCM/SE/MOV mix slots (disc-103, 0x619580)",
+      "status": "killed",
+      "durationMs": 2025,
+      "killedBy": "✖ Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType, multi-group CHRKOE, VOLUME_*_ONOFF, object init_param/create/y"
+    },
+    {
+      "id": "audio.playback-volume-type-neg1",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "audio/volume",
+      "description": "playbackVolume with volumeType=-1 must use ALL volume only (disc-103, 0x681dc8)",
+      "status": "killed",
+      "durationMs": 1733,
+      "killedBy": "✖ Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType, multi-group CHRKOE, VOLUME_*_ONOFF, object init_param/create/y"
+    },
+    {
+      "id": "audio.se-koe-uses-se-kind",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "audio/se",
+      "description": "se.play_by_koe_no (channel=se) must start with kind SE, not KOE (disc-103, 0x564e00)",
+      "status": "killed",
+      "durationMs": 1854,
+      "killedBy": "✖ Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType, multi-group CHRKOE, VOLUME_*_ONOFF, object init_param/create/y"
+    },
+    {
+      "id": "audio.chrkoe-multi-group-product",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "audio/chrkoe",
+      "description": "characterFactor must accumulate all matching CHRKOE groups (disc-104, 0x62f2a0)",
+      "status": "killed",
+      "durationMs": 2608,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (10.859916ms)"
+    },
+    {
+      "id": "audio.set-enabled-gameexe-default",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "audio/volume",
+      "description": "setEnabled(kind, undefined) must restore CONFIG.VOLUME.<kind>_ONOFF default (disc-105, 0x56c52f)",
+      "status": "killed",
+      "durationMs": 1716,
+      "killedBy": "✖ Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType, multi-group CHRKOE, VOLUME_*_ONOFF, object init_param/create/y"
+    },
+    {
+      "id": "player.object-init-param-render-flags",
+      "file": "src/engines/siglus/player.ts",
+      "area": "player/object",
+      "description": "object.init_param (37) must reset renderFlags (+0x9d8) (disc-106, 0x5f5730)",
+      "status": "killed",
+      "durationMs": 2237,
+      "killedBy": "✖ Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType, multi-group CHRKOE, VOLUME_*_ONOFF, object init_param/create/y"
+    },
+    {
+      "id": "player.object-create-clears-frame-actions",
+      "file": "src/engines/siglus/player.ts",
+      "area": "player/object",
+      "description": "object.create_string (39) must clear stale frameActions on the slot (disc-106, 0x5f5010)",
+      "status": "killed",
+      "durationMs": 2801,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (4.038834ms)"
+    },
+    {
+      "id": "player.object-yrep-marks-dirty",
+      "file": "src/engines/siglus/player.ts",
+      "area": "player/object",
+      "description": "object.y_rep (63) must mark stage objects dirty (disc-107, 0x55d9f0)",
+      "status": "killed",
+      "durationMs": 1738,
+      "killedBy": "✖ Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType, multi-group CHRKOE, VOLUME_*_ONOFF, object init_param/create/y"
+    },
+    {
+      "id": "player.object-clip-use-normalize",
+      "file": "src/engines/siglus/player.ts",
+      "area": "player/object",
+      "description": "object.set_clip (160) must normalize clip_use to 0 | 1 (disc-107, 0x559c8e)",
+      "status": "killed",
+      "durationMs": 2621,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (6.148833ms)"
+    },
+    {
+      "id": "player.object-create-empty-name",
+      "file": "src/engines/siglus/player.ts",
+      "area": "player/object",
+      "description": "object.create (38) with empty filename must delete slot without throwing (disc-108, 0x55ac12)",
+      "status": "killed",
+      "durationMs": 2695,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (6.225666ms)"
     }
   ]
 }

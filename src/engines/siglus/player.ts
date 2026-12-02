@@ -2132,8 +2132,10 @@ export class SiglusPlayer {
     if (property !== undefined && property >= 18 && property <= 22) {
       const clip = (object.clip ??= [0, 0, 0, 0, 0]);
       const index = property - 18;
-      if (value !== undefined && clip[index] !== Number(value)) {
-        clip[index] = Number(value);
+      // 1.1.141.3 0x559b85: clip_use (property 18) normalizes non-zero values to 1 (setne cl).
+      const next = index === 0 ? Number(Boolean(value)) : Number(value) | 0;
+      if (value !== undefined && clip[index] !== next) {
+        clip[index] = next;
         this.markObjectsDirty(path);
       }
       return clip[index];
@@ -7032,7 +7034,7 @@ export class SiglusPlayer {
       for (const [kind, set, reset, get] of soundSwitches) {
         if (member === get) return Number(this.audio.enabled(kind));
         if (member === set || member === reset) {
-          this.audio.setEnabled(kind, member === reset || Boolean(n(0)));
+          this.audio.setEnabled(kind, member === reset ? undefined : Boolean(n(0)));
           return 0;
         }
       }
@@ -8669,6 +8671,16 @@ export class SiglusPlayer {
     return path;
   }
 
+  private clearObjectFrameActions(objectPath: readonly number[]): void {
+    const prefix = this.frameActionKey(objectPath) + '.';
+    for (const key of [...(this.frameActions?.keys() ?? [])]) {
+      if (key.startsWith(prefix)) {
+        this.frameActions.delete(key);
+        this.frameActionCounters?.delete(key);
+      }
+    }
+  }
+
   private async objectCommand({path, args, named, scene}: SiglusCommand): Promise<Value | undefined> {
     const address = this.objectAddress(path);
     if (address?.missingParent) {
@@ -8795,18 +8807,13 @@ export class SiglusPlayer {
       ((command === 112 || command === 113 || command === 140) &&
         path[index + 3] === -1 &&
         (path[index + 5] === 4 || path[index + 5] === 5 || path[index + 5] === 10));
-    if (command !== 175 && command !== 63 && command !== 48 && !isReadOnlyObjectCommand)
+    if (command !== 175 && command !== 48 && !isReadOnlyObjectCommand)
       this.markObjectsDirty(path);
     const n = (index: number) => Number(args[index] ?? 0);
+    const objectPath = path.slice(0, index + 2);
     if (command === 35 || command === 36) {
       page.delete(id!);
-      const prefix = this.frameActionKey(path.slice(0, index + 2)) + '.';
-      for (const key of [...this.frameActions.keys()]) {
-        if (key.startsWith(prefix)) {
-          this.frameActions.delete(key);
-          this.frameActionCounters.delete(key);
-        }
-      }
+      this.clearObjectFrameActions(objectPath);
       return 0;
     }
     if (command === 37) {
@@ -8865,30 +8872,32 @@ export class SiglusPlayer {
         existing.disabled = undefined;
         existing.pushKeep = undefined;
         existing.alphaTest = undefined;
-        // Native 1.1.141.3 0x5f5730 lines 742-746: also resets f[] (0x560c70), frame_action/ch (0x5cfff0/0x5d06c0), and GAN (0x691ea0).
+        // Native 1.1.141.3 0x5f5730 lines 2156-2165: also resets renderFlags (+0x9d8), f[] (0x560c70), frame_action/ch (0x5cfff0/0x5d06c0), and GAN (0x691ea0).
+        existing.renderFlags = undefined;
         existing.flags?.fill(0);
         existing.gan = undefined;
         existing.frameActionChannelCount = undefined;
-        const prefix = this.frameActionKey(path.slice(0, index + 2)) + '.';
-        for (const key of [...this.frameActions.keys()]) {
-          if (key.startsWith(prefix)) {
-            this.frameActions.delete(key);
-            this.frameActionCounters.delete(key);
-          }
-        }
+        this.clearObjectFrameActions(objectPath);
       }
       return 0;
     }
     if (command === 41) {
       const source = args[0];
       if (!Array.isArray(source)) throw new Error('Invalid Siglus source object reference');
+      this.clearObjectFrameActions(objectPath);
       const object = this.object(this.stagePath([...source]));
       if (object) page.set(id!, this.copyObject(object));
       else page.delete(id!);
       return 0;
     }
     if (command === 38) {
-      const name = String(args[0]);
+      // Native 1.1.141.3 0x55abed..0x55ac4a: calls object.init(1) first; empty filename logs error and leaves slot empty.
+      this.clearObjectFrameActions(objectPath);
+      const name = String(args[0] ?? '');
+      if (!name) {
+        page.delete(id!);
+        return 0;
+      }
       this.recordCgSeen(name);
       const pattern = n(4);
       const frames = [];
@@ -8905,6 +8914,7 @@ export class SiglusPlayer {
       return 0;
     }
     if (command === 120 || command === 121 || command === 122 || command === 143) {
+      this.clearObjectFrameActions(objectPath);
       const name = String(args[0]);
       const basename = 'mov/' + name.toLowerCase();
       const source = this.game.files.get(basename + '.omv') ?? this.game.files.get(basename);
@@ -8943,6 +8953,7 @@ export class SiglusPlayer {
       return 0;
     }
     if (command === 116) {
+      this.clearObjectFrameActions(objectPath);
       const save = this.saveSlot(n(0));
       const thumbnail = save?.thumbnail;
       const frames = thumbnail ? [await this.display.savedThumbnail(thumbnail)] : [];
@@ -8958,6 +8969,7 @@ export class SiglusPlayer {
       return 0;
     }
     if (command === 170) {
+      this.clearObjectFrameActions(objectPath);
       // 1.1.102.1 (0x52f2f9 -> 0x5fd190) loads the numbered local capture.
       const name = `${String(n(0) | 0).padStart(10, '0')}.png`;
       const frame = await this.localCaptureGraphic(name);
@@ -8973,6 +8985,7 @@ export class SiglusPlayer {
       return 0;
     }
     if (command === 39) {
+      this.clearObjectFrameActions(objectPath);
       const inExcall = this.systemCallActive || path[0] === 65;
       const resolved = inExcall ? this.resolveFont(this.systemFont) : this.storyFont();
       page.set(id!, {
@@ -8994,6 +9007,7 @@ export class SiglusPlayer {
       return 0;
     }
     if (command === 129) {
+      this.clearObjectFrameActions(objectPath);
       // object.create_weather (0x55b03c -> 0x6055c0): type=4 weather particle object
       const name = String(args[0] ?? '');
       page.set(id!, {
@@ -9009,6 +9023,7 @@ export class SiglusPlayer {
       return 0;
     }
     if (command === 132) {
+      this.clearObjectFrameActions(objectPath);
       // object.create_number (0x55af3e -> 0x603940): type=5 bitmap-digit sprite sheet object
       const name = String(args[0]);
       const spec = {
@@ -9034,6 +9049,7 @@ export class SiglusPlayer {
       return 0;
     }
     if (command === 40) {
+      this.clearObjectFrameActions(objectPath);
       // object.create_rect (0x556c90): al=0 (l,t,r,b,R,G,B,A), al=1 (+disp), al=2 (+disp,x,y)
       const left = n(0);
       const top = n(1);
@@ -9069,19 +9085,35 @@ export class SiglusPlayer {
         command === 48 ||
         command === 49 ||
         command === 50 ||
+        command === 54 ||
         command === 60 ||
+        command === 63 ||
+        command === 95 ||
+        command === 96 ||
+        command === 97 ||
+        command === 98 ||
         command === 99 ||
         command === 110 ||
         command === 111 ||
+        command === 112 ||
+        command === 113 ||
+        command === 114 ||
         command === 130 ||
         command === 131 ||
         command === 133 ||
         command === 134 ||
+        command === 140 ||
         command === 141 ||
         command === 158 ||
         command === 159 ||
+        command === 160 ||
+        command === 161 ||
+        command === 162 ||
+        command === 163 ||
         command === 166 ||
         command === 167 ||
+        command === 172 ||
+        command === 175 ||
         command === 0x1000000 ||
         command === 0x1000001)
     ) {
@@ -9317,7 +9349,7 @@ export class SiglusPlayer {
       // object.tr_rep.clear(start, end[, value]) (0x55d9f0)
       const trs = (object.trOffsets ??= []);
       const start = Math.max(0, n(0) | 0);
-      const end = Math.min(trs.length - 1, n(1) | 0);
+      const end = args.length >= 2 ? Math.min(trs.length - 1, n(1) | 0) : trs.length - 1;
       const fill = args.length >= 3 ? n(2) | 0 : 0;
       for (let i = start; i <= end; i++) trs[i] = fill;
       return 0;
@@ -9629,7 +9661,7 @@ export class SiglusPlayer {
       const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';
       const offsets = ((object.positionOffsets ??= {})[axis] ??= []);
       const start = Math.max(0, n(0) | 0);
-      const end = Math.min(offsets.length - 1, n(1) | 0);
+      const end = args.length >= 2 ? Math.min(offsets.length - 1, n(1) | 0) : offsets.length - 1;
       const fill = args.length >= 3 ? n(2) | 0 : 0;
       for (let i = start; i <= end; i++) offsets[i] = fill;
       return 0;
@@ -9873,7 +9905,9 @@ export class SiglusPlayer {
       object.disabled = undefined;
       object.pushKeep = undefined;
       object.alphaTest = undefined;
-    } else if (command === 160) object.clip = [n(0), n(1), n(2), n(3), n(4)];
+    } else if (command === 160)
+      // 1.1.141.3 0x559c8e: set_clip normalizes clip_use to 0 | 1 (setne cl).
+      object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];
     else if (command === 42)
       object.button = {
         id: n(0),

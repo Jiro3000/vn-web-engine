@@ -3660,3 +3660,186 @@ test('Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_
   assert.equal(player.frameActionState({...btn, type: 'qsave'}, false), 'enabled');
   assert.equal(player.frameActionState({...btn, type: 'qload'}, false), 'enabled');
 });
+
+test('Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType, multi-group CHRKOE, VOLUME_*_ONOFF, object init_param/create/y_rep/container/clip_use & top unexercised paths (disc-103..disc-108)', async () => {
+  // disc-103, disc-104, disc-105: SiglusAudio unified sound_volume[0..4], volumeType routing, multi-group CHRKOE, CONFIG.VOLUME.*_ONOFF, se.play_by_koe_no SE mix
+  const audioConfig = new Map([
+    ['CONFIG.VOLUME.ALL', '200'],
+    ['CONFIG.VOLUME.BGM', '150'],
+    ['CONFIG.VOLUME.KOE', '180'],
+    ['CONFIG.VOLUME.PCM', '120'],
+    ['CONFIG.VOLUME.SE', '100'],
+    ['CONFIG.VOLUME.MOV', '90'],
+    ['CONFIG.VOLUME.PCM_ONOFF', '0'],
+    ['CHRKOE.CNT', '8'],
+    ['CHRKOE.000', '"Heroine", 1, "h", 1, 200, (10, 11)'],
+    ['CHRKOE.001', '"GroupAll", 1, "a", 1, 128, (10, 20)'],
+    ['CHRKOE.002', '"Muted", 1, "m", 0, 255, (20)'],
+  ]);
+  const audio = Object.assign(Object.create(SiglusAudio.prototype), {
+    config: audioConfig,
+    levels: new Map(),
+    disabled: new Set(['PCM']),
+    soundLevels: new Map(),
+    soundDisabled: new Set(),
+    channelLevels: new Map(),
+    playing: new Map(),
+    pendingPlayback: new Map(),
+    pendingPromises: new Map(),
+    fading: new Map(),
+    fadeEnds: new Map(),
+    volumeFadeEnds: new Map(),
+    characterGroupCount: 8,
+    characterDefaults: new Map([
+      [0, {enabled: true, level: 200}],
+      [1, {enabled: true, level: 128}],
+      [2, {enabled: false, level: 255}],
+    ]),
+    characterLevels: new Map(),
+    characterSwitches: new Map(),
+    voiceGroups: new Map([
+      [10, [0, 1]],
+      [11, [0]],
+      [20, [1, 2]],
+    ]),
+    voiceDuck: 0.5,
+    voiceDuckingActive: false,
+    updateGains() {},
+    saveMix() {},
+  });
+
+  // disc-103: soundLevel/setSoundLevel/soundEnabled/setSoundEnabled 0..4 alias BGM/KOE/PCM/SE/MOV
+  assert.equal(audio.soundLevel(0), 150);
+  assert.equal(audio.soundLevel(1), 180);
+  assert.equal(audio.soundLevel(2), 120);
+  assert.equal(audio.soundLevel(3), 100);
+  assert.equal(audio.soundLevel(4), 90);
+  assert.equal(audio.soundEnabled(2), false, 'PCM_ONOFF=0 reflected in soundEnabled(2)');
+  audio.setSoundLevel(2, 210);
+  assert.equal(audio.level('PCM'), 210, 'setSoundLevel(2) updates PCM level');
+  audio.setSoundLevel(2, undefined); // syscom 278 writes 255 (0x56c522)
+  assert.equal(audio.level('PCM'), 255);
+  audio.setLevel('PCM', undefined); // syscom 30 restores Gameexe CONFIG.VOLUME.PCM (0x56c4c6)
+  assert.equal(audio.level('PCM'), 120);
+
+  // disc-105: setEnabled(kind, undefined) restores CONFIG.VOLUME.<kind>_ONOFF
+  audio.setEnabled('PCM', true);
+  assert.equal(audio.enabled('PCM'), true);
+  assert.equal(audio.soundEnabled(2), true);
+  audio.setEnabled('PCM', undefined);
+  assert.equal(audio.enabled('PCM'), false, 'init_pcm_onoff restores CONFIG.VOLUME.PCM_ONOFF=0');
+  audio.setSoundEnabled(2, true);
+  assert.equal(audio.enabled('PCM'), true);
+
+  // disc-103: playbackVolume volumeType dispatch (-1=ALL only, 0..4=BGM..MOV, 5..15=255, 16..31=ALL*sound_volume[t])
+  const vAllOnly = audio.playbackVolume('pcm0', 'PCM', undefined, -1, false);
+  const vBgm = audio.playbackVolume('pcm0', 'PCM', undefined, 0, false);
+  const vMid = audio.playbackVolume('pcm0', 'PCM', undefined, 7, false);
+  audio.setSoundLevel(20, 64);
+  const vCustom = audio.playbackVolume('pcm0', 'PCM', undefined, 20, false);
+  assert.ok(vAllOnly > vBgm, 'volumeType=-1 uses ALL only (> ALL*BGM)');
+  assert.ok(vMid > vAllOnly, 'volumeType 5..15 ignores ALL and uses 255 (0x681df8)');
+  assert.ok(vCustom > 0 && vCustom < vBgm, 'volumeType 16..31 uses ALL * sound_volume[t]');
+  audio.setSoundEnabled(20, false);
+  assert.equal(audio.playbackVolume('pcm0', 'PCM', undefined, 20, false), 0);
+
+  // disc-104: multi-group CHRKOE accumulates with trunc(vol*g/255) and mutes if any group disabled
+  const vChara11 = audio.playbackVolume('voice', 'KOE', audio.voiceGroups.get(11), undefined, false);
+  const vCharaGroup1 = audio.playbackVolume('voice', 'KOE', [1], undefined, false);
+  const vChara10 = audio.playbackVolume('voice', 'KOE', audio.voiceGroups.get(10), undefined, false);
+  const vChara20 = audio.playbackVolume('voice', 'KOE', audio.voiceGroups.get(20), undefined, false);
+  assert.ok(vChara10 > 0 && vChara10 < vChara11 && vChara10 < vCharaGroup1, 'multi-group chara 10 multiplies groups 0 & 1');
+  assert.equal(audio.characterFactor(audio.voiceGroups.get(10)), Math.trunc((200 * 128) / 255) / 255);
+  assert.equal(vChara20, 0, 'chara 20 muted because group 2 is disabled');
+
+  // disc-103: se.play_by_koe_no (channel='se') starts with kind='SE', not 'KOE'
+  const startedKinds = [];
+  const seAudio = Object.assign(Object.create(SiglusAudio.prototype), {
+    closed: false,
+    context: {currentTime: 0},
+    nextSeVoice: 0,
+    pendingPlayback: new Map(),
+    pendingPromises: new Map(),
+    playing: new Map(),
+    fadeEnds: new Map(),
+    voiceGroups: new Map(),
+    voiceBuffer: async () => ({duration: 0.25}),
+    start: (_ch, _buf, kind) => startedKinds.push(kind),
+  });
+  await seAudio.voice(100, 'se');
+  assert.deepEqual(startedKinds, ['SE'], 'se.play_by_koe_no must play on SE mix kind');
+
+  // disc-106, disc-107, disc-108 & Stage 3 top unexercised paths
+  let filterCalls = [];
+  let dirtyCount = 0;
+  const player = makeMockPlayer({
+    excallAllocated: true,
+    quickSaves: new Map([[0, {version: 1, title: 'Q0'}]]),
+    writeSlot: async (slots, idx, save) => {
+      slots.set(idx, save);
+    },
+    markObjectsDirty() {
+      dirtyCount++;
+    },
+    recordCgSeen() {},
+    audio,
+  });
+  player.display.setMessageFilterFile = async (idx, file) => filterCalls.push([idx, file]);
+  const cmd = (path, ...args) => player.command({path, args, named: [], scene: 'main', line: 1});
+
+  // disc-106: object.init_param resets renderFlags (+0x9d8); object.create* clears stale frameActions
+  await cmd([38, 2, -1, 1, 38], 'bg01', 1, 0, 0, 0);
+  await cmd([38, 2, -1, 1, 162], 1); // named(0)=1 -> use command with named=[0]
+  await player.command({path: [38, 2, -1, 1, 162], args: [1], named: [0], scene: 'main', line: 1});
+  assert.equal(player.objects[0].get(1).renderFlags, 1);
+  player.frameActions.set('38.2.-1.1.114', {path: [38, 2, -1, 1, 114], scene: 'main', command: 'cb', args: [], real: false, counter: 0});
+  await cmd([38, 2, -1, 1, 37]); // init_param
+  assert.equal(player.objects[0].get(1).renderFlags, undefined, 'init_param resets renderFlags');
+  assert.equal(player.frameActions.has('38.2.-1.1.114'), false, 'init_param clears frameActions');
+
+  player.frameActions.set('38.2.-1.1.114', {path: [38, 2, -1, 1, 114], scene: 'main', command: 'cb', args: [], real: false, counter: 0});
+  await cmd([38, 2, -1, 1, 39], 'hello', 1, 0, 0); // create_string clears stale frameActions
+  assert.equal(player.frameActions.has('38.2.-1.1.114'), false, 'create_string clears stale frameActions');
+
+  // disc-108: object.create(38) with empty filename clears slot without throwing
+  player.frameActions.set('38.2.-1.1.114', {path: [38, 2, -1, 1, 114], scene: 'main', command: 'cb', args: [], real: false, counter: 0});
+  assert.equal(await cmd([38, 2, -1, 1, 38], ''), 0);
+  assert.equal(player.objects[0].has(1), false, 'create("") deletes slot');
+  assert.equal(player.frameActions.has('38.2.-1.1.114'), false, 'create("") clears frameActions');
+
+  // disc-107: container-slot set_clip(160) normalizes clip_use to 0|1, property 18 normalizes, y_rep(63) marks dirty & clear defaults end
+  assert.equal(await cmd([38, 2, -1, 5, 160], -3, 10, 20, 100, 200), 0);
+  assert.deepEqual(player.objects[0].get(5).clip, [1, 10, 20, 100, 200], 'set_clip on uncreated container materializes & normalizes clip_use');
+  assert.equal(player.property([38, 2, -1, 5, 18], -7), 1, 'property 18 normalizes non-zero to 1');
+  dirtyCount = 0;
+  await cmd([38, 2, -1, 5, 63, 2], 3); // y_rep.resize(3)
+  assert.ok(dirtyCount > 0, 'y_rep (63) must mark objects dirty');
+  await cmd([38, 2, -1, 5, 63, 8], 0); // 1-arg clear defaults end to length-1
+  assert.deepEqual(player.objects[0].get(5).positionOffsets.y, [0, 0, 0]);
+
+  // Stage 3 high-call unexercised burn-down:
+  // cmd:37.6.-1.*.2 (objbtngroup.start on back stage)
+  assert.equal(await cmd([37, 6, -1, 0, 2]), 0);
+  assert.equal(player.backButtonGroups.has(0), true);
+  // cmd:38.3.-1.*.81 (stage.mwnd.set_filter_file)
+  assert.equal(await cmd([38, 3, -1, 0, 81], 'flt_bg'), 0);
+  assert.deepEqual(filterCalls, [[0, 'flt_bg']]);
+  // cmd:65.0.-1.*.2.-1.*.93.-1.*.112.-1.*.0 & 72.0 (excall stage child x_rep_eve.set & tr_eve.set)
+  await cmd([65, 0, -1, 1, 2, -1, 2, 93, 4], 2);
+  await cmd([65, 0, -1, 1, 2, -1, 2, 93, -1, 0, 112, 1], 2);
+  assert.equal(await cmd([65, 0, -1, 1, 2, -1, 2, 93, -1, 0, 112, -1, 0, 0], 40, 100, 0, 0), 0);
+  assert.equal(await cmd([65, 0, -1, 1, 2, -1, 2, 93, -1, 0, 72, 0], 128, 100, 0, 0), 0);
+  // cmd:63.128 (syscom.copy_quick_save)
+  assert.equal(await cmd([63, 128], 0, 1), 1);
+  assert.equal(player.quickSaves.get(1)?.title, 'Q0');
+  // cmd:38.2.-1.*.75.10 (object.bright_eve.wait_key)
+  assert.equal(await cmd([38, 2, -1, 5, 75, 10]), 0);
+  // prop:38.2.-1.*.93.-1.*.145 (stage child mask_no)
+  await cmd([38, 2, -1, 5, 93, 4], 1);
+  assert.equal(player.property([38, 2, -1, 5, 93, -1, 0, 145], 2), 2);
+  assert.equal(player.property([38, 2, -1, 5, 93, -1, 0, 145]), 2);
+  // cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.35 (doubly-nested excall child init)
+  await cmd([65, -1, 1, 1, 2, -1, 2, 93, -1, 0, 93, 4], 1);
+  await cmd([65, -1, 1, 1, 2, -1, 2, 93, -1, 0, 93, -1, 0, 39], 'nested', 1, 0, 0);
+  assert.equal(await cmd([65, -1, 1, 1, 2, -1, 2, 93, -1, 0, 93, -1, 0, 35]), 0);
+});

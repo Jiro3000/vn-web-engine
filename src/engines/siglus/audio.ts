@@ -25,7 +25,7 @@ interface Playing {
   source: AudioBufferSourceNode | ScheduledPcmRange;
   gain: GainNode;
   kind: SiglusAudioKind;
-  character?: number;
+  character?: number | readonly number[];
   volumeType?: number;
   bgmFadeTarget?: boolean;
   bgmFadeSource?: boolean;
@@ -97,6 +97,8 @@ export interface SiglusPcmCheckpoint {
 export type SiglusAudioKind = 'BGM' | 'KOE' | 'PCM' | 'SE';
 const mixKinds = ['ALL', 'BGM', 'KOE', 'PCM', 'SE', 'MOV'] as const;
 type MixKind = (typeof mixKinds)[number];
+// 1.1.141.3 0x619580 & 0x56c385..0x56c752: sound_volume[0..4] & sound_onoff[0..4] alias BGM..MOV.
+const soundTypeKinds = ['BGM', 'KOE', 'PCM', 'SE', 'MOV'] as const;
 
 /**
  * Native Siglus DirectSound volume curve (0x6e0bd0):
@@ -155,7 +157,8 @@ export class SiglusAudio {
   private readonly bgmFadeOutStart: number;
   private readonly bgmFadeOutLen: number;
   private readonly characterGroupCount: number;
-  private readonly voiceGroups = new Map<number, number>();
+  // 1.1.141.3 0x62f200..0x62f348: a chara_no may belong to multiple CHRKOE groups.
+  private readonly voiceGroups = new Map<number, number[]>();
   private readonly characterDefaults = new Map<number, {enabled: boolean; level: number}>();
   private readonly characterLevels = new Map<number, number>();
   private readonly characterSwitches = new Map<number, boolean>();
@@ -195,13 +198,23 @@ export class SiglusAudio {
       }
       for (const member of members?.split(',') ?? []) {
         const id = member.trim();
-        if (id && Number.isInteger(Number(id))) this.voiceGroups.set(Number(id), group);
+        if (id && Number.isInteger(Number(id))) {
+          const chara = Number(id);
+          let groups = this.voiceGroups.get(chara);
+          if (!groups) this.voiceGroups.set(chara, (groups = []));
+          if (!groups.includes(group)) groups.push(group);
+        }
       }
+    }
+    // 1.1.141.3 0x619580..0x619637: initialize ALL/BGM/KOE/PCM/SE/MOV enable defaults from Gameexe.
+    for (const kind of mixKinds) {
+      if (config.get('CONFIG.VOLUME.' + kind + '_ONOFF') === '0') this.disabled.add(kind);
     }
     const saved = root.ownerDocument.defaultView?.localStorage.getItem(settingsKey);
     if (!saved) return;
     try {
       const {levels, disabled, characters, characterSwitches, mutedCharacters} = JSON.parse(saved);
+      if (Array.isArray(disabled)) this.disabled.clear();
       for (const kind of mixKinds) {
         const level = levels?.[kind];
         if (typeof level === 'number' && Number.isFinite(level))
@@ -628,18 +641,20 @@ export class SiglusAudio {
     volumeType?: number,
     playbackRate?: number,
   ): Promise<void> {
-    if (channel === 'se') channel = this.allocateSeVoice();
+    const isSe = channel === 'se';
+    if (isSe) channel = this.allocateSeVoice();
     const request = {};
     this.pendingPlayback.set(channel, request);
     const job = (async () => {
       const buffer = await this.voiceBuffer(id);
       if (this.closed || this.pendingPlayback.get(channel) !== request) return;
       this.pendingPlayback.delete(channel);
-      this.start(channel, buffer, 'KOE', {
+      // 1.1.141.3 0x564e00 lines 1061-1092: se.play_by_koe_no plays on SE voice mixer (SE volume).
+      this.start(channel, buffer, isSe ? 'SE' : 'KOE', {
         resource: id,
         volumeType,
         playbackRate,
-        character: character === undefined ? undefined : this.voiceGroups.get(character),
+        character: this.voiceGroupFor(character),
       });
       if (channel === 'voice') {
         this.root.dataset.voice = String(id);
@@ -850,7 +865,7 @@ export class SiglusAudio {
       volumeType,
       bgmFadeTarget,
       bgmFadeSource,
-      character: character === undefined ? undefined : this.voiceGroups.get(character),
+      character: this.voiceGroupFor(character),
       pcm: source,
     });
   }
@@ -933,7 +948,7 @@ export class SiglusAudio {
       start?: number;
       fade?: number;
       delay?: number;
-      character?: number;
+      character?: number | readonly number[];
       volumeType?: number;
       bgmFadeTarget?: boolean;
       bgmFadeSource?: boolean;
@@ -1056,14 +1071,28 @@ export class SiglusAudio {
     return false;
   }
 
-  volume(kind: Exclude<MixKind, 'ALL'>, character?: number): number {
+  private voiceGroupFor(character?: number): number | readonly number[] | undefined {
+    if (character === undefined) return undefined;
+    const groups = this.voiceGroups.get(character);
+    if (!groups?.length) return undefined;
+    return groups.length === 1 ? groups[0] : groups;
+  }
+
+  private characterFactor(character?: number | readonly number[]): number {
+    if (character === undefined) return 1;
+    // 1.1.141.3 0x62f200..0x62f348 & 0x681e85..0x681f20: multiply all matching CHRKOE groups with /255 truncation; mute if any is off.
+    const groups = typeof character === 'number' ? [character] : character;
+    let vol = 255;
+    for (const group of groups) {
+      if (!this.characterEnabled(group)) return 0;
+      vol = Math.trunc((vol * this.characterLevel(group)) / 255);
+    }
+    return vol / 255;
+  }
+
+  volume(kind: Exclude<MixKind, 'ALL'>, character?: number | readonly number[]): number {
     const duck = kind === 'BGM' && this.isVoiceDucking() ? this.voiceDuck : 1;
-    const individual =
-      character === undefined
-        ? 1
-        : this.characterEnabled(character)
-          ? this.characterLevel(character) / 255
-          : 0;
+    const individual = this.characterFactor(character);
     return this.enabled('ALL') && this.enabled(kind)
       ? (this.level('ALL') * this.level(kind) * duck * individual) / (255 * 255)
       : 0;
@@ -1126,16 +1155,18 @@ export class SiglusAudio {
     this.saveMix();
   }
 
-  setEnabled(kind: MixKind, enabled: boolean): void {
-    if (this.enabled(kind) === enabled) return;
-    if (enabled) this.disabled.delete(kind);
+  setEnabled(kind: MixKind, enabled?: boolean): void {
+    // 1.1.141.3 0x56c52f..0x56c5cc: init_*_onoff restores CONFIG.VOLUME.<kind>_ONOFF default.
+    const next = enabled ?? this.config?.get('CONFIG.VOLUME.' + kind + '_ONOFF') !== '0';
+    if (this.enabled(kind) === next) return;
+    if (next) this.disabled.delete(kind);
     else this.disabled.add(kind);
     this.updateGains(kind);
     this.saveMix();
   }
 
   private saveMix(): void {
-    this.root.ownerDocument.defaultView?.localStorage.setItem(
+    this.root?.ownerDocument?.defaultView?.localStorage.setItem(
       this.settingsKey,
       JSON.stringify({
         levels: Object.fromEntries(this.levels),
@@ -1148,11 +1179,18 @@ export class SiglusAudio {
 
   soundLevel(type: number): number {
     if (type < 0 || type >= 32) return 255;
+    // 1.1.141.3 0x619580 & 0x56c605..0x56c678: sound_volume[0..4] aliases BGM/KOE/PCM/SE/MOV.
+    if (type < soundTypeKinds.length) return this.level(soundTypeKinds[type]!);
     return this.soundLevels.get(type) ?? 255;
   }
 
   setSoundLevel(type: number, level?: number): void {
     if (type < 0 || type >= 32) return;
+    if (type < soundTypeKinds.length) {
+      // 1.1.141.3 0x56c522: init_sound_volume writes 255 to [0xae1a24 + 4*idx + 0x6c].
+      this.setLevel(soundTypeKinds[type]!, level ?? 255);
+      return;
+    }
     if (level === undefined) this.soundLevels.delete(type);
     else this.soundLevels.set(type, Math.max(0, Math.min(255, level)));
     this.updateGains('ALL');
@@ -1160,11 +1198,18 @@ export class SiglusAudio {
 
   soundEnabled(type: number): boolean {
     if (type < 0 || type >= 32) return true;
+    // 1.1.141.3 0x619580 & 0x56c72d: sound_onoff[0..4] aliases BGM/KOE/PCM/SE/MOV.
+    if (type < soundTypeKinds.length) return this.enabled(soundTypeKinds[type]!);
     return !(this.soundDisabled?.has(type) ?? false);
   }
 
   setSoundEnabled(type: number, enabled?: boolean): void {
     if (type < 0 || type >= 32) return;
+    if (type < soundTypeKinds.length) {
+      // 1.1.141.3 0x56c5e5: init_sound_onoff writes 1 to [0xae1a24 + idx + 0xed].
+      this.setEnabled(soundTypeKinds[type]!, enabled ?? true);
+      return;
+    }
     if (enabled === undefined || enabled) this.soundDisabled.delete(type);
     else this.soundDisabled.add(type);
     this.updateGains('ALL');
@@ -1183,24 +1228,37 @@ export class SiglusAudio {
   private playbackVolume(
     channel: string,
     kind: SiglusAudioKind,
-    character?: number,
+    character?: number | readonly number[],
     volumeType?: number,
     bgmFadeTarget?: boolean,
   ): number {
     const level = this.channelLevel(channel);
-    const duck = kind !== 'BGM' && bgmFadeTarget && this.isVoiceDucking() ? this.voiceDuck : 1;
-    const individual =
-      character === undefined
-        ? 1
-        : this.characterEnabled(character)
-          ? this.characterLevel(character) / 255
-          : 0;
-    const volume =
-      volumeType === undefined || volumeType === 1
-        ? this.volume(kind, character)
-        : this.enabled('ALL') && this.soundEnabled(volumeType)
-          ? (this.level('ALL') * this.soundLevel(volumeType) * individual) / (255 * 255)
-          : 0;
+    const individual = this.characterFactor(character);
+    let volume: number;
+    let duck = 1;
+    if (volumeType === undefined) {
+      volume = this.volume(kind, character);
+      duck = kind !== 'BGM' && bgmFadeTarget && this.isVoiceDucking() ? this.voiceDuck : 1;
+    } else {
+      // 1.1.141.3 0x681db0..0x681e85: -1=ALL only, 0..4=BGM..MOV, 16..31=ALL*sound_volume[t], 5..15=255.
+      if (volumeType === -1) {
+        volume = this.enabled('ALL') ? (this.level('ALL') * individual) / 255 : 0;
+      } else if (volumeType >= 0 && volumeType < soundTypeKinds.length) {
+        const vtKind = soundTypeKinds[volumeType]!;
+        volume =
+          this.enabled('ALL') && this.enabled(vtKind)
+            ? (this.level('ALL') * this.level(vtKind) * individual) / (255 * 255)
+            : 0;
+      } else if (volumeType >= 16 && volumeType < 32) {
+        volume =
+          this.enabled('ALL') && this.soundEnabled(volumeType)
+            ? (this.level('ALL') * this.soundLevel(volumeType) * individual) / (255 * 255)
+            : 0;
+      } else {
+        volume = individual;
+      }
+      duck = bgmFadeTarget && this.isVoiceDucking() ? this.voiceDuck : 1;
+    }
     return siglusVolumeGain((volume * duck * level) / 255);
   }
 

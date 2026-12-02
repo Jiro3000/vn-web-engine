@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-02T01:22:22.492Z`
+Generated: `2026-12-02T02:20:32.705Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-12-02T01:22:22.492Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 525 | 403 | 248 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 543 | 430 | 255 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
-| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 28 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 263 | 200 | 90 | 791 | 1,254 | 0 | 12 | 0 |
-| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 115 | 114 | 107 | 280 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 105 | 52 | 18 | 171 | 277 | 0 | 93 | 0 |
+| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 29 | 30 | 47 | 0 | 1 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 274 | 212 | 96 | 791 | 1,254 | 0 | 12 | 0 |
+| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 116 | 122 | 107 | 280 | 395 | 0 | 0 | 0 |
+| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 111 | 59 | 18 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-02T01:18:59.842Z`
-- Total Mutants: **150** | Killed: **150** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-02T02:18:24.113Z`
+- Total Mutants: **160** | Killed: **160** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -161,3 +161,9 @@ Generated: `2026-12-02T01:22:22.492Z`
 - `disc-100` [fixed]: Added replay_koe suite (syscom 288/289/291/292/293), unconditional lastKoeNo/lastKoeChar recording in messageVoice (even when muted/skipping), reset on clearMessageWaitState and return_to_menu, voiceSpeedSwitches[2] (+0x156) jitan rate on replay, and koe_play frame button parity.
 - `disc-101` [fixed]: Added syscom 322/323 (get_quick_save_append_dir/name) and syscom 294/295 (current save-point title [0xae1aa4+0x40] and message [0xae1aa4+0x58]).
 - `disc-102` [fixed]: Wipe mode 60 now uses wipeSoftness() so negative softness maps to 0 (sharp edge) instead of 1, and qsave/qload frame buttons enforce QUICK_SAVE.CNT > 0.
+- `disc-103` [fixed]: Unified sound_volume[0..4]/sound_onoff[0..4] with BGM/KOE/PCM/SE/MOV mix slots; matched native playbackVolume volumeType dispatch (-1=ALL only, 0..4=BGM..MOV, 5..15=255, 16..31=ALL*sound_volume[t]); routed se.play_by_koe_no (channel=se) to SE mix kind instead of KOE.
+- `disc-104` [fixed]: Supported multi-group CHRKOE membership per character ID: characterFactor multiplies all matching groups via Math.trunc((vol * groupLevel) / 255) and mutes when any matching group is disabled.
+- `disc-105` [fixed]: Initialized SiglusAudio disabled mix channels from CONFIG.VOLUME.{ALL,BGM,KOE,PCM,SE,MOV}_ONOFF and restored Gameexe *_ONOFF defaults on syscom init_*_onoff (101..105, 267).
+- `disc-106` [fixed]: object.init_param (37) now resets renderFlags (+0x9d8); object.init/free (35/36), init_param (37), and all create* commands (38/39/40/41/116/120..122/129/132/143/170) now clear stale object frameActions.
+- `disc-107` [fixed]: Removed erroneous y_rep (63) dirty-marking exclusion; materialized emptyDrawObject() on container-slot mutations (set_clip/rep/etc.); defaulted 1-arg x_rep/y_rep/z_rep/tr_rep.clear end index to length-1; normalized clip[0] (clip_use) to 0|1 in both property 18 and command 160.
+- `disc-108` [fixed]: object.create (38) with an empty filename now clears the slot and its frameActions cleanly instead of throwing or leaving stale state.
