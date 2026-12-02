@@ -1406,8 +1406,8 @@ test('nested stage objects retain child state through object copy and save resto
   const original = player.objects[1].get(42);
   const leaf = original.children.get(5).children.get(2);
   assert.ok(Number.isFinite(leaf.opacityStarted));
-  leaf.opacityStarted = 1000;
-  const now = leaf.opacityStarted + 500;
+  const now = performance.now() + 500;
+  leaf.opacityStarted = now - 500;
   const saved = JSON.parse(JSON.stringify(serializeDrawObject(original, now)));
   assert.equal(saved.childCount, 6);
   const [[childId, savedChild]] = saved.children;

@@ -164,6 +164,7 @@ export class SiglusAudio {
   private readonly characterSwitches = new Map<number, boolean>();
   private readonly fading = new Map<string, Set<Playing>>();
   private voiceDuckingActive = false;
+  private scriptBgmFade = false;
   private pendingBgmPaused = false;
 
   constructor(
@@ -1066,7 +1067,11 @@ export class SiglusAudio {
   }
 
   private isVoiceDucking(): boolean {
-    if (this.playing.has('voice')) return true;
+    // 1.1.141.3 0x682367..0x6823d0: script.start_bgm_fade (+0x497) forces ducking,
+    // and voice-triggered ducking requires effective KOE volume > 0.
+    if (this.scriptBgmFade) return true;
+    const voice = this.playing.get('voice');
+    if (voice && this.volume('KOE', voice.character) > 0) return true;
     for (const playing of this.playing.values()) if (playing.bgmFadeSource) return true;
     return false;
   }
@@ -1135,6 +1140,13 @@ export class SiglusAudio {
     this.updateGains('ALL', {delay: 0, duration: 0});
   }
 
+  /** Native 1.1.141.3 0x5637ec/0x5637fd -> 0x682379: script.start_bgm_fade / end_bgm_fade (+0x497). */
+  setScriptBgmFade(active: boolean): void {
+    if (this.scriptBgmFade === active) return;
+    this.scriptBgmFade = active;
+    this.updateVoiceDuckGains(active);
+  }
+
   level(kind: MixKind): number {
     return this.levels.get(kind) ?? Number(this.config.get('CONFIG.VOLUME.' + kind) ?? 255);
   }
@@ -1152,6 +1164,7 @@ export class SiglusAudio {
       this.levels.set(kind, next);
     }
     this.updateGains(kind);
+    if (kind === 'ALL' || kind === 'KOE') this.updateVoiceDuckGains(false);
     this.saveMix();
   }
 
@@ -1162,6 +1175,7 @@ export class SiglusAudio {
     if (next) this.disabled.delete(kind);
     else this.disabled.add(kind);
     this.updateGains(kind);
+    if (kind === 'ALL' || kind === 'KOE') this.updateVoiceDuckGains(false);
     this.saveMix();
   }
 

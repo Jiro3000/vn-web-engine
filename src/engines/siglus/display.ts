@@ -175,26 +175,29 @@ export function compositeReverseSubtract(
   }
 }
 
-/** Evaluates a Siglus object intEvent at timestamp `now`, returning undefined once a one-shot event finishes. */
+/**
+ * Evaluates a Siglus object intEvent at timestamp `now`, returning undefined once a one-shot event finishes.
+ * Matches native 1.1.141.3 0x5d3d40: signed elapsed = (now - started) - delay, integer truncation via Math.trunc.
+ */
 export function evalObjectIntEvent(ev: ObjectIntEvent, now: number): number | undefined {
-  const elapsed = now - ev.started;
-  if (ev.duration <= 0) return elapsed < ev.delay ? ev.from : ev.mode === 0 ? undefined : ev.target;
-  if (elapsed < ev.delay) return ev.from;
-  const t = elapsed - ev.delay;
-  let p: number;
-  if (ev.mode === 0) {
-    if (t >= ev.duration) return undefined;
-    p = t / ev.duration;
-  } else if (ev.mode === 1) {
-    p = (t % ev.duration) / ev.duration;
-  } else {
-    const cycle = Math.floor(t / ev.duration);
-    const frac = (t % ev.duration) / ev.duration;
-    p = cycle & 1 ? 1 - frac : frac;
+  let t = now - ev.started - ev.delay;
+  if (ev.mode === 0 && t >= ev.duration) return undefined;
+  if (t <= 0) return ev.from;
+  if (ev.duration <= 0) return ev.target;
+  if (ev.mode === 1) {
+    t = t % ev.duration;
+  } else if (ev.mode === 2) {
+    t = t % (ev.duration * 2);
+    if (t > ev.duration) t = ev.duration * 2 - t;
   }
-  if (ev.easing !== 0 && ev.easing !== 1 && ev.easing !== 2) return undefined;
-  const eased = ev.easing === 0 ? p : ev.easing === 1 ? p * p : 1 - (1 - p) * (1 - p);
-  return ev.from + (ev.target - ev.from) * eased;
+  const delta = ev.target - ev.from;
+  if (ev.easing === 0) return Math.trunc((delta * t) / ev.duration + ev.from);
+  if (ev.easing === 1) return Math.trunc(((delta * t * t) / ev.duration) / ev.duration + ev.from);
+  if (ev.easing === 2) {
+    const rem = t - ev.duration;
+    return Math.trunc(ev.target - ((delta * rem * rem) / ev.duration) / ev.duration);
+  }
+  return undefined;
 }
 
 interface ObjectGanCheckpoint {

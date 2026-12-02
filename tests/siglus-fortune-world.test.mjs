@@ -125,9 +125,7 @@ test('player.ts & display.ts implement cgtable (78.2), OBJECT.<n>.SAVE=0, _sound
     'case 69: // global.koe_check',
     'case 85: // global.koe_wait',
     'case 99: // global.koe_wait_key',
-    'case 87: // global.exkoe_play',
-    'case 88: // global.exkoe_play_wait',
-    'case 89: // global.exkoe_play_wait_key',
+    'case 87:\n        case 88:\n        case 89: {',
     "if (member === 3 || member === 14) return this.waitAudio('bgm', member === 14);",
     "if (member === 8 || member === 10) return this.waitAudio('se', member === 10);",
     "if (member === 11) return this.audio.channelState('se');",
@@ -304,7 +302,14 @@ test(
     assert.equal(cfg.get('CGTABLE_FILE'), '"mode.cgm"');
     assert.equal(cfg.get('CGTABLE_FLAG_CNT'), '10000');
     assert.deepEqual([...parseNoSaveObjectIds(cfg)], [245]);
-    assert.deepEqual(parseMwndColors(cfg, 0), {mojiColor: 0, shadowColor: 1, fuchiColor: 1});
+    assert.deepEqual(parseMwndColors(cfg, 0), {
+      mojiColor: 0,
+      shadowColor: 1,
+      fuchiColor: 1,
+      nameMojiColor: 0,
+      nameShadowColor: 1,
+      nameFuchiColor: 1,
+    });
     assert.deepEqual(parseMwndAnimation(cfg, 0, 'open'), {type: 1, time: 250});
     assert.deepEqual(parseMwndAnimation(cfg, 0, 'close'), {type: 1, time: 250});
     assert.ok(parseButtonActionStates(cfg, 1));

@@ -36,7 +36,7 @@ test('Tsukikana engine fixes: global 115, cgtable 78.*, pcmevent 52.* oneshot/lo
   assert.match(playerSrc, /if \(root === 78\)/);
   assert.match(playerSrc, /if \(member === 1\)/);
   assert.match(playerSrc, /if \(member === 3\)/);
-  assert.match(playerSrc, /if \(member === 4\) return new Set\(this\.cgTable\.values\(\)\)\.size;/);
+  assert.match(playerSrc, /if \(member === 4\) return this\.cgEntryFlags\?\.length \?\? 0;/);
   assert.match(playerSrc, /if \(member === 9\)/);
 
   // 3. Native 0x55fe50: pcmevent[slot] modes 0 (oneshot), 1 (loop), 4/6 (wait), 5 (check)
@@ -97,7 +97,14 @@ test(
     const pack = new SiglusScenePack(new Uint8Array(fs.readFileSync(path.join(TK_DIR, 'Scene.pck'))));
     const cfg = pack.configuration(new Uint8Array(fs.readFileSync(path.join(TK_DIR, 'Gameexe.dat'))));
 
-    assert.deepEqual(parseMwndColors(cfg, 0), {mojiColor: 0, shadowColor: 1, fuchiColor: 1});
+    assert.deepEqual(parseMwndColors(cfg, 0), {
+      mojiColor: 0,
+      shadowColor: 1,
+      fuchiColor: 1,
+      nameMojiColor: 0,
+      nameShadowColor: 1,
+      nameFuchiColor: 1,
+    });
     assert.deepEqual(parseButtonSe(cfg, 7), {hit: 13, push: -1, decide: 14});
     assert.equal(parseButtonActionStates(cfg, 1).select.cutOffset, 3);
     assert.deepEqual(parseMwndAnimation(cfg, 0, 'open'), {type: 1, time: 200});

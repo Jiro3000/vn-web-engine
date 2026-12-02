@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-02T02:20:32.705Z`
+Generated: `2026-12-02T03:18:34.827Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-12-02T02:20:32.705Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 543 | 430 | 255 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 557 | 448 | 259 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
-| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 29 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 274 | 212 | 96 | 791 | 1,254 | 0 | 12 | 0 |
-| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 116 | 122 | 107 | 280 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 111 | 59 | 18 | 171 | 277 | 0 | 93 | 0 |
+| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 30 | 30 | 47 | 0 | 1 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 280 | 219 | 96 | 791 | 1,254 | 0 | 12 | 0 |
+| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 122 | 130 | 107 | 280 | 395 | 0 | 0 | 0 |
+| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 113 | 62 | 21 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-02T02:18:24.113Z`
-- Total Mutants: **160** | Killed: **160** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-02T03:17:02.590Z`
+- Total Mutants: **170** | Killed: **170** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -167,3 +167,8 @@ Generated: `2026-12-02T02:20:32.705Z`
 - `disc-106` [fixed]: object.init_param (37) now resets renderFlags (+0x9d8); object.init/free (35/36), init_param (37), and all create* commands (38/39/40/41/116/120..122/129/132/143/170) now clear stale object frameActions.
 - `disc-107` [fixed]: Removed erroneous y_rep (63) dirty-marking exclusion; materialized emptyDrawObject() on container-slot mutations (set_clip/rep/etc.); defaulted 1-arg x_rep/y_rep/z_rep/tr_rep.clear end index to length-1; normalized clip[0] (clip_use) to 0|1 in both property 18 and command 160.
 - `disc-108` [fixed]: object.create (38) with an empty filename now clears the slot and its frameActions cleanly instead of throwing or leaving stale state.
+- `disc-109` [fixed]: Parsed FLAG.CNT (default 1000, [0..10000]), GLOBAL_FLAG.CNT (default 1000, [0..10000]), and CALL_FLAG.CNT (default 50, [0..256]) into SiglusVm instead of hardcoding 2000; added strlist.get_size (34.4, 35.4, 83.1.4), cur_call.L.get_size (83.0.9), cur_call.L/K dynamic resize/init (83.0.2/10, 83.1.2/3), and configured word-count scaling for bit-view get_size.
+- `disc-110` [fixed]: CD_RETURN (op 21) now type-checks the returned scalar against expectedRetForm (10=int, 20=str), coercing mismatched return types to 0 or empty string; str.mid wraps rawStart+len as a signed 32-bit integer.
+- `disc-111` [fixed]: script.start_bgm_fade / end_bgm_fade (64.36/37) now maintain a persistent scriptBgmFade (+0x497) flag on SiglusAudio/PlayerSave instead of clobbering voiceDuck; voice-triggered BGM ducking now requires effective KOE volume > 0.
+- `disc-112` [fixed]: Implemented missing script (root 64) flags and getters with save/load persistence: 64.9 (get_mwnd_anime_off, +0x37e), 64.56/57 (+0x381), 64.68..73 (+0x49d..+0x49f), and 64.77..82 (mouse_cursor_hide_onoff +0x364 & hide_time +0x368 overrides with -1 reset).
+- `disc-113` [fixed]: evalObjectIntEvent now truncates evaluated values to signed integers matching native (int) casts and preserves signed delay_time (allowing negative pre-advance); runObjectIntEvent wait/wait_key (4/10) now clears stale DOM positionEvents/scaleEvents/horizontalMotion.

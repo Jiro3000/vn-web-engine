@@ -72,6 +72,7 @@ import {eventEasing, timetable} from './timing.js';
 import {proceduralWipeMask, selectPcmEventIndex, wipeSoftness} from './wipe.js';
 import {
   SiglusVm,
+  parseSiglusFlagCounts,
   type Argument,
   type SiglusCheckpoint,
   type SiglusCommand,
@@ -378,6 +379,13 @@ interface PlayerSave {
     cgTableDisabled?: boolean;
     scriptKoeDontStopOn?: boolean;
     scriptKoeDontStopOff?: boolean;
+    scriptBgmFade?: boolean;
+    scriptMsgBackDispOff?: boolean;
+    scriptFlag68?: boolean;
+    scriptFlag69?: boolean;
+    scriptFlag70?: boolean;
+    scriptMouseCursorHideOnoff?: number;
+    scriptMouseCursorHideTime?: number;
     lastKoeNo?: number;
     lastKoeChar?: number;
   };
@@ -507,6 +515,13 @@ export class SiglusPlayer {
   private excallJoypadModeOverride = -1;
   private pendingSystemShortcut?: string;
   private scriptFlag96 = false;
+  private scriptBgmFade = false;
+  private scriptMsgBackDispOff = false;
+  private scriptFlag68 = false;
+  private scriptFlag69 = false;
+  private scriptFlag70 = false;
+  private scriptMouseCursorHideOnoff = -1;
+  private scriptMouseCursorHideTime = -1;
   private mouseCursorNo = 0;
   private systemSkipDisabled = false;
   private systemCallDepth = 0;
@@ -1200,6 +1215,7 @@ export class SiglusPlayer {
       },
       this.controller.signal,
       {scene: menu!.split('"')[1] ?? '_titlemenu', entry: Number(entry ?? 0)},
+      parseSiglusFlagCounts(this.game.config),
     );
     await this.loadCgTable();
     await this.vm.run(this.startScene);
@@ -2921,6 +2937,15 @@ export class SiglusPlayer {
         cgTableDisabled: this.cgTableDisabled || undefined,
         scriptKoeDontStopOn: this.scriptKoeDontStopOn || undefined,
         scriptKoeDontStopOff: this.scriptKoeDontStopOff || undefined,
+        scriptBgmFade: this.scriptBgmFade || undefined,
+        scriptMsgBackDispOff: this.scriptMsgBackDispOff || undefined,
+        scriptFlag68: this.scriptFlag68 || undefined,
+        scriptFlag69: this.scriptFlag69 || undefined,
+        scriptFlag70: this.scriptFlag70 || undefined,
+        scriptMouseCursorHideOnoff:
+          this.scriptMouseCursorHideOnoff === -1 ? undefined : this.scriptMouseCursorHideOnoff,
+        scriptMouseCursorHideTime:
+          this.scriptMouseCursorHideTime === -1 ? undefined : this.scriptMouseCursorHideTime,
         lastKoeNo: this.lastKoeNo >= 0 ? this.lastKoeNo : undefined,
         lastKoeChar: this.lastKoeNo >= 0 ? this.lastKoeChar : undefined,
       },
@@ -3526,6 +3551,14 @@ export class SiglusPlayer {
     this.cgTableDisabled = save.controls?.cgTableDisabled ?? false;
     this.scriptKoeDontStopOn = save.controls?.scriptKoeDontStopOn ?? false;
     this.scriptKoeDontStopOff = save.controls?.scriptKoeDontStopOff ?? false;
+    this.scriptBgmFade = save.controls?.scriptBgmFade ?? false;
+    this.audio.setScriptBgmFade?.(this.scriptBgmFade);
+    this.scriptMsgBackDispOff = save.controls?.scriptMsgBackDispOff ?? false;
+    this.scriptFlag68 = save.controls?.scriptFlag68 ?? false;
+    this.scriptFlag69 = save.controls?.scriptFlag69 ?? false;
+    this.scriptFlag70 = save.controls?.scriptFlag70 ?? false;
+    this.scriptMouseCursorHideOnoff = save.controls?.scriptMouseCursorHideOnoff ?? -1;
+    this.scriptMouseCursorHideTime = save.controls?.scriptMouseCursorHideTime ?? -1;
     this.mwndWindowOverrides?.clear();
     for (const [win, ov] of save.mwndWindowOverrides ?? []) {
       this.mwndWindowOverrides?.set(win, {
@@ -7551,9 +7584,38 @@ export class SiglusPlayer {
       return 0;
     }
     if (root === 64 && (member === 36 || member === 37)) {
-      this.audio.setVoiceDuck(
-        member === 36 && this.playback.voiceDuckEnabled ? this.playback.voiceDuckLevel : 255,
-      );
+      // 1.1.141.3 0x5637ec/0x5637fd -> 0x682379: persistent script.start_bgm_fade / end_bgm_fade (+0x497).
+      this.scriptBgmFade = member === 36;
+      this.audio.setScriptBgmFade?.(this.scriptBgmFade);
+      return 0;
+    }
+    if (root === 64 && member === 9) {
+      // 1.1.141.3 0x563678: get_mwnd_anime_off (+0x37e).
+      return Number(this.scriptMessageAnimationsDisabled);
+    }
+    if (root === 64 && (member === 56 || member === 57)) {
+      // 1.1.141.3 0x5635b0/0x5635c1 -> 0x620b6b: set/clear +0x381.
+      this.scriptMsgBackDispOff = member === 56;
+      return 0;
+    }
+    if (root === 64 && member !== undefined && member >= 68 && member <= 73) {
+      // 1.1.141.3 0x5638d5..0x563957: set/get +0x49d (68/73), +0x49e (69/72), +0x49f (70/71).
+      if (member === 68) this.scriptFlag68 = Boolean(n(0));
+      else if (member === 73) return Number(this.scriptFlag68);
+      else if (member === 69) this.scriptFlag69 = Boolean(n(0));
+      else if (member === 72) return Number(this.scriptFlag69);
+      else if (member === 70) this.scriptFlag70 = Boolean(n(0));
+      else return Number(this.scriptFlag70);
+      return 0;
+    }
+    if (root === 64 && member !== undefined && member >= 77 && member <= 82) {
+      // 1.1.141.3 0x56341d..0x563487 -> 0x68cee9..0x68cf1e: mouse_cursor_hide_onoff (+0x364: 77/82/78) & hide_time (+0x368: 79/80/81).
+      if (member === 77) this.scriptMouseCursorHideOnoff = n(0) | 0;
+      else if (member === 82) this.scriptMouseCursorHideOnoff = -1;
+      else if (member === 78) return this.scriptMouseCursorHideOnoff;
+      else if (member === 79) this.scriptMouseCursorHideTime = n(0) | 0;
+      else if (member === 80) this.scriptMouseCursorHideTime = -1;
+      else return this.scriptMouseCursorHideTime;
       return 0;
     }
     if (root === 64 && member === 23) return Number(this.quakeStopped);
@@ -9521,7 +9583,9 @@ export class SiglusPlayer {
       ) {
         const started = performance.now();
         const duration = Math.max(0, n(1));
-        const waitDelay = Math.max(0, n(2));
+        // 1.1.141.3 0x55db90 line 716 & 0x5d3d40 line 98: signed delay_time allows negative pre-advance.
+        const waitDelay = n(2) | 0;
+        const endAt = started + Math.max(0, duration + waitDelay);
         if (path[0] === 65 && command === 51 && args.length >= 4) {
           const from = args.length === 5 ? n(4) : object.x;
           object.horizontalMotion = {
@@ -9540,7 +9604,7 @@ export class SiglusPlayer {
             delay: waitDelay,
             easing: n(3),
             started,
-            endAt: started + duration + waitDelay,
+            endAt,
           });
           return 0;
         }
@@ -9573,7 +9637,7 @@ export class SiglusPlayer {
           delay: waitDelay,
           easing: n(3),
           started,
-          endAt: started + duration + waitDelay,
+          endAt,
         });
         return 0;
       }
@@ -9983,10 +10047,10 @@ export class SiglusPlayer {
     const n = (i: number) => Number(args[i] ?? 0);
     const events = (object.intEvents ??= new Map());
     if (op === 0 || op === 7) {
-      // intevent.set / set_real (0x5590e0): (target, time, delay, type[, start])
+      // intevent.set / set_real (0x55db90): (target, time, delay, type[, start]); delay is signed (0x5d3d40).
       const target = n(0) | 0;
       const duration = Math.max(0, n(1));
-      const waitDelay = Math.max(0, n(2));
+      const waitDelay = n(2) | 0;
       const easing = n(3);
       const from = args.length >= 5 ? n(4) | 0 : getVal();
       const now = performance.now();
@@ -9999,7 +10063,7 @@ export class SiglusPlayer {
         delay: waitDelay,
         easing,
         started: now,
-        endAt: now + duration + waitDelay,
+        endAt: now + Math.max(0, duration + waitDelay),
       });
       return 0;
     }
@@ -10009,7 +10073,7 @@ export class SiglusPlayer {
       const from = n(0) | 0;
       const target = n(1) | 0;
       const duration = Math.max(0, n(2));
-      const waitDelay = Math.max(0, n(3));
+      const waitDelay = n(3) | 0;
       const easing = n(4);
       const now = performance.now();
       events.set(key, {
@@ -10032,6 +10096,14 @@ export class SiglusPlayer {
     if (op === 4 || op === 10) {
       // intevent.wait (4) / wait_key (10) (0x677bc0): only waits/clears one-shot (mode=0) events.
       await this.renderObjects();
+      const clearDomAnim = (): void => {
+        if (key === 'ch:51') {
+          object.horizontalMotion = undefined;
+          if (object.positionEvents) delete object.positionEvents.x;
+        } else if (key === 'ch:64' && object.positionEvents) delete object.positionEvents.y;
+        else if (key === 'ch:67' && object.scaleEvents) delete object.scaleEvents.x;
+        else if (key === 'ch:68' && object.scaleEvents) delete object.scaleEvents.y;
+      };
       const ev = events.get(key);
       if (ev && ev.mode === 0) {
         if (!this.skipping) {
@@ -10039,10 +10111,12 @@ export class SiglusPlayer {
           if (rem > 0) {
             const skipped = await this.delay(rem, op === 10);
             events.delete(key);
+            clearDomAnim();
             return op === 10 ? Number(skipped) : 0;
           }
         }
         events.delete(key);
+        clearDomAnim();
       }
       return 0;
     }

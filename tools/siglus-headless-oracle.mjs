@@ -25,7 +25,7 @@ import path from 'node:path';
 import {readSiglusBgmTable} from '../dist/engines/siglus/audio.js';
 import {parseNoSaveObjectIds} from '../dist/engines/siglus/mwnd.js';
 import {openSiglusGame, SiglusPlayer} from '../dist/engines/siglus/player.js';
-import {SiglusVm} from '../dist/engines/siglus/vm.js';
+import {SiglusVm, parseSiglusFlagCounts} from '../dist/engines/siglus/vm.js';
 import {MemoryStore} from '../dist/platform/store.js';
 import {SiglusOmvPlayback} from '../dist/video/siglus-omv-playback.js';
 
@@ -1129,6 +1129,7 @@ async function runGameOracle(gameId, profile, {choicePick = 0} = {}) {
         },
         subController.signal,
         {scene: menu?.split('"')[1] ?? '_titlemenu', entry: Number(entry ?? 0)},
+        parseSiglusFlagCounts(game.config),
       );
 
       const subTimer = setTimeout(() => subController.abort(new Error('SUBSCENE_LIMIT')), 400);
@@ -1242,6 +1243,7 @@ async function runGameOracle(gameId, profile, {choicePick = 0} = {}) {
     },
     controller.signal,
     {scene: menu?.split('"')[1] ?? '_titlemenu', entry: Number(entry ?? 0)},
+    parseSiglusFlagCounts(game.config),
   );
 
   const timeoutTimer = setTimeout(() => {

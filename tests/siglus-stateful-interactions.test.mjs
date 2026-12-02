@@ -22,7 +22,7 @@ import {
 } from '../dist/engines/siglus/mwnd.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {parseSelbtnArgs, readSelbtnTemplate} from '../dist/engines/siglus/selbtn.js';
-import {SiglusVm} from '../dist/engines/siglus/vm.js';
+import {SiglusVm, parseSiglusFlagCounts} from '../dist/engines/siglus/vm.js';
 import {g00MaskValues, proceduralWipeMask, selectPcmEventIndex, wipeSoftness} from '../dist/engines/siglus/wipe.js';
 import {parseCgTable} from '../dist/formats/siglus/cgtable.js';
 import {unpackSiglusLz, xorByteInPlace, xorCycle} from '../dist/formats/siglus/compression.js';
@@ -3090,7 +3090,7 @@ test('disc-062 & disc-063: bgm.play wait_flag forces non-loop, pcmch positional 
         pcmCalls.push({ch, req});
         return Promise.resolve();
       },
-      setVoiceDuck: (level) => duckCalls.push(level),
+      setScriptBgmFade: (active) => duckCalls.push(active),
     },
     waitAudio: async () => 0,
     playback: {skipUnread: true, voiceDuckEnabled: true, voiceDuckLevel: 80},
@@ -3117,7 +3117,7 @@ test('disc-062 & disc-063: bgm.play wait_flag forces non-loop, pcmch positional 
   // script 64.36/37 bgm_fade (+0x497), 64.83..86 skip_disable/ctrl_skip_disable (+0x350/+0x351)
   await player.command({path: [64, 36], args: [], named: [], scene: 'main', line: 6});
   await player.command({path: [64, 37], args: [], named: [], scene: 'main', line: 7});
-  assert.deepEqual(duckCalls, [80, 255]);
+  assert.deepEqual(duckCalls, [true, false]);
   await player.command({path: [64, 85], args: [1], named: [], scene: 'main', line: 8});
   assert.equal(await player.command({path: [64, 83], args: [], named: [], scene: 'main', line: 9}), 1);
   await player.command({path: [64, 86], args: [1], named: [], scene: 'main', line: 10});
@@ -3842,4 +3842,377 @@ test('Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType
   await cmd([65, -1, 1, 1, 2, -1, 2, 93, -1, 0, 93, 4], 1);
   await cmd([65, -1, 1, 1, 2, -1, 2, 93, -1, 0, 93, -1, 0, 39], 'nested', 1, 0, 0);
   assert.equal(await cmd([65, -1, 1, 1, 2, -1, 2, 93, -1, 0, 93, -1, 0, 35]), 0);
+});
+
+test('Batch 7 native parity & Stage 3 burn-down: FLAG/CALL_FLAG sizes & strlist/cur_call, CD_RETURN type check, scriptBgmFade, script(64) flags/getters, intEvent trunc/neg-delay/wait cleanup, and top-10 unexercised paths (disc-109..disc-113)', async () => {
+  // disc-109: parseSiglusFlagCounts defaults (1000/1000/50) and Gameexe range clamps (0x6963e1..0x69d54d)
+  assert.deepEqual(parseSiglusFlagCounts(new Map()), {flag: 1000, globalFlag: 1000, callFlag: 50});
+  assert.deepEqual(
+    parseSiglusFlagCounts(
+      new Map([
+        ['FLAG.CNT', '1024'],
+        ['GLOBAL_FLAG.CNT', '4000'],
+        ['CALL_FLAG.CNT', '8'],
+      ]),
+    ),
+    {flag: 1024, globalFlag: 4000, callFlag: 8},
+  );
+  assert.deepEqual(
+    parseSiglusFlagCounts(
+      new Map([
+        ['FLAG.CNT', '99999'],
+        ['GLOBAL_FLAG.CNT', '-1'],
+        ['CALL_FLAG.CNT', '300'],
+      ]),
+    ),
+    {flag: 1000, globalFlag: 1000, callFlag: 50},
+  );
+
+  // Build synthetic bytecode exercising disc-109 (A/G/S/M/L/K get_size, bit.get_size, L/K resize/init),
+  // disc-110 (CD_RETURN type mismatch + str.mid int32 overflow), and Stage 3 cur_call slots 6/32/34.
+  const out = [];
+  const pushU8 = (v) => out.push(v & 0xff);
+  const pushI32 = (v) => {
+    out.push(v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff);
+  };
+  const emitPushInt = (v) => {
+    pushU8(2);
+    pushI32(10);
+    pushI32(v);
+  };
+  const emitPushStr = (idx) => {
+    pushU8(2);
+    pushI32(20);
+    pushI32(idx);
+  };
+  const emitElem = (parts) => {
+    pushU8(8);
+    for (const p of parts) emitPushInt(p);
+  };
+  const emitCmd = (pathParts, args = [], retForm = 10) => {
+    emitElem(pathParts);
+    for (const [form, val] of args) {
+      if (form === 20) emitPushStr(val);
+      else emitPushInt(val);
+    }
+    pushU8(48);
+    pushI32(0); // overload
+    pushI32(args.length);
+    for (const [form] of [...args].reverse()) pushI32(form);
+    pushI32(0); // named
+    pushI32(retForm);
+  };
+  const emitAssign = (pathParts, val, form = 10) => {
+    emitElem(pathParts);
+    if (form === 20) emitPushStr(val);
+    else emitPushInt(val);
+    pushU8(32);
+    pushI32(form);
+    pushI32(form);
+    pushI32(0);
+  };
+  const emitReadProp = (pathParts) => {
+    emitElem(pathParts);
+    pushU8(5);
+  };
+  const emitRecord = (nameIdx, retForm = 10) => {
+    // Call host cmd [999] with top-of-stack value? Easier: assign to A[slot]!
+    emitElem([25, -1, nameIdx]);
+    // swap not available; use direct assign helper below
+    void retForm;
+  };
+  void emitRecord;
+
+  // Declare 35 local properties (slots 0..34), with slot 6 as intlist(11, size=4) -> Stage 3 prop:83.2097152032/2034/2006.-1.*
+  for (let i = 0; i < 35; i++) {
+    if (i === 6) emitPushInt(4);
+    pushU8(7);
+    pushI32(i === 6 ? 11 : 10);
+    pushI32(i);
+  }
+  const CALL_PROP = 125 << 24;
+  emitAssign([83, CALL_PROP | 32], 321);
+  emitAssign([83, CALL_PROP | 34], 654);
+  emitAssign([83, CALL_PROP | 6, -1, 2], 777);
+
+  // Store command results into A[0..14]:
+  const saveIntCmd = (slot, pathParts, args = []) => {
+    emitElem([25, -1, slot]);
+    emitCmd(pathParts, args, 10);
+    pushU8(32);
+    pushI32(10);
+    pushI32(10);
+    pushI32(0);
+  };
+  saveIntCmd(0, [25, 9]); // A.get_size -> 1024
+  saveIntCmd(1, [31, 9]); // G.get_size -> 4000
+  saveIntCmd(2, [25, 3, 9]); // A.bit.get_size -> 1024 * 32 = 32768
+  saveIntCmd(3, [34, 4]); // S.get_size -> 1024
+  saveIntCmd(4, [35, 4]); // M.get_size -> 4000
+  saveIntCmd(5, [83, 0, 9]); // cur_call.L.get_size -> 8
+  saveIntCmd(6, [83, 1, 4]); // cur_call.K.get_size -> 8
+  // Resize L to 12, K to 15, verify get_size & truncation, then init back to 8
+  emitAssign([83, 0, -1, 10], 99);
+  emitCmd([83, 0, 2], [[10, 12]], 0);
+  saveIntCmd(7, [83, 0, 9]); // 12
+  saveIntCmd(8, [83, 0, 3, 9]); // L.bit.get_size -> 12 * 32 = 384
+  emitCmd([83, 0, 2], [[10, 5]], 0); // truncate >= 5
+  emitElem([25, -1, 9]);
+  emitReadProp([83, 0, -1, 10]); // should be 0 after truncation
+  pushU8(32);
+  pushI32(10);
+  pushI32(10);
+  pushI32(0);
+  emitCmd([83, 0, 10], [], 0); // L.init resets size back to CALL_FLAG.CNT (8)
+  saveIntCmd(10, [83, 0, 9]); // 8
+
+  emitCmd([83, 1, 2], [[10, 15]], 0);
+  saveIntCmd(11, [83, 1, 4]); // 15
+  emitCmd([83, 1, 3], [], 0); // K.init resets size back to 8
+  saveIntCmd(12, [83, 1, 4]); // 8
+
+  // Read back Stage 3 local props into A[13..15]
+  for (const [slot, propPath] of [
+    [13, [83, CALL_PROP | 32]],
+    [14, [83, CALL_PROP | 34]],
+    [15, [83, CALL_PROP | 6, -1, 2]],
+  ]) {
+    emitElem([25, -1, slot]);
+    emitReadProp(propPath);
+    pushU8(32);
+    pushI32(10);
+    pushI32(10);
+    pushI32(0);
+  }
+
+  // disc-110: GOSUB (expects int=10) to label 1 which executes RETURN("wrong") -> must yield 0!
+  emitElem([25, -1, 16]);
+  pushU8(19);
+  pushI32(1);
+  pushI32(0);
+  pushU8(32);
+  pushI32(10);
+  pushI32(10);
+  pushI32(0);
+
+  // disc-110: GOSUBSTR (expects str=20) to label 2 which executes RETURN(123) -> must yield ""!
+  emitElem([34, -1, 0]);
+  pushU8(20);
+  pushI32(2);
+  pushI32(0);
+  pushU8(32);
+  pushI32(20);
+  pushI32(20);
+  pushI32(0);
+
+  // disc-110: str.mid signed 32-bit overflow: S[1] = "abcdef"; S[2] = S[1].mid(2, 0x7fffffff) -> ""
+  emitAssign([34, -1, 1], 1, 20);
+  emitElem([34, -1, 2]);
+  emitCmd([34, -1, 1, 3], [[10, 2], [10, 0x7fffffff]], 20);
+  pushU8(32);
+  pushI32(20);
+  pushI32(20);
+  pushI32(0);
+
+  pushU8(22); // EOF main
+
+  const label1 = out.length;
+  emitPushStr(0); // "wrong"
+  pushU8(21);
+  pushI32(1);
+  pushI32(20);
+
+  const label2 = out.length;
+  emitPushInt(123);
+  pushU8(21);
+  pushI32(1);
+  pushI32(10);
+
+  const fakeScene = {
+    name: 'test_b7',
+    code: new Uint8Array(out),
+    strings: ['wrong', 'abcdef'],
+    labels: [0, label1, label2],
+    entries: [0],
+    commands: [],
+    commandNames: [],
+    properties: [],
+  };
+  const fakePack = {
+    scene: () => fakeScene,
+    sceneNames: ['test_b7'],
+    commandNames: [],
+    commandScenes: [],
+    properties: [],
+  };
+  const vm = new SiglusVm(
+    fakePack,
+    {command: async () => undefined, property: () => undefined, message: () => {}, trace: () => {}},
+    new AbortController().signal,
+    undefined,
+    {flag: 1024, globalFlag: 4000, callFlag: 8},
+  );
+  await vm.run('test_b7', 0);
+  const g = vm.globals;
+  assert.equal(g.get('25.-1.0'), 1024, 'A.get_size reads FLAG.CNT');
+  assert.equal(g.get('25.-1.1'), 4000, 'G.get_size reads GLOBAL_FLAG.CNT');
+  assert.equal(g.get('25.-1.2'), 32768, 'A.bit.get_size scales FLAG.CNT * 32');
+  assert.equal(g.get('25.-1.3'), 1024, 'S.get_size reads FLAG.CNT');
+  assert.equal(g.get('25.-1.4'), 4000, 'M.get_size reads GLOBAL_FLAG.CNT');
+  assert.equal(g.get('25.-1.5'), 8, 'cur_call.L.get_size reads CALL_FLAG.CNT');
+  assert.equal(g.get('25.-1.6'), 8, 'cur_call.K.get_size reads CALL_FLAG.CNT');
+  assert.equal(g.get('25.-1.7'), 12, 'cur_call.L.resize updates size');
+  assert.equal(g.get('25.-1.8'), 384, 'cur_call.L.bit.get_size scales resized L');
+  assert.equal(g.get('25.-1.9'), 0, 'cur_call.L.resize truncates out-of-range elements');
+  assert.equal(g.get('25.-1.10'), 8, 'cur_call.L.init resets size to CALL_FLAG.CNT');
+  assert.equal(g.get('25.-1.11'), 15, 'cur_call.K.resize updates size');
+  assert.equal(g.get('25.-1.12'), 8, 'cur_call.K.init resets size to CALL_FLAG.CNT');
+  assert.equal(g.get('25.-1.13'), 321, 'prop:83.2097152032 local slot 32');
+  assert.equal(g.get('25.-1.14'), 654, 'prop:83.2097152034 local slot 34');
+  assert.equal(g.get('25.-1.15'), 777, 'prop:83.2097152006.-1.* local intlist slot 6');
+  assert.equal(g.get('25.-1.16'), 0, 'disc-110: GOSUB returning string coerces to 0');
+  assert.equal(g.get('34.-1.0'), '', 'disc-110: GOSUBSTR returning int coerces to ""');
+  assert.equal(g.get('34.-1.2'), '', 'disc-110: str.mid wraps rawStart+len as signed 32-bit');
+
+  // disc-111: script.start_bgm_fade / end_bgm_fade (64.36/37) & muted KOE duck gate (0x682367..0x6823d0)
+  const audio = Object.assign(Object.create(SiglusAudio.prototype), {
+    config: new Map([
+      ['CONFIG.VOLUME.ALL', '255'],
+      ['CONFIG.VOLUME.BGM', '255'],
+      ['CONFIG.VOLUME.KOE', '255'],
+    ]),
+    levels: new Map(),
+    disabled: new Set(),
+    soundLevels: new Map(),
+    soundDisabled: new Set(),
+    channelLevels: new Map(),
+    playing: new Map(),
+    fading: new Map(),
+    characterGroupCount: 2,
+    voiceGroups: new Map(),
+    characterDefaults: new Map(),
+    characterLevels: new Map(),
+    characterSwitches: new Map(),
+    voiceDuck: 0.5,
+    voiceDuckingActive: false,
+    scriptBgmFade: false,
+    bgmFadeInStart: 0,
+    bgmFadeInLen: 0,
+    bgmFadeOutStart: 0,
+    bgmFadeOutLen: 0,
+    context: {currentTime: 0},
+    updateGains() {},
+    saveMix() {},
+  });
+  assert.equal(audio.isVoiceDucking(), false);
+  // Muted KOE playing must NOT trigger voice ducking (0x682386)
+  audio.playing.set('voice', {kind: 'KOE', character: undefined});
+  audio.setEnabled('KOE', false);
+  assert.equal(audio.isVoiceDucking(), false, 'muted KOE must not duck BGM');
+  audio.setEnabled('KOE', true);
+  assert.equal(audio.isVoiceDucking(), true, 'audible KOE ducks BGM');
+  audio.playing.clear();
+  assert.equal(audio.isVoiceDucking(), false);
+
+  let scriptBgmFadeArg = null;
+  let charEnabledCalls = [];
+  const player = makeMockPlayer({
+    excallAllocated: true,
+    scriptMessageAnimationsDisabled: false,
+    scriptMsgBackDispOff: false,
+    scriptFlag68: false,
+    scriptFlag69: false,
+    scriptFlag70: false,
+    scriptMouseCursorHideOnoff: -1,
+    scriptMouseCursorHideTime: -1,
+    audio: Object.assign(audio, {
+      setCharacterEnabled: (g, v) => charEnabledCalls.push([g, v]),
+    }),
+  });
+  const origSetScriptBgmFade = audio.setScriptBgmFade.bind(audio);
+  audio.setScriptBgmFade = (active) => {
+    scriptBgmFadeArg = active;
+    origSetScriptBgmFade(active);
+  };
+  const cmd = (p, ...args) => player.command({scene: 'test', offset: 0, line: 1, path: p, args, named: []});
+
+  assert.equal(await cmd([64, 36]), 0); // start_bgm_fade
+  assert.equal(scriptBgmFadeArg, true);
+  assert.equal(audio.isVoiceDucking(), true, '64.36 forces BGM ducking even without active voice');
+  assert.equal(audio.voiceDuck, 0.5, '64.36 preserves configured voiceDuck');
+  assert.equal(await cmd([64, 37]), 0); // end_bgm_fade
+  assert.equal(scriptBgmFadeArg, false);
+  assert.equal(audio.isVoiceDucking(), false);
+  assert.equal(audio.voiceDuck, 0.5, '64.37 must NOT clobber voiceDuck to 1');
+
+  // disc-112: missing script(64) flags/getters (9, 56/57, 68..73, 77..82)
+  assert.equal(await cmd([64, 9]), 0);
+  await cmd([64, 3], 1);
+  assert.equal(await cmd([64, 9]), 1, '64.9 reads scriptMessageAnimationsDisabled (+0x37e)');
+  assert.equal(await cmd([64, 56]), 0);
+  assert.equal(player.scriptMsgBackDispOff, true);
+  assert.equal(await cmd([64, 57]), 0);
+  assert.equal(player.scriptMsgBackDispOff, false);
+  await cmd([64, 68], 1);
+  assert.equal(await cmd([64, 73]), 1, '64.68/73 round-trip +0x49d');
+  await cmd([64, 69], 1);
+  assert.equal(await cmd([64, 72]), 1, '64.69/72 round-trip +0x49e');
+  await cmd([64, 70], 1);
+  assert.equal(await cmd([64, 71]), 1, '64.70/71 round-trip +0x49f');
+  assert.equal(await cmd([64, 78]), -1, '64.78 mouse_cursor_hide_onoff defaults to -1');
+  await cmd([64, 77], 1);
+  assert.equal(await cmd([64, 78]), 1);
+  await cmd([64, 82]);
+  assert.equal(await cmd([64, 78]), -1, '64.82 resets mouse_cursor_hide_onoff to -1');
+  assert.equal(await cmd([64, 81]), -1, '64.81 mouse_cursor_hide_time defaults to -1');
+  await cmd([64, 79], 2500);
+  assert.equal(await cmd([64, 81]), 2500);
+  await cmd([64, 80]);
+  assert.equal(await cmd([64, 81]), -1, '64.80 resets mouse_cursor_hide_time to -1');
+
+  // disc-113: evalObjectIntEvent native truncation & negative delay (0x5d3d40), plus wait cleanup
+  assert.equal(
+    evalObjectIntEvent({mode: 0, from: 0, target: 10, duration: 30, delay: 0, easing: 0, started: 0, endAt: 30}, 10),
+    3,
+    'evalObjectIntEvent truncates to integer like native (int)',
+  );
+  assert.equal(
+    evalObjectIntEvent({mode: 0, from: 0, target: 100, duration: 100, delay: -50, easing: 0, started: 1000, endAt: 1050}, 1000),
+    50,
+    'negative delay pre-advances intEvent (0x5d3d40 line 98)',
+  );
+  await cmd([38, 2, -1, 4, 39], 'mover', 1, 0, 0);
+  await cmd([38, 2, -1, 4, 51, 0], 200, 100, -40, 0); // x_eve.set with negative delay=-40
+  const obj4 = player.objects[0].get(4);
+  assert.equal(obj4.intEvents.get('ch:51').delay, -40, 'intevent.set preserves signed negative delay');
+  assert.ok(obj4.positionEvents?.x, 'positionEvents.x created');
+  player.skip = true;
+  player.skipAllowed = true;
+  await cmd([38, 2, -1, 4, 51, 4]); // x_eve.wait under skip
+  assert.equal(obj4.positionEvents?.x, undefined, 'x_eve.wait clears stale positionEvents.x');
+  assert.equal(obj4.intEvents.has('ch:51'), false);
+
+  // Stage 3 remaining top-10 unexercised burn-down:
+  // prop:65.0.-1.*.2.-1.*.93.-1.*.3 (excall child patno)
+  await cmd([65, 0, -1, 1, 2, -1, 2, 93, 4], 1);
+  assert.equal(player.property([65, 0, -1, 1, 2, -1, 2, 93, -1, 0, 3], 4), 4);
+  assert.equal(player.property([65, 0, -1, 1, 2, -1, 2, 93, -1, 0, 3]), 4);
+  // prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.1 (doubly-nested excall child y) & 54.-1.* (x_rep[i])
+  await cmd([65, -1, 1, 2, 2, -1, 2, 93, 4], 1);
+  await cmd([65, -1, 1, 2, 2, -1, 2, 93, -1, 0, 93, 4], 1);
+  assert.equal(player.property([65, -1, 1, 2, 2, -1, 2, 93, -1, 0, 93, -1, 0, 1], 77), 77);
+  await cmd([65, 0, -1, 1, 2, -1, 2, 93, -1, 0, 93, 4], 1);
+  await cmd([65, 0, -1, 1, 2, -1, 2, 93, -1, 0, 93, -1, 0, 54, 2], 2);
+  assert.equal(player.property([65, 0, -1, 1, 2, -1, 2, 93, -1, 0, 93, -1, 0, 54, -1, 0], 19), 19);
+  // cmd:65.-1.*.1.2.-1.*.93.-1.*.35 & 72.0 (excall child init & tr_eve.set)
+  assert.equal(await cmd([65, -1, 1, 1, 2, -1, 2, 93, -1, 0, 72, 0], 128, 50, 0, 0), 0);
+  assert.equal(await cmd([65, -1, 1, 1, 2, -1, 2, 93, -1, 0, 35]), 0);
+  // cmd:24.-1.*.1 (keylist[vk].on_down_up / press edge)
+  player.display.vkSampledPressed = new Set();
+  assert.equal(await cmd([24, -1, 65, 1]), 0);
+  player.display.vkSampledPressed.add(65);
+  assert.equal(await cmd([24, -1, 65, 1]), 1);
+  // cmd:63.144 (syscom.init_charakoe_onoff)
+  assert.equal(await cmd([63, 144], 1), 0);
+  assert.deepEqual(charEnabledCalls, [[1, undefined]]);
 });

@@ -29,6 +29,32 @@ export interface SiglusServices {
   yieldDelay?(): number;
 }
 
+export interface SiglusFlagCounts {
+  flag?: number;
+  globalFlag?: number;
+  callFlag?: number;
+}
+
+/**
+ * Parses Gameexe.dat flag list sizes matching native 1.1.141.3 0x6963e1..0x696408 & 0x69d465..0x69d54d:
+ * FLAG.CNT (default 1000, [0..10000]), GLOBAL_FLAG.CNT (default 1000, [0..10000]), CALL_FLAG.CNT (default 50, [0..256]).
+ */
+export function parseSiglusFlagCounts(
+  config?: ReadonlyMap<string, string>,
+): Required<SiglusFlagCounts> {
+  const parse = (key: string, fallback: number, max: number): number => {
+    const raw = config?.get(key);
+    if (raw === undefined) return fallback;
+    const val = Number(raw.trim());
+    return Number.isFinite(val) && val >= 0 && val <= max ? val | 0 : fallback;
+  };
+  return {
+    flag: parse('FLAG.CNT', 1000, 10000),
+    globalFlag: parse('GLOBAL_FLAG.CNT', 1000, 10000),
+    callFlag: parse('CALL_FLAG.CNT', 50, 256),
+  };
+}
+
 export interface SiglusCheckpoint {
   globals: [string, Value][];
   declaredListSizes?: [string, number][];
@@ -42,6 +68,8 @@ export interface SiglusCheckpoint {
     declarations: [number, number][];
     localListSizes?: [number, number][];
     localListInitialSizes?: [number, number][];
+    callIntListSize?: number;
+    callStrListSize?: number;
     references?: [number, readonly number[]][];
     pendingRetForm?: number;
   }[];
@@ -148,6 +176,8 @@ class Frame {
   line = 0;
   pendingRetForm?: number;
   expectedRetForm?: number;
+  callIntListSize?: number;
+  callStrListSize?: number;
   readonly stack: Argument[] = [];
   readonly points: number[] = [];
   readonly locals = new Map<string, Value>();
@@ -226,12 +256,21 @@ export class SiglusVm {
   private readonly prunedFrames = new WeakSet<Frame>();
   private pendingLoad?: {checkpoint: SiglusCheckpoint; beforeResume: () => Promise<void>};
 
+  private readonly flagCount: number;
+  private readonly globalFlagCount: number;
+  private readonly callFlagCount: number;
+
   constructor(
     private readonly pack: SiglusScenePack,
     private readonly services: SiglusServices,
     private readonly signal: AbortSignal,
     private readonly menu?: {scene: string; entry: number},
-  ) {}
+    flagCounts?: SiglusFlagCounts,
+  ) {
+    this.flagCount = flagCounts?.flag ?? 1000;
+    this.globalFlagCount = flagCounts?.globalFlag ?? 1000;
+    this.callFlagCount = flagCounts?.callFlag ?? 50;
+  }
 
   async run(scene: string, label = 0): Promise<void> {
     let frames = [this.entry(scene, label)];
@@ -274,6 +313,8 @@ export class SiglusVm {
       localListInitialSizes: frame.localListInitialSizes.size
         ? [...frame.localListInitialSizes]
         : undefined,
+      callIntListSize: frame.callIntListSize,
+      callStrListSize: frame.callStrListSize,
       references: [...frame.references],
       pendingRetForm: frame.pendingRetForm,
     }));
@@ -664,6 +705,8 @@ export class SiglusVm {
       for (const [key, size] of saved.localListSizes ?? []) frame.localListSizes.set(key, size);
       for (const [key, size] of saved.localListInitialSizes ?? saved.localListSizes ?? [])
         frame.localListInitialSizes.set(key, size);
+      frame.callIntListSize = saved.callIntListSize;
+      frame.callStrListSize = saved.callStrListSize;
       for (const [key, reference] of saved.references ?? []) frame.references.set(key, reference);
       frame.pendingRetForm = saved.pendingRetForm;
       return frame;
@@ -929,9 +972,13 @@ export class SiglusVm {
             break;
           }
           case 21: {
-            const value = frame.args()[0] ?? (frame.expectedRetForm === 20 ? '' : 0);
+            // 1.1.141.3 0x67fea0 lines 276-297: return arg is forwarded only when its type matches expectedRetForm (10=int, 20=str).
+            const args = frame.args();
+            const value = args.length === 1 ? args[0] : undefined;
             if (typeof value === 'object') throw new Error('Unsupported Siglus reference return');
-            return value;
+            if (frame.expectedRetForm === 20) return typeof value === 'string' ? value : '';
+            if (frame.expectedRetForm === 10) return typeof value === 'number' ? value : 0;
+            return value ?? 0;
           }
           case 22:
             return frame.expectedRetForm === 20 ? '' : 0;
@@ -996,8 +1043,9 @@ export class SiglusVm {
                 break;
               }
               if (path[1] === 9) {
-                // Native 1.1.141.3 0x55d3d0 line 535 -> 0x55d663: intlist.get_size returns element count.
-                pushResult(2000);
+                // Native 1.1.141.3 0x55d3d0 line 528 -> 0x55d663 & 0x5cd3a0/0x5cd6d0:
+                // A..F (25..30) use FLAG.CNT (default 1000); G/Z (31..32) use GLOBAL_FLAG.CNT (default 1000).
+                pushResult(path[0]! <= 30 ? this.flagCount : this.globalFlagCount);
                 break;
               }
               if (path[1] === 10 && path[0]! <= 30) {
@@ -1047,8 +1095,12 @@ export class SiglusVm {
                   break;
                 }
                 if (opMember === 9) {
-                  let wordCount = 2000;
-                  if (elementOwner(basePath[0]!) === userProperty && basePath.length === 1) {
+                  let wordCount = this.flagCount;
+                  if (basePath.length === 1 && basePath[0]! >= 25 && basePath[0]! <= 32) {
+                    wordCount = basePath[0]! <= 30 ? this.flagCount : this.globalFlagCount;
+                  } else if (basePath.length === 2 && basePath[0] === localRoot && basePath[1] === 0) {
+                    wordCount = frame.callIntListSize ?? this.callFlagCount;
+                  } else if (elementOwner(basePath[0]!) === userProperty && basePath.length === 1) {
                     const lk =
                       (elementIndex(basePath[0]!) >= this.pack.properties.length / 2
                         ? frame.scene.name + ':'
@@ -1085,22 +1137,65 @@ export class SiglusVm {
                 pushResult(0);
                 break;
               }
-            }
-            if (path.length === 3 && path[0] === localRoot && path[1] === 0 && path[2] === 10) {
-              const prefix = `${localRoot}.0.`;
-              for (const key of frame.locals.keys()) {
-                if (key.startsWith(prefix)) frame.locals.delete(key);
+              if (path[1] === 4) {
+                // Native 1.1.141.3 0x55dfe0 line 570 & 0x5cd3a0/0x5cd6d0: S (34) uses FLAG.CNT, M (35) uses GLOBAL_FLAG.CNT.
+                pushResult(path[0] === 34 ? this.flagCount : this.globalFlagCount);
+                break;
               }
-              pushResult(0);
-              break;
             }
-            if (path.length === 3 && path[0] === localRoot && path[1] === 1 && path[2] === 3) {
-              const prefix = `${localRoot}.1.`;
-              for (const key of frame.locals.keys()) {
-                if (key.startsWith(prefix)) frame.locals.delete(key);
+            if (path.length === 3 && path[0] === localRoot && path[1] === 0) {
+              if (path[2] === 9) {
+                // Native 1.1.141.3 0x5c6f49 & 0x55d3d0: cur_call.L defaults to CALL_FLAG.CNT (50) and is resizable.
+                pushResult(frame.callIntListSize ?? this.callFlagCount);
+                break;
               }
-              pushResult(0);
-              break;
+              if (path[2] === 2 && args.length === 1) {
+                const nextSize = Math.max(0, Number(args[0]) | 0);
+                frame.callIntListSize = nextSize;
+                const prefix = `${localRoot}.0.-1.`;
+                for (const key of frame.locals.keys()) {
+                  if (!key.startsWith(prefix)) continue;
+                  if (Number(key.slice(prefix.length)) >= nextSize) frame.locals.delete(key);
+                }
+                pushResult(0);
+                break;
+              }
+              if (path[2] === 10) {
+                const prefix = `${localRoot}.0.`;
+                for (const key of frame.locals.keys()) {
+                  if (key.startsWith(prefix)) frame.locals.delete(key);
+                }
+                frame.callIntListSize = undefined;
+                pushResult(0);
+                break;
+              }
+            }
+            if (path.length === 3 && path[0] === localRoot && path[1] === 1) {
+              if (path[2] === 4) {
+                // Native 1.1.141.3 0x5c6fcf & 0x55dfe0: cur_call.K defaults to CALL_FLAG.CNT (50) and is resizable.
+                pushResult(frame.callStrListSize ?? this.callFlagCount);
+                break;
+              }
+              if (path[2] === 2 && args.length === 1) {
+                const nextSize = Math.max(0, Number(args[0]) | 0);
+                frame.callStrListSize = nextSize;
+                const prefix = `${localRoot}.1.-1.`;
+                for (const key of frame.locals.keys()) {
+                  if (!key.startsWith(prefix)) continue;
+                  if (Number(key.slice(prefix.length)) >= nextSize) frame.locals.delete(key);
+                }
+                pushResult(0);
+                break;
+              }
+              if (path[2] === 3) {
+                const prefix = `${localRoot}.1.`;
+                for (const key of frame.locals.keys()) {
+                  if (key.startsWith(prefix)) frame.locals.delete(key);
+                }
+                frame.callStrListSize = undefined;
+                pushResult(0);
+                break;
+              }
             }
             if (id === 3) {
               if (args.length) this.returnToMenu(String(args[0]), Number(args[1] ?? 0));
@@ -1340,7 +1435,7 @@ export class SiglusVm {
         const clampedStart = Math.max(0, rawStart);
         if (args.length <= 1) return receiver.slice(clampedStart);
         const len = Number(args[1] ?? 0) | 0;
-        const end = Math.max(clampedStart, Math.min(receiver.length, rawStart + len));
+        const end = Math.max(clampedStart, Math.min(receiver.length, (rawStart + len) | 0));
         return receiver.slice(clampedStart, end);
       }
       case 4:
