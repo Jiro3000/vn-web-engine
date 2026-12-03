@@ -429,6 +429,8 @@ test('native message text draws a speaker above the window without moving the di
     message: element(),
     text: element(),
     speaker: element(),
+    nameplate: {...element(), replaceChildren() {}},
+    wakuAssets: new Map(),
     nativeText: {...element(), getContext: () => context},
     currentName: '名前',
     currentText: [{text: '文'}],
@@ -1536,7 +1538,7 @@ test('parseSpaceHideObjectIds and parseMwndColors resolve config keys accurately
     mojiColor: 12,
     shadowColor: 1,
     fuchiColor: 2,
-    nameMojiColor: 12,
+    nameMojiColor: 0,
     nameShadowColor: 1,
     nameFuchiColor: 2,
   });

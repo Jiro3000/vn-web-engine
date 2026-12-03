@@ -915,6 +915,9 @@ export class SiglusDisplay {
   private readonly message = document.createElement('div');
   private messagePosition?: readonly [number, number];
   private readonly messageObjects = document.createElement('div');
+  private readonly nameplate = document.createElement('div');
+  private nameplateFilter?: HTMLCanvasElement;
+  private nameplateFrame?: HTMLCanvasElement;
   private readonly speaker = document.createElement('div');
   private readonly text = document.createElement('div');
   private readonly nativeText = document.createElement('canvas');
@@ -1061,6 +1064,9 @@ export class SiglusDisplay {
     this.layers.style.cssText = 'position:absolute;inset:0;pointer-events:none';
     this.message.style.cssText = 'position:absolute;isolation:isolate;pointer-events:none';
     this.messageObjects.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+    this.nameplate.style.cssText = 'position:absolute;inset:0;z-index:-1;pointer-events:none';
+    this.nameplate.dataset.siglusNameplate = '';
+    this.nameplate.hidden = true;
     this.speaker.style.cssText = 'position:absolute;white-space:pre;text-shadow:0 1px 4px #000';
     this.text.style.cssText =
       'position:absolute;white-space:pre-wrap;overflow-wrap:anywhere;text-shadow:0 1px 4px #000';
@@ -1103,6 +1109,7 @@ export class SiglusDisplay {
     this.nativeText.dataset.siglusNativeText = '';
     this.nativeText.hidden = true;
     this.message.append(
+      this.nameplate,
       this.portrait,
       this.nativeText,
       this.speaker,
@@ -1857,6 +1864,9 @@ export class SiglusDisplay {
 
   setMessageFilter(color: readonly number[]): void {
     this.lastFilterColor = color;
+    const nameAsset = this.wakuAssets.get(this.mwndLayout?.nameWakuNo ?? -1);
+    if (this.nameplateFilter && nameAsset?.filterFrame)
+      this.paintMessageFilter(nameAsset.config, this.nameplateFilter, nameAsset.filterFrame, color);
     const asset = this.wakuAssets.get(this.frameIndex);
     const cfg = asset?.config ?? parseWakuConfig(this.config, Math.max(0, this.frameIndex));
     const override = this.messageFilterOverrides.get(this.windowIndex);
@@ -2029,7 +2039,8 @@ export class SiglusDisplay {
     if (selection && this.message.contains(selection.anchorNode)) selection.removeAllRanges();
     this.textMode = mode;
     this.nativeText.hidden = mode !== 'native';
-    this.text.hidden = this.speaker.hidden = mode === 'native';
+    this.text.hidden = mode === 'native';
+    this.updateSpeakerVisibility();
     this.stage.dataset.textMode = mode;
     this.styleMessageText();
     if (mode === 'native') {
@@ -2047,7 +2058,6 @@ export class SiglusDisplay {
     const natural = styled && reader.layout === 'natural';
     const pitch = this.messageTextSize + this.textMetrics.lineSpace;
     const vertical = Boolean(this.mwndLayout?.vertical);
-    const outline = siglusFontShadow(this.messageShadow);
     this.message.classList.toggle('game-glyph-slots', this.textMode === 'dom');
     for (const [element, size] of [
       [this.text, this.messageTextSize],
@@ -2057,7 +2067,14 @@ export class SiglusDisplay {
       element.style.fontFamily = styled ? domTextFamily(reader, this.message.style.fontFamily) : '';
       element.style.fontWeight = styled && reader.weight !== null ? String(reader.weight) : '';
       element.style.fontSize = size > 0 ? `${size * scale}px` : '';
-      element.style.textShadow = styled && !reader.effects ? 'none' : outline;
+      // disc-120: anemoi 1.1.141.3 0x5f00d9..0x5f0136 stages each glyph's
+      // fill, shadow, and outline from the name palette.
+      const name = element === this.speaker;
+      const outline = name ? this.messageColors.nameFuchi : this.messageColors.fuchi;
+      const shade = name ? this.messageColors.nameShadow : this.messageColors.shadow;
+      element.style.textShadow = styled && !reader.effects
+        ? 'none'
+        : siglusFontShadow(this.messageShadow, outline, shade);
     }
     this.text.style.lineHeight = natural
       ? `${this.messageTextSize * scale + Math.max(0, this.textMetrics.lineSpace)}px`
@@ -2149,9 +2166,7 @@ export class SiglusDisplay {
       context.fillText(text, x, canvasY);
     };
     const speakerSize = this.speakerMetrics.size;
-    const hideNameForFace = Boolean(this.mwndLayout?.faceHideName && this.hasMessageFaces);
-    if (this.currentName && speakerSize > 0 && this.mwndLayout?.nameDispMode !== 2 && !hideNameForFace) {
-      // 1.1.141.3 0x5ef2b0: C_elm_mwnd_name::set_name uses NAME_{MOJI,SHADOW,FUCHI}_COLOR cascade.
+    if (this.hasSeparateSpeaker()) {
       context.fillStyle = this.messageColors.nameText;
       context.strokeStyle = this.messageColors.nameFuchi;
       context.shadowColor = this.messageShadow & 1 ? this.messageColors.nameShadow : 'transparent';
@@ -2323,7 +2338,8 @@ export class SiglusDisplay {
     };
     this.text.style.color = this.messageColors.text;
     this.speaker.style.color = this.messageColors.nameText;
-    this.speaker.hidden = Boolean(layout.faceHideName && this.hasMessageFaces);
+    this.mountNameplate(layout.nameWakuNo);
+    this.updateSpeakerVisibility();
     this.positionMessageButtons();
     this.setTextSize();
   }
@@ -2491,7 +2507,7 @@ export class SiglusDisplay {
     const list = [...objects];
     this.hasMessageFaces = list.some((o) => o.visible);
     if (this.mwndLayout?.faceHideName) {
-      this.speaker.hidden = this.hasMessageFaces;
+      this.updateSpeakerVisibility();
       if (this.textMode === 'native') this.paintMessageText();
     }
     const layer = await this.drawObjects(list, () => {}, false);
@@ -5953,6 +5969,7 @@ export class SiglusDisplay {
 
   name(value: string, emitInline = true): void {
     this.currentName = value;
+    this.updateSpeakerVisibility();
     if (this.mwndLayout?.nameDispMode === 2) {
       this.speaker.textContent = '';
       if (emitInline && value) {
@@ -5965,6 +5982,57 @@ export class SiglusDisplay {
     }
     this.speaker.textContent = value;
     this.paintMessageText();
+  }
+
+  private hasSeparateSpeaker(): boolean {
+    return Boolean(this.currentName && this.speakerMetrics.size > 0 &&
+      this.mwndLayout?.nameDispMode !== 2 &&
+      !(this.mwndLayout?.faceHideName && this.hasMessageFaces));
+  }
+
+  private mountNameplate(index: number): void {
+    const asset = this.wakuAssets.get(index);
+    this.nameplateFilter = asset?.filterFrame ? this.node(asset.filterFrame) : undefined;
+    this.nameplateFrame = asset?.wakuFrame ? this.node(asset.wakuFrame) : undefined;
+    this.nameplate.replaceChildren(...[this.nameplateFilter, this.nameplateFrame].filter(
+      (layer): layer is HTMLCanvasElement => layer !== undefined,
+    ));
+    if (this.nameplateFilter && asset?.filterFrame)
+      this.paintMessageFilter(asset.config, this.nameplateFilter, asset.filterFrame, this.lastFilterColor);
+  }
+
+  private updateSpeakerVisibility(): void {
+    const visible = this.hasSeparateSpeaker();
+    this.speaker.hidden = !visible || this.textMode === 'native';
+    const layout = this.mwndLayout;
+    const asset = this.wakuAssets.get(layout?.nameWakuNo ?? -1);
+    this.nameplate.hidden = !(visible && asset && (this.nameplateFilter || this.nameplateFrame));
+    if (!visible || !asset || !layout) return;
+
+    // disc-118: anemoi 1.1.141.3 0x5ea7c0 and 0x5e8733..0x5e8858
+    // align the WAKU rectangle at NAME_WINDOW_POS, before applying text offsets.
+    const [x, y] = layout.nameWindowPos;
+    const [width] = layout.nameWindowSize;
+    let left = computeAlignedNameLeft(x, layout.nameAlign, width);
+    let top = y;
+    if (layout.nameExtendType === 1) {
+      const context = this.nativeText.getContext('2d')!;
+      context.save();
+      context.font = `${this.message.style.fontWeight || 'normal'} ${layout.nameMojiSize}px ${this.message.style.fontFamily || 'sans-serif'}`;
+      const textWidth = Math.round(context.measureText(this.currentName).width);
+      context.restore();
+      left = computeAlignedNameLeft(x, layout.nameAlign, textWidth) - layout.nameMessageMargin[0];
+      top -= layout.nameMessageMargin[1];
+    }
+    for (const [layer, frame] of [
+      [this.nameplateFilter, asset.filterFrame],
+      [this.nameplateFrame, asset.wakuFrame],
+    ] as const) {
+      if (!layer || !frame) continue;
+      const offset = computeSpriteOffset(left, top, frame);
+      layer.style.left = `${offset.left}px`;
+      layer.style.top = `${offset.top}px`;
+    }
   }
 
   append(value: string): void {
@@ -6047,6 +6115,7 @@ export class SiglusDisplay {
     this.currentText = [];
     this.ruby = '';
     this.speaker.textContent = '';
+    this.updateSpeakerVisibility();
     this.text.textContent = '';
     this.resetSlide();
     this.paintMessageText();
@@ -6061,7 +6130,7 @@ export class SiglusDisplay {
     if (this.hasMessageFaces) {
       this.hasMessageFaces = false;
       if (this.mwndLayout?.faceHideName) {
-        this.speaker.hidden = false;
+        this.updateSpeakerVisibility();
         if (this.textMode === 'native') this.paintMessageText();
       }
     }

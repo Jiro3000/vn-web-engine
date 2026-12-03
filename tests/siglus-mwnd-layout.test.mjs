@@ -8,6 +8,7 @@ import {
   computeSpriteOffset,
   computeWakuButtonOrigin,
   listConfiguredWakuIndices,
+  parseMwndColors,
   parseButtonActionStates,
   parseIconConfig,
   parseMwndLayout,
@@ -19,6 +20,24 @@ import {SiglusScenePack} from '../dist/formats/siglus/scene-pack.js';
 
 const SSR_DIR = '/Users/paul/Torrents/Games/tsuki no kanata fan disk';
 const HAS_SSR = fs.existsSync(`${SSR_DIR}/Gameexe.dat`) && fs.existsSync(`${SSR_DIR}/Scene.pck`);
+
+test('disc-119: separate speaker palette falls back to global colors, independently of dialogue', () => {
+  const config = new Map([
+    ['MWND.MOJI_COLOR', '7'],
+    ['MWND.SHADOW_COLOR', '8'],
+    ['MWND.FUCHI_COLOR', '9'],
+    ['MWND.000.MOJI_COLOR', '10'],
+    ['MWND.000.SHADOW_COLOR', '11'],
+    ['MWND.000.FUCHI_COLOR', '12'],
+    ['MWND.000.NAME_MOJI_COLOR', '21'],
+    ['MWND.000.NAME_SHADOW_COLOR', '-1'],
+    ['MWND.000.NAME_FUCHI_COLOR', '0'],
+  ]);
+  assert.deepEqual(parseMwndColors(config, 0), {
+    mojiColor: 10, shadowColor: 11, fuchiColor: 12,
+    nameMojiColor: 21, nameShadowColor: 8, nameFuchiColor: 0,
+  });
+});
 
 test('parseMwndLayout honors NAME_WINDOW_POS, NAME_WINDOW_ALIGN, and NAME_MESSAGE_POS per native 0x5d82ea', () => {
   const ssrLike = new Map([

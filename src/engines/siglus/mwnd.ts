@@ -61,7 +61,9 @@ export interface MwndLayout {
   nameBracket: boolean;
   nameExtendType: number;
   nameAlign: NameAlign;
+  nameWindowPos: [number, number];
   nameWindowSize: [number, number];
+  nameMessageMargin: [number, number, number, number];
   nameAnchorX: number;
   nameAnchorY: number;
   nameMojiSize: number;
@@ -198,7 +200,8 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
     number,
     number,
   ];
-  const nameMargin = parseNumbers(config, prefix + 'NAME_MESSAGE_MARGIN', [0, 0, 0, 0]);
+  const nameMargin = parseNumbers(config, prefix + 'NAME_MESSAGE_MARGIN', [0, 0, 0, 0]) as
+    MwndLayout['nameMessageMargin'];
   const nameMojiSize = Number(config.get(prefix + 'NAME_MOJI_SIZE') ?? 36);
   const nameMojiSpace = parseNumbers(config, prefix + 'NAME_MOJI_SPACE', [0, 0]) as [
     number,
@@ -206,7 +209,7 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
   ];
   const nameMojiCnt = Number(config.get(prefix + 'NAME_MOJI_CNT') ?? 0);
 
-  // Native C_elm_mwnd::disp_proc (0x5d82ea..0x5d84f1):
+  // anemoi 1.1.141.3 0x5e8733..0x5e899f:
   // Name window origin relative to MWND WINDOW_POS is NAME_WINDOW_POS + NAME_MESSAGE_POS_REP.
   // For NAME_EXTEND_TYPE == 0: align 0 adds NAME_MESSAGE_POS.x, align 1 adds 0,
   // align 2 subtracts NAME_MESSAGE_POS.x; Y adds NAME_MESSAGE_POS.y.
@@ -270,7 +273,9 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
     nameBracket,
     nameExtendType,
     nameAlign,
+    nameWindowPos: [nameWinX, nameWinY],
     nameWindowSize,
+    nameMessageMargin: nameMargin,
     nameAnchorX,
     nameAnchorY,
     nameMojiSize,
@@ -285,7 +290,7 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
 
 /**
  * Computes the left X coordinate for a rendered speaker name of width `textWidth`,
- * matching native `C_elm_mwnd_name::set_name` (`0x5e1284..0x5e13e9`).
+ * matching native anemoi 1.1.141.3 `0x5f0249..0x5f03b5`.
  */
 export function computeAlignedNameLeft(
   anchorX: number,
@@ -638,10 +643,9 @@ export function parseNoSaveObjectIds(config: ReadonlyMap<string, string>): Reado
 }
 
 /**
- * Resolves `MWND.MOJI_COLOR`, `MWND.SHADOW_COLOR`, `MWND.FUCHI_COLOR` and per-window
- * `NAME_{MOJI,SHADOW,FUCHI}_COLOR` palette indices following native `C_elm_mwnd_name::set_name`
- * (`1.1.141.3 0x5ef2b0`, `0x6a1f20`): NAME_*_COLOR -> MWND.nnn.*_COLOR -> MWND.*_COLOR.
- * Returns `-1` when unset.
+ * Resolves dialogue and separate-name palette indices. anemoi 1.1.141.3
+ * 0x5efc0d..0x5efc44 (disc-119) falls back from NAME_*_COLOR directly to
+ * the global MWND palette. Returns -1 when unset.
  */
 export function parseMwndColors(
   config: ReadonlyMap<string, string>,
@@ -661,17 +665,17 @@ export function parseMwndColors(
   const mojiColor = read('MOJI_COLOR');
   const shadowColor = read('SHADOW_COLOR');
   const fuchiColor = read('FUCHI_COLOR');
-  const readName = (nameKey: string, fallback: number): number => {
+  const readName = (nameKey: string, suffix: string): number => {
     const v = readInt(prefix + nameKey);
-    return v >= 0 ? v : fallback;
+    return v >= 0 ? v : readInt('MWND.' + suffix);
   };
   return {
     mojiColor,
     shadowColor,
     fuchiColor,
-    nameMojiColor: readName('NAME_MOJI_COLOR', mojiColor),
-    nameShadowColor: readName('NAME_SHADOW_COLOR', shadowColor),
-    nameFuchiColor: readName('NAME_FUCHI_COLOR', fuchiColor),
+    nameMojiColor: readName('NAME_MOJI_COLOR', 'MOJI_COLOR'),
+    nameShadowColor: readName('NAME_SHADOW_COLOR', 'SHADOW_COLOR'),
+    nameFuchiColor: readName('NAME_FUCHI_COLOR', 'FUCHI_COLOR'),
   };
 }
 

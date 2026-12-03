@@ -62,15 +62,12 @@ export interface SiglusFontChoice {
 }
 
 const shadowLabels = ['影なし', '影あり', '縁取る', '縁＋影'];
-const shadowStyles = [
-  'none',
-  '1px 1px 3px #000',
-  '-1px 0 #000, 1px 0 #000, 0 -1px #000, 0 1px #000',
-  '-1px 0 #000, 1px 0 #000, 0 -1px #000, 0 1px #000, 1px 2px 3px #000',
-];
 
-export function siglusFontShadow(shadow: number): string {
-  return shadowStyles[shadow] ?? shadowStyles[0]!;
+export function siglusFontShadow(shadow: number, outline = '#000', shade = '#000'): string {
+  if (shadow === 1) return `1px 1px 3px ${shade}`;
+  if (shadow !== 2 && shadow !== 3) return 'none';
+  const edges = `-1px 0 ${outline}, 1px 0 ${outline}, 0 -1px ${outline}, 0 1px ${outline}`;
+  return shadow === 3 ? `${edges}, 1px 2px 3px ${shade}` : edges;
 }
 
 function defaultDialogItem(

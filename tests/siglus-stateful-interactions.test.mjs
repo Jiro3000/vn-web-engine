@@ -54,6 +54,49 @@ function makeBaseObject(overrides = {}) {
   };
 }
 
+test('disc-118 and disc-120: speaker nameplate placement, visibility, and DOM palette', () => {
+  const config = new Map([
+    ['MWND.000.NAME_WINDOW_POS', '581, 47'],
+    ['MWND.000.NAME_WINDOW_SIZE', '571, 52'],
+    ['MWND.000.NAME_WINDOW_ALIGN', '1'],
+    ['MWND.000.NAME_MESSAGE_POS', '62, 7'],
+    ['MWND.000.NAME_MOJI_COLOR', '21'],
+    ['MWND.000.NAME_FUCHI_COLOR', '0'],
+    ['MWND.000.NAME_WAKU_NO', '1'],
+    ['COLOR_TABLE.021', '64, 95, 155'],
+    ['COLOR_TABLE.000', '255, 255, 255'],
+  ]);
+  const element = () => ({
+    style: {setProperty() {}}, dataset: {}, classList: {toggle() {}},
+    replaceChildren(...children) { this.children = children; },
+  });
+  const graphic = {width: 571, height: 52, x: 0, y: 0, centerX: 0, centerY: 0};
+  const node = element();
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    config, message: element(), speaker: element(), text: element(), nativeText: element(),
+    nameplate: element(), wakuAssets: new Map([[1, {config: {}, filterFrame: graphic}]]),
+    textMode: 'dom', messageShadow: 2, currentName: '',
+    applyMessageFrame() {}, positionMessageButtons() {}, alignDomText() {}, paintMessageText() {},
+    setTextSize() { this.messageTextSize = 38; this.styleMessageText(); },
+    node: () => node, paintMessageFilter() {},
+  });
+  display.selectMessageWindow(0);
+  assert.equal(display.nameplate.hidden, true);
+  display.name('有一');
+  assert.equal(display.nameplate.hidden, false);
+  assert.equal(node.style.left, '296px');
+  assert.equal(node.style.top, '47px');
+  assert.equal(display.speaker.style.left, '581px');
+  assert.equal(display.speaker.style.color, 'rgb(64,95,155)');
+  assert.match(display.speaker.style.textShadow, /rgb\(255,255,255\)/);
+  display.name('');
+  assert.equal(display.nameplate.hidden, true);
+  display.textMode = 'native';
+  display.name('有一');
+  assert.equal(display.nameplate.hidden, false);
+  assert.equal(display.speaker.hidden, true);
+});
+
 function makeMockPlayer(overrides = {}) {
   const config = new Map([
     ['SCREEN_SIZE', '1920, 1080'],

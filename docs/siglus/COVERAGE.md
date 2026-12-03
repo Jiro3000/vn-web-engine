@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-02T19:09:19.854Z`
+Generated: `2026-12-02T19:44:12.636Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-12-02T19:09:19.854Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 559 | 450 | 259 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 563 | 455 | 265 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
 | `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 30 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 280 | 219 | 96 | 791 | 1,254 | 0 | 12 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 280 | 220 | 96 | 791 | 1,254 | 0 | 12 | 0 |
 | `property` | 395 | 395 | 395 | 395 | 395 | 395 | 122 | 130 | 107 | 280 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 115 | 64 | 21 | 171 | 277 | 0 | 93 | 0 |
+| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 119 | 68 | 27 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-02T03:17:02.590Z`
-- Total Mutants: **170** | Killed: **170** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-02T19:43:05.391Z`
+- Total Mutants: **173** | Killed: **173** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -108,7 +108,7 @@ Generated: `2026-12-02T19:09:19.854Z`
 - `disc-047` [fixed]: serializeDrawObject/captureSave omitted live DrawObject animations (intEvents, scaleEvents, positionEvents, patternCycle, horizontalMotion, movement), stageEffects[].events, and maskEvents across save/load round-trips, and orderedObjects ignored object.childSortType.
 - `disc-048` [fixed]: parseSelbtnArgs() mis-mapped global.selbtn/mwnd.selbtn named args (native: named(1)=captureFlag, named(2)=selStartCallScene, named(3)=selStartCallZNo, named(4)=syncType; previously 1=syncType, 3=templateNo, 4 dropped), and readSelbtnTemplate()/showSelbtn() omitted SELBTN.nnn.{LINE_WIDTH, MOJI_SHADOW_COLOR, MOJI_FUCHI_COLOR, MOJI_HIT_SHADOW_COLOR, MOJI_HIT_FUCHI_COLOR}.
 - `disc-049` [fixed]: Implemented missing syscom local_extra_mode commands (23, 57, 58, 59, 62, 63, 64) and local_extra_switch enable/exist/check commands (302..306) with 0..3 bounds checks, SYSCOMMENU.LOCAL_EXTRA_{MODE,SWITCH}.%03d config defaults, and save/load serialization.
-- `disc-050` [fixed]: Implemented 3-tier native speaker name color cascade (NAME_{MOJI,SHADOW,FUCHI}_COLOR -> MWND.nnn.*_COLOR -> MWND.*_COLOR) in both Native canvas and DOM rendering, plus MWND.DEFAULT_MWND_NO and MWND.DEFAULT_SEL_MWND_NO defaults.
+- `disc-050` [fixed]: Implemented NAME_{MOJI,SHADOW,FUCHI}_COLOR for separate speaker names and MWND.DEFAULT_MWND_NO and MWND.DEFAULT_SEL_MWND_NO defaults.
 - `disc-051` [fixed]: Parsed and applied MWND.nnn.{NOVEL_MODE, MSG_BACK_INSERT_NL, FACE_HIDE_NAME, TALK_MARGIN, OVERFLOW_CHECK_SIZE, NAME_WINDOW_SIZE}: NOVEL_MODE preserves text across beginMessage(), MSG_BACK_INSERT_NL=0 merges same-speaker backlog lines, and FACE_HIDE_NAME suppresses speaker name while face portrait is shown.
 - `disc-052` [fixed]: Parsed WAKU.nnn.{PAGE_ICON_NO, ICON_POS_TYPE}; preloaded pageIconNo into waitIcons and honored page-vs-key icon selection and positioning in updateWaitIcon().
 - `disc-053` [fixed]: global.koe (18/90/91) and playVoiceSafe() now suppress voice playback when voiceMode===1 (text-only) and apply jitan voiceSpeedRate/100 according to voiceSpeedSwitches[auto ? 1 : 0].
@@ -176,3 +176,6 @@ Generated: `2026-12-02T19:09:19.854Z`
 - `disc-115` [fixed]: Mouse button queries (46.6/46.7 operations 1/4/5/6/7) now read only the native mouse button slice; the shared input state previously also carried Enter/Space/Escape presses, so mouse.left.is_down was true while Return was held and mouse.right.is_down while Escape was held. Keyboard state is recorded exclusively in the 0x6c0c00 keylist.
 - `disc-116` [fixed]: Directional input (86.6..86.9) now ORs the keyboard, d-pad and stick entries of the 0x645a20 list for every state, including is_up (op 7); the previous code AND-ed the enabled pad sources and AND-ed the controller result with the keyboard for op 7. key[0x402..0x405] (root 24) no longer invents a directional remap because 0x552ff0 rejects key indices above 0xFF.
 - `disc-117` [fixed]: Mouse flick angle command (46.6/46.7 op 0) now uses native cvttsd2si((180.0 - (angle / float(pi)) * 180.0) * 10.0) returning 0..1800 tenths of a degree instead of 0..10.
+- `disc-118` [fixed]: The display ignored NAME_WAKU_NO and drew separate speaker text without its authored nameplate. The nameplate now follows NAME_WINDOW_POS and NAME_WINDOW_ALIGN independently of the text offset and is visible in both text modes when a separate name is visible. Regression disc-118 and disc-120 in siglus-stateful-interactions.test.mjs; mutant mwnd.nameplate-window-align.
+- `disc-119` [fixed]: Missing separate-name fill, shadow, and outline colors previously inherited the current dialogue window palette. Native uses the global MWND colors for missing name palette entries. Regression disc-119 in siglus-mwnd-layout.test.mjs; mutant mwnd.name-palette-global-fallback.
+- `disc-120` [fixed]: DOM text used a black shadow and outline even when the native glyph record selected separate name palette colors. DOM speaker names now use the resolved fill, shadow, and outline colors. Regression disc-118 and disc-120 in siglus-stateful-interactions.test.mjs; mutant mwnd.dom-name-outline-color.
