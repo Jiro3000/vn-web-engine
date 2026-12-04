@@ -59,7 +59,7 @@ function makePack(code, strings = []) {
   };
 }
 
-async function runVm(code, strings = [], onCommand = async () => 0) {
+async function runVm(code, strings = [], onCommand = async () => 0, yieldDelay) {
   const calls = [];
   const props = new Map();
   let vmRef;
@@ -79,6 +79,7 @@ async function runVm(code, strings = [], onCommand = async () => 0) {
       },
       message: () => {},
       trace: () => {},
+      yieldDelay,
     },
     new AbortController().signal,
   );
@@ -87,7 +88,7 @@ async function runVm(code, strings = [], onCommand = async () => 0) {
   return {calls, props, vm};
 }
 
-test('an animation frame can resume the VM after its cooperative instruction yield', async (t) => {
+test('an animation frame can resume the VM when the sleep option adds a delay', async (t) => {
   const request = globalThis.requestAnimationFrame;
   const cancel = globalThis.cancelAnimationFrame;
   let provideFrame;
@@ -100,9 +101,9 @@ test('an animation frame can resume the VM after its cooperative instruction yie
   });
   const code = new Uint8Array(8193);
   code[8192] = 0x16;
-  const result = runVm(code);
+  const result = runVm(code, [], undefined, () => 16);
   const frame = await scheduled;
-  frame(performance.now() + 1);
+  frame(performance.now() + 16);
   assert.deepEqual((await result).calls, []);
 });
 

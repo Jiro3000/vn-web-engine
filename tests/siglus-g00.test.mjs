@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {unpackSiglusLz} from '../dist/formats/siglus/compression.js';
+import {unpackSiglusLz, xorCycle} from '../dist/formats/siglus/compression.js';
 import {G00Image, decodeG00} from '../dist/formats/siglus/g00.js';
 import {unpackSiglusLzWasm} from '../dist/formats/siglus/lz-wasm.js';
 
@@ -63,6 +63,51 @@ test('G00 type 0 uses pixel runs and retains opaque BGRA after transferring the 
   );
   assert.deepEqual(frame.bgra, expected);
   assert.deepEqual(new G00Image(bytes).frame(0).bgra, expected);
+  const rgba = new G00Image(transferred).rgbaFrame(0).rgba;
+  assert.deepEqual(rgba.subarray(0, 12), Uint8ClampedArray.of(11, 7, 3, 255, 19, 17, 13, 255, 31, 29, 23, 255));
+});
+
+test('G00 expands clipped Type 2 chip rows directly to RGBA and zeroes the unused area', () => {
+  const offset = 13;
+  const cut = new Uint8Array(116 + 92 + 16);
+  const header = new DataView(cut.buffer);
+  header.setUint16(2, 1, true);
+  header.setInt32(20, -7, true);
+  header.setInt32(28, 4, true);
+  header.setInt32(32, 3, true);
+  header.setUint16(116, 1, true);
+  header.setUint16(118, 1, true);
+  header.setUint16(122, 2, true);
+  header.setUint16(124, 2, true);
+  cut.set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], 208);
+  const data = new Uint8Array(offset + cut.length);
+  const table = new DataView(data.buffer);
+  table.setUint32(4, offset, true);
+  table.setInt32(8, -cut.length, true);
+  data.set(cut, offset);
+  const image = new G00Image({type: 2, width: 4, height: 3, count: 1, data});
+  const {rgba, ...geometry} = image.rgbaFrame(0);
+  const {bgra, ...nativeGeometry} = image.frame(0);
+  assert.deepEqual(geometry, nativeGeometry);
+  const expected = new Uint8ClampedArray(48);
+  expected.set([3, 2, 1, 4, 7, 6, 5, 8], 20);
+  expected.set([11, 10, 9, 12, 15, 14, 13, 16], 36);
+  assert.deepEqual(rgba, expected);
+  assert.deepEqual(bgra.subarray(20, 28), cut.subarray(208, 216));
+});
+
+test('wordwise cyclic XOR preserves phase at unaligned offsets and trailing bytes', () => {
+  const key = Uint8Array.from({length: 12}, (_, i) => (17 * i + 3) & 255);
+  for (let offset = 0; offset < 4; offset++) {
+    for (let start = 0; start < key.length; start++) {
+      const backing = Uint8Array.from({length: 69}, (_, i) => i);
+      const bytes = backing.subarray(offset, offset + 61);
+      const expected = bytes.map((byte, i) => byte ^ key[(i + start) % key.length]);
+      xorCycle(bytes, key, start);
+      assert.deepEqual(bytes, expected);
+      assert.equal(backing[offset + bytes.length], offset + bytes.length);
+    }
+  }
 });
 
 test('Siglus LZSS rejects the same malformed tokens in JavaScript and WebAssembly', () => {

@@ -213,6 +213,9 @@ function makeHeadlessDisplay(config, width, height) {
       getBoundingClientRect: () => ({left: 0, top: 0, width, height}),
     },
     async prepare() {},
+    openMovie(_name, loop) {
+      return SiglusOmvPlayback.open(undefined, undefined, loop);
+    },
     setTextMode() {},
     setMessageFont() {},
     setScreenSettings() {},

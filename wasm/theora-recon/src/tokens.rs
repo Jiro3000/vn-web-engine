@@ -136,7 +136,9 @@ pub unsafe extern "C" fn theora_tokens(
     let mut lengths = [luma, cb, cr];
     for list in &mut planes {
         for entry in list.iter_mut() {
-            write_bytes(coefficients.add(*entry as usize * 64), 0, 64);
+            // DC prediction reads slot zero even for a block that ends at DC.
+            // Reconstruction reads AC only through the recorded count.
+            *coefficients.add(*entry as usize * 64) = 0;
             // Store the fragment and its next coefficient index together so
             // the pending list can be scanned without a separate indexed load.
             *entry <<= 6;
@@ -184,23 +186,31 @@ pub unsafe extern "C" fn theora_tokens(
                     *counts.add(fragment) = index as u8;
                     continue;
                 }
+                let block = coefficients.add(fragment * 64);
                 let next = if token < 9 {
-                    index + bits.read(if token == 7 { 3 } else { 6 }) as usize + 1
+                    let zeros = bits.read(if token == 7 { 3 } else { 6 }) as usize + 1;
+                    if zeros > 64 - index {
+                        return false;
+                    }
+                    write_bytes(block.add(index), 0, zeros);
+                    index + zeros
                 } else {
                     let (run, value) = coefficient(&mut bits, token);
                     let at = index + run;
-                    if at < 64 {
-                        *coefficients.add(fragment * 64 + at) = value;
+                    if at >= 64 {
+                        return false;
                     }
+                    if run != 0 {
+                        write_bytes(block.add(index), 0, run);
+                    }
+                    *block.add(at) = value;
                     at + 1
                 };
                 if next < 64 {
                     *list.add(remaining) = (entry & !63) | next as u32;
                     remaining += 1;
-                } else if next == 64 {
-                    *counts.add(fragment) = 64;
                 } else {
-                    return false;
+                    *counts.add(fragment) = 64;
                 }
             }
             lengths[plane] = remaining;

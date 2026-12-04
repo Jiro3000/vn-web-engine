@@ -13,6 +13,16 @@ export interface G00Frame {
   contentBounds?: [left: number, top: number, right: number, bottom: number];
 }
 
+function swapRedBlue(pixel: number): number {
+  return (pixel & 0xff00ff00) | ((pixel & 0xff) << 16) | ((pixel >>> 16) & 0xff);
+}
+
+function copyRgba(source: DataView, start: number, target: DataView, dest: number, bytes: number): void {
+  for (const end = start + bytes; start < end; start += 4, dest += 4) {
+    target.setUint32(dest, swapRedBlue(source.getUint32(start, true)), true);
+  }
+}
+
 function pixelBytes(width: number, height: number): number {
   if (width <= 0 || height <= 0 || width * height > 67_108_864)
     throw new Error('Invalid G00 dimensions');
@@ -72,6 +82,17 @@ export class G00Image {
   }
 
   frame(index: number): G00Frame {
+    const {pixels, ...frame} = this.expandFrame(index, false);
+    return {...frame, bgra: pixels};
+  }
+
+  /** Expand directly into the channel order used by browser ImageData. */
+  rgbaFrame(index: number): Omit<G00Frame, 'bgra'> & {rgba: Uint8ClampedArray<ArrayBuffer>} {
+    const {pixels, ...frame} = this.expandFrame(index, true);
+    return {...frame, rgba: new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength)};
+  }
+
+  private expandFrame(index: number, rgba: boolean): Omit<G00Frame, 'bgra'> & {pixels: Uint8Array<ArrayBuffer>} {
     if (!Number.isInteger(index) || index < 0 || index >= this.count || this.type === 3)
       throw new Error(`Invalid G00 frame ${index}`);
     const width = this.width;
@@ -79,7 +100,12 @@ export class G00Image {
     const size = pixelBytes(width, height);
     if (this.type === 0) {
       if (this.data.length !== size) throw new Error('Invalid G00 pixel data length');
-      return {width, height, x: 0, y: 0, centerX: 0, centerY: 0, bgra: this.data};
+      let pixels = this.data;
+      if (rgba) {
+        pixels = new Uint8Array(size);
+        copyRgba(byteDataView(this.data), 0, byteDataView(pixels), 0, size);
+      }
+      return {width, height, x: 0, y: 0, centerX: 0, centerY: 0, pixels};
     }
     const view = byteDataView(this.data);
     if (this.type === 1) {
@@ -87,24 +113,19 @@ export class G00Image {
       const pixels = 2 + paletteSize * 4;
       const count = size >>> 2;
       checkRange(this.data.length, pixels, count);
-      const bgra = new Uint8Array(size);
-      const bgra32 = new Uint32Array(bgra.buffer);
+      const output = new Uint8Array(size);
+      const outputView = byteDataView(output);
       const pal32 = new Uint32Array(paletteSize);
       for (let c = 0; c < paletteSize; c++) {
-        const o = 2 + c * 4;
-        pal32[c] =
-          (this.data[o]! |
-            (this.data[o + 1]! << 8) |
-            (this.data[o + 2]! << 16) |
-            (this.data[o + 3]! << 24)) >>>
-          0;
+        const color = view.getUint32(2 + c * 4, true);
+        pal32[c] = rgba ? swapRedBlue(color) : color;
       }
       for (let i = 0; i < count; i++) {
         const color = this.data[pixels + i]!;
         if (color >= paletteSize) throw new Error('Invalid G00 palette index');
-        bgra32[i] = pal32[color]!;
+        outputView.setUint32(i * 4, pal32[color]!, true);
       }
-      return {width, height, x: 0, y: 0, centerX: 0, centerY: 0, bgra};
+      return {width, height, x: 0, y: 0, centerX: 0, centerY: 0, pixels: output};
     }
     // Native C_g00::set_data (0x6de310) skips the 24-byte outer cut-rect table completely
     // (cut_cnt * 24 bytes are source-atlas crop coordinates, never runtime draw offsets),
@@ -113,14 +134,15 @@ export class G00Image {
     // Native 0x6de3bc checks length != 0; deduplicated Type 2 cuts store negative signed length (-N).
     const length = Math.abs(view.getInt32(8 + index * 8, true));
     if (!offset || !length)
-      return {width: 1, height: 1, x: 0, y: 0, centerX: 0, centerY: 0, bgra: new Uint8Array(4)};
+      return {width: 1, height: 1, x: 0, y: 0, centerX: 0, centerY: 0, pixels: new Uint8Array(4)};
     checkRange(this.data.length, offset, length);
     const block = this.data.subarray(offset, offset + length);
     const cut = byteDataView(block);
     const chips = cut.getUint16(2, true);
     const w = cut.getInt32(28, true);
     const h = cut.getInt32(32, true);
-    const bgra = new Uint8Array(pixelBytes(w, h));
+    const pixels = new Uint8Array(pixelBytes(w, h));
+    const rgbaView = rgba ? byteDataView(pixels) : undefined;
     let p = 116;
     for (let i = 0; i < chips; i++) {
       const left = cut.getUint16(p, true);
@@ -132,14 +154,17 @@ export class G00Image {
       checkRange(block.length, p, chipBytes);
       if (left + cw > w || top + ch > h) throw new Error('G00 chip outside cut');
       if (left === 0 && cw === w) {
-        bgra.set(block.subarray(p, p + chipBytes), top * w * 4);
+        const dest = top * w * 4;
+        if (rgbaView) copyRgba(cut, p, rgbaView, dest, chipBytes);
+        else pixels.set(block.subarray(p, p + chipBytes), dest);
       } else {
         const rowBytes = cw * 4;
         const dstStride = w * 4;
         let src = p;
         let dst = (top * w + left) * 4;
         for (let row = 0; row < ch; row++) {
-          bgra.set(block.subarray(src, src + rowBytes), dst);
+          if (rgbaView) copyRgba(cut, src, rgbaView, dst, rowBytes);
+          else pixels.set(block.subarray(src, src + rowBytes), dst);
           src += rowBytes;
           dst += dstStride;
         }
@@ -158,7 +183,7 @@ export class G00Image {
       centerX: cut.getInt32(20, true),
       centerY: cut.getInt32(24, true),
       contentBounds: [left, top, left + contentWidth, top + contentHeight],
-      bgra,
+      pixels,
     };
   }
 }

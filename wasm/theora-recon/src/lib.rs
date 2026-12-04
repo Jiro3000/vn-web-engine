@@ -197,11 +197,34 @@ fn reference(mode: u8) -> usize {
     }
 }
 
-unsafe fn predict_dc(flags: &Fragments, origin: usize, cols: usize, rows: usize) {
+fn clamp_dc_prediction(prediction: i32, l: i32, dl: i32, d: i32) -> i32 {
+    if (prediction - d).abs() > 128 {
+        d
+    } else if (prediction - l).abs() > 128 {
+        l
+    } else if (prediction - dl).abs() > 128 {
+        dl
+    } else {
+        prediction
+    }
+}
+
+unsafe fn predict_dc(flags: &Fragments, origin: usize, cols: usize, rows: usize, intra: bool) {
     let mut last = [0i32; 3];
     for y in 0..rows {
         for x in 0..cols {
             let at = origin + y * cols + x;
+            // Intra frames have every block coded with the same reference type.
+            if intra && y > 0 && x > 0 && x + 1 < cols {
+                let l = *flags.dc.add(at - 1) as i32;
+                let dl = *flags.dc.add(at - cols - 1) as i32;
+                let d = *flags.dc.add(at - cols) as i32;
+                let prediction = clamp_dc_prediction((29 * l - 26 * dl + 29 * d) / 32, l, dl, d);
+                let dc = (*flags.coefficients.add(at * 64) as i32 + prediction) as i16;
+                *flags.dc.add(at) = dc;
+                last[0] = dc as i32;
+                continue;
+            }
             if *flags.coded.add(at) == 0 {
                 continue;
             }
@@ -229,14 +252,8 @@ unsafe fn predict_dc(flags: &Fragments, origin: usize, cols: usize, rows: usize)
                 let prediction = (wl * l + wdl * dl + wd * d + wdr * dr) / divisor;
                 if neighbours & 7 != 7 {
                     prediction
-                } else if (prediction - d).abs() > 128 {
-                    d
-                } else if (prediction - l).abs() > 128 {
-                    l
-                } else if (prediction - dl).abs() > 128 {
-                    dl
                 } else {
-                    prediction
+                    clamp_dc_prediction(prediction, l, dl, d)
                 }
             };
             let dc = (*flags.coefficients.add(at * 64) as i32 + prediction) as i16;
@@ -247,27 +264,10 @@ unsafe fn predict_dc(flags: &Fragments, origin: usize, cols: usize, rows: usize)
 }
 
 #[inline]
-unsafe fn filter_columns(mut at: *mut u8, stride: usize, limit: i32) {
-    for _ in 0..8 {
-        let p = *at.add(1) as i32;
-        let q = *at.add(2) as i32;
-        let r = (*at as i32 - *at.add(3) as i32 + 3 * (q - p) + 4) >> 3;
-        let magnitude = r.abs().min((2 * limit - r.abs()).max(0));
-        let f = if r < 0 { -magnitude } else { magnitude };
-        *at.add(1) = (p + f).clamp(0, 255) as u8;
-        *at.add(2) = (q - f).clamp(0, 255) as u8;
-        at = at.wrapping_add(stride);
-    }
-}
-
-#[inline]
-unsafe fn filter_rows(at: *mut u8, stride: usize, limit: i32) {
-    let load = |row| u16x8_extend_low_u8x16(v128_load64_zero(at.add(row * stride).cast()));
-    let p = load(1);
-    let q = load(2);
+fn filter_samples(before: v128, p: v128, q: v128, after: v128, limit: i32) -> (v128, v128) {
     let r = i16x8_shr(
         i16x8_add(
-            i16x8_sub(load(0), load(3)),
+            i16x8_sub(before, after),
             i16x8_add(i16x8_mul(i16x8_sub(q, p), i16x8_splat(3)), i16x8_splat(4)),
         ),
         3,
@@ -283,6 +283,109 @@ unsafe fn filter_rows(at: *mut u8, stride: usize, limit: i32) {
     let f = v128_bitselect(i16x8_neg(magnitude), magnitude, i16x8_shr(r, 15));
     let p = i16x8_add(p, f);
     let q = i16x8_sub(q, f);
+    (p, q)
+}
+
+#[inline]
+unsafe fn filter_columns(at: *mut u8, stride: usize, limit: i32) {
+    let load = |row| v128_load32_zero(at.add(row * stride).cast());
+    let top = i32x4_shuffle::<0, 4, 1, 5>(load(0), load(1));
+    let mid = i32x4_shuffle::<0, 4, 1, 5>(load(2), load(3));
+    let low = i32x4_shuffle::<0, 4, 1, 5>(load(4), load(5));
+    let end = i32x4_shuffle::<0, 4, 1, 5>(load(6), load(7));
+    let head = i64x2_shuffle::<0, 2>(top, mid);
+    let tail = i64x2_shuffle::<0, 2>(low, end);
+    let before = u16x8_extend_low_u8x16(i8x16_shuffle::<
+        0,
+        4,
+        8,
+        12,
+        16,
+        20,
+        24,
+        28,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    >(head, tail));
+    let p = u16x8_extend_low_u8x16(i8x16_shuffle::<
+        1,
+        5,
+        9,
+        13,
+        17,
+        21,
+        25,
+        29,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    >(head, tail));
+    let q = u16x8_extend_low_u8x16(i8x16_shuffle::<
+        2,
+        6,
+        10,
+        14,
+        18,
+        22,
+        26,
+        30,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    >(head, tail));
+    let after = u16x8_extend_low_u8x16(i8x16_shuffle::<
+        3,
+        7,
+        11,
+        15,
+        19,
+        23,
+        27,
+        31,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    >(head, tail));
+    let (p, q) = filter_samples(before, p, q, after, limit);
+    let samples = u8x16_narrow_i16x8(p, q);
+    let pairs =
+        i8x16_shuffle::<0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15>(samples, samples);
+    let at = at.add(1);
+    v128_store16_lane::<0>(pairs, at.cast());
+    v128_store16_lane::<1>(pairs, at.add(stride).cast());
+    v128_store16_lane::<2>(pairs, at.add(2 * stride).cast());
+    v128_store16_lane::<3>(pairs, at.add(3 * stride).cast());
+    v128_store16_lane::<4>(pairs, at.add(4 * stride).cast());
+    v128_store16_lane::<5>(pairs, at.add(5 * stride).cast());
+    v128_store16_lane::<6>(pairs, at.add(6 * stride).cast());
+    v128_store16_lane::<7>(pairs, at.add(7 * stride).cast());
+}
+
+#[inline]
+unsafe fn filter_rows(at: *mut u8, stride: usize, limit: i32) {
+    let load = |row| u16x8_extend_low_u8x16(v128_load64_zero(at.add(row * stride).cast()));
+    let (p, q) = filter_samples(load(0), load(1), load(2), load(3), limit);
     v128_store64_lane::<0>(u8x16_narrow_i16x8(p, p), at.add(stride).cast());
     v128_store64_lane::<0>(u8x16_narrow_i16x8(q, q), at.add(2 * stride).cast());
 }
@@ -314,66 +417,106 @@ unsafe fn loop_filter(output: *mut u8, coded: *const u8, width: usize, height: u
 }
 
 #[inline]
-fn mul_shift(constant: i32, value: i32) -> i32 {
-    constant.wrapping_mul(value) >> 16
-}
-
-#[inline]
-fn short(value: i32) -> i32 {
-    value as i16 as i32
-}
-
-// The same truncated 1-D transform as the portable decoder. The destination is
-// transposed, so the second pass writes a raster-ordered block.
-#[inline]
-fn idct8(output: &mut [i16; 64], column: usize, input: &[i16; 64], row: usize) {
-    let [x0, x1, x2, x3, x4, x5, x6, x7] = (*input)[row * 8..row * 8 + 8]
-        .try_into()
-        .map(|row: [i16; 8]| row.map(i32::from))
-        .unwrap();
-    let t0 = mul_shift(46341, short(x0 + x4));
-    let t1 = mul_shift(46341, short(x0 - x4));
-    let t2 = mul_shift(25080, x2) - mul_shift(60547, x6);
-    let t3 = mul_shift(60547, x2) + mul_shift(25080, x6);
-    let t4 = mul_shift(12785, x1) - mul_shift(64277, x7);
-    let t5 = mul_shift(54491, x5) - mul_shift(36410, x3);
-    let t6 = mul_shift(36410, x5) + mul_shift(54491, x3);
-    let t7 = mul_shift(64277, x1) + mul_shift(12785, x7);
-    let x4 = t4 + t5;
-    let x7 = t7 + t6;
-    let x5 = mul_shift(46341, short(t4 - t5));
-    let x6 = mul_shift(46341, short(t7 - t6));
-    let x0 = t0 + t3;
-    let x3 = t0 - t3;
-    let x1 = t1 + t2;
-    let x2 = t1 - t2;
-    let t6 = x6 + x5;
-    let t5 = x6 - x5;
-    let out = [
-        x0 + x7,
-        x1 + t6,
-        x2 + t5,
-        x3 + x4,
-        x3 - x4,
-        x2 - t5,
-        x1 - t6,
-        x0 - x7,
-    ];
-    for (index, value) in out.into_iter().enumerate() {
-        output[index * 8 + column] = value as i16;
+fn mul_shift<const FACTOR: i32>(samples: v128) -> v128 {
+    let multiplier = i16x8_splat(FACTOR as i16);
+    let low = i32x4_shr(i32x4_extmul_low_i16x8(samples, multiplier), 16);
+    let high = i32x4_shr(i32x4_extmul_high_i16x8(samples, multiplier), 16);
+    let product = i16x8_narrow_i32x4(low, high);
+    // With a signed i16 factor, adding the input restores the missing 65536.
+    if FACTOR > i16::MAX as i32 {
+        i16x8_add(product, samples)
+    } else {
+        product
     }
 }
 
 #[inline]
-fn motion(value: i32, divisor: i32) -> (i32, i32) {
-    let first = value / divisor;
-    let second = first
-        + if value % divisor == 0 {
-            0
+fn transpose8([a, b, c, d, e, f, g, h]: [v128; 8]) -> [v128; 8] {
+    let ab0 = i16x8_shuffle::<0, 8, 1, 9, 2, 10, 3, 11>(a, b);
+    let ab1 = i16x8_shuffle::<4, 12, 5, 13, 6, 14, 7, 15>(a, b);
+    let cd0 = i16x8_shuffle::<0, 8, 1, 9, 2, 10, 3, 11>(c, d);
+    let cd1 = i16x8_shuffle::<4, 12, 5, 13, 6, 14, 7, 15>(c, d);
+    let ef0 = i16x8_shuffle::<0, 8, 1, 9, 2, 10, 3, 11>(e, f);
+    let ef1 = i16x8_shuffle::<4, 12, 5, 13, 6, 14, 7, 15>(e, f);
+    let gh0 = i16x8_shuffle::<0, 8, 1, 9, 2, 10, 3, 11>(g, h);
+    let gh1 = i16x8_shuffle::<4, 12, 5, 13, 6, 14, 7, 15>(g, h);
+    let head = [
+        i32x4_shuffle::<0, 4, 1, 5>(ab0, cd0),
+        i32x4_shuffle::<2, 6, 3, 7>(ab0, cd0),
+        i32x4_shuffle::<0, 4, 1, 5>(ab1, cd1),
+        i32x4_shuffle::<2, 6, 3, 7>(ab1, cd1),
+    ];
+    let tail = [
+        i32x4_shuffle::<0, 4, 1, 5>(ef0, gh0),
+        i32x4_shuffle::<2, 6, 3, 7>(ef0, gh0),
+        i32x4_shuffle::<0, 4, 1, 5>(ef1, gh1),
+        i32x4_shuffle::<2, 6, 3, 7>(ef1, gh1),
+    ];
+    core::array::from_fn(|i| {
+        if i % 2 == 0 {
+            i64x2_shuffle::<0, 2>(head[i / 2], tail[i / 2])
         } else {
-            value.signum()
-        };
-    (first, second)
+            i64x2_shuffle::<1, 3>(head[i / 2], tail[i / 2])
+        }
+    })
+}
+
+// Each lane transforms one row or column. The portable transform narrows inputs
+// to every multiply to i16 and narrows the outputs, so its sums can wrap in i16.
+#[inline]
+fn idct8([x0, x1, x2, x3, x4, x5, x6, x7]: [v128; 8]) -> [v128; 8] {
+    let t0 = mul_shift::<46341>(i16x8_add(x0, x4));
+    let t1 = mul_shift::<46341>(i16x8_sub(x0, x4));
+    let t2 = i16x8_sub(mul_shift::<25080>(x2), mul_shift::<60547>(x6));
+    let t3 = i16x8_add(mul_shift::<60547>(x2), mul_shift::<25080>(x6));
+    let t4 = i16x8_sub(mul_shift::<12785>(x1), mul_shift::<64277>(x7));
+    let t5 = i16x8_sub(mul_shift::<54491>(x5), mul_shift::<36410>(x3));
+    let t6 = i16x8_add(mul_shift::<36410>(x5), mul_shift::<54491>(x3));
+    let t7 = i16x8_add(mul_shift::<64277>(x1), mul_shift::<12785>(x7));
+    let x4 = i16x8_add(t4, t5);
+    let x7 = i16x8_add(t7, t6);
+    let x5 = mul_shift::<46341>(i16x8_sub(t4, t5));
+    let x6 = mul_shift::<46341>(i16x8_sub(t7, t6));
+    let x0 = i16x8_add(t0, t3);
+    let x3 = i16x8_sub(t0, t3);
+    let x1 = i16x8_add(t1, t2);
+    let x2 = i16x8_sub(t1, t2);
+    let t6 = i16x8_add(x6, x5);
+    let t5 = i16x8_sub(x6, x5);
+    [
+        i16x8_add(x0, x7),
+        i16x8_add(x1, t6),
+        i16x8_add(x2, t5),
+        i16x8_add(x3, x4),
+        i16x8_sub(x3, x4),
+        i16x8_sub(x2, t5),
+        i16x8_sub(x1, t6),
+        i16x8_sub(x0, x7),
+    ]
+}
+
+#[inline]
+unsafe fn inverse_block(input: &[i16; 64]) -> [v128; 8] {
+    let rows = core::array::from_fn(|row| v128_load(input.as_ptr().add(row * 8).cast()));
+    idct8(transpose8(idct8(transpose8(rows)))).map(|value| {
+        // (value + 8) >> 4, without overflowing the signed 16-bit lane.
+        i16x8_add(
+            i16x8_shr(value, 4),
+            u16x8_shr(v128_and(value, i16x8_splat(8)), 3),
+        )
+    })
+}
+
+#[inline]
+fn motion(value: i32, shift: u32, mask: u32) -> (i32, i32) {
+    let magnitude = value.unsigned_abs();
+    let first = (magnitude >> shift) as i32;
+    let second = ((magnitude + mask) >> shift) as i32;
+    if value < 0 {
+        (-first, -second)
+    } else {
+        (first, second)
+    }
 }
 
 #[inline]
@@ -407,17 +550,17 @@ unsafe extern "C" fn theora_reconstruct(
     filter_limit: i32,
 ) {
     let flags = &*flags;
-    predict_dc(flags, first_fragment, width / 8, height / 8);
-    let x_divisor = (divisors & 0xff) as i32;
-    let y_divisor = (divisors >> 8) as i32;
-    let qi0 = (qis & 63) as usize;
     let intra = previous.is_null();
+    predict_dc(flags, first_fragment, width / 8, height / 8, intra);
+    let x_divisor = divisors & 0xff;
+    let y_divisor = divisors >> 8;
+    let x_shift = x_divisor.trailing_zeros();
+    let y_shift = y_divisor.trailing_zeros();
+    let qi0 = (qis & 63) as usize;
     if !intra {
         copy_nonoverlapping(previous, output, width * height);
     }
     let mut input = [0i16; 64];
-    let mut columns = [0i16; 64];
-    let mut residual = [0i16; 64];
     let mut fragment = first_fragment;
     for y in (0..height).step_by(8) {
         for x in (0..width).step_by(8) {
@@ -433,8 +576,10 @@ unsafe extern "C" fn theora_reconstruct(
             let count = *flags.count.add(current) as usize;
             let dc_only = count < 2;
             let dc_residual = ((dc + 15) >> 5) as i16;
-            let mut single = i16x8_splat(dc_residual);
-            if !dc_only {
+            let single = i16x8_splat(dc_residual);
+            let residual = if dc_only {
+                [single; 8]
+            } else {
                 input.fill(0);
                 input[0] = dc as i16;
                 let qi_index = *flags.qi_index.add(current) as u32;
@@ -445,28 +590,13 @@ unsafe extern "C" fn theora_reconstruct(
                     input[frequency] =
                         ((*coefficients.add(index) as i32) * (*ac.add(frequency) as i32)) as i16;
                 }
-                for row in 0..8 {
-                    idct8(&mut columns, row, &input, row);
-                }
-                for row in 0..8 {
-                    idct8(&mut residual, row, &columns, row);
-                }
-                // Widen before the rounding add, preserving the portable decoder
-                // even when the signed 16-bit IDCT output is close to its limit.
-                for value in &mut residual {
-                    *value = ((*value as i32 + 8) >> 4) as i16;
-                }
-            }
+                inverse_block(&input)
+            };
             let dest = output.add(y * width + x);
             if is_intra {
                 let bias = i16x8_splat(128);
-                single = i16x8_add_sat(single, bias);
-                for row in 0..8 {
-                    let samples = if dc_only {
-                        single
-                    } else {
-                        i16x8_add_sat(v128_load(residual.as_ptr().add(row * 8).cast()), bias)
-                    };
+                for (row, delta) in residual.into_iter().enumerate() {
+                    let samples = i16x8_add_sat(delta, bias);
                     v128_store64_lane::<0>(
                         u8x16_narrow_i16x8(samples, samples),
                         dest.add(row * width).cast(),
@@ -479,13 +609,13 @@ unsafe extern "C" fn theora_reconstruct(
             } else {
                 previous
             };
-            let (x0, x1) = motion(*flags.motion_x.add(current) as i32, x_divisor);
-            let (y0, y1) = motion(*flags.motion_y.add(current) as i32, y_divisor);
+            let (x0, x1) = motion(*flags.motion_x.add(current) as i32, x_shift, x_divisor - 1);
+            let (y0, y1) = motion(*flags.motion_y.add(current) as i32, y_shift, y_divisor - 1);
             let two = x0 != x1 || y0 != y1;
             if !two && x0 == 0 && y0 == 0 && dc_only && dc_residual == 0 && reference == previous {
                 continue;
             }
-            for row in 0..8 {
+            for (row, delta) in residual.into_iter().enumerate() {
                 let sy = (y + row) as i32;
                 let first = load_row(
                     reference,
@@ -504,11 +634,6 @@ unsafe extern "C" fn theora_reconstruct(
                     prediction =
                         u16x8_shr(u16x8_add(prediction, u16x8_extend_low_u8x16(second)), 1);
                 }
-                let delta = if dc_only {
-                    single
-                } else {
-                    v128_load(residual.as_ptr().add(row * 8).cast())
-                };
                 let samples = i16x8_add_sat(prediction, delta);
                 v128_store64_lane::<0>(
                     u8x16_narrow_i16x8(samples, samples),

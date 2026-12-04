@@ -1,9 +1,16 @@
 import {byteDataView} from '../../core/binary.js';
 import {scheduleFrameDeadline} from '../../core/frame-deadline.js';
+import {HostTaskBudget} from '../../core/host-task-budget.js';
 import type {SiglusScene, SiglusScenePack} from '../../formats/siglus/scene-pack.js';
 
 export type Value = number | string;
 export type Argument = Value | readonly Argument[];
+export type SiglusLineAsset =
+  | {kind: 'voice'; id: number}
+  | {kind: 'graphic'; name: string; pattern: number}
+  | {kind: 'background' | 'portrait' | 'cast' | 'music' | 'sound'; name: string}
+  | {kind: 'movie'; name: string; loop: boolean};
+
 export interface ScriptPosition {
   scene: string;
   offset: number;
@@ -21,11 +28,12 @@ export type SiglusTag =
   | (ScriptPosition & {tag: 'name' | 'text'; value: string; readFlag?: number});
 
 export interface SiglusServices {
-  command(command: SiglusCommand): Promise<Argument | undefined>;
+  command(command: SiglusCommand): Argument | undefined | Promise<Argument | undefined>;
   property(path: number[], value?: Value): Value | undefined;
   message(tag: Extract<SiglusTag, {tag: 'name' | 'text'}>): void | Promise<void>;
-  trace(tag: SiglusTag): void;
+  trace?(tag: SiglusTag): void;
   resetStageForMenu?(): void;
+  sceneEntered?(scene: SiglusScene): void;
   yieldDelay?(): number;
 }
 
@@ -79,6 +87,8 @@ const globalCommand = 0x7e000000;
 const localRoot = 83;
 const userProperty = 127;
 const callProperty = 125;
+const emptyPath: number[] = [];
+const sceneCodeViews = new WeakMap<Uint8Array, DataView>();
 const elementOwner = (code: number): number => code >>> 24;
 const elementIndex = (code: number): number => code & 0xffff;
 
@@ -99,6 +109,68 @@ function hasTrailingReadFlag(path: readonly number[]): boolean {
       return true;
   }
   return false;
+}
+
+const lineAssetIncludes: ReadonlyMap<string, readonly [
+  'background' | 'portrait' | 'cast' | 'music' | 'sound', number,
+]> = new Map([
+  ['$bg_set', ['background', 0]],
+  ['$bg_disp_in', ['background', 0]],
+  ['$bg_pan', ['background', 0]],
+  ['$bg_pan_ud', ['background', 1]],
+  ['$bg_pan_du', ['background', 1]],
+  ['$bg_pan_lr', ['background', 1]],
+  ['$bg_pan_rl', ['background', 1]],
+  ['$set_face', ['portrait', 0]],
+  ['$$change_bs_face', ['cast', 0]],
+  ['$bgm_play', ['music', 0]],
+  ['$pcmch_play', ['sound', 1]],
+  ['$pcmch_play_loop', ['sound', 1]],
+]);
+
+function lineBoundary(path: readonly number[]): boolean {
+  const [root, member] = path;
+  if (path.length === 1)
+    return [2, 3, 4, 5, 12, 13, 14, 55, 76, 77, 115, 138, 140, 141].includes(root!);
+  if (path.length === 2)
+    return (root === 24 && (member === 0 || member === 1)) ||
+      (root === 86 && (member === 4 || member === 5));
+  return path.length === 5 && path[1] === 3 && path[2] === -1 &&
+    (root === 37 || root === 38 || root === 49 || root === 65) &&
+    [4, 5, 0x32, 0x33, 0x34].includes(path[4]!);
+}
+
+function literalLineAsset(
+  path: readonly number[], args: readonly unknown[], named: readonly number[],
+): SiglusLineAsset | undefined {
+  const root = path[0];
+  const op = path.at(-1);
+  const positional = args.length - named.length;
+  const messageVoice = path.length === 5 && path[1] === 3 && path[2] === -1 &&
+    (root === 37 || root === 38 || root === 49 || root === 65) &&
+    (op === 9 || op === 26 || op === 27);
+  if (messageVoice || (path.length === 1 && [18, 87, 88, 89, 90, 91].includes(root!))) {
+    const namedId = root === 87 || root === 88 || root === 89 ? named.indexOf(0) : -1;
+    const id = namedId >= 0 ? args[positional + namedId] : positional > 0 ? args[0] : undefined;
+    if (typeof id === 'number' && id >= 0) return {kind: 'voice', id};
+  }
+  const name = args[0];
+  if (typeof name !== 'string' || !name) return;
+  if (path.length === 1 && root === 41 && positional === 1)
+    return {kind: 'graphic', name, pattern: 0};
+  let index = (root === 37 || root === 38) && path[1] === 2 ? 2 : -1;
+  if (root === 38 && path[1] === 3 && path[2] === -1 && (path[4] === 30 || path[4] === 53))
+    index = 5;
+  if (index < 0) return;
+  while (path[index] === -1 && path[index + 2] === 93) index += 3;
+  if (path.length !== index + 3 || path[index] !== -1) return;
+  if (op === 38) {
+    const pattern = positional < 5 ? 0 : args[4];
+    if (typeof pattern === 'number' && pattern >= 0) return {kind: 'graphic', name, pattern};
+  }
+  if (op === 53 && name.includes('|')) return {kind: 'graphic', name, pattern: 0};
+  if (op === 120 || op === 121 || op === 122 || op === 143)
+    return {kind: 'movie', name, loop: op === 121};
 }
 
 class ReturnFromHostScene {}
@@ -192,7 +264,12 @@ class Frame {
     readonly parameters: Argument[] = [],
   ) {
     this.pc = offset;
-    this.code = byteDataView(scene.code);
+    let code = sceneCodeViews.get(scene.code);
+    if (!code) {
+      code = byteDataView(scene.code);
+      sceneCodeViews.set(scene.code, code);
+    }
+    this.code = code;
   }
   byte(): number {
     return this.code.getUint8(this.pc++);
@@ -206,7 +283,9 @@ class Frame {
     const count = this.word();
     if (count < 0 || count > (this.code.byteLength - this.pc) / 4)
       throw new Error('Invalid Siglus argument table');
-    return Array.from({length: count}, () => this.word());
+    const words: number[] = [];
+    for (let index = 0; index < count; index++) words.push(this.word());
+    return words;
   }
   pop(): Argument {
     const value = this.stack.pop();
@@ -219,12 +298,21 @@ class Frame {
     return value;
   }
   path(): number[] {
+    const stack = this.stack;
     const start = this.points.pop();
-    if (start === undefined || this.stack.length <= start)
+    if (start === undefined || stack.length <= start)
       throw new Error('Missing Siglus element path');
-    return this.stack
-      .splice(start)
-      .flatMap((value) => (Array.isArray(value) ? (value as readonly number[]) : [Number(value)]));
+    const path: number[] = [];
+    for (let index = start; index < stack.length; index++) {
+      const value = stack[index]!;
+      if (Array.isArray(value)) {
+        for (const member of value as readonly number[]) path.push(member);
+      } else {
+        path.push(Number(value));
+      }
+    }
+    stack.length = start;
+    return path;
   }
   args(): Argument[] {
     return this.readArguments(this.word());
@@ -243,7 +331,7 @@ class Frame {
         args.push(this.path());
       } else throw new Error(`Unsupported Siglus argument form ${form}`);
     }
-    return args.reverse();
+    return count > 1 ? args.reverse() : args;
   }
 }
 
@@ -254,6 +342,7 @@ export class SiglusVm {
   private readonly frames: Frame[] = [];
   private readonly sceneJumps = new Map<Frame, Frame>();
   private readonly prunedFrames = new WeakSet<Frame>();
+  private readonly taskBudget = new HostTaskBudget();
   private pendingLoad?: {checkpoint: SiglusCheckpoint; beforeResume: () => Promise<void>};
 
   private readonly flagCount: number;
@@ -328,19 +417,19 @@ export class SiglusVm {
     };
   }
 
-  /** Scan upcoming instructions without mutating VM state to extract literal voice IDs for prefetching. */
-  peekUpcomingVoices(limit = 2, maxInstructions = 256): number[] {
+  /** Read literal asset requests up to the next text or input boundary without running the script. */
+  peekNextLineAssets(limit = 8, maxInstructions = 384): SiglusLineAsset[] {
     if (limit <= 0 || !this.frames.length) return [];
-    const voices: number[] = [];
-    const seen = new Set<number>();
+    const assets: SiglusLineAsset[] = [];
+    const seen = new Set<string>();
     const visitedJumps = new Set<number>();
     let frameIndex = this.frames.length - 1;
     let frame = this.sceneJumps.get(this.frames[frameIndex]!) ?? this.frames[frameIndex]!;
     let pc = frame.pc;
-    let stack: unknown[] = [];
-    let points: number[] = [];
+    let stack: unknown[] = [...frame.stack];
+    let points = [...frame.points];
     try {
-      for (let step = 0; step < maxInstructions && voices.length < limit; step++) {
+      for (let step = 0; step < maxInstructions && assets.length < limit; step++) {
         const code = frame.code;
         if (pc < 0 || pc >= code.byteLength) break;
         const readWord = (): number => {
@@ -374,7 +463,7 @@ export class SiglusVm {
           case 2: {
             const form = readWord();
             const raw = readWord();
-            stack.push(form === 10 ? raw : null);
+            stack.push(form === 20 ? frame.scene.strings[raw] : form === 10 ? raw : null);
             break;
           }
           case 3:
@@ -431,12 +520,13 @@ export class SiglusVm {
             break;
           case 21:
           case 22:
-            if (voices.length === 0 && frameIndex > 0) {
+            if (frameIndex > 0) {
               frameIndex--;
               frame = this.sceneJumps.get(this.frames[frameIndex]!) ?? this.frames[frameIndex]!;
               pc = frame.pc;
-              stack = [];
-              points = [];
+              stack = [...frame.stack];
+              points = [...frame.points];
+              if (frame.pendingRetForm) stack.push(null);
             } else {
               step = maxInstructions;
             }
@@ -467,29 +557,35 @@ export class SiglusVm {
               step = maxInstructions;
               break;
             }
-            pc += namedCount * 4;
+            const named = Array.from({length: namedCount}, readWord).reverse();
             const retForm = readWord();
             const start = points.pop();
             const rawPath =
               start !== undefined && stack.length > start ? stack.splice(start) : [];
             const path = rawPath.flatMap((v) =>
-              Array.isArray(v) ? (v as number[]) : [typeof v === 'number' ? v : -1],
+              Array.isArray(v) ? (v as number[]) : [typeof v === 'number' ? v : Number.NaN],
             );
             if (hasTrailingReadFlag(path)) pc += 4;
-            if (path.length === 1) {
-              const id = path[0]!;
-              if (id === 3 || id === 4 || id === 5) {
-                step = maxInstructions;
-                break;
-              }
-              if (
-                (id === 18 || id === 91 || id === 87 || id === 88 || id === 89) &&
-                typeof args[0] === 'number' &&
-                args[0] >= 0 &&
-                !seen.has(args[0])
-              ) {
-                seen.add(args[0]);
-                voices.push(args[0]);
+            if (lineBoundary(path)) return assets;
+            const id = path.length === 1 ? path[0]! : -1;
+            const include = elementOwner(id) === elementOwner(globalCommand);
+            let asset: SiglusLineAsset | undefined;
+            if (include) {
+              const name = this.pack.commandNames[elementIndex(id)];
+              const hint = name && lineAssetIncludes.get(name);
+              // An unrecognized script routine can branch, display text, or wait for input.
+              if (!hint) return assets;
+              const [kind, arg] = hint;
+              const resource = args[arg];
+              if (typeof resource === 'string' && resource) asset = {kind, name: resource};
+            } else {
+              asset = literalLineAsset(path, args, named);
+            }
+            if (asset) {
+              const key = JSON.stringify(asset);
+              if (!seen.has(key)) {
+                seen.add(key);
+                assets.push(asset);
               }
             }
             if (retForm !== 0) {
@@ -499,9 +595,7 @@ export class SiglusVm {
             break;
           }
           case 49:
-            pc += 4;
-            stack.pop();
-            break;
+            return assets;
           case 50:
             stack.pop();
             break;
@@ -513,7 +607,7 @@ export class SiglusVm {
     } catch {
       // Best-effort read-only prefetch; ignore partial/symbolic stack shapes cleanly.
     }
-    return voices;
+    return assets;
   }
 
   requestLoad(checkpoint: SiglusCheckpoint, beforeResume: () => Promise<void>): never {
@@ -756,7 +850,9 @@ export class SiglusVm {
     const scene = this.pack.scene(name);
     const offset = scene.entries[label];
     if (offset === undefined) throw new Error(`Missing Siglus entry ${name}:${label}`);
-    return this.labelFrame(scene, offset, parameters);
+    const frame = this.labelFrame(scene, offset, parameters);
+    this.services.sceneEntered?.(scene);
+    return frame;
   }
 
   private labelFrame(scene: SiglusScene, offset: number, parameters: Argument[]): Frame {
@@ -772,7 +868,8 @@ export class SiglusVm {
   }
 
   private propertyForm(frame: Frame, path: readonly number[]): number | undefined {
-    const [root = 0, member = 0] = path;
+    const root = path[0] ?? 0;
+    const member = path[1] ?? 0;
     if (root === localRoot) {
       if (elementOwner(member) === callProperty)
         return [...frame.declarations.values()][elementIndex(member)];
@@ -801,35 +898,50 @@ export class SiglusVm {
     if (owned !== undefined) return owned;
     const root = path[0] ?? 0;
     // Native 1.1.141.3 0x55d3d0: intlist bit views apply to ALL intlists (A..F, cur_call.L, declared intlist).
-    if (path.length >= 4 && path.at(-2) === -1) {
-      const bitWidth = this.intListBitWidth(path.at(-3)!);
+    const length = path.length;
+    const bitWidth = length >= 4 && path[length - 2] === -1
+      ? this.intListBitWidth(path[length - 3]!)
+      : 0;
+    if (bitWidth) {
       const basePath = path.slice(0, -3);
-      const idx = path.at(-1)!;
-      if (bitWidth > 0 && this.isIntListReceiver(frame, basePath)) {
+      const idx = path[length - 1]!;
+      if (this.isIntListReceiver(frame, basePath)) {
         if (idx < 0) return 0;
         const mask = (1 << bitWidth) - 1;
         const perWord = 32 / bitWidth;
         const wordIdx = Math.floor(idx / perWord);
         const shift = (idx % perWord) * bitWidth;
-        const cur = Number(this.property(frame, [...basePath, -1, wordIdx])) | 0;
+        const wordPath = [...basePath, -1, wordIdx];
         if (value !== undefined) {
+          const cur = Number(this.property(frame, wordPath)) | 0;
           this.property(
             frame,
-            [...basePath, -1, wordIdx],
+            wordPath,
             (cur & ~(mask << shift)) | ((Number(value) & mask) << shift),
           );
         }
-        return ((Number(this.property(frame, [...basePath, -1, wordIdx])) | 0) >>> shift) & mask;
+        return ((Number(this.property(frame, wordPath)) | 0) >>> shift) & mask;
       }
     }
     const index = elementIndex(root);
     const sceneProperty =
       elementOwner(root) === userProperty && index >= this.pack.properties.length / 2;
     const store = root === localRoot ? frame.locals : this.globals;
-    const key = (sceneProperty ? frame.scene.name + ':' : '') + path.join('.');
-    if (value !== undefined) store.set(key, value);
-    const form = this.propertyForm(frame, path) ?? ([34, 35, 106, 107].includes(root) ? 20 : 0);
-    return store.get(key) ?? (form === 20 || form === 21 ? '' : 0);
+    const pathKey = path.length === 2
+      ? `${root}.${path[1]}`
+      : path.length === 3
+        ? `${root}.${path[1]}.${path[2]}`
+        : path.join('.');
+    const key = sceneProperty ? `${frame.scene.name}:${pathKey}` : pathKey;
+    if (value !== undefined) {
+      store.set(key, value);
+      return value;
+    }
+    const stored = store.get(key);
+    if (stored !== undefined) return stored;
+    const stringRoot = root === 34 || root === 35 || root === 106 || root === 107;
+    const form = this.propertyForm(frame, path) ?? (stringRoot ? 20 : 0);
+    return form === 20 || form === 21 ? '' : 0;
   }
 
   private setList(
@@ -860,8 +972,20 @@ export class SiglusVm {
       if (steps % 8192 === 0) {
         this.signal.throwIfAborted();
         if (steps) {
-          await new Promise<void>((resolve) => scheduleFrameDeadline(this.services.yieldDelay?.() ?? 0, resolve));
-          this.signal.throwIfAborted();
+          const delay = this.services.yieldDelay?.() ?? 0;
+          // A configured sleep is part of playback. Otherwise yield only when
+          // the host's work slice has run out, without nested timer delays.
+          if (delay > 0) {
+            await new Promise<void>((resolve) => scheduleFrameDeadline(delay, resolve));
+            this.taskBudget.reset();
+            this.signal.throwIfAborted();
+          } else {
+            const yieldTask = this.taskBudget.checkpoint();
+            if (yieldTask) {
+              await yieldTask;
+              this.signal.throwIfAborted();
+            }
+          }
         }
       }
       const offset = frame.pc;
@@ -1025,7 +1149,7 @@ export class SiglusVm {
             const name = this.pack.commandNames[include];
             const readFlag = hasTrailingReadFlag(path) ? frame.word() : undefined;
             const command = {...position(), path, args, named, name, readFlag};
-            this.services.trace({...command, tag: 'command'});
+            this.services.trace?.({...command, tag: 'command'});
             const pushResult = (value: Argument): void => {
               if (retForm === 0) return;
               if (retForm === 23 && Array.isArray(value)) {
@@ -1220,9 +1344,9 @@ export class SiglusVm {
               pushResult(value);
               break;
             }
-            const receiverPath = path.slice(0, -1);
+            const receiverPath = path.length > 1 ? path.slice(0, -1) : emptyPath;
             const member = path.at(-1)!;
-            const form = this.propertyForm(frame, receiverPath);
+            const form = receiverPath.length ? this.propertyForm(frame, receiverPath) : undefined;
             const declaredList =
               elementOwner(receiverPath[0]!) === userProperty && receiverPath.length === 1;
             const localDeclaration = receiverPath[0] === localRoot && receiverPath.length === 2 &&
@@ -1332,10 +1456,13 @@ export class SiglusVm {
             frame.pendingRetForm = retForm;
             let result: Argument | undefined;
             try {
-              result =
+              const handled =
                 typeof receiver === 'string'
                   ? this.stringCommand(receiver, member, args)
-                  : await this.services.command(command);
+                  : this.services.command(command);
+              result = handled && typeof handled === 'object' && 'then' in handled
+                ? await handled
+                : handled;
             } finally {
               frame.pendingRetForm = undefined;
             }
@@ -1378,7 +1505,7 @@ export class SiglusVm {
               value: String(frame.scalar()),
               readFlag,
             };
-            this.services.trace(tag);
+            this.services.trace?.(tag);
             const writing = this.services.message(tag);
             if (writing) await writing;
             break;

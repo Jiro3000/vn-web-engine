@@ -1,5 +1,4 @@
 import type {ByteSource} from '../../core/source.js';
-import {workerSourceOf, type WorkerSource} from '../../core/worker-source.js';
 import {BrowserWindowDisplayHost} from '../../platform/browser-window-display.js';
 import {WorkerPool} from '../../platform/worker-pool.js';
 import {
@@ -61,11 +60,12 @@ export type WipeSpec = FanWipe | CustomMaskWipe;
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
 let nextWipeMaskId = 0;
-const isLittleEndian = new Uint8Array(new Uint32Array([0x01020304]).buffer)[0] === 4;
 const GRAPHIC_CACHE_MAX_BYTES = 192 * 1024 * 1024;
 const GRAPHIC_CACHE_MAX_ENTRIES = 256;
 const COMPOSITE_CACHE_MAX_BYTES = 128 * 1024 * 1024;
 const COMPOSITE_CACHE_MAX_ENTRIES = 96;
+const CAST_ATLAS_WARM_FILES = 12;
+const CAST_ATLAS_WARM_BYTES = 24 * 1024 * 1024;
 
 interface SiglusTextFragment {
   text: string;
@@ -698,7 +698,11 @@ export function orderedObjects(
   assignSlotId = false,
   childSortType = 0,
 ): DrawObject[] {
-  return [...objects]
+  const visible: [number, DrawObject][] = [];
+  objects.forEach((object, slot) => {
+    if (object.visible) visible.push([slot, object]);
+  });
+  return visible
     .sort(
       ([a, first], [b, second]) =>
         (childSortType === 1 ? (second.z ?? 0) - (first.z ?? 0) : 0) ||
@@ -826,6 +830,12 @@ function registerAnimatedNumber(name: string): void {
 class MissingSiglusImageError extends Error {}
 
 export class SiglusDisplay {
+  private castAtlasWarm?: {
+    literals: readonly string[];
+    bytes: Map<ByteSource, Promise<Uint8Array>>;
+  };
+  private castAtlasWarmJob?: Promise<void>;
+  private preloadedMovie?: {name: string; loop: boolean; pending: Promise<SiglusOmvPlayback>};
   readonly stage = document.createElement('div');
   private readonly sceneLayers = document.createElement('div');
   private readonly stageContent = document.createElement('div');
@@ -963,8 +973,8 @@ export class SiglusDisplay {
   private readonly portrait = document.createElement('div');
   private readonly media = new Map<string, Promise<G00Image>>();
   private readonly g00Buffers = new Map<number, {path: string; image: Promise<G00Image>}>();
-  private g00Worker?: WorkerPool<WorkerSource, G00Resource>;
-  private readonly graphicCache = new Map<string, {graphic: Graphic; bytes: number}>();
+  private g00Worker?: WorkerPool<Uint8Array<ArrayBuffer>, G00Resource>;
+  private readonly graphicCache = new Map<string, {graphic: Graphic; bytes: number; cuts: number}>();
   private graphicCacheBytes = 0;
   private readonly numberGraphicCache = new Map<string, Graphic>();
   private readonly inFlightGraphics = new Map<string, Promise<Graphic>>();
@@ -985,6 +995,7 @@ export class SiglusDisplay {
   private refreshGeneration = 0;
   private activeWipeLayer?: HTMLElement;
   private readonly wipeMaskUrlCache = new WeakMap<WipeSpec, string>();
+  private readonly fanMaskUrls = new Map<number, string>();
   private dynamicColorFilterId = 0;
   private readonly systemLayerDraws = new WeakMap<HTMLElement, object>();
   private wipe?: Animation;
@@ -1036,6 +1047,7 @@ export class SiglusDisplay {
   readonly windowDisplay: BrowserWindowDisplayHost;
   private readonly click: (event: MouseEvent) => void;
   private readonly pointerDown: (event: PointerEvent) => void;
+  private pressedDialoguePointer?: number;
   private readonly key: (event: KeyboardEvent) => void;
 
   constructor(
@@ -1051,6 +1063,7 @@ export class SiglusDisplay {
     cancel: () => boolean,
     private readonly onButtonSound?: (seNo: number, kind: 'hit' | 'push' | 'decide') => void,
     toggleHideMessage?: () => boolean,
+    canAdvanceDialogueOnPress?: () => boolean,
   ) {
     this.spaceHideIds = parseSpaceHideObjectIds(config);
     this.layerOrders = parseLayerOrders(config);
@@ -1147,8 +1160,22 @@ export class SiglusDisplay {
         }
         pushKey(event.button === 0 ? 0 : 1, true);
       }
-      if (event.button === 0 && this.hasTextSelection())
+      if (event.button !== 0) return;
+      if (this.hasTextSelection()) {
         this.stage.ownerDocument.getSelection()?.removeAllRanges();
+        return;
+      }
+      const target = event.target as Element | null;
+      if (
+        event.isTrusted && event.isPrimary && event.pointerType === 'mouse' &&
+        !event.defaultPrevented && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
+        !this.systemInput && target && !this.message.contains(target) &&
+        !target.closest('button, a, input, textarea, select, label, [contenteditable]') &&
+        canAdvanceDialogueOnPress?.()
+      ) {
+        this.pressedDialoguePointer = event.pointerId;
+        this.advance();
+      }
     };
     this.key = (event) => {
       const vk = this.recordKeyInput(event);
@@ -1196,6 +1223,21 @@ export class SiglusDisplay {
       }
     };
     this.stage.tabIndex = 0;
+    this.stage.addEventListener('pointerdown', (event) => {
+      if (event.button === 0) this.pressedDialoguePointer = undefined;
+    }, {capture: true, signal});
+    // The physical press already advanced the script. Consume its trailing click
+    // before it can advance again or activate a control on the newly drawn page.
+    this.stage.addEventListener('click', (event) => {
+      if (
+        !event.isTrusted || event.detail === 0 || event.button !== 0 ||
+        this.pressedDialoguePointer === undefined ||
+        ('pointerId' in event && event.pointerId !== this.pressedDialoguePointer)
+      ) return;
+      this.pressedDialoguePointer = undefined;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, {capture: true, signal});
     this.stage.addEventListener('click', this.click);
     this.stage.addEventListener('pointerdown', this.pointerDown);
     this.stage.addEventListener('pointerenter', (event) => this.trackPointer(event));
@@ -1210,7 +1252,10 @@ export class SiglusDisplay {
       this.stage.addEventListener(type, (event) => {
         if (type === 'pointerup' && (event.button === 0 || event.button === 2))
           pushKey(event.button === 0 ? 0 : 1, false);
-        if (type === 'pointercancel') this.clearInput(true);
+        if (type === 'pointercancel') {
+          if (this.pressedDialoguePointer === event.pointerId) this.pressedDialoguePointer = undefined;
+          this.clearInput(true);
+        }
         this.pressed = undefined;
         const held = this.heldButton;
         if (held?.pointerId !== event.pointerId) return;
@@ -1235,6 +1280,7 @@ export class SiglusDisplay {
       });
     const onWindowPointerEnd = (event: PointerEvent) => {
       if (this.stage.contains(event.target as Node | null)) return;
+      if (this.pressedDialoguePointer === event.pointerId) this.pressedDialoguePointer = undefined;
       if (event.type === 'pointerup' && (event.button === 0 || event.button === 2))
         pushKey(event.button === 0 ? 0 : 1, false);
       this.pressed = undefined;
@@ -2584,29 +2630,32 @@ export class SiglusDisplay {
   private async readG00(file: ByteSource): Promise<G00Image> {
     const signal = this.signal;
     signal.throwIfAborted();
-    const pool = (this.g00Worker ??= new WorkerPool<WorkerSource, G00Resource>(
+    const pool = (this.g00Worker ??= new WorkerPool<Uint8Array<ArrayBuffer>, G00Resource>(
       () => new Worker(new URL('./g00-worker.js', import.meta.url), {type: 'module'}),
     ));
+    // Start file I/O independently of the decoder queue. Scene warming shares
+    // the same compressed bytes, including a read that is still in flight.
+    const read = () => file.read(0, file.size, signal);
+    const warming = this.castAtlasWarm?.bytes.get(file);
+    const bytes = await (warming ? warming.catch(read) : read());
+    signal.throwIfAborted();
     if (pool.available) {
-      const source = await workerSourceOf(file, signal);
-      signal.throwIfAborted();
-      const decoded = await pool.run(source);
+      const input = bytes.slice();
+      const decoded = await pool.run(input, [input.buffer]);
       signal.throwIfAborted();
       if (decoded) return new G00Image(decoded);
     }
-    const bytes = await file.read(0, file.size, signal);
-    signal.throwIfAborted();
     return new G00Image(bytes);
   }
 
-  private rememberGraphic(key: string, graphic: Graphic): void {
+  private rememberGraphic(key: string, graphic: Graphic, cuts: number): void {
     const existing = this.graphicCache.get(key);
     if (existing) {
       this.graphicCacheBytes -= existing.bytes;
       this.graphicCache.delete(key);
     }
     const bytes = Math.max(4, graphic.width * graphic.height * (graphic.pixels ? 8 : 4));
-    this.graphicCache.set(key, {graphic, bytes});
+    this.graphicCache.set(key, {graphic, bytes, cuts});
     this.graphicCacheBytes += bytes;
     while (
       this.graphicCache.size > GRAPHIC_CACHE_MAX_ENTRIES ||
@@ -2648,12 +2697,14 @@ export class SiglusDisplay {
     if (this.files.has(`g00/${split.toLowerCase()}.g00`)) return this.graphic(split);
     const cut = embeddedCut(this.files, name);
     if (cut) [name, pattern] = cut;
+    // The rendered cut can outlive the much larger decompressed atlas.
+    const cached = this.graphicCache?.get(`${name.toLowerCase()}#${pattern}`);
+    if (cached && pattern >= 0 && pattern < cached.cuts) return this.graphic(name, pattern);
     let resource: G00Image;
     try {
       resource = await this.resource(name);
     } catch (error) {
-      // Native 1.1.141.3 0x636220 lines 6294-6306: missing G00 logs a non-fatal warning and
-      // returns an empty album (null graphic) without aborting the running script.
+      // Native 1.1.141.3 0x636220 returns an empty album for missing assets.
       if (error instanceof MissingSiglusImageError) return undefined;
       throw error;
     }
@@ -2952,34 +3003,18 @@ export class SiglusDisplay {
           centerY: 0,
         };
       } else {
-        const {width, height, x, y, centerX, centerY, contentBounds, bgra} =
-          resource.frame(pattern);
-        const imageData = new ImageData(width, height);
-        const rgba = imageData.data;
-        if (isLittleEndian && (bgra.byteOffset & 3) === 0 && (bgra.byteLength & 3) === 0) {
-          const src32 = new Uint32Array(bgra.buffer, bgra.byteOffset, bgra.byteLength >>> 2);
-          const dst32 = new Uint32Array(rgba.buffer, rgba.byteOffset, rgba.byteLength >>> 2);
-          const count = src32.length;
-          for (let i = 0; i < count; i++) {
-            const px = src32[i]!;
-            dst32[i] = (px & 0xff00ff00) | ((px & 0xff) << 16) | ((px >>> 16) & 0xff);
-          }
-        } else {
-          for (let i = 0; i < bgra.length; i += 4) {
-            rgba[i] = bgra[i + 2]!;
-            rgba[i + 1] = bgra[i + 1]!;
-            rgba[i + 2] = bgra[i]!;
-            rgba[i + 3] = bgra[i + 3]!;
-          }
-        }
-        const image = await createImageBitmap(imageData, {colorSpaceConversion: 'none'});
+        const {width, height, x, y, centerX, centerY, contentBounds, rgba} =
+          resource.rgbaFrame(pattern);
+        const image = await createImageBitmap(new ImageData(rgba, width, height), {
+          colorSpaceConversion: 'none',
+        });
         if (this.signal.aborted) {
           image.close();
           this.signal.throwIfAborted();
         }
         result = {image, width, height, x, y, centerX, centerY, contentBounds, pixels: rgba};
       }
-      this.rememberGraphic(cacheKey, result);
+      this.rememberGraphic(cacheKey, result, resource.count);
       return result;
     })();
     this.inFlightGraphics.set(cacheKey, job);
@@ -3186,7 +3221,8 @@ export class SiglusDisplay {
     if (graphic.pixels) {
       return graphic.pixels[(iy * graphic.width + ix) * 4 + channel]!;
     }
-    const canvas = graphic.image instanceof HTMLCanvasElement ? graphic.image : this.node(graphic);
+    const canvas =
+      graphic.image instanceof HTMLCanvasElement ? graphic.image : this.node(graphic, true);
     return canvas.getContext('2d')!.getImageData(ix, iy, 1, 1).data[channel]!;
   }
 
@@ -3194,13 +3230,21 @@ export class SiglusDisplay {
     return this.graphicPixelChannel(graphic, x, y, 3);
   }
 
-  private node(graphic: Graphic): HTMLCanvasElement {
+  private node(graphic: Graphic, readFrequently = false): HTMLCanvasElement {
     const canvas = document.createElement('canvas');
     canvas.width = graphic.width;
     canvas.height = graphic.height;
     canvas.style.cssText = `position:absolute;left:${graphic.x}px;top:${graphic.y}px`;
     if (graphic.width > 0 && graphic.height > 0) {
-      canvas.getContext('2d', {willReadFrequently: true})!.drawImage(graphic.image, 0, 0);
+      const image = graphic.image;
+      const context = canvas.getContext('2d', {willReadFrequently: readFrequently})!;
+      const draw = () => context.drawImage(image, 0, 0);
+      draw();
+      if (!readFrequently) {
+        canvas.addEventListener('contextrestored', () => {
+          if (canvas.isConnected) draw();
+        });
+      }
     }
     return canvas;
   }
@@ -3657,6 +3701,18 @@ export class SiglusDisplay {
   private async preloadObjectGraphics(objects: Iterable<DrawObject>): Promise<void> {
     const jobs: Promise<unknown>[] = [];
     const now = performance.now();
+    const queueFrame = (object: DrawObject, pattern: number) => {
+      const frames = object.frames;
+      // An explicit undefined is a resolved missing cut. A sparse slot still needs lookup.
+      if (pattern in frames) return;
+      jobs.push(
+        this.objectGraphic(object.name, pattern)
+          .then((graphic) => {
+            frames[pattern] = graphic;
+          })
+          .catch(() => {}),
+      );
+    };
     const visit = (list: Iterable<DrawObject>) => {
       for (const object of list) {
         if (!object.visible) continue;
@@ -3669,16 +3725,7 @@ export class SiglusDisplay {
           object.type !== 11 &&
           object.pattern >= 0
         ) {
-          if (!object.frames[object.pattern]) {
-            const pat = object.pattern;
-            jobs.push(
-              this.objectGraphic(object.name, pat)
-                .then((g) => {
-                  if (g) object.frames[pat] = g;
-                })
-                .catch(() => {}),
-            );
-          }
+          queueFrame(object, object.pattern);
           const patEv = object.intEvents?.get('ch:90');
           if (
             patEv &&
@@ -3689,15 +3736,7 @@ export class SiglusDisplay {
             const lo = Math.max(0, Math.min(patEv.from, patEv.target));
             const hi = Math.min(lo + 64, Math.max(patEv.from, patEv.target));
             for (let p = lo; p <= hi; p++) {
-              if (!object.frames[p]) {
-                jobs.push(
-                  this.objectGraphic(object.name, p)
-                    .then((g) => {
-                      if (g) object.frames[p] = g;
-                    })
-                    .catch(() => {}),
-                );
-              }
+              if (p !== object.pattern) queueFrame(object, p);
             }
           }
         }
@@ -3705,7 +3744,7 @@ export class SiglusDisplay {
       }
     };
     visit(objects);
-    if (jobs.length > 1) await Promise.all(jobs);
+    if (jobs.length) await Promise.all(jobs);
   }
 
   private async drawObjects(
@@ -3978,10 +4017,9 @@ export class SiglusDisplay {
             centerY: 0,
             contentBounds: undefined,
           }
-        : (object.frames[object.pattern] ?? (
-            object.type === 11 ? undefined :
-              (object.frames[object.pattern] = await this.objectGraphic(object.name, object.pattern))
-          ));
+        : object.type === 11 || object.pattern in object.frames
+          ? object.frames[object.pattern]
+          : (object.frames[object.pattern] = await this.objectGraphic(object.name, object.pattern));
       if (!frame) {
         if (object.children) {
           const wrapper = await this.appendChildren(
@@ -4011,7 +4049,7 @@ export class SiglusDisplay {
         element.append(content);
       }
       let canvas: HTMLCanvasElement;
-      if ('image' in frame) canvas = this.node(frame);
+      if ('image' in frame) canvas = this.node(frame, object.button !== undefined);
       else {
         canvas = document.createElement('canvas');
         canvas.width = frame.width;
@@ -4043,7 +4081,9 @@ export class SiglusDisplay {
         const elapsed = performance.now() - started;
         if (object.pattern < 0 || object.pattern >= count) canvas.style.opacity = '0';
         for (let index = 0; index < count; index++) {
-          const graphic = (object.frames[index] ??= await this.objectGraphic(object.name, index));
+          const graphic = index in object.frames
+            ? object.frames[index]
+            : (object.frames[index] = await this.objectGraphic(object.name, index));
           if (!graphic) continue;
           const image = index === object.pattern ? canvas : this.node(graphic);
           if (image !== canvas) content.append(image);
@@ -4080,9 +4120,12 @@ export class SiglusDisplay {
             const seen = new Map<number, HTMLCanvasElement>();
             for (const p of seq) {
               if (seen.has(p)) continue;
-              const g = object.frames[p] ?? (await this.objectGraphic(object.name, p).catch(() => undefined));
+              const g = p in object.frames
+                ? object.frames[p]
+                : (await this.objectGraphic(object.name, p)
+                    .then((graphic) => (object.frames[p] = graphic))
+                    .catch(() => undefined));
               if (!g) continue;
-              object.frames[p] = g;
               const img = p === object.pattern ? canvas : this.node(g);
               if (img !== canvas) {
                 img.style.left = `${(g.x - g.centerX) - (frame.x - frame.centerX)}px`;
@@ -4996,7 +5039,12 @@ export class SiglusDisplay {
     speedMode = 0,
   ): Promise<void> {
     const {width, height} = this;
-    let maskHref = this.wipeMaskUrlCache.get(fan);
+    // Softness changes the transfer function. The fan raster depends only on
+    // the direction and quadrant for this fixed-size stage.
+    const fanKey = 'values' in fan ? undefined : fan.quadrant * 2 + Number(fan.reverse);
+    let maskHref = fanKey === undefined
+      ? this.wipeMaskUrlCache.get(fan)
+      : this.fanMaskUrls.get(fanKey);
     if (!maskHref) {
       const maskWidth = 'values' in fan ? fan.width : width;
       const maskHeight = 'values' in fan ? fan.height : height;
@@ -5011,7 +5059,8 @@ export class SiglusDisplay {
       }
       context.putImageData(pixels, 0, 0);
       maskHref = canvas.toDataURL();
-      this.wipeMaskUrlCache.set(fan, maskHref);
+      if (fanKey === undefined) this.wipeMaskUrlCache.set(fan, maskHref);
+      else this.fanMaskUrls.set(fanKey, maskHref);
     }
     const svg = document.createElementNS(svgNamespace, 'svg');
     svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
@@ -5470,11 +5519,47 @@ export class SiglusDisplay {
     }
   }
 
-  async stageMovieEffect(checkpoint: SiglusMovieEffectCheckpoint): Promise<void> {
-    const basename = 'mov/' + checkpoint.name.toLowerCase();
+  private async loadMovie(name: string, loop: boolean): Promise<SiglusOmvPlayback> {
+    this.signal.throwIfAborted();
+    const basename = 'mov/' + name.toLowerCase();
     const source = this.files.get(basename + '.omv') ?? this.files.get(basename);
-    if (!source) throw new Error('Missing Siglus OMV ' + checkpoint.name);
-    const movie = await SiglusOmvPlayback.open(source, this.signal, checkpoint.loop);
+    if (!source) throw new Error('Missing Siglus OMV ' + name);
+    return SiglusOmvPlayback.open(source, this.signal, loop);
+  }
+
+  async preloadMovie(name: string, loop: boolean): Promise<void> {
+    if (this.preloadedMovie) return;
+    const entry = {name: name.toLowerCase(), loop, pending: this.loadMovie(name, loop)};
+    this.preloadedMovie = entry;
+    try {
+      await entry.pending;
+    } catch (error) {
+      if (this.preloadedMovie === entry) this.preloadedMovie = undefined;
+      throw error;
+    }
+  }
+
+  clearPreloadedMovie(): void {
+    const entry = this.preloadedMovie;
+    this.preloadedMovie = undefined;
+    if (entry) void entry.pending.then((movie) => movie.close(), () => {});
+  }
+
+  async openMovie(name: string, loop: boolean): Promise<SiglusOmvPlayback> {
+    const entry = this.preloadedMovie;
+    if (entry?.name === name.toLowerCase() && entry.loop === loop) {
+      this.preloadedMovie = undefined;
+      try {
+        return await entry.pending;
+      } catch {
+        // Retry a failed speculative read on demand.
+      }
+    }
+    return this.loadMovie(name, loop);
+  }
+
+  async stageMovieEffect(checkpoint: SiglusMovieEffectCheckpoint): Promise<void> {
+    const movie = await this.openMovie(checkpoint.name, checkpoint.loop);
     const layer = document.createElement('div');
     layer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
     // All stage effects are above the cast, and offset layer numbers preserve their order.
@@ -5959,6 +6044,80 @@ export class SiglusDisplay {
     this.portrait.replaceChildren(composite);
     this.currentFace = code;
     this.currentFaceCostume = costume;
+  }
+
+  async preloadPortrait(code: string): Promise<void> {
+    const parts = /^([a-z][a-z0-9])(\d\d)(\d\d)$/i.exec(code);
+    if (parts) await this.spriteFace('bs2_', parts[1]!, parts[2]!, parts[3]!);
+  }
+
+  async preloadGraphic(name: string, pattern: number): Promise<void> {
+    if (isCompositeGraphic(name) && parseSiglusCompositeSpec(name).layers.length > 4) return;
+    await this.objectGraphic(name, pattern);
+  }
+
+  private castAtlasNames(code: string): {base?: string; face?: string; expression: number} | undefined {
+    const codeParts = /^(bs[123]_)?([a-z][a-z0-9]\d)(\d)_(\d\d)$/i.exec(code.toLowerCase());
+    if (!codeParts) return;
+    const [, size = 'bs2_', actor, arm, expression] = codeParts;
+    const actorPrefix = size + actor;
+    const exists = (name: string) => this.files.has(`g00/${name}.g00`);
+    // Compact codes use the library's neutral direction, with wildcard fallbacks.
+    const base = [`${actorPrefix}_basex${arm}`, `${actorPrefix}_base4${arm}`].find(exists);
+    const face = [
+      `${actorPrefix}_face4${arm}1`,
+      `${actorPrefix}_face4x1`,
+      `${actorPrefix}_facex${arm}1`,
+      `${actorPrefix}_face001`,
+    ].find(exists);
+    return {base, face, expression: Math.max(0, Number(expression) - 1)};
+  }
+
+  async preloadCastFace(code: string): Promise<void> {
+    const atlas = this.castAtlasNames(code);
+    if (!atlas) return;
+    await Promise.all([
+      atlas.base && this.objectGraphic(atlas.base, 0, true),
+      atlas.face && this.objectGraphic(atlas.face, atlas.expression, true),
+    ]);
+  }
+
+  warmSceneCastAtlases(literals: readonly string[]): void {
+    if (this.castAtlasWarm?.literals === literals) return;
+    const scene = {literals, bytes: new Map<ByteSource, Promise<Uint8Array>>()};
+    const files = new Map<ByteSource, string>();
+    let size = 0;
+    for (const code of literals) {
+      // The compact action spelling identifies cast changes without evaluating scripts.
+      if (!/^[a-z][a-z0-9]\d\d_\d\d$/i.test(code)) continue;
+      const atlas = this.castAtlasNames(code);
+      for (const name of [atlas?.base, atlas?.face]) {
+        if (!name || files.size >= CAST_ATLAS_WARM_FILES) continue;
+        const path = `g00/${name}.g00`;
+        const file = this.files.get(path);
+        if (!file || files.has(file) || size + file.size > CAST_ATLAS_WARM_BYTES) continue;
+        files.set(file, path);
+        size += file.size;
+      }
+      if (files.size >= CAST_ATLAS_WARM_FILES) break;
+    }
+    if (!files.size) return;
+    this.castAtlasWarm = scene;
+    const warm = async () => {
+      for (const [file, path] of files) {
+        if (this.castAtlasWarm !== scene || this.signal.aborted) break;
+        if (this.media.has(path)) continue;
+        const bytes = Promise.resolve().then(() => file.read(0, file.size, this.signal));
+        scene.bytes.set(file, bytes);
+        try {
+          await bytes;
+        } catch {
+          scene.bytes.delete(file);
+        }
+      }
+    };
+    // Keep only compressed data, with one background read at a time.
+    this.castAtlasWarmJob = Promise.resolve(this.castAtlasWarmJob).then(warm);
   }
 
   private spriteFace(prefix: string, actor: string, pose: string, expression: string) {
@@ -6466,19 +6625,26 @@ export class SiglusDisplay {
         frames.push(await this.graphic(file, cut));
       }
       const primaryFrame = frames[Math.min(Math.max(0, baseCut), frames.length - 1)]!;
-      const canvas = this.node(primaryFrame);
+      const canvas = this.node(primaryFrame, true);
       canvas.style.left = '0';
       canvas.style.top = '0';
       canvas.style.pointerEvents = 'none';
+      let paintedGraphic = primaryFrame;
+      let paintedState: ButtonActionState | undefined;
       const applyState = (spec: ButtonActionState, patno: number) => {
         const cutIndex = Math.max(
           0,
           Math.min(frames.length - 1, baseCut + patno + spec.cutOffset),
         );
         const graphic = frames[cutIndex] ?? primaryFrame;
-        const context = canvas.getContext('2d')!;
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(graphic.image, 0, 0);
+        if (graphic !== paintedGraphic) {
+          const context = canvas.getContext('2d')!;
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(graphic.image, 0, 0);
+          paintedGraphic = graphic;
+        }
+        if (spec === paintedState) return;
+        paintedState = spec;
         canvas.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
         canvas.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
         const brightness = 1 + spec.bright / 255 - spec.dark / 255;
@@ -6955,6 +7121,7 @@ export class SiglusDisplay {
 
   dispose(): void {
     this.clearScreenEffectAnimation();
+    this.castAtlasWarm = undefined;
     this.g00Worker?.terminate();
     this.systemLayerDraws.delete(this.systemLayer);
     this.systemLayerDraws.delete(this.systemFrontLayer);
@@ -6977,6 +7144,7 @@ export class SiglusDisplay {
     this.inFlightComposites.clear();
     this.maskUrlCache.clear();
     this.maskWipeCache.clear();
+    this.fanMaskUrls.clear();
     this.clearG00Buffers();
     this.media.clear();
     this.clearSelectionButtons();

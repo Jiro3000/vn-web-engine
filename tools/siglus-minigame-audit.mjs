@@ -9,6 +9,10 @@
  *
  * Usage:
  *   node tools/siglus-minigame-audit.mjs [hhp|urace|both]
+ *   SIGLUS_BENCH_DISPLAY=1 also measures rendering during each gameplay sample.
+ *   SIGLUS_FRAME_BUDGET_PERCENTILE  95 (default) or 99
+ *   SIGLUS_FRAME_BUDGET_BREAKDOWN=1  Include timeline events for the slowest frames
+ *   SIGLUS_FRAME_BUDGET_MS requires a renderer main-thread p95 below this budget.
  */
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
@@ -18,6 +22,7 @@ import {join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {sha256File} from '../tests/helpers/siglus-game-suite.mjs';
 import {DevToolsConnection} from './capture-browser-trace.mjs';
+import {startBrowserFrameBudget} from './browser-frame-budget.mjs';
 import {createStaticServer} from './serve-static.mjs';
 
 const TARGET = process.argv[2] ?? 'both';
@@ -130,6 +135,27 @@ async function runMinigameSession(mode) {
         throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
       }
       return result.value;
+    };
+
+    const startFrameSample = async () => {
+      const budget = process.env.SIGLUS_FRAME_BUDGET_MS;
+      const finishBudget = budget === undefined
+        ? undefined
+        : await startBrowserFrameBudget(
+          cdp, evaluate, Number(budget), Number(process.env.SIGLUS_FRAME_BUDGET_PERCENTILE ?? 95),
+          process.env.SIGLUS_FRAME_BUDGET_BREAKDOWN === '1',
+        );
+      await evaluate('window.__mng.startRaf()');
+      return async () => {
+        const stats = await evaluate('window.__mng.stopRaf()');
+        if (finishBudget) {
+          const result = await finishBudget();
+          stats.rendererBudget = result;
+          if (!result.passed)
+            errors.push(`[${mode}] Renderer frame work p${result.budgetPercentile} ${result[`rendererWorkP${result.budgetPercentile}Ms`]} ms must be below ${result.budgetMs} ms`);
+        }
+        return stats;
+      };
     };
 
     const waitFor = async (expr, timeoutMs = 40000) => {
@@ -256,7 +282,31 @@ async function runMinigameSession(mode) {
           window.__mng.scenes.push(detail.scene);
         }
       });
+      const renderCosts = {};
+      if (${process.env.SIGLUS_BENCH_DISPLAY === '1'}) {
+        for (const [owner, name] of [
+          [p, 'renderObjects'],
+          [p.display, 'drawObjects'],
+          [p.display, 'updateStageObjectPositions'],
+          [p.display, 'updateSystemObjectPositions'],
+        ]) {
+          const original = owner[name];
+          owner[name] = function (...args) {
+            if (!window.__mng.rafActive) return original.apply(this, args);
+            const metric = renderCosts[name] ??= {calls: 0, ms: 0, handled: 0};
+            metric.calls++;
+            const start = performance.now();
+            const result = original.apply(this, args);
+            const record = () => { metric.ms += performance.now() - start; };
+            if (result instanceof Promise) return result.finally(record);
+            if (result === true) metric.handled++;
+            record();
+            return result;
+          };
+        }
+      }
       window.__mng.startRaf = () => {
+        for (const name of Object.keys(renderCosts)) delete renderCosts[name];
         window.__mng.frameDeltas = [];
         window.__mng.rafActive = true;
         window.__mng.rafLast = performance.now();
@@ -280,6 +330,7 @@ async function runMinigameSession(mode) {
           p95Ms: Number(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))].toFixed(2)),
           maxMs: Number(sorted[sorted.length - 1].toFixed(2)),
           over50ms: d.filter(x => x > 50).length,
+          ...(Object.keys(renderCosts).length ? {renderCosts} : {}),
         };
       };
       window.__mng.snapshot = () => {
@@ -441,7 +492,7 @@ async function runMinigameSession(mode) {
       report.steps.push({step: 'hhp_entry', scene: snap.scene, activeButtons: snap.activeButtons.length, stageObjs: snap.stageObjCount, stageBtnObjs: snap.stageBtnObjs.length});
       console.log('[hhp] Entry:', snap.scene, 'domBtns:', snap.activeButtons.length, 'stageObjs:', snap.stageObjCount, 'stageBtns:', snap.stageBtnObjs.map(b => `${b.btn.group}:${b.btn.id}:${b.name}`));
 
-      // Advance through support select / ready / popup screens until active gameplay (___mng_hhp)
+      // Advance through support select / ready / popup screens until active gameplay (___mng_hhp).
       for (let guard = 0; guard < 12; guard++) {
         snap = await evaluate('window.__mng.snapshot()');
         if (snap.scene === '___mng_hhp' && snap.stageObjCount > 5 && snap.stageBtnObjs.some(b => /pause_btn|skill_btn/i.test(b.name))) {
@@ -486,11 +537,14 @@ async function runMinigameSession(mode) {
       }
 
       const prePlay = await evaluate('window.__mng.snapshot()');
+      const inputEnabled = prePlay.stageBtnObjs.some(
+        (b) => /pause_btn|skill_btn/i.test(b.name) && prePlay.activeGroups.includes(b.btn.group),
+      );
       console.log('[hhp] Active gameplay state:', prePlay.scene, 'domObjs:', prePlay.objectCount, 'stageObjs:', prePlay.stageObjCount, 'groups:', prePlay.activeGroups, 'FAs:', prePlay.frameActions.map(f => f.cmd));
-      report.steps.push({step: 'hhp_gameplay_start', scene: prePlay.scene, domObjs: prePlay.objectCount, stageObjs: prePlay.stageObjCount, stageBtnCount: prePlay.stageBtnObjs.length, activeGroups: prePlay.activeGroups, frameActions: prePlay.frameActions});
+      report.steps.push({step: 'hhp_gameplay_start', scene: prePlay.scene, inputEnabled, domObjs: prePlay.objectCount, stageObjs: prePlay.stageObjCount, stageBtnCount: prePlay.stageBtnObjs.length, activeGroups: prePlay.activeGroups, frameActions: prePlay.frameActions});
 
       // Drive active gameplay for ~3.5 seconds with mouse aim + firing sweeps + keyboard inputs while measuring rAF frame timing!
-      await evaluate('window.__mng.startRaf()');
+      const finishFrameSample = await startFrameSample();
       const r = prePlay.stageRect;
       const beforeMap = await evaluate('window.__mng.snapshot().stageObjStateMap');
       for (let wave = 0; wave < 10; wave++) {
@@ -508,7 +562,7 @@ async function runMinigameSession(mode) {
       }
       await pressKey(' ', 'Space', 32, 60);
       await pressKey('2', 'Digit2', 50, 50);
-      const rafStats = await evaluate('window.__mng.stopRaf()');
+      const rafStats = await finishFrameSample();
       const midPlay = await evaluate('window.__mng.snapshot()');
       report.frameStats.hhpGameplay = rafStats;
 
@@ -542,7 +596,7 @@ async function runMinigameSession(mode) {
         pauseTested,
         rafStats,
       });
-      console.log('[hhp] Frame stats:', rafStats, 'mutatedObjs:', mutatedObjs, 'pauseTested:', pauseTested);
+      console.log('[hhp] Frame stats:', rafStats, 'inputEnabledAtStart:', inputEnabled, 'mutatedObjs:', mutatedObjs, 'pauseTested:', pauseTested);
     }
 
     if (mode === 'urace') {
@@ -589,7 +643,7 @@ async function runMinigameSession(mode) {
       });
 
       // Drive active UMA race for ~4 seconds with keyboard keys (Up/Down/W/S/H/J/R/Y), mouse wheel (46.5), and skill/item buttons!
-      await evaluate('window.__mng.startRaf()');
+      const finishFrameSample = await startFrameSample();
       const beforeRaceMap = await evaluate('window.__mng.snapshot().stageObjStateMap');
       if (urSnap.stageRect) {
         await clickAt(urSnap.stageRect.left + urSnap.stageRect.width / 2, urSnap.stageRect.top + urSnap.stageRect.height / 2);
@@ -624,7 +678,7 @@ async function runMinigameSession(mode) {
           await delay(120);
         }
       }
-      const rafStats = await evaluate('window.__mng.stopRaf()');
+      const rafStats = await finishFrameSample();
       const afterRace = await evaluate('window.__mng.snapshot()');
       report.frameStats.uraceRace = rafStats;
       let raceMutatedObjs = 0;
@@ -676,7 +730,7 @@ async function runMinigameSession(mode) {
           if (kSnap.stageRect) await clickAt(kSnap.stageRect.left + kSnap.stageRect.width / 2, kSnap.stageRect.top + kSnap.stageRect.height / 2);
           await delay(450);
         }
-        await evaluate('window.__mng.startRaf()');
+        const finishFrameSample = await startFrameSample();
         const beforeK = await evaluate('window.__mng.snapshot()');
         const hitOkBtns = beforeK.activeButtons.filter(b => b.hitOk);
         if (hitOkBtns.length > 0) {
@@ -692,7 +746,7 @@ async function runMinigameSession(mode) {
             await delay(200);
           }
         }
-        const kRaf = await evaluate('window.__mng.stopRaf()');
+        const kRaf = await finishFrameSample();
         const afterK = await evaluate('window.__mng.snapshot()');
         report.frameStats[sceneName] = kRaf;
         report.steps.push({

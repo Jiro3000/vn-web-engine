@@ -10,10 +10,13 @@
  *
  * Usage:
  *   node tools/benchmark-siglus-ssr.mjs OUTPUT_DIR [--clicks 1500] [--read-ms 40]
- *     [--route 1] [--text-mode dom] [--profile] [--site site]
+ *     [--route 1] [--text-mode dom] [--hold-ms 0] [--profile] [--site site]
+ *     [--title-profile tools/siglus-profiles/anemoi.json]
+ *     [--first-change-budget-ms 800]
  *
  * Environment overrides:
- *   CLICKS, READ_MS, ROUTE, TEXT_MODE, PROFILE=1, SITE_ROOT, GAME, CHROME
+ *   CLICKS, READ_MS, HOLD_MS, ROUTE, TEXT_MODE, PROFILE=1, SITE_ROOT, GAME, CHROME
+ *   SIGLUS_BENCH_G00_IO=1 records awaits for decompressed G00 atlases per click
  */
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -39,12 +42,22 @@ const output = resolve(
 
 const clicksTarget = Number(option('--clicks', process.env.CLICKS ?? 1500));
 const readMs = Number(option('--read-ms', process.env.READ_MS ?? 40));
+const holdMs = Number(option('--hold-ms', process.env.HOLD_MS ?? 0));
+if (!Number.isFinite(holdMs) || holdMs < 0) throw new Error('Invalid mouse hold duration');
+const firstChangeBudgetOption = option('--first-change-budget-ms', undefined);
+const firstChangeBudget = firstChangeBudgetOption === undefined ? undefined : Number(firstChangeBudgetOption);
+if (firstChangeBudget !== undefined && (!Number.isFinite(firstChangeBudget) || firstChangeBudget <= 0))
+  throw new Error('Invalid first-change budget');
 const route = String(option('--route', process.env.ROUTE ?? '1'));
 const textMode = String(option('--text-mode', process.env.TEXT_MODE ?? 'dom'));
 const profiling = args.includes('--profile') || process.env.PROFILE === '1';
 const siteRoot = resolve(option('--site', process.env.SITE_ROOT ?? 'site'));
+const titleProfilePath = option('--title-profile', undefined);
+const titleProfile = titleProfilePath === undefined
+  ? undefined
+  : JSON.parse(await readFile(resolve(titleProfilePath), 'utf8'));
 const gameDir = resolve(
-  option('--game', process.env.GAME ?? '/Users/paul/Torrents/Games/tsuki no kanata fan disk'),
+  option('--game', process.env.GAME ?? titleProfile?.gameDir ?? '/Users/paul/Torrents/Games/tsuki no kanata fan disk'),
 );
 const chromePath = resolve(
   option(
@@ -110,7 +123,7 @@ function stats(values) {
  * Instruments SiglusPlayer / SiglusDisplay / SiglusAudio with minimal numeric telemetry
  * mirroring Yu-RIS's full-route-performance.mjs + voice-timing.mjs.
  */
-function installSiglusBenchmark(targetTextMode) {
+function installSiglusBenchmark(targetTextMode, profileG00Io) {
   const button = document.getElementById('play');
   const nativeOnClick = button.onclick;
   button.onclick = function (event) {
@@ -178,7 +191,9 @@ function installSiglusBenchmark(targetTextMode) {
       }
 
       const currentWhere = () => {
-        const top = player.vm?.frames?.at?.(-1);
+        const vm = player.vm;
+        const frame = vm?.frames?.at(-1);
+        const top = frame && (vm.sceneJumps?.get(frame) ?? frame);
         return [top?.scene?.name ?? '', top?.line ?? -1];
       };
 
@@ -191,6 +206,10 @@ function installSiglusBenchmark(targetTextMode) {
       };
 
       // Continuous rAF cadence monitor
+      const dialogueState = () => [
+        display.text.textContent,
+        display.speaker.textContent,
+      ];
       let lastRaf = now();
       const rafLoop = (ts) => {
         const dt = ts - lastRaf;
@@ -199,6 +218,14 @@ function installSiglusBenchmark(targetTextMode) {
           rafFrames.push(dt);
           if (activeTransitionDepth > 0 || activeClick !== null) {
             transitionGaps.push(dt);
+          }
+          if (activeClick && activeClick.firstChangeMs === undefined) {
+            activeClick.framesUntilChange++;
+            const [text, speaker] = dialogueState();
+            if (text?.trim() && display.isMessageOpen() &&
+                (text !== activeClick.text || speaker !== activeClick.speaker)) {
+              activeClick.firstChangeMs = now() - activeClick.at;
+            }
           }
         }
         requestAnimationFrame(rafLoop);
@@ -253,6 +280,33 @@ function installSiglusBenchmark(targetTextMode) {
         }
       };
 
+      if (profileG00Io) {
+        const origResource = display.resource.bind(display);
+        display.resource = async function (name) {
+          const click = activeClick;
+          const start = now();
+          try {
+            return await origResource(name);
+          } finally {
+            const ms = now() - start;
+            if (click && ms >= 1 && click.atlasWaits.length < 12)
+              click.atlasWaits.push([name, Number(ms.toFixed(1))]);
+          }
+        };
+        const origReadG00 = display.readG00.bind(display);
+        display.readG00 = async function (file) {
+          const click = activeClick;
+          const warm = display.castAtlasWarm?.bytes.has(file) ?? false;
+          const start = now();
+          try {
+            return await origReadG00(file);
+          } finally {
+            const ms = now() - start;
+            if (click && ms >= 1 && click.atlasStages.length < 16)
+              click.atlasStages.push([file.blob?.name ?? file.size, Number(ms.toFixed(1)), warm]);
+          }
+        };
+      }
       // Hook display.compositeGraphic
       if (typeof display.compositeGraphic === 'function') {
         const origComp = display.compositeGraphic.bind(display);
@@ -465,12 +519,15 @@ function installSiglusBenchmark(targetTextMode) {
             to: toWhere,
             commitMs: Number(commitMs.toFixed(3)),
             rafMs: Number(rafMs.toFixed(3)),
+            firstChangeMs: click.firstChangeMs === undefined ? null : Number(click.firstChangeMs.toFixed(3)),
+            framesUntilChange: click.firstChangeMs === undefined ? null : click.framesUntilChange,
             workMs: Number(workMs.toFixed(3)),
             intentionalWaitMs: Number(waitMs.toFixed(3)),
             hadWait: waitMs >= 5,
             phases: phaseSnap,
             g00: g00Copy,
             voices: voiceCopy,
+            ...(profileG00Io && {atlasWaits: click.atlasWaits, atlasStages: click.atlasStages}),
           });
           if (activeClick === click) activeClick = null;
         });
@@ -519,10 +576,15 @@ function installSiglusBenchmark(targetTextMode) {
           clickG00 = [];
           clickVoices = [];
           clickSeq++;
+          const [text, speaker] = dialogueState();
           activeClick = {
             index: clickSeq,
             kind: pendingKind,
-            at: now(),
+            at: ev.timeStamp,
+            text,
+            speaker,
+            framesUntilChange: 0,
+            ...(profileG00Io && {atlasWaits: [], atlasStages: []}),
             from: currentWhere(),
             committed: false,
             intentionalWaitMs: 0,
@@ -656,6 +718,7 @@ try {
   const repoRoot = resolve(siteRoot, '..');
   const rev = execFileSync('git', ['-C', repoRoot, 'describe', '--always', '--dirty'], {
     encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
   }).trim();
   await writeFile(join(output, 'revision.txt'), rev + '\n');
 } catch {}
@@ -696,7 +759,9 @@ try {
       '--disable-background-networking',
       '--autoplay-policy=no-user-gesture-required',
       '--window-size=1280,800',
-      '--use-angle=metal',
+      '--disable-background-timer-throttling',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding',
       '--user-data-dir=' + profileDir,
       '--remote-debugging-port=0',
       'about:blank',
@@ -724,7 +789,7 @@ try {
   cdp = await DevToolsConnection.connect(endpoint);
   const {targetId} = await cdp.command('Target.createTarget', {url: `${origin}/siglus.html`});
   const {sessionId} = await cdp.command('Target.attachToTarget', {targetId, flatten: true});
-  const send = (method, params) => cdp.command(method, params, sessionId);
+  const send = (method, params, timeoutMs) => cdp.command(method, params, sessionId, timeoutMs);
 
   cdp.on('event', ({method, params}) => {
     if (method === 'Runtime.exceptionThrown') {
@@ -743,22 +808,24 @@ try {
   });
 
   for (const domain of ['Runtime', 'DOM', 'Page']) await send(domain + '.enable');
+  await send('Page.bringToFront');
   await send('Emulation.setFocusEmulationEnabled', {enabled: true});
 
-  const evaluate = async (expression) => {
-    const {result, exceptionDetails} = await send('Runtime.evaluate', {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    });
+  const evaluate = async (expression, timeoutMs) => {
+    const {result, exceptionDetails} = await send(
+      'Runtime.evaluate',
+      {expression, awaitPromise: true, returnByValue: true},
+      timeoutMs,
+    );
     if (exceptionDetails) {
       throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     }
     return result.value;
   };
 
-  const clickAt = async (x, y) => {
+  const clickAt = async (x, y, hold = 0, beforePress = hold) => {
     await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x, y});
+    if (beforePress) await delay(beforePress);
     await send('Input.dispatchMouseEvent', {
       type: 'mousePressed',
       x,
@@ -766,6 +833,7 @@ try {
       button: 'left',
       clickCount: 1,
     });
+    if (hold) await delay(hold);
     await send('Input.dispatchMouseEvent', {
       type: 'mouseReleased',
       x,
@@ -783,9 +851,10 @@ try {
   const {root: doc} = await send('DOM.getDocument', {depth: -1, pierce: true});
   const {nodeId} = await send('DOM.querySelector', {nodeId: doc.nodeId, selector: '#files'});
   await send('DOM.setFileInputFiles', {nodeId, files: [gameDir]});
-  for (let i = 0; i < 600; i++) {
+  const installPolls = titleProfile ? 1800 : 600;
+  for (let i = 0; i < installPolls; i++) {
     if (await evaluate(`!document.getElementById('play').disabled`)) break;
-    if (i === 599) throw new Error('Installation did not become ready');
+    if (i === installPolls - 1) throw new Error('Installation did not become ready');
     await delay(100);
   }
 
@@ -804,7 +873,15 @@ try {
   if (!runtimePath) throw new Error('Could not find siglus runtime chunk exporting currentPlayer');
 
   await evaluate(`import(${JSON.stringify(origin + runtimePath)}).then((m) => { window.__runtime = m; })`);
-  await evaluate(`(${installSiglusBenchmark})(${JSON.stringify(textMode)})`);
+  await evaluate(`(${installSiglusBenchmark})(${JSON.stringify(textMode)}, ${process.env.SIGLUS_BENCH_G00_IO === '1'})`);
+
+  if (titleProfile?.title?.galleryFlags?.length) {
+    const scenePack = (await readdir(gameDir)).find((file) => file.toLowerCase() === 'scene.pck');
+    if (!scenePack) throw new Error('Cannot seed gallery flags without Scene.pck');
+    const hash = createHash('sha256').update(await readFile(join(gameDir, scenePack))).digest('hex');
+    await evaluate(`localStorage.setItem(${JSON.stringify('siglus:' + hash + ':gallery')},
+      ${JSON.stringify(JSON.stringify(titleProfile.title.galleryFlags))})`);
+  }
 
   // Click Play
   const playBox = await evaluate(`(() => {
@@ -817,7 +894,10 @@ try {
   let dismissedDialog = false;
   let clickedStart = false;
   let clickedRoute = false;
-  const bootDeadline = Date.now() + 60000;
+  let titleReadyCount = 0;
+  let bootPosition;
+  let lastStartupInput = 0;
+  const bootDeadline = Date.now() + (titleProfile?.title?.startupTimeoutMs ?? (titleProfile ? 81_000 : 60_000));
   while (Date.now() < bootDeadline) {
     await delay(200);
     if (report.errors.length) throw new Error('Boot error: ' + report.errors.join('; '));
@@ -832,17 +912,41 @@ try {
         return !b.disabled && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.5 && r.width > 0 && r.height > 0;
       }).map((b) => {
         const r = b.getBoundingClientRect();
-        return {id: b.dataset.siglusButton, group: b.dataset.siglusGroup, x: r.left + r.width / 2, y: r.top + r.height / 2};
+        const objectName = b.dataset.siglusObject ?? b.querySelector('[data-siglus-object]')?.dataset.siglusObject;
+        return {id: b.dataset.siglusButton, group: b.dataset.siglusGroup, objectName, x: r.left + r.width / 2, y: r.top + r.height / 2};
       });
-      return {st, btns};
+      const banner = document.getElementById('fatal-error');
+      return {st, btns, error: banner?.hidden ? '' : banner?.textContent};
     })()`);
     if (!nav) continue;
+    if (nav.error) throw new Error('Boot error: ' + nav.error);
+    bootPosition = nav.st.where;
     if (nav.st.waitingAtPage && clickedRoute) break;
 
+    if (titleProfile) {
+      const title = titleProfile.title;
+      const start = nav.btns.find(
+        (btn) => btn.objectName === title.startButton.objectName,
+      );
+      if (start) {
+        titleReadyCount = nav.st.readyCount;
+        await clickAt(start.x, start.y, 45);
+        clickedRoute = true;
+        break;
+      }
+      if (Date.now() - lastStartupInput > 1000) {
+        lastStartupInput = Date.now();
+        const enter = {key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13};
+        await send('Input.dispatchKeyEvent', {...enter, type: 'keyDown'});
+        await delay(30);
+        await send('Input.dispatchKeyEvent', {...enter, type: 'keyUp'});
+      }
+      continue;
+    }
     if (!dismissedDialog) {
-      const dlg = nav.btns.find((b) => b.group === '8' && b.id === '1');
+      const dlg = nav.st.where[0] === '_00dialog' && nav.btns.find((b) => b.id === '1');
       if (dlg) {
-        await clickAt(dlg.x, dlg.y);
+        await clickAt(dlg.x, dlg.y, 45);
         dismissedDialog = true;
         await delay(300);
         continue;
@@ -852,7 +956,7 @@ try {
       const startBtn = nav.btns.find((b) => b.group === '0' && b.id === '2');
       if (startBtn) {
         await delay(400); // let menu wipe finish cleanly
-        await clickAt(startBtn.x, startBtn.y);
+        await clickAt(startBtn.x, startBtn.y, 45);
         clickedStart = true;
         await delay(400);
         continue;
@@ -862,17 +966,29 @@ try {
       const routeBtn = nav.btns.find((b) => b.group === '2' && b.id === route);
       if (routeBtn) {
         await delay(400);
-        await clickAt(routeBtn.x, routeBtn.y);
+        await clickAt(routeBtn.x, routeBtn.y, 45);
         clickedRoute = true;
         await delay(400);
         continue;
       }
     }
+    if (!clickedStart && nav.st.where[0] !== '_01menu' && Date.now() - lastStartupInput > 1000) {
+      lastStartupInput = Date.now();
+      const enter = {key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13};
+      await send('Input.dispatchKeyEvent', {...enter, type: 'keyDown'});
+      await send('Input.dispatchKeyEvent', {...enter, type: 'keyUp'});
+    }
+  }
+  if (!clickedRoute) {
+    throw new Error(`Could not start ${titleProfile?.name ?? 'route ' + route} at ${bootPosition ?? 'startup'}`);
   }
 
   // Wait for first dialogue page
-  const firstReady = await evaluate(`window.__siglusBench.waitForNextReady(0, 30000)`);
-  if (!firstReady) throw new Error('Never reached first dialogue page after selecting route ' + route);
+  const firstTimeout = titleProfile?.gameplay?.waitTimeoutMs ?? 30_000;
+  const firstReady = await evaluate(
+    `window.__siglusBench.waitForNextReady(${titleReadyCount}, ${firstTimeout})`, firstTimeout + 5000,
+  );
+  if (!firstReady) throw new Error('Never reached the first input wait after starting the game');
   await delay(250);
 
   // Start measured 1,500-click benchmark window
@@ -914,9 +1030,9 @@ try {
       if (readMs > 0) await delay(readMs);
       await evaluate(`window.__siglusBench.setClickKind('dialogue')`);
       const beforeReady = st.readyCount;
-      await clickAt(stageCenter.x, stageCenter.y);
+      await clickAt(stageCenter.x, stageCenter.y, holdMs, 0);
       dialogueClicks++;
-      if (dialogueClicks >= lastLogged + 250 || dialogueClicks === clicksTarget) {
+      if (dialogueClicks >= lastLogged + 50 || dialogueClicks === clicksTarget) {
         lastLogged = dialogueClicks;
         const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
         console.log(
@@ -1020,11 +1136,24 @@ try {
     withText: report.domText.filter((r) => r.chars > 0).length,
     changed: report.domText.filter((r, i) => i > 0 && r.flat !== report.domText[i - 1].flat).length,
   };
+  const rafFrames = stats(exported.rafFrames);
+  const fpsAtFrameTimePercentiles = rafFrames && Object.fromEntries(
+    ['p50', 'p95', 'p99'].map((p) => [p, Number((1000 / rafFrames[p]).toFixed(2))]),
+  );
+  const clickToFirstDialogueChange = stats(
+    ordinaryResponses.map((r) => r.firstChangeMs).filter(Number.isFinite),
+  );
+  const firstChangeBudgetResult = firstChangeBudget === undefined ? undefined : {
+    limitMs: firstChangeBudget,
+    passed: clickToFirstDialogueChange !== null &&
+      clickToFirstDialogueChange.p95 < firstChangeBudget && clickToFirstDialogueChange.p99 < firstChangeBudget,
+  };
 
   const summary = {
     complete: Boolean(report.complete && report.game.unchanged),
+    game: titleProfile?.name ?? 'ssr',
     route,
-    clickLimit: {clicks: clicksTarget, readMs, textMode},
+    clickLimit: {clicks: clicksTarget, readMs, holdMs, textMode},
     revision: (await readFile(join(output, 'revision.txt'), 'utf8').catch(() => '')).trim() || null,
     storyWallMs: exported.storyWallMs,
     clicksPerSecond: Number((dialogueClicks / (exported.storyWallMs / 1000)).toFixed(2)),
@@ -1038,8 +1167,12 @@ try {
     },
     clickToCommit: stats(ordinaryResponses.map((r) => r.commitMs)),
     clickToRenderOpportunity: stats(ordinaryResponses.map((r) => r.rafMs)),
+    clickToFirstDialogueChange,
+    firstChangeBudget: firstChangeBudgetResult,
+    framesToFirstDialogueChange: stats(ordinaryResponses.map((r) => r.framesUntilChange).filter(Number.isFinite)),
     allClicksWork: stats(dialogueResponses.map((r) => r.workMs)),
-    rafFrames: stats(exported.rafFrames),
+    rafFrames,
+    fpsAtFrameTimePercentiles,
     transitionGaps: stats(exported.transitionGaps),
     mainThreadLongTasks: stats(exported.longTasks),
     phaseTotals: exported.phaseTotals,
@@ -1091,6 +1224,10 @@ try {
         clicksPerSecond: summary.clicksPerSecond,
         end: summary.end,
         counts: summary.counts,
+        rafFrames: summary.rafFrames,
+        fpsAtFrameTimePercentiles: summary.fpsAtFrameTimePercentiles,
+        clickToFirstDialogueChange: summary.clickToFirstDialogueChange,
+        firstChangeBudget: summary.firstChangeBudget,
         clickToRenderOpportunity: summary.clickToRenderOpportunity,
         allClicksWork: summary.allClicksWork,
         transitionGaps: summary.transitionGaps,
@@ -1116,7 +1253,7 @@ try {
       2,
     ),
   );
-  if (!summary.complete || summary.console.exceptions > 0) {
+  if (!summary.complete || summary.console.exceptions > 0 || firstChangeBudgetResult?.passed === false) {
     process.exitCode = 1;
   }
 } finally {

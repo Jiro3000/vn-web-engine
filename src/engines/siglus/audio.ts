@@ -620,9 +620,15 @@ export class SiglusAudio {
     else await this.bgm(checkpoint.name, checkpoint.loop);
   }
 
-  prefetchVoice(id: number): void {
+  async prefetchVoice(id: number): Promise<void> {
     if (this.closed || !Number.isInteger(id) || id < 0 || this.voiceCache.has(id)) return;
-    void this.voiceBuffer(id).catch(() => {});
+    await this.voiceBuffer(id).catch(() => {});
+  }
+
+  async prefetchSound(name: string, music: boolean): Promise<void> {
+    if (this.closed) return;
+    if (music) await this.loadBgm(name, true, undefined, true);
+    else await this.effectBuffer(name);
   }
 
   voiceStart(

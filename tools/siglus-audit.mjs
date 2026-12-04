@@ -17,6 +17,9 @@
  *   TRACE_CRAWL   Log scene transitions and stalled script positions
  *   TRACE_MODAL   Log input and state transitions around modal menus
  *   SIGLUS_BENCH_DISPLAY=1  Report render costs during configured extras drags
+ *   SIGLUS_FRAME_BUDGET_PERCENTILE  95 (default) or 99
+ *   SIGLUS_FRAME_BUDGET_BREAKDOWN=1  Include timeline events for the slowest frames
+ *   SIGLUS_FRAME_BUDGET_MS  Require a renderer main-thread p95 below this budget in crawl mode
  */
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
@@ -28,6 +31,7 @@ import {parseMwndAnimation, parseMwndLayout} from '../dist/engines/siglus/mwnd.j
 import {SiglusScenePack} from '../dist/formats/siglus/scene-pack.js';
 import {sha256File} from '../tests/helpers/siglus-game-suite.mjs';
 import {DevToolsConnection} from './capture-browser-trace.mjs';
+import {startBrowserFrameBudget} from './browser-frame-budget.mjs';
 import {createStaticServer} from './serve-static.mjs';
 
 const PROFILE_PATH = process.argv[2];
@@ -2315,6 +2319,13 @@ try {
             player.property([31, -1, slot], value);
         })()`);
       }
+      const finishFrameBudget = process.env.SIGLUS_FRAME_BUDGET_MS === undefined
+        ? undefined
+        : await startBrowserFrameBudget(
+            cdp, evaluate, Number(process.env.SIGLUS_FRAME_BUDGET_MS),
+            Number(process.env.SIGLUS_FRAME_BUDGET_PERCENTILE ?? 95),
+            process.env.SIGLUS_FRAME_BUDGET_BREAKDOWN === '1',
+          );
       const t0 = Date.now();
       let ctrlHeld = false;
       let lastPages = -1;
@@ -2531,6 +2542,12 @@ try {
         }
       }
       await setCtrl(false);
+      if (finishFrameBudget) {
+        const frames = await finishFrameBudget();
+        console.log('Crawl frame budget:', JSON.stringify(frames));
+        if (!frames.passed)
+          errors.push(`[crawl] Renderer frame work p${frames.budgetPercentile} ${frames[`rendererWorkP${frames.budgetPercentile}Ms`]} ms must be below ${frames.budgetMs} ms`);
+      }
       const fin = await inspectState();
       if (replay?.scenePrefix && !fin.scenesSeen.some((name) => name.startsWith(replay.scenePrefix)))
         errors.push(`[crawl] Never reached replay ${replayName} (${replay.scenePrefix})`);

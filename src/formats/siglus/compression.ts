@@ -9,7 +9,30 @@ export function xorCycle(bytes: Uint8Array, key: Uint8Array, start = 0): void {
     return;
   }
   let k = start % keyLen;
-  for (let i = 0; i < bytes.length; i++) {
+  let i = 0;
+  if (
+    Number.isInteger(k) && k >= 0 && keyLen % 4 === 0 &&
+    bytes.length >= keyLen * 4 && bytes.buffer !== key.buffer
+  ) {
+    const prefix = (4 - (bytes.byteOffset & 3)) & 3;
+    for (; i < prefix; i++) {
+      bytes[i] = bytes[i]! ^ key[k]!;
+      if (++k === keyLen) k = 0;
+    }
+    const keyWords = new Uint32Array(keyLen / 4);
+    const keyBytes = new Uint8Array(keyWords.buffer);
+    keyBytes.set(key.subarray(k));
+    keyBytes.set(key.subarray(0, k), keyLen - k);
+    const words = new Uint32Array(bytes.buffer, bytes.byteOffset + i, (bytes.length - i) >>> 2);
+    let wordKey = 0;
+    for (let word = 0; word < words.length; word++) {
+      words[word] = words[word]! ^ keyWords[wordKey]!;
+      if (++wordKey === keyWords.length) wordKey = 0;
+    }
+    i += words.length * 4;
+    k = (k + wordKey * 4) % keyLen;
+  }
+  for (; i < bytes.length; i++) {
     bytes[i] = bytes[i]! ^ key[k]!;
     if (++k === keyLen) k = 0;
   }

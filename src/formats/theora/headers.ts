@@ -196,7 +196,7 @@ export function parseTheoraSetup(packet: Uint8Array): TheoraSetup {
       if (!fresh) {
         const previous = qti > 0 && bits.read1() ? ranges[qti - 1]![pli]! : null;
         const source = previous ?? (pli > 0 ? ranges[qti]![pli - 1]! : ranges[qti - 1]![2]!);
-        ranges[qti]![pli] = {sizes: source.sizes.slice(), matrices: source.matrices.slice()};
+        ranges[qti]![pli] = source;
         continue;
       }
       const sizes: number[] = [],
@@ -216,15 +216,18 @@ export function parseTheoraSetup(packet: Uint8Array): TheoraSetup {
   const huffman: Int16Array[] = [];
   for (let table = 0; table < 80; table++) huffman.push(readHuffmanTree(bits));
   if (bits.overrun) throw Error('Truncated Theora setup header');
-  const quantizers = [0, 1].map((qti) =>
-    [0, 1, 2].map((pli) => {
-      const range = ranges[qti]![pli]!;
-      const matrices: Uint16Array[] = [];
-      for (let qi = 0; qi < 64; qi++)
-        matrices.push(quantizer(qti, qi, range, bases, acScale, dcScale));
+  const quantizers = ranges.map((planes, qti) => {
+    const computed = new Map<(typeof planes)[number], Uint16Array[]>();
+    return planes.map((range) => {
+      const cached = computed.get(range);
+      if (cached) return cached.map((matrix) => matrix.slice());
+      const matrices = Array.from({length: 64}, (_, qi) =>
+        quantizer(qti, qi, range, bases, acScale, dcScale),
+      );
+      computed.set(range, matrices);
       return matrices;
-    }),
-  );
+    });
+  });
   return {loopFilterLimits, quantizers, huffman};
 }
 
@@ -246,9 +249,12 @@ function quantizer(
   const first = bases[range.matrices[qri]!]!,
     second = bases[range.matrices[qri + 1]!]!;
   const matrix = new Uint16Array(64);
+  const firstWeight = 2 * (end - qi);
+  const secondWeight = 2 * (qi - start);
+  const denominator = 2 * size;
   for (let ci = 0; ci < 64; ci++) {
     const base = Math.floor(
-      (2 * (end - qi) * first[ci]! + 2 * (qi - start) * second[ci]! + size) / (2 * size),
+      (firstWeight * first[ci]! + secondWeight * second[ci]! + size) / denominator,
     );
     const minimum = qti === 0 ? (ci === 0 ? 16 : 8) : ci === 0 ? 32 : 16;
     const scale = ci === 0 ? dcScale[qi]! : acScale[qi]!;

@@ -279,17 +279,22 @@ test('Siglus save values use combined slot addresses and leave missing-slot outp
   assert.deepEqual(player.saves.get(0).customValues, [1000]);
 });
 
-test('Phase 3 display orderedObjects sorts by order, then layer, then slot id', () => {
+test('Phase 3 display orderedObjects sorts visible objects by order, layer, and slot id', () => {
   const m = new Map([
     [10, {name: 'a', frames: [], x: 0, y: 0, visible: true, pattern: 0, order: 2, layer: 0}],
     [2, {name: 'b', frames: [], x: 0, y: 0, visible: true, pattern: 0, order: 1, layer: 5}],
     [5, {name: 'c', frames: [], x: 0, y: 0, visible: true, pattern: 0, order: 1, layer: 1}],
     [1, {name: 'd', frames: [], x: 0, y: 0, visible: true, pattern: 0, order: 1, layer: 1}],
+    [3, {name: 'hidden', frames: [], x: 0, y: 0, visible: false, pattern: 0}],
   ]);
   assert.deepEqual(
     orderedObjects(m).map((o) => o.name),
     ['d', 'c', 'b', 'a'],
   );
+  const hidden = m.get(3);
+  hidden.visible = true;
+  assert.equal(orderedObjects(m, true)[0], hidden);
+  assert.equal(hidden.slotId, 3);
 });
 
 test('Phase 3 G00Image decodes Type 2 deduplicated cuts with negative signed length (0x6de3bc)', () => {

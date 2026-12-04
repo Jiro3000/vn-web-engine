@@ -2,8 +2,10 @@ import type {ByteSource} from '../core/source.js';
 import {workerSourceOf} from '../core/worker-source.js';
 import type {OmvReply, OmvRequest} from './siglus-omv-worker.js';
 
-type OmvInfo = Extract<OmvReply, {duration: number}>;
+type OmvOpen = Extract<OmvReply, {duration: number}>;
+type OmvInfo = Omit<OmvOpen, 'firstFrame'>;
 type OmvFrame = Extract<OmvReply, {index: number}>;
+type PresentedFrame = {index: number} & ({bitmap: ImageBitmap} | {image: ImageData});
 
 /** Keeps the decoder off the UI thread and requests only the newest due frame. */
 export class SiglusOmvPlayback {
@@ -16,7 +18,7 @@ export class SiglusOmvPlayback {
     resolve: (reply: OmvReply) => void;
     reject: (error: Error) => void;
   }[] = [];
-  private presented?: {index: number; image: ImageData};
+  private presented?: PresentedFrame;
   private paintedFrame = -1;
   private startedAt?: number;
   private pausedAt = 0;
@@ -34,7 +36,11 @@ export class SiglusOmvPlayback {
       const pending = this.pending;
       this.pending = undefined;
       if ('error' in data) pending?.reject(new Error(data.error));
-      else pending?.resolve(data);
+      else if (pending) pending.resolve(data);
+      else {
+        const frame = 'firstFrame' in data ? data.firstFrame : data;
+        if ('bitmap' in frame) frame.bitmap.close();
+      }
       this.pumpQueue();
     };
     this.worker.onerror = (event) => {
@@ -54,9 +60,10 @@ export class SiglusOmvPlayback {
     signal.throwIfAborted();
     const movie = new SiglusOmvPlayback(signal, loop);
     try {
-      movie.info = (await movie.request({source: descriptor})) as OmvInfo;
+      const {firstFrame, ...info} = (await movie.request({source: descriptor})) as OmvOpen;
+      movie.info = info;
+      movie.setFrame(firstFrame);
       signal.throwIfAborted();
-      await movie.decode(0);
       return movie;
     } catch (error) {
       movie.close();
@@ -110,8 +117,23 @@ export class SiglusOmvPlayback {
   }
 
   private async decode(index: number): Promise<void> {
-    const reply = (await this.request({index})) as OmvFrame;
-    this.presented = {index: reply.index, image: new ImageData(reply.pixels, this.width, this.height)};
+    this.setFrame((await this.request({index})) as OmvFrame);
+  }
+
+  private setFrame(frame: OmvFrame): void {
+    if (this.disposed) {
+      if ('bitmap' in frame) frame.bitmap.close();
+      return;
+    }
+    this.releasePresented();
+    this.presented = 'bitmap' in frame
+      ? frame
+      : {index: frame.index, image: new ImageData(frame.pixels, this.width, this.height)};
+  }
+
+  private releasePresented(): void {
+    if (this.presented && 'bitmap' in this.presented) this.presented.bitmap.close();
+    this.presented = undefined;
   }
 
   play(): void {
@@ -152,6 +174,8 @@ export class SiglusOmvPlayback {
 
   connect(canvas: HTMLCanvasElement): void {
     const context = canvas.getContext('2d')!;
+    // Every movie cel replaces the previous one, including fully transparent pixels.
+    context.globalCompositeOperation = 'copy';
     let painted = -1;
     let attached = false;
     let unattachedTicks = 0;
@@ -165,6 +189,12 @@ export class SiglusOmvPlayback {
       this.connections.delete(connection);
     };
     const connection = {wake, stop};
+    const paint = (next: PresentedFrame) => {
+      if ('bitmap' in next) context.drawImage(next.bitmap, 0, 0);
+      else context.putImageData(next.image, 0, 0);
+      painted = next.index;
+      this.paintedFrame = painted;
+    };
     const update = () => {
       frame = undefined;
       if (this.disposed || (attached && !canvas.isConnected)) {
@@ -181,11 +211,7 @@ export class SiglusOmvPlayback {
       }
       attached = true;
       const index = this.frameIndex();
-      if (this.presented && painted !== this.presented.index) {
-        context.putImageData(this.presented.image, 0, 0);
-        painted = this.presented.index;
-        this.paintedFrame = painted;
-      }
+      if (this.presented && painted !== this.presented.index) paint(this.presented);
       if (!this.error && !this.pending && !this.queue.length && index !== this.presented?.index)
         void this.decode(index).catch((error) => {
           if (!this.disposed) this.error = error;
@@ -193,11 +219,7 @@ export class SiglusOmvPlayback {
       if (!this.error && (this.playing || this.pending || this.queue.length > 0 || painted !== index))
         wake();
     };
-    if (this.presented) {
-      context.putImageData(this.presented.image, 0, 0);
-      painted = this.presented.index;
-      this.paintedFrame = painted;
-    }
+    if (this.presented) paint(this.presented);
     this.connections.add(connection);
     wake();
   }
@@ -205,6 +227,7 @@ export class SiglusOmvPlayback {
   close = (): void => {
     if (this.disposed) return;
     this.disposed = true;
+    this.releasePresented();
     for (const {stop} of this.connections) stop();
     this.signal.removeEventListener('abort', this.close);
     const abortError = new DOMException('Siglus OMV playback closed', 'AbortError');

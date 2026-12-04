@@ -1,4 +1,4 @@
-import type {ByteSource} from '../../core/source.js';
+import {BlobSource, type ByteSource} from '../../core/source.js';
 import {readTheoraOgg, TheoraDecoder, type TheoraStream} from '../theora/index.js';
 import {omvHeaderSize, readOmvHeader, SiglusOmvIndex} from './omv-index.js';
 
@@ -45,9 +45,13 @@ export class SiglusOmv {
   private decoder: TheoraDecoder;
   private decoded = -1;
 
-  static async open(source: ByteSource): Promise<SiglusOmv> {
-    // Large files usually fit the tables, codec headers, and first frame in one initial read.
-    const length = source.size < 1 << 20 ? Math.min(omvHeaderSize, source.size) : 256 << 10;
+  static async open(input: ByteSource): Promise<SiglusOmv> {
+    // Indexed OMV packets already have their own bounded read-ahead. Reading an
+    // additional 8 MiB per effect competes with simultaneous movies and audio.
+    const local = input instanceof BlobSource;
+    const source = local ? new BlobSource(input.blob, 0) : input;
+    const prefixBytes = source.size >= 1 << 20 ? 256 << 10 : local ? 16 << 10 : omvHeaderSize;
+    const length = Math.min(source.size, prefixBytes);
     const prefix = await source.read(0, length);
     const header = readOmvHeader(prefix, source.size);
     try {

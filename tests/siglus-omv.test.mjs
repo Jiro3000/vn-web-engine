@@ -253,3 +253,40 @@ test('Siglus check_movie reports prepared and paused OMVs until playback ends', 
   movie.seek(4000);
   assert.equal(await check(0), 0);
 });
+
+test('Siglus OMV copies transparent bitmap frames and releases superseded transfers', (t) => {
+  const calls = [];
+  class Worker {
+    terminate() {}
+  }
+  for (const [key, value] of Object.entries({
+    Worker,
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+  })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, {configurable: true, value});
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original);
+      else delete globalThis[key];
+    });
+  }
+  const movie = new SiglusOmvPlayback(new AbortController().signal, false);
+  movie.info = {width: 1, height: 1, duration: 1000, frameTime: 20};
+  const first = {close: () => calls.push('close first')};
+  const next = {close: () => calls.push('close next')};
+  const late = {close: () => calls.push('close late')};
+  const context = {
+    drawImage(bitmap) {
+      assert.equal(this.globalCompositeOperation, 'copy');
+      assert.equal(bitmap, first);
+      calls.push('draw first');
+    },
+  };
+  movie.setFrame({index: 0, bitmap: first});
+  movie.connect({getContext: () => context, isConnected: true});
+  movie.setFrame({index: 1, bitmap: next});
+  movie.close();
+  movie.setFrame({index: 2, bitmap: late});
+  assert.deepEqual(calls, ['draw first', 'close first', 'close next', 'close late']);
+});

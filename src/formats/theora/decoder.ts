@@ -311,25 +311,32 @@ export class TheoraDecoder {
       offset += width * height;
     }
     this.fragments = offset;
-    const superblocks: number[] = [];
+    const superblocksAcross = this.planes.map(({width}) => Math.ceil(width / 4));
+    const superblocksDown = this.planes.map(({height}) => Math.ceil(height / 4));
     this.superblockPlaneEnd = [];
-    for (const plane of this.planes) {
-      for (let sy = 0; sy < Math.ceil(plane.height / 4); sy++)
-        for (let sx = 0; sx < Math.ceil(plane.width / 4); sx++)
-          for (const [bx, by] of HILBERT) {
-            const x = sx * 4 + bx,
-              y = sy * 4 + by;
-            superblocks.push(
-              x < plane.width && y < plane.height ? plane.offset + y * plane.width + x : -1,
-            );
-          }
-      this.superblockPlaneEnd.push(superblocks.length / 16);
+    let totalSuperblocks = 0;
+    for (let plane = 0; plane < this.planes.length; plane++) {
+      totalSuperblocks += superblocksAcross[plane]! * superblocksDown[plane]!;
+      this.superblockPlaneEnd.push(totalSuperblocks);
     }
-    this.superblocks = Int32Array.from(superblocks);
-    let begin = 0;
-    this.allFragments = this.superblockPlaneEnd.map((end) => {
-      const fragments = this.superblocks.subarray(begin * 16, end * 16).filter((fragment) => fragment >= 0);
-      begin = end;
+    this.superblocks = new Int32Array(totalSuperblocks * 16);
+    let block = 0;
+    this.allFragments = this.planes.map((plane, index) => {
+      const fragments = new Int32Array(plane.count);
+      let cursor = 0;
+      for (let sy = 0; sy < superblocksDown[index]!; sy++) {
+        for (let sx = 0; sx < superblocksAcross[index]!; sx++) {
+          for (const [bx, by] of HILBERT) {
+            const x = sx * 4 + bx;
+            const y = sy * 4 + by;
+            const fragment = x < plane.width && y < plane.height
+              ? plane.offset + y * plane.width + x
+              : -1;
+            this.superblocks[block++] = fragment;
+            if (fragment >= 0) fragments[cursor++] = fragment;
+          }
+        }
+      }
       return fragments;
     });
     this.pendingTokens = this.allFragments.map((list) => new Int32Array(list.length));
@@ -339,32 +346,35 @@ export class TheoraDecoder {
     const chroma = this.planes[1]!;
     this.chromaPerMacroblock =
       (chroma.width / info.macroblockWidth) * (chroma.height / info.macroblockHeight);
-    const luma: number[] = [],
-      chromaFragments: number[] = [];
+    this.macroblocks = info.macroblockWidth * info.macroblockHeight;
+    this.macroblockLuma = new Int32Array(this.macroblocks * 4);
+    this.macroblockChroma = new Int32Array(this.macroblocks * this.chromaPerMacroblock * 2);
+    const chromaCols = chroma.width / info.macroblockWidth;
+    const chromaRows = chroma.height / info.macroblockHeight;
+    const cbOffset = chroma.offset;
+    const crOffset = this.planes[2]!.offset;
+    let lumaAt = 0;
+    let chromaAt = 0;
     for (let sy = 0; sy < Math.ceil(info.macroblockHeight / 2); sy++)
       for (let sx = 0; sx < Math.ceil(info.macroblockWidth / 2); sx++)
         for (const [qx, qy] of QUADRANTS) {
-          const mx = sx * 2 + qx,
-            my = sy * 2 + qy;
+          const mx = sx * 2 + qx;
+          const my = sy * 2 + qy;
           if (mx >= info.macroblockWidth || my >= info.macroblockHeight) continue;
-          for (const [bx, by] of [
-            [0, 0],
-            [1, 0],
-            [0, 1],
-            [1, 1],
-          ] as const)
-            luma.push((my * 2 + by) * lumaWidth + mx * 2 + bx);
-          for (const plane of [this.planes[1]!, this.planes[2]!]) {
-            const cw = plane.width / info.macroblockWidth,
-              ch = plane.height / info.macroblockHeight;
-            for (let by = 0; by < ch; by++)
-              for (let bx = 0; bx < cw; bx++)
-                chromaFragments.push(plane.offset + (my * ch + by) * plane.width + mx * cw + bx);
-          }
+          const lumaBase = my * 2 * lumaWidth + mx * 2;
+          this.macroblockLuma[lumaAt++] = lumaBase;
+          this.macroblockLuma[lumaAt++] = lumaBase + 1;
+          this.macroblockLuma[lumaAt++] = lumaBase + lumaWidth;
+          this.macroblockLuma[lumaAt++] = lumaBase + lumaWidth + 1;
+          const chromaBase = my * chromaRows * chroma.width + mx * chromaCols;
+          for (let by = 0; by < chromaRows; by++)
+            for (let bx = 0; bx < chromaCols; bx++) {
+              const cell = chromaBase + by * chroma.width + bx;
+              this.macroblockChroma[chromaAt] = cbOffset + cell;
+              this.macroblockChroma[chromaAt++ + this.chromaPerMacroblock] = crOffset + cell;
+            }
+          chromaAt += this.chromaPerMacroblock;
         }
-    this.macroblockLuma = Int32Array.from(luma);
-    this.macroblockChroma = Int32Array.from(chromaFragments);
-    this.macroblocks = luma.length / 4;
     const count = this.fragments;
     const recon =
       options.wasm === false
@@ -959,13 +969,16 @@ function clampIndex(value: number, size: number): number {
 
 function huffmanPrefixes(tree: Int16Array): Int16Array {
   const table = new Int16Array(256);
-  if (tree.length === 1) return table.fill(-1 - tree[0]!);
-  for (let prefix = 0; prefix < table.length; prefix++) {
-    let node = 0;
-    let bits = 0;
-    while (node >= 0 && bits < 8) node = tree[node + ((prefix >> (7 - bits++)) & 1)]!;
-    table[prefix] = node < 0 ? (bits << 5) | (-1 - node) : ~node;
-  }
+  const fill = (node: number, start: number, count: number, length: number): void => {
+    if (node < 0) table.fill((length << 5) | (-1 - node), start, start + count);
+    else if (count === 1) table[start] = ~node;
+    else {
+      const half = count / 2;
+      fill(tree[node]!, start, half, length + 1);
+      fill(tree[node + 1]!, start + half, half, length + 1);
+    }
+  };
+  fill(tree.length === 1 ? tree[0]! : 0, 0, table.length, 0);
   return table;
 }
 

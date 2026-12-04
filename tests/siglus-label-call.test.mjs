@@ -119,6 +119,7 @@ test('startup wipes consume the prepared page and enter the menu with a clean st
     audio: {resume() {}},
     display: {
       prepare() {},
+      warmSceneCastAtlases() {},
       setMessageFilter() {},
       finishWipe() {},
       closeMessage() {},

@@ -649,6 +649,7 @@ export class SiglusPlayer {
   private readonly movies: BrowserFullscreenMoviePlayer;
   private readonly objectMovies = new Set<SiglusOmvPlayback>();
   private vm!: SiglusVm;
+  private linePreload?: Promise<void>;
   private messageButtonsEnabled = true;
   private syscomMenus?: SyscomMenus;
   private readonly disabledMessageButtons = new Set<number>();
@@ -971,6 +972,10 @@ export class SiglusPlayer {
         }
         return false;
       },
+      () => Boolean(
+        this.waitingForPage && this.wait && this.pendingText && !this.printing &&
+        !this.userMessageHidden && !this.messageHidden && !this.systemCallActive,
+      ),
     );
     this.display.stage.addEventListener(
       'wheel',
@@ -1201,6 +1206,7 @@ export class SiglusPlayer {
           this.trace?.(tag);
         },
         resetStageForMenu: () => this.resetStageForMenu(),
+        sceneEntered: (scene) => this.display.warmSceneCastAtlases(scene.strings),
         yieldDelay: () => (this.systemOption('SLEEP_ONOFF') ? 16 : 0),
         message: (tag) => {
           this.beginMessage();
@@ -1724,11 +1730,22 @@ export class SiglusPlayer {
   }
 
   private property(path: number[], value?: Value): Value | undefined {
-    if (this.auditObserve && path.length > 0 && path[0]! >= 0 && path[0]! < 0x10000) {
+    const root = path[0];
+    if (this.auditObserve && root !== undefined && root >= 0 && root < 0x10000) {
       this.auditObserve.properties.add(this.normalizePathKey(path));
     }
+    // Call locals, story integers/strings and modern includes are owned by the VM.
+    if (
+      root === undefined ||
+      root === 83 ||
+      (root >= 25 && root <= 30) ||
+      root === 34 || root === 35 || root === 106 || root === 107 ||
+      (root >= 0x10000 && !this.usesLegacyIncludes)
+    ) return undefined;
     path = this.stagePath(path);
-    const [page, list, array] = path;
+    const page = path[0];
+    const list = path[1];
+    const array = path[2];
     if (page === 108 && list !== undefined && path.length === 2) {
       if (value !== undefined) this.namaeValues.set(list, String(value));
       return this.namaeValues.get(list) ?? '';
@@ -2686,13 +2703,44 @@ export class SiglusPlayer {
     );
   }
 
-  private async waitAtPage(): Promise<void> {
-    if (!this.systemCallActive) {
-      this.pruneDeadButtonGroups(true);
-      if (!this.skipping) {
-        for (const id of this.vm.peekUpcomingVoices?.(2) ?? []) this.audio.prefetchVoice(id);
+  private async preloadNextLine(signal: AbortSignal): Promise<void> {
+    for (const asset of this.vm.peekNextLineAssets?.() ?? []) {
+      if (signal.aborted || this.skipping || this.systemCallActive) break;
+      try {
+        switch (asset.kind) {
+          case 'voice':
+            if (this.voiceMode !== 1) await this.audio.prefetchVoice(asset.id);
+            break;
+          case 'graphic':
+            await this.display.preloadGraphic(asset.name, asset.pattern);
+            break;
+          case 'background':
+            if (!asset.name.includes('none') && !isEmptyStageSlot(asset.name))
+              await this.display.graphic(this.backgroundName(asset.name));
+            break;
+          case 'portrait':
+            await this.display.preloadPortrait(asset.name);
+            break;
+          case 'cast':
+            await this.display.preloadCastFace(asset.name);
+            break;
+          case 'movie':
+            await this.display.preloadMovie(asset.name, asset.loop);
+            break;
+          case 'music':
+          case 'sound':
+            await this.audio.prefetchSound(asset.name, asset.kind === 'music');
+            break;
+        }
+      } catch {
+        // Speculation leaves errors and retries to the real command.
       }
     }
+  }
+
+  private async waitAtPage(): Promise<void> {
+    this.display.clearPreloadedMovie?.();
+    if (!this.systemCallActive) this.pruneDeadButtonGroups(true);
     for (;;) {
       const readSkipping = this.skipping && this.readSkipEnabled && !this.skip;
       const showControls = this.messageButtonsEnabled && (!this.skipping || readSkipping);
@@ -2701,6 +2749,7 @@ export class SiglusPlayer {
       }
       this.showMessageControls(true, readSkipping);
       let result = 1;
+      let preload: AbortController | undefined;
       try {
         const autoActive = (this.autoEnabled || this.scriptAutoMode) && !this.userMessageHidden;
         // 1.1.141.3 0x62f130 / 0x62f160: script auto mode overrides apply only while 64.0 (+0x355) is active.
@@ -2736,6 +2785,15 @@ export class SiglusPlayer {
             result = 1;
             break;
           }
+          if (!preload && !this.systemCallActive && !this.skipping && this.vm) {
+            preload = new AbortController();
+            const {signal} = preload;
+            this.linePreload = Promise.resolve(this.linePreload)
+              .then(() => {
+                if (!signal.aborted) return this.preloadNextLine(signal);
+              })
+              .catch(() => {});
+          }
           // 1.1.141.3 0x67daa1..0x67daf2: auto mode waits for active voice playback to end
           // before starting the minimum wait timer.
           if (waitingForVoice && this.audio.channelState('voice') !== 1) {
@@ -2757,6 +2815,7 @@ export class SiglusPlayer {
           if (result === 0 && waitingForVoice) result = 6;
         } while (result === 6);
       } finally {
+        preload?.abort();
         this.waitingForPage = false;
         if (this.requestedFrameAction || result === 3 || result === 5 || result === 7) {
           this.display.pageControls();
@@ -3469,6 +3528,7 @@ export class SiglusPlayer {
   }
 
   private async restoreSave(save: PlayerSave): Promise<void> {
+    this.display.clearPreloadedMovie?.();
     this.skip = false;
     this.readSkipEnabled = false;
     this.autoEnabled = false;
@@ -3961,6 +4021,24 @@ export class SiglusPlayer {
     return this.skipping || this.systemOption('NO_WIPE_ANIME_ONOFF') ? 0 : ms;
   }
 
+  private proceduralWipeMasks?: Map<string, NonNullable<ReturnType<typeof proceduralWipeMask>>>;
+
+  private proceduralWipe(
+    type: number,
+    options: readonly number[],
+  ): ReturnType<typeof proceduralWipeMask> {
+    const masks = (this.proceduralWipeMasks ??= new Map());
+    const key = `${type}:${options.map((value) => value | 0).join(',')}`;
+    const cached = masks.get(key);
+    if (cached) return cached;
+    const mask = proceduralWipeMask(type, 256, 144, options);
+    if (mask) {
+      masks.set(key, mask);
+      if (masks.size > 32) masks.delete(masks.keys().next().value!);
+    }
+    return mask;
+  }
+
   private canSkipWipe(): boolean {
     // 1.1.141.3 0x6b3800 lines 87-90: key_wait_mode 0 disables skip, 1 forces skip,
     // any other value (default -1) uses system config SKIP_WIPE_ANIME_ONOFF (+0x196).
@@ -4260,6 +4338,7 @@ export class SiglusPlayer {
   private resetStageForMenu(): void {
     // Perfect Edition 0x65f5eb -> 0x6321a0 resets both native stage object lists
     // before the menu script builds the next page.
+    this.display.clearPreloadedMovie?.();
     this.display.finishWipe();
     this.display.clearEdits?.();
     this.clearStageObjectPages();
@@ -5868,7 +5947,7 @@ export class SiglusPlayer {
               reverse,
             };
           } else if (wipeType !== 0 && wipeType !== 1) {
-            spec = proceduralWipeMask(wipeType, 256, 144, options);
+            spec = this.proceduralWipe(wipeType, options);
           }
           await this.runWipeCommand(duration, spec, waitFlag, speedMode, range, keyWaitMode, startTime);
           break;
@@ -8989,10 +9068,7 @@ export class SiglusPlayer {
     if (command === 120 || command === 121 || command === 122 || command === 143) {
       this.clearObjectFrameActions(objectPath);
       const name = String(args[0]);
-      const basename = 'mov/' + name.toLowerCase();
-      const source = this.game.files.get(basename + '.omv') ?? this.game.files.get(basename);
-      if (!source) throw new Error('Missing Siglus OMV ' + name);
-      const movie = await SiglusOmvPlayback.open(source, this.controller.signal, command === 121);
+      const movie = await this.display.openMovie(name, command === 121);
       this.objectMovies.add(movie);
       const positional = args.length - named.length;
       // 1.1.141.3 0x55b415..0x55b551: named(0)=auto_free (default 1), named(1)=real_time_flag (default 1), named(2)=ready_only (default 0)

@@ -135,9 +135,14 @@ export class SiglusOmvIndex {
     return packet;
   }
 
-  private read(offset: number, end: number): Promise<Uint8Array> {
-    if (end <= this.prefix.length) return Promise.resolve(this.prefix.subarray(offset, end));
-    return this.source.read(offset, end - offset);
+  private async read(offset: number, end: number): Promise<Uint8Array> {
+    const cachedEnd = this.prefix.length;
+    if (end <= cachedEnd) return this.prefix.subarray(offset, end);
+    if (offset >= cachedEnd) return this.source.read(offset, end - offset);
+    const bytes = new Uint8Array(end - offset);
+    bytes.set(this.prefix.subarray(offset));
+    bytes.set(await this.source.read(cachedEnd, end - cachedEnd), cachedEnd - offset);
+    return bytes;
   }
 
   async load(first: number, last: number): Promise<void> {

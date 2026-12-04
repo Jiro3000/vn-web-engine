@@ -593,7 +593,7 @@ test('SiglusAudio reads large OVK banks with zero read-ahead and prefetchVoice w
   assert.equal(decodeCount, 1);
 });
 
-test('SiglusVm.peekUpcomingVoices extracts upcoming literal koe IDs without mutating VM state', () => {
+test('Siglus next-line scan follows literal jumps without mutating VM state', () => {
   const bytes = [];
   const u8 = (v) => bytes.push(v & 255);
   const i32 = (v) => {
@@ -639,8 +639,52 @@ test('SiglusVm.peekUpcomingVoices extracts upcoming literal koe IDs without muta
     sceneJumps: new Map(),
   });
 
-  assert.deepEqual(vm.peekUpcomingVoices(4), [110100067, 110100072]);
+  assert.deepEqual(vm.peekNextLineAssets(), [
+    {kind: 'voice', id: 110100067},
+    {kind: 'voice', id: 110100072},
+  ]);
   assert.equal(fakeFrame.pc, 0);
   assert.deepEqual(fakeFrame.stack, ['keep']);
   assert.deepEqual(fakeFrame.points, [0]);
+});
+
+test('Siglus next-line scan stops at text and never reads through a choice', () => {
+  const bytes = [];
+  const push = (form, value) => wordOp(2, form, value);
+  function wordOp(op, ...words) {
+    bytes.push(op);
+    for (const word of words)
+      bytes.push(word & 255, (word >>> 8) & 255, (word >>> 16) & 255, (word >>> 24) & 255);
+  }
+  function command(path, form, arg, readFlag) {
+    wordOp(8);
+    for (const element of path) push(10, element);
+    if (form !== undefined) push(form, arg);
+    wordOp(48, 0, ...(form === undefined ? [0] : [1, form]), 0, 0,
+      ...(readFlag === undefined ? [] : [readFlag]));
+  }
+  const frame = {pc: 0, points: [], stack: [], scene: {strings: ['bg01', 'clip', 'next line', 'ab22_09']}};
+  const vm = Object.assign(Object.create(SiglusVm.prototype), {
+    frames: [frame],
+    sceneJumps: new Map(),
+    pack: {commandNames: ['$bg_set', '$$change_bs_face']},
+  });
+  command([0x7e000000], 20, 0);
+  command([0x7e000001], 20, 3);
+  command([37, 2, -1, 8, 121], 20, 1);
+  command([18], 10, 100042, 0);
+  push(20, 2);
+  wordOp(49, 0);
+  const pastText = bytes.length;
+  command([76]);
+  command([18], 10, 200042, 0);
+  frame.code = new DataView(Uint8Array.from(bytes).buffer);
+  assert.deepEqual(vm.peekNextLineAssets(), [
+    {kind: 'background', name: 'bg01'},
+    {kind: 'cast', name: 'ab22_09'},
+    {kind: 'movie', name: 'clip', loop: true},
+    {kind: 'voice', id: 100042},
+  ]);
+  frame.pc = pastText;
+  assert.deepEqual(vm.peekNextLineAssets(), []);
 });

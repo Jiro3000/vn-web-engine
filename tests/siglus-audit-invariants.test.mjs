@@ -719,11 +719,14 @@ test('stage object count returns the configured extent of the sparse page', asyn
   assert.equal(await count(), 256);
 });
 
-test('immutable stage cels use software-backed canvases', () => {
+test('immutable stage cels can use accelerated canvases and redraw after context restoration', () => {
   const previous = globalThis.document;
   const calls = [];
+  const events = new Map();
   const canvas = {
     style: {},
+    isConnected: true,
+    addEventListener: (type, listener) => events.set(type, listener),
     getContext: (type, options) => {
       calls.push({type, options});
       return {drawImage: (...args) => calls.push(args)};
@@ -732,8 +735,15 @@ test('immutable stage cels use software-backed canvases', () => {
   globalThis.document = {createElement: () => canvas};
   try {
     const image = {};
-    assert.equal(SiglusDisplay.prototype.node({image, x: 0, y: 0, width: 32, height: 32}), canvas);
+    const graphic = {image, x: 0, y: 0, width: 32, height: 32};
+    assert.equal(SiglusDisplay.prototype.node(graphic), canvas);
+    events.get('contextrestored')();
+    assert.deepEqual(calls, [{type: '2d', options: {willReadFrequently: false}}, [image, 0, 0], [image, 0, 0]]);
+    events.clear();
+    calls.length = 0;
+    assert.equal(SiglusDisplay.prototype.node(graphic, true), canvas);
     assert.deepEqual(calls, [{type: '2d', options: {willReadFrequently: true}}, [image, 0, 0]]);
+    assert.equal(events.size, 0);
   } finally {
     globalThis.document = previous;
   }
@@ -3289,7 +3299,7 @@ test('Multi-subsystem audit regressions: audio Firefox/fade/duck, VM post-jump/l
   assert.deepEqual(vm.readIntList([83, 0], 5, 2), [11, 22]);
 });
 
-test('scrollview wheel sign, read-only object commands, no-op property writes, and system position fast-path', async () => {
+test('stage input, read-only object commands, no-op property writes, and system position fast-path', async () => {
   // 1. mouse.wheel (46.5) sign matches native Siglus: wheel-down (deltaY > 0) => positive, wheel-up (deltaY < 0) => negative
   const wheelHandlers = [];
   const makeEl = () => ({
@@ -3301,7 +3311,9 @@ test('scrollview wheel sign, read-only object commands, no-op property writes, a
     append() {},
     replaceChildren() {},
     querySelectorAll: () => [],
-    addEventListener(type, fn) {
+    listeners: [],
+    addEventListener(type, fn, options) {
+      this.listeners.push({type, fn, capture: Boolean(options?.capture)});
       if (type === 'wheel') wheelHandlers.push(fn);
     },
     focus() {},
@@ -3331,6 +3343,7 @@ test('scrollview wheel sign, read-only object commands, no-op property writes, a
     defaultView: fakeWin,
     activeElement: null,
     hasFocus: () => true,
+    getSelection: () => null,
   };
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
@@ -3338,6 +3351,8 @@ test('scrollview wheel sign, read-only object commands, no-op property writes, a
   globalThis.window = fakeWin;
   try {
     const root = fakeDoc.createElement('div');
+    let advanced = 0;
+    let canAdvanceOnPress = true;
     const display = new SiglusDisplay(
       root,
       new Map(),
@@ -3345,10 +3360,13 @@ test('scrollview wheel sign, read-only object commands, no-op property writes, a
       1280,
       720,
       new AbortController().signal,
-      () => {},
+      () => { advanced++; },
       {root, changed() {}, report() {}},
       () => {},
       () => false,
+      undefined,
+      undefined,
+      () => canAdvanceOnPress,
     );
     assert.equal(wheelHandlers.length, 1);
     display.setSystemInput(true);
@@ -3369,6 +3387,41 @@ test('scrollview wheel sign, read-only object commands, no-op property writes, a
     display.sampleInput();
     assert.equal(display.inputWheel(), 1, 'active main-stage button groups must receive wheel input');
     assert.equal(prevented, 3);
+
+    const listener = (type, capture = false) =>
+      display.stage.listeners.find((item) => item.type === type && item.capture === capture).fn;
+    const blank = {closest: () => null};
+    const dialogue = {closest: () => null};
+    display.message.contains = (target) => target === dialogue;
+    const press = (target, pointerType = 'mouse') => {
+      const event = {target, pointerType, pointerId: 1, button: 0, isTrusted: true, isPrimary: true};
+      listener('pointerdown', true)(event);
+      listener('pointerdown')(event);
+    };
+    const click = () => {
+      let suppressed = false;
+      const event = {
+        pointerId: 1, button: 0, detail: 1, isTrusted: true, preventDefault() {},
+        stopImmediatePropagation() { suppressed = true; },
+      };
+      listener('click', true)(event);
+      if (!suppressed) listener('click')(event);
+      return suppressed;
+    };
+    press(blank);
+    assert.equal(advanced, 1, 'blank stage advances on mouse press');
+    assert.equal(click(), true, 'the matching click cannot advance again');
+    press(dialogue);
+    assert.equal(advanced, 1, 'selectable dialogue waits until release');
+    assert.equal(click(), false);
+    press(blank, 'touch');
+    assert.equal(advanced, 2, 'touch waits for the click');
+    click();
+    canAdvanceOnPress = false;
+    press(blank);
+    assert.equal(advanced, 3, 'non-dialogue states stay on the normal click path');
+    click();
+    assert.equal(advanced, 4);
   } finally {
     globalThis.document = prevDoc;
     globalThis.window = prevWin;

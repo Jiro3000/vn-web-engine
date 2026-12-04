@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {captureLayers} from '../dist/engines/siglus/capture.js';
 import {SiglusDisplay} from '../dist/engines/siglus/display.js';
+import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {fanWipeMask, g00MaskValues} from '../dist/engines/siglus/wipe.js';
 import {bgraLuminanceMask} from '../dist/graphics/bgra-effects-wasm.js';
 
@@ -138,6 +139,145 @@ function renderFixture(t, config = []) {
   const base = {name: 'control', frames: [frame('normal')], visible: true, pattern: 0, x: 5, y: 10};
   return {display, stage: document.createElement('div'), frame, base, Button};
 }
+
+test('Siglus redraws reuse missing graphic cuts and can load replacement frames', async (t) => {
+  const {display, base} = renderFixture(t);
+  const object = {...base, frames: [], pattern: 2};
+  const requests = [];
+  display.objectGraphic = async (name, pattern) => {
+    requests.push([name, pattern]);
+    return undefined;
+  };
+  await display.drawObjects([object], () => {});
+  await display.drawObjects([object], () => {});
+  assert.deepEqual(requests, [['control', 2]]);
+
+  object.frames = [];
+  object.name = 'replacement';
+  await display.drawObjects([object], () => {});
+  assert.deepEqual(requests, [['control', 2], ['replacement', 2]]);
+});
+
+test('a next-line background starts its slow read before advance and the renderer joins it', async (t) => {
+  const read = Promise.withResolvers();
+  let reads = 0;
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    signal: new AbortController().signal,
+    files: new Map([['g00/bg01a.g00', {}], ['g00/bg02a.g00', {}]]),
+    graphicCache: new Map(),
+    graphicCacheBytes: 0,
+    inFlightGraphics: new Map(),
+    media: new Map(),
+    g00Buffers: new Map(),
+    readG00() {
+      reads++;
+      return read.promise;
+    },
+  });
+  const bitmap = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  Object.defineProperty(globalThis, 'createImageBitmap', {
+    configurable: true, value: async () => ({width: 1, height: 1}),
+  });
+  t.after(() => {
+    if (bitmap) Object.defineProperty(globalThis, 'createImageBitmap', bitmap);
+    else delete globalThis.createImageBitmap;
+  });
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {
+    display,
+    vm: {
+      peekNextLineAssets: () => ['bg01', 'bg02'].map((name) => ({kind: 'background', name})),
+    },
+  });
+  const wait = new AbortController();
+  const warm = player.preloadNextLine(wait.signal);
+  assert.equal(reads, 1, 'the disk read is already pending at the current page');
+  wait.abort();
+  const foreground = display.graphic('bg01a');
+  read.resolve({type: 3, count: 1, jpeg: () => new Uint8Array()});
+  const [graphic] = await Promise.all([foreground, warm]);
+  assert.equal(await display.graphic('bg01a'), graphic);
+  assert.equal(reads, 1, 'advancing joins the disk read and cancels the queued background');
+});
+
+test('an OMV requested by the next line claims the prepared decoder exactly once', async () => {
+  const loaded = Promise.withResolvers();
+  let opens = 0;
+  let closes = 0;
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    loadMovie() {
+      opens++;
+      return loaded.promise;
+    },
+  });
+  const prepare = display.preloadMovie('clip', true);
+  const requested = display.openMovie('CLIP', true);
+  const movie = {close: () => { closes++; }};
+  loaded.resolve(movie);
+  assert.equal(await requested, movie);
+  await prepare;
+  display.clearPreloadedMovie();
+  assert.equal(closes, 0);
+  assert.equal(opens, 1);
+  await display.preloadMovie('other', true);
+  display.clearPreloadedMovie();
+  await Promise.resolve();
+  assert.equal(closes, 1);
+});
+
+test('compact cast lookahead warms the body and selected expression through the real cut API', async () => {
+  const cuts = [];
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    files: new Map([
+      ['g00/bs2_ab2_base42.g00', {}],
+      ['g00/bs2_ab2_face001.g00', {}],
+      ['g00/bs2_ab2_face4x1.g00', {}],
+    ]),
+    async objectGraphic(...args) {
+      cuts.push(args);
+    },
+  });
+  await display.preloadCastFace('ab22_09');
+  await display.preloadCastFace('none');
+  assert.deepEqual(cuts, [
+    ['bs2_ab2_base42', 0, true],
+    ['bs2_ab2_face4x1', 8, true],
+  ]);
+});
+
+test('scene warming makes a pending compressed atlas available to the foreground decoder', async () => {
+  const started = Promise.withResolvers();
+  const input = Promise.withResolvers();
+  const bytes = Uint8Array.of(3, 1, 0, 1, 0, 0);
+  let reads = 0;
+  const file = {
+    size: bytes.length,
+    read() {
+      reads++;
+      started.resolve();
+      return input.promise;
+    },
+  };
+  const oversized = {
+    size: 25 * 1024 * 1024,
+    read: () => assert.fail('scene warming exceeded its byte budget'),
+  };
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    signal: new AbortController().signal,
+    files: new Map([
+      ['g00/bs2_ab2_base42.g00', file],
+      ['g00/bs2_ab2_face001.g00', oversized],
+    ]),
+    media: new Map(),
+  });
+  display.warmSceneCastAtlases(['unrelated', 'ab22_09', 'ab22_10']);
+  await started.promise;
+  const foreground = display.readG00(file);
+  input.resolve(bytes);
+  const result = await foreground;
+  await display.castAtlasWarmJob;
+  assert.equal(result.width, 1);
+  assert.equal(reads, 1);
+});
 
 function systemLayerFixture() {
   const container = () => ({
