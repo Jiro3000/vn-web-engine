@@ -76,6 +76,7 @@ import {
   type Argument,
   type SiglusCheckpoint,
   type SiglusCommand,
+  type SiglusLineAsset,
   type SiglusTag,
   type Value,
 } from './vm.js';
@@ -284,18 +285,23 @@ export async function openSiglusGame(
   const scenes = files.get('scene.pck');
   const configuration = files.get('gameexe.dat');
   if (!scenes || !configuration) throw new Error('Choose the Siglus game folder.');
-  const sceneBytes = await scenes.read(0, scenes.size);
+  const selectSource = files.get('select.ini');
+  const [sceneBytes, configBytes, selectBytes] = await Promise.all([
+    scenes.read(0, scenes.size),
+    configuration.read(0, configuration.size),
+    selectSource?.read(0, selectSource.size),
+  ]);
   const pack = new SiglusScenePack(sceneBytes);
-  const config = pack.configuration(await configuration.read(0, configuration.size));
+  const config = pack.configuration(configBytes);
   const title = config.get('GAMENAME')?.split('"')[1]?.normalize('NFKC') ?? 'SiglusEngine';
   const gameId = config.get('GAMEID')?.split('"')[1];
-  const selectSource = files.get('select.ini');
-  const selectEntry = selectSource
-    ? parseSelectIniEntry(await selectSource.read(0, selectSource.size), options?.appendDir)
-    : undefined;
+  const selectEntry = selectBytes && parseSelectIniEntry(selectBytes, options?.appendDir);
   const appendDir = options?.appendDir ?? selectEntry?.appendDir;
   const appendName = options?.appendName ?? selectEntry?.appendName;
-  const hash = await crypto.subtle.digest('SHA-256', sceneBytes.slice().buffer);
+  const hashBytes = sceneBytes.buffer instanceof ArrayBuffer
+    ? new Uint8Array(sceneBytes.buffer, sceneBytes.byteOffset, sceneBytes.byteLength)
+    : sceneBytes.slice();
+  const hash = await crypto.subtle.digest('SHA-256', hashBytes);
   const saveKey =
     'siglus:' +
     Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -1180,14 +1186,14 @@ export class SiglusPlayer {
   }
 
   async start(): Promise<void> {
-    await this.audio.resume();
-    await this.openSaveStore();
-    await this.display.prepare();
+    await Promise.all([this.audio.resume(), this.openSaveStore(), this.display.prepare()]);
+    this.controller.signal.throwIfAborted();
     this.applyMessageFont();
     this.applyScreenSettings();
     this.display.setMessageFilter(this.filterColor);
     this.startPlayTime();
     const [menu, entry] = (this.game.config.get('MENU_SCENE') ?? '"_titlemenu", 0').split(',');
+    const canWarmCast = () => !this.skipping && !this.systemCallActive;
     this.vm = new SiglusVm(
       this.game.pack,
       {
@@ -1206,7 +1212,8 @@ export class SiglusPlayer {
           this.trace?.(tag);
         },
         resetStageForMenu: () => this.resetStageForMenu(),
-        sceneEntered: (scene) => this.display.warmSceneCastAtlases(scene.strings),
+        sceneEntered: (scene) => this.display.warmSceneCastAtlases(scene.strings, 0, canWarmCast),
+        sceneStringUsed: (scene, index) => this.display.warmSceneCastAtlases(scene.strings, index, canWarmCast),
         yieldDelay: () => (this.systemOption('SLEEP_ONOFF') ? 16 : 0),
         message: (tag) => {
           this.beginMessage();
@@ -2277,7 +2284,7 @@ export class SiglusPlayer {
   private async pageInput(continuesMessage = false): Promise<void> {
     // 0x67d6b7 disarms skip_trigger (+0x378); 0x650980/0x650bd0 always pause for key wait.
     this.skipTriggerArmed = false;
-    if (this.asyncReveal) await this.asyncReveal;
+    if (this.asyncReveal) await this.finishRevealWithPreload(this.asyncReveal, 'async');
     if (this.objectsDirty) await this.renderObjects();
     const messageWindow = this.display.messageWindow;
     const hadPendingText = this.pendingText;
@@ -2410,12 +2417,16 @@ export class SiglusPlayer {
       action();
       return;
     }
-    const task = previous.then(() => {
+    this.trackAsyncReveal(previous.then(() => {
       action();
+    }));
+  }
+
+  private trackAsyncReveal(task: Promise<void>): void {
+    const pending = task.finally(() => {
+      if (this.asyncReveal === pending) this.asyncReveal = undefined;
     });
-    this.asyncReveal = task.finally(() => {
-      if (this.asyncReveal === task) this.asyncReveal = undefined;
-    });
+    this.asyncReveal = pending;
   }
 
   private print(value: string): void | Promise<void> {
@@ -2429,10 +2440,9 @@ export class SiglusPlayer {
     if (this.msgAsyncMode) {
       // 1.1.141.3 0x65a79e: async_msg_mode (+0x375) reveals text without blocking the VM.
       const previous = this.asyncReveal;
-      const task = (previous ?? Promise.resolve()).then(() => this.revealRun(value, characters, speed, true));
-      this.asyncReveal = task.finally(() => {
-        if (this.asyncReveal === task) this.asyncReveal = undefined;
-      });
+      this.trackAsyncReveal((previous ?? Promise.resolve()).then(() =>
+        this.revealRun(value, characters, speed, true),
+      ));
       return;
     }
     return this.revealRun(value, characters, speed, false);
@@ -2442,7 +2452,17 @@ export class SiglusPlayer {
     if (this.objectsDirty) await this.renderObjects();
     const faces = this.messageFaces.get(this.display.messageWindow);
     if (faces?.size) await this.display.showMessageFaces(orderedObjects(faces));
-    await this.print(this.expandNamae(value));
+    const printing = this.print(this.expandNamae(value));
+    if (printing) await this.finishRevealWithPreload(printing, 'sync');
+  }
+
+  private async finishRevealWithPreload(printing: Promise<void>, reveal: 'async' | 'sync'): Promise<void> {
+    const preload = this.keyWaitDisabled ? undefined : this.queueLinePreload(reveal);
+    try {
+      await printing;
+    } finally {
+      preload?.abort();
+    }
   }
 
   private async revealRun(
@@ -2703,38 +2723,97 @@ export class SiglusPlayer {
     );
   }
 
-  private async preloadNextLine(signal: AbortSignal): Promise<void> {
-    for (const asset of this.vm.peekNextLineAssets?.() ?? []) {
-      if (signal.aborted || this.skipping || this.systemCallActive) break;
-      try {
-        switch (asset.kind) {
-          case 'voice':
-            if (this.voiceMode !== 1) await this.audio.prefetchVoice(asset.id);
-            break;
-          case 'graphic':
-            await this.display.preloadGraphic(asset.name, asset.pattern);
-            break;
-          case 'background':
-            if (!asset.name.includes('none') && !isEmptyStageSlot(asset.name))
-              await this.display.graphic(this.backgroundName(asset.name));
-            break;
-          case 'portrait':
-            await this.display.preloadPortrait(asset.name);
-            break;
-          case 'cast':
-            await this.display.preloadCastFace(asset.name);
-            break;
-          case 'movie':
-            await this.display.preloadMovie(asset.name, asset.loop);
-            break;
-          case 'music':
-          case 'sound':
-            await this.audio.prefetchSound(asset.name, asset.kind === 'music');
-            break;
-        }
-      } catch {
-        // Speculation leaves errors and retries to the real command.
+  private queueLinePreload(reveal?: 'async' | 'sync'): AbortController | undefined {
+    if (this.systemCallActive || this.skipping || !this.vm) return;
+    const upcoming = this.vm.peekNextLineAssets?.(8, 384, reveal === 'sync') ?? [];
+    // During a reveal, stage only compressed cast data. The page wait still
+    // handles audio, movies and the other normal next-line assets.
+    const assets = reveal ? upcoming.filter((asset) => asset.kind === 'cast') : upcoming;
+    const preload = new AbortController();
+    const {signal} = preload;
+    if (assets.length) {
+      this.linePreload = Promise.resolve(this.linePreload)
+        .then(() => {
+          if (!signal.aborted) return this.preloadNextLine(signal, assets);
+        })
+        .catch(() => {});
+    }
+    return preload;
+  }
+
+  private async preloadNextLine(
+    signal: AbortSignal,
+    assets: readonly SiglusLineAsset[] = this.vm.peekNextLineAssets?.() ?? [],
+  ): Promise<void> {
+    const audio: SiglusLineAsset[] = [];
+    const visuals: SiglusLineAsset[] = [];
+    const cast: string[] = [];
+    for (const asset of assets) {
+      switch (asset.kind) {
+        case 'voice':
+        case 'music':
+        case 'sound':
+          audio.push(asset);
+          break;
+        case 'cast':
+          cast.push(asset.name);
+          break;
+        default:
+          visuals.push(asset);
       }
+    }
+    // One job per lane bounds speculative work while a slow read or decoder in
+    // one lane can overlap the other lane's I/O and decoding.
+    const preload = async (assets: readonly SiglusLineAsset[]) => {
+      for (const asset of assets) {
+        if (signal.aborted || this.skipping || this.systemCallActive) break;
+        try {
+          switch (asset.kind) {
+            case 'voice':
+              if (this.voiceMode !== 1) await this.audio.prefetchVoice(asset.id);
+              break;
+            case 'graphic':
+              await this.display.preloadGraphic(asset.name, asset.pattern);
+              break;
+            case 'background':
+              if (!asset.name.includes('none') && !isEmptyStageSlot(asset.name))
+                await this.display.graphic(this.backgroundName(asset.name));
+              break;
+            case 'portrait':
+              await this.display.preloadPortrait(asset.name);
+              break;
+            case 'movie':
+              await this.display.preloadMovie(asset.name, asset.loop);
+              break;
+            case 'music':
+            case 'sound':
+              await this.audio.prefetchSound(asset.name, asset.kind === 'music');
+              break;
+          }
+        } catch {
+          // Speculation leaves errors and retries to the real command.
+        }
+      }
+    };
+    await Promise.all([
+      preload(visuals),
+      preload(audio),
+      cast.length && this.display.preloadCastFaces(cast, signal).catch(() => {}),
+    ]);
+  }
+
+  private sharedCastPreloadStarted = false;
+
+  private preloadSharedCastAtPage(): void {
+    if (this.sharedCastPreloadStarted) return;
+    this.sharedCastPreloadStarted = true;
+    // The library's shared graphics do not need to appear in the calling scene.
+    const pack = this.game?.pack;
+    const library = pack?.sceneNames.find((name) => name.toLowerCase() === '__lib_bs');
+    if (library && pack) {
+      void Promise.resolve()
+        .then(() => this.display.preloadSharedCastGraphics(pack.scene(library).strings))
+        .catch(() => {});
     }
   }
 
@@ -2786,13 +2865,8 @@ export class SiglusPlayer {
             break;
           }
           if (!preload && !this.systemCallActive && !this.skipping && this.vm) {
-            preload = new AbortController();
-            const {signal} = preload;
-            this.linePreload = Promise.resolve(this.linePreload)
-              .then(() => {
-                if (!signal.aborted) return this.preloadNextLine(signal);
-              })
-              .catch(() => {});
+            this.preloadSharedCastAtPage();
+            preload = this.queueLinePreload();
           }
           // 1.1.141.3 0x67daa1..0x67daf2: auto mode waits for active voice playback to end
           // before starting the minimum wait timer.

@@ -13,6 +13,8 @@
  *     [--route 1] [--text-mode dom] [--hold-ms 0] [--profile] [--site site]
  *     [--title-profile tools/siglus-profiles/anemoi.json]
  *     [--first-change-budget-ms 800]
+ *     [--interval-ms 1000]
+ *     [--renderer-work] Use a short matched route for diagnostic frame tracing.
  *
  * Environment overrides:
  *   CLICKS, READ_MS, HOLD_MS, ROUTE, TEXT_MODE, PROFILE=1, SITE_ROOT, GAME, CHROME
@@ -25,6 +27,7 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {DevToolsConnection} from './capture-browser-trace.mjs';
+import {startBrowserFrameBudget} from './browser-frame-budget.mjs';
 import {createStaticServer} from './serve-static.mjs';
 
 const args = process.argv.slice(2);
@@ -42,6 +45,8 @@ const output = resolve(
 
 const clicksTarget = Number(option('--clicks', process.env.CLICKS ?? 1500));
 const readMs = Number(option('--read-ms', process.env.READ_MS ?? 40));
+const intervalMs = Number(option('--interval-ms', 0));
+if (!Number.isFinite(intervalMs) || intervalMs < 0) throw new Error('Invalid click interval');
 const holdMs = Number(option('--hold-ms', process.env.HOLD_MS ?? 0));
 if (!Number.isFinite(holdMs) || holdMs < 0) throw new Error('Invalid mouse hold duration');
 const firstChangeBudgetOption = option('--first-change-budget-ms', undefined);
@@ -51,6 +56,7 @@ if (firstChangeBudget !== undefined && (!Number.isFinite(firstChangeBudget) || f
 const route = String(option('--route', process.env.ROUTE ?? '1'));
 const textMode = String(option('--text-mode', process.env.TEXT_MODE ?? 'dom'));
 const profiling = args.includes('--profile') || process.env.PROFILE === '1';
+const traceRendererWork = args.includes('--renderer-work');
 const siteRoot = resolve(option('--site', process.env.SITE_ROOT ?? 'site'));
 const titleProfilePath = option('--title-profile', undefined);
 const titleProfile = titleProfilePath === undefined
@@ -113,6 +119,7 @@ function stats(values) {
     p50: p(0.5),
     p95: p(0.95),
     p99: p(0.99),
+    p999: p(0.999),
     max: p(1),
     top10: Number(top10.toFixed(3)),
   };
@@ -161,6 +168,19 @@ function installSiglusBenchmark(targetTextMode, profileG00Io) {
       const longTasks = [];
       const rafFrames = [];
       const transitionGaps = [];
+      const animationGaps = [];
+      const wipeGaps = [];
+      const activeAnimations = new Set();
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        const animation = animate.apply(this, args);
+        if (storyActive) {
+          activeAnimations.add(animation);
+          const done = () => activeAnimations.delete(animation);
+          animation.finished.then(done, done);
+        }
+        return animation;
+      };
       const memory = [];
 
       let readyCount = 0;
@@ -219,6 +239,8 @@ function installSiglusBenchmark(targetTextMode, profileG00Io) {
           if (activeTransitionDepth > 0 || activeClick !== null) {
             transitionGaps.push(dt);
           }
+          if (activeTransitionDepth > 0) wipeGaps.push(dt);
+          if (activeAnimations.size) animationGaps.push(dt);
           if (activeClick && activeClick.firstChangeMs === undefined) {
             activeClick.framesUntilChange++;
             const [text, speaker] = dialogueState();
@@ -296,7 +318,8 @@ function installSiglusBenchmark(targetTextMode, profileG00Io) {
         const origReadG00 = display.readG00.bind(display);
         display.readG00 = async function (file) {
           const click = activeClick;
-          const warm = display.castAtlasWarm?.bytes.has(file) ?? false;
+          const warm = Boolean(display.sharedCastGraphics?.has(file) || display.nextCastAtlasBytes?.has(file) ||
+            display.castAtlasWarm?.bytes.has(file));
           const start = now();
           try {
             return await origReadG00(file);
@@ -606,6 +629,8 @@ function installSiglusBenchmark(targetTextMode, profileG00Io) {
           longTasks.length = 0;
           rafFrames.length = 0;
           transitionGaps.length = 0;
+          animationGaps.length = 0;
+          wipeGaps.length = 0;
           memory.length = 0;
           g00Needed = 0;
           g00MediaCached = 0;
@@ -697,6 +722,8 @@ function installSiglusBenchmark(targetTextMode, profileG00Io) {
             },
             rafFrames,
             transitionGaps,
+            animationGaps,
+            wipeGaps,
             longTasks: longTasks.map((t) => t[1]),
             memory,
             end: {
@@ -733,6 +760,7 @@ const report = {
   route,
   clicks: clicksTarget,
   readMs,
+  intervalMs,
   textMode,
   errors: [],
   console: [],
@@ -823,9 +851,19 @@ try {
     return result.value;
   };
 
+  const pressTimes = [];
+  let measureClicks = false;
   const clickAt = async (x, y, hold = 0, beforePress = hold) => {
     await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x, y});
     if (beforePress) await delay(beforePress);
+    if (measureClicks) {
+      const last = pressTimes.at(-1);
+      if (last !== undefined && intervalMs > 0) {
+        const remaining = intervalMs - (performance.now() - last);
+        if (remaining > 0) await delay(Math.ceil(remaining));
+      }
+      pressTimes.push(performance.now());
+    }
     await send('Input.dispatchMouseEvent', {
       type: 'mousePressed',
       x,
@@ -850,6 +888,7 @@ try {
   }
   const {root: doc} = await send('DOM.getDocument', {depth: -1, pierce: true});
   const {nodeId} = await send('DOM.querySelector', {nodeId: doc.nodeId, selector: '#files'});
+  const folderStart = performance.now();
   await send('DOM.setFileInputFiles', {nodeId, files: [gameDir]});
   const installPolls = titleProfile ? 1800 : 600;
   for (let i = 0; i < installPolls; i++) {
@@ -857,6 +896,7 @@ try {
     if (i === installPolls - 1) throw new Error('Installation did not become ready');
     await delay(100);
   }
+  const folderReadyMs = performance.now() - folderStart;
 
   // Locate built siglus runtime module exporting currentPlayer
   let runtimePath;
@@ -888,6 +928,7 @@ try {
     const r = document.getElementById('play').getBoundingClientRect();
     return {x: r.left + r.width / 2, y: r.top + r.height / 2};
   })()`);
+  const playStart = performance.now();
   await clickAt(playBox.x, playBox.y);
 
   // Boot through _00dialog -> _01menu -> START (2) -> Route select (group 2, button `route`)
@@ -982,6 +1023,8 @@ try {
   if (!clickedRoute) {
     throw new Error(`Could not start ${titleProfile?.name ?? 'route ' + route} at ${bootPosition ?? 'startup'}`);
   }
+  const playToTitleStartMs = performance.now() - playStart;
+  const firstWaitStart = performance.now();
 
   // Wait for first dialogue page
   const firstTimeout = titleProfile?.gameplay?.waitTimeoutMs ?? 30_000;
@@ -989,10 +1032,19 @@ try {
     `window.__siglusBench.waitForNextReady(${titleReadyCount}, ${firstTimeout})`, firstTimeout + 5000,
   );
   if (!firstReady) throw new Error('Never reached the first input wait after starting the game');
+  const loading = {
+    folderReadyMs,
+    playToTitleStartMs,
+    titleStartToFirstPageMs: performance.now() - firstWaitStart,
+    playToFirstPageMs: performance.now() - playStart,
+  };
   await delay(250);
 
   // Start measured 1,500-click benchmark window
   await evaluate(`window.__siglusBench.startStory()`);
+  const finishRendererWork = traceRendererWork
+    ? await startBrowserFrameBudget(cdp, evaluate, 15, 99, true)
+    : undefined;
   if (profiling) {
     await send('Profiler.enable');
     await send('Profiler.setSamplingInterval', {interval: 500});
@@ -1010,6 +1062,8 @@ try {
   let lastProgressAt = Date.now();
   let lastReadyCount = (await evaluate(`window.__siglusBench.state()`)).readyCount;
   let lastLogged = 0;
+  measureClicks = true;
+  const runDeadline = Math.max(900_000, clicksTarget * (intervalMs + readMs) * 4 + 300_000);
 
   while (dialogueClicks < clicksTarget) {
     if (report.errors.length) {
@@ -1038,6 +1092,8 @@ try {
         console.log(
           `PROGRESS click=${dialogueClicks}/${clicksTarget} page=${st.pages} scene=${st.where[0]}:${st.where[1]} wall=${elapsedSec}s`,
         );
+        await writeFile(join(output, 'progress.json'),
+          JSON.stringify({dialogueClicks, clicksTarget, elapsedSec, where: st.where}) + '\n');
       }
       // Wait for next page ready (or fall through if a choice / transition takes >1.2s)
       const gotNext = await evaluate(`window.__siglusBench.waitForNextReady(${beforeReady}, 1200)`);
@@ -1092,7 +1148,7 @@ try {
       await clickAt(stageCenter.x, stageCenter.y);
       lastProgressAt = Date.now();
     }
-    if (Date.now() - t0 > 900000) {
+    if (Date.now() - t0 > runDeadline) {
       throw new Error(`Benchmark timed out at click ${dialogueClicks} (${JSON.stringify(st)})`);
     }
   }
@@ -1122,6 +1178,7 @@ try {
   }
 
   const exported = await evaluate(`window.__siglusBench.exportData()`);
+  const rendererWork = await finishRendererWork?.();
   const dialogueResponses = exported.responses.filter((r) => r.kind === 'dialogue');
   const ordinaryResponses = dialogueResponses.filter((r) => !r.hadWait);
 
@@ -1153,7 +1210,9 @@ try {
     complete: Boolean(report.complete && report.game.unchanged),
     game: titleProfile?.name ?? 'ssr',
     route,
-    clickLimit: {clicks: clicksTarget, readMs, holdMs, textMode},
+    clickLimit: {clicks: clicksTarget, readMs, intervalMs, holdMs, textMode},
+    inputIntervals: stats(pressTimes.slice(1).map((at, index) => at - pressTimes[index])),
+    loading,
     revision: (await readFile(join(output, 'revision.txt'), 'utf8').catch(() => '')).trim() || null,
     storyWallMs: exported.storyWallMs,
     clicksPerSecond: Number((dialogueClicks / (exported.storyWallMs / 1000)).toFixed(2)),
@@ -1172,8 +1231,11 @@ try {
     framesToFirstDialogueChange: stats(ordinaryResponses.map((r) => r.framesUntilChange).filter(Number.isFinite)),
     allClicksWork: stats(dialogueResponses.map((r) => r.workMs)),
     rafFrames,
+    rendererWork,
     fpsAtFrameTimePercentiles,
     transitionGaps: stats(exported.transitionGaps),
+    animationGaps: stats(exported.animationGaps),
+    wipeGaps: stats(exported.wipeGaps),
     mainThreadLongTasks: stats(exported.longTasks),
     phaseTotals: exported.phaseTotals,
     g00: {
@@ -1212,6 +1274,12 @@ try {
   };
 
   await writeFile(join(output, 'responses.json'), JSON.stringify(exported.responses) + '\n');
+  await writeFile(join(output, 'frame-samples.json'), JSON.stringify({
+    cadence: exported.rafFrames,
+    animation: exported.animationGaps,
+    transition: exported.wipeGaps,
+    transitionOrClick: exported.transitionGaps,
+  }) + '\n');
   await writeFile(join(output, 'browser-report.json'), JSON.stringify(report, null, 2) + '\n');
   await writeFile(join(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
 

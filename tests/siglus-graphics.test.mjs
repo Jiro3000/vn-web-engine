@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
+import {BlobSource} from '../dist/core/source.js';
 import {captureLayers} from '../dist/engines/siglus/capture.js';
 import {SiglusDisplay} from '../dist/engines/siglus/display.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
@@ -160,7 +161,9 @@ test('Siglus redraws reuse missing graphic cuts and can load replacement frames'
 
 test('a next-line background starts its slow read before advance and the renderer joins it', async (t) => {
   const read = Promise.withResolvers();
+  const voice = Promise.withResolvers();
   let reads = 0;
+  const voiceRequests = [];
   const display = Object.assign(Object.create(SiglusDisplay.prototype), {
     signal: new AbortController().signal,
     files: new Map([['g00/bg01a.g00', {}], ['g00/bg02a.g00', {}]]),
@@ -184,19 +187,75 @@ test('a next-line background starts its slow read before advance and the rendere
   });
   const player = Object.assign(Object.create(SiglusPlayer.prototype), {
     display,
+    audio: {
+      prefetchVoice(id) {
+        voiceRequests.push(id);
+        return voice.promise;
+      },
+    },
     vm: {
-      peekNextLineAssets: () => ['bg01', 'bg02'].map((name) => ({kind: 'background', name})),
+      peekNextLineAssets: () => [
+        {kind: 'background', name: 'bg01'},
+        {kind: 'voice', id: 42},
+        {kind: 'background', name: 'bg02'},
+        {kind: 'voice', id: 43},
+      ],
     },
   });
   const wait = new AbortController();
   const warm = player.preloadNextLine(wait.signal);
   assert.equal(reads, 1, 'the disk read is already pending at the current page');
+  assert.deepEqual(voiceRequests, [42], 'voice preloading starts while the graphic read is pending');
   wait.abort();
   const foreground = display.graphic('bg01a');
   read.resolve({type: 3, count: 1, jpeg: () => new Uint8Array()});
+  voice.resolve();
   const [graphic] = await Promise.all([foreground, warm]);
   assert.equal(await display.graphic('bg01a'), graphic);
   assert.equal(reads, 1, 'advancing joins the disk read and cancels the queued background');
+  assert.deepEqual(voiceRequests, [42], 'advancing cancels the queued voice');
+});
+
+test('typing a line starts cast lookahead before the page is ready', async () => {
+  const printing = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const cast = {kind: 'cast', name: 'ab22_09'};
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {
+    display: {messageWindow: 0},
+    messageFaces: new Map(),
+    expandNamae: (text) => text,
+    print: () => printing.promise,
+    vm: {
+      peekNextLineAssets(_limit, _steps, afterPause) {
+        assert.equal(afterPause, true);
+        return [cast, {kind: 'voice', id: 42}];
+      },
+    },
+    async preloadNextLine(signal, assets) {
+      assert.deepEqual(assets, [cast]);
+      started.resolve(signal);
+    },
+  });
+  const written = player.printMessage('current line');
+  const signal = await started.promise;
+  assert.equal(signal.aborted, false);
+  printing.resolve();
+  await written;
+  assert.equal(signal.aborted, true);
+});
+
+test('completed typewriter work clears the queue after its final message action', async () => {
+  const reveal = Promise.withResolvers();
+  const player = Object.create(SiglusPlayer.prototype);
+  const actions = [];
+  player.trackAsyncReveal(reveal.promise);
+  player.queueMessageAction(() => actions.push('after reveal'));
+  const pending = player.asyncReveal;
+  assert.deepEqual(actions, []);
+  reveal.resolve();
+  await pending;
+  assert.deepEqual(actions, ['after reveal']);
+  assert.equal(player.asyncReveal, undefined);
 });
 
 test('an OMV requested by the next line claims the prepared decoder exactly once', async () => {
@@ -224,23 +283,45 @@ test('an OMV requested by the next line claims the prepared decoder exactly once
   assert.equal(closes, 1);
 });
 
-test('compact cast lookahead warms the body and selected expression through the real cut API', async () => {
-  const cuts = [];
-  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
-    files: new Map([
-      ['g00/bs2_ab2_base42.g00', {}],
-      ['g00/bs2_ab2_face001.g00', {}],
-      ['g00/bs2_ab2_face4x1.g00', {}],
-    ]),
-    async objectGraphic(...args) {
-      cuts.push(args);
+test('compact cast lookahead warms compressed bodies across actors without decoding unused cuts', async () => {
+  const reads = [];
+  const firstBody = Promise.withResolvers();
+  const bytes = Uint8Array.of(3, 1, 0, 1, 0, 0);
+  const file = (name) => ({
+    size: 6,
+    async read() {
+      reads.push(name);
+      if (name === 'bs2_ab2_base42') await firstBody.promise;
+      return bytes;
     },
   });
-  await display.preloadCastFace('ab22_09');
-  await display.preloadCastFace('none');
-  assert.deepEqual(cuts, [
-    ['bs2_ab2_base42', 0, true],
-    ['bs2_ab2_face4x1', 8, true],
+  const alternate = file('bs2_ab2_base22');
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    signal: new AbortController().signal,
+    media: new Map(),
+    g00Buffers: new Map(),
+    nextCastAtlasBytes: new Map(),
+    files: new Map([
+      ['g00/bs2_ab2_base42.g00', file('bs2_ab2_base42')],
+      ['g00/bs2_ab2_base22.g00', alternate],
+      ['g00/bs2_ab2_face4x1.g00', file('bs2_ab2_face4x1')],
+      ['g00/bs2_ab2_face2x1.g00', file('bs2_ab2_face2x1')],
+      ['g00/bs1_cd1_base12.g00', {size: bytes.length, read: async () => bytes}],
+      ['g00/bs1_cd1_base13.g00', file('bs1_cd1_base13')],
+    ]),
+    objectGraphic() {
+      assert.fail('preloading decoded a speculative cast graphic');
+    },
+  });
+  await display.resource('bs1_cd1_base12');
+  display.media.clear();
+  const preload = display.preloadCastFaces(['ab22_09', 'cd13_01', 'none']);
+  assert.deepEqual(reads, ['bs2_ab2_base42', 'bs1_cd1_base13']);
+  firstBody.resolve();
+  await preload;
+  assert.equal((await display.readG00(alternate)).width, 1);
+  assert.deepEqual(reads, [
+    'bs2_ab2_base42', 'bs1_cd1_base13', 'bs2_ab2_face4x1', 'bs2_ab2_base22', 'bs2_ab2_face2x1',
   ]);
 });
 
@@ -268,6 +349,7 @@ test('scene warming makes a pending compressed atlas available to the foreground
       ['g00/bs2_ab2_face001.g00', oversized],
     ]),
     media: new Map(),
+    nextCastAtlasBytes: new Map(),
   });
   display.warmSceneCastAtlases(['unrelated', 'ab22_09', 'ab22_10']);
   await started.promise;
@@ -276,7 +358,139 @@ test('scene warming makes a pending compressed atlas available to the foreground
   const result = await foreground;
   await display.castAtlasWarmJob;
   assert.equal(result.width, 1);
+  display.castAtlasWarm = undefined;
+  assert.equal((await display.readG00(file)).width, 1);
   assert.equal(reads, 1);
+});
+
+test('scene warming follows later cast literals and includes alternate sprite sizes', async () => {
+  const reads = [];
+  const file = (name, size = 1) => ({
+    size,
+    async read() {
+      reads.push(name);
+      return Uint8Array.of(0);
+    },
+  });
+  const early = file('early', 24 * 1024 * 1024);
+  const late = file('late', 9 * 1024 * 1024);
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    signal: new AbortController().signal,
+    files: new Map([
+      ['g00/bs2_ab2_base42.g00', early],
+      ['g00/bs1_cd1_base43.g00', late],
+    ]),
+    media: new Map(),
+  });
+  const literals = ['ab22_09', ...Array(47).fill(''), 'cd13_01', 'cd13_02'];
+  display.warmSceneCastAtlases(literals);
+  await display.castAtlasWarmJob;
+  assert.deepEqual(reads, ['early']);
+
+  display.warmSceneCastAtlases(literals, 48);
+  display.warmSceneCastAtlases(literals, 49);
+  await display.castAtlasWarmJob;
+  assert.deepEqual(reads, ['early', 'late']);
+  assert.ok(display.castAtlasWarm.bytes.has(late));
+  assert.equal(display.castAtlasWarm.bytes.has(early), false);
+});
+
+test('scene warming also keeps the directional body behind a neutral cast code', async () => {
+  const reads = [];
+  const assets = ['bs2_ab2_basex2', 'bs2_ab2_base42', 'bs2_ab2_base22', 'bs2_ab2_face001'];
+  const files = new Map(assets.map((name) => [`g00/${name}.g00`, {
+    size: 1,
+    async read() {
+      reads.push(name);
+      return Uint8Array.of(0);
+    },
+  }]));
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    signal: new AbortController().signal, files, media: new Map(),
+  });
+  display.warmSceneCastAtlases(['ab22_09']);
+  await display.castAtlasWarmJob;
+  assert.deepEqual(reads, ['bs2_ab2_basex2', 'bs2_ab2_face001', 'bs2_ab2_base42', 'bs2_ab2_base22']);
+});
+
+test('shared cast graphics survive decoded cache eviction without a second disk read', async () => {
+  let reads = 0;
+  const bytes = Uint8Array.of(3, 1, 0, 1, 0, 0);
+  const file = {
+    size: bytes.length,
+    async read() {
+      reads++;
+      return bytes;
+    },
+  };
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    signal: new AbortController().signal,
+    files: new Map([['g00/shared-mask.g00', file]]),
+    sharedCastGraphics: new Map(),
+    media: new Map(),
+    g00Buffers: new Map(),
+  });
+  await display.preloadSharedCastGraphics(['unused', 'Shared-Mask', 'shared-mask']);
+  assert.equal((await display.resource('shared-mask')).width, 1);
+  display.media.clear();
+  assert.equal((await display.resource('shared-mask')).width, 1);
+  assert.equal(reads, 1);
+});
+
+test('G00 worker failure rereads an owned file buffer transferred without copying', async () => {
+  const g00 = new Blob([Uint8Array.of(3, 1, 0, 1, 0, 0)]);
+  const file = new BlobSource(g00);
+  const read = file.read.bind(file);
+  const reads = [];
+  file.read = async (...args) => {
+    const bytes = await read(...args);
+    reads.push(bytes);
+    return bytes;
+  };
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    signal: new AbortController().signal,
+    g00Worker: {
+      available: true,
+      async run(input, transfer) {
+        assert.equal(input.buffer, reads[0].buffer);
+        structuredClone(input, {transfer});
+        return undefined;
+      },
+    },
+  });
+  assert.equal((await display.readG00(file)).width, 1);
+  assert.equal(reads.length, 2);
+  assert.equal(reads[0].byteLength, 0);
+});
+
+test('large G00 bitmaps can be uploaded on the worker while keeping exact hit-test pixels', async () => {
+  const rgba = new Uint8ClampedArray(512 * 256 * 4);
+  rgba.set([17, 29, 181, 93]);
+  const image = {width: 512, height: 256};
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    signal: new AbortController().signal,
+    graphicCache: new Map(),
+    graphicCacheBytes: 0,
+    inFlightGraphics: new Map(),
+    async resource() {
+      return {type: 2, count: 1, rgbaFrame: () => ({
+        rgba, width: 512, height: 256, x: 0, y: 0, centerX: 0, centerY: 0,
+      })};
+    },
+    g00Worker: {
+      available: true,
+      async run(input, transfer) {
+        const {pixels, width, height} = structuredClone(input, {transfer});
+        assert.deepEqual([width, height], [512, 256]);
+        return {image, pixels};
+      },
+    },
+  });
+  const graphic = await display.graphic('large-sprite');
+  assert.equal(graphic.image, image);
+  assert.equal(rgba.byteLength, 0);
+  assert.deepEqual([...graphic.pixels.subarray(0, 4)], [17, 29, 181, 93]);
+  assert.equal(await display.graphic('large-sprite'), graphic);
 });
 
 function systemLayerFixture() {
@@ -518,6 +732,7 @@ test('translation animations preserve sprite rotation and combine across axes', 
       {
         ...base,
         rotateY: 600,
+        positionEvents: {x: {from: base.x - 20, started: performance.now(), time: {duration: 1000}}},
         horizontalMotion: {
           from: -35,
           duration: 1000,
@@ -533,7 +748,12 @@ test('translation animations preserve sprite rotation and combine across axes', 
   );
   const [sprite] = stage.children;
   assert.equal(sprite.style.transform, 'rotateY(60deg)');
+  assert.equal(sprite.style.left, `${base.x}px`);
   assert.deepEqual(sprite.animations, [
+    [
+      {translate: '-20px 0px', composite: 'add'},
+      {translate: '0px 0px', composite: 'add'},
+    ],
     [
       {translate: '-40px 0px', composite: 'add'},
       {translate: '0px 0px', composite: 'add'},

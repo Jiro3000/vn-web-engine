@@ -1,4 +1,4 @@
-import type {ByteSource} from '../../core/source.js';
+import {readsFreshBytes, type ByteSource} from '../../core/source.js';
 import {BrowserWindowDisplayHost} from '../../platform/browser-window-display.js';
 import {WorkerPool} from '../../platform/worker-pool.js';
 import {
@@ -9,10 +9,11 @@ import {
 } from '../../text/dom-text-style.js';
 import {readSfntFontMetadata} from '../../formats/sfnt.js';
 import {readGan} from '../../formats/siglus/gan.js';
-import {G00Image, type G00Frame, type G00Resource} from '../../formats/siglus/g00.js';
+import {G00Image, type G00Frame} from '../../formats/siglus/g00.js';
 import {readSiglusToneCurves, type SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
 import {captureLayers, encodeCaptureBmp} from './capture.js';
+import type {G00WorkerRequest, G00WorkerResponse} from './g00-worker.js';
 import {siglusFontShadow, type SiglusFontChoice} from './configuration.js';
 import {
   computeAlignedNameLeft,
@@ -64,8 +65,15 @@ const GRAPHIC_CACHE_MAX_BYTES = 192 * 1024 * 1024;
 const GRAPHIC_CACHE_MAX_ENTRIES = 256;
 const COMPOSITE_CACHE_MAX_BYTES = 128 * 1024 * 1024;
 const COMPOSITE_CACHE_MAX_ENTRIES = 96;
-const CAST_ATLAS_WARM_FILES = 12;
+const CAST_ATLAS_WARM_FILES = 16;
 const CAST_ATLAS_WARM_BYTES = 24 * 1024 * 1024;
+const CAST_ATLAS_VARIANT_FILES = 8;
+const CAST_ATLAS_VARIANT_BYTES = 8 * 1024 * 1024;
+const CAST_ATLAS_WARM_STEP = 48;
+const NEXT_CAST_ATLAS_BYTES = 20 * 1024 * 1024;
+const WORKER_BITMAP_MIN_PIXELS = 128 * 1024;
+const compactCastCode = /^(bs[123]_)?([a-z][a-z0-9]\d\d_\d\d)(?:_act_)?$/i;
+const castDirections = [2, 6, 1, 4, 3, 5, 7, 8, 9];
 
 interface SiglusTextFragment {
   text: string;
@@ -827,14 +835,22 @@ function registerAnimatedNumber(name: string): void {
   registeredNumberProperties.add(name);
 }
 
+function additiveTranslation(axis: 'x' | 'y', delta: number): Keyframe {
+  return {translate: axis === 'x' ? `${delta}px 0px` : `0px ${delta}px`, composite: 'add'};
+}
+
 class MissingSiglusImageError extends Error {}
 
 export class SiglusDisplay {
   private castAtlasWarm?: {
     literals: readonly string[];
+    anchor: number;
     bytes: Map<ByteSource, Promise<Uint8Array>>;
   };
   private castAtlasWarmJob?: Promise<void>;
+  private readonly sharedCastGraphics = new Map<ByteSource, Promise<Uint8Array>>();
+  private readonly nextCastAtlasBytes = new Map<ByteSource, Promise<Uint8Array>>();
+  private castActorDirections?: Map<string, {prefix: string; direction: number}>;
   private preloadedMovie?: {name: string; loop: boolean; pending: Promise<SiglusOmvPlayback>};
   readonly stage = document.createElement('div');
   private readonly sceneLayers = document.createElement('div');
@@ -973,7 +989,8 @@ export class SiglusDisplay {
   private readonly portrait = document.createElement('div');
   private readonly media = new Map<string, Promise<G00Image>>();
   private readonly g00Buffers = new Map<number, {path: string; image: Promise<G00Image>}>();
-  private g00Worker?: WorkerPool<Uint8Array<ArrayBuffer>, G00Resource>;
+  private g00Worker?: WorkerPool<G00WorkerRequest, G00WorkerResponse>;
+  private workerBitmapsUnavailable = false;
   private readonly graphicCache = new Map<string, {graphic: Graphic; bytes: number; cuts: number}>();
   private graphicCacheBytes = 0;
   private readonly numberGraphicCache = new Map<string, Graphic>();
@@ -1747,42 +1764,72 @@ export class SiglusDisplay {
   }
 
   async prepare(): Promise<void> {
+    const defaultMwnd = parseDefaultMwndNo(this.config);
+    const defaultWaku = Math.max(0, parseMwndLayout(this.config, defaultMwnd).wakuNo);
+    await Promise.all([
+      this.prepareToneCurves(),
+      this.prepareFonts(),
+      this.prepareWakuLayers(),
+      this.prepareFrameActions(defaultWaku),
+    ]);
+    this.signal.throwIfAborted();
+    this.setMessageFont(this.config.get('CONFIG.FONT.NAME')?.split('"')[1]);
+    this.selectMessageWindow(defaultMwnd);
+  }
+
+  private async prepareToneCurves(): Promise<void> {
     const toneFile = this.config.get('TONECURVE_FILE')?.split('"')[1]?.toLowerCase();
     const toneSource = toneFile && this.files.get(`dat/${toneFile}`);
     if (toneSource)
       this.toneCurves = readSiglusToneCurves(await toneSource.read(0, toneSource.size, this.signal));
+  }
+
+  private async prepareFonts(): Promise<void> {
+    const sources: ByteSource[] = [];
     for (const [key, value] of this.config) {
       if (!/^FONT_FILE\.\d+\.NAME$/.test(key)) continue;
       const name = value.split('"')[1]?.toLowerCase();
       const file = name ? this.files.get(`dat/${name}`) : undefined;
-      if (!file) continue;
-      const [metadata] = await readSfntFontMetadata(file);
-      const bytes = new Uint8Array(await file.read(0, file.size));
-      const family = 'SiglusGame' + this.loadedFonts.length;
-      const font = await new FontFace(family, bytes.buffer).load();
+      if (file) sources.push(file);
+    }
+    const load = async (file: ByteSource, index: number) => {
+      const bytes = await file.read(0, file.size, this.signal);
+      const [metadata] = await readSfntFontMetadata({
+        size: bytes.length,
+        async read(offset, length) {
+          return bytes.subarray(offset, offset + length);
+        },
+      });
+      const family = 'SiglusGame' + index;
+      const fontBytes = bytes.buffer instanceof ArrayBuffer
+        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : bytes.slice();
+      const font = await new FontFace(family, fontBytes).load();
+      return {family, font, names: metadata?.names ?? []};
+    };
+    // Overlap file reads and browser font validation while preserving configured order.
+    const firstIndex = this.loadedFonts.length;
+    for (let i = 0; i < sources.length; i += 2) {
+      const batch = await Promise.all(sources.slice(i, i + 2).map((file, j) => load(file, firstIndex + i + j)));
       this.signal.throwIfAborted();
-      document.fonts.add(font);
-      this.loadedFonts.push(font);
-      const names = metadata?.names ?? [];
-      for (const entry of names)
-        if ((entry.id === 1 || entry.id === 16) && entry.unicode)
-          this.fontNames.set(entry.unicode.toLowerCase(), family);
-      const familyName =
-        names.find(({id, unicode}) => id === 16 && unicode) ??
-        names.find(({id, unicode}) => id === 1 && unicode);
-      if (familyName?.unicode) {
-        const context = this.nativeText.getContext('2d')!;
-        context.font = `16px ${family}`;
-        const proportional =
-          context.measureText('iiii').width !== context.measureText('WWWW').width;
-        this.fontChoices.push({name: familyName.unicode, family, proportional});
+      for (const {family, font, names} of batch) {
+        document.fonts.add(font);
+        this.loadedFonts.push(font);
+        for (const entry of names)
+          if ((entry.id === 1 || entry.id === 16) && entry.unicode)
+            this.fontNames.set(entry.unicode.toLowerCase(), family);
+        const familyName =
+          names.find(({id, unicode}) => id === 16 && unicode) ??
+          names.find(({id, unicode}) => id === 1 && unicode);
+        if (familyName?.unicode) {
+          const context = this.nativeText.getContext('2d')!;
+          context.font = `16px ${family}`;
+          const proportional =
+            context.measureText('iiii').width !== context.measureText('WWWW').width;
+          this.fontChoices.push({name: familyName.unicode, family, proportional});
+        }
       }
     }
-    this.setMessageFont(this.config.get('CONFIG.FONT.NAME')?.split('"')[1]);
-    await this.prepareWakuLayers();
-    const defaultMwnd = parseDefaultMwndNo(this.config);
-    await this.prepareFrameActions(Math.max(0, parseMwndLayout(this.config, defaultMwnd).wakuNo));
-    this.selectMessageWindow(defaultMwnd);
   }
 
   private async prepareWakuLayers(): Promise<void> {
@@ -2586,7 +2633,19 @@ export class SiglusDisplay {
   }
 
   private async resource(name: string): Promise<G00Image> {
-    const path = `g00/${name.toLowerCase()}.g00`;
+    const key = name.toLowerCase();
+    const path = `g00/${key}.g00`;
+    const pose = /^(bs[123]_)([a-z][a-z0-9]\d)_base([1-9])\d$/.exec(key);
+    if (pose && this.files.has(path)) {
+      const [, prefix, actor, direction] = pose;
+      const directions = (this.castActorDirections ??= new Map());
+      const hint = {prefix: prefix!, direction: Number(direction)};
+      for (const key of [actor!, actor!.slice(0, 2)]) {
+        directions.delete(key);
+        directions.set(key, hint);
+        if (directions.size > 64) directions.delete(directions.keys().next().value!);
+      }
+    }
     let pending = this.media.get(path);
     if (pending) {
       this.media.delete(path);
@@ -2630,20 +2689,35 @@ export class SiglusDisplay {
   private async readG00(file: ByteSource): Promise<G00Image> {
     const signal = this.signal;
     signal.throwIfAborted();
-    const pool = (this.g00Worker ??= new WorkerPool<Uint8Array<ArrayBuffer>, G00Resource>(
+    const pool = (this.g00Worker ??= new WorkerPool<G00WorkerRequest, G00WorkerResponse>(
       () => new Worker(new URL('./g00-worker.js', import.meta.url), {type: 'module'}),
     ));
     // Start file I/O independently of the decoder queue. Scene warming shares
     // the same compressed bytes, including a read that is still in flight.
     const read = () => file.read(0, file.size, signal);
-    const warming = this.castAtlasWarm?.bytes.get(file);
+    const sceneBytes = this.castAtlasWarm?.bytes.get(file);
+    const retained = this.nextCastAtlasBytes?.get(file);
+    const warming = this.sharedCastGraphics?.get(file) ?? retained ?? sceneBytes;
     const bytes = await (warming ? warming.catch(read) : read());
     signal.throwIfAborted();
+    // A requested cast atlas is a better reuse candidate than a prediction.
+    // Retain the existing compressed allocation across scene windows.
+    if (this.nextCastAtlasBytes && (retained || sceneBytes) && file.size <= NEXT_CAST_ATLAS_BYTES) {
+      this.rememberCastAtlasBytes(file, Promise.resolve(bytes));
+    }
     if (pool.available) {
-      const input = bytes.slice();
+      // Transfer an owned file buffer. The scene cache and arbitrary sources
+      // can still have other readers of their bytes.
+      const ownedBuffer = !warming && readsFreshBytes(file) && bytes.buffer instanceof ArrayBuffer
+        ? bytes.buffer
+        : undefined;
+      const input = ownedBuffer
+        ? new Uint8Array(ownedBuffer, bytes.byteOffset, bytes.byteLength)
+        : bytes.slice();
       const decoded = await pool.run(input, [input.buffer]);
       signal.throwIfAborted();
-      if (decoded) return new G00Image(decoded);
+      if (decoded && 'data' in decoded) return new G00Image(decoded);
+      if (ownedBuffer?.byteLength === 0) return new G00Image(await read());
     }
     return new G00Image(bytes);
   }
@@ -2753,7 +2827,9 @@ export class SiglusDisplay {
       // Only the composition needs a drawing context. Retain its immutable
       // bitmap so a long route cannot lose the cached cel's Canvas2D context.
       const composition = new OffscreenCanvas(width, height);
-      const context = composition.getContext('2d', {willReadFrequently: true})!;
+      // Ordinary blends can remain accelerated. Reverse subtract needs readbacks.
+      const readback = loaded.some(({blend}) => blend === '2');
+      const context = composition.getContext('2d', {willReadFrequently: readback})!;
       for (const [idx, {frame, blend}] of loaded.entries()) {
         if (frame.width <= 0 || frame.height <= 0) continue;
         const {drawX, drawY} = placements[idx]!;
@@ -2990,9 +3066,11 @@ export class SiglusDisplay {
     const job = (async (): Promise<Graphic> => {
       const resource = await this.resource(name);
       this.signal.throwIfAborted();
-      let result: Graphic;
+      let result: Graphic & {image: ImageBitmap};
       if (resource.type === 3) {
-        const image = await createImageBitmap(new Blob([resource.jpeg()], {type: 'image/jpeg'}));
+        const jpeg = new Blob([resource.jpeg()], {type: 'image/jpeg'});
+        const prepared = await this.prepareG00Bitmap(jpeg, resource.width * resource.height);
+        const image = prepared?.image ?? await createImageBitmap(jpeg);
         result = {
           image,
           width: image.width,
@@ -3005,14 +3083,17 @@ export class SiglusDisplay {
       } else {
         const {width, height, x, y, centerX, centerY, contentBounds, rgba} =
           resource.rgbaFrame(pattern);
-        const image = await createImageBitmap(new ImageData(rgba, width, height), {
+        const prepared = await this.prepareG00Bitmap({pixels: rgba, width, height}, width * height);
+        // A terminated worker may have detached the transfer before returning it.
+        const pixels = prepared?.pixels ?? (rgba.byteLength ? rgba : resource.rgbaFrame(pattern).rgba);
+        const image = prepared?.image ?? await createImageBitmap(new ImageData(pixels, width, height), {
           colorSpaceConversion: 'none',
         });
-        if (this.signal.aborted) {
-          image.close();
-          this.signal.throwIfAborted();
-        }
-        result = {image, width, height, x, y, centerX, centerY, contentBounds, pixels: rgba};
+        result = {image, width, height, x, y, centerX, centerY, contentBounds, pixels};
+      }
+      if (this.signal.aborted) {
+        result.image.close();
+        this.signal.throwIfAborted();
       }
       this.rememberGraphic(cacheKey, result, resource.count);
       return result;
@@ -3025,6 +3106,25 @@ export class SiglusDisplay {
         this.inFlightGraphics.delete(cacheKey);
       }
     }
+  }
+
+  private async prepareG00Bitmap(request: Exclude<G00WorkerRequest, Uint8Array>, area: number) {
+    const worker = this.g00Worker;
+    if (area < WORKER_BITMAP_MIN_PIXELS || this.workerBitmapsUnavailable || !worker?.available)
+      return;
+    const transfer = 'pixels' in request ? [request.pixels.buffer] : [];
+    const prepared = await worker.run(request, transfer);
+    if (!prepared || !('image' in prepared)) {
+      this.workerBitmapsUnavailable = true;
+      this.signal.throwIfAborted();
+      return;
+    }
+    if (this.signal.aborted) {
+      prepared.image?.close();
+      this.signal.throwIfAborted();
+    }
+    if (!prepared.image) this.workerBitmapsUnavailable = true;
+    return prepared;
   }
 
   async numberGraphic(
@@ -4573,17 +4673,27 @@ export class SiglusDisplay {
       targets.set(element, {object, originX, originY});
       element.dataset.siglusPositioned = '';
     }
+    // A flat sprite can move through compositor transforms without laying out
+    // its stage on every tick. Groups and stage-space effects keep layout motion.
+    const useTranslation =
+      !object.children && !object.blend && !object.clip?.[0] && object.mask === undefined;
     const now = performance.now();
     for (const axis of ['x', 'y'] as const) {
       const property = axis === 'x' ? 'left' : 'top';
       const offsets = object.positionOffsets?.[axis];
       const baseOrigin = axis === 'x' ? originX : originY;
       const origin = baseOrigin + (offsets?.reduce((sum, value) => sum + value, 0) ?? 0);
-      element.style[property] = `${object[axis] + origin}px`;
+      const position = object[axis];
+      element.style[property] = `${position + origin}px`;
       const loopEv = object.intEvents?.get(axis === 'x' ? 'ch:51' : 'ch:64');
       if (loopEv && loopEv.mode !== 0 && loopEv.duration > 0) {
         const animation = element.animate(
-          {[property]: [`${loopEv.from + origin}px`, `${loopEv.target + origin}px`]},
+          useTranslation
+            ? [
+                additiveTranslation(axis, loopEv.from - position),
+                additiveTranslation(axis, loopEv.target - position),
+              ]
+            : {[property]: [`${loopEv.from + origin}px`, `${loopEv.target + origin}px`]},
           {
             duration: loopEv.duration,
             delay: loopEv.delay,
@@ -4601,7 +4711,9 @@ export class SiglusDisplay {
           const total = Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0);
           if (elapsed < total) {
             const animation = element.animate(
-              {[property]: [`${event.from + origin}px`, element.style[property]]},
+              useTranslation
+                ? [additiveTranslation(axis, event.from - position), additiveTranslation(axis, 0)]
+                : {[property]: [`${event.from + origin}px`, element.style[property]]},
               event.time,
             );
             animation.currentTime = elapsed;
@@ -4617,13 +4729,8 @@ export class SiglusDisplay {
         const base = offsets?.[index] ?? 0;
         const startDelta = offset.from - base;
         const endDelta = (offset.to ?? base) - base;
-        const start = axis === 'x' ? `${startDelta}px 0px` : `0px ${startDelta}px`;
-        const end = axis === 'x' ? `${endDelta}px 0px` : `0px ${endDelta}px`;
         const animation = element.animate(
-          [
-            {translate: start, composite: 'add'},
-            {translate: end, composite: 'add'},
-          ],
+          [additiveTranslation(axis, startDelta), additiveTranslation(axis, endDelta)],
           offset.time,
         );
         animation.currentTime = elapsed;
@@ -6056,67 +6163,180 @@ export class SiglusDisplay {
     await this.objectGraphic(name, pattern);
   }
 
-  private castAtlasNames(code: string): {base?: string; face?: string; expression: number} | undefined {
-    const codeParts = /^(bs[123]_)?([a-z][a-z0-9]\d)(\d)_(\d\d)$/i.exec(code.toLowerCase());
+  async preloadSharedCastGraphics(literals: readonly string[]): Promise<void> {
+    for (const literal of literals) {
+      if (this.signal.aborted || this.sharedCastGraphics.size === 4) break;
+      const name = literal.toLowerCase();
+      const file = this.files.get(`g00/${name}.g00`);
+      if (!file || file.size > 512 * 1024 || this.sharedCastGraphics.has(file)) continue;
+      // Keep compressed bytes for the lifetime of the player. Intro and menu
+      // graphics can evict a decoded entry before the scenario uses it.
+      const bytes = file.read(0, file.size, this.signal);
+      this.sharedCastGraphics.set(file, bytes);
+      try {
+        await bytes;
+      } catch {
+        this.sharedCastGraphics.delete(file);
+      }
+    }
+  }
+
+  private castAtlasNames(code: string, direction = 4) {
+    const codeParts = /^(bs[123]_)?([a-z][a-z0-9]\d)(\d)_\d\d$/i.exec(code.toLowerCase());
     if (!codeParts) return;
-    const [, size = 'bs2_', actor, arm, expression] = codeParts;
+    const [, size = 'bs2_', actor, arm] = codeParts;
     const actorPrefix = size + actor;
     const exists = (name: string) => this.files.has(`g00/${name}.g00`);
-    // Compact codes use the library's neutral direction, with wildcard fallbacks.
-    const base = [`${actorPrefix}_basex${arm}`, `${actorPrefix}_base4${arm}`].find(exists);
+    const base = [`${actorPrefix}_basex${arm}`, `${actorPrefix}_base${direction}${arm}`].find(exists);
     const face = [
-      `${actorPrefix}_face4${arm}1`,
-      `${actorPrefix}_face4x1`,
+      `${actorPrefix}_face${direction}${arm}1`,
+      `${actorPrefix}_face${direction}x1`,
       `${actorPrefix}_facex${arm}1`,
       `${actorPrefix}_face001`,
     ].find(exists);
-    return {base, face, expression: Math.max(0, Number(expression) - 1)};
+    return {base, face, actorPrefix, arm};
   }
 
-  async preloadCastFace(code: string): Promise<void> {
-    const atlas = this.castAtlasNames(code);
-    if (!atlas) return;
-    await Promise.all([
-      atlas.base && this.objectGraphic(atlas.base, 0, true),
-      atlas.face && this.objectGraphic(atlas.face, atlas.expression, true),
+  async preloadCastFaces(codes: readonly string[], signal = this.signal): Promise<void> {
+    const groups = codes.flatMap((code) => {
+      const match = compactCastCode.exec(code.toLowerCase());
+      if (!match) return [];
+      const [, explicitSize, literal] = match;
+      const previous = this.castActorDirections?.get(literal!.slice(0, 3)) ??
+        this.castActorDirections?.get(literal!.slice(0, 2));
+      const direction = previous?.direction ?? 4;
+      const primarySize = explicitSize ?? previous?.prefix ?? 'bs2_';
+      const prefixes = explicitSize ? [explicitSize] : [...new Set([primarySize, 'bs2_', 'bs1_', 'bs3_'])];
+      const sizes = prefixes.map((prefix) => this.castAtlasNames(prefix + literal, direction)!);
+      return [{primary: sizes[0]!, sizes, directions: [...new Set([direction, ...castDirections])]}];
+    });
+    const names = new Set([
+      ...groups.map(({primary}) => primary.base),
+      ...groups.map(({primary}) => primary.face),
+      ...groups.map(({primary}) => `${primary.actorPrefix}_face001`),
+      // A direction changes more often than the sprite size. Give each actor's
+      // current size an early read before spending the budget on other sizes.
+      ...Array.from({length: 4}, (_, i) => groups.flatMap(({primary, directions}) => {
+        const {actorPrefix, arm} = primary;
+        const dir = directions[i];
+        const directionalFace = [`${actorPrefix}_face${dir}${arm}1`, `${actorPrefix}_face${dir}x1`]
+          .find((name) => this.files.has(`g00/${name}.g00`));
+        return [`${actorPrefix}_base${dir}${arm}`, directionalFace];
+      })).flat(),
+      ...groups.flatMap(({sizes}) => sizes.slice(1).map(({actorPrefix}) => `${actorPrefix}_face001`)),
+      ...Array.from({length: castDirections.length}, (_, i) => groups.flatMap(({sizes, directions}) =>
+        sizes.map(({actorPrefix, arm}) => `${actorPrefix}_base${directions[i]}${arm}`))).flat(),
     ]);
+    // Only the actual draw decodes the chosen cut. The forecast stages compressed
+    // data so an unused guess cannot allocate another large decoded atlas or bitmap.
+    const limit = Math.min(12, groups.length * 6);
+    const pending: Promise<Uint8Array>[] = [];
+    for (const name of names) {
+      if (signal.aborted || pending.length === limit) break;
+      if (!name) continue;
+      const path = `g00/${name}.g00`;
+      const file = this.files.get(path);
+      if (!file || file.size > NEXT_CAST_ATLAS_BYTES || this.media.has(path) ||
+          this.castAtlasWarm?.bytes.has(file)) continue;
+      const cache = this.nextCastAtlasBytes;
+      let bytes = cache.get(file);
+      if (!bytes) {
+        bytes = file.read(0, file.size, this.signal);
+        const read = bytes;
+        void read.catch(() => {
+          if (cache.get(file) === read) cache.delete(file);
+        });
+      }
+      this.rememberCastAtlasBytes(file, bytes);
+      pending.push(bytes);
+      if (pending.length % 2 === 0) await Promise.allSettled(pending.slice(-2));
+    }
+    await Promise.allSettled(pending);
   }
 
-  warmSceneCastAtlases(literals: readonly string[]): void {
-    if (this.castAtlasWarm?.literals === literals) return;
-    const scene = {literals, bytes: new Map<ByteSource, Promise<Uint8Array>>()};
+  private rememberCastAtlasBytes(file: ByteSource, bytes: Promise<Uint8Array>): void {
+    const cache = this.nextCastAtlasBytes;
+    cache.delete(file);
+    let total = file.size;
+    for (const stored of cache.keys()) total += stored.size;
+    while (total > NEXT_CAST_ATLAS_BYTES) {
+      const oldest = cache.keys().next().value!;
+      cache.delete(oldest);
+      total -= oldest.size;
+    }
+    cache.set(file, bytes);
+  }
+
+  warmSceneCastAtlases(literals: readonly string[], index = 0, canWarm?: () => boolean): void {
+    if (canWarm && !canWarm()) return;
+    const anchor = Math.floor(index / CAST_ATLAS_WARM_STEP) * CAST_ATLAS_WARM_STEP;
+    const previous = this.castAtlasWarm;
+    if (previous?.literals === literals && anchor <= previous.anchor) return;
+    if (index > 0 && !compactCastCode.test(literals[index]!)) return;
+    const scene = {literals, anchor, bytes: new Map<ByteSource, Promise<Uint8Array>>()};
     const files = new Map<ByteSource, string>();
+    const variants = new Set<string>();
     let size = 0;
-    for (const code of literals) {
-      // The compact action spelling identifies cast changes without evaluating scripts.
-      if (!/^[a-z][a-z0-9]\d\d_\d\d$/i.test(code)) continue;
-      const atlas = this.castAtlasNames(code);
-      for (const name of [atlas?.base, atlas?.face]) {
-        if (!name || files.size >= CAST_ATLAS_WARM_FILES) continue;
-        const path = `g00/${name}.g00`;
-        const file = this.files.get(path);
-        if (!file || files.has(file) || size + file.size > CAST_ATLAS_WARM_BYTES) continue;
-        files.set(file, path);
-        size += file.size;
+    const end = index === 0 ? literals.length : Math.min(literals.length, index + 4 * CAST_ATLAS_WARM_STEP);
+    for (let i = index; i < end && files.size < CAST_ATLAS_WARM_FILES; i++) {
+      const match = compactCastCode.exec(literals[i]!);
+      if (!match) continue;
+      const [, prefix, code] = match;
+      for (const atlasSize of prefix ? [prefix] : ['bs2_', 'bs1_', 'bs3_']) {
+        const atlas = this.castAtlasNames(atlasSize + code);
+        if (atlas && variants.size < CAST_ATLAS_VARIANT_FILES * 8) {
+          // The script can compose a directional body with a shared expression atlas.
+          // Reserve a separate read budget so variants cannot crowd out other actors.
+          for (const direction of [4, 2, 1, 6, 3, 5, 7, 8, 9]) {
+            variants.add(`${atlas.actorPrefix}_base${direction}${atlas.arm}`);
+          }
+          variants.add(`${atlas.actorPrefix}_face001`);
+        }
+        for (const name of [atlas?.base, atlas?.face]) {
+          if (!name || files.size >= CAST_ATLAS_WARM_FILES) continue;
+          const path = `g00/${name}.g00`;
+          const file = this.files.get(path);
+          if (!file || files.has(file) || size + file.size > CAST_ATLAS_WARM_BYTES) continue;
+          files.set(file, path);
+          size += file.size;
+        }
       }
-      if (files.size >= CAST_ATLAS_WARM_FILES) break;
+    }
+    let variantSize = 0;
+    let variantCount = 0;
+    for (const name of variants) {
+      if (variantCount >= CAST_ATLAS_VARIANT_FILES) break;
+      const path = `g00/${name}.g00`;
+      const file = this.files.get(path);
+      if (!file || files.has(file) || variantSize + file.size > CAST_ATLAS_VARIANT_BYTES) continue;
+      files.set(file, path);
+      variantSize += file.size;
+      variantCount++;
     }
     if (!files.size) return;
+    for (const file of files.keys()) {
+      const bytes = previous?.bytes.get(file);
+      if (bytes) scene.bytes.set(file, bytes);
+    }
     this.castAtlasWarm = scene;
     const warm = async () => {
       for (const [file, path] of files) {
         if (this.castAtlasWarm !== scene || this.signal.aborted) break;
+        if (canWarm && !canWarm()) {
+          scene.anchor = -1;
+          break;
+        }
         if (this.media.has(path)) continue;
-        const bytes = Promise.resolve().then(() => file.read(0, file.size, this.signal));
-        scene.bytes.set(file, bytes);
         try {
+          const bytes = scene.bytes.get(file) ?? file.read(0, file.size, this.signal);
+          scene.bytes.set(file, bytes);
           await bytes;
         } catch {
           scene.bytes.delete(file);
         }
       }
     };
-    // Keep only compressed data, with one background read at a time.
+    // Retain overlap as the script moves forward, with one disk read at a time.
     this.castAtlasWarmJob = Promise.resolve(this.castAtlasWarmJob).then(warm);
   }
 
@@ -7122,6 +7342,9 @@ export class SiglusDisplay {
   dispose(): void {
     this.clearScreenEffectAnimation();
     this.castAtlasWarm = undefined;
+    this.sharedCastGraphics.clear();
+    this.nextCastAtlasBytes.clear();
+    this.castActorDirections?.clear();
     this.g00Worker?.terminate();
     this.systemLayerDraws.delete(this.systemLayer);
     this.systemLayerDraws.delete(this.systemFrontLayer);

@@ -145,6 +145,14 @@ export async function readInstallationDirectory(
   const files: SelectedInstallationFile[] = [];
   const directories: string[] = [];
   async function visit(directory: FileSystemDirectoryHandle, prefix: string): Promise<void> {
+    const pending: {path: string; handle: FileSystemFileHandle}[] = [];
+    const appendBatch = async () => {
+      const batch = pending.splice(0);
+      const snapshots = await Promise.all(batch.map(async ({path, handle}) => ({
+        path, file: await handle.getFile(),
+      })));
+      files.push(...snapshots);
+    };
     // The browser's async directory iterator is not yet included in every TS DOM library.
     const entries = directory as FileSystemDirectoryHandle & {
       values(): AsyncIterableIterator<FileSystemHandle>;
@@ -153,10 +161,15 @@ export async function readInstallationDirectory(
       if (isInstallationMetadata(handle.name)) continue;
       const path = filePath(prefix + '/' + handle.name);
       if (handle.kind === 'directory') {
+        if (pending.length) await appendBatch();
         directories.push(path);
         await visit(handle as FileSystemDirectoryHandle, path);
-      } else files.push({path, file: await (handle as FileSystemFileHandle).getFile()});
+      } else {
+        pending.push({path, handle: handle as FileSystemFileHandle});
+        if (pending.length === 8) await appendBatch();
+      }
     }
+    if (pending.length) await appendBatch();
   }
   await visit(root, '');
   return {files, directories, directory: true, directoryHandle: root};

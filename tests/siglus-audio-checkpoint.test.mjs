@@ -593,7 +593,7 @@ test('SiglusAudio reads large OVK banks with zero read-ahead and prefetchVoice w
   assert.equal(decodeCount, 1);
 });
 
-test('Siglus next-line scan follows literal jumps without mutating VM state', () => {
+test('Siglus next-line scan resolves literal branches without mutating VM state', () => {
   const bytes = [];
   const u8 = (v) => bytes.push(v & 255);
   const i32 = (v) => {
@@ -615,19 +615,23 @@ test('Siglus next-line scan follows literal jumps without mutating VM state', ()
     i32(0); // trailing readFlag (0x12 is in readFlagGlobalRoots)
   };
 
-  // Label 0 starts right after pause (pc=0); first koe 110100067, then jump to label0 -> koe 110100072, then branch op 17 stops scan before 110100999
   cmdKoe(110100067);
   u8(16); i32(0); // unconditional jump to label 0 (later in stream -> exercises label follow cleanly)
   const label0 = bytes.length;
+  pushInt(2); pushInt(2);
+  u8(34); i32(10); i32(10); u8(16); // 2 == 2
+  u8(17); i32(1);
+  cmdKoe(110100998);
+  const label1 = bytes.length;
   cmdKoe(110100072);
-  pushInt(0);
-  u8(17); i32(0); // conditional jump stops scan
+  u8(5); // a runtime property cannot be resolved by the read-only scan
+  u8(17); i32(0);
   cmdKoe(110100999);
   u8(0);
 
   const vm = Object.create(SiglusVm.prototype);
   const fakeFrame = {
-    scene: {name: 'test_scene', labels: [label0], strings: []},
+    scene: {name: 'test_scene', labels: [label0, label1], strings: []},
     pc: 0,
     line: 1,
     stack: ['keep'],
@@ -663,14 +667,23 @@ test('Siglus next-line scan stops at text and never reads through a choice', () 
     wordOp(48, 0, ...(form === undefined ? [0] : [1, form]), 0, 0,
       ...(readFlag === undefined ? [] : [readFlag]));
   }
-  const frame = {pc: 0, points: [], stack: [], scene: {strings: ['bg01', 'clip', 'next line', 'ab22_09']}};
+  const frame = {pc: 0, points: [], stack: [], scene: {
+    strings: ['bg01', 'clip', 'next line', 'ab22_09', 'cd13_01', 'ab22_09_act_', 'ef11_02'],
+  }};
   const vm = Object.assign(Object.create(SiglusVm.prototype), {
     frames: [frame],
     sceneJumps: new Map(),
-    pack: {commandNames: ['$bg_set', '$$change_bs_face']},
+    pack: {commandNames: ['$bg_set', '$$change_bs_face', '$$init_bs_async_change_time', '$$create_bs_object', '$$create_face']},
   });
+  command([0x7e000002]);
   command([0x7e000000], 20, 0);
-  command([0x7e000001], 20, 3);
+  wordOp(8);
+  push(10, 0x7e000003);
+  push(20, 3);
+  push(20, 4);
+  wordOp(48, 0, 2, 20, 20, 0, 0);
+  command([0x7e000001], 20, 5);
+  command([0x7e000004], 20, 6);
   command([37, 2, -1, 8, 121], 20, 1);
   command([18], 10, 100042, 0);
   push(20, 2);
@@ -682,9 +695,37 @@ test('Siglus next-line scan stops at text and never reads through a choice', () 
   assert.deepEqual(vm.peekNextLineAssets(), [
     {kind: 'background', name: 'bg01'},
     {kind: 'cast', name: 'ab22_09'},
+    {kind: 'cast', name: 'cd13_01'},
+    {kind: 'cast', name: 'ef11_02'},
     {kind: 'movie', name: 'clip', loop: true},
     {kind: 'voice', id: 100042},
   ]);
   frame.pc = pastText;
   assert.deepEqual(vm.peekNextLineAssets(), []);
+});
+
+test('Siglus reveal lookahead crosses one page pause and leaves the next pause intact', () => {
+  const bytes = [];
+  const op = (tag, ...words) => {
+    bytes.push(tag);
+    for (const word of words)
+      bytes.push(word & 255, (word >>> 8) & 255, (word >>> 16) & 255, (word >>> 24) & 255);
+  };
+  const page = () => { op(8); op(2, 10, 14); op(48, 0, 0, 0, 0); };
+  const cast = (index) => {
+    op(8); op(2, 10, 0x7e000000); op(2, 20, index); op(48, 0, 1, 20, 0, 0);
+  };
+  cast(0);
+  page();
+  cast(1);
+  page();
+  cast(2);
+  const frame = {pc: 0, points: [], stack: [], scene: {strings: ['ab22_09', 'cd13_01', 'ef11_02']},
+    code: new DataView(Uint8Array.from(bytes).buffer)};
+  const vm = Object.assign(Object.create(SiglusVm.prototype), {
+    frames: [frame], sceneJumps: new Map(), pack: {commandNames: ['$$create_bs_object']},
+  });
+  assert.deepEqual(vm.peekNextLineAssets(), [{kind: 'cast', name: 'ab22_09'}]);
+  assert.deepEqual(vm.peekNextLineAssets(8, 384, true), [{kind: 'cast', name: 'cd13_01'}]);
+  assert.equal(frame.pc, 0);
 });

@@ -6,6 +6,7 @@ import {
   selectedInstallationFiles,
   pickInstallationDirectory,
   pickInstallationFiles,
+  readInstallationDirectory,
   InstallationSelectionFiles,
 } from '../dist/platform/installation-picker.js';
 
@@ -87,6 +88,37 @@ test('folder handles and input selection preserve File identity, nested paths an
   const other = new File([], 'other.bin');
   Object.defineProperty(other, 'webkitRelativePath', {value: 'Other/other.bin'});
   assert.throws(() => selectedInstallationFiles([file, other], true), /one installation/);
+});
+
+test('folder snapshots overlap file probes with a bounded queue and preserve enumeration order', async () => {
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const names = Array.from({length: 12}, (_, index) => `${index}.g00`);
+  let active = 0;
+  let maximum = 0;
+  const directory = {
+    async *values() {
+      for (const name of names) {
+        yield {
+          kind: 'file', name,
+          async getFile() {
+            maximum = Math.max(maximum, ++active);
+            if (active === 8) started.resolve();
+            await release.promise;
+            active--;
+            return new File([], name);
+          },
+        };
+      }
+    },
+  };
+  const opening = readInstallationDirectory(directory);
+  await started.promise;
+  assert.equal(active, 8);
+  release.resolve();
+  const {files} = await opening;
+  assert.equal(maximum, 8);
+  assert.deepEqual(files.map(({path, file}) => [path, file.name]), names.map((name) => ['/' + name, name]));
 });
 
 test('mobile single-file additions retain the folder and replace names using the engine casing policy', () => {

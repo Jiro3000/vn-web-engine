@@ -34,6 +34,7 @@ export interface SiglusServices {
   trace?(tag: SiglusTag): void;
   resetStageForMenu?(): void;
   sceneEntered?(scene: SiglusScene): void;
+  sceneStringUsed?(scene: SiglusScene, index: number): void;
   yieldDelay?(): number;
 }
 
@@ -112,7 +113,7 @@ function hasTrailingReadFlag(path: readonly number[]): boolean {
 }
 
 const lineAssetIncludes: ReadonlyMap<string, readonly [
-  'background' | 'portrait' | 'cast' | 'music' | 'sound', number,
+  'background' | 'portrait' | 'music' | 'sound', number,
 ]> = new Map([
   ['$bg_set', ['background', 0]],
   ['$bg_disp_in', ['background', 0]],
@@ -122,11 +123,14 @@ const lineAssetIncludes: ReadonlyMap<string, readonly [
   ['$bg_pan_lr', ['background', 1]],
   ['$bg_pan_rl', ['background', 1]],
   ['$set_face', ['portrait', 0]],
-  ['$$change_bs_face', ['cast', 0]],
   ['$bgm_play', ['music', 0]],
   ['$pcmch_play', ['sound', 1]],
   ['$pcmch_play_loop', ['sound', 1]],
 ]);
+const lineCastIncludes = new Set([
+  '$$change_bs_face', '$$change_bs_only_face', '$$create_bs_object', '$$create_bs_object_back', '$$create_face',
+]);
+const literalCastCode = /^((?:bs[123]_)?[a-z][a-z0-9]\d\d_\d\d)(?:_act_)?$/i;
 
 function lineBoundary(path: readonly number[]): boolean {
   const [root, member] = path;
@@ -157,6 +161,8 @@ function literalLineAsset(
   const name = args[0];
   if (typeof name !== 'string' || !name) return;
   if (path.length === 1 && root === 41 && positional === 1)
+    return {kind: 'graphic', name, pattern: 0};
+  if (root === 135 && path.length === 4 && path[1] === -1 && op === 0)
     return {kind: 'graphic', name, pattern: 0};
   let index = (root === 37 || root === 38) && path[1] === 2 ? 2 : -1;
   if (root === 38 && path[1] === 3 && path[2] === -1 && (path[4] === 30 || path[4] === 53))
@@ -417,11 +423,19 @@ export class SiglusVm {
     };
   }
 
-  /** Read literal asset requests up to the next text or input boundary without running the script. */
-  peekNextLineAssets(limit = 8, maxInstructions = 384): SiglusLineAsset[] {
+  /** Read literal asset requests without running the script. A reveal may look past one page pause. */
+  peekNextLineAssets(limit = 8, maxInstructions = 384, afterPagePause = false): SiglusLineAsset[] {
     if (limit <= 0 || !this.frames.length) return [];
     const assets: SiglusLineAsset[] = [];
     const seen = new Set<string>();
+    const add = (asset: SiglusLineAsset) => {
+      if (afterPagePause) return;
+      const key = JSON.stringify(asset);
+      if (!seen.has(key) && assets.length < limit) {
+        seen.add(key);
+        assets.push(asset);
+      }
+    };
     const visitedJumps = new Set<number>();
     let frameIndex = this.frames.length - 1;
     let frame = this.sceneJumps.get(this.frames[frameIndex]!) ?? this.frames[frameIndex]!;
@@ -501,8 +515,16 @@ export class SiglusVm {
             break;
           case 9:
             break;
-          case 16: {
-            const target = frame.scene.labels[readWord()];
+          case 16:
+          case 17:
+          case 18: {
+            const label = readWord();
+            if (op !== 16) {
+              const condition = stack.pop();
+              if (typeof condition !== 'number' && typeof condition !== 'string') return assets;
+              if (Boolean(condition) !== (op === 17)) break;
+            }
+            const target = frame.scene.labels[label];
             const visitKey = (frameIndex << 24) ^ (target ?? -1);
             if (target === undefined || visitedJumps.has(visitKey)) {
               step = maxInstructions;
@@ -512,8 +534,6 @@ export class SiglusVm {
             pc = target;
             break;
           }
-          case 17:
-          case 18:
           case 19:
           case 20:
             step = maxInstructions;
@@ -538,17 +558,27 @@ export class SiglusVm {
             if (start !== undefined && stack.length > start) stack.length = start;
             break;
           }
-          case 33:
-            pc += 5;
-            stack.pop();
-            stack.push(null);
+          case 33: {
+            pc += 4;
+            const operator = code.getUint8(pc++);
+            const value = stack.pop();
+            const supported = operator === 1 || operator === 2 || operator === 48;
+            stack.push(typeof value === 'number' && supported
+              ? operator === 1 ? value : operator === 2 ? -value | 0 : ~value
+              : null);
             break;
-          case 34:
-            pc += 9;
-            stack.pop();
-            stack.pop();
-            stack.push(null);
+          }
+          case 34: {
+            pc += 8;
+            const operator = code.getUint8(pc++);
+            const right = stack.pop();
+            const left = stack.pop();
+            // Numeric operations are bounded. Avoid speculative string construction.
+            stack.push(typeof left === 'number' && typeof right === 'number'
+              ? binary(operator, left, right)
+              : null);
             break;
+          }
           case 48: {
             pc += 4;
             const args = readArgs();
@@ -566,27 +596,35 @@ export class SiglusVm {
               Array.isArray(v) ? (v as number[]) : [typeof v === 'number' ? v : Number.NaN],
             );
             if (hasTrailingReadFlag(path)) pc += 4;
-            if (lineBoundary(path)) return assets;
+            if (lineBoundary(path)) {
+              if (afterPagePause && path.length === 1 && retForm === 0 &&
+                  (path[0] === 13 || path[0] === 14 || path[0] === 115)) {
+                afterPagePause = false;
+                break;
+              }
+              return assets;
+            }
             const id = path.length === 1 ? path[0]! : -1;
             const include = elementOwner(id) === elementOwner(globalCommand);
-            let asset: SiglusLineAsset | undefined;
             if (include) {
               const name = this.pack.commandNames[elementIndex(id)];
               const hint = name && lineAssetIncludes.get(name);
-              // An unrecognized script routine can branch, display text, or wait for input.
-              if (!hint) return assets;
-              const [kind, arg] = hint;
-              const resource = args[arg];
-              if (typeof resource === 'string' && resource) asset = {kind, name: resource};
-            } else {
-              asset = literalLineAsset(path, args, named);
-            }
-            if (asset) {
-              const key = JSON.stringify(asset);
-              if (!seen.has(key)) {
-                seen.add(key);
-                assets.push(asset);
+              if (hint) {
+                const [kind, arg] = hint;
+                const resource = args[arg];
+                if (typeof resource === 'string' && resource) add({kind, name: resource});
+              } else if (name && lineCastIncludes.has(name)) {
+                for (const code of args.slice(0, args.length - named.length)) {
+                  const resource = typeof code === 'string' ? literalCastCode.exec(code)?.[1] : undefined;
+                  if (resource) add({kind: 'cast', name: resource});
+                }
+              } else if (name !== '$$init_bs_async_change_time') {
+                // Unknown scripts can branch, display text, or wait for input.
+                return assets;
               }
+            } else {
+              const asset = literalLineAsset(path, args, named);
+              if (asset) add(asset);
             }
             if (retForm !== 0) {
               if (retForm === 23) points.push(stack.length);
@@ -1004,6 +1042,9 @@ export class SiglusVm {
             const value = form === 20 ? frame.scene.strings[raw] : raw;
             if (value === undefined) throw new Error('Invalid Siglus string index');
             frame.stack.push(value);
+            if (typeof value === 'string' &&
+                (value.length === 7 || value.length === 11 || value.length === 12 || value.length === 16))
+              this.services.sceneStringUsed?.(frame.scene, raw);
             break;
           }
           case 3: {
