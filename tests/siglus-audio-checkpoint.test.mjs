@@ -209,6 +209,51 @@ test('voice and PCM playback use only explicitly assigned character groups', asy
   assert.deepEqual(started, [undefined, 2, undefined, 2]);
 });
 
+test('pcm pause/resume preserves absolute position across segments (#23)', async (t) => {
+  const {audio, context} = mockAudio(t, []);
+  audio.effectBuffer = async () => ({duration: 10, sampleRate: 48000, length: 480000});
+  await audio.pcm(1, {resource: 'x.wav', loop: false});
+  assert.deepEqual(context.sources.at(-1).started, [10, 0]);
+  context.currentTime = 12;
+  audio.pausePcm(1, 0);
+  assert.equal(audio.preparedPcm.get('pcm1').start, 2, 'first pause folds elapsed into start');
+  audio.resumePcm(1, 0);
+  assert.deepEqual(context.sources.at(-1).started, [12, 2], 'resume continues at absolute position 2s');
+  context.currentTime = 13;
+  audio.pausePcm(1, 0);
+  assert.equal(
+    audio.preparedPcm.get('pcm1').start,
+    3,
+    'second pause accumulates (native branch cursor is retained, 0x6f3120)',
+  );
+  audio.resumePcm(1, 0);
+  assert.deepEqual(context.sources.at(-1).started, [13, 3]);
+
+  // Bgm-sourced pcmch: configured track start (2s) and loopEnd survive pause/resume.
+  audio.loadBgm = async () => ({
+    name: 'theme',
+    buffer: {duration: 20, sampleRate: 48000, length: 960000},
+    loop: false,
+    loopStart: 0,
+    loopEnd: 10,
+    start: 2,
+    sourceRate: 48000,
+  });
+  context.currentTime = 20;
+  await audio.pcm(2, {resource: 'theme', bgmName: 'theme', loop: false});
+  assert.deepEqual(context.sources.at(-1).started, [20, 2, 8], 'bgm-sourced play starts at track start (loopEnd-start=8)');
+  context.currentTime = 21;
+  audio.pausePcm(2, 0);
+  const prepared = audio.preparedPcm.get('pcm2');
+  assert.equal(prepared.start, 3, 'bgm offset folded into absolute pause position');
+  assert.equal(prepared.bgm.loopEnd, 10, 'bgm loopEnd retained');
+  audio.resumePcm(2, 0);
+  assert.deepEqual(context.sources.at(-1).started, [21, 3, 7], 'resume continues at 3s for remaining 7s');
+  context.currentTime = 22;
+  audio.pausePcm(2, 0);
+  assert.equal(audio.preparedPcm.get('pcm2').start, 4, 'bgm-sourced second pause accumulates');
+});
+
 function source(bytes) {
   return new BlobSource(new Blob([bytes]));
 }

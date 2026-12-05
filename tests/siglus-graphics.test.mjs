@@ -747,9 +747,9 @@ test('disc-135: a stage rebuild uses the current hover for the highlight and ret
 
 test('disc-136: the configured selected graphic takes precedence over hover', async (t) => {
   const {display, stage, frame, base} = renderFixture(t, [
-    ['BUTTON.ACTION.000.NORMAL', '0,0,0,255'],
-    ['BUTTON.ACTION.000.HIT', '1,0,0,255'],
-    ['BUTTON.ACTION.000.SELECT', '2,0,0,255'],
+    ['BUTTON.ACTION.000.NORMAL', '0,0,0,255,0,0'],
+    ['BUTTON.ACTION.000.HIT', '1,0,0,255,0,0'],
+    ['BUTTON.ACTION.000.SELECT', '2,0,0,255,0,0'],
   ]);
   await display.appendObjects(
     stage,
@@ -776,9 +776,9 @@ test('disc-136: the configured selected graphic takes precedence over hover', as
 
 test('stage buttons render their initial disabled and selected graphics offscreen', async (t) => {
   const {display, stage, frame, base} = renderFixture(t, [
-    ['BUTTON.ACTION.000.NORMAL', '0,0,0,255'],
-    ['BUTTON.ACTION.000.DISABLE', '1,0,0,255'],
-    ['BUTTON.ACTION.000.SELECT', '2,0,0,255'],
+    ['BUTTON.ACTION.000.NORMAL', '0,0,0,255,0,0'],
+    ['BUTTON.ACTION.000.DISABLE', '1,0,0,255,0,0'],
+    ['BUTTON.ACTION.000.SELECT', '2,0,0,255,0,0'],
   ]);
   const frames = [base.frames[0], frame('disabled')];
   display.objectGraphic = async (_name, cut) => (cut === 2 ? frame('selected') : undefined);

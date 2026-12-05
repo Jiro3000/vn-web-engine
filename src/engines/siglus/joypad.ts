@@ -6,10 +6,79 @@ export interface SiglusJoypadSettings {
   swapXY: boolean;
 }
 
+/**
+ * Per-entry hold accumulator for input operation 16 (native receiver
+ * 0x553230 -> peek leaf 0x6c0910 / consume leaf 0x6c09b0, entry fields
+ * accum +0x50 / state +0x54 / down-flag +0x58, stride 0x60).
+ */
+export interface SiglusHoldEntry {
+  accum: number;
+  state: number;
+  downFlag: number;
+  lastRotate: number;
+}
+
+export function newSiglusHoldEntry(): SiglusHoldEntry {
+  return {accum: 0, state: 0, downFlag: 0, lastRotate: 0};
+}
+
+/**
+ * Native per-sample update leaf 0x6c0670: first sample only initializes the
+ * rotate timestamp; while down, accum grows by the delta since the last
+ * rotate (timestamps rotate only when delta >= 10, signed `jl` at
+ * 0x6c06e1 — accum therefore adds the full delta on every sample);
+ * while up, accum and state reset. downFlag mirrors the down state.
+ */
+export function updateSiglusHold(entry: SiglusHoldEntry, down: boolean, nowMs: number): void {
+  const tick = Math.trunc(nowMs);
+  if (entry.lastRotate === 0) {
+    entry.lastRotate = tick;
+    return;
+  }
+  const delta = (tick - entry.lastRotate) | 0;
+  if (down) {
+    entry.accum = (entry.accum + delta) | 0;
+    entry.downFlag = 1;
+  } else {
+    entry.accum = 0;
+    entry.state = 0;
+    entry.downFlag = 0;
+  }
+  if (delta >= 10) entry.lastRotate = tick;
+}
+
+/** Native peek leaf 0x6c0910: state 0 -> accum >= 500 (unsigned jb), state 1 -> >= 30 (setae), else 0. */
+export function peekSiglusHold(entry: SiglusHoldEntry | undefined): number {
+  if (!entry) return 0;
+  if (entry.state === 0) return (entry.accum >>> 0) >= 500 ? 1 : 0;
+  if (entry.state === 1) return (entry.accum >>> 0) >= 30 ? 1 : 0;
+  return 0;
+}
+
+/** Native consume leaf 0x6c09b0: gated on downFlag==1; subtracts the threshold and advances state 0->1. */
+export function consumeSiglusHold(entry: SiglusHoldEntry | undefined): number {
+  if (!entry || entry.downFlag !== 1) return 0;
+  if (entry.state === 0) {
+    if ((entry.accum >>> 0) < 500) return 0;
+    entry.accum = (entry.accum - 500) | 0;
+    entry.downFlag = 0;
+    entry.state = 1;
+    return 1;
+  }
+  if (entry.state === 1) {
+    if ((entry.accum >>> 0) < 30) return 0;
+    entry.accum = (entry.accum - 30) | 0;
+    entry.downFlag = 0;
+    return 1;
+  }
+  return 0;
+}
+
 export class SiglusJoypad {
   private held = new Set<number>();
   private pressed = new Set<number>();
   private released = new Set<number>();
+  private readonly holds = new Map<number, SiglusHoldEntry>();
   active = false;
   settings: SiglusJoypadSettings = {swapAB: false, swapXY: false};
 
@@ -22,6 +91,10 @@ export class SiglusJoypad {
         if (index === 10 || index === 11 ? (input?.value ?? 0) >= 128 / 255 : input?.pressed)
           held.add(index);
       }
+      // Native 0x6c1848/0x6c1852: XInput bits 0x40/0x80 (standard buttons
+      // 10/11, L3/R3) -> codes 24/25 via seta, unaffected by swap flags.
+      if (gamepad.buttons[10]?.pressed) held.add(24);
+      if (gamepad.buttons[11]?.pressed) held.add(25);
       for (const [stick, x, y] of [[16, 0, 1], [20, 2, 3]] as const) {
         const axisX = gamepad.axes[x] ?? 0;
         const axisY = gamepad.axes[y] ?? 0;
@@ -34,6 +107,12 @@ export class SiglusJoypad {
     this.pressed = new Set([...held].filter((index) => !this.held.has(index)));
     this.released = new Set([...this.held].filter((index) => !held.has(index)));
     this.held = held;
+    const now = performance.now();
+    for (const code of new Set([...held, ...this.holds.keys()])) {
+      let entry = this.holds.get(code);
+      if (!entry) this.holds.set(code, (entry = newSiglusHoldEntry()));
+      updateSiglusHold(entry, held.has(code), now);
+    }
     if (!gamepad) this.active = false;
     else if (this.pressed.size) this.active = true;
   }
@@ -50,6 +129,13 @@ export class SiglusJoypad {
         return Number(this.held.has(index));
       case 7:
         return Number(!this.held.has(index));
+      case 16:
+        return peekSiglusHold(this.holds.get(index));
     }
+  }
+
+  /** Consuming hold query used by the aggregate input matcher (leaf 0x6c09b0). */
+  consumeHold(index: number): number {
+    return consumeSiglusHold(this.holds.get(index));
   }
 }

@@ -67,7 +67,7 @@ test('Siglus flick dispatch uses the configured regions after the native velocit
   assert.equal(siglusFlickScene(config, measureSiglusFlick(0, -4, 10)), undefined);
 });
 
-test('Siglus joypad commands report press, hold, and release in native button order', () => {
+test('Siglus joypad commands report press, hold, and release in native button order', (t) => {
   const joypad = new SiglusJoypad();
   const buttons = Array.from({length: 16}, () => ({pressed: false, value: 0}));
   const gamepad = {mapping: 'standard', buttons, axes: [0, 0, 0, 0]};
@@ -101,6 +101,52 @@ test('Siglus joypad commands report press, hold, and release in native button or
   assert.equal(joypad.state(5, 6), 1);
   assert.equal(joypad.state(6, 6), 0);
   assert.equal(joypad.state(7, 6), 1);
+
+  // #13: thumb clicks (standard buttons 10/11 = XInput 0x40/0x80) sample to
+  // codes 24/25 natively (0x6c1848/0x6c1852), unaffected by swap flags.
+  joypad.settings = {swapAB: false, swapXY: false};
+  buttons[10] = {pressed: true, value: 1};
+  buttons[11] = {pressed: true, value: 1};
+  joypad.sample(gamepad);
+  assert.equal(joypad.state(24, 1), 1, 'L3 press edge on code 24');
+  assert.equal(joypad.state(24, 6), 1, 'L3 held on code 24');
+  assert.equal(joypad.state(25, 6), 1, 'R3 held on code 25');
+  joypad.sample(gamepad);
+  assert.equal(joypad.state(24, 1), 0, 'held L3 has no new press edge');
+  buttons[10] = {pressed: false, value: 0};
+  buttons[11] = {pressed: false, value: 0};
+  joypad.sample(gamepad);
+  assert.equal(joypad.state(24, 5), 1, 'L3 release on code 24');
+  assert.equal(joypad.state(25, 7), 1, 'R3 up on code 25');
+
+  // #30: operation 16 hold peek/consume (leaves 0x6c0910/0x6c09b0, update
+  // 0x6c0670): first sample initializes the rotate timestamp; accum grows by
+  // delta since last rotate; state0 threshold 500, state1 threshold 30.
+  // Fresh instance: earlier samples above used the real clock.
+  const pad16 = new SiglusJoypad();
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  buttons[0] = {pressed: false, value: 0};
+  buttons[2] = {pressed: false, value: 0};
+  buttons[12] = {pressed: true, value: 1}; // d-pad up -> code 0
+  pad16.sample(gamepad);
+  assert.equal(pad16.state(0, 16), 0);
+  now = 1400;
+  pad16.sample(gamepad);
+  assert.equal(pad16.state(0, 16), 0, '400ms held < 500ms threshold');
+  now = 1510;
+  pad16.sample(gamepad);
+  assert.equal(pad16.state(0, 16), 1, '510ms held peeks 1');
+  assert.equal(pad16.state(0, 16), 1, 'peek does not consume');
+  assert.equal(pad16.consumeHold(0), 1, 'consume fires once');
+  assert.equal(pad16.consumeHold(0), 0, 'downFlag cleared by consume');
+  assert.equal(pad16.state(0, 16), 0, 'accum 10 < 30 state-1 threshold');
+  now = 1550;
+  pad16.sample(gamepad);
+  assert.equal(pad16.state(0, 16), 1, 'state-1 threshold 30 re-arms peek');
+  buttons[12] = {pressed: false, value: 0};
+  pad16.sample(gamepad);
+  assert.equal(pad16.state(0, 16), 0, 'release resets accum and state');
 });
 
 test('Siglus message text color commands address the active or explicitly indexed window', async () => {
@@ -836,6 +882,7 @@ test('absolute save and load commands share the configured quick slots', async (
     savePoint: {version: 1, vm: {}},
     stagePath: (path) => path,
     syscomMenuFlags: SiglusPlayer.prototype.syscomMenuFlags,
+    saveCount: SiglusPlayer.prototype.saveCount,
     saveSlotAddress: SiglusPlayer.prototype.saveSlotAddress,
     saveSlot: SiglusPlayer.prototype.saveSlot,
     writeSlot: async (slots, index, save) => slots.set(index, save),
@@ -2525,6 +2572,25 @@ test('parseCgTable decodes CGTABLE2 with packedFlag=0 XOR+LZSS payloads and CGTA
   assert.equal(parsedV2.byName.get('evak_01a'), 0);
   assert.deepEqual(parsedV2.entries[0].codes, [77]);
 
+  // Native loader 0x689b30 -> 0x6c7f30 -> 0x6c73b0 never requires the LZ orgSize
+  // to equal count*stride, and parser 0x689e70 ignores trailing unpacked
+  // padding: a 64-byte payload (one 60-byte record + 4 pad bytes) still parses.
+  const paddedEntry = new Uint8Array(64);
+  paddedEntry.set(entry, 0);
+  const paddedPayload = literalLz(paddedEntry);
+  xorCycle(paddedPayload, cgmXor);
+  const paddedCgm = new Uint8Array(32 + paddedPayload.length);
+  paddedCgm.set(Buffer.from('CGTABLE2', 'ascii'), 0);
+  const phdv = new DataView(paddedCgm.buffer);
+  phdv.setInt32(16, 1, true);
+  phdv.setInt32(20, 0, true);
+  paddedCgm.set(paddedPayload, 32);
+  const parsedPadded = parseCgTable(paddedCgm);
+  assert.equal(parsedPadded.version, 2);
+  assert.equal(parsedPadded.entries[0].name, 'EVAK_01A');
+  assert.equal(parsedPadded.byName.get('evak_01a'), 0);
+  assert.deepEqual(parsedPadded.entries[0].codes, [77]);
+
   const v1 = new Uint8Array(32 + 36);
   v1.set(Buffer.from('CGTABLE', 'ascii'), 0);
   const v1dv = new DataView(v1.buffer);
@@ -2537,9 +2603,9 @@ test('parseCgTable decodes CGTABLE2 with packedFlag=0 XOR+LZSS payloads and CGTA
 });
 
 test('SiglusDbs supports hasRow, checkColumn, and typed linear-scan cell reads', () => {
-  // Build a minimal UTF-16LE DBS table (2 rows, 2 cols: col 10='S', col 20='V')
+  // Build a minimal UTF-16LE DBS table (2 rows, 3 cols: col 10='S', col 20='V', col 30='X')
   const rowCount = 2;
-  const colCount = 2;
+  const colCount = 3;
   const rowHeaderOffset = 28;
   const colHeaderOffset = rowHeaderOffset + rowCount * 4;
   const dataOffset = colHeaderOffset + colCount * 8;
@@ -2560,10 +2626,14 @@ test('SiglusDbs supports hasRow, checkColumn, and typed linear-scan cell reads',
   pdv.setUint32(colHeaderOffset + 4, 'S'.charCodeAt(0), true);
   pdv.setInt32(colHeaderOffset + 8, 20, true);
   pdv.setUint32(colHeaderOffset + 12, 'V'.charCodeAt(0), true);
+  pdv.setInt32(colHeaderOffset + 16, 30, true);
+  pdv.setUint32(colHeaderOffset + 20, 'X'.charCodeAt(0), true);
   pdv.setUint32(dataOffset, 0, true);
   pdv.setInt32(dataOffset + 4, 42, true);
-  pdv.setUint32(dataOffset + 8, 12, true);
-  pdv.setInt32(dataOffset + 12, 99, true);
+  pdv.setUint32(dataOffset + 8, 0, true);
+  pdv.setUint32(dataOffset + 12, 12, true);
+  pdv.setInt32(dataOffset + 16, 99, true);
+  pdv.setUint32(dataOffset + 20, 0, true);
   plain.set(stringTable, stringOffset);
   for (let i = 0; i < paddedLen / 4; i++) {
     const key = dbsMask[(Math.floor(i / 16) % 5) * 5 + ((i % 16) % 5)] >= 0x80 ? 0x7190c70e : 0x499bf135;
@@ -2588,11 +2658,109 @@ test('SiglusDbs supports hasRow, checkColumn, and typed linear-scan cell reads',
   assert.equal(dbs.hasRow(100), true);
   assert.equal(dbs.hasRow(200), true);
   assert.equal(dbs.hasRow(300), false);
-  assert.equal(dbs.checkColumn(10), 1);
-  assert.equal(dbs.checkColumn(20), 2);
+  // 1.1.141.3 0x55fd89: 'S' -> 2, 'V' -> 1, unknown type 'X' -> 0, missing -> 0.
+  assert.equal(dbs.checkColumn(10), 2);
+  assert.equal(dbs.checkColumn(20), 1);
   assert.equal(dbs.checkColumn(30), 0);
+  assert.equal(dbs.checkColumn(99), 0);
   assert.equal(dbs.getStr(200, 10), 'Beta');
   assert.equal(dbs.getNum(200, 20), 99);
+
+  // #12: raw first dword selects UTF-16LE for ANY nonzero value (cell leaf
+  // 0x5c9e60 cmp [ecx+0xa0],0/jne at 0x5c9ed9), not only encodingType===1.
+  // The outer XOR starts at byte 4, so dword0 can be flipped post-build.
+  for (const enc of [2, 0xffffffff]) {
+    const rawEnc = raw.slice();
+    new DataView(rawEnc.buffer).setUint32(0, enc, true);
+    const dbsEnc = new SiglusDbs(rawEnc);
+    assert.equal(dbsEnc.getStr(200, 10), 'Beta', `encodingType ${enc} decodes UTF-16LE cell`);
+    assert.equal(dbsEnc.findStr(10, 'beta', false), 200);
+    assert.equal(dbsEnc.findStr(10, 'Beta', true), 200);
+  }
+});
+
+test('SiglusDbs column type compares the full dword (#15): 0x00010053 is not S', () => {
+  const build = (type10, type20, rowDword = 1, colDword = 2) => {
+    const rowIdsOff = 28;
+    const colHdrOff = rowIdsOff + 4;
+    const dataOff = colHdrOff + 16;
+    const strOff = dataOff + 8;
+    const stringTable = Buffer.from('Beta\0', 'utf16le');
+    const paddedLen = Math.ceil((strOff + stringTable.length) / 4) * 4;
+    const plain = new Uint8Array(paddedLen);
+    const pdv = new DataView(plain.buffer);
+    pdv.setUint32(4, rowDword, true);
+    pdv.setUint32(8, colDword, true);
+    pdv.setUint32(12, rowIdsOff, true);
+    pdv.setUint32(16, colHdrOff, true);
+    pdv.setUint32(20, dataOff, true);
+    pdv.setUint32(24, strOff, true);
+    pdv.setInt32(rowIdsOff, 7, true);
+    pdv.setInt32(colHdrOff, 10, true);
+    pdv.setUint32(colHdrOff + 4, type10, true);
+    pdv.setInt32(colHdrOff + 8, 20, true);
+    pdv.setUint32(colHdrOff + 12, type20, true);
+    pdv.setUint32(dataOff, 0, true);
+    pdv.setInt32(dataOff + 4, 42, true);
+    plain.set(stringTable, strOff);
+    for (let i = 0; i < paddedLen / 4; i++) {
+      const key =
+        dbsMask[(Math.floor(i / 16) % 5) * 5 + ((i % 16) % 5)] >= 0x80 ? 0x7190c70e : 0x499bf135;
+      pdv.setUint32(i * 4, (pdv.getUint32(i * 4, true) ^ key) >>> 0, true);
+    }
+    const lzBody = [];
+    for (let i = 0; i < plain.length; i += 8) {
+      lzBody.push(0xff);
+      for (let j = 0; j < 8 && i + j < plain.length; j++) lzBody.push(plain[i + j]);
+    }
+    const raw = new Uint8Array(4 + 8 + lzBody.length);
+    const rdv = new DataView(raw.buffer);
+    rdv.setUint32(0, 1, true);
+    rdv.setUint32(4, 8 + lzBody.length, true);
+    rdv.setUint32(8, plain.length, true);
+    raw.set(lzBody, 12);
+    for (let i = 4; i + 4 <= raw.length; i += 4) {
+      rdv.setUint32(i, (rdv.getUint32(i, true) ^ 0x89f4622d) >>> 0, true);
+    }
+    return new SiglusDbs(raw);
+  };
+
+  const exact = build(0x53, 0x56);
+  assert.equal(exact.checkColumn(10), 2);
+  assert.equal(exact.checkColumn(20), 1);
+  assert.equal(exact.getStr(7, 10), 'Beta');
+  assert.equal(exact.getNum(7, 20), 42);
+
+  // Native compares the full type dword (get_num 0x55fbf8, get_str 0x55fcb6,
+  // check_column 0x55fdd3, find_str 0x5ca1b9, find_str_real 0x5ca339):
+  // 0x00010053/0x00010056 must NOT be treated as 'S'/'V'.
+  const bad = build(0x00010053, 0x00010056);
+  assert.equal(bad.checkColumn(10), 0);
+  assert.equal(bad.checkColumn(20), 0);
+  assert.equal(bad.getStr(7, 10), '');
+  assert.equal(bad.getNum(7, 20), 0);
+  assert.equal(bad.findStr(10, 'Beta', true), -1);
+  assert.equal(bad.findNum(20, 42), -1);
+
+  // #25: row/column counts are signed (loader stores raw dwords at
+  // [this+0xb0/+0xb4]; consumers signed-guard jle). Negative counts load
+  // successfully and make the corresponding scans empty; the other
+  // dimension still answers normally.
+  const negRows = build(0x53, 0x56, 0xffffffff, 2);
+  assert.equal(negRows.hasRow(7), false);
+  assert.equal(negRows.getNum(7, 20), 0);
+  assert.equal(negRows.getStr(7, 10), '');
+  assert.equal(negRows.findNum(20, 42), -1);
+  assert.equal(negRows.findStr(10, 'Beta', true), -1);
+  assert.equal(negRows.checkColumn(10), 2, 'valid columns still answer with negative rowCount');
+  assert.equal(negRows.checkColumn(20), 1);
+  const negCols = build(0x53, 0x56, 1, 0xffffffff);
+  assert.equal(negCols.hasRow(7), true);
+  assert.equal(negCols.checkColumn(10), 0);
+  assert.equal(negCols.getStr(7, 10), '');
+  assert.equal(negCols.getNum(7, 20), 0);
+  assert.equal(negCols.findStr(10, 'Beta', true), -1);
+  assert.equal(negCols.findNum(20, 42), -1);
 });
 
 test('SiglusVm dynamic list resize/clear/sets/init, checkpoints, and commandArity behave per native 1.1.80.8', async () => {
@@ -3272,7 +3440,10 @@ test('Multi-subsystem audit regressions: audio Firefox/fade/duck, VM post-jump/l
       ['cg_01b', 1],
       ['cg_02a', 2],
     ]),
-    cgFlags: new Set([1, 2]),
+    cgFlags: new Map([
+      [1, 1],
+      [2, 1],
+    ]),
     saves: new Map([
       [5, {timestamp: 100}],
       [12, {timestamp: 200}],

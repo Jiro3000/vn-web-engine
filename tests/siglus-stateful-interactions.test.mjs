@@ -23,6 +23,7 @@ import {
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {parseSelbtnArgs, readSelbtnTemplate} from '../dist/engines/siglus/selbtn.js';
 import {SiglusVm, parseSiglusFlagCounts} from '../dist/engines/siglus/vm.js';
+import {SiglusJoypad} from '../dist/engines/siglus/joypad.js';
 import {g00MaskValues, proceduralWipeMask, selectPcmEventIndex, wipeSoftness} from '../dist/engines/siglus/wipe.js';
 import {parseCgTable} from '../dist/formats/siglus/cgtable.js';
 import {unpackSiglusLz, xorByteInPlace, xorCycle} from '../dist/formats/siglus/compression.js';
@@ -875,8 +876,8 @@ test('Stateful interaction: mwnd text color, vertical layout, wipe/audio curves,
   const dbs = new SiglusDbs(fileBuf);
   assert.equal(dbs.hasRow(10), true);
   assert.equal(dbs.hasRow(11), false);
-  assert.equal(dbs.checkColumn(1), 2);
-  assert.equal(dbs.checkColumn(2), 1);
+  assert.equal(dbs.checkColumn(1), 1); // 'V' -> 1 (1.1.141.3 0x55fd7a)
+  assert.equal(dbs.checkColumn(2), 2); // 'S' -> 2 (cmove at 0x55fde2)
   assert.equal(dbs.checkColumn(99), 0);
   assert.equal(dbs.getNum(10, 1), 777); // first-match wins over 999!
   assert.equal(dbs.getNum(10, 2), 0); // type guard 'V' rejects 'S'
@@ -1145,18 +1146,20 @@ test('Stateful interaction: display buttonHitPath empty bounds, numberGraphicCac
 });
 
 test('Phase 5 Ghidra fix: database root 105 dispatch (0x55fb30) supports check_item_no=3, check_column_no=4, find_num=5, find_str=6, find_str_real=7', async () => {
-  // Build a synthetic UTF-16LE DBS table with 2 rows (rowId 10, 20) and 2 columns (col 1='V', col 2='S')
+  // Build a synthetic UTF-16LE DBS table with 3 rows (rowId 10, 20, 30) and 2 columns (col 1='V', col 2='S');
+  // row 30's string cell is fullwidth 'Ａ' (U+FF21) for the ASCII-only fold asserts (#4).
   const str0 = Buffer.from('Alpha\0', 'utf16le');
   const str1 = Buffer.from('Beta\0', 'utf16le');
+  const str2 = Buffer.from('\uFF21\0', 'utf16le');
   const rowIdsOff = 28;
-  const colHdrOff = rowIdsOff + 8;
+  const colHdrOff = rowIdsOff + 12;
   const dataOff = colHdrOff + 16;
-  const strOff = dataOff + 16;
-  const rawBodyLen = strOff + str0.length + str1.length;
+  const strOff = dataOff + 24;
+  const rawBodyLen = strOff + str0.length + str1.length + str2.length;
   const bodyLen = Math.ceil(rawBodyLen / 4) * 4;
   const body = new Uint8Array(bodyLen);
   const bv = new DataView(body.buffer);
-  bv.setUint32(4, 2, true); // rowCount
+  bv.setUint32(4, 3, true); // rowCount
   bv.setUint32(8, 2, true); // colCount
   bv.setUint32(12, rowIdsOff, true);
   bv.setUint32(16, colHdrOff, true);
@@ -1164,6 +1167,7 @@ test('Phase 5 Ghidra fix: database root 105 dispatch (0x55fb30) supports check_i
   bv.setUint32(24, strOff, true);
   bv.setInt32(rowIdsOff + 0, 10, true);
   bv.setInt32(rowIdsOff + 4, 20, true);
+  bv.setInt32(rowIdsOff + 8, 30, true);
   bv.setInt32(colHdrOff + 0, 1, true);
   bv.setUint32(colHdrOff + 4, 'V'.charCodeAt(0), true);
   bv.setInt32(colHdrOff + 8, 2, true);
@@ -1172,8 +1176,11 @@ test('Phase 5 Ghidra fix: database root 105 dispatch (0x55fb30) supports check_i
   bv.setUint32(dataOff + 4, 0, true);
   bv.setInt32(dataOff + 8, 222, true);
   bv.setUint32(dataOff + 12, str0.length, true);
+  bv.setInt32(dataOff + 16, 333, true);
+  bv.setUint32(dataOff + 20, str0.length + str1.length, true);
   body.set(str0, strOff);
   body.set(str1, strOff + str0.length);
+  body.set(str2, strOff + str0.length + str1.length);
   for (let i = 0; i < bodyLen / 4; i++) {
     const r = Math.floor(i / 16);
     const c = i % 16;
@@ -1207,8 +1214,8 @@ test('Phase 5 Ghidra fix: database root 105 dispatch (0x55fb30) supports check_i
   assert.equal(await call([105, -1, 0, 1], 20, 2), 'Beta');
   assert.equal(await call([105, -1, 0, 3], 10), 1); // check_item_no
   assert.equal(await call([105, -1, 0, 3], 99), 0);
-  assert.equal(await call([105, -1, 0, 4], 1), 2); // check_column_no ('V' -> 2)
-  assert.equal(await call([105, -1, 0, 4], 2), 1); // check_column_no ('S' -> 1)
+  assert.equal(await call([105, -1, 0, 4], 1), 1); // check_column_no ('V' -> 1, 0x55fd7a)
+  assert.equal(await call([105, -1, 0, 4], 2), 2); // check_column_no ('S' -> 2, 0x55fde2)
   assert.equal(await call([105, -1, 0, 4], 9), 0); // check_column_no (missing -> 0)
   assert.equal(await call([105, -1, 0, 5], 1, 222), 20); // find_num
   assert.equal(await call([105, -1, 0, 5], 1, 999), -1);
@@ -1218,6 +1225,15 @@ test('Phase 5 Ghidra fix: database root 105 dispatch (0x55fb30) supports check_i
   assert.equal(await call([105, -1, 0, 6], 2, 'gamma'), -1);
   assert.equal(await call([105, -1, 0, 7], 2, 'ALPHA'), -1); // find_str_real case-sensitive
   assert.equal(await call([105, -1, 0, 7], 2, 'Alpha'), 10);
+  // #4: find_str folds via leaf 0x6bbaf0 (ASCII A-Z only), not Unicode lowercase:
+  // fullwidth 'ａ' (U+FF41) must NOT match fullwidth 'Ａ' (U+FF21) cell, while the
+  // exact fullwidth string still matches both find_str and find_str_real.
+  assert.equal(await call([105, -1, 0, 6], 2, '\uFF41'), -1);
+  assert.equal(await call([105, -1, 0, 6], 2, '\uFF21'), 30);
+  assert.equal(await call([105, -1, 0, 7], 2, '\uFF41'), -1);
+  assert.equal(await call([105, -1, 0, 7], 2, '\uFF21'), 30);
+  assert.equal(db.findStr(2, '\uFF41', false), -1);
+  assert.equal(db.findStr(2, 'ALPHA', false), 10);
 });
 
 test('Phase 5 Ghidra fix: cgtable root 78 (0x55f780) supports set_disable=7, set_enable=8, and get_name_by_flag_no=10', async () => {
@@ -1240,7 +1256,7 @@ test('Phase 5 Ghidra fix: cgtable root 78 (0x55f780) supports set_disable=7, set
         [10, 'EV01_A'],
         [20, 'EV02_B'],
       ]),
-      cgFlags: new Set(),
+      cgFlags: new Map(),
       cgTableDisabled: false,
     });
     const call = (path, ...args) => player.command({path, args, named: []});
@@ -1316,16 +1332,45 @@ test('CG completion counts table entries that share a viewed flag', async () => 
     cgTable: new Map(),
     cgNameByFlag: new Map(),
     cgFlagLimit: 100,
-    cgFlags: new Set([10, 99, 100]),
+    cgFlags: new Map([
+      [10, 1],
+      [99, 1],
+      [100, 1],
+    ]),
   });
   const call = (member) => player.command({path: [78, member], args: [], named: []});
 
   assert.equal(await call(4), 4);
   assert.equal(await call(5), 2);
   assert.equal(await call(6), 50);
-  player.cgFlags.add(20);
+  player.cgFlags.set(20, 1);
   assert.equal(await call(5), 3);
   assert.equal(await call(6), 75);
+
+  // #16: flag values are raw dwords (set leaf 0x6899b0, get via 0x560da0 at
+  // 0x55f96f, viewed iff == 1 per 0x689992, set_all raw at 0x55f876).
+  const callA = (member, ...args) => player.command({path: [78, member], args, named: []});
+  const prevStorage = globalThis.localStorage;
+  const storage = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => storage.get(k) ?? null,
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
+  };
+  try {
+    await callA(3, 'CG_A', 42);
+    assert.equal(await callA(2, 'CG_A'), 42, 'get_flag_value returns the raw stored dword');
+    assert.equal(await call(5), 1, 'value 42 (two entries sharing flag 10) no longer counts as viewed');
+    await callA(9, 7);
+    assert.equal(await callA(2, 'CG_A'), 7, 'set_all stores the raw arg0 dword');
+    assert.equal(await call(5), 0, 'value 7 counts as not viewed');
+    assert.deepEqual(JSON.parse(storage.get(player.game.saveKey + ':cgtable') ?? '[]').find(([f]) => f === 20), [20, 7]);
+    await callA(9, 1);
+    assert.equal(await call(5), 3, 'set_all(1) marks all valid entries viewed');
+    assert.equal(await callA(2, 'CG_B'), 1);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
 });
 
 test('G00 buffer slots retain resources for all cuts and reject out-of-range slots', async () => {
@@ -1401,6 +1446,17 @@ test('Phase 5 Ghidra fix: counter root 40 (0x560090) supports start_frame=10, st
   assert.equal(await call([40, -1, 2, 14]), 1);
   assert.equal(await call([40, -1, 2, 7], 0), 1);
   assert.equal(await call([40, -1, 2, 7], 100), 0);
+
+  // #14: loop-frame duration <= 0 returns `to` immediately — native get leaf
+  // 0x5c91e0 tests duration (signed jg at 0x5c91f5) before loop handling, and
+  // duration is stored raw at ingestion.
+  await call([40, -1, 3, 12], 10, 20, 0);
+  assert.equal(await call([40, -1, 3, 1]), 20, 'loop duration 0: get returns to');
+  assert.equal(await call([40, -1, 3, 7], 15), 1, 'loop duration 0: check_value compares against to');
+  assert.equal(await call([40, -1, 3, 7], 21), 0);
+  await call([40, -1, 4, 12], 10, 20, -100);
+  assert.equal(await call([40, -1, 4, 1]), 20, 'loop duration -100: get returns to');
+  assert.equal(await call([40, -1, 4, 7], 20), 1);
 });
 
 test('Phase 5 Ghidra fix: math root 39 (0x55eed0) supports tostr(val,width), tan=8, tostr_zen_zero=13, and sqrt=14', async () => {
@@ -1428,6 +1484,44 @@ test('Phase 5 Ghidra fix: math root 39 (0x55eed0) supports tostr(val,width), tan
   assert.equal(await call([39, 14], 0), 0);
   assert.equal(await call([39, 14], 15), 3);
   assert.equal(await call([39, 14], 16), 4);
+});
+
+test('math.tostr family (0x55eed0 -> 0x55e8a0): tostr_zen pads after minus, no 1024 width clamp, INT32_MIN digit-count quirk', async () => {
+  const player = makeMockPlayer();
+  const call = (path, ...args) => player.command({path, args, named: []});
+
+  // Member 12 tostr_zen 2-arg goes through 0x55e8a0 padChar 0x20 (0x55f5d2)
+  // then zenkaku 0x6bbb40: '-' first, then U+3000 pads, then fullwidth digits.
+  assert.equal(await call([39, 12], -12, 5), '－\u3000\u3000１２');
+  assert.equal(await call([39, 12], 7, 3), '\u3000\u3000７');
+  assert.equal(await call([39, 12], 0, 3), '\u3000\u3000０');
+  // Member 12 1-arg bypasses the padded helper (0x6baac0 itos): no pads.
+  assert.equal(await call([39, 12], -12), '－１２');
+  assert.equal(
+    await call([39, 12], -2147483648),
+    '\uff0d\uff12\uff11\uff14\uff17\uff14\uff18\uff13\uff16\uff14\uff18',
+  );
+  // Member 13 tostr_zen_zero: pads after '-' with fullwidth zeros.
+  assert.equal(await call([39, 13], -12, 5), '－００１２');
+
+  // The repeat leaf 0x5630b0 loops while count > 0 with no upper clamp, so
+  // widths above 1024 are honored by members 1, 11, 12 and 13 alike.
+  const wide = await call([39, 1], 7, 2000);
+  assert.equal(wide.length, 2000);
+  assert.equal(wide, ' '.repeat(1999) + '7');
+  const wideNeg = await call([39, 1], -5, 2000);
+  assert.equal(wideNeg, '-' + ' '.repeat(1998) + '5');
+  const wideZero = await call([39, 11], -5, 2000);
+  assert.equal(wideZero, '-' + '0'.repeat(1998) + '5');
+  assert.equal((await call([39, 12], 7, 2000)).length, 2000);
+  assert.equal((await call([39, 13], 7, 2000)).length, 2000);
+
+  // INT32_MIN padded form: digit-count leaf 0x6c31f0 returns 0 (abs overflow,
+  // signed jle at 0x6c3208) so padCount = width - 0 - 1, and swprintf("%I32d",
+  // negated INT32_MIN) at 0x5ddb30 prints a second '-'. The 1-arg itos form
+  // (member 1, one arg) keeps a single '-'.
+  assert.equal(await call([39, 1], -2147483648, 5), '-    -2147483648');
+  assert.equal(await call([39, 1], -2147483648), '-2147483648');
 });
 
 test('Phase 5 Batch 2 Ghidra fix: pcmevent.start_random (52.-1.*.2, 0x5652f0) parses [file, prob, minTime, maxTime] and stop(stopSound) respects arg0', async () => {
@@ -1622,7 +1716,7 @@ test('Phase 5 Batch 4 Ghidra fixes: object 1-arg disp defaults, color clamping [
     },
     saves: new Map([[0, {thumbnail: new Uint8Array([1])}]]),
     cgTable: new Map(),
-    cgFlags: new Set(),
+    cgFlags: new Map(),
     resolveFont: () => ({name: 'sans-serif', bold: false, shadow: 0}),
     storyFont: () => ({name: 'sans-serif', bold: false, shadow: 0}),
   });
@@ -1715,6 +1809,17 @@ test('Phase 5 Batch 4 Ghidra fixes: object 1-arg disp defaults, color clamping [
   assert.equal(prop(6, [111, -1, 0]), 1);
   await cmd(6, [111, 10]); // init
   assert.deepEqual([prop(6, [111, -1, 0]), prop(6, [111, -1, 1])], [0, 0]);
+  // #17: object.f element bounds == current vector size (0x55ab9e -> 0x55d3d0
+  // -> bound leaf 0x560da0): OOB sets store nothing and do not expand.
+  prop(6, [111, -1, 4], 99);
+  assert.equal(prop(6, [111, -1, 4]), 0, 'f[4] at size 4 is out of bounds');
+  assert.equal(player.objects[1].get(6).flags.length, 4, 'OOB set does not expand flags');
+  await cmd(6, [111, 1], [3, 7, 8]); // sets(3, 7, 8): idx 3 stored, idx 4 dropped
+  assert.equal(prop(6, [111, -1, 3]), 7);
+  assert.equal(prop(6, [111, -1, 4]), 0);
+  prop(6, [111, 3, -1, 128], 1); // bit word 4 >= size 4
+  assert.equal(prop(6, [111, 3, -1, 128]), 0, 'f.bit word at size is out of bounds');
+  assert.equal(player.objects[1].get(6).flags.length, 4);
 
   await cmd(6, [54, 2], [3]); // x_rep.resize(3)
   await cmd(6, [54, 8], [0, 2, 55]); // x_rep.clear(0, 2, 55)
@@ -1740,7 +1845,7 @@ test('math.tan mulss+cvttss2si parity, tr_rep[] out-of-range no-op/0, and raw pu
     },
     saves: new Map([[0, {thumbnail: new Uint8Array([1])}]]),
     cgTable: new Map(),
-    cgFlags: new Set(),
+    cgFlags: new Map(),
   });
   const math = (member, ...args) => player.command({path: [39, member], args, named: []});
   // Native tan case 0x55f165 (mulss, divss) -> leaf 0x562eb0 -> shared tail 0x55f126 (mulss, cvttss2si):
@@ -1780,8 +1885,50 @@ test('math.tan mulss+cvttss2si parity, tr_rep[] out-of-range no-op/0, and raw pu
   assert.equal(await cmd(6, [176]), 1);
 });
 
+test('save-count fields use native %d wrap + validator + presets (#28)', async () => {
+  const mk = (entries) =>
+    makeMockPlayer({
+      game: {
+        config: new Map(entries),
+        pack: {commandNames: [], commandScenes: [], sceneNames: ['main']},
+        saveKey: 'test-savecounts',
+      },
+      selectionSaves: [],
+      savePoint: {timestamp: 1},
+    });
+  const sys = (player, member, ...args) => player.command({path: [63, member], args, named: []});
+
+  // Presets (loader writes at 0x696318..): SAVE 10, QUICK 3 retained when keys absent.
+  const empty = mk([]);
+  assert.equal(await sys(empty, 68), 10, 'SAVE.CNT preset 10 (syscom 68)');
+  assert.equal(await sys(empty, 168), 3, 'QUICK_SAVE.CNT preset 3 (syscom 168)');
+  assert.equal(empty.saveSlotAddress(10)[0], empty.quickSaves, 'slot 10 is quick[0] under preset counts');
+  assert.equal(empty.saveSlotAddress(10)[1], 0);
+
+  // %d grammar then signed validator 0x6a2d80: junk/wrap parse, range-fail -> preset.
+  for (const raw of ['10abc', '4294967306', '10001']) {
+    const p = mk([['SAVE.CNT', raw]]);
+    assert.equal(await sys(p, 68), 10, `SAVE.CNT=${raw} resolves to 10`);
+  }
+  assert.equal(await sys(mk([['SAVE.CNT', '7']]), 68), 7);
+  assert.equal(await sys(mk([['QUICK_SAVE.CNT', '0']]), 168), 0, 'QUICK_SAVE.CNT=0 passes [0,10000]');
+
+  // END_SAVE.CNT validator max is 1: '2' fails -> preset 0 (no end slot).
+  const endBad = mk([['END_SAVE.CNT', '2']]);
+  assert.equal(endBad.saveSlotAddress(13)[0], endBad.saves, 'END_SAVE.CNT=2 invalid -> preset 0, slot 13 stays ordinary');
+  const endOk = mk([['END_SAVE.CNT', '1'], ['SAVE.CNT', '10'], ['QUICK_SAVE.CNT', '3']]);
+  assert.equal(endOk.saveSlotAddress(13)[0], endOk.endSaves, 'END_SAVE.CNT=1: slot 13 is end[0]');
+
+  // SEL_SAVE.CNT validator min is 1: '0' fails -> preset 1 (one checkpoint kept).
+  const sel = mk([['SEL_SAVE.CNT', '0']]);
+  sel.rememberSelection({timestamp: 1});
+  sel.rememberSelection({timestamp: 2});
+  assert.equal(sel.selectionSaves.length, 1, 'SEL_SAVE.CNT=0 invalid -> preset 1 retains one checkpoint');
+});
+
 test('Phase 5 Batch 5 Ghidra fixes: syscom (0x569f60) message_speed [0..100], auto_min_wait [0..5000], koe_mode clamp, get_quick_save_value (184), sound_onoff (280..282), font/extra/msg_back getters', async () => {
   const written = [];
+  const listState = [7, 7, 7];
   const audio = Object.assign(Object.create(SiglusAudio.prototype), {
     levels: new Map(),
     disabled: new Set(),
@@ -1798,12 +1945,27 @@ test('Phase 5 Batch 5 Ghidra fixes: syscom (0x569f60) message_speed [0..100], au
     applyMessageFont() {},
     persistOptions() {},
     quickSaves: new Map([[0, {customValues: [11, 22, 33]}]]),
+    writeSlot(slots, idx, save) {
+      slots.set(idx, save);
+    },
     localExtraSwitches: new Map(),
     backlog: [{name: 'Alice', text: [{text: 'Hello'}, {text: ' world'}], voices: [{id: 500}]}],
     historyPoints: new WeakMap(),
+    // Bounds-emulating intlist (leaf 0x560da0 semantics via vm.property):
+    // read OOB/negative -> 0, write OOB/negative -> skip.
     vm: {
-      readIntList: () => [],
-      writeIntList: (_ref, _ofs, out) => written.push(...out),
+      readIntList: (_ref, ofs, cnt) =>
+        Array.from({length: cnt}, (_, i) => {
+          const idx = ofs + i;
+          return idx >= 0 && idx < listState.length ? listState[idx] : 0;
+        }),
+      writeIntList: (_ref, ofs, out) => {
+        written.push(...out);
+        out.forEach((v, i) => {
+          const idx = ofs + i;
+          if (idx >= 0 && idx < listState.length) listState[idx] = v;
+        });
+      },
     },
   });
   const call = (member, ...args) => player.command({path: [63, member], args, named: []});
@@ -1823,6 +1985,21 @@ test('Phase 5 Batch 5 Ghidra fixes: syscom (0x569f60) message_speed [0..100], au
   // 3. disc-016: get_quick_save_value (184, 0x56bba5) reads quick-save customValues into VM intlist
   await call(184, 0, [30], 0, 3);
   assert.deepEqual(written, [11, 22, 33], 'syscom.get_quick_save_value (184) must populate intlist');
+  assert.deepEqual(listState, [11, 22, 33]);
+
+  // #8: ofs is passed unclamped natively (0x56b64d stores [eax+0x2d0] raw;
+  // per-element leaf 0x560da0 rejects negative/OOB). With ofs=-1,cnt=3:
+  // get (184) skips index -1 and shifts transfers; set (185) reads 0 at -1.
+  listState.splice(0, 3, 7, 7, 7);
+  await call(184, 0, [30], -1, 3);
+  assert.deepEqual(listState, [22, 33, 7], '184 with ofs=-1 shifts: idx -1 skipped, 0<-22, 1<-33');
+  listState.splice(0, 3, 7, 8, 9);
+  await call(185, 0, [30], -1, 3);
+  assert.deepEqual(
+    player.quickSaves.get(0).customValues,
+    [0, 7, 8],
+    '185 with ofs=-1 writes custom[0]=0 (negative read), custom[1]=list[0], custom[2]=list[1]',
+  );
 
   // 4. disc-017: sound_onoff (280/281/282), font bold/shadow/reset (296/297/307/308/326), local extra switch/mode (189..191, 164..166), msg_back (336..339)
   assert.equal(await call(282, 5), 1);
@@ -2092,6 +2269,9 @@ test('Final Audit Ghidra fixes (disc-024..025): math.angle/asin/acos/atan (39.16
     assert.equal(player.property([32, 7, -1, 3]), 0x56);
 
     // object.f bit views (111.6 = 16bit, 111.7 = 8bit) MUST NOT be swapped!
+    // Native f vector starts at size 0 (DrawObject ctor stack arg 0 at
+    // 0x5f4c01 -> register helper 0x5d23b0), so resize(1) first (#17 bounds).
+    await call([38, 2, -1, 5, 111, 2], 1);
     player.property([38, 2, -1, 5, 111, 6, -1, 1], 0xbeef);
     assert.equal(player.property([38, 2, -1, 5, 111, -1, 0]) | 0, (0xbeef0000 | 0), 'object.f.bit16[1] shifts by 16 bits');
     assert.equal(player.property([38, 2, -1, 5, 111, 7, -1, 2]), 0xef, 'object.f.bit8[2] reads byte 2');
@@ -2505,6 +2685,36 @@ test('Engine parity (disc-036..039): wipe/mask_wipe order-layer range & named ar
   await pFx.command({path: [38, 4, -1, 0, 20, 2], args: [10, 150, 300, 0, 1], named: [], scene: 's', line: 13});
   assert.equal(effectSnapshots.at(-1).events?.get(6)?.mode, 2);
   assert.equal(effectSnapshots.at(-1).events?.get(6)?.from, 10);
+  // #9: intevent wait/wait_key (ops 4/10) must preserve loop/turn events —
+  // native leaf 0x55db90 cases 4/10 (0x55dd41/0x55dd9d) only build a wait
+  // request and never touch loop_type at +0x20. Only one-shot mode-0 clears.
+  await pFx.command({path: [38, 4, -1, 0, 20, 4], args: [], named: [], scene: 's', line: 14});
+  assert.equal(effectSnapshots.at(-1).events?.get(6)?.mode, 2, 'turn event survives wait');
+  assert.equal(
+    await pFx.command({path: [38, 4, -1, 0, 20, 5], args: [], named: [], scene: 's', line: 15}),
+    1,
+    'check still reports active after wait',
+  );
+  await pFx.command({path: [38, 4, -1, 0, 20, 1], args: [0, 180, 400, 0, 0], named: [], scene: 's', line: 16});
+  await pFx.command({path: [38, 4, -1, 0, 20, 10], args: [], named: [], scene: 's', line: 17});
+  assert.equal(effectSnapshots.at(-1).events?.get(6)?.mode, 1, 'loop event survives wait_key');
+  pFx.skipAllowed = true;
+  pFx.skip = true; // backing fields of the getter-only `skipping`
+  await pFx.command({path: [38, 4, -1, 0, 20, 0], args: [50, 400, 0, 0, 0], named: [], scene: 's', line: 18});
+  await pFx.command({path: [38, 4, -1, 0, 20, 4], args: [], named: [], scene: 's', line: 19});
+  assert.equal(effectSnapshots.at(-1).events?.get(6), undefined, 'one-shot event still clears on wait while skipping');
+  pFx.skip = false;
+  // #10: intevent ingestion stores raw signed values (leaf 0x55db90 op0 at
+  // 0x55dc06, loop leaves 0x5d2100/0x5d2140): no [0,255] clamp on target/from
+  // for props 3..13 and negative delay is preserved (eval 0x5d3d40 jle).
+  await pFx.command({path: [38, 4, -1, 0, 17, 0], args: [300, 0, 0, 0], named: [], scene: 's', line: 20});
+  assert.equal(pFx.property([38, 4, -1, 0, 3]), 300, 'mono_eve.set(300) ingestion not clamped to 255');
+  await pFx.command({path: [38, 4, -1, 0, 14, 0], args: [100, 1000, -500, 0, 0], named: [], scene: 's', line: 21});
+  const negDelayEv = effectSnapshots.at(-1).events?.get(0);
+  assert.equal(negDelayEv?.delay, -500, 'x_eve.set negative delay preserved');
+  assert.ok(Math.abs(negDelayEv?.endAt - negDelayEv?.started - 500) < 1, 'endAt = started + duration + delay');
+  await pFx.command({path: [38, 4, -1, 0, 17, 1], args: [0, 300, 400, 0, 0], named: [], scene: 's', line: 22});
+  assert.equal(effectSnapshots.at(-1).events?.get(3)?.target, 300, 'loop target not clamped to 255');
   // Raising end_order (prop 29) >= MWND.ORDER (200) or using screen.effect (70.31.*) sets affectAll=true
   pFx.property([38, 4, -1, 0, 29], 250);
   assert.equal(effectSnapshots.at(-1).affectAll, true);
@@ -2675,6 +2885,12 @@ test('Engine parity (disc-040..042): audio set_volume fadeRemaining & pcmch wait
   assert.equal(pMask.maskEvents.get('0.x')?.mode, 1, 'wait on loop mask event preserves active loop');
   await pMask.command({path: [135, -1, 0, 2, 3], args: [], named: [], scene: 's', line: 13});
   assert.equal(maskEventLog.at(-1).ev, undefined);
+  // #10: mask intevent ingestion keeps raw signed delay (leaf 0x55db90 via
+  // 0x560a20): duration 1000 + delay -500 -> endAt-started = 500.
+  await pMask.command({path: [135, -1, 0, 2, 0], args: [100, 1000, -500, 0], named: [], scene: 's', line: 14});
+  const maskNegEv = maskEventLog.at(-1).ev;
+  assert.equal(maskNegEv.delay, -500, 'mask x_eve.set negative delay preserved');
+  assert.ok(Math.abs(maskNegEv.endAt - maskNegEv.started - 500) < 1);
 
   // 4) disc-042: object.click_disable (prop 139) marks stage objects dirty only when changed
   const pClick = makeMockPlayer();
@@ -2958,6 +3174,42 @@ test('disc-043..047: exkoe named args, capture_to_file dimensions, wipe key_wait
   );
 });
 
+test('MWND button x_eve delay is raw signed (#21): active window ends at duration+delay', async () => {
+  const calls = [];
+  const player = makeMockPlayer({
+    display: {
+      offsetMessageButton(window, button, axis, value, timing) {
+        calls.push({window, button, axis, value, timing});
+      },
+      messageButtonCount: () => 4,
+    },
+  });
+  // Path [38,3,-1,window,32,-1,button,51,0]: button x_eve.set via delegation
+  // 0x555133 -> 0x559200 -> object table [51] 0x55a2bc -> leaf 0x55db90.
+  await player.command({
+    path: [38, 3, -1, 0, 32, -1, 3, 51, 0],
+    args: [100, 1000, -500, 0, 0],
+    named: [],
+    scene: 's',
+    line: 1,
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].timing.delay, -500, 'button x_eve delay stored raw (not clamped to 0)');
+  assert.equal(calls[0].timing.duration, 1000);
+
+  // Real display active-window derivation: ends = now + duration + delay.
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    messageButtonStates: new Map(),
+    windowIndex: 0,
+    activeFrameActions: [],
+  });
+  const before = performance.now();
+  display.offsetMessageButton(0, 3, 'x', 100, {duration: 1000, delay: -500, fill: 'backwards'});
+  const ends = display.messageButtonStates.get('0.3').positionEventEnds.x;
+  assert.ok(Math.abs(ends - (before + 500)) < 100, `active window ends ~now+500, got delta ${ends - before}`);
+  assert.equal(display.messageButtonPositionEventActive(0, 3, 'x'), true);
+});
+
 test('disc-048: selbtn parses native named args 1..4 (0x54fc20) and template LINE_WIDTH/hit colors', () => {
   // 0x54fc20 case 0x4c: leading int=templateNo, named(1)=captureFlag, named(2)=selStartCallScene,
   // named(3)=selStartCallZNo, named(4)=syncType
@@ -3169,6 +3421,10 @@ test('disc-056 & disc-057: VM string leaf parity (upper/lower/get_code/tonum/mid
   // mid_len negative start uses rawStart for limit = rawStart + len (0x55e150 lines 254-290)
   assert.equal(vm.stringCommand('abcdef', 8, [-2, 4]), 'ab', 'mid_len(-2, 4) -> limit=2 -> ab');
   assert.equal(vm.stringCommand('abcdef', 8, [-5, 2]), '', 'mid_len(-5, 2) -> limit=-3 -> empty');
+  // mid_len limit wraps at 32 bits (0x55e68c add, signed jg at 0x55e691):
+  // INT32_MIN + -1 wraps to INT32_MAX, so every column passes and all append.
+  assert.equal(vm.stringCommand('abc', 8, [-2147483648, -1]), 'abc', 'mid_len limit wraps int32');
+  assert.equal(vm.stringCommand('abc', 8, [2, 2147483647]), '', 'mid_len(2, INT32_MAX) wraps limit negative -> empty');
 
   // disc-057: cur_call.L bit views (83.0.7.-1.i = bit8) & non-throwing out-of-bounds clear
   const fakeFrame = {
@@ -3184,6 +3440,28 @@ test('disc-056 & disc-057: VM string leaf parity (upper/lower/get_code/tonum/mid
   // setList skips negative indices silently (0x560da0) while writing valid indices
   vm.setList(fakeFrame, [25], [-1, 55, 66], 11);
   assert.equal(vm.property(fakeFrame, [25, -1, 0]), 66);
+
+  // #7: element access at idx >= get_size() is out of bounds (bound leaves
+  // 0x560da0/0x5610b0 signed jle): sets store nothing, gets return 0/''.
+  // Default counts here: FLAG.CNT=1000, GLOBAL_FLAG.CNT=1000, CALL_FLAG.CNT=50.
+  vm.property(fakeFrame, [25, -1, 999], 5);
+  assert.equal(vm.property(fakeFrame, [25, -1, 999]), 5, 'A[999] last valid index stores');
+  vm.property(fakeFrame, [25, -1, 1000], 7);
+  assert.equal(vm.property(fakeFrame, [25, -1, 1000]), 0, 'A[1000] == get_size is out of bounds');
+  vm.property(fakeFrame, [25, -1, -1], 7);
+  assert.equal(vm.property(fakeFrame, [25, -1, -1]), 0, 'negative plain index is out of bounds');
+  vm.property(fakeFrame, [34, -1, 0], 'hi');
+  assert.equal(vm.property(fakeFrame, [34, -1, 0]), 'hi', 'S[0] in-range stores');
+  vm.property(fakeFrame, [34, -1, 1000], 'x');
+  assert.equal(vm.property(fakeFrame, [34, -1, 1000]), '', 'S[1000] out of bounds returns empty');
+  vm.property(fakeFrame, [25, 3, -1, 32000], 1);
+  assert.equal(vm.property(fakeFrame, [25, 3, -1, 32000]), 0, 'A.bit word 1000 >= word count');
+  vm.property(fakeFrame, [83, 0, -1, 49], 9);
+  assert.equal(vm.property(fakeFrame, [83, 0, -1, 49]), 9, 'cur_call.L[49] last valid index');
+  assert.equal(vm.property(fakeFrame, [83, 0, -1, 50]), 0, 'cur_call.L[50] == CALL_FLAG.CNT');
+  vm.setList(fakeFrame, [25], [999, 7, 8]);
+  assert.equal(vm.property(fakeFrame, [25, -1, 999]), 7, 'setList writes in-bound tail');
+  assert.equal(vm.property(fakeFrame, [25, -1, 1000]), 0, 'setList drops out-of-bound tail');
 
   // G[] returns 0 when unset & Z[] coerces signed 32-bit int
   const prevStorage = globalThis.localStorage;
@@ -3202,6 +3480,17 @@ test('disc-056 & disc-057: VM string leaf parity (upper/lower/get_code/tonum/mid
     assert.equal(player.property([32, -1, 9]), 0, 'unset G[9] returns 0');
     player.property([31, -1, 3], 4294967298);
     assert.equal(player.property([31, -1, 3]), 2, 'Z[3] coerces to signed 32-bit int');
+    // #7: Z/G plain+bit element bounds at GLOBAL_FLAG.CNT (default 1000 here).
+    player.property([32, -1, 999], 5);
+    assert.equal(player.property([32, -1, 999]), 5, 'G[999] last valid index stores');
+    player.property([32, -1, 1000], 7);
+    assert.equal(player.property([32, -1, 1000]), 0, 'G[1000] out of bounds returns 0');
+    assert.equal(player.galleryFlags.has(1000), false, 'G[1000] set stores nothing');
+    player.property([31, -1, 1000], 7);
+    assert.equal(player.property([31, -1, 1000]), 0, 'Z[1000] out of bounds returns 0');
+    player.property([31, -1, -1], 7);
+    assert.equal(player.property([31, -1, -1]), 0, 'Z[-1] negative out of bounds');
+    assert.equal(player.property([32, 3, -1, 32000], 1), 0, 'G.bit word 1000 out of bounds');
   } finally {
     globalThis.localStorage = prevStorage;
   }
@@ -3613,7 +3902,10 @@ test('disc-065..068: script koe_dont_stop (64.42..45), bgm same-loop idempotency
   await fakeAudio.bgm('tracka', true);
   assert.equal(bgmLoads, 0, 'SiglusAudio.bgm() skips reload when same track is already looping');
 
-  // disc-067: pcmevent named(3) volumeType clamped to [-1..31] else 2; named(4) bgm_fade_target & named(11) bgm_fade_source
+  // disc-067: pcmevent named(3) volumeType clamped to [-1..31] else 2; named(4) bgm_fade_target.
+  // #11 leaf trace (named loop 0x565cb8, storage 0x565c3e/0x565c61, tick 0x607760,
+  // play leaf 0x60f820 arg8): named(12) is bgm_fade_source (+0xb2 -> [pcmch+0xef]);
+  // named(11) is the clip-duration scheduling gate (+0xb4, cmovne 0x60798f).
   await player.command({
     path: [52, -1, 0, 0],
     args: [1, ['rain'], 99, 1, 1],
@@ -3624,7 +3916,19 @@ test('disc-065..068: script koe_dont_stop (64.42..45), bgm same-loop idempotency
   const evCfg = player.pcmEvents.get(0).config;
   assert.equal(evCfg.options.volumeType, 2, 'out-of-range volumeType defaults to 2 (0x5652f0)');
   assert.equal(evCfg.options.bgmFadeTarget, true, 'named(4) sets bgmFadeTarget');
-  assert.equal(evCfg.options.bgmFadeSource, true, 'named(11) sets bgmFadeSource');
+  assert.equal(evCfg.options.bgmFadeSource, false, 'named(11) does NOT set bgmFadeSource');
+  assert.equal(evCfg.options.addClipDuration, true, 'named(11) sets the clip-duration gate');
+  player.stopPcmEvent(0, false);
+  await player.command({
+    path: [52, -1, 0, 0],
+    args: [1, ['rain'], 1, 1],
+    named: [4, 12],
+    scene: 'main',
+    line: 12,
+  });
+  const evCfg12 = player.pcmEvents.get(0).config;
+  assert.equal(evCfg12.options.bgmFadeSource, true, 'named(12) sets bgmFadeSource');
+  assert.equal(evCfg12.options.addClipDuration, false, 'named(12) does not set the duration gate');
   player.stopPcmEvent(0, false);
 
   // disc-068: counter.set(v) in frame_mode preserves range and inverse-maps elapsed (0x5c9290)
@@ -3633,6 +3937,82 @@ test('disc-065..068: script koe_dont_stop (64.42..45), bgm same-loop idempotency
   await player.command({path: [40, -1, 0, 0], args: [150], named: [], scene: 'main', line: 15}); // set(150)
   assert.equal(await player.command({path: [40, -1, 0, 1], args: [], named: [], scene: 'main', line: 16}), 150);
   assert.ok(player.sceneCounters.get(0).range, 'counter.set preserves frame_mode range');
+});
+
+test('pcmevent scheduling (#11): clip duration gated by named(11), signed gap (tick 0x607760)', async () => {
+  const calls = [];
+  const player = makeMockPlayer({
+    audio: {
+      pcm: async (_ch, req) => {
+        calls.push(req.resource);
+      },
+      effect: async () => {},
+      effectDurationMs: async () => 8000,
+      stop() {},
+    },
+    pcmEvents: new Map(),
+    controller: new AbortController(),
+  });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // No named(11): tick adds NO clip duration (cmovne gate at 0x60798f), so the
+  // next clip fires after the 30 ms gap alone, not after 8000+30 ms.
+  await player.command({path: [52, -1, 0, 2], args: [3, ['a', 100, 30, 30]], named: [], scene: 'main', line: 1});
+  await sleep(350);
+  player.stopPcmEvent(0, false);
+  assert.ok(calls.length >= 3, `expected >=3 plays without duration gate, got ${calls.length}`);
+  // With named(11)=1 (+0xb4 set): clip duration (8000 ms) is added to the gap.
+  calls.length = 0;
+  await player.command({path: [52, -1, 0, 2], args: [3, ['a', 100, 30, 30], 1], named: [11], scene: 'main', line: 2});
+  await sleep(350);
+  player.stopPcmEvent(0, false);
+  assert.equal(calls.length, 1, 'named(11) adds the 8000 ms clip duration to the gap');
+  // Signed gap: sequence entry min=-500 max=-100 with gate on schedules at
+  // 8000 + (-500..-100) ∈ [7500,7900), not at 8000 (old >=0 clamp).
+  const delays = [];
+  const realSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...rest) => {
+    delays.push(ms);
+    return realSetTimeout(fn, 0, ...rest);
+  };
+  try {
+    await player.command({path: [52, -1, 0, 1], args: [3, ['a', -500, -100], 1], named: [11], scene: 'main', line: 3});
+    await sleep(0);
+    await sleep(0);
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+  player.stopPcmEvent(0, false);
+  const sched = delays.filter((d) => d >= 1000);
+  assert.ok(sched.length >= 1 && sched[0] >= 7500 && sched[0] < 7900, `signed-gap delay ${sched[0]} in [7500,7900)`);
+});
+
+test('bgm ready/ready_oneshot old-track fade slot (#24): member16 default 100, member17 arg2', async () => {
+  const readyCalls = [];
+  const player = makeMockPlayer({
+    audio: {
+      readyBgm: async (...args) => {
+        readyCalls.push(args);
+      },
+      bgmStart() {},
+      isLoopingBgm: () => false,
+      hasBgmTrack: () => true,
+    },
+  });
+  const call = (member, args, named = []) => player.command({path: [42, member], args, named, scene: 'main', line: 1});
+  // Member 17 (ready_oneshot, positional-only): (name, fadeIn=A, fadeOut=B);
+  // leaf 0x60dba0 stops the old track with B (arg4 at 0x60dc30).
+  await call(17, ['B', 4000, 100]);
+  assert.deepEqual(readyCalls.at(-1), ['B', false, 100, -1], '17: fadeOut is arg2 (100), not fadeIn arg1');
+  await call(17, ['B', 4000]);
+  assert.deepEqual(readyCalls.at(-1), ['B', false, 0, -1], '17 single arg: immediate old-track stop');
+  // Member 16 (ready): B slot defaults to 100 ms (0x563fee), overwritten by
+  // positional arg1 (0x56400c) or named(5) (0x564066 handler).
+  await call(16, ['B']);
+  assert.deepEqual(readyCalls.at(-1), ['B', true, 100, -1], '16 bare: default 100 ms old-track fade');
+  await call(16, ['B', 250]);
+  assert.deepEqual(readyCalls.at(-1), ['B', true, 250, -1], '16 positional arg1 is the fade slot');
+  await call(16, ['B', 250], [5]);
+  assert.deepEqual(readyCalls.at(-1), ['B', true, 250, -1], '16 named(5) is the fade slot');
 });
 
 test('Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, screen aliases, mov, input/keylist, frame_action end_action, system (disc-090..095)', async () => {
@@ -4108,6 +4488,18 @@ test('Batch 7 native parity & Stage 3 burn-down: FLAG/CALL_FLAG sizes & strlist/
     ),
     {flag: 1000, globalFlag: 1000, callFlag: 50},
   );
+  // #20: native %d leaf wraps BEFORE the signed range validator (0x6a2d80):
+  // trailing junk ignored, 4294972296 wraps to 5000 and passes [0,10000].
+  assert.deepEqual(
+    parseSiglusFlagCounts(
+      new Map([
+        ['FLAG.CNT', '5000abc'],
+        ['GLOBAL_FLAG.CNT', '4294972296'],
+        ['CALL_FLAG.CNT', '8xyz'],
+      ]),
+    ),
+    {flag: 5000, globalFlag: 5000, callFlag: 8},
+  );
 
   // Build synthetic bytecode exercising disc-109 (A/G/S/M/L/K get_size, bit.get_size, L/K resize/init),
   // disc-110 (CD_RETURN type mismatch + str.mid int32 overflow), and Stage 3 cur_call slots 6/32/34.
@@ -4255,6 +4647,20 @@ test('Batch 7 native parity & Stage 3 burn-down: FLAG/CALL_FLAG sizes & strlist/
   pushI32(20);
   pushI32(0);
 
+  // #6: fixed-list resize (member 2) on locked roots logs natively (leaves
+  // 0x560cd0/0x560fe0) and keeps the size; it must not throw like an
+  // unsupported command. Roots 106/107 resize likewise (completion asserts).
+  emitCmd([25, 2], [[10, 5]], 0);
+  saveIntCmd(17, [25, 9]);
+  emitCmd([31, 2], [[10, 1]], 0);
+  saveIntCmd(18, [31, 9]);
+  emitCmd([34, 2], [[10, 12]], 0);
+  saveIntCmd(19, [34, 4]);
+  emitCmd([35, 2], [[10, 7]], 0);
+  saveIntCmd(20, [35, 4]);
+  emitCmd([106, 2], [[10, 3]], 0);
+  emitCmd([107, 2], [[10, 3]], 0);
+
   pushU8(22); // EOF main
 
   const label1 = out.length;
@@ -4312,6 +4718,10 @@ test('Batch 7 native parity & Stage 3 burn-down: FLAG/CALL_FLAG sizes & strlist/
   assert.equal(g.get('25.-1.14'), 654, 'prop:83.2097152034 local slot 34');
   assert.equal(g.get('25.-1.15'), 777, 'prop:83.2097152006.-1.* local intlist slot 6');
   assert.equal(g.get('25.-1.16'), 0, 'disc-110: GOSUB returning string coerces to 0');
+  assert.equal(g.get('25.-1.17'), 1024, 'A.resize on locked fixed list keeps FLAG.CNT size (0x560cd0)');
+  assert.equal(g.get('25.-1.18'), 4000, 'Z.resize on locked fixed list keeps GLOBAL_FLAG.CNT size');
+  assert.equal(g.get('25.-1.19'), 1024, 'S.resize on locked fixed list keeps FLAG.CNT size (0x560fe0)');
+  assert.equal(g.get('25.-1.20'), 4000, 'M.resize on locked fixed list keeps GLOBAL_FLAG.CNT size');
   assert.equal(g.get('34.-1.0'), '', 'disc-110: GOSUBSTR returning int coerces to ""');
   assert.equal(g.get('34.-1.2'), '', 'disc-110: str.mid wraps rawStart+len as signed 32-bit');
 
@@ -4422,6 +4832,23 @@ test('Batch 7 native parity & Stage 3 burn-down: FLAG/CALL_FLAG sizes & strlist/
     50,
     'negative delay pre-advances intEvent (0x5d3d40 line 98)',
   );
+  // #19: negative duration evaluates via signed idiv remainders (0x5d3d40):
+  // mode1 250 % -100 = 50 -> trunc(100*50/-100) = -50; mode2 folds to -250 -> 250.
+  assert.equal(
+    evalObjectIntEvent({mode: 1, from: 0, target: 100, duration: -100, delay: 0, easing: 0, started: 0, endAt: Infinity}, 250),
+    -50,
+    'loop with negative duration uses signed remainder',
+  );
+  assert.equal(
+    evalObjectIntEvent({mode: 2, from: 0, target: 100, duration: -100, delay: 0, easing: 0, started: 0, endAt: Infinity}, 250),
+    250,
+    'turn with negative duration folds on signed 2*duration remainder',
+  );
+  assert.equal(
+    evalObjectIntEvent({mode: 0, from: 0, target: 100, duration: -100, delay: 50, easing: 0, started: 0, endAt: -50}, 25),
+    undefined,
+    'one-shot with negative duration expires immediately (signed t>=duration)',
+  );
   await cmd([38, 2, -1, 4, 39], 'mover', 1, 0, 0);
   await cmd([38, 2, -1, 4, 51, 0], 200, 100, -40, 0); // x_eve.set with negative delay=-40
   const obj4 = player.objects[0].get(4);
@@ -4432,6 +4859,31 @@ test('Batch 7 native parity & Stage 3 burn-down: FLAG/CALL_FLAG sizes & strlist/
   await cmd([38, 2, -1, 4, 51, 4]); // x_eve.wait under skip
   assert.equal(obj4.positionEvents?.x, undefined, 'x_eve.wait clears stale positionEvents.x');
   assert.equal(obj4.intEvents.has('ch:51'), false);
+  // #19: loop ingestion stores raw negative duration (leaf 0x5d2100).
+  await cmd([38, 2, -1, 4, 51, 1], 0, 100, -100, 0, 0); // x_eve.loop(0,100,-100,0,0)
+  assert.equal(obj4.intEvents.get('ch:51').duration, -100, 'loop duration stored raw signed');
+  assert.equal(obj4.intEvents.get('ch:51').mode, 1);
+  // #22: opacity eve (command 72, handler 0x55a67e -> leaf 0x55db90) stores
+  // raw signed duration/delay; negative delay pre-advances, negative
+  // duration expires immediately under signed eval.
+  await cmd([38, 2, -1, 4, 72, 0], 100, 1000, -500, 0, 200); // tr_eve.set(100,1000,-500,0,200)
+  assert.deepEqual([...obj4.opacity], [100, 1000, -500, 0, 200], 'opacity tuple stores raw signed delay');
+  const opEv = obj4.intEvents.get('ch:72');
+  assert.equal(opEv.duration, 1000);
+  assert.equal(opEv.delay, -500);
+  assert.equal(
+    evalObjectIntEvent(opEv, opEv.started),
+    150,
+    'negative delay pre-advances opacity eval (t=500 -> halfway 200->100)',
+  );
+  await cmd([38, 2, -1, 4, 72, 0], 100, -100, 50, 0, 0); // tr_eve.set with negative duration
+  const opEvNeg = obj4.intEvents.get('ch:72');
+  assert.equal(opEvNeg.duration, -100, 'opacity duration stored raw signed');
+  assert.equal(
+    evalObjectIntEvent(opEvNeg, opEvNeg.started + 25),
+    undefined,
+    'negative-duration opacity expires immediately (signed t>=duration)',
+  );
 
   // Stage 3 remaining top-10 unexercised burn-down:
   // prop:65.0.-1.*.2.-1.*.93.-1.*.3 (excall child patno)
@@ -4529,6 +4981,79 @@ test('keyboard input never feeds the native mouse button surface (1.1.141.3 0x55
   display.sampleMouseInput();
   assert.equal(display.inputState(0, 1), 1, 'pointer events still drive the mouse surface');
   assert.equal(display.inputState(0, 6), 1);
+});
+
+test('input operation 16 hold peek/consume across keyboard, mouse, and aggregate matcher (#30)', async (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    keys: [
+      {down: false, pending: []},
+      {down: false, pending: []},
+    ],
+    vkDown: new Set(),
+    vkPressed: new Set(),
+    vkReleased: new Set(),
+    vkSampledPressed: new Set(),
+    vkSampledReleased: new Set(),
+    disabledShortcutKeys: new Set(),
+    sampledWheel: 0,
+    wheelDelta: 0,
+  });
+  // Keyboard hold: first sample initializes the rotate timestamp (0x6c0670).
+  display.recordKeyInput({target: null, keyCode: 13, type: 'keydown'});
+  display.sampleKeyInput();
+  assert.equal(display.virtualKeyState(13, 16), 0);
+  now = 1600;
+  display.sampleKeyInput();
+  assert.equal(display.virtualKeyState(13, 16), 1, 'keyboard hold >=500ms peeks 1 (0x6c0917 jb)');
+  assert.equal(display.virtualKeyState(13, 16), 1, 'peek does not consume');
+  assert.equal(display.consumeKeyHold(13), 1, 'consume fires once (0x6c09b0)');
+  assert.equal(display.consumeKeyHold(13), 0, 'downFlag cleared by consume');
+  assert.equal(display.virtualKeyState(13, 16), 1, 'state1 accum 100 still >= 30');
+  now = 1640;
+  display.sampleKeyInput();
+  assert.equal(display.consumeKeyHold(13), 1, 'state1 consume at >=30ms re-arms');
+  display.recordKeyInput({target: null, keyCode: 13, type: 'keyup'});
+  display.sampleKeyInput();
+  assert.equal(display.virtualKeyState(13, 16), 0, 'release resets accum and state');
+
+  // Mouse hold uses the same per-entry fields (sampleMouseInput update).
+  display.keys[0].pending.push(true);
+  now = 2000;
+  display.sampleMouseInput();
+  assert.equal(display.inputState(0, 16), 0);
+  now = 2600;
+  display.sampleMouseInput();
+  assert.equal(display.inputState(0, 16), 1, 'mouse hold >=500ms peeks 1');
+  assert.equal(display.consumeMouseHold(0), 1);
+  assert.equal(display.consumeMouseHold(0), 0);
+
+  // Aggregate matcher (root 86 member 0, op 16) consumes per source.
+  const joypad = new SiglusJoypad();
+  const padButtons = Array.from({length: 16}, () => ({pressed: false, value: 0}));
+  padButtons[0] = {pressed: true, value: 1}; // standard A -> pad code 4 (confirm)
+  const gamepad = {mapping: 'standard', buttons: padButtons, axes: [0, 0, 0, 0]};
+  now = 3000;
+  joypad.sample(gamepad);
+  now = 3600;
+  joypad.sample(gamepad);
+  const player = makeMockPlayer({
+    display: {
+      consumeMouseHold: () => 0,
+      consumeKeyHold: () => 0,
+      inputState: () => 0,
+      virtualKeyState: () => 0,
+    },
+    joypad,
+  });
+  const input = (member, operation) =>
+    player.command({path: [86, member, operation], args: [], named: []});
+  assert.equal(await input(0, 16), 1, 'matcher consumes held pad A at >=500ms');
+  assert.equal(await input(0, 16), 0, 'second matcher query finds downFlag cleared');
+  now = 3640;
+  joypad.sample(gamepad);
+  assert.equal(await input(0, 16), 1, 'state1 re-consume after +30ms re-arm');
 });
 
 test('directional input ORs keyboard, d-pad and stick for every state (1.1.141.3 0x645a20)', async () => {

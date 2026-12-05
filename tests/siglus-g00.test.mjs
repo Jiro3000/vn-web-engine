@@ -110,12 +110,60 @@ test('wordwise cyclic XOR preserves phase at unaligned offsets and trailing byte
   }
 });
 
+test('Siglus LZSS byte mode: distance 0 self-copy and packedSize mismatch (#27)', () => {
+  // Native byte leaf 0x7338b0 never reads the packedSize dword and treats
+  // distance 0 as rep-movsb onto itself (bytes unchanged, dst advances).
+  const tokens = [literal(65), literal(66), literal(67), reference(0, 0), literal(68)];
+  while (tokens.length <= 8) tokens.push(reference(0x1f, 0));
+  for (const size of [64, 65536]) {
+    const expected = new Uint8Array(size).fill(68);
+    expected.set([65, 66, 67, 0, 0], 0);
+    // Pad to exact size with distance-1 references (count 17 each, clamped).
+    const fillTokens = [...tokens];
+    for (let out = 6; out < size; out += 17) fillTokens.push(reference(0x1f, 0));
+    const packed = pack(fillTokens, size);
+    assert.deepEqual(unpackSiglusLz(packed), expected, `distance-0 decode size ${size}`);
+    if (size >= 65536)
+      assert.deepEqual(unpackSiglusLzWasm(packed.subarray(8), size, false), expected, `wasm size ${size}`);
+    const mismatched = packed.slice();
+    new DataView(mismatched.buffer).setUint32(0, mismatched.length + 999, true);
+    assert.deepEqual(unpackSiglusLz(mismatched), expected, `packedSize ignored size ${size}`);
+  }
+});
+
+test('Siglus LZSS pixel mode: distance 0 self-copy and packedSize mismatch (#29)', () => {
+  // Pixel leaf 0x6f2400 (G00 type 0 via caller 0x6f1420): only orgSize at
+  // [ecx+4] is read (0x6f240a); distance-0 rep movsd (0x6f2467) advances dst.
+  const tokens = [literal(1, 2, 3), reference(0, 0), literal(9, 9, 9), literal(8, 8, 8)];
+  const small = pack(tokens, 16);
+  assert.deepEqual(
+    unpackSiglusLz(small, true),
+    Uint8Array.of(1, 2, 3, 255, 0, 0, 0, 0, 9, 9, 9, 255, 8, 8, 8, 255),
+    'pixel distance-0 leaves zero-fill pixel unchanged',
+  );
+  const mismatched = small.slice();
+  new DataView(mismatched.buffer).setUint32(0, mismatched.length + 999, true);
+  assert.deepEqual(unpackSiglusLz(mismatched, true), unpackSiglusLz(small, true), 'pixel packedSize ignored');
+
+  const bigTokens = [literal(1, 2, 3), reference(0, 0), literal(9, 9, 9)];
+  for (let out = 12; out < 65536; out += 64) bigTokens.push(reference(0x1f, 0));
+  const big = pack(bigTokens, 65536);
+  const expectedBig = new Uint8Array(65536);
+  expectedBig.set([1, 2, 3, 255, 0, 0, 0, 0], 0);
+  for (let i = 8; i < 65536; i += 4) expectedBig.set([9, 9, 9, 255], i);
+  assert.deepEqual(unpackSiglusLz(big, true), expectedBig, 'pixel distance-0 wasm path');
+  assert.deepEqual(unpackSiglusLzWasm(big.subarray(8), 65536, true), expectedBig, 'pixel distance-0 direct wasm');
+});
+
 test('Siglus LZSS rejects the same malformed tokens in JavaScript and WebAssembly', () => {
   for (const [tokens, error] of [
     [[], /Truncated Siglus LZSS stream/],
     [[literal()], /Truncated Siglus LZSS literal/],
     [[reference(0x10)], /Truncated Siglus LZSS reference/],
-    [[reference(0, 0)], /Invalid Siglus LZSS reference/],
+    // Distance 0 is a native self-copy (leaf 0x7338b0 rep movsb onto itself):
+    // a lone reference(0,0) advances 2 bytes, then the next flag bit's
+    // reference word is missing.
+    [[reference(0, 0)], /Truncated Siglus LZSS reference/],
     [[reference(0x10, 0)], /Invalid Siglus LZSS reference/],
   ]) {
     for (const size of [64, 65536]) {

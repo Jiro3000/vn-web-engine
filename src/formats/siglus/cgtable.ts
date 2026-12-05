@@ -36,6 +36,14 @@ const asciiDecoder = new TextDecoder('latin1');
  *   CGTABLE  (v1): 36 bytes = name[32] + int32 flagNo
  *   CGTABLE2 (v2): 60 bytes = name[32] + int32 flagNo + int32 codeExistCnt + int32 codes[5]
  */
+/**
+ * Packed-form detection for the header[20..23] === 0 Angel Beats form. The
+ * native loader (1.1.141.3 0x689b30 -> 0x6c7f30 -> unpack leaf 0x6c73b0) never
+ * compares the LZ orgSize against count*stride — neither stage receives the
+ * entry count — and the parser (0x689e70) reads count records of stride
+ * 0x3c/36 from the unpacked buffer, ignoring any trailing padding. So the
+ * orgSize only needs to cover the records (>=), not equal count*stride.
+ */
 function hasXorPackedLzHeader(bytes: Uint8Array, expectedOrgSize: number): boolean {
   if (bytes.length < 40) return false;
   const packSize =
@@ -50,7 +58,7 @@ function hasXorPackedLzHeader(bytes: Uint8Array, expectedOrgSize: number): boole
       ((bytes[38]! ^ cgmXor[6]!) << 16) |
       ((bytes[39]! ^ cgmXor[7]!) << 24)) >>>
     0;
-  return packSize === bytes.length - 32 && orgSize === expectedOrgSize;
+  return packSize === bytes.length - 32 && orgSize >= expectedOrgSize;
 }
 
 export function parseCgTable(bytes: Uint8Array): SiglusCgTable {

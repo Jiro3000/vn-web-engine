@@ -2,6 +2,16 @@ import {byteDataView} from '../../core/binary.js';
 import {unpackSiglusLz} from './compression.js';
 import {dbsMask} from './tables.js';
 
+/** Native fold leaf 0x6bbaf0: per UTF-16 code unit, U+0041..U+005A -> +0x20. */
+function foldDbsAsciiLower(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    out += String.fromCharCode(code >= 0x41 && code <= 0x5a ? code + 0x20 : code);
+  }
+  return out;
+}
+
 // Verified against SiglusEngine.exe 1.1.134.0 (0x5b9860, 0x5b97f0, 0x6bde00, 0x5b9e00, 0x5b9eb0).
 const dbsKeyOuter = 0x89f4622d;
 const dbsKeyEven = 0x7190c70e;
@@ -10,6 +20,8 @@ const dbsKeyOdd = 0x499bf135;
 export interface SiglusDbsColumn {
   readonly id: number;
   readonly type: 'V' | 'S' | string;
+  /** Raw type dword; native consumers compare the full dword (0x56/0x53). */
+  readonly typeCode: number;
 }
 
 /**
@@ -49,8 +61,11 @@ export class SiglusDbs {
 
     this.bytes = unpacked;
     this.view = view;
-    this.rowCount = view.getUint32(4, true);
-    this.columnCount = view.getUint32(8, true);
+    // Counts are signed dwords natively (loader stores raw at [this+0xb0/+0xb4]
+    // 0x5c9d88/0x5c9d91; every consumer signed-guards with jle/jl). Negative
+    // counts load fine and simply make the corresponding scans empty.
+    this.rowCount = view.getInt32(4, true);
+    this.columnCount = view.getInt32(8, true);
     const rowHeaderOffset = view.getUint32(12, true);
     const colHeaderOffset = view.getUint32(16, true);
     this.dataOffset = view.getUint32(20, true);
@@ -64,9 +79,11 @@ export class SiglusDbs {
 
     const columns: SiglusDbsColumn[] = [];
     for (let c = 0; c < this.columnCount; c++) {
+      const typeCode = view.getUint32(colHeaderOffset + c * 8 + 4, true);
       columns.push({
         id: view.getInt32(colHeaderOffset + c * 8, true),
-        type: String.fromCharCode(view.getUint32(colHeaderOffset + c * 8 + 4, true)),
+        type: String.fromCharCode(typeCode),
+        typeCode,
       });
     }
     this.columns = columns;
@@ -77,33 +94,40 @@ export class SiglusDbs {
     return this.rowIds.includes(rowId);
   }
 
-  /** Native 0x5983f0 (database[n].check_column_no): 0=missing, 2=int ('V'), 1=string/other. */
+  /**
+   * Native 1.1.141.3 0x55fb30 case 4 (database[n].check_column_no), handler
+   * 0x55fd89 (jump table 0x55ff58[4]): first-match column scan; found type
+   * 0x56 ('V') returns 1 (0x55fd7a), type 0x53 ('S') returns 2 (cmove at
+   * 0x55fde2), and missing column, null table, signed column count <= 0, or
+   * any other type dword returns 0. Result pushed via leaf 0x682ea0.
+   */
   checkColumn(colId: number): number {
     const col = this.columns.find((c) => c.id === colId);
     if (!col) return 0;
-    return col.type === 'V' ? 2 : 1;
+    // Full-dword compares (0x55fdd3/0x55fddf): 0x00010053 is not 'S'.
+    return col.typeCode === 0x56 ? 1 : col.typeCode === 0x53 ? 2 : 0;
   }
 
-  /** Native 0x5b9e00: linear-scan first-match rowId & colId guarded by type === 'V'. */
+  /** Native 0x5b9e00: linear-scan first-match rowId & colId guarded by full type dword 0x56 (0x55fbf8). */
   getNum(rowId: number, colId: number): number {
     const rIdx = this.rowIds.indexOf(rowId);
     const cIdx = this.columns.findIndex((c) => c.id === colId);
-    if (rIdx < 0 || cIdx < 0 || this.columns[cIdx]!.type !== 'V') return 0;
+    if (rIdx < 0 || cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x56) return 0;
     return this.view.getInt32(this.dataOffset + (rIdx * this.columnCount + cIdx) * 4, true);
   }
 
-  /** Native 0x5b9eb0: linear-scan first-match rowId & colId guarded by type === 'S'. */
+  /** Native 0x5b9eb0: linear-scan first-match rowId & colId guarded by full type dword 0x53 (0x55fcb6). */
   getStr(rowId: number, colId: number): string {
     const rIdx = this.rowIds.indexOf(rowId);
     const cIdx = this.columns.findIndex((c) => c.id === colId);
-    if (rIdx < 0 || cIdx < 0 || this.columns[cIdx]!.type !== 'S') return '';
+    if (rIdx < 0 || cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x53) return '';
     return this.readStrCell(rIdx, cIdx);
   }
 
   /** Native 0x55fb30 case 5 (database[n].find_num): first rowId where int column colId === value, else -1. */
   findNum(colId: number, value: number): number {
     const cIdx = this.columns.findIndex((c) => c.id === colId);
-    if (cIdx < 0 || this.columns[cIdx]!.type !== 'V') return -1;
+    if (cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x56) return -1;
     const target = value | 0;
     for (let r = 0; r < this.rowCount; r++) {
       if (this.view.getInt32(this.dataOffset + (r * this.columnCount + cIdx) * 4, true) === target) {
@@ -115,15 +139,20 @@ export class SiglusDbs {
 
   /**
    * Native 0x5ca130 (find_str, case-insensitive) / 0x5ca2d0 (find_str_real, case-sensitive):
-   * first rowId where string column colId matches value, else -1.
+   * first rowId where string column colId matches value, else -1. The
+   * insensitive form folds target and cells through leaf 0x6bbaf0, which maps
+   * only U+0041..U+005A to lowercase (unsigned `ja` skips outside that range
+   * at 0x6bbb10/0x6bbb20, `add word …,0x20` at 0x6bbb2b) — NOT Unicode
+   * lowercasing. find_str_real has no fold call.
    */
   findStr(colId: number, value: string, caseSensitive = false): number {
     const cIdx = this.columns.findIndex((c) => c.id === colId);
-    if (cIdx < 0 || this.columns[cIdx]!.type !== 'S') return -1;
-    const target = caseSensitive ? value : value.toLowerCase();
+    // Full-dword type guard: find_str 0x5ca1b9 / find_str_real 0x5ca339.
+    if (cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x53) return -1;
+    const target = caseSensitive ? value : foldDbsAsciiLower(value);
     for (let r = 0; r < this.rowCount; r++) {
       const cell = this.readStrCell(r, cIdx);
-      if ((caseSensitive ? cell : cell.toLowerCase()) === target) {
+      if ((caseSensitive ? cell : foldDbsAsciiLower(cell)) === target) {
         return this.rowIds[r]!;
       }
     }
@@ -134,7 +163,11 @@ export class SiglusDbs {
     const rel = this.view.getUint32(this.dataOffset + (rIdx * this.columnCount + cIdx) * 4, true);
     const start = this.stringOffset + rel;
     if (start >= this.bytes.length) return '';
-    if (this.encodingType === 1) {
+    // Native cell leaf 0x5c9e60: `cmp dword ptr [ecx+0xa0],0 / jne` UTF-16
+    // path (0x5c9ed9) — the raw first dword (stored at [this+0xa0] by loader
+    // 0x5c9cff) selects UTF-16LE for ANY nonzero value, not only 1; zero
+    // falls to the CP932 byte scan + convert leaf 0x6bd300 (0x5c9f22).
+    if (this.encodingType !== 0) {
       let end = start;
       while (end + 1 < this.bytes.length && this.view.getUint16(end, true) !== 0) end += 2;
       return new TextDecoder('utf-16le').decode(this.bytes.subarray(start, end));

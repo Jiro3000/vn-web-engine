@@ -125,8 +125,43 @@ function parseNumbers(
 ): number[] {
   const raw = config.get(key);
   if (raw === undefined) return [...defaults];
-  const parsed = raw.split(',').map((part) => Number(part.trim()));
-  return defaults.map((fallback, i) => (Number.isFinite(parsed[i]) ? parsed[i]! : fallback));
+  // Native multi-%d formats ("WINDOW_POS = %d , %d" at 0xa77918 etc.) are
+  // all-or-nothing: sscanf engine 0x6be460 only reports success at format
+  // EOF (0x6be75a); a failed conversion (leaf 0x6be110 no digits) or a
+  // literal ',' mismatch (leaf 0x6be000 via 0x6be739) fails the whole parse
+  // and the caller stores nothing, retaining every default. Trailing junk
+  // after the final %d is ignored.
+  const out: number[] = [];
+  let i = 0;
+  const skipWs = (): void => {
+    while (i < raw.length && ' \t\n\v\f\r'.includes(raw[i]!)) i++;
+  };
+  for (let c = 0; c < defaults.length; c++) {
+    skipWs();
+    let sign = 1;
+    if (raw[i] === '+') i++;
+    else if (raw[i] === '-') {
+      sign = -1;
+      i++;
+    }
+    let acc = 0;
+    let digits = 0;
+    while (i < raw.length) {
+      const digit = raw.charCodeAt(i) - 0x30;
+      if (digit < 0 || digit > 9) break;
+      acc = (Math.imul(acc, 10) + digit) | 0;
+      digits++;
+      i++;
+    }
+    if (!digits) return [...defaults];
+    out.push(Math.imul(acc, sign));
+    if (c < defaults.length - 1) {
+      skipWs();
+      if (raw[i] !== ',') return [...defaults];
+      i++;
+    }
+  }
+  return out;
 }
 
 function parseQuoted(config: ReadonlyMap<string, string>, key: string): string | undefined {
@@ -138,12 +173,43 @@ function parseQuoted(config: ReadonlyMap<string, string>, key: string): string |
  * Parses Siglus Gameexe `MWND.nnn.*` layout parameters following native
  * `SiglusEngine.exe` (`0x696990`, `0x5d7780`, `0x5d7c20`).
  */
+/**
+ * Native Gameexe `%d` grammar (sscanf leaf 0x6be110): skip ASCII whitespace,
+ * optional +/- sign, then a digit prefix accumulated with 32-bit wrap
+ * (`imul` at 0x6be262); trailing junk is ignored. No digits (or missing key)
+ * leaves the destination unwritten, so the caller's default is retained.
+ * `Number()` diverges on all of these: '38abc' -> NaN, '38.9' -> 38.9,
+ * '4294967334' -> 4294967334 instead of wrapped 38.
+ */
+function parseNativeInt(raw: string | undefined, fallback: number): number {
+  if (raw === undefined) return fallback;
+  let i = 0;
+  while (i < raw.length && ' \t\n\v\f\r'.includes(raw[i]!)) i++;
+  let sign = 1;
+  if (raw[i] === '+') i++;
+  else if (raw[i] === '-') {
+    sign = -1;
+    i++;
+  }
+  let acc = 0;
+  let digits = 0;
+  while (i < raw.length) {
+    const digit = raw.charCodeAt(i) - 0x30;
+    if (digit < 0 || digit > 9) break;
+    acc = (Math.imul(acc, 10) + digit) | 0;
+    digits++;
+    i++;
+  }
+  if (!digits) return fallback;
+  return Math.imul(acc, sign);
+}
+
 export function parseMwndLayout(config: ReadonlyMap<string, string>, index: number): MwndLayout {
   const prefix = `MWND.${String(index).padStart(3, '0')}.`;
   // 1.1.141.3 0x6a1f20 lines 2174-2287: NOVEL_MODE, NAME_WINDOW_SIZE, TALK_MARGIN,
   // OVERFLOW_CHECK_SIZE, MSG_BACK_INSERT_NL, FACE_HIDE_NAME.
-  const novelMode = Number(config.get(prefix + 'NOVEL_MODE') ?? 0) !== 0;
-  const extendType = Number(config.get(prefix + 'EXTEND_TYPE') ?? 0) | 0;
+  const novelMode = parseNativeInt(config.get(prefix + 'NOVEL_MODE'), 0) !== 0;
+  const extendType = parseNativeInt(config.get(prefix + 'EXTEND_TYPE'), 0) | 0;
   const [screenW, screenH] = parseNumbers(config, 'SCREEN_SIZE', [1920, 1080]) as [number, number];
   const [wx, wy] = parseNumbers(config, prefix + 'WINDOW_POS', [7, 727]) as [number, number];
   const defaultWindowSize: [number, number] =
@@ -152,7 +218,7 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
     number,
     number,
   ];
-  const mojiSize = Number(config.get(prefix + 'MOJI_SIZE') ?? 38);
+  const mojiSize = parseNativeInt(config.get(prefix + 'MOJI_SIZE'), 38);
   const margin = parseNumbers(
     config,
     prefix + 'MESSAGE_MARGIN',
@@ -171,20 +237,20 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
   const textX = msgX + margin[0]!;
   const textY = msgY + margin[1]!;
   // 1.1.141.3 uses mode 1 for vertical flow (0x5df63b, 0x5df83c).
-  const vertical = Number(config.get('TATEYOKO_MODE') ?? 0) === 1;
+  const vertical = parseNativeInt(config.get('TATEYOKO_MODE'), 0) === 1;
   const inlineSize = columns * (mojiSize + spacing);
   const blockSize = rows * (mojiSize + lineSpace);
   const textWidth = vertical ? blockSize : inlineSize;
   const textHeight = vertical ? inlineSize : blockSize;
 
-  const wakuNo = Number(config.get(prefix + 'WAKU_NO') ?? -1);
-  const nameWakuNo = Number(config.get(prefix + 'NAME_WAKU_NO') ?? -1);
-  const nameDispMode = Number(config.get(prefix + 'NAME_DISP_MODE') ?? 0) | 0;
-  const nameNewline = Number(config.get(prefix + 'NAME_NEWLINE') ?? 0) !== 0;
-  const nameBracket = Number(config.get(prefix + 'NAME_BRACKET') ?? 0) !== 0;
+  const wakuNo = parseNativeInt(config.get(prefix + 'WAKU_NO'), -1);
+  const nameWakuNo = parseNativeInt(config.get(prefix + 'NAME_WAKU_NO'), -1);
+  const nameDispMode = parseNativeInt(config.get(prefix + 'NAME_DISP_MODE'), 0) | 0;
+  const nameNewline = parseNativeInt(config.get(prefix + 'NAME_NEWLINE'), 0) !== 0;
+  const nameBracket = parseNativeInt(config.get(prefix + 'NAME_BRACKET'), 0) !== 0;
 
-  const nameExtendType = Number(config.get(prefix + 'NAME_EXTEND_TYPE') ?? 0) | 0;
-  const rawAlign = Number(config.get(prefix + 'NAME_WINDOW_ALIGN') ?? 0) | 0;
+  const nameExtendType = parseNativeInt(config.get(prefix + 'NAME_EXTEND_TYPE'), 0) | 0;
+  const rawAlign = parseNativeInt(config.get(prefix + 'NAME_WINDOW_ALIGN'), 0) | 0;
   const nameAlign: NameAlign = rawAlign === 1 || rawAlign === 2 ? rawAlign : 0;
   const hasNameWindowPos = config.has(prefix + 'NAME_WINDOW_POS');
   const [nameWinX, nameWinY] = parseNumbers(config, prefix + 'NAME_WINDOW_POS', [0, 0]) as [
@@ -202,12 +268,12 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
   ];
   const nameMargin = parseNumbers(config, prefix + 'NAME_MESSAGE_MARGIN', [0, 0, 0, 0]) as
     MwndLayout['nameMessageMargin'];
-  const nameMojiSize = Number(config.get(prefix + 'NAME_MOJI_SIZE') ?? 36);
+  const nameMojiSize = parseNativeInt(config.get(prefix + 'NAME_MOJI_SIZE'), 36);
   const nameMojiSpace = parseNumbers(config, prefix + 'NAME_MOJI_SPACE', [0, 0]) as [
     number,
     number,
   ];
-  const nameMojiCnt = Number(config.get(prefix + 'NAME_MOJI_CNT') ?? 0);
+  const nameMojiCnt = parseNativeInt(config.get(prefix + 'NAME_MOJI_CNT'), 0);
 
   // anemoi 1.1.141.3 0x5e8733..0x5e899f:
   // Name window origin relative to MWND WINDOW_POS is NAME_WINDOW_POS + NAME_MESSAGE_POS_REP.
@@ -237,17 +303,17 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
     number,
     number,
   ];
-  const faceHideName = Number(config.get(prefix + 'FACE_HIDE_NAME') ?? 0) !== 0;
+  const faceHideName = parseNativeInt(config.get(prefix + 'FACE_HIDE_NAME'), 0) !== 0;
   const msgBackInsertNlRaw = config.get(prefix + 'MSG_BACK_INSERT_NL');
   const msgBackInsertNl =
-    msgBackInsertNlRaw === undefined ? true : Number(msgBackInsertNlRaw.trim()) !== 0;
+    msgBackInsertNlRaw === undefined ? true : parseNativeInt(msgBackInsertNlRaw, 0) !== 0;
   const talkMargin = parseNumbers(config, prefix + 'TALK_MARGIN', [0, 0, 0, 0]) as [
     number,
     number,
     number,
     number,
   ];
-  const overflowCheckSize = Math.max(0, Number(config.get(prefix + 'OVERFLOW_CHECK_SIZE') ?? 0) | 0);
+  const overflowCheckSize = Math.max(0, parseNativeInt(config.get(prefix + 'OVERFLOW_CHECK_SIZE'), 0) | 0);
 
   return {
     index,
@@ -264,8 +330,8 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
     rows,
     mojiSize,
     mojiSpace: [spacing, lineSpace],
-    rubySize: Number(config.get(prefix + 'RUBY_SIZE') ?? 13),
-    rubySpace: Number(config.get(prefix + 'RUBY_SPACE') ?? 2),
+    rubySize: parseNativeInt(config.get(prefix + 'RUBY_SIZE'), 13),
+    rubySpace: parseNativeInt(config.get(prefix + 'RUBY_SPACE'), 2),
     wakuNo,
     nameWakuNo,
     nameDispMode,
@@ -467,17 +533,17 @@ export function parseWakuConfig(config: ReadonlyMap<string, string>, index: numb
     ? prefix + 'FACE.000.POS'
     : 'WAKU.000.FACE.000.POS';
   const [faceX, faceY] = parseNumbers(config, faceKey, [24, 24]) as [number, number];
-  const iconNo = Number(config.get(prefix + 'ICON_NO') ?? -1);
+  const iconNo = parseNativeInt(config.get(prefix + 'ICON_NO'), -1);
   // 1.1.141.3 0x6a1210 lines 2706-2718: PAGE_ICON_NO (+0x24478) & ICON_POS_TYPE (+0x2447c).
-  const pageIconNo = Number(config.get(prefix + 'PAGE_ICON_NO') ?? -1);
-  const iconPosType = Number(config.get(prefix + 'ICON_POS_TYPE') ?? 0);
+  const pageIconNo = parseNativeInt(config.get(prefix + 'PAGE_ICON_NO'), -1);
+  const iconPosType = parseNativeInt(config.get(prefix + 'ICON_POS_TYPE'), 0);
   const iconPos = parseNumbers(config, prefix + 'ICON_POS', [0, 0, 0]) as [number, number, number];
   return {
     index,
     filterFile: parseQuoted(config, prefix + 'FILTER_FILE'),
     wakuFile: parseQuoted(config, prefix + 'WAKU_FILE'),
-    filterConfigColor: Number(config.get(prefix + 'FILTER_CONFIG_COLOR') ?? 1) !== 0,
-    filterConfigTr: Number(config.get(prefix + 'FILTER_CONFIG_TR') ?? 1) !== 0,
+    filterConfigColor: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_COLOR'), 1) !== 0,
+    filterConfigTr: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_TR'), 1) !== 0,
     facePos: [faceX, faceY],
     iconNo: Number.isFinite(iconNo) ? iconNo | 0 : -1,
     pageIconNo: Number.isFinite(pageIconNo) ? pageIconNo | 0 : -1,
@@ -491,8 +557,8 @@ export function parseWakuConfig(config: ReadonlyMap<string, string>, index: numb
  */
 export function parseIconConfig(config: ReadonlyMap<string, string>, index: number): IconConfig {
   const prefix = `ICON.${String(Math.max(0, index)).padStart(3, '0')}.`;
-  const speed = Number(config.get(prefix + 'SPEED') ?? 120);
-  const count = Number(config.get(prefix + 'CNT') ?? 1);
+  const speed = parseNativeInt(config.get(prefix + 'SPEED'), 120);
+  const count = parseNativeInt(config.get(prefix + 'CNT'), 1);
   return {
     index,
     file: parseQuoted(config, prefix + 'FILE'),
@@ -683,12 +749,12 @@ export function parseMwndColors(
  * Parses `MWND.DEFAULT_MWND_NO` and `MWND.DEFAULT_SEL_MWND_NO` (`1.1.141.3 0x69d250`).
  */
 export function parseDefaultMwndNo(config: ReadonlyMap<string, string>): number {
-  const n = Number(config.get('MWND.DEFAULT_MWND_NO') ?? 0);
+  const n = parseNativeInt(config.get('MWND.DEFAULT_MWND_NO'), 0);
   return Number.isFinite(n) && n >= 0 ? n | 0 : 0;
 }
 
 export function parseDefaultSelMwndNo(config: ReadonlyMap<string, string>): number {
-  const n = Number(config.get('MWND.DEFAULT_SEL_MWND_NO') ?? 0);
+  const n = parseNativeInt(config.get('MWND.DEFAULT_SEL_MWND_NO'), 0);
   return Number.isFinite(n) && n >= 0 ? n | 0 : 0;
 }
 
@@ -777,8 +843,8 @@ export function parseMwndAnimation(
   override?: {type?: number; time?: number},
 ): MwndAnimation {
   const prefix = `MWND.${String(Math.max(0, mwndIndex)).padStart(3, '0')}.${kind === 'open' ? 'OPEN' : 'CLOSE'}_ANIME_`;
-  const configType = Number(config.get(prefix + 'TYPE') ?? 0);
-  const configTime = Number(config.get(prefix + 'TIME') ?? 0);
+  const configType = parseNativeInt(config.get(prefix + 'TYPE'), 0);
+  const configTime = parseNativeInt(config.get(prefix + 'TIME'), 0);
   const type = override?.type ?? (Number.isFinite(configType) ? configType : 0);
   const time = override?.time ?? (Number.isFinite(configTime) ? configTime : 0);
   return {

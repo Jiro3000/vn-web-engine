@@ -98,8 +98,8 @@ test('Angel Beats -1st beat- Gameexe schema, fonts, CGTABLE2, and DBS tables', {
   );
   assert.equal(dbs.hasRow(dbs.rowIds[0]), true);
   assert.equal(dbs.hasRow(999_999), false);
-  assert.equal(dbs.checkColumn(0), 1);
-  assert.equal(dbs.checkColumn(2), 2);
+  assert.equal(dbs.checkColumn(0), 2); // 'S' -> 2 (1.1.141.3 0x55fde2)
+  assert.equal(dbs.checkColumn(2), 1); // 'V' -> 1 (0x55fd7a)
   assert.equal(dbs.checkColumn(999), 0);
 
   const [maru] = readSfntFontData(read('1st_beat/dat/font01.ttf'));

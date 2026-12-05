@@ -51,11 +51,32 @@ export interface SiglusFlagCounts {
 export function parseSiglusFlagCounts(
   config?: ReadonlyMap<string, string>,
 ): Required<SiglusFlagCounts> {
+  // Native parses with the %d leaf 0x6be110 (digit prefix, int32 wrap) and
+  // only then signed-range-validates via 0x6a2d80 ([0..max]); parse failure
+  // or out-of-range keeps the preset default (0x6963e0: 1000/1000/50).
   const parse = (key: string, fallback: number, max: number): number => {
     const raw = config?.get(key);
     if (raw === undefined) return fallback;
-    const val = Number(raw.trim());
-    return Number.isFinite(val) && val >= 0 && val <= max ? val | 0 : fallback;
+    let i = 0;
+    while (i < raw.length && ' \t\n\v\f\r'.includes(raw[i]!)) i++;
+    let sign = 1;
+    if (raw[i] === '+') i++;
+    else if (raw[i] === '-') {
+      sign = -1;
+      i++;
+    }
+    let acc = 0;
+    let digits = 0;
+    while (i < raw.length) {
+      const digit = raw.charCodeAt(i) - 0x30;
+      if (digit < 0 || digit > 9) break;
+      acc = (Math.imul(acc, 10) + digit) | 0;
+      digits++;
+      i++;
+    }
+    if (!digits) return fallback;
+    const val = Math.imul(acc, sign);
+    return val >= 0 && val <= max ? val : fallback;
   };
   return {
     flag: parse('FLAG.CNT', 1000, 10000),
@@ -924,6 +945,45 @@ export class SiglusVm {
     return member === 3 ? 1 : member === 4 ? 2 : member === 5 ? 4 : member === 6 ? 16 : member === 7 ? 8 : 0;
   }
 
+  /**
+   * Current element count of a list receiver, mirroring native vector sizes:
+   * the bound leaf 0x560da0 (int) / 0x5610b0 (str) compares idx against the
+   * same vector count get_size reports, via signed `jle` (idx >= count is
+   * out of bounds -> NULL -> get 0/'', set no-op). Undefined for receivers
+   * whose native size is not established here (roots 106/107).
+   */
+  private listSize(frame: Frame, receiver: readonly number[]): number | undefined {
+    if (receiver.length === 1) {
+      const r = receiver[0]!;
+      if (r >= 25 && r <= 30) return this.flagCount;
+      if (r === 31 || r === 32) return this.globalFlagCount;
+      if (r === 34) return this.flagCount;
+      if (r === 35) return this.globalFlagCount;
+      if (elementOwner(r) === userProperty) {
+        const lk =
+          (elementIndex(r) >= this.pack.properties.length / 2 ? frame.scene.name + ':' : '') +
+          receiver.join('.');
+        const sIdx = elementIndex(r) * 2 + 1;
+        return (
+          this.declaredListSizes.get(lk) ??
+          this.pack.properties[sIdx] ??
+          frame.scene.properties[sIdx - this.pack.properties.length] ??
+          0
+        );
+      }
+      return undefined;
+    }
+    if (receiver.length === 2 && receiver[0] === localRoot) {
+      if (receiver[1] === 0) return frame.callIntListSize ?? this.callFlagCount;
+      if (receiver[1] === 1) return frame.callStrListSize ?? this.callFlagCount;
+      if (elementOwner(receiver[1]!) === callProperty) {
+        const declKey = [...frame.declarations.keys()][elementIndex(receiver[1]!)];
+        return declKey !== undefined ? (frame.localListSizes.get(declKey) ?? 0) : 0;
+      }
+    }
+    return undefined;
+  }
+
   private isIntListReceiver(frame: Frame, receiver: readonly number[]): boolean {
     if (receiver.length === 1 && receiver[0]! >= 25 && receiver[0]! <= 32) return true;
     if (receiver.length === 2 && receiver[0] === localRoot && receiver[1] === 0) return true;
@@ -945,6 +1005,11 @@ export class SiglusVm {
       const idx = path[length - 1]!;
       if (this.isIntListReceiver(frame, basePath)) {
         if (idx < 0) return 0;
+        // Native bit leaves (e.g. bit1 get 0x5d2ea0) bounds-check the word
+        // index against the vector word count with signed `jle` (0x5d2eee):
+        // wordIdx >= wordCount is out of bounds for both get and set.
+        const boundWords = this.listSize(frame, basePath);
+        if (boundWords !== undefined && Math.floor(idx / (32 / bitWidth)) >= boundWords) return 0;
         const mask = (1 << bitWidth) - 1;
         const perWord = 32 / bitWidth;
         const wordIdx = Math.floor(idx / perWord);
@@ -959,6 +1024,23 @@ export class SiglusVm {
           );
         }
         return ((Number(this.property(frame, wordPath)) | 0) >>> shift) & mask;
+      }
+    }
+    // Native element leaves 0x560da0 (int: signed `js` at 0x560de7, count
+    // `cmp/jle` at 0x560dfc) and 0x5610b0 (str: `js` at 0x5610f5, `jle` at
+    // 0x561112) return NULL outside [0, size): getters push 0 (int leaf
+    // 0x682ea0) or '' (str dispatcher 0x55e05f retform 10/20), setters store
+    // nothing (0x55d380 je-skip). Applies to A..F/Z/G/S/M, declared lists and
+    // cur_call L/K; scalar property paths (no -1 index segment) are exempt.
+    if (length >= 3 && path[length - 2] === -1) {
+      const size = this.listSize(frame, path.slice(0, -2));
+      const idx = path[length - 1]!;
+      if (size !== undefined && (idx < 0 || idx >= size)) {
+        if (value !== undefined) return 0;
+        const form =
+          this.propertyForm(frame, path) ??
+          (root === 34 || root === 35 || root === 106 || root === 107 ? 20 : 0);
+        return form === 20 || form === 21 ? '' : 0;
       }
     }
     const index = elementIndex(root);
@@ -1207,6 +1289,14 @@ export class SiglusVm {
                 pushResult(0);
                 break;
               }
+              if (path[1] === 2) {
+                // Native 1.1.141.3 0x55d3d0 case 2 (0x55d64f) -> leaf 0x560cd0:
+                // fixed roots are registered locked (byte [this+0xb4]==0, helper
+                // 0x5d38b0), so resize only logs severity 2 via 0x68f530 with
+                // name + " はサイズを変更できません。" (0xa50b94) and keeps the size.
+                pushResult(0);
+                break;
+              }
               if (path[1] === 9) {
                 // Native 1.1.141.3 0x55d3d0 line 528 -> 0x55d663 & 0x5cd3a0/0x5cd6d0:
                 // A..F (25..30) use FLAG.CNT (default 1000); G/Z (31..32) use GLOBAL_FLAG.CNT (default 1000).
@@ -1288,6 +1378,18 @@ export class SiglusVm {
                   break;
                 }
               }
+            }
+            if (
+              path.length === 2 &&
+              path[1] === 2 &&
+              (path[0] === 34 || path[0] === 35 || path[0] === 106 || path[0] === 107)
+            ) {
+              // Native 1.1.141.3 0x55dfe0 case 2 (0x55e0b4) -> leaf 0x560fe0:
+              // locked fixed strlists (roots 34/35 at +0x678/+0x730 and 106/107
+              // at +0xa10/+0xac8 via 0x54fe44..0x54fec3) log severity 2 via
+              // 0x68f530 (0x56107a) and keep their size instead of throwing.
+              pushResult(0);
+              break;
             }
             if (path.length === 2 && (path[0] === 34 || path[0] === 35)) {
               if (path[1] === 1 && args.length >= 1 && typeof args[0] === 'number') {
@@ -1621,7 +1723,9 @@ export class SiglusVm {
         // 1.1.141.3 0x55e150 lines 254-290: mid_len uses raw signed start for both skip and start+len bound.
         const rawStart = Number(args[0] ?? 0) | 0;
         const hasLimit = args.length > 1;
-        const limit = rawStart + (Number(args[1] ?? 0) | 0);
+        // 1.1.141.3 0x55e68c: limit = arg2 + arg1 as a wrapping 32-bit add,
+        // compared signed (`jg` at 0x55e691) against the column count.
+        const limit = (rawStart + (Number(args[1] ?? 0) | 0)) | 0;
         let col = 0;
         let out = '';
         for (const character of receiver) {

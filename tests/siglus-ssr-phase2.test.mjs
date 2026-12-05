@@ -100,7 +100,7 @@ test('Phase 2A math.sin (0x55a556), math.cos (0x55a59d), and math.tostr_zen (0x5
   assert.equal(siglusTostrZen(0), '０');
   assert.equal(siglusTostrZen(42), '４２');
   assert.equal(siglusTostrZen(7, 3), '\u3000\u3000７');
-  assert.equal(siglusTostrZen(-12, 5), '\u3000\u3000－１２');
+  assert.equal(siglusTostrZen(-12, 5), '－\u3000\u3000１２');
   assert.equal(siglusTostrZen(1234, 2), '１２３４');
 });
 

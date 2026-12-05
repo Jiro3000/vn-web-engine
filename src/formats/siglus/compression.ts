@@ -60,23 +60,24 @@ export function xorByteInPlace(bytes: Uint8Array, key: number): void {
 /** G00 type 0 encodes runs in pixels, storing only BGR for literal pixels. */
 export function unpackSiglusLz(bytes: Uint8Array, pixelMode = false): Uint8Array<ArrayBuffer> {
   const view = byteDataView(bytes);
-  const packed = view.getUint32(0, true);
   const size = view.getUint32(4, true);
   const unit = pixelMode ? 4 : 1;
-  if (packed !== bytes.length || size > 128 * 1024 * 1024 || size % unit)
-    throw new Error('Invalid Siglus LZSS header');
+  // Neither decode leaf reads the packedSize dword: byte leaf 0x7338b0 and
+  // pixel leaf 0x6f2400 both read only orgSize at [ecx+4] (0x6f240a).
+  if (size > 128 * 1024 * 1024 || size % unit) throw new Error('Invalid Siglus LZSS header');
   const accelerated = unpackSiglusLzWasm(bytes.subarray(8), size, pixelMode);
   if (accelerated) return accelerated;
   const output = new Uint8Array(size);
   let input = 8;
   let dest = 0;
   if (pixelMode) {
+    const limit = bytes.length;
     while (dest < size) {
-      if (input >= packed) throw new Error('Truncated Siglus LZSS stream');
+      if (input >= limit) throw new Error('Truncated Siglus LZSS stream');
       const flags = bytes[input++]!;
       for (let bit = 1; bit < 256 && dest < size; bit <<= 1) {
         if (flags & bit) {
-          if (input + 3 > packed) throw new Error('Truncated Siglus LZSS literal');
+          if (input + 3 > limit) throw new Error('Truncated Siglus LZSS literal');
           output[dest] = bytes[input]!;
           output[dest + 1] = bytes[input + 1]!;
           output[dest + 2] = bytes[input + 2]!;
@@ -84,13 +85,19 @@ export function unpackSiglusLz(bytes: Uint8Array, pixelMode = false): Uint8Array
           input += 3;
           dest += 4;
         } else {
-          if (input + 2 > packed) throw new Error('Truncated Siglus LZSS reference');
+          if (input + 2 > limit) throw new Error('Truncated Siglus LZSS reference');
           const word = bytes[input]! | (bytes[input + 1]! << 8);
           input += 2;
           const distance = (word >>> 4) << 2;
           let count = ((word & 15) + 1) << 2;
           if (dest + count > size) count = size - dest;
-          if (!distance || distance > dest) throw new Error('Invalid Siglus LZSS reference');
+          if (distance > dest) throw new Error('Invalid Siglus LZSS reference');
+          // Distance 0: rep movsd onto itself in leaf 0x6f2400 (0x6f2467) —
+          // bytes unchanged (zero-fill), dst advances by count.
+          if (distance === 0) {
+            dest += count;
+            continue;
+          }
           const src = dest - distance;
           if (distance >= count) {
             output.copyWithin(dest, src, src + count);
@@ -103,21 +110,28 @@ export function unpackSiglusLz(bytes: Uint8Array, pixelMode = false): Uint8Array
       }
     }
   } else {
+    const limit = bytes.length;
     while (dest < size) {
-      if (input >= packed) throw new Error('Truncated Siglus LZSS stream');
+      if (input >= limit) throw new Error('Truncated Siglus LZSS stream');
       const flags = bytes[input++]!;
       for (let bit = 1; bit < 256 && dest < size; bit <<= 1) {
         if (flags & bit) {
-          if (input >= packed) throw new Error('Truncated Siglus LZSS literal');
+          if (input >= limit) throw new Error('Truncated Siglus LZSS literal');
           output[dest++] = bytes[input++]!;
         } else {
-          if (input + 2 > packed) throw new Error('Truncated Siglus LZSS reference');
+          if (input + 2 > limit) throw new Error('Truncated Siglus LZSS reference');
           const word = bytes[input]! | (bytes[input + 1]! << 8);
           input += 2;
           const distance = word >>> 4;
           let count = (word & 15) + 2;
           if (dest + count > size) count = size - dest;
-          if (!distance || distance > dest) throw new Error('Invalid Siglus LZSS reference');
+          if (distance > dest) throw new Error('Invalid Siglus LZSS reference');
+          // Distance 0 is a self-copy in the native leaf (rep movsb from
+          // dst onto itself): bytes stay as-is (zero-fill), dst advances.
+          if (distance === 0) {
+            dest += count;
+            continue;
+          }
           const src = dest - distance;
           if (distance >= count) {
             output.copyWithin(dest, src, src + count);

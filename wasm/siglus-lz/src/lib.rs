@@ -51,12 +51,19 @@ unsafe fn unpack<const UNIT: usize>(
                 let word = usize::from(read_unaligned(input.add(src).cast::<u16>()).to_le());
                 src += 2;
                 let distance = (word >> 4) * UNIT;
-                if distance == 0 || distance > dst {
-                    return Status::InvalidReference;
-                }
                 let extra = if UNIT == 4 { 1 } else { 2 };
                 let count = ((word & 15) + extra) * UNIT;
                 let count = count.min(size - dst);
+                if distance == 0 {
+                    // Native leaves self-copy (byte 0x7338b0 rep movsb; pixel
+                    // 0x6f2400 rep movsd at 0x6f2467): dst advances, bytes unchanged.
+                    dst += count;
+                    flags >>= 1;
+                    continue;
+                }
+                if distance > dst {
+                    return Status::InvalidReference;
+                }
                 let from = output.add(dst - distance);
                 let to = output.add(dst);
                 if distance >= count {

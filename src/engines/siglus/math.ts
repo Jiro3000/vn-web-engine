@@ -91,17 +91,31 @@ export function siglusAngle(x1: number, y1: number, x2: number, y2: number): num
   return ((rounded + 3600) % 3600) | 0;
 }
 
-/** Native 1.1.141.3 0x55e8a0: signed int32 formatted with leading padChar after '-' sign. */
+/**
+ * Native 1.1.141.3 helper 0x55e8a0 (math dispatcher 0x55eed0, jump table
+ * 0x55f714: [1]=0x55f4de tostr, [11]=0x55f54e tostr_zero, [12]=0x55f570
+ * tostr_zen, [13]=0x55f60c tostr_zen_zero): signed int32 formatted as
+ * '-' + padChar * (width - digitCount(value) - 1) + digits for negatives
+ * (literal '-' at 0xa5129c concatenated at 0x54d660/0x536130/0x539b20), or
+ * padChar * (width - digitCount(value)) + digits for value >= 0. The digit
+ * count comes from leaf 0x6c31f0 (abs value; INT32_MIN abs overflows int32 so
+ * the signed `jle` at 0x6c3208 returns 0) and the pad string from the repeat
+ * loop 0x5630b0, which appends while count > 0 (`jle` at 0x56310b) with no
+ * upper width clamp. Digits are swprintf("%I32d", negated) at 0x5ddb30 with
+ * format 0xa7a79c, so a padded INT32_MIN prints a second '-' from "%I32d";
+ * the 1-arg forms that bypass this helper (0x6baac0) print a single '-'.
+ */
 export function siglusTostrPad(value: number, width: number, padChar: ' ' | '0'): string {
   const n = value | 0;
-  const clampedWidth = Math.min(1024, Math.max(0, width | 0));
+  const w = width | 0;
   if (n < 0) {
-    const absDigits = String(Math.abs(n));
-    const padCount = Math.max(0, clampedWidth - absDigits.length - 1);
-    return '-' + padChar.repeat(padCount) + absDigits;
+    const negated = (-n) | 0;
+    const digitCount = n === -0x80000000 ? 0 : String(negated).length;
+    const padCount = Math.max(0, w - digitCount - 1);
+    return '-' + padChar.repeat(padCount) + String(negated);
   }
   const digits = String(n);
-  const padCount = Math.max(0, clampedWidth - digits.length);
+  const padCount = Math.max(0, w - digits.length);
   return padChar.repeat(padCount) + digits;
 }
 
@@ -116,10 +130,16 @@ function toZenkaku(text: string): string {
   return out;
 }
 
-export function siglusTostrZen(value: number, width = 0): string {
-  let text = String(value | 0);
-  if (width > text.length) text = text.padStart(width, ' ');
-  return toZenkaku(text);
+/**
+ * Native 1.1.141.3 math.tostr_zen (member 12 -> 0x55f570): the 1-arg form
+ * formats with 0x6baac0 then converts via 0x6bbb40, while the 2-arg form goes
+ * through the padded helper 0x55e8a0 with padChar ' ' (0x20) first, so pads
+ * follow the '-' sign. Over the reachable alphabet (space, '-', digits) the
+ * 0x6bbb40 table at 0xa7a846 is exactly code + 0xfee0.
+ */
+export function siglusTostrZen(value: number, width?: number): string {
+  if (width === undefined) return toZenkaku(String(value | 0));
+  return toZenkaku(siglusTostrPad(value, width, ' '));
 }
 
 /** Native 1.1.141.3 0x55eed0 case 13 (math.tostr_zen_zero): 0x55e8a0('0') + 0x6bbb40. */

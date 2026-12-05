@@ -32,6 +32,8 @@ interface Playing {
   resource?: string | number;
   pcm?: SiglusPcmSource;
   bgm?: BgmTrack;
+  /** Absolute source position (seconds) at startsAt; pause folds elapsed into it. */
+  startOffset?: number;
   startsAt: number;
   duration: number;
   loop: boolean;
@@ -517,7 +519,7 @@ export class SiglusAudio {
       (error) => console.error(`Siglus BGM stream ${name}:`, error),
     );
     this.registerPlayback('bgm', {source, gain, kind: 'BGM', resource: name, bgm: track,
-      startsAt, duration: (end - first) / sourceRate, loop});
+      startOffset: track.start, startsAt, duration: (end - first) / sourceRate, loop});
     this.root.dataset.bgm = name;
     this.root.dataset.audioState = this.context.state;
     source.start();
@@ -836,7 +838,11 @@ export class SiglusAudio {
       return;
     }
     const elapsed = this.context.currentTime - playing.startsAt + Math.max(0, fade) / 1000;
-    const prevStart = playing.bgm?.start ?? 0;
+    // Absolute cursor: branch position retained across pause (native pause
+    // leaf 0x612870 never rewrites pos fields; start leaf 0x6f3120 resumes
+    // from the frozen cursor), so fold elapsed into the start offset of
+    // THIS playback segment, not only the bgm track start.
+    const prevStart = playing.startOffset ?? playing.bgm?.start ?? 0;
     const loopStart = playing.bgm?.loopStart ?? 0;
     const loopEnd = playing.bgm?.loopEnd ?? buffer.duration;
     let start = prevStart + Math.max(0, elapsed);
@@ -866,6 +872,7 @@ export class SiglusAudio {
       loopStart: bgm?.loopStart,
       loopEnd: bgm?.loopEnd,
       start: prepared.start ?? bgm?.start,
+      bgm: bgm ? {...bgm, start: prepared.start ?? bgm.start} : undefined,
       sourceRate: bgm?.sourceRate,
       fade,
       delay,
@@ -1005,6 +1012,7 @@ export class SiglusAudio {
       resource,
       pcm,
       bgm,
+      startOffset: start,
       startsAt,
       duration: Math.max(0, source.loopEnd - start) / rate,
       loop,

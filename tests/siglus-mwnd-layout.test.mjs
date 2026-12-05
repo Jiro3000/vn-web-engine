@@ -78,6 +78,49 @@ test('parseMwndLayout honors NAME_WINDOW_POS, NAME_WINDOW_ALIGN, and NAME_MESSAG
   assert.equal(computeAlignedNameLeft(524, 2, 160), 364);
 });
 
+test('MWND integer fields use native %d grammar (#18): digit prefix, int32 wrap, no-digit keeps default', () => {
+  // Native sscanf %d leaf 0x6be110: whitespace skip, optional sign, digit
+  // prefix with 32-bit wrap; trailing junk ignored; no digits -> unwritten.
+  const junk = parseMwndLayout(new Map([['MWND.000.MOJI_SIZE', '38abc']]), 0);
+  assert.equal(junk.mojiSize, 38, '38abc parses digit prefix 38 (MOJI_SIZE block 0x6a2202)');
+  assert.ok(Number.isFinite(junk.textWidth) && Number.isFinite(junk.textHeight));
+  assert.equal(parseMwndLayout(new Map([['MWND.000.MOJI_SIZE', '38.9']]), 0).mojiSize, 38);
+  assert.equal(
+    parseMwndLayout(new Map([['MWND.000.MOJI_SIZE', '4294967334']]), 0).mojiSize,
+    38,
+    'magnitude wraps modulo 2^32 (imul accumulation)',
+  );
+  assert.equal(
+    parseMwndLayout(new Map([['MWND.000.MOJI_SIZE', 'abc']]), 0).mojiSize,
+    38,
+    'no digits leaves default',
+  );
+  assert.equal(
+    parseMwndLayout(new Map([['MWND.000.MOJI_SIZE', '  -12x']]), 0).mojiSize,
+    -12,
+    'sign and whitespace handled, stored raw without clamp',
+  );
+  const ruby = parseMwndLayout(
+    new Map([
+      ['MWND.000.RUBY_SIZE', '13junk'],
+      ['MWND.000.NAME_MOJI_SIZE', '40px'],
+    ]),
+    0,
+  );
+  assert.equal(ruby.rubySize, 13);
+  assert.equal(ruby.nameMojiSize, 40);
+
+  // #26: multi-%d fields are all-or-nothing (sscanf engine 0x6be460): a
+  // failed conversion or ',' mismatch discards every component.
+  const pos = (v) => parseMwndLayout(new Map([['MWND.000.WINDOW_POS', v]]), 0).windowPos;
+  assert.deepEqual(pos('10,20junk'), [10, 20], 'trailing junk after final %d ignored');
+  assert.deepEqual(pos('10abc, 20'), [7, 727], 'comma mismatch discards all components');
+  assert.deepEqual(pos('10'), [7, 727], 'missing second component discards all');
+  assert.deepEqual(pos('10,abc'), [7, 727], 'failed second %d discards all');
+  assert.deepEqual(pos('4294967306,1'), [10, 1], 'first component wraps int32');
+  assert.deepEqual(pos(' -3 , +4 '), [-3, 4], 'signs and whitespace per %d leaf');
+});
+
 test('parseMwndLayout handles NAME_EXTEND_TYPE=1 margins and legacy FORTUNE×WORLD fallback', () => {
   const extending = new Map([
     ['MWND.000.NAME_EXTEND_TYPE', '1'],

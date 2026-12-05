@@ -13,6 +13,13 @@ import {G00Image, type G00Frame} from '../../formats/siglus/g00.js';
 import {readSiglusToneCurves, type SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
 import {captureLayers, encodeCaptureBmp} from './capture.js';
+import {
+  consumeSiglusHold,
+  newSiglusHoldEntry,
+  peekSiglusHold,
+  updateSiglusHold,
+  type SiglusHoldEntry,
+} from './joypad.js';
 import type {G00WorkerRequest, G00WorkerResponse} from './g00-worker.js';
 import {siglusFontShadow, type SiglusFontChoice} from './configuration.js';
 import {
@@ -192,7 +199,11 @@ export function evalObjectIntEvent(ev: ObjectIntEvent, now: number): number | un
   let t = now - ev.started - ev.delay;
   if (ev.mode === 0 && t >= ev.duration) return undefined;
   if (t <= 0) return ev.from;
-  if (ev.duration <= 0) return ev.target;
+  // Native 0x5d3d40: mode1/2 take signed idiv remainders (0x5d3d8c/0x5d3d9b),
+  // so negative durations fold through JS % (truncated, same remainder sign
+  // as x86 idiv for t>0). Duration 0 would trap idiv-by-zero natively; keep
+  // the target shortcut only for that crashing case.
+  if (ev.duration === 0) return ev.target;
   if (ev.mode === 1) {
     t = t % ev.duration;
   } else if (ev.mode === 2) {
@@ -1033,6 +1044,7 @@ export class SiglusDisplay {
   private readonly vkReleased = new Set<number>();
   private readonly vkSampledPressed = new Set<number>();
   private readonly vkSampledReleased = new Set<number>();
+  private vkHolds = new Map<number, SiglusHoldEntry>();
   private readonly disabledShortcutKeys = new Set<number>();
   private wheelDelta = 0;
   private sampledWheel = 0;
@@ -1506,8 +1518,9 @@ export class SiglusDisplay {
     down: boolean;
     edge?: boolean;
     pending: boolean[];
+    hold: SiglusHoldEntry;
   } {
-    return {down: false, pending: []};
+    return {down: false, pending: [], hold: newSiglusHoldEntry()};
   }
 
   // Native 1.1.141.3 0x6c0a10 (mouse.clear): clears mouse button/wheel edges.
@@ -1571,9 +1584,16 @@ export class SiglusDisplay {
         return Number(this.vkDown.has(vk));
       case 7:
         return Number(!this.vkDown.has(vk));
+      case 16:
+        return peekSiglusHold(this.vkHolds?.get(vk));
       default:
         return 0;
     }
+  }
+
+  /** Consuming keyboard hold query for the aggregate matcher (leaf 0x6c09b0). */
+  consumeKeyHold(vk: number): number {
+    return consumeSiglusHold(this.vkHolds?.get(vk));
   }
 
   setShortcutKeyDisabled(vk: number, disabled: boolean): void {
@@ -1584,10 +1604,12 @@ export class SiglusDisplay {
 
   // Native 1.1.141.3 0x6c0b60 (mouse.next): advances mouse button edges and wheel delta.
   sampleMouseInput(): void {
+    const now = performance.now();
     for (const key of this.keys) {
       const next = key.pending.shift();
       key.edge = next !== undefined && next !== key.down ? next : undefined;
       if (next !== undefined) key.down = next;
+      updateSiglusHold((key.hold ??= newSiglusHoldEntry()), key.down, now);
     }
     this.sampledWheel = this.wheelDelta;
     this.wheelDelta = 0;
@@ -1602,6 +1624,13 @@ export class SiglusDisplay {
     this.vkSampledReleased.clear();
     for (const vk of this.vkReleased) this.vkSampledReleased.add(vk);
     this.vkReleased.clear();
+    const now = performance.now();
+    const holds = (this.vkHolds ??= new Map());
+    for (const vk of new Set([...this.vkDown, ...holds.keys()])) {
+      let entry = this.vkHolds.get(vk);
+      if (!entry) this.vkHolds.set(vk, (entry = newSiglusHoldEntry()));
+      updateSiglusHold(entry, this.vkDown.has(vk), now);
+    }
   }
 
   // Native 1.1.141.3 0x6c0f70 (input.next): advances mouse + keyboard frame state together.
@@ -1623,7 +1652,14 @@ export class SiglusDisplay {
         return Number(key.down);
       case 7: // is_up
         return Number(!key.down);
+      case 16:
+        return peekSiglusHold(key.hold);
     }
+  }
+
+  /** Consuming mouse-button hold query for the aggregate matcher (leaf 0x6c09b0). */
+  consumeMouseHold(index: number): number {
+    return consumeSiglusHold(this.keys[index]?.hold);
   }
 
   inputWheel(): number {
@@ -4543,11 +4579,15 @@ export class SiglusDisplay {
         const fadeProp = '--siglus-fade-opacity';
         registerAnimatedNumber(fadeProp);
         element.style.setProperty(fadeProp, String(target / 255));
-        const animation = element.animate(
-          {[fadeProp]: [String(start / 255), String(target / 255)]},
-          {duration, delay, easing: eventEasing(mode), fill: 'both'},
-        );
-        animation.currentTime = Math.max(0, fadeElapsed);
+        // WAAPI rejects negative durations (native tick-eval handles them);
+        // the static target value above already applies.
+        if (duration >= 0) {
+          const animation = element.animate(
+            {[fadeProp]: [String(start / 255), String(target / 255)]},
+            {duration, delay, easing: eventEasing(mode), fill: 'both'},
+          );
+          animation.currentTime = Math.max(0, fadeElapsed);
+        }
         animatedFactors.push(`var(${fadeProp})`);
         if (staticRepScale !== 1) animatedFactors.push(String(staticRepScale));
       } else if (baseOpacity !== 1) {
@@ -4583,16 +4623,18 @@ export class SiglusDisplay {
     }
     if (!hasFade || !object.opacity) return;
     const [target, duration, delay, mode, start] = object.opacity;
-    const animation = element.animate(
-      {
-        [property]: [
-          String((start / 255) * staticRepScale),
-          String((target / 255) * staticRepScale),
-        ],
-      },
-      {duration, delay, easing: eventEasing(mode), fill: 'both'},
-    );
-    animation.currentTime = Math.max(0, fadeElapsed);
+    if (duration >= 0) {
+      const animation = element.animate(
+        {
+          [property]: [
+            String((start / 255) * staticRepScale),
+            String((target / 255) * staticRepScale),
+          ],
+        },
+        {duration, delay, easing: eventEasing(mode), fill: 'both'},
+      );
+      animation.currentTime = Math.max(0, fadeElapsed);
+    }
   }
 
   private async appendChildren(

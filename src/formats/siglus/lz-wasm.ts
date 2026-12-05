@@ -51,6 +51,10 @@ export function unpackSiglusLzWasm(
   }
   const buffer = new Uint8Array(memory.buffer);
   buffer.set(payload, input);
+  // Native helpers resize the output vector zero-filled (0x5a4cb0); the
+  // reusable scratch must be cleared so distance-0 self-copies (which leave
+  // dst bytes untouched) read zeros, not stale bytes from a prior decode.
+  buffer.fill(0, output, end);
   const status = kernel.siglus_lz(input, payload.length, output, size, Number(pixelMode));
   if (status) throw new Error(errors[status] ?? 'Invalid Siglus LZSS stream');
   return buffer.slice(output, end);
