@@ -2044,18 +2044,21 @@ export class SiglusPlayer {
       return ((flags[wordIdx] ?? 0) >>> shift) & mask;
     }
     if (property === 141 && path[address.index + 3] === -1) {
-      // object.tr_rep[] (0x5553c0): per-object multiplicative transparency offsets (default 255)
+      // object.tr_rep[] (1.1.141.3 jump table 0x55ca08[141]=0x559e7c -> 0x55d9f0):
+      // indexed element resolves through leaf 0x561710, which returns NULL for
+      // idx < 0 or idx >= count (0x5618a1). The caller pushes 0 for an int get
+      // (0x55dab1) and stores nothing for a set, so out-of-range accesses never
+      // expand the vector; only resized slots read back their stored value.
       const idx = path[address.index + 4]!;
       const trs = (object.trOffsets ??= []);
-      if (value !== undefined && idx >= 0) {
-        while (trs.length <= idx) trs.push(255);
+      if (value !== undefined && idx >= 0 && idx < trs.length) {
         const next = Number(value) | 0;
         if (trs[idx] !== next) {
           trs[idx] = next;
           this.markObjectsDirty(path);
         }
       }
-      return trs[idx] ?? 255;
+      return idx >= 0 && idx < trs.length ? (trs[idx] ?? 255) : 0;
     }
     if (property === 12 || property === 13) {
       const cur = object.scale ?? [1000, 1000];
@@ -3330,8 +3333,9 @@ export class SiglusPlayer {
       sourceClipEnabled: saved.sourceClip ? true : saved.sourceClipEnabled,
       sourceClipBounds: sourceClipBounds ? [...sourceClipBounds] : undefined,
       renderFlags: saved.renderFlags,
-      pushKeep: saved.pushKeep,
-      alphaTest: saved.alphaTest,
+      // Older saves stored these button flags as booleans; Number() maps them to 1/0.
+      pushKeep: saved.pushKeep === undefined ? undefined : Number(saved.pushKeep),
+      alphaTest: saved.alphaTest === undefined ? undefined : Number(saved.alphaTest),
       disabled: saved.disabled,
       buttonState: saved.buttonState,
       horizontalMotion: saved.horizontalMotion
@@ -9068,12 +9072,12 @@ export class SiglusPlayer {
       return page.get(id!)?.button?.seNo ?? -1;
     }
     if (command === 119) {
-      // 1.1.141.3: 0x55c4b5 reads button push_keep (+0x348).
-      return Number(Boolean(page.get(id!)?.pushKeep));
+      // 1.1.141.3: 0x55c4b5 reads button push_keep (+0x348) as the raw stored int.
+      return page.get(id!)?.pushKeep ?? 0;
     }
     if (command === 176) {
-      // 1.1.141.3: 0x55c4dc reads button alpha_test (+0x368).
-      return Number(Boolean(page.get(id!)?.alphaTest));
+      // 1.1.141.3: 0x55c4dc reads button alpha_test (+0x368) as the raw stored int.
+      return page.get(id!)?.alphaTest ?? 0;
     }
     if (command === 135) {
       // 1.1.141.3: 0x55bb82 get_string (+0xd9c).
@@ -10231,8 +10235,10 @@ export class SiglusPlayer {
         actionNo: args.length >= 3 ? n(2) : undefined,
         seNo: args.length >= 4 ? n(3) : undefined,
       };
-    else if (command === 175) object.alphaTest = Boolean(n(0));
-    else if (command === 98) object.pushKeep = Boolean(n(0));
+    // 1.1.141.3: setters 98 (0x55c49e, +0x348) and 175 (0x55c4c5, +0x368) store
+    // the raw int argument; getters 119/176 push it back unnormalized.
+    else if (command === 175) object.alphaTest = n(0) | 0;
+    else if (command === 98) object.pushKeep = n(0) | 0;
     else if (command === 166) object.childSortType = 0;
     else if (command === 167) object.childSortType = 1;
     else if (command === 161) {

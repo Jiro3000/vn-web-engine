@@ -35,10 +35,11 @@ export function siglusCos(deg10: number, scale: number): number {
   return siglusScaledTrig(deg10, scale, Math.cos);
 }
 
-/** Native 1.1.141.3 0x55f165 -> 0x562eb0 (math.tan): angle in tenths of a degree. */
+/** Native 1.1.141.3 0x55f165 -> 0x562eb0 (math.tan) -> shared tail 0x55f126:
+ * angle in tenths of a degree; uses the exact same mulss, divss, mulss, and
+ * cvttss2si sequence as sin/cos. */
 export function siglusTan(deg10: number, scale: number): number {
-  const rad = Math.fround((Math.fround(deg10 | 0) * PI_OVER_180_F32) / 10);
-  return Math.trunc(Math.fround(Math.tan(rad)) * Math.fround(scale | 0)) | 0;
+  return siglusScaledTrig(deg10, scale, Math.tan);
 }
 
 /** Native 1.1.141.3 0x55f333 subtracts in int32 before evaluating the interpolation as doubles. */

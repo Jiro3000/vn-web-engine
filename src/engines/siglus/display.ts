@@ -341,8 +341,8 @@ export interface DrawObject {
   sourceClipEnabled?: boolean;
   sourceClipBounds?: [number, number, number, number];
   renderFlags?: number;
-  pushKeep?: boolean;
-  alphaTest?: boolean;
+  pushKeep?: number;
+  alphaTest?: number;
   disabled?: boolean;
   buttonState?: 'normal' | 'select' | 'disable';
   slotId?: number;
@@ -506,8 +506,8 @@ export interface SerializedDrawObject {
   sourceClipEnabled?: boolean;
   sourceClipBounds?: [number, number, number, number];
   renderFlags?: number;
-  pushKeep?: boolean;
-  alphaTest?: boolean;
+  pushKeep?: number;
+  alphaTest?: number;
   disabled?: boolean;
   buttonState?: 'normal' | 'select' | 'disable';
   horizontalMotion?: {
@@ -1039,7 +1039,7 @@ export class SiglusDisplay {
   private pressed?: {id: number; group: number};
   private heldButton?: {
     pointerId: number;
-    pushKeep: boolean;
+    pushKeep: number;
     element: HTMLButtonElement;
     target: {id: number; group: number};
     release: () => void;
@@ -4392,7 +4392,7 @@ export class SiglusDisplay {
           void view.paint?.('push');
           this.heldButton = {
             pointerId: event.pointerId,
-            pushKeep: Boolean(object.pushKeep),
+            pushKeep: object.pushKeep ?? 0,
             element: content,
             target,
             release: () => button(target),

@@ -1413,9 +1413,10 @@ test('Phase 5 Ghidra fix: math root 39 (0x55eed0) supports tostr(val,width), tan
   assert.equal(await call([39, 1], -5, 4), '-  5');
   assert.equal(await call([39, 1], 1234, 2), '1234');
 
-  // math.tan(deg10, scale) (member 8)
+  // math.tan(deg10, scale) (member 8, 1.1.141.3 0x55f165 -> 0x562eb0 -> 0x55f126)
+  // float32(450 * float32(pi/180)) / 10f -> tanf = 0.99999994f -> * 1000f -> 999.
   assert.equal(await call([39, 8], 0, 1000), 0);
-  assert.equal(await call([39, 8], 450, 1000), 1000);
+  assert.equal(await call([39, 8], 450, 1000), 999);
 
   // math.tostr_zen_zero(val, width) (member 13)
   assert.equal(await call([39, 13], 7, 4), '０００７');
@@ -1720,6 +1721,63 @@ test('Phase 5 Batch 4 Ghidra fixes: object 1-arg disp defaults, color clamping [
   assert.deepEqual([prop(6, [54, -1, 0]), prop(6, [54, -1, 1]), prop(6, [54, -1, 2])], [55, 55, 55]);
   await cmd(6, [65, 0], [300, 0, 0, 0]); // z_eve.set
   assert.equal(prop(6, [5]), 300);
+});
+
+test('math.tan mulss+cvttss2si parity, tr_rep[] out-of-range no-op/0, and raw push_keep/alpha_test storage (1.1.141.3)', async () => {
+  const player = makeMockPlayer({
+    display: {
+      objectGraphic: async (name, pat) => ({
+        image: {},
+        width: 32,
+        height: 32,
+        x: 0,
+        y: 0,
+        centerX: 0,
+        centerY: 0,
+        tag: `${name}#${pat}`,
+      }),
+      graphicCutCount: () => 10,
+    },
+    saves: new Map([[0, {thumbnail: new Uint8Array([1])}]]),
+    cgTable: new Map(),
+    cgFlags: new Set(),
+  });
+  const math = (member, ...args) => player.command({path: [39, member], args, named: []});
+  // Native tan case 0x55f165 (mulss, divss) -> leaf 0x562eb0 -> shared tail 0x55f126 (mulss, cvttss2si):
+  // both angle conversion and scaled product round at each single-precision op before truncation.
+  assert.equal(await math(8, 450, 1000), 999);
+  assert.equal(await math(8, 900, 3), 39736208, 'tan must round mulss before divss and mulss product');
+  assert.equal(await math(8, -900, 3), -39736208);
+  // Overflow saturates to INT32_MIN via cvttss2si instead of wrapping modulo 2^32.
+  assert.equal(await math(8, 900, 1000), -2147483648);
+  assert.equal(await math(8, -900, 1000), -2147483648);
+
+  const cmd = (id, tail, args = [], named = []) =>
+    player.objectCommand({path: [37, 2, -1, id, ...tail], args, named, scene: 's0'});
+  const prop = (id, tail, val) => player.property([37, 2, -1, id, ...tail], val);
+  await cmd(6, [38], ['spr', 1, 0, 0, 2]);
+
+  // tr_rep[141]: jump table 0x55ca08[141]=0x559e7c -> 0x55d9f0 -> leaf 0x561710.
+  // Out-of-range index returns NULL: int get pushes 0 (0x55dab1), set stores nothing.
+  await cmd(6, [141, 2], [2]); // tr_rep.resize(2)
+  assert.deepEqual([prop(6, [141, -1, 0]), prop(6, [141, -1, 1])], [255, 255]);
+  prop(6, [141, -1, 1], 100);
+  assert.equal(prop(6, [141, -1, 1]), 100);
+  prop(6, [141, -1, 5], 77); // out-of-range set must not expand the vector
+  assert.equal(prop(6, [141, -1, 5]), 0, 'out-of-range tr_rep get returns 0');
+  assert.equal(prop(6, [141, -1, 2]), 0, 'tr_rep[count] is out of range');
+  assert.equal(player.objects[1].get(6).trOffsets.length, 2, 'tr_rep length must not grow');
+
+  // push_keep (98/+0x348 @0x55c49e, get 119 @0x55c4b5) and alpha_test
+  // (175/+0x368 @0x55c4c5, get 176 @0x55c4dc) store the raw int argument.
+  await cmd(6, [98], [5]);
+  assert.equal(await cmd(6, [119]), 5, 'push_keep getter returns the raw stored int');
+  await cmd(6, [175], [-3]);
+  assert.equal(await cmd(6, [176]), -3, 'alpha_test getter returns the raw stored int');
+  await cmd(6, [98], [0]);
+  assert.equal(await cmd(6, [119]), 0);
+  await cmd(6, [175], [1]);
+  assert.equal(await cmd(6, [176]), 1);
 });
 
 test('Phase 5 Batch 5 Ghidra fixes: syscom (0x569f60) message_speed [0..100], auto_min_wait [0..5000], koe_mode clamp, get_quick_save_value (184), sound_onoff (280..282), font/extra/msg_back getters', async () => {
