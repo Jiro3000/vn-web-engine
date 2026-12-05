@@ -27,12 +27,14 @@ export function readGan(bytes: Uint8Array): GanFrame[][] {
   }
   if (tag !== 20000) throw invalid();
   const count = next();
-  checkRange(bytes.length, offset, count * 8);
+  // disc-127: anemoi 1.1.141.3 0x6926a1 and 0x6926e8 skip the
+  // sequence and frame loops respectively when the signed count is nonpositive.
+  if (count > 0) checkRange(bytes.length, offset, count * 8);
   const sequences: GanFrame[][] = [];
   for (let sequence = 0; sequence < count; sequence++) {
     if (next() !== 30000) throw invalid();
     const frameCount = next();
-    checkRange(bytes.length, offset, frameCount * 4);
+    if (frameCount > 0) checkRange(bytes.length, offset, frameCount * 4);
     const frames: GanFrame[] = [];
     for (let index = 0; index < frameCount; index++) {
       const frame: GanFrame = {pattern: 0, x: 0, y: 0, alpha: 255, duration: 0};

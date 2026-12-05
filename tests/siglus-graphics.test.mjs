@@ -5,8 +5,84 @@ import {BlobSource} from '../dist/core/source.js';
 import {captureLayers} from '../dist/engines/siglus/capture.js';
 import {SiglusDisplay} from '../dist/engines/siglus/display.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
-import {fanWipeMask, g00MaskValues} from '../dist/engines/siglus/wipe.js';
+import * as wipe from '../dist/engines/siglus/wipe.js';
+const {fanWipeMask, g00MaskValues} = wipe;
 import {bgraLuminanceMask} from '../dist/graphics/bgra-effects-wasm.js';
+import {readGan} from '../dist/formats/siglus/gan.js';
+import {readSiglusToneCurves} from '../dist/formats/siglus/tonecurve.js';
+
+function syntheticToneCurve(knownMode = 0, advertisedCount = 1) {
+  const tableSize = 8 + 256 * 4;
+  const recordSize = 64 + 3 * 256 + (knownMode === 1 ? 4 : 0);
+  const bytes = new Uint8Array(tableSize + recordSize);
+  const view = new DataView(bytes.buffer);
+  view.setInt32(4, advertisedCount, true);
+  view.setUint32(8 + 255 * 4, tableSize, true);
+  view.setUint32(tableSize, knownMode, true);
+  view.setUint32(tableSize + 4, recordSize, true);
+  if (knownMode === 1) view.setInt32(tableSize + recordSize - 4, -50, true);
+  return bytes;
+}
+
+test('disc-133: tone curve parsing scans all 256 slots independently of the signed count', () => {
+  assert.deepEqual([...readSiglusToneCurves(syntheticToneCurve(0, 0)).keys()], [255]);
+  assert.deepEqual([...readSiglusToneCurves(syntheticToneCurve(0, -1)).keys()], [255]);
+  assert.throws(() => readSiglusToneCurves(syntheticToneCurve(0, 257)), /tone curve count/);
+});
+
+test('disc-137: tone curve record bounds are determined by the mode and file length', () => {
+  const bytes = syntheticToneCurve(1, 1);
+  const view = new DataView(bytes.buffer);
+  const record = view.getUint32(8 + 255 * 4, true);
+  for (const word of [0, 0x7fff_ffff]) {
+    view.setUint32(record + 4, word, true);
+    assert.equal(readSiglusToneCurves(bytes).get(255).monochrome, 128 / 255);
+  }
+  assert.throws(() => readSiglusToneCurves(bytes.subarray(0, bytes.length - 4)), /record 255/);
+});
+
+test('disc-134: unknown tone curve modes leave their slots unavailable', () => {
+  const known = syntheticToneCurve(1, 2);
+  const bytes = new Uint8Array(known.length + 4);
+  bytes.set(known);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(8, known.length, true);
+  view.setUint32(known.length, 2, true);
+  const curves = readSiglusToneCurves(bytes);
+  assert.deepEqual([...curves.keys()], [255]);
+  assert.equal(curves.get(255).monochrome, 128 / 255);
+  assert.throws(() => readSiglusToneCurves(known.subarray(0, known.length - 1)), /record 255/);
+});
+
+
+test('disc-127: signed nonpositive GAN counts skip their record loops', () => {
+  const gan = (...words) => {
+    const bytes = new Uint8Array(words.length * 4);
+    const view = new DataView(bytes.buffer);
+    words.forEach((word, index) => view.setInt32(index * 4, word, true));
+    return readGan(bytes);
+  };
+  assert.deepEqual(gan(10000, 10000, 20000, -1), []);
+  assert.deepEqual(gan(10000, 10000, 20000, 2, 30000, -1, 30000, 1,
+    30100, 12, 30103, 25, 30104, -2, 999999), [
+    [],
+    [{pattern: 12, x: 0, y: 0, alpha: 254, duration: 25}],
+  ]);
+  assert.throws(() => gan(10000, 10000, 20000, 1), /Invalid range/);
+  assert.throws(() => gan(10000, 10000, 20000, 1, 30000, 1), /Invalid range/);
+});
+
+
+test('disc-126: wipe easing truncates the native progress after applying its curve', () => {
+  assert.equal(wipe.wipeProgress16(1, 3, 0), 21845);
+  assert.equal(wipe.wipeProgress16(1, 3, 1), 7281);
+  assert.equal(wipe.wipeProgress16(2, 3, 1), 29127);
+  assert.equal(wipe.wipeProgress16(1, 3, 2), 36409);
+  assert.equal(wipe.wipeProgress16(1, 3, 3), 0);
+  assert.equal(wipe.wipeProgress16(-1, 3, 0), -21845);
+  assert.equal(wipe.wipeProgress16(-0x80000000, 1, 1), -0x80000000);
+  assert.equal(wipe.wipeProgress16(0, 0, 0), 65536);
+});
 
 test('full-screen fan wipes preserve inclusive edges and reversed odd-size masks', () => {
   for (const [width, height, quadrant, reverse, expected] of [
@@ -126,6 +202,7 @@ function renderFixture(t, config = []) {
     height: 100,
     config: new Map(config),
     hitPaths: new WeakMap(),
+    objectButtonViews: new WeakMap(),
   });
   const frame = (image) => ({
     image,
@@ -607,6 +684,94 @@ test('late object masks cannot undo a clear or a restored mask slot', async (t) 
   restoring.resolve({image: canvas});
   await previousLoad;
   assert.deepEqual(display.saveObjectMasks(), [[6, {name: undefined, x: 5, y: 6}]]);
+});
+
+test('disc-135: a stage rebuild uses the current hover for the highlight and retains sound deduplication', async (t) => {
+  const {display, frame, base} = renderFixture(t, [
+    ['BUTTON.ACTION.000.NORMAL', '0,0,0,255,0,0'],
+    ['BUTTON.ACTION.000.HIT', '1,0,0,255,0,0'],
+  ]);
+  const sounds = [];
+  let hit;
+  Object.assign(display, {
+    stage: {
+      getBoundingClientRect: () => ({left: 0, top: 0, width: 200, height: 100}),
+      ownerDocument: {elementFromPoint: () => hit},
+      contains: (element) => element.isConnected,
+    },
+    pointer: [5, 10],
+    onButtonSound: (se, kind) => sounds.push([se, kind]),
+  });
+  const object = {
+    ...base,
+    frames: [base.frames[0], frame('highlight')],
+    button: {id: 2, group: 0, actionNo: 0, seNo: 6},
+  };
+  const render = async () => {
+    const page = document.createElement('div');
+    await display.appendObjects(page, [object], () => {}, false);
+    const button = page.children[0];
+    button.isConnected = true;
+    button.closest = (selector) =>
+      selector === '[data-siglus-button]' || (selector === '[inert]' && button.inert) ? button : null;
+    return button;
+  };
+
+  const previous = await render();
+  hit = previous;
+  previous.dispatchEvent(new Event('pointerenter'));
+  assert.equal(previous.children[0].image, 'highlight');
+  const replacement = await render();
+  previous.isConnected = false;
+
+  hit = undefined;
+  display.syncHoverAfterDomUpdate();
+  assert.equal(replacement.children[0].image, 'normal');
+  assert.equal(display.buttonState(0, false), -1);
+
+  hit = replacement;
+  display.syncHoverAfterDomUpdate();
+  assert.equal(replacement.children[0].image, 'highlight');
+  const stationary = await render();
+  replacement.isConnected = false;
+  hit = stationary;
+  display.syncHoverAfterDomUpdate();
+  assert.equal(stationary.children[0].image, 'highlight');
+  assert.deepEqual(sounds, [[6, 'hit'], [6, 'hit']]);
+  stationary.inert = true;
+  display.syncHoverAfterDomUpdate();
+  assert.equal(stationary.children[0].image, 'normal');
+  assert.equal(display.buttonState(0, false), -1);
+  assert.equal(sounds.length, 2);
+});
+
+test('disc-136: the configured selected graphic takes precedence over hover', async (t) => {
+  const {display, stage, frame, base} = renderFixture(t, [
+    ['BUTTON.ACTION.000.NORMAL', '0,0,0,255'],
+    ['BUTTON.ACTION.000.HIT', '1,0,0,255'],
+    ['BUTTON.ACTION.000.SELECT', '2,0,0,255'],
+  ]);
+  await display.appendObjects(
+    stage,
+    [{
+      ...base,
+      frames: [base.frames[0], frame('highlight'), frame('selected')],
+      button: {id: 0, group: 0, actionNo: 0},
+      buttonState: 'select',
+    }],
+    () => {},
+    false,
+  );
+  const button = stage.children[0];
+  button.isConnected = true;
+  button.closest = (selector) => selector === '[data-siglus-button]' ? button : null;
+  assert.equal(button.children[0].image, 'selected');
+  button.dispatchEvent(new Event('pointerenter'));
+  assert.equal(display.buttonState(0, false), 0);
+  assert.equal(button.children[0].image, 'selected');
+  button.dispatchEvent(Object.assign(new Event('pointerdown'), {button: 0, pointerId: 1}));
+  assert.equal(display.buttonState(0, true), 0);
+  assert.equal(button.children[0].image, 'selected');
 });
 
 test('stage buttons render their initial disabled and selected graphics offscreen', async (t) => {

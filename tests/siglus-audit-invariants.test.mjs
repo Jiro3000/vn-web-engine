@@ -577,11 +577,13 @@ test('page waits run exported frame callbacks in their declaring scene and wake 
   const player = Object.assign(Object.create(SiglusPlayer.prototype), {
     game: {pack: {commandNames: ['$$open'], commandScenes: [0, 44], sceneNames: ['_export']}},
     vm: {callScene: async (...args) => calls.push(args)},
-    display: {pageControls() {}},
+    display: {pageControls() {}, syncObjectButtonGroups() {}},
     frameActions: new Map(),
     frameActionCounters: new Map(),
     pendingFrameWatchers: new Set(),
     pendingButtonCalls: [],
+    activeGroups: new Set([9]),
+    cancelGroups: new Set(),
     decisions: new Map(),
     lastGroupResults: new Map(),
     lastGroupActions: new Map(),
@@ -2207,7 +2209,7 @@ test('selbtnPresentation and layoutSelbtnItems omit dispFlag=0 spacers while pre
   );
 });
 
-test('get_save_message strips newlines, messagePointerAction round-trips captureSave/restoreSave, waitAtPage gates hover polling on showControls, and DOM text options stay enabled', async () => {
+test('get_save_message strips newlines, frame actions and pointer callbacks round-trip (disc-124), and waitAtPage gates hover polling', async () => {
   const vm = {checkpoint: () => ({frames: []}), callScene: async () => {}};
   const buttonOffsets = new Map();
   const restoredStage = [];
@@ -2333,7 +2335,17 @@ test('get_save_message strips newlines, messagePointerAction round-trips capture
   await sys(209, 0);
   await sys(218, 0);
   await script(46);
+  const started = performance.now() - 125;
+  const action = {
+    path: [79], scene: 'main', command: '$animation', args: [1, 'arg'],
+    endTime: 2000, realTime: true, started, modalFront: false,
+  };
+  player.frameActions.set('79', action);
+  player.frameActions.set('65.9', {...action, path: [65, 9]});
+  player.frameActions.set('modal:79', {...action, modalFront: true});
+  player.frameActionCounters.set('79', {start: started, from: 12, pausedAt: started + 50});
   const captured = player.captureSave(false);
+  assert.deepEqual(captured.frameActions?.map((frame) => frame.path), [[79]]);
   assert.deepEqual(captured.controls.backButtonGroups, [[3, false]]);
   assert.equal(captured.messageFaces[0][1][0][1].name, 'portrait');
   assert.deepEqual(captured.messagePointerAction, {
@@ -2347,6 +2359,14 @@ test('get_save_message strips newlines, messagePointerAction round-trips capture
   player.messagePointerAction = undefined;
   player.messageFaces.clear();
   await player.restoreSave({...captured, background: undefined});
+  assert.equal(player.frameActions.size, 1);
+  assert.equal(player.frameActions.get('79').command, '$animation');
+  assert.deepEqual(player.frameActions.get('79').args, [1, 'arg']);
+  assert.equal(player.frameActions.get('79').realTime, true);
+  assert.ok(performance.now() - player.frameActions.get('79').started >= 125);
+  const counter = player.frameActionCounters.get('79');
+  assert.equal(counter.from, 12);
+  assert.ok(Math.abs(counter.pausedAt - counter.start - 50) < 1e-6);
   assert.deepEqual(player.messagePointerAction, captured.messagePointerAction);
   assert.equal(player.messageFaces.get(0).get(0).name, 'portrait');
   assert.equal(buttonOffsets.get('0.1.x'), 20);
@@ -2363,10 +2383,12 @@ test('get_save_message strips newlines, messagePointerAction round-trips capture
     messagePointerAction: undefined,
     messageButtonOffsets: undefined,
     stageObjects: undefined,
+    frameActions: undefined,
     background: undefined,
   });
   assert.equal(player.messageFaces.size, 0);
   assert.equal(player.messagePointerAction, undefined);
+  assert.equal(player.frameActions.size, 0);
   assert.equal(buttonOffsets.get('0.1.x'), 0);
   assert.deepEqual(restoredStage.at(-1), []);
   assert.equal(await sys(224), 0);
@@ -2813,6 +2835,8 @@ test('SiglusPlayer commits wait=0 wipe synchronously before async display, suppo
     cancelGroups: new Set(),
     backButtonGroups: new Map(),
     decisions: new Map(),
+    lastGroupResults: new Map(),
+    lastGroupActions: new Map(),
     frameActions: new Map(),
     frameActionCounters: new Map(),
     pendingButtonCalls: [],

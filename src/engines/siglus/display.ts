@@ -53,6 +53,7 @@ import {eventEasing} from './timing.js';
 import {
   fanWipeMask,
   g00MaskValues,
+  wipeProgress16,
   type CustomMaskWipe,
   type FanWipe,
 } from './wipe.js';
@@ -841,6 +842,11 @@ function additiveTranslation(axis: 'x' | 'y', delta: number): Keyframe {
 
 class MissingSiglusImageError extends Error {}
 
+interface ObjectButtonView {
+  seNo?: number;
+  paint?: (state: 'rest' | 'hit' | 'push') => Promise<void>;
+}
+
 export class SiglusDisplay {
   private castAtlasWarm?: {
     literals: readonly string[];
@@ -1039,6 +1045,8 @@ export class SiglusDisplay {
     release: () => void;
   };
   private hovered?: {id: number; group: number};
+  private hoveredObjectButton?: HTMLButtonElement;
+  private readonly objectButtonViews = new WeakMap<HTMLButtonElement, ObjectButtonView>();
   private hoveredControlKey?: string;
   private pointer: [number, number] = [-1, -1];
   private currentFace?: string;
@@ -1261,9 +1269,8 @@ export class SiglusDisplay {
     this.stage.addEventListener('pointermove', (event) => this.trackPointer(event));
     this.stage.addEventListener('pointerdown', (event) => this.trackPointer(event));
     this.stage.addEventListener('pointerleave', () => {
-      this.hovered = undefined;
-      this.hoveredControlKey = undefined;
       this.pointer = [-1, -1];
+      this.trackHoveredButton(null);
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
       this.stage.addEventListener(type, (event) => {
@@ -1399,6 +1406,22 @@ export class SiglusDisplay {
     if (!controlKey || (this.hoveredControlKey !== undefined && this.hoveredControlKey !== controlKey)) {
       this.hoveredControlKey = undefined;
     }
+
+    // disc-135: anemoi 1.1.141.3 0x689020 and 0x6027f7..0x60286d read
+    // the current hit/push state on draw. Re-hit-test a mounted page before highlighting it.
+    const previous = this.hoveredObjectButton;
+    const view = activeButton && this.objectButtonViews?.get(activeButton);
+    this.hoveredObjectButton = activeButton;
+    if (previous !== activeButton) {
+      if (previous?.isConnected) {
+        void this.objectButtonViews?.get(previous)?.paint?.('rest');
+      }
+      if (this.hovered) {
+        const pressed = this.pressed?.group === this.hovered.group && this.pressed?.id === this.hovered.id;
+        void view?.paint?.(pressed ? 'push' : 'hit');
+      }
+    }
+    if (controlKey && view) this.enterButtonHover(controlKey, view.seNo);
   }
 
   private enterButtonHover(key: string, seNo: number | undefined): void {
@@ -1418,8 +1441,7 @@ export class SiglusDisplay {
     if (!this.pointer || !this.stage) return;
     const [x, y] = this.pointer;
     if (x < 0 || y < 0) {
-      this.hovered = undefined;
-      this.hoveredControlKey = undefined;
+      this.trackHoveredButton(null);
       return;
     }
     const bounds = this.stage.getBoundingClientRect();
@@ -1632,6 +1654,7 @@ export class SiglusDisplay {
     front = false,
     duration = 0,
     speedMode = 0,
+    startTime = 0,
   ): Promise<void> {
     const container = front ? this.systemFrontLayer : this.systemLayer;
     const draw = {};
@@ -1639,7 +1662,7 @@ export class SiglusDisplay {
     const next = await this.drawObjects(objects, button, true, front ? 'systemFront' : 'system');
     this.signal.throwIfAborted();
     if (this.systemLayerDraws.get(container) !== draw) return;
-    if (duration > 0 && typeof next.animate === 'function') {
+    if (duration > 0 && startTime < duration && typeof next.animate === 'function') {
       const easing = eventEasing(speedMode);
       const previous = [...container.children] as HTMLElement[];
       this.preserveStageFocus(() => {
@@ -1648,7 +1671,7 @@ export class SiglusDisplay {
       });
       const animations: Animation[] = [];
       if (next.childElementCount > 0) {
-        animations.push(next.animate({opacity: [0, 1]}, {duration, easing}));
+        animations.push(next.animate({opacity: [0, 1]}, {duration, easing, fill: 'backwards'}));
       }
       if (previous.length > 0) {
         for (const child of previous) {
@@ -1656,6 +1679,7 @@ export class SiglusDisplay {
         }
       }
       if (animations.length > 0) {
+        for (const animation of animations) animation.currentTime = startTime;
         const primary = animations[0]!;
         this.wipe = primary;
         this.wipeAnimations = animations;
@@ -1706,6 +1730,8 @@ export class SiglusDisplay {
       input.addEventListener('click', (event) => event.stopPropagation());
       this.edits.set(id, state);
       this.editLayer.append(input);
+      // disc-129: anemoi 1.1.141.3 0x5cab20 calls SetFocus at 0x5cacb4 after showing the edit box.
+      input.focus({preventScroll: true});
       return 0;
     }
     if (command === 1) {
@@ -3684,6 +3710,7 @@ export class SiglusDisplay {
     button: (target: NonNullable<DrawObject['button']>) => void,
     fan?: WipeSpec,
     speedMode = 0,
+    startTime = 0,
   ): Promise<void> {
     const generation = ++this.stageGeneration;
     await this.finishCastTransition();
@@ -3693,12 +3720,12 @@ export class SiglusDisplay {
     const title = next.querySelector('[aria-label="New Game"]');
     if (title) this.clearStageEffects();
     if (this.pendingEffects.size) {
-      await this.presentStage(next, [], duration, fan, speedMode);
+      await this.presentStage(next, [], duration, fan, speedMode, startTime);
     } else {
       this.placeStageRectangles(next);
       if (fan && duration > 0) this.layers.append(this.cast);
       try {
-        await this.replaceLayer(next, duration, fan, speedMode);
+        await this.replaceLayer(next, duration, fan, speedMode, startTime);
       } finally {
         if (
           fan &&
@@ -4301,32 +4328,15 @@ export class SiglusDisplay {
         content.dataset.siglusHoverKey = hoverKey;
         content.inert = this.objectButtonGroups?.has(target.group) === false;
         if (object.buttonState) content.dataset.siglusButtonState = object.buttonState;
-        const isSelectState = object.buttonState === 'select';
-        const isHovered =
-          !content.disabled &&
-          !content.inert &&
-          this.hovered?.group === target.group &&
-          this.hovered?.id === target.id;
-        const isPressed =
-          isHovered &&
-          this.pressed?.group === target.group &&
-          this.pressed?.id === target.id;
-        const onEnter = () => {
-          if (content.disabled) return;
-          this.hovered = {id: target.id, group: target.group};
-          this.enterButtonHover(hoverKey, target.seNo);
-        };
-        const onLeave = () => {
-          this.leaveButtonHover(hoverKey, content);
-          if (
-            content.isConnected &&
-            !content.closest('[inert]') &&
-            this.hovered?.group === target.group &&
-            this.hovered?.id === target.id
-          ) {
-            this.hovered = undefined;
-          }
-        };
+        const view: ObjectButtonView = {seNo: target.seNo};
+        this.objectButtonViews.set(content, view);
+        content.addEventListener('pointerenter', () => {
+          if (content.isConnected && !content.closest('[inert]')) this.trackHoveredButton(content);
+        });
+        content.addEventListener('pointerleave', () => {
+          if (content.isConnected && !content.closest('[inert]') && this.hoveredObjectButton === content)
+            this.trackHoveredButton(null);
+        });
         if (target.actionNo !== undefined && target.actionNo >= 0 && object.name && 'image' in frame) {
           const actionStates = parseButtonActionStates(this.config, target.actionNo);
           const changesGraphic = ({cutOffset, dx, dy, alpha, bright, dark}: ButtonActionState) =>
@@ -4355,62 +4365,31 @@ export class SiglusDisplay {
             const restingState = () =>
               content.disabled
                 ? actionStates.disable
-                : isSelectState
+                : object.buttonState === 'select'
                   ? actionStates.select
                   : actionStates.normal;
-            const initial = isPressed
-              ? actionStates.push
-              : isHovered
-                ? actionStates.hit
-                : restingState();
+            // disc-136: anemoi 1.1.141.3 0x6027f7 checks the selected state
+            // before consulting the pointer's hit or push state.
+            view.paint = (state) => applyBtnState(
+              state === 'rest' || object.buttonState === 'select' ? restingState() : actionStates[state],
+            );
+            const initial = restingState();
             if (changesGraphic(initial)) await applyBtnState(initial);
-            content.addEventListener('pointerenter', () => {
-              onEnter();
-              if (!content.disabled) void applyBtnState(actionStates.hit);
-            });
-            content.addEventListener('pointerleave', () => {
-              onLeave();
-              if (content.isConnected && !content.closest('[inert]')) {
-                void applyBtnState(restingState());
-              }
-            });
-            content.addEventListener('pointerdown', (event) => {
-              if (event.button === 0 && !content.disabled) {
-                if (target.seNo !== undefined && target.seNo >= 0) {
-                  this.onButtonSound?.(target.seNo, 'push');
-                }
-                void applyBtnState(actionStates.push);
-              }
-            });
-            content.addEventListener('pointerup', () => {
-              if (!content.disabled) void applyBtnState(actionStates.hit);
-            });
-          } else {
-            content.addEventListener('pointerenter', onEnter);
-            content.addEventListener('pointerleave', onLeave);
-            if (target.seNo !== undefined && target.seNo >= 0) {
-              content.addEventListener('pointerdown', (event) => {
-                if (event.button === 0 && !content.disabled) this.onButtonSound?.(target.seNo!, 'push');
-              });
-            }
-          }
-        } else {
-          content.addEventListener('pointerenter', onEnter);
-          content.addEventListener('pointerleave', onLeave);
-          if (target.seNo !== undefined && target.seNo >= 0) {
-            content.addEventListener('pointerdown', (event) => {
-              if (event.button === 0 && !content.disabled) this.onButtonSound?.(target.seNo!, 'push');
-            });
           }
         }
+        content.addEventListener('pointerup', () => {
+          if (!content.disabled) void view.paint?.(this.hoveredObjectButton === content ? 'hit' : 'rest');
+        });
         content.addEventListener('click', (event) => {
           event.stopPropagation();
           this.stage.focus({preventScroll: true});
           if (!object.pushKeep || event.detail === 0) button(target);
         });
         content.addEventListener('pointerdown', (event) => {
-          if (event.button !== 0) return;
+          if (event.button !== 0 || content.disabled || content.closest('[inert]')) return;
+          if (target.seNo !== undefined && target.seNo >= 0) this.onButtonSound?.(target.seNo, 'push');
           this.pressed = target;
+          void view.paint?.('push');
           this.heldButton = {
             pointerId: event.pointerId,
             pushKeep: Boolean(object.pushKeep),
@@ -5098,6 +5077,7 @@ export class SiglusDisplay {
     duration: number,
     fan?: WipeSpec,
     speedMode = 0,
+    startTime = 0,
   ): Promise<void> {
     this.signal.throwIfAborted();
     this.finishWipe();
@@ -5107,10 +5087,10 @@ export class SiglusDisplay {
       this.layers.append(next);
     });
     this.background = next;
-    if (duration > 0) {
+    if (duration > 0 && startTime < duration) {
       this.activeWipeLayer = next;
       try {
-        if (fan) await this.animateFanWipe(next, duration, fan, speedMode);
+        if (fan) await this.animateFanWipe(next, duration, fan, speedMode, startTime);
         else {
           // Composite an opaque backdrop behind the incoming stage during crossfade so
           // fading to black or removing sprites smoothly blends instead of popping at t=duration.
@@ -5119,8 +5099,9 @@ export class SiglusDisplay {
           next.style.isolation = 'isolate';
           const animation = next.animate(
             {opacity: [0, 1]},
-            {duration, easing: eventEasing(speedMode)},
+            {duration, easing: eventEasing(speedMode), fill: 'backwards'},
           );
+          animation.currentTime = startTime;
           this.wipe = animation;
           try {
             await animation.finished;
@@ -5144,6 +5125,7 @@ export class SiglusDisplay {
     duration: number,
     fan: WipeSpec,
     speedMode = 0,
+    startTime = 0,
   ): Promise<void> {
     const {width, height} = this;
     // Softness changes the transfer function. The fan raster depends only on
@@ -5204,15 +5186,14 @@ export class SiglusDisplay {
     layer.style.backgroundColor = hadBg || 'black';
     layer.style.maskImage = `url(#${mask.id})`;
     const animation = layer.animate([], {duration, fill: 'both'});
+    animation.currentTime = startTime;
     this.wipe = animation;
     const stop = () => animation.cancel();
     this.signal.addEventListener('abort', stop, {once: true});
     let frame = 0;
     const render = () => {
       const time = Number(animation.currentTime ?? 0);
-      const raw = Math.max(0, Math.min(1, Math.min(65536, Math.floor((time * 65536) / duration)) / 65536));
-      const progress =
-        speedMode === 1 ? raw * raw : speedMode === 2 ? 1 - (1 - raw) * (1 - raw) : raw;
+      const progress = wipeProgress16(time, duration, speedMode) / 65536;
       alpha.setAttribute('intercept', String((slope + 1) * progress - slope));
       frame = requestAnimationFrame(render);
     };
@@ -5837,6 +5818,7 @@ export class SiglusDisplay {
     duration: number,
     fan?: WipeSpec,
     speedMode = 0,
+    startTime = 0,
   ): Promise<void> {
     const previous = this.background;
     const retired = [...this.pendingEffects.keys()].flatMap((slot) => this.activeEffects.get(slot) ?? []);
@@ -5857,7 +5839,7 @@ export class SiglusDisplay {
     this.applyStageEffectChanges(next, duration > 0 ? previous : undefined);
     this.placeStageRectangles(next, cast);
     try {
-      await this.replaceLayer(next, duration, fan, speedMode);
+      await this.replaceLayer(next, duration, fan, speedMode, startTime);
     } finally {
       for (const gan of retired) this.removeStageEffect(gan);
       this.cast.replaceChildren(...cast.children);

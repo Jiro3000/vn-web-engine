@@ -230,6 +230,11 @@ interface ActiveFrameAction {
   readonly modalFront: boolean;
 }
 
+type SavedFrameAction = Omit<ActiveFrameAction, 'started' | 'modalFront'> & {
+  elapsed: number;
+  counter?: RealCounter;
+};
+
 interface ScriptFontOverride {
   name?: string;
   bold?: number;
@@ -341,6 +346,7 @@ interface PlayerSave {
     voices: SiglusHistoryEntry['voices'];
   };
   history?: SiglusHistoryEntry[];
+  historyNext?: boolean;
   historyPoints?: [number, HistoryPoint][];
   messageFaces?: [number, [number, SerializedDrawObject][]][];
   messageObjects?: [number, [number, SerializedDrawObject][]][];
@@ -400,6 +406,7 @@ interface PlayerSave {
     {pos?: [number, number]; size?: [number, number]; mojiCnt?: [number, number]; layer?: number; order?: number},
   ][];
   stageObjects?: [[number, SerializedDrawObject][], [number, SerializedDrawObject][]];
+  frameActions?: SavedFrameAction[];
   stageEffects?: [string, [number, number][]][];
   stageEffectEvents?: [
     string,
@@ -950,7 +957,7 @@ export class SiglusPlayer {
             if (!this.systemCallActive || group >= 100_000) {
               const cancelSe = this.groupCancelSe.get(group) ?? -1;
               if (cancelSe >= 0) void this.playSystemSound(cancelSe);
-              this.choose({id: -1, group});
+              this.choose({id: -1, group}, true);
               cancelled = true;
             }
           }
@@ -1197,20 +1204,24 @@ export class SiglusPlayer {
     this.vm = new SiglusVm(
       this.game.pack,
       {
-        command: (command) => this.command(command),
+        command: (command) =>
+          command.name && !this.usesLegacyIncludes ? undefined : this.command(command),
         property: (path, value) => this.property(path, value),
-        trace: (tag) => {
-          if (
-            this.auditObserve &&
-            tag.tag === 'command' &&
-            tag.path.length > 0 &&
-            tag.path[0]! >= 0 &&
-            tag.path[0]! < 0x10000
-          ) {
-            this.auditObserve.commands.add(this.normalizePathKey(tag.path));
-          }
-          this.trace?.(tag);
-        },
+        trace:
+          this.trace || this.auditObserve
+            ? (tag) => {
+                if (
+                  this.auditObserve &&
+                  tag.tag === 'command' &&
+                  tag.path.length > 0 &&
+                  tag.path[0]! >= 0 &&
+                  tag.path[0]! < 0x10000
+                ) {
+                  this.auditObserve.commands.add(this.normalizePathKey(tag.path));
+                }
+                this.trace?.(tag);
+              }
+            : undefined,
         resetStageForMenu: () => this.resetStageForMenu(),
         sceneEntered: (scene) => this.display.warmSceneCastAtlases(scene.strings, 0, canWarmCast),
         sceneStringUsed: (scene, index) => this.display.warmSceneCastAtlases(scene.strings, index, canWarmCast),
@@ -1606,7 +1617,7 @@ export class SiglusPlayer {
         this.decisions.delete(group);
       }
     }
-    for (const map of [this.groupCancelSe, this.lastGroupResults, this.lastGroupActions]) {
+    for (const map of [this.groupCancelSe, this.decisions, this.lastGroupResults, this.lastGroupActions]) {
       for (const group of [...map.keys()]) {
         if (group >= 100_000) map.delete(group);
       }
@@ -2980,7 +2991,7 @@ export class SiglusPlayer {
       const point = this.historyPoints.get(entry);
       if (point) historyPoints.push([index, point]);
     }
-    return {...base, history, historyPoints};
+    return {...base, history, historyPoints, historyNext: this.historyNext || undefined};
   }
 
   private captureSave(waitsForInput = true, includeHistory = true, commandResult = 0): PlayerSave {
@@ -3040,6 +3051,7 @@ export class SiglusPlayer {
       title: this.saveTitle,
       waitsForInput,
       history,
+      historyNext: this.historyNext || undefined,
       historyPoints: history ? historyPoints : undefined,
       controls: {
         systemMenu: this.systemMenuEnabled,
@@ -3109,6 +3121,7 @@ export class SiglusPlayer {
                 .map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
             ]
           : undefined,
+      frameActions: this.captureFrameActions(now),
       stageEffects: this.stageEffects.size
         ? [...this.stageEffects].map(([k, v]) => [k, [...v.props]])
         : undefined,
@@ -3630,9 +3643,12 @@ export class SiglusPlayer {
     this.sceneCounters.clear();
     this.clearDayObjects();
     if (save.vm.frames.at(-1)?.scene === '__sys_day_change') this.beginDayObjects();
-    this.backlog.splice(0, this.backlog.length, ...(save.history ?? []));
+    const savedHistory = save.history ?? [];
+    const historyStart = Math.max(0, savedHistory.length - this.historyCapacity());
+    this.backlog.splice(0, this.backlog.length, ...savedHistory.slice(historyStart));
+    this.historyNext = save.historyNext ?? false;
     for (const [index, point] of save.historyPoints ?? []) {
-      const entry = this.backlog[index];
+      const entry = this.backlog[index - historyStart];
       if (entry) this.historyPoints.set(entry, point);
     }
     this.pageVoices = [...(save.messagePause?.voices ?? [])];
@@ -3774,14 +3790,26 @@ export class SiglusPlayer {
     await this.display.restoreObjectMasks(save.objectMasks);
     for (const active of this.pcmEvents.values()) active.cancel();
     this.pcmEvents.clear();
+    const restoreNow = performance.now();
     this.frameActions.clear();
     this.frameActionCounters.clear();
+    for (const {elapsed, counter, ...action} of save.frameActions ?? []) {
+      const key = action.path.join('.');
+      this.frameActions.set(key, {...action, started: restoreNow - elapsed, modalFront: false});
+      if (counter) {
+        this.frameActionCounters.set(key, {
+          ...counter,
+          start: restoreNow + counter.start,
+          pausedAt: counter.pausedAt === undefined ? undefined : restoreNow + counter.pausedAt,
+          range: counter.range && {...counter.range},
+        });
+      }
+    }
     this.pendingButtonCalls.length = 0;
     this.messagePointerAction = save.messagePointerAction
       ? {...save.messagePointerAction}
       : undefined;
     this.messagePointerChanged = false;
-    const restoreNow = performance.now();
     this.maskEvents.clear();
     for (const [key, savedEv] of save.maskEvents ?? []) {
       const started = restoreNow - savedEv.elapsed;
@@ -3956,13 +3984,21 @@ export class SiglusPlayer {
     this.pendingText = Boolean(save.messagePause);
   }
 
-  private choose(target: NonNullable<DrawObject['button']>): void {
-    const {id, group, seNo, actionNo, buttonCall} = target;
+  private choose(target: NonNullable<DrawObject['button']>, cancelled = false): void {
+    const {id, group, seNo, buttonCall} = target;
+    // disc-121: anemoi 1.1.141.3 0x602a55..0x602a82 and 0x5d19ac..0x5d19e9
+    // deactivate the group as part of deciding and keep the decision readable.
+    if (!this.activeGroups.delete(group)) return;
+    const resultButton = cancelled ? this.display.buttonState(group, false) : id;
+    this.cancelGroups.delete(group);
     this.skip = false;
     if (seNo !== undefined && seNo >= 0) void this.playButtonSound(seNo, 'decide');
     this.decisions.set(group, id);
-    this.lastGroupResults.set(group, id);
-    this.lastGroupActions.set(group, actionNo ?? 0);
+    // disc-122: 0x602a78 and 0x5d19df write the result code; the adjacent
+    // field holds the decided button or the button under the pointer on cancel.
+    this.lastGroupResults.set(group, cancelled ? -1 : 1);
+    this.lastGroupActions.set(group, resultButton);
+    this.display.syncObjectButtonGroups(this.activeGroups);
     if (buttonCall) this.pendingButtonCalls.push(buttonCall);
     this.decisionReady?.();
     if (this.waitingForPage && this.frameActions.size) this.wait?.(6);
@@ -3988,32 +4024,27 @@ export class SiglusPlayer {
           this.groupCancelSe.delete(group);
         }
         this.decisions.delete(group);
-        this.lastGroupResults.set(group, -2);
-        this.lastGroupActions.set(group, 0);
+        this.lastGroupResults.delete(group);
+        this.lastGroupActions.delete(group);
         this.display.syncObjectButtonGroups(this.activeGroups);
         return 0;
-      case 3: {
-        // get_decided_no (0x5668e0 case 3)
-        if (!this.activeGroups.has(group)) return -2;
-        const result = this.decisions.get(group) ?? -2;
-        this.decisions.delete(group);
-        return result;
-      }
+      case 3: // get_decided_no (0x566ab4)
+        return this.decisions.get(group) ?? -2;
       case 15:
-        // get_result (1.1.141.3 0x5668e0 case 0xf, +0x134): reads last result without clearing.
-        return this.lastGroupResults.get(group) ?? -2;
+        // get_result (0x566ac4, +0x138)
+        return this.lastGroupResults.get(group) ?? 0;
       case 16:
-        // get_result_button_action (1.1.141.3 0x5668e0 case 0x10, +0x138).
+        // get_result_button_action (0x566ad4, +0x13c)
         return this.lastGroupActions.get(group) ?? 0;
       case 4: // init (1.1.141.3 0x5668e0 -> 0x5d1860: also resets order/layer/cancel_priority +0x124..+0x12c)
       case 5: // end
-        // Native 1.1.102.1 (0x53a642) stops input for the group.
+        // disc-123: anemoi 1.1.141.3 0x566a7e only clears the active flag and decision.
         this.activeGroups.delete(group);
         this.cancelGroups.delete(group);
         this.groupCancelSe.delete(group);
         this.decisions.delete(group);
-        this.lastGroupResults.set(group, -2);
         if (command === 4) {
+          this.lastGroupResults.delete(group);
           this.lastGroupActions.delete(group);
           for (const key of [...this.groupProps.keys()]) {
             const isEx = group >= 100_000;
@@ -4050,6 +4081,15 @@ export class SiglusPlayer {
     }
   }
 
+  private resetButtonGroups(excall: boolean): void {
+    // anemoi 1.1.141.3 0x566580 -> 0x566ce0 frees the group list, including
+    // decisions retained by groups that have already deactivated.
+    const groups = new Set([...this.activeGroups, ...this.decisions.keys(), ...this.lastGroupResults.keys()]);
+    for (const group of groups) {
+      if ((group >= 100_000) === excall) this.groupCommand(group, 4);
+    }
+  }
+
   private async flushButtonCalls(): Promise<void> {
     if (this.flushingButtonCalls || !this.pendingButtonCalls.length) return;
     this.flushingButtonCalls = true;
@@ -4065,7 +4105,7 @@ export class SiglusPlayer {
 
   private async nextInput(forceYield = false): Promise<number> {
     if (this.pendingButtonCalls.length) await this.flushButtonCalls();
-    if (!forceYield && ((!this.systemCallActive && !this.activeGroups.size) || this.decisions.size))
+    if (!forceYield && !this.systemCallActive && !this.activeGroups.size)
       return 0;
     // The script polls group state, then calls input.next to yield between samples.
     // Wake on a decision or on the next frame so polling scripts can keep animating.
@@ -4131,8 +4171,9 @@ export class SiglusPlayer {
     startTime = 0,
   ): Promise<void> {
     this.wipeKeyWaitMode = keyWaitMode;
-    const effectiveDuration = startTime > 0 ? Math.max(0, duration - startTime) : duration;
-    const run = this.wipe(effectiveDuration, spec, speedMode, range);
+    // disc-125: anemoi 1.1.141.3 0x630f54..0x630f78 copies the signed start_time
+    // to the elapsed clock while retaining the authored total duration.
+    const run = this.wipe(duration, spec, speedMode, range, startTime);
     this.pendingWipe = run;
     if (waitFlag) {
       await run;
@@ -4197,6 +4238,7 @@ export class SiglusPlayer {
     fan?: WipeSpec,
     speedMode = 0,
     range?: WipeRange,
+    startTime = 0,
   ): Promise<void> {
     const wipeNow = performance.now();
     if (this.excallAllocated && this.systemBackObjects) {
@@ -4267,6 +4309,7 @@ export class SiglusPlayer {
         false,
         this.wipeDuration(ms),
         speedMode,
+        startTime,
       );
       this.releaseUnusedObjectMovies();
       return;
@@ -4315,6 +4358,8 @@ export class SiglusPlayer {
       if (cancel) this.cancelGroups.add(group);
       else this.cancelGroups.delete(group);
       this.decisions.delete(group);
+      this.lastGroupResults.delete(group);
+      this.lastGroupActions.delete(group);
     }
     this.backButtonGroups.clear();
     this.pruneDeadButtonGroups();
@@ -4365,6 +4410,7 @@ export class SiglusPlayer {
       (id) => this.choose(id),
       fan,
       speedMode,
+      startTime,
     );
     this.releaseUnusedObjectMovies();
   }
@@ -4560,7 +4606,8 @@ export class SiglusPlayer {
   }
 
   private clearMainButtonGroups(): void {
-    for (const group of [...this.activeGroups]) {
+    const groups = new Set([...this.activeGroups, ...this.decisions.keys(), ...this.lastGroupResults.keys()]);
+    for (const group of groups) {
       if (group < 100_000) {
         this.activeGroups.delete(group);
         this.cancelGroups.delete(group);
@@ -5002,11 +5049,32 @@ export class SiglusPlayer {
   }
 
   private readonly backlog: SiglusHistoryEntry[] = [];
+  private historyNext = false;
   private readonly historyPoints = new WeakMap<SiglusHistoryEntry, HistoryPoint>();
   private historyTarget?: PlayerSave;
   private historyOpen = false;
   private pageVoices: SiglusHistoryEntry['voices'] = [];
   private voiceAutoWaitBypassWindow?: number;
+
+  private historyCapacity(): number {
+    // disc-132: anemoi 1.1.141.3 0x6979b1 defaults HISTORY_CNT to 256.
+    // 0x69f2e7..0x69f320 accepts a configured count from 0 to 1024.
+    const count = Number(this.game.config.get('MSGBK.HISTORY_CNT') ?? 256);
+    return Number.isInteger(count) && count >= 0 && count <= 1024 ? count : 256;
+  }
+
+  private appendHistory(entry: SiglusHistoryEntry): void {
+    this.backlog.push(entry);
+    this.historyNext = false;
+    // 0x5e3ca0 rotates the oldest entry on every insertion into a full ring.
+    const excess = this.backlog.length - this.historyCapacity();
+    if (excess > 0) this.backlog.splice(0, excess);
+  }
+
+  private clearHistory(): void {
+    this.backlog.length = 0;
+    this.historyNext = false;
+  }
 
   private addHistory(entry: SiglusHistoryEntry): void {
     if (!entry.text.length) return;
@@ -5014,14 +5082,12 @@ export class SiglusPlayer {
     // separate backlog line or appends to the current backlog entry.
     const insertNl = parseMwndLayout(this.game.config, this.display.messageWindow).msgBackInsertNl;
     const last = this.backlog.at(-1);
-    if (!insertNl && last && last.name === entry.name) {
+    if (!this.historyNext && !insertNl && last && last.name === entry.name) {
       last.text = [...last.text, ...entry.text];
       last.voices = [...last.voices, ...entry.voices];
       return;
     }
-    this.backlog.push(entry);
-    const limit = Number(this.game.config.get('MSGBK.HISTORY_CNT') ?? 1000);
-    if (this.backlog.length > limit) this.backlog.splice(0, this.backlog.length - limit);
+    this.appendHistory(entry);
   }
 
   private replayGeneration = 0;
@@ -5292,6 +5358,30 @@ export class SiglusPlayer {
       modalFront: key.startsWith('modal:'),
     });
     this.frameActionCounters.set(key, {start: now, from: 0});
+  }
+
+  private captureFrameActions(now: number): SavedFrameAction[] | undefined {
+    // disc-124: anemoi 1.1.141.3 0x5d0130 / 0x5d0250 serialize the
+    // callback, arguments and current clocks for story frame actions.
+    const saved: SavedFrameAction[] = [];
+    for (const [key, {modalFront, started, ...action}] of this.frameActions) {
+      const path = action.path;
+      if (modalFront || path[0] === 65) continue;
+      if ((path[0] === 37 || path[0] === 38) && path[1] === 2 && path[2] === -1 &&
+          this.noSaveObjectIds.has(path[3]!)) continue;
+      const counter = this.frameActionCounters.get(key);
+      saved.push({
+        ...action,
+        elapsed: now - started,
+        counter: counter && {
+          ...counter,
+          start: counter.start - now,
+          pausedAt: counter.pausedAt === undefined ? undefined : counter.pausedAt - now,
+          range: counter.range && {...counter.range},
+        },
+      });
+    }
+    return saved.length ? saved : undefined;
   }
 
   private async endFrameAction(faPath: readonly number[]): Promise<void> {
@@ -6002,7 +6092,7 @@ export class SiglusPlayer {
           const options = Array.isArray(rawOptions) ? rawOptions.map((v) => Number(v)) : [];
           const waitFlag = parameter(8) === undefined ? true : Boolean(Number(parameter(8)));
           const keyWaitMode = named(9) === undefined ? -1 : Number(named(9)) | 0;
-          const startTime = Math.max(0, Number(named(11) ?? 0) | 0);
+          const startTime = Number(named(11) ?? 0) | 0;
           const range: WipeRange = {
             startOrder: Number(named(4) ?? 0) | 0,
             endOrder: Number(named(5) ?? (root === 23 ? 2147483647 : 0)) | 0,
@@ -6010,7 +6100,9 @@ export class SiglusPlayer {
             endLayer: Number(named(7) ?? 2147483647) | 0,
           };
           let spec: Parameters<SiglusPlayer['wipe']>[1];
-          if (wipeType === 60 && options.length > 0) {
+          // disc-130: anemoi 1.1.141.3 0x56e0d0 zero-fills omitted options.
+          // Type 60 uses the stage dimensions at 0x627d9d..0x627db9 in either case.
+          if (wipeType === 60) {
             const softness = Number(options[0] ?? 0);
             const quadrant = Number(options[1] ?? 0);
             const reverse = Boolean(options[2] ?? 0);
@@ -6128,7 +6220,7 @@ export class SiglusPlayer {
           const options = Array.isArray(rawOptions) ? rawOptions.map((v) => Number(v)) : [];
           const waitFlag = named(8) === undefined ? true : Boolean(Number(named(8)));
           const keyWaitMode = named(9) === undefined ? -1 : Number(named(9)) | 0;
-          const startTime = Math.max(0, Number(named(11) ?? 0) | 0);
+          const startTime = Number(named(11) ?? 0) | 0;
           const range: WipeRange = {
             startOrder: Number(named(4) ?? 0) | 0,
             endOrder: Number(named(5) ?? (root === 50 ? 2147483647 : 0)) | 0,
@@ -6313,7 +6405,7 @@ export class SiglusPlayer {
         case 0: // global.message_box (host-only Windows MessageBoxW fallback)
           break;
         case 114: // global.insert_msgbk_img (0x54cf60): (filename, x)
-          this.backlog.push({name: '', text: [{text: `[image:${s(0)}]`}], voices: []});
+          this.appendHistory({name: '', text: [{text: `[image:${s(0)}]`}], voices: []});
           break;
         case 164: // 1.1.102.1 mode 5 (0x635b00 -> 0x5ec770) includes the configured overlay.
           if (this.objectsDirty) await this.renderObjects();
@@ -6325,7 +6417,7 @@ export class SiglusPlayer {
           this.shareCapture = undefined;
           break;
         case 118:
-          this.backlog.length = 0;
+          this.clearHistory();
           break;
         case 162:
           return this.lastSelectionMessage;
@@ -6635,9 +6727,7 @@ export class SiglusPlayer {
       }
       if ((member === 1 || member === 2) && path[2] === 6 && path.length === 4 && (path[3] === 1 || path[3] === 2)) {
         // 1.1.141.3 0x566580 lines 2258-2270: excall stage.objbtngroup.alloc(1)/free(2) resets EXCALL groups.
-        for (const group of [...this.activeGroups]) {
-          if (group >= 100_000) this.groupCommand(group, 4);
-        }
+        this.resetButtonGroups(true);
         return 0;
       }
       if ((member === 1 || member === 2) && path[2] === 6 && path.length === 6 && path[3] === -1) {
@@ -6673,9 +6763,7 @@ export class SiglusPlayer {
           if (group < 100_000) this.backButtonGroups.delete(group);
         }
       } else {
-        for (const group of [...this.activeGroups]) {
-          if (group < 100_000) this.groupCommand(group, 4);
-        }
+        this.resetButtonGroups(false);
       }
       return 0;
     }
@@ -7923,7 +8011,7 @@ export class SiglusPlayer {
         voices: {id: number; character?: number}[];
       } => {
         const last = this.backlog.at(-1);
-        if (last) {
+        if (last && !this.historyNext) {
           const mutable = {name: last.name, text: [...last.text], voices: [...last.voices]};
           const point = this.historyPoints.get(last);
           if (point && !noSaveFlag) this.historyPoints.set(mutable, point);
@@ -7931,15 +8019,18 @@ export class SiglusPlayer {
           return mutable;
         }
         const created = {name: '', text: [] as {text: string; ruby?: string}[], voices: [] as {id: number; character?: number}[]};
-        this.backlog.push(created);
+        this.appendHistory(created);
         return created;
       };
       if (member === 1) {
-        if (hasValidScene()) this.backlog.push({name: '', text: [{text: s(0)}], voices: []});
+        if (hasValidScene()) this.appendHistory({name: '', text: [{text: s(0)}], voices: []});
         return 0;
       }
       if (member === 2) {
-        this.backlog.push({name: '', text: [], voices: []});
+        // disc-131: anemoi 1.1.141.3 0x680d47..0x680d83 advances an occupied
+        // slot once and leaves the next row pending until content arrives.
+        const last = this.backlog.at(-1);
+        if (last && (last.name || last.text.length || last.voices.length)) this.historyNext = true;
         return 0;
       }
       if (member === 3) {
@@ -7958,7 +8049,7 @@ export class SiglusPlayer {
       }
       if (member === 6) {
         // 1.1.141.3 0x555b20 case 6 (msgbk.clear): clears message history entries.
-        this.backlog.length = 0;
+        this.clearHistory();
         return 0;
       }
     }

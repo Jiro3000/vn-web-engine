@@ -1252,7 +1252,8 @@ export class SiglusAudio {
     volumeType?: number,
     bgmFadeTarget?: boolean,
   ): number {
-    const level = this.channelLevel(channel);
+    // anemoi 1.1.141.3 0x612990 clamps only the mixer level.
+    const level = Math.max(0, Math.min(255, this.channelLevel(channel)));
     const individual = this.characterFactor(character);
     let volume: number;
     let duck = 1;
@@ -1287,7 +1288,9 @@ export class SiglusAudio {
   }
 
   setChannelLevel(channel: string, level: number, fade: number): void {
-    this.channelLevels.set(channel, Math.max(0, Math.min(255, level)));
+    // disc-128: anemoi 1.1.141.3 0x60e22d, 0x564cac, 0x60f42c and
+    // 0x60eafd retain the signed script value for BGM, PCM, SE and voice getters.
+    this.channelLevels.set(channel, level | 0);
     if (channel === 'se') {
       for (const voice of seVoices) this.applyChannelLevel(voice, fade);
     } else this.applyChannelLevel(channel, fade);

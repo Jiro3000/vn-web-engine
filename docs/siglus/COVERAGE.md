@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-02T19:44:12.636Z`
+Generated: `2026-12-03T11:46:08.204Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,17 +21,17 @@ Generated: `2026-12-02T19:44:12.636Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 563 | 455 | 265 | 1,279 | 1,980 | 0 | 106 | 0 |
+| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 578 | 467 | 282 | 1,279 | 1,980 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
 | `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 30 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 280 | 220 | 96 | 791 | 1,254 | 0 | 12 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 294 | 231 | 111 | 791 | 1,254 | 0 | 12 | 0 |
 | `property` | 395 | 395 | 395 | 395 | 395 | 395 | 122 | 130 | 107 | 280 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 119 | 68 | 27 | 171 | 277 | 0 | 93 | 0 |
+| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 120 | 69 | 29 | 171 | 277 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-02T19:43:05.391Z`
-- Total Mutants: **173** | Killed: **173** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-03T11:41:41.995Z`
+- Total Mutants: **195** | Killed: **195** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
@@ -176,6 +176,23 @@ Generated: `2026-12-02T19:44:12.636Z`
 - `disc-115` [fixed]: Mouse button queries (46.6/46.7 operations 1/4/5/6/7) now read only the native mouse button slice; the shared input state previously also carried Enter/Space/Escape presses, so mouse.left.is_down was true while Return was held and mouse.right.is_down while Escape was held. Keyboard state is recorded exclusively in the 0x6c0c00 keylist.
 - `disc-116` [fixed]: Directional input (86.6..86.9) now ORs the keyboard, d-pad and stick entries of the 0x645a20 list for every state, including is_up (op 7); the previous code AND-ed the enabled pad sources and AND-ed the controller result with the keyboard for op 7. key[0x402..0x405] (root 24) no longer invents a directional remap because 0x552ff0 rejects key indices above 0xFF.
 - `disc-117` [fixed]: Mouse flick angle command (46.6/46.7 op 0) now uses native cvttsd2si((180.0 - (angle / float(pi)) * 180.0) * 10.0) returning 0..1800 tenths of a degree instead of 0..10.
-- `disc-118` [fixed]: The display ignored NAME_WAKU_NO and drew separate speaker text without its authored nameplate. The nameplate now follows NAME_WINDOW_POS and NAME_WINDOW_ALIGN independently of the text offset and is visible in both text modes when a separate name is visible. Regression disc-118 and disc-120 in siglus-stateful-interactions.test.mjs; mutant mwnd.nameplate-window-align.
-- `disc-119` [fixed]: Missing separate-name fill, shadow, and outline colors previously inherited the current dialogue window palette. Native uses the global MWND colors for missing name palette entries. Regression disc-119 in siglus-mwnd-layout.test.mjs; mutant mwnd.name-palette-global-fallback.
-- `disc-120` [fixed]: DOM text used a black shadow and outline even when the native glyph record selected separate name palette colors. DOM speaker names now use the resolved fill, shadow, and outline colors. Regression disc-118 and disc-120 in siglus-stateful-interactions.test.mjs; mutant mwnd.dom-name-outline-color.
+- `disc-118` [fixed]: The display ignored NAME_WAKU_NO and drew separate speaker text without its authored nameplate. The nameplate now follows NAME_WINDOW_POS and NAME_WINDOW_ALIGN independently of the text offset and is visible in both text modes when a separate name is visible. Regression disc-118 and disc-120 in siglus-stateful-interactions.test.mjs. Mutant mwnd.nameplate-window-align.
+- `disc-119` [fixed]: Missing separate-name fill, shadow, and outline colors previously inherited the current dialogue window palette. Native uses the global MWND colors for missing name palette entries. Regression disc-119 in siglus-mwnd-layout.test.mjs. Mutant mwnd.name-palette-global-fallback.
+- `disc-120` [fixed]: DOM text used a black shadow and outline even when the native glyph record selected separate name palette colors. DOM speaker names now use the resolved fill, shadow, and outline colors. Regression disc-118 and disc-120 in siglus-stateful-interactions.test.mjs. Mutant mwnd.dom-name-outline-color.
+- `disc-121` [fixed]: Object button decisions deactivate the group and remain readable until a start, end, or reset. Stage free also discards decisions from groups that already deactivated. Regression disc-121 in siglus-stateful-interactions.test.mjs. Mutants player.objbtngroup-retain-decision and player.objbtngroup-reset-retained.
+- `disc-122` [fixed]: Object button groups expose result code 0 before a decision, 1 on confirmation, and -1 on cancel. The result button is the selected ID or the hovered ID at cancellation. Regression disc-122 in siglus-stateful-interactions.test.mjs. Mutant player.objbtngroup-result-code.
+- `disc-123` [fixed]: Object button group end clears its decision and active flag while preserving both result fields. Regression disc-123 in siglus-stateful-interactions.test.mjs. Mutant player.objbtngroup-end-retain-result.
+- `disc-124` [fixed]: Story frame action callbacks, arguments, and elapsed counter state now survive saves and loads. Story saves exclude EXCALL and modal-front actions. Regression disc-124 in siglus-audit-invariants.test.mjs. Mutant player.frame-action-restore-clock.
+- `disc-125` [fixed]: Wipes begin at the signed start_time on the original timeline. Previously the player shortened the duration and began from phase zero. Regression disc-125 in siglus-stateful-interactions.test.mjs. Mutant player.wipe-start-time-phase.
+- `disc-126` [fixed]: Mask progress applies the quadratic curve before native 16.16 truncation. Unknown speed modes hold until the wipe finishes. Regression disc-126 in siglus-graphics.test.mjs. Mutant wipe.ease-after-quantization.
+- `disc-127` [fixed]: GAN parsing treats signed nonpositive sequence and frame counts as empty lists, preserving the position of any following sequences. Regression disc-127 in siglus-graphics.test.mjs. Mutants gan.positive-sequence-count and gan.positive-frame-count.
+- `disc-128` [fixed]: BGM, PCM, SE and voice volume getters retain the signed script value. Only the channel level sent to the mixer is clamped to 0–255. Regression disc-128 in siglus-audio-checkpoint.test.mjs. Mutants audio.channel-level-clamped-readback and audio.channel-level-unclamped-mixer.
+- `disc-129` [fixed]: Creating an edit box moves focus to the new field after it is shown, so typing works immediately. Regression disc-129 in siglus-stateful-interactions.test.mjs. Mutant display.editbox-create-does-not-focus.
+- `disc-130` [fixed]: Mode-60 fan wipes use stage-sized masks even when the option list is omitted. Regression disc-130 in siglus-stateful-interactions.test.mjs. Mutant player.default-fan-mask-resolution.
+- `disc-131` [fixed]: Advancing message history once reserves the next row. Another advance before insertion leaves the row reserved, and checkpoints preserve the pending state. Regression disc-131 in siglus-stateful-interactions.test.mjs. Mutants player.msgbk-next-reservation and player.msgbk-reservation-save.
+- `disc-132` [fixed]: The backlog ring defaults to 256 entries. Both dialogue and explicit insertions evict the oldest row at the configured capacity. Regression disc-132 in siglus-stateful-interactions.test.mjs. Mutants player.msgbk-default-capacity and player.msgbk-bypass-capacity.
+- `disc-133` [fixed]: The signed tone curve count is an upper-bound guard. The loader always scans the 256 indexed offsets. Regression disc-133 in siglus-graphics.test.mjs. Mutant tonecurve.header-count-unsigned.
+- `disc-134` [fixed]: An unknown tone curve mode leaves its slot unavailable and allows the engine to load other supported slots. Regression disc-134 in siglus-graphics.test.mjs. Mutant tonecurve.unknown-mode-rejects-file.
+- `disc-135` [fixed]: Stage button highlights follow the currently mounted pointer target. A redraw during pointer exit clears the highlight immediately, and a stationary pointer across replacements retains one hover sound. Regression disc-135 in siglus-graphics.test.mjs. Mutants display.object-hover-after-rebuild and display.object-hover-retain-highlight.
+- `disc-136` [fixed]: A script-selected stage button retains its selected graphic when the pointer enters or presses it. Regression disc-136 in siglus-graphics.test.mjs. Mutant display.selected-button-hover-precedence.
+- `disc-137` [fixed]: A tone curve record uses its mode to determine the fixed-width data it needs. The unused word at offset 4 cannot reject a complete record, and truncated records still fail bounds validation. Regression disc-137 in siglus-graphics.test.mjs. Mutant tonecurve.trust-record-length.

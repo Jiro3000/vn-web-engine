@@ -16,6 +16,23 @@ export interface CustomMaskWipe {
   values: Uint8Array;
 }
 
+/** anemoi 1.1.141.3 0x630f6c..0x630ff4 computes signed 16.16 progress (disc-126). */
+export function wipeProgress16(elapsed: number, duration: number, speedMode: number): number {
+  if (duration <= 0) return 65536;
+  const time = Math.trunc(elapsed);
+  const truncate = (value: number): number => {
+    const integer = Math.trunc(value);
+    return integer >= -0x80000000 && integer <= 0x7fffffff ? integer | 0 : -0x80000000;
+  };
+  if (speedMode === 0) return truncate((time * 65536) / duration);
+  if (speedMode === 1) return truncate(((time * time * 65536) / duration) / duration);
+  if (speedMode === 2) {
+    const remaining = time - duration;
+    return (65536 - truncate(((remaining * remaining * 65536) / duration) / duration)) | 0;
+  }
+  return 0;
+}
+
 // Native 0x61c210 / 0x61c64c softness band widths for option[0] in 0..8.
 export const wipeSoftnessTable = [0, 0.5, 0.75, 0.875, 0.9375, 0.96875, 0.984375, 0.9921875, 1] as const;
 

@@ -97,6 +97,31 @@ test('disc-118 and disc-120: speaker nameplate placement, visibility, and DOM pa
   assert.equal(display.speaker.hidden, true);
 });
 
+test('disc-129: creating an edit box focuses it after it is mounted', (t) => {
+  const events = [];
+  const input = {
+    style: {},
+    setAttribute() {},
+    addEventListener() {},
+    focus(options) { events.push(['focus', options]); },
+  };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {createElement: () => input},
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else delete globalThis.document;
+  });
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    edits: new Map(),
+    editLayer: {append(node) { events.push(['append', node]); }},
+  });
+  assert.equal(display.editBox(0, 0, (index) => [4, 8, 90, 30, 20][index], () => ''), 0);
+  assert.deepEqual(events, [['append', input], ['focus', {preventScroll: true}]]);
+});
+
 function makeMockPlayer(overrides = {}) {
   const config = new Map([
     ['SCREEN_SIZE', '1920, 1080'],
@@ -2608,6 +2633,75 @@ test('Engine parity (disc-040..042): audio set_volume fadeRemaining & pcmch wait
   assert.equal(pClick.objectsDirty, true);
 });
 
+test('disc-132: backlog insertion evicts the oldest rows at the native capacity', async () => {
+  for (const [configured, capacity] of [[undefined, 256], [2, 2], [0, 0]]) {
+    const config = new Map();
+    if (configured !== undefined) config.set('MSGBK.HISTORY_CNT', String(configured));
+    const player = makeMockPlayer({
+      game: {config},
+      historyPoints: new WeakMap(),
+    });
+    for (let index = 0; index <= capacity; index++) {
+      await player.command({path: [145, 1], args: [String(index)], named: [], scene: 's', line: 4});
+    }
+    assert.equal(player.backlog.length, capacity, String(configured));
+    if (capacity > 0) {
+      assert.equal(player.backlog[0].text[0].text, '1');
+      assert.equal(player.backlog.at(-1).text[0].text, String(capacity));
+    }
+  }
+});
+
+test('disc-131: advancing backlog history reserves a row without displaying an empty one', async () => {
+  const player = makeMockPlayer({historyPoints: new WeakMap()});
+  const call = (member, ...args) => player.command({
+    path: [145, member], args, named: [], scene: 's', line: 4,
+  });
+  await call(2);
+  assert.equal(player.backlog.length, 0);
+  await call(3, 'First');
+  await call(2);
+  await call(2);
+  assert.equal(player.backlog.length, 1);
+  assert.equal(player.attachHistoryToSave({}).historyNext, true);
+  await call(5, 'Speaker');
+  await call(3, 'Second');
+  assert.deepEqual(player.backlog.map((entry) => [entry.name, entry.text[0].text]), [
+    ['', 'First'], ['Speaker', 'Second'],
+  ]);
+  assert.equal(player.attachHistoryToSave({}).historyNext, undefined);
+  await call(2);
+  await call(6);
+  assert.equal(player.attachHistoryToSave({}).historyNext, undefined);
+});
+
+test('disc-130: omitted fan wipe options use the same full-stage mask as explicit zeros', async () => {
+  const masks = [];
+  const player = makeMockPlayer({
+    options: new Map(),
+    async wipe(_duration, mask) { masks.push(mask); },
+  });
+  await player.command({path: [7], args: [60, 500], named: [], scene: 's', line: 4});
+  await player.command({path: [7], args: [60, 500, [0, 0, 0]], named: [3], scene: 's', line: 4});
+  assert.equal(Object.hasOwn(masks[0], 'values'), false);
+  assert.deepEqual(masks[0], {softness: 0, quadrant: 0, reverse: false});
+  assert.deepEqual(masks[1], masks[0]);
+});
+
+test('disc-125: wipe commands preserve the signed initial clock and full duration', async () => {
+  const calls = [];
+  const player = makeMockPlayer({
+    options: new Map(),
+    async wipe(duration, _mask, _speed, _range, startTime) {
+      calls.push([duration, startTime]);
+    },
+  });
+  for (const startTime of [200, -30]) {
+    await player.command({path: [7], args: [500, startTime], named: [1, 11], scene: 's', line: 4});
+  }
+  assert.deepEqual(calls, [[500, 200], [500, -30]]);
+});
+
 test('disc-043..047: exkoe named args, capture_to_file dimensions, wipe key_wait_mode/start_time, msgbk named args, and live event serialization', async () => {
   // 1) disc-043: global.exkoe_play (87, 0x54fc20 case 0x57 -> 0x60e7a0)
   // Calling exkoe_play(koeNo=1005, named(4)=1) must NOT pass named(4) as charaNo and must apply voiceSpeedRate/100.
@@ -2670,8 +2764,8 @@ test('disc-043..047: exkoe named args, capture_to_file dimensions, wipe key_wait
   const pWipe = makeMockPlayer({
     wipeKeyWaitMode: -1,
     options: new Map([['SKIP_WIPE_ANIME_ONOFF', true]]),
-    async wipe(ms, spec, speedMode, range) {
-      wipeCalls.push({ms, speedMode, range, canSkip: this.canSkipWipe()});
+    async wipe(ms, spec, speedMode, range, startTime) {
+      wipeCalls.push({ms, speedMode, range, startTime, canSkip: this.canSkipWipe()});
     },
   });
   // named(1)=500, named(9)=0 (disable skip even though SKIP_WIPE_ANIME_ONOFF=true), named(11)=200 (start_time)
@@ -2683,7 +2777,8 @@ test('disc-043..047: exkoe named args, capture_to_file dimensions, wipe key_wait
     line: 4,
   });
   assert.equal(wipeCalls.length, 1);
-  assert.equal(wipeCalls[0].ms, 300);
+  assert.equal(wipeCalls[0].ms, 500);
+  assert.equal(wipeCalls[0].startTime, 200);
   assert.equal(wipeCalls[0].canSkip, false);
   // named(9)=1 forces skip even when SKIP_WIPE_ANIME_ONOFF=false
   pWipe.options.set('SKIP_WIPE_ANIME_ONOFF', false);
@@ -3054,6 +3149,51 @@ test('disc-056 & disc-057: VM string leaf parity (upper/lower/get_code/tonum/mid
   }
 });
 
+test('disc-121: an object button decision stays readable until restart or group reset', async () => {
+  const player = makeMockPlayer();
+  player.groupCommand(2, 2);
+  player.choose({id: 27, group: 2});
+  const result = player.groupCommand(2, 3);
+  assert.equal(result, 27);
+  assert.equal(player.groupCommand(2, 3), 27);
+  assert.equal(player.activeGroups.has(2), false);
+  player.choose({id: 88, group: 2});
+  assert.equal(player.groupCommand(2, 3), 27);
+  player.groupCommand(2, 2);
+  assert.equal(player.groupCommand(2, 3), -2);
+  player.choose({id: 41, group: 2});
+  await player.command({path: [38, 6, 2], args: [], named: [], scene: 'main', line: 1});
+  assert.equal(player.groupCommand(2, 3), -2);
+  assert.equal(player.groupCommand(2, 15), 0);
+});
+
+test('disc-122: object button results distinguish confirmation, cancellation, and button ID', () => {
+  const player = makeMockPlayer();
+  assert.equal(player.groupCommand(2, 15), 0);
+  player.groupCommand(2, 2);
+  player.choose({id: 27, group: 2, actionNo: 12});
+  assert.equal(player.groupCommand(2, 15), 1);
+  assert.equal(player.groupCommand(2, 16), 27);
+  player.groupCommand(2, 10);
+  player.display.buttonState = () => 31;
+  player.choose({id: -1, group: 2}, true);
+  assert.equal(player.groupCommand(2, 3), -1);
+  assert.equal(player.groupCommand(2, 15), -1);
+  assert.equal(player.groupCommand(2, 16), 31);
+});
+
+test('disc-123: ending an object button group clears the decision and retains its result', () => {
+  const player = makeMockPlayer();
+  player.groupCommand(2, 2);
+  player.choose({id: 27, group: 2});
+  const result = player.groupCommand(2, 15);
+  const button = player.groupCommand(2, 16);
+  player.groupCommand(2, 5);
+  assert.equal(player.groupCommand(2, 3), -2);
+  assert.equal(player.groupCommand(2, 15), result);
+  assert.equal(player.groupCommand(2, 16), button);
+});
+
 test('disc-058..061: intEvent base preservation & easing, object.init_param cleanup, objbtngroup get_result/init/cancel_se, set_string_param args', async () => {
   // disc-058: evalObjectIntEvent returns undefined for unknown easing (0x5d3d40)
   assert.equal(
@@ -3098,13 +3238,13 @@ test('disc-058..061: intEvent base preservation & easing, object.init_param clea
   player.property([38, 6, -1, 2, 8], 42);
   assert.equal(player.property([38, 6, -1, 2, 8]), 42);
   player.choose({id: 3, group: 2, actionNo: 9});
-  assert.equal(await call([38, 6, -1, 2, 3]), 3, 'get_decided_no consumes decision');
-  assert.equal(await call([38, 6, -1, 2, 3]), -2, 'second get_decided_no returns -2');
-  assert.equal(await call([38, 6, -1, 2, 15]), 3, 'get_result preserves last decided id');
-  assert.equal(await call([38, 6, -1, 2, 16]), 9, 'get_result_button_action preserves actionNo');
+  assert.equal(await call([38, 6, -1, 2, 3]), 3, 'get_decided_no reads the decision');
+  assert.equal(await call([38, 6, -1, 2, 3]), 3, 'second get_decided_no retains the decision');
+  assert.equal(await call([38, 6, -1, 2, 15]), 1, 'get_result reports a confirmation');
+  assert.equal(await call([38, 6, -1, 2, 16]), 3, 'get_result_button_action reports the button ID');
   await call([38, 6, -1, 2, 4]);
   assert.equal(player.property([38, 6, -1, 2, 8]), 0, 'objbtngroup.init clears groupProps');
-  assert.equal(await call([38, 6, -1, 2, 15]), -2);
+  assert.equal(await call([38, 6, -1, 2, 15]), 0);
 
   // disc-061: object.set_string_param (104) native arg order (arg6=shadowMode, arg7=outlineColor) & 4-arg MWND defaults
   player.game.config.set('MWND.MOJI_COLOR', '11');

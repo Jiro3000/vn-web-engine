@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {BlobSource} from '../dist/core/source.js';
-import {SiglusAudio} from '../dist/engines/siglus/audio.js';
+import {SiglusAudio, siglusVolumeGain} from '../dist/engines/siglus/audio.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {SiglusVm} from '../dist/engines/siglus/vm.js';
 import {ovkIndex} from '../dist/formats/siglus/sound.js';
@@ -118,6 +118,33 @@ function mockAudio(t, files, config = [], localStorage) {
   t.after(() => audio.dispose());
   return {audio, context};
 }
+
+test('disc-128: channel volume getters retain the script value and gain uses the clamped value', async (t) => {
+  const {audio} = mockAudio(t, []);
+  audio.setLevel('ALL', 128);
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {
+    game: {config: new Map()}, audio,
+  });
+  const call = (path, ...args) => player.command({path, args, named: []});
+  for (const [channel, kind, set, get] of [
+    ['bgm', 'BGM', [42, 6], [42, 9]],
+    ['pcm3', 'PCM', [44, -1, 3, 13], [44, -1, 3, 12]],
+    ['se', 'SE', [45, 1], [45, 4]],
+    ['voice', 'KOE', [152], [155]],
+  ]) {
+    await call(set, 400);
+    assert.equal(await call(get), 400, channel);
+    const mix = audio.volume(kind);
+    assert.equal(audio.playbackVolume(channel, kind), siglusVolumeGain(mix), channel);
+    await call(set, -10);
+    assert.equal(await call(get), -10, channel);
+    assert.equal(audio.playbackVolume(channel, kind), 0, channel);
+  }
+  const saved = audio.pcmCheckpoint();
+  assert.deepEqual(saved, [{channel: 3, level: -10}]);
+  await audio.restorePcm(saved);
+  assert.equal(await call([44, -1, 3, 12]), -10);
+});
 
 test('character volume and enable controls use Gameexe defaults and group bounds', async (t) => {
   const storage = new Map([

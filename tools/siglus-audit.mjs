@@ -1390,8 +1390,8 @@ try {
           (!USES_POINTER_MENUS || s.inputSampled) && (!profileCfg.title?.startButton?.group || s.activeGroups.length > 0);
         if (startBtn && startBtn.hitOk && ready) {
           await setCtrl(false);
-          await delay(350);
-          return await inspectState();
+          // The verified title frame can yield to a particle helper on the next sample.
+          return s;
         }
       }
       const choice = profileCfg.title?.prologueChoices?.find((entry) =>

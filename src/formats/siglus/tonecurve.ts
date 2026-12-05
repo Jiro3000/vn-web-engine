@@ -15,16 +15,21 @@ export interface SiglusToneCurve {
 export function readSiglusToneCurves(bytes: Uint8Array): Map<number, SiglusToneCurve> {
   if (bytes.length < tableEnd) throw new Error('Truncated Siglus tone curve table');
   const view = byteDataView(bytes);
+  // disc-133: ginharu 1.1.102.1 0x67a0f7 uses a signed upper-bound guard.
+  // The loop at 0x67a2aa still scans the entire offsets table.
+  if (view.getInt32(4, true) > curveCount) throw new Error('Invalid Siglus tone curve count');
   const curves = new Map<number, SiglusToneCurve>();
   for (let index = 0; index < curveCount; index++) {
     const offset = view.getUint32(8 + index * 4, true);
     if (!offset) continue;
-    if (offset < tableEnd || offset + plainSize > bytes.length)
+    if (offset < tableEnd || offset + 4 > bytes.length)
       throw new Error(`Invalid Siglus tone curve ${index}`);
     const mode = view.getUint32(offset, true);
-    const size = view.getUint32(offset + 4, true);
-    if (mode > 1 || size < plainSize + mode * 4 || offset + size > bytes.length)
-      throw new Error(`Invalid Siglus tone curve record ${index}`);
+    // disc-134: ginharu 1.1.102.1 0x67a211..0x67a217 skips unrecognized modes.
+    if (mode > 1) continue;
+    // disc-137: ginharu 1.1.102.1 0x67a1c6..0x67a29d reads the mode's fixed fields.
+    if (offset + plainSize + mode * 4 > bytes.length)
+      throw new Error(`Truncated Siglus tone curve record ${index}`);
     const first = offset + recordHeader;
     const adjustment = mode === 1 ? view.getInt32(offset + plainSize, true) : 0;
     // 0x5c50ab clamps the signed adjustment and quantizes the grayscale mix.
@@ -38,6 +43,5 @@ export function readSiglusToneCurves(bytes: Uint8Array): Map<number, SiglusToneC
       monochrome: (255 - Math.trunc(percent * 255 / 100)) / 255,
     });
   }
-  if (curves.size !== view.getUint32(4, true)) throw new Error('Wrong Siglus tone curve count');
   return curves;
 }
