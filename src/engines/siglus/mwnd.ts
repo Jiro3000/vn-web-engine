@@ -120,7 +120,7 @@ export interface ObjectColorProps {
   addB?: number;
 }
 
-function parseNumbers(
+export function parseNumbers(
   config: ReadonlyMap<string, string>,
   key: string,
   defaults: readonly number[],
@@ -183,7 +183,7 @@ function parseQuoted(config: ReadonlyMap<string, string>, key: string): string |
  * `Number()` diverges on all of these: '38abc' -> NaN, '38.9' -> 38.9,
  * '4294967334' -> 4294967334 instead of wrapped 38.
  */
-function parseNativeInt(raw: string | undefined, fallback: number): number {
+export function parseNativeInt(raw: string | undefined, fallback: number): number {
   if (raw === undefined) return fallback;
   let i = 0;
   while (i < raw.length && ' \t\n\v\f\r'.includes(raw[i]!)) i++;
@@ -641,12 +641,7 @@ export function parseButtonSe(
     }
     if (!anyButtonSe) return {hit: -1, push: -1, decide: index};
   }
-  const read = (suffix: string): number => {
-    const raw = config.get(prefix + suffix);
-    if (raw === undefined) return -1;
-    const n = Number(raw.trim());
-    return Number.isFinite(n) ? n | 0 : -1;
-  };
+  const read = (suffix: string): number => parseNativeInt(config.get(prefix + suffix), -1);
   return {
     hit: read('HIT'),
     push: read('PUSH'),
@@ -662,7 +657,7 @@ export function parseSpaceHideObjectIds(config: ReadonlyMap<string, string>): Re
   const ids = new Set<number>();
   for (const [key, value] of config) {
     const match = /^OBJECT\.(\d+)\.SPACE_HIDE$/.exec(key);
-    if (match && Number(value.trim()) !== 0) {
+    if (match && parseNativeInt(value, 0) !== 0) {
       ids.add(Number(match[1]));
     }
   }
@@ -677,7 +672,7 @@ export function parseNoSaveObjectIds(config: ReadonlyMap<string, string>): Reado
   const ids = new Set<number>();
   for (const [key, value] of config) {
     const match = /^OBJECT\.(\d+)\.SAVE$/.exec(key);
-    if (match && Number(value.trim()) === 0) {
+    if (match && parseNativeInt(value, 1) === 0) {
       ids.add(Number(match[1]));
     }
   }
@@ -694,12 +689,7 @@ export function parseMwndColors(
   mwndIndex: number,
 ): MwndColors {
   const prefix = `MWND.${String(Math.max(0, mwndIndex)).padStart(3, '0')}.`;
-  const readInt = (key: string): number => {
-    const raw = config.get(key);
-    if (raw === undefined) return -1;
-    const n = Number(raw.trim());
-    return Number.isFinite(n) ? n | 0 : -1;
-  };
+  const readInt = (key: string): number => parseNativeInt(config.get(key), -1);
   const read = (suffix: string): number => {
     const perWin = readInt(prefix + suffix);
     return perWin >= 0 ? perWin : readInt('MWND.' + suffix);
@@ -767,12 +757,7 @@ export interface SiglusLayerOrders {
  * Parses native stage/overlay order & MWND sub-layer rep offsets (`1.1.141.3 0x69d250`).
  */
 export function parseLayerOrders(config: ReadonlyMap<string, string>): SiglusLayerOrders {
-  const num = (key: string, fallback: number): number => {
-    const raw = config.get(key);
-    if (raw === undefined) return fallback;
-    const n = Number(raw.trim());
-    return Number.isFinite(n) ? n | 0 : fallback;
-  };
+  const num = (key: string, fallback: number): number => parseNativeInt(config.get(key), fallback);
   return {
     mwndOrder: num('MWND.ORDER', 200),
     msgbkOrder: num('MSGBK.ORDER', 90),

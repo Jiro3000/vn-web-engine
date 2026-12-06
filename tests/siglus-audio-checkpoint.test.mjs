@@ -415,7 +415,7 @@ test('starting and stopping voice leaves unrelated PCM gain ramps intact', async
   audio.setVoiceDuck(128);
   await audio.voice(2);
   assert.deepEqual(ambient.events, originalRamp);
-  assert.ok(context.gains[0].events.some(([op, value]) => op === 'set' && value > 0 && value < 1));
+  assert.ok(context.gains[0].events.some(([op, value]) => op === 'ramp' && value > 0 && value < 1));
 });
 
 test('Siglus restores scheduled tracks immediately and preserves their prepared state and levels', async (t) => {
@@ -894,4 +894,155 @@ test('Siglus reveal lookahead crosses one page pause and leaves the next pause i
   assert.deepEqual(vm.peekNextLineAssets(), [{kind: 'cast', name: 'ab22_09'}]);
   assert.deepEqual(vm.peekNextLineAssets(8, 384, true), [{kind: 'cast', name: 'cd13_01'}]);
   assert.equal(frame.pc, 0);
+});
+
+test('SiglusAudio.resetPlayback clears paused, retained, pending-resume, and script-fade state (#152)', async (t) => {
+  const {audio, context} = mockAudio(
+    t,
+    [
+      ['bgm/theme.ogg', source(vorbisHeader(48000))],
+      ['bgm/theme2.ogg', source(vorbisHeader(48000))],
+    ],
+    [
+      ['BGM.000', '"theme", "theme", 48000, 480000, 96000'],
+      ['BGM.001', '"theme2", "theme2", 0, 480000, 0'],
+    ],
+  );
+  audio.effectBuffer = async () => ({duration: 10, sampleRate: 48000, length: 480000});
+  context.currentTime = 10;
+  await audio.bgm('theme');
+  await audio.pcm(1, {resource: 'x.wav', loop: true});
+  context.currentTime = 12;
+  audio.pauseBgm(0);
+  audio.resumeBgm(200, 5000);
+  audio.pausePcm(1, 0);
+  audio.setScriptBgmFade(true);
+  assert.equal(audio.channelState('bgm'), 1);
+  assert.equal(audio.channelState('pcm1'), 1);
+  assert.equal(audio.isVoiceDucking(), true);
+
+  audio.resetPlayback();
+  assert.equal(audio.channelState('bgm'), 0);
+  assert.equal(audio.channelState('pcm1'), 0);
+  assert.equal(audio.bgmCheckpoint(), undefined);
+  assert.equal(audio.bgmPlayPosition(), 0);
+  assert.equal(audio.isVoiceDucking(), false);
+
+  context.currentTime = 20;
+  audio.processPendingBgmResume();
+  assert.equal(audio.playing.get('bgm'), undefined);
+  assert.equal(audio.channelState('bgm'), 0);
+
+  // Also ensure retained fading BGM is cleared by resetPlayback.
+  await audio.bgm('theme2');
+  context.currentTime = 21;
+  audio.stop('bgm', 5000);
+  assert.equal(audio.channelState('bgm'), 2);
+  audio.resetPlayback();
+  assert.equal(audio.channelState('bgm'), 0);
+  audio.resumeBgm(0, 0);
+  assert.equal(audio.playing.get('bgm'), undefined);
+});
+
+test('SiglusAudio.level parses CONFIG.VOLUME.* with %d prefix grammar and [0,255] validation (#159)', (t) => {
+  const {audio} = mockAudio(
+    t,
+    [],
+    [
+      ['CONFIG.VOLUME.ALL', '200 ; trailing comment'],
+      ['CONFIG.VOLUME.BGM', '128'],
+      ['CONFIG.VOLUME.KOE', '300'], // > 255 -> preset 255
+      ['CONFIG.VOLUME.PCM', '-10'], // < 0 -> preset 255
+      ['CONFIG.VOLUME.SE', 'abc'],  // non-numeric -> preset 255
+      ['CONFIG.VOLUME.MOV', '0'],   // boundary 0 accepted
+    ],
+  );
+  assert.equal(audio.level('ALL'), 200);
+  assert.equal(audio.level('BGM'), 128);
+  assert.equal(audio.level('KOE'), 255);
+  assert.equal(audio.level('PCM'), 255);
+  assert.equal(audio.level('SE'), 255);
+  assert.equal(audio.level('MOV'), 0);
+});
+
+test('Wave-6 Batch 6 (#166-#167): ovkIndex signed/bounded count, playBgmStream volumeFadeEnds, duck1 vs duck2 separation', async (t) => {
+  // #166a: negative int32 count (0xffffffff) -> empty map (native 0x6119e3 jle)
+  const negBuf = new Uint8Array(20);
+  new DataView(negBuf.buffer).setInt32(0, -1, true);
+  const negEntries = await ovkIndex(new BlobSource(new Blob([negBuf])));
+  assert.equal(negEntries.size, 0);
+
+  // #166b: truncated huge positive count completes instantaneously with zero-filled entry 0
+  const hugeBuf = new Uint8Array(20);
+  const hv = new DataView(hugeBuf.buffer);
+  hv.setInt32(0, 0x0800_0000, true); // 134M entries declared, only 1 present
+  hv.setUint32(4, 128, true); // size
+  hv.setUint32(8, 256, true); // offset
+  hv.setUint32(12, 7, true);  // id = 7
+  const hugeEntries = await ovkIndex(new BlobSource(new Blob([hugeBuf])));
+  assert.deepEqual(hugeEntries.get(7), {offset: 256, size: 128});
+  assert.deepEqual(hugeEntries.get(0), {offset: 0, size: 0});
+  assert.equal(hugeEntries.size, 2);
+
+  // #167a: playBgmStream sets volumeFadeEnds so fadeRemaining('bgm') > 0 during fade-in
+  const {audio, context} = mockAudio(t, [], []);
+  const fakeStream = {
+    channels: 2,
+    sampleRate: 48000,
+    frames: 480000,
+    read: async () => new Float32Array(0),
+  };
+  context.currentTime = 5;
+  audio.playBgmStream(
+    {name: 'stream_bgm', stream: fakeStream, sourceRate: 48000, start: 0, loop: true, loopStart: 0, loopEnd: 10},
+    1000,
+    0,
+  );
+  assert.ok(audio.fadeRemaining('bgm') >= 1000, `expected stream fadeRemaining >= 1000, got ${audio.fadeRemaining('bgm')}`);
+  audio.stop('bgm');
+
+  // #167b: script.start_bgm_fade ducks duck1 (BGM / applyAllVolume) ONLY, NOT duck2 (bgmFadeTarget / BGMFADE2) (0x682367..0x6823cc)
+  audio.setVoiceDuck(128);
+  audio.setScriptBgmFade(true);
+  assert.equal(audio.volumeLevel255('BGM'), 128, 'BGM (duck1) is ducked by script.start_bgm_fade');
+  assert.equal(
+    audio.volumeLevel255('PCM', undefined, 2, true, false),
+    255,
+    'PCM with bgmFadeTarget (duck2) is NOT ducked by script.start_bgm_fade',
+  );
+  assert.equal(
+    audio.volumeLevel255('PCM', undefined, 2, false, true),
+    128,
+    'PCM with applyAllVolume (duck1) IS ducked by script.start_bgm_fade',
+  );
+});
+
+test('Wave-6 Batch 9 (#175): BGMFADE2 defaults (500ms), CHRKOE.CNT [0,256] %d validation, and VOLUME_*_ONOFF %d parse', (t) => {
+  // Default config: BGMFADE2 IN_TIME_LEN/OUT_TIME_LEN default to 500ms (0.5s), IN_START/OUT_START to 0 (0x697e5a..0x697e82)
+  const {audio: defAudio} = mockAudio(t, [], []);
+  assert.equal(defAudio.bgmFadeInStart, 0);
+  assert.equal(defAudio.bgmFadeInLen, 0.5);
+  assert.equal(defAudio.bgmFadeOutStart, 0);
+  assert.equal(defAudio.bgmFadeOutLen, 0.5);
+  assert.equal(defAudio.characterGroupCount, 64);
+
+  // Explicit 0, %d comments, out-of-range CHRKOE.CNT (>256 or <0 retains 64), and ONOFF %d
+  const {audio: cfgAudio} = mockAudio(t, [], [
+    ['BGMFADE2.IN_START_TIME', '100 ; start'],
+    ['BGMFADE2.IN_TIME_LEN', '0 ; instant'],
+    ['BGMFADE2.OUT_TIME_LEN', '250 ; fade'],
+    ['CHRKOE.CNT', '300'], // > 256 -> retains preset 64
+    ['CONFIG.VOLUME.SE_ONOFF', '0 ; muted'],
+    ['CONFIG.VOLUME.BGM_ONOFF', '00'],
+  ]);
+  assert.equal(cfgAudio.bgmFadeInStart, 0.1);
+  assert.equal(cfgAudio.bgmFadeInLen, 0);
+  assert.equal(cfgAudio.bgmFadeOutLen, 0.25);
+  assert.equal(cfgAudio.characterGroupCount, 64);
+  assert.equal(cfgAudio.enabled('SE'), false);
+  assert.equal(cfgAudio.enabled('BGM'), false);
+  assert.equal(cfgAudio.enabled('KOE'), true);
+
+  const {audio: validCnt} = mockAudio(t, [], [['CHRKOE.CNT', '12 ; custom']]);
+  assert.equal(validCnt.characterGroupCount, 12);
 });

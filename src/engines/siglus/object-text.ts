@@ -1,3 +1,5 @@
+import {parseNativeInt} from './mwnd.js';
+
 interface ObjectTextRun {
   text: string;
   x: number;
@@ -37,7 +39,8 @@ export function layoutObjectText(value: string, format: ObjectTextLayout): Objec
       continue;
     }
     if (control) {
-      const argument = Number(number) | 0;
+      // Native 1.1.141.3 0x6047bb -> 0x6bd940: digit-by-digit 32-bit signed integer wrap.
+      const argument = parseNativeInt(number, 0);
       if (control === 'C') color = argument;
       else if (control === 'S') size = argument;
       else if (control === 'RX') x += argument;
@@ -57,7 +60,9 @@ export function layoutObjectText(value: string, format: ObjectTextLayout): Objec
     }
     run.text += character;
     units += advance;
-    x += (advance === 1 ? Math.trunc(size / 2) : size) + spaceX;
+    // Native 1.1.141.3 0x604aeb..0x604af7 (inc eax; cdq; sub eax, edx; sar eax):
+    // halfwidth glyphs advance by Math.trunc((size + 1) / 2) + spaceX.
+    x += (advance === 1 ? Math.trunc((size + 1) / 2) : size) + spaceX;
   }
   return runs;
 }

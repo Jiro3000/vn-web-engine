@@ -99,40 +99,51 @@ export function parseSelbtnArgs(args: readonly Argument[], named: readonly numbe
   return {templateNo, items, captureFlag, selStartCallScene, selStartCallZNo, syncType};
 }
 
+function parseSiglusIntPrefix(raw: string | undefined, fallback: number): number {
+  if (raw === undefined) return fallback;
+  const match = /^\s*([+-]?)(\d+)/.exec(raw);
+  if (!match) return fallback;
+  let value = 0;
+  for (const ch of match[2]!) value = (Math.imul(value, 10) + (ch.charCodeAt(0) - 48)) | 0;
+  return match[1] === '-' ? (-value) | 0 : value;
+}
+
 export function readSelbtnTemplate(config: ReadonlyMap<string, string>, templateNo: number): SelbtnTemplate {
-  const prefix = `SELBTN.${String(Math.max(0, templateNo)).padStart(3, '0')}.`;
+  // Native 1.1.141.3: presets in C_tnm_gameexe_ini ctor (0x6989a0) & init_default (0x69783f..0x697994);
+  // Gameexe parser (0x69ec05..0x69f288) uses %d prefix integer grammar.
+  const prefix = `SELBTN.${String(Math.max(0, templateNo | 0)).padStart(3, '0')}.`;
   const pair = (key: string, fallback: [number, number]): [number, number] => {
-    const parts = config.get(prefix + key)?.split(',').map((v) => Number(v.trim()));
+    const raw = config.get(prefix + key);
+    if (raw === undefined) return fallback;
+    const parts = raw.split(',');
     return [
-      Number.isFinite(parts?.[0]) ? parts![0]! : fallback[0],
-      Number.isFinite(parts?.[1]) ? parts![1]! : fallback[1],
+      parseSiglusIntPrefix(parts[0], fallback[0]),
+      parseSiglusIntPrefix(parts[1], fallback[1]),
     ];
   };
-  const intOpt = (key: string, fallback: number): number => {
-    const raw = config.get(prefix + key);
-    return raw !== undefined && Number.isFinite(Number(raw.trim())) ? Number(raw.trim()) | 0 : fallback;
-  };
+  const intOpt = (key: string, fallback: number): number =>
+    parseSiglusIntPrefix(config.get(prefix + key), fallback);
   const baseFile = config.get(prefix + 'BASE_FILE')?.split('"')[1] ?? '';
   const backFile = config.get(prefix + 'BACK_FILE')?.split('"')[1] ?? '';
-  const [baseX, baseY] = pair('BASE_POS', [960, 540]);
-  const [repX, repY] = pair('REP_POS', [0, 108]);
-  const [alignX, alignY] = pair('ALIGN', [1, 1]);
-  const [textX, textY] = pair('MOJI_POS', [0, 50]);
-  const [textAlignX, textAlignY] = pair('MOJI_ALIGN', [1, 1]);
-  const fontSize = Number(config.get(prefix + 'MOJI_SIZE')?.split(',')[0]?.trim() ?? 36) || 36;
-  const maxYCount = Number(config.get(prefix + 'MAX_Y_CNT') ?? 0) || 0;
-  const xRep = Number(config.get(prefix + 'X_REP') ?? 0) || 0;
-  const lineWidth = Math.max(0, intOpt('LINE_WIDTH', 0));
-  const textColor = intOpt('MOJI_COLOR', -1);
+  const [baseX, baseY] = pair('BASE_POS', [0, 0]);
+  const [repX, repY] = pair('REP_POS', [0, 0]);
+  const [alignX, alignY] = pair('ALIGN', [0, 0]);
+  const [textX, textY] = pair('MOJI_POS', [0, 0]);
+  const [textAlignX, textAlignY] = pair('MOJI_ALIGN', [0, 0]);
+  const fontSize = parseSiglusIntPrefix(config.get(prefix + 'MOJI_SIZE')?.split(',')[0], 25);
+  const maxYCount = intOpt('MAX_Y_CNT', 0);
+  const xRep = intOpt('X_REP', 0);
+  const lineWidth = Math.max(0, intOpt('LINE_WIDTH', 100));
+  const textColor = intOpt('MOJI_COLOR', 0);
   const textShadowColor = intOpt('MOJI_SHADOW_COLOR', -1);
   const textFuchiColor = intOpt('MOJI_FUCHI_COLOR', -1);
-  const textHitColor = intOpt('MOJI_HIT_COLOR', -1);
+  const textHitColor = intOpt('MOJI_HIT_COLOR', 5);
   const textHitShadowColor = intOpt('MOJI_HIT_SHADOW_COLOR', -1);
   const textHitFuchiColor = intOpt('MOJI_HIT_FUCHI_COLOR', -1);
-  const btnAction = intOpt('BTN_ACTION', 1);
-  const openAnime = pair('OPEN_ANIME', [0, 0]);
-  const closeAnime = pair('CLOSE_ANIME', [0, 0]);
-  const decideAnime = pair('DECIDE_ANIME', [0, 0]);
+  const btnAction = intOpt('BTN_ACTION', 0);
+  const openAnime = pair('OPEN_ANIME', [1, 500]);
+  const closeAnime = pair('CLOSE_ANIME', [1, 500]);
+  const decideAnime = pair('DECIDE_ANIME', [1, 500]);
   return {
     baseFile,
     backFile,

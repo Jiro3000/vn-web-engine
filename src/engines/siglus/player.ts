@@ -556,6 +556,7 @@ export class SiglusPlayer {
   private systemObjectMoves?: Set<DrawObject>;
   private excallAllocated = false;
   private readonly excallFlags = new Map<number, number>();
+  private excallFlagSize?: number;
   private readonly groupProps = new Map<string, number>();
   private readonly selectionSaves: PlayerSave[] = [];
   private stagedSelectionSave?: PlayerSave;
@@ -1677,18 +1678,18 @@ export class SiglusPlayer {
       case 11: // start_frame_real
         counters.set(id, {
           start: now,
-          from: Number(args[0]),
-          range: {to: Number(args[1]), duration: Number(args[2])},
+          from: Number(args[0] ?? 0) | 0,
+          range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0},
         });
         return 0;
       case 12: // start_frame_loop (1.1.141.3 0x560090 case 12)
       case 13: // start_frame_loop_real
         counters.set(id, {
           start: now,
-          from: Number(args[0]),
-          // Duration stored raw (0x5601f5..0x560201): get leaf 0x5c91e0
+          from: Number(args[0] ?? 0) | 0,
+          // Duration stored raw int32 (0x5601f5..0x560201): get leaf 0x5c91e0
           // returns `to` for duration <= 0 before any loop handling.
-          range: {to: Number(args[1]), duration: Number(args[2]), loop: true},
+          range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0, loop: true},
         });
         return 0;
       case 14: // check_active
@@ -1699,21 +1700,48 @@ export class SiglusPlayer {
     }
   }
 
+  private counterCount(): number {
+    // Native 1.1.141.3 0x696431 (preset 16) & 0x69d627..0x69d659 (#COUNTER . CNT = %d,
+    // validator 0x6a2d80 [0, 256]; invalid/OOB retains preset 16).
+    const raw = this.game?.config?.get('COUNTER.CNT');
+    const parsed = configIntPrefix(raw, 16);
+    return parsed >= 0 && parsed <= 256 ? parsed : 16;
+  }
+
+  private editboxCount(): number {
+    // Native 1.1.141.3 0x697e8c (preset 4) & 0x6a1035..0x6a106e (#EDITBOX . CNT = %d,
+    // validator 0x6a2d80 [0, 256]; invalid/OOB retains preset 4).
+    const raw = this.game?.config?.get('EDITBOX.CNT');
+    const parsed = configIntPrefix(raw, 4);
+    return parsed >= 0 && parsed <= 256 ? parsed : 4;
+  }
+
+  private defaultFlagCount(key: 'FLAG.CNT' | 'GLOBAL_FLAG.CNT' = 'FLAG.CNT'): number {
+    // Native 1.1.141.3 0x6963e0/0x6963f0 (preset 1000) & 0x69d47c..0x69d498 ([0, 10000]).
+    const raw = this.game?.config?.get(key);
+    const parsed = configIntPrefix(raw, 1000);
+    return parsed >= 0 && parsed <= 10000 ? parsed : 1000;
+  }
+
+  private excallFlagCount(): number {
+    return this.excallFlagSize ?? this.defaultFlagCount('FLAG.CNT');
+  }
+
   private counterValue(counter: RealCounter | undefined, elapsed: number): number {
     if (!counter) return 0;
     const {from, range} = counter;
-    if (!range) return from + Math.trunc(elapsed);
+    if (!range) return (from + Math.trunc(elapsed)) | 0;
     // Native get leaf 0x5c91e0: frame-mode duration <= 0 returns `to`
     // (signed jg at 0x5c91f5) BEFORE the loop/turn byte test at 0x5c9220;
     // check_value case 7 takes the same jle shortcut (0x5602fc -> 0x5603a6).
-    if (range.duration <= 0) return range.to;
+    if (range.duration <= 0) return range.to | 0;
     if (range.loop) {
       const duration = range.duration;
       const pos = ((elapsed % duration) + duration) % duration;
-      return from + Math.trunc(((range.to - from) * pos) / duration);
+      return (from + Math.trunc(((range.to - from) * pos) / duration)) | 0;
     }
-    if (elapsed >= range.duration) return range.to;
-    return from + Math.trunc(((range.to - from) * elapsed) / range.duration);
+    if (elapsed >= range.duration) return range.to | 0;
+    return (from + Math.trunc(((range.to - from) * elapsed) / range.duration)) | 0;
   }
 
   private async releaseSystemObjects(): Promise<void> {
@@ -1731,6 +1759,7 @@ export class SiglusPlayer {
     this.systemObjectsDirty = false;
     this.systemObjectMoves = undefined;
     this.excallFlags.clear();
+    this.excallFlagSize = undefined;
     this.systemCounters.clear();
     this.systemFont = undefined;
     this.excallJoypadModeOverride = -1;
@@ -1752,6 +1781,11 @@ export class SiglusPlayer {
     }
     for (const key of [...this.groupProps.keys()]) {
       if (key.startsWith('65.')) this.groupProps.delete(key);
+    }
+    this.worldsByPage?.delete(651);
+    this.worldsByPage?.delete(652);
+    for (const key of [...(this.stageEffects?.keys() ?? [])]) {
+      if (key.startsWith('65.')) this.stageEffects.delete(key);
     }
     this.display.clearSystemObjects();
     this.display.syncObjectButtonGroups(this.activeGroups);
@@ -1953,13 +1987,17 @@ export class SiglusPlayer {
       }
       return this.cgFlags.get(idx) ?? 0;
     }
-    // Stage worlds (member 8 -> receiver 0x56e560): raw dwords 0..8,
-    // +0x234 (13), clamped byte +0x238 (17), intevent chans 18..26 and
-    // bool fields 28..31 (+0x250..) — same storage as the command forms.
-    if ((page === 37 || page === 38) && list === 8 && array === -1 && path.length === 5) {
-      const world = this.worldsByPage?.get(page)?.[path[3]!];
+    // Stage worlds (member 8 -> receiver 0x56e560; also excall.back/front via 0x54d195..0x54d1f7 -> 0x566580):
+    // raw dwords 0..8, +0x234 (13), clamped byte +0x238 (17), intevent chans 18..26 and bool fields 28..31 (+0x250..).
+    const isMainWorldProp = (page === 37 || page === 38) && list === 8 && array === -1 && path.length === 5;
+    const isExcallWorldProp =
+      page === 65 && (list === 1 || list === 2) && path[2] === 8 && path[3] === -1 && path.length === 6;
+    if (isMainWorldProp || isExcallWorldProp) {
+      const worldPage = isExcallWorldProp ? 650 + list! : page;
+      const worldIndex = isExcallWorldProp ? path[4]! : path[3]!;
+      const sub = isExcallWorldProp ? path[5]! : path[4]!;
+      const world = this.worldsByPage?.get(worldPage)?.[worldIndex];
       if (!world) return 0;
-      const sub = path[4]!;
       if (sub >= 0 && sub <= 8) {
         if (value !== undefined) world.values[sub] = Number(value) | 0;
         return this.evalWorldValue(world, sub);
@@ -1997,15 +2035,43 @@ export class SiglusPlayer {
       if (slot < 0 || slot >= this.maskCnt()) return 0;
       const axis = path[3] === 4 ? 'x' : 'y';
       if (value !== undefined) {
-        this.display.setObjectMaskOffset(slot, axis, Number(value));
+        this.display.setObjectMaskOffset(slot, axis, Number(value) | 0);
         this.invalidateMainObjects();
       }
       return this.display.getObjectMaskOffset(slot, axis);
     }
     if (page === 65 && list === 7 && array === -1 && path.length === 4) {
-      const slot = path[3]!;
-      if (value !== undefined) this.excallFlags.set(slot, Number(value));
+      // Native 1.1.141.3 0x54d0c4 -> 0x55d3d0 -> 0x560da0: excall.f bounded to [0, excallFlagCount()).
+      const slot = path[3]! | 0;
+      const limit = typeof this.excallFlagCount === 'function' ? this.excallFlagCount() : 1000;
+      if (slot < 0 || slot >= limit) return 0;
+      if (value !== undefined) this.excallFlags.set(slot, Number(value) | 0);
       return this.excallFlags.get(slot) ?? 0;
+    }
+    if (
+      page === 65 &&
+      list === 7 &&
+      array !== undefined &&
+      INTLIST_BIT_WIDTH[array] &&
+      path[3] === -1 &&
+      path.length === 5
+    ) {
+      // Native 1.1.141.3 0x54d0c4 -> 0x55d3d0 (0x55d587..0x55d629): excall.f bit views.
+      const width = INTLIST_BIT_WIDTH[array]!;
+      const idx = path[4]! | 0;
+      if (idx < 0) return 0;
+      const perWord = 32 / width;
+      const wordIdx = Math.floor(idx / perWord);
+      const limit = typeof this.excallFlagCount === 'function' ? this.excallFlagCount() : 1000;
+      if (wordIdx >= limit) return 0;
+      const mask = (1 << width) - 1;
+      const shift = (idx % perWord) * width;
+      if (value !== undefined) {
+        const cur = this.excallFlags.get(wordIdx) ?? 0;
+        const next = (cur & ~(mask << shift)) | ((Number(value) & mask) << shift);
+        this.excallFlags.set(wordIdx, next);
+      }
+      return ((this.excallFlags.get(wordIdx) ?? 0) >>> shift) & mask;
     }
     if (page === 32 && list !== undefined && INTLIST_BIT_WIDTH[list] && array === -1 && path[3] !== undefined && path[3] >= 0) {
       // 1.1.141.3 0x55d587..0x55d629: G.bit/bit2/bit4/bit16(6)/bit8(7) views alias galleryFlags.
@@ -2114,6 +2180,15 @@ export class SiglusPlayer {
       (path[0] === 70 && path[1] === 31 && path[2] === -1 && path.length === 5)
     ) {
       return this.effectProperty(`${path[0]}.${path[3]}`, path[4]!, value);
+    }
+    if (
+      path[0] === 65 &&
+      (path[1] === 1 || path[1] === 2) &&
+      path[2] === 4 &&
+      path[3] === -1 &&
+      path.length === 6
+    ) {
+      return this.effectProperty(`65.${path[1]}.${path[4]}`, path[5]!, value);
     }
     if (path[0] === 70 && path.length === 2) {
       // 1.1.141.3 0x54d970 (screen): direct screen props alias screen.effect[0] ([screen+0x144]).
@@ -2408,7 +2483,7 @@ export class SiglusPlayer {
       const index = path[address.index + 4]!;
       const offsets = object.positionOffsets?.[axis];
       if (value !== undefined && offsets && index >= 0 && index < offsets.length) {
-        const next = Number(value);
+        const next = Number(value) | 0;
         const hadEvent = axis !== 'z' && Boolean(object.offsetEvents?.[axis]?.delete(index));
         if ((offsets[index] ?? 0) !== next || hadEvent) {
           offsets[index] = next;
@@ -3758,7 +3833,13 @@ export class SiglusPlayer {
   }
 
   private saveSlot(number: number): PlayerSave | undefined {
-    const [slots, slot] = this.saveSlotAddress(number);
+    const abs = number | 0;
+    const total =
+      this.saveCount('SAVE.CNT', 10, 10000) +
+      this.saveCount('QUICK_SAVE.CNT', 3, 10000) +
+      this.saveCount('END_SAVE.CNT', 0, 1);
+    if (abs < 0 || abs >= total) return undefined;
+    const [slots, slot] = this.saveSlotAddress(abs);
     return slots.get(slot);
   }
 
@@ -3856,12 +3937,28 @@ export class SiglusPlayer {
     const start = Number(options.get(3) ?? 0) | 0;
     const offset = Math.max(0, start);
     const requested = Number(options.get(4) ?? 0) | 0;
-    const flagCapacityKey = Array.isArray(reference) && reference.length === 1
-      ? reference[0] === 30 ? 'FLAG.CNT' : reference[0] === 31 ? 'GLOBAL_FLAG.CNT' : undefined
-      : undefined;
-    const capacity = flagCapacityKey ? Number.parseInt(this.game.config?.get(flagCapacityKey) ?? '', 10) : NaN;
-    const limit = Number.isFinite(capacity) ? capacity : Infinity;
-    const count = Math.max(0, Math.min(start + requested, limit) - offset);
+    // Native 1.1.141.3 0x56d510->0x66ce20 / 0x56d6a0->0x66d950 (0x66de1c..0x66de7f):
+    // requested <= 0 skips; otherwise clamp [max(0,start), min(start+requested, listSize)).
+    let limit = Infinity;
+    if (Array.isArray(reference) && reference.length > 0) {
+      const refPath = typeof this.stagePath === 'function' ? this.stagePath([...reference]) : reference;
+      if (refPath.length === 2 && refPath[0] === 65 && refPath[1] === 7) {
+        limit = typeof this.excallFlagCount === 'function' ? this.excallFlagCount() : 1000;
+      } else {
+        const vmSize = (this.vm as {intListSize?: (p: readonly number[]) => number | undefined})?.intListSize?.(refPath);
+        if (vmSize !== undefined) {
+          limit = vmSize;
+        } else if (refPath.length === 1 && refPath[0]! >= 25 && refPath[0]! <= 30) {
+          limit = typeof this.defaultFlagCount === 'function' ? this.defaultFlagCount('FLAG.CNT') : 1000;
+        } else if (refPath.length === 1 && (refPath[0] === 31 || refPath[0] === 32)) {
+          limit = typeof this.defaultFlagCount === 'function' ? this.defaultFlagCount('GLOBAL_FLAG.CNT') : 1000;
+        } else if (refPath.length === 2 && refPath[0] === 83 && refPath[1] === 0) {
+          const parsed = configIntPrefix(this.game?.config?.get('CALL_FLAG.CNT'), 50);
+          limit = parsed >= 0 && parsed <= 256 ? parsed : 50;
+        }
+      }
+    }
+    const count = requested <= 0 ? 0 : Math.max(0, Math.min(start + requested, limit) - offset);
     const name = String(args[0] || 'siglus-capture');
     const filename = name.toLowerCase().endsWith('.' + format) ? name : name + '.' + format;
     const key = this.captureFileKey(filename);
@@ -4113,6 +4210,7 @@ export class SiglusPlayer {
     for (const [index, value] of save.controls?.localExtraModeExist ?? [])
       this.localExtraModeExist.set(index, value);
     this.excallFlags.clear();
+    this.excallFlagSize = undefined;
     for (const [slot, val] of save.excallFlags ?? []) this.excallFlags.set(slot, val);
     (this.worldsByPage ??= new Map()).clear();
     for (const [page, worlds] of save.worlds ?? []) {
@@ -5511,9 +5609,9 @@ export class SiglusPlayer {
 
   private historyCapacity(): number {
     // disc-132: anemoi 1.1.141.3 0x6979b1 defaults HISTORY_CNT to 256.
-    // 0x69f2e7..0x69f320 accepts a configured count from 0 to 1024.
-    const count = Number(this.game.config.get('MSGBK.HISTORY_CNT') ?? 256);
-    return Number.isInteger(count) && count >= 0 && count <= 1024 ? count : 256;
+    // 0x69f2e7..0x69f320 parses %d (0x6be460) and accepts [0, 1024] (else retains 256).
+    const count = configIntPrefix(this.game.config.get('MSGBK.HISTORY_CNT'), 256);
+    return count >= 0 && count <= 1024 ? count : 256;
   }
 
   private appendHistory(entry: SiglusHistoryEntry): void {
@@ -7312,9 +7410,15 @@ export class SiglusPlayer {
       }
       return 0;
     }
+    if (root === 40 && member === 1 && path.length === 2) {
+      // Native 1.1.141.3 C_elm_counter_list (0x55fff9..0x560018): get_size.
+      return typeof this.counterCount === 'function' ? this.counterCount() : 16;
+    }
     if (root === 40 && member === -1 && path.length === 4) {
-      const id = path[2]!;
+      const id = path[2]! | 0;
       const operation = path[3]!;
+      const limit = typeof this.counterCount === 'function' ? this.counterCount() : 16;
+      if (id < 0 || id >= limit) return 0;
       if (operation === 6 || operation === 8) {
         // 1.1.102.1 (0x533c17 -> 0x64b4f0) yields to the frame loop while waiting.
         // A newly enabled object, such as the staff roll, must be drawn first.
@@ -7627,9 +7731,62 @@ export class SiglusPlayer {
             return font.shadow ?? -1;
         }
       }
+      if (member === 7 && (path.length === 3 || (path.length === 4 && INTLIST_BIT_WIDTH[path[2]!])) ) {
+        // Native 1.1.141.3 0x54d0c4 -> 0x55d3d0: excall.f full C_elm_int_list + bit-view commands.
+        const bitWidth = path.length === 4 ? INTLIST_BIT_WIDTH[path[2]!]! : 32;
+        const op = path[path.length - 1]!;
+        const limit = typeof this.excallFlagCount === 'function' ? this.excallFlagCount() : 1000;
+        const perWord = 32 / bitWidth;
+        const viewLimit = limit * perWord;
+        const writeBit = (idx: number, val: number): void => {
+          if (idx < 0 || idx >= viewLimit) return;
+          if (bitWidth === 32) {
+            this.excallFlags.set(idx, val | 0);
+            return;
+          }
+          const wordIdx = Math.floor(idx / perWord);
+          const mask = (1 << bitWidth) - 1;
+          const shift = (idx % perWord) * bitWidth;
+          const cur = this.excallFlags.get(wordIdx) ?? 0;
+          this.excallFlags.set(wordIdx, (cur & ~(mask << shift)) | ((val & mask) << shift));
+        };
+        if (op === 1) {
+          const start = n(0) | 0;
+          for (let i = 1; i < args.length; i++) writeBit((start + i - 1) | 0, Number(args[i]) | 0);
+          return 0;
+        }
+        if (op === 2) {
+          // Native 0x55d64f -> 0x560cd0: excall.f is resizable (excall.alloc calls 0x560cd0).
+          const next = Math.max(0, n(0) | 0);
+          this.excallFlagSize = next;
+          for (const key of [...this.excallFlags.keys()]) {
+            if (key >= next) this.excallFlags.delete(key);
+          }
+          return 0;
+        }
+        if (op === 8) {
+          const first = n(0) | 0;
+          const last = n(1) | 0;
+          const fill = args.length >= 3 ? n(2) | 0 : 0;
+          const lo = Math.max(0, first);
+          const hi = Math.min(viewLimit - 1, last);
+          for (let i = lo; i <= hi; i++) writeBit(i, fill);
+          return 0;
+        }
+        if (op === 9) return viewLimit;
+        if (op === 10) {
+          this.excallFlags.clear();
+          return 0;
+        }
+      }
+      if (member === 6 && path.length === 3 && path[2] === 1) {
+        return typeof this.counterCount === 'function' ? this.counterCount() : 16;
+      }
       if (member === 6 && path.length === 5 && path[2] === -1) {
-        const id = path[3]!;
+        const id = path[3]! | 0;
         const operation = path[4]!;
+        const limit = typeof this.counterCount === 'function' ? this.counterCount() : 16;
+        if (id < 0 || id >= limit) return 0;
         if (operation === 6 || operation === 8) {
           await this.renderObjects();
           const elapsed = this.counter(this.systemCounters, id, 1, []) ?? 0;
@@ -7649,6 +7806,14 @@ export class SiglusPlayer {
           return this.selectGroup(group, path[5] === 1, args, propKeyPrefix);
         return this.groupCommand(group, path[5]!, args, propKeyPrefix);
       }
+      if ((member === 1 || member === 2) && path[2] === 8) {
+        // 1.1.141.3 0x54d195/0x54d1c7 -> 0x566580 (member 8 = world_list -> 0x56e560)
+        return this.worldCommand(650 + member, 8, [650 + member, ...path.slice(2)], args);
+      }
+      if ((member === 1 || member === 2) && path[2] === 4 && path[3] === -1 && path.length >= 6) {
+        // 1.1.141.3 0x54d195/0x54d1c7 -> 0x566580 (member 4 = effect_list -> 0x54e140)
+        return this.effectCommand(`65.${member}.${path[4]}`, path.slice(5), args);
+      }
       if (path.length === 3 && (member === 1 || member === 2) && path[2] === 2) return undefined;
       if ((member === 1 || member === 2) && path[2] === 2)
         return this.objectCommand({...command, path});
@@ -7662,6 +7827,12 @@ export class SiglusPlayer {
         this.systemObjects = new Map();
         this.systemBackObjects = new Map();
         this.excallFlags.clear();
+        this.excallFlagSize = undefined;
+        this.worldsByPage?.delete(651);
+        this.worldsByPage?.delete(652);
+        for (const key of [...(this.stageEffects?.keys() ?? [])]) {
+          if (key.startsWith('65.')) this.stageEffects.delete(key);
+        }
         return 0;
       }
       if (path.length === 2 && member === 5) {
@@ -8074,16 +8245,18 @@ export class SiglusPlayer {
         const parsed = configIntPrefix(this.game?.config?.get(key), preset);
         return parsed >= 0 && parsed <= max ? parsed : preset;
       };
-      const quickUnifiedSlot = (rel: number): [Map<number, PlayerSave>, number] | undefined => {
+      const unifiedSlot = (absRaw: number): [Map<number, PlayerSave>, number] | undefined => {
         const saveCnt = quickCountOf('SAVE.CNT', 10, 10000);
-        const total = saveCnt + quickCountOf('QUICK_SAVE.CNT', 3, 10000) + quickCountOf('END_SAVE.CNT', 0, 1);
-        const abs = (rel + saveCnt) | 0;
+        const quickCnt = quickCountOf('QUICK_SAVE.CNT', 3, 10000);
+        const total = saveCnt + quickCnt + quickCountOf('END_SAVE.CNT', 0, 1);
+        const abs = absRaw | 0;
         if (abs < 0 || abs >= total) return undefined;
         if (abs < saveCnt) return [this.saves, abs];
-        if (abs < saveCnt + quickCountOf('QUICK_SAVE.CNT', 3, 10000))
-          return [this.quickSaves, abs - saveCnt];
-        return [this.endSaves, abs - saveCnt - quickCountOf('QUICK_SAVE.CNT', 3, 10000)];
+        if (abs < saveCnt + quickCnt) return [this.quickSaves, abs - saveCnt];
+        return [this.endSaves, abs - saveCnt - quickCnt];
       };
+      const quickUnifiedSlot = (rel: number): [Map<number, PlayerSave>, number] | undefined =>
+        unifiedSlot(((rel | 0) + quickCountOf('SAVE.CNT', 10, 10000)) | 0);
       const quickSlotAt = (rel: number): PlayerSave | undefined => {
         const addr = quickUnifiedSlot(rel);
         return addr ? addr[0]?.get(addr[1]) : undefined;
@@ -8109,7 +8282,7 @@ export class SiglusPlayer {
         const save = member === 180 ? slot : quick;
         if (save) {
           const addr =
-            member === 180 ? this.saveSlotAddress(n(0)) : quickUnifiedSlot(n(0));
+            member === 180 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));
           if (addr) await this.writeSlot(addr[0], addr[1], {...save, comment: s(1)});
         }
         return 0;
@@ -8138,18 +8311,23 @@ export class SiglusPlayer {
         ][member - (member <= 77 ? 70 : 171)]!;
       }
       if (member === 19 || member === 65) {
-        const [slots, index] =
-          member === 19 ? this.saveSlotAddress(n(0)) : ([this.quickSaves, n(0)] as const);
+        // Native 0x56be5d/0x56becf -> 0x662330: quick_del adds SAVE.CNT and
+        // bounds-checks 0 <= abs < SAVE.CNT + QUICK_SAVE.CNT + END_SAVE.CNT.
+        const addr = member === 19 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));
+        if (!addr) return 0;
+        const [slots, index] = addr;
         if (!slots.has(index)) return 0;
         await this.updateSlots(slots, [[index, undefined]]);
         return 1;
       }
       if (member === 22 || member === 66) {
-        // 1.1.141.3 0x56be3f -> 0x662780 swaps any two distinct indices in the unified slot space.
-        const [slots, first] =
-          member === 22 ? this.saveSlotAddress(n(0)) : ([this.quickSaves, n(0)] as const);
-        const [other, second] =
-          member === 22 ? this.saveSlotAddress(n(1)) : ([this.quickSaves, n(1)] as const);
+        // 1.1.141.3 0x56be3f/0x56bea2 -> 0x662780 swaps any two distinct in-bounds
+        // indices in the unified slot space (quick_swap adds SAVE.CNT to both).
+        const firstAddr = member === 22 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));
+        const secondAddr = member === 22 ? unifiedSlot(n(1)) : quickUnifiedSlot(n(1));
+        if (!firstAddr || !secondAddr) return 0;
+        const [slots, first] = firstAddr;
+        const [other, second] = secondAddr;
         if (slots === other && first === second) return 0;
         const source = slots.get(first);
         const target = other.get(second);
@@ -8166,11 +8344,13 @@ export class SiglusPlayer {
         return 1;
       }
       if (member === 67 || member === 128) {
-        // 1.1.141.3 0x56be21/0x56be75 -> 0x6624f0 copies across the unified slot space.
-        const [srcSlots, srcIndex] =
-          member === 67 ? this.saveSlotAddress(n(0)) : ([this.quickSaves, n(0)] as const);
-        const [dstSlots, dstIndex] =
-          member === 67 ? this.saveSlotAddress(n(1)) : ([this.quickSaves, n(1)] as const);
+        // 1.1.141.3 0x56be21/0x56be75 -> 0x6624f0 copies across the unified slot
+        // space with 0 <= abs < total bounds (quick_copy adds SAVE.CNT to both).
+        const srcAddr = member === 67 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));
+        const dstAddr = member === 67 ? unifiedSlot(n(1)) : quickUnifiedSlot(n(1));
+        if (!srcAddr || !dstAddr) return 0;
+        const [srcSlots, srcIndex] = srcAddr;
+        const [dstSlots, dstIndex] = dstAddr;
         if (srcSlots === dstSlots && srcIndex === dstIndex) return 0;
         const save = srcSlots.get(srcIndex);
         if (!save) return 0;
@@ -8179,10 +8359,11 @@ export class SiglusPlayer {
       }
       if (member === 249 || member === 18) {
         if (!this.syscomMenuFlags('SAVE')[1] || !this.savePoint) return 0;
-        // In 1.1.102.1 the absolute save index can also address quick slots
-        // (0x633260); the quick-save command adds the regular slot count (0x633360).
-        const [slots, index] =
-          member === 249 ? this.saveSlotAddress(n(0)) : ([this.quickSaves, n(0)] as const);
+        // Native 0x56ad88 -> 0x66bc70 (save) & 0x56adf1 -> 0x66bf30 (quick_save,
+        // adds SAVE.CNT at 0x66bf7f) both check 0 <= abs < total in 0x660cf0.
+        const addr = member === 249 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));
+        if (!addr) return 0;
+        const [slots, index] = addr;
         await this.writeSlot(slots, index, {
           ...this.savePoint,
           timestamp: Date.now(),
@@ -8196,10 +8377,11 @@ export class SiglusPlayer {
       if (member === 256 || member === 20) {
         const save = member === 256 ? slot : quick;
         if (save && this.syscomMenuFlags('LOAD')[1]) {
-          // Native tnm_syscom_load (0x66be60) & tnm_syscom_quick_load (0x66bf30):
-          // args[2] (se_flag) plays SE.005; args[3] (wipe_flag) applies LOAD.WIPE duration.
+          // Native tnm_syscom_load (0x66be60) & tnm_syscom_quick_load (0x66c150):
+          // args[2] (se_flag) plays SE.005; args[3] (wipe_flag) queues LOAD.WIPE
+          // (0x66beea / 0x66c1e9).
           this.pendingLoadSound = Boolean(n(2));
-          this.pendingLoadWipe = member === 256 && args.length >= 4 && Boolean(n(3));
+          this.pendingLoadWipe = args.length >= 4 && Boolean(n(3));
           if (this.systemCallActive) {
             this.selectedSave = save;
             this.vm.returnFromHostScene();
@@ -8261,8 +8443,9 @@ export class SiglusPlayer {
       }
       if (member === 182 || member === 185) {
         // Native 0x568857 offsets quick slots into the shared range used at 0x652bb0.
-        const firstQuick = this.saveCount('SAVE.CNT', 10, 10000);
-        const [slots, slotIndex] = this.saveSlotAddress(n(0) + (member === 185 ? firstQuick : 0));
+        const addr = member === 185 ? quickUnifiedSlot(n(0)) : unifiedSlot(n(0));
+        if (!addr) return 0;
+        const [slots, slotIndex] = addr;
         const listRef = args[1];
         // Native 0x56b64d/0x56b669 (182): ofs stored unclamped, passed raw as
         // ofs+i to element leaf 0x560da0 (0x56b6e7) which rejects negative/OOB.
@@ -8495,8 +8678,9 @@ export class SiglusPlayer {
         const endCount = this.saveCount('END_SAVE.CNT', 0, 1);
         const endSave = endCount > 0 ? this.endSaves.get(0) : undefined;
         if (!endSave || !this.syscomMenuFlags('LOAD')[1]) return 0;
-        // End-load takes warning, sound, and transition flags (1.1.141.3 at 0x66c480).
+        // Native tnm_syscom_end_load (0x66c480): arg1=se_flag (0x66c529), arg2=wipe_flag (0x66c50f).
         this.pendingLoadSound = Boolean(n(1));
+        this.pendingLoadWipe = args.length >= 3 && Boolean(n(2));
         if (this.systemCallActive) {
           this.selectedSave = endSave;
           this.vm.returnFromHostScene();
@@ -8527,7 +8711,9 @@ export class SiglusPlayer {
         }
         if (member === 273) {
           if (!save || !this.syscomMenuFlags('LOAD')[1]) return 0;
+          // Native tnm_syscom_inner_load (0x66c560): arg2=se_flag, arg3=wipe_flag (0x66c5ec).
           this.pendingLoadSound = Boolean(n(2));
+          this.pendingLoadWipe = args.length >= 4 && Boolean(n(3));
           if (this.systemCallActive) {
             this.selectedSave = save;
             this.vm.returnFromHostScene();
@@ -8851,7 +9037,7 @@ export class SiglusPlayer {
       return 0;
     }
     if (root === 64 && member === 76) {
-      this.autoModeMojiCnt = n(0);
+      this.autoModeMojiCnt = n(0) | 0;
       return 0;
     }
     if (root === 64 && member === 74) {
@@ -8923,8 +9109,10 @@ export class SiglusPlayer {
       this.display.clearEditBoxInputs();
       return 0;
     }
-    if (root === 97 && member === -1 && path.length === 4)
-      return this.display.editBox(path[2]!, path[3]!, n, s);
+    if (root === 97 && member === -1 && path.length === 4) {
+      const idx = path[2]! | 0;
+      return idx >= 0 && idx < (this.editboxCount?.() ?? 4) ? this.display.editBox(idx, path[3]!, n, s) : path[3] === 3 ? '' : 0;
+    }
     if (root === 24) {
       // keylist (1.1.141.3 0x552ff0 -> 0x553230 / 0x6c0ba0 / 0x6c0c00)
       if (member === -1 && path.length === 4) {
@@ -9164,19 +9352,23 @@ export class SiglusPlayer {
         return 0;
       }
       if (operation >= 0 && operation <= 7) {
-        const parameters = args.at(-1);
+        // Native 1.1.141.3 0x54ea00 (0x54ec6f..0x54ec9f): parameter list is the
+        // last POSITIONAL argument (al_end), never a trailing named argument;
+        // overload thresholds (4/5/7) likewise count positional args only.
+        const positionalCount = args.length - command.named.length;
+        const parameters = positionalCount > 0 ? args[positionalCount - 1] : undefined;
         if (!Array.isArray(parameters)) return undefined;
-        const type = n(0);
-        const period = n(1);
-        const cycles = n(2);
-        const decayCycles = args.length >= 5 ? n(3) : 0;
+        const type = n(0) | 0;
+        const period = n(1) | 0;
+        const cycles = n(2) | 0;
+        const decayCycles = positionalCount >= 5 ? n(3) | 0 : 0;
         // 1.1.141.3 0x54ea00 lines 89-134: ops 0..3 default order=[0, 0] (stage only);
         // ops 4..7 (start_all*) default order=[INT32_MIN, INT32_MAX] (all orders incl. mwnd);
-        // overload 2+ (args.length >= 7) supplies explicit begin_order (arg4), end_order (arg5).
+        // overload 2+ (positionalCount >= 7) supplies explicit begin_order (arg4), end_order (arg5).
         const defaultAll = operation >= 4;
-        const beginOrder = args.length >= 7 ? n(4) | 0 : defaultAll ? -2147483648 : 0;
-        const endOrder = args.length >= 7 ? n(5) | 0 : defaultAll ? 2147483647 : 0;
-        const mwndOrder = Number(this.game?.config?.get('MWND.ORDER') ?? 200) | 0;
+        const beginOrder = positionalCount >= 7 ? n(4) | 0 : defaultAll ? -2147483648 : 0;
+        const endOrder = positionalCount >= 7 ? n(5) | 0 : defaultAll ? 2147483647 : 0;
+        const mwndOrder = configIntPrefix(this.game?.config?.get('MWND.ORDER'), 200);
         const shakeAll = endOrder >= mwndOrder || beginOrder < 0;
         if (this.skipping || this.quakeStopped) return 0;
         let duration = 0;
@@ -9201,7 +9393,7 @@ export class SiglusPlayer {
             period,
             cycles,
             decayCycles,
-            Number(parameters[0] ?? 0),
+            Number(parameters[0] ?? 0) | 0,
             direction,
             type === 1,
             shakeAll,
@@ -9214,9 +9406,9 @@ export class SiglusPlayer {
             period,
             cycles,
             decayCycles,
-            Number(parameters[0] ?? 0),
-            Number(parameters[1] ?? 0),
-            Number(parameters[2] ?? 0),
+            Number(parameters[0] ?? 0) | 0,
+            Number(parameters[1] ?? 0) | 0,
+            Number(parameters[2] ?? 0) | 0,
             shakeAll,
             quakeContainer,
           );
@@ -9363,9 +9555,8 @@ export class SiglusPlayer {
       await this.loadCgTable();
       if (member === 0) {
         // Native member 0 delegates to the intlist dispatcher 0x55d3d0 on
-        // the embedded flag vector (0x55f7d2): sets/get_size/clear/init
-        // mirror the fixed intlists; resize is locked (no-op); bit views
-        // (3..7) are not yet mirrored.
+        // the embedded flag vector (0x55f7d2), including recursive bit views
+        // (3..7 at 0x55d587..0x55d624) with sets/get_size/clear/init and locked resize.
         const sub = path[2];
         const count = this.cgFlagCount();
         if (path.length === 4 && sub === -1) {
@@ -9438,6 +9629,7 @@ export class SiglusPlayer {
             persist();
             return 0;
           }
+          if (path.length === 4 && path[3] === 2) return 0;
           if (path.length === 4 && path[3] === 8 && (args.length === 2 || args.length === 3)) {
             const first = Math.max(0, n(0) | 0);
             const last = n(1) | 0;
@@ -9449,6 +9641,11 @@ export class SiglusPlayer {
             return 0;
           }
           if (path.length === 4 && path[3] === 9) return (count * (32 / bitWidth)) | 0;
+          if (path.length === 4 && path[3] === 10) {
+            this.cgFlags.clear();
+            persist();
+            return 0;
+          }
         }
         this.recordUnhandled(this.unhandledCommands, path, command.scene, command.line);
         return 0;
@@ -9457,17 +9654,18 @@ export class SiglusPlayer {
         return this.cgTable.get(s(0).toLowerCase()) ?? -1;
       }
       if (member === 2) {
-        // Native 0x55f96f: bound leaf 0x560da0 over the flag vector; NULL -> 0,
-        // else the raw stored dword (no booleanization).
+        // Native 0x55f950..0x55f99f: missing name -> -1; found name routes
+        // through bound leaf 0x560da0 (OOB -> 0, in-bounds -> raw stored dword).
         const flagNo = this.cgTable.get(s(0).toLowerCase());
         if (flagNo === undefined) return -1;
+        if (flagNo < 0 || flagNo >= this.cgFlagCount()) return 0;
         return this.cgFlags.get(flagNo) ?? 0;
       }
       if (member === 3) {
-        // cgtable.set_flag_value_by_name (0x67e980 / 0x6899b0): stores arg1 raw
-        // ([eax] = arg1 at 0x6899fc), no boolean clamp.
+        // cgtable.set_flag_value_by_name (0x6899b0): bound leaf 0x560da0 skips
+        // OOB writes; in-bounds stores raw arg1 dword ([eax] = arg1 at 0x6899fc).
         const flagNo = this.cgTable.get(s(0).toLowerCase());
-        if (flagNo !== undefined) {
+        if (flagNo !== undefined && flagNo >= 0 && flagNo < this.cgFlagCount()) {
           this.cgFlags.set(flagNo, n(1) | 0);
           localStorage.setItem(this.game.saveKey + ':cgtable', JSON.stringify([...this.cgFlags.entries()]));
         }
@@ -9478,10 +9676,12 @@ export class SiglusPlayer {
       if (member === 5 || member === 6) {
         const flags = this.cgEntryFlags;
         if (!flags?.length) return 0;
+        const count = this.cgFlagCount();
         let viewed = 0;
-        // Native counter leaf 0x689930: entry counts iff stored value == 1
-        // exactly (cmp dword [eax],1 at 0x689992).
-        for (const flag of flags) if (flag !== undefined && this.cgFlags.get(flag) === 1) viewed++;
+        // Native counter leaf 0x689930: bound leaf 0x560da0 rejects OOB flags;
+        // in-bounds entry counts iff stored value == 1 exactly (cmp dword [eax],1 at 0x689992).
+        for (const flag of flags)
+          if (flag !== undefined && flag >= 0 && flag < count && this.cgFlags.get(flag) === 1) viewed++;
         if (member === 5 || viewed === 0) return viewed;
         return Math.max(1, Math.trunc((viewed * 100) / flags.length));
       }
@@ -9496,15 +9696,19 @@ export class SiglusPlayer {
         return 0;
       }
       if (member === 9) {
-        // Native set_all (0x55f873-0x55f876): stores the raw arg0 dword for
-        // every entry's flag (bound leaf skips null pointers).
-        for (const flagNo of this.cgTable.values()) this.cgFlags.set(flagNo, n(0) | 0);
+        // Native set_all (0x55f864..0x55f876): bound leaf 0x560da0 skips OOB
+        // flag indices; in-bounds entries store the raw arg0 dword.
+        const count = this.cgFlagCount();
+        const value = n(0) | 0;
+        for (const flagNo of this.cgTable.values()) {
+          if (flagNo >= 0 && flagNo < count) this.cgFlags.set(flagNo, value);
+        }
         localStorage.setItem(this.game.saveKey + ':cgtable', JSON.stringify([...this.cgFlags.entries()]));
         return 0;
       }
       if (member === 10) {
-        // 1.1.141.3 0x55f780: cgtable.get_name_by_flag_no
-        return this.cgNameByFlag.get(n(0)) ?? '';
+        // 1.1.141.3 0x55f9cb..0x55fa00: cgtable.get_name_by_flag_no (int32 key).
+        return this.cgNameByFlag.get(n(0) | 0) ?? '';
       }
     }
     if (root === 123) {
@@ -9661,10 +9865,10 @@ export class SiglusPlayer {
       const evKey = `${slot}.${axis}`;
       if (op === 0 || op === 7) {
         const target = n(0) | 0;
-        const duration = n(1);
+        const duration = n(1) | 0;
         // Raw signed delay: native leaf 0x55db90 stores arg2 to [chan+0x10]
         // unclamped; eval 0x5d3d40 subtracts it (negative delay pre-advances).
-        const waitDelay = n(2);
+        const waitDelay = n(2) | 0;
         const easing = n(3) | 0;
         const from =
           args.length >= 5 ? n(4) | 0 : (this.display.getObjectMaskOffset?.(slot, axis) ?? 0);
@@ -9695,8 +9899,8 @@ export class SiglusPlayer {
         // delay stored raw signed (no clamp in the leaves).
         const from = n(0) | 0;
         const target = n(1) | 0;
-        const duration = n(2);
-        const waitDelay = n(3);
+        const duration = n(2) | 0;
+        const waitDelay = n(3) | 0;
         const easing = n(4) | 0;
         const now = performance.now();
         if (duration !== 0) {
@@ -9727,21 +9931,19 @@ export class SiglusPlayer {
         return 0;
       }
       if (op === 4 || op === 10) {
-        // 1.1.141.3 0x55db90 / 0x677bc0: wait/wait_key only waits/clears one-shot (mode=0) events, preserving loop/turn.
+        // 1.1.141.3 0x55db90 / 0x67dd50: wait/wait_key only waits/clears one-shot (mode=0) events;
+        // wait_key (10) returns 1 when interrupted by skip/key (0x67de37), 0 otherwise.
         if (this.objectsDirty) await this.renderObjects();
         const ev = this.maskEvents.get(evKey);
         if (ev && ev.mode === 0) {
-          if (!this.skipping) {
-            const rem = Math.ceil(ev.endAt - performance.now());
-            if (rem > 0) {
-              const skipped = await this.delay(rem, op === 10);
-              this.maskEvents.delete(evKey);
-              this.display.setObjectMaskEvent?.(slot, axis, undefined);
-              return op === 10 ? Number(skipped) : 0;
-            }
+          const rem = Math.ceil(ev.endAt - performance.now());
+          let skipped = 0;
+          if (rem > 0) {
+            skipped = this.skipping ? (op === 10 ? 1 : 0) : await this.delay(rem, op === 10);
           }
           this.maskEvents.delete(evKey);
           this.display.setObjectMaskEvent?.(slot, axis, undefined);
+          return op === 10 ? Number(Boolean(skipped)) : 0;
         }
         return 0;
       }
@@ -9796,8 +9998,8 @@ export class SiglusPlayer {
       return 0;
     }
     if (root === 46 && member === 10) {
-      // 1.1.141.3 converts the requested logical coordinates to the native window's cursor position.
-      this.display.movePointer(n(0), n(1));
+      // 1.1.141.3 0x552ef6: int32 logical coordinates converted to native window cursor position.
+      this.display.movePointer(n(0) | 0, n(1) | 0);
       return 0;
     }
     if (root === 188 && member === 0 && path.length === 5 && path[2] === -1)
@@ -10178,9 +10380,9 @@ export class SiglusPlayer {
           }
           if (rest[0] === 1) return [38, ...rest.slice(1)];
           if (rest[0] === 2) return [37, ...rest.slice(1)];
-          // 1.1.141.3 0x54d0cc & 0x54d102: excall[0] routes f[] (7) and counter[] (6) to story state.
+          // 1.1.141.3 0x54d0cc & 0x54d102: excall[0] routes f[] (7 -> [0xae1a50]+0x398 = F, root 30) and counter[] (6) to story state.
           if (rest[0] === 6) return [40, ...rest.slice(1)];
-          if (rest[0] === 7) return [29, ...rest.slice(1)];
+          if (rest[0] === 7) return [30, ...rest.slice(1)];
           return [65, ...rest];
         }
         return this.stagePath([65, ...rest]);
@@ -10590,8 +10792,11 @@ export class SiglusPlayer {
     }
     if (command === 39) {
       this.clearObjectFrameActions(objectPath);
+      // Native 1.1.141.3 0x55ae7a -> 0x5f5100 (0x5f5131..0x5f5195):
+      // moji_size=12, space=(0,0), moji_cnt=0, colors=MWND.{MOJI,SHADOW,FUCHI}_COLOR, shadowMode=-1.
       const inExcall = this.systemCallActive || path[0] === 65;
       const resolved = inExcall ? this.resolveFont(this.systemFont) : this.storyFont();
+      const defaults = parseMwndColors(this.game?.config ?? new Map(), -1);
       page.set(id!, {
         type: 3,
         name: '',
@@ -10605,7 +10810,14 @@ export class SiglusPlayer {
           font: resolved.name,
           bold: resolved.bold,
           shadow: resolved.shadow,
-          size: 32,
+          size: 12,
+          spaceX: 0,
+          spaceY: 0,
+          maxChars: 0,
+          color: defaults.mojiColor,
+          shadowColor: defaults.shadowColor,
+          outlineColor: defaults.fuchiColor,
+          shadowMode: -1,
         },
       });
       return 0;
@@ -10934,9 +11146,9 @@ export class SiglusPlayer {
       return 0;
     }
     if (command === 111 && path[index + 3] === 2) {
-      // object.f.resize(n) (0x55d3d0)
+      // object.f.resize(n) (0x55d3d0 -> 0x560cd0): int32 count clamped >= 0
       const flags = (object.flags ??= []);
-      const size = Math.max(0, n(0));
+      const size = Math.max(0, n(0) | 0);
       while (flags.length < size) flags.push(0);
       flags.length = size;
       return 0;
@@ -10959,10 +11171,56 @@ export class SiglusPlayer {
       flags.fill(0);
       return 0;
     }
+    if (
+      command === 111 &&
+      path[index + 3] !== undefined &&
+      INTLIST_BIT_WIDTH[path[index + 3]!] &&
+      path.length === index + 5
+    ) {
+      // object.f.bit/bit2/bit4/bit16(6)/bit8(7) commands (0x55abb6 -> 0x55d3d0): 1=sets, 2=resize, 8=clear, 9=get_size, 10=init
+      const width = INTLIST_BIT_WIDTH[path[index + 3]!]!;
+      const op = path[index + 4]!;
+      const flags = (object.flags ??= []);
+      const perWord = 32 / width;
+      const mask = (1 << width) - 1;
+      const viewLimit = (flags.length * perWord) | 0;
+      const writeBit = (idx: number, val: number): void => {
+        if (idx < 0 || idx >= viewLimit) return;
+        const wordIdx = Math.floor(idx / perWord);
+        const shift = (idx % perWord) * width;
+        const cur = flags[wordIdx] ?? 0;
+        flags[wordIdx] = (cur & ~(mask << shift)) | ((val & mask) << shift);
+      };
+      if (op === 1) {
+        const start = n(0) | 0;
+        for (let i = 1; i < args.length; i++) writeBit(start + i - 1, n(i) | 0);
+        return 0;
+      }
+      if (op === 2) {
+        const size = Math.max(0, n(0) | 0);
+        while (flags.length < size) flags.push(0);
+        flags.length = size;
+        return 0;
+      }
+      if (op === 8 && (args.length === 2 || args.length === 3)) {
+        const first = n(0) | 0;
+        const last = n(1) | 0;
+        const fill = args.length >= 3 ? n(2) | 0 : 0;
+        const lo = Math.max(0, first);
+        const hi = Math.min(viewLimit - 1, last);
+        for (let i = lo; i <= hi; i++) writeBit(i, fill);
+        return 0;
+      }
+      if (op === 9) return viewLimit;
+      if (op === 10) {
+        flags.fill(0);
+        return 0;
+      }
+    }
     if (command === 141 && path[index + 3] === 2) {
-      // object.tr_rep.resize(n) (0x55d9f0)
+      // object.tr_rep.resize(n) (0x55d9f0 -> 0x561640): int32 count clamped >= 0
       const trs = (object.trOffsets ??= []);
-      const size = Math.max(0, n(0));
+      const size = Math.max(0, n(0) | 0);
       while (trs.length < size) trs.push(255);
       trs.length = size;
       return 0;
@@ -10977,13 +11235,16 @@ export class SiglusPlayer {
       return 0;
     }
     if (command === 91 && path.length === index + 4) {
-      // object.all_eve: 0=end, 1=wait, 2=check (1.1.141.3 at 0x55a85f).
+      // object.all_eve: 0=end (0x5fff20), 1=wait (0x67de60), 2=check (0x600170) (1.1.141.3 at 0x55a85f).
       const op = path[index + 3];
       if (op === 0) {
         object.positionEvents = undefined;
         object.scaleEvents = undefined;
         object.offsetEvents = undefined;
         object.horizontalMotion = undefined;
+        object.movement = undefined;
+        object.movementStarted = undefined;
+        object.movementElapsed = undefined;
         object.opacity = undefined;
         object.opacityStarted = undefined;
         object.opacityElapsed = undefined;
@@ -10999,6 +11260,9 @@ export class SiglusPlayer {
         };
         if (object.opacity && object.opacityStarted !== undefined) {
           consider(object.opacity[1] + object.opacity[2] - (now - object.opacityStarted));
+        }
+        if (object.movement && object.movementStarted !== undefined) {
+          consider(object.movement[1] + object.movement[2] - (now - object.movementStarted));
         }
         if (object.horizontalMotion) {
           consider(
@@ -11018,6 +11282,10 @@ export class SiglusPlayer {
         }
         for (const map of [object.offsetEvents?.x, object.offsetEvents?.y]) {
           for (const ev of map?.values() ?? []) {
+            if (ev.time.iterations === Infinity) {
+              if (op === 2) return 1;
+              continue;
+            }
             consider(Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0) - (now - ev.started));
           }
         }
@@ -11027,6 +11295,23 @@ export class SiglusPlayer {
         }
         if (op === 2) return Number(maxRem > 0);
         if (maxRem > 0 && !this.skipping) await this.delay(maxRem, false);
+        object.positionEvents = undefined;
+        object.scaleEvents = undefined;
+        object.horizontalMotion = undefined;
+        object.movement = undefined;
+        object.movementStarted = undefined;
+        object.movementElapsed = undefined;
+        object.opacity = undefined;
+        object.opacityStarted = undefined;
+        object.opacityElapsed = undefined;
+        for (const map of [object.offsetEvents?.x, object.offsetEvents?.y]) {
+          for (const [k, ev] of map?.entries() ?? []) {
+            if (ev.time.iterations !== Infinity) map!.delete(k);
+          }
+        }
+        for (const [k, ev] of object.intEvents?.entries() ?? []) {
+          if (ev.mode === 0) object.intEvents!.delete(k);
+        }
         return 0;
       }
       return undefined;
@@ -11142,27 +11427,29 @@ export class SiglusPlayer {
         (args.length === 4 || (args.length === 5 && (named.length === 0 || named[0] === 0)))
       ) {
         const started = performance.now();
-        const duration = n(1);
+        const target = n(0) | 0;
+        const duration = n(1) | 0;
         // 1.1.141.3 0x55db90 line 716 & 0x5d3d40 line 98: signed delay_time allows negative pre-advance.
         const waitDelay = n(2) | 0;
+        const easing = n(3) | 0;
         const endAt = started + Math.max(0, duration + waitDelay);
         if (path[0] === 65 && command === 51 && args.length >= 4) {
-          const from = args.length === 5 ? n(4) : object.x;
+          const from = args.length === 5 ? n(4) | 0 : object.x;
           object.horizontalMotion = {
             from,
             duration,
             delay: waitDelay,
-            easing: n(3),
+            easing,
             started,
           };
-          object.x = n(0);
+          object.x = target;
           (object.intEvents ??= new Map()).set(`ch:${command}`, {
             mode: 0,
             from,
-            target: n(0),
+            target,
             duration,
             delay: waitDelay,
-            easing: n(3),
+            easing,
             started,
             endAt,
           });
@@ -11173,35 +11460,36 @@ export class SiglusPlayer {
         const axisIdx = axis === 'x' ? 0 : 1;
         const previousScale = object.scale ?? ([1000, 1000] as const);
         const event = {
-          from: args.length === 5 ? n(4) : scale ? previousScale[axisIdx] : object[axis],
+          from: args.length === 5 ? n(4) | 0 : scale ? previousScale[axisIdx] : object[axis],
           started,
           time: {
             duration,
             delay: waitDelay,
-            easing: eventEasing(n(3)),
+            easing: eventEasing(easing),
             fill: 'backwards' as const,
           },
         };
         if (scale) {
           object.scaleEvents = {...object.scaleEvents, [axis]: event};
-          object.scale = axisIdx === 0 ? [n(0), previousScale[1]] : [previousScale[0], n(0)];
+          object.scale = axisIdx === 0 ? [target, previousScale[1]] : [previousScale[0], target];
         } else {
           object.positionEvents = {...object.positionEvents, [axis]: event};
-          object[axis] = n(0);
+          object[axis] = target;
         }
         (object.intEvents ??= new Map()).set(`ch:${command}`, {
           mode: 0,
           from: event.from,
-          target: n(0),
+          target,
           duration,
           delay: waitDelay,
-          easing: n(3),
+          easing,
           started,
           endAt,
         });
         return 0;
       }
-      if (op === 3) {
+      if (op === 3 || op === 1 || op === 2 || op === 8 || op === 9) {
+        // Native 0x55db90: end/loop/turn replaces any prior one-shot event on the same channel.
         if (command === 51) {
           object.horizontalMotion = undefined;
           if (object.positionEvents) delete object.positionEvents.x;
@@ -11273,7 +11561,7 @@ export class SiglusPlayer {
     if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {
       const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';
       const offsets = ((object.positionOffsets ??= {})[axis] ??= []);
-      offsets.length = Math.max(0, n(0));
+      offsets.length = Math.max(0, n(0) | 0);
       if (axis !== 'z') {
         const events = object.offsetEvents?.[axis];
         for (const index of events?.keys() ?? []) if (index >= offsets.length) events?.delete(index);
@@ -11337,21 +11625,37 @@ export class SiglusPlayer {
         object.offsetEvents?.[axis]?.delete(indexInList);
         return 0;
       }
-      if (operation === 5) return Number(event?.time.iterations === Infinity || remaining > 0);
+      if (operation === 5) {
+        if (!event) return 0;
+        if (event.time.iterations === Infinity) return 1;
+        if (remaining <= 0) {
+          object.offsetEvents?.[axis]?.delete(indexInList);
+          return 0;
+        }
+        return 1;
+      }
       if (operation === 4 || operation === 10) {
         await this.renderObjects();
-        if (event?.time.iterations === Infinity) return 0;
-        return remaining > 0 ? this.delay(remaining, operation === 10) : 0;
+        if (!event || event.time.iterations === Infinity) return 0;
+        let skipped = 0;
+        if (remaining > 0) {
+          skipped = this.skipping
+            ? (operation === 10 ? 1 : 0)
+            : await this.delay(remaining, operation === 10);
+        }
+        // Native 0x67dd50 / 0x67de41: marks loop_type = -1 when wait finishes or is key-skipped.
+        object.offsetEvents?.[axis]?.delete(indexInList);
+        return operation === 10 ? Number(Boolean(skipped)) : 0;
       }
       // 1.1.141.3 0x55dea0 -> 0x55db90: 0/7=set/set_real, 1/8=loop/loop_real (0x5d2100), 2/9=turn/turn_real (0x5d2140).
       if (operation === 1 || operation === 2 || operation === 8 || operation === 9) {
         const events = ((object.offsetEvents ??= {})[axis] ??= new Map());
-        const start = n(0);
-        const target = n(1);
-        const duration = n(2);
+        const start = n(0) | 0;
+        const target = n(1) | 0;
+        const duration = n(2) | 0;
         // Raw signed delay, same leaf 0x55db90 as the (already raw) set path.
-        const waitDelay = n(3);
-        const easing = eventEasing(n(4));
+        const waitDelay = n(3) | 0;
+        const easing = eventEasing(n(4) | 0);
         const direction = operation === 2 || operation === 9 ? 'alternate' : 'normal';
         events.set(indexInList, {
           from: start,
@@ -11364,12 +11668,16 @@ export class SiglusPlayer {
       if (operation !== 0 && operation !== 7) return undefined;
       const offsets = ((object.positionOffsets ??= {})[axis] ??= []);
       const events = ((object.offsetEvents ??= {})[axis] ??= new Map());
+      const target = n(0) | 0;
+      const duration = n(1) | 0;
+      const waitDelay = n(2) | 0;
+      const easing = eventEasing(n(3) | 0);
       events.set(indexInList, {
-        from: args.length === 5 ? n(4) : (offsets[indexInList] ?? 0),
+        from: args.length >= 5 ? n(4) | 0 : (offsets[indexInList] ?? 0),
         started: performance.now(),
-        time: {duration: n(1), delay: n(2), easing: eventEasing(n(3)), fill: 'backwards'},
+        time: {duration, delay: waitDelay, easing, fill: 'backwards'},
       });
-      offsets[indexInList] = n(0);
+      offsets[indexInList] = target;
       return 0;
     }
     if (command !== undefined && command >= 100 && command <= 103) {
@@ -11389,27 +11697,30 @@ export class SiglusPlayer {
           (args.length === 4 || (args.length === 5 && (named.length === 0 || named[0] === 0)))) {
         const started = performance.now();
         // Raw signed duration/delay: handler 0x55a67e (table 0x55ca08[72])
-        // lea ecx,[esi+0x7a8] -> leaf 0x55db90 stores both args unclamped.
-        const duration = n(1);
-        const waitDelay = n(2);
-        const from = args.length === 5 ? n(4) : (object.transparency ?? 255);
-        object.opacity = [n(0), duration, waitDelay, n(3), from];
+        // lea ecx,[esi+0x7a8] -> leaf 0x55db90 stores int32 args unclamped.
+        const target = n(0) | 0;
+        const duration = n(1) | 0;
+        const waitDelay = n(2) | 0;
+        const easing = n(3) | 0;
+        const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);
+        object.opacity = [target, duration, waitDelay, easing, from];
         object.opacityStarted = started;
         object.opacityElapsed = undefined;
-        object.transparency = n(0);
+        object.transparency = target;
         (object.intEvents ??= new Map()).set('ch:72', {
           mode: 0,
           from,
-          target: n(0),
+          target,
           duration,
           delay: waitDelay,
-          easing: n(3),
+          easing,
           started,
           endAt: started + duration + waitDelay,
         });
         return 0;
       }
-      if (event === 3) {
+      if (event === 3 || event === 1 || event === 2 || event === 8 || event === 9) {
+        // Native 0x55db90: end/loop/turn replaces any prior one-shot opacity event.
         object.opacity = undefined;
         object.opacityStarted = undefined;
         object.opacityElapsed = undefined;
@@ -11418,10 +11729,13 @@ export class SiglusPlayer {
         await this.renderObjects();
         const animation = object.opacity;
         if (animation && object.opacityStarted !== undefined) {
-          const skipped = await this.delay(
-            animation[1] + animation[2] - (performance.now() - object.opacityStarted),
-            event === 10,
-          );
+          const rem = animation[1] + animation[2] - (performance.now() - object.opacityStarted);
+          let skipped = 0;
+          if (rem > 0) {
+            skipped = this.skipping
+              ? (event === 10 ? 1 : 0)
+              : await this.delay(rem, event === 10);
+          }
           object.opacity = undefined;
           object.opacityStarted = undefined;
           object.opacityElapsed = undefined;
@@ -11621,9 +11935,9 @@ export class SiglusPlayer {
     if (op === 0 || op === 7) {
       // intevent.set / set_real (0x55db90): (target, time, delay, type[, start]); delay is signed (0x5d3d40).
       const target = n(0) | 0;
-      const duration = n(1);
+      const duration = n(1) | 0;
       const waitDelay = n(2) | 0;
-      const easing = n(3);
+      const easing = n(3) | 0;
       const from = args.length >= 5 ? n(4) | 0 : getVal();
       const now = performance.now();
       setVal(target);
@@ -11644,9 +11958,9 @@ export class SiglusPlayer {
       // (start, end, time, delay, type); preserves base_value (+0x04) rather than overwriting with target.
       const from = n(0) | 0;
       const target = n(1) | 0;
-      const duration = n(2);
+      const duration = n(2) | 0;
       const waitDelay = n(3) | 0;
-      const easing = n(4);
+      const easing = n(4) | 0;
       const now = performance.now();
       events.set(key, {
         mode: op === 1 || op === 8 ? 1 : 2,
@@ -11666,7 +11980,8 @@ export class SiglusPlayer {
       return 0;
     }
     if (op === 4 || op === 10) {
-      // intevent.wait (4) / wait_key (10) (0x677bc0): only waits/clears one-shot (mode=0) events.
+      // intevent.wait (4) / wait_key (10) (0x67dd50): only waits/clears one-shot (mode=0) events;
+      // wait_key (10) returns 1 when interrupted by skip/key (0x67de37), 0 otherwise.
       await this.renderObjects();
       const clearDomAnim = (): void => {
         if (key === 'ch:51') {
@@ -11678,17 +11993,14 @@ export class SiglusPlayer {
       };
       const ev = events.get(key);
       if (ev && ev.mode === 0) {
-        if (!this.skipping) {
-          const rem = Math.ceil(ev.endAt - performance.now());
-          if (rem > 0) {
-            const skipped = await this.delay(rem, op === 10);
-            events.delete(key);
-            clearDomAnim();
-            return op === 10 ? Number(skipped) : 0;
-          }
+        const rem = Math.ceil(ev.endAt - performance.now());
+        let skipped = 0;
+        if (rem > 0) {
+          skipped = this.skipping ? (op === 10 ? 1 : 0) : await this.delay(rem, op === 10);
         }
         events.delete(key);
         clearDomAnim();
+        return op === 10 ? Number(Boolean(skipped)) : 0;
       }
       return 0;
     }

@@ -7,6 +7,7 @@ import {BlobSource, type ByteSource} from '../../core/source.js';
 import {workerSourceOf} from '../../core/worker-source.js';
 import {decodeNwa, decodeOwp, openNwa, ovkIndex, readOvk} from '../../formats/siglus/sound.js';
 import {WorkerPool, WorkerPoolLane} from '../../platform/worker-pool.js';
+import {parseNativeInt} from './mwnd.js';
 import type {NwaRequest} from './nwa-worker.js';
 
 export class MissingSiglusVoiceError extends Error {}
@@ -186,17 +187,20 @@ export class SiglusAudio {
     private readonly root: HTMLElement,
     private readonly settingsKey: string,
   ) {
-    const readMs = (key: string): number => {
-      const value = Number(config.get(key) ?? 0);
-      return Number.isFinite(value) && value > 0 ? value / 1000 : 0;
+    // Native 1.1.141.3 0x697e5a..0x697e82 presets & 0x6a0f2c..0x6a0fe5 %d parser:
+    // IN_START_TIME=0, IN_TIME_LEN=500ms, OUT_START_TIME=0, OUT_TIME_LEN=500ms.
+    const readMs = (key: string, defaultMs: number): number => {
+      const value = parseNativeInt(config.get(key), defaultMs);
+      return value > 0 ? value / 1000 : 0;
     };
-    this.bgmFadeInStart = readMs('BGMFADE2.IN_START_TIME');
-    this.bgmFadeInLen = readMs('BGMFADE2.IN_TIME_LEN');
-    this.bgmFadeOutStart = readMs('BGMFADE2.OUT_START_TIME');
-    this.bgmFadeOutLen = readMs('BGMFADE2.OUT_TIME_LEN');
+    this.bgmFadeInStart = readMs('BGMFADE2.IN_START_TIME', 0);
+    this.bgmFadeInLen = readMs('BGMFADE2.IN_TIME_LEN', 500);
+    this.bgmFadeOutStart = readMs('BGMFADE2.OUT_START_TIME', 0);
+    this.bgmFadeOutLen = readMs('BGMFADE2.OUT_TIME_LEN', 500);
     this.bgmTable = readSiglusBgmTable(config);
-    // 1.1.141.3 0x695883 defaults CHRKOE.CNT to 64.
-    this.characterGroupCount = Math.max(0, Number(config.get('CHRKOE.CNT') ?? 64) | 0);
+    // 1.1.141.3 0x695883 presets CHRKOE.CNT=64; 0x69cf7e..0x69cfb1 parses %d & validates [0, 256] (else retains 64).
+    const parsedChrKoe = parseNativeInt(config.get('CHRKOE.CNT'), 64);
+    this.characterGroupCount = parsedChrKoe >= 0 && parsedChrKoe <= 256 ? parsedChrKoe : 64;
     for (const [key, value] of config) {
       const index = /^CHRKOE\.(\d+)$/.exec(key)?.[1];
       if (index === undefined) continue;
@@ -220,9 +224,10 @@ export class SiglusAudio {
         }
       }
     }
-    // 1.1.141.3 0x619580..0x619637: initialize ALL/BGM/KOE/PCM/SE/MOV enable defaults from Gameexe.
+    // 1.1.141.3 0x619580..0x619637 & 0xa751dc ('ONOFF = %d'): initialize ALL/BGM/KOE/PCM/SE/MOV enable defaults.
     for (const kind of mixKinds) {
-      if (config.get('CONFIG.VOLUME.' + kind + '_ONOFF') === '0') this.disabled.add(kind);
+      if (parseNativeInt(config.get('CONFIG.VOLUME.' + kind + '_ONOFF'), 1) === 0)
+        this.disabled.add(kind);
     }
     const saved = root.ownerDocument.defaultView?.localStorage.getItem(settingsKey);
     if (!saved) return;
@@ -513,7 +518,11 @@ export class SiglusAudio {
     gain.gain.setValueAtTime(initial, now);
     if (fade > 0) {
       gain.gain.setValueAtTime(0, startsAt);
-      gain.gain.linearRampToValueAtTime(volume, startsAt + fade / 1000);
+      const fadeEnd = startsAt + fade / 1000;
+      gain.gain.linearRampToValueAtTime(volume, fadeEnd);
+      this.volumeFadeEnds?.set('bgm', fadeEnd);
+    } else {
+      this.volumeFadeEnds?.delete('bgm');
     }
     gain.connect(this.context.destination);
 
@@ -1212,10 +1221,11 @@ export class SiglusAudio {
     }));
   }
 
-  private isVoiceDucking(): boolean {
-    // 1.1.141.3 0x682367..0x6823d0: script.start_bgm_fade (+0x497) forces ducking,
-    // and voice-triggered ducking requires effective KOE volume > 0.
-    if (this.scriptBgmFade) return true;
+  private isVoiceDucking(includeScriptFade = true): boolean {
+    // 1.1.141.3 0x682367..0x6823cc: script.start_bgm_fade (+0x497) forces duck1
+    // (bl, [mgr+0x140]) only, NOT duck2 (bh, [mgr+0x150] for BGMFADE2 targets).
+    // Voice-triggered ducking requires effective KOE volume > 0.
+    if (includeScriptFade && this.scriptBgmFade) return true;
     const voice = this.playing.get('voice');
     if (voice && this.volume('KOE', voice.character) > 0) return true;
     for (const playing of this.playing.values()) if (playing.bgmFadeSource) return true;
@@ -1297,8 +1307,8 @@ export class SiglusAudio {
       esi = 255;
       duck1 = duck1Gate;
     }
-    if (duck1 && this.isVoiceDucking()) esi = trunc255Mul(esi, this.voiceDuckLevel);
-    if (duck2 && this.isVoiceDucking()) esi = trunc255Mul(esi, this.voiceDuckLevel);
+    if (duck1 && this.isVoiceDucking(true)) esi = trunc255Mul(esi, this.voiceDuckLevel);
+    if (duck2 && this.isVoiceDucking(false)) esi = trunc255Mul(esi, this.voiceDuckLevel);
     esi = trunc255Mul(esi, this.characterFactor255(character));
     return Math.max(0, Math.min(255, esi));
   }
@@ -1354,7 +1364,13 @@ export class SiglusAudio {
   }
 
   level(kind: MixKind): number {
-    return this.levels.get(kind) ?? Number(this.config.get('CONFIG.VOLUME.' + kind) ?? 255);
+    const stored = this.levels.get(kind);
+    if (stored !== undefined) return stored;
+    // Native 1.1.141.3 0x69ae51..0x69af99: CONFIG.VOLUME.<kind> parsed with %d
+    // prefix int32 grammar (0x6be460) and validated [0, 255] via 0x6a2b40;
+    // missing, non-numeric, or out-of-range values keep preset 255.
+    const parsed = parseNativeInt(this.config.get('CONFIG.VOLUME.' + kind), 255);
+    return parsed >= 0 && parsed <= 255 ? parsed : 255;
   }
 
   enabled(kind: MixKind): boolean {
@@ -1683,6 +1699,13 @@ export class SiglusAudio {
     this.pendingBgmPaused = false;
     this.preparedPcm.clear();
     this.preparedBgm = undefined;
+    // Native C_sound_player::release (0x6f28b0) zeroes all play/pause/fade
+    // state (+0x04..+0x5c); clear retained/paused/pending-resume/fade flags too.
+    this.retainedBgm = undefined;
+    this.pendingBgmResume = undefined;
+    this.pausedChannels.clear();
+    this.pausedBgmTrack = undefined;
+    this.scriptBgmFade = false;
     this.playing.clear();
     this.fading.clear();
     this.fadeEnds.clear();

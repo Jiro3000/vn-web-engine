@@ -325,3 +325,60 @@ test('Phase 1 mask wipe softness (0x61c210), luminance extraction, and pcmevent 
   assert.equal(selectPcmEventIndex([10, 10, 10], 1, () => 0.41), 1); // r=20 -> [20..30)
   assert.equal(selectPcmEventIndex([10, 10, 10], 1, () => 0.61), 2); // r=30 -> [30..50)
 });
+
+test('VM op 48 resolves call-local frame.references before command dispatch (#151)', async () => {
+  // Bind local call-prop 0 (0x7d000000) to F ([30]) via op 32 (assign ref),
+  // bind local call-prop 1 (0x7d000001) to front.object[0] ([37, 2, -1, 0]),
+  // then execute op 48 on [83, 0x7d000000, 1] (F.sets(0, 42, 99)) and
+  // [83, 0x7d000001, 44] (front.object[0].set_pos(12, 34)).
+  const callProp0 = (125 << 24) | 0;
+  const callProp1 = (125 << 24) | 1;
+  const assignRef = (slot, target) => [
+    ...elm(83, slot),
+    ...elm(...target),
+    0x20, ...i32(14), ...i32(14), ...i32(0),
+  ];
+  const code = [
+    // Declare two local call properties (op 0x07 = CD_DEC_PROP: form, id)
+    0x07, ...i32(14), ...i32(0),
+    0x07, ...i32(14), ...i32(1),
+    ...assignRef(callProp0, [30]),
+    ...assignRef(callProp1, [37, 2, -1, 0]),
+    // Call ref0.sets(0, 42, 99) -> member 1 on F
+    ...elm(83, callProp0, 1),
+    ...pushInt(0),
+    ...pushInt(42),
+    ...pushInt(99),
+    ...cmd(0, [10, 10, 10], [], 0),
+    // Call ref1.set_pos(12, 34) -> member 44 on front.object[0]
+    ...elm(83, callProp1, 44),
+    ...pushInt(12),
+    ...pushInt(34),
+    ...cmd(0, [10, 10], [], 0),
+    0x16, // CD_EOF
+  ];
+  const seen = [];
+  let f0 = -1;
+  let f1 = -1;
+  const vm = new SiglusVm(
+    makePack(code),
+    {
+      command(c) {
+        seen.push({path: c.path, args: c.args});
+        f0 = vm.readIntList([30], 0, 2)[0];
+        f1 = vm.readIntList([30], 0, 2)[1];
+        return 0;
+      },
+      property() {
+        return undefined;
+      },
+      text() {},
+      name() {},
+    },
+    new AbortController().signal,
+  );
+  await vm.run('test');
+  assert.equal(f0, 42);
+  assert.equal(f1, 99);
+  assert.deepEqual(seen, [{path: [37, 2, -1, 0, 44], args: [12, 34]}]);
+});

@@ -479,9 +479,9 @@ test('Siglus 1.1.141.3 EXCALL joypad fallback, MWND button count, return_sel, cu
   assert.equal(player.systemObjects.get(0).opacity, undefined);
   assert.equal(await call([65, 1, 2, -1, 0, 72, 5]), 0);
 
-  // 7. excall[0] routes counter[] (6) and f[] (7) to story state (0x54d0cc/0x54d102)
+  // 7. excall[0] routes counter[] (6) and f[] (7 -> [0xae1a50]+0x398 = F, root 30 at 0x5cdac7) to story state (0x54d0cc/0x54d102)
   assert.deepEqual(player.stagePath([65, -1, 0, 6, -1, 2, 1]), [40, -1, 2, 1]);
-  assert.deepEqual(player.stagePath([65, -1, 0, 7, -1, 5]), [29, -1, 5]);
+  assert.deepEqual(player.stagePath([65, -1, 0, 7, -1, 5]), [30, -1, 5]);
 });
 
 test('the fixed Siglus viewport clips overflow without becoming a scroll container', () => {
@@ -2235,9 +2235,9 @@ test('G00 Type 2 skips 24-byte outer atlas crop table (0x6de310/0x6de430)', () =
     }
   }
 
-  // Verify object.text outlines honor their configured shadow mode.
+  // Verify object.text outlines honor their configured shadow mode (0..3, -1 inherits system shadow).
   const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
-  assert.match(displaySrc, /shadowMode === 2 \|\|\s*\(shadowMode === undefined && outlineColor !== undefined && outlineColor >= 0\)/);
+  assert.match(displaySrc, /resolvedShadowMode === 3[\s\S]*resolvedShadowMode === 2[\s\S]*resolvedShadowMode === 1/);
 });
 
 test('Native 0x650980/0x650bd0 pageInput waits without pendingText (smartphone LIME) and 0x661af0/cf0/c20/e70 play save/load SE', () => {
@@ -2668,8 +2668,9 @@ test('parseCgTable decodes CGTABLE2 with packedFlag=0 XOR+LZSS payloads and CGTA
   entry.set(Buffer.from('EVAK_01A', 'ascii'), 0);
   const edv = new DataView(entry.buffer);
   edv.setInt32(32, 0, true);
-  edv.setInt32(36, 1, true);
-  edv.setInt32(40, 77, true);
+  // Native 1.1.141.3 0x68a008..0x68a215: codes[0..4] at 36..52, codeExistCnt at 56.
+  edv.setInt32(36, 77, true);
+  edv.setInt32(56, 1, true);
   const payload = literalLz(entry);
   xorCycle(payload, cgmXor);
   const cgm = new Uint8Array(32 + payload.length);

@@ -54,9 +54,10 @@ test('parseCgTable decodes raw CGTABLE v1, packed CGTABLE2 v2, and rejects malfo
   rawEntry.set(Buffer.from('CG_TEST_0101', 'ascii'), 0);
   const eDv = new DataView(rawEntry.buffer);
   eDv.setInt32(32, 19, true);
-  eDv.setInt32(36, 2, true);
-  eDv.setInt32(40, 101, true);
-  eDv.setInt32(44, 202, true);
+  // Native 1.1.141.3 0x68a008..0x68a215: codes[0..4] at 36..52, codeExistCnt at 56.
+  eDv.setInt32(36, 101, true);
+  eDv.setInt32(40, 202, true);
+  eDv.setInt32(56, 2, true);
   const lzBody = [];
   for (let i = 0; i < rawEntry.length; i += 8) {
     lzBody.push(0xff);

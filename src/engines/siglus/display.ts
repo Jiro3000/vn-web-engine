@@ -37,6 +37,8 @@ import {
   parseLayerOrders,
   parseMwndColors,
   parseMwndLayout,
+  parseNativeInt,
+  parseNumbers,
   parseSpaceHideObjectIds,
   parseWakuConfig,
   type ButtonActionSet,
@@ -2628,7 +2630,7 @@ export class SiglusDisplay {
             const characters = Array.from(cell.ruby);
             let top = y + inline + (cell.penShiftY ?? 0) + (cell.width - characters.length * rubySize) / 2;
             for (const character of characters) {
-              draw(character, columnX + (cell.penShiftX ?? 0) + size + rubySpace, top);
+              draw(character, columnX + (cell.penShiftX ?? 0) + (cell.size ?? size) + rubySpace, top);
               top += rubySize;
             }
           } else {
@@ -3424,24 +3426,40 @@ export class SiglusDisplay {
     }
     const baseDigit = await this.objectGraphic(name, 0);
     if (!baseDigit) return undefined;
-    const abs = Math.abs(Math.trunc(spec.value));
+    // Native 1.1.141.3 0x603c81..0x604197:
+    // - sign cut: <0 -> 10 (always), >0 -> 11 (when dispSign), ===0 -> 12 (when dispSign)
+    // - tumeruSign is suppressed when dispZero != 0 (0x603cbf..0x603cd9)
+    // - spaceMod != 0 advances by spec.space verbatim (0x603fdd..0x603ff2);
+    //   spaceMod == 0 advances by (glyph?.width ?? cellW) + spec.space (0x604148).
+    const intVal = Math.trunc(spec.value) | 0;
+    const abs = Math.abs(intVal);
     const digits = String(abs);
-    const signIndex = spec.value < 0 ? 10 : spec.dispSign ? 11 : -1;
+    const signIndex =
+      intVal < 0 ? 10 : spec.dispSign ? (intVal > 0 ? 11 : 12) : -1;
+    const packSign = Boolean(spec.tumeruSign) && !spec.dispZero;
     const keta = Math.max(spec.ketaMax || 0, digits.length);
     const padCount = Math.max(0, keta - digits.length);
     const slots: number[] = [];
-    if (signIndex >= 0 && !spec.tumeruSign) slots.push(signIndex);
+    if (signIndex >= 0 && !packSign) slots.push(signIndex);
     for (let i = 0; i < padCount; i++) slots.push(spec.dispZero ? 0 : -1);
-    if (signIndex >= 0 && spec.tumeruSign) slots.push(signIndex);
+    if (signIndex >= 0 && packSign) slots.push(signIndex);
     for (const ch of digits) slots.push(ch.charCodeAt(0) - 48);
     const glyphs = await Promise.all(
       slots.map((idx) => (idx >= 0 ? this.objectGraphic(name, idx) : Promise.resolve(undefined))),
     );
     const cellW = baseDigit.width;
     const cellH = Math.max(baseDigit.height, ...glyphs.map((g) => g?.height ?? 0));
-    const step = spec.spaceMod ? spec.space || cellW : cellW + spec.space;
-    const stride = step > 0 ? step : cellW;
-    const width = Math.max(1, (slots.length - 1) * stride + cellW);
+    const xs: number[] = [];
+    let cursorX = 0;
+    let maxRight = cellW;
+    for (let i = 0; i < glyphs.length; i++) {
+      xs.push(cursorX);
+      const g = glyphs[i];
+      const w = g ? g.width : cellW;
+      if (cursorX + w > maxRight) maxRight = cursorX + w;
+      cursorX += spec.spaceMod ? (spec.space | 0) : w + (spec.space | 0);
+    }
+    const width = Math.max(1, maxRight);
     const height = Math.max(1, cellH);
     const image = document.createElement('canvas');
     image.width = width;
@@ -3449,7 +3467,7 @@ export class SiglusDisplay {
     const context = image.getContext('2d')!;
     for (let i = 0; i < glyphs.length; i++) {
       const g = glyphs[i];
-      if (g) context.drawImage(g.image, i * stride, 0);
+      if (g) context.drawImage(g.image, xs[i]!, 0);
     }
     const graphic: Graphic = {
       image,
@@ -4292,12 +4310,25 @@ export class SiglusDisplay {
           outlineColor !== undefined && outlineColor >= 0
             ? (this.tableColor(outlineColor) ?? 'black')
             : 'black';
-        if (
-          shadowMode === 2 ||
-          (shadowMode === undefined && outlineColor !== undefined && outlineColor >= 0)
-        ) {
-          text.style.textShadow = `1px 0 0 ${outlineCss},-1px 0 0 ${outlineCss},0 1px 0 ${outlineCss},0 -1px 0 ${outlineCss}`;
-        } else if (shadowMode === 1 || (shadowMode === undefined && shadow)) {
+        // Native 1.1.141.3 C_elm_object string sprite builder (0x604e89..0x60514a):
+        // shadowMode == -1 inherits system font shadow ([config+0x194] = this.messageShadow);
+        // modes 1 & 3 draw drop shadow (0x604ea5), modes 2 & 3 draw outline/fuchi (0x605120).
+        const resolvedShadowMode =
+          shadowMode === -1
+            ? this.messageShadow
+            : shadowMode !== undefined
+              ? shadowMode
+              : outlineColor !== undefined && outlineColor >= 0
+                ? 2
+                : shadow
+                  ? 1
+                  : 0;
+        const outlineShadow = `1px 0 0 ${outlineCss},-1px 0 0 ${outlineCss},0 1px 0 ${outlineCss},0 -1px 0 ${outlineCss}`;
+        if (resolvedShadowMode === 3) {
+          text.style.textShadow = `${outlineShadow},1px 1px 2px ${shadowCss}`;
+        } else if (resolvedShadowMode === 2) {
+          text.style.textShadow = outlineShadow;
+        } else if (resolvedShadowMode === 1) {
           text.style.textShadow = `1px 1px 2px ${shadowCss}`;
         }
         this.applyObjectScale(text, object, [textPlacement.pivotX, textPlacement.pivotY]);
@@ -7338,10 +7369,23 @@ export class SiglusDisplay {
     this.setTextSize(message.size);
     this.name(message.name, false);
     if (message.face) await this.face(message.face, message.faceCostume);
-    for (const {text, ruby, color} of message.text) {
+    const baseX = this.textMetrics?.x ?? 0;
+    const baseY = this.textMetrics?.y ?? 0;
+    for (const {text, ruby, color, size, penShift, emoji} of message.text) {
+      if (size !== undefined) this.messageTextSize = size;
+      this.mwndPenOffset = penShift
+        ? {x: baseX + penShift.x, y: baseY + penShift.y}
+        : {x: baseX, y: baseY};
       if (ruby) this.annotate(ruby);
+      const beforeCount = this.currentText.length;
       this.appendRun(text, color ?? -1);
+      if (emoji) {
+        const added = this.currentText[beforeCount];
+        if (added && !added.emoji) added.emoji = {...emoji};
+      }
     }
+    this.setTextSize(message.size);
+    this.mwndPenOffset = message.penOffset ? {...message.penOffset} : {x: baseX, y: baseY};
     this.finishMessageSlide();
   }
 
@@ -7559,16 +7603,17 @@ export class SiglusDisplay {
     focus?: SiglusHistoryEntry,
   ): Promise<SiglusHistoryEntry | undefined> {
     const quoted = (key: string) => this.config.get(key)?.split('"')[1];
-    const numbers = (key: string, fallback: number[]) =>
-      this.config.get(key)?.split(',').map(Number) ?? fallback;
+    // Native 1.1.141.3 0x6979b1..0x697ab0 presets & 0x69f289..0x69f650 %d parser (0x6be460).
+    const numbers = (key: string, fallback: number[]) => parseNumbers(this.config, key, fallback);
+    const num = (key: string, fallback: number) => parseNativeInt(this.config.get(key), fallback);
     const backdrop = quoted('MSGBK.BACK_FILE');
     if (!backdrop) return;
     const overlay = document.createElement('div');
     overlay.dataset.siglusHistory = '';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-label', 'Message history');
-    const [x, y] = numbers('MSGBK.WINDOW_POS', [0, 0]);
-    const [width, height] = numbers('MSGBK.WINDOW_SIZE', [this.width, this.height]);
+    const [x, y] = numbers('MSGBK.WINDOW_POS', [10, 10]);
+    const [width, height] = numbers('MSGBK.WINDOW_SIZE', [780, 580]);
     // Overlay covers the full stage so full-screen BACK_FILE/FILTER_FILE and
     // bottom-edge CLOSE_BTN are never clipped by MSGBK.WINDOW_SIZE (e.g. 1920x980).
     overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:auto';
@@ -7593,22 +7638,18 @@ export class SiglusDisplay {
     backCanvas.style.top = `${backOff.top}px`;
     backCanvas.style.pointerEvents = 'none';
     overlay.append(backCanvas);
-    const [left, top, right, bottom] = numbers('MSGBK.DISP_MARGIN', [0, 0, 0, 0]);
-    const [columns] = numbers('MSGBK.MOJI_CNT', [34]);
-    const [letterSpace, lineSpace] = numbers('MSGBK.MOJI_SPACE', [0, 0]);
-    const fontSize = Number(this.config.get('MSGBK.MOJI_SIZE') ?? 34);
-    const textLeft = Number(this.config.get('MSGBK.MESSAGE_POS') ?? 0);
-    const textColor = this.tableColor(Number(this.config.get('MSGBK.MOJI_COLOR') ?? -1)) ?? 'white';
-    const activeTextColor =
-      this.tableColor(Number(this.config.get('MSGBK.ACTIVE_MOJI_COLOR') ?? -1)) ?? textColor;
-    const fuchiColor =
-      this.tableColor(Number(this.config.get('MSGBK.MOJI_FUCHI_COLOR') ?? -1)) ?? 'black';
-    const shadowColor = this.tableColor(Number(this.config.get('MSGBK.MOJI_SHADOW_COLOR') ?? -1));
-    const activeFuchiColor =
-      this.tableColor(Number(this.config.get('MSGBK.ACTIVE_MOJI_FUCHI_COLOR') ?? -1)) ?? fuchiColor;
+    const [left, top, right, bottom] = numbers('MSGBK.DISP_MARGIN', [20, 20, 20, 20]);
+    const [columns] = numbers('MSGBK.MOJI_CNT', [20, 15]);
+    const [letterSpace, lineSpace] = numbers('MSGBK.MOJI_SPACE', [-1, 10]);
+    const fontSize = num('MSGBK.MOJI_SIZE', 24);
+    const textLeft = num('MSGBK.MESSAGE_POS', 30);
+    const textColor = this.tableColor(num('MSGBK.MOJI_COLOR', 1)) ?? 'white';
+    const activeTextColor = this.tableColor(num('MSGBK.ACTIVE_MOJI_COLOR', 7)) ?? textColor;
+    const fuchiColor = this.tableColor(num('MSGBK.MOJI_FUCHI_COLOR', 0)) ?? 'black';
+    const shadowColor = this.tableColor(num('MSGBK.MOJI_SHADOW_COLOR', 0));
+    const activeFuchiColor = this.tableColor(num('MSGBK.ACTIVE_MOJI_FUCHI_COLOR', 0)) ?? fuchiColor;
     const activeShadowColor =
-      this.tableColor(Number(this.config.get('MSGBK.ACTIVE_MOJI_SHADOW_COLOR') ?? -1)) ??
-      shadowColor;
+      this.tableColor(num('MSGBK.ACTIVE_MOJI_SHADOW_COLOR', 0)) ?? shadowColor;
     const buildShadow = (fuchi: string, shadow?: string) =>
       `1px 0 0 ${fuchi},-1px 0 0 ${fuchi},0 1px 0 ${fuchi},0 -1px 0 ${fuchi}` +
       (shadow ? `,2px 2px 0 ${shadow}` : '');
@@ -7631,7 +7672,7 @@ export class SiglusDisplay {
       const actionRaw = this.config.get(key + 'ACTION');
       const actionStates = parseButtonActionStates(
         this.config,
-        actionRaw !== undefined ? Number(actionRaw) : undefined,
+        actionRaw !== undefined ? parseNativeInt(actionRaw, -1) : undefined,
       );
       const res = await this.resource(file);
       const cuts: Graphic[] = [];
@@ -7644,7 +7685,7 @@ export class SiglusDisplay {
         frame,
         cuts,
         actionStates,
-        se: Number(this.config.get(key + 'SE') ?? -1),
+        se: num(key + 'SE', -1),
       };
     };
     const buildHistoryButton = (
@@ -7707,7 +7748,7 @@ export class SiglusDisplay {
     const replaySpec = await loadButtonSpec('KOE_BTN');
     const jumpSpec = await loadButtonSpec('LOAD_BTN');
     // 1.1.141.3 0x69d250: MSGBK.MSG_CLICK_ACTION (0=none, 1=replay voice, 2=load checkpoint).
-    const msgClickAction = Number(this.config.get('MSGBK.MSG_CLICK_ACTION') ?? 0) | 0;
+    const msgClickAction = num('MSGBK.MSG_CLICK_ACTION', 0);
     // When LOAD_BTN occupies the left gutter (bx < -80, e.g. SSR POS=-260,0), placing
     // the speaker name inside the message column above the dialogue prevents button overlap.
     const inlineNameRow = Boolean(jumpSpec && jumpSpec.bx < -80);

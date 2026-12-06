@@ -9,6 +9,7 @@ import {
   serializeDrawObject,
 } from '../dist/engines/siglus/display.js';
 import {
+  parseButtonSe,
   parseChrkoeNotLookName,
   parseDefaultMwndNo,
   parseDefaultSelMwndNo,
@@ -17,11 +18,14 @@ import {
   parseLoadWipeConfig,
   parseMwndColors,
   parseMwndLayout,
+  parseNoSaveObjectIds,
+  parseSpaceHideObjectIds,
   parseWakuConfig,
   computeWakuButtonOrigin,
 } from '../dist/engines/siglus/mwnd.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {parseSelbtnArgs, readSelbtnTemplate} from '../dist/engines/siglus/selbtn.js';
+import {layoutObjectText} from '../dist/engines/siglus/object-text.js';
 import {SiglusVm, parseSiglusFlagCounts} from '../dist/engines/siglus/vm.js';
 import {SiglusJoypad} from '../dist/engines/siglus/joypad.js';
 import {g00MaskValues, proceduralWipeMask, selectPcmEventIndex, wipeSoftness} from '../dist/engines/siglus/wipe.js';
@@ -824,9 +828,9 @@ test('Stateful interaction: mwnd text color, vertical layout, wipe/audio curves,
   cgv.setInt32(20, 0, true);
   cg.set(Buffer.from('CG_TEST_01'), 32);
   cgv.setInt32(32 + 32, 42, true);
-  cgv.setInt32(32 + 36, 2, true);
-  cgv.setInt32(32 + 40, 101, true);
-  cgv.setInt32(32 + 44, 202, true);
+  cgv.setInt32(32 + 36, 101, true);
+  cgv.setInt32(32 + 40, 202, true);
+  cgv.setInt32(32 + 56, 2, true);
   const parsedCg = parseCgTable(cg);
   assert.equal(parsedCg.version, 2);
   assert.equal(parsedCg.byName.get('cg_test_01'), 42);
@@ -6014,4 +6018,743 @@ test('directional input ORs keyboard, d-pad and stick for every state (1.1.141.3
   player.game.config.set('JOYPAD.DPAD_CONTROL_MODE', '0');
   player.game.config.set('JOYPAD.LEFT_STICK_CONTROL_MODE', '0');
   assert.equal(await dir(6, 6), 0, 'keyboard-only direction query still returns a number');
+});
+
+test('Wave-6 Batch 2 (#154-#156): unified save/quick-save bounds, cgtable bounds & bit-view init/resize, and load wipe flags', async () => {
+  // #154: unified save/quick-save bounds (0 <= abs < SAVE.CNT + QUICK_SAVE.CNT + END_SAVE.CNT)
+  const player = makeMockPlayer();
+  player.game.config.set('SAVE.CNT', '3');
+  player.game.config.set('QUICK_SAVE.CNT', '2');
+  player.game.config.set('END_SAVE.CNT', '1');
+  player.savePoint = {version: 1, title: 'SP'};
+  player.root = {dataset: {}};
+  player.writeSlot = async (map, idx, save) => {
+    map.set(idx, save);
+  };
+  player.updateSlots = async (map, entries) => {
+    for (const [idx, val] of entries) {
+      if (val === undefined) map.delete(idx);
+      else map.set(idx, val);
+    }
+  };
+  const cmd = (path, ...args) => player.command({path, args, named: []});
+
+  // Out-of-bounds save/quick_save/del/copy/swap fail with 0 and never pollute maps.
+  assert.equal(await cmd([63, 249], -1, 0, 0), 0);
+  assert.equal(await cmd([63, 249], 6, 0, 0), 0);
+  assert.equal(await cmd([63, 18], 3, 0, 0), 0); // rel 3 -> abs 6 == total (OOB)
+  assert.equal(await cmd([63, 18], -4, 0, 0), 0); // rel -4 -> abs -1 (OOB)
+  assert.equal(player.saves.size, 0);
+  assert.equal(player.quickSaves.size, 0);
+
+  // quick_save with negative rel addresses regular saves in unified space (SAVE.CNT + rel).
+  assert.equal(await cmd([63, 18], -1, 0, 0), 1); // abs 2 -> saves[2]
+  assert.equal(player.saves.has(2), true);
+  assert.equal(await cmd([63, 18], 0, 0, 0), 1); // abs 3 -> quickSaves[0]
+  assert.equal(player.quickSaves.has(0), true);
+  // quick_copy/quick_swap/quick_del route through unified space & reject OOB
+  assert.equal(await cmd([63, 128], 0, 1), 1); // quick[0] -> quick[1]
+  assert.equal(player.quickSaves.has(1), true);
+  assert.equal(await cmd([63, 128], 0, 5), 0); // OOB dst
+  assert.equal(await cmd([63, 66], 0, -1), 1); // swap quick[0] <-> saves[2]
+  assert.equal(await cmd([63, 66], 0, 9), 0); // OOB
+  assert.equal(await cmd([63, 65], -1), 1); // del saves[2]
+  assert.equal(player.saves.has(2), false);
+  assert.equal(await cmd([63, 65], 9), 0); // OOB
+
+  // #156: quick_load (20), end_load (269), and inner_load (273) honor wipe_flag
+  player.systemCallDepth = 1;
+  player.vm = {returnFromHostScene() {}};
+  player.pendingLoadWipe = false;
+  await cmd([63, 20], 0, 0, 0, 1);
+  assert.equal(player.pendingLoadWipe, true, 'quick_load arg3 sets pendingLoadWipe');
+  player.pendingLoadWipe = false;
+  await cmd([63, 20], 0, 0, 0, 0);
+  assert.equal(player.pendingLoadWipe, false);
+
+  player.endSaves.set(0, {version: 1, title: 'END'});
+  await cmd([63, 269], 0, 0, 1);
+  assert.equal(player.pendingLoadWipe, true, 'end_load arg2 sets pendingLoadWipe');
+  await cmd([63, 269], 0, 0, 0);
+  assert.equal(player.pendingLoadWipe, false);
+
+  player.game.config.set('INNER_SAVE.CNT', '2');
+  player.innerSaves.set(0, {version: 1, title: 'INNER'});
+  assert.equal(await cmd([63, 273], 0, 0, 0, 1), 1);
+  assert.equal(player.pendingLoadWipe, true, 'inner_load arg3 sets pendingLoadWipe');
+  assert.equal(await cmd([63, 273], 0, 0, 0, 0), 1);
+  assert.equal(player.pendingLoadWipe, false);
+
+  // #155: cgtable bounds checks (members 2/3/9), member 10 int32, and bit-view init/resize
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {getItem: () => null, setItem: () => {}};
+  try {
+    player.game.config.set('CGTABLE_FLAG_CNT', '2');
+    player.cgTableLoaded = true;
+    player.cgTable = new Map([
+      ['cg_in', 1],
+      ['cg_oob', 5],
+    ]);
+    player.cgNameByFlag = new Map([[1, 'cg_in']]);
+    player.cgFlags = new Map();
+    player.unhandledCommands = new Map();
+
+    // set_all skips OOB flagNo=5, writes in-bounds flagNo=1
+    assert.equal(await cmd([78, 9], 7), 0);
+    assert.equal(player.cgFlags.get(1), 7);
+    assert.equal(player.cgFlags.has(5), false);
+    // set_flag_value_by_name skips OOB, writes in-bounds
+    assert.equal(await cmd([78, 3], 'cg_oob', 9), 0);
+    assert.equal(player.cgFlags.has(5), false);
+    assert.equal(await cmd([78, 2], 'cg_oob'), 0); // found name but OOB -> 0
+    assert.equal(await cmd([78, 2], 'cg_missing'), -1); // missing name -> -1
+    assert.equal(await cmd([78, 2], 'cg_in'), 7);
+    assert.equal(await cmd([78, 10], 1.9), 'cg_in'); // int32 truncation
+
+    // member 0 bit view: resize (2) locked no-op, init (10) clears flags, neither unhandled
+    assert.equal(await cmd([78, 0, 3, 2], 100), 0);
+    assert.equal(await cmd([78, 0, 3, 10]), 0);
+    assert.equal(player.cgFlags.size, 0);
+    assert.equal(player.unhandledCommands.size, 0);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});
+
+test('Wave-6 Batch 3 (#157-#158): counter get_size & COUNTER.CNT bounds, quake positional/named arg separation', async () => {
+  const player = makeMockPlayer();
+  const cmd = (path, args = [], named = []) => player.command({path, args, named});
+
+  // #157: COUNTER.CNT preset=16, [0,256], get_size on [40, 1] and [65, 6, 1], OOB returns 0
+  assert.equal(await cmd([40, 1]), 16);
+  assert.equal(await cmd([65, 6, 1]), 16);
+  player.game.config.set('COUNTER.CNT', '3 ; comment');
+  assert.equal(await cmd([40, 1]), 3);
+  assert.equal(await cmd([65, 6, 1]), 3);
+  await cmd([40, -1, 2, 0], [42]);
+  assert.equal(await cmd([40, -1, 2, 1]), 42);
+  await cmd([40, -1, 3, 0], [99]); // OOB (>= 3)
+  assert.equal(await cmd([40, -1, 3, 1]), 0);
+  assert.equal(player.sceneCounters.has(3), false);
+  await cmd([40, -1, -1, 0], [99]); // negative OOB
+  assert.equal(player.sceneCounters.has(-1), false);
+  // Out-of-range COUNTER.CNT (257 or -1) keeps preset 16
+  player.game.config.set('COUNTER.CNT', '257');
+  assert.equal(await cmd([40, 1]), 16);
+  player.game.config.set('COUNTER.CNT', '-1');
+  assert.equal(await cmd([40, 1]), 16);
+
+  // #158: quake start reads parameter array from last POSITIONAL arg (not args.at(-1))
+  const quakeCalls = [];
+  player.display.startQuake = (slot, period, cycles, decay, power, dir, centered, shakeAll, container) => {
+    quakeCalls.push({slot, period, cycles, decay, power, dir, centered, shakeAll, container});
+    return 100;
+  };
+  // 4 positional args (type=1, period=120, cycles=3, params=[25, 2]) + 1 trailing named arg
+  assert.equal(
+    await cmd([70, 25, -1, 0, 0], [1, 120, 3, [25, 2], 999], [1]),
+    0,
+  );
+  assert.equal(quakeCalls.length, 1);
+  assert.deepEqual(quakeCalls[0], {
+    slot: 0,
+    period: 120,
+    cycles: 3,
+    decay: 0,
+    power: 25,
+    dir: [1, 0],
+    centered: true,
+    shakeAll: false,
+    container: 'screen',
+  });
+});
+
+test('Wave-6 Batch 4 (#160-#162): excall[0].f->F & excall.f intlist parity, captureFileCommand all-intlist bounds, SELBTN defaults & %d parse', async () => {
+  // #160a: excall[0].f ([65,-1,0,7,...]) aliases story flag bank F (30), NOT E (29)
+  const pack = {
+    properties: [],
+    commandNames: [],
+    commandScenes: [],
+    sceneNames: ['main'],
+    scene: () => ({
+      name: 'main',
+      code: new Uint8Array([0x16]),
+      labels: [0],
+      strings: [],
+      properties: [],
+      commandNames: [],
+      commandOffsets: [],
+    }),
+  };
+  const vm = new SiglusVm(pack, {property: () => undefined, command: async () => 0}, new AbortController().signal, undefined, {
+    flag: 8,
+    globalFlag: 6,
+    callFlag: 4,
+  });
+  vm.frames.push({
+    scene: pack.scene(0),
+    pc: 0,
+    line: 0,
+    stack: [],
+    points: [],
+    locals: new Map(),
+    declarations: new Map(),
+    localListSizes: new Map(),
+    localListInitialSizes: new Map(),
+    references: new Map(),
+  });
+  vm.writeIntList([65, -1, 0, 7], 2, [77, 88]);
+  assert.deepEqual(vm.readIntList([30], 2, 2), [77, 88], 'excall[0].f writes to F (30)');
+  assert.deepEqual(vm.readIntList([29], 2, 2), [0, 0], 'E (29) stays untouched');
+  assert.equal(vm.intListSize([65, -1, 0, 7]), 8);
+  assert.equal(vm.intListSize([25]), 8);
+  assert.equal(vm.intListSize([32]), 6);
+  assert.equal(vm.intListSize([83, 0]), 4);
+
+  // #160b: excall.f ([65,7,...]) bounds, int32, bit views, and C_elm_int_list commands
+  const player = makeMockPlayer();
+  const cmd = (path, args = [], named = []) => player.command({path, args, named});
+  player.game.config.set('FLAG.CNT', '4');
+  assert.deepEqual(player.stagePath([65, -1, 0, 7, -1, 1]), [30, -1, 1]);
+  assert.equal(await cmd([65, 7, 9]), 4);
+  assert.equal(await cmd([65, 7, 3, 9]), 128); // bit1 get_size = 4 * 32
+  assert.equal(player.property([65, 7, -1, 3], 0x1_0000_0005), 5); // int32 wrap
+  assert.equal(player.property([65, 7, -1, 4], 99), 0); // OOB write ignored
+  assert.equal(player.excallFlags.has(4), false);
+  // bit view write/read on excall.f.bit8 (member 7)
+  assert.equal(player.property([65, 7, 7, -1, 1], 0xab), 0xab);
+  assert.equal(player.property([65, 7, -1, 0]), 0xab00);
+  // sets (1), clear (8), resize (2), init (10)
+  await cmd([65, 7, 1], [1, 10, 20, 30, 40]); // index 4 OOB skipped
+  assert.equal(player.property([65, 7, -1, 2]), 20);
+  assert.equal(player.property([65, 7, -1, 3]), 30);
+  await cmd([65, 7, 8], [1, 2, 7]);
+  assert.equal(player.property([65, 7, -1, 1]), 7);
+  assert.equal(player.property([65, 7, -1, 2]), 7);
+  await cmd([65, 7, 2], [2]); // resize down to 2 prunes indices >= 2
+  assert.equal(await cmd([65, 7, 9]), 2);
+  assert.equal(player.property([65, 7, -1, 2]), 0);
+  await cmd([65, 7, 10]); // init clears values
+  assert.equal(player.property([65, 7, -1, 1]), 0);
+
+  // #161: captureFileCommand (314/315) bounds against actual target intlist size for all receivers
+  const readCalls = [];
+  player.vm = {
+    intListSize: (ref) => vm.intListSize(ref),
+    readIntList: (ref, offset, count) => {
+      readCalls.push({ref, offset, count});
+      return new Array(count).fill(1);
+    },
+    writeIntList: () => {},
+  };
+  const savedFiles = new Map();
+  player.saveStore = {
+    update: async (fn) => fn(savedFiles),
+    snapshot: async () => savedFiles,
+  };
+  player.captureBuffer = new Uint8Array([1, 2, 3, 4]);
+  player.display.captureBmp = async () => new Uint8Array([0x42, 0x4d]);
+  // Target A ([25], size=8): start=5, requested=10 -> clamped to 3
+  await player.captureFileCommand(314, ['capA', 'bmp', [25], 5, 10], [2, 3, 4]);
+  assert.deepEqual(readCalls.at(-1), {ref: [25], offset: 5, count: 3});
+  // Target G ([32], size=6): start=4, requested=10 -> clamped to 2
+  await player.captureFileCommand(314, ['capG', 'bmp', [32], 4, 10], [2, 3, 4]);
+  assert.deepEqual(readCalls.at(-1), {ref: [32], offset: 4, count: 2});
+  // Target excall.f ([65,7], resized to 2): start=0, requested=10 -> clamped to 2
+  await player.captureFileCommand(314, ['capEx', 'bmp', [65, 7], 0, 10], [2, 3, 4]);
+  assert.deepEqual(readCalls.at(-1), {ref: [65, 7], offset: 0, count: 2});
+  // Negative requested -> skipped (0 flags read)
+  const beforeLen = readCalls.length;
+  await player.captureFileCommand(314, ['capNeg', 'bmp', [25], 0, -5], [2, 3, 4]);
+  assert.equal(readCalls.length, beforeLen);
+
+  // #162: readSelbtnTemplate native defaults (0x6989a0 / 0x69783f..0x697994) and %d prefix parsing
+  const defaults = readSelbtnTemplate(new Map(), 0);
+  assert.deepEqual([defaults.baseX, defaults.baseY], [0, 0]);
+  assert.deepEqual([defaults.repX, defaults.repY], [0, 0]);
+  assert.deepEqual([defaults.alignX, defaults.alignY], [0, 0]);
+  assert.deepEqual([defaults.textX, defaults.textY], [0, 0]);
+  assert.deepEqual([defaults.textAlignX, defaults.textAlignY], [0, 0]);
+  assert.equal(defaults.fontSize, 25);
+  assert.equal(defaults.lineWidth, 100);
+  assert.equal(defaults.textColor, 0);
+  assert.equal(defaults.textHitColor, 5);
+  assert.equal(defaults.btnAction, 0);
+  assert.deepEqual(defaults.openAnime, [1, 500]);
+  assert.deepEqual(defaults.closeAnime, [1, 500]);
+  assert.deepEqual(defaults.decideAnime, [1, 500]);
+
+  const commented = readSelbtnTemplate(
+    new Map([
+      ['SELBTN.000.MOJI_SIZE', '0, 0, 0, 0 ; explicit zero'],
+      ['SELBTN.000.BASE_POS', '120, 340 ; comment'],
+      ['SELBTN.000.LINE_WIDTH', '480 ; px'],
+      ['SELBTN.000.OPEN_ANIME', '2, 250 ; fade'],
+    ]),
+    0,
+  );
+  assert.equal(commented.fontSize, 0, 'explicit MOJI_SIZE=0 must not be replaced by default');
+  assert.deepEqual([commented.baseX, commented.baseY], [120, 340]);
+  assert.equal(commented.lineWidth, 480);
+  assert.deepEqual(commented.openAnime, [2, 250]);
+});
+
+test('Wave-6 Batch 5 (#163-#165): EDITBOX.CNT bounds, create_string native defaults (size=12/shadowMode=-1), numberGraphic zero-sign/tumeruSign/spaceMod', async (t) => {
+  // #163: editbox (root 97) enforces EDITBOX.CNT (preset 4, [0,256]), OOB returns '' for op 3 else 0
+  const player = makeMockPlayer();
+  const cmd = (path, args = [], named = []) => player.command({path, args, named});
+  const editCalls = [];
+  player.display.editBox = (idx, op) => {
+    editCalls.push([idx, op]);
+    return op === 3 ? `box-${idx}` : 1;
+  };
+  assert.equal(await cmd([97, -1, 3, 3]), 'box-3'); // default limit=4 -> idx 3 valid
+  assert.equal(await cmd([97, -1, 4, 3]), ''); // OOB get_text -> ''
+  assert.equal(await cmd([97, -1, 4, 4]), 0); // OOB is_decided -> 0
+  assert.equal(await cmd([97, -1, -1, 3]), ''); // negative OOB -> ''
+  assert.deepEqual(editCalls, [[3, 3]]);
+  player.game.config.set('EDITBOX.CNT', '2 ; custom');
+  assert.equal(await cmd([97, -1, 1, 3]), 'box-1');
+  assert.equal(await cmd([97, -1, 2, 3]), '');
+  player.game.config.set('EDITBOX.CNT', '999'); // > 256 -> keeps preset 4
+  assert.equal(await cmd([97, -1, 3, 3]), 'box-3');
+
+  // #164: object.create_string (39) initializes size=12, MWND colors, shadowMode=-1 (0x5f5100)
+  player.game.config.set('MWND.MOJI_COLOR', '7');
+  player.game.config.set('MWND.SHADOW_COLOR', '8');
+  player.game.config.set('MWND.FUCHI_COLOR', '9');
+  await cmd([38, 2, -1, 0, 39], ['hello', 1, 10, 20]);
+  const strObj = player.object([38, 2, -1, 0]);
+  assert.equal(strObj.text.size, 12);
+  assert.equal(strObj.text.spaceX, 0);
+  assert.equal(strObj.text.spaceY, 0);
+  assert.equal(strObj.text.maxChars, 0);
+  assert.equal(strObj.text.color, 7);
+  assert.equal(strObj.text.shadowColor, 8);
+  assert.equal(strObj.text.outlineColor, 9);
+  assert.equal(strObj.text.shadowMode, -1);
+
+  // #165: SiglusDisplay.numberGraphic (0x603c81..0x604197)
+  const draws = [];
+  const prevDocument = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: (img, x, y) => draws.push({cut: img.cut, x, y}),
+      }),
+    }),
+  };
+  t.after(() => {
+    globalThis.document = prevDocument;
+  });
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    numberGraphicCache: new Map(),
+    objectGraphic: async (_name, cut) => ({
+      image: {cut},
+      width: 10,
+      height: 20,
+      x: 0,
+      y: 0,
+      centerX: 0,
+      centerY: 0,
+    }),
+  });
+  // (a) value===0 with dispSign=1 uses cut 12 (not cut 11 '+')
+  draws.length = 0;
+  await display.numberGraphic('num', {
+    value: 0, ketaMax: 1, dispZero: 0, dispSign: 1, tumeruSign: 0, spaceMod: 0, space: 0,
+  });
+  assert.deepEqual(draws.map((d) => [d.cut, d.x]), [[12, 0], [0, 10]]);
+  // (b) tumeruSign=1 suppressed when dispZero=1 -> '-005' (cut 10 first), NOT '00-5'
+  draws.length = 0;
+  await display.numberGraphic('num', {
+    value: -5, ketaMax: 3, dispZero: 1, dispSign: 0, tumeruSign: 1, spaceMod: 0, space: 0,
+  });
+  assert.deepEqual(draws.map((d) => [d.cut, d.x]), [[10, 0], [0, 10], [0, 20], [5, 30]]);
+  // (c) spaceMod=1 with space=0 advances by 0 verbatim (width stays cellW=10, all digits at x=0)
+  draws.length = 0;
+  const zeroStep = await display.numberGraphic('num', {
+    value: 42, ketaMax: 2, dispZero: 0, dispSign: 0, tumeruSign: 0, spaceMod: 1, space: 0,
+  });
+  assert.equal(zeroStep.width, 10);
+  assert.deepEqual(draws.map((d) => [d.cut, d.x]), [[4, 0], [2, 0]]);
+});
+
+test('Wave-6 Batch 6 (#168): SiglusDisplay.loadMessage preserves per-fragment size, penShift, and emoji across checkpoint restore', async (t) => {
+  const makeNode = (tag = 'div') => ({
+    tagName: tag,
+    style: {},
+    dataset: {},
+    children: [],
+    textContent: '',
+    hidden: false,
+    append(...nodes) { this.children.push(...nodes); },
+    replaceChildren(...nodes) { this.children = [...nodes]; },
+    setAttribute() {},
+  });
+  const prevDocument = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => makeNode(tag),
+    createTextNode: (data) => ({data}),
+  };
+  t.after(() => {
+    globalThis.document = prevDocument;
+  });
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    config: new Map(),
+    currentName: '',
+    currentText: [],
+    ruby: '',
+    defaultTextSize: 28,
+    messageTextSize: 28,
+    textMetrics: {x: 100, y: 200},
+    mwndPenOffset: {x: 100, y: 200},
+    messageTextColors: new Map(),
+    messagePosition: [0, 0],
+    windowIndex: 0,
+    speaker: makeNode('div'),
+    text: makeNode('div'),
+    message: makeNode('div'),
+    portrait: makeNode('div'),
+    root: makeNode('div'),
+    mwndLayout: {vertical: false},
+    updateSpeakerVisibility() {},
+    resetSlide() {},
+    paintMessageText() {},
+    clearFace() {},
+    restoreMessageTextColors() {},
+    repPosition() {},
+    setMessageSlide() {},
+    selectMessageWindow() {},
+    setTextSize(s) { this.messageTextSize = s; },
+    name(v) { this.currentName = v; },
+    tableColor: () => undefined,
+    finishMessageSlide() {},
+  });
+  await display.loadMessage({
+    name: 'Hero',
+    text: [
+      {text: 'Big', size: 42, penShift: {x: 5, y: -3}},
+      {text: '', emoji: {index: 3, flag: 1, size: 32}, penShift: {x: 2, y: 4}},
+      {text: 'Norm', size: 28},
+    ],
+    index: 0,
+    size: 28,
+    penOffset: {x: 1, y: 2},
+  });
+  assert.equal(display.currentText.length, 3);
+  assert.equal(display.currentText[0].size, 42);
+  assert.deepEqual(display.currentText[0].penShift, {x: 5, y: -3});
+  assert.deepEqual(display.currentText[1].emoji, {index: 3, flag: 1, size: 32});
+  assert.deepEqual(display.currentText[1].penShift, {x: 2, y: 4});
+  assert.equal(display.currentText[2].size, 28);
+  assert.equal(display.messageTextSize, 28);
+  assert.deepEqual(display.mwndPenOffset, {x: 1, y: 2});
+});
+
+test('Wave-6 Batch 7 (#169-#171): VM stringCommand/intlist.clear int32, object.all_eve, and x_rep_eve/tr_eve lifecycle', async () => {
+  // #169: SiglusVm.stringCommand (left/right/left_len/right_len int32) & declared intlist.clear int32
+  const vm = Object.assign(Object.create(SiglusVm.prototype), {});
+  assert.equal(vm.stringCommand('abcd', 2, [0x100000002]), 'ab');
+  assert.equal(vm.stringCommand('abcd', 2, [0x80000000]), ''); // int32 -2147483648 -> clamped 0
+  assert.equal(vm.stringCommand('abcd', 4, [-0x80000000]), 'abcd'); // (4 - (-2147483648))|0 < 0 -> clamped 0
+  assert.equal(vm.stringCommand('abcd', 4, [0x100000002]), 'cd');
+  assert.equal(vm.stringCommand('abあ', 7, [0x100000002]), 'ab');
+  assert.equal(vm.stringCommand('abあ', 7, [0x80000000]), '');
+  assert.equal(vm.stringCommand('abあ', 9, [0x100000002]), 'あ');
+  assert.equal(vm.stringCommand('abあ', 9, [0x80000000]), '');
+  // Declared intlist.clear int32 via mini VM scene (user property intlist size 4, clear(1.9, 2.9, 0x100000007))
+  const buf = [];
+  const u8 = (v) => buf.push(v & 0xff);
+  const i32 = (v) => buf.push(v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff);
+  // Push element [0x7f000000, 8] (userProp 0 . clear) FIRST (stack bottom)
+  u8(8); // CD_ELM_POINT
+  u8(2); i32(10); i32(0x7f000000);
+  u8(2); i32(10); i32(8);
+  // Push 3 args via services.command([999, 0..2]) returning 1.9, 2.9, 0x100000007
+  for (let k = 0; k < 3; k++) {
+    u8(8); // CD_ELM_POINT
+    u8(2); i32(10); i32(999);
+    u8(2); i32(10); i32(k);
+    u8(48); i32(0); i32(0); i32(0); i32(10); // overload=0, argCount=0, namedCount=0, retForm=10
+  }
+  // Invoke clear(arg0, arg1, arg2): overload=0, argCount=3 (10,10,10), namedCount=0, retForm=0
+  u8(48); i32(0); i32(3); i32(10); i32(10); i32(10); i32(0); i32(0);
+  u8(21); i32(0); // CD_RETURN (0 args)
+  const clearBytes = new Uint8Array(buf);
+  const clearVm2 = new SiglusVm(
+    {
+      sceneNames: ['test'],
+      properties: [11, 4],
+      commandScenes: [],
+      commandNames: [],
+      scene: () => ({
+        name: 'test',
+        code: clearBytes,
+        strings: [],
+        labels: [0],
+        entries: [0],
+        commands: [],
+        properties: [],
+      }),
+    },
+    {
+      property: () => undefined,
+      command: ({path}) => {
+        if (path[0] === 999) return [1.9, 2.9, 0x100000007][path[1]];
+        return undefined;
+      },
+      message: () => undefined,
+    },
+    new AbortController().signal,
+  );
+  await clearVm2.run('test', 0);
+  assert.equal(clearVm2.globals.get('2130706432.-1.0'), undefined);
+  assert.equal(clearVm2.globals.get('2130706432.-1.1'), 7);
+  assert.equal(clearVm2.globals.get('2130706432.-1.2'), 7);
+  assert.equal(clearVm2.globals.get('2130706432.-1.1.9'), undefined);
+
+  // #170 & #171: object.all_eve (91), x_rep_eve (112), tr_eve (72), x_eve (51)
+  const player = makeMockPlayer();
+  const cmd = (path, args = [], named = []) => player.command({path, args, named});
+  const objPath = [38, 2, -1, 0];
+
+  // (a) x_rep_eve loop/turn keeps all_eve.check === 1 even after duration+delay has elapsed
+  await cmd([...objPath, 112, 1], [2]);
+  await cmd([...objPath, 112, -1, 0, 1], [0, 100, 10, 0, 0]); // loop
+  const obj = player.object(objPath);
+  obj.offsetEvents.x.get(0).started = performance.now() - 5000;
+  assert.equal(await cmd([...objPath, 91, 2]), 1); // all_eve.check must still be 1 for infinite loop!
+  // all_eve.end clears movement as well as loop events
+  obj.movement = [10, 1000, 0, 0, 0];
+  obj.movementStarted = performance.now();
+  await cmd([...objPath, 91, 0]);
+  assert.equal(obj.movement, undefined);
+  assert.equal(await cmd([...objPath, 91, 2]), 0);
+
+  // (b) all_eve.wait under skipping clears finished/skipped one-shot events
+  player.skipAllowed = true;
+  player.skip = true;
+  await cmd([...objPath, 72, 0], [128, 5000, 0, 0]); // tr_eve.set
+  assert.equal(await cmd([...objPath, 91, 2]), 1);
+  await cmd([...objPath, 91, 1]); // all_eve.wait
+  assert.equal(await cmd([...objPath, 91, 2]), 0);
+
+  // (c) x_rep_eve wait_key under skipping deletes the event and returns 1
+  await cmd([...objPath, 112, -1, 0, 0], [50.8, 5000.4, 0, 0]);
+  assert.equal(obj.positionOffsets.x[0], 50); // int32 truncated
+  assert.equal(await cmd([...objPath, 112, -1, 0, 10]), 1); // wait_key returns 1 when skipped
+  assert.equal(await cmd([...objPath, 112, -1, 0, 5]), 0); // check is now 0 (deleted)
+
+  // (d) tr_eve.loop replaces prior tr_eve.set opacity so wait does not hang on stale opacity
+  player.skip = false;
+  await cmd([...objPath, 72, 0], [100, 10000, 0, 0]);
+  assert.ok(obj.opacity);
+  await cmd([...objPath, 72, 1], [0, 255, 500, 0, 0]); // loop
+  assert.equal(obj.opacity, undefined);
+  assert.equal(await cmd([...objPath, 72, 4]), 0); // wait on loop does not hang on stale opacity
+  assert.equal(await cmd([...objPath, 72, 5]), 1); // loop still active
+
+  // (e) x_eve.loop replaces prior x_eve.set positionEvents.x
+  await cmd([...objPath, 51, 0], [100, 10000, 0, 0]);
+  assert.ok(obj.positionEvents?.x);
+  await cmd([...objPath, 51, 1], [0, 50, 500, 0, 0]);
+  assert.equal(obj.positionEvents?.x, undefined);
+});
+
+test('Wave-6 Batch 8 (#172-#174): mwnd %d grammar, object.f bit-view commands & rep int32, and excall stage world/effect', async () => {
+  // #172: %d prefix grammar in parseButtonSe, parseSpaceHideObjectIds, parseNoSaveObjectIds, parseMwndColors, parseLayerOrders
+  const cfg = new Map([
+    ['BUTTON.SE.000.HIT', '3 ; hover'],
+    ['BUTTON.SE.000.PUSH', '4 ; push'],
+    ['BUTTON.SE.000.DECIDE', '5 ; ok'],
+    ['OBJECT.001.SPACE_HIDE', '0 ; disabled'],
+    ['OBJECT.002.SPACE_HIDE', '1 ; enabled'],
+    ['OBJECT.003.SAVE', '0 ; transient'],
+    ['OBJECT.004.SAVE', ''],
+    ['MWND.MOJI_COLOR', '7 ; white'],
+    ['MWND.000.NAME_MOJI_COLOR', '9 ; speaker'],
+    ['MWND.ORDER', '250 ; top'],
+  ]);
+  assert.deepEqual(parseButtonSe(cfg, 0), {hit: 3, push: 4, decide: 5});
+  assert.deepEqual([...parseSpaceHideObjectIds(cfg)], [2]);
+  assert.deepEqual([...parseNoSaveObjectIds(cfg)], [3]);
+  const colors = parseMwndColors(cfg, 0);
+  assert.equal(colors.mojiColor, 7);
+  assert.equal(colors.nameMojiColor, 9);
+  assert.equal(parseLayerOrders(cfg).mwndOrder, 250);
+
+  // #173: object.f bit-view commands (sets/resize/clear/get_size/init) + rep resize/property int32
+  const player = makeMockPlayer();
+  const cmd = (path, args = [], named = []) => player.command({path, args, named});
+  const prop = (path, value) => player.property(path, value);
+  const objPath = [38, 2, -1, 0];
+  await cmd([...objPath, 111, 2], [2.9]); // resize(2.9) -> int32 2
+  assert.equal(await cmd([...objPath, 111, 9]), 2);
+  assert.equal(await cmd([...objPath, 111, 7, 9]), 8); // bit8.get_size = 2 * 4 = 8
+  await cmd([...objPath, 111, 7, 1], [1, 0x12, 0x34]); // bit8.sets(1, 0x12, 0x34)
+  assert.equal(prop([...objPath, 111, 7, -1, 1]), 0x12);
+  assert.equal(prop([...objPath, 111, 7, -1, 2]), 0x34);
+  await cmd([...objPath, 111, 7, 8], [0, 3, 0xab]); // bit8.clear(0, 3, 0xab)
+  assert.equal(prop([...objPath, 111, 7, -1, 0]), 0xab);
+  assert.equal(prop([...objPath, 111, 7, -1, 3]), 0xab);
+  await cmd([...objPath, 111, 7, 10]); // bit8.init()
+  assert.equal(prop([...objPath, 111, 7, -1, 0]), 0);
+  await cmd([...objPath, 54, 2], [3.7]); // x_rep.resize(3.7) -> 3
+  prop([...objPath, 54, -1, 1], 42.9);
+  assert.equal(prop([...objPath, 54, -1, 1]), 42);
+  await cmd([...objPath, 141, 2], [2.4]); // tr_rep.resize(2.4) -> 2
+  assert.equal(prop([...objPath, 141, -1, 1]), 255);
+
+  // #174: excall.front/back world_list (member 8) and effect_list (member 4) + releaseSystemObjects cleanup
+  player.stageEffects = new Map();
+  player.applyScreenEffects = () => {};
+  await cmd([65, 4]); // excall.alloc
+  assert.equal(await cmd([65, 2, 8, 1]), 0); // excall.front.world.create_world -> 0
+  prop([65, 2, 8, -1, 0, 0], 123);
+  assert.equal(prop([65, 2, 8, -1, 0, 0]), 123);
+  assert.equal(await cmd([65, 2, 8, -1, 0, 0]), 123);
+  prop([65, 1, 4, -1, 0, 3], 180); // excall.back.effect[0].mono = 180
+  assert.equal(prop([65, 1, 4, -1, 0, 3]), 180);
+  await cmd([65, 1, 4, -1, 0, 30]); // excall.back.effect[0].init()
+  assert.equal(prop([65, 1, 4, -1, 0, 3]), 0);
+  prop([65, 1, 4, -1, 0, 3], 99);
+  await cmd([65, 5]); // excall.free -> releaseSystemObjects
+  assert.equal(prop([65, 2, 8, -1, 0, 0]), 0);
+  assert.equal(prop([65, 1, 4, -1, 0, 3]), 0);
+});
+
+test('Wave-6 Batch 9 (#177): MSGBK.HISTORY_CNT %d grammar & showHistory native MSGBK presets/parsing', async (t) => {
+  const player = makeMockPlayer();
+  player.game.config.set('MSGBK.HISTORY_CNT', '128 ; ring');
+  assert.equal(player.historyCapacity(), 128);
+  player.game.config.set('MSGBK.HISTORY_CNT', '2000'); // > 1024 retains 256
+  assert.equal(player.historyCapacity(), 256);
+  player.game.config.set('MSGBK.HISTORY_CNT', 'bad'); // retains 256
+  assert.equal(player.historyCapacity(), 256);
+
+  // Verify showHistory uses native MSGBK presets (WINDOW_POS=10,10; DISP_MARGIN=20; MOJI_SIZE=24; MESSAGE_POS=30; MOJI_CNT=20; MOJI_SPACE=-1,10)
+  const makeNode = (tag = 'div') => {
+    const node = {
+      tagName: tag,
+      style: {cssText: ''},
+      dataset: {},
+      children: [],
+      textContent: '',
+      listeners: new Map(),
+      append(...nodes) { this.children.push(...nodes); },
+      remove() {},
+      focus() {},
+      setAttribute() {},
+      addEventListener(ev, fn) { this.listeners.set(ev, fn); },
+      removeEventListener() {},
+      querySelectorAll: () => [],
+    };
+    return node;
+  };
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  globalThis.document = {createElement: (tag) => makeNode(tag)};
+  globalThis.window = {addEventListener() {}, removeEventListener() {}};
+  t.after(() => {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  });
+  const stage = makeNode('div');
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    config: new Map([
+      ['MSGBK.BACK_FILE', '"bg_hist"'],
+      ['MSGBK.MOJI_SIZE', '28 ; custom'],
+    ]),
+    files: new Map(),
+    width: 1920,
+    height: 1080,
+    root: stage,
+    stage,
+    systemLayer: stage,
+    signal: new AbortController().signal,
+    message: makeNode('div'),
+    graphic: async () => ({image: {}, width: 1920, height: 1080, x: 0, y: 0, centerX: 0, centerY: 0}),
+    node: () => makeNode('canvas'),
+    tableColor: () => undefined,
+    setSystemInput() {},
+    preserveStageFocus: (fn) => fn(),
+  });
+  const promise = display.showHistory([], () => {}, () => false);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const overlay = stage.children[0];
+  assert.ok(overlay, 'history overlay appended');
+  const scroll = overlay.children[1];
+  // left = 10 + 20 = 30px, top = 10 + 20 = 30px, font-size = 28px (%d parsed), line-height = 28 + 10 = 38px, letter-spacing = -1px
+  assert.match(scroll.style.cssText, /left:30px/);
+  assert.match(scroll.style.cssText, /top:30px/);
+  assert.match(scroll.style.cssText, /font-size:28px/);
+  assert.match(scroll.style.cssText, /line-height:38px/);
+  assert.match(scroll.style.cssText, /letter-spacing:-1px/);
+  overlay.onkeydown?.({key: 'Escape', stopPropagation() {}});
+  await promise;
+});
+
+test('Wave-6 Batch 10 (#178-#180): mask/script/mouse int32 & skip wait_key, object-text odd-size halfwidth advance, CGTABLE2 native record layout', async () => {
+  // #178: global.mask int32 + wait_key skip return, script.64.76 int32, mouse.set_pos int32
+  const player = makeMockPlayer();
+  const cmd = (path, args = [], named = []) => player.command({path, args, named});
+  const prop = (path, value) => player.property(path, value);
+  const maskOffsets = new Map();
+  let moved = null;
+  player.maskEvents = new Map();
+  player.display.setObjectMaskOffset = (slot, axis, val) => maskOffsets.set(`${slot}.${axis}`, val);
+  player.display.getObjectMaskOffset = (slot, axis) => maskOffsets.get(`${slot}.${axis}`) ?? 0;
+  player.display.setObjectMaskEvent = () => {};
+  player.display.movePointer = (x, y) => { moved = [x, y]; };
+
+  prop([135, -1, 0, 4], 15.9);
+  assert.equal(maskOffsets.get('0.x'), 15);
+  await cmd([135, -1, 0, 2, 0], [100.7, 5000.9, 10.6, 0]);
+  const ev = player.maskEvents.get('0.x');
+  assert.equal(ev.duration, 5000);
+  assert.equal(ev.delay, 10);
+  player.skipAllowed = true;
+  player.skip = true;
+  assert.equal(await cmd([135, -1, 0, 2, 10]), 1); // wait_key returns 1 when skipped
+  assert.equal(player.maskEvents.has('0.x'), false);
+  await cmd([64, 76], [42.8]);
+  assert.equal(player.autoModeMojiCnt, 42);
+  await cmd([46, 10], [123.9, 456.7]);
+  assert.deepEqual(moved, [123, 456]);
+
+  // #179: layoutObjectText halfwidth advance Math.trunc((size + 1) / 2) for odd font sizes (0x604aeb..0x604af7)
+  // For size=13, 'A' advances by trunc((13+1)/2) = 7px (NOT 6px); '#2C' starts next run at x=7
+  const runs = layoutObjectText('A#2CB', {size: 13, spaceX: 0, color: 1});
+  assert.equal(runs[0].x, 0);
+  assert.equal(runs[1].x, 7);
+  // Size=25 with spaceX=1: 'A' advances by 13 + 1 = 14px; digit-by-digit int32 wrap on #4294967306X -> x=10
+  const runs2 = layoutObjectText('A#4294967306XB', {size: 25, spaceX: 1});
+  assert.equal(runs2[1].x, 10);
+
+  // #180: parseCgTable CGTABLE2 native layout (codes[5] at +36..+52, codeExistCnt at +56) & signed count <= 0
+  const rec = new Uint8Array(60);
+  rec.set(Buffer.from('CG_NATIVE', 'ascii'), 0);
+  const rdv = new DataView(rec.buffer);
+  rdv.setInt32(32, 7, true);   // flagNo
+  rdv.setInt32(36, 11, true);  // codes[0]
+  rdv.setInt32(40, 22, true);  // codes[1]
+  rdv.setInt32(44, 33, true);  // codes[2]
+  rdv.setInt32(56, 3, true);   // codeExistCnt = 3 at offset 56!
+  const rawCgm = new Uint8Array(32 + 60);
+  rawCgm.set(Buffer.from('CGTABLE2', 'ascii'), 0);
+  const hdv = new DataView(rawCgm.buffer);
+  hdv.setInt32(16, 1, true);
+  hdv.setInt32(20, 0, true);
+  rawCgm.set(rec, 32);
+  const parsed = parseCgTable(rawCgm);
+  assert.equal(parsed.entries[0].flagNo, 7);
+  assert.deepEqual(parsed.entries[0].codes, [11, 22, 33]);
+  // Signed negative count <= 0 returns empty table instead of throwing (0x689ff7)
+  const negCgm = new Uint8Array(32);
+  negCgm.set(Buffer.from('CGTABLE2', 'ascii'), 0);
+  new DataView(negCgm.buffer).setInt32(16, -5, true);
+  assert.deepEqual(parseCgTable(negCgm).entries, []);
 });

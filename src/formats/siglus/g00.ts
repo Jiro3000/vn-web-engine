@@ -51,7 +51,8 @@ export function decodeG00(bytes: Uint8Array): G00Resource {
     return {type, width, height, count: 0, data: new Uint8Array(0)};
   }
   pixelBytes(width, height);
-  const count = type === 2 ? view.getUint32(5, true) : 1;
+  // Native 1.1.141.3 0x6f1186/0x6f11e7: Type 2 cut count is signed int32 (<= 0 -> 0 cuts).
+  const count = type === 2 ? Math.max(0, view.getInt32(5, true)) : 1;
   const start = type === 2 ? 9 + count * 24 : 5;
   checkRange(bytes.length, start, 1);
   const payload = bytes.subarray(start);
@@ -105,8 +106,10 @@ export class G00Image {
     const height = this.height;
     const size = pixelBytes(width, height);
     if (this.type === 0) {
-      if (this.data.length !== size) throw new Error('Invalid G00 pixel data length');
-      let pixels = this.data;
+      // Native 1.1.141.3 0x6f1476..0x6f1507: copies width*height dwords from the start of the
+      // decompressed buffer, tolerating trailing padding bytes.
+      if (this.data.length < size) throw new Error('Invalid G00 pixel data length');
+      let pixels = this.data.length === size ? this.data : this.data.subarray(0, size);
       if (rgba) {
         pixels = new Uint8Array(size);
         copyRgba(byteDataView(this.data), 0, byteDataView(pixels), 0, size);
@@ -134,9 +137,10 @@ export class G00Image {
       }
       return {width, height, x: 0, y: 0, centerX: 0, centerY: 0, pixels: output};
     }
-    // Native C_g00::set_data (0x6de310) skips the 24-byte outer cut-rect table completely
-    // (cut_cnt * 24 bytes are source-atlas crop coordinates, never runtime draw offsets),
-    // and C_g00_cut::set_data (0x6de430) reads only width/height/centerX/centerY/disp_rect/chips.
+    // Native C_g00::set_data (0x6f11f6..0x6f1230) checks index < tableCount (dword [data+0])
+    // and skips empty entries where offset == 0 || length == 0; deduplicated cuts store -N length.
+    if (this.data.length < 4 || index >= view.getInt32(0, true) || 4 + index * 8 + 8 > this.data.length)
+      return {width: 1, height: 1, x: 0, y: 0, centerX: 0, centerY: 0, pixels: new Uint8Array(4)};
     const offset = view.getUint32(4 + index * 8, true);
     // Native 0x6de3bc checks length != 0; deduplicated Type 2 cuts store negative signed length (-N).
     const length = Math.abs(view.getInt32(8 + index * 8, true));

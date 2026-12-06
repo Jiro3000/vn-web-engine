@@ -1651,3 +1651,47 @@ test('translation animations preserve sprite rotation and combine across axes', 
     ],
   ]);
 });
+
+test('object.text honors shadowMode 3 (outline+shadow), -1 (system inherit), and 0 (none) (#153)', async (t) => {
+  const {display, stage, base} = renderFixture(t);
+  display.fontFamily = () => 'sans-serif';
+  display.tableColor = (idx) => (idx === 1 ? 'rgb(255,0,0)' : idx === 2 ? 'rgb(0,0,255)' : undefined);
+  const makeTextObj = (id, shadowMode) => ({
+    ...base,
+    id,
+    name: '',
+    frames: [],
+    text: {
+      value: 'Hi',
+      size: 24,
+      bold: false,
+      shadow: false,
+      shadowColor: 1,
+      outlineColor: 2,
+      shadowMode,
+    },
+  });
+
+  // shadowMode 3: outline + shadow (0x604ea5 + 0x605120)
+  await display.appendObjects(stage, [makeTextObj(1, 3)], () => {}, false);
+  const mode3Shadow = stage.children[0].style.textShadow;
+  assert.ok(mode3Shadow.includes('rgb(0,0,255)'), `expected outline color in ${mode3Shadow}`);
+  assert.ok(mode3Shadow.includes('rgb(255,0,0)'), `expected shadow color in ${mode3Shadow}`);
+
+  // shadowMode -1 inherits this.messageShadow (0x604e97 -> [config+0x194])
+  stage.children.length = 0;
+  display.messageShadow = 3;
+  await display.appendObjects(stage, [makeTextObj(2, -1)], () => {}, false);
+  assert.equal(stage.children[0].style.textShadow, mode3Shadow);
+
+  stage.children.length = 0;
+  display.messageShadow = 0;
+  await display.appendObjects(stage, [makeTextObj(3, -1)], () => {}, false);
+  assert.equal(stage.children[0].style.textShadow ?? '', '');
+
+  // Explicit shadowMode 0 produces no shadow even when shadow flag or messageShadow is set
+  stage.children.length = 0;
+  display.messageShadow = 3;
+  await display.appendObjects(stage, [makeTextObj(4, 0)], () => {}, false);
+  assert.equal(stage.children[0].style.textShadow ?? '', '');
+});

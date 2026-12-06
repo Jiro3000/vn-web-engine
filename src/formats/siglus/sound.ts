@@ -27,11 +27,14 @@ export interface OvKEntry {
 
 export async function ovkIndex(source: ByteSource): Promise<Map<number, OvKEntry>> {
   // Native voice-bank load (0x611370 -> 0x6c73b0 reads, search 0x6119e3):
-  // count/table fread results are ignored (short reads zero-fill), the
-  // search is first-match-wins with no upfront entry validation, and a
-  // matched offset == -1 routes to not-found without continuing the scan.
+  // count is signed int32 (`cmp count, 0; jle` skips when <= 0 at 0x6119e3..0x6119e9);
+  // table fread results are ignored (short reads zero-fill), the search is
+  // first-match-wins with no upfront entry validation, and a matched
+  // offset == -1 routes to not-found without continuing the scan.
   const initial = source.size >= 4 ? await source.read(0, Math.min(source.size, 16384)) : new Uint8Array();
-  const count = initial.byteLength >= 4 ? byteDataView(initial).getUint32(0, true) : 0;
+  const count = initial.byteLength >= 4 ? byteDataView(initial).getInt32(0, true) : 0;
+  const entries = new Map<number, OvKEntry>();
+  if (count <= 0) return entries;
   const tableBytes = count * 16;
   const present = Math.max(0, Math.min(tableBytes, source.size - 4));
   let table: Uint8Array;
@@ -43,14 +46,14 @@ export async function ovkIndex(source: ByteSource): Promise<Map<number, OvKEntry
     table.set(initial.subarray(4));
     table.set(await source.read(initial.byteLength, present - have), have);
   }
-  const entries = new Map<number, OvKEntry>();
   const scratch = new Uint8Array(16);
   const word = (bytes: Uint8Array, off: number): number => {
     scratch.fill(0);
     scratch.set(bytes.subarray(0, Math.min(16, bytes.byteLength)));
     return byteDataView(scratch).getUint32(off, true);
   };
-  for (let i = 0; i < count; i++) {
+  const presentEntries = Math.min(count, Math.ceil(present / 16));
+  for (let i = 0; i < presentEntries; i++) {
     const chunk = table.subarray(i * 16, i * 16 + 16);
     const id = word(chunk, 8);
     if (!entries.has(id)) entries.set(id, {offset: word(chunk, 4), size: word(chunk, 0)});

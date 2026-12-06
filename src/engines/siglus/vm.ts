@@ -817,6 +817,15 @@ export class SiglusVm {
     return raw ? (this.sceneJumps.get(raw) ?? raw) : undefined;
   }
 
+  private canonicalPath(path: readonly number[]): number[] {
+    // Native 1.1.141.3 0x54cfcb..0x54cfe5 -> 0x54d0cc..0x54d0e6:
+    // excall[0].f ([65, -1, 0, 7, ...]) aliases story flag bank F ([30, ...]) at [0xae1a50]+0x398 (0x5cdac7).
+    if (path[0] === 65 && path[1] === -1 && path[2] === 0 && path[3] === 7) {
+      return [30, ...path.slice(4)];
+    }
+    return [...path];
+  }
+
   /** Write a value through an element-reference path (e.g. intref args for system.get_calendar). */
   assign(path: readonly number[], value: Value): void {
     const frame = this.activeFrame();
@@ -826,7 +835,26 @@ export class SiglusVm {
       path[0] === localRoot && slot !== undefined && elementOwner(slot) === callProperty
         ? frame.references.get(elementIndex(slot))
         : undefined;
-    this.property(frame, reference ? [...reference, ...path.slice(2)] : [...path], value);
+    this.property(frame, this.canonicalPath(reference ? [...reference, ...path.slice(2)] : path), value);
+  }
+
+  /** Resolve the current element count of an intlist reference (0x66ce20 / 0x66d950). */
+  intListSize(path: readonly number[]): number | undefined {
+    const frame = this.activeFrame();
+    const slot = path[1];
+    const reference =
+      frame && path[0] === localRoot && slot !== undefined && elementOwner(slot) === callProperty
+        ? frame.references.get(elementIndex(slot))
+        : undefined;
+    const base = this.canonicalPath(reference ? [...reference, ...path.slice(2)] : path);
+    if (frame) return this.listSize(frame, base);
+    if (base.length === 1) {
+      const r = base[0]!;
+      if (r >= 25 && r <= 30) return this.flagCount;
+      if (r === 31 || r === 32) return this.globalFlagCount;
+    }
+    if (base.length === 2 && base[0] === localRoot && base[1] === 0) return this.callFlagCount;
+    return undefined;
   }
 
   readIntList(path: readonly number[], start: number, count: number): number[] {
@@ -837,7 +865,7 @@ export class SiglusVm {
       path[0] === localRoot && slot !== undefined && elementOwner(slot) === callProperty
         ? frame.references.get(elementIndex(slot))
         : undefined;
-    const base = reference ? [...reference, ...path.slice(2)] : [...path];
+    const base = this.canonicalPath(reference ? [...reference, ...path.slice(2)] : path);
     const out: number[] = [];
     for (let i = 0; i < count; i++) {
       out.push(Number(this.property(frame, [...base, -1, start + i])) | 0);
@@ -853,7 +881,7 @@ export class SiglusVm {
       path[0] === localRoot && slot !== undefined && elementOwner(slot) === callProperty
         ? frame.references.get(elementIndex(slot))
         : undefined;
-    const base = reference ? [...reference, ...path.slice(2)] : [...path];
+    const base = this.canonicalPath(reference ? [...reference, ...path.slice(2)] : path);
     for (let i = 0; i < values.length; i++) {
       this.property(frame, [...base, -1, start + i], values[i]! | 0);
     }
@@ -1015,7 +1043,8 @@ export class SiglusVm {
     return form === 11 || form === 14;
   }
 
-  private property(frame: Frame, path: number[], value?: Value): Value {
+  private property(frame: Frame, rawPath: number[], value?: Value): Value {
+    const path = this.canonicalPath(rawPath);
     const owned = this.services.property(path, value);
     if (owned !== undefined) return owned;
     const root = path[0] ?? 0;
@@ -1350,7 +1379,20 @@ export class SiglusVm {
             const args = frame.args();
             const named = frame.words().reverse();
             const retForm = frame.word();
-            const path = frame.path();
+            const rawPath = frame.path();
+            // Native 1.1.141.3 C_elm_call (0x54ce20 -> 0x680060): call-local
+            // reference properties (owner 0x7d) resolve to their target path
+            // before command dispatch, matching op 5 (read) and op 32 (write).
+            const refSlot = rawPath[1];
+            const reference =
+              rawPath[0] === localRoot &&
+              refSlot !== undefined &&
+              elementOwner(refSlot) === callProperty
+                ? frame.references.get(elementIndex(refSlot))
+                : undefined;
+            const path = this.canonicalPath(
+              reference ? [...reference, ...rawPath.slice(2)] : rawPath,
+            );
             const id = path.length === 1 ? path[0]! : -1;
             const include =
               elementOwner(id) === elementOwner(globalCommand) ? elementIndex(id) : -1;
@@ -1652,11 +1694,15 @@ export class SiglusVm {
                 (form === 11 || form === 14) &&
                 (args.length === 2 || args.length === 3)
               ) {
-                const first = args[0];
-                const last = args[1];
-                const value = args.length >= 3 ? args[2] : 0;
-                if (typeof first !== 'number' || typeof last !== 'number' || typeof value !== 'number')
+                // Native 1.1.141.3 0x55d720: int32 first/last/value; no-op when first > last.
+                const rawFirst = args[0];
+                const rawLast = args[1];
+                const rawValue = args.length >= 3 ? args[2] : 0;
+                if (typeof rawFirst !== 'number' || typeof rawLast !== 'number' || typeof rawValue !== 'number')
                   throw new Error('Invalid Siglus list clear range');
+                const first = rawFirst | 0;
+                const last = rawLast | 0;
+                const value = rawValue | 0;
                 const start = Math.max(0, first);
                 const end = declaredSize !== undefined ? Math.min(last, declaredSize - 1) : last;
                 if (end - start > 1_000_000) throw new Error('Invalid Siglus list clear range');
@@ -1776,7 +1822,7 @@ export class SiglusVm {
   }
 
   private stringCommand(receiver: string, member: number, args: Argument[]): Value {
-    const start = Math.max(0, Number(args[0] ?? 0));
+    const arg0 = Number(args[0] ?? 0) | 0;
     const charWidth = (character: string): number => {
       const code = character.codePointAt(0)!;
       return code <= 0x7f || (code >= 0xff61 && code <= 0xff9f) ? 1 : 2;
@@ -1789,8 +1835,8 @@ export class SiglusVm {
         // Native 1.1.141.3 0x6bbaf0: folds ASCII 'A'..'Z' only (not fullwidth/Unicode).
         return foldAscii(receiver);
       case 7: {
-        // left_len uses one column for halfwidth characters and two for fullwidth.
-        const limit = Number(args[0] ?? 0);
+        // Native 1.1.141.3 0x55e30c: signed int32 display-column limit (1 halfwidth / 2 fullwidth).
+        const limit = arg0;
         let width = 0;
         let end = 0;
         for (const character of receiver) {
@@ -1801,18 +1847,22 @@ export class SiglusVm {
         return receiver.slice(0, end);
       }
       case 2:
-        return receiver.slice(0, start);
+        // Native 1.1.141.3 0x55e2b9..0x55e2cf: clamp int32 count to [0, len].
+        return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0)));
       case 3: {
         // 1.1.141.3 0x55e150: end = clamp(rawStart + len, clampedStart, receiver.length)
-        const rawStart = Number(args[0] ?? 0) | 0;
+        const rawStart = arg0;
         const clampedStart = Math.max(0, rawStart);
         if (args.length <= 1) return receiver.slice(clampedStart);
         const len = Number(args[1] ?? 0) | 0;
         const end = Math.max(clampedStart, Math.min(receiver.length, (rawStart + len) | 0));
         return receiver.slice(clampedStart, end);
       }
-      case 4:
-        return receiver.slice(Math.max(0, receiver.length - start));
+      case 4: {
+        // Native 1.1.141.3 0x55e3ac..0x55e3c2: start = clamp((len - arg0) | 0, 0, len).
+        const pos = Math.max(0, Math.min(receiver.length, (receiver.length - arg0) | 0));
+        return receiver.slice(pos);
+      }
       case 5: {
         // 1.1.80.8 0x645ac3: str.len returns halfwidth(1)/fullwidth(2) display-column width.
         let width = 0;
@@ -1824,7 +1874,7 @@ export class SiglusVm {
         return receiver.length;
       case 8: {
         // 1.1.141.3 0x55e150 lines 254-290: mid_len uses raw signed start for both skip and start+len bound.
-        const rawStart = Number(args[0] ?? 0) | 0;
+        const rawStart = arg0;
         const hasLimit = args.length > 1;
         // 1.1.141.3 0x55e68c: limit = arg2 + arg1 as a wrapping 32-bit add,
         // compared signed (`jg` at 0x55e691) against the column count.
@@ -1844,8 +1894,8 @@ export class SiglusVm {
         return out;
       }
       case 9: {
-        // 1.1.80.8 0x645c7a: right_len scans backwards collecting characters within limit display columns.
-        const limit = Number(args[0] ?? 0);
+        // Native 1.1.141.3 0x55e3ec: signed int32 display-column limit scanning backwards.
+        const limit = arg0;
         const chars = [...receiver];
         let width = 0;
         let begin = chars.length;

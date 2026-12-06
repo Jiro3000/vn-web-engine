@@ -82,6 +82,7 @@ test('G00 expands clipped Type 2 chip rows directly to RGBA and zeroes the unuse
   cut.set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], 208);
   const data = new Uint8Array(offset + cut.length);
   const table = new DataView(data.buffer);
+  table.setUint32(0, 1, true);
   table.setUint32(4, offset, true);
   table.setInt32(8, -cut.length, true);
   data.set(cut, offset);
@@ -183,4 +184,39 @@ test('G00 type >= 4 loads as an empty resource (#82)', () => {
   assert.equal(image.count, 0);
   assert.throws(() => image.frame(0), /Invalid G00 frame 0/);
   assert.equal(decodeG00(Uint8Array.of(255, 2, 0, 2, 0, 0xaa)).count, 0, 'type 255 identical');
+});
+
+test('Wave-6 Batch 9 (#176): G00 Type 0 trailing padding and Type 2 inner cut-table count & signed outer count', () => {
+  // Type 0: decompressed buffer larger than width*height*4 copies first size bytes cleanly (0x6f1476..0x6f1507)
+  const padded = new Uint8Array(24); // 2x2x4 = 16 bytes + 8 bytes trailing padding
+  padded.set([10, 20, 30, 255, 40, 50, 60, 255], 0);
+  const img0 = new G00Image({type: 0, width: 2, height: 2, count: 1, data: padded});
+  const f0 = img0.frame(0);
+  assert.equal(f0.bgra.length, 16);
+  assert.deepEqual([...f0.bgra.subarray(0, 8)], [10, 20, 30, 255, 40, 50, 60, 255]);
+  assert.equal(img0.rgbaFrame(0).rgba.length, 16);
+
+  // Type 2: index >= inner tableCount (dword [data+0]) returns 1x1 empty cut instead of reading garbage (0x6f11fa)
+  const data2 = new Uint8Array(20);
+  const dv2 = new DataView(data2.buffer);
+  dv2.setInt32(0, 1, true); // only 1 cut in inner table
+  dv2.setUint32(4, 0, true);
+  dv2.setInt32(8, 0, true);
+  dv2.setUint32(12, 999999, true); // garbage for cut 1
+  dv2.setInt32(16, 999999, true);
+  const img2 = new G00Image({type: 2, width: 4, height: 4, count: 2, data: data2});
+  const emptyCut = img2.frame(1);
+  assert.deepEqual([emptyCut.width, emptyCut.height, emptyCut.bgra.length], [1, 1, 4]);
+
+  // Type 2: negative signed outer count clamps to 0 cuts (0x6f1186/0x6f11e7)
+  const negHeader = new Uint8Array(17);
+  const nhv = new DataView(negHeader.buffer);
+  nhv.setUint8(0, 2);
+  nhv.setUint16(1, 4, true);
+  nhv.setUint16(3, 4, true);
+  nhv.setInt32(5, -3, true); // negative outer cut count
+  // minimal valid LZ block at offset 9: packedSize=8, orgSize=0
+  nhv.setUint32(9, 8, true);
+  nhv.setUint32(13, 0, true);
+  assert.equal(decodeG00(negHeader).count, 0);
 });

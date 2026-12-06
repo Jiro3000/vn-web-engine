@@ -32,9 +32,9 @@ const asciiDecoder = new TextDecoder('latin1');
  *   20..23 int32 LE flag / version word (`1` or `0`)
  *   24..31 reserved
  *
- * Unpacked record layout:
+ * Unpacked record layout (verified 1.1.141.3 0x689e70 / 0x68a008..0x68a215):
  *   CGTABLE  (v1): 36 bytes = name[32] + int32 flagNo
- *   CGTABLE2 (v2): 60 bytes = name[32] + int32 flagNo + int32 codeExistCnt + int32 codes[5]
+ *   CGTABLE2 (v2): 60 bytes = name[32] + int32 flagNo + int32 codes[5] + int32 codeExistCnt
  */
 /**
  * Packed-form detection for the header[20..23] === 0 Angel Beats form. The
@@ -79,11 +79,16 @@ export function parseCgTable(bytes: Uint8Array): SiglusCgTable {
   }
 
   const header = byteDataView(bytes);
-  const count = header.getInt32(16, true);
+  const rawCount = header.getInt32(16, true);
   const packedFlag = header.getInt32(20, true);
-  if (count < 0 || count > 1_000_000) throw new Error(`Invalid Siglus CGTABLE count: ${count}`);
+  // Native 1.1.141.3 0x689ff7 / 0x68a352: signed count <= 0 skips the entry loop cleanly.
+  if (rawCount > 1_000_000) throw new Error(`Invalid Siglus CGTABLE count: ${rawCount}`);
+  const count = rawCount > 0 ? rawCount : 0;
 
   let data: Uint8Array;
+  if (count === 0) {
+    return {version, entries: [], byName: new Map()};
+  }
   if (packedFlag === 1 || hasXorPackedLzHeader(bytes, count * stride)) {
     const payload = bytes.slice(32);
     xorCycle(payload, cgmXor);
@@ -110,9 +115,11 @@ export function parseCgTable(bytes: Uint8Array): SiglusCgTable {
     const flagNo = view.getInt32(off + 32, true);
     const codes: number[] = [];
     if (version === 2) {
-      const codeExistCnt = Math.min(5, Math.max(0, view.getInt32(off + 36, true)));
+      // Native 1.1.141.3 0x68a008..0x68a215 (esi = record + 0x38):
+      // codes[0..4] sit at record+36..52 ([esi-0x14..-0x04]) and codeExistCnt at record+56 ([esi]).
+      const codeExistCnt = Math.min(5, Math.max(0, view.getInt32(off + 56, true)));
       for (let c = 0; c < codeExistCnt; c++) {
-        codes.push(view.getInt32(off + 40 + c * 4, true));
+        codes.push(view.getInt32(off + 36 + c * 4, true));
       }
     }
     entries.push({name, flagNo, codes});
