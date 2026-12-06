@@ -135,6 +135,9 @@ export class SiglusAudio {
     {source: SiglusPcmSource; buffer: AudioBuffer; bgm?: BgmTrack; start?: number}
   >();
   private preparedBgm?: BgmTrack;
+  /** Channels whose branch still lives after pause (native +0x38 retained). */
+  private pausedChannels = new Set<string>();
+  private pausedBgmTrack?: BgmTrack;
   private readonly bgmTable: ReadonlyMap<string, string[]>;
   private readonly bgmCache = new Map<string, BgmCacheEntry>();
   private bgmCacheBytes = 0;
@@ -559,6 +562,11 @@ export class SiglusAudio {
     if (track.loop && start >= track.loopEnd && track.loopEnd > track.loopStart)
       start = track.loopStart + ((start - track.loopStart) % (track.loopEnd - track.loopStart));
     this.stop('bgm', fade);
+    // Native pause (0x612870) retains the branch (+0x38=1, word +0x4c=0x0101
+    // during the fade): check returns 2 in the fade, then 1 with the cursor
+    // frozen at the pause point — unlike stop-complete (0x6f28b0 clears it).
+    (this.pausedChannels ??= new Set()).add('bgm');
+    this.pausedBgmTrack = {...track, start};
     if (track.loop || start < track.loopEnd) this.preparedBgm = {...track, start};
   }
 
@@ -585,18 +593,29 @@ export class SiglusAudio {
   }
 
   bgmPlayPosition(): number {
+    const positionOf = (active: Playing): number => {
+      const bgm = active.bgm!;
+      // Native 0x6e0730 returns source PCM frames, even when Web Audio resamples.
+      const elapsedSec = Math.max(0, this.context.currentTime - active.startsAt);
+      const rawSec = bgm.start + elapsedSec;
+      if (bgm.loop && bgm.loopEnd > bgm.loopStart && rawSec >= bgm.loopEnd) {
+        const span = bgm.loopEnd - bgm.loopStart;
+        const looped = bgm.loopStart + ((rawSec - bgm.loopStart) % span);
+        return Math.floor(looped * bgm.sourceRate);
+      }
+      return Math.floor(Math.min(rawSec, bgm.loopEnd) * bgm.sourceRate);
+    };
     const active = this.playing.get('bgm');
-    const bgm = active?.bgm;
-    if (!active || !bgm) return 0;
-    // Native 0x6e0730 returns source PCM frames, even when Web Audio resamples.
-    const elapsedSec = Math.max(0, this.context.currentTime - active.startsAt);
-    const rawSec = bgm.start + elapsedSec;
-    if (bgm.loop && bgm.loopEnd > bgm.loopStart && rawSec >= bgm.loopEnd) {
-      const span = bgm.loopEnd - bgm.loopStart;
-      const looped = bgm.loopStart + ((rawSec - bgm.loopStart) % span);
-      return Math.floor(looped * bgm.sourceRate);
+    if (active?.bgm) return positionOf(active);
+    // During stop/pause fades the native cursor keeps advancing (0x6f3710);
+    // after the fade completes the stop-complete path has cleared it.
+    const fading = (this.fadeEnds.get('bgm') ?? 0) > this.context.currentTime ? this.fading.get('bgm') : undefined;
+    if (fading) {
+      const entry = [...fading].at(-1);
+      if (entry?.bgm) return positionOf(entry);
     }
-    return Math.floor(Math.min(rawSec, bgm.loopEnd) * bgm.sourceRate);
+    const paused = this.preparedBgm ?? this.pausedBgmTrack;
+    return paused ? Math.floor(paused.start * paused.sourceRate) : 0;
   }
 
   bgmCheckpoint(): SiglusBgmCheckpoint | undefined {
@@ -853,6 +872,7 @@ export class SiglusAudio {
       start = loopStart + ((start - loopStart) % (loopEnd - loopStart));
     }
     this.stop(key, fade);
+    (this.pausedChannels ??= new Set()).add(key);
     if (playing.loop || start < loopEnd) {
       this.preparedPcm.set(key, {
         source: pcm,
@@ -1044,6 +1064,8 @@ export class SiglusAudio {
   }
 
   private registerPlayback(channel: string, playing: Playing): void {
+    this.pausedChannels?.delete(channel);
+    if (channel === 'bgm') this.pausedBgmTrack = undefined;
     const {source, gain, bgmFadeSource} = playing;
     this.playing.set(channel, playing);
     this.active.add(playing);
@@ -1458,7 +1480,8 @@ export class SiglusAudio {
       return this.stopFadeRemaining(channel) > 0 ? 2 : 0;
     }
     if (this.playing.has(channel) || this.pendingPromises.has(channel)) return 1;
-    return this.stopFadeRemaining(channel) > 0 ? 2 : 0;
+    if (this.stopFadeRemaining(channel) > 0) return 2;
+    return this.pausedChannels?.has(channel) ? 1 : 0;
   }
 
   private stopActiveChannel(channel: string, fade = 0, skipDuckUpdate = false): void {
@@ -1508,6 +1531,8 @@ export class SiglusAudio {
     }
     this.pendingPlayback.delete(channel);
     this.pendingPromises.delete(channel);
+    this.pausedChannels?.delete(channel);
+    if (channel === 'bgm') this.pausedBgmTrack = undefined;
     this.preparedPcm.delete(channel);
     this.stopActiveChannel(channel, fade, skipDuckUpdate);
   }

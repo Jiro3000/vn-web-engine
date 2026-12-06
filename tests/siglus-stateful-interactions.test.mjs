@@ -584,6 +584,14 @@ test('Stateful interaction: seeded object + intEvent + wipe + save/load round-tr
 test('Stateful interaction: EXCALL entry/exit isolates systemObjects, fonts, button groups, and frame_actions from story state', async () => {
   const rng = mulberry32(0x51610502);
   const player = makeMockPlayer();
+  // #79: frame_action starts now resolve commands before storing — provide
+  // the tick commands in the global table so both actions store.
+  player.game.pack = {
+    commandNames: ['$$story_tick', '$$excall_tick'],
+    commandScenes: [0, 0],
+    sceneNames: ['story_scene', 'excall_scene'],
+    scene: (name) => ({commandNames: name === 'excall_scene' ? ['$$excall_tick'] : ['$$story_tick']}),
+  };
   const call = (path, ...args) => player.command({path, args, named: []});
 
   for (let round = 0; round < 12; round++) {
@@ -607,8 +615,8 @@ test('Stateful interaction: EXCALL entry/exit isolates systemObjects, fonts, but
     assert.equal(await call([65, 13, 88]), `ExcallFont_${round}`);
     assert.equal(player.objects[0].get(round)?.x, 100 + round);
 
-    // Exit EXCALL via releaseSystemObjects()
-    player.releaseSystemObjects();
+    // Exit EXCALL via releaseSystemObjects() (async: ends frame actions first)
+    await player.releaseSystemObjects();
     player.systemCallDepth = 0;
 
     assert.equal(player.excallAllocated, false);
@@ -1208,6 +1216,7 @@ test('Phase 5 Ghidra fix: database root 105 dispatch (0x55fb30) supports check_i
   const player = makeMockPlayer({
     loadDatabase: async () => db,
   });
+  player.game.config.set('DATABASE.CNT', '1');
   const call = (path, ...args) => player.command({path, args, named: []});
 
   assert.equal(await call([105, -1, 0, 0], 10, 1), 111);
@@ -1234,6 +1243,11 @@ test('Phase 5 Ghidra fix: database root 105 dispatch (0x55fb30) supports check_i
   assert.equal(await call([105, -1, 0, 7], 2, '\uFF21'), 30);
   assert.equal(db.findStr(2, '\uFF41', false), -1);
   assert.equal(db.findStr(2, 'ALPHA', false), 10);
+  // #86: indexed members bound-checked against validated DATABASE.CNT
+  // (lookup 0x5612a0 signed jle at 0x5612ec): out-of-range pushes nothing.
+  assert.equal(await call([105, -1, 1, 0], 10, 1), undefined, 'idx >= CNT pushes nothing');
+  assert.equal(await call([105, -1, -1, 0], 10, 1), undefined, 'negative idx pushes nothing');
+  assert.equal(await call([105, 1]), 1, 'member 1 returns validated CNT');
 });
 
 test('Phase 5 Ghidra fix: cgtable root 78 (0x55f780) supports set_disable=7, set_enable=8, and get_name_by_flag_no=10', async () => {
@@ -1275,6 +1289,20 @@ test('Phase 5 Ghidra fix: cgtable root 78 (0x55f780) supports set_disable=7, set
     await call([78, 8]);
     player.recordCgSeen('EV01_A');
     assert.equal(await call([78, 2], 'EV01_A'), 1);
+
+    // #90: member 0 delegates to the intlist dispatcher on the flag vector.
+    assert.equal(await call([78, 0, 9]), 1000, 'get_size = CGTABLE_FLAG_CNT (default 1000)');
+    assert.equal(await call([78, 0, -1, 10]), 1, 'element get reads raw flag');
+    await call([78, 0, -1, 10], 7);
+    assert.equal(await call([78, 2], 'EV01_A'), 7, 'element write visible by name');
+    assert.equal(player.property([78, 0, -1, 20]), 0);
+    player.property([78, 0, -1, 20], 5);
+    assert.equal(await call([78, 2], 'EV02_B'), 5, 'property write visible by name');
+    await call([78, 0, 1], 10, 3, 4);
+    assert.equal(await call([78, 2], 'EV01_A'), 3, 'sets form writes consecutive flags');
+    assert.equal(player.property([78, 0, -1, 9999]), 0, 'OOB get is 0');
+    player.property([78, 0, -1, 9999], 9);
+    assert.equal(player.property([78, 0, -1, 9999]), 0, 'OOB write skipped');
   } finally {
     if (prevStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = prevStorage;
@@ -1484,6 +1512,11 @@ test('Phase 5 Ghidra fix: math root 39 (0x55eed0) supports tostr(val,width), tan
   assert.equal(await call([39, 14], 0), 0);
   assert.equal(await call([39, 14], 15), 3);
   assert.equal(await call([39, 14], 16), 4);
+  // #76: cvttsd2si saturation on overflow (no |0 wrap).
+  assert.equal(await call([39, 14], 2147483647, 100000), -2147483648);
+  assert.equal(await call([39, 14], 2, 2147483647), -2147483648);
+  assert.equal(await call([39, 14], 2, -100000), -141421, 'in-range negative product truncates normally');
+  assert.equal(await call([39, 14], 2, 1000), 1414, 'control');
 });
 
 test('math.tostr family (0x55eed0 -> 0x55e8a0): tostr_zen pads after minus, no 1024 width clamp, INT32_MIN digit-count quirk', async () => {
@@ -1681,6 +1714,11 @@ test('Phase 5 Batch 2 Ghidra fix: msgbk.clear (145.6, 0x555b20) clears backlog a
 
   assert.equal(await call([145, 6]), 0);
   assert.equal(player.backlog.length, 0);
+  // #86: cnt is the validated DATABASE.CNT (preset 0), not a config-key count.
+  assert.equal(await call([105, 1]), 0, 'absent CNT -> preset 0');
+  player.game.config.set('DATABASE.CNT', '300');
+  assert.equal(await call([105, 1]), 0, 'CNT > 256 rejected by validator');
+  player.game.config.set('DATABASE.CNT', '3');
   assert.equal(await call([105, 1]), 3);
 });
 
@@ -2378,7 +2416,7 @@ test('Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/
     game: {
       saveKey: 'siglus:test',
       config: new Map(),
-      pack: {commandNames: [], commandScenes: [], sceneNames: [], scene: () => ({commandNames: []})},
+      pack: {commandNames: ['$$fa_swim_uma_tip'], commandScenes: [0], sceneNames: ['main'], scene: () => ({commandNames: ['$$fa_swim_uma_tip']})},
     },
   });
   const call = (path, ...args) => player.command({path, args, named: [], scene: '___mng_hhp', line: 1});
@@ -2987,6 +3025,22 @@ test('disc-131: advancing backlog history reserves a row without displaying an e
   await call(2);
   await call(6);
   assert.equal(player.attachHistoryToSave({}).historyNext, undefined);
+
+  // #67: name-only / voice-only slots are not occupied (leaf 0x680d40 checks
+  // kind byte + message length only) — go_next_msg must not advance past them.
+  await call(5, 'Alice');
+  await call(2);
+  await call(3, 'hello');
+  assert.equal(player.backlog.length, 1, 'name-only slot not advanced');
+  assert.equal(player.backlog[0].name, 'Alice');
+  assert.equal(player.backlog[0].text.map((f) => f.text).join(''), 'hello');
+  await call(6);
+  await call(4, 500, 3);
+  await call(2);
+  await call(3, 'hi');
+  assert.equal(player.backlog.length, 1, 'voice-only slot not advanced');
+  assert.equal(player.backlog[0].voices[0].id, 500);
+  assert.equal(player.backlog[0].text.map((f) => f.text).join(''), 'hi');
 });
 
 test('disc-130: omitted fan wipe options use the same full-stage mask as explicit zeros', async () => {
@@ -3349,6 +3403,27 @@ test('selbtn decision plays system SE 1 on choose and SE 2 on cancel (#31)', asy
     });
     assert.equal(cancelled, -1);
     assert.deepEqual(sounds, [['se', 'cancel']], 'cancel decision plays SE2');
+
+    // #81: while the open-anime gate is closed (tick 0x5c19ba), Escape
+    // cancel is ignored; once open, cancel resolves.
+    sounds.length = 0;
+    player.display.selectionInputReady = () => false;
+    player.display.showSelectionButtons = async () => {
+      keyHandler({key: 'Escape', preventDefault() {}});
+    };
+    const gated = player.command({
+      path: [77],
+      args: [0, 'Yes', 1, 'No', 2],
+      named: [],
+      scene: 'main',
+      line: 3,
+    });
+    assert.equal(await Promise.race([gated.then(() => 'resolved'), Promise.resolve('pending')]), 'pending');
+    assert.deepEqual(sounds, []);
+    player.display.selectionInputReady = () => true;
+    keyHandler({key: 'Escape', preventDefault() {}});
+    assert.equal(await gated, -1);
+    assert.deepEqual(sounds, [['se', 'cancel']]);
   } finally {
     globalThis.window = prevWindow;
   }
@@ -3732,6 +3807,70 @@ test('disc-058..061: intEvent base preservation & easing, object.init_param clea
   await call([38, 6, -1, 2, 4]);
   assert.equal(player.property([38, 6, -1, 2, 8]), 0, 'objbtngroup.init clears groupProps');
   assert.equal(await call([38, 6, -1, 2, 15]), 0);
+
+  // #61: sticky hit/pushed fields (+0x1cc/+0x1d0) survive hover-leave and
+  // end; cleared only by start/decide/cancel (writers 0x602976/0x602a00).
+  let hoverId = -1;
+  let pushedId = -1;
+  player.display.buttonState = (group, pressed) => (pressed ? pushedId : hoverId);
+  await call([38, 6, -1, 2, 2]); // start resets stickies
+  assert.equal(await call([38, 6, -1, 2, 6]), -1);
+  hoverId = 5;
+  assert.equal(await call([38, 6, -1, 2, 6]), 5, 'hit recorded while hovered');
+  hoverId = -1;
+  assert.equal(await call([38, 6, -1, 2, 6]), 5, 'hit sticky after leave');
+  pushedId = 7;
+  assert.equal(await call([38, 6, -1, 2, 7]), 7, 'pushed recorded while pressed');
+  pushedId = -1;
+  assert.equal(await call([38, 6, -1, 2, 7]), 7, 'pushed sticky after release');
+  await call([38, 6, -1, 2, 5]); // end does not clear
+  assert.equal(await call([38, 6, -1, 2, 6]), 5, 'end retains sticky hit');
+  await call([38, 6, -1, 2, 2]); // start clears
+  assert.equal(await call([38, 6, -1, 2, 6]), -1, 'start resets sticky hit');
+  assert.equal(await call([38, 6, -1, 2, 7]), -1, 'start resets sticky pushed');
+  hoverId = 9;
+  assert.equal(await call([38, 6, -1, 2, 6]), 9);
+  hoverId = -1;
+  player.choose({id: -1, group: 2}, true);
+  assert.equal(await call([38, 6, -1, 2, 16]), 9, 'cancel result = last-hit id');
+  assert.equal(await call([38, 6, -1, 2, 6]), -1, 'cancel clears sticky hit');
+
+  // #62: call-form order/layer/cancel_priority (al_id 0=get / 1=set), unified
+  // with property-form storage; start resets only cancel_priority (+0x12c).
+  assert.equal(await call([38, 6, -1, 3, 8]), 0);
+  assert.equal(await call([38, 6, -1, 3, 13]), 0);
+  assert.equal(await call([38, 6, -1, 3, 14]), 0);
+  await call([38, 6, -1, 3, 8], 7);
+  assert.equal(await call([38, 6, -1, 3, 8]), 7);
+  assert.equal(player.property([38, 6, -1, 3, 8]), 7, 'call-set visible via property get');
+  player.property([38, 6, -1, 3, 13], 42);
+  assert.equal(await call([38, 6, -1, 3, 13]), 42, 'property-set visible via call get');
+  await call([38, 6, -1, 3, 14], 5);
+  await call([38, 6, -1, 3, 2]); // start
+  assert.equal(await call([38, 6, -1, 3, 14]), 0, 'start resets cancel_priority');
+  assert.equal(await call([38, 6, -1, 3, 8]), 7, 'start leaves order');
+  assert.equal(await call([38, 6, -1, 3, 8], 1, 2), undefined, 'count>=2 handled no-push');
+  assert.equal(await call([38, 6, -1, 3, 8]), 7, 'count>=2 stores nothing');
+
+  // #73: screen 70.9 shake gate — signed CNT bound (0x54da10), default 16.
+  const shakeCalls = [];
+  player.display.startShakeSteps = (container, steps) => {
+    shakeCalls.push(steps);
+    return 0;
+  };
+  player.game.config.set('SHAKE.CNT', '1');
+  player.game.config.set('SHAKE.000', '(5,0,50)');
+  player.game.config.set('SHAKE.001', '(10,0,100)');
+  player.game.config.set('SHAKE.020', '(1,1,10)');
+  assert.equal(await call([70, 9], 1), 0);
+  assert.equal(shakeCalls.length, 0, 'idx >= CNT is a silent no-op');
+  assert.equal(await call([70, 9], 0), 0);
+  assert.deepEqual(shakeCalls, [[[5, 0, 50]]], 'in-bounds idx plays');
+  player.game.config.delete('SHAKE.CNT');
+  assert.equal(await call([70, 9], 20), 0);
+  assert.equal(shakeCalls.length, 1, 'default CNT=16 rejects idx 20');
+  assert.equal(await call([70, 9], -1), 0);
+  assert.equal(shakeCalls.length, 1, 'negative idx exits (signed js)');
 
   // disc-061: object.set_string_param (104) native arg order (arg6=shadowMode, arg7=outlineColor) & 4-arg MWND defaults
   player.game.config.set('MWND.MOJI_COLOR', '11');
@@ -4299,6 +4438,34 @@ test('Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, scree
   );
   assert.deepEqual(callbackLog.at(-1), {scene: 'main', cmd: 'cb_fa', isEnd: 1, counter: 500, paramsLen: 2});
 
+  // #78: excall.free ends EXCALL frame_actions with their end callbacks
+  // (helper 0x5cb590) before clearing containers — not a silent delete.
+  assert.equal(await player.command({path: [65, 4], args: [], named: [], scene: 'main', line: 12}), 0);
+  player.systemObjects.set(5, makeBaseObject({}));
+  await player.command({path: [65, 1, 2, -1, 5, 52, 1], args: [500, 'cb_fa', 7], named: [], scene: 'main', line: 12});
+  const excallKey = player.frameActionKey([65, 1, 2, -1, 5, 52]);
+  assert.ok(player.frameActions.has(excallKey), 'excall action stored');
+  const logBeforeFree = callbackLog.length;
+  player.display.clearSystemObjects = () => {};
+  player.display.syncObjectButtonGroups = () => {};
+  assert.equal(await player.command({path: [65, 5], args: [], named: [], scene: 'main', line: 12}), 0);
+  assert.equal(callbackLog.length, logBeforeFree + 1, 'end callback fired on free');
+  assert.equal(callbackLog.at(-1).cmd, 'cb_fa');
+  assert.equal(callbackLog.at(-1).paramsLen, 3, 'fa_ref + owner_ref + extra arg');
+  assert.equal(player.frameActions.has(excallKey), false, 'action ended and cleared');
+  assert.equal(player.excallAllocated, false);
+
+  // #79: unresolvable frame_action command is a no-op (lookup gate at
+  // 0x560654 before the start leaf): previous action survives untouched.
+  await player.command({path: [79, 1], args: [500, 'cb_fa', 3], named: [], scene: 'main', line: 13});
+  const faKey79 = player.frameActionKey([79]);
+  const startedBefore79 = player.frameActions.get(faKey79).started;
+  const logBefore79 = callbackLog.length;
+  await player.command({path: [79, 1], args: [1000, 'no_such_cmd_xyz'], named: [], scene: 'main', line: 13});
+  assert.equal(callbackLog.length, logBefore79, 'no end callback on lookup miss');
+  assert.equal(player.frameActions.get(faKey79).command, 'cb_fa', 'previous action survives');
+  assert.equal(player.frameActions.get(faKey79).started, startedBefore79, 'counter start unchanged');
+
   // system 92.16 (get_language) & 92.17..20 (msgbox) & 92.21
   assert.equal(await player.command({path: [92, 16], args: [], named: [], scene: 'main', line: 13}), 'ja');
   assert.equal(await player.command({path: [92, 17], args: ['ok'], named: [], scene: 'main', line: 13}), 1);
@@ -4455,6 +4622,28 @@ test('Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_
   assert.equal(await sys(285, 'fonta'), 0, 'case-sensitive');
   assert.equal(await sys(285, 'Nope'), 0);
   assert.equal(await sys(285, ''), 0);
+
+  // #68: script 64.18 is_skipping leaf 0x62f000 chain — history-open gate
+  // first, then ctrl-disable, skip, skip-disable, trigger, raw read-skip byte.
+  const isSkipping = async (overrides) => {
+    Object.assign(player, {
+      historyOpen: false,
+      skipAllowed: true,
+      skip: false,
+      systemSkipDisabled: false,
+      skipTriggerFired: false,
+      readSkipEnabled: false,
+      ...overrides,
+    });
+    return player.command({path: [64, 18], args: [], named: [], scene: 'main', line: 6});
+  };
+  assert.equal(await isSkipping({readSkipEnabled: true}), 1, 'read-skip byte fallback');
+  assert.equal(await isSkipping({historyOpen: true, skipTriggerFired: true}), 0, 'history-open gate wins');
+  assert.equal(await isSkipping({skipAllowed: false, readSkipEnabled: true}), 0, 'ctrl-disable gate');
+  assert.equal(await isSkipping({skip: true}), 1, 'skip active');
+  assert.equal(await isSkipping({systemSkipDisabled: true, skipTriggerFired: true}), 0, 'skip-disable gate');
+  assert.equal(await isSkipping({skipTriggerFired: true}), 1, 'trigger fired');
+  assert.equal(await isSkipping({}), 0, 'all clear');
 });
 
 test('Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType, multi-group CHRKOE, VOLUME_*_ONOFF, object init_param/create/y_rep/container/clip_use & top unexercised paths (disc-103..disc-108)', async () => {

@@ -30,7 +30,7 @@ import {
   serializeDrawObject,
   SiglusDisplay,
 } from '../dist/engines/siglus/display.js';
-import {SiglusPlayer} from '../dist/engines/siglus/player.js';
+import {SiglusPlayer, siglusInitDefaults} from '../dist/engines/siglus/player.js';
 import {SiglusVm, parseSiglusFlagCounts} from '../dist/engines/siglus/vm.js';
 import {MissingSiglusVoiceError, SiglusAudio} from '../dist/engines/siglus/audio.js';
 import {encodeCaptureBmp, readCaptureBmpFlags} from '../dist/engines/siglus/capture.js';
@@ -65,6 +65,47 @@ test('Siglus flick dispatch uses the configured regions after the native velocit
   assert.equal(siglusFlickScene(config, measureSiglusFlick(0, 12, 10)), 'FLICK_SCENE.002.SCENE');
   assert.equal(siglusFlickScene(config, measureSiglusFlick(-12, 0, 10)), 'FLICK_SCENE.003.SCENE');
   assert.equal(siglusFlickScene(config, measureSiglusFlick(0, -4, 10)), undefined);
+  // #64: scan fires EVERY match (fallthrough at 0x633f98) — last entry wins.
+  const overlap = new Map([
+    ['FLICK_SCENE.CNT', '2'],
+    ['FLICK_SCENE.000.ANGLE', '7'], ['FLICK_SCENE.000.SCENE', '"A"'],
+    ['FLICK_SCENE.001.ANGLE', '7'], ['FLICK_SCENE.001.SCENE', '"B"'],
+  ]);
+  assert.equal(siglusFlickScene(overlap, measureSiglusFlick(0, 12, 10)), 'FLICK_SCENE.001.SCENE');
+  // #65: elapsed 0 divides by signed 0.0 -> +Infinity mm/s fires; NaN suppresses.
+  assert.equal(measureSiglusFlick(50, 0, 0).millimetresPerSecond, Infinity);
+  assert.equal(siglusFlickScene(config, measureSiglusFlick(50, 0, 0)), 'FLICK_SCENE.001.SCENE');
+  assert.equal(siglusFlickScene(config, measureSiglusFlick(0, 0, 0)), undefined, 'NaN velocity suppressed');
+  assert.equal(siglusFlickScene(config, measureSiglusFlick(0, -12, -10)), undefined, 'negative elapsed -> negative velocity');
+});
+
+test('CONFIG loader defaults and %d reads match native presets (#74)', () => {
+  const absent = siglusInitDefaults(new Map());
+  assert.deepEqual(absent.playbackDefaults, {
+    messageSpeed: 20,
+    messageNowait: false,
+    autoCharacterWait: 70,
+    autoMinimumWait: 300,
+    voiceDuckLevel: 192,
+    voiceDuckEnabled: true,
+  });
+  assert.equal(absent.fontShadow, 2);
+  assert.equal(absent.fontBold, false);
+  assert.equal(absent.fullscreen, false);
+  const cfg = (entries) => siglusInitDefaults(new Map(entries));
+  assert.equal(cfg([['CONFIG.WINDOW_MODE', '01']]).fullscreen, true, "'01' %d -> 1");
+  assert.equal(cfg([['CONFIG.WINDOW_MODE', '2']]).fullscreen, false);
+  assert.equal(cfg([['CONFIG.FONT.FUTOKU', '2']]).fontBold, true, 'setne');
+  assert.equal(cfg([['CONFIG.FONT.SHADOW', '4']]).fontShadow, 2, 'out-of-range keeps preset');
+  assert.equal(cfg([['CONFIG.FONT.SHADOW', '2.7']]).fontShadow, 2, '%d prefix truncates');
+  assert.equal(cfg([['CONFIG.FONT.SHADOW', '-1']]).fontShadow, 2, 'unsigned ja keeps preset');
+  assert.equal(cfg([['CONFIG.FONT.SHADOW', '0']]).fontShadow, 0);
+  assert.equal(cfg([['CONFIG.MESSAGE_SPEED', '150']]).playbackDefaults.messageSpeed, 150, 'raw store, no init clamp');
+  assert.equal(cfg([['CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF', '2']]).playbackDefaults.messageNowait, true, 'setne');
+  assert.equal(cfg([['CONFIG.BGMFADE_VOLUME', '12x']]).playbackDefaults.voiceDuckLevel, 12, '%d prefix');
+  assert.equal(cfg([['CONFIG.BGMFADE_VOLUME', 'abc']]).playbackDefaults.voiceDuckLevel, 192, 'no digits -> preset');
+  assert.equal(cfg([['CONFIG.BGMFADE_ONOFF', '2']]).playbackDefaults.voiceDuckEnabled, true, 'setne');
+  assert.equal(cfg([['CONFIG.BGMFADE_ONOFF', '0']]).playbackDefaults.voiceDuckEnabled, false);
 });
 
 test('Siglus joypad commands report press, hold, and release in native button order', (t) => {
@@ -93,6 +134,14 @@ test('Siglus joypad commands report press, hold, and release in native button or
   assert.equal(joypad.state(4, 5), 1);
   assert.equal(joypad.state(4, 7), 1);
   assert.equal(joypad.active, false);
+  // #75: receiver ops 0/10/14/15 read flick-measure doubles the joypad
+  // sampler never writes: angle 0 -> 1800, velocities/flag -> 0.
+  for (const code of [4, 7]) {
+    assert.equal(joypad.state(code, 0), 1800, `op0 code ${code}`);
+    assert.equal(joypad.state(code, 10), 0, `op10 code ${code}`);
+    assert.equal(joypad.state(code, 14), 0, `op14 code ${code}`);
+    assert.equal(joypad.state(code, 15), 0, `op15 code ${code}`);
+  }
 
   joypad.settings = {swapAB: true, swapXY: true};
   buttons[2] = {pressed: true, value: 1};
@@ -914,20 +963,20 @@ test('resetting a scripted button preserves its sprite for the transition animat
 });
 
 test('Siglus name references expand to the current script values', () => {
-  const player = {
-    namaeIds: new Map([
-      ['％ｂ', 0],
-      ['＊ａａ', 1],
-    ]),
+  // #89: letter-computed ids — ％Ｂ = root106[1] (key 1), ＊ＡＡ = root107[26]
+  // (key 1026); lowercase fullwidth letters are rejected, misses expand ''.
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {
     namaeValues: new Map([
-      [0, '雪兎'],
-      [1, '新見'],
+      [1, '雪兎'],
+      [1026, '新見'],
     ]),
-  };
+  });
   const expand = SiglusPlayer.prototype.expandNamae.bind(player);
   assert.equal(expand('＊ＡＡ ％Ｂ'), '新見 雪兎');
-  player.namaeValues.set(0, '春');
-  assert.equal(expand('％Ｂと％Ｃ'), '春と％Ｃ');
+  player.namaeValues.set(1, '春');
+  assert.equal(expand('％Ｂと％Ｃ'), '春と', 'unregistered ％Ｃ expands empty');
+  assert.equal(expand('％ｂ'), '％ｂ', 'lowercase fullwidth letter is not a token');
+  assert.equal(expand('％ＡＢ'), '', 'root106[26] pre-sized empty');
 });
 
 test('absolute save and load commands share the configured quick slots', async () => {
@@ -1230,6 +1279,11 @@ test('BMP capture exports append signed flags after the native image size and im
   assert.equal(view.getUint32(2, true), 58);
   assert.equal(view.getInt32(22, true), -1);
   assert.deepEqual([...bytes.subarray(54, 58)], [33, 22, 11, 255]);
+  // #66: native trailer layout — 28-byte footer (size 0x1c) at imageEnd,
+  // flags after it (writer 0x66d6a1/0x66d6e0).
+  assert.equal(view.getUint32(58, true), 28, 'footer size dword at imageEnd');
+  assert.equal(view.getInt32(58 + 28, true), -42, 'first flag follows the footer');
+  assert.deepEqual(await readCaptureBmpFlags(new BlobSource(new Blob([bytes])), 3), savedFlags);
   assert.equal(await command(315, -1, 3), 1);
   assert.deepEqual(loads, [[list, 0, [-42, 0]]]);
   view.setUint32(2, 10, true);
@@ -1973,14 +2027,14 @@ test('Native G_excall / excall_flag / G_syscom xref sweep invariants in player.t
   assert.doesNotMatch(playerSrc, /Nested Siglus system scene/);
   // 2. Native 0x622e70 / 0x625c10: time_stop freezes main frame_actions while EXCALL frame_actions tick
   assert.match(playerSrc, /if \(isExcallAction \? !this\.excallAllocated : this\.timeStopped && !action\.realTime\) continue;/);
-  // 3. Native 0x5bb820 (excall.free): releaseSystemObjects clears 65.* frameActions, systemCounters, systemFont
+  // 3. Native 0x5cb710 (excall.free): releaseSystemObjects ends 65.* frameActions with callbacks first
   assert.match(
     playerSrc,
-    /if \(action\.path\[0\] === 65\) \{\s*this\.frameActions\.delete\(key\);\s*this\.frameActionCounters\.delete\(key\);\s*\}/,
+    /if \(action\.path\[0\] === 65\) await this\.runFrameActionEnd\(key, action\);/,
   );
   // 4. Native 0x6321f0 -> 0x5bb740: restoreSave and return_to_menu (63.235) reinit EXCALL & modal state
-  assert.match(playerSrc, /private async restoreSave\(save: PlayerSave\)[\s\S]*?this\.releaseSystemObjects\(\);/);
-  assert.match(playerSrc, /if \(member === 235\)[\s\S]*?this\.releaseSystemObjects\(\);/);
+  assert.match(playerSrc, /private async restoreSave\(save: PlayerSave\)[\s\S]*?await this\.releaseSystemObjects\(\);/);
+  assert.match(playerSrc, /if \(member === 235\)[\s\S]*?await this\.releaseSystemObjects\(\);/);
   // 5. Native 0x56aba0 / 0x6a7e50 / 0x6a7ff0: wipe_end (33) and mask_wipe_all (50) handled
   assert.match(playerSrc, /case 33:[\s\S]*?this\.display\.finishWipe\(\);/);
   assert.match(playerSrc, /case 50:[\s\S]*?case 51:/);

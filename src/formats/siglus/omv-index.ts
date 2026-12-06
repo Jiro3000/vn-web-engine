@@ -24,7 +24,9 @@ export function readOmvHeader(bytes: Uint8Array, size = bytes.length) {
   const pages = header.getUint32(76, true);
   const frames = header.getUint32(80, true);
   const offset = omvHeaderSize + pages * pageEntrySize + frames * frameEntrySize;
-  if (mode > 2 || !width || !height || !frameTime || width * height > 16_777_216 || offset >= size)
+  // Native loader (0x6f67f0) validates only the 257 word bytes; mode is
+  // stored unchecked and conversion dispatch is equality-only (0x6f81db).
+  if (!width || !height || !frameTime || width * height > 16_777_216 || offset >= size)
     throw new Error('Invalid Siglus OMV dimensions or indexes');
   return {mode, width, height, frameTime, pages, frames, offset};
 }

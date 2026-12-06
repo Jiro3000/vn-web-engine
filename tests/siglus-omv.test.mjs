@@ -153,6 +153,11 @@ test('Siglus OMV restores BGR and all three alpha segments from a 4:4:4 stream',
   }
   movie.frame(packets.length - 1);
   assert.deepEqual(movie.frame(0), rgba);
+
+  // #71: mode outside {0,1,2} loads and decodes, conversion no-ops (zeros).
+  header.setUint32(40, 3, true);
+  const oddMovie = new SiglusOmv(bytes);
+  assert.deepEqual(oddMovie.frame(0), new Uint8ClampedArray(width * height * 4));
 });
 
 test('Siglus full-range YCbCr preserves reference clipping and half-value rounding', async () => {
@@ -252,6 +257,16 @@ test('Siglus check_movie reports prepared and paused OMVs until playback ends', 
   assert.equal(await check(0), 1);
   movie.seek(4000);
   assert.equal(await check(0), 0);
+  // #72: seek stores the raw signed position; get_time (jt138) returns the
+  // signed remainder by duration, and 0 without a movie.
+  const getTime = (id) => player.objectCommand({path: [38, 2, -1, id, 138], args: [], named: []});
+  const seekTo = (id, t) => player.objectCommand({path: [38, 2, -1, id, 137], args: [t], named: []});
+  await seekTo(0, 4500);
+  assert.equal(await getTime(0), 500, '4500 % 4000 = 500');
+  await seekTo(0, -500);
+  assert.equal(await getTime(0), -500, 'signed remainder');
+  assert.equal(movie.pausedAt, -500, 'seek stores raw');
+  assert.equal(await getTime(1), 0, 'no movie -> 0');
 });
 
 test('Siglus OMV copies transparent bitmap frames and releases superseded transfers', (t) => {

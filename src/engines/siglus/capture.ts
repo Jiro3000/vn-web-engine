@@ -2,13 +2,15 @@ import type {ByteSource} from '../../core/source.js';
 
 const bmpHeaderSize = 54;
 
+const captureFooterSize = 28;
+
 export function encodeCaptureBmp(image: ImageData, flags: readonly number[]): Uint8Array {
   const {width, height, data} = image;
   const imageEnd = bmpHeaderSize + data.length;
-  const output = new Uint8Array(imageEnd + flags.length * 4);
+  const output = new Uint8Array(imageEnd + captureFooterSize + flags.length * 4);
   const header = new DataView(output.buffer);
   // 1.1.102.1 0x5fde70 writes a top-down, 32-bit BMP. Its file size field
-  // points to the end of the image, before the flags appended at 0x63629b.
+  // points to the end of the image, before the trailing footer + flags.
   header.setUint16(0, 0x4d42, true);
   header.setUint32(2, imageEnd, true);
   header.setUint32(10, bmpHeaderSize, true);
@@ -23,8 +25,16 @@ export function encodeCaptureBmp(image: ImageData, flags: readonly number[]): Ui
     output[bmpHeaderSize + index + 2] = data[index]!;
     output[bmpHeaderSize + index + 3] = data[index + 3]!;
   }
+  // Native trailer (writer 0x66ce20): 28-byte footer at imageEnd (size field
+  // 0x1c at +0, bmp size at +4, flag bytes at +8, flag count at +0xc; string
+  // section fields zero here), then the int flags at imageEnd+28. The
+  // string section (empty in TS) would follow the flags.
+  header.setUint32(imageEnd, captureFooterSize, true);
+  header.setUint32(imageEnd + 4, imageEnd, true);
+  header.setUint32(imageEnd + 8, flags.length * 4, true);
+  header.setUint32(imageEnd + 12, flags.length, true);
   for (let index = 0; index < flags.length; index++) {
-    header.setInt32(imageEnd + index * 4, flags[index]!, true);
+    header.setInt32(imageEnd + captureFooterSize + index * 4, flags[index]!, true);
   }
   return output;
 }
@@ -43,9 +53,19 @@ export async function readCaptureBmpFlags(
   const dibSize = header.getUint32(14, true);
   if (dibSize < 40 || pixelStart < 14 + dibSize || imageEnd <= pixelStart || imageEnd > source.size)
     return [];
-  const length = Math.min(count, Math.floor((source.size - imageEnd) / 4));
+  // Native files carry a 28-byte footer (size 0x1c) at imageEnd with the
+  // flags after it (writer 0x66d6a1/0x66d6e0); pre-footer TS files keep the
+  // flags immediately at imageEnd.
+  let flagsStart = imageEnd;
+  if (imageEnd + 4 <= source.size) {
+    const footer = await source.read(imageEnd, 4, signal);
+    if (new DataView(footer.buffer, footer.byteOffset, footer.byteLength).getUint32(0, true) === captureFooterSize) {
+      flagsStart = imageEnd + captureFooterSize;
+    }
+  }
+  const length = Math.min(count, Math.floor((source.size - flagsStart) / 4));
   if (!length) return [];
-  const bytes = await source.read(imageEnd, length * 4, signal);
+  const bytes = await source.read(flagsStart, length * 4, signal);
   const flags = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return Array.from({length}, (_, index) => flags.getInt32(index * 4, true));
 }

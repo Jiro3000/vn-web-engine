@@ -84,6 +84,15 @@ export class SiglusOmvPlayback {
     return this.loop ? time % this.info.duration : Math.min(time, this.info.duration);
   }
 
+  get duration(): number {
+    return this.info.duration;
+  }
+
+  /** Raw seek position in ms before loop/clamp mapping (native +0x15f8). */
+  get rawTime(): number {
+    return this.startedAt === undefined ? this.pausedAt : performance.now() - this.startedAt;
+  }
+
   /** Siglus 1.1.134.0 check_movie at 0x5f58a0 stays true while an open movie is paused. */
   get active(): boolean {
     if (this.error) throw this.error;
@@ -148,7 +157,9 @@ export class SiglusOmvPlayback {
   }
 
   seek(time: number): void {
-    this.pausedAt = Math.max(0, Math.min(time, this.info.duration));
+    // Native jt[137] (0x55c284) stores the raw signed dword; clamping to
+    // [0, duration] happens only at frame selection (0x6f78f0).
+    this.pausedAt = time | 0;
     if (this.startedAt !== undefined) this.startedAt = performance.now() - this.pausedAt;
     for (const {wake} of this.connections) wake();
   }

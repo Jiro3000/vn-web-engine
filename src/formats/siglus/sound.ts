@@ -80,15 +80,14 @@ function nwaHeader(bytes: Uint8Array) {
   const lastSamples = view.getUint32(36, true);
   const lastBytes = view.getUint32(40, true);
   const sampleBytes = bits / 8;
+  // Native validate leaf 0x734320 checks only channels {1,2} and bits
+  // {8,16}; the size field (file+20) and rate are copied unchecked by the
+  // wrapper (0x6f4c1f/0x6f4c22) and never read by the decoders.
   if (
     (channels !== 1 && channels !== 2) ||
     (bits !== 16 && bits !== 8) ||
-    !rate ||
-    size !== samples * sampleBytes ||
     samples * 2 > 128 * 1024 * 1024 ||
-    samples % channels ||
-    level < -1 ||
-    level > 5
+    samples % channels
   )
     throw new Error('Invalid Siglus NWA header');
   if (level >= 0 && (!blocks || !blockSamples || blockSamples % channels ||
@@ -100,11 +99,14 @@ function nwaHeader(bytes: Uint8Array) {
 type NwaHeader = ReturnType<typeof nwaHeader>;
 
 function nwaPcm(bytes: Uint8Array, sampleBytes: number, output: Int16Array): void {
+  // Native PCM read (0x7343cc): short reads trim the partial sample
+  // (bytesRead -= bytesRead % sampleBytes); the rest stays zero.
+  const frames = Math.min(output.length, Math.floor(bytes.length / sampleBytes));
   if (sampleBytes === 1) {
-    for (let i = 0; i < output.length; i++) output[i] = (bytes[i]! - 128) << 8;
+    for (let i = 0; i < frames; i++) output[i] = (bytes[i]! - 128) << 8;
   } else {
     const view = byteDataView(bytes);
-    for (let i = 0; i < output.length; i++) output[i] = view.getInt16(i * 2, true);
+    for (let i = 0; i < frames; i++) output[i] = view.getInt16(i * 2, true);
   }
 }
 
@@ -169,6 +171,10 @@ function nwaBlocks(
   // Native block prepare (0x734298): bits != 16 skips the block decoders
   // entirely, leaving the zero-filled output buffer untouched (success).
   if (header.bits !== 16) return;
+  // Level dispatch in both decoders is unsigned (`cmp ecx,5/ja` at
+  // 0x7344a2 mono / 0x735719 stereo): level > 5 or < -1 bails before any
+  // write, and prepare ignores the decoder return (success at 0x7342c5).
+  if (header.level > 5 || header.level < -1) return;
   if (decodeNwaWasm(bytes, table, range, header, pcm)) return;
   const {first, last, sourceOffset, sourceEnd} = range;
   const view = byteDataView(bytes);
@@ -186,7 +192,6 @@ export function decodeNwa(bytes: Uint8Array): {channels: number; rate: number; p
   const {channels, rate, level, samples, blocks, lastBytes, sampleBytes, size} = header;
   const pcm = new Int16Array(samples);
   if (level === -1) {
-    checkRange(bytes.length, nwaHeaderSize, size);
     nwaPcm(bytes.subarray(nwaHeaderSize), sampleBytes, pcm);
     return {channels, rate, pcm};
   }
@@ -203,7 +208,10 @@ export async function openNwa(source: ByteSource, signal?: AbortSignal) {
   const {channels, rate, blocks, samples, size, sampleBytes, blockSamples, lastBytes, level} = header;
   const frames = samples / channels;
   let table: DataView | undefined;
-  if (level === -1) checkRange(source.size, nwaHeaderSize, size);
+  if (level === -1) {
+    // Native load seeks without validating payload presence (0x734394);
+    // short reads trim per read (0x7343cc).
+  }
   else {
     checkRange(source.size, nwaHeaderSize, blocks * 4);
     table = byteDataView(await source.read(nwaHeaderSize, blocks * 4, signal));

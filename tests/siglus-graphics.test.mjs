@@ -1064,6 +1064,47 @@ test('emoji tokens become image glyphs in appendRun and native layout (#54)', (t
   assert.equal(xCell[1], 76, 'x follows one emoji cell (2 * 38)');
 });
 
+test('emoji tokens tokenize inside ruby runs (#84)', (t) => {
+  const {document} = installRenderingDom(t);
+  document.createTextNode = (text) => ({data: text});
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    message: {hidden: false, style: {}},
+    text: {
+      style: {textAlign: ''},
+      children: [],
+      append(child) {
+        this.children.push(child);
+      },
+    },
+    nativeText: {width: 400, height: 400, getContext: () => ({})},
+    nativeTextTop: 0,
+    messageShadow: 0,
+    messageColors: {text: '#fff', fuchi: '#000', shadow: '#000', nameText: '#fff', nameFuchi: '#000', nameShadow: '#000'},
+    currentName: '',
+    speakerMetrics: {size: 20},
+    hasSeparateSpeaker: () => false,
+    tableColor: () => undefined,
+    currentText: [],
+    ruby: '',
+    messageTextColors: new Map(),
+    windowIndex: 0,
+    emojiTable: new Map([[0, {index: 0, file: 'ef_kn_moji00', size: 26}]]),
+    objectGraphic: async () => undefined,
+    paintMessageText() {},
+    messageTextSize: 38,
+    mwndLayout: {vertical: false, overflowCheckSize: 0},
+    textMetrics: {x: 0, y: 0, width: 152, rows: 2, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+  });
+  display.annotate('reading');
+  const run = display.appendRun('あ＃Ａ０です');
+  assert.equal(run.ruby, true, 'ruby run keeps ruby reveal semantics');
+  assert.equal(display.currentText.length, 3);
+  assert.equal(display.currentText[0].ruby, 'reading', 'reading attaches to first base segment');
+  assert.deepEqual(display.currentText[1].emoji, {index: 0, flag: 1, size: 26}, 'emoji tokenized inside ruby base');
+  assert.equal(display.currentText[2].text, 'です');
+  assert.equal(display.ruby, '', 'pending ruby consumed');
+});
+
 test('color matrix follows native shader composition (#58)', async () => {
   const {computeColorMatrix} = await import('../dist/engines/siglus/mwnd.js');
   const parse = (s) => s.trim().split(/\s+/).map(Number);
@@ -1107,6 +1148,25 @@ test('tr_rep composition truncates by 255 stepwise with unclamped reps (#59)', (
   assert.equal(applyOpacity({transparency: 200, trOffsets: [300]}).opacity, String(235 / 255));
   assert.equal(applyOpacity({transparency: 200, trOffsets: [200, 200]}).opacity, String(122 / 255));
   assert.equal(applyOpacity({transparency: 200}).opacity, String(200 / 255));
+});
+
+test('wipe types 30/31/32 use 8x8 static pattern tables (#63)', () => {
+  const at = (type, w, h, opts, x, y) => wipe.proceduralWipeMask(type, w, h, opts).values[y * w + x];
+  assert.equal(at(30, 32, 32, [0, 2, 2, 0, 0], 0, 0), 255);
+  assert.equal(at(30, 32, 32, [0, 2, 2, 0, 0], 2, 0), 251, 'cell (1,0) of row 0');
+  assert.equal(at(30, 32, 32, [0, 2, 2, 0, 0], 0, 2), 146, 'cell (0,1) of row 0');
+  assert.equal(at(30, 32, 32, [0, 2, 2, 8, 0], 0, 0), 255, 'selector 8 falls back to row 0');
+  assert.equal(at(30, 32, 32, [0, 2, 2, -1, 0], 0, 0), 255, 'negative selector falls back to row 0');
+  assert.equal(at(30, 32, 32, [0, 2, 2, 0, 1], 0, 0), 0, 'opt4 reverse flips 255->0');
+  assert.equal(at(31, 32, 32, [0, 1, 1, 0, 0], 0, 1), 223, 'type31 row0[8]');
+  assert.equal(at(32, 32, 32, [0, 1, 1, 0, 0], 0, 1), 195, 'type32 row0[8]');
+  // Tile clamp is [1,64] for the 8x8 tiler (not [1,128] as in types 20-22).
+  assert.equal(at(30, 128, 8, [0, 200, 8, 0, 0], 64, 0), 251, 'cell boundary at clamped tile 64');
+  assert.notDeepEqual(
+    [...wipe.proceduralWipeMask(31, 32, 32, [0, 2, 2, 0, 0]).values],
+    [...wipe.proceduralWipeMask(32, 32, 32, [0, 2, 2, 0, 0]).values],
+    'types 31 and 32 tables differ',
+  );
 });
 
 test('overflow slide gate honors sign and glyph count (#48)', () => {

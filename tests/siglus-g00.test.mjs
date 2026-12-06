@@ -171,3 +171,16 @@ test('Siglus LZSS rejects the same malformed tokens in JavaScript and WebAssembl
     }
   }
 });
+
+test('G00 type >= 4 loads as an empty resource (#82)', () => {
+  // Native file-set leaf 0x6f1150 equality chain (0/1/2/3): every other
+  // type byte returns success with an untouched (zero) cut vector.
+  const bytes = Uint8Array.of(4, 1, 0, 1, 0, 0xaa);
+  const decoded = decodeG00(bytes);
+  assert.equal(decoded.type, 4);
+  assert.equal(decoded.count, 0);
+  const image = new G00Image(bytes);
+  assert.equal(image.count, 0);
+  assert.throws(() => image.frame(0), /Invalid G00 frame 0/);
+  assert.equal(decodeG00(Uint8Array.of(255, 2, 0, 2, 0, 0xaa)).count, 0, 'type 255 identical');
+});

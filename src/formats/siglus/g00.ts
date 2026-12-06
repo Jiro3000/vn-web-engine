@@ -43,6 +43,13 @@ export function decodeG00(bytes: Uint8Array): G00Resource {
   const type = view.getUint8(0);
   const width = view.getUint16(1, true);
   const height = view.getUint16(3, true);
+  // Native file-set leaf 0x6f1150: type is an equality chain 0/1/2/3 — every
+  // other byte (4-255) returns success immediately with an untouched (empty)
+  // cut vector; the atlas leaf 0x6f1420 mirrors this (cmp 3 jne epilogue).
+  if (type >= 4) {
+    checkRange(bytes.length, 5, 1);
+    return {type, width, height, count: 0, data: new Uint8Array(0)};
+  }
   pixelBytes(width, height);
   const count = type === 2 ? view.getUint32(5, true) : 1;
   const start = type === 2 ? 9 + count * 24 : 5;
@@ -52,8 +59,7 @@ export function decodeG00(bytes: Uint8Array): G00Resource {
   if (type === 3) {
     data = new Uint8Array(payload);
     xorCycle(data, imageXor);
-  } else if (type <= 2) data = unpackSiglusLz(payload, type === 0);
-  else throw new Error(`Unsupported G00 type ${type}`);
+  } else data = unpackSiglusLz(payload, type === 0);
   return {type, width, height, count, data};
 }
 

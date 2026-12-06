@@ -1,5 +1,18 @@
+/** sscanf %d leaf grammar (0x6be110): sign, digit prefix, int32 wrap accumulation. */
+function flickInt(raw: string | undefined): number {
+  if (raw === undefined) return 0;
+  const match = /^\s*([+-]?)(\d+)/.exec(raw);
+  if (!match) return 0;
+  let value = 0;
+  for (const ch of match[2]!) value = (Math.imul(value, 10) + (ch.charCodeAt(0) - 48)) | 0;
+  return match[1] === '-' ? (-value) | 0 : value;
+}
+
 export function measureSiglusFlick(dx: number, dy: number, milliseconds: number) {
-  const pixelsPerSecond = milliseconds > 0 ? Math.hypot(dx, dy) * 1000 / milliseconds : 0;
+  // Native leaf 0x6c0770 divides by the signed elapsed f64 as-is: elapsed 0
+  // yields +/-Infinity (scene fires), negative elapsed yields negative
+  // velocities. No zero guard.
+  const pixelsPerSecond = (Math.hypot(dx, dy) * 1000) / milliseconds;
   // At 0x6c081e the native engine converts pixels to millimetres with the device DPI.
   const millimetresPerSecond = pixelsPerSecond * (25.4 / 96);
   return {angle: Math.atan2(dx, dy), pixelsPerSecond, millimetresPerSecond};
@@ -10,7 +23,9 @@ export function siglusFlickScene(
   config: ReadonlyMap<string, string>,
   {angle, millimetresPerSecond}: ReturnType<typeof measureSiglusFlick>,
 ): string | undefined {
-  if (millimetresPerSecond < 180) return;
+  // Native gate (0x6c08ec comisd + jb): fires only when vel >= 180 ordered —
+  // NaN (unordered) skips, +Infinity fires.
+  if (!(millimetresPerSecond >= 180)) return;
   const quarter = Math.fround(Math.PI / 4);
   const half = Math.fround(Math.PI / 2);
   const threeQuarters = Math.fround(3 * Math.PI / 4);
@@ -25,13 +40,18 @@ export function siglusFlickScene(
     [-quarter, quarter],
     [-threeQuarters, -quarter],
   ];
-  const count = Number(config.get('FLICK_SCENE.CNT') ?? 0);
-  for (let index = 0; index < Math.min(256, count); index++) {
+  // Handler 0x633d90 scans the full signed CNT (no cap) and fires EVERY
+  // matching entry (loop falls through after the start call at 0x633f98) —
+  // the last match wins because each start discards prior frames.
+  const count = flickInt(config.get('FLICK_SCENE.CNT'));
+  let result: string | undefined;
+  for (let index = 0; index < count; index++) {
     const prefix = `FLICK_SCENE.${String(index).padStart(3, '0')}`;
-    const region = regions[Number(config.get(`${prefix}.ANGLE`)) - 1];
+    const region = regions[flickInt(config.get(`${prefix}.ANGLE`)) - 1];
     const key = `${prefix}.SCENE`;
     if (!region || !config.has(key)) continue;
     const [start, end, outside = false] = region;
-    if ((angle >= start && angle < end) !== outside) return key;
+    if ((angle >= start && angle < end) !== outside) result = key;
   }
+  return result;
 }

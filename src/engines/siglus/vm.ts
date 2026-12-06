@@ -498,16 +498,20 @@ export class SiglusVm {
           case 2: {
             const form = readWord();
             const raw = readWord();
-            stack.push(form === 20 ? frame.scene.strings[raw] : form === 10 ? raw : null);
+            if (form === 20) stack.push(frame.scene.strings[raw]);
+            else if (form === 10) stack.push(raw);
             break;
           }
-          case 3:
-            if (readWord() !== 0) stack.pop();
+          case 3: {
+            const form = readWord();
+            if (form === 10 || form === 20) stack.pop();
             break;
-          case 4:
-            pc += 4;
-            stack.push(stack.at(-1) ?? null);
+          }
+          case 4: {
+            const form = readWord();
+            if (form === 10 || form === 20) stack.push(stack.at(-1) ?? null);
             break;
+          }
           case 5: {
             const start = points.pop();
             if (start !== undefined && stack.length > start) stack.length = start;
@@ -977,6 +981,7 @@ export class SiglusVm {
       if (r >= 25 && r <= 30) return this.flagCount;
       if (r === 31 || r === 32) return this.globalFlagCount;
       if (r === 34) return this.flagCount;
+      if (r === 106 || r === 107) return 702;
       if (r === 35) return this.globalFlagCount;
       if (elementOwner(r) === userProperty) {
         const lk =
@@ -1140,23 +1145,31 @@ export class SiglusVm {
           case 2: {
             const form = frame.word();
             const raw = frame.word();
-            const value = form === 20 ? frame.scene.strings[raw] : raw;
-            if (value === undefined) throw new Error('Invalid Siglus string index');
-            frame.stack.push(value);
-            if (typeof value === 'string' &&
-                (value.length === 7 || value.length === 11 || value.length === 12 || value.length === 16))
-              this.services.sceneStringUsed?.(frame.scene, raw);
+            // Native (0x67ea74): form 10 pushes int, form 20 pushes string,
+            // any other form falls back pushing nothing.
+            if (form === 10) {
+              frame.stack.push(raw);
+            } else if (form === 20) {
+              const value = frame.scene.strings[raw];
+              if (value === undefined) throw new Error('Invalid Siglus string index');
+              frame.stack.push(value);
+              if (value.length === 7 || value.length === 11 || value.length === 12 || value.length === 16)
+                this.services.sceneStringUsed?.(frame.scene, raw);
+            }
             break;
           }
           case 3: {
             const form = frame.word();
-            if (form !== 0) frame.pop();
+            // Native (0x67f265): form 10 int-pop, form 20 string-pop, else no-op.
+            if (form === 10 || form === 20) frame.pop();
             break;
           }
-          case 4:
-            frame.word();
-            frame.stack.push(frame.stack.at(-1)!);
+          case 4: {
+            const form = frame.word();
+            // Native (0x67f2ba): form 10/20 dup, other forms no-op.
+            if (form === 10 || form === 20) frame.stack.push(frame.stack.at(-1)!);
             break;
+          }
           case 5: {
             const path = frame.path();
             const slot = path[1];

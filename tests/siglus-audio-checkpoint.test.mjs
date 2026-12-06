@@ -389,6 +389,7 @@ test('Siglus restores scheduled tracks immediately and preserves their prepared 
   assert.equal(context.sources.length, 0);
   assert.equal(audio.pcmCheckpoint()[0].ready, true);
   assert.equal(audio.bgmCheckpoint().ready, true);
+  assert.equal(audio.channelState('bgm'), 0, 'prepared-not-started check is 0 (#85)');
 
   audio.resumePcm(3, 0, 500);
   audio.resumeBgm(0, 750);
@@ -421,6 +422,8 @@ test('Siglus restores scheduled tracks immediately and preserves their prepared 
   await audio.bgm('theme');
   context.currentTime = 22;
   audio.pauseBgm(0);
+  assert.equal(audio.bgmPlayPosition(), 144000, 'paused cursor frozen at (1+2)s x 48000 (#85)');
+  assert.equal(audio.channelState('bgm'), 1, 'paused branch retained (#85)');
   assert.equal(audio.bgmCheckpoint().ready, true);
   audio.resumeBgm();
   assert.deepEqual(context.sources.at(-1).started, [22, 3]);
@@ -429,8 +432,11 @@ test('Siglus restores scheduled tracks immediately and preserves their prepared 
   assert.equal(fading.stopped, 22.5);
   assert.equal(audio.bgmCheckpoint(), undefined);
   assert.equal(audio.channelState('bgm'), 2);
+  context.currentTime = 22.25;
+  assert.equal(audio.bgmPlayPosition(), 156000, 'cursor advances during stop fade (#85)');
   context.currentTime = 22.5;
   assert.equal(audio.channelState('bgm'), 0);
+  assert.equal(audio.bgmPlayPosition(), 0, 'stop-complete clears cursor (#85)');
   await audio.bgm('legacy');
   assert.equal(audio.bgmName(), 'legacy');
   assert.equal(audio.channelState('bgm'), 1);

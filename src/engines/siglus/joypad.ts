@@ -120,6 +120,15 @@ export class SiglusJoypad {
   state(index: number, command: number): number | undefined {
     // The 1.1.141.3 indexed input receiver at 0x553230 tests the sampled state.
     switch (command) {
+      // Ops 0/10/14/15 read the flick-measure doubles/flag (0x553389-0x5533f1),
+      // which the joypad sampler never writes nonzero (pending writers are
+      // mouse-only): angle 0 -> (180-0)*10 = 1800, velocities/flag stay 0.
+      case 0:
+        return 1800;
+      case 10:
+      case 14:
+      case 15:
+        return 0;
       case 1:
         return Number(this.pressed.has(index));
       case 4:

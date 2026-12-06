@@ -82,10 +82,13 @@ export class SiglusOmv {
     const {info, setup, packets} = this.stream;
     this.frames = this.packetIndex?.keyframes.length ?? packets.length;
     const encodedHeight = this.height + (this.mode === 1 ? Math.ceil(this.height / 3) : 0);
+    // Native loader validates only the 257 word; header dims are stored
+    // unchecked and out-of-range modes skip conversion entirely, so the
+    // TS picture-dimension checks apply only to modes 0/1/2.
+    const modeConvertible = this.mode === 0 || this.mode === 1 || this.mode === 2;
     if (
       info.pixelFormat !== 3 ||
-      info.pictureWidth !== this.width ||
-      info.pictureHeight !== encodedHeight ||
+      (modeConvertible && (info.pictureWidth !== this.width || info.pictureHeight !== encodedHeight)) ||
       !this.frames
     )
       throw new Error('Invalid Siglus OMV Theora picture');
@@ -136,6 +139,10 @@ export class SiglusOmv {
       this.decoder.decode(this.packetIndex?.packet(current) ?? this.stream.packets[current]!);
       this.decoded = current;
     }
+    // Native conversion dispatch is equality-only (0x6f81db/0x6f8291/0x6f8359):
+    // mode outside {0,1,2} decodes but writes nothing (destination untouched).
+    if (this.mode !== 0 && this.mode !== 1 && this.mode !== 2)
+      return new Uint8ClampedArray(this.width * this.height * 4);
     const accelerated = this.decoder.omvRgba(this.mode, this.height);
     if (accelerated) return accelerated;
     const planes = this.decoder.frame!;

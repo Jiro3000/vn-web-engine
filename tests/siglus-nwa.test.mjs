@@ -119,6 +119,106 @@ test('NWA 8-bit compressed streams decode as zero PCM (#38)', async () => {
   }
 });
 
+test('NWA out-of-range levels load and yield zero PCM (#70)', async () => {
+  // Load leaf selects PCM vs compressed by level == -1 only (0x734157);
+  // both decoders bail pre-write on unsigned level > 5 (0x7344a5 mono /
+  // 0x735719 stereo) and prepare ignores the return (success 0x7342c5).
+  for (const level of [6, -2]) {
+    for (const channels of [1, 2]) {
+      const samples = 32;
+      const bytes = new Uint8Array(68);
+      const view = new DataView(bytes.buffer);
+      view.setUint16(0, channels, true);
+      view.setUint16(2, 16, true);
+      view.setUint32(4, 44100, true);
+      view.setInt32(8, level, true);
+      view.setUint32(16, 2, true);
+      view.setUint32(20, samples * 2, true);
+      view.setUint32(28, samples, true);
+      view.setUint32(32, 16, true);
+      view.setUint32(36, 16, true);
+      view.setUint32(40, 8, true);
+      view.setUint32(44, 52, true);
+      view.setUint32(48, 60, true);
+      bytes.fill(0xab, 52);
+      assert.deepEqual(decodeNwa(bytes).pcm, new Int16Array(samples), `level ${level} ch ${channels}`);
+      const stream = await openNwa({
+        size: bytes.length,
+        async read(offset, count) {
+          return bytes.subarray(offset, offset + count);
+        },
+      });
+      assert.deepEqual(await stream.read(0, samples / channels), new Int16Array(samples));
+    }
+  }
+});
+
+test('NWA size and rate header fields are never validated (#83)', async () => {
+  // Load leaf 0x734090 + validate leaf 0x734320 check only channels/bits;
+  // size (file+20) and rate are copied unchecked by the wrapper (0x6f4c1f).
+  const bytes = new Uint8Array(52);
+  const view = new DataView(bytes.buffer);
+  view.setUint16(0, 1, true);
+  view.setUint16(2, 16, true);
+  view.setUint32(4, 44100, true);
+  view.setInt32(8, -1, true);
+  view.setUint32(20, 0, true); // size field zeroed: native ignores it
+  view.setUint32(28, 4, true);
+  const pcmBytes = new DataView(bytes.buffer, 44, 8);
+  [1000, -1000, 2000, -2000].forEach((v, i) => pcmBytes.setInt16(i * 2, v, true));
+  const expected = Int16Array.of(1000, -1000, 2000, -2000);
+  assert.deepEqual(decodeNwa(bytes).pcm, expected);
+  const stream = await openNwa({
+    size: bytes.length,
+    async read(offset, count) {
+      return bytes.subarray(offset, offset + count);
+    },
+  });
+  assert.deepEqual(await stream.read(0, 4), expected);
+  // Rate 0 is likewise accepted (copied unchecked).
+  view.setUint32(4, 0, true);
+  assert.equal(decodeNwa(bytes).rate, 0);
+  assert.deepEqual(decodeNwa(bytes).pcm, expected);
+});
+
+test('NWA truncated PCM payloads trim to whole samples with zero tail (#87)', async () => {
+  // Native PCM read (0x7343cc): fread result -= result % sampleBytes;
+  // the output buffer tail stays zero instead of throwing.
+  const header = new Uint8Array(44);
+  const hv = new DataView(header.buffer);
+  hv.setUint16(0, 1, true);
+  hv.setUint16(2, 16, true);
+  hv.setUint32(4, 44100, true);
+  hv.setInt32(8, -1, true);
+  hv.setUint32(28, 4, true);
+  const payload = new Uint8Array(5); // 2 whole samples + 1 stray byte
+  const pv = new DataView(payload.buffer);
+  pv.setInt16(0, 1000, true);
+  pv.setInt16(2, -1000, true);
+  payload[4] = 0x7f;
+  const bytes = new Uint8Array(49);
+  bytes.set(header);
+  bytes.set(payload, 44);
+  assert.deepEqual(decodeNwa(bytes).pcm, Int16Array.of(1000, -1000, 0, 0));
+  const stream = await openNwa({
+    size: bytes.length,
+    async read(offset, count) {
+      return bytes.subarray(offset, offset + count);
+    },
+  });
+  assert.deepEqual(await stream.read(0, 4), Int16Array.of(1000, -1000, 0, 0));
+  // 8-bit short read: available frames decode, tail zero.
+  const bytes8 = new Uint8Array(47);
+  const hv8 = new DataView(bytes8.buffer, 0, 44);
+  hv8.setUint16(0, 1, true);
+  hv8.setUint16(2, 8, true);
+  hv8.setUint32(4, 44100, true);
+  hv8.setInt32(8, -1, true);
+  hv8.setUint32(28, 4, true);
+  bytes8.set([128, 255, 0], 44);
+  assert.deepEqual(decodeNwa(bytes8).pcm, Int16Array.of(0, 32512, -32768, 0));
+});
+
 test('NWA WebAssembly preserves predictors, runs, and partial final blocks across batches', () => {
   for (let level = 0; level <= 5; level++)
     for (const channels of [1, 2])

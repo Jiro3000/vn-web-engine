@@ -1130,6 +1130,8 @@ export class SiglusDisplay {
   private messageOpening?: Promise<void>;
   private pendingOpenAnimation?: MwndAnimation;
   private selectionTemplate?: SelbtnTemplate;
+  /** Open-anime input gate deadline (native tick counters +0x1ac/+0x1c4 at 0x5c19ba/0x5c19c7). */
+  private selectionOpenUntil = 0;
   private windowIndex = 0;
   private frameIndex = 0;
   private defaultTextSize = 38;
@@ -3627,11 +3629,16 @@ export class SiglusDisplay {
     return result;
   }
 
+  selectionInputReady(): boolean {
+    return performance.now() >= this.selectionOpenUntil;
+  }
+
   clearSelectionButtons(): void {
     const hadLayer = this.selectionLayer !== undefined;
     this.selectionLayer?.remove();
     this.selectionLayer = undefined;
     this.selectionTemplate = undefined;
+    this.selectionOpenUntil = 0;
     if (hadLayer) this.stage.focus({preventScroll: true});
   }
 
@@ -3809,6 +3816,7 @@ export class SiglusDisplay {
       button.append(label);
       if (!isDisabled) {
         button.addEventListener('pointerenter', () => {
+          if (performance.now() < this.selectionOpenUntil) return;
           onHover?.();
           paintState(hover, actionStates.hit);
           label.style.color = hitColor;
@@ -3820,16 +3828,19 @@ export class SiglusDisplay {
           label.style.textShadow = normalShadow;
         });
         button.addEventListener('pointerdown', () => {
+          if (performance.now() < this.selectionOpenUntil) return;
           paintState(pressed, actionStates.push);
           label.style.color = hitColor;
           if (hitShadow) label.style.textShadow = hitShadow;
         });
         button.addEventListener('pointerup', () => {
+          if (performance.now() < this.selectionOpenUntil) return;
           paintState(hover, actionStates.hit);
           label.style.color = hitColor;
           if (hitShadow) label.style.textShadow = hitShadow;
         });
         button.addEventListener('click', (event) => {
+          if (performance.now() < this.selectionOpenUntil) return;
           event.stopPropagation();
           onChoose(item.index);
         });
@@ -3838,6 +3849,12 @@ export class SiglusDisplay {
     }
     this.selectionLayer = layer;
     this.stage.append(layer);
+    // Native tick (0x5c19ba): while the open counter (+0x1ac) is positive,
+    // all input (hover/push/cancel) is ignored until the open anime ends.
+    this.selectionOpenUntil =
+      animate && template.openAnime[0] > 0 && template.openAnime[1] > 0
+        ? performance.now() + template.openAnime[1]
+        : 0;
     if (
       animate &&
       template.openAnime[0] > 0 &&
@@ -6680,12 +6697,32 @@ export class SiglusDisplay {
   }
 
   appendRun(value: string, color = this.messageTextColors.get(this.windowIndex) ?? -1) {
-    if (!this.ruby) {
+    {
+      const rubyText = this.ruby || undefined;
       const initialSegments = splitSiglusEmojiTokens(value);
       if (initialSegments.some((segment) => segment.emoji)) {
         // Emoji tokens (0x65b390) become image glyphs, not literal text;
         // reveal steps count each token once (player.print tokenizes too).
         const colorCss = color >= 0 ? this.tableColor(color) : undefined;
+        // Emoji tokenization is layout-level (0x5ee5f8 in 0x5ee4b0): ruby
+        // base runs tokenize identically; the reading attaches to the
+        // first segment and renders once above the run.
+        let rubyAttached = false;
+        let container: HTMLElement = this.text;
+        let annotationEl: HTMLElement | undefined;
+        if (rubyText) {
+          const rubyEl = document.createElement('ruby');
+          rubyEl.style.cssText = 'position:relative;display:inline-block;white-space:nowrap';
+          if (colorCss) rubyEl.style.color = colorCss;
+          annotationEl = document.createElement('rt');
+          annotationEl.style.cssText = this.mwndLayout?.vertical
+            ? 'position:absolute;top:50%;left:calc(50% + var(--siglus-ruby-offset));transform:translateY(-50%);line-height:1;user-select:none'
+            : 'position:absolute;bottom:calc(50% + var(--siglus-ruby-offset));left:50%;transform:translateX(-50%);line-height:1;user-select:none';
+          annotationEl.textContent = rubyText;
+          container = rubyEl;
+          this.text.append(rubyEl);
+          this.ruby = '';
+        }
         type SegmentHandle = {
           fragment: SiglusTextFragment;
           node?: Text;
@@ -6701,13 +6738,17 @@ export class SiglusDisplay {
               emoji: {index: segment.emoji.index, flag: segment.emoji.flag, size: spec?.size ?? 0},
             };
             if (color >= 0) fragment.color = color;
+            if (rubyText && !rubyAttached) {
+              fragment.ruby = rubyText;
+              rubyAttached = true;
+            }
             const span = document.createElement('span');
             span.dataset.siglusEmoji = String(segment.emoji.index);
             span.dataset.emojiFlag = String(segment.emoji.flag);
             span.style.display = 'inline-block';
             if (spec && spec.size > 0) span.style.width = `${spec.size}px`;
             this.currentText.push(fragment);
-            this.text.append(span);
+            container.append(span);
             const handle: SegmentHandle = {fragment, span, emoji: segment.emoji};
             if (spec?.file) {
               const frames = (this.emojiFrames ??= new Map());
@@ -6728,23 +6769,29 @@ export class SiglusDisplay {
           }
           const fragment: SiglusTextFragment = {text: segment.text};
           if (color >= 0) fragment.color = color;
+          if (rubyText && !rubyAttached) {
+            fragment.ruby = rubyText;
+            rubyAttached = true;
+          }
           const node = document.createTextNode(segment.text);
           this.currentText.push(fragment);
           if (colorCss) {
             const span = document.createElement('span');
             span.style.color = colorCss;
             span.append(node);
-            this.text.append(span);
-          } else this.text.append(node);
+            container.append(span);
+          } else container.append(node);
           return {fragment, node};
         };
         const blank = (handle: SegmentHandle) => {
           handle.fragment.text = '';
+          handle.fragment.ruby = undefined;
           handle.fragment.emoji = undefined;
           if (handle.node) handle.node.data = '';
           if (handle.span) handle.span.style.display = 'none';
         };
         for (const segment of initialSegments) handles.push(appendSegment(segment));
+        if (annotationEl) container.append(annotationEl);
         const wasHidden = this.message.hidden;
         this.message.hidden = false;
         if (wasHidden) {
@@ -6757,8 +6804,9 @@ export class SiglusDisplay {
         if (this.currentFace) this.root.dataset.sprite = this.currentFace;
         this.paintMessageText();
         return {
-          ruby: false,
+          ruby: Boolean(rubyText),
           reveal: (visible: string) => {
+            if (annotationEl) annotationEl.textContent = visible ? rubyText! : '';
             const visSegs = splitSiglusEmojiTokens(visible);
             visSegs.forEach((seg, idx) => {
               const handle = handles[idx];

@@ -7,7 +7,7 @@
 const PI_OVER_180_F32 = Math.fround(Math.PI / 180);
 const RAD_TO_DEG_F32 = Math.fround(180 / Math.PI);
 
-function siglusTruncateInt32(value: number): number {
+export function siglusTruncateInt32(value: number): number {
   const integer = Math.trunc(value);
   return integer >= -0x80000000 && integer <= 0x7fffffff ? integer || 0 : -0x80000000;
 }
