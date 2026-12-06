@@ -1920,6 +1920,35 @@ test('Phase 5 Batch 4 Ghidra fixes: object 1-arg disp defaults, color clamping [
   assert.equal(await cmd(6, [189]), 2);
   assert.equal(await cmd(6, [190]), 4);
   assert.equal(await cmd(6, [191]), 9);
+  // #131: short set_button overloads zero later slots (0x55c39c forms);
+  // negative group clears the count (getter -1); group_no is raw.
+  await cmd(6, [42], [7, 2]);
+  assert.equal(await cmd(6, [190]), 0, '2-arg form: action_no=0 not -1');
+  assert.equal(await cmd(6, [191]), 0, '2-arg form: se_no=0');
+  assert.equal(await cmd(6, [189]), 2);
+  await cmd(6, [42], [7, -5, 4, 9]);
+  assert.equal(await cmd(6, [189]), -1, 'negative group clears count -> get = -1');
+  await cmd(6, [42], [7, 123456]);
+  assert.equal(await cmd(6, [189]), 123456, 'raw group_no, no modulo');
+  // #132: hit-state bounds precede script state (0x602673 signed js).
+  player.game.config.set('BUTTON_ACTION.000', '"a"');
+  await cmd(6, [42], [7, 2, 0, 9]);
+  await cmd(6, [96]);
+  assert.equal(await cmd(6, [124]), 3, 'select state with valid action_no');
+  await cmd(6, [42], [7, 2, -1, 9]);
+  assert.equal(await cmd(6, [124]), 0, 'action_no=-1 bounds before select state');
+  await cmd(6, [42], [7, 2, 5, 9]);
+  assert.equal(await cmd(6, [124]), 0, 'action_no>=count bounds');
+  await cmd(6, [42], [7, 2, 0, 9]);
+  await cmd(6, [95]);
+  player.decisions.set(2, 7);
+  assert.equal(await cmd(6, [124]), 2, 'decided -> 2 even when group inactive');
+  player.decisions.delete(2);
+  const realButtonState = player.display.buttonState;
+  player.display.buttonState = () => 7;
+  assert.equal(await cmd(6, [124]), 1, 'hit checked before pushed');
+  player.display.buttonState = realButtonState;
+  await cmd(6, [42], [7, 2, 4, 9]);
   assert.equal(await cmd(6, [119]), 1);
   assert.equal(await cmd(6, [176]), 1);
   await cmd(6, [60]); // clear_button_call
@@ -2603,6 +2632,21 @@ test('Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/
   assert.equal(await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 112, -1, 0, 5]), 1, 'turn event reports active=1');
   await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 112, -1, 0, 3]);
   assert.equal(await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 112, -1, 0, 5]), 0);
+  // #128: child-list shrink destroys removed children incl. frame actions.
+  await call([38, 2, -1, 10, 93, -1, 1, 93, -1, 2, 115, -1, 0, 1], -1, '$$fa_swim_uma_tip');
+  assert.equal(player.frameActions.has('38.2.-1.10.93.-1.1.93.-1.2.115.-1.0'), true);
+  await call([38, 2, -1, 10, 93, 4], 1);
+  assert.equal(
+    player.frameActions.has('38.2.-1.10.93.-1.1.93.-1.2.115.-1.0'),
+    false,
+    'ghost FA purged on shrink (dtor 0x556bb0)',
+  );
+  assert.equal(
+    [...player.frameActionCounters.keys()].some((k) => k.startsWith('38.2.-1.10.93.-1.1.')),
+    false,
+  );
+  await call([38, 2, -1, 10, 93, 4], 2);
+  assert.equal(await call([38, 2, -1, 10, 93, -1, 1, 115, 2]), 0, 'fresh channels on regrow');
 });
 
 test('Batch 1 leaf-verification (disc-032): stage effect wipe promotion, wipe_copy/wipe_erase, and INT32_MIN/INT32_MAX layer defaults (0x609350 & 0x616060)', async () => {
@@ -2747,14 +2791,16 @@ test('Batch 2 leaf-verification (disc-033..034): quake compass dir + centered/zo
 
   // #44: stage container is slot-independent from screen; op9 check is
   // 2 for infinite-active, 1 for finite-active, 0 inactive (0x54eaed).
-  assert.equal(fakeDisplay.quakeCheck(0), 2, 'screen infinite quake checks 2');
+  assert.equal(fakeDisplay.quakeCheck(0), 1, 'screen infinite quake checks 1 (b4=0, #127)');
   assert.equal(fakeDisplay.startQuake(0, 100, 0, 0, 20, [1, 0], false, false, 'front'), 0);
-  assert.equal(fakeDisplay.quakeCheck(0, 'front'), 2, 'front infinite quake checks 2');
+  assert.equal(fakeDisplay.quakeCheck(0, 'front'), 1, 'front infinite quake checks 1');
   fakeDisplay.startQuake(0, 100, 1, 0, 20, [1, 0], false, false, 'front');
   assert.equal(fakeDisplay.quakeCheck(0, 'front'), 1, 'front finite quake checks 1');
+  fakeDisplay.endShake(0, 300, 'front');
+  assert.equal(fakeDisplay.quakeCheck(0, 'front'), 2, 'ending-fade quake checks 2 (#127)');
   fakeDisplay.endShake(0, 0, 'front');
   assert.equal(fakeDisplay.quakeCheck(0, 'front'), 0, 'ended front quake checks 0');
-  assert.equal(fakeDisplay.quakeCheck(0), 2, 'screen container unaffected by front end');
+  assert.equal(fakeDisplay.quakeCheck(0), 1, 'screen container unaffected by front end');
 
   // 2. disc-034: koe_stop (68) defaults fade to 100ms, honors explicit fade arg
   await player.command({path: [68], args: [], named: [], scene: 's', line: 3});
@@ -4974,6 +5020,33 @@ test('Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_
   player.updateMouseCursor();
   await new Promise((r) => setTimeout(r, 0));
   assert.match(player.display.stage.style.cursor, / 5 6, auto$/, 'out-of-range falls back to DEFAULT');
+  // #134: timed hide after idle (main onoff + hide_time), shown on move.
+  player.game.config.set('CONFIG.MOUSE_CURSOR_HIDE_ONOFF', '1');
+  player.game.config.set('CONFIG.MOUSE_CURSOR_HIDE_TIME', '1000');
+  player.mouseCursorHideEnabled = undefined;
+  player.mouseCursorHideTime = undefined;
+  player.scriptMouseCursorHideOnoff = -1;
+  player.scriptMouseCursorHideTime = -1;
+  player.mouseCursorLastMoveAt = performance.now() - 2000;
+  player.mouseCursorLastPointer = undefined;
+  player.updateMouseCursor();
+  assert.equal(player.display.stage.style.cursor, 'none', 'idle past hide_time hides cursor');
+  player.mouseCursorLastMoveAt = performance.now();
+  player.updateMouseCursor();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.match(player.display.stage.style.cursor, /^url\(blob:/, 'recent move shows cursor again');
+  // #122: stage member 5 is btnselitem_list, separate from world_list (8).
+  player.cgTable ??= new Map();
+  player.cgFlags ??= new Map();
+  assert.equal(await wcmd([38, 5, 1], 2), 0, 'btnsel resize to 2');
+  assert.equal(player.btnSelItemsByPage.get(38).length, 2);
+  await wcmd([38, 5, -1, 1, 0, -1, 3, 38], 'spr', 1, 10, 20);
+  assert.equal(await wcmd([38, 5, -1, 1, 0, -1, 3, 62]), 'spr', 'object in btnselitem 1');
+  assert.equal(player.object([38, 2, -1, 3]), undefined, 'not in main stage page');
+  assert.equal(player.worldsByPage.get(38).length, 1, 'worlds untouched by member 5');
+  assert.equal(await wcmd([38, 5, -1, 9, 0, -1, 3, 62]), '', 'missing item reads empty');
+  assert.equal(await wcmd([38, 5, 2]), 0, 'btnsel clear-all');
+  assert.equal(player.btnSelItemsByPage.get(38).length, 0);
 });
 
 test('Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType, multi-group CHRKOE, VOLUME_*_ONOFF, object init_param/create/y_rep/container/clip_use & top unexercised paths (disc-103..disc-108)', async () => {

@@ -1590,7 +1590,7 @@ test('nested stage objects retain child state through object copy and save resto
   assert.deepEqual(savedChild.positionOffsets.x, [16]);
   const [[grandchildId, savedGrandchild]] = savedChild.children;
   assert.equal(grandchildId, 2);
-  assert.deepEqual(savedGrandchild.button, {id: 11, group: 9, actionNo: 3, seNo: 0});
+  assert.deepEqual(savedGrandchild.button, {id: 11, group: 9, groupNo: 9, actionNo: 3, seNo: 0});
   assert.equal(savedGrandchild.buttonState, 'disable');
   assert.deepEqual(savedGrandchild.opacity, {values: [0, 2000, 3000, 2, 255], elapsed: 500});
 

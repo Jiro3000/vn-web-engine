@@ -280,6 +280,141 @@ function fanAngleLeaf(
   return [out1, out2];
 }
 
+
+function fan61Values(
+  values: Uint8Array,
+  width: number,
+  height: number,
+  hiFirst: boolean,
+  reverse: boolean,
+): void {
+  if (width <= 0 || height <= 0) return;
+  const cx61 = width >> 1;
+  const cy61 = height >> 1;
+  const m61 = Math.max(cx61, cy61) + 64;
+  const prod61 = Math.imul(m61, m61);
+  const R61 = siglusTruncateInt32(Math.sqrt((prod61 + prod61) | 0));
+  const quads61: readonly {ox: number; oy: number; dx: number; dy: number}[] = [
+    {ox: cx61 - 1, oy: cy61 - 1, dx: -R61, dy: 0},
+    {ox: cx61, oy: cy61 - 1, dx: 0, dy: -R61},
+    {ox: cx61, oy: cy61, dx: R61, dy: 0},
+    {ox: cx61 - 1, oy: cy61, dx: 0, dy: R61},
+  ];
+  quads61.forEach((q, i) => {
+    const hi = hiFirst ? i % 2 === 0 : i % 2 === 1;
+    fanWedgeFill(values, width, height, q.ox, q.oy, q.dx, q.dy, 0, 90, hi ? 128 : 0, hi ? 255 : 127, reverse);
+  });
+}
+
+function fanAValues(
+  values: Uint8Array,
+  width: number,
+  height: number,
+  quadRaw: number,
+  reverse: boolean,
+  literal: number,
+): void {
+  const quad = quadRaw >= 0 && quadRaw < 4 ? quadRaw : 0;
+  const s = literal ? Math.min(width, height) : 0;
+  const r = Math.trunc(Math.sqrt(2 * (s + 64 + Math.min(width, height)) ** 2));
+  let ox = 0;
+  let oy = 0;
+  let dx = 0;
+  let dy = 0;
+  switch (quad) {
+    case 0:
+      ox = -s; oy = -s; dx = r; dy = 0;
+      break;
+    case 1:
+      ox = s + width - 1; oy = -s; dx = 0; dy = r;
+      break;
+    case 2:
+      ox = -s; oy = s + height - 1; dx = 0; dy = -r;
+      break;
+    default:
+      ox = s + width - 1; oy = s + height - 1; dx = -r; dy = 0;
+      break;
+  }
+  const [angleA, angleB] = literal
+    ? fanAngleLeaf(ox, oy, dx, dy, width, height)
+    : ([0, 90] as const);
+  fanWedgeFill(values, width, height, ox, oy, dx, dy, angleA, angleB, 0, 255, reverse);
+}
+
+function fanBValues(
+  values: Uint8Array,
+  width: number,
+  height: number,
+  quadRaw: number,
+  reverse: boolean,
+  lit1: number,
+  lit2: number,
+): void {
+  const quad = quadRaw >= 0 && quadRaw < 4 ? quadRaw : 0;
+  const radius = (a: number, b: number) =>
+    Math.trunc(Math.sqrt(2 * (Math.max(a, b) + 64) ** 2));
+  interface FanVec {
+    ox: number;
+    oy: number;
+    dx: number;
+    dy: number;
+  }
+  let f1: FanVec;
+  let f2: FanVec;
+  switch (quad) {
+    case 0: {
+      const si = lit1 ? height : 0;
+      const r = radius(width >> 1, si + height);
+      f1 = {ox: width >> 1, oy: -si, dx: r, dy: 0};
+      f2 = {ox: (width >> 1) - 1, oy: -si, dx: 0, dy: r};
+      break;
+    }
+    case 1: {
+      const hh = lit1 ? 2 * height : height;
+      const r = radius(width >> 1, hh);
+      f1 = {ox: (width >> 1) - 1, oy: hh - 1, dx: -r, dy: 0};
+      f2 = {ox: width >> 1, oy: hh - 1, dx: 0, dy: -r};
+      break;
+    }
+    case 2: {
+      const eax0 = lit1 ? width : 0;
+      const r = radius(eax0 + width, height >> 1);
+      f1 = {ox: -eax0, oy: (height >> 1) - 1, dx: 0, dy: -r};
+      f2 = {ox: -eax0, oy: (height >> 1) - 1, dx: r, dy: 1};
+      break;
+    }
+    default: {
+      const ww = lit1 ? 2 * width : width;
+      const r = radius(ww, height >> 1);
+      f1 = {ox: ww - 1, oy: height >> 1, dx: 0, dy: r};
+      f2 = {ox: ww - 1, oy: height >> 1, dx: -r, dy: -1};
+      break;
+    }
+  }
+  const angles = (f: FanVec): readonly [number, number] =>
+    lit1 ? fanAngleLeaf(f.ox, f.oy, f.dx, f.dy, width, height) : [0, 90];
+  const [a1, b1] = angles(f1);
+  const [a2, b2] = angles(f2);
+  if (!lit2) {
+    fanWedgeFill(values, width, height, f1.ox, f1.oy, f1.dx, f1.dy, a1, b1, 0, 127, reverse);
+    fanWedgeFill(values, width, height, f2.ox, f2.oy, f2.dx, f2.dy, a2, b2, 128, 255, reverse);
+  } else {
+    fanWedgeFill(values, width, height, f1.ox, f1.oy, f1.dx, f1.dy, a1, b1, 0, 255, reverse);
+    fanWedgeFill(values, width, height, f2.ox, f2.oy, f2.dx, f2.dy, a2, b2, 0, 255, !reverse);
+  }
+}
+
+// Builder 0x653720 strip value (pre-reverse sum): outer/inner truncating
+// idiv terms, reps = ceil(len/block); single-block outer term is 127.
+function gradientStripSum(pos: number, len: number, block: number): number {
+  const reps = len > 0 ? Math.ceil(len / block) : 0;
+  const outerIdx = Math.floor(pos / block);
+  const innerIdx = pos % block;
+  const outer = reps <= 1 ? 127 : Math.trunc((outerIdx * 127) / (reps - 1));
+  const inner = Math.trunc((innerIdx * 128) / (block - 1));
+  return outer + inner;
+}
+
 export function proceduralWipeMask(
   type: number,
   width: number,
@@ -295,15 +430,31 @@ export function proceduralWipeMask(
   const clamp255 = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
 
   switch (type) {
-    case 10:
     case 11: {
-      // Raster / Mosaic mask (0x644f30 / 0x645000): tiled 1..128 (255 reveals first, matching fanWipeMask)
+      // Patterned dissolve, fixed stack pattern (0x6278e2 builds the
+      // 16-byte row on the stack; tail 0x6278b7 -> tiler 0x650550 with
+      // selector 0 and reverse 0): opt1/opt2 tile sizes signed-clamped
+      // [1,128]. (Byte-table dispatch 0x628ba4 maps type 11 -> JT[2].)
+      const tileW = Math.max(1, Math.min(128, opt(1, 0)));
+      const tileH = Math.max(1, Math.min(128, opt(2, 0)));
+      const row = [255, 43, 213, 0, 85, 170, 128, 170, 213, 0, 255, 43, 128, 170, 85, 170];
+      for (let y = 0; y < height; y++) {
+        const cy = Math.floor(y / tileH) % 4;
+        for (let x = 0; x < width; x++) {
+          const cx = Math.floor(x / tileW) % 4;
+          values[y * width + x] = row[cy * 4 + cx]!;
+        }
+      }
+      return {softness, width, height, values};
+    }
+    case 10: {
+      // Raster / Mosaic mask (0x644f30): tiled 1..128 (255 reveals first, matching fanWipeMask)
       const tile = Math.max(2, Math.min(128, opt(1, 16) || 16));
       const reverse = Boolean(opt(2, 0));
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
-          const tx = type === 11 ? y % tile : x % tile;
-          const ty = type === 11 ? x % tile : y % tile;
+          const tx = x % tile;
+          const ty = y % tile;
           const v = clamp255(((tx + ty) / Math.max(1, (tile - 1) * 2)) * 255);
           values[y * width + x] = reverse ? v : 255 - v;
         }
@@ -353,6 +504,91 @@ export function proceduralWipeMask(
       }
       return {softness, width, height, values};
     }
+    case 40:
+    case 41: {
+      // Shuffled ramp tiles (leaf 0x650da0: tile bytes ramp
+      // trunc(i*255/(count-1)) (255 when count==1), then widest-loop
+      // Fisher-Yates shuffle via CRT rand(); expanded by fill leaf
+      // 0x658f20 / copy leaf 0x6db770).
+      const clampTile = (v: number) => Math.max(1, Math.min(128, v));
+      const rampShuffle = (count: number): Uint8Array => {
+        const tiles = new Uint8Array(count);
+        for (let i = 0; i < count; i++)
+          tiles[i] = count <= 1 ? 255 : Math.trunc((i * 255) / (count - 1));
+        for (let i = count - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = tiles[i]!;
+          tiles[i] = tiles[j]!;
+          tiles[j] = tmp;
+        }
+        return tiles;
+      };
+      if (width <= 0 || height <= 0) return {softness, width, height, values};
+      if (type === 40) {
+        const tileW = clampTile(opt(1, 0));
+        const tileH = clampTile(opt(2, 0));
+        const tilesX = Math.ceil(width / tileW);
+        const tilesY = Math.ceil(height / tileH);
+        const tiles = rampShuffle(tilesX * tilesY);
+        for (let y = 0; y < height; y++) {
+          const ty = Math.floor(y / tileH);
+          for (let x = 0; x < width; x++) {
+            const tx = Math.floor(x / tileW);
+            values[y * width + x] = tiles[ty * tilesX + tx]!;
+          }
+        }
+      } else {
+        // Leaf 0x6510a0: 1D strip (tile = opt2) replicated across the
+        // other axis; opt1 != 0 selects the vertical strip.
+        const tile = clampTile(opt(2, 0));
+        const verticalStrip = opt(1, 0) !== 0;
+        const count = verticalStrip ? Math.ceil(height / tile) : Math.ceil(width / tile);
+        const strip = rampShuffle(count);
+        for (let y = 0; y < height; y++)
+          for (let x = 0; x < width; x++)
+            values[y * width + x] = verticalStrip
+              ? strip[Math.floor(y / tile)]!
+              : strip[Math.floor(x / tile)]!;
+      }
+      return {softness, width, height, values};
+    }
+    case 43: {
+      // Leaf 0x6513a0: vertical strip (tiles along Y, tile = opt2) copied
+      // to every column, then per-pixel max with a horizontal strip
+      // (tiles along X, tile = opt1) from a second 0x650da0 build
+      // (unsigned max combine at 0x65149a).
+      const clampT = (v: number) => Math.max(1, Math.min(128, v));
+      const tileW = clampT(opt(1, 0));
+      const tileH = clampT(opt(2, 0));
+      const ramp = (count: number): Uint8Array => {
+        const tiles = new Uint8Array(count);
+        for (let i = 0; i < count; i++)
+          tiles[i] = count <= 1 ? 255 : Math.trunc((i * 255) / (count - 1));
+        for (let i = count - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = tiles[i]!;
+          tiles[i] = tiles[j]!;
+          tiles[j] = tmp;
+        }
+        return tiles;
+      };
+      const stripV = ramp(Math.ceil(height / tileH));
+      const stripH = ramp(Math.ceil(width / tileW));
+      for (let y = 0; y < height; y++) {
+        const v = stripV[Math.floor(y / tileH)]!;
+        for (let x = 0; x < width; x++) {
+          const hv = stripH[Math.floor(x / tileW)]!;
+          values[y * width + x] = v > hv ? v : hv;
+        }
+      }
+      return {softness, width, height, values};
+    }
+    case 61: {
+      // Centre quadrants (leaf 0x651bb0 -> structs 0x6516f0 W/N/E/S):
+      // opt1==1 -> W/E levels 128..255, N/S 0..127; else swapped.
+      fan61Values(values, width, height, opt(1, 0) === 1, opt(2, 0) !== 0);
+      return {softness, width, height, values};
+    }
     case 60: {
       const quadrant = opt(1, 0);
       const reverse = Boolean(opt(2, 0));
@@ -366,107 +602,21 @@ export function proceduralWipeMask(
     case 64:
     case 67: {
       // Sector fan A (handlers 0x627faa/0x62803b -> wrapper 0x652340 ->
-      // generator 0x6521b0 -> fill 0x6517c0): opt1 = quadrant 0..3 (signed
-      // validated, else 0), opt2 setne = reverse byte; literal (type 67)
-      // selects angle-leaf endpoints vs fixed 0/90 degrees. Radius
-      // trunc(sqrt(2*(s+64+min(w,h))^2)) (0x652226), s = literal?min:0.
-      const reverse = opt(2, 0) !== 0;
-      const quadRaw = opt(1, 0);
-      const quad = quadRaw >= 0 && quadRaw < 4 ? quadRaw : 0;
-      const literal = type === 67 ? 1 : 0;
-      const s = literal ? Math.min(width, height) : 0;
-      const r = Math.trunc(Math.sqrt(2 * (s + 64 + Math.min(width, height)) ** 2));
-      let ox = 0;
-      let oy = 0;
-      let dx = 0;
-      let dy = 0;
-      switch (quad) {
-        case 0:
-          ox = -s; oy = -s; dx = r; dy = 0;
-          break;
-        case 1:
-          ox = s + width - 1; oy = -s; dx = 0; dy = r;
-          break;
-        case 2:
-          ox = -s; oy = s + height - 1; dx = 0; dy = -r;
-          break;
-        default:
-          ox = s + width - 1; oy = s + height - 1; dx = -r; dy = 0;
-          break;
-      }
-      const [angleA, angleB] = literal
-        ? fanAngleLeaf(ox, oy, dx, dy, width, height)
-        : ([0, 90] as const);
-      fanWedgeFill(values, width, height, ox, oy, dx, dy, angleA, angleB, 0, 255, reverse);
+      // generator 0x6521b0 -> fill 0x6517c0): opt1 = quadrant 0..3,
+      // opt2 setne = reverse; literal (type 67) selects angle-leaf.
+      fanAValues(values, width, height, opt(1, 0), opt(2, 0) !== 0, type === 67 ? 1 : 0);
       return {softness, width, height, values};
     }
     case 65:
     case 66:
     case 68:
     case 69: {
-      // Sector fan B (handlers -> wrapper 0x652750 -> generator 0x652410):
-      // two wedge fills; lit1 (68/69) doubles dims and selects angle-leaf
-      // endpoints, lit2 (66/69) selects level schemes: lit2=0 -> fills
-      // (0,127)+(128,255) same reverse; lit2!=0 -> both (0,255) with the
-      // second fill's reverse byte inverted (xor dl,1 at 0x652703).
-      // opt1 = quadrant (validated js/>=4 -> case 0), opt2 setne = reverse.
-      // Radius leaf 0x6516b0: trunc(sqrt(2*(max(a,b)+64)^2)).
-      const lit1 = type === 68 || type === 69 ? 1 : 0;
-      const lit2 = type === 66 || type === 69 ? 1 : 0;
-      const reverse = opt(2, 0) !== 0;
-      const quadRaw = opt(1, 0);
-      const quad = quadRaw >= 0 && quadRaw < 4 ? quadRaw : 0;
-      const radius = (a: number, b: number) =>
-        Math.trunc(Math.sqrt(2 * (Math.max(a, b) + 64) ** 2));
-      interface FanVec {
-        ox: number;
-        oy: number;
-        dx: number;
-        dy: number;
-      }
-      let f1: FanVec;
-      let f2: FanVec;
-      switch (quad) {
-        case 0: {
-          const si = lit1 ? height : 0;
-          const r = radius(width >> 1, si + height);
-          f1 = {ox: width >> 1, oy: -si, dx: r, dy: 0};
-          f2 = {ox: (width >> 1) - 1, oy: -si, dx: 0, dy: r};
-          break;
-        }
-        case 1: {
-          const hh = lit1 ? 2 * height : height;
-          const r = radius(width >> 1, hh);
-          f1 = {ox: (width >> 1) - 1, oy: hh - 1, dx: -r, dy: 0};
-          f2 = {ox: width >> 1, oy: hh - 1, dx: 0, dy: -r};
-          break;
-        }
-        case 2: {
-          const eax0 = lit1 ? width : 0;
-          const r = radius(eax0 + width, height >> 1);
-          f1 = {ox: -eax0, oy: (height >> 1) - 1, dx: 0, dy: -r};
-          f2 = {ox: -eax0, oy: (height >> 1) - 1, dx: r, dy: 1};
-          break;
-        }
-        default: {
-          const ww = lit1 ? 2 * width : width;
-          const r = radius(ww, height >> 1);
-          f1 = {ox: ww - 1, oy: height >> 1, dx: 0, dy: r};
-          f2 = {ox: ww - 1, oy: height >> 1, dx: -r, dy: -1};
-          break;
-        }
-      }
-      const angles = (f: FanVec): readonly [number, number] =>
-        lit1 ? fanAngleLeaf(f.ox, f.oy, f.dx, f.dy, width, height) : [0, 90];
-      const [a1, b1] = angles(f1);
-      const [a2, b2] = angles(f2);
-      if (!lit2) {
-        fanWedgeFill(values, width, height, f1.ox, f1.oy, f1.dx, f1.dy, a1, b1, 0, 127, reverse);
-        fanWedgeFill(values, width, height, f2.ox, f2.oy, f2.dx, f2.dy, a2, b2, 128, 255, reverse);
-      } else {
-        fanWedgeFill(values, width, height, f1.ox, f1.oy, f1.dx, f1.dy, a1, b1, 0, 255, reverse);
-        fanWedgeFill(values, width, height, f2.ox, f2.oy, f2.dx, f2.dy, a2, b2, 0, 255, !reverse);
-      }
+      // Sector fan B (handlers -> wrapper 0x652750 -> generator 0x652410).
+      fanBValues(
+        values, width, height, opt(1, 0), opt(2, 0) !== 0,
+        type === 68 || type === 69 ? 1 : 0,
+        type === 66 || type === 69 ? 1 : 0,
+      );
       return {softness, width, height, values};
     }
     case 62:
@@ -595,11 +745,7 @@ export function proceduralWipeMask(
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
           const pos = verticalStrip ? y : x;
-          const outerIdx = Math.floor(pos / block);
-          const innerIdx = pos % block;
-          const outer = reps <= 1 ? 127 : Math.trunc((outerIdx * 127) / (reps - 1));
-          const inner = Math.trunc((innerIdx * 128) / (block - 1));
-          const sum = outer + inner;
+          const sum = gradientStripSum(pos, dim, block);
           values[y * width + x] = reverse ? sum : 255 - sum;
         }
       }

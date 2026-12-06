@@ -416,6 +416,7 @@ interface PlayerSave {
   historyNext?: boolean;
   historyPoints?: [number, HistoryPoint][];
   worlds?: [number, SiglusWorldSave[]][];
+  btnSelItems?: [number, {name: string; objects?: [number, SerializedDrawObject][]}[]][];
   messageFaces?: [number, [number, SerializedDrawObject][]][];
   messageObjects?: [number, [number, SerializedDrawObject][]][];
   messageOpenAnimations?: [number, {type?: number; time?: number}][];
@@ -611,6 +612,8 @@ export class SiglusPlayer {
   private scriptMouseCursorHideTime = -1;
   private mouseCursorNo = 0;
   private mouseCursorTable?: {count: number; def: number; entries: Map<number, string>};
+  private mouseCursorLastMoveAt?: number;
+  private mouseCursorLastPointer?: readonly [number, number];
   private mouseCursorUrls = new Map<number, Promise<string>>();
   private systemSkipDisabled = false;
   private systemCallDepth = 0;
@@ -802,6 +805,7 @@ export class SiglusPlayer {
   // legacy bare-number arrays load as value 1.
   private readonly cgFlags = new Map<number, number>();
   private worldsByPage = new Map<number, SiglusWorld[]>();
+  private btnSelItemsByPage = new Map<number, {name: string; objects?: Map<number, DrawObject>}[]>();
   private readonly cgFlagLimit: number;
   private cgEntryFlags?: readonly (number | undefined)[];
   private cgTableLoaded = false;
@@ -1769,6 +1773,20 @@ export class SiglusPlayer {
       if (path[1] === 1) page = this.systemObjects ??= new Map();
       else page = this.systemBackObjects ??= new Map();
       index = 3;
+    } else if (
+      (path[0] === 37 || path[0] === 38) &&
+      path[1] === 5 &&
+      path[2] === -1 &&
+      path[4] === 0
+    ) {
+      // Native stage member 5 is btnselitem_list (+0x4cc, receiver
+      // 0x5556e0; error string tagged "(btnselitem)" at 0xa50e6c) —
+      // separate from world_list (member 8, +0x6d4). Element 0 delegates
+      // to the object receiver on item+0xa0 (0x55576d).
+      const item = this.btnSelItemsByPage?.get(path[0])?.[path[3]!];
+      if (!item) return {page: new Map(), index: 5, missingParent: true};
+      page = (item.objects ??= new Map());
+      index = 5;
     } else if ((path[0] === 37 || path[0] === 38) && path[1] === 2) {
       page =
         path[0] === 37
@@ -3263,6 +3281,20 @@ export class SiglusPlayer {
               ] as [number, SiglusWorldSave[]],
           )
         : undefined,
+      btnSelItems: this.btnSelItemsByPage?.size
+        ? [...this.btnSelItemsByPage].map(
+            ([page, items]) =>
+              [
+                page,
+                items.map((item) => ({
+                  name: item.name,
+                  objects: item.objects?.size
+                    ? [...item.objects].map(([id, obj]) => [id, serializeDrawObject(obj, now)] as [number, SerializedDrawObject])
+                    : undefined,
+                })),
+              ] as [number, {name: string; objects?: [number, SerializedDrawObject][]}[]],
+          )
+        : undefined,
       messageFaces: this.messageFaces?.size
         ? [...this.messageFaces].map(([window, faces]) => [
             window,
@@ -4111,6 +4143,23 @@ export class SiglusPlayer {
         });
       }
       this.worldsByPage.set(page, restored);
+    }
+    (this.btnSelItemsByPage ??= new Map()).clear();
+    for (const [page, items] of save.btnSelItems ?? []) {
+      const restored: {name: string; objects?: Map<number, DrawObject>}[] = [];
+      for (const item of items) {
+        restored.push({
+          name: item.name,
+          objects: item.objects
+            ? new Map(
+                await Promise.all(
+                  item.objects.map(async ([id, obj]) => [id, await this.deserializeDrawObject(obj)] as [number, DrawObject]),
+                ),
+              )
+            : undefined,
+        });
+      }
+      this.btnSelItemsByPage.set(page, restored);
     }
     this.namaeValues.clear();
     for (const [slot, val] of save.namaeValues ?? []) this.namaeValues.set(slot, val);
@@ -5710,6 +5759,41 @@ export class SiglusPlayer {
     return world.values[chan]!;
   }
 
+  private btnSelCommand(
+    page: number,
+    path: number[],
+    args: readonly Argument[],
+    command: SiglusCommand,
+  ): Promise<Value | undefined> | Value | undefined {
+    const n = (i: number) => Number(args[i] ?? 0);
+    let items = (this.btnSelItemsByPage ??= new Map()).get(page);
+    if (!items) this.btnSelItemsByPage.set(page, (items = []));
+    if (path.length === 3) {
+      // Receiver 0x5556e0 elem 1: clear-all (0x5560b0) + resize-to-arg0
+      // (0x555fe0, grow-only after clear); elem 2: clear-all only.
+      if (path[2] === 1) {
+        const count = Math.max(0, n(0) | 0);
+        this.btnSelItemsByPage.set(
+          page,
+          Array.from({length: count}, () => ({name: ''})),
+        );
+        this.releaseUnusedObjectMovies();
+        return 0;
+      }
+      if (path[2] === 2) {
+        this.btnSelItemsByPage.set(page, []);
+        this.releaseUnusedObjectMovies();
+        return 0;
+      }
+      return undefined;
+    }
+    if (path[2] !== -1 || path.length < 5) return undefined;
+    const item = items[path[3]!];
+    if (!item) return path[4] === 0 ? this.objectCommand({...command, path}) : 0;
+    if (path[4] !== 0) return undefined;
+    return this.objectCommand({...command, path});
+  }
+
   private worldCommand(
     page: number,
     member: number,
@@ -6344,9 +6428,50 @@ export class SiglusPlayer {
   // the table comes from MOUSE_CURSOR.CNT/DEFAULT/.%d Gameexe lines
   // (parser 0x69ac18, validator [0,256], entries idx<CNT via 0x6a2fc0).
   // Hide-timer application (bc/c0 paths at 0x68cee9+) not yet mirrored.
+  private mouseCursorHidden(now: number): boolean {
+    // Updater tail (0x68cee9+): script mode [mgr+0x364]: 1 = timed hide
+    // after hide_time idle; 0 = never; other nonzero = hide iff main
+    // onoff ([cfg+0x14c]). Unset script mode falls back to timed hide
+    // under the main onoff.
+    const mainEnabled =
+      this.mouseCursorHideEnabled ??
+      this.game?.config?.get('CONFIG.MOUSE_CURSOR_HIDE_ONOFF') === '1';
+    if (!mainEnabled && this.scriptMouseCursorHideOnoff !== 1) return false;
+    const mode = this.scriptMouseCursorHideOnoff;
+    if (mode === 0) return false;
+    if (mode > 1) return mainEnabled;
+    const hideTime =
+      this.scriptMouseCursorHideTime >= 0
+        ? this.scriptMouseCursorHideTime
+        : (this.mouseCursorHideTime ??
+          (Number.parseInt(this.game?.config?.get('CONFIG.MOUSE_CURSOR_HIDE_TIME') ?? '0', 10) || 0));
+    return now - (this.mouseCursorLastMoveAt ?? now) >= hideTime;
+  }
+
   private updateMouseCursor(): void {
     const stage = this.display?.stage as HTMLElement | undefined;
     if (!stage?.style) return;
+    const now = performance.now();
+    let px: number | undefined;
+    let py: number | undefined;
+    try {
+      px = this.display.pointerPosition?.(0);
+      py = this.display.pointerPosition?.(1);
+    } catch {
+      px = py = undefined;
+    }
+    if (px !== undefined && py !== undefined) {
+      const last = this.mouseCursorLastPointer;
+      if (!last || last[0] !== px || last[1] !== py) {
+        this.mouseCursorLastPointer = [px, py];
+        this.mouseCursorLastMoveAt = now;
+      }
+    }
+    this.mouseCursorLastMoveAt ??= now;
+    if (this.mouseCursorHidden(now)) {
+      stage.style.cursor = 'none';
+      return;
+    }
     if (!this.mouseCursorTable) {
       const cntRaw = configIntPrefix(this.game?.config?.get('MOUSE_CURSOR.CNT'), 0);
       const count = cntRaw >= 0 && cntRaw <= 256 ? cntRaw : 0;
@@ -7201,6 +7326,8 @@ export class SiglusPlayer {
     }
     if ((root === 37 || root === 38) && member === 8)
       return this.worldCommand(root, member, path, args);
+    if ((root === 37 || root === 38) && member === 5)
+      return this.btnSelCommand(root, path, args, command);
     if ((root === 37 || root === 38) && member === 2) return this.objectCommand({...command, path});
     if (root === 38 && member === 3) {
       // Native 1.1.141.3 0x553e80 (jump table 0x555520): stage.mwnd[idx].*
@@ -10070,6 +10197,19 @@ export class SiglusPlayer {
     return path;
   }
 
+  private buttonActionCountCache?: number;
+
+  private buttonActionCount(): number {
+    if (this.buttonActionCountCache !== undefined) return this.buttonActionCountCache;
+    const cfg = this.game?.config as Map<string, string> | undefined;
+    let count = 0;
+    if (cfg?.keys) {
+      for (const key of cfg.keys()) if (/^BUTTON_ACTION\.\d+$/.test(key)) count++;
+    }
+    this.buttonActionCountCache = count;
+    return count;
+  }
+
   private clearObjectFrameActions(objectPath: readonly number[]): void {
     const prefix = this.frameActionKey(objectPath) + '.';
     for (const key of [...(this.frameActions?.keys() ?? [])]) {
@@ -10101,7 +10241,13 @@ export class SiglusPlayer {
     if (array === 4 && id === undefined) {
       const length = Math.max(0, Number(args[0] ?? 0));
       if (parent) parent.childCount = length;
-      for (const key of page.keys()) if (key >= length) page.delete(key);
+      // Native shrink destroys removed elements (dtor 0x556bb0 incl. the
+      // +0xea4/+0x1170 frame-action storage); purge their frame actions.
+      for (const key of page.keys())
+        if (key >= length) {
+          this.clearObjectFrameActions([...path.slice(0, index), -1, key]);
+          page.delete(key);
+        }
       this.markObjectsDirty(path);
       return 0;
     }
@@ -10195,9 +10341,13 @@ export class SiglusPlayer {
       return page.get(id!)?.button?.id ?? 0;
     }
     if (command === 189) {
-      // 1.1.141.3: 0x55c46b -> 0x602570 returns button group_no or -1 if unset.
+      // 1.1.141.3: 0x55c46b -> 0x602570: count dword (+0x344) == 0 -> -1,
+      // else the raw stored group_no (negative arg1 to set_button clears
+      // the count in leaf 0x6024d0, so it reads -1; never modulo).
       const btn = page.get(id!)?.button;
-      return btn ? btn.group % 100_000 : -1;
+      if (!btn) return -1;
+      const raw = btn.groupNo ?? (btn.group >= 100_000 ? btn.group - 100_000 : btn.group);
+      return raw < 0 ? -1 : raw;
     }
     if (command === 190) {
       // 1.1.141.3: 0x55c47e reads button action_no (+0x2bc, default -1 in 0x602380).
@@ -10640,15 +10790,23 @@ export class SiglusPlayer {
       return 0;
     }
     if (command === 124) {
-      // 1.1.141.3 0x55c570 -> 0x602670: returns 0 if group < 0, 3/4 for select/disable,
-      // then gates live hit/push (1/2) on mwndBtnTouchEnabled (0x602815) and active group.
+      // 1.1.141.3 0x55c570 -> 0x602670 exact order: (1) signed action_no
+      // bounds (js / count jle -> 0) before any state; (2) availability
+      // switch (script sprites type 0 skip it); test al/je -> 4;
+      // (3) script state +0x34c: 3 -> 3, 4 -> 4; (4) touch gate -> 0;
+      // (5) group resolver null -> rect fallback; (6) decided -> 2;
+      // (7) sticky hit -> 1; (8) sticky pushed -> 2; (9) rect fallback.
       const btn = object.button;
-      if (!btn || btn.group < 0) return 0;
+      if (!btn) return 0;
+      const actionNo = btn.actionNo ?? -1;
+      if (actionNo < 0 || actionNo >= this.buttonActionCount()) return 0;
       if (object.buttonState === 'select') return 3;
       if (object.disabled || object.buttonState === 'disable') return 4;
-      if (!this.mwndBtnTouchEnabled || !object.visible || !this.activeGroups.has(btn.group)) return 0;
-      if (this.display.buttonState(btn.group, true) === btn.id) return 2;
+      if (!this.mwndBtnTouchEnabled) return 0;
+      if (this.decisions?.get(btn.group) === btn.id) return 2;
+      if (!object.visible) return 0;
       if (this.display.buttonState(btn.group, false) === btn.id) return 1;
+      if (this.display.buttonState(btn.group, true) === btn.id) return 2;
       return 0;
     }
     if (command === 172) {
@@ -11377,13 +11535,20 @@ export class SiglusPlayer {
     } else if (command === 160)
       // 1.1.141.3 0x559c8e: set_clip normalizes clip_use to 0 | 1 (setne cl).
       object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];
-    else if (command === 42)
+    else if (command === 42) {
+      // Handler 0x55c39c forms: 1-arg / 2-arg overloads leave the later
+      // slots at their zero initializers (arg1=0/arg2=0/arg3=0), NOT the
+      // -1 init defaults of leaf 0x602380 — the short forms overwrite
+      // action_no/se_no with 0.
+      const positional42 = args.length - named.length;
       object.button = {
         id: n(0),
         group: (path[0] === 65 ? 100_000 : 0) + n(1),
-        actionNo: args.length >= 3 ? n(2) : undefined,
-        seNo: args.length >= 4 ? n(3) : undefined,
+        groupNo: n(1) | 0,
+        actionNo: positional42 >= 3 ? n(2) | 0 : 0,
+        seNo: positional42 >= 4 ? n(3) | 0 : 0,
       };
+    }
     // 1.1.141.3: setters 98 (0x55c49e, +0x348) and 175 (0x55c4c5, +0x368) store
     // the raw int argument; getters 119/176 push it back unnormalized.
     else if (command === 175) object.alphaTest = n(0) | 0;

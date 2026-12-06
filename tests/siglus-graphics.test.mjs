@@ -1320,6 +1320,54 @@ test('wipe types 30/31/32 use 8x8 static pattern tables (#63)', () => {
   );
 });
 
+test('wipe type 11 is the stack-pattern dissolve (#123)', () => {
+  const at = (t, w, h, opts, x, y) => wipe.proceduralWipeMask(t, w, h, opts)?.values[y * w + x];
+  assert.equal(at(11, 8, 8, [0, 1, 1], 0, 0), 255);
+  assert.equal(at(11, 8, 8, [0, 1, 1], 1, 0), 43);
+  assert.equal(at(11, 8, 8, [0, 1, 1], 0, 1), 85);
+  assert.equal(at(11, 8, 8, [0, 1, 1], 3, 3), 170);
+  assert.equal(at(11, 8, 8, [0, 1, 1], 4, 0), 255, 'pattern repeats every 4 tiles');
+  assert.equal(wipe.proceduralWipeMask(2, 8, 8, [0, 1, 1]), undefined, 'type 2 never enters the byte table');
+  assert.equal(wipe.proceduralWipeMask(3, 8, 8, [0, 1, 1]), undefined, 'type 3 is not JT[3] (that is type 20)');
+  assert.equal(wipe.proceduralWipeMask(4, 8, 8, [0, 1, 1]), undefined, 'type 4 is not JT[4] (that is type 21)');
+});
+
+test('wipe types 40-41 shuffled ramp tiles (#124-#125)', () => {
+  // 40: 2x2 tiles of 2px on 4x4 -> ramp bytes {0,85,170,255} shuffled.
+  const m40 = wipe.proceduralWipeMask(40, 4, 4, [0, 2, 2]);
+  assert.deepEqual([...new Set(m40.values)].sort((a, b) => a - b), [0, 85, 170, 255]);
+  assert.equal(m40.values[0], m40.values[1], 'tile uniform horizontally');
+  assert.equal(m40.values[0], m40.values[4], 'tile uniform vertically');
+  // 41 horizontal strip (opt1=0): constant down each column.
+  const m41 = wipe.proceduralWipeMask(41, 8, 4, [0, 0, 2]);
+  assert.equal(m41.values[0], m41.values[8], 'strip repeats per row');
+  assert.deepEqual([...new Set(m41.values)].sort((a, b) => a - b), [0, 85, 170, 255]);
+  // 41 vertical strip (opt1!=0): constant across each row.
+  const m41v = wipe.proceduralWipeMask(41, 4, 8, [0, 1, 2]);
+  assert.equal(m41v.values[0], m41v.values[1], 'vertical strip constant across row');
+});
+
+test('wipe type 43 is the max of two shuffled strips (#129)', () => {
+  const m = wipe.proceduralWipeMask(43, 8, 8, [0, 2, 2]);
+  assert.ok(m, 'type 43 produces a mask');
+  for (const v of m.values) assert.ok([0, 85, 170, 255].includes(v), 'max of ramp values');
+  for (let by = 0; by < 4; by++)
+    for (let bx = 0; bx < 4; bx++) {
+      const v = m.values[by * 16 + bx * 2];
+      assert.equal(m.values[by * 16 + bx * 2 + 1], v, 'block uniform x');
+      assert.equal(m.values[(by * 2 + 1) * 8 + bx * 2], v, 'block uniform y');
+    }
+});
+
+test('wipe type 61 alternating level halves (#133)', () => {
+  const m1 = wipe.proceduralWipeMask(61, 32, 32, [0, 1, 0]);
+  assert.ok(m1.values[15 * 32 + 0] < 200, 'opt1=1 west hi-fill angleA byte ~127');
+  assert.ok(m1.values[0 * 32 + 16] > 200, 'opt1=1 north lo-fill angleA byte ~255');
+  const m0 = wipe.proceduralWipeMask(61, 32, 32, [0, 0, 0]);
+  assert.ok(m0.values[15 * 32 + 0] > 200, 'opt1=0 west lo-fill angleA byte ~255');
+  assert.ok(m0.values[0 * 32 + 16] < 200, 'opt1=0 north hi-fill angleA byte ~127');
+});
+
 test('wipe types 62/63 four-quadrant fans (#115/#116)', () => {
   const at = (t, opts, x, y) => wipe.proceduralWipeMask(t, 32, 32, opts)?.values[y * 32 + x];
   // 63: alternating reverse — W/E direct (byte 255-t), N/S inverted (byte t).
@@ -1374,21 +1422,78 @@ test('wipe types 64-69 sector fans paint radial wedges (#93)', () => {
   assert.ok(m68.values.some((v, i) => v !== m65.values[i]), 'lit1 doubled dims differ');
 });
 
-test('overflow slide gate honors sign and glyph count (#48)', () => {
+test('overflow gate uses OVERFLOW_CHECK_SIZE margin against layer pen (#48/#121)', () => {
   const display = Object.assign(Object.create(SiglusDisplay.prototype), {
     mwndLayout: {overflowCheckSize: 200},
-    currentText: [{text: 'a'.repeat(150)}],
+    currentText: [{text: 'abc'}],
+    messageTextSize: 20,
+    text: {style: {textAlign: ''}},
+    textMetrics: {x: 0, y: 0, width: 760, rows: 1, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
   });
-  assert.equal(display.overflowSlideAllowed(), false, '150 glyphs <= 200: no slide');
-  display.currentText = [{text: 'a'.repeat(201)}];
-  assert.equal(display.overflowSlideAllowed(), true, '201 glyphs > 200: slide allowed');
-  display.mwndLayout = {overflowCheckSize: -1};
-  assert.equal(display.overflowSlideAllowed(), false, 'negative size disables (signed js)');
+  const lines = [{cells: [{width: 10, size: 20}], width: 10}];
+  assert.equal(display.overflowSlideAllowed(lines), false, 'margin 200 swallows whole text height');
   display.mwndLayout = {overflowCheckSize: 0};
-  display.currentText = [];
-  assert.equal(display.overflowSlideAllowed(), false, 'zero glyphs never slides');
-  display.currentText = [{text: 'ab\ncd'}];
-  assert.equal(display.overflowSlideAllowed(), true, 'newlines excluded from glyph count');
+  assert.equal(display.overflowSlideAllowed(lines), true, 'margin<=0 skips gate at callers (0x55414d)');
+  display.mwndLayout = {overflowCheckSize: -1};
+  assert.equal(display.overflowSlideAllowed(lines), true, 'negative margin also skips gate');
+  display.mwndLayout = {overflowCheckSize: 10};
+  display.textMetrics = {...display.textMetrics, rows: 2};
+  assert.equal(display.overflowSlideAllowed(lines), true, 'penY 0+20 < bottom 40-10');
+});
+
+test('overflow margin blocks canvas slide past the text bottom (#121)', () => {
+  const drawn = [];
+  const context = {
+    fillText(text, x, y) {
+      drawn.push([text, x, y]);
+    },
+    strokeText() {},
+    clearRect() {},
+    save() {},
+    restore() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
+  };
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    message: {style: {}},
+    text: {style: {textAlign: ''}},
+    nativeText: {width: 400, height: 400, getContext: () => context},
+    nativeTextTop: 0,
+    messageShadow: 0,
+    messageColors: {
+      text: '#fff',
+      fuchi: '#000',
+      shadow: '#000',
+      nameText: '#fff',
+      nameFuchi: '#000',
+      nameShadow: '#000',
+    },
+    currentName: '',
+    speakerMetrics: {size: 20},
+    hasSeparateSpeaker: () => false,
+    tableColor: () => undefined,
+    currentText: [{text: 'ABCD', size: 20}],
+    messageTextSize: 20,
+    defaultTextSize: 20,
+    slideTime: 0,
+    slideOffset: 0,
+    slideOrigin: 0,
+    slideTarget: 0,
+    slideStarted: 0,
+    slideFrame: 0,
+    mwndLayout: {vertical: false, overflowCheckSize: 10},
+    textMetrics: {x: 0, y: 0, width: 25, rows: 1, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+  });
+  const yOf = (ch) => drawn.find(([t]) => t === ch)?.[2];
+  display.drawNativeMessage(display.nativeText);
+  assert.equal(yOf('C'), 20, 'margin 10 blocks slide (penY 20+20 !< bottom 20-10)');
+  display.mwndLayout = {vertical: false, overflowCheckSize: 0};
+  display.slideOffset = 0;
+  display.slideTarget = 0;
+  drawn.length = 0;
+  display.drawNativeMessage(display.nativeText);
+  assert.equal(yOf('C'), 0, 'margin 0 skips gate: slide brings row 1 to top');
 });
 
 test('stage buttons render their initial disabled and selected graphics offscreen', async (t) => {

@@ -332,6 +332,7 @@ export interface DrawObject {
   button?: {
     id: number;
     group: number;
+    groupNo?: number;
     actionNo?: number;
     seNo?: number;
     buttonCall?: {scene: string; command: string};
@@ -1158,6 +1159,7 @@ export class SiglusDisplay {
   private defaultTextSize = 38;
   private messageTextSize = 0;
   private mwndPenOffset = {x: 0, y: 0};
+  private fragmentDomNodes = new WeakMap<object, Node>();
   private mwndLayerTuple = {values: [-1, -1, -1, -1], enabled: false};
   private ruby = '';
   private slideTime?: number;
@@ -2379,17 +2381,67 @@ export class SiglusDisplay {
   }
 
   /**
-   * Native overflow gate leaf 0x5e9ec0: signed `js` on size disables;
-   * glyph count <= size (signed `jle`) returns 0 (no slide). The pixel-bound
-   * stage (target glyph past the text bound) is not yet modeled here.
+   * Native overflow gate leaf 0x5e9ec0 (callers 0x55414d / 0x65c11f check
+   * [mwnd+0x1b8] OVERFLOW_CHECK_SIZE > 0 before calling; <= 0 skips the
+   * gate entirely). [mwnd+0x1e0] is cur_mwnd_layer_no and [mwnd+0x228] the
+   * layer vector (stride 0x1c0) — the gate evaluates the ACTIVE LAYER's
+   * current pen ([+0xe0]/[+0xe4]) against its text bounds with the margin
+   * subtracted: horizontal allowed iff adjusted penY < [layer+0x130]
+   * (bottom copy) - margin; vertical iff adjusted penX > margin -
+   * [layer+0x12c] (right copy). Adjustments of [layer+0xf8]+[f0] apply
+   * once on overhang and once more for the page-advance caller flag
+   * (0x5e9f90 / 0x5e9f3e, outside the overhang conditional).
    */
-  private overflowSlideAllowed(): boolean {
-    const size = this.mwndLayout?.overflowCheckSize ?? 0;
-    if (size < 0) return false;
-    let glyphs = 0;
-    for (const fragment of this.currentText)
-      for (const character of fragment.text) if (character !== '\n') glyphs++;
-    return glyphs > size;
+  private overflowSlideAllowed(
+    lines?: readonly {cells: readonly {width: number; size?: number}[]; width: number}[],
+  ): boolean {
+    const margin = this.mwndLayout?.overflowCheckSize ?? 0;
+    if (margin <= 0) return true;
+    const pitch = this.messageTextSize + this.textMetrics.lineSpace;
+    const size = this.messageTextSize;
+    const slack = size + this.textMetrics.spacing;
+    const vertical = Boolean(this.mwndLayout?.vertical);
+    if (lines) {
+      const last = lines.at(-1);
+      if (!last) return true;
+      const indent =
+        this.text.style.textAlign === 'center' ? (this.textMetrics.width - last.width) / 2 : 0;
+      if (vertical) {
+        const penY = indent + last.width;
+        let edi = pitch * (this.textMetrics.rows - 1 - (lines.length - 1));
+        if (penY + size > this.textMetrics.width + slack) edi -= pitch;
+        edi -= pitch;
+        return edi > margin - pitch * this.textMetrics.rows;
+      }
+      const penX = indent + last.width;
+      let penY = (lines.length - 1) * pitch;
+      if (penX + size > this.textMetrics.width + slack) penY += pitch;
+      penY += pitch;
+      return penY < this.textMetrics.rows * pitch - margin;
+    }
+    // DOM path: last fragment rect via Range over append-recorded nodes.
+    try {
+      if (typeof document.createRange !== 'function') return true;
+      const textRect = (this.text as HTMLElement).getBoundingClientRect?.();
+      const lastFragment = [...this.currentText].reverse().find((f) => f.text.length > 0);
+      const node = lastFragment ? this.fragmentDomNodes?.get(lastFragment) : undefined;
+      if (!textRect || !node) return true;
+      const range = document.createRange();
+      range.selectNode(node as HTMLElement);
+      const rect = range.getBoundingClientRect();
+      if (vertical) {
+        let edi = rect.left - textRect.left;
+        if (rect.top - textRect.top + size > this.textMetrics.width + slack) edi -= pitch;
+        edi -= pitch;
+        return edi > margin - pitch * this.textMetrics.rows;
+      }
+      let penY = rect.top - textRect.top;
+      if (rect.right - textRect.left + size > this.textMetrics.width + slack) penY += pitch;
+      penY += pitch;
+      return penY < this.textMetrics.rows * pitch - margin;
+    } catch {
+      return true;
+    }
   }
 
   private paintMessageText(): void {
@@ -2529,7 +2581,7 @@ export class SiglusDisplay {
     const pitch = size + lineSpace;
     const offset =
       slideOffset ??
-      this.updateSlide(this.overflowSlideAllowed() ? (lines.length - rows) * pitch : 0);
+      this.updateSlide(this.overflowSlideAllowed(lines) ? (lines.length - rows) * pitch : 0);
     if (this.slideTime !== undefined) {
       context.save();
       context.beginPath();
@@ -6197,6 +6249,7 @@ export class SiglusDisplay {
       animation: Animation;
       duration: number;
       infinite: boolean;
+      ending?: boolean;
       hasDisplacement: boolean;
       displacement: (elapsed: number) => readonly [number, number];
     }
@@ -6207,6 +6260,7 @@ export class SiglusDisplay {
     duration: number,
     displacement: (elapsed: number) => readonly [number, number],
     container = 'screen',
+    ending = false,
   ): void {
     const key = `${container}:${slot}`;
     // Sample integer milliseconds for short effects without allocating
@@ -6218,7 +6272,7 @@ export class SiglusDisplay {
       return {offset, translate: `${x}px ${y}px`, easing: 'steps(1, end)'};
     });
     const animation = this.sceneLayers.animate(keyframes, {duration, composite: 'add'});
-    this.quakes.set(key, {animation, duration, infinite: false, hasDisplacement: true, displacement});
+    this.quakes.set(key, {animation, duration, infinite: false, hasDisplacement: true, displacement, ending});
     animation.onfinish = () => {
       if (this.quakes.get(key)?.animation === animation) this.quakes.delete(key);
     };
@@ -6398,7 +6452,11 @@ export class SiglusDisplay {
   quakeCheck(slot: number, container = 'screen'): number {
     const q = this.quakes.get(`${container}:${slot}`);
     if (!q || q.animation.playState !== 'running') return 0;
-    return q.infinite ? 2 : 1;
+    // Native 0x54eaed: type -1 -> 0; else b4 (ending flag, set by end
+    // leaf 0x60a2a0) ? 2 : 1. b4 is 0 for all normally-started quakes
+    // (finite or infinite alike) — init leaf 0x60a1e0 writes [b4]=0 and
+    // start branches store 1 only transiently before that init call.
+    return q.ending ? 2 : 1;
   }
 
   quakeRemainingMs(slot: number, container = 'screen'): number {
@@ -6426,7 +6484,7 @@ export class SiglusDisplay {
           const [x, y] = displacement(elapsed + time);
           const factor = 1 - time / Math.max(1, duration);
           return [Math.trunc(x * factor), Math.trunc(y * factor)];
-        }, container);
+        }, container, true);
         if (paused) this.quakes.get(key)?.animation.pause();
       }
       return;
@@ -6820,6 +6878,7 @@ export class SiglusDisplay {
             span.style.display = 'inline-block';
             if (spec && spec.size > 0) span.style.width = `${spec.size}px`;
             this.currentText.push(fragment);
+            (this.fragmentDomNodes ??= new WeakMap()).set(fragment, span);
             container.append(span);
             const handle: SegmentHandle = {fragment, span, emoji: segment.emoji};
             if (spec?.file) {
@@ -6846,6 +6905,7 @@ export class SiglusDisplay {
             rubyAttached = true;
           }
           const node = document.createTextNode(segment.text);
+          (this.fragmentDomNodes ??= new WeakMap()).set(fragment, node);
           this.currentText.push(fragment);
           if (colorCss || fragment.size !== this.defaultTextSize || (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
             const span = document.createElement('span');
@@ -6914,6 +6974,7 @@ export class SiglusDisplay {
     const colorCss = color >= 0 ? this.tableColor(color) : undefined;
     const node = document.createTextNode(value);
     let annotation: HTMLElement | undefined;
+    (this.fragmentDomNodes ??= new WeakMap()).set(fragment, node);
     this.currentText.push(fragment);
     if (fragment.ruby) {
       const ruby = document.createElement('ruby');
