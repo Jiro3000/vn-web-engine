@@ -26,28 +26,36 @@ export interface OvKEntry {
 }
 
 export async function ovkIndex(source: ByteSource): Promise<Map<number, OvKEntry>> {
-  checkRange(source.size, 0, 4);
-  const initial = await source.read(0, Math.min(source.size, 16384));
-  const count = byteDataView(initial).getUint32(0, true);
+  // Native voice-bank load (0x611370 -> 0x6c73b0 reads, search 0x6119e3):
+  // count/table fread results are ignored (short reads zero-fill), the
+  // search is first-match-wins with no upfront entry validation, and a
+  // matched offset == -1 routes to not-found without continuing the scan.
+  const initial = source.size >= 4 ? await source.read(0, Math.min(source.size, 16384)) : new Uint8Array();
+  const count = initial.byteLength >= 4 ? byteDataView(initial).getUint32(0, true) : 0;
   const tableBytes = count * 16;
-  checkRange(source.size, 4, tableBytes);
-  let table: DataView;
-  if (4 + tableBytes <= initial.byteLength) {
-    table = byteDataView(initial.subarray(4, 4 + tableBytes));
+  const present = Math.max(0, Math.min(tableBytes, source.size - 4));
+  let table: Uint8Array;
+  if (present <= Math.max(0, initial.byteLength - 4)) {
+    table = initial.subarray(4, 4 + present);
   } else {
-    const combined = new Uint8Array(tableBytes);
-    const have = initial.byteLength - 4;
-    combined.set(initial.subarray(4));
-    combined.set(await source.read(initial.byteLength, tableBytes - have), have);
-    table = byteDataView(combined);
+    table = new Uint8Array(present);
+    const have = Math.max(0, initial.byteLength - 4);
+    table.set(initial.subarray(4));
+    table.set(await source.read(initial.byteLength, present - have), have);
   }
   const entries = new Map<number, OvKEntry>();
-  for (let i = 0; i < table.byteLength; i += 16) {
-    const size = table.getUint32(i, true);
-    const offset = table.getUint32(i + 4, true);
-    checkRange(source.size, offset, size);
-    entries.set(table.getUint32(i + 8, true), {offset, size});
+  const scratch = new Uint8Array(16);
+  const word = (bytes: Uint8Array, off: number): number => {
+    scratch.fill(0);
+    scratch.set(bytes.subarray(0, Math.min(16, bytes.byteLength)));
+    return byteDataView(scratch).getUint32(off, true);
+  };
+  for (let i = 0; i < count; i++) {
+    const chunk = table.subarray(i * 16, i * 16 + 16);
+    const id = word(chunk, 8);
+    if (!entries.has(id)) entries.set(id, {offset: word(chunk, 4), size: word(chunk, 0)});
   }
+  if (!entries.has(0) && tableBytes > present) entries.set(0, {offset: 0, size: 0});
   return entries;
 }
 
@@ -55,7 +63,9 @@ export async function readOvk(
   source: ByteSource,
   entry: OvKEntry,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const bytes = new Uint8Array(await source.read(entry.offset, entry.size));
+  const bytes =
+    entry.offset < source.size ? new Uint8Array(await source.read(entry.offset, entry.size)) : new Uint8Array();
+  if (bytes.byteLength < 4) throw new Error('Invalid Siglus OVK stream');
   const key = bytes[0]! ^ 0x4f;
   if (key) xorByteInPlace(bytes, key);
   if (byteDataView(bytes).getUint32(0, false) !== 0x4f676753)

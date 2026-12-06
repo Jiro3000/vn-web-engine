@@ -269,6 +269,28 @@ test('Siglus check_movie reports prepared and paused OMVs until playback ends', 
   assert.equal(await getTime(1), 0, 'no movie -> 0');
 });
 
+test('ended non-looping movies auto-free on tick, others pause (#111)', async () => {
+  const player = Object.create(SiglusPlayer.prototype);
+  const mkMovie = () => {
+    const m = Object.create(SiglusOmvPlayback.prototype);
+    Object.assign(m, {info: {duration: 4000}, pausedAt: 4000, connections: new Set()});
+    return m;
+  };
+  player.objects = [
+    new Map([
+      [0, {movie: mkMovie(), movieMeta: {loop: false, autoFree: true, readyOnly: false}}],
+      [1, {movie: mkMovie(), movieMeta: {loop: false, autoFree: false, readyOnly: false}}],
+      [2, {movie: mkMovie(), movieMeta: {loop: true, autoFree: true, readyOnly: false}}],
+    ]),
+    new Map(),
+  ];
+  player.sweepEndedMovies();
+  assert.equal(player.objects[0].has(0), false, 'auto_free freed at end of playback');
+  assert.equal(player.objects[0].has(1), true, 'non-autoFree object remains');
+  assert.equal(player.objects[0].has(2), true, 'looping movie never ends');
+  assert.equal(await player.objectCommand({path: [38, 2, -1, 0, 62], args: [], named: []}), '');
+});
+
 test('Siglus OMV copies transparent bitmap frames and releases superseded transfers', (t) => {
   const calls = [];
   class Worker {

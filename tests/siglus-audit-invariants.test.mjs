@@ -3574,7 +3574,7 @@ test('Multi-subsystem audit regressions: audio Firefox/fade/duck, VM post-jump/l
   player.counter(player.sceneCounters, 0, 0, [500]);
   assert.equal(player.counter(player.sceneCounters, 0, 14, []), 0, 'counter.set on unstarted counter must stay stopped');
   assert.equal(player.counter(player.sceneCounters, 0, 1, []), 500);
-  assert.equal(player.newestSlot(player.saves, 5, Infinity), 12);
+  assert.equal(player.newestSlot(player.saves, 5, Infinity), 5, 'slot 12 >= SAVE.CNT default 10 is skipped (#97)');
   const selResult = await player.runSelbtn(
     {
       scene: 'test',

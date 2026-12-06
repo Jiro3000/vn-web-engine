@@ -79,11 +79,25 @@ export class SiglusJoypad {
   private pressed = new Set<number>();
   private released = new Set<number>();
   private readonly holds = new Map<number, SiglusHoldEntry>();
+  private axesRaw = [0, 0, 0, 0];
+  private triggersRaw = [0, 0];
   active = false;
   settings: SiglusJoypadSettings = {swapAB: false, swapXY: false};
 
   sample(gamepad: Gamepad | undefined): void {
     const held = new Set<number>();
+    // Raw native sampler state (0x6c15da..0x6c1622 copies): signed int16
+    // axes LX/LY/RX/RY and unsigned trigger bytes; absent gamepad zeroes.
+    if (gamepad?.mapping === 'standard') {
+      const toAxis = (v: number) =>
+        Math.max(-32768, Math.min(32767, Math.round((v ?? 0) * 32767)));
+      this.axesRaw = [0, 1, 2, 3].map((i) => toAxis(gamepad.axes[i] ?? 0));
+      const toTrigger = (v: number) => Math.max(0, Math.min(255, Math.round((v ?? 0) * 255)));
+      this.triggersRaw = [toTrigger(gamepad.buttons[6]?.value ?? 0), toTrigger(gamepad.buttons[7]?.value ?? 0)];
+    } else {
+      this.axesRaw = [0, 0, 0, 0];
+      this.triggersRaw = [0, 0];
+    }
     if (gamepad?.mapping === 'standard') {
       for (const [index, button] of standardButtons.entries()) {
         const swap = button < 2 ? this.settings.swapAB : button < 4 && this.settings.swapXY;
@@ -115,6 +129,18 @@ export class SiglusJoypad {
     }
     if (!gamepad) this.active = false;
     else if (this.pressed.size) this.active = true;
+  }
+
+  /** Native 0x5534c0: selector 0=LX/LY, 1=RX/RY; op 0/1 picks the word. */
+  axisValue(selector: number, op: number): number | undefined {
+    if (op !== 0 && op !== 1) return undefined;
+    return selector === 0 || selector === 1 ? this.axesRaw[selector * 2 + op] : undefined;
+  }
+
+  /** Native 0x553580: selector 0=LT, 1=RT; only op 0 pushes. */
+  triggerValue(selector: number, op: number): number | undefined {
+    if (op !== 0) return undefined;
+    return selector === 0 || selector === 1 ? this.triggersRaw[selector] : undefined;
   }
 
   state(index: number, command: number): number | undefined {

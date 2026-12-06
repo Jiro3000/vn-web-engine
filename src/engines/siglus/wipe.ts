@@ -1,3 +1,4 @@
+import {siglusTruncateInt32} from './math.js';
 import {bgraLuminanceMask} from '../../graphics/bgra-effects-wasm.js';
 import {createFanWipeRaster} from './wipe-wasm.js';
 
@@ -163,6 +164,122 @@ const WIPE_PATTERN_TABLES_8X8: Record<number, readonly (readonly number[])[]> = 
   ],
 };
 
+// Sector fill (leaf 0x6517c0): sweeps t=levelA..levelB, painting disjoint
+// wedges (origin, prev_end, new_end) with byte 255-t (reverse byte inverts
+// via the span-leaf cmove at 0x65915b). Endpoints rotate (dx,dy) in f64
+// (deg * 3.1415 / 180), +0.5 bias, cvttsd2si trunc. Per-pixel wedge lookup
+// by angle estimate + inclusive triangle adjustment (native spans are
+// inclusive: rep stosd count=right-left+1 at 0x659248).
+function fanWedgeFill(
+  values: Uint8Array,
+  width: number,
+  height: number,
+  ox: number,
+  oy: number,
+  dx: number,
+  dy: number,
+  angleAdeg: number,
+  angleBdeg: number,
+  levelA: number,
+  levelB: number,
+  reverse: boolean,
+): void {
+  if ((dx === 0 && dy === 0) || levelB <= levelA) return;
+  const toRad = (deg: number) => (deg * 3.1415) / 180;
+  const aA = toRad(angleAdeg);
+  const aB = toRad(angleBdeg);
+  const span = levelB - levelA;
+  const endpoint = (t: number): readonly [number, number] => {
+    const rad = aA + ((t - levelA) * (aB - aA)) / span;
+    const sin = Math.sin(rad);
+    const cos = Math.cos(rad);
+    return [Math.trunc(cos * dx - sin * dy + 0.5) + ox, Math.trunc(sin * dx + cos * dy + 0.5) + oy];
+  };
+  const wedges: {t: number; a: readonly [number, number]; b: readonly [number, number]}[] = [];
+  let prev = endpoint(levelA);
+  for (let t = levelA + 1; t <= levelB; t++) {
+    const curr = endpoint(t);
+    // Native 0x651a60..0x651a67 skips degenerate steps where endpoint didn't move.
+    if (curr[0] === prev[0] && curr[1] === prev[1]) continue;
+    wedges.push({t, a: prev, b: curr});
+    prev = curr;
+  }
+  if (!wedges.length) return;
+  const inTri = (px: number, py: number, a: readonly [number, number], b: readonly [number, number]): boolean => {
+    const c1 = (a[0] - ox) * (py - oy) - (a[1] - oy) * (px - ox);
+    const c2 = (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]);
+    const c3 = (ox - b[0]) * (py - b[1]) - (oy - b[1]) * (px - b[0]);
+    return (c1 >= 0 && c2 >= 0 && c3 >= 0) || (c1 <= 0 && c2 <= 0 && c3 <= 0);
+  };
+  const sweep = aB - aA;
+  if (sweep === 0) return;
+  const nWedges = wedges.length;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const vx = x - ox;
+      const vy = y - oy;
+      if (vx === 0 && vy === 0) {
+        values[y * width + x] = reverse ? levelB : 255 - levelB;
+        continue;
+      }
+      const rel = Math.atan2(dx * vy - dy * vx, dx * vx + dy * vy);
+      const frac = (rel - aA) / sweep;
+      if (frac < -0.02 || frac > 1.02) continue;
+      const est = Math.max(0, Math.min(nWedges - 1, Math.floor(frac * nWedges)));
+      let foundT = -1;
+      for (let d = 0; d <= 6; d++) {
+        const hi = est + d;
+        if (hi < nWedges && inTri(x, y, wedges[hi]!.a, wedges[hi]!.b)) {
+          foundT = wedges[hi]!.t;
+          break;
+        }
+        if (d > 0) {
+          const lo = est - d;
+          if (lo >= 0 && inTri(x, y, wedges[lo]!.a, wedges[lo]!.b)) {
+            foundT = wedges[lo]!.t;
+            break;
+          }
+        }
+      }
+      if (foundT < 0) continue;
+      values[y * width + x] = reverse ? foundT : 255 - foundT;
+    }
+  }
+}
+
+// Angle-search leaf 0x652040: steps 0..90 (angle = step * 1.57075 / 90 in
+// f64), endpoint via the same rotation; out1 = last outside step before the
+// first inside endpoint (deg), out2 = first outside step after entry.
+// Defaults (never inside) are (0, 90).
+function fanAngleLeaf(
+  ox: number,
+  oy: number,
+  dx: number,
+  dy: number,
+  width: number,
+  height: number,
+): readonly [number, number] {
+  let out1 = 0;
+  let out2 = 90;
+  let found = false;
+  for (let step = 0; step <= 90; step++) {
+    const rad = (step * 1.57075) / 90;
+    const sin = Math.sin(rad);
+    const cos = Math.cos(rad);
+    const ex = Math.trunc(cos * dx - sin * dy + 0.5) + ox;
+    const ey = Math.trunc(sin * dx + cos * dy + 0.5) + oy;
+    const inside = ex >= 0 && ex <= width - 1 && ey >= 0 && ey <= height - 1;
+    if (!found && inside) {
+      out1 = Math.max(0, step - 1);
+      found = true;
+    } else if (found && !inside) {
+      out2 = step;
+      break;
+    }
+  }
+  return [out1, out2];
+}
+
 export function proceduralWipeMask(
   type: number,
   width: number,
@@ -245,6 +362,156 @@ export function proceduralWipeMask(
         reverse,
       });
       return {softness, width, height, values: fan};
+    }
+    case 64:
+    case 67: {
+      // Sector fan A (handlers 0x627faa/0x62803b -> wrapper 0x652340 ->
+      // generator 0x6521b0 -> fill 0x6517c0): opt1 = quadrant 0..3 (signed
+      // validated, else 0), opt2 setne = reverse byte; literal (type 67)
+      // selects angle-leaf endpoints vs fixed 0/90 degrees. Radius
+      // trunc(sqrt(2*(s+64+min(w,h))^2)) (0x652226), s = literal?min:0.
+      const reverse = opt(2, 0) !== 0;
+      const quadRaw = opt(1, 0);
+      const quad = quadRaw >= 0 && quadRaw < 4 ? quadRaw : 0;
+      const literal = type === 67 ? 1 : 0;
+      const s = literal ? Math.min(width, height) : 0;
+      const r = Math.trunc(Math.sqrt(2 * (s + 64 + Math.min(width, height)) ** 2));
+      let ox = 0;
+      let oy = 0;
+      let dx = 0;
+      let dy = 0;
+      switch (quad) {
+        case 0:
+          ox = -s; oy = -s; dx = r; dy = 0;
+          break;
+        case 1:
+          ox = s + width - 1; oy = -s; dx = 0; dy = r;
+          break;
+        case 2:
+          ox = -s; oy = s + height - 1; dx = 0; dy = -r;
+          break;
+        default:
+          ox = s + width - 1; oy = s + height - 1; dx = -r; dy = 0;
+          break;
+      }
+      const [angleA, angleB] = literal
+        ? fanAngleLeaf(ox, oy, dx, dy, width, height)
+        : ([0, 90] as const);
+      fanWedgeFill(values, width, height, ox, oy, dx, dy, angleA, angleB, 0, 255, reverse);
+      return {softness, width, height, values};
+    }
+    case 65:
+    case 66:
+    case 68:
+    case 69: {
+      // Sector fan B (handlers -> wrapper 0x652750 -> generator 0x652410):
+      // two wedge fills; lit1 (68/69) doubles dims and selects angle-leaf
+      // endpoints, lit2 (66/69) selects level schemes: lit2=0 -> fills
+      // (0,127)+(128,255) same reverse; lit2!=0 -> both (0,255) with the
+      // second fill's reverse byte inverted (xor dl,1 at 0x652703).
+      // opt1 = quadrant (validated js/>=4 -> case 0), opt2 setne = reverse.
+      // Radius leaf 0x6516b0: trunc(sqrt(2*(max(a,b)+64)^2)).
+      const lit1 = type === 68 || type === 69 ? 1 : 0;
+      const lit2 = type === 66 || type === 69 ? 1 : 0;
+      const reverse = opt(2, 0) !== 0;
+      const quadRaw = opt(1, 0);
+      const quad = quadRaw >= 0 && quadRaw < 4 ? quadRaw : 0;
+      const radius = (a: number, b: number) =>
+        Math.trunc(Math.sqrt(2 * (Math.max(a, b) + 64) ** 2));
+      interface FanVec {
+        ox: number;
+        oy: number;
+        dx: number;
+        dy: number;
+      }
+      let f1: FanVec;
+      let f2: FanVec;
+      switch (quad) {
+        case 0: {
+          const si = lit1 ? height : 0;
+          const r = radius(width >> 1, si + height);
+          f1 = {ox: width >> 1, oy: -si, dx: r, dy: 0};
+          f2 = {ox: (width >> 1) - 1, oy: -si, dx: 0, dy: r};
+          break;
+        }
+        case 1: {
+          const hh = lit1 ? 2 * height : height;
+          const r = radius(width >> 1, hh);
+          f1 = {ox: (width >> 1) - 1, oy: hh - 1, dx: -r, dy: 0};
+          f2 = {ox: width >> 1, oy: hh - 1, dx: 0, dy: -r};
+          break;
+        }
+        case 2: {
+          const eax0 = lit1 ? width : 0;
+          const r = radius(eax0 + width, height >> 1);
+          f1 = {ox: -eax0, oy: (height >> 1) - 1, dx: 0, dy: -r};
+          f2 = {ox: -eax0, oy: (height >> 1) - 1, dx: r, dy: 1};
+          break;
+        }
+        default: {
+          const ww = lit1 ? 2 * width : width;
+          const r = radius(ww, height >> 1);
+          f1 = {ox: ww - 1, oy: height >> 1, dx: 0, dy: r};
+          f2 = {ox: ww - 1, oy: height >> 1, dx: -r, dy: -1};
+          break;
+        }
+      }
+      const angles = (f: FanVec): readonly [number, number] =>
+        lit1 ? fanAngleLeaf(f.ox, f.oy, f.dx, f.dy, width, height) : [0, 90];
+      const [a1, b1] = angles(f1);
+      const [a2, b2] = angles(f2);
+      if (!lit2) {
+        fanWedgeFill(values, width, height, f1.ox, f1.oy, f1.dx, f1.dy, a1, b1, 0, 127, reverse);
+        fanWedgeFill(values, width, height, f2.ox, f2.oy, f2.dx, f2.dy, a2, b2, 128, 255, reverse);
+      } else {
+        fanWedgeFill(values, width, height, f1.ox, f1.oy, f1.dx, f1.dy, a1, b1, 0, 255, reverse);
+        fanWedgeFill(values, width, height, f2.ox, f2.oy, f2.dx, f2.dy, a2, b2, 0, 255, !reverse);
+      }
+      return {softness, width, height, values};
+    }
+    case 62:
+    case 63: {
+      // Four-quadrant fans around the centre (handlers 0x627e8c/0x627f27 ->
+      // generators 0x651e00/0x651f00 -> endpoint leaf 0x6516f0 -> fills
+      // 0x6517c0): structs W/N/E/S about (cx,cy)=(w>>1,h>>1) with
+      // R=trunc(sqrt(2*(max(cx,cy)+64)^2)) (int32-wrapped product).
+      // Type 63: one 0..90 sweep per quadrant, reverse alternating
+      // (fills 1&3 use opt1 setne, fills 2&4 inverted — bl/bh at 0x651f91).
+      // Type 62: opt1 = quadrant bitmask clamped signed [0,4] ->
+      // bands=1<<opt1 sub-wedges of 90/bands degrees, same reverse for all.
+      if (width <= 0 || height <= 0) return {softness, width, height, values};
+      const cx = width >> 1;
+      const cy = height >> 1;
+      const m = Math.max(cx, cy) + 64;
+      const prod = Math.imul(m, m);
+      const R = siglusTruncateInt32(Math.sqrt((prod + prod) | 0));
+      const quads: readonly {ox: number; oy: number; dx: number; dy: number}[] = [
+        {ox: cx - 1, oy: cy - 1, dx: -R, dy: 0},
+        {ox: cx, oy: cy - 1, dx: 0, dy: -R},
+        {ox: cx, oy: cy, dx: R, dy: 0},
+        {ox: cx - 1, oy: cy, dx: 0, dy: R},
+      ];
+      if (type === 63) {
+        const reverse = opt(1, 0) !== 0;
+        quads.forEach((q, i) => {
+          fanWedgeFill(values, width, height, q.ox, q.oy, q.dx, q.dy, 0, 90, 0, 255, i % 2 === 1 ? !reverse : reverse);
+        });
+      } else {
+        const quadRaw = opt(1, 0);
+        const quad = quadRaw < 0 ? 0 : quadRaw > 4 ? 4 : quadRaw;
+        const reverse = opt(2, 0) !== 0;
+        const bands = 1 << quad;
+        const step = 90 / bands;
+        for (const q of quads) {
+          let prev = 0;
+          for (let b = 0; b < bands; b++) {
+            const curr = prev + step;
+            fanWedgeFill(values, width, height, q.ox, q.oy, q.dx, q.dy, prev, curr, 0, 255, reverse);
+            prev = curr;
+          }
+        }
+      }
+      return {softness, width, height, values};
     }
     case 70:
     case 72:

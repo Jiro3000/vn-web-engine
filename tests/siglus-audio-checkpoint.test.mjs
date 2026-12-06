@@ -150,6 +150,53 @@ test('disc-128: channel volume getters retain the script value and gain uses the
   assert.deepEqual(saved, [{channel: 3, level: -10}]);
   await audio.restorePcm(saved);
   assert.equal(await call([44, -1, 3, 12]), -10);
+  // #117: fades follow the positional form (al_id), not raw args[].
+  const callN = (path, args, named = []) => player.command({path, args, named});
+  await callN([44, -1, 3, 13], [128, 500], [0]);
+  assert.equal(await call([44, -1, 3, 12]), 128, 'level from arg0');
+  assert.equal(audio.fadeRemaining('pcm3'), 0, 'named(0)=500 is not the fade (al0 instant)');
+  await callN([42, 7], [500], [0]);
+  assert.equal(audio.fadeRemaining('bgm'), 0, 'BGM 255 named-only is instant');
+  await callN([45, 3], [500], [0]);
+  assert.equal(audio.fadeRemaining('se'), 0, 'SE mute named-only is instant');
+});
+
+test('pcmch stop with named-only arg uses the default 100ms fade (#117)', async (t) => {
+  const {audio} = mockAudio(t, [['wav/chime.nwa', source(rawNwa(16, [0, 100]))]]);
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {
+    game: {config: new Map()},
+    audio,
+  });
+  await audio.pcm(3, {resource: 'chime'}, false);
+  await player.command({path: [44, -1, 3, 5], args: [0], named: [0]});
+  const remaining = audio.fadeRemaining('pcm3');
+  assert.ok(remaining > 90 && remaining <= 100, `default fade 100ms, got ${remaining}`);
+});
+
+test('BGM resume retains the fading branch and honors delayed resume (#118)', async (t) => {
+  const {audio, context} = mockAudio(
+    t,
+    [['bgm/theme.ogg', source(vorbisHeader(48000))]],
+    [['BGM.000', '"theme", "theme", 48000, 480000, 96000']],
+  );
+  context.currentTime = 20;
+  await audio.bgm('theme');
+  context.currentTime = 22;
+  audio.stop('bgm', 5000);
+  assert.equal(audio.channelState('bgm'), 2, 'fading');
+  audio.resumeBgm(1000, 0);
+  assert.equal(audio.channelState('bgm'), 1, 'resume during fade restarts playback');
+  assert.equal(audio.bgmPlayPosition(), 144000, 'cursor at (1+2)s at resume');
+  audio.pauseBgm(100);
+  audio.resumeBgm(200, 5000);
+  assert.equal(audio.playing.get('bgm'), undefined, 'delayed resume not started yet');
+  const cp = audio.bgmCheckpoint();
+  assert.equal(cp.pendingResume, true);
+  assert.equal(cp.resumeFadeMs, 200);
+  assert.ok(cp.resumeDelayMs > 4900 && cp.resumeDelayMs <= 5000, `delay ${cp.resumeDelayMs}`);
+  context.currentTime = 27.5;
+  audio.processPendingBgmResume();
+  assert.ok(audio.playing.get('bgm'), 'delayed resume fired at due time');
 });
 
 test('character volume and enable controls use Gameexe defaults and group bounds', async (t) => {
@@ -393,6 +440,12 @@ test('Siglus restores scheduled tracks immediately and preserves their prepared 
 
   audio.resumePcm(3, 0, 500);
   audio.resumeBgm(0, 750);
+  const pcm = audio.pcmCheckpoint();
+  const bgm = audio.bgmCheckpoint();
+  assert.deepEqual(pcm, [{channel: 3, level: 128, source: chime, pendingResume: true}]);
+  assert.equal(bgm.pendingResume, true);
+  context.currentTime = 10.75;
+  audio.processPendingBgmResume(); // #118 delayed resume fires on tick
   assert.deepEqual(
     context.sources.map(({started}) => started),
     [
@@ -400,10 +453,6 @@ test('Siglus restores scheduled tracks immediately and preserves their prepared 
       [10.75, 1],
     ],
   );
-  const pcm = audio.pcmCheckpoint();
-  const bgm = audio.bgmCheckpoint();
-  assert.deepEqual(pcm, [{channel: 3, level: 128, source: chime, pendingResume: true}]);
-  assert.equal(bgm.pendingResume, true);
 
   audio.resetPlayback();
   context.currentTime = 20;
@@ -621,6 +670,39 @@ test('ovkIndex reads <= 1023-entry tables in one read and > 1023-entry tables in
     [0, 16384],
     [16384, 4 + 1025 * 16 - 16384],
   ]);
+});
+
+test('ovkIndex is first-match and tolerant of corrupt or truncated tables (#98)', async () => {
+  const source = (bytes) => ({
+    size: bytes.length,
+    async read(offset, length) {
+      return bytes.slice(offset, offset + length);
+    },
+  });
+  const bank = (entries, declaredCount) => {
+    const b = new Uint8Array(4 + entries.length * 16 + 64);
+    const dv = new DataView(b.buffer);
+    dv.setUint32(0, declaredCount, true);
+    entries.forEach((e, i) => {
+      dv.setUint32(4 + i * 16, e.size, true);
+      dv.setUint32(8 + i * 16, e.offset, true);
+      dv.setUint32(12 + i * 16, e.id, true);
+    });
+    return b;
+  };
+  // Duplicate id: first match wins (native search stops at 0x611a89).
+  let idx = await ovkIndex(source(bank([{size: 10, offset: 100, id: 7}, {size: 20, offset: 200, id: 7}], 2)));
+  assert.deepEqual(idx.get(7), {offset: 100, size: 10});
+  // Offset -1 sentinel on the first match blocks the later duplicate.
+  idx = await ovkIndex(source(bank([{size: 10, offset: 0xffffffff, id: 7}, {size: 20, offset: 200, id: 7}], 2)));
+  assert.equal(idx.get(7).offset, 0xffffffff);
+  // An out-of-range unrelated entry does not poison the whole bank.
+  idx = await ovkIndex(source(bank([{size: 10, offset: 99999, id: 1}, {size: 20, offset: 200, id: 7}], 2)));
+  assert.deepEqual(idx.get(7), {offset: 200, size: 20});
+  // Truncated table (declared 2, bytes for ~1.5): present entry still resolves.
+  const trunc = bank([{size: 10, offset: 100, id: 7}], 2).subarray(0, 28);
+  idx = await ovkIndex(source(trunc));
+  assert.deepEqual(idx.get(7), {offset: 100, size: 10});
 });
 
 test('SiglusAudio reads large OVK banks with zero read-ahead and prefetchVoice warms voiceCache', async (t) => {

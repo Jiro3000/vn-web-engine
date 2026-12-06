@@ -124,6 +124,7 @@ export class SiglusScenePack {
   readonly properties: number[];
   private readonly entries: number[];
   private readonly key?: Uint8Array;
+  private readonly rawScenes: boolean;
   private readonly sceneBase: number;
   private readonly scenes = new Map<string, SiglusScene>();
 
@@ -138,9 +139,16 @@ export class SiglusScenePack {
     this.entries = words(bytes, header[17]!, header[18]! * 2);
     this.sceneBase = header[19]!;
     let tail = this.sceneBase;
-    for (let i = 0; i < this.entries.length; i += 2)
-      tail = Math.max(tail, this.sceneBase + this.entries[i]! + this.entries[i + 1]!);
-    if (header[21]) this.key = embeddedKey(bytes, tail, header[22]!);
+    for (let i = 0; i < this.entries.length; i += 2) {
+      // Native loader size gate is signed (0x6a40f3 test/jle): size<=0
+      // entries rewrite to zero size and leave the tail accumulator alone.
+      const size = this.entries[i + 1]! | 0;
+      if (size > 0) tail = Math.max(tail, this.sceneBase + this.entries[i]! + size);
+    }
+    // Native decrypt gate is signed on word22 (0x6a411a cmp/jle): word22<=0
+    // takes the raw-copy branch (no key XOR, no scene XOR, no unpack).
+    this.rawScenes = (header[22]! | 0) <= 0;
+    if (!this.rawScenes && header[21]) this.key = embeddedKey(bytes, tail, header[22]!);
   }
 
   scene(name: string): SiglusScene {
@@ -149,14 +157,17 @@ export class SiglusScenePack {
     if (cached) return cached;
     const index = this.sceneNames.findIndex((entry) => entry.toLowerCase() === key);
     if (index < 0) throw new Error(`Missing Siglus scene ${name}`);
-    const compressed = span(
-      this.bytes,
-      this.sceneBase + this.entries[index * 2]!,
-      this.entries[index * 2 + 1]!,
-    ).slice();
-    if (this.key) xorCycle(compressed, this.key);
-    xorCycle(compressed, sceneXor);
-    const data = unpackSiglusLz(compressed);
+    const entrySize = this.entries[index * 2 + 1]! | 0;
+    if (entrySize <= 0) throw new Error(`Invalid Siglus scene ${name}`);
+    const compressed = span(this.bytes, this.sceneBase + this.entries[index * 2]!, entrySize).slice();
+    let data: Uint8Array;
+    if (this.rawScenes) {
+      data = compressed;
+    } else {
+      if (this.key) xorCycle(compressed, this.key);
+      xorCycle(compressed, sceneXor);
+      data = unpackSiglusLz(compressed);
+    }
     const header = words(data, 0, 33);
     if (header[0] !== 132) throw new Error(`Invalid Siglus scene ${name}`);
     const scene = {

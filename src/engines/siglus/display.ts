@@ -1,4 +1,5 @@
 import {readsFreshBytes, type ByteSource} from '../../core/source.js';
+import {siglusTruncateInt32} from './math.js';
 import {BrowserWindowDisplayHost} from '../../platform/browser-window-display.js';
 import {WorkerPool} from '../../platform/worker-pool.js';
 import {
@@ -87,6 +88,10 @@ interface SiglusTextFragment {
   text: string;
   ruby?: string;
   color?: number;
+  /** Active layer font size at append time (native layer +0xf0); absence = window default. */
+  size?: number;
+  /** Pen shift relative to the text base at append time (op84 layer +0xe8/+0xec). */
+  penShift?: {x: number; y: number};
   emoji?: {index: number; flag: number; size: number};
 }
 
@@ -104,6 +109,8 @@ interface SiglusMessageSnapshot extends Omit<SiglusHistoryEntry, 'voices'> {
   slideTime?: number;
   position?: readonly [number, number];
   textColors?: [number, number][];
+  penOffset?: {x: number; y: number};
+  layerTuple?: {values: number[]; enabled: boolean};
 }
 
 export interface Graphic {
@@ -211,12 +218,15 @@ export function evalObjectIntEvent(ev: ObjectIntEvent, now: number): number | un
     t = t % (ev.duration * 2);
     if (t > ev.duration) t = ev.duration * 2 - t;
   }
-  const delta = ev.target - ev.from;
-  if (ev.easing === 0) return Math.trunc((delta * t) / ev.duration + ev.from);
-  if (ev.easing === 1) return Math.trunc(((delta * t * t) / ev.duration) / ev.duration + ev.from);
+  // Native 0x5d3d40: (target-from) is a wrapping int32 sub (0x5d3db3 /
+  // 0x5d3df7 / 0x5d3e3f) converted to f64; finals store via cvttsd2si
+  // (saturates to INT32_MIN out of range, 0x5d3de4/0x5d3e29/0x5d3e6b).
+  const delta = (ev.target - ev.from) | 0;
+  if (ev.easing === 0) return siglusTruncateInt32((delta * t) / ev.duration + ev.from);
+  if (ev.easing === 1) return siglusTruncateInt32(((delta * t * t) / ev.duration) / ev.duration + ev.from);
   if (ev.easing === 2) {
     const rem = t - ev.duration;
-    return Math.trunc(ev.target - ((delta * rem * rem) / ev.duration) / ev.duration);
+    return siglusTruncateInt32(ev.target - ((delta * rem * rem) / ev.duration) / ev.duration);
   }
   return undefined;
 }
@@ -281,6 +291,13 @@ export interface DrawObject {
   childSortType?: number;
   emoteRepX?: number;
   emoteRepY?: number;
+  emote?: {
+    arg0: number;
+    arg1: number;
+    named0: number;
+    named1: number;
+    slots: {name: string; value: number}[];
+  };
   rect?: {
     left: number;
     top: number;
@@ -489,6 +506,7 @@ export interface SerializedDrawObject {
   childSortType?: number;
   emoteRepX?: number;
   emoteRepY?: number;
+  emote?: DrawObject['emote'];
   rect?: DrawObject['rect'];
   positionEvents?: Partial<
     Record<'x' | 'y', {from: number; elapsed: number; time: KeyframeAnimationOptions}>
@@ -645,6 +663,9 @@ export function serializeDrawObject(
     childSortType: object.childSortType,
     emoteRepX: object.emoteRepX,
     emoteRepY: object.emoteRepY,
+    emote: object.emote
+      ? {...object.emote, slots: object.emote.slots.map((slot) => ({...slot}))}
+      : undefined,
     rect: object.rect ? {...object.rect} : undefined,
     positionEvents: serializeAxisEvents(object.positionEvents),
     positionOffsets: object.positionOffsets
@@ -1136,6 +1157,8 @@ export class SiglusDisplay {
   private frameIndex = 0;
   private defaultTextSize = 38;
   private messageTextSize = 0;
+  private mwndPenOffset = {x: 0, y: 0};
+  private mwndLayerTuple = {values: [-1, -1, -1, -1], enabled: false};
   private ruby = '';
   private slideTime?: number;
   private slideOffset = 0;
@@ -2285,7 +2308,7 @@ export class SiglusDisplay {
     const vertical = Boolean(this.mwndLayout?.vertical);
     this.message.classList.toggle('game-glyph-slots', this.textMode === 'dom');
     for (const [element, size] of [
-      [this.text, this.messageTextSize],
+      [this.text, this.defaultTextSize],
       [this.speaker, this.speakerMetrics.size],
     ] as const) {
       element.dataset.fontSize = String(size);
@@ -2433,9 +2456,9 @@ export class SiglusDisplay {
     if (!size || !this.currentText.length) return;
     const {x, y, width, rows, spacing, lineSpace, rubySize, rubySpace} = this.textMetrics;
     const vertical = Boolean(this.mwndLayout?.vertical);
-    const advance = (character: string) => {
+    const advance = (character: string, fragSize: number) => {
       const unit = character.codePointAt(0)!;
-      return (unit <= 0x7f || (unit >= 0xff61 && unit <= 0xff9f) ? size / 2 : size) + spacing;
+      return (unit <= 0x7f || (unit >= 0xff61 && unit <= 0xff9f) ? fragSize / 2 : fragSize) + spacing;
     };
     const lines: {
       cells: {
@@ -2445,6 +2468,9 @@ export class SiglusDisplay {
         width: number;
         emojiIndex?: number;
         emojiSize?: number;
+        size?: number;
+        penShiftX?: number;
+        penShiftY?: number;
       }[];
       width: number;
     }[] = [];
@@ -2461,10 +2487,13 @@ export class SiglusDisplay {
       firstCode?: number,
       emojiIndex?: number,
       emojiSize?: number,
+      cellSize?: number,
+      penShift?: {x: number; y: number},
     ) => {
+      const fragSize = cellSize ?? size;
       const cellWidth =
         widthOverride ??
-        Array.from(character).reduce((total, unit) => total + advance(unit), 0);
+        Array.from(character).reduce((total, unit) => total + advance(unit, fragSize), 0);
       if (line.cells.length && line.width + cellWidth > width) {
         // Kinsoku (layout converge 0x5ee739 + predicate 0x5ee0e0): a
         // prohibited line-start char stays on the current line while the
@@ -2472,24 +2501,28 @@ export class SiglusDisplay {
         // U+3000 that wraps is discarded (0x5ee754/0x5ee75f).
         const first = firstCode ?? character.codePointAt(0);
         const prohibited = first !== undefined && SIGLUS_KINSOKU_CODES.has(first & 0xffff);
-        if (!(prohibited && line.width + cellWidth <= width + size + spacing)) {
+        if (!(prohibited && line.width + cellWidth <= width + fragSize + spacing)) {
           nextLine();
           if (character === ' ' || character === '\u3000') return;
         }
       }
-      line.cells.push({character, ruby, color, width: cellWidth, emojiIndex, emojiSize});
+      line.cells.push({
+        character, ruby, color, width: cellWidth, emojiIndex, emojiSize, size: fragSize,
+        penShiftX: penShift?.x ?? 0, penShiftY: penShift?.y ?? 0,
+      });
       line.width += cellWidth;
     };
-    for (const {text, ruby, color, emoji} of this.currentText) {
+    for (const {text, ruby, color, emoji, size: fragSizeRaw, penShift} of this.currentText) {
+      const fragSize = fragSizeRaw ?? size;
       if (emoji) {
         // Emoji glyph (layout 0x5ee4b0): full advance, image at spec size;
         // the kinsoku predicate sees the token number as its code (0x65b461).
-        add('', undefined, color, size + spacing, emoji.index, emoji.index, emoji.size || size);
-      } else if (ruby) add(text, ruby, color);
+        add('', undefined, color, fragSize + spacing, emoji.index, emoji.index, emoji.size || fragSize, fragSize, penShift);
+      } else if (ruby) add(text, ruby, color, undefined, undefined, undefined, undefined, fragSize, penShift);
       else
         for (const character of text) {
           if (character === '\n') nextLine();
-          else add(character, undefined, color);
+          else add(character, undefined, color, undefined, undefined, undefined, undefined, fragSize, penShift);
         }
     }
     nextLine();
@@ -2518,37 +2551,37 @@ export class SiglusDisplay {
           context.fillStyle = this.tableColor(cell.color ?? -1) ?? this.messageColors.text;
           previousColor = cell.color;
         }
-        context.font = `${weight} ${size}px ${family}`;
+        context.font = `${weight} ${cell.size ?? size}px ${family}`;
         let glyph = inline;
         if (cell.emojiIndex !== undefined) {
           const frame = this.emojiFrames?.get(cell.emojiIndex);
           const emojiSize = cell.emojiSize ?? size;
           if (frame) {
             if (vertical) {
-              context.drawImage(frame.image as CanvasImageSource, columnX, y + glyph, emojiSize, emojiSize);
+              context.drawImage(frame.image as CanvasImageSource, columnX + (cell.penShiftX ?? 0), y + glyph + (cell.penShiftY ?? 0), emojiSize, emojiSize);
             } else {
-              context.drawImage(frame.image as CanvasImageSource, x + glyph, rowY, emojiSize, emojiSize);
+              context.drawImage(frame.image as CanvasImageSource, x + glyph + (cell.penShiftX ?? 0), rowY + (cell.penShiftY ?? 0), emojiSize, emojiSize);
             }
           }
           glyph += cell.width;
         }
         for (const character of cell.character) {
-          if (vertical) draw(character, columnX, y + glyph);
-          else draw(character, x + glyph, rowY);
-          glyph += advance(character);
+          if (vertical) draw(character, columnX + (cell.penShiftX ?? 0), y + glyph + (cell.penShiftY ?? 0));
+          else draw(character, x + glyph + (cell.penShiftX ?? 0), rowY + (cell.penShiftY ?? 0));
+          glyph += advance(character, cell.size ?? size);
         }
         if (cell.ruby) {
           context.font = `${weight} ${rubySize}px ${family}`;
           if (vertical) {
             const characters = Array.from(cell.ruby);
-            let top = y + inline + (cell.width - characters.length * rubySize) / 2;
+            let top = y + inline + (cell.penShiftY ?? 0) + (cell.width - characters.length * rubySize) / 2;
             for (const character of characters) {
-              draw(character, columnX + size + rubySpace, top);
+              draw(character, columnX + (cell.penShiftX ?? 0) + size + rubySpace, top);
               top += rubySize;
             }
           } else {
             context.textAlign = 'center';
-            draw(cell.ruby, x + inline + cell.width / 2, rowY - rubySize - rubySpace);
+            draw(cell.ruby, x + inline + (cell.penShiftX ?? 0) + cell.width / 2, rowY + (cell.penShiftY ?? 0) - rubySize - rubySpace);
             context.textAlign = 'start';
           }
         }
@@ -2584,6 +2617,7 @@ export class SiglusDisplay {
       rubySize: layout.rubySize,
       rubySpace: layout.rubySpace,
     };
+    this.mwndPenOffset = {x: this.textMetrics.x, y: this.textMetrics.y};
     this.nativeText.width = layout.windowSize[0];
     // A separate speaker name and ruby can extend above the window's origin.
     const nameTop = layout.nameDispMode === 2 ? 0 : layout.nameAnchorY;
@@ -5578,8 +5612,40 @@ export class SiglusDisplay {
   }
 
   setTextSize(size?: number): void {
+    // Native MWND size op (0x554cae) writes the active text layer's size,
+    // affecting subsequent glyphs only — existing glyphs keep the size
+    // recorded at append time (fragment.size), so no container restyle.
     this.messageTextSize = size ?? this.defaultTextSize;
-    this.styleMessageText();
+  }
+
+  // MWND op84 (0x554c3c): set the active layer pen offset (+0xe8/+0xec)
+  // added to the pen state at layout (0x5ee8a5); al0 restores the layer
+  // defaults (+0x10/+0x14, modeled as the current window text base).
+  setMwndPenOffset(x: number, y: number): void {
+    this.mwndPenOffset = {x: x | 0, y: y | 0};
+  }
+
+  private currentPenShift(): {x: number; y: number} {
+    const o = this.mwndPenOffset ?? {x: this.textMetrics.x, y: this.textMetrics.y};
+    return {x: o.x - this.textMetrics.x, y: o.y - this.textMetrics.y};
+  }
+
+  resetMwndPenOffset(): void {
+    this.mwndPenOffset = {x: this.textMetrics.x, y: this.textMetrics.y};
+  }
+
+  // MWND op86 (0x554dd8 -> leaf 0x5ea0d0): layer tuple +0x194..+0x1a0 with
+  // flag byte +0x1a7. Consumers (rect computation at 0x5e8830) not yet
+  // mirrored in TS layout — storage/routing only for now.
+  setMwndLayerTuple(values: readonly number[]): void {
+    this.mwndLayerTuple = {
+      values: [values[0]! | 0, values[1]! | 0, values[2]! | 0, values[3]! | 0],
+      enabled: true,
+    };
+  }
+
+  clearMwndLayerTupleFlag(): void {
+    this.mwndLayerTuple.enabled = false;
   }
 
   centerText(center: boolean): void {
@@ -6735,6 +6801,7 @@ export class SiglusDisplay {
             const spec = this.emojiTable?.get(segment.emoji.index);
             const fragment: SiglusTextFragment = {
               text: segment.text,
+              penShift: this.currentPenShift(),
               emoji: {index: segment.emoji.index, flag: segment.emoji.flag, size: spec?.size ?? 0},
             };
             if (color >= 0) fragment.color = color;
@@ -6743,6 +6810,11 @@ export class SiglusDisplay {
               rubyAttached = true;
             }
             const span = document.createElement('span');
+            if (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0)) {
+              span.style.position = 'relative';
+              span.style.left = `${fragment.penShift.x}px`;
+              span.style.top = `${fragment.penShift.y}px`;
+            }
             span.dataset.siglusEmoji = String(segment.emoji.index);
             span.dataset.emojiFlag = String(segment.emoji.flag);
             span.style.display = 'inline-block';
@@ -6767,7 +6839,7 @@ export class SiglusDisplay {
             }
             return handle;
           }
-          const fragment: SiglusTextFragment = {text: segment.text};
+          const fragment: SiglusTextFragment = {text: segment.text, size: this.messageTextSize, penShift: this.currentPenShift()};
           if (color >= 0) fragment.color = color;
           if (rubyText && !rubyAttached) {
             fragment.ruby = rubyText;
@@ -6775,9 +6847,15 @@ export class SiglusDisplay {
           }
           const node = document.createTextNode(segment.text);
           this.currentText.push(fragment);
-          if (colorCss) {
+          if (colorCss || fragment.size !== this.defaultTextSize || (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
             const span = document.createElement('span');
-            span.style.color = colorCss;
+            if (colorCss) span.style.color = colorCss;
+            if (fragment.size !== this.defaultTextSize) span.style.fontSize = `${fragment.size}px`;
+            if ((fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
+              span.style.position = 'relative';
+              span.style.left = `${fragment.penShift!.x}px`;
+              span.style.top = `${fragment.penShift!.y}px`;
+            }
             span.append(node);
             container.append(span);
           } else container.append(node);
@@ -6831,7 +6909,7 @@ export class SiglusDisplay {
         };
       }
     }
-    const fragment: SiglusTextFragment = {text: value, ruby: this.ruby || undefined};
+    const fragment: SiglusTextFragment = {text: value, ruby: this.ruby || undefined, size: this.messageTextSize, penShift: this.currentPenShift()};
     if (color >= 0) fragment.color = color;
     const colorCss = color >= 0 ? this.tableColor(color) : undefined;
     const node = document.createTextNode(value);
@@ -6848,12 +6926,28 @@ export class SiglusDisplay {
         : 'position:absolute;bottom:calc(50% + var(--siglus-ruby-offset));left:50%;transform:translateX(-50%);line-height:1;user-select:none';
       annotation.style.fontSize = 'var(--siglus-ruby-size)';
       annotation.textContent = value ? fragment.ruby : '';
-      ruby.append(node, annotation);
+      if (fragment.size !== this.defaultTextSize || (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
+        const baseSpan = document.createElement('span');
+        if (fragment.size !== this.defaultTextSize) baseSpan.style.fontSize = `${fragment.size}px`;
+        if ((fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
+          baseSpan.style.position = 'relative';
+          baseSpan.style.left = `${fragment.penShift!.x}px`;
+          baseSpan.style.top = `${fragment.penShift!.y}px`;
+        }
+        baseSpan.append(node);
+        ruby.append(baseSpan, annotation);
+      } else ruby.append(node, annotation);
       this.text.append(ruby);
       this.ruby = '';
-    } else if (colorCss) {
+    } else if (colorCss || fragment.size !== this.defaultTextSize || (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
       const span = document.createElement('span');
-      span.style.color = colorCss;
+      if (colorCss) span.style.color = colorCss;
+      if (fragment.size !== this.defaultTextSize) span.style.fontSize = `${fragment.size}px`;
+      if ((fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
+        span.style.position = 'relative';
+        span.style.left = `${fragment.penShift!.x}px`;
+        span.style.top = `${fragment.penShift!.y}px`;
+      }
       span.append(node);
       this.text.append(span);
     } else this.text.append(node);
@@ -7159,6 +7253,11 @@ export class SiglusDisplay {
       slideTime: this.slideTime,
       position: this.messagePosition,
       textColors: this.messageTextColors.size ? [...this.messageTextColors] : undefined,
+      penOffset: {...this.mwndPenOffset},
+      layerTuple: {
+        values: [...(this.mwndLayerTuple?.values ?? [-1, -1, -1, -1])],
+        enabled: this.mwndLayerTuple?.enabled ?? false,
+      },
     };
   }
 
@@ -7168,6 +7267,13 @@ export class SiglusDisplay {
     this.repPosition(...(message.position ?? [0, 0]));
     this.setMessageSlide(message.slideTime);
     this.selectMessageWindow(message.index);
+    if (message.penOffset) this.mwndPenOffset = {...message.penOffset};
+    if (message.layerTuple) {
+      this.mwndLayerTuple = {
+        values: [...message.layerTuple.values],
+        enabled: message.layerTuple.enabled,
+      };
+    }
     this.setTextSize(message.size);
     this.name(message.name, false);
     if (message.face) await this.face(message.face, message.faceCostume);

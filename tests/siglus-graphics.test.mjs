@@ -1105,6 +1105,157 @@ test('emoji tokens tokenize inside ruby runs (#84)', (t) => {
   assert.equal(display.ruby, '', 'pending ruby consumed');
 });
 
+test('MWND size op affects subsequent glyphs only (#92)', (t) => {
+  const {document} = installRenderingDom(t);
+  document.createTextNode = (text) => ({data: text});
+  const drawn = [];
+  const context = {
+    fillText(text, x, y) {
+      drawn.push([text, x, y, context.font]);
+    },
+    strokeText() {},
+    clearRect() {},
+    save() {},
+    restore() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
+  };
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    message: {hidden: false, style: {}},
+    text: {
+      style: {textAlign: ''},
+      children: [],
+      append(child) {
+        this.children.push(child);
+      },
+    },
+    nativeText: {width: 800, height: 400, getContext: () => context},
+    nativeTextTop: 0,
+    messageShadow: 0,
+    messageColors: {
+      text: '#fff',
+      fuchi: '#000',
+      shadow: '#000',
+      nameText: '#fff',
+      nameFuchi: '#000',
+      nameShadow: '#000',
+    },
+    currentName: '',
+    speakerMetrics: {size: 20},
+    hasSeparateSpeaker: () => false,
+    tableColor: () => undefined,
+    currentText: [],
+    ruby: '',
+    messageTextColors: new Map(),
+    windowIndex: 0,
+    emojiTable: new Map(),
+    objectGraphic: async () => undefined,
+    paintMessageText() {},
+    messageTextSize: 20,
+    defaultTextSize: 20,
+    mwndLayout: {vertical: false, overflowCheckSize: 0},
+    textMetrics: {x: 0, y: 0, width: 760, rows: 2, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+  });
+  const xOf = (ch) => drawn.find(([t]) => t === ch)?.[1];
+  const draw = () => {
+    drawn.length = 0;
+    display.drawNativeMessage(display.nativeText);
+  };
+  display.appendRun('AB');
+  draw();
+  assert.equal(xOf('B'), 10, 'B at halfwidth advance of size 20');
+  display.setTextSize(40);
+  draw();
+  assert.equal(xOf('B'), 10, 'existing glyphs keep recorded size (no restyle)');
+  assert.match(drawn.find(([t]) => t === 'B')[3], /20px/);
+  display.appendRun('C');
+  draw();
+  assert.equal(xOf('C'), 20, 'C follows AB at their recorded advances');
+  assert.match(drawn.find(([t]) => t === 'C')[3], /40px/, 'C drawn at new layer size 40');
+});
+
+test('MWND op84 pen offset shifts subsequent glyphs only (#107)', (t) => {
+  const {document} = installRenderingDom(t);
+  document.createTextNode = (text) => ({data: text});
+  const drawn = [];
+  const context = {
+    fillText(text, x, y) {
+      drawn.push([text, x, y]);
+    },
+    strokeText() {},
+    clearRect() {},
+    save() {},
+    restore() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
+  };
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    message: {hidden: false, style: {}},
+    text: {
+      style: {textAlign: ''},
+      children: [],
+      append(child) {
+        this.children.push(child);
+      },
+    },
+    nativeText: {width: 800, height: 400, getContext: () => context},
+    nativeTextTop: 0,
+    messageShadow: 0,
+    messageColors: {
+      text: '#fff',
+      fuchi: '#000',
+      shadow: '#000',
+      nameText: '#fff',
+      nameFuchi: '#000',
+      nameShadow: '#000',
+    },
+    currentName: '',
+    speakerMetrics: {size: 20},
+    hasSeparateSpeaker: () => false,
+    tableColor: () => undefined,
+    currentText: [],
+    ruby: '',
+    messageTextColors: new Map(),
+    windowIndex: 0,
+    emojiTable: new Map(),
+    objectGraphic: async () => undefined,
+    paintMessageText() {},
+    messageTextSize: 20,
+    defaultTextSize: 20,
+    mwndLayout: {vertical: false, overflowCheckSize: 0},
+    textMetrics: {x: 0, y: 0, width: 760, rows: 2, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+  });
+  const posOf = (ch) => drawn.find(([t]) => t === ch);
+  const draw = () => {
+    drawn.length = 0;
+    display.drawNativeMessage(display.nativeText);
+  };
+  display.appendRun('AB');
+  draw();
+  assert.deepEqual(posOf('B'), ['B', 10, 0]);
+  display.setMwndPenOffset(100, 50);
+  display.appendRun('C');
+  draw();
+  assert.deepEqual(posOf('B'), ['B', 10, 0], 'existing glyph unshifted');
+  assert.deepEqual(posOf('C'), ['C', 120, 50], 'subsequent glyph shifted by pen offset');
+  display.resetMwndPenOffset();
+  display.appendRun('D');
+  draw();
+  assert.deepEqual(posOf('D'), ['D', 30, 0], 'reset restores layer default base');
+  // #109: DOM spans carry the same pen shift as relative offsets.
+  const cSpan = display.text.children.find((c) => c.style?.left === '100px');
+  assert.ok(cSpan, 'DOM span created for shifted run');
+  assert.equal(cSpan.style.top, '50px');
+  assert.equal(cSpan.style.position, 'relative');
+  // Op86 tuple storage: set + flag clear retains values.
+  display.setMwndLayerTuple([3, 100, 200, 300]);
+  assert.deepEqual(display.mwndLayerTuple, {values: [3, 100, 200, 300], enabled: true});
+  display.clearMwndLayerTupleFlag();
+  assert.deepEqual(display.mwndLayerTuple, {values: [3, 100, 200, 300], enabled: false});
+});
+
 test('color matrix follows native shader composition (#58)', async () => {
   const {computeColorMatrix} = await import('../dist/engines/siglus/mwnd.js');
   const parse = (s) => s.trim().split(/\s+/).map(Number);
@@ -1167,6 +1318,60 @@ test('wipe types 30/31/32 use 8x8 static pattern tables (#63)', () => {
     [...wipe.proceduralWipeMask(32, 32, 32, [0, 2, 2, 0, 0]).values],
     'types 31 and 32 tables differ',
   );
+});
+
+test('wipe types 62/63 four-quadrant fans (#115/#116)', () => {
+  const at = (t, opts, x, y) => wipe.proceduralWipeMask(t, 32, 32, opts)?.values[y * 32 + x];
+  // 63: alternating reverse — W/E direct (byte 255-t), N/S inverted (byte t).
+  assert.ok(at(63, [0, 0], 0, 15) > 250, 'west angleA edge first wedge');
+  assert.ok(at(63, [0, 0], 16, 0) < 5, 'north inverted angleA edge');
+  assert.ok(at(63, [0, 0], 31, 16) > 250, 'east angleA edge');
+  assert.ok(at(63, [0, 0], 15, 31) < 5, 'south inverted angleA edge');
+  assert.ok(at(63, [0, 1], 0, 15) < 5, 'opt1=1 swaps west');
+  assert.ok(at(63, [0, 1], 16, 0) > 250, 'opt1=1 swaps north');
+  // 62: bands=1 no inversion; bands=2 repeats two 45deg sub-wedges per quadrant.
+  assert.ok(at(62, [0, 0, 0], 16, 0) > 250, 'north direct at bands=1');
+  assert.ok(at(62, [0, 1, 0], 8, 0) > 0, 'second 45deg sub-wedge paints diagonal (rel - aA)');
+  assert.ok(at(62, [0, 1, 0], 30, 2) > 200, 'second sub-wedge restarts gradient past 45deg');
+  assert.deepEqual(
+    [...wipe.proceduralWipeMask(62, 32, 32, [0, 9, 0]).values],
+    [...wipe.proceduralWipeMask(62, 32, 32, [0, 4, 0]).values],
+    'quadrant clamp >4 signed',
+  );
+  assert.deepEqual(
+    [...wipe.proceduralWipeMask(62, 32, 32, [0, -1, 0]).values],
+    [...wipe.proceduralWipeMask(62, 32, 32, [0, 0, 0]).values],
+    'negative quadrant -> 0',
+  );
+});
+
+test('wipe types 64-69 sector fans paint radial wedges (#93)', () => {
+  const at = (type, w, h, opts, x, y) => wipe.proceduralWipeMask(type, w, h, opts).values[y * w + x];
+  // Generator A quad0: origin (0,0), sweep 0..90deg, byte 255-t per wedge.
+  // Mid-angle pixel (16,16) sits in the wedge at t=128 -> byte 255-128=127.
+  assert.equal(at(64, 32, 32, [0, 0, 0], 16, 16), 127, 'mid-sector wedge byte');
+  assert.equal(at(64, 32, 32, [0, 0, 1], 16, 16), 128, 'reverse byte (opt2 setne) inverts');
+  assert.equal(at(64, 32, 32, [0, 0, 0], 31, 0), 254, 'angleA edge is first wedge t=1');
+  assert.equal(at(64, 32, 32, [0, 0, 0], 0, 31), 0, 'angleB edge is last wedge t=255');
+  // opt1 is the quadrant (0..3 validated), not reverse: quad1 origin (31,0).
+  assert.equal(at(64, 32, 32, [0, 1, 0], 16, 16), 132, 'quad1 wedge t=123 (origin at (31,0))');
+  assert.equal(at(64, 32, 32, [0, 1, 0], 31, 31), 253, 'quad1 angleA edge is first non-degenerate wedge t=2 (t=1 skipped at 0x651a67)');
+  assert.equal(at(64, 32, 32, [0, 1, 0], 0, 0), 0, 'quad1 angleB edge is last wedge t=255');
+  assert.equal(at(64, 32, 32, [0, 9, 0], 16, 16), 127, 'quad >=4 falls back to case 0');
+  // Type 67 (angle-leaf literal): geometry differs from 64.
+  const m64 = wipe.proceduralWipeMask(64, 32, 32, [0, 0, 0]);
+  const m67 = wipe.proceduralWipeMask(67, 32, 32, [0, 0, 0]);
+  assert.ok(m67.values.some((v, i) => v !== m64.values[i]), 'type 67 differs from 64');
+  // Generator B: two fills; lit2 schemes and lit1 doubling differ measurably.
+  for (const type of [65, 66, 68, 69]) {
+    const m = wipe.proceduralWipeMask(type, 32, 32, [0, 0, 0]);
+    assert.ok(m && new Set(m.values).size > 4, `type ${type} non-uniform defined mask`);
+  }
+  const m65 = wipe.proceduralWipeMask(65, 32, 32, [0, 0, 0]);
+  const m66 = wipe.proceduralWipeMask(66, 32, 32, [0, 0, 0]);
+  assert.ok(m66.values.some((v, i) => v !== m65.values[i]), 'lit2 level scheme differs');
+  const m68 = wipe.proceduralWipeMask(68, 32, 32, [0, 0, 0]);
+  assert.ok(m68.values.some((v, i) => v !== m65.values[i]), 'lit1 doubled dims differ');
 });
 
 test('overflow slide gate honors sign and glyph count (#48)', () => {

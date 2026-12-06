@@ -52,6 +52,7 @@ import {
 } from './configuration.js';
 import {
   SiglusDisplay,
+  evalObjectIntEvent,
   orderedObjects,
   serializeDrawObject,
   type DrawObject,
@@ -349,6 +350,38 @@ export async function openSiglusGame(
 
 type HistoryPoint = Omit<PlayerSave, 'history' | 'historyPoints'>;
 
+interface SiglusWorld {
+  values: number[];
+  extra234: number;
+  extra238: number;
+  flags: boolean[];
+  view240: number;
+  view244: number;
+  view24c: number;
+  extraBc: number;
+  extraC4: number;
+  extra114: number;
+  extra11c: number;
+  id0: number;
+  intEvents: Map<string, ObjectIntEvent>;
+}
+
+interface SiglusWorldSave {
+  values: number[];
+  extra234: number;
+  extra238: number;
+  flags: boolean[];
+  view240: number;
+  view244: number;
+  view24c: number;
+  extraBc: number;
+  extraC4: number;
+  extra114: number;
+  extra11c: number;
+  id0: number;
+  intEvents?: [string, {mode: number; from: number; target: number; duration: number; delay: number; easing: number; elapsed: number}][];
+}
+
 interface PlayerSave {
   version: 1;
   vm: SiglusCheckpoint;
@@ -382,6 +415,7 @@ interface PlayerSave {
   history?: SiglusHistoryEntry[];
   historyNext?: boolean;
   historyPoints?: [number, HistoryPoint][];
+  worlds?: [number, SiglusWorldSave[]][];
   messageFaces?: [number, [number, SerializedDrawObject][]][];
   messageObjects?: [number, [number, SerializedDrawObject][]][];
   messageOpenAnimations?: [number, {type?: number; time?: number}][];
@@ -576,6 +610,8 @@ export class SiglusPlayer {
   private scriptMouseCursorHideOnoff = -1;
   private scriptMouseCursorHideTime = -1;
   private mouseCursorNo = 0;
+  private mouseCursorTable?: {count: number; def: number; entries: Map<number, string>};
+  private mouseCursorUrls = new Map<number, Promise<string>>();
   private systemSkipDisabled = false;
   private systemCallDepth = 0;
   private get systemCallActive(): boolean {
@@ -765,6 +801,7 @@ export class SiglusPlayer {
   // leaf 0x560da0; viewed iff value == 1). Persisted as [flagNo, value] pairs;
   // legacy bare-number arrays load as value 1.
   private readonly cgFlags = new Map<number, number>();
+  private worldsByPage = new Map<number, SiglusWorld[]>();
   private readonly cgFlagLimit: number;
   private cgEntryFlags?: readonly (number | undefined)[];
   private cgTableLoaded = false;
@@ -1586,7 +1623,9 @@ export class SiglusPlayer {
           const {from, range} = counter;
           let nextElapsed = 0;
           if (range.to !== from) {
-            const raw = Math.trunc((range.duration * (val - from)) / (range.to - from));
+            // Native 0x5c9290: duration*(val-from) wraps int32 (imul at
+            // 0x5c92cc) before signed idiv (0x5c92d0) — replicate the wrap.
+            const raw = Math.trunc(Math.imul(range.duration, val - from) / (range.to - from));
             const maxElapsed = range.loop ? range.duration - 1 : range.duration;
             nextElapsed = Math.max(0, Math.min(maxElapsed, raw));
           }
@@ -1864,6 +1903,26 @@ export class SiglusPlayer {
       if (value !== undefined) this.namaeValues.set(key, String(value));
       return this.namaeValues.get(key) ?? '';
     }
+    // Native intlist bit views (dispatcher 0x55d587: members 3/4/5/7/6 ->
+    // widths 1/2/4/8/16): logical element i packs into dword (i*w)>>5 at
+    // shift (i*w)&31 (get leaf 0x5d2ea0: word idx>>5, sar, and mask).
+    if (page === 78 && list === 0 && path.length === 5 && path[3] === -1) {
+      const bw = ({3: 1, 4: 2, 5: 4, 6: 16, 7: 8} as Record<number, number>)[array!];
+      if (bw !== undefined) {
+        const idx = path[4]!;
+        if (idx < 0) return 0;
+        const word = Math.floor((idx * bw) / 32);
+        if (word >= this.cgFlagCount()) return 0;
+        const shift = (idx * bw) & 31;
+        const mask = (1 << bw) - 1;
+        if (value !== undefined) {
+          const cur = this.cgFlags.get(word) ?? 0;
+          this.cgFlags.set(word, ((cur & ~(mask << shift)) | ((Number(value) << shift) & (mask << shift))) | 0);
+          localStorage.setItem(this.game.saveKey + ':cgtable', JSON.stringify([...this.cgFlags.entries()]));
+        }
+        return ((this.cgFlags.get(word) ?? 0) >> shift) & mask;
+      }
+    }
     // Native cgtable member 0 delegates to the intlist dispatcher on the
     // embedded flag vector (0x55f7d2 lea ecx,[esi+0x38] -> 0x55d3d0):
     // [78,0,-1,idx] is the raw flag element (bound leaf 0x560da0).
@@ -1876,6 +1935,39 @@ export class SiglusPlayer {
       }
       return this.cgFlags.get(idx) ?? 0;
     }
+    // Stage worlds (member 8 -> receiver 0x56e560): raw dwords 0..8,
+    // +0x234 (13), clamped byte +0x238 (17), intevent chans 18..26 and
+    // bool fields 28..31 (+0x250..) — same storage as the command forms.
+    if ((page === 37 || page === 38) && list === 8 && array === -1 && path.length === 5) {
+      const world = this.worldsByPage?.get(page)?.[path[3]!];
+      if (!world) return 0;
+      const sub = path[4]!;
+      if (sub >= 0 && sub <= 8) {
+        if (value !== undefined) world.values[sub] = Number(value) | 0;
+        return this.evalWorldValue(world, sub);
+      }
+      if (sub === 13) {
+        if (value !== undefined) world.extra234 = Number(value) | 0;
+        return world.extra234;
+      }
+      if (sub === 14) return world.id0;
+      if (sub === 17) {
+        if (value !== undefined) {
+          const v = Number(value) | 0;
+          world.extra238 = v < 0 ? 0 : v > 255 ? 255 : v;
+        }
+        return world.extra238;
+      }
+      if (sub >= 18 && sub <= 26) {
+        if (value !== undefined) world.values[sub - 18] = Number(value) | 0;
+        return this.evalWorldValue(world, sub - 18);
+      }
+      if (sub >= 28 && sub <= 31) {
+        if (value !== undefined) world.flags[sub - 28] = Number(value) !== 0;
+        return Number(world.flags[sub - 28]!);
+      }
+      return 0;
+    }
     // global.mask[].x (4) / .y (5) (0x55be20)
     if (
       page === 135 &&
@@ -1884,6 +1976,7 @@ export class SiglusPlayer {
       (path[3] === 4 || path[3] === 5)
     ) {
       const slot = path[2]!;
+      if (slot < 0 || slot >= this.maskCnt()) return 0;
       const axis = path[3] === 4 ? 'x' : 'y';
       if (value !== undefined) {
         this.display.setObjectMaskOffset(slot, axis, Number(value));
@@ -3082,7 +3175,7 @@ export class SiglusPlayer {
         }
       } else if (type === 'qload') {
         if (this.loadAvailable()) {
-          const slot = this.newestSlot(this.quickSaves);
+          const slot = this.newestSlot(this.quickSaves, 0, Infinity, this.saveCount('SAVE.CNT', 10, 10000));
           const target = slot >= 0 ? this.quickSaves.get(slot) : undefined;
           if (target) {
             this.pendingLoadSound = true;
@@ -3139,6 +3232,37 @@ export class SiglusPlayer {
       vm: this.vm.checkpoint(commandResult),
       stage: [...this.stageProperties],
       message: this.display.saveMessage(),
+      worlds: this.worldsByPage?.size
+        ? [...this.worldsByPage].map(
+            ([page, worlds]) =>
+              [
+                page,
+                worlds.map((w) => ({
+                  values: [...w.values],
+                  extra234: w.extra234,
+                  extra238: w.extra238,
+                  flags: [...w.flags],
+                  view240: w.view240,
+                  view244: w.view244,
+                  view24c: w.view24c,
+                  extraBc: w.extraBc,
+                  extraC4: w.extraC4,
+                  extra114: w.extra114,
+                  extra11c: w.extra11c,
+                  id0: w.id0,
+                  intEvents: (() => {
+                    const out: NonNullable<SiglusWorldSave['intEvents']> = [];
+                    for (const [k, ev] of w.intEvents) {
+                      const elapsed = ev.savedElapsed ?? Math.max(0, now - ev.started);
+                      if (ev.mode === 0 && elapsed + 1e-6 >= ev.duration + ev.delay) continue;
+                      out.push([k, {mode: ev.mode, from: ev.from, target: ev.target, duration: ev.duration, delay: ev.delay, easing: ev.easing, elapsed}]);
+                    }
+                    return out.length ? out : undefined;
+                  })(),
+                })),
+              ] as [number, SiglusWorldSave[]],
+          )
+        : undefined,
       messageFaces: this.messageFaces?.size
         ? [...this.messageFaces].map(([window, faces]) => [
             window,
@@ -3419,6 +3543,9 @@ export class SiglusPlayer {
       childSortType: saved.childSortType,
       emoteRepX: saved.emoteRepX,
       emoteRepY: saved.emoteRepY,
+      emote: saved.emote
+        ? {...saved.emote, slots: saved.emote.slots.map((slot) => ({...slot}))}
+        : undefined,
       rect: saved.rect ? {...saved.rect} : undefined,
       positionEvents: restoreAxisEvents(saved.positionEvents),
       positionOffsets: saved.positionOffsets
@@ -3771,13 +3898,40 @@ export class SiglusPlayer {
     }
   }
 
-  private newestSlot(slots: Map<number, PlayerSave>, start = 0, count = Infinity): number {
+  private newestSlot(
+    slots: Map<number, PlayerSave>,
+    start = 0,
+    count = Infinity,
+    base = 0,
+  ): number {
+    // Native scans (overall 0x6b2630 / ranged 0x65d040): iterate absolute
+    // slots ascending from `start` for `count` steps (overall form scans
+    // the whole range), skipping slot<0 and absolute>=bound and missing
+    // saves; ranged count<=0 -> -1. Accept candidate iff (time,title) >=
+    // best (compare 0x65c760: time fields +8..+0x24 lexicographic, then
+    // UTF-16 title at +0x428; exact tie accepts the later slot).
+    if (count <= 0) return -1;
+    const saveCnt = this.saveCount('SAVE.CNT', 10, 10000);
+    const bound =
+      base === 0 ? saveCnt : saveCnt + this.saveCount('QUICK_SAVE.CNT', 3, 10000) + this.saveCount('END_SAVE.CNT', 0, 1);
+    const steps = count === Infinity ? bound - base : count;
     let newest = -1;
-    let timestamp = -Infinity;
-    for (const [slot, save] of slots) {
-      if (slot < start || slot >= start + count || (save.timestamp ?? 0) < timestamp) continue;
-      timestamp = save.timestamp ?? 0;
-      newest = slot;
+    let bestTimestamp = -Infinity;
+    let bestTitle = '';
+    for (let i = 0; i < steps; i++) {
+      const slot = start + i;
+      if (slot < 0) continue;
+      const absolute = base + slot;
+      if (absolute < 0 || absolute >= bound) continue;
+      const save = slots.get(slot);
+      if (!save) continue;
+      const timestamp = save.timestamp ?? 0;
+      const title = save.title ?? '';
+      if (newest < 0 || timestamp > bestTimestamp || (timestamp === bestTimestamp && title >= bestTitle)) {
+        newest = slot;
+        bestTimestamp = timestamp;
+        bestTitle = title;
+      }
     }
     return newest;
   }
@@ -3928,6 +4082,36 @@ export class SiglusPlayer {
       this.localExtraModeExist.set(index, value);
     this.excallFlags.clear();
     for (const [slot, val] of save.excallFlags ?? []) this.excallFlags.set(slot, val);
+    (this.worldsByPage ??= new Map()).clear();
+    for (const [page, worlds] of save.worlds ?? []) {
+      const restored: SiglusWorld[] = [];
+      for (const w of worlds) {
+        restored.push({
+          ...w,
+          values: [...w.values],
+          flags: [...w.flags],
+          intEvents: new Map(
+            (w.intEvents ?? []).map(([k, ev]) => {
+              const started = performance.now() - ev.elapsed;
+              return [
+                k,
+                {
+                  mode: ev.mode,
+                  from: ev.from,
+                  target: ev.target,
+                  duration: ev.duration,
+                  delay: ev.delay,
+                  easing: ev.easing,
+                  started,
+                  endAt: started + Math.max(0, ev.duration + ev.delay),
+                },
+              ] as [string, ObjectIntEvent];
+            }),
+          ),
+        });
+      }
+      this.worldsByPage.set(page, restored);
+    }
     this.namaeValues.clear();
     for (const [slot, val] of save.namaeValues ?? []) this.namaeValues.set(slot, val);
     if (save.namaeIds) {
@@ -5462,11 +5646,187 @@ export class SiglusPlayer {
     this.cgEntryFlags = flags;
   }
 
+  private maskCnt(): number {
+    // Native MASK.CNT (preset 16 at 0x69654c; parser 0x69d8c5 %d via
+    // 0x6be460, validator 0x6a2d80 signed [0,256] else preset retained).
+    const parsed = configIntPrefix(this.game?.config?.get('MASK.CNT'), 16);
+    return parsed >= 0 && parsed <= 256 ? parsed : 16;
+  }
+
   private cgFlagCount(): number {
     // Native CGTABLE_FLAG_CNT (preset 1000 at 0x696532, validated [0,10000] at
     // 0x69d7ed, sizes cgtable flag intlist [esi+0x38] at 0x689879).
     const parsed = configIntPrefix(this.game?.config?.get('CGTABLE_FLAG_CNT'), 1000);
     return parsed >= 0 && parsed <= 10000 ? parsed : 1000;
+  }
+
+  private freshWorld(): SiglusWorld {
+    const world: SiglusWorld = {
+      values: [0, 0, -1000, 0, 0, 0, 0, 1, 0],
+      extra234: 0,
+      extra238: 0,
+      flags: [false, false, false, false],
+      view240: 0,
+      view244: 0,
+      view24c: 0,
+      extraBc: 0,
+      extraC4: 0,
+      extra114: 0,
+      extra11c: 0,
+      id0: 0,
+      intEvents: new Map(),
+    };
+    return world;
+  }
+
+  private resetWorld(world: SiglusWorld): void {
+    // Native reset leaf 0x617ad0: raw fields zeroed except member2 (-1000
+    // at +0x104) and member7 (+0x1e0 = 1); chan structs cleared.
+    world.values = [0, 0, -1000, 0, 0, 0, 0, 1, 0];
+    world.extra234 = 0;
+    world.extra238 = 0;
+    world.flags = [false, false, false, false];
+    world.view240 = 0;
+    world.view244 = 0;
+    world.view24c = 0;
+    world.extraBc = 0;
+    world.extraC4 = 0;
+    world.extra114 = 0;
+    world.extra11c = 0;
+    world.intEvents.clear();
+  }
+
+  private evalWorldValue(world: SiglusWorld, chan: number): number {
+    const key = `w:${chan}`;
+    const ev = world.intEvents.get(key);
+    if (ev) {
+      const now = performance.now();
+      const v = evalObjectIntEvent(ev, now);
+      if (v !== undefined) {
+        world.values[chan] = siglusTruncateInt32(v);
+        if (ev.mode === 0 && now >= ev.endAt) world.intEvents.delete(key);
+      }
+    }
+    return world.values[chan]!;
+  }
+
+  private worldCommand(
+    page: number,
+    member: number,
+    path: number[],
+    args: readonly Argument[],
+  ): Promise<Value | undefined> | Value | undefined {
+    const n = (i: number) => Number(args[i] ?? 0);
+    let worlds = (this.worldsByPage ??= new Map()).get(page);
+    if (!worlds) this.worldsByPage.set(page, (worlds = []));
+    if (member === 8) {
+      if (path.length === 3) {
+        if (path[2] === 1) {
+          // Native 0x566771..0x566782: pushes old count (0-based index of new world).
+          const index = worlds.length;
+          worlds.push(this.freshWorld());
+          return index;
+        }
+        if (path[2] === 2) {
+          if (worlds.length) worlds.pop();
+          return 0;
+        }
+        return undefined;
+      }
+      if (path[2] !== -1 || path.length < 5) return undefined;
+      const world = worlds[path[3]!];
+      if (!world) return 0;
+      const sub = path[4]!;
+      if (sub >= 0 && sub <= 8) {
+        if (path.length === 5) {
+          if (args.length) {
+            world.values[sub] = n(0) | 0;
+            return 0;
+          }
+          return this.evalWorldValue(world, sub);
+        }
+        return undefined;
+      }
+      if (sub === 9 || sub === 16) {
+        // Spherical recompute (0x56e92c / 0x56ea47): angles are decNow-degrees
+        // converted as (arg/10) * [0xa86bf8] in f64, dist arg0 re-multiplied
+        // per component; stores via cvttsd2si.
+        const dist = n(0);
+        const a1 = (n(1) / 10) * 0.01745329238474369;
+        const a2 = (n(2) / 10) * 0.01745329238474369;
+        const cosA2 = Math.cos(a2);
+        const sinA1 = Math.sin(a1);
+        const cosA1 = Math.cos(a1);
+        const sinA2 = Math.sin(a2);
+        if (sub === 9) {
+          world.values[0] = siglusTruncateInt32(world.values[3]! - sinA1 * dist * cosA2);
+          world.values[1] = siglusTruncateInt32(world.values[4]! + sinA2 * dist);
+          world.values[2] = siglusTruncateInt32(world.values[5]! - cosA1 * dist * cosA2);
+        } else {
+          world.values[3] = siglusTruncateInt32(world.values[0]! + sinA1 * dist * cosA2);
+          world.values[4] = siglusTruncateInt32(world.values[1]! + sinA2 * dist);
+          world.values[5] = siglusTruncateInt32(world.values[2]! + cosA1 * dist * cosA2);
+        }
+        return 0;
+      }
+      if (sub >= 10 && sub <= 12) {
+        const base = (sub - 10) * 3;
+        world.values[base] = n(0) | 0;
+        world.values[base + 1] = n(1) | 0;
+        world.values[base + 2] = n(2) | 0;
+        return 0;
+      }
+      if (sub === 13) {
+        if (args.length) world.extra234 = n(0) | 0;
+        return args.length ? 0 : world.extra234;
+      }
+      if (sub === 14) return world.id0;
+      if (sub === 15) {
+        this.resetWorld(world);
+        return 0;
+      }
+      if (sub === 17) {
+        if (args.length) {
+          const v = n(0) | 0;
+          world.extra238 = v < 0 ? 0 : v > 255 ? 255 : v;
+          return 0;
+        }
+        return world.extra238;
+      }
+      if (sub >= 18 && sub <= 26) {
+        const chan = sub - 18;
+        if (path.length === 5) return this.evalWorldValue(world, chan);
+        const op = path[5]!;
+        return this.runObjectIntEvent(
+          world as unknown as DrawObject,
+          `w:${chan}`,
+          op,
+          args,
+          () => this.evalWorldValue(world, chan),
+          (v) => {
+            world.values[chan] = v | 0;
+          },
+        );
+      }
+      if (sub === 27) {
+        world.extraBc = world.values[0]!;
+        world.extra114 = world.values[2]!;
+        world.view240 = n(2) | 0;
+        world.view244 = n(3) | 0;
+        world.view24c = n(4) | 0;
+        world.values[0] = n(0) | 0;
+        world.extraC4 = world.values[0]!;
+        world.values[2] = n(1) | 0;
+        world.extra11c = world.values[2]!;
+        return 0;
+      }
+      if (sub >= 28 && sub <= 31) {
+        if (args.length) world.flags[sub - 28] = n(0) !== 0;
+        return args.length ? 0 : Number(world.flags[sub - 28]!);
+      }
+      return undefined;
+    }
+    return undefined;
   }
 
   private recordCgSeen(name: string): void {
@@ -5968,7 +6328,108 @@ export class SiglusPlayer {
     return value;
   }
 
+  // Native object-advance leaf 0x5fb290 movie tail (0x5fb9d6): at end of
+  // non-looping playback, auto_free objects are freed (0x5f5100) and
+  // others pause (+0x26b=1). Runs every frame tick regardless of waits.
+  private effectiveMouseCursor(): number {
+    const table = this.mouseCursorTable;
+    if (!table) return -1;
+    return this.mouseCursorNo >= 0 && this.mouseCursorNo < table.count
+      ? this.mouseCursorNo
+      : table.def;
+  }
+
+  // Native cursor updater (0x68cd60): the script cursor number is bounded
+  // at use (signed js / CNT jle -> DEFAULT entry at 0x68cf29-0x68cf3f);
+  // the table comes from MOUSE_CURSOR.CNT/DEFAULT/.%d Gameexe lines
+  // (parser 0x69ac18, validator [0,256], entries idx<CNT via 0x6a2fc0).
+  // Hide-timer application (bc/c0 paths at 0x68cee9+) not yet mirrored.
+  private updateMouseCursor(): void {
+    const stage = this.display?.stage as HTMLElement | undefined;
+    if (!stage?.style) return;
+    if (!this.mouseCursorTable) {
+      const cntRaw = configIntPrefix(this.game?.config?.get('MOUSE_CURSOR.CNT'), 0);
+      const count = cntRaw >= 0 && cntRaw <= 256 ? cntRaw : 0;
+      const defRaw = configIntPrefix(this.game?.config?.get('MOUSE_CURSOR.DEFAULT'), 0);
+      const entries = new Map<number, string>();
+      for (const [key, value] of this.game?.config ?? []) {
+        const m = /^MOUSE_CURSOR\.(\d+)$/.exec(key);
+        if (!m) continue;
+        const idx = Number(m[1]);
+        if (idx >= count) continue;
+        const file = value.split('"')[1] ?? value.trim();
+        if (file) entries.set(idx, file);
+      }
+      this.mouseCursorTable = {count, def: defRaw >= 0 && defRaw < count ? defRaw : -1, entries};
+    }
+    const eff = this.effectiveMouseCursor();
+    if (eff < 0 || !this.mouseCursorTable.entries.has(eff)) {
+      stage.style.cursor = '';
+      return;
+    }
+    let pending = (this.mouseCursorUrls ??= new Map()).get(eff);
+    if (!pending) {
+      const file = this.mouseCursorTable.entries.get(eff)!;
+      const lower = file.toLowerCase();
+      const source = this.game?.files?.get(`dat/${lower}`) ?? this.game?.files?.get(lower);
+      if (!source) {
+        stage.style.cursor = '';
+        return;
+      }
+      pending = (async () => {
+        try {
+          const bytes = new Uint8Array(await source.read(0, source.size));
+          if (typeof URL.createObjectURL !== 'function') return '';
+          const url = URL.createObjectURL(new Blob([bytes]));
+          let hx = 0;
+          let hy = 0;
+          if (bytes.byteLength >= 10) {
+            const v = new DataView(bytes.buffer, bytes.byteOffset, 10);
+            hx = v.getUint16(6, true);
+            hy = v.getUint16(8, true);
+          }
+          return `url(${url}) ${hx} ${hy}, auto`;
+        } catch {
+          return '';
+        }
+      })();
+      this.mouseCursorUrls.set(eff, pending);
+    }
+    void pending.then((url) => {
+      if (url && this.effectiveMouseCursor() === eff) stage.style.cursor = url;
+    });
+  }
+
+  private sweepEndedMovies(): void {
+    this.updateMouseCursor();
+    this.audio?.processPendingBgmResume?.();
+    const pages: Map<number, DrawObject>[] = [];
+    if (this.objects?.[0]) pages.push(this.objects[0]);
+    if (this.objects?.[1]) pages.push(this.objects[1]);
+    if (this.systemObjects) pages.push(this.systemObjects);
+    if (this.systemBackObjects) pages.push(this.systemBackObjects);
+    if (this.messageObjects) for (const p of this.messageObjects.values()) pages.push(p);
+    if (this.messageFaces) for (const p of this.messageFaces.values()) pages.push(p);
+    for (const page of pages) {
+      for (const [id, object] of [...page]) {
+        const movie = object.movie;
+        if (!movie || !object.movieMeta || object.movieMeta.loop) continue;
+        const duration = movie.duration | 0;
+        if (duration <= 0 || movie.rawTime < duration) continue;
+        if (object.movieMeta.autoFree) {
+          if (page.get(id) !== object) continue;
+          page.delete(id);
+          this.markObjectsDirty([38, 2, -1, id]);
+          this.releaseUnusedObjectMovies();
+        } else if (movie.playing) {
+          movie.pause();
+        }
+      }
+    }
+  }
+
   private async tickFrameActions(): Promise<void> {
+    this.sweepEndedMovies();
     if (this.pendingButtonCalls.length) await this.flushButtonCalls();
     if (this.tickingFrameActions || !this.frameActions.size) return;
     this.tickingFrameActions = true;
@@ -6738,6 +7199,8 @@ export class SiglusPlayer {
       }
       return this.counter(this.sceneCounters, id, operation, args);
     }
+    if ((root === 37 || root === 38) && member === 8)
+      return this.worldCommand(root, member, path, args);
     if ((root === 37 || root === 38) && member === 2) return this.objectCommand({...command, path});
     if (root === 38 && member === 3) {
       // Native 1.1.141.3 0x553e80 (jump table 0x555520): stage.mwnd[idx].*
@@ -6791,6 +7254,24 @@ export class SiglusPlayer {
         }
         if (op === 8) {
           this.display.setMessageTextColor(args.length ? n(0) : -1, idx);
+          return 0;
+        }
+        if (op === 84) {
+          // pen offset ([layer+0xe8/+0xec], 0x554c3c): () resets to the
+          // layer defaults, (x,y) sets the pen base for subsequent text.
+          if (idx === this.display.messageWindow) {
+            if (args.length === 0) this.display.resetMwndPenOffset();
+            else if (args.length === 2) this.display.setMwndPenOffset(n(0) | 0, n(1) | 0);
+          }
+          return 0;
+        }
+        if (op === 86) {
+          // layer tuple (+0x194..+0x1a0, flag +0x1a7; leaf 0x5ea0d0):
+          // () clears only the flag; (a..) stores tuple + sets flag.
+          if (idx === this.display.messageWindow) {
+            if (args.length === 0) this.display.clearMwndLayerTupleFlag();
+            else if (args.length <= 4) this.display.setMwndLayerTuple([n(0), n(1), n(2), n(3)]);
+          }
           return 0;
         }
         if (op === 9 || op === 26 || op === 27) return this.messageVoice(command, op, idx);
@@ -7462,16 +7943,35 @@ export class SiglusPlayer {
         if (member === 338) return Number(Boolean(entry && entry.voices.length > 0));
         return Number(Boolean(entry && this.historyPoints.has(entry)));
       }
+      const quickCountOf = (key: string, preset: number, max: number): number => {
+        const parsed = configIntPrefix(this.game?.config?.get(key), preset);
+        return parsed >= 0 && parsed <= max ? parsed : preset;
+      };
+      const quickUnifiedSlot = (rel: number): [Map<number, PlayerSave>, number] | undefined => {
+        const saveCnt = quickCountOf('SAVE.CNT', 10, 10000);
+        const total = saveCnt + quickCountOf('QUICK_SAVE.CNT', 3, 10000) + quickCountOf('END_SAVE.CNT', 0, 1);
+        const abs = (rel + saveCnt) | 0;
+        if (abs < 0 || abs >= total) return undefined;
+        if (abs < saveCnt) return [this.saves, abs];
+        if (abs < saveCnt + quickCountOf('QUICK_SAVE.CNT', 3, 10000))
+          return [this.quickSaves, abs - saveCnt];
+        return [this.endSaves, abs - saveCnt - quickCountOf('QUICK_SAVE.CNT', 3, 10000)];
+      };
+      const quickSlotAt = (rel: number): PlayerSave | undefined => {
+        const addr = quickUnifiedSlot(rel);
+        return addr ? addr[0]?.get(addr[1]) : undefined;
+      };
       if (member === 69 || member === 169)
-        return Number(Boolean(member === 69 ? this.saveSlot(n(0)) : this.quickSaves.get(n(0))));
+        return Number(Boolean(member === 69 ? this.saveSlot(n(0)) : quickSlotAt(n(0))));
       if (member === 79 || member === 170)
         return this.newestSlot(
           member === 79 ? this.saves : this.quickSaves,
           n(0),
           args.length > 1 ? n(1) : Infinity,
+          member === 79 ? 0 : this.saveCount('SAVE.CNT', 10, 10000),
         );
       const slot = this.saveSlot(n(0));
-      const quick = this.quickSaves.get(n(0));
+      const quick = quickSlotAt(n(0));
       if (member === 78 || member === 179) return (member === 78 ? slot : quick)?.title ?? '';
       if (member === 320) return slot ? (slot.appendDir ?? this.game.appendDir ?? '') : '';
       if (member === 321) return slot ? (slot.appendName ?? this.game.appendName ?? '') : '';
@@ -7481,9 +7981,9 @@ export class SiglusPlayer {
       if (member === 180 || member === 181) {
         const save = member === 180 ? slot : quick;
         if (save) {
-          const [slots, index] =
-            member === 180 ? this.saveSlotAddress(n(0)) : ([this.quickSaves, n(0)] as const);
-          await this.writeSlot(slots, index, {...save, comment: s(1)});
+          const addr =
+            member === 180 ? this.saveSlotAddress(n(0)) : quickUnifiedSlot(n(0));
+          if (addr) await this.writeSlot(addr[0], addr[1], {...save, comment: s(1)});
         }
         return 0;
       }
@@ -7970,11 +8470,19 @@ export class SiglusPlayer {
         this.vm.returnToMenu();
       }
       if (member === 11 || member === 12) {
-        if (!args.length) {
+        // Native 0x56a10f/0x56a162: al_id selects the form (0=global byte,
+        // 1=per-button signed-bounds-checked; >=2 no-op). The global toggle
+        // never clears the per-button vector (gate reads both at 0x615f75).
+        const positional = args.length - command.named.length;
+        if (positional === 0) {
           this.messageButtonsEnabled = member === 11;
-          if (member === 11) this.disabledMessageButtons.clear();
-        } else if (member === 11) this.disabledMessageButtons.delete(n(0));
-        else this.disabledMessageButtons.add(n(0));
+        } else if (positional === 1) {
+          const id = n(0) | 0;
+          if (id >= 0 && id < 256) {
+            if (member === 11) this.disabledMessageButtons.delete(id);
+            else this.disabledMessageButtons.add(id);
+          }
+        }
         return 0;
       }
       if (member === 286) {
@@ -8348,7 +8856,16 @@ export class SiglusPlayer {
         return created;
       };
       if (member === 1) {
-        if (hasValidScene()) this.appendHistory({name: '', text: [{text: s(0)}], voices: []});
+        // insert_msg (0x555bb6 -> go-next 0x680d40 -> add_msg 0x65a830):
+        // advance only when the current slot is occupied (text present,
+        // leaf 0x680d40), then append into the current slot; empty text
+        // creates no entry (leaf length gate 0x65a85d).
+        if (hasValidScene() && s(0)) {
+          const last = this.backlog.at(-1);
+          if (last && !this.historyNext && last.text.some((f) => f.text.length > 0))
+            this.historyNext = true;
+          ensureLast().text.push({text: s(0)});
+        }
         return 0;
       }
       if (member === 2) {
@@ -8362,17 +8879,31 @@ export class SiglusPlayer {
         return 0;
       }
       if (member === 3) {
-        if (hasValidScene()) ensureLast().text.push({text: s(0)});
+        // add_msg leaf 0x65a830: empty message string skips entry creation.
+        if (hasValidScene() && s(0)) ensureLast().text.push({text: s(0)});
         return 0;
       }
       if (member === 4) {
+        // add_koe leaf 0x680d90: negative id is a total no-op (js at
+        // 0x680da3); dispatcher al_id forms (0x555bd9): 1 positional ->
+        // (id,-1), 2 positional -> (id,chara), >=3 -> (0,-1) regardless.
         if (hasValidScene()) {
-          ensureLast().voices.push({id: n(0), character: positional > 1 ? n(1) : undefined});
+          let id = 0;
+          let character: number | undefined = -1;
+          if (positional === 1) {
+            id = n(0) | 0;
+            character = undefined;
+          } else if (positional === 2) {
+            id = n(0) | 0;
+            character = n(1) | 0;
+          }
+          if (id >= 0) ensureLast().voices.push({id, character});
         }
         return 0;
       }
       if (member === 5) {
-        if (hasValidScene()) ensureLast().name = s(0);
+        // add_namae leaf 0x680e40: empty name is a total no-op (0x680e50).
+        if (hasValidScene() && s(0)) ensureLast().name = s(0);
         return 0;
       }
       if (member === 6) {
@@ -8746,6 +9277,52 @@ export class SiglusPlayer {
           localStorage.setItem(this.game.saveKey + ':cgtable', JSON.stringify([...this.cgFlags.entries()]));
           return 0;
         }
+        const bitWidth = ({3: 1, 4: 2, 5: 4, 6: 16, 7: 8} as Record<number, number>)[sub!];
+        if (bitWidth !== undefined) {
+          const getBit = (idx: number): number => {
+            if (idx < 0) return 0;
+            const word = Math.floor((idx * bitWidth) / 32);
+            if (word >= count) return 0;
+            return ((this.cgFlags.get(word) ?? 0) >> ((idx * bitWidth) & 31)) & ((1 << bitWidth) - 1);
+          };
+          const setBit = (idx: number, val: number): void => {
+            if (idx < 0) return;
+            const word = Math.floor((idx * bitWidth) / 32);
+            if (word >= count) return;
+            const shift = (idx * bitWidth) & 31;
+            const mask = ((1 << bitWidth) - 1) << shift;
+            const cur = this.cgFlags.get(word) ?? 0;
+            this.cgFlags.set(word, ((cur & ~mask) | ((val << shift) & mask)) | 0);
+          };
+          const persist = () =>
+            localStorage.setItem(this.game.saveKey + ':cgtable', JSON.stringify([...this.cgFlags.entries()]));
+          if (path.length === 5 && path[3] === -1) {
+            const idx = path[4]!;
+            if (args.length) {
+              setBit(idx, n(0) | 0);
+              persist();
+              return undefined;
+            }
+            return getBit(idx);
+          }
+          if (path.length === 4 && path[3] === 1) {
+            const start = n(0) | 0;
+            for (let i = 1; i < args.length; i++) setBit(start + i - 1, Number(args[i]) | 0);
+            persist();
+            return 0;
+          }
+          if (path.length === 4 && path[3] === 8 && (args.length === 2 || args.length === 3)) {
+            const first = Math.max(0, n(0) | 0);
+            const last = n(1) | 0;
+            const fill = args.length >= 3 ? n(2) | 0 : 0;
+            if (last >= first) {
+              for (let idx = first; idx <= last; idx++) setBit(idx, fill);
+              persist();
+            }
+            return 0;
+          }
+          if (path.length === 4 && path[3] === 9) return (count * (32 / bitWidth)) | 0;
+        }
         this.recordUnhandled(this.unhandledCommands, path, command.scene, command.line);
         return 0;
       }
@@ -8931,8 +9508,10 @@ export class SiglusPlayer {
         return 0;
       }
     }
+    if (root === 135 && member === 1 && path.length === 2) return this.maskCnt();
     if (root === 135 && member === -1 && path.length === 4 && (path[3] === 0 || path[3] === 1)) {
       const slot = path[2]!;
+      if (slot < 0 || slot >= this.maskCnt()) return 0;
       await this.display.setObjectMask(slot, path[3] === 0 ? s(0) : undefined);
       if (path[3] === 1) {
         this.maskEvents.delete(`${slot}.x`);
@@ -8949,6 +9528,7 @@ export class SiglusPlayer {
       (path[3] === 2 || path[3] === 3)
     ) {
       const slot = path[2]!;
+      if (slot < 0 || slot >= this.maskCnt()) return 0;
       const axis = path[3] === 2 ? 'x' : 'y';
       const op = path[4]!;
       const evKey = `${slot}.${axis}`;
@@ -9095,6 +9675,13 @@ export class SiglusPlayer {
     }
     if (root === 188 && member === 0 && path.length === 5 && path[2] === -1)
       return this.joypad.state(path[3]!, path[4]!);
+    if (root === 188 && path.length === 3 && member! >= 1 && member! <= 4) {
+      // Native 0x550875: members 1/2 -> axis leaf 0x5534c0 (selector
+      // member-1), members 3/4 -> trigger leaf 0x553580 (selector member-3).
+      return member! <= 2
+        ? this.joypad.axisValue(member! - 1, path[2]!)
+        : this.joypad.triggerValue(member! - 3, path[2]!);
+    }
     if (root === 39 && member === 0) {
       // 1.1.141.3 0x55efb6..0x55efe7 (math.rand): swaps [a, b] when a > b.
       const a = n(0) | 0;
@@ -9177,13 +9764,23 @@ export class SiglusPlayer {
         else this.audio.pauseBgm(fade);
         return 0;
       }
-      if (member === 11 && command.named.every((id) => id === 0)) {
+      if (member === 11) {
+        // Native 0x5641a0: named scan ignores ids != 0, last id-0 wins,
+        // negative delay clamps to 0 (cmovns at 0x5641c1).
+        let delay = 0;
+        for (let i = command.named.length - 1; i >= 0; i--) {
+          if (command.named[i] === 0) {
+            const raw = Number(args[positional + i] ?? 0) | 0;
+            delay = raw < 0 ? 0 : raw;
+            break;
+          }
+        }
         const name = this.audio.bgmName?.();
         if (name) this.recordBgmListened(name);
-        this.audio.resumeBgm(positional ? n(0) : 0, Number(named(0) ?? 0));
+        this.audio.resumeBgm(positional ? Math.max(0, n(0)) : 0, delay);
         return 0;
       }
-      if (member === 12 && !command.named.length) {
+      if (member === 12) {
         const name = this.audio.bgmName?.();
         if (name) this.recordBgmListened(name);
         this.audio.resumeBgm(positional ? Math.max(0, n(0)) : 0);
@@ -9241,10 +9838,12 @@ export class SiglusPlayer {
       }
       if (member === 9) return this.audio.channelLevel('bgm');
       if (member === 6 || member === 7 || member === 8) {
+        // Fade follows the positional form (al_id), not raw args[]:
+        // member6 al1 fade=arg1, members7/8 al1 fade=arg0, al0 fade=0.
         this.audio.setChannelLevel(
           'bgm',
           member === 6 ? n(0) : member === 7 ? 255 : 0,
-          n(member === 6 ? 1 : 0),
+          member === 6 ? (positional > 1 ? n(1) : 0) : positional > 0 ? n(0) : 0,
         );
         return 0;
       }
@@ -9263,18 +9862,19 @@ export class SiglusPlayer {
       const channel = path[2]!;
       const key = `pcm${channel}`;
       const opcode = path[3];
+      const positionalCount = args.length - command.named.length;
       if (opcode === 3 || opcode === 6) return this.waitAudio(key, opcode === 6);
       if (opcode === 4) return this.audio.channelState(key);
       if (opcode === 7 || opcode === 8)
         return this.delay(this.audio.fadeRemaining(key), opcode === 7);
       if (opcode === 5) {
-        // 1.1.141.3 0x5644d0: pcmch.stop() 0-arg overload defaults fade to 100ms.
-        this.audio.stop(key, args.length ? Math.max(0, n(0)) : 100);
+        // 1.1.141.3 0x5644d0: pcmch.stop() al0 overload defaults fade to
+        // 100ms (0x564ab2); al1 fade = arg0. Named values are not positional.
+        this.audio.stop(key, positionalCount >= 1 ? Math.max(0, n(0)) : 100);
         return 0;
       }
       if (opcode === 10) {
-        // 1.1.141.3 0x5644d0: pcmch.pause([fade]) defaults fade to 100ms when 0 args.
-        this.audio.pausePcm(channel, args.length ? Math.max(0, n(0)) : 100);
+        this.audio.pausePcm(channel, positionalCount >= 1 ? Math.max(0, n(0)) : 100);
         return 0;
       }
       if (opcode === 9 && command.named.every((id) => id === 0)) {
@@ -9288,7 +9888,7 @@ export class SiglusPlayer {
         return 0;
       }
       if (opcode === 1 && !command.named.length) {
-        const fade = args.length > 1 ? Math.max(0, n(1)) : 0;
+        const fade = positionalCount > 1 ? Math.max(0, n(1)) : 0;
         this.audio.pcmStart(channel, {resource: s(0), loop: false}, false, fade);
         return this.waitAudio(key, false);
       }
@@ -9298,10 +9898,11 @@ export class SiglusPlayer {
       }
       if (opcode === 12) return this.audio.channelLevel(key);
       if (opcode === 13 || opcode === 14 || opcode === 15) {
+        // Fade by form: 13 al1 -> arg1 else 0; 14/15 al1 -> arg0 else 0.
         this.audio.setChannelLevel(
           key,
           opcode === 13 ? n(0) : opcode === 14 ? 255 : 0,
-          n(opcode === 13 ? 1 : 0),
+          opcode === 13 ? (positionalCount > 1 ? n(1) : 0) : positionalCount > 0 ? n(0) : 0,
         );
         return 0;
       }
@@ -9355,8 +9956,10 @@ export class SiglusPlayer {
             loop: opcode === 2 || opcode === 16 || Boolean(namedNumber(0)),
             volumeType,
             character: namedNumber(6),
-            // Branch flag bytes (0x60f8e0): named(4) -> +0xed ALL-stage gate,
-            // named(5) -> +0xee duck gate, named(11) -> +0xef fade-source.
+            // Branch flag bytes (0x60f8e0): named(4) -> +0xed duck stage 1
+            // ([mgr+0x140] at 0x681e31), named(5) -> +0xee duck stage 2
+            // ([mgr+0x150] at 0x681e5b), named(11) -> +0xef fade-source.
+            // (ALL volume is pre-multiplied into mix slots at 0x682070.)
             applyAllVolume: Boolean(namedNumber(4)),
             bgmFadeTarget: Boolean(namedNumber(5)),
             bgmFadeSource: Boolean(namedNumber(11)),
@@ -9379,10 +9982,11 @@ export class SiglusPlayer {
         return 0;
       }
       if (member === 1 || member === 2 || member === 3) {
+        const sePositional = args.length - command.named.length;
         this.audio.setChannelLevel(
           'se',
           member === 1 ? n(0) : member === 2 ? 255 : 0,
-          n(member === 1 ? 1 : 0),
+          member === 1 ? (sePositional > 1 ? n(1) : 0) : sePositional > 0 ? n(0) : 0,
         );
         return 0;
       }
@@ -9396,8 +10000,10 @@ export class SiglusPlayer {
         return 0;
       }
       if (member === 7) {
-        // The parameterless overload of SE stop uses a 100 ms fade (0x538e2a).
-        this.audio.stop('se', args.length ? Math.max(0, n(0)) : 100);
+        // SE stop al0 overload uses a 100 ms fade (0x564f98); named-only
+        // args are not positional (al0).
+        const sePositional = args.length - command.named.length;
+        this.audio.stop('se', sePositional >= 1 ? Math.max(0, n(0)) : 100);
         return 0;
       }
       if (member === 8 || member === 10) return this.waitAudio('se', member === 10);
@@ -9508,6 +10114,64 @@ export class SiglusPlayer {
       const drawable =
         existing.text || existing.number || existing.movie || existing.frames.length || existing.name;
       return drawable ? 1 : 0;
+    }
+    if (command === 177 || command === 178 || command === 179) {
+      // JT 177 create_emote (0x55b5d1), 178 set slot (0x55c66f -> 0x6005a0),
+      // 179 clear slots (0x55c6cb). Native objects are pre-allocated, so
+      // slot ops materialize the TS record like other creates.
+      const en = (i: number) => Number(args[i] ?? 0);
+      let object = page.get(id!);
+      if (!object) {
+        object = emptyDrawObject();
+        page.set(id!, object);
+      }
+      const blankSlots = () => Array.from({length: 8}, () => ({name: '', value: 0}));
+      if (command === 177) {
+        const positional = args.length - named.length;
+        const namedVal = (i: number): number => {
+          const at = named.indexOf(i);
+          return at >= 0 ? Number(args[positional + at] ?? 0) : 0;
+        };
+        object.emote = {
+          arg0: en(0) | 0,
+          arg1: en(1) | 0,
+          named0: namedVal(0) | 0,
+          named1: namedVal(1) | 0,
+          slots: blankSlots(),
+        };
+        const name = String(args[2] ?? '');
+        if (!name) return 0;
+        object.type = 12;
+        object.name = name;
+        if (args.length > 3) object.visible = en(3) !== 0;
+        // Native 0x55b716..0x55b72b: arg4 (+0x598) -> [esi+0x3b0] (x), arg5 (+0x6fc) -> [esi+0x3dc] (y).
+        object.x = en(4) | 0;
+        object.y = en(5) | 0;
+        return 0;
+      }
+      const emote = (object.emote ??= {
+        arg0: 0,
+        arg1: 0,
+        named0: 0,
+        named1: 0,
+        slots: blankSlots(),
+      });
+      if (command === 178) {
+        const idx = en(0) | 0;
+        if (idx < 0 || idx > 7) return 0;
+        emote.slots[idx] = {
+          name: String(args[1] ?? ''),
+          value: args.length - named.length >= 3 ? en(2) | 0 : 0,
+        };
+        return 0;
+      }
+      if (args.length === 0) {
+        emote.slots = blankSlots();
+      } else {
+        const idx = en(0) | 0;
+        if (idx >= 0 && idx <= 7) emote.slots[idx] = {name: '', value: 0};
+      }
+      return 0;
     }
     if (command === 123) {
       // 1.1.141.3: 0x55c529 -> 0x689020 returns 0 (normal), 1 (hit/hover), or 2 (push/pressed).

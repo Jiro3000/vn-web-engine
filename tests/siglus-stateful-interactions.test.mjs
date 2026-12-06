@@ -1143,6 +1143,7 @@ test('Stateful interaction: display buttonHitPath empty bounds, numberGraphicCac
   pv.setUint32(68, entryOff, true);
   pv.setUint32(72, 1, true);
   pv.setUint32(76, sceneBase, true);
+  pv.setUint32(88, 1, true); // word22 > 0: packed (non-raw) branch
   pv.setUint32(nameIdxOff, 0, true);
   pv.setUint32(nameIdxOff + 4, 2, true);
   pck.set(nameBuf, nameDataOff);
@@ -1151,6 +1152,66 @@ test('Stateful interaction: display buttonHitPath empty bounds, numberGraphicCac
   pck.set(packedScene, sceneBase);
   const parsedPack = new SiglusScenePack(pck);
   assert.deepEqual(parsedPack.scene('s0').strings, ['A', 'BC']);
+});
+
+test('Scene.pck signed word22<=0 takes the raw-copy branch (#99)', async () => {
+  const {SiglusScenePack} = await import('../dist/formats/siglus/scene-pack.js');
+  // Plain (unpacked, un-XORed) scene buffer with one string 'A'.
+  const s0 = Buffer.from('A', 'utf16le');
+  const s0Enc = Buffer.from(s0); // index 0 string key is (0 * 0x7087) & 0xffff = 0
+  const codeOff = 132;
+  const strIdxOff = 136;
+  const strDataOff = 152;
+  const sceneBuf = new Uint8Array(strDataOff + s0Enc.length);
+  const sv = new DataView(sceneBuf.buffer);
+  sv.setUint32(0, 132, true);
+  sv.setUint32(4, codeOff, true);
+  sv.setUint32(8, 1, true);
+  sv.setUint32(12, strIdxOff, true);
+  sv.setUint32(16, 1, true);
+  sv.setUint32(20, strDataOff, true);
+  sv.setUint32(strIdxOff + 0, 0, true);
+  sv.setUint32(strIdxOff + 4, 1, true);
+  sceneBuf.set(s0Enc, strDataOff);
+  const buildPack = (word21, word22, secondSize) => {
+    const nameIdxOff = 92;
+    const nameDataOff = 108;
+    const entryOff = 116;
+    const sceneBase = 132;
+    const pck = new Uint8Array(sceneBase + sceneBuf.length);
+    const pv = new DataView(pck.buffer);
+    pv.setUint32(0, 92, true);
+    pv.setUint32(52, nameIdxOff, true);
+    pv.setUint32(56, 2, true);
+    pv.setUint32(60, nameDataOff, true);
+    pv.setUint32(68, entryOff, true);
+    pv.setUint32(72, 2, true);
+    pv.setUint32(76, sceneBase, true);
+    pv.setUint32(84, word21, true);
+    pv.setUint32(88, word22, true);
+    pv.setUint32(nameIdxOff, 0, true);
+    pv.setUint32(nameIdxOff + 4, 2, true);
+    pv.setUint32(nameIdxOff + 8, 2, true);
+    pv.setUint32(nameIdxOff + 12, 2, true);
+    pck.set(Buffer.from('s0s1', 'utf16le'), nameDataOff);
+    pv.setUint32(entryOff, 0, true);
+    pv.setUint32(entryOff + 4, sceneBuf.length, true);
+    pv.setUint32(entryOff + 8, 0, true);
+    pv.setUint32(entryOff + 12, secondSize, true);
+    pck.set(sceneBuf, sceneBase);
+    return pck;
+  };
+  // word22 = -1 (signed) with word21=1: raw branch, constructor must not
+  // attempt the embedded-key span (which would throw out of range).
+  const rawPack = new SiglusScenePack(buildPack(1, 0xffffffff, sceneBuf.length));
+  assert.deepEqual(rawPack.scene('s0').strings, ['A'], 'raw scene bytes parsed verbatim');
+  // word22 = 0 also raw.
+  const rawPack0 = new SiglusScenePack(buildPack(0, 0, sceneBuf.length));
+  assert.deepEqual(rawPack0.scene('s1').strings, ['A']);
+  // Signed-negative entry size: zero-size entry; other scene unaffected.
+  const badPack = new SiglusScenePack(buildPack(1, 0xffffffff, 0xffffffff));
+  assert.deepEqual(badPack.scene('s0').strings, ['A']);
+  assert.throws(() => badPack.scene('s1'), /Invalid Siglus scene s1/);
 });
 
 test('Phase 5 Ghidra fix: database root 105 dispatch (0x55fb30) supports check_item_no=3, check_column_no=4, find_num=5, find_str=6, find_str_real=7', async () => {
@@ -1303,6 +1364,16 @@ test('Phase 5 Ghidra fix: cgtable root 78 (0x55f780) supports set_disable=7, set
     assert.equal(player.property([78, 0, -1, 9999]), 0, 'OOB get is 0');
     player.property([78, 0, -1, 9999], 9);
     assert.equal(player.property([78, 0, -1, 9999]), 0, 'OOB write skipped');
+    // #95: bit views pack logical elements into the flag dwords
+    // (width-1 leaf 0x5d2ea0: word idx>>5, shift idx&31, mask 1).
+    await call([78, 3], 'EV01_A', 10);
+    assert.equal(await call([78, 0, 3, -1, 321]), 1, 'bit 1 of dword 10');
+    assert.equal(await call([78, 0, 3, -1, 320]), 0, 'bit 0 of dword 10');
+    player.property([78, 0, 3, -1, 322], 1);
+    assert.equal(await call([78, 2], 'EV01_A'), 14, 'property bit write visible by name');
+    assert.equal(await call([78, 0, 6, 9]), 2000, 'width-16 get_size = count*2');
+    await call([78, 0, 4, 1], 160, 3);
+    assert.equal(await call([78, 2], 'EV01_A'), 15, 'width-2 sets replaces low bits');
   } finally {
     if (prevStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = prevStorage;
@@ -1474,6 +1545,12 @@ test('Phase 5 Ghidra fix: counter root 40 (0x560090) supports start_frame=10, st
   assert.equal(await call([40, -1, 2, 14]), 1);
   assert.equal(await call([40, -1, 2, 7], 0), 1);
   assert.equal(await call([40, -1, 2, 7], 100), 0);
+
+  // #103: set inverse-map wraps duration*(val-from) in int32 (imul 0x5c92cc)
+  await call([40, -1, 9, 10], 0, 50000, 50000);
+  await call([40, -1, 9, 0], 50000);
+  await call([40, -1, 9, 4]); // pause freezes elapsed
+  assert.equal(await call([40, -1, 9, 1]), 0, 'imul wrap goes negative -> elapsed clamps to 0');
 
   // #14: loop-frame duration <= 0 returns `to` immediately — native get leaf
   // 0x5c91e0 tests duration (signed jg at 0x5c91f5) before loop handling, and
@@ -1781,6 +1858,34 @@ test('Phase 5 Batch 4 Ghidra fixes: object 1-arg disp defaults, color clamping [
 
   await cmd(5, [116], [0]);
   assert.equal(prop(5, [0]), 0, '1-arg create_save_thumb must default disp=0');
+
+  // #102: create_emote (177) type 12 + slot set/clear (178/179).
+  await cmd(7, [177], [10, 20, 'act', 1, 100, 200]);
+  assert.equal(await cmd(7, [62]), 'act');
+  assert.equal(prop(7, [3]), 100, 'emote x from arg4');
+  assert.equal(prop(7, [4]), 200, 'emote y from arg5');
+  assert.equal(prop(7, [0]), 1, 'disp from arg3');
+  assert.equal(await cmd(7, [174]), 1, 'type 12 exists');
+  await cmd(8, [177], [0, 0, '']);
+  assert.equal(await cmd(8, [174]), 0, 'empty name leaves untyped object');
+  assert.equal(await cmd(8, [62]), '');
+  const emoteObj = player.object([37, 2, -1, 7]);
+  await cmd(7, [178], [3, 'smile', 42]);
+  assert.deepEqual(emoteObj.emote.slots[3], {name: 'smile', value: 42});
+  await cmd(7, [178], [4, 'wave', 99], [2]);
+  assert.deepEqual(
+    emoteObj.emote.slots[4],
+    {name: 'wave', value: 0},
+    'named value does not count as third positional (Trap 1)',
+  );
+  await cmd(7, [178], [8, 'nope', 1]);
+  await cmd(7, [178], [-1, 'nope', 1]);
+  assert.deepEqual(emoteObj.emote.slots[3], {name: 'smile', value: 42}, 'OOB slot index no-op');
+  await cmd(7, [179], [3]);
+  assert.deepEqual(emoteObj.emote.slots[3], {name: '', value: 0}, 'single-slot clear');
+  await cmd(7, [178], [1, 'a', 1]);
+  await cmd(7, [179]);
+  assert.ok(emoteObj.emote.slots.every((s) => s.name === '' && s.value === 0), 'bare 179 clears all');
 
   // 2. disc-010: get_pixel_color_a/r/g/b (100..103) with 2 args MUST query pattern 0, NOT object.pattern!
   await cmd(6, [38], ['spr', 1, 0, 0, 2]); // pattern = 2
@@ -2969,6 +3074,26 @@ test('Engine parity (disc-040..042): audio set_volume fadeRemaining & pcmch wait
   const maskNegEv = maskEventLog.at(-1).ev;
   assert.equal(maskNegEv.delay, -500, 'mask x_eve.set negative delay preserved');
   assert.ok(Math.abs(maskNegEv.endAt - maskNegEv.started - 500) < 1);
+
+  // #96: MASK.CNT validated [0,256] preset 16; mask slots bound-checked
+  // against it (resolver 0x561d60 signed js/jle exits).
+  assert.equal(await pMask.command({path: [135, 1], args: [], named: [], scene: 's', line: 15}), 16, 'mask.cnt default preset');
+  pMask.game.config.set('MASK.CNT', '3');
+  assert.equal(await pMask.command({path: [135, 1], args: [], named: [], scene: 's', line: 15}), 3);
+  pMask.game.config.set('MASK.CNT', '300');
+  assert.equal(await pMask.command({path: [135, 1], args: [], named: [], scene: 's', line: 15}), 16, 'validator rejects >256, preset retained');
+  pMask.game.config.set('MASK.CNT', '3');
+  let offsetSets = 0;
+  const origSetOffset = pMask.display.setObjectMaskOffset;
+  pMask.display.setObjectMaskOffset = (...a) => {
+    offsetSets++;
+    return origSetOffset(...a);
+  };
+  assert.equal(pMask.property([135, -1, 2, 4], 123), 123, 'in-range x round-trips');
+  assert.equal(pMask.property([135, -1, 3, 4], 123), 0, 'OOB set skipped, get 0');
+  assert.equal(pMask.property([135, -1, 3, 4]), 0);
+  assert.equal(pMask.property([135, -1, -1, 4], 7), 0, 'negative slot get 0');
+  assert.equal(offsetSets, 1, 'no display entry created by OOB writes');
 
   // 4) disc-042: object.click_disable (prop 139) marks stage objects dirty only when changed
   const pClick = makeMockPlayer();
@@ -4591,6 +4716,7 @@ test('Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_
   assert.equal(await sys(289), -1, 'clearMessageWaitState clears lastKoeNo (0x5542e0)');
 
   // disc-101: syscom 322/323 (quick save append_dir/name) & 294/295 (current save-point title/message)
+  player.game.config.set('QUICK_SAVE.CNT', '1');
   assert.equal(await sys(322, 0), '', 'missing quick save returns empty append_dir');
   assert.equal(await sys(323, 0), '', 'missing quick save returns empty append_name');
   player.quickSaves.set(0, {version: 1, appendDir: 'qdir', appendName: 'qname'});
@@ -4603,6 +4729,7 @@ test('Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_
   };
   assert.equal(await sys(294), 'Chapter 1');
   assert.equal(await sys(295), 'HelloWorld');
+  player.game.config.set('QUICK_SAVE.CNT', '0');
 
   // disc-102: wipe mode 60 negative softness -> 0 (0x61c210) & qsave/qload honor QUICK_SAVE.CNT > 0 (0x602670)
   await player.command({path: [7], args: [60, 300, 0, [-3, 1, 0]], named: [], scene: 'main', line: 4});
@@ -4644,6 +4771,209 @@ test('Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_
   assert.equal(await isSkipping({systemSkipDisabled: true, skipTriggerFired: true}), 0, 'skip-disable gate');
   assert.equal(await isSkipping({skipTriggerFired: true}), 1, 'trigger fired');
   assert.equal(await isSkipping({}), 0, 'all clear');
+
+  // #97: newest-save scans bound by SAVE.CNT (overall 0x6b2630 / ranged
+  // 0x65d040) and break time ties by UTF-16 title (compare 0x65c760:
+  // candidate accepted iff (time,title) >= best, exact tie -> later slot).
+  player.game.config.set('SAVE.CNT', '10');
+  player.saves = new Map([
+    [3, {timestamp: 100, title: 'b'}],
+    [15, {timestamp: 200, title: 'z'}],
+  ]);
+  assert.equal(await sys(79), 3, 'overall scan stops at SAVE.CNT');
+  assert.equal(await sys(79, 0, 20), 3, 'ranged scan skips slot >= CNT');
+  assert.equal(await sys(79, 0, 0), -1, 'ranged count<=0 -> -1');
+  player.game.config.set('SAVE.CNT', '20');
+  assert.equal(await sys(79), 15, 'newest in range wins');
+  player.saves = new Map([
+    [5, {timestamp: 100, title: 'A'}],
+    [2, {timestamp: 100, title: 'B'}],
+  ]);
+  assert.equal(await sys(79), 2, 'time tie: larger title at earlier slot wins over insertion order');
+  player.saves = new Map([
+    [2, {timestamp: 100, title: 'B'}],
+    [5, {timestamp: 100, title: 'A'}],
+  ]);
+  assert.equal(await sys(79), 2, 'time tie: smaller-title candidate rejected');
+  player.saves = new Map([
+    [2, {timestamp: 100, title: 'A'}],
+    [5, {timestamp: 100, title: 'A'}],
+  ]);
+  assert.equal(await sys(79), 5, 'exact tie accepts later slot');
+
+  // #101: stage worlds — member 8 alloc/free + receiver 0x56e560 fields.
+  const wcmd = (path, ...args) => player.command({path, args, named: [], scene: 'main', line: 20});
+  assert.equal(await wcmd([38, 8, 1]), 0, 'alloc first world returns 0-based index 0');
+  assert.equal(await wcmd([38, 8, 1]), 1, 'alloc second world returns 0-based index 1');
+  assert.equal(player.property([38, 8, -1, 0, 2]), -1000, 'reset default member2');
+  assert.equal(player.property([38, 8, -1, 0, 7]), 1, 'reset default member7');
+  player.property([38, 8, -1, 0, 17], 300);
+  assert.equal(player.property([38, 8, -1, 0, 17]), 255, 'member17 clamps [0,255]');
+  player.property([38, 8, -1, 0, 17], -5);
+  assert.equal(player.property([38, 8, -1, 0, 17]), 0, 'member17 clamps negative to 0');
+  player.property([38, 8, -1, 0, 0], -12345);
+  assert.equal(player.property([38, 8, -1, 0, 0]), -12345, 'raw dword round-trips unclamped');
+  await wcmd([38, 8, -1, 0, 15]);
+  assert.equal(player.property([38, 8, -1, 0, 0]), 0, 'member15 resets raw0');
+  assert.equal(player.property([38, 8, -1, 0, 17]), 0, 'member15 resets clamped field');
+  player.property([38, 8, -1, 1, 28], 999);
+  assert.equal(player.property([38, 8, -1, 1, 28]), 1, 'bool field normalized via setne');
+  await wcmd([38, 8, -1, 0, 11], 0, 0, 0);
+  await wcmd([38, 8, -1, 0, 9], 100, 900, 0);
+  assert.equal(player.property([38, 8, -1, 0, 0]), -99, 'Ax = Bx - sin(a1)*d*cos(a2), const C<pi/180');
+  assert.equal(player.property([38, 8, -1, 0, 1]), 0, 'Ay = By + sin(a2)*d');
+  assert.ok(player.property([38, 8, -1, 0, 2]) === 0, 'Az = Bz - cos(a1)*d*cos(a2) truncates to 0');
+  assert.equal(await wcmd([38, 8, 2]), 0, 'free last world');
+  assert.equal(player.property([38, 8, -1, 1, 0]), 0, 'freed world OOB reads 0');
+  // #105: world intevents survive checkpoint capture/restore (elapsed-rebased).
+  await wcmd([38, 8, -1, 0, 15]);
+  await wcmd([38, 8, -1, 0, 18, 0], 500, 1000, 0, 0);
+  player.root ??= {dataset: {}};
+  player.audio.bgmCheckpoint ??= () => undefined;
+  player.audio.pcmCheckpoint ??= () => [];
+  player.audio.channelLevel ??= () => 255;
+  player.audio.resetPlayback = () => {};
+  player.audio.setScriptBgmFade = () => {};
+  player.audio.setChannelLevel = () => {};
+  player.audio.restoreBgm = async () => {};
+  player.audio.restorePcm = async () => {};
+  player.display.saveGans = () => [];
+  player.display.saveMovieEffects = () => [];
+  player.display.saveRectangleEffects = () => [];
+  player.display.sceneCovered ??= false;
+  player.display.restoreMessage = () => {};
+  player.display.saveObjectMasks = () => [];
+  player.vm ??= {};
+  player.vm.checkpoint ??= () => ({frames: []});
+  player.display.syncObjectButtonGroups = () => {};
+  player.display.setScenePaused = () => {};
+  player.display.setMessageDisplayed = () => {};
+  player.display.clearEdits = () => {};
+  player.display.clearPreloadedMovie = () => {};
+  player.display.clearMessageFilterFiles = () => {};
+  player.display.clearMessageFrameFiles = () => {};
+  player.display.offsetMessageButton = () => {};
+  player.display.restoreObjectMasks = () => {};
+  player.display.setMessageFilterFile = () => {};
+  player.display.setMessageFrameFile = () => {};
+  player.display.setObjectMaskEvent = () => {};
+  player.display.setScreenEffect = () => {};
+  player.display.finishWipe = () => {};
+  player.display.endEffect = () => {};
+  player.castCostumes ??= [];
+  player.objects ??= [new Map(), new Map()];
+  player.messageObjects ??= new Map();
+  player.messageFaces ??= new Map();
+  player.messageObjectsDirty = false;
+  player.display.showMessageObjects = async () => {};
+  player.display.showMessageFaces = async () => {};
+  player.game.pack ??= {};
+  player.game.pack.propertyNames ??= [];
+  player.display.showCast = async () => {};
+  player.display.loadStageEffects = async () => {};
+  player.display.stage ??= {};
+  player.display.stage.style ??= {};
+  player.stageProperties ??= new Map();
+  player.display.saveMessage ??= () => ({});
+  for (const field of [
+    'backButtonGroups', 'currentCast', 'currentCastCostumes', 'disabledMessageButtons',
+    'localExtraModeEnable', 'localExtraModeExist', 'localExtraModeValues',
+    'localExtraSwitchEnable', 'localExtraSwitchExist', 'localExtraSwitches',
+    'messageButtonOffsets', 'messageCloseAnimations', 'messageFilterFiles',
+    'messageFrameFiles', 'messageOpenAnimations', 'mwndWindowOverrides',
+  ])
+    player[field] ??= field.includes('Cast') ? [] : field === 'disabledMessageButtons' || field === 'backButtonGroups' ? new Set() : new Map();
+  player.maskEvents ??= new Map();
+  player.excallFlags ??= new Map();
+  player.pcmEvents ??= new Map();
+  player.stageEffects ??= new Map();
+  const snap = player.captureSave(false, false);
+  const savedWorld = snap.worlds.find(([p]) => p === 38)[1][0];
+  assert.equal(savedWorld.intEvents?.length, 1, 'world intevent serialized');
+  assert.equal(savedWorld.intEvents[0][1].target, 500);
+  player.worldsByPage.clear();
+  await player.restoreSave(snap);
+  assert.equal(player.worldsByPage.get(38).length, 1, 'worlds restored');
+  assert.equal(player.worldsByPage.get(38)[0].intEvents.size, 1, 'world intevent restored');
+  const resumed = player.property([38, 8, -1, 0, 0]);
+  assert.ok(resumed >= 0 && resumed < 500, 'world value resumes from rebased event');
+  // #108: 63.11/12 global toggle never clears per-button disables;
+  // per-button forms are signed-bounds-checked (0x56a10f/0x56a162).
+  await sys(12, 2);
+  assert.equal(player.disabledMessageButtons.has(2), true);
+  await sys(11);
+  assert.equal(player.messageButtonsEnabled, true);
+  assert.equal(player.disabledMessageButtons.has(2), true, 'global enable keeps per-button disables');
+  await sys(12);
+  assert.equal(player.messageButtonsEnabled, false);
+  await sys(11, -1);
+  assert.equal(player.messageButtonsEnabled, false, 'per-button form does not toggle global');
+  await sys(12, -1);
+  await sys(12, 999);
+  assert.equal(player.disabledMessageButtons.has(-1), false);
+  assert.equal(player.disabledMessageButtons.has(999), false);
+  await sys(11, 2);
+  assert.equal(player.disabledMessageButtons.has(2), false, 'per-button enable deletes');
+  // #113: msgbk leaf guards — empty add_msg/add_namae create nothing,
+  // negative add_koe is a no-op, al>=2 add_koe pushes (0,-1), insert_msg
+  // fills the current unoccupied slot (0x680d40 occupancy).
+  const mb = (member, ...args) => player.command({path: [145, member], args, named: [], scene: 's', line: 30});
+  player.backlog = [];
+  player.historyPoints ??= new Map();
+  await mb(5, 'Alice');
+  await mb(5, '');
+  assert.equal(player.backlog.at(-1).name, 'Alice', 'empty add_namae clobbers nothing');
+  await mb(4, -5);
+  assert.equal(player.backlog.at(-1).voices.length, 0, 'negative add_koe is no-op');
+  await mb(4, 500, 7, 9);
+  assert.deepEqual(player.backlog.at(-1).voices.at(-1), {id: 0, character: -1}, 'al>=2 form drops positionals');
+  await mb(5, 'Bob');
+  await mb(1, 'hi');
+  assert.equal(player.backlog.length, 1, 'insert_msg fills the name-only slot');
+  assert.equal(player.backlog.at(-1).name, 'Bob');
+  assert.equal(player.backlog.at(-1).text.map((f) => f.text).join(''), 'hi');
+  await mb(3, '');
+  assert.equal(player.backlog.at(-1).text.map((f) => f.text).join(''), 'hi', 'empty add_msg creates nothing');
+  // #114: quick getters form absolute slots (rel + SAVE.CNT) and resolve
+  // through the unified bound (0x65d000/0x65cf60 shape).
+  player.game.config.set('SAVE.CNT', '10');
+  player.game.config.set('QUICK_SAVE.CNT', '3');
+  player.game.config.set('END_SAVE.CNT', '1');
+  player.saves = new Map([[9, {timestamp: Date.UTC(2020, 5, 15, 12), title: 'R9', appendDir: 'rd', appendName: 'rn'}]]);
+  player.quickSaves = new Map();
+  player.endSaves = new Map([[0, {timestamp: Date.UTC(2021, 5, 15, 12), title: 'E0', appendDir: 'ed', appendName: 'en'}]]);
+  const q = async (m, a) => player.command({path: [63, m], args: [a], named: [], scene: 'main', line: 31});
+  assert.equal(await q(169, -1), 1, 'abs 9 exists via quick getter');
+  assert.equal(await q(171, -1), 2020, 'abs 9 year via quick getter');
+  assert.equal(await q(179, 3), 'E0', 'rel 3 -> abs 13 = end slot 0 title');
+  assert.equal(await q(322, -1), 'rd', 'abs 9 append_dir');
+  assert.equal(await q(323, 3), 'en', 'rel 3 -> end slot 0 append_name');
+  assert.equal(await q(169, 99), 0, 'abs beyond total -> 0');
+  // #119: MOUSE_CURSOR table parsed; script-no bounded at use with
+  // DEFAULT fallback (updater 0x68cf29: js / CNT jle -> default entry).
+  player.game.config.set('MOUSE_CURSOR.CNT', '2');
+  player.game.config.set('MOUSE_CURSOR.DEFAULT', '1');
+  player.game.config.set('MOUSE_CURSOR.0', '"a.cur"');
+  player.game.config.set('MOUSE_CURSOR.1', '"b.cur"');
+  player.game.files ??= new Map();
+  player.game.files.set('dat/a.cur', {
+    size: 10,
+    read: async () => Uint8Array.of(0, 0, 2, 0, 1, 0, 3, 0, 4, 0),
+  });
+  player.game.files.set('dat/b.cur', {
+    size: 10,
+    read: async () => Uint8Array.of(0, 0, 2, 0, 1, 0, 5, 0, 6, 0),
+  });
+  player.display.stage = {style: {}};
+  player.mouseCursorNo = 0;
+  player.updateMouseCursor();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.match(player.display.stage.style.cursor, /^url\(blob:/);
+  assert.match(player.display.stage.style.cursor, / 3 4, auto$/, 'hotspot from .cur header');
+  player.mouseCursorNo = 99;
+  player.updateMouseCursor();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.match(player.display.stage.style.cursor, / 5 6, auto$/, 'out-of-range falls back to DEFAULT');
 });
 
 test('Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType, multi-group CHRKOE, VOLUME_*_ONOFF, object init_param/create/y_rep/container/clip_use & top unexercised paths (disc-103..disc-108)', async () => {
@@ -4728,13 +5058,13 @@ test('Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType
   audio.setSoundEnabled(20, false);
   assert.equal(audio.playbackVolume('pcm0', 'PCM', undefined, 20, false), 0);
 
-  // #60 (gate asserts here; pcmch play capture after player exists below):
-  // named(4)/named(5) are the separate ALL-stage (+0xed) and duck (+0xee)
-  // branch gates (0x5645f6/0x564600 -> 0x60f8e0).
-  assert.equal(audio.volumeLevel255('PCM', undefined, 0, false, true), 117, 'vt0 ALL stage: trunc255(150*200)');
-  assert.equal(audio.volumeLevel255('PCM', undefined, 0, false, false), 150, 'vt0 gate off: kind level only');
-  assert.equal(audio.volumeLevel255('PCM', undefined, 7, false, false), 255, 'vt5..15 gate off: 255');
-  assert.equal(audio.volumeLevel255('PCM', undefined, 7, false, true), 200, 'vt5..15 gate on: trunc255(255*ALL)');
+  // #91: mix slots are pre-multiplied by ALL at refresh (0x682070) and
+  // branch bytes +0xed/+0xee gate duck stages ([mgr+0x140]/[mgr+0x150]),
+  // not an ALL stage — the Wave-3 #60 ALL-gate asserts are superseded.
+  assert.equal(audio.volumeLevel255('PCM', undefined, 0, false, true), 117, 'vt0 premultiplied slot trunc255(200*150)');
+  assert.equal(audio.volumeLevel255('PCM', undefined, 0, false, false), 117, 'named(4) no longer gates ALL');
+  assert.equal(audio.volumeLevel255('PCM', undefined, 7, false, false), 255, 'vt5..15 dispatch 255');
+  assert.equal(audio.volumeLevel255('PCM', undefined, 7, false, true), 255, 'duck gates idle while not ducking');
 
   // disc-104: multi-group CHRKOE accumulates with trunc(vol*g/255) and mutes if any group disabled
   const vChara11 = audio.playbackVolume('voice', 'KOE', audio.voiceGroups.get(11), undefined, false);
@@ -5349,6 +5679,17 @@ test('Batch 7 native parity & Stage 3 burn-down: FLAG/CALL_FLAG sizes & strlist/
     250,
     'turn with negative duration folds on signed 2*duration remainder',
   );
+  // #104: delta wraps int32 before f64 conversion; cvttsd2si saturates.
+  assert.equal(
+    evalObjectIntEvent({mode: 1, from: -2000000000, target: 2000000000, duration: 1000, delay: 0, easing: 0, started: 0, endAt: Infinity}, 250),
+    -2073741824,
+    'delta wraps int32 (-294967296) before interpolation',
+  );
+  assert.equal(
+    evalObjectIntEvent({mode: 1, from: 2000000000, target: -2000000000, duration: 1000, delay: 0, easing: 0, started: 0, endAt: Infinity}, 500),
+    -2147483648,
+    'out-of-range result saturates to INT32_MIN (cvttsd2si)',
+  );
   assert.equal(
     evalObjectIntEvent({mode: 0, from: 0, target: 100, duration: -100, delay: 50, easing: 0, started: 0, endAt: -50}, 25),
     undefined,
@@ -5559,6 +5900,24 @@ test('input operation 16 hold peek/consume across keyboard, mouse, and aggregate
   now = 3640;
   joypad.sample(gamepad);
   assert.equal(await input(0, 16), 1, 'state1 re-consume after +30ms re-arm');
+  // #110: raw axes/triggers via members 1-4 (leaves 0x5534c0/0x553580).
+  const pad2 = {
+    mapping: 'standard',
+    axes: [-0.75, 0.5, 1, -0.5],
+    buttons: Array.from({length: 17}, () => ({pressed: false, value: 0})),
+  };
+  pad2.buttons[6] = {pressed: true, value: 200 / 255};
+  pad2.buttons[7] = {pressed: true, value: 1};
+  joypad.sample(pad2);
+  const joy = (m, op) => player.command({path: [188, m, op], args: [], named: []});
+  assert.equal(await joy(1, 0), -24575, 'LX raw int16');
+  assert.equal(await joy(1, 1), 16384, 'LY raw int16');
+  assert.equal(await joy(2, 0), 32767, 'RX raw int16');
+  assert.equal(await joy(2, 1), -16383, 'RY raw int16');
+  assert.equal(await joy(3, 0), 200, 'LT raw byte');
+  assert.equal(await joy(4, 0), 255, 'RT raw byte');
+  assert.equal(await joy(3, 1), undefined, 'trigger op>0 pushes nothing');
+  assert.equal(await joy(1, 2), undefined, 'axis op>1 pushes nothing');
 });
 
 test('directional input ORs keyboard, d-pad and stick for every state (1.1.141.3 0x645a20)', async () => {

@@ -174,7 +174,7 @@ const NAMED_ARG_CONTRACTS = {
   '42.11': {
     name: 'bgm.resume',
     handledIds: new Set([0]),
-    verify: ({player}) => /if \(member === 11 && command\.named\.every\(\(id\) => id === 0\)\)/.test(player),
+    verify: ({player}) => /if \(member === 11\)[\s\S]{0,400}command\.named\[i\] === 0/.test(player),
   },
   '42.16': {
     name: 'bgm.play_oneshot',
@@ -316,14 +316,14 @@ const OVERLOAD_CONTRACTS = {
   '42.7': {name: 'bgm.set_volume_max', verify: ({player}) => /member === 6 \|\| member === 7 \|\| member === 8/.test(player)},
   '42.8': {name: 'bgm.set_volume_min', verify: ({player}) => /member === 6 \|\| member === 7 \|\| member === 8/.test(player)},
   '42.10': {name: 'bgm.pause', verify: ({player}) => /member === 4 \|\| member === 10[\s\S]{0,300}pauseBgm/.test(player)},
-  '42.11': {name: 'bgm.resume', verify: ({player}) => /member === 11 && command\.named\.every/.test(player)},
+  '42.11': {name: 'bgm.resume', verify: ({player}) => /member === 11[\s\S]{0,400}command\.named\[i\] === 0/.test(player)},
   '42.12': {name: 'bgm.resume_wait', verify: ({player}) => /member === 12[\s\S]{0,160}resumeBgm/.test(player)},
   '42.16': {name: 'bgm.ready', verify: ({player}) => /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(player)},
   '42.17': {name: 'bgm.ready_oneshot', verify: ({player}) => /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(player)},
   '44.-1.*.0': {name: 'pcmch.play', verify: ({player}) => /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(player)},
   '44.-1.*.1': {name: 'pcmch.play_wait', verify: ({player}) => /opcode === 1 && !command\.named\.length/.test(player)},
   '44.-1.*.2': {name: 'pcmch.play_loop', verify: ({player}) => /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(player)},
-  '44.-1.*.5': {name: 'pcmch.stop', verify: ({player}) => /opcode === 5[\s\S]{0,160}args\.length \? Math\.max\(0, n\(0\)\) : 100/.test(player)},
+  '44.-1.*.5': {name: 'pcmch.stop', verify: ({player}) => /opcode === 5[\s\S]{0,400}positionalCount >= 1 \? Math\.max\(0, n\(0\)\) : 100/.test(player)},
   '44.-1.*.9': {name: 'pcmch.resume', verify: ({player}) => /opcode === 9 && command\.named\.every/.test(player)},
   '44.-1.*.11': {name: 'pcmch.ready', verify: ({player}) => /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(player)},
   '44.-1.*.13': {name: 'pcmch.set_volume', verify: ({player}) => /opcode === 13 \|\| opcode === 14 \|\| opcode === 15/.test(player)},
@@ -333,7 +333,7 @@ const OVERLOAD_CONTRACTS = {
   '45.1': {name: 'se.set_volume', verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player)},
   '45.2': {name: 'se.set_volume_max', verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player)},
   '45.3': {name: 'se.set_volume_min', verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player)},
-  '45.7': {name: 'se.stop', verify: ({player}) => /member === 7[\s\S]{0,160}args\.length \? Math\.max\(0, n\(0\)\) : 100/.test(player)},
+  '45.7': {name: 'se.stop', verify: ({player}) => /member === 7[\s\S]{0,400}sePositional >= 1 \? Math\.max\(0, n\(0\)\) : 100/.test(player)},
   '50': {name: 'global.mask_wipe_all', verify: ({player}) => /case 50:/.test(player)},
   '51': {name: 'global.mask_wipe', verify: ({player}) => /case 51:/.test(player)},
   '52.-1.*.0': {name: 'pcmevent.start_oneshot', verify: ({player}) => /hasChannel = positional > 0 && typeof args\[0\] === 'number'/.test(player)},
@@ -726,6 +726,7 @@ const INTENTIONAL_NON_RENDER_DRAW_FIELDS = new Set([
   'lightNo',
   'emoteRepX',
   'emoteRepY',
+  'emote', // type-12 E-mote slot storage (177/178/179); playback rendering not yet implemented
   // Player-managed or pre-baked into frames/lifecycle
   'flags',
   'wipeCopy',
