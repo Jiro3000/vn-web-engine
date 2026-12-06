@@ -140,6 +140,12 @@ test('disc-128: channel volume getters retain the script value and gain uses the
     assert.equal(await call(get), -10, channel);
     assert.equal(audio.playbackVolume(channel, kind), 0, channel);
   }
+  // #52: stepwise trunc-by-255 integer pipeline (0x681d30): ALL=255, BGM=200,
+  // channel=200 -> trunc255(200*200) = 156, not the float product.
+  audio.setLevel('ALL', 255);
+  audio.setLevel('BGM', 200);
+  audio.setChannelLevel('bgm', 200, 0);
+  assert.equal(audio.playbackVolume('bgm', 'BGM'), siglusVolumeGain(156 / 255));
   const saved = audio.pcmCheckpoint();
   assert.deepEqual(saved, [{channel: 3, level: -10}]);
   await audio.restorePcm(saved);

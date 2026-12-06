@@ -115,15 +115,16 @@ export class G00Image {
       checkRange(this.data.length, pixels, count);
       const output = new Uint8Array(size);
       const outputView = byteDataView(output);
-      const pal32 = new Uint32Array(paletteSize);
-      for (let c = 0; c < paletteSize; c++) {
-        const color = view.getUint32(2 + c * 4, true);
-        pal32[c] = rgba ? swapRedBlue(color) : color;
-      }
       for (let i = 0; i < count; i++) {
         const color = this.data[pixels + i]!;
-        if (color >= paletteSize) throw new Error('Invalid G00 palette index');
-        outputView.setUint32(i * 4, pal32[color]!, true);
+        // Native expansion (0x6f15a0/0x6f15a8) loads palette[color] with no
+        // bounds check against paletteSize — out-of-range indices read the
+        // contiguous index-stream bytes that follow the palette. TS keeps a
+        // safe in-buffer bound instead of rejecting the stream.
+        const paletteOffset = 2 + color * 4;
+        if (paletteOffset + 4 > this.data.length) throw new Error('Invalid G00 palette index');
+        const entry = view.getUint32(paletteOffset, true);
+        outputView.setUint32(i * 4, rgba ? swapRedBlue(entry) : entry, true);
       }
       return {width, height, x: 0, y: 0, centerX: 0, centerY: 0, pixels: output};
     }

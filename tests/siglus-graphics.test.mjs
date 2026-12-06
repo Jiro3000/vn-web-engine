@@ -27,7 +27,8 @@ function syntheticToneCurve(knownMode = 0, advertisedCount = 1) {
 test('disc-133: tone curve parsing scans all 256 slots independently of the signed count', () => {
   assert.deepEqual([...readSiglusToneCurves(syntheticToneCurve(0, 0)).keys()], [255]);
   assert.deepEqual([...readSiglusToneCurves(syntheticToneCurve(0, -1)).keys()], [255]);
-  assert.throws(() => readSiglusToneCurves(syntheticToneCurve(0, 257)), /tone curve count/);
+  // #56: 1.1.141.3 signed count guard (0x6b319e) logs and returns no curves.
+  assert.equal(readSiglusToneCurves(syntheticToneCurve(0, 257)).size, 0);
 });
 
 test('disc-137: tone curve record bounds are determined by the mode and file length', () => {
@@ -38,7 +39,8 @@ test('disc-137: tone curve record bounds are determined by the mode and file len
     view.setUint32(record + 4, word, true);
     assert.equal(readSiglusToneCurves(bytes).get(255).monochrome, 128 / 255);
   }
-  assert.throws(() => readSiglusToneCurves(bytes.subarray(0, bytes.length - 4)), /record 255/);
+  // #56: truncated record slot is skipped (safe in-buffer bound), not thrown.
+  assert.equal(readSiglusToneCurves(bytes.subarray(0, bytes.length - 4)).get(255), undefined);
 });
 
 test('disc-134: unknown tone curve modes leave their slots unavailable', () => {
@@ -51,9 +53,75 @@ test('disc-134: unknown tone curve modes leave their slots unavailable', () => {
   const curves = readSiglusToneCurves(bytes);
   assert.deepEqual([...curves.keys()], [255]);
   assert.equal(curves.get(255).monochrome, 128 / 255);
-  assert.throws(() => readSiglusToneCurves(known.subarray(0, known.length - 1)), /record 255/);
+  assert.equal(readSiglusToneCurves(known.subarray(0, known.length - 1)).has(255), false);
 });
 
+
+test('tone curve offsets inside the table parse without a lower bound (#56)', () => {
+  const bytes = new Uint8Array(1864);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(4, 1, true); // count = 1
+  view.setUint32(8, 12, true); // offset[0] overlaps the offsets table
+  view.setUint32(12, 0, true); // mode dword at begin+12 = offset[1] = 0
+  const curves = readSiglusToneCurves(bytes);
+  assert.deepEqual([...curves.keys()], [0]);
+  assert.equal(curves.get(0).monochrome, 0);
+  assert.ok(curves.get(0).channels.every((c) => c.every((v) => v === 0)));
+  assert.equal(readSiglusToneCurves(new Uint8Array(4)).size, 0, 'sub-count buffer safely empty');
+});
+
+test('GAN sequences with total duration <= 0 draw frame 0 statically (#57)', async (t) => {
+  installRenderingDom(t);
+  const ganBytes = (...words) => {
+    const bytes = new Uint8Array(words.length * 4);
+    const view = new DataView(bytes.buffer);
+    words.forEach((word, i) => view.setInt32(i * 4, word, true));
+    return bytes;
+  };
+  const zeroDuration = ganBytes(
+    10000, 10000, 20000, 1, 30000, 1, 30100, 5, 30101, 10, 30102, 20, 30103, 0, 30104, 200, 999999,
+  );
+  const negativeTotal = ganBytes(
+    10000, 10000, 20000, 1, 30000, 2, 30100, 7, 30103, 100, 999999, 30100, 8, 30103, -200, 999999,
+  );
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    signal: new AbortController().signal,
+    files: new Map([
+      ['gan/test.gan', {size: zeroDuration.length, read: async () => zeroDuration}],
+      ['gan/neg.gan', {size: negativeTotal.length, read: async () => negativeTotal}],
+    ]),
+    objectGraphic: async (name, pattern) => ({
+      image: {},
+      width: 20,
+      height: 20,
+      x: 0,
+      y: 0,
+      centerX: 0,
+      centerY: 0,
+      pattern,
+    }),
+  });
+  const stage = await display.ganAnimation({name: 'test', sequence: 0, loop: false, x: 0, y: 0, elapsed: 0});
+  assert.equal(stage.layer.children.length, 1);
+  assert.equal(stage.layer.children[0].dataset.siglusGanPattern, '5');
+  assert.equal(stage.layer.children[0].style.opacity, String(200 / 255));
+  assert.deepEqual(stage.animations, []);
+  const neg = await display.ganAnimation({name: 'neg', sequence: 0, loop: true, x: 0, y: 0, elapsed: 0});
+  assert.equal(neg.layer.children[0].dataset.siglusGanPattern, '7', 'negative total still draws frame 0');
+  await assert.rejects(
+    display.ganAnimation({name: 'test', sequence: 3, loop: false, x: 0, y: 0, elapsed: 0}),
+    /Invalid Siglus GAN sequence 3/,
+    'missing sequence still throws',
+  );
+  const objLayer = await display.objectGanLayer({name: 'test', x: 3, y: 4, gan: {file: 'test', sequence: 0, loop: false}});
+  assert.ok(objLayer);
+  assert.equal(objLayer.children.length, 1);
+  assert.equal(objLayer.children[0].style.opacity, String(200 / 255));
+  assert.equal(
+    await display.objectGanLayer({name: 'test', x: 0, y: 0, gan: {file: 'test', sequence: 9, loop: false}}),
+    undefined,
+  );
+});
 
 test('disc-127: signed nonpositive GAN counts skip their record loops', () => {
   const gan = (...words) => {
@@ -772,6 +840,290 @@ test('disc-136: the configured selected graphic takes precedence over hover', as
   button.dispatchEvent(Object.assign(new Event('pointerdown'), {button: 0, pointerId: 1}));
   assert.equal(display.buttonState(0, true), 0);
   assert.equal(button.children[0].image, 'selected');
+});
+
+test('negative-duration loop events render via tick eval, not WAAPI (#37)', async (t) => {
+  t.mock.method(performance, 'now', () => 1250);
+  const {display, stage, base} = renderFixture(t);
+  const started = 1000;
+  await display.appendObjects(
+    stage,
+    [
+      {
+        ...base,
+        x: 0,
+        intEvents: new Map([
+          ['ch:51', {mode: 1, from: 0, target: 100, duration: -100, delay: 0, easing: 0, started, endAt: Infinity}],
+        ]),
+      },
+    ],
+    () => {},
+    false,
+  );
+  // Eval leaf 0x5d3d40: 250 % -100 = 50 -> trunc(100*50/-100) = -50.
+  assert.equal(stage.children[0].style.left, '-50px', 'loop x with negative duration evaluates signed remainder');
+
+  const trStarted = 1000;
+  await display.appendObjects(
+    stage,
+    [
+      {
+        ...base,
+        intEvents: new Map([
+          ['ch:72', {mode: 1, from: 0, target: 100, duration: -100, delay: 0, easing: 0, started: trStarted, endAt: Infinity}],
+        ]),
+      },
+    ],
+    () => {},
+    false,
+  );
+  const opacityElement = stage.children.at(-1);
+  assert.equal(opacityElement.style.opacity, '0', 'loop transparency with negative duration evaluates to clamped 0');
+});
+
+test('wipe types 20/21/22 use native pattern tables; 5/101 use signed-idiv gradient (#49/#50)', () => {
+  assert.deepEqual(
+    [...wipe.proceduralWipeMask(21, 4, 4, [0, 0, 0, 0, 0]).values],
+    [255, 238, 221, 204, 187, 170, 153, 136, 119, 102, 85, 68, 51, 34, 17, 0],
+    'type21 row0 descending pattern',
+  );
+  assert.deepEqual(
+    [...wipe.proceduralWipeMask(20, 4, 4, [0, 0, 0, 0, 0]).values],
+    [255, 238, 221, 204, 68, 51, 34, 187, 85, 0, 17, 170, 102, 119, 136, 153],
+    'type20 row0 pattern',
+  );
+  assert.deepEqual(
+    [...wipe.proceduralWipeMask(22, 4, 4, [0, 0, 0, 0, 0]).values],
+    [255, 238, 221, 204, 136, 153, 170, 187, 119, 102, 85, 68, 0, 17, 34, 51],
+    'type22 row0 pattern',
+  );
+  // Selector opt3 outside 0..7 falls back to row 0; opt4 reverses values.
+  assert.equal(wipe.proceduralWipeMask(21, 4, 4, [0, 0, 0, 8, 0]).values[0], 255);
+  assert.equal(wipe.proceduralWipeMask(21, 4, 4, [0, 0, 0, -1, 0]).values[0], 255);
+  assert.equal(wipe.proceduralWipeMask(21, 4, 4, [0, 0, 0, 0, 1]).values[0], 0, 'reverse flips 255->0');
+  // Tile size opt1/opt2 select cells: tile 2x2 over 4x4 -> cell (1,1) at (2,2) = row0[5].
+  assert.equal(wipe.proceduralWipeMask(21, 4, 4, [0, 2, 2, 0, 0]).values[2 * 4 + 2], 170);
+
+  assert.deepEqual(
+    [...wipe.proceduralWipeMask(101, 4, 4, [0, 0, 0]).values],
+    [255, 255, 255, 255, 127, 127, 127, 127, 128, 128, 128, 128, 0, 0, 0, 0],
+    'type101 vertical gradient strip',
+  );
+  assert.deepEqual(
+    [...wipe.proceduralWipeMask(5, 4, 4, [0, 0, 0]).values],
+    [...wipe.proceduralWipeMask(101, 4, 4, [0, 0, 0]).values],
+    'type 5 shares the 101 gradient builder',
+  );
+  assert.deepEqual(
+    [...wipe.proceduralWipeMask(101, 4, 4, [0, 1, 0]).values],
+    [0, 0, 0, 0, 128, 128, 128, 128, 127, 127, 127, 127, 255, 255, 255, 255],
+    'opt1=1 reverses the column',
+  );
+});
+
+test('kinsoku keeps prohibited chars on the line and discards wrapped spaces (#53)', () => {
+  const drawn = [];
+  const context = {
+    fillText(text, x, y) {
+      drawn.push([text, x, y]);
+    },
+    strokeText(text, x, y) {
+      drawn.push([text, x, y]);
+    },
+    clearRect() {},
+    save() {},
+    restore() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
+  };
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    message: {style: {}},
+    text: {style: {textAlign: ''}},
+    nativeText: {width: 400, height: 400, getContext: () => context},
+    nativeTextTop: 0,
+    messageShadow: 0,
+    messageColors: {
+      text: '#fff',
+      fuchi: '#000',
+      shadow: '#000',
+      nameText: '#fff',
+      nameFuchi: '#000',
+      nameShadow: '#000',
+    },
+    currentName: '',
+    speakerMetrics: {size: 20},
+    hasSeparateSpeaker: () => false,
+    tableColor: () => undefined,
+    currentText: [],
+    messageTextSize: 38,
+    mwndLayout: {vertical: false, overflowCheckSize: 0},
+    textMetrics: {x: 0, y: 0, width: 152, rows: 2, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+  });
+  const layoutRows = (text) => {
+    drawn.length = 0;
+    display.currentText = [{text}];
+    display.drawNativeMessage(display.nativeText);
+    return drawn;
+  };
+  const rowOf = (cells, ch) => cells.find(([t]) => t === ch)?.[2];
+  // 4 fullwidth cells exactly fill width 152; 、(0x3002) would wrap but is
+  // kinsoku-prohibited and overhangs within width+pitch (190 <= 190).
+  let cells = layoutRows('あいうえ、x');
+  assert.equal(rowOf(cells, '、'), rowOf(cells, 'あ'), 'prohibited char overhangs on line 1');
+  assert.ok(rowOf(cells, 'x') > rowOf(cells, 'あ'), 'x wraps to line 2');
+  cells = layoutRows('あいうえ x');
+  assert.equal(cells.some(([t]) => t === ' '), false, 'wrapped ASCII space discarded');
+  assert.ok(rowOf(cells, 'x') > rowOf(cells, 'あ'));
+  cells = layoutRows('あいうえ　x');
+  assert.equal(cells.some(([t]) => t === '\u3000'), false, 'wrapped U+3000 discarded');
+  // Second prohibited char exceeds width+pitch (228 > 190) and wraps.
+  cells = layoutRows('あいうえ、、x');
+  assert.equal(rowOf(cells, '、'), rowOf(cells, 'あ'), 'first prohibited char still overhangs');
+  assert.ok(rowOf(cells, 'x') > rowOf(cells, 'あ'));
+});
+
+test('emoji tokens become image glyphs in appendRun and native layout (#54)', (t) => {
+  const {document} = installRenderingDom(t);
+  document.createTextNode = (text) => ({data: text});
+  const drawn = [];
+  const context = {
+    fillText(text, x, y) {
+      drawn.push([text, x, y]);
+    },
+    strokeText() {},
+    drawImage(...args) {
+      drawn.push(['img', ...args.slice(1)]);
+    },
+    clearRect() {},
+    save() {},
+    restore() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
+  };
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    message: {hidden: false, style: {}},
+    text: {
+      style: {textAlign: ''},
+      children: [],
+      append(child) {
+        this.children.push(child);
+      },
+    },
+    nativeText: {width: 400, height: 400, getContext: () => context},
+    nativeTextTop: 0,
+    messageShadow: 0,
+    messageColors: {
+      text: '#fff',
+      fuchi: '#000',
+      shadow: '#000',
+      nameText: '#fff',
+      nameFuchi: '#000',
+      nameShadow: '#000',
+    },
+    currentName: '',
+    speakerMetrics: {size: 20},
+    hasSeparateSpeaker: () => false,
+    tableColor: () => undefined,
+    currentText: [],
+    ruby: '',
+    messageTextColors: new Map(),
+    windowIndex: 0,
+    emojiTable: new Map([[0, {index: 0, file: 'ef_kn_moji00', size: 26}]]),
+    objectGraphic: async () => undefined,
+    paintMessageText() {},
+    messageTextSize: 38,
+    mwndLayout: {vertical: false, overflowCheckSize: 0},
+    textMetrics: {x: 0, y: 0, width: 152, rows: 2, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+  });
+  const run = display.appendRun('あ＃Ａ０です');
+  assert.equal(display.currentText.length, 3);
+  assert.deepEqual(display.currentText[1].emoji, {index: 0, flag: 1, size: 26});
+  assert.equal(display.currentText[1].text, '＃Ａ０');
+  const spans = display.text.children.filter((c) => c.dataset?.siglusEmoji === '0');
+  assert.equal(spans.length, 1);
+  assert.equal(spans[0].dataset.emojiFlag, '1');
+  const textNodes = display.text.children
+    .flatMap((c) => [c, ...(c.children ?? [])])
+    .filter((c) => typeof c.data === 'string');
+  assert.ok(!textNodes.some((n) => n.data.includes('＃')), 'no literal token text node');
+  run.reveal('あ');
+  assert.equal(spans[0].style.display, 'none', 'emoji hidden before its reveal step');
+  run.reveal('あ＃Ａ０');
+  assert.equal(spans[0].style.display, '', 'emoji appears as one reveal step');
+  // Native layout: emoji occupies exactly one cell advance.
+  drawn.length = 0;
+  display.currentText = [
+    {text: 'あ'},
+    {text: '＃Ａ０', emoji: {index: 0, flag: 1, size: 26}},
+    {text: 'x'},
+  ];
+  display.drawNativeMessage(display.nativeText);
+  const xCell = drawn.find(([text]) => text === 'x');
+  assert.equal(xCell[1], 76, 'x follows one emoji cell (2 * 38)');
+});
+
+test('color matrix follows native shader composition (#58)', async () => {
+  const {computeColorMatrix} = await import('../dist/engines/siglus/mwnd.js');
+  const parse = (s) => s.trim().split(/\s+/).map(Number);
+  const apply = (m, [r, g, b]) => [
+    m[0] * r + m[1] * g + m[2] * b + m[4],
+    m[5] * r + m[6] * g + m[7] * b + m[9],
+    m[10] * r + m[11] * g + m[12] * b + m[14],
+  ];
+  // Bright is additive (diag 1, bias +128/255), dark subtractive (bias -128/255).
+  const bright = parse(computeColorMatrix({bright: 128}));
+  assert.deepEqual([bright[0], bright[6], bright[12]], [1, 1, 1]);
+  assert.equal(bright[4], 0.502);
+  const dark = parse(computeColorMatrix({dark: 128}));
+  assert.deepEqual([dark[0], dark[6], dark[12]], [1, 1, 1]);
+  assert.equal(dark[4], -0.502);
+  // Mono from the ORIGINAL color with exact g_Mono weights (0.2989/0.5886/0.1145):
+  // mono=255 + reverse=255 on (1,0,0) -> mono_y = 0.2989 everywhere.
+  const monoRev = parse(computeColorMatrix({mono: 255, reverse: 255}));
+  assert.deepEqual(apply(monoRev, [1, 0, 0]).map((v) => Number(v.toFixed(4))), [0.2989, 0.2989, 0.2989]);
+  const mono = parse(computeColorMatrix({mono: 255}));
+  assert.deepEqual([mono[0], mono[1], mono[2]], [0.2989, 0.5886, 0.1145]);
+});
+
+test('tr_rep composition truncates by 255 stepwise with unclamped reps (#59)', (t) => {
+  const {display} = renderFixture(t);
+  const applyOpacity = (props) => {
+    const values = {};
+    const element = {
+      style: {
+        setProperty(k, v) {
+          values[k] = v;
+        },
+      },
+      animate() {
+        throw new Error('WAAPI not expected for static reps');
+      },
+    };
+    display.applyObjectOpacity(element, {transparency: 255, ...props}, false, 'opacity');
+    return values;
+  };
+  assert.equal(applyOpacity({transparency: 200, trOffsets: [300]}).opacity, String(235 / 255));
+  assert.equal(applyOpacity({transparency: 200, trOffsets: [200, 200]}).opacity, String(122 / 255));
+  assert.equal(applyOpacity({transparency: 200}).opacity, String(200 / 255));
+});
+
+test('overflow slide gate honors sign and glyph count (#48)', () => {
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    mwndLayout: {overflowCheckSize: 200},
+    currentText: [{text: 'a'.repeat(150)}],
+  });
+  assert.equal(display.overflowSlideAllowed(), false, '150 glyphs <= 200: no slide');
+  display.currentText = [{text: 'a'.repeat(201)}];
+  assert.equal(display.overflowSlideAllowed(), true, '201 glyphs > 200: slide allowed');
+  display.mwndLayout = {overflowCheckSize: -1};
+  assert.equal(display.overflowSlideAllowed(), false, 'negative size disables (signed js)');
+  display.mwndLayout = {overflowCheckSize: 0};
+  display.currentText = [];
+  assert.equal(display.overflowSlideAllowed(), false, 'zero glyphs never slides');
+  display.currentText = [{text: 'ab\ncd'}];
+  assert.equal(display.overflowSlideAllowed(), true, 'newlines excluded from glyph count');
 });
 
 test('stage buttons render their initial disabled and selected graphics offscreen', async (t) => {

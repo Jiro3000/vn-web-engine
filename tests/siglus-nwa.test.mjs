@@ -85,6 +85,40 @@ function fixture(channels, level, runs) {
   return {bytes, table, range, format: {channels, level, runs, blockSamples}, expected};
 }
 
+test('NWA 8-bit compressed streams decode as zero PCM (#38)', async () => {
+  // Native validate leaf 0x734320 accepts bits=8 unconditionally; block
+  // prepare (0x734298 cmp bits,0x10 / jne) skips decoders for bits != 16,
+  // leaving the zero-filled output buffer untouched.
+  for (const level of [0, 5]) {
+    for (const channels of [1, 2]) {
+      const samples = 32;
+      const bytes = new Uint8Array(68);
+      const view = new DataView(bytes.buffer);
+      view.setUint16(0, channels, true);
+      view.setUint16(2, 8, true);
+      view.setUint32(4, 44100, true);
+      view.setUint32(8, level, true);
+      view.setUint32(16, 2, true);
+      view.setUint32(20, samples, true);
+      view.setUint32(28, samples, true);
+      view.setUint32(32, 16, true);
+      view.setUint32(36, 16, true);
+      view.setUint32(40, 8, true);
+      view.setUint32(44, 52, true);
+      view.setUint32(48, 60, true);
+      bytes.fill(0xab, 52);
+      assert.deepEqual(decodeNwa(bytes).pcm, new Int16Array(samples), `level ${level} ch ${channels}`);
+      const stream = await openNwa({
+        size: bytes.length,
+        async read(offset, count) {
+          return bytes.subarray(offset, offset + count);
+        },
+      });
+      assert.deepEqual(await stream.read(0, samples / channels), new Int16Array(samples));
+    }
+  }
+});
+
 test('NWA WebAssembly preserves predictors, runs, and partial final blocks across batches', () => {
   for (let level = 0; level <= 5; level++)
     for (const channels of [1, 2])

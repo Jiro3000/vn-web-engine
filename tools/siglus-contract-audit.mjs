@@ -420,6 +420,7 @@ const GAMEEXE_TEMPLATE_READERS = [
   {re: /^FLICK_SCENE\.NNN\.(?:ANGLE|SCENE)$/, verify: ({player, flick}) => /FLICK_SCENE\./.test(player + flick)},
   {re: /^FONT_FILE\.NNN\.NAME$/, verify: ({display}) => /FONT_FILE\./.test(display) || /FONT_FILE/.test(display)},
   {re: /^ICON\.NNN\.(?:CNT|FILE|SPEED)$/, verify: ({mwnd}) => /ICON\.\$\{/.test(mwnd)},
+  {re: /^OBJECT\.(?:\d+(?:-\d+)?|NNN)\.(?:SAVE|USE)$/, verify: ({player}) => /OBJECT\.\$\{/.test(player)},
   {re: /^JOYPAD\.MSGBK_(?:DPAD|LEFT_STICK)_CONTROL_MODE$/, verify: ({player}) => /JOYPAD\.MSGBK_\$\{/.test(player)},
   {re: /^JOYPAD\.SHORTCUT\.NNN\.(?:COND|KEY|SCENE)$/, verify: ({player}) => /JOYPAD\.SHORTCUT\./.test(player)},
   {re: /^MESSAGE_BACK_SAVE\.INTERVAL$/, verify: ({player}) => /MESSAGE_BACK_SAVE/.test(player)},

@@ -66,6 +66,7 @@ import {
   type SiglusRectangleEffectCheckpoint,
   type SiglusHistoryEntry,
   type WipeSpec,
+  splitSiglusEmojiTokens,
 } from './display.js';
 import {parseSelbtnArgs, selbtnPresentation} from './selbtn.js';
 import {eventEasing, timetable} from './timing.js';
@@ -1165,8 +1166,12 @@ export class SiglusPlayer {
       mwnd: this.display.messageWindow,
       bgm: this.audio.bgmName(),
       stageObjects: [
-        [...this.objects[0]!].map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
-        [...this.objects[1]!].map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
+        [...this.objects[0]!]
+          .filter(([id]) => this.objectPersisted(id))
+          .map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
+        [...this.objects[1]!]
+          .filter(([id]) => this.objectPersisted(id))
+          .map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
       ],
       stageEffects: [...this.stageEffects].map(([k, v]) => [k, [...v.props]]),
       excallFlags: [...this.excallFlags],
@@ -2506,7 +2511,8 @@ export class SiglusPlayer {
   }
 
   private print(value: string): void | Promise<void> {
-    const characters = Array.from(value);
+    // Emoji tokens (0x65b390) reveal as single glyph steps, not per code point.
+    const characters = splitSiglusEmojiTokens(value).map((segment) => segment.text);
     this.pageCharacters += characters.length;
     const speed = this.speed !== -1 ? this.speed : (this.playback.messageNowait ? 0 : this.playback.messageSpeed);
     if (this.scriptMessageNowait || speed <= 0 || !characters.length || this.skipping || this.revealWholePage) {
@@ -3179,10 +3185,10 @@ export class SiglusPlayer {
         this.objects[0]!.size || this.objects[1]!.size
           ? [
               [...this.objects[0]!]
-                .filter(([id]) => !this.noSaveObjectIds.has(id))
+                .filter(([id]) => !this.noSaveObjectIds.has(id) && this.objectPersisted(id))
                 .map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
               [...this.objects[1]!]
-                .filter(([id]) => !this.noSaveObjectIds.has(id))
+                .filter(([id]) => !this.noSaveObjectIds.has(id) && this.objectPersisted(id))
                 .map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
             ]
           : undefined,
@@ -3490,6 +3496,25 @@ export class SiglusPlayer {
     if (!digits) return preset;
     const val = Math.imul(acc, sign);
     return val >= min && val <= max ? val : preset;
+  }
+
+  /**
+   * OBJECT.nnn.USE / OBJECT.nnn.SAVE gates (parser 0x69e43a: 'USE = %d' at
+   * 0xa766f0 -> byte +0x22420, 'SAVE = %d' at 0xa77104 -> byte +0x22421,
+   * setne on the parsed value). Save/restore serialization loops
+   * (0x600cc9/0x600d39) skip objects whose USE or SAVE byte is zero.
+   * Only explicitly configured keys gate inclusion.
+   */
+  private objectPersisted(id: number): boolean {
+    const config = this.game?.config;
+    if (!config) return true;
+    const enabled = (suffix: string): boolean => {
+      const raw = config.get(`OBJECT.${String(id).padStart(3, '0')}.${suffix}`);
+      if (raw === undefined) return true;
+      const match = /^\s*([+-]?\d+)/.exec(raw);
+      return match !== null && Number.parseInt(match[1]!, 10) !== 0;
+    };
+    return enabled('USE') && enabled('SAVE');
   }
 
   private saveSlotAddress(number: number): [Map<number, PlayerSave>, number] {
@@ -5829,8 +5854,15 @@ export class SiglusPlayer {
         const isExcallAction = action.path[0] === 65;
         // Native 0x622e70 / 0x625c10: time_stop freezes normal-stage frame_actions,
         // while G_excall.is_ready (excallAllocated) frame_actions continue ticking.
-        if (isExcallAction ? !this.excallAllocated : this.timeStopped) continue;
-        if (action.endTime >= 0 && now - action.started >= action.endTime) {
+        // Real-time actions accumulate the real delta even under time_stop
+        // (accumulation loops 0x63088b cmovne selects real delta by +0x2b5).
+        if (isExcallAction ? !this.excallAllocated : this.timeStopped && !action.realTime) continue;
+        // Native expiry (0x6311cc): compare the counter-get leaf 0x5c91e0 value
+        // against endTime (signed jl skip), not wall-clock since start — pause,
+        // set-value, and frame-mode interpolation all move the expiry point.
+        const counter = this.frameActionCounters.get(key);
+        const counterElapsed = counter ? (counter.pausedAt ?? now) - counter.start : 0;
+        if (action.endTime >= 0 && this.counterValue(counter, counterElapsed) >= action.endTime) {
           await this.runFrameActionEnd(key, action);
           continue;
         }
@@ -6064,6 +6096,9 @@ export class SiglusPlayer {
       const finish = (index: number): void => {
         if (settled) return;
         cleanup();
+        // Decision tick 0x5c1ae2: SE index = (ebx sar 31 & 1) + 1, so a real
+        // choice plays system SE 1 and a cancel (-1) plays SE 2 (0x60efe0).
+        void this.playSystemSound(index >= 0 ? 1 : 2);
         resolve(index);
       };
       const fail = (error: unknown): void => {
@@ -6396,6 +6431,17 @@ export class SiglusPlayer {
           const object = emptyDrawObject();
           object.name = name;
           object.visible = Boolean(name);
+          // Native draw adds the per-slot FACE.nnn.POS offset to the window
+          // position per face (0x5f36c0 float adds); bake it into the object.
+          if (this.game?.config) {
+            const wakuNo = parseMwndLayout(this.game.config, window).wakuNo;
+            const facePos =
+              wakuNo >= 0 ? parseWakuConfig(this.game.config, wakuNo).facePosList[slot] : undefined;
+            if (facePos) {
+              object.x = facePos[0];
+              object.y = facePos[1];
+            }
+          }
           if (name) object.frames[0] = await this.display.objectGraphic(name, 0);
           faces.set(slot, object);
           await this.display.showMessageFaces?.(orderedObjects(faces));
@@ -7155,6 +7201,11 @@ export class SiglusPlayer {
         return 0;
       }
       if (member === 284) return this.messageFont.name;
+      if (member === 285) {
+        // 1.1.141.3 0x56d389: exact length + word search (0x53df10) of the
+        // registered font list; returns 1 iff found else 0 (no throw).
+        return Number(this.display.fontChoices?.some((font) => font.name === s(0)) ?? false);
+      }
       if (member === 296) {
         // 1.1.141.3 0x56d3eb: set_font_bold (+0x134).
         this.messageFont.bold = Boolean(n(0));
@@ -8265,17 +8316,35 @@ export class SiglusPlayer {
       }
       return 0;
     }
-    if (root === 70 && member === 25 && path[2] === -1 && path.length === 5) {
-      // 1.1.102.1 screen.quake[] dispatches through 0x523ad0 to 0x5d3160/0x5d32c0/0x5d3420.
-      const slot = path[3]!;
-      const operation = path[4]!;
+    // Quake containers share handler 0x54e8e0 -> 0x54ea00: screen (70.25,
+    // container +0x168), stage back/front (37.7/38.7, +0x844 via 0x566580
+    // segment 7), EXCALL back/front (65.1.7/65.2.7). Slot namespaces are
+    // per-container natively; TS keys display quakes by container:slot.
+    const quakeRoute =
+      root === 70 && member === 25 && path[2] === -1 && path.length === 5
+        ? {container: 'screen', slot: path[3]!, operation: path[4]!}
+        : (root === 37 || root === 38) && member === 7 && path[2] === -1 && path.length === 5
+          ? {container: root === 37 ? 'back' : 'front', slot: path[3]!, operation: path[4]!}
+          : root === 65 &&
+              (member === 1 || member === 2) &&
+              path[2] === 7 &&
+              path[3] === -1 &&
+              path.length === 6
+            ? {
+                container: member === 1 ? 'excall-back' : 'excall-front',
+                slot: path[4]!,
+                operation: path[5]!,
+              }
+            : undefined;
+    if (quakeRoute) {
+      const {container: quakeContainer, slot, operation} = quakeRoute;
       if (operation === 8) {
-        this.display.endShake(slot, n(0));
+        this.display.endShake(slot, n(0), quakeContainer);
         return 0;
       }
-      if (operation === 9) return Number(this.display.isQuakeActive(slot));
+      if (operation === 9) return this.display.quakeCheck(slot, quakeContainer);
       if (operation === 10 || operation === 11) {
-        const remaining = this.display.quakeRemainingMs(slot);
+        const remaining = this.display.quakeRemainingMs(slot, quakeContainer);
         if (remaining > 0 && !this.skipping) await this.delay(remaining, operation === 11);
         return 0;
       }
@@ -8321,6 +8390,7 @@ export class SiglusPlayer {
             direction,
             type === 1,
             shakeAll,
+            quakeContainer,
           );
         } else if (type === 2) {
           // 0x54ea00 & 0x60a3a0 start_zoom: [power, center_x, center_y]
@@ -8333,6 +8403,7 @@ export class SiglusPlayer {
             Number(parameters[1] ?? 0),
             Number(parameters[2] ?? 0),
             shakeAll,
+            quakeContainer,
           );
         } else {
           return 0;
@@ -9042,7 +9113,7 @@ export class SiglusPlayer {
           seFile;
         if (typeof resource === 'string' || typeof resource === 'number') {
           const isReady = opcode === 11 || opcode === 16;
-          // 1.1.141.3 0x5644d0: clamp named(3) volumeType to [-1..31], else default 2.
+          // 1.1.141.3 0x5644d0: clamp named(3) volumeType to [-1..31], else default 2 (0x564551/0x5645b7/0x5645ee).
           const rawVolumeType = namedNumber(3);
           const volumeType =
             rawVolumeType === undefined
@@ -9056,7 +9127,10 @@ export class SiglusPlayer {
             loop: opcode === 2 || opcode === 16 || Boolean(namedNumber(0)),
             volumeType,
             character: namedNumber(6),
-            bgmFadeTarget: Boolean(namedNumber(4)) || Boolean(namedNumber(5)),
+            // Branch flag bytes (0x60f8e0): named(4) -> +0xed ALL-stage gate,
+            // named(5) -> +0xee duck gate, named(11) -> +0xef fade-source.
+            applyAllVolume: Boolean(namedNumber(4)),
+            bgmFadeTarget: Boolean(namedNumber(5)),
             bgmFadeSource: Boolean(namedNumber(11)),
           };
           const fade = Math.max(0, namedNumber(2) ?? (positional > 1 ? n(1) : 0));

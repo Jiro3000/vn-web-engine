@@ -27,6 +27,7 @@ interface Playing {
   kind: SiglusAudioKind;
   character?: number | readonly number[];
   volumeType?: number;
+  applyAllVolume?: boolean;
   bgmFadeTarget?: boolean;
   bgmFadeSource?: boolean;
   resource?: string | number;
@@ -84,6 +85,7 @@ interface SiglusPcmSource {
   volumeType?: number;
   character?: number;
   bgmName?: string;
+  applyAllVolume?: boolean;
   bgmFadeTarget?: boolean;
   bgmFadeSource?: boolean;
 }
@@ -154,6 +156,7 @@ export class SiglusAudio {
   private readonly levels = new Map<MixKind, number>();
   private readonly disabled = new Set<MixKind>();
   private voiceDuck = 1;
+  private voiceDuckLevel = 255;
   private readonly bgmFadeInStart: number;
   private readonly bgmFadeInLen: number;
   private readonly bgmFadeOutStart: number;
@@ -865,7 +868,7 @@ export class SiglusAudio {
     const prepared = this.preparedPcm.get(key);
     if (!prepared) return;
     const {source, buffer, bgm} = prepared;
-    const {resource, loop, volumeType, character, bgmFadeTarget, bgmFadeSource} = source;
+    const {resource, loop, volumeType, character, applyAllVolume, bgmFadeTarget, bgmFadeSource} = source;
     this.start(key, buffer, typeof resource === 'number' ? 'KOE' : 'PCM', {
       resource,
       loop,
@@ -877,6 +880,7 @@ export class SiglusAudio {
       fade,
       delay,
       volumeType,
+      applyAllVolume,
       bgmFadeTarget,
       bgmFadeSource,
       character: this.voiceGroupFor(character),
@@ -948,6 +952,7 @@ export class SiglusAudio {
       delay = 0,
       character,
       volumeType,
+      applyAllVolume,
       bgmFadeTarget,
       bgmFadeSource,
       resource,
@@ -964,6 +969,7 @@ export class SiglusAudio {
       delay?: number;
       character?: number | readonly number[];
       volumeType?: number;
+      applyAllVolume?: boolean;
       bgmFadeTarget?: boolean;
       bgmFadeSource?: boolean;
       resource?: string | number;
@@ -983,7 +989,7 @@ export class SiglusAudio {
         : 1;
     if (source.playbackRate) source.playbackRate.value = rate;
     const gain = this.context.createGain();
-    const volume = this.playbackVolume(channel, kind, character, volumeType, bgmFadeTarget);
+    const volume = this.playbackVolume(channel, kind, character, volumeType, bgmFadeTarget, applyAllVolume);
     const now = this.context.currentTime;
     const startsAt = now + Math.max(0, delay) / 1000;
     const initial = fade > 0 ? 0 : volume;
@@ -1007,6 +1013,7 @@ export class SiglusAudio {
       kind,
       character,
       volumeType,
+      applyAllVolume,
       bgmFadeTarget,
       bgmFadeSource,
       resource,
@@ -1097,8 +1104,13 @@ export class SiglusAudio {
     return groups.length === 1 ? groups[0] : groups;
   }
 
-  private characterFactor(character?: number | readonly number[]): number {
-    if (character === undefined) return 1;
+  /** Native trunc-by-255 magic (0x681e13..): signed truncating divide by 255 of the int32 product. */
+  private static trunc255Mul(a: number, b: number): number {
+    return Math.trunc(Math.imul(a, b) / 255);
+  }
+
+  private characterFactor255(character?: number | readonly number[]): number {
+    if (character === undefined) return 255;
     // 1.1.141.3 0x62f200..0x62f348 & 0x681e85..0x681f20: multiply all matching CHRKOE groups with /255 truncation; mute if any is off.
     const groups = typeof character === 'number' ? [character] : character;
     let vol = 255;
@@ -1106,15 +1118,73 @@ export class SiglusAudio {
       if (!this.characterEnabled(group)) return 0;
       vol = Math.trunc((vol * this.characterLevel(group)) / 255);
     }
-    return vol / 255;
+    return vol;
+  }
+
+  private characterFactor(character?: number | readonly number[]): number {
+    return this.characterFactor255(character) / 255;
+  }
+
+  /**
+   * Integer level pipeline mirroring the native gain-update loop 0x681d30:
+   * volumeType dispatch slot, ALL stage, duck stage, character stage, then
+   * the 0x612990 signed [0,255] clamp — truncating by 255 after every stage.
+   * Returns the stored slot0 level (not yet multiplied by the channel slot).
+   */
+  private volumeLevel255(
+    kind: Exclude<MixKind, 'ALL'>,
+    character?: number | readonly number[],
+    volumeType?: number,
+    bgmFadeTarget?: boolean,
+    applyAllVolume?: boolean,
+  ): number {
+    const trunc255Mul = SiglusAudio.trunc255Mul;
+    // ALL stage gate = branch byte +0xed (0x681e31). PCMCH play sets it from
+    // named(4) (0x5645f6 setne [ebp-0x50] -> [edi+0xed] at 0x60f8e0); paths
+    // that omit the flag keep the stage where TS historically applied ALL
+    // (vt 0..4), and skip it elsewhere (vt -1 / 5..15 / 16..31 dispatch
+    // slot already carries any ALL factor).
+    const allStage = applyAllVolume !== false;
+    const explicitAllStage = applyAllVolume === true;
+    let esi: number;
+    let duckApplies = false;
+    if (volumeType === undefined) {
+      if (!this.enabled('ALL') || !this.enabled(kind)) return 0;
+      esi = trunc255Mul(this.level(kind), this.level('ALL'));
+      duckApplies = (kind === 'BGM' || Boolean(bgmFadeTarget)) && this.isVoiceDucking();
+    } else if (volumeType === -1) {
+      esi = this.enabled('ALL') ? this.level('ALL') : 0;
+      if (explicitAllStage && this.enabled('ALL')) esi = trunc255Mul(esi, this.level('ALL'));
+      duckApplies = Boolean(bgmFadeTarget) && this.isVoiceDucking();
+    } else if (volumeType >= 0 && volumeType < soundTypeKinds.length) {
+      const vtKind = soundTypeKinds[volumeType]!;
+      if (!this.enabled(vtKind) || (allStage && !this.enabled('ALL'))) {
+        esi = 0;
+      } else {
+        esi = this.level(vtKind);
+        if (allStage) esi = trunc255Mul(esi, this.level('ALL'));
+      }
+      duckApplies = Boolean(bgmFadeTarget) && this.isVoiceDucking();
+    } else if (volumeType >= 16 && volumeType < 32) {
+      esi =
+        this.enabled('ALL') && this.soundEnabled(volumeType)
+          ? trunc255Mul(this.soundLevel(volumeType), this.level('ALL'))
+          : 0;
+      if (explicitAllStage) esi = trunc255Mul(esi, this.level('ALL'));
+      duckApplies = Boolean(bgmFadeTarget) && this.isVoiceDucking();
+    } else {
+      // vt 5..15: dispatch leaves esi=255 (0x681df8 fallthrough); the ALL
+      // stage then applies only when branch byte +0xed is set (pcmch named(4)).
+      esi = explicitAllStage && this.enabled('ALL') ? trunc255Mul(255, this.level('ALL')) : 255;
+      duckApplies = Boolean(bgmFadeTarget) && this.isVoiceDucking();
+    }
+    if (duckApplies) esi = trunc255Mul(esi, this.voiceDuckLevel);
+    esi = trunc255Mul(esi, this.characterFactor255(character));
+    return Math.max(0, Math.min(255, esi));
   }
 
   volume(kind: Exclude<MixKind, 'ALL'>, character?: number | readonly number[]): number {
-    const duck = kind === 'BGM' && this.isVoiceDucking() ? this.voiceDuck : 1;
-    const individual = this.characterFactor(character);
-    return this.enabled('ALL') && this.enabled(kind)
-      ? (this.level('ALL') * this.level(kind) * duck * individual) / (255 * 255)
-      : 0;
+    return this.volumeLevel255(kind, character) / 255;
   }
 
   private hasCharacterGroup(group: number): boolean {
@@ -1148,9 +1218,11 @@ export class SiglusAudio {
   }
 
   setVoiceDuck(level: number): void {
-    const next = Math.max(0, Math.min(255, level)) / 255;
+    const clamped = Math.max(0, Math.min(255, level));
+    const next = clamped / 255;
     if (next === this.voiceDuck) return;
     this.voiceDuck = next;
+    this.voiceDuckLevel = clamped;
     this.updateGains('ALL', {delay: 0, duration: 0});
   }
 
@@ -1259,36 +1331,15 @@ export class SiglusAudio {
     character?: number | readonly number[],
     volumeType?: number,
     bgmFadeTarget?: boolean,
+    applyAllVolume?: boolean,
   ): number {
-    // anemoi 1.1.141.3 0x612990 clamps only the mixer level.
+    // Native 0x681d30..0x6f3820: integer trunc-by-255 after every stage; the
+    // 0x612990 store clamps slot0 to [0,255], the apply loop multiplies the
+    // channel slot in with the same truncating magic, then the log curve.
     const level = Math.max(0, Math.min(255, this.channelLevel(channel)));
-    const individual = this.characterFactor(character);
-    let volume: number;
-    let duck = 1;
-    if (volumeType === undefined) {
-      volume = this.volume(kind, character);
-      duck = kind !== 'BGM' && bgmFadeTarget && this.isVoiceDucking() ? this.voiceDuck : 1;
-    } else {
-      // 1.1.141.3 0x681db0..0x681e85: -1=ALL only, 0..4=BGM..MOV, 16..31=ALL*sound_volume[t], 5..15=255.
-      if (volumeType === -1) {
-        volume = this.enabled('ALL') ? (this.level('ALL') * individual) / 255 : 0;
-      } else if (volumeType >= 0 && volumeType < soundTypeKinds.length) {
-        const vtKind = soundTypeKinds[volumeType]!;
-        volume =
-          this.enabled('ALL') && this.enabled(vtKind)
-            ? (this.level('ALL') * this.level(vtKind) * individual) / (255 * 255)
-            : 0;
-      } else if (volumeType >= 16 && volumeType < 32) {
-        volume =
-          this.enabled('ALL') && this.soundEnabled(volumeType)
-            ? (this.level('ALL') * this.soundLevel(volumeType) * individual) / (255 * 255)
-            : 0;
-      } else {
-        volume = individual;
-      }
-      duck = bgmFadeTarget && this.isVoiceDucking() ? this.voiceDuck : 1;
-    }
-    return siglusVolumeGain((volume * duck * level) / 255);
+    const slot0 = this.volumeLevel255(kind, character, volumeType, bgmFadeTarget, applyAllVolume);
+    const total = SiglusAudio.trunc255Mul(slot0, level);
+    return siglusVolumeGain(total / 255);
   }
 
   channelLevel(channel: string): number {
@@ -1307,12 +1358,12 @@ export class SiglusAudio {
   private applyChannelLevel(channel: string, fade: number): void {
     const playing = this.playing.get(channel);
     if (!playing) return;
-    const {gain, kind, character, volumeType, bgmFadeTarget} = playing;
+    const {gain, kind, character, volumeType, applyAllVolume, bgmFadeTarget} = playing;
     const time = this.context.currentTime;
     const fadeSec = Math.max(0, fade) / 1000;
     this.holdAndCancelGain(gain.gain, time);
     gain.gain.linearRampToValueAtTime(
-      this.playbackVolume(channel, kind, character, volumeType, bgmFadeTarget),
+      this.playbackVolume(channel, kind, character, volumeType, bgmFadeTarget, applyAllVolume),
       time + fadeSec,
     );
     // 1.1.141.3 0x612990: record volume fade end timestamp so wait_fade waits for set_volume/min/max ramps.
@@ -1336,11 +1387,11 @@ export class SiglusAudio {
 
   private updateGains(kind: MixKind, duckFade?: {delay: number; duration: number}): void {
     const time = this.context.currentTime;
-    for (const [channel, {gain, kind: playingKind, character, volumeType, bgmFadeTarget}] of this
+    for (const [channel, {gain, kind: playingKind, character, volumeType, applyAllVolume, bgmFadeTarget}] of this
       .playing) {
       if (kind !== 'ALL' && playingKind !== kind) continue;
       if (duckFade && playingKind !== 'BGM' && !bgmFadeTarget) continue;
-      const target = this.playbackVolume(channel, playingKind, character, volumeType, bgmFadeTarget);
+      const target = this.playbackVolume(channel, playingKind, character, volumeType, bgmFadeTarget, applyAllVolume);
       if (duckFade && duckFade.duration > 0) {
         this.holdAndCancelGain(gain.gain, time);
         if (duckFade.delay > 0) gain.gain.setValueAtTime(gain.gain.value, time + duckFade.delay);

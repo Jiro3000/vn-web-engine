@@ -31,7 +31,7 @@ import {
   SiglusDisplay,
 } from '../dist/engines/siglus/display.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
-import {SiglusVm} from '../dist/engines/siglus/vm.js';
+import {SiglusVm, parseSiglusFlagCounts} from '../dist/engines/siglus/vm.js';
 import {MissingSiglusVoiceError, SiglusAudio} from '../dist/engines/siglus/audio.js';
 import {encodeCaptureBmp, readCaptureBmpFlags} from '../dist/engines/siglus/capture.js';
 import {BlobSource} from '../dist/core/source.js';
@@ -41,7 +41,7 @@ import {SiglusDbs} from '../dist/formats/siglus/dbs.js';
 import {G00Image} from '../dist/formats/siglus/g00.js';
 import {readJpegHeader} from '../dist/formats/jpeg/header.js';
 import {decodeOwp} from '../dist/formats/siglus/sound.js';
-import {cgmXor, dbsMask} from '../dist/formats/siglus/tables.js';
+import {cgmXor, configXor, dbsMask} from '../dist/formats/siglus/tables.js';
 import {AsfDemuxer, readAsfLayout} from '../dist/formats/asf/demux.js';
 import {SiglusScenePack} from '../dist/formats/siglus/scene-pack.js';
 import {WindowsMediaDecoder} from '../dist/video/windows-media.js';
@@ -682,6 +682,26 @@ test('G00 Type 1 expands palette indices with their stored alpha', () => {
   assert.deepEqual(image.frame(0).bgra, Uint8Array.of(4, 5, 6, 0, 1, 2, 3, 255));
   bytes[bytes.length - 1] = 2;
   assert.throws(() => new G00Image(bytes).frame(0), /Invalid G00 palette index/);
+
+  // #39: in-buffer out-of-palette indices read the following index-stream
+  // bytes as the color dword (native 0x6f15a0/0x6f15a8, no paletteSize check).
+  const pixels2 = [2, 0, 1, 2, 3, 255, 4, 5, 6, 0, 2, 0, 1, 2, 0];
+  const literals2 = [0xff, ...pixels2.slice(0, 8), 0xff, ...pixels2.slice(8)];
+  const bytes2 = new Uint8Array(13 + literals2.length);
+  const header2 = new DataView(bytes2.buffer);
+  header2.setUint8(0, 1);
+  header2.setUint16(1, 5, true);
+  header2.setUint16(3, 1, true);
+  header2.setUint32(5, bytes2.length - 5, true);
+  header2.setUint32(9, pixels2.length, true);
+  bytes2.set(literals2, 13);
+  const image2 = new G00Image(bytes2);
+  assert.deepEqual(
+    image2.frame(0).bgra.subarray(0, 4),
+    Uint8Array.of(2, 0, 1, 2),
+    'index 2 reads the index-stream dword at palette+2*4',
+  );
+  assert.deepEqual(image2.rgbaFrame(0).rgba.subarray(0, 4), Uint8ClampedArray.of(1, 0, 2, 2));
 });
 
 test('G00 Type 3 unscrambles the real SSR JPEG and preserves its dimensions', {skip: !HAS_SSR}, () => {
@@ -758,6 +778,7 @@ test('stage object count returns the configured extent of the sparse page', asyn
   const player = Object.assign(Object.create(SiglusPlayer.prototype), {
     game: {config},
     objects: [objects, new Map()],
+    markObjectsDirty() {},
   });
   const count = () => player.command({path: [38, 2, 3], args: [], named: []});
   assert.equal(await count(), 128);
@@ -765,6 +786,43 @@ test('stage object count returns the configured extent of the sparse page', asyn
   assert.equal(await count(), 128);
   config.delete('OBJECT.CNT');
   assert.equal(await count(), 256);
+
+  // #45 follow-up: OBJECT.nnn.USE/SAVE gates (bytes +0x22420/+0x22421,
+  // setne on parse) exclude objects from save serialization when explicit 0.
+  const persisted = SiglusPlayer.prototype.objectPersisted.bind(player);
+  config.set('OBJECT.005.USE', '0');
+  assert.equal(persisted(5), false, 'USE=0 excluded from saves');
+  config.set('OBJECT.005.USE', '1');
+  config.set('OBJECT.005.SAVE', '0');
+  assert.equal(persisted(5), false, 'SAVE=0 excluded from saves');
+  config.set('OBJECT.005.SAVE', '2');
+  assert.equal(persisted(5), true);
+  assert.equal(persisted(6), true, 'unconfigured objects persist');
+});
+
+test('Gameexe spaced-dot keys resolve to canonical keys (#45)', () => {
+  const text =
+    '#FLAG . CNT = 5000\r\n#MWND . 001 . MOJI_SIZE = 20\r\n#WAKU . 000 . FACE . 001 . POS = 500,80\r\n#GLOBAL_FLAG.CNT=4000\r\n';
+  const plain = Buffer.from(text, 'utf16le');
+  const stream = [];
+  for (let i = 0; i < plain.length; i += 8) stream.push(0xff, ...plain.subarray(i, i + 8));
+  const lz = new Uint8Array(8 + stream.length);
+  const lzView = new DataView(lz.buffer);
+  lzView.setUint32(0, lz.length, true);
+  lzView.setUint32(4, plain.length, true);
+  lz.set(stream, 8);
+  const container = new Uint8Array(8 + lz.length);
+  container.set(lz, 8);
+  xorCycle(container.subarray(8), configXor);
+  const header = new Uint8Array(92);
+  new DataView(header.buffer).setUint32(0, 92, true);
+  const pack = new SiglusScenePack(header);
+  const cfg = pack.configuration(container);
+  assert.equal(cfg.get('FLAG.CNT'), '5000');
+  assert.equal(parseSiglusFlagCounts(cfg).flag, 5000);
+  assert.equal(cfg.get('MWND.001.MOJI_SIZE'), '20');
+  assert.equal(parseMwndLayout(cfg, 1).mojiSize, 20);
+  assert.equal(cfg.get('GLOBAL_FLAG.CNT'), '4000');
 });
 
 test('immutable stage cels can use accelerated canvases and redraw after context restoration', () => {
@@ -1914,7 +1972,7 @@ test('Native G_excall / excall_flag / G_syscom xref sweep invariants in player.t
   assert.match(playerSrc, /private systemCallDepth = 0;/);
   assert.doesNotMatch(playerSrc, /Nested Siglus system scene/);
   // 2. Native 0x622e70 / 0x625c10: time_stop freezes main frame_actions while EXCALL frame_actions tick
-  assert.match(playerSrc, /if \(isExcallAction \? !this\.excallAllocated : this\.timeStopped\) continue;/);
+  assert.match(playerSrc, /if \(isExcallAction \? !this\.excallAllocated : this\.timeStopped && !action\.realTime\) continue;/);
   // 3. Native 0x5bb820 (excall.free): releaseSystemObjects clears 65.* frameActions, systemCounters, systemFont
   assert.match(
     playerSrc,
@@ -2896,7 +2954,9 @@ test('SiglusVm dynamic list resize/clear/sets/init, checkpoints, and commandArit
   );
   assert.equal(vm.commandArity('main', 'local_two_args'), 2);
   await vm.run('main', 0);
-  assert.deepEqual(hostCalls[0], {cmd: 999, args: [4, 11, 7, 0, 7, 2, 88, 0, 2, 'Beta']});
+  // #41: strlist member 1 (sets) does not exist natively (dispatcher
+  // 0x55dfe0 cmp chain 3/2/4 only) — invalid-command no-op, nothing stored.
+  assert.deepEqual(hostCalls[0], {cmd: 999, args: [4, 11, 7, 0, 7, 2, 88, 0, 2, '']});
   assert.deepEqual(hostCalls[1], {cmd: 998, args: [2, 1]});
   assert.deepEqual(savedCheckpoint.declaredListSizes, [['2130706432', 4], ['2130706433', 2]]);
   assert.deepEqual(savedCheckpoint.frames[0].localListSizes, [[0, 2]]);

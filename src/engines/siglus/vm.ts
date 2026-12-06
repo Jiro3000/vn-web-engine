@@ -580,24 +580,43 @@ export class SiglusVm {
             break;
           }
           case 33: {
-            pc += 4;
+            const form = readWord();
             const operator = code.getUint8(pc++);
+            // Mirror native pre-pop form gate (0x67f3b1): form != 10 untouched.
+            if (form !== 10) break;
             const value = stack.pop();
             const supported = operator === 1 || operator === 2 || operator === 48;
-            stack.push(typeof value === 'number' && supported
-              ? operator === 1 ? value : operator === 2 ? -value | 0 : ~value
-              : null);
+            if (supported) {
+              stack.push(typeof value === 'number'
+                ? operator === 1 ? value : operator === 2 ? -value | 0 : ~value
+                : null);
+            }
             break;
           }
           case 34: {
-            pc += 8;
+            const form1 = readWord();
+            const form2 = readWord();
             const operator = code.getUint8(pc++);
+            // Mirror native form routing (0x67f660): mismatched forms untouched.
+            const matched =
+              form1 === 10 ? form2 === 10 : form1 === 20 && (form2 === 10 || form2 === 20);
+            if (!matched) break;
             const right = stack.pop();
             const left = stack.pop();
+            const valid =
+              form1 === 10
+                ? operator === 1 || operator === 2 || operator === 3 || operator === 4 ||
+                  operator === 5 || (operator >= 16 && operator <= 21) ||
+                  operator === 32 || operator === 33 || (operator >= 49 && operator <= 54)
+                : form2 === 10
+                  ? operator === 3
+                  : operator === 1 || (operator >= 16 && operator <= 21);
             // Numeric operations are bounded. Avoid speculative string construction.
-            stack.push(typeof left === 'number' && typeof right === 'number'
-              ? binary(operator, left, right)
-              : null);
+            if (valid) {
+              stack.push(typeof left === 'number' && typeof right === 'number'
+                ? binary(operator, left, right)
+                : null);
+            }
             break;
           }
           case 48: {
@@ -1231,8 +1250,27 @@ export class SiglusVm {
             return frame.expectedRetForm === 20 ? '' : 0;
           case 32: {
             frame.word();
+            const rhsForm = frame.word();
             frame.word();
-            frame.word();
+            if ((rhsForm !== 10 && rhsForm !== 20) || Array.isArray(frame.stack.at(-1))) {
+              // Reference-form RHS (native 0x67eeb6): leaf 0x682fb0 pops the
+              // RHS path segment into the argstruct, then LHS segment pops
+              // and the dispatcher set-mode binds the reference into the LHS
+              // declaration instead of storing a scalar.
+              const refPath = frame.path();
+              const path = frame.path();
+              const slot = path[1];
+              if (
+                path[0] === localRoot &&
+                slot !== undefined &&
+                elementOwner(slot) === callProperty
+              ) {
+                frame.references.set(elementIndex(slot), refPath);
+              } else {
+                this.property(frame, path, refPath as unknown as Value);
+              }
+              break;
+            }
             const value = frame.scalar();
             const path = frame.path();
             const slot = path[1];
@@ -1244,20 +1282,54 @@ export class SiglusVm {
             break;
           }
           case 33: {
-            frame.word();
+            const form = frame.word();
             const op = frame.byte();
+            // Native 0x67f397: form != 10 returns before any pop (operand
+            // untouched); form 10 with an invalid subop consumes the operand
+            // and pushes nothing (jne 0x67f5ae after the pop).
+            if (form !== 10) break;
             const value = Number(frame.scalar());
-            if (op !== 1 && op !== 2 && op !== 48)
-              throw new Error(`Unsupported Siglus unary operator ${op}`);
-            frame.stack.push(op === 1 ? value : op === 2 ? -value | 0 : ~value);
+            if (op === 1) frame.stack.push(value);
+            else if (op === 2) frame.stack.push(-value | 0);
+            else if (op === 48) frame.stack.push(~value);
             break;
           }
           case 34: {
-            frame.word();
-            frame.word();
+            const form1 = frame.word();
+            const form2 = frame.word();
             const op = frame.byte();
-            const right = frame.scalar();
-            frame.stack.push(binary(op, frame.scalar(), right));
+            // Native leaf 0x67f660 form routing: mismatched/other forms are
+            // untouched no-push exits BEFORE any pop (0x67f693/0x67f896/
+            // 0x67f932); matched forms pop both operands, and an invalid
+            // subop for the path consumes them without pushing.
+            if (form1 === 10) {
+              if (form2 !== 10) break;
+              const right = frame.scalar();
+              const left = frame.scalar();
+              if (
+                op === 1 || op === 2 || op === 3 || op === 4 || op === 5 ||
+                (op >= 16 && op <= 21) || op === 32 || op === 33 ||
+                (op >= 49 && op <= 54)
+              ) {
+                frame.stack.push(binary(op, left, right));
+              }
+              break;
+            }
+            if (form1 !== 20) break;
+            if (form2 === 10) {
+              const count = frame.scalar();
+              const text = frame.scalar();
+              if (op === 3) frame.stack.push(binary(3, text, count));
+              break;
+            }
+            if (form2 !== 20) break;
+            {
+              const right = frame.scalar();
+              const left = frame.scalar();
+              if (op === 1 || (op >= 16 && op <= 21)) {
+                frame.stack.push(binary(op, left, right));
+              }
+            }
             break;
           }
           case 48: {
@@ -1381,6 +1453,15 @@ export class SiglusVm {
             }
             if (
               path.length === 2 &&
+              path[1] === 1 &&
+              (path[0] === 106 || path[0] === 107)
+            ) {
+              // Same invalid-member fallthrough as 34/35 below (dispatcher 0x55dfe0).
+              pushResult(0);
+              break;
+            }
+            if (
+              path.length === 2 &&
               path[1] === 2 &&
               (path[0] === 34 || path[0] === 35 || path[0] === 106 || path[0] === 107)
             ) {
@@ -1392,8 +1473,10 @@ export class SiglusVm {
               break;
             }
             if (path.length === 2 && (path[0] === 34 || path[0] === 35)) {
-              if (path[1] === 1 && args.length >= 1 && typeof args[0] === 'number') {
-                this.setList(frame, path.slice(0, 1), args, 21);
+              if (path[1] === 1) {
+                // Native strlist dispatcher 0x55dfe0 has no member 1 (exact
+                // cmp chain 3/2/4 at 0x55e09d..0x55e0bb): falls through to the
+                // invalid-command log at 0x55e0dc, handled with no store/push.
                 pushResult(0);
                 break;
               }
@@ -1525,7 +1608,14 @@ export class SiglusVm {
               ((receiverPath[0] === localRoot && receiverPath.length === 2) || declaredList) &&
               (form === 11 || form === 14 || form === 21)
             ) {
-              if (member === 1 && (form !== 21 || (args.length >= 1 && typeof args[0] === 'number'))) {
+              if (member === 1 && form === 21) {
+                // Strlist member 1 does not exist natively (dispatcher
+                // 0x55dfe0 cmp chain 3/2/4 only): handled invalid-command
+                // log, nothing stored. Intlist member 1 (forms 11/14) sets.
+                pushResult(0);
+                break;
+              }
+              if (member === 1 && form !== 21) {
                 this.setList(frame, receiverPath, args, form);
                 pushResult(0);
                 break;

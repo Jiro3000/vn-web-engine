@@ -82,6 +82,8 @@ export interface WakuConfig {
   filterConfigColor: boolean;
   filterConfigTr: boolean;
   facePos: [number, number];
+  /** Per-slot face offsets from `FACE.nnn.POS` (native parser 0x6a1e34, 16 slots, default (0,0)). */
+  facePosList: readonly (readonly [number, number])[];
   iconNo: number;
   pageIconNo: number;
   iconPosType: number;
@@ -313,7 +315,7 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
     number,
     number,
   ];
-  const overflowCheckSize = Math.max(0, parseNativeInt(config.get(prefix + 'OVERFLOW_CHECK_SIZE'), 0) | 0);
+  const overflowCheckSize = parseNativeInt(config.get(prefix + 'OVERFLOW_CHECK_SIZE'), 0) | 0;
 
   return {
     index,
@@ -445,7 +447,8 @@ export function computeObjectPlacement(
 
 /**
  * Computes a 20-element SVG `<feColorMatrix type="matrix">` matching Siglus
- * Direct3D pixel color operations: mono -> reverse -> colorRate tint -> bright -> dark -> colorAdd.
+ * Direct3D pixel color operations (shaders 0xa83fa0/0xa840c0): reverse ->
+ * mono (from original) -> bright+ -> dark- -> tint -> add.
  * Returns `undefined` if all color properties are neutral.
  */
 export function computeColorMatrix(cp?: ObjectColorProps): string | undefined {
@@ -463,57 +466,23 @@ export function computeColorMatrix(cp?: ObjectColorProps): string | undefined {
   const addB = (cp.addB ?? 0) / 255;
   if (!mono && !rev && !cRate && !bright && !dark && !addR && !addG && !addB) return undefined;
 
-  // Start with identity RGB 3x3 + bias 3x1
-  let m = [
-    [1, 0, 0, 0],
-    [0, 1, 0, 0],
-    [0, 0, 1, 0],
-  ];
-  const apply = (fn: (row: number[], ch: number) => number[]) => {
-    m = m.map((row, ch) => fn(row, ch));
-  };
-
-  // 1. Monochrome (BT.601 luma blend)
-  if (mono > 0) {
-    const inv = 1 - mono;
-    const lum = [0.299 * mono, 0.587 * mono, 0.114 * mono];
-    m = [
-      [inv + lum[0]!, lum[1]!, lum[2]!, 0],
-      [lum[0]!, inv + lum[1]!, lum[2]!, 0],
-      [lum[0]!, lum[1]!, inv + lum[2]!, 0],
-    ];
-  }
-  // 2. Reverse: rgb' = (1 - 2*rev)*rgb + rev
-  if (rev > 0) {
-    const s = 1 - 2 * rev;
-    apply((row) => [row[0]! * s, row[1]! * s, row[2]! * s, row[3]! * s + rev]);
-  }
-  // 3. Color tint blend: rgb' = (1 - cRate)*rgb + cRate*targetColor
-  if (cRate > 0) {
-    const inv = 1 - cRate;
-    const target = [cR, cG, cB];
-    apply((row, ch) => [
-      row[0]! * inv,
-      row[1]! * inv,
-      row[2]! * inv,
-      row[3]! * inv + cRate * target[ch]!,
-    ]);
-  }
-  // 4. Bright (blend toward white): rgb' = (1 - bright)*rgb + bright
-  if (bright > 0) {
-    const inv = 1 - bright;
-    apply((row) => [row[0]! * inv, row[1]! * inv, row[2]! * inv, row[3]! * inv + bright]);
-  }
-  // 5. Dark (scale toward black): rgb' = (1 - dark)*rgb
-  if (dark > 0) {
-    const inv = 1 - dark;
-    apply((row) => [row[0]! * inv, row[1]! * inv, row[2]! * inv, row[3]! * inv]);
-  }
-  // 6. Additive color
-  if (addR || addG || addB) {
-    const add = [addR, addG, addB];
-    apply((row, ch) => [row[0]!, row[1]!, row[2]!, row[3]! + add[ch]!]);
-  }
+  // Native shader composition (1.1.141.3): stage A (0xa83fa0) —
+  // reverse lerp toward 1-org by g_C0.y, mono lerp toward dot(g_Mono, org)
+  // by g_C0.x (mono from the ORIGINAL color, not the reversed one), then
+  // +g_C0.z (bright, additive) and -g_C0.w (dark, subtractive); stage B
+  // (0xa840c0) — tint lerp toward g_C1 by g_C1.w, then += g_C2 adds.
+  // g_Mono weights are the f32 literals (0.2989, 0.5886, 0.1145).
+  const lum = [0.2989, 0.5886, 0.1145];
+  const target = [cR, cG, cB];
+  const add = [addR, addG, addB];
+  const m = [0, 1, 2].map((ch) => {
+    const row = [mono * lum[0]!, mono * lum[1]!, mono * lum[2]!];
+    row[ch]! += (1 - mono) * (1 - 2 * rev);
+    let bias = (1 - mono) * rev + bright - dark;
+    const scaled = row.map((v) => v * (1 - cRate));
+    bias = bias * (1 - cRate) + cRate * target[ch]! + add[ch]!;
+    return [...scaled, bias];
+  });
   const fmt = (v: number) => (Math.abs(v) < 1e-5 ? '0' : Number(v.toFixed(4)).toString());
   return [
     `${fmt(m[0]![0]!)} ${fmt(m[0]![1]!)} ${fmt(m[0]![2]!)} 0 ${fmt(m[0]![3]!)}`,
@@ -529,10 +498,16 @@ export function computeColorMatrix(cp?: ObjectColorProps): string | undefined {
 export function parseWakuConfig(config: ReadonlyMap<string, string>, index: number): WakuConfig {
   const id = String(index).padStart(3, '0');
   const prefix = `WAKU.${id}.`;
-  const faceKey = config.has(prefix + 'FACE.000.POS')
-    ? prefix + 'FACE.000.POS'
-    : 'WAKU.000.FACE.000.POS';
-  const [faceX, faceY] = parseNumbers(config, faceKey, [24, 24]) as [number, number];
+  const facePosList: [number, number][] = [];
+  for (let slot = 0; slot < 16; slot++) {
+    const slotKey = `${prefix}FACE.${String(slot).padStart(3, '0')}.POS`;
+    const key =
+      slot === 0 && !config.has(slotKey) && config.has('WAKU.000.FACE.000.POS')
+        ? 'WAKU.000.FACE.000.POS'
+        : slotKey;
+    facePosList.push(parseNumbers(config, key, [0, 0]) as [number, number]);
+  }
+  const [faceX, faceY] = facePosList[0]!;
   const iconNo = parseNativeInt(config.get(prefix + 'ICON_NO'), -1);
   // 1.1.141.3 0x6a1210 lines 2706-2718: PAGE_ICON_NO (+0x24478) & ICON_POS_TYPE (+0x2447c).
   const pageIconNo = parseNativeInt(config.get(prefix + 'PAGE_ICON_NO'), -1);
@@ -545,6 +520,7 @@ export function parseWakuConfig(config: ReadonlyMap<string, string>, index: numb
     filterConfigColor: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_COLOR'), 1) !== 0,
     filterConfigTr: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_TR'), 1) !== 0,
     facePos: [faceX, faceY],
+    facePosList,
     iconNo: Number.isFinite(iconNo) ? iconNo | 0 : -1,
     pageIconNo: Number.isFinite(pageIconNo) ? pageIconNo | 0 : -1,
     iconPosType: Number.isFinite(iconPosType) ? iconPosType | 0 : 0,
@@ -821,13 +797,18 @@ export interface EmojiSpec {
  */
 export function parseEmojiTable(config: ReadonlyMap<string, string>): ReadonlyMap<number, EmojiSpec> {
   const table = new Map<number, EmojiSpec>();
+  // Native EMOJI.CNT (format at 0xa76b9c, validator 0x6a2d80 at 0x69d93c)
+  // bounds entries: index validator 0x6a2fc0 requires signed 0 <= idx < CNT
+  // (js at 0x6a300e, jge at 0x6a3010); absent CNT defaults to 0 (no entries).
+  const count = parseNativeInt(config.get('EMOJI.CNT'), 0) | 0;
   for (const [key, value] of config) {
     const match = /^EMOJI\.(\d+)$/.exec(key);
     if (!match) continue;
     const index = Number(match[1]);
+    if (index >= count) continue;
     const parts = value.split(',');
     const file = parts[0]?.split('"')[1]?.trim() ?? '';
-    const size = Number(parts[1]?.trim() ?? 0) | 0;
+    const size = parseNativeInt(parts[1], 0) | 0;
     if (file) table.set(index, {index, file, size});
   }
   return table;

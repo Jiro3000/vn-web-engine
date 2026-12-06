@@ -11,6 +11,7 @@ import {
   parseMwndColors,
   parseButtonActionStates,
   parseIconConfig,
+  parseEmojiTable,
   parseMwndLayout,
   parseWakuConfig,
 } from '../dist/engines/siglus/mwnd.js';
@@ -20,6 +21,25 @@ import {SiglusScenePack} from '../dist/formats/siglus/scene-pack.js';
 
 const SSR_DIR = '/Users/paul/Torrents/Games/tsuki no kanata fan disk';
 const HAS_SSR = fs.existsSync(`${SSR_DIR}/Gameexe.dat`) && fs.existsSync(`${SSR_DIR}/Scene.pck`);
+
+test('parseEmojiTable honors EMOJI.CNT bound and %d size grammar (#54)', () => {
+  const entry = (key, value) => [key, value];
+  // Absent CNT defaults to 0 -> all entries dropped (validator 0x6a2fc0).
+  assert.equal(
+    parseEmojiTable(new Map([entry('EMOJI.000', '"ef_kn_moji00",26')])).size,
+    0,
+  );
+  const one = parseEmojiTable(
+    new Map([
+      entry('EMOJI.CNT', '1'),
+      entry('EMOJI.000', '"ef_kn_moji00",26abc'),
+      entry('EMOJI.001', '"ef_kn_moji01",26'),
+    ]),
+  );
+  assert.equal(one.size, 1, 'index >= CNT dropped');
+  assert.deepEqual(one.get(0), {index: 0, file: 'ef_kn_moji00', size: 26}, '%d digit-prefix size');
+  assert.equal(parseEmojiTable(new Map([entry('EMOJI.CNT', '-1'), entry('EMOJI.000', '"f",26')])).size, 0);
+});
 
 test('disc-119: separate speaker palette falls back to global colors, independently of dialogue', () => {
   const config = new Map([
@@ -119,6 +139,14 @@ test('MWND integer fields use native %d grammar (#18): digit prefix, int32 wrap,
   assert.deepEqual(pos('10,abc'), [7, 727], 'failed second %d discards all');
   assert.deepEqual(pos('4294967306,1'), [10, 1], 'first component wraps int32');
   assert.deepEqual(pos(' -3 , +4 '), [-3, 4], 'signs and whitespace per %d leaf');
+
+  // #48: OVERFLOW_CHECK_SIZE is a raw signed dword (negative disables the
+  // slide gate via signed js in leaf 0x5e9ec0); no >=0 clamp at parse.
+  const oc = (v) =>
+    parseMwndLayout(new Map([['MWND.000.OVERFLOW_CHECK_SIZE', v]]), 0).overflowCheckSize;
+  assert.equal(oc('-1'), -1);
+  assert.equal(oc('200junk'), 200);
+  assert.equal(oc('0'), 0);
 });
 
 test('parseMwndLayout handles NAME_EXTEND_TYPE=1 margins and legacy FORTUNE×WORLD fallback', () => {
@@ -234,6 +262,20 @@ test('parseWakuConfig and parseButtonActionStates honor FILTER_CONFIG_* and BUTT
   assert.equal(w0.filterFile, '_mw00_base');
   assert.equal(w0.filterConfigColor, false);
   assert.equal(w0.filterConfigTr, true);
+  // #35: per-slot FACE.nnn.POS (parser 0x6a1e34), native default (0,0).
+  assert.deepEqual(w0.facePosList[0], [0, 0]);
+  assert.deepEqual(w0.facePos, [0, 0]);
+  const faceCfg = new Map([
+    ['WAKU.000.FACE.000.POS', '24,24'],
+    ['WAKU.000.FACE.001.POS', '500,80'],
+    ['WAKU.000.FACE.015.POS', '-5,7'],
+    ['MWND.000.WAKU_NO', '0'],
+  ]);
+  const wf = parseWakuConfig(faceCfg, 0);
+  assert.deepEqual(wf.facePosList[0], [24, 24]);
+  assert.deepEqual(wf.facePosList[1], [500, 80]);
+  assert.deepEqual(wf.facePosList[15], [-5, 7]);
+  assert.deepEqual(wf.facePosList[2], [0, 0], 'unconfigured slots default (0,0)');
   const w2 = parseWakuConfig(cfg, 2);
   assert.equal(w2.wakuFile, 'ef_novel');
   assert.equal(w2.filterFile, undefined);

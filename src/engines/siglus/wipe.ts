@@ -91,6 +91,42 @@ export function selectPcmEventIndex(
  * plus 200/214/220 non-mask wipe families approximated via directional/shutter/wave masks).
  * Returns undefined for standard crossfade (type 0) or instant single-pass (type 1).
  */
+// Patterned-dissolve tables for wipe types 20/21/22 (leaves 0x6506f0 /
+// 0x650830 / 0x650970 build these 128-byte tables; selector opt3 picks a
+// 16-byte row, valid 0..7 else row 0).
+const WIPE_PATTERN_TABLES: Record<number, readonly (readonly number[])[]> = {
+  20: [
+    [255, 238, 221, 204, 68, 51, 34, 187, 85, 0, 17, 170, 102, 119, 136, 153],
+    [102, 85, 68, 255, 119, 0, 51, 238, 136, 17, 34, 221, 153, 170, 187, 204],
+    [153, 136, 119, 102, 170, 17, 0, 85, 187, 34, 51, 68, 204, 221, 238, 255],
+    [204, 187, 170, 153, 221, 34, 17, 136, 238, 51, 0, 119, 255, 68, 85, 102],
+    [204, 221, 238, 255, 187, 34, 51, 68, 170, 17, 0, 85, 153, 136, 119, 102],
+    [255, 68, 85, 102, 238, 51, 0, 119, 221, 34, 17, 136, 204, 187, 170, 153],
+    [102, 119, 136, 153, 85, 0, 17, 170, 68, 51, 34, 187, 255, 238, 221, 204],
+    [153, 170, 187, 204, 136, 17, 34, 221, 119, 0, 51, 238, 102, 85, 68, 255],
+  ],
+  21: [
+    [255, 238, 221, 204, 187, 170, 153, 136, 119, 102, 85, 68, 51, 34, 17, 0],
+    [204, 221, 238, 255, 136, 153, 170, 187, 68, 85, 102, 119, 0, 17, 34, 51],
+    [51, 34, 17, 0, 119, 102, 85, 68, 187, 170, 153, 136, 255, 238, 221, 204],
+    [0, 17, 34, 51, 68, 85, 102, 119, 136, 153, 170, 187, 204, 221, 238, 255],
+    [255, 187, 119, 51, 238, 170, 102, 34, 221, 153, 85, 17, 204, 136, 68, 0],
+    [204, 136, 68, 0, 221, 153, 85, 17, 238, 170, 102, 34, 255, 187, 119, 51],
+    [51, 119, 187, 255, 34, 102, 170, 238, 17, 85, 153, 221, 0, 68, 136, 204],
+    [0, 68, 136, 204, 17, 85, 153, 221, 34, 102, 170, 238, 51, 119, 187, 255],
+  ],
+  22: [
+    [255, 238, 221, 204, 136, 153, 170, 187, 119, 102, 85, 68, 0, 17, 34, 51],
+    [204, 221, 238, 255, 187, 170, 153, 136, 68, 85, 102, 119, 51, 34, 17, 0],
+    [0, 17, 34, 51, 119, 102, 85, 68, 136, 153, 170, 187, 255, 238, 221, 204],
+    [51, 34, 17, 0, 68, 85, 102, 119, 187, 170, 153, 136, 204, 221, 238, 255],
+    [255, 136, 119, 0, 238, 153, 102, 17, 221, 170, 85, 34, 204, 187, 68, 51],
+    [204, 187, 68, 51, 221, 170, 85, 34, 238, 153, 102, 17, 255, 136, 119, 0],
+    [0, 119, 136, 255, 17, 102, 153, 238, 34, 85, 170, 221, 51, 68, 187, 204],
+    [51, 68, 187, 204, 34, 85, 170, 221, 17, 102, 153, 238, 0, 119, 136, 255],
+  ],
+};
+
 export function proceduralWipeMask(
   type: number,
   width: number,
@@ -117,6 +153,28 @@ export function proceduralWipeMask(
           const ty = type === 11 ? x % tile : y % tile;
           const v = clamp255(((tx + ty) / Math.max(1, (tile - 1) * 2)) * 255);
           values[y * width + x] = reverse ? v : 255 - v;
+        }
+      }
+      return {softness, width, height, values};
+    }
+    case 20:
+    case 21:
+    case 22: {
+      // Patterned dissolve (0x627900 handlers -> leaves 0x6506f0/0x650830/
+      // 0x650970 -> tiler 0x650550): opt1/opt2 tile size signed-clamped
+      // [1,128]; opt3 selector row (0..7 else 0); opt4 != 0 reverses values
+      // (fill leaf 0x658f20: reverse ? 255-v : v). 4x4 pattern cells repeat.
+      const tileW = Math.max(1, Math.min(128, opt(1, 0)));
+      const tileH = Math.max(1, Math.min(128, opt(2, 0)));
+      const reverse = opt(4, 0) !== 0;
+      const selRaw = opt(3, 0);
+      const row = WIPE_PATTERN_TABLES[type]![selRaw >= 0 && selRaw < 8 ? selRaw : 0]!;
+      for (let y = 0; y < height; y++) {
+        const cy = Math.floor(y / tileH) % 4;
+        for (let x = 0; x < width; x++) {
+          const cx = Math.floor(x / tileW) % 4;
+          const v = row[cy * 4 + cx]!;
+          values[y * width + x] = reverse ? 255 - v : v;
         }
       }
       return {softness, width, height, values};
@@ -195,9 +253,36 @@ export function proceduralWipeMask(
       }
       return {softness: effSoftness, width, height, values};
     }
-    case 101:
+    case 5:
+    case 101: {
+      // 1-D signed-idiv gradient strip (builder 0x653720 via leaf 0x6538e0;
+      // types 5 and 101 share byte-table idx 0 at the 0x627840 dispatcher):
+      // opt2 block size signed-clamped [2,128]; opt1 0/1 -> vertical strip,
+      // else horizontal; reverse flips when opt1 is 1 or 3 (xor byte at
+      // 0x6537d9 over the caller's 0). Value = 255-(outer*127/(reps-1) +
+      // inner*128/(block-1)) with truncating idiv, reps = ceil(dim/block);
+      // single-block outer term is 127 (0x6537fa).
+      const dirOpt = opt(1, 0);
+      const block = Math.max(2, Math.min(128, opt(2, 0)));
+      const reverse = dirOpt === 1 || dirOpt === 3;
+      const verticalStrip = dirOpt === 0 || dirOpt === 1;
+      const dim = verticalStrip ? height : width;
+      const reps = dim > 0 ? Math.ceil(dim / block) : 0;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const pos = verticalStrip ? y : x;
+          const outerIdx = Math.floor(pos / block);
+          const innerIdx = pos % block;
+          const outer = reps <= 1 ? 127 : Math.trunc((outerIdx * 127) / (reps - 1));
+          const inner = Math.trunc((innerIdx * 128) / (block - 1));
+          const sum = outer + inner;
+          values[y * width + x] = reverse ? sum : 255 - sum;
+        }
+      }
+      return {softness, width, height, values};
+    }
     case 214: {
-      // Linear split / curtain (0x649530) & stretch/shutter (0x61e4b0)
+      // Stretch/shutter (0x61e4b0)
       const vertical = (opt(1, 0) & 1) === 1;
       const reverse = Boolean(opt(2, 0));
       for (let y = 0; y < height; y++) {

@@ -2296,7 +2296,16 @@ test('Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/
     vkSampledReleased: new Set(),
     wheelDelta: 2,
     sampledWheel: 0,
-    edits: new Map([[0, {input: {value: 'UMA'}, result: 'Enter'}]]),
+    edits: new Map([
+      [
+        0,
+        {
+          input: {value: 'UMA', remove() {}, focus() {}},
+          result: 'Enter',
+        },
+      ],
+    ]),
+    stage: {focus() {}},
   });
 
   // Before sampleInput(), pending press isn't visible yet; after sampleInput() it stays readable multiple times in same frame
@@ -2335,6 +2344,15 @@ test('Anemoi Minigame Audit Ghidra fixes (disc-026..028): frame-synchronous key/
   disp.clearEditBoxInputs();
   assert.equal(disp.editBox(0, 4, () => 0, () => ''), 0);
   assert.equal(disp.editBox(0, 3, () => 0, () => ''), 'UMA');
+
+  // #36: destroy (cmd1) keeps the stale result (leaf 0x5cacf0 never writes
+  // +0x14c); the entry stays in the vector until clear (cmd7)/recreate.
+  disp.edits.get(0).result = 'Escape';
+  disp.editBox(0, 1, () => 0, () => '');
+  assert.equal(disp.editBox(0, 5, () => 0, () => ''), 1, 'destroyed box keeps Escape result');
+  assert.equal(disp.editBox(0, 3, () => 0, () => ''), '', 'destroyed box text is gone');
+  disp.editBox(0, 7, () => 0, () => '');
+  assert.equal(disp.editBox(0, 5, () => 0, () => ''), 0, 'clear (cmd7) resets stale result');
 
   // 2. disc-027: objbtngroup.start (case 2, 0x5668e0 -> 0x5d1900) MUST clear prior start_cancel flag & stale decision
   const synced = [];
@@ -2572,6 +2590,28 @@ test('Batch 2 leaf-verification (disc-033..034): quake compass dir + centered/zo
   // power=128 -> trunc(0x3e800 / (256 - 128)) = 2000 -> scale(2.0000) at phase = T/2
   const atHalf = capturedKeyframes.find((k) => Math.abs(k.offset - 0.5) < 0.01);
   assert.equal(atHalf.transform, 'scale(2.0000)', 'zoom quake peak at power=128 is 2.0000x (0x60a3a0)');
+
+  // #33: infinite iff cycles==0 && decay==0 exactly (0x60a3cf jne / 0x60a3d7 jne);
+  // negative values take the finite path with non-positive total and reset.
+  assert.equal(fakeDisplay.startQuake(0, 100, -1, 0, 20, [1, 0]), 0);
+  assert.equal(fakeDisplay.isQuakeActive(0), false, 'cycles=-1 resets immediately, not infinite');
+  assert.equal(fakeDisplay.startQuake(0, 100, 0, -1, 20, [1, 0]), 0);
+  assert.equal(fakeDisplay.isQuakeActive(0), false, 'decay=-1 resets immediately, not infinite');
+  assert.equal(fakeDisplay.startZoomQuake(1, 100, 0, -1, 64, 0, 0), 0);
+  assert.equal(fakeDisplay.isQuakeActive(1), false, 'zoom decay=-1 resets immediately');
+  assert.equal(fakeDisplay.startQuake(0, 100, 0, 0, 20, [1, 0]), 0);
+  assert.equal(fakeDisplay.isQuakeActive(0), true, 'cycles=0 decay=0 stays infinite');
+
+  // #44: stage container is slot-independent from screen; op9 check is
+  // 2 for infinite-active, 1 for finite-active, 0 inactive (0x54eaed).
+  assert.equal(fakeDisplay.quakeCheck(0), 2, 'screen infinite quake checks 2');
+  assert.equal(fakeDisplay.startQuake(0, 100, 0, 0, 20, [1, 0], false, false, 'front'), 0);
+  assert.equal(fakeDisplay.quakeCheck(0, 'front'), 2, 'front infinite quake checks 2');
+  fakeDisplay.startQuake(0, 100, 1, 0, 20, [1, 0], false, false, 'front');
+  assert.equal(fakeDisplay.quakeCheck(0, 'front'), 1, 'front finite quake checks 1');
+  fakeDisplay.endShake(0, 0, 'front');
+  assert.equal(fakeDisplay.quakeCheck(0, 'front'), 0, 'ended front quake checks 0');
+  assert.equal(fakeDisplay.quakeCheck(0), 2, 'screen container unaffected by front end');
 
   // 2. disc-034: koe_stop (68) defaults fade to 100ms, honors explicit fade arg
   await player.command({path: [68], args: [], named: [], scene: 's', line: 3});
@@ -3241,6 +3281,105 @@ test('disc-048: selbtn parses native named args 1..4 (0x54fc20) and template LIN
   assert.equal(tmpl.textHitFuchiColor, 21);
 });
 
+test('selbtn decision plays system SE 1 on choose and SE 2 on cancel (#31)', async () => {
+  const sounds = [];
+  let keyHandler;
+  const prevWindow = globalThis.window;
+  globalThis.window = {
+    addEventListener: (type, handler) => {
+      if (type === 'keydown') keyHandler = handler;
+    },
+    removeEventListener: () => {},
+  };
+  try {
+    const player = makeMockPlayer({
+      game: {
+        config: new Map([
+          ['SE.000', '"hover"'],
+          ['SE.001', '"decide"'],
+          ['SE.002', '"cancel"'],
+        ]),
+        pack: {commandNames: [], commandScenes: [], sceneNames: ['main']},
+        saveKey: 'test-selbtn-se',
+      },
+      audio: {
+        effectStart: (kind, name) => sounds.push([kind, name]),
+      },
+      display: {
+        stage: {removeEventListener() {}, addEventListener() {}},
+        clearSelectionButtons() {},
+        finishSelectionButtons: async () => {},
+        showSelectionButtons: async (call, onChoose, onHover) => {
+          onHover?.();
+          onChoose(1);
+        },
+      },
+      controller: new AbortController(),
+    });
+    player.renderObjects = async () => {};
+    player.recordUnhandled = () => {};
+    const chosen = await player.command({
+      path: [76],
+      args: [0, 'Yes', 1, 'No', 2],
+      named: [],
+      scene: 'main',
+      line: 1,
+    });
+    assert.equal(chosen, 1);
+    assert.deepEqual(
+      sounds,
+      [
+        ['se', 'hover'],
+        ['se', 'decide'],
+      ],
+      'hover SE0 then decision SE1 (decide tick 0x5c1980)',
+    );
+
+    // Cancel path: selbtn_cancel (root 77) + Escape key -> SE 2.
+    sounds.length = 0;
+    player.display.showSelectionButtons = async () => {
+      keyHandler({key: 'Escape', preventDefault() {}});
+    };
+    const cancelled = await player.command({
+      path: [77],
+      args: [0, 'Yes', 1, 'No', 2],
+      named: [],
+      scene: 'main',
+      line: 2,
+    });
+    assert.equal(cancelled, -1);
+    assert.deepEqual(sounds, [['se', 'cancel']], 'cancel decision plays SE2');
+  } finally {
+    globalThis.window = prevWindow;
+  }
+});
+
+test('set_face offsets the object by its per-slot FACE pos (#35)', async () => {
+  const shown = [];
+  const player = makeMockPlayer({
+    game: {
+      config: new Map([
+        ['MWND.000.WAKU_NO', '0'],
+        ['WAKU.000.FACE.000.POS', '24,24'],
+        ['WAKU.000.FACE.001.POS', '500,80'],
+      ]),
+      pack: {commandNames: [], commandScenes: [], sceneNames: ['main']},
+      saveKey: 'test-face-pos',
+    },
+    display: {
+      messageWindow: 0,
+      objectGraphic: async (name) => ({name}),
+      showMessageFaces: async (objects) => shown.push(...objects),
+    },
+  });
+  await player.command({path: [41], args: [0, 'face-a'], named: [], scene: 'main', line: 1});
+  await player.command({path: [41], args: [1, 'face-b'], named: [], scene: 'main', line: 2});
+  const faces = player.messageFaces.get(0);
+  assert.deepEqual([faces.get(0).x, faces.get(0).y], [24, 24], 'slot 0 offset');
+  assert.deepEqual([faces.get(1).x, faces.get(1).y], [500, 80], 'slot 1 offset');
+  assert.ok(shown.length >= 2);
+});
+
 test('disc-049: syscom local_extra_mode (23,57..59,62..64) & local_extra_switch (300..306) defaults & bounds', async () => {
   const player = makeMockPlayer();
   player.game.config.set('SYSCOMMENU.LOCAL_EXTRA_MODE.000', '1, 1, 2, "Mode0"');
@@ -3300,6 +3439,7 @@ test('disc-050..052 & disc-054: MWND name colors, defaults, novelMode, msgBackIn
     ['MSGBK.ORDER', '95'],
     ['MWND.ORDER', '210'],
     ['MWND.MOJI_LAYER_REP', '55'],
+    ['EMOJI.CNT', '1'], // #54: native entry validator requires index < CNT
     ['EMOJI.000', '"ef_kn_moji00", 26'],
   ]);
 
@@ -4133,6 +4273,32 @@ test('Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, scree
   assert.deepEqual(callbackLog[1], {scene: 'main', cmd: 'cb_fa', isEnd: 1, counter: 0, paramsLen: 2});
   assert.equal(await player.command({path: [79, 4], args: [], named: [], scene: 'main', line: 12}), 0);
 
+  // #34: expiry compares the counter-get value (0x5c91e0 at 0x6311cc), not
+  // wall-clock since start. Paused counter never expires despite 600ms wall.
+  await player.command({path: [79, 1], args: [500, 'cb_fa', 3], named: [], scene: 'main', line: 12});
+  await player.command({path: [79, 0, 4], args: [], named: [], scene: 'main', line: 12}); // counter stop
+  const faKey = player.frameActionKey([79]);
+  const faAction = player.frameActions.get(faKey);
+  faAction.started -= 600; // wall elapsed now exceeds endTime=500
+  const endsBefore = callbackLog.filter((e) => e.isEnd === 1).length;
+  await player.tickFrameActions();
+  assert.equal(
+    callbackLog.filter((e) => e.isEnd === 1).length,
+    endsBefore,
+    'paused counter does not expire on wall time',
+  );
+  assert.ok(player.frameActions.has(faKey), 'action survives while counter paused');
+  // Resume + set counter past endTime -> expires on the counter value.
+  await player.command({path: [79, 0, 5], args: [], named: [], scene: 'main', line: 12});
+  await player.command({path: [79, 0, 0], args: [6000], named: [], scene: 'main', line: 12});
+  await player.tickFrameActions();
+  assert.equal(
+    callbackLog.filter((e) => e.isEnd === 1).length,
+    endsBefore + 1,
+    'counter set past endTime expires on tick',
+  );
+  assert.deepEqual(callbackLog.at(-1), {scene: 'main', cmd: 'cb_fa', isEnd: 1, counter: 500, paramsLen: 2});
+
   // system 92.16 (get_language) & 92.17..20 (msgbox) & 92.21
   assert.equal(await player.command({path: [92, 16], args: [], named: [], scene: 'main', line: 13}), 'ja');
   assert.equal(await player.command({path: [92, 17], args: ['ok'], named: [], scene: 'main', line: 13}), 1);
@@ -4280,6 +4446,15 @@ test('Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_
   config.set('QUICK_SAVE.CNT', '5');
   assert.equal(player.frameActionState({...btn, type: 'qsave'}, false), 'enabled');
   assert.equal(player.frameActionState({...btn, type: 'qload'}, false), 'enabled');
+
+  // #47: syscom 285 font-name existence (handler 0x56d389, search 0x53df10):
+  // exact case-sensitive match against the registered font list.
+  player.display.fontChoices = [{name: 'FontA'}, {name: 'ＭＳ 明朝'}];
+  assert.equal(await sys(285, 'FontA'), 1);
+  assert.equal(await sys(285, 'ＭＳ 明朝'), 1);
+  assert.equal(await sys(285, 'fonta'), 0, 'case-sensitive');
+  assert.equal(await sys(285, 'Nope'), 0);
+  assert.equal(await sys(285, ''), 0);
 });
 
 test('Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType, multi-group CHRKOE, VOLUME_*_ONOFF, object init_param/create/y_rep/container/clip_use & top unexercised paths (disc-103..disc-108)', async () => {
@@ -4364,6 +4539,14 @@ test('Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType
   audio.setSoundEnabled(20, false);
   assert.equal(audio.playbackVolume('pcm0', 'PCM', undefined, 20, false), 0);
 
+  // #60 (gate asserts here; pcmch play capture after player exists below):
+  // named(4)/named(5) are the separate ALL-stage (+0xed) and duck (+0xee)
+  // branch gates (0x5645f6/0x564600 -> 0x60f8e0).
+  assert.equal(audio.volumeLevel255('PCM', undefined, 0, false, true), 117, 'vt0 ALL stage: trunc255(150*200)');
+  assert.equal(audio.volumeLevel255('PCM', undefined, 0, false, false), 150, 'vt0 gate off: kind level only');
+  assert.equal(audio.volumeLevel255('PCM', undefined, 7, false, false), 255, 'vt5..15 gate off: 255');
+  assert.equal(audio.volumeLevel255('PCM', undefined, 7, false, true), 200, 'vt5..15 gate on: trunc255(255*ALL)');
+
   // disc-104: multi-group CHRKOE accumulates with trunc(vol*g/255) and mutes if any group disabled
   const vChara11 = audio.playbackVolume('voice', 'KOE', audio.voiceGroups.get(11), undefined, false);
   const vCharaGroup1 = audio.playbackVolume('voice', 'KOE', [1], undefined, false);
@@ -4407,6 +4590,20 @@ test('Batch 6 native parity & Stage 3 burn-down: unified sound_volume/volumeType
   });
   player.display.setMessageFilterFile = async (idx, file) => filterCalls.push([idx, file]);
   const cmd = (path, ...args) => player.command({path, args, named: [], scene: 'main', line: 1});
+
+  // #60: pcmch play named semantics — named(3) volumeType clamps to default 2 outside
+  // [-1,31] (0x564551/0x5645b7/0x5645ee); named(4)/named(5) split into ALL/duck gates.
+  const pcmStarts = [];
+  const realPcmStart = audio.pcmStart;
+  audio.pcmStart = (channel, source) => pcmStarts.push(source);
+  await player.command({path: [44, -1, 3, 0], args: ['f', 32], named: [3], scene: 'main', line: 1});
+  assert.equal(pcmStarts.at(-1).volumeType, 2, 'named(3)=32 -> volumeType 2');
+  assert.equal(pcmStarts.at(-1).applyAllVolume, false, 'named(4) absent -> ALL gate off');
+  assert.equal(pcmStarts.at(-1).bgmFadeTarget, false, 'named(5) absent -> duck gate off');
+  await player.command({path: [44, -1, 3, 0], args: ['f', 1, 1], named: [4, 5], scene: 'main', line: 1});
+  assert.equal(pcmStarts.at(-1).applyAllVolume, true, 'named(4)=1 -> ALL gate on');
+  assert.equal(pcmStarts.at(-1).bgmFadeTarget, true, 'named(5)=1 -> duck gate on');
+  audio.pcmStart = realPcmStart;
 
   // disc-106: object.init_param resets renderFlags (+0x9d8); object.create* clears stale frameActions
   await cmd([38, 2, -1, 1, 38], 'bg01', 1, 0, 0, 0);
@@ -4661,6 +4858,113 @@ test('Batch 7 native parity & Stage 3 burn-down: FLAG/CALL_FLAG sizes & strlist/
   emitCmd([106, 2], [[10, 3]], 0);
   emitCmd([107, 2], [[10, 3]], 0);
 
+  // #41: strlist member 1 (sets) does not exist natively (dispatcher
+  // 0x55dfe0 cmp chain 3/2/4 only): handled invalid-command no-op.
+  emitCmd([34, 1], [[10, 0], [20, 0], [20, 1]], 0);
+  emitElem([25, -1, 21]);
+  emitElem([34, -1, 0]);
+  pushU8(5);
+  pushU8(32);
+  pushI32(20);
+  pushI32(20);
+  pushI32(0);
+
+  // #42: opcode32 reference-form RHS binds the local intref (leaf 0x682fb0)
+  // instead of scalar-storing through the RHS path segment.
+  emitAssign([25, -1, 23], 42); // A[23] = 42
+  pushU8(7);
+  pushI32(13);
+  pushI32(0); // declare local intref slot 0 (form 13)
+  emitElem([83, 0x7d000000]);
+  emitElem([25, -1, 23]);
+  pushU8(32);
+  pushI32(13);
+  pushI32(13);
+  pushI32(1);
+  emitElem([25, -1, 22]);
+  emitElem([83, 0x7d000000]);
+  pushU8(5);
+  pushU8(32);
+  pushI32(10);
+  pushI32(10);
+  pushI32(0);
+
+  // #55: opcode 34 form routing (leaf 0x67f660). Sentinel pattern: LHS elem,
+  // sentinel int, operands, op34, op32(10,10,0) — consumed-without-push ops
+  // leave the sentinel on top for the assign.
+  const emitOp34 = (f1, f2, sub) => {
+    pushU8(34);
+    pushI32(f1);
+    pushI32(f2);
+    pushU8(sub);
+  };
+  const emitOp32 = (rhsForm) => {
+    pushU8(32);
+    pushI32(rhsForm);
+    pushI32(rhsForm);
+    pushI32(0);
+  };
+  // (20,10,sub1): both operands consumed, nothing pushed.
+  emitElem([25, -1, 24]);
+  emitPushInt(777);
+  emitPushStr(1);
+  emitPushInt(3);
+  emitOp34(20, 10, 1);
+  emitOp32(10);
+  // (10,10,sub6): invalid subop consumes both, pushes nothing (was: throw).
+  emitElem([25, -1, 25]);
+  emitPushInt(888);
+  emitPushInt(7);
+  emitPushInt(2);
+  emitOp34(10, 10, 6);
+  emitOp32(10);
+  // (20,20,sub2): invalid string subop consumes both, pushes nothing.
+  emitElem([25, -1, 26]);
+  emitPushInt(999);
+  emitPushStr(0);
+  emitPushStr(1);
+  emitOp34(20, 20, 2);
+  emitOp32(10);
+  // (10,20,sub16): mismatched forms untouched — operands remain for the
+  // following invalid-sub op33s to consume.
+  emitElem([25, -1, 27]);
+  emitPushInt(111);
+  emitPushInt(5);
+  emitPushStr(0);
+  emitOp34(10, 20, 16);
+  pushU8(33);
+  pushI32(10);
+  pushU8(3);
+  pushU8(33);
+  pushI32(10);
+  pushU8(3);
+  emitOp32(10);
+  // (20,10,sub3): string repeat pushes the repeated string.
+  emitElem([25, -1, 28]);
+  emitPushStr(0);
+  emitPushInt(2);
+  emitOp34(20, 10, 3);
+  emitOp32(20);
+  // Opcode 33: form 20 is a pre-pop no-op (operand untouched, consumed later
+  // by an invalid-sub form-10 op33); form 10 invalid sub consumes.
+  emitElem([25, -1, 29]);
+  emitPushInt(222);
+  emitPushStr(1);
+  pushU8(33);
+  pushI32(20);
+  pushU8(2);
+  pushU8(33);
+  pushI32(10);
+  pushU8(3);
+  emitOp32(10);
+  emitElem([25, -1, 30]);
+  emitPushInt(333);
+  emitPushInt(7);
+  pushU8(33);
+  pushI32(10);
+  pushU8(3);
+  emitOp32(10);
+
   pushU8(22); // EOF main
 
   const label1 = out.length;
@@ -4722,6 +5026,18 @@ test('Batch 7 native parity & Stage 3 burn-down: FLAG/CALL_FLAG sizes & strlist/
   assert.equal(g.get('25.-1.18'), 4000, 'Z.resize on locked fixed list keeps GLOBAL_FLAG.CNT size');
   assert.equal(g.get('25.-1.19'), 1024, 'S.resize on locked fixed list keeps FLAG.CNT size (0x560fe0)');
   assert.equal(g.get('25.-1.20'), 4000, 'M.resize on locked fixed list keeps GLOBAL_FLAG.CNT size');
+  assert.equal(g.get('25.-1.21'), '', 'strlist sets (member 1) stores nothing natively');
+  assert.deepEqual(g.get('25.-1.22'), [25, -1, 23], 'ref read binds through opcode32 (array RHS)');
+  // #55: opcode 33/34 form routing sentinel results.
+  assert.equal(g.get('25.-1.24'), 777, '(20,10,1) consumed both operands, no push');
+  assert.equal(g.has('25.-1.24.777'), false, 'no stray store through sentinel path');
+  assert.equal(g.get('25.-1.25'), 888, '(10,10,6) invalid sub consumed, no throw');
+  assert.equal(g.get('25.-1.26'), 999, '(20,20,2) invalid string sub consumed');
+  assert.equal(g.get('25.-1.27'), 111, '(10,20,16) mismatched forms untouched');
+  assert.equal(g.get('25.-1.28'), 'wrongwrong', '(20,10,3) repeats the string');
+  assert.equal(g.get('25.-1.29'), 222, 'op33 form20 pre-pop no-op');
+  assert.equal(g.get('25.-1.30'), 333, 'op33 form10 invalid sub consumes, no throw');
+  assert.equal(g.has('25.-1'), false, 'no stray scalar store through the RHS path segment');
   assert.equal(g.get('34.-1.0'), '', 'disc-110: GOSUBSTR returning int coerces to ""');
   assert.equal(g.get('34.-1.2'), '', 'disc-110: str.mid wraps rawStart+len as signed 32-bit');
 

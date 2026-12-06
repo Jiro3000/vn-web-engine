@@ -82,7 +82,7 @@ function nwaHeader(bytes: Uint8Array) {
   const sampleBytes = bits / 8;
   if (
     (channels !== 1 && channels !== 2) ||
-    (bits !== 16 && !(bits === 8 && level === -1)) ||
+    (bits !== 16 && bits !== 8) ||
     !rate ||
     size !== samples * sampleBytes ||
     samples * 2 > 128 * 1024 * 1024 ||
@@ -166,6 +166,9 @@ function nwaBlocks(
   header: NwaHeader,
   pcm: Int16Array,
 ): void {
+  // Native block prepare (0x734298): bits != 16 skips the block decoders
+  // entirely, leaving the zero-filled output buffer untouched (success).
+  if (header.bits !== 16) return;
   if (decodeNwaWasm(bytes, table, range, header, pcm)) return;
   const {first, last, sourceOffset, sourceEnd} = range;
   const view = byteDataView(bytes);

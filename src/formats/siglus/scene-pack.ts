@@ -184,8 +184,12 @@ export class SiglusScenePack {
     const names: string[] = [];
     const config = new SiglusGameConfig(names);
     const text = utf16.decode(unpackSiglusLz(payload)).replace(/^\uFEFF/, '');
-    for (const match of text.matchAll(/^[ \t]*#([\w.]+)\s*=([^\r\n]*)/gm)) {
-      const key = match[1]!.toUpperCase();
+    for (const match of text.matchAll(/^[ \t]*#([^\r\n=]+?)\s*=([^\r\n]*)/gm)) {
+      // Native sscanf formats spell keys with spaces around dots
+      // ('#FLAG . CNT = %d' at 0xa76930, '#MWND . %d . ' at 0xa7752c) and
+      // the engine's space directive skips input whitespace (0x6be630 ->
+      // 0x6bd7c0), so spaced-dot spellings resolve to the canonical key.
+      const key = match[1]!.trim().split('.').map((part) => part.trim()).join('.').toUpperCase();
       const value = match[2]!.trim();
       // NAMAE is repeatable. Keep the original map lookup and preserve each declaration.
       if (/^NAMAE(?:\.\d+)?$/.test(key)) names.push(value);

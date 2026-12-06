@@ -87,6 +87,7 @@ interface SiglusTextFragment {
   text: string;
   ruby?: string;
   color?: number;
+  emoji?: {index: number; flag: number; size: number};
 }
 
 export interface SiglusHistoryEntry {
@@ -858,6 +859,61 @@ interface ObjectButtonView {
   paint?: (state: 'rest' | 'hit' | 'push') => Promise<void>;
 }
 
+// Kinsoku line-start prohibition set (predicate leaf 0x5ee0e0: 76 exact
+// UTF-16 compares — mov-edx chain, cmp-cx immediates, final 0xff6e sete).
+const SIGLUS_KINSOKU_CODES: ReadonlySet<number> = new Set([
+  0x3002, 0x3001, 0xff01, 0xff1f, 0xff1a, 0xff1b, 0x300d, 0x300f, 0xff09, 0x3011, 0xff5d, 0xff3d, 0x3009, 0x300b, 0x201d, 0x2019, 0x301f, 0xff5e, 0x30fc, 0x2026, 0x2025, 0x30fb, 0xff0e, 0xff0c, 0x309b, 0x309c, 0x3041, 0x3043, 0x3045, 0x3047, 0x3049, 0x3063, 0x3083, 0x3085, 0x3087, 0x308e, 0x30a1, 0x30a3, 0x30a5, 0x30a7, 0x30a9, 0x30c3, 0x30e3, 0x30e5, 0x30e7, 0x30ee, 0x30f5, 0x30f6, 0xff9e, 0xff9f, 0xff61, 0xff64, 0x0021, 0x003f, 0x003a, 0x003b, 0xff63, 0x0029, 0x005d, 0x003e, 0x007d, 0x0027, 0x0022, 0xff70, 0xff65, 0x002e, 0x002c, 0xff67, 0xff68, 0xff69, 0xff6a, 0xff6b, 0xff6f, 0xff6c, 0xff6d, 0xff6e,
+]);
+
+export interface SiglusEmojiSegment {
+  text: string;
+  emoji?: {index: number; flag: number};
+}
+
+/**
+ * Emoji token splitter mirroring token parser 0x65b390: '＃'(FF03) followed
+ * by 'Ａ'(FF21, flag 1) or 'Ｂ'(FF22, flag 2) and one or more fullwidth
+ * digits (FF10–FF19), accumulated int32-wrapped (ebx = digit + 10*ebx);
+ * signed-negative overflow or digit-less sequences leave '＃' as normal text.
+ */
+export function splitSiglusEmojiTokens(value: string): SiglusEmojiSegment[] {
+  const segments: SiglusEmojiSegment[] = [];
+  let text = '';
+  const flush = () => {
+    if (text) {
+      segments.push({text});
+      text = '';
+    }
+  };
+  let i = 0;
+  while (i < value.length) {
+    const ch = value[i]!;
+    if (ch === '\uFF03' && (value[i + 1] === '\uFF21' || value[i + 1] === '\uFF22')) {
+      const flag = value[i + 1] === '\uFF21' ? 1 : 2;
+      let j = i + 2;
+      let num = 0;
+      let digits = 0;
+      while (j < value.length) {
+        const code = value.charCodeAt(j);
+        if (code < 0xff10 || code > 0xff19) break;
+        num = Math.imul(num, 10) + (code - 0xff10) | 0;
+        digits++;
+        j++;
+      }
+      if (digits > 0 && num >= 0) {
+        flush();
+        segments.push({text: value.slice(i, j), emoji: {index: num, flag}});
+        i = j;
+        continue;
+      }
+    }
+    text += ch;
+    i++;
+  }
+  flush();
+  return segments;
+}
+
 export class SiglusDisplay {
   private castAtlasWarm?: {
     literals: readonly string[];
@@ -909,6 +965,7 @@ export class SiglusDisplay {
   };
   private readonly layerOrders: SiglusLayerOrders;
   private readonly emojiTable: ReadonlyMap<number, EmojiSpec>;
+  private emojiFrames = new Map<number, Graphic>();
   private hasMessageFaces = false;
   private readonly frameActionsByWaku = new Map<
     number,
@@ -952,7 +1009,10 @@ export class SiglusDisplay {
     action: SiglusFrameAction,
   ) => 'hidden' | 'disabled' | 'enabled';
   private readonly editLayer = document.createElement('div');
-  private readonly edits = new Map<number, {input: HTMLInputElement; result: string}>();
+  private readonly edits = new Map<
+    number,
+    {input: HTMLInputElement; result: string; destroyed?: boolean}
+  >();
   private readonly systemLayer = document.createElement('div');
   private readonly systemFrontLayer = document.createElement('div');
   private readonly message = document.createElement('div');
@@ -1772,8 +1832,13 @@ export class SiglusDisplay {
     }
     if (command === 1) {
       if (edit) {
+        // Native destroy leaf 0x5cacf0 destroys the window but never writes
+        // the result field +0x14c (and the struct stays in the vector), so
+        // check_enter/check_escape keep reporting the stale result after
+        // destroy until create (cmd0) or clear (cmd7) resets it.
         edit.input.remove();
-        this.edits.delete(id);
+        edit.input.value = '';
+        edit.destroyed = true;
         this.stage.focus({preventScroll: true});
       }
       return 0;
@@ -1789,7 +1854,7 @@ export class SiglusDisplay {
     }
     switch (command) {
       case 2:
-        edit.input.value = s(0);
+        if (!edit.destroyed) edit.input.value = s(0);
         return 0;
       case 3:
         return edit.input.value;
@@ -1798,7 +1863,7 @@ export class SiglusDisplay {
       case 5:
         return Number(edit.result === 'Escape');
       case 6:
-        edit.input.focus({preventScroll: true});
+        if (!edit.destroyed) edit.input.focus({preventScroll: true});
         return 0;
     }
   }
@@ -2127,13 +2192,16 @@ export class SiglusDisplay {
     const frameOverride = this.messageFrameOverrides.get(this.windowIndex);
     if (frameOverride?.layer) frameOverride.layer.hidden = false;
     else if (asset?.wakuLayer) asset.wakuLayer.hidden = false;
-    const facePos = asset?.config.facePos ?? parseWakuConfig(this.config, Math.max(0, index)).facePos;
+    // Faces carry their per-slot FACE.nnn.POS offsets on the objects
+    // themselves (native draw adds them per face); the portrait layer spans
+    // the whole window instead of one body's 340px box.
+    const windowWidth = this.mwndLayout?.windowSize[0] ?? 1906;
     const windowHeight = this.mwndLayout?.windowSize[1] ?? 353;
     Object.assign(this.portrait.style, {
-      left: `${facePos[0]}px`,
-      top: `${facePos[1]}px`,
-      width: '340px',
-      height: `${Math.max(0, windowHeight - facePos[1])}px`,
+      left: '0px',
+      top: '0px',
+      width: `${windowWidth}px`,
+      height: `${windowHeight}px`,
     });
     this.mountFrameActions(index);
   }
@@ -2285,11 +2353,26 @@ export class SiglusDisplay {
     context.restore();
   }
 
+  /**
+   * Native overflow gate leaf 0x5e9ec0: signed `js` on size disables;
+   * glyph count <= size (signed `jle`) returns 0 (no slide). The pixel-bound
+   * stage (target glyph past the text bound) is not yet modeled here.
+   */
+  private overflowSlideAllowed(): boolean {
+    const size = this.mwndLayout?.overflowCheckSize ?? 0;
+    if (size < 0) return false;
+    let glyphs = 0;
+    for (const fragment of this.currentText)
+      for (const character of fragment.text) if (character !== '\n') glyphs++;
+    return glyphs > size;
+  }
+
   private paintMessageText(): void {
     if (this.textMode === 'dom') {
       if (this.slideTime === undefined) return;
       const vertical = this.mwndLayout?.vertical;
-      const overflow = vertical ? this.text.scrollWidth - this.text.clientWidth : this.text.scrollHeight - this.text.clientHeight;
+      const measured = vertical ? this.text.scrollWidth - this.text.clientWidth : this.text.scrollHeight - this.text.clientHeight;
+      const overflow = this.overflowSlideAllowed() ? measured : 0;
       const offset = this.updateSlide(overflow);
       this.text.style.translate = vertical ? `${offset}px 0` : `0 ${-offset}px`;
       const rubyRoom = this.textMetrics.rubySize + this.textMetrics.rubySpace + 2;
@@ -2352,20 +2435,55 @@ export class SiglusDisplay {
       const unit = character.codePointAt(0)!;
       return (unit <= 0x7f || (unit >= 0xff61 && unit <= 0xff9f) ? size / 2 : size) + spacing;
     };
-    const lines: {cells: {character: string; ruby?: string; color?: number; width: number}[]; width: number}[] = [];
+    const lines: {
+      cells: {
+        character: string;
+        ruby?: string;
+        color?: number;
+        width: number;
+        emojiIndex?: number;
+        emojiSize?: number;
+      }[];
+      width: number;
+    }[] = [];
     let line: (typeof lines)[number] = {cells: [], width: 0};
     const nextLine = () => {
       lines.push(line);
       line = {cells: [], width: 0};
     };
-    const add = (character: string, ruby: string | undefined, color: number | undefined) => {
-      const cellWidth = Array.from(character).reduce((total, unit) => total + advance(unit), 0);
-      if (line.width && line.width + cellWidth > width) nextLine();
-      line.cells.push({character, ruby, color, width: cellWidth});
+    const add = (
+      character: string,
+      ruby: string | undefined,
+      color: number | undefined,
+      widthOverride?: number,
+      firstCode?: number,
+      emojiIndex?: number,
+      emojiSize?: number,
+    ) => {
+      const cellWidth =
+        widthOverride ??
+        Array.from(character).reduce((total, unit) => total + advance(unit), 0);
+      if (line.cells.length && line.width + cellWidth > width) {
+        // Kinsoku (layout converge 0x5ee739 + predicate 0x5ee0e0): a
+        // prohibited line-start char stays on the current line while the
+        // next pen position stays within width + one pitch; a space or
+        // U+3000 that wraps is discarded (0x5ee754/0x5ee75f).
+        const first = firstCode ?? character.codePointAt(0);
+        const prohibited = first !== undefined && SIGLUS_KINSOKU_CODES.has(first & 0xffff);
+        if (!(prohibited && line.width + cellWidth <= width + size + spacing)) {
+          nextLine();
+          if (character === ' ' || character === '\u3000') return;
+        }
+      }
+      line.cells.push({character, ruby, color, width: cellWidth, emojiIndex, emojiSize});
       line.width += cellWidth;
     };
-    for (const {text, ruby, color} of this.currentText) {
-      if (ruby) add(text, ruby, color);
+    for (const {text, ruby, color, emoji} of this.currentText) {
+      if (emoji) {
+        // Emoji glyph (layout 0x5ee4b0): full advance, image at spec size;
+        // the kinsoku predicate sees the token number as its code (0x65b461).
+        add('', undefined, color, size + spacing, emoji.index, emoji.index, emoji.size || size);
+      } else if (ruby) add(text, ruby, color);
       else
         for (const character of text) {
           if (character === '\n') nextLine();
@@ -2374,7 +2492,9 @@ export class SiglusDisplay {
     }
     nextLine();
     const pitch = size + lineSpace;
-    const offset = slideOffset ?? this.updateSlide((lines.length - rows) * pitch);
+    const offset =
+      slideOffset ??
+      this.updateSlide(this.overflowSlideAllowed() ? (lines.length - rows) * pitch : 0);
     if (this.slideTime !== undefined) {
       context.save();
       context.beginPath();
@@ -2398,6 +2518,18 @@ export class SiglusDisplay {
         }
         context.font = `${weight} ${size}px ${family}`;
         let glyph = inline;
+        if (cell.emojiIndex !== undefined) {
+          const frame = this.emojiFrames?.get(cell.emojiIndex);
+          const emojiSize = cell.emojiSize ?? size;
+          if (frame) {
+            if (vertical) {
+              context.drawImage(frame.image as CanvasImageSource, columnX, y + glyph, emojiSize, emojiSize);
+            } else {
+              context.drawImage(frame.image as CanvasImageSource, x + glyph, rowY, emojiSize, emojiSize);
+            }
+          }
+          glyph += cell.width;
+        }
         for (const character of cell.character) {
           if (vertical) draw(character, columnX, y + glyph);
           else draw(character, x + glyph, rowY);
@@ -2458,6 +2590,7 @@ export class SiglusDisplay {
     this.nativeText.height = layout.windowSize[1] - this.nativeTextTop;
     place(this.text, [layout.textX, layout.textY], [layout.textWidth, layout.textHeight]);
     this.text.style.writingMode = layout.vertical ? 'vertical-rl' : '';
+    this.text.style.lineBreak = 'strict';
     this.text.style.letterSpacing = `${layout.mojiSpace[0]}px`;
     this.text.dataset.siglusDialogue = '';
     this.speaker.dataset.siglusSpeaker = '';
@@ -4508,12 +4641,23 @@ export class SiglusDisplay {
       object.opacityStarted = now - object.opacityElapsed;
       object.opacityElapsed = undefined;
     }
-    let staticRepScale = 1;
+    // Native compose (0x5feb3f): each rep multiplies the running integer
+    // transparency with trunc-by-255 (int32 imul magic), rep curs unclamped.
+    const trunc255Mul = (a: number, b: number) => Math.trunc(Math.imul(a, b) / 255);
+    let staticTr = object.transparency ?? 255;
     const animatedFactors: string[] = [];
     for (const [slot, factor] of (object.trOffsets ?? []).entries()) {
       const clamped = Math.max(0, Math.min(255, factor)) / 255;
       const ev = object.intEvents?.get(`tr_rep:${slot}`);
       if (ev && (ev.mode !== 0 || now - ev.started < ev.duration + ev.delay)) {
+        if (ev.duration < 0) {
+          // WAAPI rejects negative durations; native tick-eval (0x5d3d40)
+          // evaluates the signed-remainder value directly (unclamped cur).
+          const v = evalObjectIntEvent(ev, now);
+          if (v !== undefined) animatedFactors.push(String(v / 255));
+          else staticTr = trunc255Mul(staticTr, factor);
+          continue;
+        }
         const trProp = `--siglus-tr-rep-${slot}`;
         registerAnimatedNumber(trProp);
         element.style.setProperty(trProp, String(clamped));
@@ -4536,16 +4680,22 @@ export class SiglusDisplay {
         animation.currentTime = Math.max(0, now - ev.started);
         animatedFactors.push(`var(${trProp})`);
       } else {
-        staticRepScale *= clamped;
+        staticTr = trunc255Mul(staticTr, factor);
       }
     }
-    const baseOpacity = ((object.transparency ?? 255) / 255) * staticRepScale;
+    const transparencyValue = object.transparency ?? 255;
+    const staticRepScale = transparencyValue !== 0 ? staticTr / transparencyValue : 1;
+    const baseOpacity = animatedFactors.length
+      ? (transparencyValue / 255) * staticRepScale
+      : staticTr / 255;
     const trLoopEv = object.intEvents?.get('ch:72');
     const hasTrLoop = Boolean(trLoopEv && trLoopEv.mode !== 0 && trLoopEv.duration > 0);
+    const hasTrLoopNeg = Boolean(trLoopEv && trLoopEv.mode !== 0 && trLoopEv.duration < 0);
     const fadeElapsed =
       object.opacityStarted === undefined ? 0 : Math.max(0, now - object.opacityStarted);
     const hasFade = Boolean(
       !hasTrLoop &&
+        !hasTrLoopNeg &&
         object.opacity &&
         (animate || object.opacityStarted !== undefined) &&
         object.opacity[1] + object.opacity[2] > fadeElapsed,
@@ -4572,6 +4722,16 @@ export class SiglusDisplay {
           },
         );
         animation.currentTime = Math.max(0, now - trLoopEv.started);
+        animatedFactors.push(`var(${fadeProp})`);
+        if (staticRepScale !== 1) animatedFactors.push(String(staticRepScale));
+      } else if (hasTrLoopNeg && trLoopEv) {
+        const fadeProp = '--siglus-fade-opacity';
+        registerAnimatedNumber(fadeProp);
+        const v = evalObjectIntEvent(trLoopEv, now);
+        element.style.setProperty(
+          fadeProp,
+          String(Math.max(0, Math.min(255, v ?? trLoopEv.from)) / 255),
+        );
         animatedFactors.push(`var(${fadeProp})`);
         if (staticRepScale !== 1) animatedFactors.push(String(staticRepScale));
       } else if (hasFade && object.opacity) {
@@ -4601,6 +4761,13 @@ export class SiglusDisplay {
     }
     if (object.transparency !== undefined || object.trOffsets?.length)
       element.style.setProperty(property, String(baseOpacity));
+    if (hasTrLoopNeg && trLoopEv) {
+      const v = evalObjectIntEvent(trLoopEv, now);
+      const value = String(((Math.max(0, Math.min(255, v ?? trLoopEv.from)) / 255) * staticRepScale));
+      if (property.startsWith('--')) element.style.setProperty(property, value);
+      else (element.style as unknown as Record<string, string>)[property] = value;
+      return;
+    }
     if (hasTrLoop && trLoopEv) {
       const animation = element.animate(
         {
@@ -4725,6 +4892,11 @@ export class SiglusDisplay {
           },
         );
         animation.currentTime = Math.max(0, now - loopEv.started);
+      } else if (loopEv && loopEv.mode !== 0 && loopEv.duration < 0) {
+        // WAAPI rejects negative durations; native tick-eval 0x5d3d40
+        // evaluates the signed-remainder position directly each render.
+        const v = evalObjectIntEvent(loopEv, now);
+        if (v !== undefined) element.style[property] = `${Math.trunc(v) + origin}px`;
       } else {
         const event = object.positionEvents?.[axis];
         if (event) {
@@ -5526,9 +5698,30 @@ export class SiglusDisplay {
     if (!source) return undefined;
     const sequences = readGan(await source.read(0, source.size, this.signal));
     const frames = sequences[gan.sequence];
-    const duration = frames?.reduce((sum, f) => sum + f.duration, 0) ?? 0;
-    if (!frames?.length || duration <= 0) return undefined;
+    if (!frames?.length) return undefined;
+    const duration = frames.reduce((sum, f) => sum + f.duration, 0) | 0;
     const graphicName = object.name || gan.file;
+    if (duration <= 0) {
+      // Native tick 0x69243c: total <= 0 (signed jle) still selects and
+      // draws frame 0 statically instead of showing nothing.
+      const frame = frames[0]!;
+      if (frame.pattern < 0) return undefined;
+      const graphic = await this.objectGraphic(graphicName, frame.pattern);
+      if (!graphic) return undefined;
+      const staticLayer = document.createElement('div');
+      staticLayer.dataset.siglusGan = gan.file;
+      staticLayer.style.cssText = `position:absolute;left:${object.x}px;top:${object.y}px;pointer-events:none`;
+      const objCenterX = object.center?.[0] ?? 0;
+      const objCenterY = object.center?.[1] ?? 0;
+      const staticNode = this.node({
+        ...graphic,
+        x: frame.x + graphic.x - graphic.centerX - objCenterX,
+        y: frame.y + graphic.y - graphic.centerY - objCenterY,
+      });
+      staticNode.style.opacity = String(frame.alpha / 255);
+      staticLayer.append(staticNode);
+      return staticLayer;
+    }
     const loop = Boolean(gan.loop);
     const layer = document.createElement('div');
     layer.dataset.siglusGan = gan.file;
@@ -5583,9 +5776,29 @@ export class SiglusDisplay {
     const source = this.files.get(`gan/${name.toLowerCase()}.gan`);
     if (!source) throw new Error(`Missing Siglus GAN ${name}`);
     const frames = readGan(await source.read(0, source.size, this.signal))[sequence];
-    const duration = frames?.reduce((time, frame) => time + frame.duration, 0) ?? 0;
-    if (!frames?.length || duration <= 0)
-      throw new Error(`Invalid Siglus GAN sequence ${sequence}`);
+    if (!frames?.length) throw new Error(`Invalid Siglus GAN sequence ${sequence}`);
+    const duration = frames.reduce((time, frame) => time + frame.duration, 0) | 0;
+    if (duration <= 0) {
+      // Native tick 0x69243c: total <= 0 still draws frame 0 statically.
+      const frame = frames[0]!;
+      const staticLayer = document.createElement('div');
+      staticLayer.dataset.siglusGan = name;
+      staticLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+      if (frame.pattern >= 0) {
+        const graphic = await this.objectGraphic(name, frame.pattern);
+        if (graphic) {
+          const staticNode = this.node({
+            ...graphic,
+            x: x + frame.x + graphic.x - graphic.centerX,
+            y: y + frame.y + graphic.y - graphic.centerY,
+          });
+          staticNode.dataset.siglusGanPattern = String(frame.pattern);
+          staticNode.style.opacity = String(frame.alpha / 255);
+          staticLayer.append(staticNode);
+        }
+      }
+      return {checkpoint, layer: staticLayer, animations: []};
+    }
     const layer = document.createElement('div');
     layer.dataset.siglusGan = name;
     layer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
@@ -5896,7 +6109,7 @@ export class SiglusDisplay {
   private shakeAnimation?: Animation;
 
   private readonly quakes = new Map<
-    number,
+    string,
     {
       animation: Animation;
       duration: number;
@@ -5910,7 +6123,9 @@ export class SiglusDisplay {
     slot: number,
     duration: number,
     displacement: (elapsed: number) => readonly [number, number],
+    container = 'screen',
   ): void {
+    const key = `${container}:${slot}`;
     // Sample integer milliseconds for short effects without allocating
     // a frame per millisecond for an arbitrarily long script duration.
     const samples = Math.min(duration, 2000);
@@ -5920,9 +6135,9 @@ export class SiglusDisplay {
       return {offset, translate: `${x}px ${y}px`, easing: 'steps(1, end)'};
     });
     const animation = this.sceneLayers.animate(keyframes, {duration, composite: 'add'});
-    this.quakes.set(slot, {animation, duration, infinite: false, hasDisplacement: true, displacement});
+    this.quakes.set(key, {animation, duration, infinite: false, hasDisplacement: true, displacement});
     animation.onfinish = () => {
-      if (this.quakes.get(slot)?.animation === animation) this.quakes.delete(slot);
+      if (this.quakes.get(key)?.animation === animation) this.quakes.delete(key);
     };
   }
 
@@ -5935,10 +6150,12 @@ export class SiglusDisplay {
     direction: readonly [number, number],
     centered = false,
     shakeAll = false,
+    container = 'screen',
   ): number {
-    this.quakes.get(slot)?.animation.cancel();
-    this.quakes.delete(slot);
-    const infinite = cycles <= 0 && decayCycles <= 0;
+    const key = `${container}:${slot}`;
+    this.quakes.get(key)?.animation.cancel();
+    this.quakes.delete(key);
+    const infinite = cycles === 0 && decayCycles === 0; // exact-zero tests at 0x60a3cf/0x60a3d7
     const effectiveCycles = infinite ? 1 : cycles;
     const duration = period * (effectiveCycles + decayCycles);
     if (period <= 0 || duration <= 0) return 0;
@@ -5985,9 +6202,9 @@ export class SiglusDisplay {
       iterations: infinite ? Infinity : 1,
       composite: 'add',
     });
-    this.quakes.set(slot, {animation, duration, infinite, hasDisplacement: true, displacement});
+    this.quakes.set(key, {animation, duration, infinite, hasDisplacement: true, displacement});
     animation.onfinish = () => {
-      if (this.quakes.get(slot)?.animation === animation) this.quakes.delete(slot);
+      if (this.quakes.get(key)?.animation === animation) this.quakes.delete(key);
     };
     return infinite ? 0 : duration;
   }
@@ -6001,10 +6218,12 @@ export class SiglusDisplay {
     centerX: number,
     centerY: number,
     shakeAll = false,
+    container = 'screen',
   ): number {
-    this.quakes.get(slot)?.animation.cancel();
-    this.quakes.delete(slot);
-    const infinite = cycles <= 0 && decayCycles <= 0;
+    const key = `${container}:${slot}`;
+    this.quakes.get(key)?.animation.cancel();
+    this.quakes.delete(key);
+    const infinite = cycles === 0 && decayCycles === 0; // exact-zero tests at 0x60a3cf/0x60a3d7
     const effectiveCycles = infinite ? 1 : cycles;
     const duration = period * (effectiveCycles + decayCycles);
     if (period <= 0 || duration <= 0) return 0;
@@ -6045,7 +6264,7 @@ export class SiglusDisplay {
       duration,
       iterations: infinite ? Infinity : 1,
     });
-    this.quakes.set(slot, {
+    this.quakes.set(key, {
       animation,
       duration,
       infinite,
@@ -6053,15 +6272,16 @@ export class SiglusDisplay {
       displacement: () => [0, 0],
     });
     animation.onfinish = () => {
-      if (this.quakes.get(slot)?.animation === animation) this.quakes.delete(slot);
+      if (this.quakes.get(key)?.animation === animation) this.quakes.delete(key);
     };
     return infinite ? 0 : duration;
   }
 
   /** Plays a `SHAKE.NNN` step pattern `(dx, dy, ms)` via the stage quake channel. */
   startShakeSteps(slot: number, steps: readonly (readonly [number, number, number])[]): number {
-    this.quakes.get(slot)?.animation.cancel();
-    this.quakes.delete(slot);
+    const key = `screen:${slot}`;
+    this.quakes.get(key)?.animation.cancel();
+    this.quakes.delete(key);
     const duration = steps.reduce((sum, [, , ms]) => sum + Math.max(0, ms), 0);
     if (duration <= 0) return 0;
     const keyframes: Keyframe[] = [];
@@ -6073,7 +6293,7 @@ export class SiglusDisplay {
     }
     keyframes.push({offset: 1, translate: '0px 0px', easing: 'steps(1, end)'});
     const animation = this.sceneLayers.animate(keyframes, {duration, iterations: 1, composite: 'add'});
-    this.quakes.set(slot, {
+    this.quakes.set(key, {
       animation,
       duration,
       infinite: false,
@@ -6081,26 +6301,34 @@ export class SiglusDisplay {
       displacement: () => [0, 0],
     });
     animation.onfinish = () => {
-      if (this.quakes.get(slot)?.animation === animation) this.quakes.delete(slot);
+      if (this.quakes.get(key)?.animation === animation) this.quakes.delete(key);
     };
     return duration;
   }
 
-  isQuakeActive(slot: number): boolean {
-    const q = this.quakes.get(slot);
+  isQuakeActive(slot: number, container = 'screen'): boolean {
+    const q = this.quakes.get(`${container}:${slot}`);
     return Boolean(q && q.animation.playState === 'running');
   }
 
-  quakeRemainingMs(slot: number): number {
-    const q = this.quakes.get(slot);
+  /** Native op 9 (0x54eaed): 0 inactive, 2 infinite-active, 1 finite-active. */
+  quakeCheck(slot: number, container = 'screen'): number {
+    const q = this.quakes.get(`${container}:${slot}`);
+    if (!q || q.animation.playState !== 'running') return 0;
+    return q.infinite ? 2 : 1;
+  }
+
+  quakeRemainingMs(slot: number, container = 'screen'): number {
+    const q = this.quakes.get(`${container}:${slot}`);
     if (!q || q.animation.playState !== 'running') return 0;
     if (q.infinite) return Number.POSITIVE_INFINITY;
     const elapsed = Number(q.animation.currentTime ?? 0);
     return Math.max(0, Math.ceil(q.duration - elapsed));
   }
 
-  endShake(slot: number, duration: number): void {
-    const quake = this.quakes.get(slot);
+  endShake(slot: number, duration: number, container = 'screen'): void {
+    const key = `${container}:${slot}`;
+    const quake = this.quakes.get(key);
     if (quake) {
       const {animation, displacement} = quake;
       const elapsed = Math.floor(Number(animation.currentTime ?? 0));
@@ -6109,14 +6337,14 @@ export class SiglusDisplay {
         : Math.min(quake.duration - elapsed, duration);
       const paused = animation.playState === 'paused';
       animation.cancel();
-      this.quakes.delete(slot);
+      this.quakes.delete(key);
       if (remaining > 0 && quake.hasDisplacement) {
         this.animateQuake(slot, remaining, (time) => {
           const [x, y] = displacement(elapsed + time);
           const factor = 1 - time / Math.max(1, duration);
           return [Math.trunc(x * factor), Math.trunc(y * factor)];
-        });
-        if (paused) this.quakes.get(slot)?.animation.pause();
+        }, container);
+        if (paused) this.quakes.get(key)?.animation.pause();
       }
       return;
     }
@@ -6452,6 +6680,109 @@ export class SiglusDisplay {
   }
 
   appendRun(value: string, color = this.messageTextColors.get(this.windowIndex) ?? -1) {
+    if (!this.ruby) {
+      const initialSegments = splitSiglusEmojiTokens(value);
+      if (initialSegments.some((segment) => segment.emoji)) {
+        // Emoji tokens (0x65b390) become image glyphs, not literal text;
+        // reveal steps count each token once (player.print tokenizes too).
+        const colorCss = color >= 0 ? this.tableColor(color) : undefined;
+        type SegmentHandle = {
+          fragment: SiglusTextFragment;
+          node?: Text;
+          span?: HTMLElement;
+          emoji?: {index: number; flag: number};
+        };
+        const handles: SegmentHandle[] = [];
+        const appendSegment = (segment: SiglusEmojiSegment): SegmentHandle => {
+          if (segment.emoji) {
+            const spec = this.emojiTable?.get(segment.emoji.index);
+            const fragment: SiglusTextFragment = {
+              text: segment.text,
+              emoji: {index: segment.emoji.index, flag: segment.emoji.flag, size: spec?.size ?? 0},
+            };
+            if (color >= 0) fragment.color = color;
+            const span = document.createElement('span');
+            span.dataset.siglusEmoji = String(segment.emoji.index);
+            span.dataset.emojiFlag = String(segment.emoji.flag);
+            span.style.display = 'inline-block';
+            if (spec && spec.size > 0) span.style.width = `${spec.size}px`;
+            this.currentText.push(fragment);
+            this.text.append(span);
+            const handle: SegmentHandle = {fragment, span, emoji: segment.emoji};
+            if (spec?.file) {
+              const frames = (this.emojiFrames ??= new Map());
+              this.objectGraphic(spec.file, 0)
+                .then((frame) => {
+                  if (!frame) return;
+                  frames.set(segment.emoji!.index, frame);
+                  try {
+                    span.append(this.node(frame));
+                  } catch {
+                    // Keep the empty span; the cell still advances.
+                  }
+                  this.paintMessageText();
+                })
+                .catch(() => {});
+            }
+            return handle;
+          }
+          const fragment: SiglusTextFragment = {text: segment.text};
+          if (color >= 0) fragment.color = color;
+          const node = document.createTextNode(segment.text);
+          this.currentText.push(fragment);
+          if (colorCss) {
+            const span = document.createElement('span');
+            span.style.color = colorCss;
+            span.append(node);
+            this.text.append(span);
+          } else this.text.append(node);
+          return {fragment, node};
+        };
+        const blank = (handle: SegmentHandle) => {
+          handle.fragment.text = '';
+          handle.fragment.emoji = undefined;
+          if (handle.node) handle.node.data = '';
+          if (handle.span) handle.span.style.display = 'none';
+        };
+        for (const segment of initialSegments) handles.push(appendSegment(segment));
+        const wasHidden = this.message.hidden;
+        this.message.hidden = false;
+        if (wasHidden) {
+          const openAnime = this.pendingOpenAnimation;
+          this.pendingOpenAnimation = undefined;
+          if (openAnime) this.playMessageOpenAnimation(openAnime);
+        } else {
+          this.pendingOpenAnimation = undefined;
+        }
+        if (this.currentFace) this.root.dataset.sprite = this.currentFace;
+        this.paintMessageText();
+        return {
+          ruby: false,
+          reveal: (visible: string) => {
+            const visSegs = splitSiglusEmojiTokens(visible);
+            visSegs.forEach((seg, idx) => {
+              const handle = handles[idx];
+              const matches =
+                handle &&
+                (handle.emoji
+                  ? seg.emoji?.index === handle.emoji.index && seg.emoji?.flag === handle.emoji.flag
+                  : !seg.emoji);
+              if (!matches) {
+                for (let k = idx; k < handles.length; k++) blank(handles[k]!);
+                handles.length = idx;
+                for (let k = idx; k < visSegs.length; k++) handles.push(appendSegment(visSegs[k]!));
+                return;
+              }
+              handle.fragment.text = seg.text;
+              if (handle.node) handle.node.data = seg.text;
+              if (handle.span) handle.span.style.display = '';
+            });
+            for (let k = visSegs.length; k < handles.length; k++) blank(handles[k]!);
+            this.paintMessageText();
+          },
+        };
+      }
+    }
     const fragment: SiglusTextFragment = {text: value, ruby: this.ruby || undefined};
     if (color >= 0) fragment.color = color;
     const colorCss = color >= 0 ? this.tableColor(color) : undefined;
