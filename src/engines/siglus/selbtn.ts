@@ -203,7 +203,9 @@ export function layoutSelbtnItems(
     rowInCol++;
     if (template.maxYCount > 0 && rowInCol >= template.maxYCount) {
       rowInCol = 0;
-      colBaseX += template.xRep;
+      // Native 1.1.141.3 0x5c1dc7..0x5c1df6: multi-column X-stride adds SELBTN.nnn.LINE_WIDTH (+0x150),
+      // not word-wrap width. Keep xRep override if explicitly set.
+      colBaseX += template.xRep > 0 ? template.xRep : template.lineWidth;
       x = colBaseX;
       y = 0;
     }

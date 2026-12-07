@@ -1954,7 +1954,8 @@ export class SiglusDisplay {
       const input = document.createElement('input');
       const state = {input, result: ''};
       input.type = 'text';
-      input.style.cssText = `position:absolute;left:${n(0)}px;top:${n(1)}px;width:${n(2)}px;height:${n(3)}px;font-size:${n(4)}px;box-sizing:border-box;pointer-events:auto`;
+      input.style.cssText = `position:absolute;left:${n(0)}px;top:${n(1)}px;width:${n(2)}px;height:${n(3)}px;font-size:${n(4)}px;box-sizing:border-box;pointer-events:auto;background:#fff;color:#000;border:1px solid #7f9db9;padding:0 2px;color-scheme:light`;
+      if (this.message?.style?.fontFamily) input.style.fontFamily = this.message.style.fontFamily;
       input.setAttribute('aria-label', 'Save comment');
       input.addEventListener('keydown', (event) => {
         event.stopPropagation();
@@ -2522,7 +2523,7 @@ export class SiglusDisplay {
    * (0x5e9f90 / 0x5e9f3e, outside the overhang conditional).
    */
   private overflowSlideAllowed(
-    lines?: readonly {cells: readonly {width: number; size?: number}[]; width: number}[],
+    lines?: readonly {cells: readonly {width: number; size?: number}[]; indent?: number; width: number}[],
   ): boolean {
     const margin = this.mwndLayout?.overflowCheckSize ?? 0;
     if (margin <= 0) return true;
@@ -2533,16 +2534,19 @@ export class SiglusDisplay {
     if (lines) {
       const last = lines.at(-1);
       if (!last) return true;
-      const indent =
-        this.text.style.textAlign === 'center' ? (this.textMetrics.width - last.width) / 2 : 0;
+      const contentWidth = last.width - (last.indent ?? 0);
+      const pen =
+        this.text.style.textAlign === 'center'
+          ? (this.textMetrics.width - contentWidth) / 2 + contentWidth
+          : last.width;
       if (vertical) {
-        const penY = indent + last.width;
+        const penY = pen;
         let edi = pitch * (this.textMetrics.rows - 1 - (lines.length - 1));
         if (penY + size > this.textMetrics.width + slack) edi -= pitch;
         edi -= pitch;
         return edi > margin - pitch * this.textMetrics.rows;
       }
-      const penX = indent + last.width;
+      const penX = pen;
       let penY = (lines.length - 1) * pitch;
       if (penX + size > this.textMetrics.width + slack) penY += pitch;
       penY += pitch;
@@ -2573,8 +2577,52 @@ export class SiglusDisplay {
     }
   }
 
+  private syncDomHangingIndent(): void {
+    if (this.text.style.textAlign === 'center' || !this.currentText.length) {
+      this.text.style.paddingInlineStart = '';
+      this.text.style.textIndent = '';
+      return;
+    }
+    let openCode = 0;
+    let closeCode = 0;
+    let depth = 0;
+    let active = false;
+    let sawFirst = false;
+    for (const frag of this.currentText) {
+      if (frag.emoji) {
+        if (!sawFirst) break;
+        continue;
+      }
+      for (const ch of frag.text) {
+        const code = ch.codePointAt(0)!;
+        if (!sawFirst) {
+          sawFirst = true;
+          if (code === 0x300c) { openCode = 0x300c; closeCode = 0x300d; depth = 1; active = true; }
+          else if (code === 0x300e) { openCode = 0x300e; closeCode = 0x300f; depth = 1; active = true; }
+          else if (code === 0xff08) { openCode = 0xff08; closeCode = 0xff09; depth = 1; active = true; }
+          else { active = false; break; }
+          continue;
+        }
+        if (code === openCode) depth++;
+        else if (code === closeCode && depth > 0) depth--;
+        else if (ch === '\n' && depth === 0) { active = false; break; }
+      }
+      if (!sawFirst || !active) break;
+    }
+    if (active) {
+      const adv = Math.max(0, this.messageTextSize + this.textMetrics.spacing);
+      this.text.style.boxSizing = 'border-box';
+      this.text.style.paddingInlineStart = `${adv}px`;
+      this.text.style.textIndent = `${-adv}px`;
+    } else {
+      this.text.style.paddingInlineStart = '';
+      this.text.style.textIndent = '';
+    }
+  }
+
   private paintMessageText(): void {
     if (this.textMode === 'dom') {
+      this.syncDomHangingIndent();
       if (this.slideTime === undefined) return;
       const vertical = this.mwndLayout?.vertical;
       const measured = vertical ? this.text.scrollWidth - this.text.clientWidth : this.text.scrollHeight - this.text.clientHeight;
@@ -2653,12 +2701,20 @@ export class SiglusDisplay {
         penShiftX?: number;
         penShiftY?: number;
       }[];
+      indent: number;
       width: number;
     }[] = [];
-    let line: (typeof lines)[number] = {cells: [], width: 0};
+    // Native 1.1.141.3 0x5ee9aa..0x5eeadf + 0x5ef0a0: automatic hanging quote indent
+    // for line-leading 「 (0x300C), 『 (0x300E), and （ (0xFF08) with matched nesting depth.
+    let indentPos = 0;
+    let indentMoji = 0;
+    let indentCnt = 0;
+    let lineHead = true;
+    let line: (typeof lines)[number] = {cells: [], indent: 0, width: 0};
     const nextLine = () => {
       lines.push(line);
-      line = {cells: [], width: 0};
+      line = {cells: [], indent: indentPos, width: indentPos};
+      lineHead = indentCnt === 0;
     };
     const add = (
       character: string,
@@ -2692,6 +2748,36 @@ export class SiglusDisplay {
         penShiftX: penShift?.x ?? 0, penShiftY: penShift?.y ?? 0,
       });
       line.width += cellWidth;
+      if (emojiIndex === undefined) {
+        for (const ch of character) {
+          const code = ch.codePointAt(0)!;
+          if (code === 0x300c || code === 0x300e || code === 0xff08) {
+            if (lineHead) {
+              indentPos = line.width;
+              indentMoji = code;
+              indentCnt = 1;
+            } else if (indentMoji === code) {
+              indentCnt++;
+            }
+          }
+          lineHead = false;
+          if (indentCnt > 0) {
+            if (
+              (indentMoji === 0x300c && code === 0x300d) ||
+              (indentMoji === 0x300e && code === 0x300f) ||
+              (indentMoji === 0xff08 && code === 0xff09)
+            ) {
+              indentCnt--;
+              if (indentCnt === 0) {
+                indentPos = 0;
+                indentMoji = 0;
+              }
+            }
+          }
+        }
+      } else {
+        lineHead = false;
+      }
     };
     for (const {text, ruby, color, emoji, size: fragSizeRaw, penShift} of this.currentText) {
       const fragSize = fragSizeRaw ?? size;
@@ -2728,7 +2814,8 @@ export class SiglusDisplay {
       const firstColumnX = x + pitch * (rows - 1);
       const columnX = firstColumnX - block;
       const rowY = y + block;
-      const indent = this.text.style.textAlign === 'center' ? (width - row.width) / 2 : 0;
+      const indent =
+        this.text.style.textAlign === 'center' ? (width - (row.width - row.indent)) / 2 : row.indent;
       let inline = indent;
       for (const cell of row.cells) {
         if (cell.color !== previousColor) {
@@ -4072,10 +4159,12 @@ export class SiglusDisplay {
     const originY = normal?.centerY ?? 0;
     const normalColor = this.tableColor(template.textColor) ?? 'white';
     const hitColor = this.tableColor(template.textHitColor) ?? normalColor;
-    // 1.1.141.3 0x69d250: SELBTN.nnn.{MOJI_SHADOW_COLOR, MOJI_FUCHI_COLOR, MOJI_HIT_SHADOW_COLOR, MOJI_HIT_FUCHI_COLOR, LINE_WIDTH}
+    // 1.1.141.3 0x69d250 / 0x69793e..0x69795a: SELBTN.nnn.{MOJI_SHADOW_COLOR, MOJI_FUCHI_COLOR, ...}
+    // default to -1 (inherit MWND palette); SELBTN.nnn.LINE_WIDTH is multi-column X-stride (0x5c1dc7),
+    // NOT text wrap width.
     const buildSelbtnTextShadow = (shadowIdx: number, fuchiIdx: number): string => {
-      const shadowCol = this.tableColor(shadowIdx);
-      const fuchiCol = this.tableColor(fuchiIdx);
+      const shadowCol = shadowIdx >= 0 ? this.tableColor(shadowIdx) : this.messageColors.shadow;
+      const fuchiCol = fuchiIdx >= 0 ? this.tableColor(fuchiIdx) : this.messageColors.fuchi;
       const parts: string[] = [];
       if (fuchiCol) {
         parts.push(
@@ -4094,10 +4183,7 @@ export class SiglusDisplay {
         template.textHitShadowColor >= 0 ? template.textHitShadowColor : template.textShadowColor,
         template.textHitFuchiColor >= 0 ? template.textHitFuchiColor : template.textFuchiColor,
       ) || normalShadow;
-    const wrapStyle =
-      template.lineWidth > 0
-        ? `max-width:${template.lineWidth}px;white-space:pre-wrap;overflow-wrap:anywhere;text-align:${template.textAlignX === 1 ? 'center' : template.textAlignX === 2 ? 'right' : 'left'}`
-        : 'white-space:nowrap';
+    const wrapStyle = `white-space:pre;text-align:${template.textAlignX === 1 ? 'center' : template.textAlignX === 2 ? 'right' : 'left'}`;
     const labelAnchorX = originX + template.textX;
     const labelAnchorY = originY + template.textY;
     const labelTx =
@@ -7933,15 +8019,20 @@ export class SiglusDisplay {
     const [letterSpace, lineSpace] = numbers('MSGBK.MOJI_SPACE', [-1, 10]);
     const fontSize = num('MSGBK.MOJI_SIZE', 24);
     const textLeft = num('MSGBK.MESSAGE_POS', 30);
-    const textColor = this.tableColor(num('MSGBK.MOJI_COLOR', 1)) ?? 'white';
+    const defaultMwndPrefix = `MWND.${String(num('MWND.DEFAULT_MWND_NO', 0)).padStart(3, '0')}.`;
+    const mwndMojiColor = num('MWND.MOJI_COLOR', 0);
+    const mwndFuchiColor = num('MWND.FUCHI_COLOR', 1);
+    const mwndShadowColor = num('MWND.SHADOW_COLOR', 1);
+    const textColor = this.tableColor(num('MSGBK.MOJI_COLOR', mwndMojiColor)) ?? 'white';
     const activeTextColor = this.tableColor(num('MSGBK.ACTIVE_MOJI_COLOR', 7)) ?? textColor;
-    const fuchiColor = this.tableColor(num('MSGBK.MOJI_FUCHI_COLOR', 0)) ?? 'black';
-    const shadowColor = this.tableColor(num('MSGBK.MOJI_SHADOW_COLOR', 0));
-    const activeFuchiColor = this.tableColor(num('MSGBK.ACTIVE_MOJI_FUCHI_COLOR', 0)) ?? fuchiColor;
+    const fuchiColor = this.tableColor(num('MSGBK.MOJI_FUCHI_COLOR', mwndFuchiColor)) ?? 'black';
+    const shadowColor = this.tableColor(num('MSGBK.MOJI_SHADOW_COLOR', mwndShadowColor));
+    const activeFuchiColor =
+      this.tableColor(num('MSGBK.ACTIVE_MOJI_FUCHI_COLOR', mwndFuchiColor)) ?? fuchiColor;
     const activeShadowColor =
-      this.tableColor(num('MSGBK.ACTIVE_MOJI_SHADOW_COLOR', 0)) ?? shadowColor;
+      this.tableColor(num('MSGBK.ACTIVE_MOJI_SHADOW_COLOR', mwndShadowColor)) ?? shadowColor;
     const buildShadow = (fuchi: string, shadow?: string) =>
-      `1px 0 0 ${fuchi},-1px 0 0 ${fuchi},0 1px 0 ${fuchi},0 -1px 0 ${fuchi}` +
+      `1px 0 0 ${fuchi},-1px 0 0 ${fuchi},0 1px 0 ${fuchi},0 -1px 0 ${fuchi},1px 1px 0 ${fuchi},-1px 1px 0 ${fuchi},1px -1px 0 ${fuchi},-1px -1px 0 ${fuchi}` +
       (shadow ? `,2px 2px 0 ${shadow}` : '');
     const normalShadow = buildShadow(fuchiColor, shadowColor);
     const activeShadow = buildShadow(activeFuchiColor, activeShadowColor);
@@ -8039,9 +8130,9 @@ export class SiglusDisplay {
     const jumpSpec = await loadButtonSpec('LOAD_BTN');
     // 1.1.141.3 0x69d250: MSGBK.MSG_CLICK_ACTION (0=none, 1=replay voice, 2=load checkpoint).
     const msgClickAction = num('MSGBK.MSG_CLICK_ACTION', 0);
-    // When LOAD_BTN occupies the left gutter (bx < -80, e.g. SSR POS=-260,0), placing
-    // the speaker name inside the message column above the dialogue prevents button overlap.
-    const inlineNameRow = Boolean(jumpSpec && jumpSpec.bx < -80);
+    // Native SiglusEngine places the speaker name at MSGBK.MESSAGE_POS inside the message
+    // column (above the dialogue when MWND.nnn.MSG_BACK_INSERT_NL != 0, default 1).
+    const msgBackInsertNl = num(defaultMwndPrefix + 'MSG_BACK_INSERT_NL', 1) !== 0;
     let closeHistory: (entry?: SiglusHistoryEntry) => void = () => {};
     let focusedRow: HTMLElement | undefined;
     for (const [entryIndex, entry] of entries.entries()) {
@@ -8074,16 +8165,15 @@ export class SiglusDisplay {
       }
       let name: HTMLElement | undefined;
       if (entry.name) {
-        name = document.createElement(inlineNameRow ? 'div' : 'span');
+        name = document.createElement(msgBackInsertNl ? 'div' : 'span');
         name.dataset.siglusHistorySpeaker = '';
-        name.style.cssText = inlineNameRow
-          ? `margin-left:${textLeft}px;font-weight:bold`
-          : `position:absolute;left:0;width:${Math.max(0, textLeft - 64)}px;text-align:right`;
+        name.style.cssText = msgBackInsertNl ? `margin-left:${textLeft}px` : '';
         name.textContent = entry.name;
       }
       const body = document.createElement('div');
       body.dataset.siglusHistoryText = '';
       body.style.cssText = `position:relative;margin-left:${textLeft}px;min-height:${fontSize + lineSpace!}px`;
+      if (name && !msgBackInsertNl) body.append(name);
       for (const {text, ruby} of entry.text) {
         if (!ruby) body.append(text);
         else {
@@ -8110,7 +8200,7 @@ export class SiglusDisplay {
         body.append(button);
       }
       if (entry === focus) focusedRow = row;
-      if (name) row.append(name, body);
+      if (name && msgBackInsertNl) row.append(name, body);
       else row.append(body);
       const rowSep = entryIndex < entries.length - 1 ? separator : (separatorBottom ?? separator);
       if (rowSep) {
@@ -8121,26 +8211,31 @@ export class SiglusDisplay {
       scroll.append(row);
     }
     const step = (direction: number) => scroll.scrollBy(0, direction * (fontSize + lineSpace!));
+    let syncSlider: (() => void) | undefined;
     const sliderFile = quoted('MSGBK_ITEM.SLIDER.FILE');
     if (sliderFile && this.files.has(`g00/${sliderFile.toLowerCase()}.g00`)) {
       const [sx, from, to] = numbers('MSGBK_ITEM.SLIDER.POS', [0, 0, 0]);
       const thumb = await this.graphic(sliderFile);
+      const trackHeight = Math.max(thumb.height, to! - from!);
+      const travel = Math.max(0, trackHeight - thumb.height);
       const track = document.createElement('div');
-      track.style.cssText = `position:absolute;left:${sx! - thumb.centerX}px;top:${from! - thumb.centerY}px;width:${thumb.width}px;height:${to! - from! + thumb.height}px;touch-action:none`;
+      track.style.cssText = `position:absolute;left:${sx! - thumb.centerX}px;top:${from! - thumb.centerY}px;width:${thumb.width}px;height:${trackHeight}px;touch-action:none`;
       const icon = this.node(thumb);
       icon.style.left = '0';
       icon.style.top = '0';
       const update = () => {
         const limit = scroll.scrollHeight - scroll.clientHeight;
-        icon.style.top = `${limit > 0 ? (scroll.scrollTop / limit) * (to! - from!) : 0}px`;
+        // Native MSGBK slider bounds thumb inside [from, to] (bottom edge at `to`,
+        // never overlapping MSG_DOWN_BTN) and rests at bottom for newest entries.
+        icon.style.top = `${limit > 0 ? (scroll.scrollTop / limit) * travel : travel}px`;
       };
+      syncSlider = update;
       const move = (event: PointerEvent) => {
         if (!track.hasPointerCapture(event.pointerId)) return;
         const bounds = track.getBoundingClientRect();
         const position = (event.clientY - bounds.top) / bounds.height;
         scroll.scrollTop =
-          ((position * (to! - from! + thumb.height) - thumb.height / 2) /
-            Math.max(1, to! - from!)) *
+          ((position * trackHeight - thumb.height / 2) / Math.max(1, travel)) *
           (scroll.scrollHeight - scroll.clientHeight);
       };
       track.onpointerdown = (event) => {
@@ -8178,6 +8273,22 @@ export class SiglusDisplay {
         if (event.key === 'Escape') {
           event.stopPropagation();
           finish();
+        } else if (event.key === 'PageUp') {
+          event.preventDefault();
+          event.stopPropagation();
+          scroll.scrollBy(0, -scroll.clientHeight);
+        } else if (event.key === 'PageDown') {
+          event.preventDefault();
+          event.stopPropagation();
+          scroll.scrollBy(0, scroll.clientHeight);
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          event.stopPropagation();
+          step(-1);
+        } else if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          event.stopPropagation();
+          step(1);
         }
       };
       overlay.onpointerdown = (event) => event.stopPropagation();
@@ -8194,6 +8305,7 @@ export class SiglusDisplay {
       overlay.focus({preventScroll: true});
       if (focusedRow) focusedRow.scrollIntoView({block: 'nearest'});
       else scroll.scrollTop = scroll.scrollHeight;
+      syncSlider?.();
     }).finally(() => this.setSystemInput(false));
   }
 

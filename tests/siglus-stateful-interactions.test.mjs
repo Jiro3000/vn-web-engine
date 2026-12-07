@@ -24,7 +24,7 @@ import {
   computeWakuButtonOrigin,
 } from '../dist/engines/siglus/mwnd.js';
 import {SiglusPlayer, resolveSiglusMovieSource} from '../dist/engines/siglus/player.js';
-import {parseSelbtnArgs, readSelbtnTemplate} from '../dist/engines/siglus/selbtn.js';
+import {layoutSelbtnItems, parseSelbtnArgs, readSelbtnTemplate} from '../dist/engines/siglus/selbtn.js';
 import {layoutObjectText} from '../dist/engines/siglus/object-text.js';
 import {SiglusVm, parseSiglusFlagCounts} from '../dist/engines/siglus/vm.js';
 import {SiglusJoypad} from '../dist/engines/siglus/joypad.js';
@@ -7583,4 +7583,215 @@ test('Pillar2 #319: external movie resolver tries .wmv/.mpg/.avi only (1.1.141.3
   assert.equal(resolveSiglusMovieSource(files, 'all')?.tag, 'wmv', '.wmv wins over .mpg/.avi');
   assert.equal(resolveSiglusMovieSource(files, 'baz'), null, 'extensionless/.mp4 never probed');
   assert.equal(resolveSiglusMovieSource(files, 'missing'), null);
+});
+
+test('Pillar1: SELBTN LINE_WIDTH drives multi-column X-stride (0x5c1dc7..0x5c1df6) without wrapping labels', () => {
+  const cfg = new Map([
+    ['SELBTN.000.BASE_POS', '960, 130'],
+    ['SELBTN.000.REP_POS', '0, 120'],
+    ['SELBTN.000.ALIGN', '0, 0'],
+    ['SELBTN.000.MAX_Y_CNT', '2'],
+    ['SELBTN.000.LINE_WIDTH', '940'],
+  ]);
+  const tpl = readSelbtnTemplate(cfg, 0);
+  const items = [0, 1, 2, 3].map((index) => ({index, text: `choice-${index}`, dispFlag: 1, colorMode: -1}));
+  const laid = layoutSelbtnItems(items, tpl, 400, 80);
+  assert.equal(laid.length, 4);
+  assert.deepEqual([laid[0].x, laid[0].y], [960, 130]);
+  assert.deepEqual([laid[1].x, laid[1].y], [960, 250]);
+  assert.deepEqual([laid[2].x, laid[2].y], [960 + 940, 130], 'column 1 advances by LINE_WIDTH (940)');
+  assert.deepEqual([laid[3].x, laid[3].y], [960 + 940, 250]);
+});
+
+test('Pillar1: MWND hanging quote indent (0x5ee9aa..0x5eeadf) indents continuation lines in native canvas and DOM modes', () => {
+  const drawn = [];
+  const fakeCtx = {
+    save() {},
+    restore() {},
+    clearRect() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
+    fillText(ch, x, y) { drawn.push({ch, x, y}); },
+    strokeText() {},
+    drawImage() {},
+    fillStyle: '',
+    strokeStyle: '',
+    lineJoin: '',
+    lineWidth: 0,
+    shadowColor: '',
+    shadowOffsetX: 0,
+    shadowOffsetY: 0,
+    shadowBlur: 0,
+    textBaseline: '',
+    font: '',
+  };
+  const fakeCanvas = {width: 1280, height: 720, getContext: () => fakeCtx};
+  const display = Object.create(SiglusDisplay.prototype);
+  display.message = {style: {fontFamily: 'sans-serif', fontWeight: 'normal'}};
+  display.messageColors = {text: 'white', shadow: 'black', fuchi: 'black', nameText: 'white', nameShadow: 'black', nameFuchi: 'black'};
+  display.messageShadow = 0;
+  display.messageTextSize = 26;
+  display.textMetrics = {x: 250, y: 580, width: 725, rows: 3, spacing: -1, lineSpace: 10, rubySize: 9, rubySpace: 1};
+  display.speakerMetrics = {x: 250, y: 536, size: 28, spacing: -1};
+  display.hasSeparateSpeaker = () => false;
+  display.mwndLayout = {vertical: false, overflowCheckSize: 0};
+  display.nativeTextTop = 0;
+  display.text = {style: {textAlign: '', boxSizing: '', paddingInlineStart: '', textIndent: ''}};
+  display.slideTime = undefined;
+  display.currentName = '';
+  display.currentText = [
+    {text: '「ご予約ありがとうございます～。'},
+    {text: '\n'},
+    {text: 'では、注文書にお名前を」'},
+    {text: '\n'},
+    {text: '通常の行。'},
+  ];
+  display.updateSlide = () => 0;
+  display.overflowSlideAllowed = () => false;
+  display.tableColor = () => undefined;
+
+  display.drawNativeMessage(fakeCanvas);
+  const openQ = drawn.find((d) => d.ch === '「');
+  const secondCharLine1 = drawn.find((d) => d.ch === 'ご');
+  const firstCharLine2 = drawn.find((d) => d.ch === 'で');
+  const firstCharLine3 = drawn.find((d) => d.ch === '通');
+  assert.equal(openQ.x, 250);
+  assert.equal(secondCharLine1.x, 275, 'pitch = 26 + (-1) = 25');
+  assert.equal(firstCharLine2.x, 275, 'line 2 indents under ご after opening 「');
+  assert.equal(firstCharLine3.x, 250, 'line 3 resets to x=250 after closing 」');
+
+  // DOM mode hanging indent CSS
+  display.currentText = [{text: '「ご予約ありがとうございます～。\nでは、注文書にお名前を」'}];
+  display.syncDomHangingIndent();
+  assert.equal(display.text.style.paddingInlineStart, '25px');
+  assert.equal(display.text.style.textIndent, '-25px');
+  display.currentText = [{text: '通常の行。'}];
+  display.syncDomHangingIndent();
+  assert.equal(display.text.style.paddingInlineStart, '');
+  assert.equal(display.text.style.textIndent, '');
+});
+
+test('Pillar1: editBox create uses native Windows light COLOR_WINDOW styling', () => {
+  const appended = [];
+  const origDoc = globalThis.document;
+  globalThis.document = {
+    createElement(tag) {
+      return {
+        tag,
+        type: '',
+        value: '',
+        style: {cssText: '', fontFamily: ''},
+        attrs: new Map(),
+        setAttribute(k, v) { this.attrs.set(k, v); },
+        addEventListener() {},
+        focus() {},
+        remove() {},
+      };
+    },
+  };
+  try {
+    const display = Object.create(SiglusDisplay.prototype);
+    display.edits = new Map();
+    display.editLayer = {append: (el) => appended.push(el)};
+    display.message = {style: {fontFamily: 'Yu Gothic'}};
+    display.editBox(0, 0, (i) => [500, 200, 180, 36, 24][i], () => '');
+    assert.equal(appended.length, 1);
+    assert.match(appended[0].style.cssText, /background:#fff/);
+    assert.match(appended[0].style.cssText, /color:#000/);
+    assert.match(appended[0].style.cssText, /color-scheme:light/);
+    assert.equal(appended[0].style.fontFamily, 'Yu Gothic');
+  } finally {
+    globalThis.document = origDoc;
+  }
+});
+
+test('Pillar1: MSGBK backlog defaults inherit MWND palette, place speaker in message column, and clamp slider to [from,to]', async () => {
+  const origDoc = globalThis.document;
+  const created = [];
+  const makeEl = (tag) => {
+    const el = {
+      tag,
+      style: {cssText: '', left: '', top: '', fontFamily: '', color: '', textShadow: ''},
+      dataset: {},
+      children: [],
+      scrollTop: 0,
+      scrollHeight: 200,
+      clientHeight: 600,
+      textContent: '',
+      tabIndex: 0,
+      setAttribute() {},
+      addEventListener() {},
+      append(...nodes) { this.children.push(...nodes); },
+      focus() {},
+      remove() {},
+    };
+    created.push(el);
+    return el;
+  };
+  globalThis.document = {createElement: makeEl};
+  try {
+    const display = Object.create(SiglusDisplay.prototype);
+    display.width = 1280;
+    display.height = 720;
+    display.config = new Map([
+      ['COLOR_TABLE.000', '255, 255, 255'],
+      ['COLOR_TABLE.001', '0, 0, 0'],
+      ['MWND.MOJI_COLOR', '0'],
+      ['MWND.FUCHI_COLOR', '1'],
+      ['MWND.SHADOW_COLOR', '1'],
+      ['MWND.000.MSG_BACK_INSERT_NL', '1'],
+      ['MSGBK.WINDOW_POS', '0, 0'],
+      ['MSGBK.WINDOW_SIZE', '1280, 720'],
+      ['MSGBK.MESSAGE_POS', '240'],
+      ['MSGBK.BACK_FILE', '"_bl00"'],
+      ['MSGBK_ITEM.SLIDER.FILE', '"_bl00_sld"'],
+      ['MSGBK_ITEM.SLIDER.POS', '1151, 88, 629'],
+    ]);
+    display.files = new Map([
+      ['g00/_bl00.g00', {}],
+      ['g00/_bl00_sld.g00', {}],
+    ]);
+    display.message = {style: {fontFamily: 'sans-serif'}};
+    display.signal = new AbortController().signal;
+    display.systemLayer = {append() {}};
+    display.stage = {ownerDocument: {getSelection: () => null, hasFocus: () => false}};
+    display.setSystemInput = () => {};
+    display.preserveStageFocus = (fn) => fn();
+    display.tableColor = (i) => (i === 0 ? 'rgb(255, 255, 255)' : i === 1 ? 'rgb(0, 0, 0)' : undefined);
+    display.graphic = async (name) =>
+      name === '_bl00_sld'
+        ? {image: {}, width: 10, height: 52, x: 0, y: 0, centerX: 0, centerY: 0}
+        : {image: {}, width: 1280, height: 720, x: 0, y: 0, centerX: 0, centerY: 0};
+    display.node = () => makeEl('canvas');
+
+    const promise = display.showHistory(
+      [{name: 'ケーキ屋店員', text: [{text: '「はい」'}], voices: []}],
+      () => {},
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    const scroll = created.find((el) => el.style.cssText.includes('overflow:auto'));
+    assert.ok(scroll);
+    assert.match(scroll.style.cssText, /color:rgb\(255, 255, 255\)/, 'inherits MWND.MOJI_COLOR (white)');
+    assert.match(scroll.style.cssText, /1px 0 0 rgb\(0, 0, 0\)/, 'inherits MWND.FUCHI_COLOR (black)');
+
+    const speaker = created.find((el) => el.dataset.siglusHistorySpeaker !== undefined);
+    assert.ok(speaker);
+    assert.equal(speaker.tag, 'div');
+    assert.equal(speaker.style.cssText, 'margin-left:240px', 'speaker aligns at MSGBK.MESSAGE_POS inside frame');
+
+    const track = created.find((el) => el.style.cssText.includes('touch-action:none'));
+    assert.ok(track);
+    assert.match(track.style.cssText, /height:541px/, 'track spans exact [88, 629] (541px)');
+    const thumbIcon = track.children[0];
+    // travel = 541 - 52 = 489px so bottom edge rests at 88 + 489 + 52 = 629 (above MSG_DOWN_BTN)
+    assert.equal(thumbIcon.style.top, '489px', 'thumb rests cleanly at bottom of [88, 629] when single-page');
+
+    // Close via Escape to resolve promise cleanly
+    const overlay = created.find((el) => typeof el.onkeydown === 'function');
+    overlay.onkeydown({key: 'Escape', stopPropagation() {}});
+    await promise;
+  } finally {
+    globalThis.document = origDoc;
+  }
 });

@@ -1202,6 +1202,24 @@ export class SiglusPlayer {
       },
       {passive: false, signal: this.controller.signal},
     );
+    // Native SiglusEngine: VK_PRIOR (PageUp) opens backlog during message wait just like wheel-up.
+    this.display.stage.addEventListener(
+      'keydown',
+      (event) => {
+        if (
+          event.key === 'PageUp' &&
+          !event.repeat &&
+          this.waitingForPage &&
+          !this.systemCallActive &&
+          !this.userMessageHidden &&
+          this.msgBackAvailable()
+        ) {
+          event.preventDefault();
+          this.wait?.(5);
+        }
+      },
+      {signal: this.controller.signal},
+    );
     const refreshFrameInput = () => {
       this.queueMessageFrameInput();
       if (
