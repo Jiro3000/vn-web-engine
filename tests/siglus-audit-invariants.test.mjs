@@ -1209,6 +1209,46 @@ test('a numbered capture is stored, reopened as an object, and restored from a c
   assert.equal(objects.get(4).visible, false);
 });
 
+test('Pillar2 #1295: command 170 finds bmp session capture and loose numbered root file (1.1.141.3 0x637d10)', async () => {
+  // Native 0x637d10 appends the TYPE-selected ext (".png" iff
+  // [0xae1abc]+0x14868==1 @637d5d else ".bmp"), 0x6c36f0 @637e06 strips it,
+  // and 0x636220 @637e67 loads the stem probing loose bmp/png. A member-314
+  // capture written with format 'bmp' therefore still resolves; TS probes
+  // the .bmp store key (bmp blob type) then loose numbered root files.
+  const store = new MemoryStore();
+  const bmpBytes = Uint8Array.of(9, 8, 7);
+  await store.update((records) => { records.set('capture:0000000007.bmp', bmpBytes); });
+  const frame = {width: 64, height: 48};
+  const looseFrame = {width: 32, height: 24};
+  const formats = [];
+  const objects = new Map();
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {
+    stagePath: (path) => path,
+    objectAddress: () => ({page: objects, index: 2}),
+    markObjectsDirty: () => {},
+    display: {
+      capturedGraphic: async (bytes, bmp) => {
+        formats.push(bmp);
+        assert.deepEqual(bytes, bmpBytes);
+        return frame;
+      },
+      numberedLooseGraphic: async (stem) =>
+        stem === '0000000008' ? {filename: `${stem}.bmp`, graphic: looseFrame} : undefined,
+    },
+    controller: new AbortController(),
+    saveStore: store,
+  });
+  assert.equal(await player.objectCommand({path: [37, 2, -1, 3, 170], args: [7, 1, 10, 20]}), 0);
+  assert.deepEqual(objects.get(3), {
+    type: 11, name: '0000000007.bmp', frames: [frame], x: 10, y: 20, visible: true, pattern: 0,
+  });
+  assert.deepEqual(formats, [true]);
+  assert.equal(await player.objectCommand({path: [37, 2, -1, 4, 170], args: [8, 1, 30, 40]}), 0);
+  assert.deepEqual(objects.get(4), {
+    type: 11, name: '0000000008.bmp', frames: [looseFrame], x: 30, y: 40, visible: true, pattern: 0,
+  });
+});
+
 test('Pillar2 #790: create_billboard (command 45) kind-7 string and kind-8 numbered creates', async () => {
   const objects = new Map();
   const loads = [];

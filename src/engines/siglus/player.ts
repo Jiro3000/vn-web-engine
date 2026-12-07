@@ -4073,8 +4073,12 @@ export class SiglusPlayer {
 
   private async localCaptureGraphic(name: string) {
     const key = this.captureFileKey(name);
-    const png = key && (await this.saveStore?.snapshot())?.get(key);
-    return png ? this.display.capturedGraphic(png) : undefined;
+    const bytes = key && (await this.saveStore?.snapshot())?.get(key);
+    // Member-314 bmp captures store BMP bytes (footer included); decode by
+    // the key's extension (native 0x637d10/0x636220 stem load, Pillar2 #1295).
+    return bytes
+      ? this.display.capturedGraphic(bytes, name.toLowerCase().endsWith('.bmp'))
+      : undefined;
   }
 
   private async captureFileCommand(member: number, args: Argument[], named: readonly number[]): Promise<number> {
@@ -11248,9 +11252,27 @@ export class SiglusPlayer {
     }
     if (command === 170) {
       this.clearObjectFrameActions(objectPath);
-      // 1.1.102.1 (0x52f2f9 -> 0x5fd190) loads the numbered local capture.
-      const name = `${String(n(0) | 0).padStart(10, '0')}.png`;
-      const frame = await this.localCaptureGraphic(name);
+      // 1.1.141.3 0x637d10 (via 0x5fab80): stem "%010d" @0xa73fa0 plus the
+      // TYPE-selected ext (".png" @0xa6dfd0 iff [0xae1abc]+0x14868==1 else
+      // ".bmp" @0xa72924; cmp @637d5d), then 0x6c36f0 @637e06 strips the ext
+      // and 0x636220 @637e67 loads the stem from the root, probing loose
+      // bmp/png. Session captures written by member 314 keep the script
+      // format in their store key, so probe .png then .bmp in the store,
+      // then the loose numbered root files (Pillar2 #1004/#1295).
+      const stem = String(n(0) | 0).padStart(10, '0');
+      let name = `${stem}.png`;
+      let frame = await this.localCaptureGraphic(name);
+      if (!frame) {
+        name = `${stem}.bmp`;
+        frame = await this.localCaptureGraphic(name);
+      }
+      if (!frame) {
+        const loose = await this.display.numberedLooseGraphic?.(stem);
+        if (loose) {
+          name = loose.filename;
+          frame = loose.graphic;
+        }
+      }
       page.set(id!, {
         type: 11,
         name,

@@ -3746,8 +3746,12 @@ export class SiglusDisplay {
     if (blob) return new Uint8Array(await blob.arrayBuffer());
   }
 
-  async capturedGraphic(png: Uint8Array): Promise<Graphic> {
-    const image = await createImageBitmap(new Blob([new Uint8Array(png)], {type: 'image/png'}));
+  async capturedGraphic(bytes: Uint8Array, bmp = false): Promise<Graphic> {
+    // Member-314 bmp captures carry BMP bytes plus the flag footer
+    // (0x66ce20); select the blob type by source format (Pillar2 #1295).
+    const image = await createImageBitmap(
+      new Blob([new Uint8Array(bytes)], {type: bmp ? 'image/bmp' : 'image/png'}),
+    );
     return {image, width: image.width, height: image.height, x: 0, y: 0, centerX: 0, centerY: 0};
   }
 
