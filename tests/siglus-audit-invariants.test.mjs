@@ -1446,6 +1446,30 @@ test('backlog load queues its sound only for a selected checkpoint with se_flag 
   assert.deepEqual(restored, [target, target]);
 });
 
+test('Pillar2 #407: msgback load of the already-current snapshot is a no-op (1.1.141.3 0x66ac50)', async () => {
+  const target = {};
+  const point = {};
+  const restored = [];
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {
+    saveSlot: () => undefined,
+    quickSaves: new Map(),
+    pendingLoadSound: false,
+    loadSave: (save) => restored.push(save),
+  });
+  const load = (sound) => player.command({path: [63, 310], args: [0, sound, 1], named: []});
+  player.historyTarget = target;
+  player.historyTargetPoint = point;
+  player.msgbackCurrentPoint = point;
+  assert.equal(await load(1), 1, 'dispatcher 0x632433 still returns 1');
+  assert.deepEqual(restored, [], 'resolved == current returns 0 in leaf 0x66ace6, no reload');
+  assert.equal(player.pendingLoadSound, false);
+  player.msgbackCurrentPoint = {};
+  assert.equal(await load(1), 1);
+  assert.deepEqual(restored, [target]);
+  assert.equal(player.pendingLoadSound, true);
+  assert.equal(player.msgbackCurrentPoint, point, 'loaded point becomes the current snapshot');
+});
+
 test('VM input sampling reports the destination scene after a script jump', async () => {
   const word = (value) => [value & 255, (value >>> 8) & 255, (value >>> 16) & 255, value >>> 24];
   const push = (form, value) => [2, ...word(form), ...word(value)];

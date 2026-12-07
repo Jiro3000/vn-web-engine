@@ -7417,6 +7417,79 @@ test('Pillar2 #390-#394: intlist bit-view index multiply wraps in int32 (1.1.141
   assert.equal(raw(), before, 'negative bitPos stores nothing');
 });
 
+test('Pillar2 #390-bulk: object.f bit bulk ops wrap through the setter leaves (0x55d3d0 loops)', async () => {
+  const player = makeMockPlayer({cgTable: new Map(), cgFlags: new Map()});
+  const cmd = (id, tail, args = [], named = []) =>
+    player.objectCommand({path: [37, 2, -1, id, ...tail], args, named, scene: 's0'});
+  const prop = (id, tail, val) => player.property([37, 2, -1, id, ...tail], val);
+  await cmd(6, [38], ['spr', 1, 0, 0, 2]);
+  await cmd(6, [111, 2], [4]); // f.resize(4 words)
+  await cmd(6, [111, 10]); // f.init()
+  const raw = () => prop(6, [111, -1, 0]) | 0;
+  // Bulk set (.b4 op1) at start=0x40000000: native loop 0x55d831 calls leaf
+  // 0x5d2840 whose bitPos wraps to 0 -> word0 bits 0..3.
+  await cmd(6, [111, 5, 1], [0x40000000, 0x9]);
+  assert.equal(raw() & 0xf, 0x9, 'bulk .b4 set wraps into word 0');
+  // Bulk clear (.b8 op8) over the wrapping range stores through the same leaf.
+  await cmd(6, [111, 7, 8], [0x20000000, 0x20000000, 0x5a]);
+  assert.equal(raw() & 0xff, 0x5a, 'bulk .b8 clear wraps into word 0 low byte');
+});
+
+test('Pillar2 #446: bare #S/#C reset to object defaults in layoutObjectText (0x5efd60/0x5eff20)', () => {
+  const runs = layoutObjectText('#5SA#SB', {size: 20, color: 7});
+  assert.equal(runs.length, 2);
+  assert.equal(runs[0].text, 'A');
+  assert.equal(runs[0].size, 5);
+  assert.equal(runs[1].text, 'B');
+  assert.equal(runs[1].size, 20, 'bare #S resets size to format default (0x5effec)');
+  const colored = layoutObjectText('#3CA#CB', {size: 20, color: 7});
+  assert.equal(colored[0].color, 3);
+  assert.equal(colored[1].text, 'B');
+  assert.equal(colored[1].color, 7, 'bare #C resets color to format default (0x5f0012)');
+});
+
+test('Pillar2 #436: frame_action_ch start on a never-resized object is a no-op (0x5619a0/0x560440)', async () => {
+  const player = makeMockPlayer({cgTable: new Map(), cgFlags: new Map()});
+  const cmd = (id, tail, args = [], named = []) =>
+    player.objectCommand({path: [37, 2, -1, id, ...tail], args, named, scene: 's0'});
+  await cmd(6, [38], ['spr', 1, 0, 0, 2]);
+  let started = 0;
+  player.startFrameAction = async () => {
+    started++;
+  };
+  // Channel 0 start (op 1) before any resize: native getter returns NULL
+  // for the empty vector and 0x560440 never reaches 0x560590.
+  assert.equal(await cmd(6, [115, -1, 0, 1], [100, '$$tick']), 0);
+  assert.equal(started, 0, 'no start on never-resized object');
+  await cmd(6, [115, 1], [2]); // frame_action_ch.resize(2)
+  assert.equal(await cmd(6, [115, -1, 0, 1], [100, '$$tick']), 0);
+  assert.equal(started, 1, 'start works after resize');
+  assert.equal(await cmd(6, [115, -1, 5, 1], [100, '$$tick']), 0);
+  assert.equal(started, 1, 'channel >= resized count still blocked');
+});
+
+test('Pillar2 #503: movie volume is linear by player mode, re-applied live (0x5db3f0)', async () => {
+  const player = makeMockPlayer();
+  let slot = 128;
+  const seen = [];
+  player.audio = {
+    volume: () => slot / 255,
+    setLevel: (kind, level) => {
+      slot = level;
+    },
+  };
+  player.movies = {playing: true, setVolume: (att) => seen.push(att)};
+  player.moviePlayer = 'wmp';
+  // WMP percent: trunc(128*100/255)/100 = 0.50 -> 2000*log10(0.5) hundredths dB.
+  assert.ok(Math.abs(player.movieAttenuation() - 2000 * Math.log10(0.5)) < 1e-9);
+  player.moviePlayer = 'mci';
+  // MCI 0..1000: trunc(128*1000/255)/1000 = 0.501, not the DS curve (~0.179 gain).
+  assert.ok(Math.abs(player.movieAttenuation() - 2000 * Math.log10(0.501)) < 1e-9);
+  // Live re-apply: MOV volume set member 263 refreshes the playing movie.
+  await player.command({path: [63, 263], args: [255], named: []});
+  assert.deepEqual(seen, [0], 'full slot re-applied as 0 hundredths dB (was DS-curved)');
+});
+
 test('Pillar2 #339: CGTABLE name map is first-wins (1.1.141.3 0x68a4d0 insert-if-absent)', () => {
   const bytes = new Uint8Array(32 + 3 * 36);
   const view = new DataView(bytes.buffer);

@@ -33,9 +33,20 @@ export function layoutObjectText(value: string, format: ObjectTextLayout): Objec
     y += size + spaceY;
     run = undefined;
   };
-  for (const [token, number, control] of value.matchAll(/##|#D|#([+-]?\d+)(RX|RY|[CSXY])|\r\n?|\n|[\s\S]/gu)) {
+  for (const [token, number, control, bare] of value.matchAll(
+    /##|#D|#([+-]?\d+)(RX|RY|[CSXY])|#([SC])|\r\n?|\n|[\s\S]/gu,
+  )) {
     if (token === '#D' || token === '\n' || token.startsWith('\r')) {
       nextLine();
+      continue;
+    }
+    if (bare) {
+      // Native 1.1.141.3 0x5efd60: bare #S -> code 2, bare #C -> code 4;
+      // caller 0x5eff20 resets to the object defaults ([edi+0x34] size at
+      // 0x5effec, [edi+0x48] color at 0x5f0012) (Pillar2 #446).
+      if (bare === 'S') size = format.size;
+      else color = format.color;
+      run = undefined;
       continue;
     }
     if (control) {

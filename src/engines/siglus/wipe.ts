@@ -580,6 +580,68 @@ export function proceduralWipeMask(
       }
       return {softness, width, height, values};
     }
+    case 42: {
+      // Diagonal shuffled ramp (dispatch 0x627bb4, byte-table type 42 ->
+      // JT[11]; leaf 0x651230): strip from 0x650da0(w+h-1, 1, tile, 1) with
+      // tile = opt2 signed-clamped [1,128] (0x627bbc-0x627bcf), direction =
+      // opt1 (0x627bf2). Rows copy strip[x+y] forward (0x6512ec) or
+      // strip[x+h-1-y] when opt1 != 0 (0x6512f9/0x65131d).
+      if (width <= 0 || height <= 0) return {softness, width, height, values};
+      const tile = Math.max(1, Math.min(128, opt(2, 0)));
+      const count = width + height - 1;
+      const tileCount = Math.ceil(count / tile);
+      const tiles = new Uint8Array(tileCount);
+      for (let i = 0; i < tileCount; i++)
+        tiles[i] = tileCount <= 1 ? 255 : Math.trunc((i * 255) / (tileCount - 1));
+      for (let i = tileCount - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = tiles[i]!;
+        tiles[i] = tiles[j]!;
+        tiles[j] = tmp;
+      }
+      const reverse = opt(1, 0) !== 0;
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++)
+          values[y * width + x] = tiles[
+            Math.floor((reverse ? x + height - 1 - y : x + y) / tile)
+          ]!;
+      return {softness, width, height, values};
+    }
+    case 44: {
+      // Diagonal pair, keep-max (dispatch 0x627cef, byte-table type 44 ->
+      // JT[13]; leaf 0x651520): tile = opt1 signed-clamped [1,128]
+      // (0x627cf7-0x627d0d). A forward diagonal strip is copied first
+      // (0x6515a2, rows advance +4 at 0x6515e2), then a second 0x650da0
+      // strip is combined per-pixel keep-max with reverse rows
+      // (0x651619-0x65162e): dest[x,y] = max(A[x+y], B[x+h-1-y]).
+      if (width <= 0 || height <= 0) return {softness, width, height, values};
+      const tile = Math.max(1, Math.min(128, opt(1, 0)));
+      const count = width + height - 1;
+      const tileCount = Math.ceil(count / tile);
+      const strip = (): Uint8Array => {
+        const tiles = new Uint8Array(tileCount);
+        for (let i = 0; i < tileCount; i++)
+          tiles[i] = tileCount <= 1 ? 255 : Math.trunc((i * 255) / (tileCount - 1));
+        for (let i = tileCount - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = tiles[i]!;
+          tiles[i] = tiles[j]!;
+          tiles[j] = tmp;
+        }
+        const out = new Uint8Array(count);
+        for (let i = 0; i < count; i++) out[i] = tiles[Math.floor(i / tile)]!;
+        return out;
+      };
+      const stripA = strip();
+      const stripB = strip();
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+          const a = stripA[x + y]!;
+          const b = stripB[x + height - 1 - y]!;
+          values[y * width + x] = a > b ? a : b;
+        }
+      return {softness, width, height, values};
+    }
     case 43: {
       // Leaf 0x6513a0: vertical strip (tiles along Y, tile = opt2) copied
       // to every column, then per-pixel max with a horizontal strip

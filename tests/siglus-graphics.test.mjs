@@ -921,6 +921,38 @@ test('wipe types 20/21/22 use native pattern tables; 5/101 use signed-idiv gradi
   );
 });
 
+test('Pillar2 #473/#457: wipe types 42 and 44 build diagonal shuffled-ramp masks (0x651230/0x651520)', () => {
+  const originalRandom = Math.random;
+  // Identity shuffle: Fisher-Yates j=floor(rand*(i+1))==i keeps the ramp order.
+  Math.random = () => 0.999999;
+  try {
+    // Type 42 (dispatch 0x627bb4): opt1 direction, opt2 tile [1,128];
+    // strip = shuffled ramp over w+h-1=6 diagonals at tile 1: trunc(i*255/5).
+    const ramp = [0, 51, 102, 153, 204, 255];
+    const forward = wipe.proceduralWipeMask(42, 4, 3, [0, 0, 1]);
+    assert.ok(forward, 'type 42 mask exists (was undefined)');
+    for (let y = 0; y < 3; y++)
+      for (let x = 0; x < 4; x++)
+        assert.equal(forward.values[y * 4 + x], ramp[x + y], `42 fwd (${x},${y}) = strip[x+y]`);
+    const reverse = wipe.proceduralWipeMask(42, 4, 3, [0, 1, 1]);
+    for (let y = 0; y < 3; y++)
+      for (let x = 0; x < 4; x++)
+        assert.equal(
+          reverse.values[y * 4 + x],
+          ramp[x + 2 - y],
+          `42 rev (${x},${y}) = strip[x+h-1-y]`,
+        );
+    // Type 44 (dispatch 0x627cef): tile = opt1; dest = max(forward A, reverse B).
+    const pair = wipe.proceduralWipeMask(44, 4, 3, [0, 1]);
+    assert.ok(pair, 'type 44 mask exists (was undefined)');
+    assert.equal(pair.values[0], 102, '44 (0,0) = max(stripA[0]=0, stripB[2]=102)');
+    assert.equal(pair.values[2 * 4 + 3], 255, '44 (3,2) = max(stripA[5]=255, stripB[3]=153)');
+    assert.equal(pair.values[1 * 4 + 1], 102, '44 (1,1) = max(stripA[2], stripB[2])');
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
 test('kinsoku keeps prohibited chars on the line and discards wrapped spaces (#53)', () => {
   const drawn = [];
   const context = {

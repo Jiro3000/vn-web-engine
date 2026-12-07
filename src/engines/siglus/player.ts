@@ -10,7 +10,6 @@ import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
 import {
   MissingSiglusVoiceError,
   SiglusAudio,
-  siglusVolumeGain,
   type SiglusAudioKind,
   type SiglusBgmCheckpoint,
   type SiglusPcmCheckpoint,
@@ -2732,6 +2731,7 @@ export class SiglusPlayer {
       const targetEntry = history ?? this.backlog.at(-1);
       if (targetEntry && !this.historyPoints.has(targetEntry)) {
         this.historyPoints.set(targetEntry, baseSnapshot);
+        this.msgbackCurrentPoint = baseSnapshot;
       }
     }
     this.pageVoices = [];
@@ -4204,10 +4204,15 @@ export class SiglusPlayer {
     const historyStart = Math.max(0, savedHistory.length - this.historyCapacity());
     this.backlog.splice(0, this.backlog.length, ...savedHistory.slice(historyStart));
     this.historyNext = save.historyNext ?? false;
+    let restoredCurrent: HistoryPoint | undefined;
     for (const [index, point] of save.historyPoints ?? []) {
       const entry = this.backlog[index - historyStart];
-      if (entry) this.historyPoints.set(entry, point);
+      if (entry) {
+        this.historyPoints.set(entry, point);
+        restoredCurrent = point;
+      }
     }
+    if (restoredCurrent) this.msgbackCurrentPoint = restoredCurrent;
     this.pageVoices = [...(save.messagePause?.voices ?? [])];
     this.voiceAutoWaitBypassWindow = undefined;
     this.pageReadFlags = [...(save.messagePause?.readFlags ?? [])];
@@ -5558,13 +5563,30 @@ export class SiglusPlayer {
     return String(this.stageProperties.get('$bs_dress_info.-1.' + slot) || '01');
   }
 
+  // Native 1.1.141.3 0x5db3f0 sends the premultiplied MOV slot (0..255)
+  // linearly: MCI mode trunc(slot*1000/255) on the 0..1000 setaudio scale
+  // (0x5db419), WMP mode trunc(slot*100/255) percent via COM slot+0x64
+  // (0x5db4fc-0x5db50f) — not the DirectSound dB curve used for BGM/SE.
+  // Returns hundredths of a decibel for the shared movie interface.
+  private movieAttenuation(): number {
+    const slot = Math.max(0, Math.min(255, Math.round(this.audio.volume('MOV') * 255)));
+    const gain =
+      this.moviePlayer === 'mci'
+        ? Math.trunc((slot * 1000) / 255) / 1000
+        : Math.trunc((slot * 100) / 255) / 100;
+    return gain > 0 ? 2000 * Math.log10(gain) : -10000;
+  }
+
+  private applyMovieVolume(): void {
+    if (this.movies.playing) this.movies.setVolume?.(this.movieAttenuation());
+  }
+
   private async startMovie(name: string): Promise<void> {
     // 1.1.141.3 0x565100 case 0 (mov.play): starts non-blocking movie playback (0x5daee0).
     this.movieError = undefined;
     this.root.dataset.movie = name;
     this.display.pageControls();
-    const volume = siglusVolumeGain(this.audio.volume('MOV'));
-    const attenuation = volume > 0 ? 2000 * Math.log10(volume) : -10000;
+    const attenuation = this.movieAttenuation();
     if (!(await this.movies.play({path: name, attenuation, renderer: 0}))) {
       delete this.root.dataset.movie;
       throw new Error('Missing Siglus movie ' + name);
@@ -5583,8 +5605,7 @@ export class SiglusPlayer {
     this.movieError = undefined;
     this.root.dataset.movie = name;
     this.display.pageControls();
-    const volume = siglusVolumeGain(this.audio.volume('MOV'));
-    const attenuation = volume > 0 ? 2000 * Math.log10(volume) : -10000;
+    const attenuation = this.movieAttenuation();
     try {
       // The Windows modes share the browser's container-based player.
       if (!(await this.movies.play({path: name, attenuation, renderer: 0})))
@@ -5835,6 +5856,11 @@ export class SiglusPlayer {
   private historyNext = false;
   private readonly historyPoints = new WeakMap<SiglusHistoryEntry, HistoryPoint>();
   private historyTarget?: PlayerSave;
+  // Native msgback current snapshot identity (0x66ac50 compares the
+  // resolved node against [0xae19e8] current): the last-created or
+  // last-loaded history point (Pillar2 #407).
+  private historyTargetPoint?: HistoryPoint;
+  private msgbackCurrentPoint?: HistoryPoint;
   private historyOpen = false;
   private pageVoices: SiglusHistoryEntry['voices'] = [];
   private voiceAutoWaitBypassWindow?: number;
@@ -5989,10 +6015,12 @@ export class SiglusPlayer {
         history: slicedHistory,
         historyPoints: slicedPoints,
       };
+      this.historyTargetPoint = point;
       try {
         await this.callSystemScene('MSGBK.LOAD_CALL');
       } finally {
         this.historyTarget = undefined;
+        this.historyTargetPoint = undefined;
       }
     }
   }
@@ -8713,6 +8741,9 @@ export class SiglusPlayer {
         if (member === get) return this.audio.level(kind);
         if (member === set || member === reset) {
           this.audio.setLevel(kind, member === set ? n(0) : undefined);
+          // Native volume refresh 0x682050 re-sends the MOV slot to a
+          // playing movie via 0x5db3f0 (Pillar2 #503).
+          if (kind === 'ALL' || kind === 'MOV') this.applyMovieVolume();
           return 0;
         }
       }
@@ -8783,8 +8814,20 @@ export class SiglusPlayer {
         // Native tnm_syscom_msg_back_load (0x56b0f7 -> 0x66c750):
         // arg1=se_flag (SE.005 @ 0x66c8a2), arg2=wipe_flag (LOAD.WIPE @ 0x66c87d).
         if (this.historyTarget) {
+          // Native 1.1.141.3 0x66ac50: resolved snapshot == current
+          // ([0xae19e8]) -> return without load/log (0x66ace6-0x66acf0);
+          // dispatcher 0x6317c0 still returns 1 (0x632433) (Pillar2 #407).
+          if (
+            this.historyTargetPoint !== undefined &&
+            this.historyTargetPoint === this.msgbackCurrentPoint
+          ) {
+            return 1;
+          }
           this.pendingLoadSound = Boolean(n(1));
           this.pendingLoadWipe = args.length >= 3 && Boolean(n(2));
+          if (this.historyTargetPoint !== undefined) {
+            this.msgbackCurrentPoint = this.historyTargetPoint;
+          }
           if (this.systemCallActive) {
             this.selectedSave = this.historyTarget;
             this.vm.returnFromHostScene();
@@ -8882,6 +8925,7 @@ export class SiglusPlayer {
       if (member === 150) return this.voiceMode;
       if (member === 277 || member === 278) {
         this.audio.setSoundLevel(n(0), member === 277 ? n(1) : undefined);
+        this.applyMovieVolume();
         return 0;
       }
       if (member === 279) return this.audio.soundLevel(n(0));
@@ -11510,15 +11554,20 @@ export class SiglusPlayer {
       const mask = (1 << width) - 1;
       const viewLimit = (flags.length * perWord) | 0;
       const writeBit = (idx: number, val: number): void => {
-        if (idx < 0 || idx >= viewLimit) return;
-        const wordIdx = Math.floor(idx / perWord);
-        const shift = (idx % perWord) * width;
+        // Bulk ops loop through the setter leaves in 0x55d3d0 (0x55d769+
+        // op8, 0x55d811+ op1), which form bitPos=idx*w in int32 and test
+        // its sign (Pillar2 #390-#394 residual, found via #415/#430).
+        const bitPos = Math.imul(idx | 0, width);
+        if (bitPos < 0) return;
+        const wordIdx = bitPos >> 5;
+        if (wordIdx >= flags.length) return;
+        const shift = bitPos & 31;
         const cur = flags[wordIdx] ?? 0;
         flags[wordIdx] = (cur & ~(mask << shift)) | ((val & mask) << shift);
       };
       if (op === 1) {
         const start = n(0) | 0;
-        for (let i = 1; i < args.length; i++) writeBit(start + i - 1, n(i) | 0);
+        for (let i = 1; i < args.length; i++) writeBit((start + i - 1) | 0, n(i) | 0);
         return 0;
       }
       if (op === 2) {
@@ -11532,9 +11581,15 @@ export class SiglusPlayer {
         const first = n(0) | 0;
         const last = n(1) | 0;
         const fill = args.length >= 3 ? n(2) | 0 : 0;
-        const lo = Math.max(0, first);
-        const hi = Math.min(viewLimit - 1, last);
-        for (let i = lo; i <= hi; i++) writeBit(i, fill);
+        // Native 0x55d720 loops ebx=first..last (signed, int32 incl at
+        // 0x55d774) calling the setter leaf per index; the leaf bounds-
+        // checks after the int32 bitPos wrap, so no viewLimit clamp here.
+        // The iteration cap only guards pathological ranges (native would
+        // spin through the negative-bitPos desert the same way); every
+        // word is fully covered within 64*len steps of valid indices.
+        const count = (last - first + 1) | 0;
+        const steps = Math.min(count, Math.max(1 << 22, flags.length * 64 + 1024));
+        for (let k = 0; k < steps; k++) writeBit((first + k) | 0, fill);
         return 0;
       }
       if (op === 9) return viewLimit;
@@ -12169,7 +12224,11 @@ export class SiglusPlayer {
       }
       if (path.length === index + 6 && path[index + 3] === -1) {
         const channel = path[index + 4]!;
-        if (channel < 0 || channel >= (object.frameActionChannelCount ?? Infinity)) return 0;
+        // Native 1.1.141.3 0x5619a0 returns NULL for idx >= count (empty
+        // vector included) and caller 0x560440 never reaches the start
+        // call 0x560590 on NULL (Pillar2 #436); unresized counts as 0,
+        // matching the count query at 0x56051f above.
+        if (channel < 0 || channel >= (object.frameActionChannelCount ?? 0)) return 0;
         const faPath = path.slice(0, index + 5);
         const op = path[index + 5];
         if (op === 2) {

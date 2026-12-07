@@ -23,6 +23,8 @@ export interface FullscreenMoviePlayer {
   /** Opens and starts the movie. False is an open or render failure (missing file),
    * which the engine reports natively. */
   play(request: FullscreenMovieRequest): Promise<boolean>;
+  /** Re-applies the output level (hundredths of a decibel) to a playing movie. */
+  setVolume?(attenuation: number): void;
   /** Started and neither completed nor closed. */
   readonly playing: boolean;
   /** Stops and releases the movie; nothing happens when none is open. */
@@ -91,6 +93,10 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
           decoding: stream.player.decoding,
         }
       : null;
+  }
+  setVolume(attenuation: number): void {
+    if (this.video) this.video.volume = gain(attenuation);
+    if (this.stream) this.stream.player.volume(gain(attenuation));
   }
   async play(request: FullscreenMovieRequest): Promise<boolean> {
     this.close();
