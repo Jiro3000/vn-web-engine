@@ -1208,6 +1208,43 @@ test('a numbered capture is stored, reopened as an object, and restored from a c
   assert.equal(objects.get(4).visible, false);
 });
 
+test('Pillar2 #790: create_billboard (command 45) kind-7 string and kind-8 numbered creates', async () => {
+  const objects = new Map();
+  const loads = [];
+  const frame = {width: 4, height: 5};
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {
+    stagePath: (path) => path,
+    objectAddress: () => ({page: objects, index: 2}),
+    markObjectsDirty: () => {},
+    cgTableDisabled: true,
+    display: {
+      objectGraphic: async (name, pattern) => {
+        loads.push([name, pattern]);
+        return frame;
+      },
+    },
+  });
+  // Non-empty string name: kind-7 g00 object (native 0x55b310 tag + 0x5fb0a0 load).
+  assert.equal(await player.objectCommand({path: [37, 2, -1, 1, 45], args: ['bg1', 1, 10, 20]}), 0);
+  assert.deepEqual(objects.get(1), {type: 7, name: 'bg1', frames: [frame], x: 10, y: 20, visible: true, pattern: 0});
+  assert.deepEqual(loads, [['bg1', 0]]);
+  // Same kind-7 name again: native skips the reload (compare 0x55b2bd-0x55b302)
+  // but the shared tail still applies x/y/visible.
+  assert.equal(await player.objectCommand({path: [37, 2, -1, 1, 45], args: ['bg1', 0, 30, 40]}), 0);
+  assert.deepEqual(loads, [['bg1', 0]], 'no reload for the same kind-7 name');
+  assert.deepEqual(
+    {x: objects.get(1).x, y: objects.get(1).y, visible: objects.get(1).visible},
+    {x: 30, y: 40, visible: false},
+  );
+  // Int name: kind-8 object loading the "%010d" stem (0x5fa910/0x5fa950).
+  assert.equal(await player.objectCommand({path: [37, 2, -1, 2, 45], args: [7, 1, 3, 4]}), 0);
+  assert.deepEqual(objects.get(2), {type: 8, name: '0000000007', frames: [frame], x: 3, y: 4, visible: true, pattern: 0});
+  // Empty string name: still creates the kind-8 object (stem of 0), no throw.
+  assert.equal(await player.objectCommand({path: [37, 2, -1, 3, 45], args: ['']}), 0);
+  assert.deepEqual(objects.get(3), {type: 8, name: '0000000000', frames: [frame], x: 0, y: 0, visible: false, pattern: 0});
+  assert.deepEqual(loads, [['bg1', 0], ['0000000007', 0], ['0000000000', 0]]);
+});
+
 test('the save and share capture commands keep independent buffers and preserve capture dimensions', async () => {
   const store = new MemoryStore();
   const captures = [];

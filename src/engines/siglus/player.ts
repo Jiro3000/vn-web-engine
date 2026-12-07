@@ -726,7 +726,13 @@ export class SiglusPlayer {
     const mode = (key: string): number => {
       const normal = Number(config.get(`JOYPAD.${key}`) ?? 1);
       const history = Number(config.get(`JOYPAD.MSGBK_${key}`) ?? -1);
-      return this.historyOpen && !this.systemCallActive && history !== -1 ? history : normal;
+      const resolved = this.historyOpen && !this.systemCallActive && history !== -1 ? history : normal;
+      // Native 1.1.141.3 0x62f450/0x62f4b0 tails (0x62f499-0x62f4a0 /
+      // 0x62f4f9-0x62f500): a resolved mode of exactly 0 is rewritten to 1
+      // (cmovel) before the caller's ==1 test, so an explicit config value
+      // of 0 enables the pad instead of disabling it. Absent keys coincide:
+      // the native ctor stores 0 (0x694ebf) and takes the same 0->1 tail.
+      return resolved === 0 ? 1 : resolved;
     };
     // The virtual arrow group adds these inputs only in mode 1 (0x645be2–0x645d68).
     const dpad = mode('DPAD_CONTROL_MODE') === 1;
@@ -747,7 +753,13 @@ export class SiglusPlayer {
     const mode = (key: string): number => {
       const normal = Number(config.get(`JOYPAD.${key}`) ?? 1);
       const history = Number(config.get(`JOYPAD.MSGBK_${key}`) ?? -1);
-      return this.historyOpen && !this.systemCallActive && history !== -1 ? history : normal;
+      const resolved = this.historyOpen && !this.systemCallActive && history !== -1 ? history : normal;
+      // Native 1.1.141.3 0x62f450/0x62f4b0 tails (0x62f499-0x62f4a0 /
+      // 0x62f4f9-0x62f500): a resolved mode of exactly 0 is rewritten to 1
+      // (cmovel) before the caller's ==1 test, so an explicit config value
+      // of 0 enables the pad instead of disabling it. Absent keys coincide:
+      // the native ctor stores 0 (0x694ebf) and takes the same 0->1 tail.
+      return resolved === 0 ? 1 : resolved;
     };
     const dpad = mode('DPAD_CONTROL_MODE') === 1;
     const stick = mode('LEFT_STICK_CONTROL_MODE') === 1;
@@ -11087,6 +11099,52 @@ export class SiglusPlayer {
         y: n(3),
         visible: args.length >= 2 ? Boolean(n(1)) : false,
         pattern,
+      });
+      return 0;
+    }
+    if (command === 45) {
+      // Native 1.1.141.3 0x55b1f1 (JT 45 of dispatcher 0x5593a0): create_billboard.
+      // A non-empty string name creates a kind-7 g00 object (0x55b310: kind=7,
+      // name at +0xd84, load 0x5fb0a0), skipping the reload when the slot already
+      // holds kind 7 with the same name (compare at 0x55b2bd-0x55b302). An int or
+      // empty name logs the empty-filename error (string 0xa51098 at 0x55b223,
+      // sev 10) and creates a kind-8 object (0x5fa910: kind=8 at 0x5fa926) that
+      // loads the "%010d" capture stem via 0x5fa950/0x68d160. Shared tails copy
+      // arg2->x (+0x3b0), arg3->y (+0x3dc) and arg1->visible (+0x36c).
+      this.clearObjectFrameActions(objectPath);
+      const rawName = typeof args[0] === 'string' ? args[0] : '';
+      const visible = args.length >= 2 ? Boolean(n(1)) : false;
+      if (rawName) {
+        const existing = page.get(id!);
+        if (existing?.type === 7 && existing.name === rawName) {
+          existing.x = n(2);
+          existing.y = n(3);
+          existing.visible = visible;
+          return 0;
+        }
+        this.recordCgSeen(rawName);
+        const frame = await this.display.objectGraphic(rawName, 0);
+        page.set(id!, {
+          type: 7,
+          name: rawName,
+          frames: frame ? [frame] : [],
+          x: n(2),
+          y: n(3),
+          visible,
+          pattern: 0,
+        });
+        return 0;
+      }
+      const stem = String(n(0) | 0).padStart(10, '0');
+      const frame = await this.display.objectGraphic(stem, 0);
+      page.set(id!, {
+        type: 8,
+        name: stem,
+        frames: frame ? [frame] : [],
+        x: n(2),
+        y: n(3),
+        visible,
+        pattern: 0,
       });
       return 0;
     }

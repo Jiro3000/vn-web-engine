@@ -6015,8 +6015,15 @@ test('directional input ORs keyboard, d-pad and stick for every state (1.1.141.3
   assert.equal(await dir(6, 6), 1, 'held d-pad reports is_down');
   // A held d-pad with a released stick still satisfies is_up because the list is OR-ed.
   assert.equal(await dir(6, 7), 1, 'is_up is a disjunction over every enabled source');
+  // Pillar2 #748/#749 (0x62f450/0x62f4b0): the native getters rewrite a
+  // resolved mode of exactly 0 to 1 (cmovel at 0x62f499/0x62f4f9), so an
+  // explicit config 0 ENABLES the pad; only non-{0,1} values disable it.
   player.game.config.set('JOYPAD.DPAD_CONTROL_MODE', '0');
   player.game.config.set('JOYPAD.LEFT_STICK_CONTROL_MODE', '0');
+  assert.equal(await dir(6, 6), 1, 'explicit DPAD_CONTROL_MODE=0 still enables the held d-pad');
+  assert.equal(await dir(6, 7), 1, 'explicit LEFT_STICK_CONTROL_MODE=0 still enables the stick');
+  player.game.config.set('JOYPAD.DPAD_CONTROL_MODE', '2');
+  player.game.config.set('JOYPAD.LEFT_STICK_CONTROL_MODE', '2');
   assert.equal(await dir(6, 6), 0, 'keyboard-only direction query still returns a number');
 });
 
