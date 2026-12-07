@@ -6758,3 +6758,251 @@ test('Wave-6 Batch 10 (#178-#180): mask/script/mouse int32 & skip wait_key, obje
   new DataView(negCgm.buffer).setInt32(16, -5, true);
   assert.deepEqual(parseCgTable(negCgm).entries, []);
 });
+
+test('wipe only closes the message window when its (order, layer) is inside the wipe range (1.1.141.3 0x616060)', async () => {
+  let closeCalls = 0;
+  const player = makeMockPlayer();
+  player.game.config.set('MWND.ORDER', '2');
+  player.display.closeMessage = () => {
+    closeCalls++;
+  };
+  player.display.finishWipe = () => false;
+  player.display.show = async () => {};
+  player.display.syncObjectButtonGroups = () => {};
+  player.display.setScreenEffects = () => {};
+  player.display.setMessageTextColor = () => {};
+  player.messageFaces.set(0, new Map([[0, {name: 'face0', frames: [], x: 0, y: 0, visible: true, pattern: 0}]]));
+  player.pendingText = true;
+  player.pageVoices = [1001];
+
+  // Sprite-only wipe (startOrder=0, endOrder=0): MWND.ORDER=2 is outside range -> must stay open!
+  await player.command({
+    path: [7],
+    args: [0, 250, 0, [], 0, 0, 0, 2000, 1],
+    named: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    scene: '010',
+    line: 162,
+  });
+  assert.equal(closeCalls, 0, 'sprite wipe (order 0..0) must not close MWND at order 2');
+  assert.equal(player.pendingText, true);
+  assert.equal(player.messageFaces.has(0), true);
+  assert.deepEqual(player.pageVoices, [1001]);
+
+  // Dynamic mwnd order override inside range (order=0, layer=100) -> wipe (order 0..0, layer 0..2000) closes it
+  await player.command({path: [38, 3, -1, 0, 11], args: [0], named: [], scene: '010', line: 163});
+  await player.command({path: [38, 3, -1, 0, 10], args: [100], named: [], scene: '010', line: 164});
+  await player.command({
+    path: [7],
+    args: [0, 250, 0, [], 0, 0, 0, 2000, 1],
+    named: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    scene: '010',
+    line: 165,
+  });
+  assert.equal(closeCalls, 1, 'wipe covering overridden mwnd (order=0, layer=100) must close MWND');
+  assert.equal(player.pendingText, false);
+  assert.equal(player.messageFaces.has(0), false);
+  assert.deepEqual(player.pageVoices, []);
+
+  // Restore order=2 and verify wipe_all (root 23, default endOrder=INT32_MAX) closes MWND
+  await player.command({path: [38, 3, -1, 0, 11], args: [2], named: [], scene: '010', line: 166});
+  player.pendingText = true;
+  player.pageVoices = [1002];
+  await player.command({path: [23], args: [0, 250], named: [], scene: '010', line: 167});
+  assert.equal(closeCalls, 2, 'wipe_all covers MWND.ORDER=2 and closes MWND');
+  assert.equal(player.pendingText, false);
+  assert.deepEqual(player.pageVoices, []);
+});
+
+test('create_copy_from + wipe never replays finished or rewinds in-progress front events, while anchoring new back events', async () => {
+  const origNow = performance.now;
+  let fakeNow = 10_000;
+  performance.now = () => fakeNow;
+  try {
+    const player = makeMockPlayer();
+    player.cgTable = new Map();
+    player.stageEffects = new Map();
+    player.game.config.set('MWND.ORDER', '2');
+    player.display.objectGraphic = async (name, pattern) => ({name, pattern, width: 100, height: 100, x: 0, y: 0, centerX: 50, centerY: 50});
+    player.display.finishWipe = () => false;
+    player.display.show = async () => {};
+    player.display.showSystemObjects = async () => {};
+    player.display.syncObjectButtonGroups = () => {};
+    player.display.setScreenEffect = () => {};
+    const cmd = (path, args = [], named = []) =>
+      player.command({path, args, named, scene: '010_プロローグ0701', line: 156});
+
+    // 1. Prepare sprite on back with x_eve (1160 -> 1260 over 2000ms) and tr_eve (0 -> 255 over 1000ms)
+    await cmd([37, 2, -1, 7, 38], ['bs3_rk21_01', 1, 1160, 0]);
+    await cmd([37, 2, -1, 7, 51, 0], [1260, 2000, 0, 2]);
+    await cmd([37, 2, -1, 7, 72, 0], [255, 1000, 0, 0, 0]);
+    // Unanchored back event reports active even if wall clock advances before wipe
+    fakeNow = 15_000;
+    assert.equal(await cmd([37, 2, -1, 7, 51, 5]), 1, 'back-stage x_eve does not expire before wipe');
+
+    // Wipe back -> front at t=15_000: both events anchor at 15_000
+    await cmd([7], [0, 1000, 0, [], 0, 0, 0, 2000, 1], [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    let front7 = player.objects[0].get(7);
+    assert.equal(front7.positionEvents.x.started, 15_000);
+    assert.equal(front7.intEvents.get('ch:51').started, 15_000);
+    assert.equal(front7.opacityStarted, 15_000);
+
+    // 2. Click mid-pan at t=15_800 (tr_eve at 800/1000, x_eve at 800/2000):
+    //    $$change_bs_face copies front -> back, changes file, and adds a new y_eve on back
+    fakeNow = 15_800;
+    await cmd([37, 2, -1, 7, 41], [[38, 2, -1, 7]]);
+    await cmd([37, 2, -1, 7, 53], ['bs3_rk21_05']);
+    await cmd([37, 2, -1, 7, 64, 0], [50, 500, 0, 0]);
+    fakeNow = 15_900;
+    await cmd([7], [0, 250, 0, [], 0, 0, 0, 2000, 1], [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    front7 = player.objects[0].get(7);
+    // Copied in-progress x_eve and opacity keep their original t=15_000 clock (NO rewind!)
+    assert.equal(front7.positionEvents.x.started, 15_000, 'in-progress x_eve must not rewind on create_copy_from + wipe');
+    assert.equal(front7.intEvents.get('ch:51').started, 15_000);
+    assert.equal(front7.opacityStarted, 15_000, 'in-progress tr_eve must not rewind on create_copy_from + wipe');
+    // Brand-new y_eve created on back anchors cleanly at wipeNow=15_900
+    assert.equal(front7.positionEvents.y.started, 15_900, 'new back-stage y_eve anchors at wipeNow');
+
+    // 3. After all one-shot events finish (t=20_000), another $$change_bs_face (create_copy_from + wipe)
+    //    must prune them completely and NEVER replay them!
+    fakeNow = 20_000;
+    await cmd([37, 2, -1, 7, 41], [[38, 2, -1, 7]]);
+    await cmd([37, 2, -1, 7, 53], ['bs3_rk21_06']);
+    await cmd([7], [0, 250, 0, [], 0, 0, 0, 2000, 1], [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    front7 = player.objects[0].get(7);
+    assert.equal(front7.positionEvents, undefined, 'completed x_eve/y_eve must not replay after create_copy_from + wipe');
+    assert.equal(front7.opacity, undefined, 'completed tr_eve must not replay after create_copy_from + wipe');
+    assert.equal(front7.intEvents.size, 0, 'completed intEvents must be pruned');
+
+    // 4. intEvent.check (op=5) clears companion DOM animation on expiry
+    await cmd([38, 2, -1, 7, 51, 0], [1300, 200, 0, 0]);
+    assert.ok(player.objects[0].get(7).positionEvents?.x);
+    fakeNow = 20_300;
+    assert.equal(await cmd([38, 2, -1, 7, 51, 5]), 0);
+    assert.equal(player.objects[0].get(7).positionEvents?.x, undefined, 'expired x_eve.check must clear positionEvents.x');
+
+    // 5. EXCALL wipe promotes EXCALL stageEffects (65.2.* -> 65.1.*) and respects anchored copied events
+    player.excallAllocated = true;
+    player.systemObjects = new Map();
+    player.systemBackObjects = new Map();
+    await cmd([65, 2, 4, -1, 0, 19, 0], [128, 300, 0, 0]); // back excall effect bright_eve
+    assert.equal(player.stageEffects.has('65.2.0'), true);
+    fakeNow = 21_000;
+    await cmd([7], [0, 100], [0, 1]);
+    assert.equal(player.stageEffects.has('65.2.0'), false, 'EXCALL wipe clears back excall effect');
+    assert.equal(player.stageEffects.get('65.1.0')?.props.get(5), 128, 'EXCALL wipe promotes back excall effect to front');
+    assert.equal(player.stageEffects.get('65.1.0')?.events.get(19)?.started, 21_000);
+  } finally {
+    performance.now = origNow;
+  }
+});
+
+test('refreshObjects waits for an in-flight non-blocking wipe show() to mount instead of cancelling the crossfade', async () => {
+  const {SiglusDisplay} = await import('../dist/engines/siglus/display.js');
+  let resolveShowDraw;
+  let drawCount = 0;
+  let wipeStarted = false;
+  let replacedInPlace = null;
+  let finishWipeCalls = 0;
+  let wipeAnimResolve;
+  const wipingLayer = {
+    isConnected: true,
+    style: {backgroundColor: '', isolation: '', removeProperty() {}},
+    children: [{inert: false}],
+    querySelector: () => null,
+    replaceChildren: (...nodes) => {
+      replacedInPlace = nodes;
+    },
+    animate: () => {
+      wipeStarted = true;
+      return {
+        playState: 'running',
+        currentTime: 0,
+        finished: new Promise((resolve) => {
+          wipeAnimResolve = resolve;
+        }),
+        finish() {
+          finishWipeCalls++;
+          this.playState = 'finished';
+          wipeAnimResolve?.();
+        },
+      };
+    },
+  };
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    signal: new AbortController().signal,
+    stageGeneration: 0,
+    refreshGeneration: 0,
+    wipeAnimations: [],
+    pendingEffects: new Set(),
+    layers: {children: [], append() {}},
+    cast: {replaceChildren() {}, parentElement: null},
+    stageContent: {},
+    root: {dataset: {}},
+    objectLayer: {isConnected: true},
+    finishCastTransition: async () => {},
+    placeStageRectangles: () => {},
+    preserveStageFocus: (fn) => fn(),
+    syncHoverAfterDomUpdate: () => {},
+    drawObjects: () => {
+      drawCount++;
+      if (drawCount === 1) {
+        return new Promise((resolve) => {
+          resolveShowDraw = () => resolve(wipingLayer);
+        });
+      }
+      return Promise.resolve({children: ['refreshed-node']});
+    },
+  });
+
+  // Start a wait=0 250ms wipe whose drawObjects() is still resolving asynchronously
+  const showPromise = display.show([], 250, () => {});
+  await Promise.resolve();
+  assert.equal(wipeStarted, false);
+
+  // A frame_action triggers refreshObjects() before show() finishes drawObjects()
+  const refreshPromise = display.refreshObjects([], () => {});
+  await Promise.resolve();
+  assert.equal(display.stageGeneration, 1, 'refreshObjects must wait for pending wipe mount instead of bumping stageGeneration');
+
+  // Now show() finishes drawObjects() and mounts the wipe; refreshObjects() updates in place!
+  resolveShowDraw();
+  await refreshPromise;
+  assert.equal(wipeStarted, true, 'non-blocking wipe animation must still start');
+  assert.equal(finishWipeCalls, 0, 'refreshObjects must not abort the running wipe');
+  assert.deepEqual(replacedInPlace, ['refreshed-node']);
+
+  wipeAnimResolve();
+  await showPromise;
+});
+
+test('updateLayerObjectPositions uses fast path once one-shot positionEvents expire', async () => {
+  const {SiglusDisplay} = await import('../dist/engines/siglus/display.js');
+  const now = performance.now();
+  const obj = {
+    name: 'sprite',
+    frames: [],
+    x: 200,
+    y: 100,
+    visible: true,
+    pattern: 0,
+    positionEvents: {x: {from: 100, started: now - 5000, time: {duration: 200, delay: 0}}},
+    intEvents: new Map([['ch:51', {mode: 0, from: 100, target: 200, duration: 200, delay: 0, easing: 0, started: now - 5000, endAt: now - 4800}]]),
+  };
+  const el = {
+    style: {left: '100px', top: '100px'},
+    querySelector: () => null,
+  };
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    positionTargets: new WeakMap([[el, {object: obj, originX: 0, originY: 0}]]),
+  });
+  const layer = {
+    isConnected: true,
+    querySelectorAll: () => [el],
+  };
+  assert.equal(display.updateLayerObjectPositions(layer, new Set([obj])), true);
+  assert.equal(el.style.left, '200px');
+
+  // While active, fast path must still bail out to full render so WAAPI animation plays
+  obj.positionEvents.x.started = now;
+  assert.equal(display.updateLayerObjectPositions(layer, new Set([obj])), false);
+});

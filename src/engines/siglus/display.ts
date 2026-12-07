@@ -143,6 +143,7 @@ export interface ObjectIntEvent {
   started: number;
   endAt: number;
   savedElapsed?: number;
+  anchored?: boolean;
 }
 
 export interface ScreenEffectState {
@@ -318,6 +319,7 @@ export interface DrawObject {
         started: number;
         time: KeyframeAnimationOptions;
         savedElapsed?: number;
+        anchored?: boolean;
       }
     >
   >;
@@ -327,10 +329,25 @@ export interface DrawObject {
   offsetEvents?: Partial<
     Record<
       'x' | 'y',
-      Map<number, {from: number; to?: number; started: number; time: KeyframeAnimationOptions}>
+      Map<
+        number,
+        {
+          from: number;
+          to?: number;
+          started: number;
+          time: KeyframeAnimationOptions;
+          anchored?: boolean;
+        }
+      >
     >
   >;
-  patternCycle?: {count: number; duration: number; started: number; savedElapsed?: number};
+  patternCycle?: {
+    count: number;
+    duration: number;
+    started: number;
+    savedElapsed?: number;
+    anchored?: boolean;
+  };
   button?: {
     id: number;
     group: number;
@@ -388,6 +405,7 @@ export interface DrawObject {
     easing: number;
     started: number;
     savedElapsed?: number;
+    anchored?: boolean;
   };
   movement?: [target: number, duration: number, delay: number, easing: number, start: number];
   movementStarted?: number;
@@ -1112,6 +1130,8 @@ export class SiglusDisplay {
   private stageGeneration = 0;
   private refreshGeneration = 0;
   private activeWipeLayer?: HTMLElement;
+  private pendingWipeMount?: Promise<void>;
+  private resolvePendingWipeMount?: () => void;
   private readonly wipeMaskUrlCache = new WeakMap<WipeSpec, string>();
   private readonly fanMaskUrls = new Map<number, string>();
   private dynamicColorFilterId = 0;
@@ -4003,43 +4023,64 @@ export class SiglusDisplay {
     startTime = 0,
   ): Promise<void> {
     const generation = ++this.stageGeneration;
-    await this.finishCastTransition();
-    if (generation !== this.stageGeneration) return;
-    const next = await this.drawObjects(objects, button);
-    if (generation !== this.stageGeneration) return;
-    const title = next.querySelector('[aria-label="New Game"]');
-    if (title) this.clearStageEffects();
-    if (this.pendingEffects.size) {
-      await this.presentStage(next, [], duration, fan, speedMode, startTime);
-    } else {
-      this.placeStageRectangles(next);
-      if (fan && duration > 0) this.layers.append(this.cast);
-      try {
-        await this.replaceLayer(next, duration, fan, speedMode, startTime);
-      } finally {
-        if (
-          fan &&
-          duration > 0 &&
-          this.cast.parentElement !== this.stageContent &&
-          (generation === this.stageGeneration || this.cast.parentElement !== this.layers)
-        ) {
-          this.cast.inert = false;
-          this.layers.after(this.cast);
+    let releaseMount: (() => void) | undefined;
+    if (duration > 0 && startTime < duration) {
+      this.resolvePendingWipeMount?.();
+      const mountPromise = new Promise<void>((resolve) => {
+        releaseMount = () => {
+          if (this.pendingWipeMount === mountPromise) {
+            this.pendingWipeMount = undefined;
+            this.resolvePendingWipeMount = undefined;
+          }
+          resolve();
+        };
+      });
+      this.pendingWipeMount = mountPromise;
+      this.resolvePendingWipeMount = releaseMount;
+    }
+    try {
+      await this.finishCastTransition();
+      if (generation !== this.stageGeneration) return;
+      const next = await this.drawObjects(objects, button);
+      if (generation !== this.stageGeneration) return;
+      const title = next.querySelector('[aria-label="New Game"]');
+      if (title) this.clearStageEffects();
+      if (this.pendingEffects.size) {
+        releaseMount?.();
+        await this.presentStage(next, [], duration, fan, speedMode, startTime);
+      } else {
+        this.placeStageRectangles(next);
+        if (fan && duration > 0) this.layers.append(this.cast);
+        try {
+          await this.replaceLayer(next, duration, fan, speedMode, startTime, releaseMount);
+        } finally {
+          if (
+            fan &&
+            duration > 0 &&
+            this.cast.parentElement !== this.stageContent &&
+            (generation === this.stageGeneration || this.cast.parentElement !== this.layers)
+          ) {
+            this.cast.inert = false;
+            this.layers.after(this.cast);
+          }
         }
       }
+      if (generation !== this.stageGeneration) return;
+      this.objectLayer = next;
+      this.cast.replaceChildren();
+      delete this.root.dataset.cast;
+      delete this.root.dataset.background;
+      this.root.dataset.phase = title ? 'title' : 'scene';
+    } finally {
+      releaseMount?.();
     }
-    if (generation !== this.stageGeneration) return;
-    this.objectLayer = next;
-    this.cast.replaceChildren();
-    delete this.root.dataset.cast;
-    delete this.root.dataset.background;
-    this.root.dataset.phase = title ? 'title' : 'scene';
   }
 
   async refreshObjects(
     objects: Iterable<DrawObject>,
     button: (target: NonNullable<DrawObject['button']>) => void,
   ): Promise<void> {
+    if (this.pendingWipeMount) await this.pendingWipeMount;
     const wipingLayer =
       this.wipe?.playState === 'running' && this.activeWipeLayer?.isConnected
         ? this.activeWipeLayer
@@ -4085,17 +4126,39 @@ export class SiglusDisplay {
     moved: ReadonlySet<DrawObject>,
   ): boolean {
     if (!layer?.isConnected || !this.positionTargets) return false;
+    const now = performance.now();
+    const axisEventActive = (ev?: NonNullable<DrawObject['positionEvents']>['x']): boolean => {
+      if (!ev) return false;
+      if (ev.time.iterations === Infinity) return true;
+      return Math.max(0, now - ev.started) < Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0);
+    };
+    const intEventActive = (ev?: ObjectIntEvent): boolean => {
+      if (!ev) return false;
+      if (ev.mode !== 0) return true;
+      return now < ev.endAt;
+    };
+    const offsetMapActive = (map?: NonNullable<DrawObject['offsetEvents']>['x']): boolean => {
+      if (!map?.size) return false;
+      for (const ev of map.values()) {
+        if (ev.time.iterations === Infinity) return true;
+        if (Math.max(0, now - ev.started) < Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0))
+          return true;
+      }
+      return false;
+    };
     const unmatched = new Set<DrawObject>();
     for (const object of moved) {
       if (
         object.mask !== undefined ||
-        object.positionEvents?.x ||
-        object.positionEvents?.y ||
-        object.offsetEvents?.x?.size ||
-        object.offsetEvents?.y?.size ||
-        object.horizontalMotion ||
-        object.intEvents?.has('ch:51') ||
-        object.intEvents?.has('ch:64')
+        axisEventActive(object.positionEvents?.x) ||
+        axisEventActive(object.positionEvents?.y) ||
+        offsetMapActive(object.offsetEvents?.x) ||
+        offsetMapActive(object.offsetEvents?.y) ||
+        (object.horizontalMotion &&
+          Math.max(0, now - object.horizontalMotion.started) <
+            object.horizontalMotion.duration + object.horizontalMotion.delay) ||
+        intEventActive(object.intEvents?.get('ch:51')) ||
+        intEventActive(object.intEvents?.get('ch:64'))
       )
         return false;
       if (object.visible) unmatched.add(object);
@@ -4707,8 +4770,8 @@ export class SiglusDisplay {
       }
       if (object.horizontalMotion) {
         const {from, duration, delay, easing, started} = object.horizontalMotion;
-        const elapsed = performance.now() - started;
-        if (elapsed < duration + delay) {
+        const elapsed = Math.max(0, performance.now() - started);
+        if (duration >= 0 && elapsed < duration + delay) {
           const animation = element.animate(
             [
               {translate: `${from - object.x}px 0px`, composite: 'add'},
@@ -4724,7 +4787,7 @@ export class SiglusDisplay {
         const [target, time, delay, mode, start] = object.movement;
         const elapsed =
           object.movementStarted === undefined ? 0 : Math.max(0, performance.now() - object.movementStarted);
-        if ((animate || object.movementStarted !== undefined) && elapsed < time + delay) {
+        if ((animate || object.movementStarted !== undefined) && time >= 0 && elapsed < time + delay) {
           const animation = element.animate(
             [
               {translate: `0px ${start}px`, composite: 'add'},
@@ -4784,9 +4847,9 @@ export class SiglusDisplay {
       const clamped = Math.max(0, Math.min(255, factor)) / 255;
       const ev = object.intEvents?.get(`tr_rep:${slot}`);
       if (ev && (ev.mode !== 0 || now - ev.started < ev.duration + ev.delay)) {
-        if (ev.duration < 0) {
-          // WAAPI rejects negative durations; native tick-eval (0x5d3d40)
-          // evaluates the signed-remainder value directly (unclamped cur).
+        if (ev.duration < 0 || (ev.mode !== 0 && ev.duration === 0)) {
+          // WAAPI rejects negative durations and zero-length infinite loops;
+          // native tick-eval (0x5d3d40) evaluates the value directly.
           const v = evalObjectIntEvent(ev, now);
           if (v !== undefined) animatedFactors.push(String(v / 255));
           else staticTr = trunc255Mul(staticTr, factor);
@@ -5035,8 +5098,9 @@ export class SiglusDisplay {
         const event = object.positionEvents?.[axis];
         if (event) {
           const elapsed = Math.max(0, now - event.started);
-          const total = Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0);
-          if (elapsed < total) {
+          const duration = Number(event.time.duration ?? 0);
+          const total = duration + Number(event.time.delay ?? 0);
+          if (duration >= 0 && elapsed < total) {
             const animation = element.animate(
               useTranslation
                 ? [additiveTranslation(axis, event.from - position), additiveTranslation(axis, 0)]
@@ -5392,8 +5456,9 @@ export class SiglusDisplay {
       const event = object.scaleEvents?.[axis];
       if (event) {
         const elapsed = Math.max(0, now - event.started);
-        const total = Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0);
-        if (elapsed < total) {
+        const duration = Number(event.time.duration ?? 0);
+        const total = duration + Number(event.time.delay ?? 0);
+        if (duration >= 0 && elapsed < total) {
           const animation = element.animate(
             {[property]: [String(event.from / 1000), to]},
             event.time,
@@ -5426,6 +5491,7 @@ export class SiglusDisplay {
     fan?: WipeSpec,
     speedMode = 0,
     startTime = 0,
+    onWipeMounted?: () => void,
   ): Promise<void> {
     this.signal.throwIfAborted();
     this.finishWipe();
@@ -5438,8 +5504,10 @@ export class SiglusDisplay {
     if (duration > 0 && startTime < duration) {
       this.activeWipeLayer = next;
       try {
-        if (fan) await this.animateFanWipe(next, duration, fan, speedMode, startTime);
-        else {
+        if (fan) {
+          onWipeMounted?.();
+          await this.animateFanWipe(next, duration, fan, speedMode, startTime);
+        } else {
           // Composite an opaque backdrop behind the incoming stage during crossfade so
           // fading to black or removing sprites smoothly blends instead of popping at t=duration.
           const hadBg = next.style.backgroundColor;
@@ -5451,6 +5519,7 @@ export class SiglusDisplay {
           );
           animation.currentTime = startTime;
           this.wipe = animation;
+          onWipeMounted?.();
           try {
             await animation.finished;
           } finally {
@@ -5461,6 +5530,8 @@ export class SiglusDisplay {
       } finally {
         if (this.activeWipeLayer === next) this.activeWipeLayer = undefined;
       }
+    } else {
+      onWipeMounted?.();
     }
     this.preserveStageFocus(() => {
       for (const child of previous) child.remove();

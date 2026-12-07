@@ -37,6 +37,7 @@ import {
   parseChrkoeNotLookName,
   parseDefaultSelMwndNo,
   parseLoadWipeConfig,
+  parseLayerOrders,
   parseMwndAnimation,
   parseMwndColors,
   parseMwndLayout,
@@ -549,6 +550,8 @@ export class SiglusPlayer {
   >();
   private readonly stageEffects = new Map<string, {props: Map<number, number>; events: Map<number, ObjectIntEvent>}>();
   private readonly maskEvents = new Map<string, ObjectIntEvent>();
+  private anchoredOpacities?: WeakSet<NonNullable<DrawObject['opacity']>>;
+  private anchoredMovements?: WeakSet<NonNullable<DrawObject['movement']>>;
   private messageObjectsDirty = false;
   private systemObjects?: Map<number, DrawObject>;
   private systemBackObjects?: Map<number, DrawObject>;
@@ -3554,7 +3557,10 @@ export class SiglusPlayer {
     };
   }
 
-  private async deserializeDrawObject(saved: SerializedDrawObject): Promise<DrawObject> {
+  private async deserializeDrawObject(
+    saved: SerializedDrawObject,
+    anchored = false,
+  ): Promise<DrawObject> {
     const now = performance.now();
     const sourceClipBounds = saved.sourceClip ?? saved.sourceClipBounds;
     const restoreAxisEvents = (
@@ -3570,6 +3576,7 @@ export class SiglusPlayer {
             started: now - ev.elapsed,
             time: {...ev.time},
             savedElapsed: ev.elapsed,
+            ...(anchored ? {anchored: true} : {}),
           };
       }
       return out.x || out.y ? out : undefined;
@@ -3583,6 +3590,7 @@ export class SiglusPlayer {
           ...(event.to !== undefined ? {to: event.to} : {}),
           started: now - event.elapsed,
           time: {...event.time},
+          ...(anchored ? {anchored: true} : {}),
         }]));
       }
     }
@@ -3602,11 +3610,16 @@ export class SiglusPlayer {
                 started,
                 endAt: ev.mode === 0 ? started + ev.duration + ev.delay : Infinity,
                 savedElapsed: ev.elapsed,
+                ...(anchored ? {anchored: true} : {}),
               },
             ] as [string, ObjectIntEvent];
           }),
         )
       : undefined;
+    const restoredOpacity = saved.opacity ? ([...saved.opacity.values] as NonNullable<DrawObject['opacity']>) : undefined;
+    if (anchored && restoredOpacity) (this.anchoredOpacities ??= new WeakSet()).add(restoredOpacity);
+    const restoredMovement = saved.movement ? ([...saved.movement.values] as NonNullable<DrawObject['movement']>) : undefined;
+    if (anchored && restoredMovement) (this.anchoredMovements ??= new WeakSet()).add(restoredMovement);
     const object: DrawObject = {
       type: saved.type,
       name: saved.name,
@@ -3619,7 +3632,7 @@ export class SiglusPlayer {
       order: saved.order,
       world: saved.world,
       transparency: saved.transparency,
-      opacity: saved.opacity ? [...saved.opacity.values] : undefined,
+      opacity: restoredOpacity,
       opacityElapsed: saved.opacity?.elapsed,
       trOffsets: saved.trOffsets?.slice(),
       flags: saved.flags?.slice(),
@@ -3670,6 +3683,7 @@ export class SiglusPlayer {
             duration: saved.patternCycle.duration,
             started: now - saved.patternCycle.elapsed,
             savedElapsed: saved.patternCycle.elapsed,
+            ...(anchored ? {anchored: true} : {}),
           }
         : undefined,
       frameActionChannelCount: saved.frameActionChannelCount,
@@ -3700,9 +3714,10 @@ export class SiglusPlayer {
             easing: saved.horizontalMotion.easing,
             started: now - saved.horizontalMotion.elapsed,
             savedElapsed: saved.horizontalMotion.elapsed,
+            ...(anchored ? {anchored: true} : {}),
           }
         : undefined,
-      movement: saved.movement ? [...saved.movement.values] : undefined,
+      movement: restoredMovement,
       movementStarted: saved.movement ? now - saved.movement.elapsed : undefined,
       movementElapsed: saved.movement?.elapsed,
     };
@@ -3746,7 +3761,7 @@ export class SiglusPlayer {
     if (saved.children?.length) {
       const children = new Map<number, DrawObject>();
       for (const [childId, childSaved] of saved.children) {
-        children.set(childId, await this.deserializeDrawObject(childSaved));
+        children.set(childId, await this.deserializeDrawObject(childSaved, anchored));
       }
       object.children = children;
     }
@@ -4365,10 +4380,10 @@ export class SiglusPlayer {
     this.objects[1]!.clear();
     if (save.stageObjects) {
       for (const [id, savedObj] of save.stageObjects[0]) {
-        this.objects[0]!.set(id, await this.deserializeDrawObject(savedObj));
+        this.objects[0]!.set(id, await this.deserializeDrawObject(savedObj, true));
       }
       for (const [id, savedObj] of save.stageObjects[1]) {
-        this.objects[1]!.set(id, await this.deserializeDrawObject(savedObj));
+        this.objects[1]!.set(id, await this.deserializeDrawObject(savedObj, false));
       }
       this.invalidateMainObjects();
     }
@@ -4742,19 +4757,102 @@ export class SiglusPlayer {
       });
   }
 
+  private isBackStagePath(path: readonly number[]): boolean {
+    return path[0] === 37 || (path[0] === 65 && path[1] === 2);
+  }
+
+  private pruneExpiredObjectEvents(object: DrawObject, now: number): void {
+    // Native 1.1.141.3 0x5d3d40: completed one-shot events (loop_type==0, cur_time-delay>=duration)
+    // transition to loop_type=-1 so create_copy_from and subsequent wipes never replay them.
+    if (object.opacity && this.anchoredOpacities?.has(object.opacity)) {
+      const elapsed =
+        object.opacityElapsed ??
+        (object.opacityStarted !== undefined ? Math.max(0, now - object.opacityStarted) : 0);
+      if (elapsed >= object.opacity[1] + object.opacity[2]) {
+        object.opacity = undefined;
+        object.opacityStarted = undefined;
+        object.opacityElapsed = undefined;
+      }
+    }
+    if (object.movement && this.anchoredMovements?.has(object.movement)) {
+      const elapsed =
+        object.movementElapsed ??
+        (object.movementStarted !== undefined ? Math.max(0, now - object.movementStarted) : 0);
+      if (elapsed >= object.movement[1] + object.movement[2]) {
+        object.movement = undefined;
+        object.movementStarted = undefined;
+        object.movementElapsed = undefined;
+      }
+    }
+    if (object.horizontalMotion?.anchored) {
+      const elapsed =
+        object.horizontalMotion.savedElapsed ?? Math.max(0, now - object.horizontalMotion.started);
+      if (elapsed >= object.horizontalMotion.duration + object.horizontalMotion.delay) {
+        object.horizontalMotion = undefined;
+      }
+    }
+    for (const [field, map] of [
+      ['positionEvents', object.positionEvents],
+      ['scaleEvents', object.scaleEvents],
+    ] as const) {
+      if (!map) continue;
+      for (const axis of ['x', 'y'] as const) {
+        const ev = map[axis];
+        if (!ev?.anchored || ev.time.iterations === Infinity) continue;
+        const elapsed = ev.savedElapsed ?? Math.max(0, now - ev.started);
+        const total = Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0);
+        if (elapsed >= total) delete map[axis];
+      }
+      if (!map.x && !map.y) object[field] = undefined;
+    }
+    if (object.offsetEvents) {
+      for (const axis of ['x', 'y'] as const) {
+        const map = object.offsetEvents[axis];
+        if (!map) continue;
+        for (const [idx, ev] of [...map]) {
+          if (!ev.anchored || ev.time.iterations === Infinity) continue;
+          const elapsed = Math.max(0, now - ev.started);
+          const total = Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0);
+          if (elapsed >= total) map.delete(idx);
+        }
+        if (!map.size) delete object.offsetEvents[axis];
+      }
+      if (!object.offsetEvents.x && !object.offsetEvents.y) object.offsetEvents = undefined;
+    }
+    if (object.intEvents) {
+      for (const [key, ev] of [...object.intEvents]) {
+        if (ev.mode !== 0 || !ev.anchored) continue;
+        const elapsed = ev.savedElapsed ?? Math.max(0, now - ev.started);
+        if (elapsed >= ev.duration + ev.delay) object.intEvents.delete(key);
+      }
+    }
+    if (object.children) {
+      for (const child of object.children.values()) this.pruneExpiredObjectEvents(child, now);
+    }
+  }
+
   private reanchorObjectEvents(object: DrawObject, now: number): void {
-    if (object.opacityStarted !== undefined) object.opacityStarted = now;
-    if (object.movementStarted !== undefined) {
+    // Only unanchored back-stage events start at t=0 on wipe and become anchored.
+    // Already-anchored events (copied from front via create_copy_from or wipeCopy) keep their live clock.
+    if (object.opacityStarted !== undefined && (!object.opacity || !this.anchoredOpacities?.has(object.opacity))) {
+      object.opacityStarted = now;
+      object.opacityElapsed = undefined;
+      if (object.opacity) (this.anchoredOpacities ??= new WeakSet()).add(object.opacity);
+    }
+    if (object.movementStarted !== undefined && (!object.movement || !this.anchoredMovements?.has(object.movement))) {
       object.movementStarted = now;
       object.movementElapsed = undefined;
+      if (object.movement) (this.anchoredMovements ??= new WeakSet()).add(object.movement);
     }
-    if (object.horizontalMotion) {
+    if (object.horizontalMotion && !object.horizontalMotion.anchored) {
       object.horizontalMotion.started = now;
       object.horizontalMotion.savedElapsed = undefined;
+      object.horizontalMotion.anchored = true;
     }
-    if (object.patternCycle) {
+    if (object.patternCycle && !object.patternCycle.anchored) {
       object.patternCycle.started = now;
       object.patternCycle.savedElapsed = undefined;
+      object.patternCycle.anchored = true;
     }
     for (const ev of [
       object.positionEvents?.x,
@@ -4762,18 +4860,27 @@ export class SiglusPlayer {
       object.scaleEvents?.x,
       object.scaleEvents?.y,
     ]) {
-      if (ev) {
+      if (ev && !ev.anchored) {
         ev.started = now;
         ev.savedElapsed = undefined;
+        ev.anchored = true;
       }
     }
     for (const map of [object.offsetEvents?.x, object.offsetEvents?.y]) {
-      for (const ev of map?.values() ?? []) ev.started = now;
+      for (const ev of map?.values() ?? []) {
+        if (!ev.anchored) {
+          ev.started = now;
+          ev.anchored = true;
+        }
+      }
     }
     for (const ev of object.intEvents?.values() ?? []) {
-      ev.started = now;
-      ev.savedElapsed = undefined;
-      if (ev.mode === 0) ev.endAt = now + ev.duration + ev.delay;
+      if (!ev.anchored) {
+        ev.started = now;
+        ev.savedElapsed = undefined;
+        ev.anchored = true;
+        if (ev.mode === 0) ev.endAt = now + ev.duration + ev.delay;
+      }
     }
     if (object.children) {
       for (const child of object.children.values()) this.reanchorObjectEvents(child, now);
@@ -4803,10 +4910,12 @@ export class SiglusPlayer {
         }
       }
       this.systemObjects = this.copyObjects(back);
-      for (const [id, obj] of this.systemObjects) {
-        if (!copiedIds.has(id)) this.reanchorObjectEvents(obj, wipeNow);
+      for (const obj of this.systemObjects.values()) {
+        this.reanchorObjectEvents(obj, wipeNow);
+        this.pruneExpiredObjectEvents(obj, wipeNow);
       }
       back.clear();
+      this.promoteStageEffectsOnWipe(wipeNow, '65.2.', '65.1.');
       this.systemObjectsDirty = false;
     this.systemObjectMoves = undefined;
       if (this.activeGroups.size || this.cancelGroups.size) {
@@ -4890,8 +4999,9 @@ export class SiglusPlayer {
     // Commit front/back swap and frame_action promotion atomically before yielding
     // so wait=0 wipes and subsequent restore/wipe calls never corrupt objects[0].
     const nextFront = this.copyObjects(back);
-    for (const [id, obj] of nextFront) {
-      if (!copiedIds.has(id)) this.reanchorObjectEvents(obj, wipeNow);
+    for (const obj of nextFront.values()) {
+      this.reanchorObjectEvents(obj, wipeNow);
+      this.pruneExpiredObjectEvents(obj, wipeNow);
     }
     this.objects[0] = nextFront;
     // 1.1.141.3 0x616060 consumes the prepared back page even if no script has set wipe_copy.
@@ -4938,8 +5048,26 @@ export class SiglusPlayer {
         if (c) this.frameActionCounters.set(k, c);
       }
     }
-    this.display.closeMessage();
-    this.pageVoices = [];
+    // Native 1.1.141.3 0x616060 lines 225-240: stage wipe only swaps/closes a message
+    // window when its (order, layer) falls inside (startOrder, startLayer)..(endOrder, endLayer).
+    const mwndWindow = this.display.messageWindow;
+    const mwndOverride = this.mwndWindowOverrides?.get(mwndWindow);
+    const mwndOrder =
+      mwndOverride?.order ??
+      (this.game?.config ? parseLayerOrders(this.game.config).mwndOrder : 200);
+    const mwndLayer = mwndOverride?.layer ?? 0;
+    const mwndInRange =
+      !range ||
+      ((range.startOrder < mwndOrder ||
+        (range.startOrder === mwndOrder && range.startLayer <= mwndLayer)) &&
+        (mwndOrder < range.endOrder ||
+          (mwndOrder === range.endOrder && mwndLayer <= range.endLayer)));
+    if (mwndInRange) {
+      this.display.closeMessage();
+      this.messageFaces?.delete(mwndWindow);
+      this.pendingText = false;
+      this.pageVoices = [];
+    }
     this.currentCast = [];
     this.currentCastCostumes = [];
     if (this.systemBackObjects && this.systemBackObjects.size) {
@@ -5105,11 +5233,23 @@ export class SiglusPlayer {
   }
 
   private copyObject(object: DrawObject): DrawObject {
+    const copiedOpacity = object.opacity
+      ? ([...object.opacity] as NonNullable<DrawObject['opacity']>)
+      : undefined;
+    if (copiedOpacity && object.opacity && this.anchoredOpacities?.has(object.opacity)) {
+      (this.anchoredOpacities ??= new WeakSet()).add(copiedOpacity);
+    }
+    const copiedMovement = object.movement
+      ? ([...object.movement] as NonNullable<DrawObject['movement']>)
+      : undefined;
+    if (copiedMovement && object.movement && this.anchoredMovements?.has(object.movement)) {
+      (this.anchoredMovements ??= new WeakSet()).add(copiedMovement);
+    }
     return {
       ...object,
       text: object.text && {...object.text},
       number: object.number && {...object.number},
-      opacity: object.opacity && [...object.opacity],
+      opacity: copiedOpacity,
       weather: object.weather && {...object.weather, params: {...object.weather.params}},
       gan: object.gan && {...object.gan},
       rect: object.rect && {...object.rect},
@@ -5140,7 +5280,7 @@ export class SiglusPlayer {
         y: object.scaleEvents.y && {...object.scaleEvents.y, time: {...object.scaleEvents.y.time}},
       },
       horizontalMotion: object.horizontalMotion && {...object.horizontalMotion},
-      movement: object.movement && ([...object.movement] as NonNullable<DrawObject['movement']>),
+      movement: copiedMovement,
       offsetEvents: object.offsetEvents && {
         x: object.offsetEvents.x && new Map([...object.offsetEvents.x].map(([k, v]) => [k, {...v, time: {...v.time}}])),
         y: object.offsetEvents.y && new Map([...object.offsetEvents.y].map(([k, v]) => [k, {...v, time: {...v.time}}])),
@@ -6272,18 +6412,23 @@ export class SiglusPlayer {
     return 0;
   }
 
-  private promoteStageEffectsOnWipe(now = performance.now()): void {
+  private promoteStageEffectsOnWipe(
+    now = performance.now(),
+    backPrefix = '37.',
+    frontPrefix = '38.',
+  ): void {
     // 1.1.141.3 0x616060 lines 321-347: for each effect slot, if front.wipe_copy (31) == 0
-    // or back.wipe_erase (32) == 1, copy back (37.<idx>) to front (38.<idx>) and re-init back (0x609350).
+    // or back.wipe_erase (32) == 1, copy back to front and re-init back (0x609350).
     if (!this.stageEffects?.size) return;
     const indices = new Set<string>();
     for (const key of this.stageEffects.keys()) {
-      if (key.startsWith('37.') || key.startsWith('38.')) indices.add(key.slice(3));
+      if (key.startsWith(backPrefix)) indices.add(key.slice(backPrefix.length));
+      else if (key.startsWith(frontPrefix)) indices.add(key.slice(frontPrefix.length));
     }
     if (!indices.size) return;
     for (const idx of indices) {
-      const backKey = `37.${idx}`;
-      const frontKey = `38.${idx}`;
+      const backKey = `${backPrefix}${idx}`;
+      const frontKey = `${frontPrefix}${idx}`;
       const front = this.stageEffects.get(frontKey);
       const back = this.stageEffects.get(backKey);
       const frontWipeCopy = (front?.props.get(31) ?? 0) !== 0;
@@ -6292,10 +6437,12 @@ export class SiglusPlayer {
         if (back && (back.props.size > 0 || back.events.size > 0)) {
           const events = new Map<number, ObjectIntEvent>();
           for (const [ch, ev] of back.events) {
+            const started = ev.anchored ? ev.started : now;
             events.set(ch, {
               ...ev,
-              started: now,
-              endAt: ev.mode === 0 ? now + ev.duration + ev.delay : Infinity,
+              started,
+              endAt: ev.mode === 0 ? started + ev.duration + ev.delay : Infinity,
+              anchored: true,
             });
           }
           this.stageEffects.set(frontKey, {
@@ -6341,6 +6488,7 @@ export class SiglusPlayer {
         const easing = Number(args[3] ?? 0) | 0;
         const from = args.length >= 5 ? Number(args[4] ?? 0) | 0 : (slot.props.get(prop) ?? 0);
         const now = performance.now();
+        const anchored = !(key.startsWith('37.') || key.startsWith('65.2.'));
         slot.props.set(prop, target);
         if (duration + waitDelay > 0 && !this.skipping) {
           slot.events.set(channel, {
@@ -6352,6 +6500,7 @@ export class SiglusPlayer {
             easing,
             started: now,
             endAt: now + duration + waitDelay,
+            ...(anchored ? {anchored: true} : {}),
           });
         } else {
           slot.events.delete(channel);
@@ -6368,6 +6517,7 @@ export class SiglusPlayer {
         const waitDelay = Number(args[3] ?? 0);
         const easing = Number(args[4] ?? 0) | 0;
         const now = performance.now();
+        const anchored = !(key.startsWith('37.') || key.startsWith('65.2.'));
         if (duration !== 0) {
           slot.events.set(channel, {
             mode: op === 1 || op === 8 ? 1 : 2,
@@ -6378,6 +6528,7 @@ export class SiglusPlayer {
             easing,
             started: now,
             endAt: Infinity,
+            ...(anchored ? {anchored: true} : {}),
           });
         } else {
           slot.events.delete(channel);
@@ -6415,6 +6566,9 @@ export class SiglusPlayer {
       if (op === 5) {
         const ev = slot.events.get(channel);
         if (!ev) return 0;
+        if (!ev.anchored && (key.startsWith('37.') || key.startsWith('65.2.'))) {
+          return Number(ev.mode !== 0 || ev.duration + ev.delay > 0);
+        }
         if (ev.mode === 0 && performance.now() >= ev.endAt) {
           slot.events.delete(channel);
           return 0;
@@ -10672,8 +10826,10 @@ export class SiglusPlayer {
         existing.scaleEvents = undefined;
         existing.offsetEvents = undefined;
         existing.horizontalMotion = undefined;
+        existing.patternCycle = undefined;
         existing.movement = undefined;
         existing.movementStarted = undefined;
+        existing.movementElapsed = undefined;
         existing.intEvents?.clear();
         existing.button = undefined;
         existing.buttonCall = undefined;
@@ -10695,8 +10851,11 @@ export class SiglusPlayer {
       if (!Array.isArray(source)) throw new Error('Invalid Siglus source object reference');
       this.clearObjectFrameActions(objectPath);
       const object = this.object(this.stagePath([...source]));
-      if (object) page.set(id!, this.copyObject(object));
-      else page.delete(id!);
+      if (object) {
+        const copy = this.copyObject(object);
+        this.pruneExpiredObjectEvents(copy, performance.now());
+        page.set(id!, copy);
+      } else page.delete(id!);
       return 0;
     }
     if (command === 38) {
@@ -11254,21 +11413,33 @@ export class SiglusPlayer {
       if (op === 1 || op === 2) {
         if (op === 1) await this.renderObjects();
         const now = performance.now();
+        const backStage = this.isBackStagePath(path);
         let maxRem = 0;
         const consider = (rem: number) => {
           if (rem > maxRem) maxRem = rem;
         };
         if (object.opacity && object.opacityStarted !== undefined) {
-          consider(object.opacity[1] + object.opacity[2] - (now - object.opacityStarted));
+          const unanchoredBack = backStage && !this.anchoredOpacities?.has(object.opacity);
+          consider(
+            object.opacity[1] +
+              object.opacity[2] -
+              (unanchoredBack ? 0 : now - object.opacityStarted),
+          );
         }
         if (object.movement && object.movementStarted !== undefined) {
-          consider(object.movement[1] + object.movement[2] - (now - object.movementStarted));
+          const unanchoredBack = backStage && !this.anchoredMovements?.has(object.movement);
+          consider(
+            object.movement[1] +
+              object.movement[2] -
+              (unanchoredBack ? 0 : now - object.movementStarted),
+          );
         }
         if (object.horizontalMotion) {
+          const unanchoredBack = backStage && !object.horizontalMotion.anchored;
           consider(
             object.horizontalMotion.duration +
               object.horizontalMotion.delay -
-              (now - object.horizontalMotion.started),
+              (unanchoredBack ? 0 : now - object.horizontalMotion.started),
           );
         }
         for (const ev of [
@@ -11277,8 +11448,14 @@ export class SiglusPlayer {
           object.scaleEvents?.x,
           object.scaleEvents?.y,
         ]) {
-          if (ev)
-            consider(Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0) - (now - ev.started));
+          if (ev) {
+            const unanchoredBack = backStage && !ev.anchored;
+            consider(
+              Number(ev.time.duration ?? 0) +
+                Number(ev.time.delay ?? 0) -
+                (unanchoredBack ? 0 : now - ev.started),
+            );
+          }
         }
         for (const map of [object.offsetEvents?.x, object.offsetEvents?.y]) {
           for (const ev of map?.values() ?? []) {
@@ -11286,12 +11463,19 @@ export class SiglusPlayer {
               if (op === 2) return 1;
               continue;
             }
-            consider(Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0) - (now - ev.started));
+            const unanchoredBack = backStage && !ev.anchored;
+            consider(
+              Number(ev.time.duration ?? 0) +
+                Number(ev.time.delay ?? 0) -
+                (unanchoredBack ? 0 : now - ev.started),
+            );
           }
         }
         for (const ev of object.intEvents?.values() ?? []) {
-          if (ev.mode === 0) consider(ev.endAt - now);
-          else if (op === 2) return 1;
+          if (ev.mode === 0) {
+            const unanchoredBack = backStage && !ev.anchored;
+            consider(unanchoredBack ? ev.duration + ev.delay : ev.endAt - now);
+          } else if (op === 2) return 1;
         }
         if (op === 2) return Number(maxRem > 0);
         if (maxRem > 0 && !this.skipping) await this.delay(maxRem, false);
@@ -11344,6 +11528,7 @@ export class SiglusPlayer {
         args,
         () => bounds[edge]!,
         (value) => { bounds[edge] = value; },
+        this.isBackStagePath(path),
       );
     }
     if (command !== undefined && command >= 105 && command <= 108 && path.length === index + 4) {
@@ -11359,6 +11544,7 @@ export class SiglusPlayer {
         (value) => {
           clip[edge + 1] = value;
         },
+        this.isBackStagePath(path),
       );
     }
     if (command === 140 && path[index + 3] === 1 && path.length === index + 4) {
@@ -11387,6 +11573,7 @@ export class SiglusPlayer {
         (v) => {
           trs[slot] = v;
         },
+        this.isBackStagePath(path),
       );
     }
     if (
@@ -11427,6 +11614,7 @@ export class SiglusPlayer {
         (args.length === 4 || (args.length === 5 && (named.length === 0 || named[0] === 0)))
       ) {
         const started = performance.now();
+        const anchored = !this.isBackStagePath(path);
         const target = n(0) | 0;
         const duration = n(1) | 0;
         // 1.1.141.3 0x55db90 line 716 & 0x5d3d40 line 98: signed delay_time allows negative pre-advance.
@@ -11441,6 +11629,7 @@ export class SiglusPlayer {
             delay: waitDelay,
             easing,
             started,
+            ...(anchored ? {anchored: true} : {}),
           };
           object.x = target;
           (object.intEvents ??= new Map()).set(`ch:${command}`, {
@@ -11452,6 +11641,7 @@ export class SiglusPlayer {
             easing,
             started,
             endAt,
+            ...(anchored ? {anchored: true} : {}),
           });
           return 0;
         }
@@ -11468,6 +11658,7 @@ export class SiglusPlayer {
             easing: eventEasing(easing),
             fill: 'backwards' as const,
           },
+          ...(anchored ? {anchored: true} : {}),
         };
         if (scale) {
           object.scaleEvents = {...object.scaleEvents, [axis]: event};
@@ -11485,6 +11676,7 @@ export class SiglusPlayer {
           easing,
           started,
           endAt,
+          ...(anchored ? {anchored: true} : {}),
         });
         return 0;
       }
@@ -11556,7 +11748,15 @@ export class SiglusPlayer {
         else if (command === 89) (object.colorProps ??= {}).colorB = v;
         else if (command === 90) object.pattern = v;
       };
-      return this.runObjectIntEvent(object, `ch:${command}`, op, args, getVal, setVal);
+      return this.runObjectIntEvent(
+        object,
+        `ch:${command}`,
+        op,
+        args,
+        getVal,
+        setVal,
+        this.isBackStagePath(path),
+      );
     }
     if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {
       const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';
@@ -11598,6 +11798,7 @@ export class SiglusPlayer {
         (v) => {
           zs[slot] = v;
         },
+        this.isBackStagePath(path),
       );
     }
     if (command === 112 || command === 113) {
@@ -11628,6 +11829,9 @@ export class SiglusPlayer {
       if (operation === 5) {
         if (!event) return 0;
         if (event.time.iterations === Infinity) return 1;
+        if (!event.anchored && this.isBackStagePath(path)) {
+          return Number(Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0) > 0);
+        }
         if (remaining <= 0) {
           object.offsetEvents?.[axis]?.delete(indexInList);
           return 0;
@@ -11648,6 +11852,7 @@ export class SiglusPlayer {
         return operation === 10 ? Number(Boolean(skipped)) : 0;
       }
       // 1.1.141.3 0x55dea0 -> 0x55db90: 0/7=set/set_real, 1/8=loop/loop_real (0x5d2100), 2/9=turn/turn_real (0x5d2140).
+      const anchored = !this.isBackStagePath(path);
       if (operation === 1 || operation === 2 || operation === 8 || operation === 9) {
         const events = ((object.offsetEvents ??= {})[axis] ??= new Map());
         const start = n(0) | 0;
@@ -11662,6 +11867,7 @@ export class SiglusPlayer {
           to: target,
           started: performance.now(),
           time: {duration, delay: waitDelay, easing, fill: 'both', iterations: Infinity, direction},
+          ...(anchored ? {anchored: true} : {}),
         });
         return 0;
       }
@@ -11676,6 +11882,7 @@ export class SiglusPlayer {
         from: args.length >= 5 ? n(4) | 0 : (offsets[indexInList] ?? 0),
         started: performance.now(),
         time: {duration, delay: waitDelay, easing, fill: 'backwards'},
+        ...(anchored ? {anchored: true} : {}),
       });
       offsets[indexInList] = target;
       return 0;
@@ -11696,6 +11903,7 @@ export class SiglusPlayer {
       if ((event === 0 || event === 7) &&
           (args.length === 4 || (args.length === 5 && (named.length === 0 || named[0] === 0)))) {
         const started = performance.now();
+        const anchored = !this.isBackStagePath(path);
         // Raw signed duration/delay: handler 0x55a67e (table 0x55ca08[72])
         // lea ecx,[esi+0x7a8] -> leaf 0x55db90 stores int32 args unclamped.
         const target = n(0) | 0;
@@ -11703,7 +11911,9 @@ export class SiglusPlayer {
         const waitDelay = n(2) | 0;
         const easing = n(3) | 0;
         const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);
-        object.opacity = [target, duration, waitDelay, easing, from];
+        const opacityTuple: NonNullable<DrawObject['opacity']> = [target, duration, waitDelay, easing, from];
+        if (anchored) (this.anchoredOpacities ??= new WeakSet()).add(opacityTuple);
+        object.opacity = opacityTuple;
         object.opacityStarted = started;
         object.opacityElapsed = undefined;
         object.transparency = target;
@@ -11716,6 +11926,7 @@ export class SiglusPlayer {
           easing,
           started,
           endAt: started + duration + waitDelay,
+          ...(anchored ? {anchored: true} : {}),
         });
         return 0;
       }
@@ -11753,6 +11964,7 @@ export class SiglusPlayer {
         (v) => {
           object.transparency = v;
         },
+        this.isBackStagePath(path),
       );
     }
     if (command === 53) {
@@ -11806,7 +12018,12 @@ export class SiglusPlayer {
       const faPath = path.slice(0, index + 3);
       const op = path[index + 3];
       if (op === 1 && args[1] === '$sys_change_mark') {
-        object.patternCycle = {count: 11, duration: 1000, started: performance.now()};
+        object.patternCycle = {
+          count: 11,
+          duration: 1000,
+          started: performance.now(),
+          ...(!this.isBackStagePath(path) ? {anchored: true} : {}),
+        };
         this.markObjectsDirty(path);
         return 0;
       }
@@ -11910,13 +12127,17 @@ export class SiglusPlayer {
       object.buttonState = 'normal';
     } else if (path.at(-1) === 0 && args.length === 5) {
       const animation: NonNullable<DrawObject['opacity']> = [n(0), n(1), n(2), n(3), n(4)];
+      const anchored = !this.isBackStagePath(path);
       if (command === 72) {
+        if (anchored) (this.anchoredOpacities ??= new WeakSet()).add(animation);
         object.opacity = animation;
         object.opacityStarted = performance.now();
         object.opacityElapsed = undefined;
       } else {
+        if (anchored) (this.anchoredMovements ??= new WeakSet()).add(animation);
         object.movement = animation;
         object.movementStarted = performance.now();
+        object.movementElapsed = undefined;
       }
     } else return undefined;
     return 0;
@@ -11929,9 +12150,23 @@ export class SiglusPlayer {
     args: readonly Argument[],
     getVal: () => number,
     setVal: (value: number) => void,
+    backStage = false,
   ): Promise<number | undefined> {
     const n = (i: number) => Number(args[i] ?? 0);
     const events = (object.intEvents ??= new Map());
+    const clearDomAnim = (): void => {
+      if (key === 'ch:51') {
+        object.horizontalMotion = undefined;
+        if (object.positionEvents) delete object.positionEvents.x;
+      } else if (key === 'ch:64' && object.positionEvents) delete object.positionEvents.y;
+      else if (key === 'ch:67' && object.scaleEvents) delete object.scaleEvents.x;
+      else if (key === 'ch:68' && object.scaleEvents) delete object.scaleEvents.y;
+      else if (key === 'ch:72') {
+        object.opacity = undefined;
+        object.opacityStarted = undefined;
+        object.opacityElapsed = undefined;
+      }
+    };
     if (op === 0 || op === 7) {
       // intevent.set / set_real (0x55db90): (target, time, delay, type[, start]); delay is signed (0x5d3d40).
       const target = n(0) | 0;
@@ -11950,6 +12185,7 @@ export class SiglusPlayer {
         easing,
         started: now,
         endAt: now + Math.max(0, duration + waitDelay),
+        ...(!backStage ? {anchored: true} : {}),
       });
       return 0;
     }
@@ -11971,26 +12207,20 @@ export class SiglusPlayer {
         easing,
         started: now,
         endAt: Infinity,
+        ...(!backStage ? {anchored: true} : {}),
       });
       return 0;
     }
     if (op === 3) {
       // intevent.end (0x55db90 case 3): marks loop_type=-1 without overwriting base_value (+0x04).
       events.delete(key);
+      clearDomAnim();
       return 0;
     }
     if (op === 4 || op === 10) {
       // intevent.wait (4) / wait_key (10) (0x67dd50): only waits/clears one-shot (mode=0) events;
       // wait_key (10) returns 1 when interrupted by skip/key (0x67de37), 0 otherwise.
       await this.renderObjects();
-      const clearDomAnim = (): void => {
-        if (key === 'ch:51') {
-          object.horizontalMotion = undefined;
-          if (object.positionEvents) delete object.positionEvents.x;
-        } else if (key === 'ch:64' && object.positionEvents) delete object.positionEvents.y;
-        else if (key === 'ch:67' && object.scaleEvents) delete object.scaleEvents.x;
-        else if (key === 'ch:68' && object.scaleEvents) delete object.scaleEvents.y;
-      };
       const ev = events.get(key);
       if (ev && ev.mode === 0) {
         const rem = Math.ceil(ev.endAt - performance.now());
@@ -12008,8 +12238,10 @@ export class SiglusPlayer {
       // intevent.check (0x5590e0)
       const ev = events.get(key);
       if (!ev) return 0;
+      if (!ev.anchored && backStage) return Number(ev.mode !== 0 || ev.duration + ev.delay > 0);
       if (ev.mode === 0 && performance.now() >= ev.endAt) {
         events.delete(key);
+        clearDomAnim();
         return 0;
       }
       return 1;
