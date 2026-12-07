@@ -2774,6 +2774,9 @@ export class SiglusPlayer {
     if (!this.pageAlreadyRead && !this.skipUnread) this.readSkipEnabled = false;
     if (hadPendingText) this.display.finishMessageSlide();
     if (continuesMessage) {
+      // Mid-box continuation pause advances past the previous backlog checkpoint
+      // (Pillar2 #407: msgbackCurrentPoint must not remain pinned to the earlier page).
+      this.msgbackCurrentPoint = undefined;
       this.root.dataset.page = String(++this.pages);
       this.tracePage();
       if (!this.skipping && this.syscomMenuFlags('SAVE')[1] && !this.scriptAutoSavePointDisabled) {
@@ -2805,10 +2808,10 @@ export class SiglusPlayer {
     const needSavePoint = makeSavePoint && !this.skipping;
     const baseSnapshot = needHistoryPoint || needSavePoint ? this.captureSave(true, false) : undefined;
     if (needHistoryPoint && baseSnapshot) {
-      const targetEntry = history ?? this.backlog.at(-1);
+      this.msgbackCurrentPoint = baseSnapshot;
+      const targetEntry = this.backlog.at(-1);
       if (targetEntry && !this.historyPoints.has(targetEntry)) {
         this.historyPoints.set(targetEntry, baseSnapshot);
-        this.msgbackCurrentPoint = baseSnapshot;
       }
     }
     this.pageVoices = [];
@@ -9699,6 +9702,17 @@ export class SiglusPlayer {
           this.display.consumeMouseHold(member) === 1 ||
             keys.some((vk) => this.display.consumeKeyHold(vk) === 1) ||
             this.joypad.consumeHold(member === 0 ? 4 : 5) === 1,
+        );
+      }
+      // Native 1.1.80.7/1.1.102.x 0x530330: confirm/cancel is_up (op 7) requires
+      // every bound source to be up (conjunction), so holding LMB makes decide.is_up()
+      // return 0 even while Return/'X'/pad A remain unpressed (required by Angel Beats!,
+      // Fortune World, SSR, Tsukikana menus that branch `if (decide.is_up) ... else if (decide.is_down)`).
+      if (operation === 7) {
+        return Number(
+          this.display.inputState(member, 7) === 1 &&
+            keys.every((vk) => this.display.virtualKeyState(vk, 7) === 1) &&
+            this.joypad.state(member === 0 ? 4 : 5, 6) !== 1,
         );
       }
       return Number(

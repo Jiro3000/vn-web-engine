@@ -1561,6 +1561,58 @@ test('Pillar2 #407: msgback load of the already-current snapshot is a no-op (1.1
   assert.equal(player.msgbackCurrentPoint, point, 'loaded point becomes the current snapshot');
 });
 
+test('msgbackCurrentPoint advances on continuesMessage and subsequent page pauses', async () => {
+  const snapshots = [];
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {
+    root: {dataset: {}},
+    pages: 0,
+    saveEnabled: true,
+    loadEnabled: true,
+    pageReadFlags: [],
+    pageVoices: [],
+    readFlags: new Map(),
+    display: {
+      messageWindow: 0,
+      finishMessageSlide() {},
+      saveMessage: () => ({name: '', text: [{text: 'line 1'}]}),
+    },
+    historyPoints: new WeakMap(),
+    messageFaces: new Map(),
+    backlog: [],
+    syscomMenuFlags: () => [true, true],
+    systemOption: () => true,
+    shouldStopVoiceOnClear: () => false,
+    clearMessageWaitState() {},
+    captureSave: () => {
+      const snap = {id: snapshots.length};
+      snapshots.push(snap);
+      return snap;
+    },
+    attachHistoryToSave: (snapshot) => snapshot,
+    tracePage() {},
+    async waitAtPage() {},
+  });
+  player.addHistory = (entry) => player.backlog.push(entry);
+  player.pendingText = true;
+  await player.pageInput(false);
+  const firstPoint = player.historyPoints.get(player.backlog[0]);
+  assert.ok(firstPoint);
+  assert.equal(player.msgbackCurrentPoint, firstPoint, 'initial page sets msgbackCurrentPoint');
+
+  // Mid-box continuation pause (continuesMessage = true) must not keep msgbackCurrentPoint
+  // pinned to the earlier backlog entry (otherwise jumping back to entry 0 is a no-op).
+  player.pendingText = true;
+  await player.pageInput(true);
+  assert.equal(player.msgbackCurrentPoint, undefined, 'continuesMessage clears msgbackCurrentPoint');
+
+  // Subsequent non-continuation pause on the same backlog entry (e.g. hadPendingText=false)
+  // must advance msgbackCurrentPoint even though backlog[0] already has its historyPoint.
+  player.pendingText = false;
+  await player.pageInput(false);
+  assert.equal(player.historyPoints.get(player.backlog[0]), firstPoint, 'existing entry keeps its original point');
+  assert.notEqual(player.msgbackCurrentPoint, firstPoint, 'msgbackCurrentPoint advances to new snapshot');
+});
+
 test('VM input sampling reports the destination scene after a script jump', async () => {
   const word = (value) => [value & 255, (value >>> 8) & 255, (value >>> 16) & 255, value >>> 24];
   const push = (form, value) => [2, ...word(form), ...word(value)];

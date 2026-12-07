@@ -373,6 +373,44 @@ try {
       const frame = vm?.frames?.at(-1);
       return frame && (vm.sceneJumps?.get(frame) ?? frame);
     };
+    if (typeof p.sampleInputNow === 'function') {
+      const origSample = p.sampleInputNow.bind(p);
+      p.sampleInputNow = function(...args) {
+        const res = origSample(...args);
+        p.lastInputSampleAt = performance.now();
+        p.lastInputSampleScene = window.__audit.frame()?.scene.name;
+        return res;
+      };
+    }
+    if (typeof p.waitAtPage === 'function') {
+      const origWaitAtPage = p.waitAtPage.bind(p);
+      p.waitAtPage = function(...args) {
+        p.lastInputSampleAt = -Infinity;
+        p.lastInputSampleScene = undefined;
+        return origWaitAtPage(...args);
+      };
+    }
+    if (typeof p.wipe === 'function') {
+      const origWipe = p.wipe.bind(p);
+      p.wipe = function(...args) {
+        p.lastInputSampleAt = -Infinity;
+        p.lastInputSampleScene = undefined;
+        return origWipe(...args);
+      };
+    }
+    if (typeof p.runSystemScene === 'function') {
+      const origRunSys = p.runSystemScene.bind(p);
+      p.runSystemScene = async function(...args) {
+        p.lastInputSampleAt = -Infinity;
+        p.lastInputSampleScene = undefined;
+        try {
+          return await origRunSys(...args);
+        } finally {
+          p.lastInputSampleAt = -Infinity;
+          p.lastInputSampleScene = undefined;
+        }
+      };
+    }
     const recordScene = (scene) => {
       if (!scene || window.__audit.sceneSet.has(scene)) return;
       window.__audit.sceneSet.add(scene);
@@ -978,7 +1016,8 @@ try {
         stageTextCount,
         buttons,
         sprites,
-        inputSampled: Boolean(p?.inputSampled || (p?.lastInputSampleAt >= 0 && p.lastInputSampleScene === top?.scene.name && performance.now() - p.lastInputSampleAt < 500)),
+        inputSampled: Boolean(p?.inputSampled || (p?.lastInputSampleAt >= 0 && p.lastInputSampleScene === top?.scene.name && performance.now() - p.lastInputSampleAt < 2000)),
+        selectionReady: disp?.selectionInputReady?.() !== false,
         backlogOpen: Boolean(historyEl),
         pointer: disp?.pointer,
         stageRect: sr ? {left: sr.left, top: sr.top, width: sr.width, height: sr.height} : null,
@@ -1042,9 +1081,9 @@ try {
   })()`;
   const sampledScene = (scene) => `(() => {
     const player = window.__runtime?.currentPlayer;
-    return player?.lastInputSampleScene === ${scene} && performance.now() - player.lastInputSampleAt < 500;
+    return player?.lastInputSampleScene === ${scene} && performance.now() - player.lastInputSampleAt < 2000;
   })()`;
-  const ptrReady = (expr, sceneExpr = currentScene) => `(${expr}?.inputSampled === true || (${expr}?.lastInputSampleAt >= 0 && ${expr}?.lastInputSampleScene === ${sceneExpr} && performance.now() - ${expr}.lastInputSampleAt < 500))`;
+  const ptrReady = (expr, sceneExpr = currentScene) => `(${expr}?.inputSampled === true || (${expr}?.lastInputSampleAt >= 0 && ${expr}?.lastInputSampleScene === ${sceneExpr} && performance.now() - ${expr}.lastInputSampleAt < 2000))`;
   const waitForActiveScene = (name, timeout, group) => {
     const groups = 'window.__runtime?.currentPlayer?.activeGroups';
     const scene = JSON.stringify(name);
@@ -1396,7 +1435,7 @@ try {
       }
       const choice = profileCfg.title?.prologueChoices?.find((entry) =>
         entry.scene === s.scene && entry.line === s.line);
-      if (choice) {
+      if (choice && s.selectionReady) {
         const button = s.buttons.find((item) =>
           item.hitOk && item.dataset.siglusChoice === String(choice.index));
         if (button) {
@@ -1460,7 +1499,9 @@ try {
           if (prompt.advancePage && state.waitingForPage) break;
           button = prompt.button
             ? matchControl(state, prompt.button)
-            : state.buttons.find((item) => item.dataset.siglusChoice === String(prompt.choice));
+            : state.selectionReady
+              ? state.buttons.find((item) => item.dataset.siglusChoice === String(prompt.choice))
+              : undefined;
           if (button?.hitOk) break;
         }
         await delay(100);

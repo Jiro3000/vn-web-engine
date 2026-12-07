@@ -5895,6 +5895,18 @@ test('input[0]/input[1] aggregate the native confirm/cancel source lists (1.1.14
   player.joypad = {state: (index, operation) => (index === 4 && operation === 6 ? 1 : 0)};
   assert.equal(await input(0, 6), 1, 'pad A confirms');
   assert.equal(await input(1, 6), 0);
+
+  // Native 1.1.80.7/1.1.102.x 0x530330: is_up (op 7) for confirm/cancel is a conjunction
+  // across all bound sources so holding LMB makes decide.is_up() === 0 even while Return/'X'/pad A are up.
+  player.display.inputState = (index, operation) => (operation === 7 ? Number(index !== 0) : 0);
+  player.display.virtualKeyState = (_vk, operation) => (operation === 7 ? 1 : 0);
+  player.joypad = {state: (_index, operation) => (operation === 7 ? 1 : 0)};
+  assert.equal(await input(0, 7), 0, 'holding LMB makes confirm is_up return 0');
+  assert.equal(await input(1, 7), 1, 'all cancel sources up makes cancel is_up return 1');
+  player.display.inputState = (_index, operation) => (operation === 7 ? 1 : 0);
+  assert.equal(await input(0, 7), 1, 'releasing all confirm sources makes confirm is_up return 1');
+  player.joypad = {state: (index, operation) => (index === 4 && operation === 6 ? 1 : operation === 7 ? 1 : 0)};
+  assert.equal(await input(0, 7), 0, 'holding pad A makes confirm is_up return 0');
 });
 
 test('keyboard input never feeds the native mouse button surface (1.1.141.3 0x553230 vs 0x6c0c00)', () => {
