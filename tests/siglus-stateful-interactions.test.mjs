@@ -7235,6 +7235,8 @@ test('170-op anemoi audit fixes: syscom 228/310 pendingLoadWipe, mwnd button x_e
   player.property([37, 2, -1, 0, 145], 0x1_0000_0002);
   assert.equal(player.property([37, 2, -1, 0, 145]), 2);
   assert.equal(loadedSave, null);
+});
+
 test('Pillar2 #22: counter range paths truncate fractional elapsed (1.1.141.3 0x5c91e0)', async (t) => {
   let now = 1000;
   t.mock.method(performance, 'now', () => now);
@@ -7467,6 +7469,9 @@ test('Pillar2 #390-bulk: object.f bit bulk ops wrap through the setter leaves (0
   // Bulk clear (.b8 op8) over the wrapping range stores through the same leaf.
   await cmd(6, [111, 7, 8], [0x20000000, 0x20000000, 0x5a]);
   assert.equal(raw() & 0xff, 0x5a, 'bulk .b8 clear wraps into word 0 low byte');
+  // Large positive range (0..0x7fffffff) must not int32-overflow count to negative.
+  await cmd(6, [111, 7, 8], [0, 0x7fffffff, 0x3c]);
+  assert.equal(raw() & 0xff, 0x3c, 'bulk .b8 fill handles 0..0x7fffffff without int32 count overflow');
 });
 
 test('Pillar2 #446: bare #S/#C reset to object defaults in layoutObjectText (0x5efd60/0x5eff20)', () => {

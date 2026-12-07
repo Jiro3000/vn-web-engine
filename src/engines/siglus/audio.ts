@@ -795,9 +795,9 @@ export class SiglusAudio {
     const job = (async () => {
       const buffer = await this.voiceBuffer(id);
       if (this.closed || this.pendingPlayback.get(channel) !== request) return;
-      // Native 0x611370 loads the .vol.csv curve after decode setup and
-      // before Play; stampeding requests skip it (Pillar2 #143).
-      await this.loadVoiceLipCurve(id);
+      // Native 0x611370 loads the .vol.csv curve on the KOE voice manager after
+      // decode setup and before Play; stampeding requests and SE channels skip it (Pillar2 #143).
+      if (channel === 'voice') await this.loadVoiceLipCurve(id);
       if (this.closed || this.pendingPlayback.get(channel) !== request) return;
       this.pendingPlayback.delete(channel);
       // 1.1.141.3 0x564e00 lines 1061-1092: se.play_by_koe_no plays on SE voice mixer (SE volume).

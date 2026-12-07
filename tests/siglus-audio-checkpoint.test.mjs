@@ -1082,6 +1082,13 @@ test('Pillar2 #143: voice .vol.csv lip curve side-loads with stof semantics (1.1
     [Math.fround(0.1), Math.fround(0.5), Math.fround(1)],
     'csv tokens stored as float32 curve',
   );
+  // se.play_by_koe_no uses SE channels and must not clobber the active voice lip curve.
+  await audio.voice(100008, 'se');
+  assert.deepEqual(
+    [...audio.currentVoiceLipCurve()],
+    [Math.fround(0.1), Math.fround(0.5), Math.fround(1)],
+    'SE channel play_by_koe_no preserves active voice lip curve',
+  );
   audio.stop('voice');
   assert.deepEqual([...audio.currentVoiceLipCurve()], [], 'voice stop clears the curve (0x610ac0)');
 

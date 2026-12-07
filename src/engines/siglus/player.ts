@@ -278,11 +278,11 @@ function siglusResizeCount(value: number, max: number, what: string): number {
   return size;
 }
 
-/** C "%04d" formatting (zero-padded to width 4, sign counts) for native 0x68d160. */
-function formatNumberedStem(value: number): string {
+/** C "%0<width>d" formatting (zero-padded to width, sign counts) for native 0x68d160 / 0x637d10. */
+function formatNumberedStem(value: number, width = 4): string {
   const size = value | 0;
   const sign = size < 0 ? '-' : '';
-  return sign + String(Math.abs(size)).padStart(4 - sign.length, '0');
+  return sign + String(Math.abs(size)).padStart(Math.max(0, width - sign.length), '0');
 }
 
 /**
@@ -1534,15 +1534,20 @@ export class SiglusPlayer {
     stage.addEventListener('pointerup', (event) => {
       if (event.pointerId !== pointerId || buttonIndex === undefined) return;
       const origin = previous ?? latest;
-      // Native 0x6c0770 reads LOGPIXELSX/Y from the screen DC; the browser
-      // analogue at the default 96 CSS-DPI base is 96*devicePixelRatio.
+      // Native 0x6c0770 measures physical pointer deltas against screen DC DPI
+      // (LOGPIXELSX/Y). Browser clientX/Y are in 96-DPI CSS pixels, so scale
+      // both deltas and DPI by devicePixelRatio to match physical px/s and
+      // keep mm/s invariant across HiDPI/Retina displays.
       const view = stage.ownerDocument.defaultView;
       const ratio = view && Number.isFinite(view.devicePixelRatio) && view.devicePixelRatio > 0
         ? view.devicePixelRatio
         : 1;
       const measurement = origin && measureSiglusFlick(
-        event.clientX - origin.x, event.clientY - origin.y, performance.now() - origin.time,
-        96 * ratio, 96 * ratio,
+        (event.clientX - origin.x) * ratio,
+        (event.clientY - origin.y) * ratio,
+        performance.now() - origin.time,
+        96 * ratio,
+        96 * ratio,
       );
       this.pointerFlicks[buttonIndex] = measurement;
       this.pointerFlickPending[buttonIndex] = (measurement?.millimetresPerSecond ?? 0) >= 180;
@@ -11259,7 +11264,7 @@ export class SiglusPlayer {
       // bmp/png. Session captures written by member 314 keep the script
       // format in their store key, so probe .png then .bmp in the store,
       // then the loose numbered root files (Pillar2 #1004/#1295).
-      const stem = String(n(0) | 0).padStart(10, '0');
+      const stem = formatNumberedStem(n(0), 10);
       let name = `${stem}.png`;
       let frame = await this.localCaptureGraphic(name);
       if (!frame) {
@@ -11713,7 +11718,8 @@ export class SiglusPlayer {
         // The iteration cap only guards pathological ranges (native would
         // spin through the negative-bitPos desert the same way); every
         // word is fully covered within 64*len steps of valid indices.
-        const count = (last - first + 1) | 0;
+        if (first > last) return 0;
+        const count = last - first + 1;
         const steps = Math.min(count, Math.max(1 << 22, flags.length * 64 + 1024));
         for (let k = 0; k < steps; k++) writeBit((first + k) | 0, fill);
         return 0;

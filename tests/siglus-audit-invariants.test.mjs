@@ -1233,7 +1233,9 @@ test('Pillar2 #1295: command 170 finds bmp session capture and loose numbered ro
         return frame;
       },
       numberedLooseGraphic: async (stem) =>
-        stem === '0000000008' ? {filename: `${stem}.bmp`, graphic: looseFrame} : undefined,
+        stem === '0000000008' || stem === '-000000007'
+          ? {filename: `${stem}.bmp`, graphic: looseFrame}
+          : undefined,
     },
     controller: new AbortController(),
     saveStore: store,
@@ -1247,6 +1249,8 @@ test('Pillar2 #1295: command 170 finds bmp session capture and loose numbered ro
   assert.deepEqual(objects.get(4), {
     type: 11, name: '0000000008.bmp', frames: [looseFrame], x: 30, y: 40, visible: true, pattern: 0,
   });
+  assert.equal(await player.objectCommand({path: [37, 2, -1, 5, 170], args: [-7, 1, 0, 0]}), 0);
+  assert.equal(objects.get(5).name, '-000000007.bmp', 'negative cmd170 stem uses C %010d formatting');
 });
 
 test('Pillar2 #790: create_billboard (command 45) kind-7 string and kind-8 numbered creates', async () => {

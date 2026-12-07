@@ -1847,6 +1847,20 @@ test('Pillar2 #170: ruby distributes per-character on canvas, suppresses on newl
   const rubyDraws = drawn.filter(([text]) => 'かきく'.includes(text) && text.length === 1);
   // cell.width=114, rubyAdvance=30, spacing=trunc((114-30)/4)=21 -> x 21, 52, 83.
   assert.deepEqual(rubyDraws.map(([, x]) => x), [21, 52, 83], 'ruby glyphs distributed with trunc spacing');
+  // Wider ruby than base (native 0x5ef446/0x5ef703): spacing clamps to 0 (no
+  // overlapping characters) and centers over base (clamped to base start when <0).
+  drawn.length = 0;
+  display.currentText = [{text: 'あ'}, {text: 'い', ruby: 'かきくけこ'}];
+  display.drawNativeMessage(display.nativeText);
+  const wideRuby = drawn.filter(([text]) => 'かきくけこ'.includes(text) && text.length === 1);
+  // inline=38, base=38, rubyAdvance=50 -> centered=-6, inline+centered=32>=0 -> x 32,42,52,62,72.
+  assert.deepEqual(wideRuby.map(([, x]) => x), [32, 42, 52, 62, 72], 'wide ruby centers with spacing=0 and no overlap');
+  // At line start (inline=0), negative centered offset clamps to base start 0 (cmovsl).
+  drawn.length = 0;
+  display.currentText = [{text: 'い', ruby: 'かきくけこ'}];
+  display.drawNativeMessage(display.nativeText);
+  const clampedRuby = drawn.filter(([text]) => 'かきくけこ'.includes(text) && text.length === 1);
+  assert.deepEqual(clampedRuby.map(([, x]) => x), [0, 10, 20, 30, 40], 'wide ruby at line start clamps to base start');
   // Empty base run: ruby suppressed (native empty-target gate).
   drawn.length = 0;
   display.currentText = [{text: '', ruby: 'か'}];

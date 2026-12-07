@@ -2757,15 +2757,22 @@ export class SiglusDisplay {
         if (cell.ruby) {
           context.font = `${weight} ${rubySize}px ${family}`;
           // Native placer 0x5ef2b0 distributes ruby glyphs across the base
-          // advance: spacing = trunc((base - rubyTotal) / (n+1)) signed
-          // idiv at 0x5ef411-0x5ef418, cursor advances spacing+advance per
-          // char (Pillar2 #170). (DOM ruby stays centered contiguous.)
+          // advance: spacing = trunc((base - rubyTotal) / (n+1)) signed idiv
+          // (0x5ef418 / 0x5ef6d8). When spacing < 0 (0x5ef446 / 0x5ef703),
+          // native clamps spacing to 0 and centers ruby over the base
+          // (clamping to base start if centered would cross < 0) so wider
+          // furigana never overlaps itself (Pillar2 #170).
           const characters = Array.from(cell.ruby);
           if (vertical) {
-            const spacing = Math.trunc(
-              (cell.width - characters.length * rubySize) / (characters.length + 1),
-            );
-            let top = y + inline + (cell.penShiftY ?? 0) + spacing;
+            const rubyTotal = characters.length * rubySize;
+            let spacing = Math.trunc((cell.width - rubyTotal) / (characters.length + 1));
+            let offset = spacing;
+            if (spacing < 0) {
+              spacing = 0;
+              const centered = Math.trunc(cell.width / 2) - Math.trunc(rubyTotal / 2);
+              offset = inline + centered < 0 ? 0 : centered;
+            }
+            let top = y + inline + (cell.penShiftY ?? 0) + offset;
             for (const character of characters) {
               draw(character, columnX + (cell.penShiftX ?? 0) + (cell.size ?? size) + rubySpace, top);
               top += spacing + rubySize;
@@ -2775,8 +2782,14 @@ export class SiglusDisplay {
               (total, character) => total + advance(character, rubySize),
               0,
             );
-            const spacing = Math.trunc((cell.width - rubyAdvance) / (characters.length + 1));
-            let rubyX = x + inline + (cell.penShiftX ?? 0) + spacing;
+            let spacing = Math.trunc((cell.width - rubyAdvance) / (characters.length + 1));
+            let offset = spacing;
+            if (spacing < 0) {
+              spacing = 0;
+              const centered = Math.trunc(cell.width / 2) - Math.trunc(rubyAdvance / 2);
+              offset = inline + centered < 0 ? 0 : centered;
+            }
+            let rubyX = x + inline + (cell.penShiftX ?? 0) + offset;
             context.textAlign = 'start';
             for (const character of characters) {
               draw(character, rubyX, rowY + (cell.penShiftY ?? 0) - rubySize - rubySpace);
