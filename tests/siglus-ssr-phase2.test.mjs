@@ -210,12 +210,22 @@ test('Phase 2D proceduralWipeMask supports all 21 verified SSR wipe types', () =
   assert.equal(rl.values[0], 0);
   assert.equal(rl.values[15], 255);
 
-  // Iris / box wipe (120): center reveals first (255) > corner (0), reversed center (0) < corner (255)
-  const iris = proceduralWipeMask(120, 17, 17, [0, 0]);
-  const irisRev = proceduralWipeMask(120, 17, 17, [0, 1]);
-  assert.ok(iris && irisRev);
-  assert.equal(iris.values[8 * 17 + 8], 255);
-  assert.equal(iris.values[0], 0);
-  assert.equal(irisRev.values[8 * 17 + 8], 0);
-  assert.equal(irisRev.values[0], 255);
+  // Wipe 120 (native 0x653f50): two-half sawtooth strip (opt1=mode 0 vertical / !=0 horizontal, opt2=invert)
+  const sawVert = proceduralWipeMask(120, 17, 17, [0, 0, 0]);
+  const sawVertInv = proceduralWipeMask(120, 17, 17, [0, 0, 1]);
+  assert.ok(sawVert && sawVertInv);
+  assert.equal(sawVert.values[0], 255);
+  assert.equal(sawVert.values[7 * 17], 0);
+  assert.equal(sawVert.values[8 * 17], 255);
+  assert.equal(sawVertInv.values[0], 0);
+  assert.equal(sawVertInv.values[7 * 17], 255);
+
+  // Square-ring / Chebyshev box wipe (82, native 0x652ed0): center (7,7)=0, corner step 9/R=10 -> trunc(9*255/10)=229
+  const box = proceduralWipeMask(82, 17, 17, [0, 0]);
+  const boxInv = proceduralWipeMask(82, 17, 17, [0, 1]);
+  assert.ok(box && boxInv);
+  assert.equal(box.values[7 * 17 + 7], 0);
+  assert.equal(box.values[16 * 17 + 16], 229);
+  assert.equal(boxInv.values[7 * 17 + 7], 255);
+  assert.equal(boxInv.values[16 * 17 + 16], 26);
 });

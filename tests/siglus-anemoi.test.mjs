@@ -70,7 +70,8 @@ test('anemoi release identity and complete Scene.pck bytecode', {skip: !installe
 
 test('anemoi Gameexe schema, backlog callback, and bundled fonts', {skip: !installed}, () => {
   const config = new SiglusScenePack(read('Scene.pck')).configuration(read('Gameexe.dat'));
-  assert.equal(config.size, 816);
+  // Includes OBJECT.000-511.USE and OBJECT.000-511.SAVE range directives.
+  assert.equal(config.size, 818);
   assert.equal(config.get('SAVE.CNT'), '1010');
   assert.equal(config.get('QUICK_SAVE.CNT'), '10');
   assert.equal(config.get('EDITBOX.CNT'), '1');

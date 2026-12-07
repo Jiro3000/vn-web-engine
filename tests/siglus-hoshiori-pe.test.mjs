@@ -87,7 +87,8 @@ test('Hoshi Ori Perfect Edition Gameexe schema, backlog callback, and bundled fo
     expectedSpaceHide: [58, 79, 120],
   });
   assert.deepEqual(coverage.unclassified, []);
-  assert.equal(config.size, 1_003);
+  // Includes 4 OBJECT.<lo>-<hi>.* range directives (USE, SAVE, SPACE_HIDE).
+  assert.equal(config.size, 1_007);
   assert.equal(config.get('SAVE.CNT'), '111');
   assert.equal(config.get('QUICK_SAVE.CNT'), '11');
   assert.equal(config.get('MSGBK.LOAD_CALL'), '"_00com", "$msgbk_btn_load"');

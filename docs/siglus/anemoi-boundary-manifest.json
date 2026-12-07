@@ -1,0 +1,2728 @@
+{
+  "schema": "siglus-anemoi-boundary-manifest/v1",
+  "target": {
+    "game": "anemoi",
+    "binary": "SiglusEngine.exe 1.1.141.3",
+    "addressBand": "0x54b000..0x720000",
+    "pillar2AuditedCoreFunctions": 1551,
+    "pillar3NonBoundaryOpsExercised": "776/776 (100.0%)"
+  },
+  "summary": {
+    "nativePlatformBoundaryFunctions": 203,
+    "nativeFunctionsByDisposition": {
+      "browser_shimmed": 58,
+      "true_browser_boundary": 145
+    },
+    "nativeFunctionsByDomain": {
+      "debugger_diagnostics": 3,
+      "win32_threading_com_cpuid": 26,
+      "directsound_mci_wmp": 20,
+      "other_os_plumbing": 20,
+      "direct3d9_gpu_driver": 27,
+      "win32_filesystem_registry_process": 22,
+      "win32_window_dialog_gdi": 85
+    },
+    "ledgerPlatformBoundaryTotal": 106,
+    "ledgerCommandsAndAnchors": 13,
+    "ledgerCommandsShimmedInBrowser": 9,
+    "ledgerCommandsTrueBoundary": 4,
+    "ledgerDesktopGameexeKeysTotal": 93,
+    "ledgerDesktopGameexeKeysInAnemoi": 88,
+    "ledgerDesktopGameexeByCategory": {
+      "legacy_or_desktop_only_config": 46,
+      "win32_config_dialog_chrome": 17,
+      "win32_disc_install_registry": 1,
+      "win32_messagebox_warning_strings": 11,
+      "win32_hmenu_context_menu": 15,
+      "legacy_twitter_oauth_desktop": 3
+    }
+  },
+  "ledgerCommandsAndAnchors": [
+    {
+      "id": "anchor:runtime.save_file",
+      "kind": "native_function",
+      "surface": "runtime.save_file",
+      "disposition": "browser_shimmed",
+      "detail": "IndexedDbStore (`src/platform/store.ts`) + save export/import UI replace Win32 `.sav` filesystem paths (`0x65dd70`).",
+      "ledgerNotes": "Verified 1.1.141.3 0x65dd70: Win32 local filesystem .sav path builder (GetModuleFileName/SHGetFolderPath). Browser runtime replaces desktop .sav files with IndexedDB saveStore (platform_boundary)."
+    },
+    {
+      "id": "cmd:92.11",
+      "kind": "command",
+      "surface": "system",
+      "disposition": "true_browser_boundary",
+      "detail": "Win32 `system` OS/filesystem probe (`0x5692e0`); intentional no-op returning `0` in browser sandbox (`player.ts:9914`).",
+      "ledgerNotes": "Verified 1.1.141.3 0x5692e0 (system 18 cases: check_active/file_exist/calendar/unix_time/debug_flag; debug messagebox/log/disc check are platform_boundary). Entry cmd:92.11 invokes Win32 host-only API (cursor warp / debug dialog / disc check) -> platform_boundary."
+    },
+    {
+      "id": "cmd:92.7",
+      "kind": "command",
+      "surface": "system",
+      "disposition": "true_browser_boundary",
+      "detail": "Win32 `system` OS/debugger/disc-check probe (`0x5692e0`); intentional no-op returning `0` in browser sandbox (`player.ts:9914`).",
+      "ledgerNotes": "Verified 1.1.141.3 0x5692e0 (system 18 cases: check_active/file_exist/calendar/unix_time/debug_flag; debug messagebox/log/disc check are platform_boundary). Entry cmd:92.7 invokes Win32 host-only API (cursor warp / debug dialog / disc check) -> platform_boundary."
+    },
+    {
+      "id": "cmd:63.3",
+      "kind": "command",
+      "surface": "syscom",
+      "disposition": "browser_shimmed",
+      "detail": "Win32 config modal dialog (`C_cfg_wnd_modal`) replaced by HTML `SiglusConfiguration` overlay (`src/engines/siglus/configuration.ts`).",
+      "ledgerNotes": "Native case 3 at 0x569f60 opens Win32 modal dialog HWND via 0xae1aa0 vtable +0x10 (C_cfg_wnd_modal); browser overlay UI boundary."
+    },
+    {
+      "id": "cmd:63.167",
+      "kind": "command",
+      "surface": "syscom",
+      "disposition": "browser_shimmed",
+      "detail": "Movie-player selection dialog (`syscom 167`) shimmed via `this.configuration.moviePlayer(...)` (`player.ts:8459`).",
+      "ledgerNotes": "Native case 167 at 0x569f60 opens Win32 modal dialog HWND via 0xae1aa0 vtable +0x10 (C_cfg_wnd_modal); browser overlay UI boundary."
+    },
+    {
+      "id": "cmd:63.138",
+      "kind": "command",
+      "surface": "syscom",
+      "disposition": "browser_shimmed",
+      "detail": "Screen-mode modal dialog (`syscom 138`) shimmed via `this.configuration.screen(...)` (`player.ts:8418`).",
+      "ledgerNotes": "Native case 138 at 0x569f60 opens Win32 modal dialog HWND via 0xae1aa0 vtable +0x10 (C_cfg_wnd_modal); browser overlay UI boundary."
+    },
+    {
+      "id": "cmd:63.142",
+      "kind": "command",
+      "surface": "syscom",
+      "disposition": "browser_shimmed",
+      "detail": "Font selection modal dialog (`syscom 142`) shimmed via `this.configuration.font(...)` (`player.ts:8445`).",
+      "ledgerNotes": "Native case 142 at 0x569f60 opens Win32 modal dialog HWND via 0xae1aa0 vtable +0x10 (C_cfg_wnd_modal); browser overlay UI boundary."
+    },
+    {
+      "id": "cmd:63.327",
+      "kind": "command",
+      "surface": "syscom",
+      "disposition": "browser_shimmed",
+      "detail": "Capture share dialog (`syscom 327`) shimmed via `this.configuration.shareCapture(...)` (`player.ts:9253`).",
+      "ledgerNotes": "Native case 327 at 0x569f60 opens Win32 modal dialog HWND via 0xae1aa0 vtable +0x10 (C_cfg_wnd_modal); browser overlay UI boundary."
+    },
+    {
+      "id": "cmd:0",
+      "kind": "command",
+      "surface": "root_0",
+      "disposition": "browser_shimmed",
+      "detail": "Shimmed in Pillar 2 (`#246`) via `BrowserWindowsMessageBoxHost` (`player.ts` / `ui/runtimes/siglus.ts`); headless fallback returns native OK `0`.",
+      "ledgerNotes": "Verified 1.1.141.3 0x54fc20 case 0 -> 0x6c1c50: Win32 MessageBoxW(HWND, text, caption, type) modal host dialog (platform_boundary)."
+    },
+    {
+      "id": "cmd:92.2",
+      "kind": "command",
+      "surface": "system",
+      "disposition": "true_browser_boundary",
+      "detail": "Win32 `system` OS shell/disc/debug probe (`0x5692e0`); intentional no-op returning `0` in browser sandbox (`player.ts:9914`).",
+      "ledgerNotes": "Verified 1.1.141.3 0x5692e0 (system 18 cases: check_active/file_exist/calendar/unix_time/debug_flag; debug messagebox/log/disc check are platform_boundary). Entry cmd:92.2 invokes Win32 host-only API (cursor warp / debug dialog / disc check) -> platform_boundary."
+    },
+    {
+      "id": "cmd:63.140",
+      "kind": "command",
+      "surface": "syscom",
+      "disposition": "browser_shimmed",
+      "detail": "Auto-mode modal dialog (`syscom 140`) shimmed via `this.configuration.autoMode(...)` (`player.ts:8435`).",
+      "ledgerNotes": "Native case 140 at 0x569f60 opens Win32 modal dialog HWND via 0xae1aa0 vtable +0x10 (C_cfg_wnd_modal); browser overlay UI boundary."
+    },
+    {
+      "id": "cmd:46.10",
+      "kind": "command",
+      "surface": "mouse",
+      "disposition": "true_browser_boundary",
+      "detail": "Win32 `SetCursorPos` (`mouse.set_pos`); browsers prohibit programmatic pointer warping outside Pointer Lock.",
+      "ledgerNotes": "Verified 1.1.141.3 0x552e20 (mouse cases 0..10: pos/wheel/left/right/clear/next; case 10 set_pos is Win32 SetCursorPos platform_boundary). Entry cmd:46.10 invokes Win32 host-only API (cursor warp / debug dialog / disc check) -> platform_boundary."
+    },
+    {
+      "id": "cmd:63.334",
+      "kind": "command",
+      "surface": "syscom",
+      "disposition": "browser_shimmed",
+      "detail": "Joypad config dialog (`syscom 334`) shimmed via `this.configuration.joypad(...)` (`player.ts:8288`).",
+      "ledgerNotes": "Native case 334 at 0x569f60 opens Win32 modal dialog HWND via 0xae1aa0 vtable +0x10 (C_cfg_wnd_modal); browser overlay UI boundary."
+    },
+    {
+      "id": "cmd:92.17..20",
+      "kind": "command",
+      "surface": "system (msgbox_ok / okcancel / yesno / yesnocancel)",
+      "disposition": "browser_shimmed",
+      "detail": "Shimmed during Pillar 4 triage via `BrowserWindowsMessageBoxHost` with native `0x56984b..0x569950` MB flags (`0/1/4/3`) and exact return normalization (`IDOK/IDYES->0`, `IDCANCEL(okcancel)/IDNO->1`, `IDCANCEL(yesnocancel)->2`)."
+    }
+  ],
+  "ledgerDesktopGameexeKeys": [
+    {
+      "id": "gameexe:BGMFADE2.VOLUME",
+      "schema": "BGMFADE2.VOLUME",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": false,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified 1.1.141.3 0x69d250: legacy Gameexe key absent from 1.1.141.3 parser (retail ducking volume uses CONFIG.BGMFADE_VOLUME in audio.ts)."
+    },
+    {
+      "id": "gameexe:DIALOG_EXIST.BGM",
+      "schema": "DIALOG_EXIST.BGM",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_EXIST.BGM), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_EXIST.KOE",
+      "schema": "DIALOG_EXIST.KOE",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_EXIST.KOE), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_EXIST.MOVIE",
+      "schema": "DIALOG_EXIST.MOVIE",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_EXIST.MOVIE), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_EXIST.PCM",
+      "schema": "DIALOG_EXIST.PCM",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_EXIST.PCM), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_EXIST.SE",
+      "schema": "DIALOG_EXIST.SE",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_EXIST.SE), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_STYLE.KOE",
+      "schema": "DIALOG_STYLE.KOE",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_STYLE.KOE), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_STYLE.VOLUME",
+      "schema": "DIALOG_STYLE.VOLUME",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_STYLE.VOLUME), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_TAB_EXIST.AUTOMODE",
+      "schema": "DIALOG_TAB_EXIST.AUTOMODE",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_TAB_EXIST.AUTOMODE), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_TAB_EXIST.ELSE",
+      "schema": "DIALOG_TAB_EXIST.ELSE",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_TAB_EXIST.ELSE), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_TAB_EXIST.JITAN",
+      "schema": "DIALOG_TAB_EXIST.JITAN",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_TAB_EXIST.JITAN), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_TAB_EXIST.KOE",
+      "schema": "DIALOG_TAB_EXIST.KOE",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_TAB_EXIST.KOE), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_TAB_EXIST.MESSAGE",
+      "schema": "DIALOG_TAB_EXIST.MESSAGE",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_TAB_EXIST.MESSAGE), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_TAB_EXIST.MWNDBK",
+      "schema": "DIALOG_TAB_EXIST.MWNDBK",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_TAB_EXIST.MWNDBK), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_TAB_EXIST.SCREEN",
+      "schema": "DIALOG_TAB_EXIST.SCREEN",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_TAB_EXIST.SCREEN), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_TAB_EXIST.SYSTEM",
+      "schema": "DIALOG_TAB_EXIST.SYSTEM",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_TAB_EXIST.SYSTEM), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG_TAB_EXIST.VOLUME",
+      "schema": "DIALOG_TAB_EXIST.VOLUME",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG_TAB_EXIST.VOLUME), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.GLOBAL_EXTRA_MODE.NNN.EXIST",
+      "schema": "DIALOG.GLOBAL_EXTRA_MODE.NNN.EXIST",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.GLOBAL_EXTRA_MODE.NNN.EXIST), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.GLOBAL_EXTRA_MODE.NNN.ITEM_CNT",
+      "schema": "DIALOG.GLOBAL_EXTRA_MODE.NNN.ITEM_CNT",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.GLOBAL_EXTRA_MODE.NNN.ITEM_CNT), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.GLOBAL_EXTRA_MODE.NNN.ITEM.NNN.STR",
+      "schema": "DIALOG.GLOBAL_EXTRA_MODE.NNN.ITEM.NNN.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.GLOBAL_EXTRA_MODE.NNN.ITEM.NNN.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.GLOBAL_EXTRA_MODE.NNN.STR",
+      "schema": "DIALOG.GLOBAL_EXTRA_MODE.NNN.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.GLOBAL_EXTRA_MODE.NNN.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.GLOBAL_EXTRA_SWITCH.NNN.EXIST",
+      "schema": "DIALOG.GLOBAL_EXTRA_SWITCH.NNN.EXIST",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.GLOBAL_EXTRA_SWITCH.NNN.EXIST), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.GLOBAL_EXTRA_SWITCH.NNN.STR",
+      "schema": "DIALOG.GLOBAL_EXTRA_SWITCH.NNN.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.GLOBAL_EXTRA_SWITCH.NNN.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.KOE_DONT_STOP.EXIST",
+      "schema": "DIALOG.KOE_DONT_STOP.EXIST",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.KOE_DONT_STOP.EXIST), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.KOE_DONT_STOP.STR",
+      "schema": "DIALOG.KOE_DONT_STOP.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.KOE_DONT_STOP.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.MESSAGE_CHRCOLOR.EXIST",
+      "schema": "DIALOG.MESSAGE_CHRCOLOR.EXIST",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.MESSAGE_CHRCOLOR.EXIST), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.MESSAGE_CHRCOLOR.STR",
+      "schema": "DIALOG.MESSAGE_CHRCOLOR.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.MESSAGE_CHRCOLOR.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.NO_MWND_ANIME.EXIST",
+      "schema": "DIALOG.NO_MWND_ANIME.EXIST",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.NO_MWND_ANIME.EXIST), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.NO_MWND_ANIME.STR",
+      "schema": "DIALOG.NO_MWND_ANIME.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.NO_MWND_ANIME.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.NO_WIPE_ANIME.EXIST",
+      "schema": "DIALOG.NO_WIPE_ANIME.EXIST",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.NO_WIPE_ANIME.EXIST), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.NO_WIPE_ANIME.STR",
+      "schema": "DIALOG.NO_WIPE_ANIME.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.NO_WIPE_ANIME.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.OBJECT_DISP.NNN.EXIST",
+      "schema": "DIALOG.OBJECT_DISP.NNN.EXIST",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.OBJECT_DISP.NNN.EXIST), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.OBJECT_DISP.NNN.STR",
+      "schema": "DIALOG.OBJECT_DISP.NNN.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.OBJECT_DISP.NNN.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.PLAY_SILENT_SOUND.EXIST",
+      "schema": "DIALOG.PLAY_SILENT_SOUND.EXIST",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.PLAY_SILENT_SOUND.EXIST), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.PLAY_SILENT_SOUND.STR",
+      "schema": "DIALOG.PLAY_SILENT_SOUND.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.PLAY_SILENT_SOUND.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.SKIP_UNREAD_MESSAGE.EXIST",
+      "schema": "DIALOG.SKIP_UNREAD_MESSAGE.EXIST",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.SKIP_UNREAD_MESSAGE.EXIST), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.SKIP_UNREAD_MESSAGE.STR",
+      "schema": "DIALOG.SKIP_UNREAD_MESSAGE.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.SKIP_UNREAD_MESSAGE.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.SKIP_WIPE_ANIME.EXIST",
+      "schema": "DIALOG.SKIP_WIPE_ANIME.EXIST",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.SKIP_WIPE_ANIME.EXIST), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.SKIP_WIPE_ANIME.STR",
+      "schema": "DIALOG.SKIP_WIPE_ANIME.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.SKIP_WIPE_ANIME.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.SLEEP.EXIST",
+      "schema": "DIALOG.SLEEP.EXIST",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.SLEEP.EXIST), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.SLEEP.STR",
+      "schema": "DIALOG.SLEEP.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.SLEEP.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.WHEEL_NEXT_MESSAGE.EXIST",
+      "schema": "DIALOG.WHEEL_NEXT_MESSAGE.EXIST",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.WHEEL_NEXT_MESSAGE.EXIST), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DIALOG.WHEEL_NEXT_MESSAGE.STR",
+      "schema": "DIALOG.WHEEL_NEXT_MESSAGE.STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DIALOG.WHEEL_NEXT_MESSAGE.STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DISCMARK",
+      "schema": "DISCMARK",
+      "category": "win32_disc_install_registry",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DISCMARK), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DUMMY_CHECK_OK_STR",
+      "schema": "DUMMY_CHECK_OK_STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DUMMY_CHECK_OK_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:DUMMY_CHECK_STR",
+      "schema": "DUMMY_CHECK_STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (DUMMY_CHECK_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:GAMEVERSION",
+      "schema": "GAMEVERSION",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (GAMEVERSION), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:LOADINFO.DLGWND_CAPTION_TITLE_STR",
+      "schema": "LOADINFO.DLGWND_CAPTION_TITLE_STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (LOADINFO.DLGWND_CAPTION_TITLE_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:LOADINFO.DLGWND_DATALIST_NAMEHEADER_STR",
+      "schema": "LOADINFO.DLGWND_DATALIST_NAMEHEADER_STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (LOADINFO.DLGWND_DATALIST_NAMEHEADER_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:LOADINFO.DLGWND_DBLCLICK_CHKBOX_STR",
+      "schema": "LOADINFO.DLGWND_DBLCLICK_CHKBOX_STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (LOADINFO.DLGWND_DBLCLICK_CHKBOX_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:LOADINFO.DLGWND_DESIDE_BUTTON_STR",
+      "schema": "LOADINFO.DLGWND_DESIDE_BUTTON_STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (LOADINFO.DLGWND_DESIDE_BUTTON_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:LOADINFO.DLGWND_WARNING_CHKBOX_STR",
+      "schema": "LOADINFO.DLGWND_WARNING_CHKBOX_STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (LOADINFO.DLGWND_WARNING_CHKBOX_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:LOADINFO.QUICK_WARNING_STR",
+      "schema": "LOADINFO.QUICK_WARNING_STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (LOADINFO.QUICK_WARNING_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:LOADINFO.WARNING_STR",
+      "schema": "LOADINFO.WARNING_STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (LOADINFO.WARNING_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:MANUAL_PATH",
+      "schema": "MANUAL_PATH",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (MANUAL_PATH), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:MOUSE_CURSOR.CNT",
+      "schema": "MOUSE_CURSOR.CNT",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified 1.1.141.3 0x699d00: Win32 HCURSOR table count (CreateIconIndirect/SetCursor host boundary)."
+    },
+    {
+      "id": "gameexe:MOUSE_CURSOR.DEFAULT",
+      "schema": "MOUSE_CURSOR.DEFAULT",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified 1.1.141.3 0x699d00: Win32 default HCURSOR index (host cursor boundary; script.cursor_no 64.52/53 tracked in TS)."
+    },
+    {
+      "id": "gameexe:MOUSE_CURSOR.NNN.FILE",
+      "schema": "MOUSE_CURSOR.NNN.FILE",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified 1.1.141.3 0x699d00: Win32 animated G00 HCURSOR sprite file (OS hardware cursor boundary)."
+    },
+    {
+      "id": "gameexe:MOUSE_CURSOR.NNN.SPEED",
+      "schema": "MOUSE_CURSOR.NNN.SPEED",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": false,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified 1.1.141.3 0x699d00: Win32 HCURSOR animation frame speed (OS hardware cursor boundary)."
+    },
+    {
+      "id": "gameexe:MSGBK.DEBUG_MOJI_COLOR",
+      "schema": "MSGBK.DEBUG_MOJI_COLOR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified 1.1.141.3 0x69d250: Debug-build-only backlog overlay text color (inactive in retail builds)."
+    },
+    {
+      "id": "gameexe:MSGBK.DEBUG_MOJI_FUCHI_COLOR",
+      "schema": "MSGBK.DEBUG_MOJI_FUCHI_COLOR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified 1.1.141.3 0x69d250: Debug-build-only backlog overlay outline color (inactive in retail builds)."
+    },
+    {
+      "id": "gameexe:MSGBK.DEBUG_MOJI_SHADOW_COLOR",
+      "schema": "MSGBK.DEBUG_MOJI_SHADOW_COLOR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified 1.1.141.3 0x69d250: Debug-build-only backlog overlay shadow color (inactive in retail builds)."
+    },
+    {
+      "id": "gameexe:SAVE.NO_DATA_STR",
+      "schema": "SAVE.NO_DATA_STR",
+      "category": "legacy_or_desktop_only_config",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SAVE.NO_DATA_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SAVEINFO.DLGWND_CAPTION_TITLE_STR",
+      "schema": "SAVEINFO.DLGWND_CAPTION_TITLE_STR",
+      "category": "win32_messagebox_warning_strings",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SAVEINFO.DLGWND_CAPTION_TITLE_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SAVEINFO.DLGWND_DATALIST_NAMEHEADER_STR",
+      "schema": "SAVEINFO.DLGWND_DATALIST_NAMEHEADER_STR",
+      "category": "win32_messagebox_warning_strings",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SAVEINFO.DLGWND_DATALIST_NAMEHEADER_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SAVEINFO.DLGWND_DBLCLICK_CHKBOX_STR",
+      "schema": "SAVEINFO.DLGWND_DBLCLICK_CHKBOX_STR",
+      "category": "win32_messagebox_warning_strings",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SAVEINFO.DLGWND_DBLCLICK_CHKBOX_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SAVEINFO.DLGWND_DESIDE_BUTTON_STR",
+      "schema": "SAVEINFO.DLGWND_DESIDE_BUTTON_STR",
+      "category": "win32_messagebox_warning_strings",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SAVEINFO.DLGWND_DESIDE_BUTTON_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SAVEINFO.DLGWND_WARNING_CHKBOX_STR",
+      "schema": "SAVEINFO.DLGWND_WARNING_CHKBOX_STR",
+      "category": "win32_messagebox_warning_strings",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SAVEINFO.DLGWND_WARNING_CHKBOX_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SAVEINFO.QUICK_WARNING_STR",
+      "schema": "SAVEINFO.QUICK_WARNING_STR",
+      "category": "win32_messagebox_warning_strings",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SAVEINFO.QUICK_WARNING_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SAVEINFO.WARNING_STR",
+      "schema": "SAVEINFO.WARNING_STR",
+      "category": "win32_messagebox_warning_strings",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SAVEINFO.WARNING_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SAVELOAD_DIALOG.DATA_CNT_PAR_PAGE",
+      "schema": "SAVELOAD_DIALOG.DATA_CNT_PAR_PAGE",
+      "category": "win32_config_dialog_chrome",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SAVELOAD_DIALOG.DATA_CNT_PAR_PAGE), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.AUTO_MODE",
+      "schema": "SYSCOMMENU.AUTO_MODE",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.AUTO_MODE), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.AUTO_SKIP",
+      "schema": "SYSCOMMENU.AUTO_SKIP",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.AUTO_SKIP), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.CANCEL",
+      "schema": "SYSCOMMENU.CANCEL",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.CANCEL), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.CONFIG",
+      "schema": "SYSCOMMENU.CONFIG",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.CONFIG), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.GAME_END",
+      "schema": "SYSCOMMENU.GAME_END",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.GAME_END), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.HIDE_MWND",
+      "schema": "SYSCOMMENU.HIDE_MWND",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.HIDE_MWND), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.LOAD",
+      "schema": "SYSCOMMENU.LOAD",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.LOAD), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.LOCAL_EXTRA_MODE.NNN.ITEM_CNT",
+      "schema": "SYSCOMMENU.LOCAL_EXTRA_MODE.NNN.ITEM_CNT",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified 1.1.141.3 0x699d00: Win32 right-click HMENU popup submenu item count (OS menu chrome boundary)."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.LOCAL_EXTRA_MODE.NNN.ITEM.NNN.STR",
+      "schema": "SYSCOMMENU.LOCAL_EXTRA_MODE.NNN.ITEM.NNN.STR",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified 1.1.141.3 0x699d00: Win32 right-click HMENU popup submenu item label (OS menu chrome boundary)."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.MANUAL",
+      "schema": "SYSCOMMENU.MANUAL",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.MANUAL), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.READ_SKIP",
+      "schema": "SYSCOMMENU.READ_SKIP",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.READ_SKIP), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.RETURN_SEL",
+      "schema": "SYSCOMMENU.RETURN_SEL",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.RETURN_SEL), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.SAVE",
+      "schema": "SYSCOMMENU.SAVE",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.SAVE), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.UNREAD_SKIP",
+      "schema": "SYSCOMMENU.UNREAD_SKIP",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.UNREAD_SKIP), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:SYSCOMMENU.VERSION",
+      "schema": "SYSCOMMENU.VERSION",
+      "category": "win32_hmenu_context_menu",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (SYSCOMMENU.VERSION), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:TWITTER.API_KEY",
+      "schema": "TWITTER.API_KEY",
+      "category": "legacy_twitter_oauth_desktop",
+      "presentInAnemoi": false,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (TWITTER.API_KEY), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:TWITTER.API_SECRET",
+      "schema": "TWITTER.API_SECRET",
+      "category": "legacy_twitter_oauth_desktop",
+      "presentInAnemoi": false,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (TWITTER.API_SECRET), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:TWITTER.CALLBACK_URL",
+      "schema": "TWITTER.CALLBACK_URL",
+      "category": "legacy_twitter_oauth_desktop",
+      "presentInAnemoi": false,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (TWITTER.CALLBACK_URL), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:WARNINGINFO.GAMEEND_WARNING_STR",
+      "schema": "WARNINGINFO.GAMEEND_WARNING_STR",
+      "category": "win32_messagebox_warning_strings",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (WARNINGINFO.GAMEEND_WARNING_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:WARNINGINFO.RESTART_WARNING_STR",
+      "schema": "WARNINGINFO.RESTART_WARNING_STR",
+      "category": "win32_messagebox_warning_strings",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (WARNINGINFO.RESTART_WARNING_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:WARNINGINFO.RETURNMENU_WARNING_STR",
+      "schema": "WARNINGINFO.RETURNMENU_WARNING_STR",
+      "category": "win32_messagebox_warning_strings",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (WARNINGINFO.RETURNMENU_WARNING_STR), explicitly classified as platform_boundary."
+    },
+    {
+      "id": "gameexe:WARNINGINFO.RETURNSEL_WARNING_STR",
+      "schema": "WARNINGINFO.RETURNSEL_WARNING_STR",
+      "category": "win32_messagebox_warning_strings",
+      "presentInAnemoi": true,
+      "disposition": "true_browser_boundary",
+      "notes": "Verified in 1.1.141.3 0x699d00/0x69d250: Win32 desktop dialog/menu/disc-check/OAuth key (WARNINGINFO.RETURNSEL_WARNING_STR), explicitly classified as platform_boundary."
+    }
+  ],
+  "nativePlatformBoundaryFunctions": [
+    {
+      "chunk": 1,
+      "index": 1,
+      "va": "0x68f530",
+      "role": "Central script-error reporter: fastcall(ECX=sink obj, EDX=code, stack arg1=severity-kind 1..13, arg2). Formats \"scene(line) msg\", modal MessageBox, records into sink vectors (elem 0x1c/0x18), appends `\\log.txt`",
+      "domain": "debugger_diagnostics",
+      "disposition": "browser_shimmed",
+      "evidence": "Native: `68f583 cmpl $0xd,%edx` early-return-1 path `68f59c movb $1,%al`; hook install `68f801 push $0x68f380; 68f806 push $0x5; 68f808 call *0xa17460` (SetWindowsHookExW) + GetCurrentThreadId `*0xa17220` at 68f7f9, Unhook `*0xa1745c` at 68fa4c; switch `68f81e cmpl $0xc,%eax` (arg1-1) → MessageBox wrapper 0x61aae0 per case; log path wide string a6eafc=`\\log.txt` pushed 68fb29. Win32 hook/dialog/file-append have no browser equivalent; TS intentionally drops only the dialog/log side-effect while preserving control flow at documented call sites: vm.ts:1422 (`resize only logs severity 2 via 0x68f530 … and keeps the size`), vm.ts:1526, tonecurve.ts:18-21"
+    },
+    {
+      "chunk": 1,
+      "index": 2,
+      "va": "0x6ca010",
+      "role": "COM HRESULT context-chain formatter: walks TLS frame list, builds error wstring in ECX",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "Native: `64 a1 2c` TLS deref 6ca08e/6ca0cb; loop end `6ca0ea cmpl (%eax),%esi; je 0x6ca63f`; per-node switch `6ca2d0 cmpl $0x4,%eax; jmpl *0x6ca678(,%eax,4)` cases call 0x6c8be0/0x6c8fe0/0x6c9300/0x6c94b0; wide strings a7d5d0=` においてエラーが発生しました。` (6ca1d2), a7a7b8=`%#lx` with hr from `-0x34(%esi)` (6ca335/6ca338), a6ab1c=` (` prefix. Depends on COM HRESULTs + fs:[0x2c] TLS stack; grep finds no HRESULT/hr= handling anywhere in TS siglus dirs (movie/audio are HTML-media reimplementations)"
+    },
+    {
+      "chunk": 1,
+      "index": 34,
+      "va": "0x6f32c0",
+      "role": "PCM/BGM branch start variant: same guards/`Play(0,0,1)`, stores arg→`+0x40`, two ticks, then `0x6f3820(this)`",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "`6f3302 cmpl $0,0x120(%edi)`, `6f331b call *0x30(%eax)` vtable+0x30, `6f3320 js` fail; success: `6f3326 movb $1,0x38`, ticks→`+0x20` (`6f332a`) and `+0x3c` (`6f3337`), arg `[ebp+8]`→`+0x40` (`6f3342–45`), `6f3353 call 0x6f3820`. DirectSoundBuffer Play plus immediate fade/volume application in `0x6f3820` (#50) is outside the browser; TS `start()` (`audio.ts:1074`) applies gain/fade via WebAudio with no pin-able 1:1 correspondence to the `+0x40` slot — not claimed MATCH, no proven divergence."
+    },
+    {
+      "chunk": 1,
+      "index": 61,
+      "va": "0x5db530",
+      "role": "MCI/WMP movie open + status poll",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "Native: `5db5a8 call *0xa175f0` = WINMM `mciSendStringW` with `@0xa6cb00 \"status SiglusMCIMovie mode wait\"`, buffer 0x100; mode `[this+0xa0]==1` polls COM object `[0x4e1f27c]` via `5db66a call *0x2c(%ecx)`, codes 525/526/529→1/2/3 (`5db686 sub $0x20d`), 1..9→[1,3,2,1,1,1,2,1,2] via jump table @0x5db6fc. WinMM MCI + WMP COM cannot run in browser; TS uses configuration `moviePlayer:'mci'\\"
+    },
+    {
+      "chunk": 1,
+      "index": 63,
+      "va": "0x60f220",
+      "role": "Stream-pool idle scan (348-byte slots), returns 1/2/0",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "No direct callees: `60f26a call *%ecx` WaitForSingleObject(handle,-1), `60f278 call *0xa17354` ReleaseSemaphore(handle,1,0); stride `60f2bf add $0x15c`; flags `[slot+0x38]`/`[slot+0x4c]`; returns 1 @60f2fb, 2 @60f3bb, 0 @60f3c7. Win32 semaphore-guarded native streaming threads; TS platform kernel32 implements only mutex WaitForSingleObject (src/native/kernel32/library.ts:275, no ReleaseSemaphore) and audio uses WebAudio/worker lanes (src/engines/siglus/audio.ts:152)."
+    },
+    {
+      "chunk": 1,
+      "index": 67,
+      "va": "0x6a32e0",
+      "role": "Gameexe.dat line-error formatter; always returns false",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "Builds `\"\"` (@0xa500a0) + `\"\\n\"` (@0xa51664) + format @0xa79630 `\"Gameexe.dat エラー %d 行目\\n\"` (len 0x16 @6a3379) with line=`[this+0xa52da8]+1` (`incl` @6a3367), displays via 6ca7d0 @6a33dc (→539b20/6c9f70 native error output), `6a343a xorb %al,%al`. Modal Win32 error display; TS Gameexe parser is data-only (src/engines/siglus/configuration.ts:196 `SiglusConfiguration`)."
+    },
+    {
+      "chunk": 1,
+      "index": 69,
+      "va": "0x60ee80",
+      "role": "Rotating stream-pool acquire + wav create (348B slots)",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "Cursor `[this+0xb4]`, slot=`imul $0x15c,[this+0xb4]` @60eee0, Wait/Release @60eef5/60ef06, idle test byte `[slot+0x38]==0`, advance `incl; cltd; idiv` modulo count @60ef35-37 (edx stored back @60ef3c), creates wav via 612520 (string `'wav'`) @60ef82, optional out-index store @60ef91, `ret $0x1c` @60efd1 (thiscall + out-ptr + by-value wstring). Semaphore/thread pool replaced in TS by WebAudio + `WorkerPoolLane` (audio.ts:152); TS rotating SE allocation analogue is audio.ts:910-919 (`allocateSeVoice`, different pool 0x5d9200)."
+    },
+    {
+      "chunk": 1,
+      "index": 138,
+      "va": "0x6b4430",
+      "role": "Build native Win32 system/debug menu (labels + command IDs 1001–3204)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "Native: SEH prologue `6b4448 push $0x9e8603` (state id, non-semantic); repeated pattern `push $strVA; call 0x531f80` (wstring assign), `push $id; call 0x6d9d70` (add item, e.g. `6b44aa push $0x4b0`), `call 0x532030` (dtor); imports `USER32::CreateMenu/DestroyMenu/GetMenuItemCount/InsertMenuItemW`; strings include `Direct3D 情報`, `Flag.ini 情報`, `エラー情報 ( F8 )`, `トレース ( F3 )`, `最初から始める ( F1 )`, `front/back/next.object`, `ＣＧテーブル情報`. Sole caller `0x639550`. Win32 HWND menu construction has no browser equivalent; TS uses DOM UI (e.g. `player.ts:897-942` configuration wiring). Two fn-ptr refs pushed (`0x531fd0` at `6b65c9/6b65ff`) are callback registrations, also platform-bound."
+    },
+    {
+      "chunk": 1,
+      "index": 141,
+      "va": "0x690150",
+      "role": "Load `\\Flag.ini` into global/title flag arrays: resizes flag vector to ≥20 entries (`cmpl $0x14,%ecx` at `6901ab`), `GetFileAttributesW` gate, line parse for `title_flag` and `bit/bit2/bit4/bit8/bit16` with mask `0x20` default (`6907d5 movl $0x20,-0x178(%ebp)`), `bit2→2` (`690ac3`), `bit→1` (`690b03`), `[idx]` via `0x5b/0x5d`+`6be110` atoi (`690b52–690b99`), `:` value separator (`690b81 cmpb $0x3a`)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "browser_shimmed",
+      "evidence": "Native persistence is the on-disk `Flag.ini` (`690239 call *0xa17360`; `69023f cmpl $-1,%eax`; `690248 testb $0x10,%al`; read `69027e call 0x6c8580`; fail log `Flag.ini が読み込めませんでした。` at `690297`). TS replaces file persistence with the browser save store (`player.ts:2554-2555` localStorage `:gallery`; restore `player.ts:1195-1198`), while the bit-view semantics match: `vm.ts:995` (3=bit1, 4=bit2/2, 5=bit4/4, 6=bit16/16, 7=bit8/8) and `player.ts:2080-2110`. No `Flag.ini` parser exists in TS by platform design."
+    },
+    {
+      "chunk": 1,
+      "index": 145,
+      "va": "0x63d080",
+      "role": "Direct3D9 adapter enumeration/init: resolves `Direct3DCreate9` (`63d0e4`), fail log `Direct3D インターフェイスの構築に失敗しました。` (`63d112`), vtable calls `[EAX+8]` (`63d1e9`), `[ECX+0x10]` (`63d238`), `[ECX+0x14]` (`63d2ba`), `EnumDisplaySettingsExW`/`MultiByteToWideChar` imports, adapter log `- アダプタ%d=%s version=%s (%s)` (`63d80c`)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "Desktop D3D9 hardware enumeration; the browser host substitutes WebGL (no adapter/version reporting in the Siglus TS dirs)."
+    },
+    {
+      "chunk": 1,
+      "index": 147,
+      "va": "0x63e090",
+      "role": "Direct3D device/state/view/effect creation + caps logging: `Direct3D のデバイスを作成しました。` (`63e19a`), `- ビデオメモリ=`/`MByte` (`63e240/63e257`), state/view init success (`63eb66/63ecfc`), effect (`63ed5f`), `MS ゴシック`+`D3DXCreateFont` (`63edc5/63ee03`), caps probes `[EAX+4]` (`63ece9/63ecf9`), `[EAX+8]` (`63eec5`); wipe buffers via `0x63f650`",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "D3D9 device/caps surface; browser rendering is WebGL2 in `display.ts`, with no D3D caps/mipmap/font-object semantics to match."
+    },
+    {
+      "chunk": 1,
+      "index": 148,
+      "va": "0x63b3a0",
+      "role": "Installation/setup resolution: `GetFileAttributesW` directory checks (`63b4d6 call *0xa17360`, `63b4dc cmpl $-1,%eax`, `63b4e1 testb $0x10,%al`), registry `SoftWare\\` + `RegOpenKeyExW` (`63b52f`, `63b5db call *0xa17000`), values `exe_dir`/`dat_dir`/`dat_setup`/`savedata`, drive-letter disc scan (`:\\\\ にディスクが見つかりました。` `63b9ef`), `\\__DEBUG_LOG` marker (`63be67`)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "Win32 registry + physical disc/drive probing is outside the browser; TS installation detection lives in the platform layer (`installation-markers.ts:7-29`, Scene.pck signature probe) by design."
+    },
+    {
+      "chunk": 1,
+      "index": 153,
+      "va": "0x65f410",
+      "role": "Load `\\system.ini` system settings: `GetFileAttributesW` gate (`65f486 call *0xa17360`, `65f48c cmpl $-1,%eax`/`je`, `65f495 testb $0x10,%al`/`jne`), zero three fields (`65f49d–65f4b1`), line read `0x6c8580`, keys `#D3D.ADAPTER_NO` (`65f817`), `#D3D.HARDWARE_VERTEX` (`65f865`), `#D3D.PRESENT_INTERVAL` (`65f8b8`), `#D3D.USE_MIPMAP` (`65f925`), `#D3D.WIPE_BUFFER_COUNT` (`65f978`), `#DS.PLAY_SILENT_SOUND` (`65f9e9`), `#MOVIE_TYPE` (`65fa39`), success log (`65fb24`)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "All seven knobs are D3D9/DirectSound/MCI host settings; no `system.ini` reader exists in the Siglus TS dirs (grep: only an unrelated `PLAY_SILENT_SOUND_ONOFF` volume-table entry at `player.ts:168`). Browser host substitutes WebGL/WebAudio/HTMLVideo."
+    },
+    {
+      "chunk": 1,
+      "index": 156,
+      "va": "0x68e2e0",
+      "role": "Debug-window info text builder: vtable call on `[0xae1aa0]` debug object (`68e345 call *0x8(%eax)`), per-root sections `A/B/C/D/E/F/X/S/G/Z/M/L/K` (`68e366`…), `db_wnd_info_flag_%s`+`フラグ%s` (`68e635/68e6a8`), `db_wnd_info_flag_ini_%02d` (`68e738`), `back/front/next_object` + `excall_*` (`68e838–68e942`), `db_wnd_info_object_%s`+`オブジェクト情報（` (`68eaa8/68eb2c`); loops bounded by `cmpl $0x2d0,%eax` (`68e81e`, 720) and `cmpl $0x90,%esi` (`68ed01`, 144)",
+      "domain": "debugger_diagnostics",
+      "disposition": "true_browser_boundary",
+      "evidence": "Desktop SiglusDebugger window feed; TS has no debugger window surface (grep `db_wnd_info`: no hits in Siglus TS)."
+    },
+    {
+      "chunk": 1,
+      "index": 159,
+      "va": "0x6619b0",
+      "role": "Load save slot by index (`__fastcall` ECX=slot, plain `ret` at `662312`): signed bounds — `6619fd testl %edx,%edx`/`js 0x6622f3`, total from globals (`661a05–661a16`: `[0xae1abc+0x14834]+[+0x14830]+[+0x1482c]`), `661a1c cmpl %edx,%ecx`/`jle 0x6622f3`; clears save struct strings/vectors at `[0xae1aac]+0x20…0x80` (`661a39–661aa7`); path+read+parse callees `0x65dd70/0x6c7b90/0x5e6010/0x65e4e0/0x5c2270`; success log `セーブデータを読み込みました。` (`66228d` via `6622b5 call 0x68f530`), `6622c8 movb $1,-0x1291(%ebp)`, return byte `6622eb movb ...,%al`; bounds-fail return `6622f3 xorb %al,%al`. Shared-ptr pairs `662228/662239/662255/662266`",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "browser_shimmed",
+      "evidence": "Native save-file IO (Win32 paths + native binary parse) is replaced by the browser save store; the TS-visible bounds/return semantics match: unified signed slot space `player.ts:8402-8411` (`abs<0 \\"
+    },
+    {
+      "chunk": 1,
+      "index": 161,
+      "va": "0x68c4c0",
+      "role": "Build all mouse-cursor HICONs from the cursor table (stride 28 at global+0xd5c8, count at +0xf1c8), 32×32 GDI bitmaps + `CreateIconIndirect` per patno",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "browser_shimmed",
+      "evidence": "Native: entry idx bounds `68c50c js` (signed idx<0) and `68c518 cmpl %edx,0xf1c8(%ecx); 68c51e jle` (idx≥count) → exit; per-entry loop `68ccf7 cmpl -0x16c(%ebp),%eax; 68ccfd jl` over count; size clamp `68ca97 cmpl $0x20,%eax; 68ca9d cmovgl %esi` (esi=0x20) and same for height at 68caa0; `CreateBitmap` via import thunk `68cb44 calll *0xa170b4` with pushes `0,1,1,0x20,0x20` (68cb38-42); hotspot taken from entry fields +0x14/+0x18 (`68ca11 movl 0x14(%ecx)`, `68ca1a movl 0x18(%ecx)`) into ICONINFO at 68cb54/68cb57; `CreateIconIndirect` `68cb8c calll *0xa17474`; failure log severity 2, string a73f48=`%d 番目のマウスカーソルの作成に失敗しました。` at 68cbcb/68cc18. GDI bitmap/icon creation has no browser equivalent; TS instead lazy-loads one CSS cursor (`player.ts:6742-6777`, hotspot read as uint16 LE at bytes 6/8, `player.ts:6761-6768`) with bounds in `effectiveMouseCursor` (`player.ts:6670-6675`). Indirect `[eax+4]/[eax+8]` sites are ATL lock-xadd refcount releases of temp objects, not cursor logic."
+    },
+    {
+      "chunk": 1,
+      "index": 176,
+      "va": "0x63c780",
+      "role": "Read DirectX version from registry `HKLM\\Software\\Microsoft\\DirectX` `Version`, map to label via length/equality table + probes, log formatted result",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "Native: subkey assign a6f48c=`Software\\Microsoft\\DirectX` (63c807, len 0x1a), value name a6f47c=`Version` (63c7e0, len 7), query `63c827 movl $0x80000002,%ecx` (HKEY_LOCAL_MACHINE) + `63c830 calll 0x6c3b60`; success flag `63c83f movb %al,-0x5d(%ebp)`, fail → `63cd11 pushl $0xa6f7bc` (`DirectX=不明なバージョン`) severity 5 at 63cd40; len-9 compare vs a6f4c4=`4.02.0095` (63c905-63c911 `calll 0x539e30`) → `1.0` a6f4d8, len-12 vs `4.03.00.1096` → `2.0`; probe chain `63c97b calll 0x5dbe60` → labels `3.0`/`5.0`/`7.0a`/`9.0c or later` etc.; final format a6f790=`DirectX バージョン=%s(%s)` (len 0x14 at 63cc90) severity 5. Windows registry + DirectX versioning do not exist in the browser; TS grep for `DirectX` in siglus dirs is empty."
+    },
+    {
+      "chunk": 1,
+      "index": 178,
+      "va": "0x627170",
+      "role": "Create capture texture + depth-stencil (D3D) sized arg1×arg2, log `%d x %d` failures, return success byte",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "Native: halfwidth name assign a697e8=`ｷｬﾌﾟﾁｬｰ` len 7 (6271ea-6271f6); create call `627217 calll 0x6ada00` with pushes incl. `627206 pushl $0x401` (1025) and `627204 pushl $0x15` (21); pair stored from EAX fields (62721c-627232); if first==0 → log a6e420=`キャプチャー用のテクスチャの作成に失敗しました。(%d x %d)\\n` severity 2 (6272d0-627312, `6272a3 cmpl $0x0,-0x78(%ebp)`); second create `62735f calll 0x6b0890`, if slot==0 → log a6e468=`キャプチャー用の深度ステンシルバッファの作成に失敗しました。(%d x %d)\\n` (627423-627465); final `6274cb calll 0x6ada00` (0,2,21,0…) and success byte `6276ac movb -0x59(%ebp),%al`, `retl $0x8`. D3D texture/depth creation is outside the browser; TS capture uses 2D canvas surfaces (`capture.ts:152-166`). Indirect sites are ATL releases."
+    },
+    {
+      "chunk": 1,
+      "index": 179,
+      "va": "0x61a440",
+      "role": "Load SiglusDebugger3.dll, resolve 15 exports via GetProcAddress, version-gate via get_major/minor_version",
+      "domain": "debugger_diagnostics",
+      "disposition": "true_browser_boundary",
+      "evidence": "Native: guards `61a4be cmpb $0x0,0x41(%eax); jne exit`; `LoadLibraryW` thunk `61a4c8 movl 0xa17204,%edi; 61a4ce pushl $0xa6dab8` (=`SiglusDebugger3.dll`) `61a4d3 calll *%edi`, fallback path-join with a51174=`\\` (61a4e7-61a53a); `GetProcAddress` thunk `61a553 movl 0xa17200,%edi` then 15 resolutions stored at this+4..+0x34 (names a6dbcc…a6dcf4: get_major_version/get_minor_version/lv_*/lb_*), each `pushl (%esi); calll *%edi` e.g. 61a55f-61a5fb; completeness chain `61a603 testl %ecx,%ecx` … `61a683 testl %eax,%eax` over ptrs +8..+0x34, missing → log a6dcf4=`debug.dll 内に必要な関数が見つかりませんでした。` severity 3 (61a813-61a84a); version calls through stored ptrs `61a692 calll *%ecx`, `61a6a0 calll *%ecx`, byte-compare gate `61a74f cmpb (%edx),%al` … 61a766 (4 bytes) else log a6dd88=`debug.dll のバージョンが不正です。` severity 5 (61a7c2-61a7e8), success log a6dd60 severity 5 (61a783-61a7a6); sets global byte (`61a989 movb $0x1,(%eax)`). Native DLL loading/debugger attach has no browser equivalent; TS grep for SiglusDebugger/debug.dll is empty."
+    },
+    {
+      "chunk": 1,
+      "index": 185,
+      "va": "0x62e020",
+      "role": "Hidden dummy-window wrapper around callee `0x62db10` with a MessageBox retry loop",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Early return 1: `62e062 call 0x6c22c0`, `62e073 cmpl %eax,0xb80(%edx)` ([0xae1a50]+0xb80) / `jne` else `62e07b movb $1,%al`. Dummy window: vtable `0xa7d720` store (`62e090 movl $0xa7d720,-0xf0(%ebp)`; string at 0xa7d720 = `ﾌﾞｼﾞｪｸﾄ`), name `'dummy'` (`0xa6aad4`, assign `62e0cc call 0x531e70`), create `62e0ef call 0x6d5510` (arg `0x91`); style probe `62e16d pushl $-0x10` / `calll *%esi` GetWindowLongW, visible-bit `62e172 testl $0x10000000,%eax` / `ja` skip, `62e17b pushl $5` / `calll *%edi` ShowWindow; `62e18d pushl $0x3e8` / `calll *0xa1720c` Sleep(1000); wrapped op `62e1aa call 0x62db10` (ECX/EDX restored from entry, arg `[ebp+8]`); hide `62e1ce–62e1d6` ShowWindow(0); result==0 path loops MessageBox (`62e2cc calll *0xa174f8` MessageBoxW, flags `0x41` at `62e2be`) while result==2 (`62e2db cmpl $0x2,%esi`); alt path `62e429 call 0x61aae0` (EDX=0x40); destroy `62e45a call 0x6d54b0`; return result byte (`62e45f`). Imports: Sleep, GetWindowLongW, MessageBoxW, SendMessageW, ShowWindow, UpdateWindow. Win32 window/dialog/sleep mechanics have no browser equivalent; script-observable semantics live in callee `0x62db10` (not this batch)."
+    },
+    {
+      "chunk": 1,
+      "index": 194,
+      "va": "0x632710",
+      "role": "Main timer tick on the giant player object: `timeGetTime` delta scaled into three fixed-point (÷16) clocks, with keyboard speed modifiers and auto-skip ×32",
+      "domain": "other_os_plumbing",
+      "disposition": "browser_shimmed",
+      "evidence": "Clock: `63271b calll *0xa175e8` (timeGetTime IAT) → delta vs `[ebx+0x679a0]` prev (`63272f subl %esi,%edi`), store prev/delta (`632729/632733`), 64-bit total add with carry (`63273f addl %eax,0x679a8` / `632747 adcl %edx,0x679ac` after `cltd`). Base scaled delta `<<4` to channels `+0x679b4/+0x679c0/+0x679cc` (`63274f shll $4,%edi` stores `632754/63275a/632760`). Modifier keys via aggregate matcher `0x645a20` (ECX=`[0xae1a9c]`, EDX=VK): Shift(0x10)+Ctrl(0x11) → flag `+0x66ff6=1` (`632794 cmpb [ebx+0x66ff2]` gate, `63279d movb $1`); Ctrl alone → `+0x66ff5=1` (`6327c1–6327ca`); flag clear paths zero channels (`6327e8–632803` gated by `[eax+0x351]`/byte `+0x6710c`). Auto-skip: `632820 call 0x62f000` true → ch1/ch2 `shll $5` ×32 (`63282f/63283e`), ch0 unscaled, jump to integrate. Else if `[ebx+0x66f28]!=0` (`632846`): Home(0x24)+End(0x23) both → zero all channels (`632859–63289d`); Insert(0x2d) → `shll $2` ×4 (`6328b2–6328eb`); Delete(0x2e) → ×2 (`6328fa–632915 addl %eax,%eax`); Home(0x24) → ceil-div4 (`63295a cltd`/`63295b andl $3`/`632960 sarl $2`); End(0x23) → ceil-div8 (`6329b5 andl $7`/`6329ba sarl $3`). Integrate per channel: `idivl %esi` (esi=16) signed trunc (`6329f4`), remainder into frac field, carry `frac-=16; chan++` when `frac>=16` signed (`632a0c cmpl $0x10` / `jl` skip, `632a11 addl $-0x10`); accumulate ints to `[+0x679b0/+0x679bc/+0x679c8]` (`632a89–632a97`); always return 1 (`632a8f movb $1,%al`). WinMM clock + VK polling are platform services; TS uses `performance.now()` deadlines (e.g. `player.ts:1542–1545` totalPlayTime, delay waits) with no Insert/Delete/Home/End momentary scaling — the `[+0x66f28]` gate writers (lea-passed at `0x646302`/`0x646e35`) are unpinned, so no DISCREPANCY is claimed."
+    },
+    {
+      "chunk": 2,
+      "index": 210,
+      "va": "0x61ab30",
+      "role": "MessageBoxW Yes/No question dialog (style 0x34)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "disable `61ac50` cl=0 (`61ab4c`), title global+0x1c, `push $0x34` (`61ab7f`), MessageBoxW `*0xa174f8` (`61ab89`), re-enable. Save-gate IDNO abort flow covered by `saveOverwriteConfirm` hook (`player.ts:815`, chunk-1 #58); generic Win32 dialog has no browser equivalent."
+    },
+    {
+      "chunk": 2,
+      "index": 214,
+      "va": "0x65df00",
+      "role": "Verified file write (clear readonly, write, reread+memcmp, delete-on-mismatch, retry)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "browser_shimmed",
+      "evidence": "Get/SetFileAttributesW (`65df3a/65df4f`), write `6c8aa0`, Sleep(0), reload+memcmp (`65dfd3`), delete-on-mismatch retry (`65e038`). Win32 filesystem semantics; TS IndexedDbStore is the replacement."
+    },
+    {
+      "chunk": 2,
+      "index": 215,
+      "va": "0x6ada00",
+      "role": "D3D texture factory + global pool registration (indirect=5)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "alloc 0x28 (`6ada3d`), ctor `6aa680`, create `707a60` (`6adace`, string `C_d3d_texture::create`); id from global `4e20a7c` (`6adb4a`); pool insert `5770f0/6b1a80`. Indirects all `lock xadd` +4/+8 releases. D3D9 desktop-only; canvas replaces it."
+    },
+    {
+      "chunk": 2,
+      "index": 224,
+      "va": "0x5d04d0",
+      "role": "Record draw object at (x,y) into global draw list, then render",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "arg<0 returns (`5d04dc/5d04eb`); appends records via `682f20` (`5d0506`); renders `669a00` (`5d05ca`), stores to render object (`5d0607`). Native D3D draw-list recording; TS DOM/WebGL paint has no such list."
+    },
+    {
+      "chunk": 2,
+      "index": 229,
+      "va": "0x659640",
+      "role": "Create mask texture from pattern descriptor",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "guards empty/w/h==0 → false (`65966e-683`); create `6ada00` (`6596bc`), lock/copy `6db770` (`659716`), unlock. D3D texture plumbing; TS wipe values (`wipe.ts:455`) mirror the zero-size guard."
+    },
+    {
+      "chunk": 2,
+      "index": 234,
+      "va": "0x6f2760",
+      "role": "Stop/reset audio device with semaphore wait (indirect=2)",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "arg0 skips wait (`6f2787`); wait `*0xa17350` (`6f2799`); reset `6f28b0`; COM release vt+4/+8 (`6f27e6/f5`); release semaphore; always return 1 (`6f2807`). TS `resetPlayback` (`audio.ts:1742-1767`) mirrors `6f28b0`; Win32 sync has no web counterpart."
+    },
+    {
+      "chunk": 2,
+      "index": 243,
+      "va": "0x6d54b0",
+      "role": "Icon-holder destructor (fan-in 73)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "vtable swaps, `DestroyIcon` `*0xa17478` on +0x70/+0x74, sub-dtors. TS holds no HICON; platform impl `user32/library.ts:537`."
+    },
+    {
+      "chunk": 2,
+      "index": 250,
+      "va": "0x66e150",
+      "role": "Find CD-ROM drive letter A–Z",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "SetErrorMode save, per-letter `GetDriveTypeW==5` (`*0xa171d8`), directory bit `0x10`. Browser platform returns no drives by design (`windows-drives.ts:13-35`); Siglus loads from mounted root."
+    },
+    {
+      "chunk": 2,
+      "index": 275,
+      "va": "0x669860",
+      "role": "Menu-context setup (idx≤999 resolve, always return 1)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "`cmp $0x3e7/ja` skip-resolve (`6698ac`); +0x2c8=2; gate byte → `[ae1a34+0xcc]=1`. Consumed by Win32 popup path (#279); TS syscom menus are DOM-based."
+    },
+    {
+      "chunk": 2,
+      "index": 276,
+      "va": "0x6f31f0",
+      "role": "Audio play-start: DSound Play via vtable +0x30/+0x48 (indirect=2)",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "genuine dispatch (not release pattern): `call *0x30(%eax)`/`*0x48(%ecx)`, HRESULT<0 fail; semaphore wait/release. TS WebAudio start (`audio.ts:1117`) records state equivalently."
+    },
+    {
+      "chunk": 2,
+      "index": 279,
+      "va": "0x66b680",
+      "role": "Popup-menu dispatch (custom vs CreatePopupMenu)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "browser_shimmed",
+      "evidence": "`[global+0xcc]!=0` → `669940` else CreatePopupMenu/Track/Destroy (`*0xa17588/70`). TS browser syscom menus (`windows-menus.ts:191`); return-bool contract preserved."
+    },
+    {
+      "chunk": 2,
+      "index": 294,
+      "va": "0x60d780",
+      "role": "Voice \"actively playing\" predicate (semaphore-guarded bytes)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "browser_shimmed",
+      "evidence": "Wait/Release `*0xa17350/54` per byte; +0x38 set ∧ +0x4c clear ∧ +0x39 clear → 1 (`60d7ad/cf/f5`). TS folds state into `audio.channelState` single-threaded; near-miss (paused-state internal difference has no script-observable consumer proven) rejected."
+    },
+    {
+      "chunk": 2,
+      "index": 312,
+      "va": "0x6f36d0",
+      "role": "Semaphore wake (wait infinite, release 1, store flag)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "`[this]!=0` → Wait `6f36e4`, Release `6f36f2`; arg byte → +0x28 both paths. Win32 sync; no browser equivalent."
+    },
+    {
+      "chunk": 2,
+      "index": 315,
+      "va": "0x663200",
+      "role": "Serialize giant system struct tail to byte buffer for `\\config.sav`",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "browser_shimmed",
+      "evidence": "56× reserve+store (`5a4cb0`), dword/byte/vector/wstring fields at +0x67220..; sole caller `660740` compresses+writes `\\config.sav`. TS `localStorage` JSON (`player.ts:1587-1607`) replaces medium; byte format is storage-internal."
+    },
+    {
+      "chunk": 2,
+      "index": 316,
+      "va": "0x6b9000",
+      "role": "Split-file verifier: probe `<base>.000…015`, interleave+XOR, MD5/8-byte compare (indirect=3)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "`\".%03d\"` suffix (`6b90fd`), GetFileAttributesW probe loop ≤0x10 (`6b954e`), XOR-seek, MD5 init consts (`6b9855`). Only caller `62db10` physical-media `:\\dummy` poll with Sleep(1000). No TS script path."
+    },
+    {
+      "chunk": 2,
+      "index": 317,
+      "va": "0x6c6600",
+      "role": "GetSaveFileNameW wrapper (capture save)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "OPENFILENAMEW size 0x58, flags `0x80002` (`6c6dde`), call `*0xa17064`; cancel→empty. TS download anchor (`configuration.ts:670-734`)."
+    },
+    {
+      "chunk": 2,
+      "index": 318,
+      "va": "0x6c5d40",
+      "role": "GetOpenFileNameW wrapper (capture open)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "flags `0x80000` (`6c651e`), call `*0xa17060`; cancel→empty mirrored by TS returning undefined. TS `<input type=file>` (`configuration.ts:736-754`)."
+    },
+    {
+      "chunk": 2,
+      "index": 320,
+      "va": "0x6d8060",
+      "role": "Persist ListView column widths/orders as `header_<name>_width/_order`",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "LVM_GETHEADER `0x101F` (`6d80be`), column width/order queries, formats `header_`/`_width`/`_order` strings. No ListView or `header_` keys anywhere in TS; browser UI has no such control."
+    },
+    {
+      "chunk": 2,
+      "index": 321,
+      "va": "0x592a30",
+      "role": "WM_INITDIALOG handler for error-check config dialog",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "registers controls 1134=`lv`, 1245=`chk_only_error`; spin inits {7,0,100}/{7,0,300}; list items type/error. No such dialog in TS `configuration.ts` (templates 115/124/127/302 only)."
+    },
+    {
+      "chunk": 2,
+      "index": 323,
+      "va": "0x61bc80",
+      "role": "Resolve GAN path: candidate search + `\\gan\\<arg>.gan`, first non-dir hit",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "appends `\\gan\\`+`.`+`gan`; GetFileAttributesW `61bfe6` −1/dir → next candidate. TS `files.get('gan/'+name+'.gan')` (`display.ts:5971,6051`) equivalent for valid installs."
+    },
+    {
+      "chunk": 2,
+      "index": 325,
+      "va": "0x706f50",
+      "role": "Global surface-registry sync, index clamped [0,count-1] (indirect=8)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "create/update per entry; clamp `707131-13b` mirrors TS `display.ts:3129`. Indirects are intrusive refcount destroy slots (+4/+8 after lock-xadd), identified."
+    },
+    {
+      "chunk": 2,
+      "index": 326,
+      "va": "0x6fed90",
+      "role": "Allocate/convert image buffers, format dispatch (indirect=8)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "dispatch table `[a566c0+mode*4]` modes 0–3; gates return −23/−1. D3D-era buffer plumbing; TS Canvas/WebGL."
+    },
+    {
+      "chunk": 2,
+      "index": 327,
+      "va": "0x70c9c0",
+      "role": "D3D capability gate (PS≥2.0, maxTex≥2048) + surface creation (indirect=4)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "`cmp 0xffff0200,jae` (`70ca03`); <0x800 builds Japanese size error (`a8243c`); creates via vtable +0x28. TS device layer always PS_3_0 (`d3d9/webgl2/device.ts:446`)."
+    },
+    {
+      "chunk": 2,
+      "index": 329,
+      "va": "0x6c8be0",
+      "role": "errno → localized strerror table (81 entries)",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "gates js/`cmp 0x51,jae` (`6c8c61/6c8c6a`); table `ac4554[i*8]`; CRT fallback `76f573`. Caller is SEH/error formatter (#340 cluster); no TS strerror table."
+    },
+    {
+      "chunk": 2,
+      "index": 330,
+      "va": "0x6eb4f0",
+      "role": "Audio sample-format/polarity conversion by mode (indirect=1)",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "sum-of-min(b,256−b) polarity choice, transforms by mode byte +0x14e, callback +0x174. TS WebAudio/WASM decoders normalize formats in browser."
+    },
+    {
+      "chunk": 2,
+      "index": 338,
+      "va": "0x5ebca0",
+      "role": "Preset-table object placement (grid divide, kind 0–3)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "id/enabled/table/w-h gates → no-op return; coords from preset tables applied via `638350/638800`. TS runs equivalent script routines (`player.ts:5452`) via VM instead of native tables."
+    },
+    {
+      "chunk": 2,
+      "index": 340,
+      "va": "0x6c8fe0",
+      "role": "FormatMessageW wrapper (strip trailing CRLF only)",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "`FormatMessageW(0x1100,…,0x400)` (`6c9066`), LocalFree, trim `\\r\\n` iff last two are CR/LF (`6c91fb`). TS kernel32 returns text+CRLF per Win32 contract (`library.ts:436`); trimming is Siglus-caller presentation logic."
+    },
+    {
+      "chunk": 2,
+      "index": 344,
+      "va": "0x6ff230",
+      "role": "Texture alloc/resize + chained copies (indirect=4)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "dim validation, overflow guards → ret −23 (`6ff519`); allocs via import ptrs; downscale loop `6fde40`. D3D texture plumbing; TS Canvas/Surface."
+    },
+    {
+      "chunk": 2,
+      "index": 350,
+      "va": "0x66f4a0",
+      "role": "Direct3D device-lost restore poll (Sleep 100)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "guard byte skip (`66f4de`); Japanese device-lost/restored logs; poll loop Sleep(100) `*0xa1720c` (`66f629`). TS WebGL context loss throws (`webgl-draw.ts:626`); no poll equivalent."
+    },
+    {
+      "chunk": 2,
+      "index": 357,
+      "va": "0x610780",
+      "role": "Singleton init semaphore + zeroed config block",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "CreateSemaphoreW `*0xa17348` (`61078d`), ~90 fields zeroed, Wait/Release `*0xa17350/54`. TS process-instance host notes browser cannot acquire kernel mutex (`windows-process-instance.ts:12-28`)."
+    },
+    {
+      "chunk": 2,
+      "index": 360,
+      "va": "0x6c8800",
+      "role": "Write string vector to text file (lines joined by `\\n`)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "open \"wt\" (`a7aff0`) via `6c7b90`; fail→0; last entry bare (no trailing newline, `(3n-3)*8` at `6c8a08`). Caller context save-folder creation; TS saves go to browser storage."
+    },
+    {
+      "chunk": 2,
+      "index": 361,
+      "va": "0x6248a0",
+      "role": "Resolution-change warning dialog + apply",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "DialogBoxParamW (`6249bc`, template 0x94, proc `6d1430`); return==2 copies pending fields, mode dispatch `6233c0/623500/623990`. TS `configuration.ts:498-508` explains browser limitation (README documented decision)."
+    },
+    {
+      "chunk": 2,
+      "index": 366,
+      "va": "0x67cc60",
+      "role": "App teardown: hide/destroy windows, delete GDI",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "per-object ShowWindow(0) if visible (`67cd20`), DestroyWindow, DeleteObject (`67cd42`); returns AL=0 always (`67cec1`). TS GC + platform window layer."
+    },
+    {
+      "chunk": 2,
+      "index": 368,
+      "va": "0x693700",
+      "role": "Load first `*.ico` as window icon (32px + 16px)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "find-first `*`/`ico` (`a7433c/a74340`); LoadImageW IMAGE_ICON 32×32 (`693889`) and 16×16 (`6938eb`), LR_LOADFROMFILE. Integrator: OS window/taskbar chrome with no script-visible return or state (cf. chunk-1 #243 DestroyIcon, #176 registry — platform boundary); browser favicon is host UI, not engine semantics. Examined, not counted as discrepancy."
+    },
+    {
+      "chunk": 2,
+      "index": 378,
+      "va": "0x62f890",
+      "role": "Cursor-warp animation (SetCursorPos) + input hold-repeat",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "warp interp + SetCursorPos `*0xa173e8` (`62f8f7`); hold-repeat 500ms/50ms (`62fa8d/62fa7e imul $0x32`). Browser cannot warp OS cursor (`display.ts:1504-1512` instant logical pointer); hold semantics in `joypad.ts` (different leaf, near-miss noted)."
+    },
+    {
+      "chunk": 2,
+      "index": 379,
+      "va": "0x6d41b0",
+      "role": "WM_GETTEXT fetch wrapper into wstring",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "SendMessageW GETTEXTLENGTH (`6d4234`) / GETTEXT (`6d4271`), re-measure wcslen (`6d4291`). TS platform user32 implements both (`windows.ts:461-463,808+`); engine-side fetch has no web counterpart."
+    },
+    {
+      "chunk": 2,
+      "index": 382,
+      "va": "0x68d5b0",
+      "role": "Open-file dialog wrapper (\"open\" title)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "bail if this+0xa8==0 (`68d5ef`); builds title wstring (`a73fac`); dialog impl `6cc890` (`68d6bf`); return result≠0. TS platform picker host (`windows-picker.ts:18-21`)."
+    },
+    {
+      "chunk": 2,
+      "index": 383,
+      "va": "0x6d5860",
+      "role": "Window-proc cursor/drag dispatcher (fan-in 17)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "WM_SETCURSOR LoadCursor (`6d58ed`), WM_MOUSEMOVE GetCursorPos axis-select (`6d5983`), WM_LBUTTONDOWN drag clamp (`6d5a20`). TS DOM pointer events + CSS cursor; no arithmetic counterpart."
+    },
+    {
+      "chunk": 2,
+      "index": 386,
+      "va": "0x632ab0",
+      "role": "Main-loop input poll (fullscreen toggles, key polls)",
+      "domain": "other_os_plumbing",
+      "disposition": "browser_shimmed",
+      "evidence": "fullscreen toggles `6241e0/6242e0` gated (`632aba`); mode skips; key polls `645ff0/646030/645a20` codes; always return 1. TS DOM events + `browser-fullscreen.ts`."
+    },
+    {
+      "chunk": 2,
+      "index": 393,
+      "va": "0x623770",
+      "role": "Main-window client-size setter on global HWND",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "SetWindowLong style (`6237a6`), GetWindowRect/ClientToScreen, null-arg centering trunc-div2 (`623859 sar`), AdjustWindowRectEx (`6238b0`), SetWindowPos. TS platform layer (`windows-top-level-window.ts:75,208`); browser centering is CSS."
+    },
+    {
+      "chunk": 2,
+      "index": 396,
+      "va": "0x6cc670",
+      "role": "Dialog filename resolver (caller 0x6cc890)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "temp vector via `6cba70`, validate `6cbca0`; success copies to out, failure self-copies (`6cc82d`); early-out argC+0x10==0. File-dialog cluster with #382; TS picker host."
+    },
+    {
+      "chunk": 2,
+      "index": 397,
+      "va": "0x6099a0",
+      "role": "14-slot accumulator (stride 0x2c, unrolled)",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "slot active iff +0xc0+0x2c·k != −1; accumulator adds arg1/arg2 by mode +0xc8. Polled-input accumulator replaced by browser events/Gamepad (`joypad.ts:87`); layout does not match SiglusHoldEntry (near-miss)."
+    },
+    {
+      "chunk": 3,
+      "index": 406,
+      "va": "0x656060",
+      "role": "Texture-pool load wrapper (w/h clamp 4..128, evenize, level clamp)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "w/h clamp `cmovgl` 128 floor 4 (`656096-b9`), parity `and ~1` by flag, level clamp [0,4]; loader `651e00`, convert `655bc0`, insert `659750`. D3D texture pool; canvas replaces it."
+    },
+    {
+      "chunk": 3,
+      "index": 409,
+      "va": "0x654850",
+      "role": "Mode-branched texture fill (row/column) into locked rect",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "Branch [ebp+0x10]==0: alloc w*4, fill `6545f0` modes 0/1; else modes 2/3; copy via `6db770`. D3D locked-texture plumbing."
+    },
+    {
+      "chunk": 3,
+      "index": 416,
+      "va": "0x7035b0",
+      "role": "CPU-vendor + D3D-caps feature probe",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "Vendor dword cmps (GenuineIntel/AuthenticAMD/Geode…), caps leaves `7034d0`/`703550`, result `and $-0x61`. D3D9 adapter detection; no browser equivalent."
+    },
+    {
+      "chunk": 3,
+      "index": 418,
+      "va": "0x656440",
+      "role": "Texture-pool load wrapper, variant loader",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "Identical clamp/parity core to #406; differs only loader `6521b0` args. D3D plumbing."
+    },
+    {
+      "chunk": 3,
+      "index": 443,
+      "va": "0x624b70",
+      "role": "Screen-fit window-scale selector (50/75/100/150/200)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "GetSystemMetrics×2, AdjustWindowRect style 0x12ce0000, switch stores 50/75/100/150/200. TS scale validated `player.ts:1038-1039`; browser sizing is host/CSS."
+    },
+    {
+      "chunk": 3,
+      "index": 452,
+      "va": "0x66e790",
+      "role": "COM IDispatch variant→wstring (OLEAUT32)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "VariantInit, genuine Invoke dispatch `call *0x10(%eax)` (`66e829`), VT checks, VariantCopy/Clear, BSTR assign. No COM in browser."
+    },
+    {
+      "chunk": 3,
+      "index": 454,
+      "va": "0x68d410",
+      "role": "Focused-Button finder + raise",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "GetFocus, GetClassNameW vs \"Button\", GetWindowLong style&15, SendMessage 0x28. TS DOM focus."
+    },
+    {
+      "chunk": 3,
+      "index": 456,
+      "va": "0x6f2f90",
+      "role": "Audio stream buffer fill",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "Genuine dispatch vt+0x14 get-pos / vt+0xc read / vt+0x10 seek; frame bytes `((bits+7)>>3)·channels`; zero-fill by sample size. DSound-era plumbing; TS WebAudio."
+    },
+    {
+      "chunk": 3,
+      "index": 468,
+      "va": "0x6d38b0",
+      "role": "Persist `window_rect` from GetWindowPlacement",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "HWND0→skip; GetWindowPlacement `*0xa17494` struct 0x2c; builds \"window_rect\" + rcNormalPosition fields. Win32 placement, no browser equivalent."
+    },
+    {
+      "chunk": 3,
+      "index": 477,
+      "va": "0x6c86a0",
+      "role": "Write converted string to file (FILE* open/write/close)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "Mode wstring len2, open `6c7b90` fail→0, wide→mb `6bce90`, write `6c75f0`, close, ret1. Win32 FS write; IndexedDB replaces medium."
+    },
+    {
+      "chunk": 3,
+      "index": 478,
+      "va": "0x611200",
+      "role": "BGM play by table index (\"bgm\" kind dispatch)",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "Stop `610ac0`; signed bounds idx<0/≥count→0; entry idx*60; \"bgm\" len3; play leaf `610bf0`; success flags + map flag, ret1. DSound dispatch; TS WebAudio `bgm()` (`audio.ts:447`)."
+    },
+    {
+      "chunk": 3,
+      "index": 481,
+      "va": "0x68ed90",
+      "role": "Cursor-in-enabled-window hit test over two global window lists",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "GetCursorPos `*0xa17498`; list1 stride4 / list2 stride8; IsWindowEnabled + GetWindowRect per entry; inclusive/exclusive tests → al 1/0. TS DOM elementFromPoint+hover (`display.ts:1524-1544`)."
+    },
+    {
+      "chunk": 3,
+      "index": 484,
+      "va": "0x6f8050",
+      "role": "Lazy 256³ color-conversion LUT build at 0xba2700",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "Guard byte, −128..127 triple loop, cvtdq2pd formulas, trunc+clamp 0..255. Native software-blitter LUT; TS browser decode (BT.601 mode-2, README). Constants unproven against TS path — near-miss rejected."
+    },
+    {
+      "chunk": 3,
+      "index": 485,
+      "va": "0x6d1830",
+      "role": "HWND attach + wndproc subclass install (0x6d1430)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "HWND0→ret1; SetPropW \"this\"; GetWindowLongW slot [0xa1742c]; ScreenToClient stores; SetWindowLongW push $0x6d1430 old proc stored. Indirect identified (GetWindowLongW). Platform APIs `user32/library.ts:234-249`; no HWND subclassing in browser."
+    },
+    {
+      "chunk": 3,
+      "index": 490,
+      "va": "0x6cc890",
+      "role": "Common file-dialog execute inner (open/save wrappers)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Impl `0x6cc670`; validate `0x6bd940`; cmovne chosen-vs-default name. Win32 dialog; TS picker host (`windows-picker.ts:18-21`)."
+    },
+    {
+      "chunk": 3,
+      "index": 499,
+      "va": "0x65ce20",
+      "role": "Save-slot record write (\"rb+\", 0x122c record); open failure marks entry",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "browser_shimmed",
+      "evidence": "Guards arg0/neg/≥total-counts→0; clear `6b2280`; open `6c7b90` fail→entry byte+8=1 ret0; write 0x122c ret1. Bounds mirror TS `saveSlot` (`player.ts:3921-3929`); IndexedDB replaces FILE*."
+    },
+    {
+      "chunk": 3,
+      "index": 501,
+      "va": "0x6c8aa0",
+      "role": "File-write leaf: open \"wb\", write byte-vector, close",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "Mode L\"wb\"; open `6c7b90` fail→false; write `6c75f0`; close. Win32 file write; TS IndexedDB."
+    },
+    {
+      "chunk": 3,
+      "index": 506,
+      "va": "0x624360",
+      "role": "Display-mode cache validation + mode apply dispatch",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Count/7 stride-0x10 entries; cached indices revalidated; apply leaves by mode. Browser cannot change display resolution (`configuration.ts:498-508`)."
+    },
+    {
+      "chunk": 3,
+      "index": 516,
+      "va": "0x6d9e80",
+      "role": "InsertMenuItemW wrapper on menu [this]",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "[this]==0→−1; GetMenuItemCount; 256-wchar text buffer; MENUITEMINFOW cbSize 0x30 fMask 0x17; InsertMenuItemW; returns prior count. Win32 HMENU; TS DOM menus."
+    },
+    {
+      "chunk": 3,
+      "index": 517,
+      "va": "0x6da0e0",
+      "role": "Surface alloc: CreateDIBSection (GDI) or byte-vector fallback",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Clear old GdiFlush/DeleteObject; w/h≤0→false; stride align-4, BITMAPINFO 0x28, masks; GetDC+CreateDIBSection or vector alloc. GDI DIB; TS Canvas/WebGL."
+    },
+    {
+      "chunk": 3,
+      "index": 526,
+      "va": "0x5db720",
+      "role": "MCI movie mode string → code (1 not-ready/paused, 2 playing, 3 stopped)",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "[this+0xa0]≠0→1; \"not ready\"/\"paused\"→1, \"playing\"→2, \"stopped\"→3, unknown→1 (substr+wcs compares). TS boolean `playing` (`fullscreen-movie.ts:74-76`) polled `player.ts:5572`; winmm MCI no web counterpart; codes internal to caller loop."
+    },
+    {
+      "chunk": 3,
+      "index": 529,
+      "va": "0x6d9d70",
+      "role": "HMENU insert item (GetMenuItemCount + InsertMenuItemW)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Menu null→−1; MENUITEMINFOW cbSize 0x30 fMask 0x13; InsertMenuItemW at count byPosition=1; returns prior count. Win32 HMENU; TS DOM menus."
+    },
+    {
+      "chunk": 3,
+      "index": 533,
+      "va": "0x5cad50",
+      "role": "Edit-control place + GDI font refresh (scaled rect, MS Gothic HFONT, WM_SETFONT)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "Coords scaled by globals; SetWindowPos flags 0x14; DeleteObject old HFONT; CreateFontW MS Gothic (0xa4fe80); SendMessage WM_SETFONT 0x30. GDI plumbing; TS editBox CSS stage scaling (`display.ts:1911,1925`)."
+    },
+    {
+      "chunk": 3,
+      "index": 537,
+      "va": "0x6d4650",
+      "role": "Checkbox state forward: BM_GETCHECK → \"check\" setter 6d30a0",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Builds L\"check\"; HWND SendMessageW 0xf0 BM_GETCHECK; andb $1; forward. Win32 control message; TS JS checkbox state (`configuration.ts:290-294`)."
+    },
+    {
+      "chunk": 3,
+      "index": 549,
+      "va": "0x6c40f0",
+      "role": "CopyFileW wrapper + GetLastError log",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "CopyFileW(src,dst,0) `*0xa1736c`; success→1; fail→GetLastError log kind2 ret0. TS platform files (`windows-local-files.ts:51-52`)."
+    },
+    {
+      "chunk": 3,
+      "index": 560,
+      "va": "0x6557d0",
+      "role": "Wipe mask build + texture create (tile clamp [2,128])",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "arg<2→2, ≥128→128 cmovgl; build `655550` fail→0; mask texture `659640`. TS same [2,128] clamps on value arrays (`wipe.ts:480,768`); D3D creation desktop-only."
+    },
+    {
+      "chunk": 3,
+      "index": 561,
+      "va": "0x655ae0",
+      "role": "Mask-pattern load (arg3 clamped [2,128]) + mask-texture create",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "Clamp <2→2 / ≥0x80 cmovgl; load `6558b0` false→0; create `659640`. TS procedural masks; no D3D path."
+    },
+    {
+      "chunk": 3,
+      "index": 572,
+      "va": "0x624f00",
+      "role": "Percent-scaled AdjustWindowRect + size-table check",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Scale globals ×args ÷100 magic; AdjustWindowRect `*0xa174a0` style 0x12ce0000; table compare signed jg→0 else 1. TS platform `adjustWindowRectEx` (`windows-top-level-window.ts:75`)."
+    },
+    {
+      "chunk": 3,
+      "index": 582,
+      "va": "0x60c8e0",
+      "role": "Voice-object reset: subobject dtors, stop/seek via stream vtables",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "Dtors ×4; gate byte +0x300; position magic; indirects genuine stream dispatch slots +4/+0 (no lock-xadd); reset +0x45c=−1/+0x464=0. DSound voice; TS WebAudio (`audio.ts:1633,1675`)."
+    },
+    {
+      "chunk": 3,
+      "index": 583,
+      "va": "0x653c00",
+      "role": "Mask-texture create wrapper: loader 0x6539d0 → 0x659640",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "SEH state at `653c41`; loader `6539d0` fail→0; create `659640`; sized free. D3D texture; TS mask arrays (`wipe.ts:455`)."
+    },
+    {
+      "chunk": 3,
+      "index": 584,
+      "va": "0x655490",
+      "role": "Mask-texture create wrapper: loader 0x6550d0 → 0x659640",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "Twin of #583, 2-arg loader. Same D3D boundary."
+    },
+    {
+      "chunk": 3,
+      "index": 594,
+      "va": "0x6d2580",
+      "role": "Win32 client-size setter: GetMenu/GetWindowLongW→AdjustWindowRectEx→SetWindowPos",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "HWND null-gate; GetMenu `*0xa17540`; styles −0x14/−0x10; AdjustWindowRectEx `*0xa17400`; SetWindowPos flags 0x16. TS `windows-top-level-window.ts:207-217` setClientSize."
+    },
+    {
+      "chunk": 4,
+      "index": 601,
+      "va": "0x6f3460",
+      "role": "Semaphore-guarded stream position/seek scale wrapper",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "Handle `[ecx]` waited via `WaitForSingleObject(*0xa17350,-1)` (`6f3494`); if `[this+0x120]!=0` (`6f34a1`) and `[this+4]!=0` (`6f34ab`): `arg*[sub+0xc]` (`6f34c5`), CRT call `0x75ffa0` with `0x3e8`=1000 (`6f34ba`), `*(((pos&7)+pos)>>3)*[sub+4]` (`6f34c8`/`6f34cb`), seek leaf `0x6f3390` (`6f34dc`); `ReleaseSemaphore(h,1,0)` (`6f34ea`). Caller `0x611ed4` passes `[ebx+0x14]`. Win32 semaphore + DSound-era stream; TS WebAudio replaces it."
+    },
+    {
+      "chunk": 4,
+      "index": 609,
+      "va": "0x6c3250",
+      "role": "`GetFullPathNameW` wrapper into wstring (1024-wchar buf)",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "Stack `sub $0x80c` (`6c3253`); SSO cap `cmp $7` heap select (`6c3263`/`6c3278`); `GetFullPathNameW(*0xa1735c, 0x400, buf, 0)` (`6c3283`–`6c3289`); ret0 → assign empty literal `0xa500a0` (`6c32a7`); else wcslen loop (`6c32c0`–`6c32d3`) → assign `0x531e70` (`6c32d9`). Win32 path canonicalisation; browser paths/host object replaces it."
+    },
+    {
+      "chunk": 4,
+      "index": 641,
+      "va": "0x7085b0",
+      "role": "D3D texture LockRect fill with arg dword, UnlockRect",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "Lock `708240` at `7085c5` (callee strings \"LockRect\" `708298`, \"テクスチャが準備されていません。\" `7082bc`), fail→ret0 `7085cc`/`70862f`; fill bytes ebp+8..b (`7085f1`-`70860a`) over w=[esi+0xc] (`7085ed`) × h=[esi+0x10] (`7085d0`) grid; unlock `708400` at `70861d` (\"UnlockRect\"), `setne` ret. No indirect sites. TS siglus has no LockRect path (grep none); canvas fill replaces D3D locked texture."
+    },
+    {
+      "chunk": 4,
+      "index": 652,
+      "va": "0x61abc0",
+      "role": "Info MessageBoxW wrapper, type 0x40 (text+fullwidth-spaces suffix)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "Refresh `61aa40` (`61abd7`); window toggle `61ac50(0)` (`61abde`) / `61ac50(1)` (`61ac2c`); text = temp(this + \"　　\" @0xa6ddb8) via `536410` (`61abee`); caption global `[0xae1abc]+0x1c` SSO (`61abf3`-`61ac07`); hwnd `[0xac5b8c]`, type `0x40` (`61ac0f`); `call *0xa174f8` MessageBoxW (`61ac19`); returns raw ID in eax. TS `messageBox` host wraps sibling `0x61aae0` (`player.ts:830-837`, `:7643-7651`), not this hardcoded-0x40 twin; callers 0x544040/0x6ace40 discard result."
+    },
+    {
+      "chunk": 4,
+      "index": 657,
+      "va": "0x6241e0",
+      "role": "Window-mode apply-if-changed (mode 0→`6233c0`, mode 2→`623500`, finish `622fc0`)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Busy gate `[0xae1a34+0x74]!=0`→ret (`6241ee`-`6241f2`); unchanged triple vs `[+0x48]`/`[+0x4c]`→ret (`6241fd`-`62420f`); commit `[ecx]=esi` (`624211`); `622e10(1)` fail→ret (`624215`-`62421c`); mode0→`6233c0(0,0)` (`62424c`), mode2→`623500(0,0)` (`624233`), both finish `622fc0` (`624238`/`624251`); counter `decl [0x4e2aa1c]` (`62423d`/`624256`, placeholder address in evidence dump). Win32 window sizing; TS host `setClientSize` (`windows-top-level-window.ts:207-221`)."
+    },
+    {
+      "chunk": 4,
+      "index": 659,
+      "va": "0x5db8b0",
+      "role": "`\\movie.dat` existence check (GetFileAttributesW, regular-file only)",
+      "domain": "directsound_mci_wmp",
+      "disposition": "true_browser_boundary",
+      "evidence": "Path = `[0xae1aa8]+0x48` + `\"\\\\movie.dat\"` (@0xa6c504) via `536410` (`5db8d6`); `GetFileAttributesW` `call *0xa17360` (`5db8ed`); attr==−1 (`5db8f3 je`) or directory bit 0x10 (`5db8f8 test $0x10`) → ret0 (`5db905`); else ret1 (`5db923`). TS has no movie.dat gate (grep none in siglus); `startMovie` goes straight to `movies.play` (`player.ts:5563-5572`). Win32 FS check; IndexedDB/browser media replaces medium. Integrator caller trace (`0x5d9e80`): ret0 (missing) → writes the `playing` marker (`6c86a0` at `5da0d5`) and takes the MCI play path; ret1 (present) → crash-recovery plugin path (log 0xa6c648 at `5da002`, ctor `5dacb0`, vslot+0xC call `5da028`). The marker only selects the playback backend, so PLATFORM_BOUNDARY stands."
+    },
+    {
+      "chunk": 4,
+      "index": 666,
+      "va": "0x6c7e90",
+      "role": "File-write leaf: convert wstring arg, write to handle at [this+0]",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "SEH frame; ecx=&temp(−0x2c), edx=arg+8, push 0 → convert `6bce90` (`6c7ec3`); SSO select: temp len>15→heap ptr (`cmpl $0xf` `6c7ed5`, `cmoval` `6c7edb`); edx=temp len, push `(%esi)` handle (`6c7ed9`) → write `6c75f0` (`6c7ee2`); destroy temp `546a70` (`6c7eed`); ret4. Caller verified `0x5692e0` at `569d90` (ecx=local string obj, SEH state 0x21). Cf. chunk3 #477 (open+convert+write+close) and #501 (open \"wb\"+write+close): this is the convert+write middle leaf only, no open/close. Win32 FILE* write; TS IndexedDB/host replaces medium."
+    },
+    {
+      "chunk": 4,
+      "index": 687,
+      "va": "0x6242e0",
+      "role": "Window/display-mode validation cache + apply chain",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "edx=[0xae1a34]; [edx+0x74]≠0→ret at 6242ec/6242f0; ecx=[0xae1a24]; cached state==1 (6242f8 cmp $1,(%ecx)) and byte+0x18==[edx+0x68], +0x20==+0x6c, +0x28==+0x70 (624300–624310) → ret at 624313; else cache update stores at 624315–62432a, call 0x623170 (#617) at 62432d, cl=1 call 0x622e10 at 624334, test al je ret at 624339, ecx=0 push 1 call 0x623990 at 624341, call 0x622fc0 at 624349, decl [0x4e2aa1c] at 62434e. Win32 window/display validation family (cf. chunk-3 #443/#506/#572); browser sizing replaces it."
+    },
+    {
+      "chunk": 4,
+      "index": 716,
+      "va": "0x612a90",
+      "role": "Semaphore-bracketed stream-position quotient",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "`esi=[this]` handle; ≠0→`WaitForSingleObject *0xa17350(esi,-1)` (`612a9e`); `ebx=[this+0x120]` stream; `ebx==0` or `[this+4]==0`→release+ret0 (`612aac`,`612ab2`); divisor `(([ebx+8]/8 trunc via cltd/and $7/sar $3, 612ab4-c1) * [ebx+4])` (`612ac4`); `[this+0x1c] idiv divisor` (`612ac9`) → quotient in `edi/eax`; `ReleaseSemaphore *0xa17354(esi,1,0)` on both paths (`612ad6`,`612aeb`). Win32 semaphore sync around DSound-era position read; TS WebAudio clock (`audio.ts:694-696,708`). Imports called via `call *imm` (not vtable dispatch)."
+    },
+    {
+      "chunk": 4,
+      "index": 724,
+      "va": "0x610ac0",
+      "role": "Audio stop leaf (per sound object)",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "Stop leaf of the family chunk-3 #478/#505 call (\"Stop 610ac0\"): `push $1; call 0x6f2760` (`610ac1-c5`); then +0x128/+0x12c/+0x130=−1, wstring at +0x134 cleared (SSO-aware first-wchar store `610aff`), +0x14c=−1, vector at +0x150/+0x154 truncated to begin (`610b12-1a`). Callers are the channel loaders (0x611370 voice, 0x612520, 0x612620). DSound-era stop; TS WebAudio stop (`audio.ts` bgm/voice paths, cf. chunk-3 #478, #546, #552)."
+    },
+    {
+      "chunk": 4,
+      "index": 727,
+      "va": "0x624270",
+      "role": "Display-mode validate/apply, explicit w/h args (mode-0 path)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Gate `[0xae1a34+0x74]!=0`→return (`62427b`); cache object `[0xae1a24]`: unchanged iff [+0]==0 && [+8]==arg1 && [+0xc]==arg2 (`62428c-99`); else store fields, `movb $1,%cl`, call validate `0x622e10` (`6242b0`), al=0→return; apply `0x6233c0` (dl=0,ecx=0), finalize `0x622fc0`, decl counter. Twin of chunk-4 #657 (0x6241e0), which reads the cached mode and branches 0→6233c0 / 2→0x623500; #727 takes explicit args and always takes the 6233c0 path. Browser cannot set display modes (cf. chunk-3 #506)."
+    },
+    {
+      "chunk": 4,
+      "index": 730,
+      "va": "0x61ac50",
+      "role": "Batch EnableWindow/IsWindowEnabled over global window list",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Imports USER32 EnableWindow/IsWindowEnabled. Iterates ptr vector at `[0xae1aa0]` (begin `[edi]`, end `[edi+4]`, stride 4); per obj HWND=`[obj+4]`≠0: `IsWindowEnabled` via `*0xa17538` (`61ac7b`), `setne` compare against desired bool (saved `-1(%ebp)`, `61ac86-89`), only if different `EnableWindow(hwnd,desired)` via `*0xa17594` (`61ac94`). Win32 window-list toggle (12 callers incl. dialog wrapper family); TS has platform-layer EnableWindow (`src/native/user32/library.ts:175`) but Siglus engine windows are DOM — no browser equivalent of the batch toggle."
+    },
+    {
+      "chunk": 4,
+      "index": 741,
+      "va": "0x6d3f90",
+      "role": "Icon-holder destructor leaf (fan-in 49)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Vtable swaps `a50170`→`a5017c` (`6d3f96`/`6d3fa4`); `DestroyIcon *0xa17478` on `+0x70` (`6d3fae-b5`, zeroed `6d3fb5`) and `+0x74` (`6d3fc3-ca`); sub-dtors `532030` at `+0x78` (`6d3f9c`), `6d1980` this (`6d3fd3`), `539730` at `+0x64` (`6d3fdb`), tail `532030` at `+0x8` (`6d3fe4`). Twin of chunk-02 #243 (`0x6d54b0`); TS platform impl `src/native/user32/library.ts:537` `DestroyIcon`. Fan-in includes the #742/#759 wrappers — cursor/icon cleanup only, no script state."
+    },
+    {
+      "chunk": 4,
+      "index": 757,
+      "va": "0x5dc980",
+      "role": "ATL ActiveX host window creation (`AtlAxWin140` + `CreateWindowExW`)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "Class name push `$0xa6c5c8` (`5dc9ba`, string `AtlAxWin140`); rect source selects arg `[ebp+0xc]` else default `0xac3cdc` (`5dc986`/`5dc99b cmovne`), w/h/x/y from `[edx+0xc]-[edx+4]`, `[edx+8]-[edx]`, `[edx+4]`, `[edx]` (`5dc9a1-b3`); exstyle/style/parent/name/instance from args+global `[0xaca9ec]`; `call *0xa17430` = `CreateWindowExW` (`5dc9c2`), result stored `[this]` (`5dc9c8`), `ret$0x1c`. Sole caller `0x5d9e80` (movie-object area). Win32 ATL host window; TS fullscreen-movie DOM host (`src/video/fullscreen-movie.ts`) replaces it."
+    },
+    {
+      "chunk": 4,
+      "index": 760,
+      "va": "0x60e180",
+      "role": "Channel wait-post leaf: `WaitForSingleObject`(INFINITE)+`ReleaseSemaphore`, returns channel flag byte",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "`idx=[ecx+0xd4]`; `<0` (`js 60e188`) → `xorb %al` return 0 (`60e1cb`); `esi=[ecx+0xc8]+idx*0x15c` (348) (`60e18c-193`); handle `[esi]==0` → flag-only return (`60e19d`); else `WaitForSingleObject(edi,-1) *0xa17350` (`60e19f-a2`), `ReleaseSemaphore(edi,1,0) *0xa17354` (`60e1ab-b0`); both paths return `al=([esi+0x4c]!=0)` (`setne` `60e1ba`/`60e1c6`). Callers `0x58b650` (`58b6e0`) and dispatcher `0x6317c0` type `0x1c` (`631e66`, AL tested `631e6b`). Not a twin of #716 (`0x612a90` returns a computed position, not the flag byte). Win32 semaphore sync between native audio thread and main loop; browser has no equivalent — TS waits on polled audio state at higher level."
+    },
+    {
+      "chunk": 5,
+      "index": 839,
+      "va": "0x6ac620",
+      "role": "Win32 context-menu builder",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Config bytes `[0xae19e0]+8..+0x1e]` gate items (e.g. `6ac6b6`/`6ac6e8`/`6ac722`); command IDs `eax+0xf1d4` (`6ac69d`), `+0xf1f0` (`6ac688`), stepping ~0x1c–0x28 per item. `CreateMenu` via `*0xa17574` (`6ac927`), `InsertMenuItemW` via `*0xa17578` (`6ac977`) with stack `MENUITEMINFO` (`cbSize=0x10` at `6ac967`, `fMask=0x800` at `6ac96f`), `DestroyMenu` via `*0xa17570` (`6aca7a`), `GetMenuItemCount` via `*0xa1756c` (`6aca85`). USER32 menu; TS DOM `contextmenu` (`display.ts:1462`) + `src/platform/windows-menus.ts` replace it."
+    },
+    {
+      "chunk": 5,
+      "index": 841,
+      "va": "0x6d8680",
+      "role": "Win32 list-header column width/order persistence (save+restore)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Header HWND via `SendMessageW` (`call *%esi` at `6d86e4`, `0x101f`); count `0x1200` at `6d86ea-6d86f0`; loop stride `0x18` over items at `[this+0x90]+off` (`6d89c6`, `6d8c63`); PE strings `header_`@0xa7d7e8 (`6d8772`), `_width`@0xa7d7c0 (`6d8818`), `_order`@0xa7d7d8 (`6d8afa`) formatted via `5362e0`; per-item callee `6d3650` (`6d88bb`/`6d8b8b`), results array stored `6d8b9a`, final `SendMessage` `0x1212` at `6d8c9c-6d8ca2`. Win32 common-control; no TS listview path."
+    },
+    {
+      "chunk": 5,
+      "index": 844,
+      "va": "0x7096c0",
+      "role": "D3D texture composite render (LockRect, quadrant blits, UnlockRect)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "Lock `708240` (`7097b3`), fail→ret0 (`7097ba`); memset rows `761da0` (`7097e1`); if arg byte `[ebx+0xc]!=0` (`7097f9`): per-item `6f1420` (`7098c7`) + nine combination calls `7091b0` with flag pairs (0,0)/(0,2)/(2,0)/(2,2)/(0,1)/(1,0)/(1,2)/(2,1)/(1,1) (`709925`-`709b3f`); GDI cleanup `DeleteObject`/`GdiFlush` imports (`709b58`/`709b61`); else per-elem `6f1420`+`709ec0` (`709bca`/`709bd8`); unlock `708400` (`709c07`), dimensions `[this+0x1c/+0x20]` set on success (`709c28`/`709c2d`). D3D/GDI; TS canvas replaces locked texture."
+    },
+    {
+      "chunk": 5,
+      "index": 849,
+      "va": "0x61c100",
+      "role": "Table-entry file-existence path resolver (`base\\entry\\x\\arg.x`)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "Scans 48B-entry vector at `0xae1ab4` (count sar4·`0xaaaaaaab` = /48, `61c1ae-61c1b1`), compares elem wstring to `[0xae1aa8]+0x78` via `539e30` (`61c20a`); on match builds base(`[0xae1aa8]+0x18` copy `539850` at `61c167`) + `\\`@0xa51174 (`61c390`) + entry + `\\x\\`@0xa6dde0 (`61c3c5`) + arg(edx) + `.`@0xa68468 (`61c3f8`) + `x`@0xa68d44 len1 (`61c176`); `GetFileAttributesW` via `*0xa17360` (`61c467`), `-1` or directory bit `0x10` → next entry (`61c46d-61c474`, loop `61c4fe`); success copies path into `this` (`539850` at `61c50f`), none → empty (`61c253`). Caller `5fae60` (kind-6 graphic load, cf. chunk-4 #642/#659). Win32 FS check; TS file map replaces it."
+    },
+    {
+      "chunk": 5,
+      "index": 852,
+      "va": "0x671eb0",
+      "role": "Registry read of Twitter/OAuth tokens into 5 globals",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "Clears globals `0x4e23170/88/a0/b8/d0` (len 0 + word0=0, `671eec-671f80`); path via `54d660` on `[0xae1abc]+0x1c` (`671f8f`); five reads `6c3b60` with ecx=`0x80000001` (HKCU) (`671fd7` etc.) for PE-verified names `oauth_access_token`@0xa72fa4 (`671fad`), `oauth_access_token_secret`@0xa72fcc (`672029`), `twitter_screen_name`@0xa73044 (`6721a6`), `twitter_user_id`@0xa73000 (`6720a8`), `twitter_user_name`@0xa73020 (`672127`) under prefix `SOFTWARE\\VisualArts\\SiglusEngine\\`@0xa72f60. Win32 registry; TS has no oauth/twitter path (grep none in siglus)."
+    },
+    {
+      "chunk": 5,
+      "index": 857,
+      "va": "0x6da900",
+      "role": "D3D composite-object builder from 32B element list",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "Count `([edx+0x28]-[edx+0x24])>>5` = /32 (`6da962-6da972`); per elem alloc `0x78` (`6da9a9`), zero fields, init `6da080` (`6da9db`), push pair `6db1f0` (`6daa08`), copy ctor `5359c0` (`6daa4a`), init `6da0e0` with elem fields +4/+8/+0xc/+0x10/byte+0x14 (`6daa61-6daa7c`), fail→ret0 (`6daa83`); blend `6f1420` (`6daabb`); vector push grow `57e430` (`6daaef`); all indirects are lock-xadd shared-ptr releases (`6daa26-6daa41`,`6dab05-6dab1f`,`6dac1f-6dac38`). Final adopt via `6db130`/`6da690` (`6dab68`/`6dabc1`), fields +0xc..+0x1c set (`6dabdc-6dabe2`), notify `64f560` ×2 (`6dabe6`/`6dabf2`). D3D composite family (same `6da080/6da0e0/6f1420` as #844); TS canvas compositing replaces it."
+    },
+    {
+      "chunk": 5,
+      "index": 858,
+      "va": "0x672290",
+      "role": "Registry write of Twitter/OAuth tokens (MessageBox on failure)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "Path via `54d660` on `[0xae1abc]+0x1c` (`6722dd`); per-token write `6c3eb0` to globals `0x4e23170/88/a0/b8/d0` for names at `6722fb`/`6723ca`/`67245c`/`6724b4`/`6724f7` (PE-verified oauth/twitter set as #852); any failure → `6ca010` cleanup (`672373` etc.) then shared failure tail: message from `0xa7306c` = `レジストリキーが設定できませんでした。\\n` via `54d660` (`672388`), `MessageBoxW` type `0x30`, caption `[0xae1abc]+0x1c` (`6723b3 call *0xa174f8`); last-token failure instead logs via `6c1c50` (`67255b`); all-success returns 1 (`672579`). Twin write-path of #852. Win32 registry + dialog; TS host storage replaces it."
+    },
+    {
+      "chunk": 5,
+      "index": 868,
+      "va": "0x6ad750",
+      "role": "Global display-request queue apply dispatch (types 1-4/6/7)",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "Same 0x80-stride global iteration (`6ad778-6ad784`, `6ad97b-6ad984`), gate `+0x54` (`6ad790`), type cmp-chain: 1→`707a60`(+`7085b0` if `[esi+24]!=0`, sets `[edi+0x26]=1` at `6ad917`) at `6ad8f3-6ad912`; 2→`708a20` at `6ad928`; 3→`708b90` at `6ad93a`; 6→gate `7073a0(&[esi+28],0)` at `6ad802`; 7→`70b4a0([esi+8],[esi+0xc])` at `6ad88c`; extraction via `5771e0` at `6ad7da`/`6ad864`/`6ad8b6`. Failures cleanup `54fa20` + ret 0 (`6ad99e`/`6ad9ba`/`6ad9d6`); success falls to ret 1 (`6ad98a`). All 3 indirects are lock-xadd shared_ptr releases (vt+4 at `6ad830` after `6ad822` xadd, vt+4 at `6ad960` after `6ad956`, shared vt+8 tail at `6ad971` after `6ad967`/`6ad845` jmp) — INFRA inside, not semantic dispatch/jump table. Callers `622fc0`/`66f4a0` (display-apply chain cf #687); browser sizing replaces native mode apply."
+    },
+    {
+      "chunk": 5,
+      "index": 872,
+      "va": "0x6d93e0",
+      "role": "Window-client layout measure (extents over two item vectors, MulDiv scale)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "Early-outs if vecs `+0x54/+0x58` or `+0x60/+0x64` equal (`6d940d-6d941c`) → ret 0 (`6d964c`). Per item `0x6d26e0` metrics (`6d9438`/`6d9477`/`6d94c5`/`6d9507`), min/max by byte `+0x50` (fields at esp+30/+34 and +38/+3c, `6d9488-6d949e`/`6d9518-6d952e`). Whole via `6d9310` (`6d9547`). Imports: `GetWindowLongW(-8)` `*0xa1742c` at `6d9582` (handle from first item `+4`), `GetClientRect` `*0xa173f4` at `6d958e`; writes out w/h/x/y (`6d9572-6d95c9`, `+0x10=[18]-17` at `6d95c6`); overflow `> `→ret0 (`6d95ce`). Success sets scale `[esi+0x1c]`: 0 if `[+8]>[+0xc]` (`6d95d8-6d95d3`), `100000` if `[+8]>[+0x10]` (`6d95fa-6d95ff`), else `MulDiv(100000,[+8],[18]-[14])` `*0xa17218` at `6d9627`; ret 1 + `[out]=1`. Callers `6d5860`/`6d97a0`. HWND-client-rect-dependent layout; browser layout replaces it."
+    },
+    {
+      "chunk": 5,
+      "index": 878,
+      "va": "0x623500",
+      "role": "Display-mode/window apply chain (ChangeDisplaySettingsExW + window style/pos/menu)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "If `[0xae1a34]+0x40==1` (`623548`): builds display-mode string from `[ae1a38]` table entry `0x44c·idx+0x400` (`623552-62358d`, `546900` assign), converts via `6bd300` (`6235a4`), frees ≥0x1000 heap block header-checked (`6235af-6235d8`), calls `ChangeDisplaySettingsExW` `*0xa174a8` (args addr-or-null by len>7 `cmoval` at `6235e9`, flags 4) at `6235f4`. Then `[0xae1a60]+4` HWND: `SetMenu`-family `*0xa17544` (`623616`), style `push $0x12ce0000,-0x10` via `*0xa17428` (`623629-623631`), `SetWindowPos` `*0xa17450` via edi (flags `0x13`/`-2` at `62364a-623657`) and second pos by `[esi]`/`[esi+4]` (`623685-623693`, skipped if dl byte set at `62366f`); `6d2580`/`6d2aa0` helpers (`62366a`/`62369d`). Caches rect `[ae1a24]+4..14`→`[ae1a34]+44..54` (`6236bc-6236e0`, mode=2 at `6236b5`), sizes via `GetClientRect *0xa173f4` (`6236e6`)→`+30/+34` (`623700-623703`) and `GetWindowRect *0xa17510` (`623716`)→`+38/+3c` (`62372d-623730`), ret1. Callers `6241e0/624360/6248a0/634050/6b38e0`. Win32 display/window plumbing; browser CSS sizing replaces it."
+    },
+    {
+      "chunk": 5,
+      "index": 880,
+      "va": "0x6d15a0",
+      "role": "Window-proc dispatcher (WM_DESTROY/CLOSE/SYSCOMMAND/size + jump-table rect adjust)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Null HWND `[this+4]==0`→ret0 (`6d15ab-6d15b0`). Msg `esi=[ebp+8]`: `0x112` (WM_SYSCOMMAND) at `6d16a4` (wparam &0xf010→clear `[0x4e2a038]` at `6d16a7-6d16b2`); `0x10` WM_CLOSE→`DestroyWindow *0xa17434` at `6d15df`; `0x02` WM_DESTROY→two `75c020/75c030`+`761820` appends to globals `4e2a054/58`,`ac5c08/0c` (`6d1601-6d1683`), then if HWND==`[0xac5b8c]` `PostQuitMessage(0)` `*0xa17530` at `6d1699`; `>0x112`: `0x214` gated bytes `+0x58/+0x59`→`6d1e70` (`6d16ea-6d16f6`) + rect clamp vs `[this+0x28]`/`lParam` rect (`6d1705-6d1757`) then **jump table** `jmpl *0x6d1804(,%ecx,4)` at `6d175f` for wparam-1 0..7 (PE-verified entries `[6d179a,6d17a6,6d178e,6d1795,6d17a1,6d1766,6d176e,6d177b]` adjusting rect `[edi]..[edi+0xc]` at `6d1766-6d177b`); `0x216`→`6d19e0` if byte `+0x59` differs (`6d16d3-6d16e0`). Fallthrough: `[this+0x20]!=0`→`CallWindowProcW *0xa174ac` at `6d17c3`; else `GetWindowLongW(4) *0xa1742c` at `6d17d5`→nonzero ret0, zero→`DefWindowProcW *0xa174b4` at `6d17e7`. 20 callers (window-proc registration sites). Win32 message loop; DOM events replace it."
+    },
+    {
+      "chunk": 5,
+      "index": 884,
+      "va": "0x709c60",
+      "role": "D3D locked-texture rect blit (LockRect, per-rect copy, 7091b0, UnlockRect, GDI flush/delete)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "Lock `708240` (`709cbb`), fail→ret0 (`709cc2`); rect count `([esi+0x28]−[esi+0x24])>>5` (`709cc8`–`709ce4`, 32B rects); per-rect `6f1420` (`709dc3`); composite `7091b0` (`709e4e`); unlock `708400` (`709e58`); `GdiFlush` import call (`709e69`), `DeleteObject` import call (`709e72`, gate `[-0x40]!=0` at `709e5d`). No indirect sites. TS siglus has no LockRect path (grep none; only `src/native/d3d9` models it); canvas/WebGL replaces locked D3D texture."
+    },
+    {
+      "chunk": 5,
+      "index": 889,
+      "va": "0x6c4fb0",
+      "role": "Win32 clipboard CF_TEXT setter (convert, GlobalAlloc/Lock, SetClipboardData(1))",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "`OpenClipboard(0)` `call *0xa17500` (`6c4ffe`), fail ret0 (`6c5006`); `EmptyClipboard` (`6c500c`); wide→narrow convert `6bc7e0` (`6c508f`) + `6bce90` (`6c50bd`); `GlobalAlloc(2,len+1)` (`6c50ca`–`6c50cc`), `GlobalLock` (`6c50d5`), memcpy `76e290` (`6c50ed`), `GlobalUnlock` (`6c50f6`), `SetClipboardData(1,h)` push $1 (`6c50fd`–`6c5105`), `CloseClipboard` (`6c5118`). Win32 clipboard; TS DOM copy sets text/plain (`src/text/dom-glyph-slots.ts:151`)."
+    },
+    {
+      "chunk": 5,
+      "index": 902,
+      "va": "0x60d810",
+      "role": "Semaphore-bracketed channel reset + volume apply (vec at +0xc8, 348B stride)",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "Clears name wstring +0xa0 (`60d843-54`), vol `+0xb8=255` (`60d857`), zeros +0xbc/+0xc0/+0xc4 (`60d861-6d`); loop1 count=`bytes>>2 *0x6fd0eb67`=/348 (`60d88a`), stop `6f2760(1)` (`60d8a7`), fields +0x128/12c/130/14c=`-1`, wstring +0x134 cleared, +0x150→+0x154 sync (`60d8b2-e4`); loop2 clamps vol 0..255 (`60d96c cmovgl`), `WaitForSingleObject *0xa17350,-1` (`60d97b`), byte+0x7c=0, [+0x78]=vol, `6f3820` (`60d9a6`), `ReleaseSemaphore *0xa17354,1,0` (`60d9bb`). Win32 semaphore + DSound-era stream; TS WebAudio volume (`audio.ts:1312-1360` [0,255] clamp)."
+    },
+    {
+      "chunk": 5,
+      "index": 906,
+      "va": "0x60e5b0",
+      "role": "Semaphore-bracketed channel reset + volume apply (vec at +0xa0, 348B stride)",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "Twin of #902 at subobject offsets +0xa0: `[+0xac]=[+0xb0]=-1`, vol `[+0xb4]=255`, byte `[+0xb8]=0` (`60e5dd`-`60e5fb`); count magic `0x6fd0eb67` (`60e615`); loop1 `6f2760(1)` (`60e637`) + `-1` fields/cleared wstring/sync (`60e642`-`60e68c`); loop2 vol clamp (`60e6f7`), `WaitForSingleObject *0xa17350` (`60e70b`), `6f3820` (`60e736`), `ReleaseSemaphore *0xa17354` (`60e74b`). Same Win32 boundary as #902; TS WebAudio volume (`audio.ts:1312-1360`)."
+    },
+    {
+      "chunk": 5,
+      "index": 907,
+      "va": "0x60ec90",
+      "role": "Semaphore-bracketed channel reset + volume apply (vec at +0xa8, mode-3 skip)",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "Differs from #902/#906 heads: `[+0xa0]==3` (`60ecbd`) skips loop1 (`60ecce je 60ed8e`), vol `[+0xa4]=255` (`60ecc4`); loop1 otherwise identical (`6f2760` at `60ed07`, `-1` stores `60ed12`-`60ed5c`); loop2 `WaitForSingleObject *0xa17350` (`60edeb`), `6f3820` (`60ee16`), `ReleaseSemaphore *0xa17354` (`60ee2b`). Win32 semaphore boundary as #902/#906."
+    },
+    {
+      "chunk": 5,
+      "index": 910,
+      "va": "0x6c7830",
+      "role": "`file_seek` wrapper over CRT FILE* (fseek via `76ee38`)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "`ecx==0` (no open file): build \"file_seek\" (len 9, `6c7882`/`6c7874`) + \"ファイルが開かれていません。\" (len 14, `6c78a6`/`6c789a`), concat/log `6ca7d0` (`6c78c5`), ret0 (`6c793e`). Else push edx,[ebx+0xc],[ebx+8],ecx → `76ee38` fseek (`6c794d`); eax==0 → ret1 (`6c7957`→`6c79dd`); fail: \"fseek\" (len 5, `6c7969`) + `763f54` strerror (`6c798c`) → `6ca690` sev1 (`6c79a0`), ret0. Win32 CRT FILE* medium; TS host filesystem replaces it (cf. chunk-4 #666 file-write leaf)."
+    },
+    {
+      "chunk": 5,
+      "index": 921,
+      "va": "0x622fc0",
+      "role": "Window/display-mode finish-apply (poll, device reset, log)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Seeds globals `0x4e2a1e8/ec` from `[0xae1a34]+0x30/+0x34` (`622fea`/`622ff5`/`623000`); `0x70ce00` fail `je` (`623005`/`62300c`); busy-poll `cmpb $0,[0x4e2a260]` (`623020`) with `Sleep(100)` via `*0xa1720c` (`623029`/`62302b`) rechecking `0x70ce00` (`623032`); fills 256 dwords −1 at `0x4e2a290` (`623044`–`62304e`); `0x709fc0` (`623055`), `0x6ad750` (`62305e`), `0x7138b0` (`623067`) fail paths log via `0x54d660`/`0x68f530` level 2 (`62308b`–`6230a0`) ret 0 (`6230b5`); success `0x713600` on `[0xae1a60]+0x128` (`6230d2`/`6230de`), fail logs level 2 (`623102`/`62312d`), success logs `0xa6e0c0` level 5 (`623110`–`62312d`) ret 1 (`62313a`). SEH `[ebp-4]` 1–5 ignored. Finish callee of chunk-4 #657/#687; TS host `setClientSize` (`windows-top-level-window.ts:208`) replaces Win32 sizing."
+    },
+    {
+      "chunk": 5,
+      "index": 929,
+      "va": "0x622e10",
+      "role": "Window hide/teardown + recreate-prep (per-window style check)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Reentry gate counter `[0x4e2aa1c]>0` → ret 0 (`622e3e`–`622f39`), else inc (`622e4b`–`622e4c`); loop vec at `[0xae1a74]+0xa4` count `sar $4`·`0x3cf3cf3d` = /336 (`622e56`–`622e65`), stride `0x150` (`622ea6`); per elem hwnd at `+0xc0` (`622e7c`): `GetWindowLongW(hwnd,-0x10)` via `*0xa1742c` (`622e87`–`622e8a`), `test $0x10000000` (`622e90`) → `ShowWindow(hwnd,0)` via `*0xa1759c` (`622ea0`); if arg byte cl≠0: `0x70ac60(0)` (`622eb7`–`622eb9`), `InvalidateRect` via `*0xa173f8` on `[0xae1a60+4]` (`622ec6`–`622ecf`), `0x6cade0` (`622eda`); `0x713530` on `[0xae1a60]+0x128` fail → log string `0xa6e00c` level 2 ret 0 (`622eeb`–`622f24`); `0x7137e0` fail → log `0xa6e030` level 2 ret 0 (`622f3d`–`622f76`); else `0x6ad480` ret 1 (`622f8f`–`622f94`). Win32 window ops; TS host windows replace it."
+    },
+    {
+      "chunk": 5,
+      "index": 942,
+      "va": "0x6c8080",
+      "role": "Read-whole-text-file (`\"rt\"`) into out wstring",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "Clears out len `[edi+0x10]=0` (`6c80c2`); temp wstring from wide `\"rt\"` @0xa7afe8 (len 2) via `0x531e70` (`6c80f6`–`6c80fa`); open `0x6c7b90`(fileobj, path esi, &`\"rt\"`) at `6c810b`; fail (`al==0`, `6c8154`) → close-only exit. Success: stream obj `0x5ca820` (`6c8163`), size/reserve `0x6c73b0`/`0x5a4cb0` (`6c817f`/`6c818b`), read-all `0x6bd610` (`6c81a4`), assign `0x539b20` into out (`6c81b3`), close `0x6c7d60` (`6c81d6`). Caller `0x6c8580` at `6c860e`. Win32 text-mode `FILE*` read; host FS/IndexedDB replaces it."
+    },
+    {
+      "chunk": 5,
+      "index": 944,
+      "va": "0x66e600",
+      "role": "Shared BSTR-holder assign from `VARIANT` (convert to `VT_BSTR`)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "Direct: word `[edi]==8` (`VT_BSTR`) gate `cmpw $8,(%edi)` (`66e62d`); `ebx=[edi+8]` (`66e633`); holder pointer-reuse `cmpl %ebx,(%eax)` → ret (`66e640`/`66e642`). Else alloc 12B via `0x75f1ea` (`66e64f`), fields +4=0/+8=1 (`66e668`/`66e66f`), BSTR copy via OLEAUT32 ord2 `*0xa17398` (`66e676`) → `[alloc]` (`66e67c`); null+BSTR → throw `0x8007000e` via `0x760a40` (`66e75a`). Non-BSTR: `VariantInit` ord8 `*0xa173a0` (`66e6a8`), `VariantChangeType(…,vt=8)` ord12 `*0xa173b8` (`66e6d0`), same alloc/copy (`66e6f6`–`66e722`), `VariantClear` ord9 `*0xa173a4` (`66e73e`). SEH states `[ebp-4]`=0/1/2 (`66e65c`/`66e6b1`/`66e705`) are infra. COM/OLEAUT32 boundary; JS strings/GC replace `VARIANT`/`BSTR`."
+    },
+    {
+      "chunk": 5,
+      "index": 948,
+      "va": "0x6d3a30",
+      "role": "`window_rect` config → `SetWindowPos` apply",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Builds name wstring `L\"window_rect\"` @0xa7d6d0 len 0xb via `0x531e70` (`6d3a9d`/`6d3ab9`) and empty wstring @0xa500a0 (`6d3a8e`); getter `0x6d3770`(out-rect, &name, …, caller rect16 `movups` from `[ebx+8]` at `6d3ac5`) call `6d3adc`. If width `([−0x4c]−[−0x54])>0` (`6d3b5b` `jle` skip), height `([−0x48]−[−0x50])>0` (`6d3b65`), hwnd `[esi+4]!=0` (`6d3b6c`): `SetWindowPos` `*0xa17450`(hwnd, 0, x, y, w, h, `0x14`) pushes `6d3b6e`–`6d3b78`, call `6d3b79`. `ret $0x10`. Win32 window placement; TS host `setClientSize` (`src/platform/windows-top-level-window.ts:208`) replaces it."
+    },
+    {
+      "chunk": 5,
+      "index": 985,
+      "va": "0x6d2dc0",
+      "role": "Window-text sync: read title via `GetWindowTextW`, set via `SetWindowTextW` only if changed",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Null hwnd `[this+4]==0` → ret (`6d2de4`/`6d2dea`); `GetWindowTextW(hwnd, buf, 0x400)` via `call *0xa1743c` (`6d2df0`–`6d2dfb`); wcslen loop (`6d2e1d`–`6d2e29`) → local assign `0x531e70` (`6d2e35`–`6d2e39`); compare vs arg wstring (`6d2e5a`–`6d2e64`), len-equal compare `0x539e30` (`6d2e81`), `sete` equal flag (`6d2e93`); unequal → `SetWindowTextW(hwnd, arg)` via `call *0xa17438` (`6d2ed7`–`6d2edf`). Win32 USER32 wrapper; browser host window title replaces it (no `setWindowText` in `src/platform`, grep none)."
+    },
+    {
+      "chunk": 5,
+      "index": 990,
+      "va": "0x6c7a10",
+      "role": "`file_tell` leaf: null-handle logged error → 0, else CRT ftell result",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "Prologue calls buffer-clear leaf `0x6ca970` (chunk-4 #683) (`6c7a4f`); `this==0` → builds wstrings `\"file_tell\"` (@0xa7afd4, len 9 push `6c7a5c`) and `\"ファイルが開かれていません。\"` (@0xa7af6c, len 14 push `6c7a7e`) via `0x531e70` (`6c7a73`/`6c7a92`), emits via `0x6ca7d0` (`6c7aa1`), frees both (`6c7ad4`/`6c7b0a`), returns `eax=edx=0` (`6c7b12`–`6c7b14`); else `ftell(this)` via `0x76f4da` (`6c7b18`–`6c7b19`). Sole caller `0x6c7b90` null-checks identically (`6c7be2`). Win32 `FILE*` medium; TS IndexedDB/host FS replaces it (no tell path, grep none)."
+    },
+    {
+      "chunk": 5,
+      "index": 991,
+      "va": "0x6d5a90",
+      "role": "Child-window reposition: 3×3-aligned `SetWindowPos` + `InvalidateRect`, optional `SendMessageW(WM_MOVE)`, sibling notify loop",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Origin from packed argC words minus `[this+0x40]`/`+0x44` plus `[this+0x38]`/`+0x3c` (`6d5aa1`–`6d5abb`); per child in `[this+0x64]..[this+0x68]`: skip if align `[child+0x5c]<=0` (`6d5ad1`), `(align−1)/3` via `idiv` (`6d5ae0`), `9−align` (`6d5aed`), conditional x/y offsets (`6d5afe`/`6d5b0c`/`6d5b21`/`6d5b3c`); `SetWindowPos(hwnd,0,x,y,w,h,0x14)` via `call *0xa17450` (`6d5b4f`–`6d5b5e`), `InvalidateRect(hwnd,0,0)` via `call *0xa173f8` (`6d5b6e`–`6d5b73`); byte+0x78 → `SendMessageW([this+0x7c],5,arg8,argC)` via `call *0xa17448` (`6d5b88`–`6d5b97`); then list `[this+0x80]..[this+0x84]` → `0x6d97a0` (`6d5bb2`). Win32 child-window layout; browser host layout replaces it."
+    },
+    {
+      "chunk": 5,
+      "index": 993,
+      "va": "0x66b910",
+      "role": "Modal load-dialog wrapper: fast-path shortcut, else construct dialog object, hide main window, run via fnptr slot, confirm gate, apply",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "Fast path: bool arg in `cl` (`testb %cl` `66b93c`) && global byte `[[0xae1abc]+0x14864]!=0` (`66b945`) → `0x6812b0(0x29)` (`66b953`), `0x66cc70(1)` (`66b95d`), ret1 (`66b962`). Slow path: base ctor `0x6d1110` (`66b96f`), vtable `0xa7281c` (`66b99c`), subobject ctor #982 `0x6499a0` (`66b9a6`); hide window `0x61ac50(0)` with hwnd `[0xac5b8c]` (`66b9b4`–`66b9ba`); dispatch fnptr `[vtable+0x10]`: direct `0x687bc0` if equal else `call *%eax` (`66b9cc`–`66b9dd`), both `(ecx=&local, push esi=hwnd)`; show `0x61ac50(1)` (`66b9e3`); result −1 → cleanup ret0 (`66b9e8`/`66b9eb`); confirm `0x66bc70(result,1,1)` (`66b9f3`), false → ret0 (`66b9fd`); apply `0x64d7b0` (`66ba05`), destroy `0x6d54b0` (`66ba10`), ret1. Win32 modal dialog + window toggle; TS host dialogs (`messageBox` `player.ts:849`, `saveOverwriteConfirm` `:840` citing sibling `0x66bc70`) replace the medium."
+    },
+    {
+      "chunk": 5,
+      "index": 994,
+      "va": "0x6233c0",
+      "role": "Display-mode apply: `ChangeDisplaySettingsExW` for cached mode entry, then finalize leaf",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Gate `[0xae1a34+0x40]==1` else skip apply (`623408`/`62340c`); device string from global table: idx `[+0x5c]·0x44c+0x400` into `[0xae1a38]` base (`623412`–`62343f`), scanned to NUL (`623442`–`623447`), converted to local narrow string (`62344d`–`623464` via `0x546900`/`0x6bd300`); `ChangeDisplaySettingsExW(name, 0, 0, 4, 0)` via `call *0xa174a8` (`6234a3`–`6234b0`); always finish with `0x623210(dl)` (`6234be`–`6234c3`), ret1. Apply leaf of chunk-4 #727 (`0x624270` path). Browser cannot change display modes; host sizing replaces it."
+    },
+    {
+      "chunk": 5,
+      "index": 1000,
+      "va": "0x6d9670",
+      "role": "Child-window reposition over two ptr vectors via `SetWindowPos` (axis-select flag)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Gates: byte[this]==0 → ret (`6d9681`/`6d9684`); arg8 > `[this+0xc]` or > `[this+0x10]` → ret (`6d968d`–`6d9699`); loop1 ptrs `[this+0x54]..[this+0x58]`: rect via `0x6d26e0` (`6d96b0`–`6d96b7`), byte+0x50 selects which rect pair feeds (x,y) vs arg (`6d96c8`–`6d96e2`), `SetWindowPos(hwnd,0,x,y,w,h,0x14)` via `call *0xa17450` (`6d96ef`–`6d970b`); loop2 ptrs `[this+0x60]..[this+0x64]` with `edi+=argC` (`6d971e`–`6d9721`), same rect/`SetWindowPos` pattern (`6d9730`–`6d9781`). Win32 USER32 layout; browser host layout replaces it (cf. `setWindowPos` `src/platform/windows-top-level-window.ts:200`)."
+    },
+    {
+      "chunk": 6,
+      "index": 1002,
+      "va": "0x6d5670",
+      "role": "Dialog-control create+attach+register",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "`GetDlgItem` USER32 `call *0xa174e0` @6d5699 (hwnd=`[this+4]`, id=`[ebp+0xc]`); stores args→obj+0x5c/0x60 @6d568f/6d5696; result→`[ebx+4]` @6d56a2; attach 6d1830 @6d56a5 (chunk-03 #485 HWND subclass); push_back onto owner vector this+0x64 fast @6d56b4-b9, grow max `0x3fffffff` @6d56ce (alloc 531c90 @6d5708, `memcpy` @6d5751/6d5767, adopt 562e40 @6d577b); `ret $0x14`. Win32 dialog only."
+    },
+    {
+      "chunk": 6,
+      "index": 1003,
+      "va": "0x6d32e0",
+      "role": "Named-control \"%ld\" int setter forward",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Gate `[this+0x18]!=0` @6d3320-2d; empty wstring @0xa500a0 via 531e70 @6d3352; name fetch 6d2510 @6d3364 (GetProp \"this\"→obj+8 string, verified @6d2517-2537); find/create 59c880 @6d3386 (chunk-02 #273 singleton) with 16B xmm arg copy `[ebx+0x10]` @6d3370-76; setter 6cc280 @6d338d (`%ld` @0xa7a7d8, dword value @6cc2c3, extra @6cc2c6 — verified); `ret $0x18`. Dialog-control family cf. chunk-03 #537."
+    },
+    {
+      "chunk": 6,
+      "index": 1005,
+      "va": "0x6d30a0",
+      "role": "Named-control byte-value setter forward",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Twin of #1003 (gate @6d30e0-ed, 6d2510 @6d3124, 59c880 @6d313d); final setter 6cc000 @6d3144 = `movzbl` byte value @6cc05b → `swprintf \"%I32d\"` @6cc060-6b → 6cbee0 @6cc0c6 (verified). This is chunk-03 #537's \"check\" setter callee. `ret $0xc`. Win32 dialog only."
+    },
+    {
+      "chunk": 6,
+      "index": 1006,
+      "va": "0x6d31c0",
+      "role": "Named-control dword-value setter forward",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Twin of #1005 (gate @6d3200-0d, 6d2510 @6d3244, 59c880 @6d325d); final setter 6cc140 @6d3264 = dword value push @6cc180/6cc189 → `\"%I32d\"` @6cc199-1aa → 6cbee0 @6cc206 (verified; only value-load differs from 6cc000). `ret $0xc`. Win32 dialog only."
+    },
+    {
+      "chunk": 6,
+      "index": 1014,
+      "va": "0x6d4750",
+      "role": "\"check\" query → BM_SETCHECK sync",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Builds L`\"check\"` @0xa6bc4c len 5 @6d4796-a2 (531e70 @6d47b2); query 6d3520 @6d47c8 → bool `al`; if hwnd `[edi+4]!=0` @6d47cd-d2: `SendMessageW *0xa17448` @6d47e0 with msg `0xf1` @6d47da, wParam=`movzbl %al` @6d47d6, lParam 0. Counterpart of chunk-03 #537 (`0xf0` BM_GETCHECK). TS pin: `src/native/user32/controls.ts:51` BM_SETCHECK=0xf1 (handled :377); siglus config UI is DOM (`configuration.ts:290-294`). Win32 dialog only."
+    },
+    {
+      "chunk": 6,
+      "index": 1017,
+      "va": "0x687a70",
+      "role": "Modal dialog open (resource 0x92)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Name wstring `\"sys_wnd_modal_load\"` @0xa739b4 len `0x12` @687aa2-ae (531e70 @687abe); load 539b20(this+8,&name) @687ad7; gate `[this+4]==0` @687aca-ce; set `[this+0x58]=1` @687ae8; `DialogBoxParamW *0xa17564` @687af2 with hInst `[0xac5b88]` @687aec, template `0x92` @687ae3, hwnd=arg @687ae2, proc `0x6d1430` @687add, lParam=this `push %esi` @687adc; return `[this+0xb8]` @687b2e; `ret $4`. Same leaf pinned via vtable in chunk-01 #71. Win32 dialog only."
+    },
+    {
+      "chunk": 6,
+      "index": 1032,
+      "va": "0x713600",
+      "role": "D3D9 `OnResetDevice`",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "Device `vcall *0x120(%ecx)` `713645` (slot 72, genuine vtable, no lock-xadd); fail `test edi,edi`/`jns 7136ab` `71364d-4f` → log build: len `push $0xd 71365b`, lit `0xa82d18` \"OnResetDevice\", `0x531e70 713672`, `0x7050a0 713683`, `0x6ca7d0 713692`, ret0 `7136a7 xorb %al,%al`; success → `0x7127b0 7136ad`, ret1 `7136b2`. D3D9 device reset; caller chunk-05 #921."
+    },
+    {
+      "chunk": 6,
+      "index": 1037,
+      "va": "0x6f2680",
+      "role": "Worker-thread teardown (wait/stop/release/close)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "`WaitForSingleObject(esi,-1)` `6f26b3-b6` (`*0xa17350`); stop `0x6f28b0 6f26d0`; shared_ptr release pair on this+0x124: `lock xadd 6f26fb/6f270c` + vslot+4 `6f2705` / vslot+8 `6f2716` (INFRA pair); `ReleaseSemaphore(esi,1,0)` `6f271d-22` (`*0xa17354`); `CloseHandle([this])` `6f272e-2f` (`*0xa1734c`) + zero; ret1 `6f273b`. KERNEL32 sync primitives only."
+    },
+    {
+      "chunk": 6,
+      "index": 1042,
+      "va": "0x6cade0",
+      "role": "Win32 message pump (Peek/Translate/Dispatch)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Quit-flag byte `[this+0x8c]!=0` → ret 0 (`6cadec`–`6cadf7`). `PeekMessageW` via `*0xa17488` (`6cae0a`), empty → ret 1 (`6cae12`/`6cae8d`); loop: `TranslateMessage` (`6cae2a`), GetMessage==0 → set `[this+0x8c]=1`, ret 0 (`6cae96`–`6caea3`); per-HWND scan of global vec `0xac5c08..0xac5c0c` stride 4: `GetWindowLongW(hwnd,4)` (`6cae46`), `IsDialogMessageW` (`6cae52`), else `DispatchMessageW`+`TranslateMessage` (`6cae63`–`6cae71`), re-Peek (`6cae77`–`6cae8b`). Imports USER32 only. Cf. chunk-5 #929 (caller). TS host event loop replaces it."
+    },
+    {
+      "chunk": 6,
+      "index": 1045,
+      "va": "0x6f3390",
+      "role": "DSound stream seek + percent/mode notify",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "Gates `[this+0x120]==0` (`6f3396`) / `[this+4]==0` (`6f33a3`) → ret 0 (`6f3450`). Genuine vtable dispatch (no lock-xadd): `[this+4]` slot+0x48, `js` → ret 0 (`6f33ae`–`6f33b6`); `[this+0x120]` slot+0x10(arg) ignored (`6f33bc`–`6f33c9`); `[this+4]` slot+0x34(0) ignored (`6f33cc`–`6f33d4`). Stores arg→`[0x1c]`, zeroes `[0x14]`/`[0x18]` (`6f33da`–`6f33e4`). If `[this+8]==0` → ret 1, `[0x38]=0` (`6f33f0`–`6f3445`). Else slot+0x10(&arg,0) position-out (`6f33f6`–`6f33ff`); `pct = arg*100 / [this+8]` (`6f3402`–`6f340b`); switch `[this+0x14]`: 0 → `call 0x6f2eb0(0)` (`6f3410`,`6f343c`); 1 → pct<50 (`cmp $0x32` `6f3417`) ? `0x6f2eb0(1)` : skip; 2 → `50<=pct<=101` (`6f3434`–`6f343a`) ? `0x6f2eb0(0)` : skip; all set `[0x38]=0`, ret 1 (`6f3445`–`6f344d`). Semaphore-wrapped by caller `0x6f3460` (chunk-4 #601, PLATFORM_BOUNDARY); play-range caller `0x6f35a0` MATCHed to `audio.ts:414` bgmRange (chunk-2 #268). TS WebAudio replaces DSound seek."
+    },
+    {
+      "chunk": 6,
+      "index": 1046,
+      "va": "0x713530",
+      "role": "D3D9 device test, log \"OnLostDevice\"",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "`call *0x11c(%ecx)` at `713572` (ecx=`**this` vtable, push `*this`) — genuine vtable dispatch returning HRESULT, no lock-xadd. `jns` → ret 1 (`71357c`/`7135d8`); <0 → log: push 12 (`713588`), string `0xa82cec` (\"OnLostDevice\") (`713594`), `call 0x7050a0` with errcode in edx (`7135b0`), `call 0x6ca7d0` (`7135bf`), ret 0 (`7135d4`). Called by `0x622e10` (chunk-5 #929, PLATFORM)."
+    },
+    {
+      "chunk": 6,
+      "index": 1047,
+      "va": "0x7137e0",
+      "role": "D3D9 device test, log \"OnLostDevice\"",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "Twin of #1046 via global device `[0xac5c18]`: `call *0x40(%ecx)` at `713825`. `jns` → ret 1 (`71382c`/`713888`); <0 → same log block (push 12 `713838`, `0xa82cec` `713844`, `0x7050a0` `713860`, `0x6ca7d0` `71386f`), ret 0 (`713884`). Caller `0x622e10` (chunk-5 #929)."
+    },
+    {
+      "chunk": 6,
+      "index": 1048,
+      "va": "0x7138b0",
+      "role": "D3D9 device reset, log \"OnResetDevice\"",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "`call *0x44(%ecx)` at `7138f5` on global `[0xac5c18]`. `jns` → ret 1 (`7138fc`/`713958`); <0 → log push 13 (`713908`), string `0xa82d18` (\"OnResetDevice\") (`713914`), `0x7050a0` (`713930`), `0x6ca7d0` (`71393f`), ret 0 (`713954`). Caller `0x622fc0` (chunk-5 #921, PLATFORM)."
+    },
+    {
+      "chunk": 6,
+      "index": 1055,
+      "va": "0x6d9a30",
+      "role": "Cursor hit-test over rect vector",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Empty vec (`*this==[this+4]`) → ret 0 (`6d9a44`–`6d9ad1`). `GetCursorPos` via `*0xa17498` (`6d9a62`), `ScreenToClient(hwnd,&pt)` via `*0xa17418` (`6d9a70`) — USER32 in-function. Per elem (stride 4 ptrs): `call 0x6d9310(elem,&rect)` (`6d9a8f`); all-zero rect → miss (`6d9aa7`–`6d9ab1`); hit iff x>=rect.a (`6d9ab3`–`6d9ab5`), x<rect.c (`6d9ab7`–`6d9ab9`), y>=rect.b (`6d9abb`–`6d9abf`), y<rect.d (`6d9ac1`–`6d9ac3`) → return `*(esi)` elem (`6d9adc`); else next (`6d9ac5`–`6d9acf`), exhaust → ret 0. Caller `0x6d5860` window-proc dispatcher = chunk-2 #383 PLATFORM_BOUNDARY. TS DOM pointer events replace Win32 cursor hit-test; half-open rect semantics noted, no TS arithmetic pin."
+    },
+    {
+      "chunk": 6,
+      "index": 1058,
+      "va": "0x6d3bb0",
+      "role": "Monitor rect query (fallback to screen metrics)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "`MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST=2)` via `*0xa17550` (`6d3bc2`–`6d3bcc`); 0 → fallback (`6d3bd4`). `GetMonitorInfoW` via `*0xa17554` (`6d3bf2`) with cbSize=0x28 (`6d3be6`); 0 → fallback (`6d3bfa`). Success: this = rcMonitor `{left,top,right,bottom}` (`6d3bfc`–`6d3c15`), ret 1. Fallback: this=`{0,0,GetSystemMetrics(0x10),GetSystemMetrics(0x11)}` via `*0xa17410` (`6d3c2a`–`6d3c4d`), ret 1 (`6d3c50`). USER32 monitor APIs only; caller `0x623770` = chunk-2 #393 PLATFORM. TS host screen (`windows-user-interface.ts:36,73`; `user32/library.ts:44,477`) replaces it."
+    },
+    {
+      "chunk": 6,
+      "index": 1065,
+      "va": "0x624dc0",
+      "role": "Window-scale-index → client-size mapper",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "`W=[ae1a34+8]`, `H=[+0xc]` (`624dc9`/`d`); `edx>4 ja` → default `(W,H)` (`624dd0`–`d3`/`624e5a`); JT@`0x624e68` verified from PE bytes {0:`624de0` `(W-edx)/2,(H-edx)/2` (sar), 1:`624df9` `((W+1)>>2)+((W-1)>>1)` likewise H (`624dff`–`624e23`), 2:`624e5a` `(W,H)`, 3:`624e2e` `(3W-edx)/2,(3H-edx)/2`, 4:`624e49` `(2W,2H)`}. Only callers are Win32 sizing: `0x624b70` fit-to-screen search (`GetSystemMetrics` 0x4e/0x4f `624bab`/`624bd4`, `AdjustWindowRectEx *0xa174a0` `624c2a`, percent stores 50/75/100/150/200 `624c71`..`624cf5`) and `0x624e80` AdjustWindowRect wrapper (`624ecb`). TS: percent dialog items `configuration.ts:174`–`178`, host `adjustWindowRectEx`/`setClientSize` `windows-top-level-window.ts:75,208`. Logical stage size unchanged."
+    },
+    {
+      "chunk": 6,
+      "index": 1080,
+      "va": "0x62f760",
+      "role": "Cursor snap-to-table-point (`ClientToScreen`+`SetCursorPos`)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "`idx=0x62f600()` (`62f768`); `-1→0` (`62f775`–`7a`), else `idx++` clamped to 0 if `>=count` (`(end-begin)>>3`, `cmovge` `62f77e`–`8b`); `pt=pairs[idx]` stride 8 from `[0xae1a10]` (`62f796`–`99`); `X=trunc(pt.x·[ae1a34+0x20]/[+8])+[+0x10]` via `idiv` (`62f79d`–`b5`), `Y=trunc(pt.y·[+0x24]/[+0xc])+[+0x14]` (`62f7ac`–`bf`); `ClientToScreen *0xa17414` (hwnd `[ae1a60+4]`) (`62f7c2`–`ce`); cache `[0xae19d0]=pt` (`62f7d4`–`e3`); `SetCursorPos *0xa173e8` (`62f7e6`–`e9`); unconditional `movb $1,%al` (`62f7f0`). Caller warp anim `0x62f890` (chunk-02 #378). TS `movePointer` sets logical pointer only (`display.ts:1576`–`1584`); browser cannot warp OS cursor."
+    },
+    {
+      "chunk": 6,
+      "index": 1085,
+      "va": "0x61aa40",
+      "role": "Iterate 3 global HWND vectors, call focused-button finder per element",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "Global `0xAE1AA0` vectors at +0 (`61aa51–61aa65`), +0x31c (`61aa80–61aa92`), +0x95c8 (`61aaa7–61aab7`); each element ptr dereferenced into ECX then `call 0x68d410` — the Win32 focused-Button finder (chunk-3 #454: GetFocus/GetClassNameW/SendMessage 0x28, PLATFORM_BOUNDARY). Used as \"refresh\" by MessageBox wrappers `0x61aae0/0x61abc0` (chunk-2 #246, chunk-4 #652). No TS equivalent needed; browser focus model replaces it."
+    },
+    {
+      "chunk": 6,
+      "index": 1090,
+      "va": "0x62f800",
+      "role": "Warp cursor to scaled logical point (ClientToScreen+SetCursorPos)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Index from `0x62f808 call 0x62f600` (−1 → last: count `sar $3`−1 `62f823–62f826`, else idx−1); signed `idiv` scaling `x=ecx·[g+0x20]/[g+8]+[g+0x10]` (`62f839–62f84b`), `y=edi·[g+0x24]/[g+0xc]+[g+0x14]` (`62f848–62f858`); `ClientToScreen` via `*0xa17414` (`62f867`), point cached to `[0xAE19D0]` (`62f87a–62f87c`), `SetCursorPos` via `*0xa173e8` (`62f882`), ret AL=1. USER32-only; TS user32 host contract exists (`src/native/user32/contract.ts:309,389`) but engine warp has no browser counterpart."
+    },
+    {
+      "chunk": 6,
+      "index": 1097,
+      "va": "0x6cbca0",
+      "role": "Recursive validate/insert path into dialog tree map",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "Key==end leaf: wstring assign `539b20` at arg1+8 (`6cbd1b`), ret1 (`6cbd23`). Else lower_bound `0x6cbcc3 call 0x5d3bd0` (chunk-4 #629 STL map find); node sentinel byte +0xd≠0→ret0 (`6cbccc–6cbcd0`), compare `0x6cbcd7 call 0x5d3c80` true→ret0 (`6cbcdc–6cbde`… `75` at `6cbd07`), node==list-begin→ret0 (`6cbce0–6cbce2`); recurse on node+0x28 with key+0x18 (`6cbcf5–6cbcf9 call 0x6cbca0`). Sole caller `0x6cc670` dialog filename resolver (chunk-2 #396 PLATFORM_BOUNDARY: \"validate `6cbca0`\"). File-dialog cluster; TS picker host."
+    },
+    {
+      "chunk": 6,
+      "index": 1106,
+      "va": "0x6c22c0",
+      "role": "CPUID leaf-1 fingerprint (`^0x5101355D`), username fetched",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "CPUID-availability probe `6c22de`–`6c2301` (pushfl/xor `0x200000`/popfl compare); if writable `6c2303 mov $1,%eax; cpuid`, EAX→`[ebp-0x808]` (`6c230a`); `GetUserNameA` import call `6c2328 call *0xa17004` (2048B stack buf, size `0x800` at `[ebp-0x814]`) — buffer never hashed into result; return `6c2331 mov [ebp-0x808],%eax`+`6c2339 xor $0x5101355D` (0 if no CPUID). Sole caller `0x62e020` chunk-1 #185 compares vs stored word `[0xae1a50]+0xb80` (`62e073`), equal→early ret 1. TS: no Siglus fingerprint; generic synthetic hosts instead (`src/platform/browser-x86-cpu.ts:24` leaf1=`0x600`, `src/platform/browser-windows-system-profile.ts:3` `readUserName`→null) — intentional platform substitution."
+    },
+    {
+      "chunk": 6,
+      "index": 1110,
+      "va": "0x70ce00",
+      "role": "D3D device Reset wrapper (DEVICELOST flag)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "Clears word `[esi+0x1d0]` (`70ce0c`); null field-0→ret 0 (`70ce15`/`70ce5d`); genuine vtable dispatch `70ce22 call *0x40(%eax)` (slot 16 on field-0 device interface, this=field-0, arg=`[esi+0x154]` present-params). HRESULT<0 (`70ce29 jns`): ==`0x88760868` D3DERR_DEVICELOST (`70ce2b`)→word`[+0x1d0]=1`, ret 1 (`70ce33`–`70ce43`); other→`\"Reset\"` log via `0x705430` (`70ce49` push `0xa82474`, `70ce55`), ret 0. ≥0→`70ce76 call 0x70bb50(this,0,0,[+0x154],[+0x158])`, ret `al≠0` (`70ce7b`–`70ce7e`). Callers: `0x622fc0` (chunk-5 #921, this=global `0x4e2a090` at `622ffb`) poll loop, `0x66f4a0` (chunk-2 #350 device-lost poll). TS: WebGL context loss throws (`src/graphics/webgl-draw.ts:626`); no Reset/poll equivalent — platform by design."
+    },
+    {
+      "chunk": 6,
+      "index": 1122,
+      "va": "0x624d40",
+      "role": "Equal scale-pair → preset index (50/75/100/150/200)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "Pure leaf, two int args: a=50 → `624d46–55` (`neg/sbb`: 0 iff b=50 else −1); a=75 → `624d5c–65` (1/−1); a=100 → `624d73–7f` (2/−1); a=150 → `624d8b–97` (3/−1); a=200 → `624da7–b6` (4/−1); else −1 (`624dbb`). Callers are the screen-fit selector `624b70` (GetSystemMetrics) and dialog checks `544610/544ca0`. TS preset list is identical: `windowSizes=[0.5,0.75,1,1.5,2]` (`configuration.ts:35`), ids 1170–1174 (`configuration.ts:438–445`), validated `player.ts:1049–1050`; monitor sizing itself is platform (caller precedented chunk-3 #443)."
+    },
+    {
+      "chunk": 6,
+      "index": 1127,
+      "va": "0x6acdc0",
+      "role": "TrackPopupMenu wrapper",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "`GetCursorPos` via `*0xa17498` (`6acdf6`, POINT at esp+8); hwnd `[[0xae1a60]+4]` (`6ace01`), menu `[esi]` tested `6ace06`; `TrackPopupMenu` via `*0xa1758c` (`6ace1d`) flags `0x180` (`6ace17`); result eax → `call 0x6ace40` (`6ace32`); app-global flag bytes `+0xcf=1` (`6acdda`), `+0xd0=1` (`6ace29`). USER32 only."
+    },
+    {
+      "chunk": 6,
+      "index": 1136,
+      "va": "0x6fde40",
+      "role": "Surface-descriptor flip-copy (3 quads, 0x30B)",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "ECX=dst, EDX=src. Plain copies at `+0/+4/+10/+14/+20/+24`; per quad the `+8/+18/+28` scale is negated (`6fde61`–`63`, `6fde84`–`89`, `6fdea3`–`a8`) and offsets recomputed: `dst+0xc=(1−src+4)·(−src+8)+src+0xc` (`6fde58`–`6e`), `dst+0x1c=(1−src+14)·(−src+18)+src+0x1c` (`6fde77`–`8f`), `dst+0x2c=(1−src+24)·(−src+28)+src+0x2c` (`6fde98`–`ae`). D3D texture/surface plumbing only — caller `0x6ff230` downscale loop (chunk-2 #344 PLATFORM_BOUNDARY); TS Canvas/Surface, no TS pin."
+    },
+    {
+      "chunk": 6,
+      "index": 1164,
+      "va": "0x7034d0",
+      "role": "D3D9 caps-bits → internal feature mask",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "`!(esi&0x800000)→0` (`7034d6`); base = bit`0x2000000` ? 0x19 : 1 via neg/sbb (`7034e5–7034f1`), `\\"
+    },
+    {
+      "chunk": 6,
+      "index": 1184,
+      "va": "0x6d1980",
+      "role": "Window detach",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "`HWND=[this+4]`, null→ret `6d1983`–`88`; restores old proc `[this+0x20]` via `SetWindowLongW` (`call *0xa17428` `6d19a3`, index −4/+4 from byte `+0x24` `6d1994`–`9a`), zeroes `+0x20` `6d19a9`; `RemovePropW(hwnd,L\"this\")` (`0xa7d6c4`, `6d19b8`); clears main-window global `[0xac5b8c]` if equal `6d19c1`–`c9`; zeroes `+4`. USER32 only (cf. chunk-04 #741)."
+    },
+    {
+      "chunk": 6,
+      "index": 1186,
+      "va": "0x703550",
+      "role": "D3D caps flag builder",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "`flags&0x800000` gate→ret 0 `703556`–`561`; composes bits: `(f&0x400000\\"
+    },
+    {
+      "chunk": 7,
+      "index": 1245,
+      "va": "0x7034a0",
+      "role": "EFLAGS.ID CPUID-availability probe leaf",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "`7034ad-7034b9 pushfl; popl eax/ebx; xor $0x200000,eax; push/popfl; pushfl; popl eax; popfl`; stores modified flags→`[ecx]` (`7034bf`), original→`[edx]` (`7034c4`). Sole caller `0x7035b0` = chunk-03 #416 CPU-vendor+D3D-caps probe. No genuine CPUID in browser; TS substitutes fixed profile `src/platform/browser-x86-cpu.ts:18` (`cpuid`), rationale `:3-5`."
+    },
+    {
+      "chunk": 7,
+      "index": 1249,
+      "va": "0x703470",
+      "role": "CPUID leaf-0 register dump leaf",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "`703484 cpuid` (eax input from `[ebp-4]`=EDX arg); stores eax→`[esi]`, ebx→`0x4(esi)`, ecx→`0x8(esi)`, edx→`0xc(esi)` at `703486-70348e`. Sole caller `0x7035b0` chunk-03 #416 (vendor dword cmps GenuineIntel/AuthenticAMD…). TS: `src/platform/browser-x86-cpu.ts:18-22` synthetic vendor `\"WebEngineCPU\"`."
+    },
+    {
+      "chunk": 7,
+      "index": 1256,
+      "va": "0x6a9d90",
+      "role": "Missing-font prompt + font-change dialog + D3D texture create",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "Gate `[ebx+0xc]==0` else `6aa275` (`6a9df5`). Font-name lookup: temp wstring from `[ae1a34]+0x178`, map `[ae1a2c]` via `53df10` (`6a9e46`), hit → `6a9e73 call 0x6db3d0` (entry byte+0x17, `[ebx+0x14]`). If `[ae1a18]==0` (`6a9e95`) and once-flag `[0x4e38d34]==0` (`6a9e7b`): builds prompt from PE strings @0xa79b68 (`フォントが見つかりません…現在のフォント：`, len push `6a9ec7 $0x27`) + @0xa79bb8 (`フォントを変更しますか？…`, `6a9f41 $0x30`) via `5362e0` (`6a9ed8`/`6a9f58`), `6a9fa4 call 0x61ab30` MessageBoxW wrapper (chunk-02 #210); IDNO==7 (`6a9ff4 cmp $7,esi; je 6aa230`) sets `[0x4e38d34]=1` (`6aa230`) → texture path. Yes-path: dialog obj `6aa003 call 0x6d1110`, vtable store `6aa030 movl $0xa79c38`, `6aa03a call 0x648ce0`, disable window `6aa04e call 0x61ac50`, genuine vcall slot+8 `6aa071 call *eax` with devirt fast-path `6aa063 cmp $0x54ab40,eax` → direct `6aa06a call 0x54ab40` (not lock-xadd); re-enable `6aa075 call 0x61ac50`, re-lookup loop `6aa0d0-6aa123` (stride 0x11c), apply `6aa153 call 0x6db3d0`, dtors `6aa165 call 0x64d750`/`6aa170 call 0x6d54b0`, loop while flag clear (`6aa175-6aa17c je 6a9e90`). Texture create: alloc `6aa182 push $0x28`/`call 0x75f1ea`, ctor `6aa194 call 0x707a10` + `6aa1a0 call 0x6aa680` (chunk-02 #215 D3D texture ctor), `6aa1cb call 0x708640` (args `[ebx+0x10/0x14/0x18/0x20]`, `[ae1a18]`), success store pair `6aa252/6aa264`, fail zero pair `6aa1da/6aa1e0`; remaining indirects are lock-xadd releases (`6aa1ff/6aa211` → `6aa20d/6aa220`). `ret $0x1c 6aa4ca`. Caller `0x6a9830` glyph-cache insert (chunk-05 #846). TS has browser font enumeration only (`src/engines/siglus/display.ts:2111` `enumerateGdiFontFamiliesW`); no missing-font MessageBox/D3D texture."
+    },
+    {
+      "chunk": 7,
+      "index": 1257,
+      "va": "0x6c55e0",
+      "role": "Recursive directory enumeration (FindFirstFileW walk)",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "Pattern = arg + @0xa7433c via `536410` (`6c565a`); `6c568d call *0xa1737c` FindFirstFileW(pattern, finddata@-0x308), `6c5699 cmp $-1; je 6c5ca5` exit. Per-entry skips: wstrcmp vs @0xa68468 `.` loop `6c56b0-6c56dd`, vs @0xa7aed4 `..` loop `6c56f0-6c571d` → `je 6c5c7e` next. Record: dir bit `6c574d testb $0x10,-0x308(ebp)` → `6c575a seta` flag byte; filename len loop `6c5760-6c5776`; paths via `6c7000` (`6c594a`/`6c5c61`), extension extract `6c5b03 call 0x6c3430` (chunk-06 #1059), ASCII-lower `6bbaf0` (`6c59ec`/`6c5b54`); recursion `6c5976 call 0x6cf6e0`→self `0x6c55e0` at `6c5976` (calll 0x6c55e0); FindNextFileW/FindClose imports at `6c5c8b`/`6c5c9f`; `ret $4 6c5ccf`. Caller `0x6c5470` chunk-05 #968. TS platform listing replaces it: `src/platform/windows-directory-namespace.ts:21-22` (`list()`), `src/platform/windows-local-files.ts:43`."
+    },
+    {
+      "chunk": 7,
+      "index": 1258,
+      "va": "0x6d1e70",
+      "role": "WM_MOVESIZE-period cursor/window snap helper",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Caller `0x6d15a0` chunk-05 #880 routes msg `0x214` here (`6d16ea-6d16f6`). `6d1ec4 call *0xa17498` GetCursorPos; early-out vs globals `[0x4e2a03c]`/`[0x4e2a038]==2` (`6d1ef5`/`6d1f01` → `6d2318`). Per-axis-flag deltas: bytes `[0x4e2a050/51/52]` (`6d1f1f/6d1f38/6d1f4b`) → cursor-minus-stored stored esp+0x20/0x18/0x3c/0x40 (`6d1f28-6d1f6c`). Iterates HWND list `[0x4e2a054..0x4e2a058]` (`6d1f86`): `6d1fae call *0xa1742c` GetWindowLongW(-0x10), visible test `6d1fb4 test $0x10000000`; `6d1fc9 call *0xa17510` GetWindowRect; rect±0x10 hit tests (`6d1fdf/6d1ff7/6d200f/6d2027 cmpl`); 0x20px snap pick (`6d2047/6d206c cmp $0x20`) storing candidate esp+0x14/0x44. Then `6d2197 call 0x6d29d0`, `6d22ee call 0x6d23e0`; tail stores `[0x4e2a044]` delta + `[0x4e2a052/053]=1`, size-type cmp 6/7/8 (`6d23a8-6d23b5`). TS: `src/native/user32/library.ts:543` GetCursorPos + contract `src/native/user32/contract.ts:388`; DOM window handling replaces Win32 move/size snap."
+    },
+    {
+      "chunk": 7,
+      "index": 1259,
+      "va": "0x6c4a50",
+      "role": "Open file in external editor (name-matched command line) via CreateProcessW",
+      "domain": "win32_filesystem_registry_process",
+      "disposition": "true_browser_boundary",
+      "evidence": "Basename dispatch: folded name vs editor exes via `5dbe60` wstring== (chunk-02 #212) — `6c4aed movl $0xa7aca8` = PE `MIW.EXE` at `6c4af4`, then @0xa7ad28/a7ad5c/a7ad94/a7ad78/a7adb0/a7addc/a7ae14/a7ae44 chain (`6c4d03-6c4e7a`, je/jne per editor: HIDEMARU/SAKURA/WZEDITOR etc. in stringXrefs). Command-line formats `%s \"%s\"`, `%s \"%s+%d\"`, `%s /+%d \"%s\"`, `%s /j%d \"%s\"`, `%s -L%d \"%s\"`, `%s \"%s\" -Y:%d`, `%s /l %d \"%s\"` via `5ddb30`/`536410` (e.g. `6c4ca0`, `6c4d0e`); args from `[ebx+0x1c]`/`[edi+0x14]` caps `cmp $7` SSO selects (`6c4d17`/`6c4db9`). Launch `6c4f27 call *0xa17378` CreateProcessW (10 pushed args `6c4f04-6c4f20`); gated `6c4f2d cmpb $0,-0x299(ebp)` → `6c4f36 push $0x1f4` + `6c4f41 call *0xa174fc` WaitForInputIdle(500). TS host primitive only: `src/platform/windows-process.ts:71` `createProcessW`, `:72` `waitForInputIdle`; no Siglus editor-launch path in `src/engines/siglus/`."
+    },
+    {
+      "chunk": 7,
+      "index": 1260,
+      "va": "0x7091b0",
+      "role": "D3D locked-texture pixel composite/blend",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "true_browser_boundary",
+      "evidence": "Guards: src `[ebp+0xc]==0 je 7096b2` (`7091c4`), dims `[ebp+0x10]<=0 jle` (`7091d0`), `[ebp+0x14]<=0 jle` (`7091da`), this==0 (`7091e2`), edx<=0 (`7091ea`), height `[ebp+8]<=0 jle` (`7091f6`); init-once `7091fc cmpb $0,[0xae1ac5]` → `709205 call 0x708d10`. Rect clamps `709249 cmp -0x8(ebp),edx`, `70927b cmp 0x14(ebp),esi` (jge exits `709212/70921d`). Per-pixel inner loop `7095e0`: alpha `[ebx+3]` `7095e4 test; je skip 70968e`, `7095ec cmp $0xff` fast copy `7095f4-7095f6 mov (ebx)->(ecx)`; else per-channel add-saturate `709372 movzbl 1(eax)` → `709379 cmp $0xff` → `70937e cmoval $0xff` (same ch0 `709328`, ch2 `7093c8`) and multiply-blend `imull` (`709332`, `709383`, `7093d1`). Row loop `70969a jl 7095e0`, outer `7096a6 subl $1,[ebp+8]; jne 7095d0`. Callers `0x7096c0`/`0x709c60` = chunk-05 #844/#884 D3D LockRect composites (nine flag-pair calls). TS Siglus has no LockRect path (only `src/native/d3d9/webgl2/formats.ts:123` models locked layout); canvas/WebGL replaces it."
+    },
+    {
+      "chunk": 7,
+      "index": 1262,
+      "va": "0x6d19e0",
+      "role": "Mouse-cursor window-edge snap resolver (caller 0x6d15a0 window-message dispatch)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "IAT `GetCursorPos *0xa17498` call `6d1a28`; cached-rect globals `0x4e2a038-058` init flag dword `0x1010101` at `6d1a97`, deltas recomputed `6d1a6c-b3`; per-window loop `GetWindowLongW(-0x10)` `*0xa1742c` at `6d1b1e` test `0x10000000` `6d1b24`, `GetWindowRect` `*0xa17510` at `6d1b36`; ±0x10 margin tests `6d1b49-8c`, snap codes 0-3 within 0x20 at `6d1bab`/`6d1bd0`/`6d1c02`/`6d1c27` (x) and `6d1c57`/`6d1c78`/`6d1c9e`/`6d1cbf` (y); self-test `6d29d0` at `6d1cf5`, emit `6d23e0` at `6d1e40`, 16B out store `6d1e49-56`, ret $8. USER32 imports only; TS DOM pointer handling is a browser abstraction, not a divergence."
+    },
+    {
+      "chunk": 7,
+      "index": 1265,
+      "va": "0x6cc280",
+      "role": "Dialog-control quad-\"%ld\" string builder + bulk-insert setter (caller 0x6d32e0)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Four `swprintf 5ddb30 \"%ld\"` @0xa7a7d8 into 16-wchar buffers from `[ebx+0x28]` (`6cc2c6`/`6cc2f8`), `[ebx+0x24]` (`6cc34d`/`6cc358`), `[ebx+0x20]` (`6cc3a3`/`6cc3ae`), `[ebx+0x1c]` (`6cc3f7`/`6cc402`), lengths by word-scan; join via `536410`/`536130` chain with @0xa68a5c at `6cc44f-e3`; final `6cbee0(this, [ebx+8], joined, [ebx+0xc],[ebx+0x10],[ebx+0x14],[ebx+0x18])` at `6cc506`. SEH state `mov [ebp-4]` 0..9 is temp-wstring cleanup (`6cc54d-633`), not error. Chunk06 #1003 verified caller and family; `6cbee0` is chunk03 #511 map bulk-insert. Win32 dialog controls only; no TS counterpart."
+    },
+    {
+      "chunk": 7,
+      "index": 1301,
+      "va": "0x623210",
+      "role": "Window finish-apply: strip menu, set style, scale-select→client-size, measure border diffs",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Imports `SetMenu/SetWindowLongW/SetWindowPos/GetWindowRect/GetClientRect`: style `push -0x10,0x12ce0000` @623253-256, `SetWindowPos 0x13` @623268-275; scale leaf `0x624b70` @623287 (chunk-03 #443), scaled W/H `imul 0x51eb851f;sar 5` @623292-2cf → client-size `0x6d2580` @6232d3 (chunk-03 #594); `dl!=0` skips reposition else `SetWindowPos 0x15` @623301 or `0x6d2aa0` @62330f; rect diffs stored `[0xae1a34+0x30/34/38/3c]` @623355-3a2, ret 1 @6233ac. Caller `0x6233c0` chunk-05 #994 PLATFORM. TS host model `windows-top-level-window.ts:160-181,199-217`."
+    },
+    {
+      "chunk": 7,
+      "index": 1308,
+      "va": "0x708b90",
+      "role": "D3D texture load-from-file apply (display-queue type 3): create, lock, per-rect copy, unlock",
+      "domain": "direct3d9_gpu_driver",
+      "disposition": "browser_shimmed",
+      "evidence": "`[this+0x24]=0` @708bba; load `0x6c7f30` @708be0 fail→0, parse `0x6f1150` @708c25; rect count `sar 4·0xaaaaaaab`, stride `/32` @708c32-61; create `0x707a60(w,h,0,0x400,0x15,1)` @708c69 (chunk-02 #215); lock `0x708240` @708c7b, per-rect `0x6f1420` @708cb3, flag `[this+0x24]=1` @708cc4, unlock `0x708400` @708cd3; cleanup `0x6db040/0x59d3e0`. Caller `0x6ad750` type3 chunk-05 #868 PLATFORM."
+    },
+    {
+      "chunk": 7,
+      "index": 1321,
+      "va": "0x62f600",
+      "role": "Cursor hit-test over scaled rect table (ClientToScreen×2)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Count from `[0xae1a10]` vec `sar $4` @62f62b-631, stride-16 entries; scale `x=trunc(x·[ae1a34+0x20]/[+8])+[+0x10]`, `y` likewise `[+0x24]/[+0xc]+[+0x14]` (`idiv` @62f678-6a4); `ClientToScreen *0xa17414` (hwnd=`[0xae1a60+4]`) @62f6d9/@62f6ef; hit vs cached `[0xae19d0]` @62f6fd-712 → return idx, else −1 @62f73a. Callers `62f760`/`62f800` warp (chunk-06 #1080/#1090). TS `movePointer` logical-only `display.ts:1576-1584`."
+    },
+    {
+      "chunk": 7,
+      "index": 1328,
+      "va": "0x6d3770",
+      "role": "Named-control rect getter (`window_rect`)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Gate `[this+0x18]==0` → copy default 16B `[ebx+0x14]`→out @6d386d-71; else empty wstring `0xa500a0` via `531e70` @6d37e8, name fetch `6d2510` @6d37fa, lookup `59c880` @6d3821 + `6cc9e0` @6d3828, return out ptr @6d3874. Caller chunk-05 #948 (`window_rect`→`SetWindowPos`). Win32 dialog config; TS DOM config (`configuration.ts:290-294`)."
+    },
+    {
+      "chunk": 7,
+      "index": 1330,
+      "va": "0x6d3520",
+      "role": "Named-control `\"check\"` bool getter",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "Gate `[this+0x18]==0` → return byte arg `[ebx+0xc]` @6d361b; else empty wstring `531e70` @6d3595, name `6d2510` @6d35a7, `59c880` @6d35b2, getter `6cc890` @6d35cd, `setne` bool @6d35d7. Query for chunk-06 #1014 (BM_SETCHECK sync). TS `controls.ts:50-51,375-377` + DOM checkbox (`configuration.ts:290-294`)."
+    },
+    {
+      "chunk": 7,
+      "index": 1332,
+      "va": "0x6d3650",
+      "role": "Named-control int getter forward",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Gate `[this+0x18]==0` → return arg `[ebx+0xc]` @6d373d; else empty wstring `531e70` @6d36c2, name `6d2510` @6d36d4, getter `59c880` @6d36ed → return eax @6d3739. Per-item callee of chunk-05 #841 (list-header persistence @6d88bb). Win32 dialog config cluster."
+    },
+    {
+      "chunk": 7,
+      "index": 1337,
+      "va": "0x687bc0",
+      "role": "Modal save dialog open (template 0x92)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Name `L\"sys_wnd_modal_save\"` @0xa739dc len `0x12` via `531e70` @687c0e; if `[this+4]==0` @687c1a: load `539b20(this+8,&name)` @687c27, `[this+0x58]=1` @687c38, `DialogBoxParamW *0xa17564` (hInst=`[0xac5b88]`, tmpl `0x92`, hwnd=arg, proc fn-ptr `0x6d1430` @687c2d, lParam=this) @687c42; return `[this+0xb8]` @687c7e. Twin of chunk-06 #1017 (load). Win32 dialog only."
+    },
+    {
+      "chunk": 7,
+      "index": 1343,
+      "va": "0x6f2eb0",
+      "role": "DSound/OMV stream advance+decode (throttle gate, frame processing)",
+      "domain": "directsound_mci_wmp",
+      "disposition": "browser_shimmed",
+      "evidence": "Null/≤0 gates `[this+0x120]`, `[+0x10]`→ret 0 (`6f2eba`–`6f2ecc`); throttle: `GetTickCount` via `*0xa17324` (`6f2ef9`), elapsed vs `[this+0x54]` `jle`→main (`6f2f01`), else advance-call `0x6f28b0`→ret 1 (`6f2f08`). Indirects are genuine vtable dispatch (no lock-xadd): `[this+4]` slot+0x2c with `[this+0xc]*arg` (`6f2f3a`, <0→ret 0 `6f2f3f`), slot+0x4c (`6f2f6d`), interleaved `0x6f2f90` x2 sets `[this+0x14]=arg+1` (`6f2f73`). Caller `0x6f3390` audited chunk-06 #1045 (percent/mode notify → `6f2eb0(0/1)`). TS `performance.now()` playback clock `src/video/siglus-omv-playback.ts:83`, `:93`; WebAudio replaces DSound."
+    },
+    {
+      "chunk": 7,
+      "index": 1345,
+      "va": "0x6d2aa0",
+      "role": "Window centering/reposition (Win32 rect math)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "`GetWindowRect` via `edi=[0xa17510]` x3 (`6d2acd`/`6d2b08`/`6d2b18`) on hwnd `[this+4]`; signed-halving centering (sar + sign-bias `6d2ad8`–`6d2aed`, `6d2b29`–`6d2b44`); clamp call `0x6d3bb0` (`6d2af2`); if hwnd≠0 `SetWindowPos` via `*0xa17450` flags 0x15 (`6d2b47`–`6d2b56`). USER32 only; browser window placement replaces it."
+    },
+    {
+      "chunk": 7,
+      "index": 1350,
+      "va": "0x6d9310",
+      "role": "Combined bounds rect over two item vectors (mode byte +0x50 selects pairing)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "Either vec empty (`begin==end` at +0x54/+0x60)→zero rect out (`6d9323`/`6d9332`→`6d93b3`–`6d93c7`); per-vec bounds via `0x6d9280` x2 (`6d9339`/`6d9343`); mode byte `[this+0x50]` (`6d9348`) selects min/max field pairing into out rect (`6d9351`–`6d9373` vs `6d9381`–`6d93a3`). Whole-operand of chunk-05 #872 layout `0x6d93e0` and chunk-06 #1055 cursor hit-test `0x6d9a30`; operands are HWND item rects (via #1359 `0x6d26e0`). Browser layout replaces it; no pinnable TS arithmetic line."
+    },
+    {
+      "chunk": 7,
+      "index": 1359,
+      "va": "0x6d26e0",
+      "role": "Window item client-rect query (Win32 geometry)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "`GetWindowRect` via `*0xa17510` on hwnd `[this+4]` (`6d270c`); `GetWindowLongW(hwnd,−8)` via `*0xa1742c` (`6d2712`–`6d2717`); `ScreenToClient` via `*0xa17418` x2 on rect corners (`6d273b`/`6d2753`); client rect written to out arg (`6d275b`–`6d2770`). USER32 only; used by chunk-05 #872/#1350 layout."
+    },
+    {
+      "chunk": 7,
+      "index": 1372,
+      "va": "0x6d97a0",
+      "role": "Scaled child-window layout apply (MulDiv scale restore/clamp)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "ECX=this; saved scale edi=[this+0x1c] at 6d97a6; measure 0x6d93e0 at 6d97a9 (chunk-05 #872 PLATFORM, itself sets [+0x1c] via MulDiv/GetClientRect), al==0 ret at 6d97b0; edi==-1 apply existing [+8] at 6d9814; else restore [+0x1c]=edi at 6d97b7; edi==0: [+8]=[+0xc] apply 0x6d9670 at 6d97ca; edi==100000 (0x186a0): [+8]=[+0x10] apply at 6d97e7; else MulDiv([+0x18]-[+0x14],edi,100000) via *0xa17218 at 6d97fd, clamp to [+0xc]/[+0x10] (cmovgl 6d980e) store [+8] at 6d9811, apply 0x6d9670 at 6d981c (chunk-05 #1000 SetWindowPos leaf). Callers 0x6d5a90 (#991), 0x6d90d0. Win32 layout; browser host layout replaces it."
+    },
+    {
+      "chunk": 7,
+      "index": 1380,
+      "va": "0x6d9fa0",
+      "role": "HMENU separator append (GetMenuItemCount + InsertMenuItemW)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "ECX=this, hmenu=[this]; null returns -1 at 6d9fae-6d9fb0; GetMenuItemCount *0xa17574 at 6d9fba to esi=count, recheck null returns -1 at 6d9fc4-6d9fc8; stack MENUITEMINFOW cbSize 0x30 at 6d9fe3, fMask 0x10 (MIIM_FTYPE) at 6da000, fType 0x800 (MFT_SEPARATOR) at 6da007, rest zeroed; InsertMenuItemW *0xa17578 (hmenu,count,1,&info) at 6da00e; returns prior count esi (mov esi,eax 6da015, insert result ignored). Sole caller 0x6ac620 context-menu builder (chunk-05 #839); siblings chunk-03 #516/#529. Win32 HMENU; TS DOM contextmenu display.ts:1508 / platform windows-menus replace it."
+    },
+    {
+      "chunk": 7,
+      "index": 1398,
+      "va": "0x6d2510",
+      "role": "Dialog-control name fetch (`GetWindowLongW` userdata → `GetPropW(\"this\")` → +8 wstring)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "`GetWindowLongW([ecx+4], -8)` via `*0xa1742c` (`6d2515-6d251a`); `GetPropW(result, L\"this\"@0xa7d6c4)` via `*0xa17524` (`6d2520-6d2526`); nonzero → wstring copy `0x539850(out@ebp+8, prop+8)` (`6d2530-6d2537`); zero → zero out-string then assign empty `0xa500a0` via `0x531e70(out,empty,0)` (`6d2546-6d2566`, len/cap zeroed `6d2558`/`6d255f`); `ret $4`. Callers: 8 dialog setters/getters (`0x6d2f90`, `0x6d30a0`, `0x6d31c0`, `0x6d32e0` — chunk-06 #1003 verified `obj+8` string — `0x6d3400`, `0x6d3520`, `0x6d3650`, `0x6d3770`). Win32 dialog only; TS platform `GetPropW` (`src/native/user32/contract.ts:289`, `src/native/user32/library.ts:242`) exists but siglus config UI is DOM."
+    },
+    {
+      "chunk": 8,
+      "index": 1404,
+      "va": "0x66e5a0",
+      "role": "Shared BSTR-holder release (SysFreeString)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "`lock xadd -1,[esi+8]` @66e5ae–b7; zero-path OLEAUT32 Ordinal_6 via `*0xa17394` @66e5c0, CRT free @66e5d4, sized free 12 @66e5e3–e6. Partner prior #944 PLATFORM. BSTR/OLEAUT32 has no TS equivalent."
+    },
+    {
+      "chunk": 8,
+      "index": 1428,
+      "va": "0x708d10",
+      "role": "D3D alpha-blend LUT builder (256×256 tables)",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "SSE `pmulld`/`pmuldq` vs scalar `0x80808081` magic gated `[0xaca9d0]>=2` @708d46; tables 0x4c23700.., init flag `[0xae1ac5]=1` @70919c. Caller prior #1260 D3D composite. TS Canvas compositing."
+    },
+    {
+      "chunk": 8,
+      "index": 1430,
+      "va": "0x708640",
+      "role": "GDI font glyph rasterization",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "TEXTMETRIC memset 0x3c @70868f–aa; `GetTextMetricsW` `*0xa1710c` @7086bf; `GetGlyphOutlineW` `*0xa17108` @70872c/7bc; raster 0x6bef10 @708933. Caller prior #1256 PLATFORM. TS browser fonts."
+    },
+    {
+      "chunk": 8,
+      "index": 1436,
+      "va": "0x6cc9e0",
+      "role": "Named-control rect resolver (`window_rect` helper)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Dialog resolve 0x6cc670 (prior #396) @6cca80; parse 0x6cbd30 @6ccb03; 16B record copy @6ccb74–9a else default rect. Caller prior #1328 PLATFORM. Win32 dialog config."
+    },
+    {
+      "chunk": 8,
+      "index": 1453,
+      "va": "0x6db3d0",
+      "role": "GDI font-cache (re)create (`CreateFontIndirectW`)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "Name/size cache compare @6db417–31; delete old DC/font via GDI IAT `*0xa1709c/90/88` @6db446–6f; LOGFONTW 0x5c memset, negated height @6db493; create `*0xa17084/a17110`. Caller prior #1256 PLATFORM. TS canvas/CSS fonts."
+    },
+    {
+      "chunk": 8,
+      "index": 1455,
+      "va": "0x6d23e0",
+      "role": "Window-rect snap adjuster (`GetWindowRect`, modes 0–3)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Import `*0xa17510` @6d241a/248e, fallback 0x6d29d0; jump-table edge select @6d2434/24a3; gated by globals 0x4e2a050–53. Callers prior #1262/#1258 PLATFORM. Browser window immovable by game."
+    },
+    {
+      "chunk": 8,
+      "index": 1465,
+      "va": "0x6d29d0",
+      "role": "Monitor work-area getter (USER32)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "`GetWindowRect` `*0xa17510` @6d29f3; `MonitorFromPoint(centre,2)` @6d2a1b; `GetMonitorInfoW` cbSize 0x28 @6d2a35–41; fallback `SystemParametersInfoW(0x30)` @6d2a7b. Callers prior #1258/#1262 PLATFORM."
+    },
+    {
+      "chunk": 8,
+      "index": 1482,
+      "va": "0x6d9280",
+      "role": "Bounding union of HWND item rects",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "`GetWindowLongW` `*0xa1742c` @6d9298 (result discarded); first rect 0x6d26e0 (prior #1359) @6d92a4; union loop mins/maxs @6d92cb–ef. Caller prior #1350 PLATFORM. TS DOM rects."
+    },
+    {
+      "chunk": 8,
+      "index": 1503,
+      "va": "0x6bf690",
+      "role": "Font/glyph stamp-grid dispatcher (1/4/9/16 stamps)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "browser_shimmed",
+      "evidence": "Mode arg `[ebp+0x28]` jump table @6bf6a2: 0→1, 1→4, 2→9, 3→16 calls to 0x6bf470 (#1545); mode>3 no-op. Sole caller #1430 ← prior #1256 PLATFORM. TS Canvas text."
+    },
+    {
+      "chunk": 8,
+      "index": 1509,
+      "va": "0x6bef10",
+      "role": "GDI glyph-mask colour-ramp blit (66-entry table)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "browser_shimmed",
+      "evidence": "66-dword table @6bef26/ad from colour bytes; /255 magic 0x7e07e07f sar-5 @6befc5–db; clip math @6bf014–88; per-pixel table blit @6bf0ff–10b. Caller #1430 ← prior #1256 PLATFORM. TS Canvas/BitmapFont."
+    },
+    {
+      "chunk": 8,
+      "index": 1512,
+      "va": "0x6fae80",
+      "role": "OMV output surface-descriptor assembly",
+      "domain": "other_os_plumbing",
+      "disposition": "true_browser_boundary",
+      "evidence": "Copies 2×192 dwords +0xcb38/ce38→desc @6faeb6/ec9; stride fields @6faedd–721; alpha flag via `[this+0x5c]` @6fafe2; delegates 0x6fab70 (#1541) @6fafe9. Callee chain → flip-copy prior #1136 PLATFORM. TS conversion at `omv.ts:146-187`."
+    },
+    {
+      "chunk": 8,
+      "index": 1514,
+      "va": "0x6cbd30",
+      "role": "Comma-separated rect parser (`window_rect` chain)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "`,` tokenise (0x2c @6cbeb8); substring 0x6bd710 (#1550), int parse 0x6bd940 gated on bool; push_backs; overflow→0x534580. Caller #1436 accepts exactly 4 dwords else default rect — chain prior #1328/#396 PLATFORM. TS DOM config."
+    },
+    {
+      "chunk": 8,
+      "index": 1545,
+      "va": "0x6bf470",
+      "role": "ARGB rect alpha-blend blit (glyph stamp leaf)",
+      "domain": "win32_window_dialog_gdi",
+      "disposition": "true_browser_boundary",
+      "evidence": "Lazy-init `[0xae1ac4]`→0x6bf130 (#1551) @6bf473–7f; clip @6bf48a–4b3; fast copy alpha=0xff/dstA=0 @6bf511–22; table over-blend `(dst·coef+srcTab)>>8/outA` @6bf62e–39 ×3, out-alpha @6bf666. Caller #1503 ← #1430 ← prior #1256 PLATFORM. TS Canvas/WebGL compositing."
+    },
+    {
+      "chunk": 8,
+      "index": 1551,
+      "va": "0x6bf130",
+      "role": "Alpha-blend multiply-table builder (256×256)",
+      "domain": "win32_threading_com_cpuid",
+      "disposition": "true_browser_boundary",
+      "evidence": "Three tables 0xb626d0/0xae1ed0/0xb222d0, row stride 0x400; SSE `pmulld`/`pmuldq` vs scalar `imul $0x80808081; sarl $7` gated `[0xaca9d0]>=2` @6bf166/240–56; sets `[0xae1ac4]=1` @6bf460. Sole caller #1545 (glyph pipeline ← prior #1256). TS Canvas/WASM blending, no table twin."
+    }
+  ]
+}

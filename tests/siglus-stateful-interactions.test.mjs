@@ -4641,9 +4641,28 @@ test('Batch 4 Ghidra leaf parity: intlist/G.init, math bounds/sqrt/tochar, scree
   assert.equal(player.frameActions.get(faKey79).command, 'cb_fa', 'previous action survives');
   assert.equal(player.frameActions.get(faKey79).started, startedBefore79, 'counter start unchanged');
 
-  // system 92.16 (get_language) & 92.17..20 (msgbox) & 92.21
+  // system 92.16 (get_language) & 92.17..20 (msgbox_ok/okcancel/yesno/yesnocancel) & 92.21
   assert.equal(await player.command({path: [92, 16], args: [], named: [], scene: 'main', line: 13}), 'ja');
-  assert.equal(await player.command({path: [92, 17], args: ['ok'], named: [], scene: 'main', line: 13}), 1);
+  assert.equal(await player.command({path: [92, 17], args: ['ok'], named: [], scene: 'main', line: 13}), 0);
+  const msgCalls = [];
+  let nextBtn = 1;
+  player.messageBox = {
+    async messageBox(text, caption, flags) {
+      msgCalls.push([text, caption, flags]);
+      return nextBtn;
+    },
+  };
+  nextBtn = 2; // IDCANCEL on MB_OKCANCEL -> 1 (0x5698b2)
+  assert.equal(await player.command({path: [92, 18], args: [42], named: [], scene: 'main', line: 13}), 1);
+  nextBtn = 7; // IDNO on MB_YESNO -> 1 (0x56993c)
+  assert.equal(await player.command({path: [92, 19], args: ['yn'], named: [], scene: 'main', line: 13}), 1);
+  nextBtn = 2; // IDCANCEL on MB_YESNOCANCEL -> 2 (0x56994d)
+  assert.equal(await player.command({path: [92, 20], args: ['ync'], named: [], scene: 'main', line: 13}), 2);
+  nextBtn = 6; // IDYES on MB_YESNOCANCEL -> 0 (0x569935)
+  assert.equal(await player.command({path: [92, 20], args: ['ync'], named: [], scene: 'main', line: 13}), 0);
+  assert.deepEqual(msgCalls.map(([, , f]) => f), [1, 4, 3, 3]);
+  assert.equal(msgCalls[0][0], '42');
+  player.messageBox = undefined;
   assert.equal(await player.command({path: [92, 21], args: [], named: [], scene: 'main', line: 13}), 0);
 });
 

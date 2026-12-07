@@ -9935,8 +9935,19 @@ export class SiglusPlayer {
     if (root === 92 && member === 15) return Math.floor(Date.now() / 1000) | 0;
     // 1.1.141.3 0x5692e0 case 0x10 (system.get_language): returns literal "ja" (0xa5166c).
     if (root === 92 && member === 16) return 'ja';
-    // 1.1.141.3 0x5692e0 cases 0x11..0x14 (msgbox_ok/okcancel/yesno/yesnocancel): headless default OK/Yes (1).
-    if (root === 92 && member !== undefined && member >= 17 && member <= 20) return 1;
+    // 1.1.141.3 0x5692e0 cases 0x11..0x14 (msgbox_ok/okcancel/yesno/yesnocancel):
+    // MB flags: 17->0 (MB_OK), 18->1 (MB_OKCANCEL), 19->4 (MB_YESNO), 20->3 (MB_YESNOCANCEL).
+    // Native normalization (0x5698a8 / 0x56992d): IDOK(1)/IDYES(6)->0,
+    // IDCANCEL(2) on ok/okcancel or IDNO(7) on yesno/yesnocancel->1,
+    // IDCANCEL(2) on yesno/yesnocancel->2. Headless (no host) returns OK/Yes (0).
+    if (root === 92 && member !== undefined && member >= 17 && member <= 20) {
+      if (!this.messageBox) return 0;
+      const text = typeof args[0] === 'number' ? String(n(0)) : s(0);
+      const flags = member === 17 ? 0 : member === 18 ? 1 : member === 19 ? 4 : 3;
+      const raw = await this.messageBox.messageBox(text, this.game.title, flags);
+      if (member <= 18) return raw === 2 ? 1 : 0;
+      return raw === 2 ? 2 : raw === 7 ? 1 : 0;
+    }
     // 1.1.141.3 0x5692e0 case 0x15: clears debug log flag (+0xb80).
     if (root === 92 && member === 21) return 0;
     // 1.1.141.3 0x54fc20 case 0x69 member 1 (database.cnt) and 0x55fb30 (database[n]):
