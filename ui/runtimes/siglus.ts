@@ -8,6 +8,7 @@ import type {SiglusTag} from '../../src/engines/siglus/vm.js';
 import {mountInstallationControls} from '../player/installation-controls.js';
 import {mountFullscreenControls} from '../player/fullscreen.js';
 import {mountGameViewer} from '../player/game-viewer.js';
+import {BrowserWindowsMessageBoxHost} from '../../src/platform/windows-message-box.js';
 import {rememberLastPlayed} from '../player/last-played.js';
 import {setRuntimeState} from '../player/runtime-state.js';
 
@@ -133,6 +134,10 @@ play.onclick = () => {
   // 0x61ab30, Pillar2 #58); the browser host substitutes window.confirm.
   active.saveOverwriteConfirm = () =>
     surface.ownerDocument.defaultView?.confirm('Overwrite the existing save data?') ?? true;
+  // Native global.message_box (MessageBoxW leaf 0x61aae0, Pillar2 #246).
+  active.messageBox = new BrowserWindowsMessageBoxHost(el('display'), () =>
+    el('siglus-surface').focus(),
+  );
   active.setTextMode(textMode.value === 'dom' ? 'dom' : 'native');
   fullscreenControls = mountFullscreenControls(active.windowDisplay);
   fullscreen.disabled = false;

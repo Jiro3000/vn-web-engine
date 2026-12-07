@@ -9,6 +9,11 @@ import {
   subscribeDomTextStyle,
 } from '../../text/dom-text-style.js';
 import {readSfntFontMetadata} from '../../formats/sfnt.js';
+import {readBrowserLocalFontMetadata} from '../../text/browser-local-fonts.js';
+import {
+  enumerateGdiFontFamiliesW,
+  type GdiEnumeratedFamily,
+} from '../../text/gdi-font-families.js';
 import {readGan} from '../../formats/siglus/gan.js';
 import {G00Image, type G00Frame} from '../../formats/siglus/g00.js';
 import {readSiglusToneCurves, type SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
@@ -232,6 +237,27 @@ export function evalObjectIntEvent(ev: ObjectIntEvent, now: number): number | un
     return siglusTruncateInt32(ev.target - ((delta * rem * rem) / ev.duration) / ev.duration);
   }
   return undefined;
+}
+
+/**
+ * Merges enumerated system fonts into the registered choices, mirroring
+ * native 0x6beb80's final list: SHIFTJIS (0x80) charsets only, no '@'
+ * vertical faces, deduped by name (bundled FONT_FILE entries win), sorted
+ * by name (Pillar2 #348).
+ */
+export function mergeSiglusSystemFontChoices(
+  choices: SiglusFontChoice[],
+  families: readonly GdiEnumeratedFamily[],
+): void {
+  const system = families
+    .filter(({name, charset}) => charset === 128 && !name.startsWith('@'))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const known = new Set(choices.map(({name}) => name));
+  for (const {name, fixedPitch} of system) {
+    if (known.has(name)) continue;
+    known.add(name);
+    choices.push({name, family: name, proportional: !fixedPitch});
+  }
 }
 
 interface ObjectGanCheckpoint {
@@ -2025,6 +2051,21 @@ export class SiglusDisplay {
           this.fontChoices.push({name: familyName.unicode, family, proportional});
         }
       }
+    }
+    // Native 1.1.141.3 0x6beb80 enumerates installed families via
+    // EnumFontFamiliesExW (callback 0x6bee60 rejects '@' faces), dedups by
+    // name, sorts, and keeps only SHIFTJIS (0x80) entries for the final list
+    // — system fonts are registered alongside bundled FONT_FILE fonts, so
+    // member 285 check_font_name also finds unbundled installed names
+    // (Pillar2 #348). BrowserLocalFontMetadata is [] where the Local Font
+    // Access API is unavailable or denied.
+    try {
+      mergeSiglusSystemFontChoices(
+        this.fontChoices,
+        enumerateGdiFontFamiliesW(await readBrowserLocalFontMetadata(), true),
+      );
+    } catch {
+      // No local-font enumeration available; bundled choices remain.
     }
   }
 
@@ -5932,7 +5973,10 @@ export class SiglusDisplay {
     const graphic = object.name ? await this.objectGraphic(object.name, 0) : undefined;
     if (!graphic) return undefined;
     const params = weather.params;
-    const count = Math.max(1, Math.min(48, params[0] ?? 16));
+    // Native 0x6055c0/0x605930 iterate the +0x210 count unclamped (signed
+    // count <= 0 spawns nothing); there is no 48-particle render cap
+    // (Pillar2 #322).
+    const count = Math.max(0, params[0] ?? 16);
     const layer = document.createElement('div');
     layer.dataset.siglusWeather = object.name;
     layer.style.cssText = `position:absolute;left:0;top:0;width:${this.width}px;height:${this.height}px;pointer-events:none;overflow:hidden`;
@@ -5946,12 +5990,9 @@ export class SiglusDisplay {
       const h1 = ((i * 2654435761) >>> 0) / 4294967296;
       const h2 = (((i + 17) * 2246822519) >>> 0) / 4294967296;
       const startX = Math.round(h1 * this.width);
-      const startY =
-        weather.mode === 1
-          ? upward
-            ? this.height + graphic.height
-            : -graphic.height
-          : Math.round(h2 * this.height);
+      // Native mode 1 spawns uniformly in the screen rect (rand%w at
+      // 0x60597d, rand%h at 0x60598a), not at the entry edge (Pillar2 #322).
+      const startY = Math.round(h2 * this.height);
       const dx = weather.mode === 1 ? Math.round((speedX / Math.max(1, Math.abs(speedY) || 100)) * this.height) : Math.round((h2 - 0.5) * 240);
       const dy =
         weather.mode === 1

@@ -1061,16 +1061,19 @@ export class SiglusVm {
       const basePath = path.slice(0, -3);
       const idx = path[length - 1]!;
       if (this.isIntListReceiver(frame, basePath)) {
-        if (idx < 0) return 0;
-        // Native bit leaves (e.g. bit1 get 0x5d2ea0) bounds-check the word
-        // index against the vector word count with signed `jle` (0x5d2eee):
-        // wordIdx >= wordCount is out of bounds for both get and set.
+        // Native bit leaves (setters 0x5d2620/0x5d2840/0x5d2a60/0x5d2c80) form
+        // bitPos = idx*w in int32 (e.g. `leal (,%eax,4),%esi` at 0x5d288a),
+        // test its sign (`js` at 0x5d2893), then bounds-check wordIdx=bitPos>>5
+        // against the vector word count with signed `jle` (0x5d28be). The
+        // multiply wraps: idx 0x40000000 at width 4 lands on word 0, not OOR
+        // (Pillar2 #390-#394).
+        const bitPos = Math.imul(idx, bitWidth);
+        if (bitPos < 0) return 0;
         const boundWords = this.listSize(frame, basePath);
-        if (boundWords !== undefined && Math.floor(idx / (32 / bitWidth)) >= boundWords) return 0;
+        const wordIdx = bitPos >> 5;
+        if (boundWords !== undefined && wordIdx >= boundWords) return 0;
         const mask = (1 << bitWidth) - 1;
-        const perWord = 32 / bitWidth;
-        const wordIdx = Math.floor(idx / perWord);
-        const shift = (idx % perWord) * bitWidth;
+        const shift = bitPos & 31;
         const wordPath = [...basePath, -1, wordIdx];
         if (value !== undefined) {
           const cur = Number(this.property(frame, wordPath)) | 0;

@@ -23,7 +23,7 @@ import {
   parseWakuConfig,
   computeWakuButtonOrigin,
 } from '../dist/engines/siglus/mwnd.js';
-import {SiglusPlayer} from '../dist/engines/siglus/player.js';
+import {SiglusPlayer, resolveSiglusMovieSource} from '../dist/engines/siglus/player.js';
 import {parseSelbtnArgs, readSelbtnTemplate} from '../dist/engines/siglus/selbtn.js';
 import {layoutObjectText} from '../dist/engines/siglus/object-text.js';
 import {SiglusVm, parseSiglusFlagCounts} from '../dist/engines/siglus/vm.js';
@@ -7362,4 +7362,94 @@ test('Pillar2 #58: save/quick_save overwrite confirmation gate (1.1.141.3 0x66bc
   assert.equal(asked, before);
   player.saveOverwriteConfirm = () => false;
   assert.equal(await cmd([63, 18], 1, 1, 0), 0, 'occupied quick slot prompts and declines');
+});
+
+test('Pillar2 #246: global.message_box host hook + ID normalization (1.1.141.3 0x61aae0 -> 0x5698a8)', async () => {
+  const player = makeMockPlayer();
+  player.game.title = 'Test Title';
+  const cmd = (path, ...args) => player.command({path, args, named: []});
+  const seen = [];
+  player.messageBox = {
+    messageBox: async (text, caption, type) => {
+      seen.push([text, caption, type]);
+      return 2; // IDCANCEL
+    },
+  };
+  assert.equal(await cmd([0], 'hello'), 1, 'IDCANCEL normalizes to 1 (0x5698a8)');
+  assert.deepEqual(seen, [['hello', 'Test Title', 0]]);
+  player.messageBox = {
+    messageBox: async (text) => {
+      seen.push([text]);
+      return 1; // IDOK
+    },
+  };
+  assert.equal(await cmd([0], 42), 0, 'IDOK normalizes to 0; int arg formatted decimal');
+  assert.deepEqual(seen.at(-1), ['42']);
+  delete player.messageBox;
+  assert.equal(await cmd([0], 'no host'), 0, 'no host returns the OK normalization without a dialog');
+});
+
+test('Pillar2 #390-#394: intlist bit-view index multiply wraps in int32 (1.1.141.3 0x5d2840 leal)', async () => {
+  const player = makeMockPlayer({cgTable: new Map(), cgFlags: new Map()});
+  const cmd = (id, tail, args = [], named = []) =>
+    player.objectCommand({path: [37, 2, -1, id, ...tail], args, named, scene: 's0'});
+  const prop = (id, tail, val) => player.property([37, 2, -1, id, ...tail], val);
+  await cmd(6, [38], ['spr', 1, 0, 0, 2]);
+  await cmd(6, [111, 2], [4]); // f.resize(4 words)
+  await cmd(6, [111, 10]); // f.init()
+  const raw = () => prop(6, [111, -1, 0]) | 0;
+  // .b16 idx=0x10000000: bitPos wraps to 0 -> word0 low halfword.
+  prop(6, [111, 6, -1, 0x10000000], 0x1234);
+  assert.equal(raw() & 0xffff, 0x1234, '.b16 wrap stores into word 0');
+  assert.equal(prop(6, [111, 6, -1, 0x10000000]), 0x1234, '.b16 wrap reads back');
+  // .b8 idx=0x20000000 -> word0 low byte.
+  prop(6, [111, 7, -1, 0x20000000], 0xab);
+  assert.equal(raw() & 0xff, 0xab, '.b8 wrap stores into word 0');
+  // .b4 idx=0x40000000 -> word0 bits 0..3.
+  prop(6, [111, 5, -1, 0x40000000], 0x9);
+  assert.equal(raw() & 0xf, 0x9, '.b4 wrap stores into word 0');
+  // .b2 idx=INT_MIN: bitPos wraps to 0 -> word0 bits 0..1.
+  prop(6, [111, 4, -1, -2147483648], 2);
+  assert.equal(raw() & 3, 2, '.b2 wrap stores into word 0');
+  // Negative control: bitPos stays negative for idx=-1 at width 16 -> no store.
+  const before = raw();
+  prop(6, [111, 6, -1, -1], 0xffff);
+  assert.equal(raw(), before, 'negative bitPos stores nothing');
+});
+
+test('Pillar2 #339: CGTABLE name map is first-wins (1.1.141.3 0x68a4d0 insert-if-absent)', () => {
+  const bytes = new Uint8Array(32 + 3 * 36);
+  const view = new DataView(bytes.buffer);
+  bytes.set(new TextEncoder().encode('CGTABLE'), 0);
+  view.setInt32(16, 3, true);
+  view.setInt32(20, 0, true);
+  const put = (i, name, flag) => {
+    bytes.set(new TextEncoder().encode(name), 32 + i * 36);
+    view.setInt32(32 + i * 36 + 32, flag, true);
+  };
+  put(0, 'ev01', 10);
+  put(1, 'ev01', 20);
+  put(2, 'EV02', 30);
+  const parsed = parseCgTable(bytes);
+  assert.equal(parsed.byName.get('ev01'), 10, 'duplicate name keeps the first entry');
+  assert.equal(parsed.byName.get('ev02'), 30);
+  assert.deepEqual(parsed.entries.map((e) => e.flagNo), [10, 20, 30], 'entries keep file order');
+});
+
+test('Pillar2 #319: external movie resolver tries .wmv/.mpg/.avi only (1.1.141.3 0x61e010)', () => {
+  const src = (tag) => ({tag, size: 1, read: async () => new ArrayBuffer(1)});
+  const files = new Map([
+    ['mov/foo.mpg', src('mpg')],
+    ['mov/bar.avi', src('avi')],
+    ['mov/baz', src('bare')],
+    ['mov/baz.mp4', src('mp4')],
+    ['mov/all.wmv', src('wmv')],
+    ['mov/all.mpg', src('mpg2')],
+    ['mov/all.avi', src('avi2')],
+  ]);
+  assert.equal(resolveSiglusMovieSource(files, 'foo')?.tag, 'mpg');
+  assert.equal(resolveSiglusMovieSource(files, 'BAR')?.tag, 'avi');
+  assert.equal(resolveSiglusMovieSource(files, 'all')?.tag, 'wmv', '.wmv wins over .mpg/.avi');
+  assert.equal(resolveSiglusMovieSource(files, 'baz'), null, 'extensionless/.mp4 never probed');
+  assert.equal(resolveSiglusMovieSource(files, 'missing'), null);
 });

@@ -1,4 +1,5 @@
 import {IndexedDbStore} from '../../platform/store.js';
+import type {WindowsMessageBoxHost} from '../../platform/windows-message-box.js';
 import {scheduleFrameDeadline} from '../../core/frame-deadline.js';
 import {BlobSource, type ByteSource} from '../../core/source.js';
 import {parseCgTable} from '../../formats/siglus/cgtable.js';
@@ -276,6 +277,19 @@ function siglusResizeCount(value: number, max: number, what: string): number {
   const size = value | 0;
   if (size < 0 || size > max) throw new Error(`Siglus vector too long: ${what} resize ${size}`);
   return size;
+}
+
+/**
+ * External-movie source resolution (native 0x61e010): try `<name>.wmv`
+ * (code 3 at 0x61e25f), then `<name>.mpg` (2 at 0x61e408), then
+ * `<name>.avi` (1); never extensionless or .mp4 (Pillar2 #319).
+ */
+export function resolveSiglusMovieSource(
+  files: ReadonlyMap<string, ByteSource>,
+  name: string,
+): ByteSource | null {
+  const base = 'mov/' + name.toLowerCase();
+  return files.get(base + '.wmv') ?? files.get(base + '.mpg') ?? files.get(base + '.avi') ?? null;
 }
 
 /** sscanf %d prefix grammar (sign, digit prefix, int32 wrap); fallback when no digits. */
@@ -813,6 +827,15 @@ export class SiglusPlayer {
    * window.confirm here (Pillar2 #58).
    */
   saveOverwriteConfirm?: (slot: number) => boolean | Promise<boolean>;
+  /**
+   * Host MessageBox hook for global.message_box. Native 0x61aae0 shows
+   * MessageBoxW (caption = window-title wstring at [0xae1abc]+0x1c) and the
+   * caller at 0x5692e0 normalizes the raw ID (IDOK/IDYES→0, IDCANCEL→1,
+   * IDNO→1, YESNOCANCEL IDCANCEL→2). Undefined (headless) returns the OK
+   * normalization 0 without a dialog. The browser runtime wires
+   * BrowserWindowsMessageBoxHost (Pillar2 #246).
+   */
+  messageBox?: WindowsMessageBoxHost;
   private readonly system = new Map<number, number>();
   private readonly galleryFlags = new Map<number, number>();
   private readonly unhandledCommands = new Map<string, {count: number; scene: string; line: number}>();
@@ -1200,10 +1223,7 @@ export class SiglusPlayer {
     this.movies = new BrowserFullscreenMoviePlayer({
       document: root.ownerDocument,
       container: this.display.stage,
-      open: async (name) => {
-        const base = 'mov/' + name.toLowerCase();
-        return files.get(base) ?? files.get(base + '.wmv') ?? files.get(base + '.mp4') ?? null;
-      },
+      open: async (name) => resolveSiglusMovieSource(files, name),
       unsupported: (name, reason) => {
         this.movieError = new Error('Siglus movie ' + name + ': ' + reason);
       },
@@ -2011,10 +2031,13 @@ export class SiglusPlayer {
       const bw = ({3: 1, 4: 2, 5: 4, 6: 16, 7: 8} as Record<number, number>)[array!];
       if (bw !== undefined) {
         const idx = path[4]!;
-        if (idx < 0) return 0;
-        const word = Math.floor((idx * bw) / 32);
+        // Native bit leaves form bitPos=idx*bw in int32 and test its sign
+        // (0x5d2893 `js`); the multiply wraps (Pillar2 #390-#394).
+        const bitPos = Math.imul(idx, bw);
+        if (bitPos < 0) return 0;
+        const word = bitPos >> 5;
         if (word >= this.cgFlagCount()) return 0;
-        const shift = (idx * bw) & 31;
+        const shift = bitPos & 31;
         const mask = (1 << bw) - 1;
         if (value !== undefined) {
           const cur = this.cgFlags.get(word) ?? 0;
@@ -2108,13 +2131,15 @@ export class SiglusPlayer {
       // Native 1.1.141.3 0x54d0c4 -> 0x55d3d0 (0x55d587..0x55d629): excall.f bit views.
       const width = INTLIST_BIT_WIDTH[array]!;
       const idx = path[4]! | 0;
-      if (idx < 0) return 0;
-      const perWord = 32 / width;
-      const wordIdx = Math.floor(idx / perWord);
+      // Native bit leaves form bitPos=idx*w in int32 (0x5d288a); wraps apply
+      // (Pillar2 #390-#394).
+      const bitPos = Math.imul(idx, width);
+      if (bitPos < 0) return 0;
+      const wordIdx = bitPos >> 5;
       const limit = typeof this.excallFlagCount === 'function' ? this.excallFlagCount() : 1000;
       if (wordIdx >= limit) return 0;
       const mask = (1 << width) - 1;
-      const shift = (idx % perWord) * width;
+      const shift = bitPos & 31;
       if (value !== undefined) {
         const cur = this.excallFlags.get(wordIdx) ?? 0;
         const next = (cur & ~(mask << shift)) | ((Number(value) & mask) << shift);
@@ -2122,16 +2147,19 @@ export class SiglusPlayer {
       }
       return ((this.excallFlags.get(wordIdx) ?? 0) >>> shift) & mask;
     }
-    if (page === 32 && list !== undefined && INTLIST_BIT_WIDTH[list] && array === -1 && path[3] !== undefined && path[3] >= 0) {
+    if (page === 32 && list !== undefined && INTLIST_BIT_WIDTH[list] && array === -1 && path[3] !== undefined) {
       // 1.1.141.3 0x55d587..0x55d629: G.bit/bit2/bit4/bit16(6)/bit8(7) views alias galleryFlags.
       const width = INTLIST_BIT_WIDTH[list]!;
       const mask = (1 << width) - 1;
-      const perWord = 32 / width;
       const idx = path[3];
-      const wordIdx = Math.floor(idx / perWord);
+      // Native bit leaves form bitPos=idx*w in int32 (0x5d288a); wraps apply
+      // (Pillar2 #390-#394).
+      const bitPos = Math.imul(idx, width);
+      if (bitPos < 0) return 0;
+      const wordIdx = bitPos >> 5;
       // Bound leaf 0x560da0: wordIdx >= GLOBAL_FLAG.CNT word count -> 0/no-op.
       if (wordIdx >= this.globalFlagCount) return 0;
-      const shift = (idx % perWord) * width;
+      const shift = bitPos & 31;
       if (value !== undefined) {
         const cur = this.galleryFlags.get(wordIdx) ?? 0;
         const next = (cur & ~(mask << shift)) | ((Number(value) & mask) << shift);
@@ -2152,16 +2180,19 @@ export class SiglusPlayer {
       }
       return this.galleryFlags.get(array) ?? 0;
     }
-    if (page === 31 && list !== undefined && INTLIST_BIT_WIDTH[list] && array === -1 && path[3] !== undefined && path[3] >= 0) {
+    if (page === 31 && list !== undefined && INTLIST_BIT_WIDTH[list] && array === -1 && path[3] !== undefined) {
       // 1.1.141.3 0x55d587..0x55d629: Z.bit/bit2/bit4/bit16(6)/bit8(7) views alias this.system.
       const width = INTLIST_BIT_WIDTH[list]!;
       const mask = (1 << width) - 1;
-      const perWord = 32 / width;
       const idx = path[3];
-      const wordIdx = Math.floor(idx / perWord);
+      // Native bit leaves form bitPos=idx*w in int32 (0x5d288a); wraps apply
+      // (Pillar2 #390-#394).
+      const bitPos = Math.imul(idx, width);
+      if (bitPos < 0) return 0;
+      const wordIdx = bitPos >> 5;
       // Bound leaf 0x560da0: wordIdx >= GLOBAL_FLAG.CNT word count -> 0/no-op.
       if (wordIdx >= this.globalFlagCount) return 0;
-      const shift = (idx % perWord) * width;
+      const shift = bitPos & 31;
       const previous = this.system.get(wordIdx) ?? 0;
       if (value !== undefined) {
         const next = (previous & ~(mask << shift)) | ((Number(value) & mask) << shift);
@@ -2387,9 +2418,12 @@ export class SiglusPlayer {
       const mask = (1 << width) - 1;
       const perWord = 32 / width;
       const idx = path[address.index + 5]!;
-      if (idx < 0) return 0;
-      const wordIdx = Math.floor(idx / perWord);
-      const shift = (idx % perWord) * width;
+      // Native bit leaves form bitPos=idx*w in int32 (0x5d288a); wraps apply
+      // (Pillar2 #390-#394).
+      const bitPos = Math.imul(idx, width);
+      if (bitPos < 0) return 0;
+      const wordIdx = bitPos >> 5;
+      const shift = bitPos & 31;
       const flags = (object.flags ??= []);
       if (wordIdx >= flags.length) return 0;
       const cur = flags[wordIdx] ?? 0;
@@ -5984,7 +6018,8 @@ export class SiglusPlayer {
       const valid = flagNo >= 0 && (!this.cgFlagLimit || flagNo < this.cgFlagLimit);
       flags.push(valid ? flagNo : undefined);
       if (valid && name) {
-        this.cgTable.set(name.toLowerCase(), flagNo);
+        // Native 0x68a4d0 is insert-if-absent: first entry wins (Pillar2 #339).
+        if (!this.cgTable.has(name.toLowerCase())) this.cgTable.set(name.toLowerCase(), flagNo);
         if (!this.cgNameByFlag.has(flagNo)) this.cgNameByFlag.set(flagNo, name);
       }
     }
@@ -7602,8 +7637,18 @@ export class SiglusPlayer {
           return 0;
         case 112:
           return Number(Boolean(this.savePoint));
-        case 0: // global.message_box (host-only Windows MessageBoxW fallback)
+        case 0: { // global.message_box (native 0x5692e0 -> 0x61aae0 MessageBoxW)
+          // Text is arg0: int args go through the %d formatter leaf 0x6baac0
+          // (push $0xa at 0x569881/0x569906), string args verbatim. The raw
+          // MessageBox ID is normalized by the caller (IDOK→0 at 0x5698a8,
+          // IDCANCEL→1); with no host the OK normalization 0 stands.
+          if (this.messageBox) {
+            const text = typeof args[0] === 'number' ? String(n(0)) : s(0);
+            const raw = await this.messageBox.messageBox(text, this.game.title, 0);
+            return raw === 2 ? 1 : 0;
+          }
           break;
+        }
         case 114: // global.insert_msgbk_img (0x54cf60): (filename, x)
           this.appendHistory({name: '', text: [{text: `[image:${s(0)}]`}], voices: []});
           break;
@@ -7956,17 +8001,22 @@ export class SiglusPlayer {
         const bitWidth = path.length === 4 ? INTLIST_BIT_WIDTH[path[2]!]! : 32;
         const op = path[path.length - 1]!;
         const limit = typeof this.excallFlagCount === 'function' ? this.excallFlagCount() : 1000;
-        const perWord = 32 / bitWidth;
-        const viewLimit = limit * perWord;
+        const viewLimit = limit * (32 / bitWidth);
         const writeBit = (idx: number, val: number): void => {
-          if (idx < 0 || idx >= viewLimit) return;
           if (bitWidth === 32) {
+            if (idx < 0 || idx >= limit) return;
             this.excallFlags.set(idx, val | 0);
             return;
           }
-          const wordIdx = Math.floor(idx / perWord);
+          // Native bit leaves form bitPos=idx*w in int32 (0x5d288a `leal
+          // (,%eax,4)`) and bounds-check bitPos>>5; the multiply wraps
+          // (Pillar2 #390-#394).
+          const bitPos = Math.imul(idx, bitWidth);
+          if (bitPos < 0) return;
+          const wordIdx = bitPos >> 5;
+          if (wordIdx >= limit) return;
           const mask = (1 << bitWidth) - 1;
-          const shift = (idx % perWord) * bitWidth;
+          const shift = bitPos & 31;
           const cur = this.excallFlags.get(wordIdx) ?? 0;
           this.excallFlags.set(wordIdx, (cur & ~(mask << shift)) | ((val & mask) << shift));
         };

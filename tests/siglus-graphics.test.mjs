@@ -1816,3 +1816,40 @@ test('Pillar2 #186: OMV resolver tries only <name>.omv, never extensionless (1.1
   });
   await assert.rejects(display.loadMovie('foo', false), /Missing Siglus OMV foo/);
 });
+
+test('Pillar2 #322: weather count is unclamped and mode-1 spawns in-screen (native 0x605930)', async (t) => {
+  installRenderingDom(t);
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    width: 800,
+    height: 600,
+    objectGraphic: async () => ({name: 'snow', width: 8, height: 8, x: 0, y: 0, centerX: 0, centerY: 0}),
+  });
+  const layer = await display.weatherLayer({
+    name: 'snow',
+    weather: {mode: 1, params: {0: 100, 1: 0, 2: 120}, started: performance.now()},
+  });
+  assert.equal(layer.children.length, 100, 'count=100 renders 100 particles (no 48 cap)');
+  for (const node of layer.children) {
+    const top = Number(/top:(-?[\d.]+)px/.exec(node.style.cssText)[1]);
+    assert.ok(top >= 0 && top <= 600, `mode-1 spawn top ${top} inside the screen`);
+  }
+});
+
+test('Pillar2 #348: system font merge keeps SHIFTJIS non-@ faces, bundled wins (native 0x6beb80)', async () => {
+  const {mergeSiglusSystemFontChoices} = await import('../dist/engines/siglus/display.js');
+  const choices = [{name: 'Bundled', family: 'SiglusGame0', proportional: true}];
+  mergeSiglusSystemFontChoices(choices, [
+    {name: '@MS Gothic', charset: 128, fixedPitch: true, fontType: 4},
+    {name: 'MS Gothic', charset: 128, fixedPitch: true, fontType: 4},
+    {name: 'Bundled', charset: 128, fixedPitch: false, fontType: 4},
+    {name: 'Latin Only', charset: 0, fixedPitch: false, fontType: 4},
+    {name: 'Meiryo', charset: 128, fixedPitch: false, fontType: 4},
+  ]);
+  assert.deepEqual(
+    choices.map((c) => c.name),
+    ['Bundled', 'MS Gothic', 'Meiryo'],
+    '@-faces and non-SHIFTJIS excluded, bundled deduped, system names sorted',
+  );
+  assert.equal(choices[1].family, 'MS Gothic');
+  assert.equal(choices[1].proportional, false);
+});

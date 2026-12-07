@@ -347,3 +347,34 @@ test('Pillar2 #162: OMV header dword 0 is not validated, only the 257 word (1.1.
   new DataView(bytes.buffer).setUint16(4, 256, true);
   await assert.rejects(SiglusOmv.open(source), /Unsupported Siglus OMV header/);
 });
+
+test('Pillar2 #328: Ogg assembler resyncs after a sequence gap (native 0x6f8f30)', () => {
+  const page = (sequence, flags, lacing, body) => ({
+    bytes: new Uint8Array([0x4f, 0x67, 0x67, 0x53, ...body]),
+    offset: 0,
+    flags,
+    granule: 0n,
+    serial: 7,
+    sequence,
+    checksum: 0,
+    lacing: new Uint8Array(lacing),
+    bodyOffset: 4,
+  });
+  const text = (bytes) => new TextDecoder().decode(bytes);
+  const assembler = new OggPacketAssembler();
+  // seq0: packet "ab" spread as [255-char bad packet start] is avoided here;
+  // use a continued packet: lacing [2] with no terminator would need 255s.
+  // Simpler: seq0 lacing [255, 1] completes one 256-byte packet; then a
+  // partial packet [255] stays pending across the gap.
+  const big = new Uint8Array(256).fill(0x61);
+  assert.equal(assembler.push(page(0, 0, [255, 1], big)).length, 1);
+  assembler.push(page(1, 0, [255], new Uint8Array(255).fill(0x62)));
+  assert.equal(assembler.pendingSize, 255);
+  // seq3 (gap): continued page whose first <255 segment ends the truncated
+  // packet; that fragment is discarded, "xy" completes cleanly.
+  const resumed = assembler.push(
+    page(3, 1, [3, 2], new Uint8Array([0x63, 0x63, 0x63, 0x78, 0x79])),
+  );
+  assert.deepEqual(resumed.map(text), ['xy']);
+  assert.equal(assembler.pending, false);
+});

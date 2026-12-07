@@ -123,7 +123,10 @@ export function parseCgTable(bytes: Uint8Array): SiglusCgTable {
       }
     }
     entries.push({name, flagNo, codes});
-    if (name) byName.set(name.toLowerCase(), flagNo);
+    // Native 0x68a4d0 inserts only when the key is absent (lower_bound +
+    // compare-negative/`js` at 0x68a6ca skips existing keys): first wins
+    // (Pillar2 #339).
+    if (name && !byName.has(name.toLowerCase())) byName.set(name.toLowerCase(), flagNo);
   }
 
   return {version, entries, byName};

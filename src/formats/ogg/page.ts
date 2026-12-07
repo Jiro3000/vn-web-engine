@@ -72,6 +72,10 @@ export function oggPageChecksumValid(page: OggPage): boolean {
 export class OggPacketAssembler {
   private parts: Uint8Array[] = [];
   private size = 0;
+  private serial: number | undefined;
+  private expectedSequence: number | undefined;
+  /** Discarding the tail of a truncated packet after a sequence gap. */
+  private resyncing = false;
   /** Packets completed so far. */
   count = 0;
 
@@ -91,9 +95,34 @@ export class OggPacketAssembler {
     const packets: Uint8Array[] = [];
     let read = page.bodyOffset;
     let start = read;
+    // Native libogg resync (Siglus 0x6f8f30): a sequence gap (or a serial
+    // change) drops the pending partial packet instead of concatenating
+    // across the hole; on a continued page the rest of the truncated packet
+    // is discarded up to and including its terminating (<255) segment
+    // (Pillar2 #328).
+    if (this.serial === undefined) {
+      this.serial = page.serial;
+    } else if (page.serial !== this.serial) {
+      this.serial = page.serial;
+      this.expectedSequence = undefined;
+      this.resyncing = false;
+      this.parts = [];
+      this.size = 0;
+    }
+    if (this.expectedSequence !== undefined && page.sequence !== this.expectedSequence) {
+      this.parts = [];
+      this.size = 0;
+      this.resyncing = (page.flags & OGG_CONTINUED) !== 0;
+    }
+    this.expectedSequence = (page.sequence + 1) >>> 0;
     for (const length of page.lacing) {
-      this.size += length;
       read += length;
+      if (this.resyncing) {
+        if (length < 255) this.resyncing = false;
+        start = read;
+        continue;
+      }
+      this.size += length;
       limit?.(this.count, this.size);
       if (length < 255) {
         this.parts.push(page.bytes.subarray(start, read));
