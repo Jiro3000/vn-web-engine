@@ -1223,6 +1223,10 @@ test('Pillar2 #790: create_billboard (command 45) kind-7 string and kind-8 numbe
         loads.push([name, pattern]);
         return frame;
       },
+      numberedLooseGraphic: async (stem) => {
+        loads.push([stem, 0]);
+        return {filename: `${stem}.bmp`, graphic: frame};
+      },
     },
   });
   // Non-empty string name: kind-7 g00 object (native 0x55b310 tag + 0x5fb0a0 load).
@@ -1237,13 +1241,18 @@ test('Pillar2 #790: create_billboard (command 45) kind-7 string and kind-8 numbe
     {x: objects.get(1).x, y: objects.get(1).y, visible: objects.get(1).visible},
     {x: 30, y: 40, visible: false},
   );
-  // Int name: kind-8 object loading the "%010d" stem (0x5fa910/0x5fa950).
+  // Int name: kind-8 object loading the loose numbered file (0x5fa910/0x5fa950
+  // via 0x68d160: "%04d" stem + ".bmp"/".png" by TYPE global; Pillar2 #1004
+  // supersedes the chunk-5 "%010d" pin — PE string @0xa73f94 is "%04d").
   assert.equal(await player.objectCommand({path: [37, 2, -1, 2, 45], args: [7, 1, 3, 4]}), 0);
-  assert.deepEqual(objects.get(2), {type: 8, name: '0000000007', frames: [frame], x: 3, y: 4, visible: true, pattern: 0});
+  assert.deepEqual(objects.get(2), {type: 8, name: '0007.bmp', frames: [frame], x: 3, y: 4, visible: true, pattern: 0});
   // Empty string name: still creates the kind-8 object (stem of 0), no throw.
   assert.equal(await player.objectCommand({path: [37, 2, -1, 3, 45], args: ['']}), 0);
-  assert.deepEqual(objects.get(3), {type: 8, name: '0000000000', frames: [frame], x: 0, y: 0, visible: false, pattern: 0});
-  assert.deepEqual(loads, [['bg1', 0], ['0000000007', 0], ['0000000000', 0]]);
+  assert.deepEqual(objects.get(3), {type: 8, name: '0000.bmp', frames: [frame], x: 0, y: 0, visible: false, pattern: 0});
+  // Negative ints keep the C "%04d" sign-in-width form ("-007").
+  assert.equal(await player.objectCommand({path: [37, 2, -1, 4, 45], args: [-7, 1, 5, 6]}), 0);
+  assert.deepEqual(objects.get(4), {type: 8, name: '-007.bmp', frames: [frame], x: 5, y: 6, visible: true, pattern: 0});
+  assert.deepEqual(loads, [['bg1', 0], ['0007', 0], ['0000', 0], ['-007', 0]]);
 });
 
 test('the save and share capture commands keep independent buffers and preserve capture dimensions', async () => {

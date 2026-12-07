@@ -3214,6 +3214,16 @@ export class SiglusDisplay {
     // The rendered cut can outlive the much larger decompressed atlas.
     const cached = this.graphicCache?.get(`${name.toLowerCase()}#${pattern}`);
     if (cached && pattern >= 0 && pattern < cached.cuts) return this.graphic(name, pattern);
+    // Native 0x636220 loads loose .bmp/.png files by full name (numbered
+    // billboards via 0x68d160); a loose file never shadows an existing g00.
+    if (
+      pattern === 0 &&
+      /\.(bmp|png)$/i.test(name) &&
+      !this.files.has(`g00/${name.toLowerCase()}.g00`)
+    ) {
+      const loose = await this.looseGraphic(name);
+      if (loose) return loose;
+    }
     let resource: G00Image;
     try {
       resource = await this.resource(name);
@@ -3739,6 +3749,53 @@ export class SiglusDisplay {
   async capturedGraphic(png: Uint8Array): Promise<Graphic> {
     const image = await createImageBitmap(new Blob([new Uint8Array(png)], {type: 'image/png'}));
     return {image, width: image.width, height: image.height, x: 0, y: 0, centerX: 0, centerY: 0};
+  }
+
+  async looseGraphic(filename: string): Promise<Graphic | undefined> {
+    const key = filename.toLowerCase();
+    const file = this.files.get(key);
+    if (!file) return;
+    let image: ImageBitmap;
+    try {
+      const bytes = await file.read(0, file.size, this.signal);
+      const type = key.endsWith('.png') ? 'image/png' : 'image/bmp';
+      image = await createImageBitmap(new Blob([new Uint8Array(bytes)], {type}));
+    } catch (error) {
+      if (this.signal.aborted) throw error;
+      // Native 0x636220 returns an empty album for unloadable assets.
+      return;
+    }
+    if (this.signal.aborted) {
+      image.close();
+      this.signal.throwIfAborted();
+    }
+    const graphic: Graphic = {
+      image,
+      width: image.width,
+      height: image.height,
+      x: 0,
+      y: 0,
+      centerX: 0,
+      centerY: 0,
+    };
+    this.rememberGraphic(`${key}#0`, graphic, 1);
+    return graphic;
+  }
+
+  async numberedLooseGraphic(
+    stem: string,
+  ): Promise<{filename: string; graphic: Graphic} | undefined> {
+    // Native 0x68d160 selects ".png" iff the TYPE config global
+    // ([0xae1abc]+0x14868) equals 1, else ".bmp" (default 0 stored at
+    // 0x69637f; TYPE parsed at 0x69cee0). The TS config layer has no TYPE
+    // source, so probe the native default first — shipped numbered sets
+    // contain a single format (Pillar2 #1004).
+    for (const extension of ['.bmp', '.png']) {
+      const filename = `${stem}${extension}`;
+      const graphic = await this.looseGraphic(filename);
+      if (graphic) return {filename, graphic};
+    }
+    return;
   }
 
   async captureBmp(png: Uint8Array, flags: readonly number[]): Promise<Uint8Array> {

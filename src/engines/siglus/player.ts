@@ -278,6 +278,13 @@ function siglusResizeCount(value: number, max: number, what: string): number {
   return size;
 }
 
+/** C "%04d" formatting (zero-padded to width 4, sign counts) for native 0x68d160. */
+function formatNumberedStem(value: number): string {
+  const size = value | 0;
+  const sign = size < 0 ? '-' : '';
+  return sign + String(Math.abs(size)).padStart(4 - sign.length, '0');
+}
+
 /**
  * External-movie source resolution (native 0x61e010): try `<name>.wmv`
  * (code 3 at 0x61e25f), then `<name>.mpg` (2 at 0x61e408), then
@@ -11144,7 +11151,8 @@ export class SiglusPlayer {
       // holds kind 7 with the same name (compare at 0x55b2bd-0x55b302). An int or
       // empty name logs the empty-filename error (string 0xa51098 at 0x55b223,
       // sev 10) and creates a kind-8 object (0x5fa910: kind=8 at 0x5fa926) that
-      // loads the "%010d" capture stem via 0x5fa950/0x68d160. Shared tails copy
+      // loads the numbered loose file built by 0x68d160 ("%04d" + ".png"/".bmp")
+      // via 0x5fa950/0x636220. Shared tails copy
       // arg2->x (+0x3b0), arg3->y (+0x3dc) and arg1->visible (+0x36c).
       this.clearObjectFrameActions(objectPath);
       const rawName = typeof args[0] === 'string' ? args[0] : '';
@@ -11170,12 +11178,15 @@ export class SiglusPlayer {
         });
         return 0;
       }
-      const stem = String(n(0) | 0).padStart(10, '0');
-      const frame = await this.display.objectGraphic(stem, 0);
+      // Native 0x68d160 formats "%04d" (PE wide string @0xa73f94) plus ".png"
+      // iff [0xae1abc]+0x14868==1 else ".bmp" (@0xa6dfd0/@0xa72924); 0x5fa950
+      // loads that loose root file (0x636220), never a g00 asset (Pillar2 #1004).
+      const stem = formatNumberedStem(n(0) | 0);
+      const loaded = await this.display.numberedLooseGraphic(stem);
       page.set(id!, {
         type: 8,
-        name: stem,
-        frames: frame ? [frame] : [],
+        name: loaded?.filename ?? stem,
+        frames: loaded ? [loaded.graphic] : [],
         x: n(2),
         y: n(3),
         visible,

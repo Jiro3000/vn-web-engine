@@ -269,6 +269,28 @@ test('Siglus check_movie reports prepared and paused OMVs until playback ends', 
   assert.equal(await getTime(1), 0, 'no movie -> 0');
 });
 
+test('Pillar2 #1038: negative OMV seek selects frame 0 (native 0x6f78f0 lower gate)', async () => {
+  const decoded = [];
+  const movie = Object.create(SiglusOmvPlayback.prototype);
+  Object.assign(movie, {
+    info: {duration: 4000, frameTime: 1000},
+    pausedAt: 0,
+    connections: new Set(),
+    presented: {index: 3},
+    decode: async (index) => {
+      decoded.push(index);
+      movie.presented = {index};
+    },
+  });
+  await movie.restoreFrame(-500);
+  assert.deepEqual(decoded, [0], 'time <= 0 selects frame 0, never index -1');
+  assert.equal(movie.pausedAt, -500, 'seek still stores the raw signed time');
+  await movie.restoreFrame(2500);
+  assert.deepEqual(decoded, [0, 2]);
+  await movie.restoreFrame(99999);
+  assert.deepEqual(decoded, [0, 2, 3], 'upper clamp unchanged');
+});
+
 test('ended non-looping movies auto-free on tick, others pause (#111)', async () => {
   const player = Object.create(SiglusPlayer.prototype);
   const mkMovie = () => {

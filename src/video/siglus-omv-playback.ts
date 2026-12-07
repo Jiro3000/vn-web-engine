@@ -171,6 +171,9 @@ export class SiglusOmvPlayback {
   }
 
   private frameIndex(): number {
+    // Native 0x6f78f0 gates time <= 0 to frame 0 (test/jg at 6f78fd-6f7903)
+    // before the count-1 upper clamp (Pillar2 #1038).
+    if (this.elapsed <= 0) return 0;
     return Math.min(
       Math.floor(this.elapsed / this.info.frameTime),
       Math.round(this.info.duration / this.info.frameTime) - 1,

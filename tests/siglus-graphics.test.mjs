@@ -1908,3 +1908,39 @@ test('Pillar2 #348: system font merge keeps SHIFTJIS non-@ faces, bundled wins (
   assert.equal(choices[1].family, 'MS Gothic');
   assert.equal(choices[1].proportional, false);
 });
+
+test('Pillar2 #1004: numbered loose .bmp/.png loads via the 0x68d160 stem probe', async (t) => {
+  const types = [];
+  const source = () => ({size: 3, read: async () => Uint8Array.of(1, 2, 3)});
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    signal: new AbortController().signal,
+    files: new Map([
+      ['0007.png', source()],
+      ['0008.bmp', source()],
+    ]),
+    graphicCache: new Map(),
+    graphicCacheBytes: 0,
+    media: new Map(),
+    g00Buffers: new Map(),
+  });
+  const bitmap = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  Object.defineProperty(globalThis, 'createImageBitmap', {
+    configurable: true,
+    value: async (blob) => {
+      types.push(blob.type);
+      return {width: 3, height: 2, close() {}};
+    },
+  });
+  t.after(() => {
+    if (bitmap) Object.defineProperty(globalThis, 'createImageBitmap', bitmap);
+    else delete globalThis.createImageBitmap;
+  });
+  const png = await display.numberedLooseGraphic('0007');
+  assert.equal(png.filename, '0007.png', 'bmp miss falls through to png (TYPE=1 set)');
+  assert.equal(png.graphic.width, 3);
+  const bmp = await display.objectGraphic('0008.bmp', 0);
+  assert.equal(bmp.width, 3, 'ext-suffixed names load loose in objectGraphic');
+  assert.deepEqual(types, ['image/png', 'image/bmp']);
+  assert.equal(await display.objectGraphic('0008.bmp', 1), undefined, 'single loose image has one cut');
+  assert.equal(await display.numberedLooseGraphic('9999'), undefined, 'missing numbered file -> no frame');
+});
