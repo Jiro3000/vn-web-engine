@@ -821,12 +821,58 @@ export interface SiglusCompositeLayerSpec {
   blend?: string;
 }
 
+/**
+ * Pillar2 #837 (0x5c0c60 open triple at [this+0x1ac]): per-item open-anime
+ * keyframes. Type 1 is alpha-only; types 2-6 also slide from a full stage
+ * dimension away with quadratic ease-out: 2 = -width X (stagger reversed:
+ * adjusted elapsed = elapsed-(count-rem)*50, 0x5c0d74), 3 = +width X
+ * (0x5c0ec7), 4 = -height Y (0x5c1053), 5 = +height Y (0x5c0fad), 6 =
+ * alternating ±height by remainder parity (testb $1,%bl at 0x5c101c).
+ * Types 3-6 stagger adjusted = elapsed-rem*50 (50ms per item).
+ */
+export function selectionOpenAnimation(
+  type: number,
+  index: number,
+  count: number,
+  width: number,
+  height: number,
+): {keyframes: {opacity: number; transform?: string}[]; delay: number} {
+  const from =
+    type === 2
+      ? `translateX(${-width}px)`
+      : type === 3
+        ? `translateX(${width}px)`
+        : type === 4
+          ? `translateY(${-height}px)`
+          : type === 5
+            ? `translateY(${height}px)`
+            : type === 6
+              ? index % 2 === 0
+                ? `translateY(${height}px)`
+                : `translateY(${-height}px)`
+              : undefined;
+  if (!from) return {keyframes: [{opacity: 0}, {opacity: 1}], delay: 0};
+  const to = from.startsWith('translateX') ? 'translateX(0px)' : 'translateY(0px)';
+  const rem = count > 0 ? index % count : 0;
+  const delay = (type === 2 ? count - rem : rem) * 50;
+  return {
+    keyframes: [
+      {opacity: 0, transform: from},
+      {opacity: 1, transform: to},
+    ],
+    delay,
+  };
+}
+
 /** Parses a Siglus composite image string into optional canvas size and ordered layer specs. */
 export function parseSiglusCompositeSpec(specification: string): {
   explicitDim?: {width: number; height: number};
   layers: SiglusCompositeLayerSpec[];
 } {
+  // Pillar2 #911 (0x6bc150): native removes every U+0020 from the whole
+  // composite spec before the 0x635b60 tokeniser splits on '|'.
   const tokens = specification
+    .replaceAll(' ', '')
     .split('|')
     .map((t) => t.trim())
     .filter((t) => t.length > 0);
@@ -4076,19 +4122,18 @@ export class SiglusDisplay {
     ) {
       const [openType, openDuration] = template.openAnime;
       const buttons = [...layer.querySelectorAll('button')];
-      const stagger = openType === 6 && buttons.length > 1 ? Math.min(40, Math.floor(openDuration / (buttons.length * 3))) : 0;
       for (let i = 0; i < buttons.length; i++) {
         const btn = buttons[i]!;
-        const keyframes =
-          openType === 6
-            ? [
-                {opacity: 0, transform: 'translateY(10px)'},
-                {opacity: 1, transform: 'translateY(0px)'},
-              ]
-            : [{opacity: 0}, {opacity: 1}];
+        const {keyframes, delay} = selectionOpenAnimation(
+          openType,
+          i,
+          buttons.length,
+          this.width,
+          this.height,
+        );
         btn.animate(keyframes, {
-          duration: Math.max(50, openDuration - stagger * (buttons.length - 1)),
-          delay: i * stagger,
+          duration: openDuration,
+          delay,
           easing: 'ease-out',
           fill: 'backwards',
         });

@@ -6027,6 +6027,33 @@ test('directional input ORs keyboard, d-pad and stick for every state (1.1.141.3
   assert.equal(await dir(6, 6), 0, 'keyboard-only direction query still returns a number');
 });
 
+test('Pillar2 #905: keyboard SHORTCUT bank scans COND 0/1 with KEY<=255 gate (0x632ce0)', () => {
+  const player = makeMockPlayer();
+  const cfg = player.game.config;
+  cfg.set('SHORTCUT.CNT', '4');
+  cfg.set('SHORTCUT.000.KEY', '65');
+  cfg.set('SHORTCUT.000.COND', '0');
+  cfg.set('SHORTCUT.000.SCENE', '"menu", 1');
+  cfg.set('SHORTCUT.001.KEY', '66');
+  cfg.set('SHORTCUT.001.COND', '1');
+  cfg.set('SHORTCUT.001.SCENE', '"back"');
+  cfg.set('SHORTCUT.002.KEY', '300'); // >255: native ja skip at 0x632d59
+  cfg.set('SHORTCUT.002.COND', '0');
+  cfg.set('SHORTCUT.002.SCENE', '"never"');
+  cfg.set('SHORTCUT.003.KEY', '67');
+  cfg.set('SHORTCUT.003.COND', '2'); // neither 0 nor 1: skipped
+  cfg.set('SHORTCUT.003.SCENE', '"never2"');
+  player.display.virtualKeyState = (vk, op) => (vk === 66 && op === 5 ? 1 : 0);
+  assert.equal(player.keyboardShortcut(), 'SHORTCUT.001.SCENE', 'COND=1 matches on released edge');
+  player.display.virtualKeyState = (vk, op) => (vk === 65 && op === 1 ? 1 : 0);
+  assert.equal(player.keyboardShortcut(), 'SHORTCUT.000.SCENE', 'COND=0 matches on pressed edge');
+  player.display.virtualKeyState = (vk, op) => (vk === 300 && op === 1 ? 1 : vk === 67 && op === 1 ? 1 : 0);
+  assert.equal(player.keyboardShortcut(), undefined, 'KEY>255 and COND=2 never match');
+  player.shortcutDisabled = true;
+  player.display.virtualKeyState = () => 1;
+  assert.equal(player.keyboardShortcut(), undefined, 'shortcutDisabled suppresses the bank');
+});
+
 test('Wave-6 Batch 2 (#154-#156): unified save/quick-save bounds, cgtable bounds & bit-view init/resize, and load wipe flags', async () => {
   // #154: unified save/quick-save bounds (0 <= abs < SAVE.CNT + QUICK_SAVE.CNT + END_SAVE.CNT)
   const player = makeMockPlayer();

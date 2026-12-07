@@ -1364,6 +1364,29 @@ test('wipe type 11 is the stack-pattern dissolve (#123)', () => {
   assert.equal(wipe.proceduralWipeMask(4, 8, 8, [0, 1, 1]), undefined, 'type 4 is not JT[4] (that is type 21)');
 });
 
+test('Pillar2 #853: wipe type 140 quadrant ramps (0x6550d0)', () => {
+  const at = (w, h, opts, x, y) => wipe.proceduralWipeMask(140, w, h, opts)?.values[y * w + x];
+  // 4x4: halves 2/2. invert=opt1=0: TL/TR are 255-ramp (cmovnel strips
+  // take ramp only when invert!=0), BL/BR are ramp (cmovel strips).
+  assert.deepEqual(
+    [...wipe.proceduralWipeMask(140, 4, 4, [0, 0]).values],
+    [255, 0, 255, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255, 255, 0, 255],
+    '140 invert=0 quadrant senses',
+  );
+  assert.deepEqual(
+    [...wipe.proceduralWipeMask(140, 4, 4, [0, 1]).values],
+    [0, 255, 0, 0, 0, 255, 255, 255, 255, 255, 255, 0, 0, 0, 255, 0],
+    '140 invert=1 flips every quadrant sense',
+  );
+  // Odd 5x3: wLeft2/wRight3/hTop1/hBottom2; count<=1 ramp is 255.
+  assert.equal(at(5, 3, [0, 0], 0, 0), 255, 'TL x=0');
+  assert.equal(at(5, 3, [0, 0], 2, 0), 0, 'TR count=1 ramp 255 -> senseB? no: 255-255');
+  assert.equal(at(5, 3, [0, 0], 3, 1), 127, 'BR ramp(1,3)=trunc(255/2)');
+  assert.equal(at(5, 3, [0, 0], 4, 2), 255, 'BR ramp(2,3)');
+  assert.equal(at(5, 3, [0, 0], 0, 2), 255, 'BL ramp(1,2)');
+  assert.equal(wipe.proceduralWipeMask(140, 0, 4, [0, 0]), undefined, 'non-positive dims return undefined');
+});
+
 test('wipe types 40-41 shuffled ramp tiles (#124-#125)', () => {
   // 40: 2x2 tiles of 2px on 4x4 -> ramp bytes {0,85,170,255} shuffled.
   const m40 = wipe.proceduralWipeMask(40, 4, 4, [0, 2, 2]);

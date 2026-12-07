@@ -1208,13 +1208,22 @@ export class SiglusPlayer {
       this.display.stage.addEventListener(type, refreshFrameInput, frameInputOptions);
     for (const type of ['pointerdown', 'keydown'] as const)
       this.display.stage.addEventListener(type, () => (this.joypad.active = false), frameInputOptions);
-    if (config.has('X_MENU_SCENE') || config.has('JOYPAD.SHORTCUT.CNT')) {
+    if (
+      config.has('X_MENU_SCENE') ||
+      config.has('JOYPAD.SHORTCUT.CNT') ||
+      config.has('SHORTCUT.CNT')
+    ) {
       const pollShortcuts = () => {
         if (this.controller.signal.aborted) return;
         if (this.waitingForPage && this.wait && !this.systemCallActive && !this.historyOpen) {
           this.sampleJoypad();
-          if (this.systemMenuEnabled && !this.userMessageHidden && this.joypadModeActive()) {
-            const shortcut = this.joypadShortcut();
+          if (this.systemMenuEnabled && !this.userMessageHidden) {
+            // Pillar2 #905 (0x632ce0): the keyboard SHORTCUT bank is scanned
+            // before the joypad bank under the shared head gates; it is not
+            // gated on joypad mode.
+            const shortcut =
+              this.keyboardShortcut() ??
+              (this.joypadModeActive() ? this.joypadShortcut() : undefined);
             if (shortcut) {
               this.pendingSystemShortcut = shortcut;
               this.wait(7);
@@ -1430,6 +1439,32 @@ export class SiglusPlayer {
     const name = scene?.split('"')[1];
     if (!name) throw new Error(`Missing Siglus ${key}`);
     await this.runSystemScene(name, label?.split('"')[1] ?? Number(label ?? 0));
+  }
+
+  // Pillar2 #905 (0x632ce0 bank 1, loader 0x69a560): keyboard SHORTCUT scan.
+  // Count clamped to 0x100 by the loader (69a64a); KEY>c0xff entries are
+  // skipped (ja at 632d59); COND 0 queries pressed (645a20 arg 0 at
+  // 632d6c-632d75), COND 1 queries released/click (arg 2 at 632d88-632d92),
+  // any other COND is skipped. SCENE forms (name / name,label / name,int)
+  // are all resolved by callSystemScene's "scene",entry split.
+  private keyboardShortcut(): string | undefined {
+    if (this.shortcutDisabled) return undefined;
+    const config = this.game.config;
+    const count = Number(config.get('SHORTCUT.CNT') ?? 0);
+    for (let index = 0; index < Math.min(count, 256); index++) {
+      const prefix = `SHORTCUT.${String(index).padStart(3, '0')}`;
+      const key = Number(config.get(`${prefix}.KEY`) ?? -1);
+      if (!(key >= 0 && key <= 255)) continue;
+      const condition = Number(config.get(`${prefix}.COND`) ?? 0);
+      const scene = `${prefix}.SCENE`;
+      if (
+        (condition === 0 || condition === 1) &&
+        config.has(scene) &&
+        this.display.virtualKeyState(key, condition === 0 ? 1 : 5)
+      )
+        return scene;
+    }
+    return undefined;
   }
 
   private joypadShortcut(): string | undefined {

@@ -27,6 +27,7 @@ import {
   layoutSiglusCompositeLayers,
   orderedObjects,
   parseSiglusCompositeSpec,
+  selectionOpenAnimation,
   serializeDrawObject,
   SiglusDisplay,
 } from '../dist/engines/siglus/display.js';
@@ -3084,8 +3085,9 @@ test('parseSiglusCompositeSpec and layoutSiglusCompositeLayers match 1.1.80.8 wh
   );
   assert.equal(parsed.explicitDim, undefined);
   assert.equal(parsed.layers.length, 2);
+  // Pillar2 #911 (0x6bc150): every U+0020 is stripped before tokenising.
   assert.deepEqual(parsed.layers[0], {
-    part: 'bs_base ( +4 , -2 , 1 , blend = 2 )',
+    part: 'bs_base(+4,-2,1,blend=2)',
     name: 'bs_base',
     dx: 4,
     dy: -2,
@@ -3093,13 +3095,19 @@ test('parseSiglusCompositeSpec and layoutSiglusCompositeLayers match 1.1.80.8 wh
     blend: '2',
   });
   assert.deepEqual(parsed.layers[1], {
-    part: 'bs_face(10, 20)',
+    part: 'bs_face(10,20)',
     name: 'bs_face',
     dx: 10,
     dy: 20,
     pattern: 0,
     blend: undefined,
   });
+  const spaced = parseSiglusCompositeSpec('my file.png|other file.png(10,20)');
+  assert.deepEqual(
+    spaced.layers.map((l) => l.name),
+    ['myfile.png', 'otherfile.png'],
+    'internal spaces stripped from layer names (#911)',
+  );
 
   const layout = layoutSiglusCompositeLayers([
     {frame: {width: 400, height: 600, x: 0, y: 0, centerX: 200, centerY: 100}, dx: 4, dy: -2},
@@ -3120,6 +3128,33 @@ test('parseSiglusCompositeSpec and layoutSiglusCompositeLayers match 1.1.80.8 wh
   );
   assert.deepEqual([explicitLayout.width, explicitLayout.height], [800, 600]);
   assert.deepEqual(explicitLayout.placements, [{drawX: -38, drawY: -1}]);
+});
+
+test('Pillar2 #837: selbtn open anime types 2-6 slide from full stage dimension (0x5c0c60)', () => {
+  const W = 800;
+  const H = 600;
+  // Type 1: alpha only, no stagger.
+  assert.deepEqual(selectionOpenAnimation(1, 2, 4, W, H), {
+    keyframes: [{opacity: 0}, {opacity: 1}],
+    delay: 0,
+  });
+  // Type 2: -width X, reversed stagger (count-rem)*50 (0x5c0d74).
+  assert.equal(selectionOpenAnimation(2, 0, 4, W, H).keyframes[0].transform, 'translateX(-800px)');
+  assert.equal(selectionOpenAnimation(2, 0, 4, W, H).delay, 200);
+  assert.equal(selectionOpenAnimation(2, 3, 4, W, H).delay, 50);
+  assert.equal(selectionOpenAnimation(2, 0, 4, W, H).keyframes[1].transform, 'translateX(0px)');
+  // Type 3: +width X, stagger rem*50.
+  assert.equal(selectionOpenAnimation(3, 1, 4, W, H).keyframes[0].transform, 'translateX(800px)');
+  assert.equal(selectionOpenAnimation(3, 1, 4, W, H).delay, 50);
+  // Types 4/5: -/+ height Y.
+  assert.equal(selectionOpenAnimation(4, 0, 4, W, H).keyframes[0].transform, 'translateY(-600px)');
+  assert.equal(selectionOpenAnimation(5, 0, 4, W, H).keyframes[0].transform, 'translateY(600px)');
+  // Type 6: alternating ±height by remainder parity (even +H, odd -H).
+  assert.equal(selectionOpenAnimation(6, 0, 4, W, H).keyframes[0].transform, 'translateY(600px)');
+  assert.equal(selectionOpenAnimation(6, 1, 4, W, H).keyframes[0].transform, 'translateY(-600px)');
+  assert.equal(selectionOpenAnimation(6, 2, 4, W, H).delay, 100);
+  // Unknown types fall back to alpha-only like native (edx=255, offsets 0).
+  assert.deepEqual(selectionOpenAnimation(9, 0, 4, W, H).keyframes, [{opacity: 0}, {opacity: 1}]);
 });
 
 test('SiglusConfiguration falls back to built-in Japanese dialogs 115 and 124 when PE resources are encrypted or missing', async () => {

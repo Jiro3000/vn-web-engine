@@ -906,6 +906,43 @@ export function proceduralWipeMask(
       }
       return {softness, width, height, values};
     }
+    case 140: {
+      // Pillar2 #853 (0x6550d0, reached via dispatcher 0x6277c0 byte-table
+      // type 140 -> block 0x628959 -> wrapper 0x655490): quadrant mask.
+      // invert = options[1]!=0 (dispatcher pushes [esi+0xc]!=0). The native
+      // builder blits four 1-D ramps trunc(i*255/(count-1)) (signed idiv,
+      // 255 when count<=1): top-left floor(w/2)x1 strip repeated down
+      // floor(h/2) rows (cmovnel at 0x6551e1: invert->ramp), bottom-right
+      // ceil(w/2)x1 strip (cmovel at 0x6552c3: invert->255-ramp), top-right
+      // 1xfloor(h/2) vertical strip from 0x653540 mode 0 (cmovnel at
+      // 0x653623: invert->ramp), bottom-left 1xceil(h/2) strip (cmovel at
+      // 0x655400: invert->255-ramp).
+      if (width <= 0 || height <= 0) return undefined;
+      const invert = opt(1, 0) !== 0;
+      const wLeft = Math.trunc(width / 2);
+      const wRight = Math.trunc((width + 1) / 2);
+      const hTop = Math.trunc(height / 2);
+      const hBottom = Math.trunc((height + 1) / 2);
+      const ramp = (i: number, count: number): number =>
+        count <= 1 ? 255 : Math.trunc((Math.max(0, Math.min(i, count - 1)) * 255) / (count - 1));
+      // TL/TR strips: invert -> ramp, else 255-ramp (cmovnel).
+      // BL/BR strips: invert -> 255-ramp, else ramp (cmovel).
+      const senseA = (i: number, count: number) => (invert ? ramp(i, count) : 255 - ramp(i, count));
+      const senseB = (i: number, count: number) => (invert ? 255 - ramp(i, count) : ramp(i, count));
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          values[y * width + x] =
+            x < wLeft
+              ? y < hTop
+                ? senseA(x, wLeft)
+                : senseB(y - hTop, hBottom)
+              : y < hTop
+                ? senseA(y, hTop)
+                : senseB(x - wLeft, wRight);
+        }
+      }
+      return {softness, width, height, values};
+    }
     case 150: {
       // Checker / pattern tiled mask (0x64ce00)
       const tile = Math.max(4, Math.min(128, opt(1, 32) || 32));
