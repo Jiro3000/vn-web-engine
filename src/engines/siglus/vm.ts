@@ -697,6 +697,10 @@ export class SiglusVm {
     throw checkpoint;
   }
 
+  get canSuspend(): boolean {
+    return this.frames.length > 0;
+  }
+
   /** Run a host-invoked scenario while the current command is suspended. */
   async callScene(
     scene: string,

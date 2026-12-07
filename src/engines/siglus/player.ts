@@ -1750,49 +1750,59 @@ export class SiglusPlayer {
   private async releaseSystemObjects(): Promise<void> {
     // Native free leaf 0x5cb710 first ends every EXCALL frame_action with
     // its end callback (helper 0x5cb590: global, channels, then stage
-    // objects children-first) before clearing any container.
-    for (const [key, action] of [...this.frameActions]) {
-      if (action.path[0] === 65) await this.runFrameActionEnd(key, action);
-    }
-    this.excallAllocated = false;
-    this.systemObjects = undefined;
-    this.systemBackObjects = undefined;
-    this.systemFrontObjects = undefined;
-    this.systemFrontObjectsDirty = false;
-    this.systemObjectsDirty = false;
-    this.systemObjectMoves = undefined;
-    this.excallFlags.clear();
-    this.excallFlagSize = undefined;
-    this.systemCounters.clear();
-    this.systemFont = undefined;
-    this.excallJoypadModeOverride = -1;
-    for (const group of [...this.activeGroups]) {
-      if (group >= 100_000) {
-        this.activeGroups.delete(group);
-        this.cancelGroups.delete(group);
-        this.groupCancelSe.delete(group);
-        this.decisions.delete(group);
+    // objects children-first) before clearing any container. Always finish
+    // clearing EXCALL containers even if an end callback aborts or unwinds.
+    try {
+      for (const [key, action] of [...this.frameActions]) {
+        if (action.path[0] === 65) await this.runFrameActionEnd(key, action);
       }
-    }
-    for (const map of [this.groupCancelSe, this.decisions, this.lastGroupResults, this.lastGroupActions, this.groupHitNos ??= new Map(), this.groupPushedNos ??= new Map()]) {
-      for (const group of [...map.keys()]) {
-        if (group >= 100_000) map.delete(group);
+    } finally {
+      for (const [key, action] of [...this.frameActions]) {
+        if (action.path[0] === 65) {
+          this.frameActions.delete(key);
+          this.frameActionCounters.delete(key);
+        }
       }
+      this.excallAllocated = false;
+      this.systemObjects = undefined;
+      this.systemBackObjects = undefined;
+      this.systemFrontObjects = undefined;
+      this.systemFrontObjectsDirty = false;
+      this.systemObjectsDirty = false;
+      this.systemObjectMoves = undefined;
+      this.excallFlags.clear();
+      this.excallFlagSize = undefined;
+      this.systemCounters.clear();
+      this.systemFont = undefined;
+      this.excallJoypadModeOverride = -1;
+      for (const group of [...this.activeGroups]) {
+        if (group >= 100_000) {
+          this.activeGroups.delete(group);
+          this.cancelGroups.delete(group);
+          this.groupCancelSe.delete(group);
+          this.decisions.delete(group);
+        }
+      }
+      for (const map of [this.groupCancelSe, this.decisions, this.lastGroupResults, this.lastGroupActions, this.groupHitNos ??= new Map(), this.groupPushedNos ??= new Map()]) {
+        for (const group of [...map.keys()]) {
+          if (group >= 100_000) map.delete(group);
+        }
+      }
+      for (const group of [...this.backButtonGroups.keys()]) {
+        if (group >= 100_000) this.backButtonGroups.delete(group);
+      }
+      for (const key of [...this.groupProps.keys()]) {
+        if (key.startsWith('65.')) this.groupProps.delete(key);
+      }
+      this.worldsByPage?.delete(651);
+      this.worldsByPage?.delete(652);
+      for (const key of [...(this.stageEffects?.keys() ?? [])]) {
+        if (key.startsWith('65.')) this.stageEffects.delete(key);
+      }
+      this.display.clearSystemObjects();
+      this.display.syncObjectButtonGroups(this.activeGroups);
+      this.releaseUnusedObjectMovies();
     }
-    for (const group of [...this.backButtonGroups.keys()]) {
-      if (group >= 100_000) this.backButtonGroups.delete(group);
-    }
-    for (const key of [...this.groupProps.keys()]) {
-      if (key.startsWith('65.')) this.groupProps.delete(key);
-    }
-    this.worldsByPage?.delete(651);
-    this.worldsByPage?.delete(652);
-    for (const key of [...(this.stageEffects?.keys() ?? [])]) {
-      if (key.startsWith('65.')) this.stageEffects.delete(key);
-    }
-    this.display.clearSystemObjects();
-    this.display.syncObjectButtonGroups(this.activeGroups);
-    this.releaseUnusedObjectMovies();
   }
 
   private objectAddress(
@@ -2313,7 +2323,8 @@ export class SiglusPlayer {
       return object.emoteRepY ?? 0;
     }
     if (property === 145) {
-      const next = Number(value);
+      // Native 1.1.141.3 0x55a0e2: object.mask stores raw int32 slot index.
+      const next = Number(value) | 0;
       if (value !== undefined && object.mask !== next) {
         object.mask = next;
         this.markObjectsDirty(path);
@@ -4090,6 +4101,7 @@ export class SiglusPlayer {
     this.display.clearPreloadedMovie?.();
     this.skip = false;
     this.readSkipEnabled = false;
+    this.autoSkipEnabled = false;
     this.autoEnabled = false;
     // Native 0x6321f0 -> 0x5bb740: game load/reset reinitializes G_excall and modal state.
     await this.releaseSystemObjects();
@@ -5139,6 +5151,15 @@ export class SiglusPlayer {
     this.display.finishWipe();
     this.display.clearEdits?.();
     this.clearStageObjectPages();
+    if (this.stageEffects?.size) {
+      this.stageEffects.clear();
+      this.applyScreenEffects();
+    }
+    this.maskEvents?.clear();
+    this.worldsByPage?.clear();
+    this.btnSelItemsByPage?.clear();
+    void this.display.restoreObjectMasks?.([]);
+    this.display.endEffect?.();
     this.messageObjects?.clear();
     this.messageFaces?.clear();
     this.voiceAutoWaitBypassWindow = undefined;
@@ -6331,8 +6352,12 @@ export class SiglusPlayer {
     // (end_time === -1 ? 0 : end_time) via 0x5c9290, invoke callback once, then clear is_end_action=0.
     this.frameActions.delete(key);
     const pack = this.game?.pack;
+    const vmCanSuspend =
+      !this.controller?.signal?.aborted &&
+      (this.vm?.canSuspend === undefined || this.vm.canSuspend);
     const canRun = Boolean(
-      typeof this.vm?.callScene === 'function' &&
+      vmCanSuspend &&
+        typeof this.vm?.callScene === 'function' &&
         pack &&
         (pack.commandNames.includes(action.command) ||
           pack.scene(action.scene).commandNames.includes(action.command)),
@@ -7795,15 +7820,19 @@ export class SiglusPlayer {
         const button = path[6]!;
         const axis = path[7] === 51 ? 'x' : 'y';
         if (path[8] === 5) return Number(this.display.messageButtonPositionEventActive(window, button, axis));
+        if (path[8] === 3) {
+          this.display.endMessageButtonPositionEvent?.(window, button, axis);
+          return 0;
+        }
         if (path[8] === 0 || path[8] === 7) {
           // Delay is stored raw signed natively (0x55db90 op0 [edi+0x10]=arg2
           // via delegation 0x555133 -> 0x559200 -> 0x55a2bc); the active
           // window ends at duration+delay (possibly already past). Duration
           // stays clamped only because the WAAPI consumer rejects negatives.
-          this.display.offsetMessageButton(window, button, axis, n(0), {
-            duration: Math.max(0, n(1)),
-            delay: n(2),
-            easing: eventEasing(n(3)),
+          this.display.offsetMessageButton(window, button, axis, n(0) | 0, {
+            duration: Math.max(0, n(1) | 0),
+            delay: n(2) | 0,
+            easing: eventEasing(n(3) | 0),
             fill: 'backwards',
           });
           return 0;
@@ -8633,9 +8662,11 @@ export class SiglusPlayer {
         return 0;
       }
       if (member === 228) {
-        // syscom.return_to_sel(warning_flag, se_flag, fade_flag) (0x662410)
+        // Native tnm_syscom_return_to_sel (0x56a705 -> 0x66c8f0):
+        // arg0=warning_flag, arg1=se_flag (SE.007 @ 0x66c94f), arg2=wipe_flag (LOAD.WIPE @ 0x66c92a).
         const target = this.selectionSaves.pop();
         if (!target) return 0;
+        this.pendingLoadWipe = args.length >= 3 && Boolean(n(2));
         if (n(1)) await this.playSystemSound(7);
         if (this.systemCallActive) {
           this.selectedSave = target;
@@ -8650,9 +8681,11 @@ export class SiglusPlayer {
         return 0;
       }
       if (member === 310) {
-        // 1.1.137.0 (0x5677fc -> 0x661cc0) plays SE.005 after restoration when se_flag is set.
+        // Native tnm_syscom_msg_back_load (0x56b0f7 -> 0x66c750):
+        // arg1=se_flag (SE.005 @ 0x66c8a2), arg2=wipe_flag (LOAD.WIPE @ 0x66c87d).
         if (this.historyTarget) {
           this.pendingLoadSound = Boolean(n(1));
+          this.pendingLoadWipe = args.length >= 3 && Boolean(n(2));
           if (this.systemCallActive) {
             this.selectedSave = this.historyTarget;
             this.vm.returnFromHostScene();
@@ -8926,9 +8959,42 @@ export class SiglusPlayer {
         this.mwndWindowOverrides.clear();
         this.display.closeMessage();
         this.pendingText = false;
-        this.readSkipEnabled = this.autoEnabled = false;
+        this.readSkipEnabled = this.autoSkipEnabled = this.autoEnabled = false;
+        this.scriptMsgBackDisabled = false;
+        this.scriptMsgBackDispOff = false;
+        this.shortcutDisabled = false;
+        this.scriptHideMwndDisabled = false;
+        this.endMsgByKeyDisabled = false;
+        this.scriptMessageNowait = false;
         this.scriptHistoryRecordingDisabled = this.scriptAutoSavePointDisabled = false;
         this.scriptKoeDontStopOn = this.scriptKoeDontStopOff = false;
+        this.scriptMwndOpenAnimeForce = false;
+        this.keyWaitDisabled = false;
+        this.scriptFlag10 = false;
+        this.skipTriggerArmed = this.skipTriggerFired = false;
+        this.msgAsyncMode = this.msgAsyncModeOnce = false;
+        this.scriptAutoMode = false;
+        this.scriptAutoModeMojiWait = this.scriptAutoModeMinWait = -1;
+        this.scriptFlag96 = false;
+        this.scriptBgmFade = false;
+        this.audio.setScriptBgmFade?.(false);
+        this.scriptFlag68 = this.scriptFlag69 = this.scriptFlag70 = false;
+        this.scriptMouseCursorHideOnoff = this.scriptMouseCursorHideTime = -1;
+        this.scriptMessageAnimationsDisabled = false;
+        this.skipUnreadOverride = undefined;
+        this.skipAllowed = true;
+        this.mouseMoveByKeyDisabled = false;
+        this.scriptFont = undefined;
+        this.joypadModeOverride = -1;
+        if (this.stageEffects?.size) {
+          this.stageEffects.clear();
+          this.applyScreenEffects();
+        }
+        this.maskEvents?.clear();
+        this.worldsByPage?.clear();
+        this.btnSelItemsByPage?.clear();
+        void this.display.restoreObjectMasks?.([]);
+        this.display.endEffect?.();
         this.lastKoeNo = -1;
         this.lastKoeChar = -1;
         this.cgTableDisabled = false;

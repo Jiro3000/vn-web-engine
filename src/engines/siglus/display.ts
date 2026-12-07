@@ -2833,6 +2833,16 @@ export class SiglusDisplay {
     return (this.messageButtonStates.get(`${window}.${id}`)?.positionEventEnds?.[axis] ?? 0) > performance.now();
   }
 
+  endMessageButtonPositionEvent(window: number, id: number, axis: 'x' | 'y'): void {
+    const state = this.messageButtonStates.get(`${window}.${id}`);
+    if (state?.positionEventEnds) delete state.positionEventEnds[axis];
+    if (window === this.windowIndex) {
+      const entry = this.activeFrameActions.find(({action}) => action.id === id);
+      entry?.motion?.cancel();
+      if (entry) entry.motion = undefined;
+    }
+  }
+
   setMessageButtonProperty(window: number, id: number, prop: 0 | 1 | 3 | 4, value?: number): number {
     const state = this.messageButtonState(window, id);
     if (value !== undefined) {

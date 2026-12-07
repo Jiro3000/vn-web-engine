@@ -6769,6 +6769,7 @@ test('wipe only closes the message window when its (order, layer) is inside the 
   player.display.finishWipe = () => false;
   player.display.show = async () => {};
   player.display.syncObjectButtonGroups = () => {};
+  player.display.setScreenEffect = () => {};
   player.display.setScreenEffects = () => {};
   player.display.setMessageTextColor = () => {};
   player.messageFaces.set(0, new Map([[0, {name: 'face0', frames: [], x: 0, y: 0, visible: true, pattern: 0}]]));
@@ -7005,4 +7006,199 @@ test('updateLayerObjectPositions uses fast path once one-shot positionEvents exp
   // While active, fast path must still bail out to full render so WAAPI animation plays
   obj.positionEvents.x.started = now;
   assert.equal(display.updateLayerObjectPositions(layer, new Set([obj])), false);
+});
+
+test('releaseSystemObjects always clears EXCALL state even when frame_action end cannot suspend or throws', async () => {
+  const player = makeMockPlayer({
+    excallAllocated: true,
+    systemObjects: new Map([[1, makeBaseObject()]]),
+    systemBackObjects: new Map([[2, makeBaseObject()]]),
+    systemFrontObjects: new Map([[3, makeBaseObject()]]),
+    excallFlags: new Map([[0, 42]]),
+    excallJoypadModeOverride: 1,
+    activeGroups: new Set([100001]),
+    cancelGroups: new Set([100001]),
+    groupProps: new Map([['65.1.6.-1.1.14', 1]]),
+    worldsByPage: new Map([[651, [{id: 0}]], [38, [{id: 0}]]]),
+    stageEffects: new Map([['65.1.0', {props: new Map(), events: new Map()}]]),
+    frameActions: new Map([
+      ['65.52', {path: [65, 52], scene: '__sys_config', command: '$end_cb', args: [], endTime: -1}],
+      ['65.1.2.-1.0.52', {path: [65, 1, 2, -1, 0, 52], scene: '__sys_config', command: '$end_cb2', args: [], endTime: 100}],
+    ]),
+    frameActionCounters: new Map([
+      ['65.52', {start: 0, from: 0}],
+      ['65.1.2.-1.0.52', {start: 0, from: 0}],
+    ]),
+    game: {
+      config: new Map(),
+      pack: {
+        commandNames: ['$end_cb', '$end_cb2'],
+        scene: () => ({commandNames: []}),
+      },
+    },
+    vm: {
+      canSuspend: false,
+      callScene: async () => {
+        throw new Error('should not be invoked when canSuspend is false');
+      },
+    },
+  });
+
+  await player.releaseSystemObjects();
+  assert.equal(player.excallAllocated, false);
+  assert.equal(player.systemObjects, undefined);
+  assert.equal(player.systemBackObjects, undefined);
+  assert.equal(player.systemFrontObjects, undefined);
+  assert.equal(player.excallFlags.size, 0);
+  assert.equal(player.excallJoypadModeOverride, -1);
+  assert.equal(player.activeGroups.size, 0);
+  assert.equal(player.cancelGroups.size, 0);
+  assert.equal(player.frameActions.size, 0);
+  assert.equal(player.worldsByPage.has(651), false);
+  assert.equal(player.worldsByPage.has(38), true);
+
+  // Also verify cleanup still runs when a live end callback throws (e.g. abort/save-load unwind)
+  player.excallAllocated = true;
+  player.systemObjects = new Map([[1, makeBaseObject()]]);
+  player.excallFlags.set(0, 7);
+  player.frameActions.set('65.52', {path: [65, 52], scene: '__sys_config', command: '$end_cb', args: [], endTime: -1});
+  player.frameActions.set('65.1.52', {path: [65, 1, 52], scene: '__sys_config', command: '$end_cb2', args: [], endTime: -1});
+  player.vm = {
+    canSuspend: true,
+    callScene: async () => {
+      throw new Error('simulated unwind');
+    },
+  };
+  await assert.rejects(() => player.releaseSystemObjects(), /simulated unwind/);
+  assert.equal(player.excallAllocated, false);
+  assert.equal(player.systemObjects, undefined);
+  assert.equal(player.excallFlags.size, 0);
+  assert.equal(player.frameActions.size, 0);
+});
+
+test('syscom 235 (return_to_menu) and restoreSave clear autoSkipEnabled, scriptBgmFade, stageEffects, and maskEvents', async () => {
+  let scriptBgmFadeCalls = [];
+  let restoredMasks = null;
+  let endEffectCalls = 0;
+  let returnedToMenu = false;
+  const player = makeMockPlayer({
+    pcmEvents: new Map(),
+    autoSkipEnabled: true,
+    readSkipEnabled: true,
+    autoEnabled: true,
+    scriptBgmFade: true,
+    scriptFlag68: true,
+    scriptMsgBackDisabled: true,
+    scriptMouseCursorHideOnoff: 1,
+    scriptMouseCursorHideTime: 2500,
+    stageEffects: new Map([['38.0', {props: new Map([[3, 128]]), events: new Map()}]]),
+    maskEvents: new Map([['0.x', {mode: 0, from: 0, target: 100, duration: 500, delay: 0, easing: 0, started: 0, endAt: 500}]]),
+    worldsByPage: new Map([[38, [{id: 0}]]]),
+    btnSelItemsByPage: new Map([[38, [{name: 'item'}]]]),
+    audio: {
+      setScriptBgmFade: (enabled) => scriptBgmFadeCalls.push(enabled),
+      resetPlayback() {},
+    },
+    vm: {
+      returnToMenu: () => {
+        returnedToMenu = true;
+        throw new Error('RETURN_TO_MENU');
+      },
+    },
+  });
+  player.display.restoreObjectMasks = async (masks) => {
+    restoredMasks = masks;
+  };
+  player.display.endEffect = () => {
+    endEffectCalls++;
+  };
+  player.display.setScreenEffect = () => {};
+  player.display.setScreenEffects = () => {};
+  player.display.closeMessage = () => {};
+  player.display.clearMessageFilterFiles = () => {};
+  player.display.clearMessageFrameFiles = () => {};
+  player.display.setScenePaused = () => {};
+  player.display.setMessageDisplayed = () => {};
+  player.display.stage = {style: {}};
+
+  await assert.rejects(
+    () => player.command({path: [63, 235], args: [0, 0], named: [], scene: '010', line: 1}),
+    /RETURN_TO_MENU/,
+  );
+  assert.equal(returnedToMenu, true);
+  assert.equal(player.autoSkipEnabled, false);
+  assert.equal(player.readSkipEnabled, false);
+  assert.equal(player.autoEnabled, false);
+  assert.equal(player.scriptBgmFade, false);
+  assert.deepEqual(scriptBgmFadeCalls, [false]);
+  assert.equal(player.scriptFlag68, false);
+  assert.equal(player.scriptMsgBackDisabled, false);
+  assert.equal(player.scriptMouseCursorHideOnoff, -1);
+  assert.equal(player.scriptMouseCursorHideTime, -1);
+  assert.equal(player.stageEffects.size, 0);
+  assert.equal(player.maskEvents.size, 0);
+  assert.equal(player.worldsByPage.size, 0);
+  assert.equal(player.btnSelItemsByPage.size, 0);
+  assert.deepEqual(restoredMasks, []);
+  assert.equal(endEffectCalls, 1);
+});
+
+test('170-op anemoi audit fixes: syscom 228/310 pendingLoadWipe, mwnd button x_eve int32 & end, and object.mask int32', async () => {
+  // 1. syscom 228 (return_to_sel, 0x66c8f0) & syscom 310 (msg_back_load, 0x66c750) wire arg2 -> pendingLoadWipe
+  let loadedSave = null;
+  let returnedFromHost = 0;
+  const fakeSave = {vm: {globals: [], frames: []}, stage: [], message: {index: 0, frame: 0, open: false, hidden: false, name: '', text: []}};
+  const player = makeMockPlayer({
+    systemCallDepth: 1,
+    selectionSaves: [fakeSave],
+    historyTarget: fakeSave,
+    vm: {
+      returnFromHostScene: () => {
+        returnedFromHost++;
+      },
+    },
+    loadSave: (s) => {
+      loadedSave = s;
+    },
+  });
+  await player.command({path: [63, 228], args: [0, 0, 1], named: [], scene: '010', line: 1});
+  assert.equal(player.pendingLoadWipe, true, 'syscom 228 arg2=1 must set pendingLoadWipe (0x66c92a)');
+  assert.equal(player.selectedSave, fakeSave);
+  assert.equal(returnedFromHost, 1);
+
+  player.pendingLoadWipe = false;
+  player.selectedSave = undefined;
+  await player.command({path: [63, 310], args: [0, 0, 1], named: [], scene: '010', line: 2});
+  assert.equal(player.pendingLoadWipe, true, 'syscom 310 arg2=1 must set pendingLoadWipe (0x66c87d)');
+  assert.equal(player.selectedSave, fakeSave);
+  assert.equal(returnedFromHost, 2);
+
+  // 2. mwnd.button.x_eve (38.3.-1.0.32.-1.2.51.{7,3}): int32 truncation & op 3 end
+  const offsetCalls = [];
+  const endCalls = [];
+  player.display.offsetMessageButton = (w, b, axis, val, timing) => offsetCalls.push({w, b, axis, val, timing});
+  player.display.endMessageButtonPositionEvent = (w, b, axis) => endCalls.push({w, b, axis});
+  await player.command({path: [38, 3, -1, 0, 32, -1, 2, 51, 7], args: [12.9, 250.7, -50.8, 1.9], named: [], scene: '010', line: 3});
+  assert.deepEqual(offsetCalls[0], {
+    w: 0,
+    b: 2,
+    axis: 'x',
+    val: 12,
+    timing: {
+      duration: 250,
+      delay: -50,
+      easing: 'cubic-bezier(0.3333333333, 0, 0.6666666667, 0.3333333333)',
+      fill: 'backwards',
+    },
+  });
+  await player.command({path: [38, 3, -1, 0, 32, -1, 2, 51, 3], args: [], named: [], scene: '010', line: 4});
+  assert.deepEqual(endCalls, [{w: 0, b: 2, axis: 'x'}]);
+
+  // 3. object.mask (prop 145, 0x55a0e2) truncates to signed int32
+  player.objects[1].set(0, makeBaseObject());
+  player.property([37, 2, -1, 0, 145], 3.9);
+  assert.equal(player.property([37, 2, -1, 0, 145]), 3);
+  player.property([37, 2, -1, 0, 145], 0x1_0000_0002);
+  assert.equal(player.property([37, 2, -1, 0, 145]), 2);
+  assert.equal(loadedSave, null);
 });
