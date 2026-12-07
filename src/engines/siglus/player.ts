@@ -263,6 +263,21 @@ export interface SiglusGame {
   appendName?: string;
 }
 
+/**
+ * Native vector resize counts are unsigned size_t in the resize callees:
+ * negative script counts wrap huge and take the grow path into the
+ * length_error throw (562350 cmp $0x3fffffff/ja at 0x562399 for int32
+ * elements, 0x56297b cmp $0x5d1745d for 44-byte elements, 0x5627dd
+ * cmp $0x5b87dd for 716-byte elements). No clamp exists in the leaves;
+ * throw before mutating so the target size stays unchanged (Pillar2
+ * #88/#89/#91).
+ */
+function siglusResizeCount(value: number, max: number, what: string): number {
+  const size = value | 0;
+  if (size < 0 || size > max) throw new Error(`Siglus vector too long: ${what} resize ${size}`);
+  return size;
+}
+
 /** sscanf %d prefix grammar (sign, digit prefix, int32 wrap); fallback when no digits. */
 function configIntPrefix(raw: string | undefined, fallback: number): number {
   if (raw === undefined) return fallback;
@@ -789,6 +804,15 @@ export class SiglusPlayer {
   private mouseCursorHideEnabled?: boolean;
   private mouseCursorHideTime?: number;
   private dialogConfirmEnabled = true;
+  /**
+   * Host overwrite-confirm hook for syscom save/quick_save. Native leaves
+   * 0x66bc70/0x66bf30 show a MessageBoxW (leaf 0x61ab30) when arg1 and the
+   * confirmation-dialog flag (+0x19b) are set and the target file exists;
+   * IDNO (7) aborts without writing. Undefined (headless/host without a
+   * dialog) proceeds, equivalent to IDYES. The browser runtime wires
+   * window.confirm here (Pillar2 #58).
+   */
+  saveOverwriteConfirm?: (slot: number) => boolean | Promise<boolean>;
   private readonly system = new Map<number, number>();
   private readonly galleryFlags = new Map<number, number>();
   private readonly unhandledCommands = new Map<string, {count: number; scene: string; line: number}>();
@@ -1437,8 +1461,15 @@ export class SiglusPlayer {
     stage.addEventListener('pointerup', (event) => {
       if (event.pointerId !== pointerId || buttonIndex === undefined) return;
       const origin = previous ?? latest;
+      // Native 0x6c0770 reads LOGPIXELSX/Y from the screen DC; the browser
+      // analogue at the default 96 CSS-DPI base is 96*devicePixelRatio.
+      const view = stage.ownerDocument.defaultView;
+      const ratio = view && Number.isFinite(view.devicePixelRatio) && view.devicePixelRatio > 0
+        ? view.devicePixelRatio
+        : 1;
       const measurement = origin && measureSiglusFlick(
         event.clientX - origin.x, event.clientY - origin.y, performance.now() - origin.time,
+        96 * ratio, 96 * ratio,
       );
       this.pointerFlicks[buttonIndex] = measurement;
       this.pointerFlickPending[buttonIndex] = (measurement?.millimetresPerSecond ?? 0) >= 180;
@@ -1738,13 +1769,18 @@ export class SiglusPlayer {
     // (signed jg at 0x5c91f5) BEFORE the loop/turn byte test at 0x5c9220;
     // check_value case 7 takes the same jle shortcut (0x5602fc -> 0x5603a6).
     if (range.duration <= 0) return range.to | 0;
+    // Native 0x5c91e0 loads the elapsed field as int32 (movd + cvtdq2pd at
+    // 0x5c9213/0x5c9227): range math sees whole milliseconds only. Truncate
+    // the float caller elapsed so loop-remainder and clamp paths match
+    // (e.g. 1096.7ms loop from=0,to=3,dur=10: native q=328, 328%3=1).
+    const e = Math.trunc(elapsed);
     if (range.loop) {
       const duration = range.duration;
-      const pos = ((elapsed % duration) + duration) % duration;
+      const pos = ((e % duration) + duration) % duration;
       return (from + Math.trunc(((range.to - from) * pos) / duration)) | 0;
     }
-    if (elapsed >= range.duration) return range.to | 0;
-    return (from + Math.trunc(((range.to - from) * elapsed) / range.duration)) | 0;
+    if (e >= range.duration) return range.to | 0;
+    return (from + Math.trunc(((range.to - from) * e) / range.duration)) | 0;
   }
 
   private async releaseSystemObjects(): Promise<void> {
@@ -3751,7 +3787,8 @@ export class SiglusPlayer {
       if (frame) object.frames = [frame];
     } else if (saved.movieMeta && saved.name) {
       const basename = 'mov/' + saved.name.toLowerCase();
-      const source = this.game.files.get(basename + '.omv') ?? this.game.files.get(basename);
+      // Native OMV resolver 0x61db90: only '<name>.omv' (Pillar2 #186).
+      const source = this.game.files.get(basename + '.omv');
       if (source) {
         const movie = await SiglusOmvPlayback.open(
           source,
@@ -8547,6 +8584,18 @@ export class SiglusPlayer {
         const addr = member === 249 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));
         if (!addr) return 0;
         const [slots, index] = addr;
+        // Native prompt gate (0x66bf95-0x66bfef, twin 0x66bcc3+): caller
+        // passes EDX=(arg1!=0) (0x56ad95/0x56ae0b); leaf additionally
+        // requires the +0x19b confirmation flag and an existing regular
+        // file. Declining returns 0 before the write and before SE.004.
+        if (
+          n(1) &&
+          this.dialogConfirmEnabled &&
+          slots.get(index) &&
+          this.saveOverwriteConfirm &&
+          !(await this.saveOverwriteConfirm(index))
+        )
+          return 0;
         await this.writeSlot(slots, index, {
           ...this.savePoint,
           timestamp: Date.now(),
@@ -11371,9 +11420,10 @@ export class SiglusPlayer {
       return 0;
     }
     if (command === 111 && path[index + 3] === 2) {
-      // object.f.resize(n) (0x55d3d0 -> 0x560cd0): int32 count clamped >= 0
+      // object.f.resize(n) (0x55d3d0 -> 0x560cd0 -> 0x562350): unsigned
+      // count, >0x3fffffff throws length_error (Pillar2 #91).
       const flags = (object.flags ??= []);
-      const size = Math.max(0, n(0) | 0);
+      const size = siglusResizeCount(n(0), 0x3fffffff, 'object.f');
       while (flags.length < size) flags.push(0);
       flags.length = size;
       return 0;
@@ -11422,7 +11472,8 @@ export class SiglusPlayer {
         return 0;
       }
       if (op === 2) {
-        const size = Math.max(0, n(0) | 0);
+        // Bit-view resize shares leaf 0x560cd0 (unsigned count, Pillar2 #91).
+        const size = siglusResizeCount(n(0), 0x3fffffff, 'object.f bit-view');
         while (flags.length < size) flags.push(0);
         flags.length = size;
         return 0;
@@ -11443,9 +11494,10 @@ export class SiglusPlayer {
       }
     }
     if (command === 141 && path[index + 3] === 2) {
-      // object.tr_rep.resize(n) (0x55d9f0 -> 0x561640): int32 count clamped >= 0
+      // object.tr_rep.resize(n) (0x55d9f0 -> 0x561640 -> 0x562970):
+      // unsigned count, >0x5d1745d throws length_error (Pillar2 #88).
       const trs = (object.trOffsets ??= []);
-      const size = Math.max(0, n(0) | 0);
+      const size = siglusResizeCount(n(0), 0x5d1745d, 'object.tr_rep');
       while (trs.length < size) trs.push(255);
       trs.length = size;
       return 0;
@@ -11614,8 +11666,9 @@ export class SiglusPlayer {
       );
     }
     if (command === 140 && path[index + 3] === 1 && path.length === index + 4) {
-      // 1.1.141.3 resizes the transparency event vector at 0x561640.
-      const count = Math.max(0, n(0) | 0);
+      // 1.1.141.3 resizes the transparency event vector at 0x561640
+      // (unsigned count, >0x5d1745d throws; Pillar2 #88).
+      const count = siglusResizeCount(n(0), 0x5d1745d, 'object.tr_rep_eve');
       (object.offsetEventCounts ??= {}).tr = count;
       for (const key of object.intEvents?.keys() ?? []) {
         if (key.startsWith('tr_rep:') && Number(key.slice(7)) >= count)
@@ -12046,7 +12099,8 @@ export class SiglusPlayer {
     if (command === 115) {
       // object.frame_action_ch (0x55b6d0): resize(1) or channel start(1)/end(2)/start_real(3)
       if (path.length === index + 4 && path[index + 3] === 1) {
-        const size = Math.max(0, n(0) | 0);
+        // 0x5618d0 -> 0x5627b0: unsigned count, >0x5b87dd throws (Pillar2 #89).
+        const size = siglusResizeCount(n(0), 0x5b87dd, 'object.frame_action_ch');
         object.frameActionChannelCount = size;
         const prefix = this.frameActionKey(path.slice(0, index + 3)) + '.-1.';
         for (const key of new Set([...this.frameActions.keys(), ...this.frameActionCounters.keys()])) {

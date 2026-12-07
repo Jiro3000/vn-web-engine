@@ -11,11 +11,10 @@ const maxLookaheadBytes = 2 << 20;
 
 export function readOmvHeader(bytes: Uint8Array, size = bytes.length) {
   const header = byteDataView(bytes);
-  if (
-    bytes.length < omvHeaderSize ||
-    header.getUint32(0, true) !== omvHeaderSize ||
-    header.getUint16(4, true) !== 257
-  )
+  // Native loader (0x6f67f0) always reads 168 bytes and stores the size
+  // unconditionally (6f6913/6f6926); the only validation is the 257 word
+  // at +4 (6f6930/6f693a). Header dword 0 is never compared (Pillar2 #162).
+  if (bytes.length < omvHeaderSize || header.getUint16(4, true) !== 257)
     throw new Error('Unsupported Siglus OMV header');
   const mode = header.getUint32(40, true);
   const width = header.getUint32(44, true);
@@ -25,8 +24,15 @@ export function readOmvHeader(bytes: Uint8Array, size = bytes.length) {
   const frames = header.getUint32(80, true);
   const offset = omvHeaderSize + pages * pageEntrySize + frames * frameEntrySize;
   // Native loader (0x6f67f0) validates only the 257 word bytes; mode is
-  // stored unchecked and conversion dispatch is equality-only (0x6f81db).
-  if (!width || !height || !frameTime || width * height > 16_777_216 || offset >= size)
+  // stored unchecked and conversion dispatch is equality-only (0x6f81db),
+  // so zero dims/frameTime only reject convertible modes 0/1/2 (Pillar2
+  // #162). The pixel cap and table-offset bounds stay as allocation safety.
+  const modeConvertible = mode === 0 || mode === 1 || mode === 2;
+  if (
+    (modeConvertible && (!width || !height || !frameTime)) ||
+    width * height > 16_777_216 ||
+    offset >= size
+  )
     throw new Error('Invalid Siglus OMV dimensions or indexes');
   return {mode, width, height, frameTime, pages, frames, offset};
 }

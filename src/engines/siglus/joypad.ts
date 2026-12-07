@@ -122,7 +122,13 @@ export class SiglusJoypad {
     this.released = new Set([...this.held].filter((index) => !held.has(index)));
     this.held = held;
     const now = performance.now();
-    for (const code of new Set([...held, ...this.holds.keys()])) {
+    // Native input sampling sweeps its fixed entry table every frame
+    // (0x6c0c00-style leaf family), so rotate timestamps are current
+    // before a button is first held; sweep the joypad code range instead
+    // of creating entries lazily on first press (Pillar2 #33).
+    const codes = new Set([...held, ...this.holds.keys()]);
+    for (let code = 0; code < 32; code++) codes.add(code);
+    for (const code of codes) {
       let entry = this.holds.get(code);
       if (!entry) this.holds.set(code, (entry = newSiglusHoldEntry()));
       updateSiglusHold(entry, held.has(code), now);

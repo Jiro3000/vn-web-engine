@@ -1632,23 +1632,39 @@ export class SiglusDisplay {
     return {down: false, pending: [], hold: newSiglusHoldEntry()};
   }
 
-  // Native 1.1.141.3 0x6c0a10 (mouse.clear): clears mouse button/wheel edges.
+  // Native 1.1.141.3 0x6c0a10 (mouse.clear): clears mouse button/wheel edges
+  // and zeroes the button hold accum/state/downFlag/timestamp fields.
   clearMouseInput(reset = false): void {
     for (const key of this.keys) {
       key.edge = undefined;
       key.pending.length = 0;
+      const hold = key.hold;
+      hold.accum = 0;
+      hold.state = 0;
+      hold.downFlag = 0;
+      hold.lastRotate = 0;
       if (reset) key.down = false;
     }
     this.sampledWheel = 0;
     this.wheelDelta = 0;
   }
 
-  // Native 1.1.141.3 0x6c0ba0 (keylist.clear): clears all 256 keyboard pending & sampled edges.
+  // Native 1.1.141.3 0x6c0ba0 (keylist.clear): clears all 256 keyboard
+  // pending & sampled edges and zeroes every entry's hold fields
+  // (accum/state/downFlag and rotate timestamps, Pillar2 #119).
   clearKeyInput(reset = false): void {
     this.vkPressed.clear();
     this.vkReleased.clear();
     this.vkSampledPressed.clear();
     this.vkSampledReleased.clear();
+    if (this.vkHolds) {
+      for (const hold of this.vkHolds.values()) {
+        hold.accum = 0;
+        hold.state = 0;
+        hold.downFlag = 0;
+        hold.lastRotate = 0;
+      }
+    }
     if (reset) this.vkDown.clear();
   }
 
@@ -1735,9 +1751,13 @@ export class SiglusDisplay {
     this.vkReleased.clear();
     const now = performance.now();
     const holds = (this.vkHolds ??= new Map());
-    for (const vk of new Set([...this.vkDown, ...holds.keys()])) {
-      let entry = this.vkHolds.get(vk);
-      if (!entry) this.vkHolds.set(vk, (entry = newSiglusHoldEntry()));
+    // Native 0x6c0c00 sweeps all 256 entries every sample (mov $0x100 at
+    // 0x6c0c14), so every entry's rotate timestamp is current before its
+    // key is ever pressed; lazy creation would starve the first held
+    // frame of its accumulated delta (Pillar2 #33).
+    for (let vk = 0; vk < 256; vk++) {
+      let entry = holds.get(vk);
+      if (!entry) holds.set(vk, (entry = newSiglusHoldEntry()));
       updateSiglusHold(entry, this.vkDown.has(vk), now);
     }
   }
@@ -2592,7 +2612,10 @@ export class SiglusDisplay {
         // Emoji glyph (layout 0x5ee4b0): full advance, image at spec size;
         // the kinsoku predicate sees the token number as its code (0x65b461).
         add('', undefined, color, fragSize + spacing, emoji.index, emoji.index, emoji.size || fragSize, fragSize, penShift);
-      } else if (ruby) add(text, ruby, color, undefined, undefined, undefined, undefined, fragSize, penShift);
+      } else if (ruby)
+        // Native empty-target gate (0x5ef301): ruby over an empty base run
+        // is suppressed and cleared, never drawn (Pillar2 #170).
+        add(text, text ? ruby : undefined, color, undefined, undefined, undefined, undefined, fragSize, penShift);
       else
         for (const character of text) {
           if (character === '\n') nextLine();
@@ -2646,17 +2669,32 @@ export class SiglusDisplay {
         }
         if (cell.ruby) {
           context.font = `${weight} ${rubySize}px ${family}`;
+          // Native placer 0x5ef2b0 distributes ruby glyphs across the base
+          // advance: spacing = trunc((base - rubyTotal) / (n+1)) signed
+          // idiv at 0x5ef411-0x5ef418, cursor advances spacing+advance per
+          // char (Pillar2 #170). (DOM ruby stays centered contiguous.)
+          const characters = Array.from(cell.ruby);
           if (vertical) {
-            const characters = Array.from(cell.ruby);
-            let top = y + inline + (cell.penShiftY ?? 0) + (cell.width - characters.length * rubySize) / 2;
+            const spacing = Math.trunc(
+              (cell.width - characters.length * rubySize) / (characters.length + 1),
+            );
+            let top = y + inline + (cell.penShiftY ?? 0) + spacing;
             for (const character of characters) {
               draw(character, columnX + (cell.penShiftX ?? 0) + (cell.size ?? size) + rubySpace, top);
-              top += rubySize;
+              top += spacing + rubySize;
             }
           } else {
-            context.textAlign = 'center';
-            draw(cell.ruby, x + inline + (cell.penShiftX ?? 0) + cell.width / 2, rowY + (cell.penShiftY ?? 0) - rubySize - rubySpace);
+            const rubyAdvance = characters.reduce(
+              (total, character) => total + advance(character, rubySize),
+              0,
+            );
+            const spacing = Math.trunc((cell.width - rubyAdvance) / (characters.length + 1));
+            let rubyX = x + inline + (cell.penShiftX ?? 0) + spacing;
             context.textAlign = 'start';
+            for (const character of characters) {
+              draw(character, rubyX, rowY + (cell.penShiftY ?? 0) - rubySize - rubySpace);
+              rubyX += spacing + advance(character, rubySize);
+            }
           }
         }
         inline += cell.width;
@@ -6112,7 +6150,10 @@ export class SiglusDisplay {
   private async loadMovie(name: string, loop: boolean): Promise<SiglusOmvPlayback> {
     this.signal.throwIfAborted();
     const basename = 'mov/' + name.toLowerCase();
-    const source = this.files.get(basename + '.omv') ?? this.files.get(basename);
+    // Native OMV resolver 0x61db90 tries only '<name>.omv' (probed
+    // non-directory at 0x61def7); no extensionless candidate exists
+    // (Pillar2 #186).
+    const source = this.files.get(basename + '.omv');
     if (!source) throw new Error('Missing Siglus OMV ' + name);
     return SiglusOmvPlayback.open(source, this.signal, loop);
   }
@@ -6934,7 +6975,10 @@ export class SiglusDisplay {
 
   appendRun(value: string, color = this.messageTextColors.get(this.windowIndex) ?? -1) {
     {
-      const rubyText = this.ruby || undefined;
+      // Empty appends never carry a reading (native empty-target gate
+      // 0x5ef301, Pillar2 #170); the pending ruby survives to the next
+      // non-empty run.
+      const rubyText = value ? this.ruby || undefined : undefined;
       const initialSegments = splitSiglusEmojiTokens(value);
       if (initialSegments.some((segment) => segment.emoji)) {
         // Emoji tokens (0x65b390) become image glyphs, not literal text;
@@ -7154,6 +7198,11 @@ export class SiglusDisplay {
   }
 
   newline(): void {
+    // Native ruby placer 0x5ef2b0 suppresses ruby when a newline intervenes
+    // before the base run ("ルビの途中で改行されています" gate at 0x5ef3b3):
+    // drop any pending reading instead of attaching it to the next line
+    // (Pillar2 #170).
+    this.ruby = '';
     this.text.append('\n');
     this.currentText.push({text: '\n'});
     this.paintMessageText();

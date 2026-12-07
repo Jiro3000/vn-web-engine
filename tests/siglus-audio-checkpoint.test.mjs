@@ -1046,3 +1046,56 @@ test('Wave-6 Batch 9 (#175): BGMFADE2 defaults (500ms), CHRKOE.CNT [0,256] %d va
   const {audio: validCnt} = mockAudio(t, [], [['CHRKOE.CNT', '12 ; custom']]);
   assert.equal(validCnt.characterGroupCount, 12);
 });
+
+test('Pillar2 #143: voice .vol.csv lip curve side-loads with stof semantics (1.1.141.3 0x611370)', async (t) => {
+  const wave = new Uint8Array(44);
+  const wav = new DataView(wave.buffer);
+  const encoder = new TextEncoder();
+  for (const [offset, tag] of [[0, 'RIFF'], [8, 'WAVEfmt '], [36, 'data']])
+    wave.set(encoder.encode(tag), offset);
+  wav.setUint32(4, 36, true);
+  wav.setUint32(16, 16, true);
+  wav.setUint16(20, 1, true);
+  wav.setUint16(22, 1, true);
+  wav.setUint32(24, 22050, true);
+  wav.setUint32(28, 44100, true);
+  wav.setUint16(32, 2, true);
+  wav.setUint16(34, 16, true);
+  const csv = (s) => source(new TextEncoder().encode(s));
+  const {audio} = mockAudio(t, [
+    ['koe/0001/z000100007.wav', source(wave)],
+    ['koe/0001/z000100007.vol.csv', csv('0.1,0.5,1')],
+    ['koe/0001/z000100008.wav', source(wave)],
+    ['koe/0001/z000100009.wav', source(wave)],
+    ['koe/0001/z000100009.vol.csv', csv('')],
+    ['koe/0001/z000100010.wav', source(wave)],
+    ['koe/0001/z000100010.vol.csv', csv('0.5x, 2')],
+    ['koe/0001/z000100011.wav', source(wave)],
+    ['koe/0001/z000100011.vol.csv', csv('x')],
+    ['koe/0001/z000100012.wav', source(wave)],
+    ['koe/0001/z000100012.vol.csv', csv('1e999')],
+  ]);
+
+  await audio.voice(100007);
+  assert.deepEqual(
+    [...audio.currentVoiceLipCurve()],
+    [Math.fround(0.1), Math.fround(0.5), Math.fround(1)],
+    'csv tokens stored as float32 curve',
+  );
+  audio.stop('voice');
+  assert.deepEqual([...audio.currentVoiceLipCurve()], [], 'voice stop clears the curve (0x610ac0)');
+
+  await audio.voice(100008);
+  assert.deepEqual([...audio.currentVoiceLipCurve()], [], 'missing csv leaves an empty curve');
+
+  await audio.voice(100009);
+  assert.deepEqual([...audio.currentVoiceLipCurve()], [], 'empty csv leaves an empty curve without throwing');
+
+  // stof is a prefix conversion: trailing junk after a valid prefix is
+  // accepted (endptr moved), only no-conversion throws (0x612355).
+  await audio.voice(100010);
+  assert.deepEqual([...audio.currentVoiceLipCurve()], [Math.fround(0.5), Math.fround(2)]);
+
+  await assert.rejects(audio.voice(100011), /invalid stof argument/);
+  await assert.rejects(audio.voice(100012), /stof argument out of range/);
+});

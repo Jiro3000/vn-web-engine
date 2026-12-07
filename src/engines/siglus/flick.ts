@@ -8,13 +8,24 @@ function flickInt(raw: string | undefined): number {
   return match[1] === '-' ? (-value) | 0 : value;
 }
 
-export function measureSiglusFlick(dx: number, dy: number, milliseconds: number) {
+export function measureSiglusFlick(
+  dx: number,
+  dy: number,
+  milliseconds: number,
+  dpiX = 96,
+  dpiY = 96,
+) {
   // Native leaf 0x6c0770 divides by the signed elapsed f64 as-is: elapsed 0
   // yields +/-Infinity (scene fires), negative elapsed yields negative
   // velocities. No zero guard.
   const pixelsPerSecond = (Math.hypot(dx, dy) * 1000) / milliseconds;
-  // At 0x6c081e the native engine converts pixels to millimetres with the device DPI.
-  const millimetresPerSecond = pixelsPerSecond * (25.4 / 96);
+  // Native 0x6c0770 converts per axis with the screen DC device DPI:
+  // GetDeviceCaps(88)=LOGPIXELSX for dx, GetDeviceCaps(90)=LOGPIXELSY for
+  // dy (0x6c07ce/0x6c07e1), then *0.0254*1000 per component at
+  // 0x6c081e-0x6c0844 before the hypot and /elapsed. Fixed 96 DPI here
+  // overstated mm/s on high-DPI displays (Pillar2 #65).
+  const millimetresPerSecond =
+    (Math.hypot((dx * 25.4) / dpiX, (dy * 25.4) / dpiY) * 1000) / milliseconds;
   return {angle: Math.atan2(dx, dy), pixelsPerSecond, millimetresPerSecond};
 }
 

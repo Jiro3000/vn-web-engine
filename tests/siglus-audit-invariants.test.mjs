@@ -3805,3 +3805,21 @@ test('stage input, read-only object commands, no-op property writes, and system 
   assert.equal(dirtyCalls.length, 1);
   assert.equal(dirtyCalls[0].moved, obj);
 });
+
+test('Pillar2 #65: flick mm/s uses per-axis device DPI (1.1.141.3 0x6c0770 GetDeviceCaps 88/90)', () => {
+  // At 96 DPI the magnitude is unchanged from the pixel-speed conversion.
+  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ~= ${b}`);
+  close(measureSiglusFlick(96, 0, 1000).millimetresPerSecond, 25.4);
+  close(measureSiglusFlick(0, 96, 1000).millimetresPerSecond, 25.4);
+  // 144 DPI: 720px in 1s = 720*25.4/144 = 127 mm/s (below the 180 gate),
+  // where the old fixed-96 conversion overstated it as 190.5 mm/s.
+  const hiDpi = measureSiglusFlick(720, 0, 1000, 144, 144);
+  close(hiDpi.millimetresPerSecond, 127);
+  assert.equal(hiDpi.pixelsPerSecond, 720);
+  assert.equal(siglusFlickScene(new Map([['FLICK_SCENE.CNT', '1'], ['FLICK_SCENE.000.ANGLE', '6'], ['FLICK_SCENE.000.SCENE', '"x"']]), hiDpi), undefined);
+  // Anisotropic: only the Y axis is at 192 DPI.
+  close(measureSiglusFlick(0, 96, 1000, 96, 192).millimetresPerSecond, 12.7);
+  close(measureSiglusFlick(96, 0, 1000, 192, 96).millimetresPerSecond, 12.7);
+  // Elapsed-0 semantics are preserved through the DPI path.
+  assert.equal(measureSiglusFlick(50, 0, 0, 144, 144).millimetresPerSecond, Infinity);
+});

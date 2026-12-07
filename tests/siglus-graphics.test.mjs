@@ -1695,3 +1695,124 @@ test('object.text honors shadowMode 3 (outline+shadow), -1 (system inherit), and
   await display.appendObjects(stage, [makeTextObj(4, 0)], () => {}, false);
   assert.equal(stage.children[0].style.textShadow ?? '', '');
 });
+
+test('Pillar2 #195: wipe type 82 square-ring generator (1.1.141.3 0x652ed0)', () => {
+  const mask = wipe.proceduralWipeMask(82, 256, 144, [0, 0]);
+  assert.ok(mask, 'type 82 must be defined (was default-undefined)');
+  const at = (x, y) => mask.values[y * 256 + x];
+  // Center (trunc(256/2)-1, trunc(144/2)-1) = (127,71), R = max(127,129,71,73) = 129.
+  assert.equal(at(127, 71), 0, 'ring center is 0');
+  assert.equal(at(0, 0), Math.trunc((127 * 255) / 129), 'corner step 127 trunc ramp');
+  assert.equal(at(255, 143), Math.trunc((128 * 255) / 129), 'far corner step 128');
+  const inverted = wipe.proceduralWipeMask(82, 256, 144, [0, 1]);
+  assert.equal(inverted.values[71 * 256 + 127], 255, 'invert flips center');
+  assert.equal(inverted.values[0], 255 - Math.trunc((127 * 255) / 129));
+  assert.equal(wipe.proceduralWipeMask(82, 0, 10, [0, 0]), undefined, 'non-positive dims return undefined (native return 0)');
+});
+
+test('Pillar2 #189: wipe type 120 mode/invert mapping and half-strip ramps (1.1.141.3 0x653f50)', () => {
+  const at = (m, x, y, w) => m.values[y * w + x];
+  // mode 0 (options[1]==0): vertical strip, two half ramps of trunc(i*255/(count-1)).
+  const strip = wipe.proceduralWipeMask(120, 8, 6, [0, 0, 0]);
+  assert.deepEqual([...Array(6).keys()].map((y) => at(strip, 0, y, 8)), [255, 128, 0, 255, 128, 0]);
+  assert.equal(at(strip, 7, 1, 8), 128, 'strip constant across x');
+  const stripInv = wipe.proceduralWipeMask(120, 8, 6, [0, 0, 1]);
+  assert.deepEqual([...Array(6).keys()].map((y) => at(stripInv, 3, y, 8)), [0, 127, 255, 0, 127, 255]);
+  // mode !=0: horizontal strip along x (options[1] is mode, NOT reverse).
+  const horiz = wipe.proceduralWipeMask(120, 8, 6, [0, 1, 0]);
+  assert.deepEqual([...Array(8).keys()].map((x) => at(horiz, x, 0, 8)), [255, 170, 85, 0, 255, 170, 85, 0]);
+  assert.equal(at(horiz, 0, 5, 8), 255, 'horizontal strip constant across y');
+  assert.notDeepEqual(
+    [...wipe.proceduralWipeMask(120, 8, 6, [0, 1, 0]).values],
+    [...wipe.proceduralWipeMask(120, 8, 6, [0, 0, 1]).values],
+    'mode (opt1) and invert (opt2) are distinct options',
+  );
+});
+
+test('Pillar2 #108: wipe downgrade transform 240-243->214 and 220->221 (1.1.141.3 0x6b35c0)', () => {
+  const eq = (a, b) => assert.deepEqual([...a.values], [...b.values]);
+  eq(
+    wipe.proceduralWipeMask(240, 16, 16, [7, 9]),
+    wipe.proceduralWipeMask(214, 16, 16, [11, 0, 7, 9]),
+    '240 downgrades to 214 with options [11,0,old0,old1]',
+  );
+  eq(
+    wipe.proceduralWipeMask(241, 16, 16, [7, 9]),
+    wipe.proceduralWipeMask(214, 16, 16, [11, 0, 7, 9]),
+  );
+  eq(
+    wipe.proceduralWipeMask(242, 16, 16, [7, 9]),
+    wipe.proceduralWipeMask(214, 16, 16, [0, 0]),
+    '242 downgrades to 214 with options[0]=options[1]=0',
+  );
+  eq(wipe.proceduralWipeMask(243, 16, 16, [7, 9, 1]), wipe.proceduralWipeMask(214, 16, 16, [0, 0, 1]));
+  const m220 = wipe.proceduralWipeMask(220, 16, 16, [0, 2, 0, 0, 99]);
+  assert.ok(m220, '220 remains defined through the 221 transform');
+  eq(m220, wipe.proceduralWipeMask(221, 16, 16, [0, 2, 0, 0, 0]));
+});
+
+test('Pillar2 #170: ruby distributes per-character on canvas, suppresses on newline/empty base (1.1.141.3 0x5ef2b0)', () => {
+  const drawn = [];
+  const context = {
+    fillText(text, x, y) {
+      drawn.push([text, x, y]);
+    },
+    strokeText() {},
+    clearRect() {},
+    save() {},
+    restore() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
+  };
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    message: {style: {}},
+    text: {style: {textAlign: ''}},
+    nativeText: {width: 400, height: 400, getContext: () => context},
+    nativeTextTop: 0,
+    messageShadow: 0,
+    messageColors: {
+      text: '#fff',
+      fuchi: '#000',
+      shadow: '#000',
+      nameText: '#fff',
+      nameFuchi: '#000',
+      nameShadow: '#000',
+    },
+    currentName: '',
+    speakerMetrics: {size: 20},
+    hasSeparateSpeaker: () => false,
+    tableColor: () => undefined,
+    currentText: [{text: 'あいう', ruby: 'かきく'}],
+    messageTextSize: 38,
+    mwndLayout: {vertical: false, overflowCheckSize: 0},
+    textMetrics: {x: 0, y: 0, width: 400, rows: 1, spacing: 0, lineSpace: 0, rubySize: 10, rubySpace: 2},
+  });
+  display.drawNativeMessage(display.nativeText);
+  const rubyDraws = drawn.filter(([text]) => 'かきく'.includes(text) && text.length === 1);
+  // cell.width=114, rubyAdvance=30, spacing=trunc((114-30)/4)=21 -> x 21, 52, 83.
+  assert.deepEqual(rubyDraws.map(([, x]) => x), [21, 52, 83], 'ruby glyphs distributed with trunc spacing');
+  // Empty base run: ruby suppressed (native empty-target gate).
+  drawn.length = 0;
+  display.currentText = [{text: '', ruby: 'か'}];
+  display.drawNativeMessage(display.nativeText);
+  assert.equal(drawn.some(([text]) => text === 'か'), false, 'ruby over empty base is not drawn');
+
+  // Newline drops the pending reading (native newline gate).
+  const host = Object.assign(Object.create(SiglusDisplay.prototype), {
+    ruby: 'reading',
+    text: {append() {}},
+    currentText: [],
+    paintMessageText() {},
+  });
+  host.newline();
+  assert.equal(host.ruby, '', 'pending ruby cleared by newline');
+});
+
+test('Pillar2 #186: OMV resolver tries only <name>.omv, never extensionless (1.1.141.3 0x61db90)', async () => {
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    files: new Map([['mov/foo', {size: 4, read: async () => new ArrayBuffer(4)}]]),
+    signal: {throwIfAborted() {}},
+  });
+  await assert.rejects(display.loadMovie('foo', false), /Missing Siglus OMV foo/);
+});

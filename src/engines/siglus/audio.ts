@@ -151,6 +151,10 @@ export class SiglusAudio {
   private nwaWorker?: WorkerPool<NwaRequest, ReturnType<typeof decodeNwa>>;
   private readonly nwaQueue = new WorkerPoolLane();
   private readonly voiceCache = new Map<number, Promise<AudioBuffer>>();
+  // Native voice manager vector<float> at +0x150: per-voice lip/volume
+  // curve loaded from koe/<bank>/z%09d.vol.csv by 0x611370, cleared by
+  // the stop leaf 0x610ac0 (Pillar2 #143).
+  private voiceLipCurve: number[] = [];
   private readonly channelLevels = new Map<string, number>();
   private readonly playing = new Map<string, Playing>();
   private nextSeVoice = 0;
@@ -791,6 +795,10 @@ export class SiglusAudio {
     const job = (async () => {
       const buffer = await this.voiceBuffer(id);
       if (this.closed || this.pendingPlayback.get(channel) !== request) return;
+      // Native 0x611370 loads the .vol.csv curve after decode setup and
+      // before Play; stampeding requests skip it (Pillar2 #143).
+      await this.loadVoiceLipCurve(id);
+      if (this.closed || this.pendingPlayback.get(channel) !== request) return;
       this.pendingPlayback.delete(channel);
       // 1.1.141.3 0x564e00 lines 1061-1092: se.play_by_koe_no plays on SE voice mixer (SE volume).
       this.start(channel, buffer, isSe ? 'SE' : 'KOE', {
@@ -827,6 +835,41 @@ export class SiglusAudio {
     });
     if (this.voiceCache.size > 24) this.voiceCache.delete(this.voiceCache.keys().next().value!);
     return cached;
+  }
+
+  /** Current voice lip/volume curve (native manager +0x150 vector). */
+  currentVoiceLipCurve(): readonly number[] {
+    return this.voiceLipCurve;
+  }
+
+  /**
+   * Native side-load in 0x611370 (0x611ed9-0x6123e2): probe
+   * koe/<bank>/z%09d.vol.csv, tokenize, parse each token with stof
+   * semantics (prefix conversion only — trailing junk is accepted, the
+   * endptr==start check at 0x612355 is the only invalid-argument gate;
+   * ERANGE (0x22) at 0x612367 throws out_of_range), append float32s.
+   * Missing file skips silently; empty file logs natively and leaves an
+   * empty curve.
+   */
+  private async loadVoiceLipCurve(id: number): Promise<void> {
+    this.voiceLipCurve = [];
+    const bank = String(Math.floor(id / 100000)).padStart(4, '0');
+    const file = this.files?.get(`koe/${bank}/z${String(id).padStart(9, '0')}.vol.csv`);
+    if (!file) return;
+    const text = new TextDecoder('shift-jis').decode(new Uint8Array(await file.read(0, file.size)));
+    const curve: number[] = [];
+    for (const token of text.split(/[\s,]+/)) {
+      if (!token) continue;
+      const match = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(token);
+      if (!match) throw new Error('invalid stof argument');
+      const value = Number(match[0]);
+      const parsed = Math.fround(value);
+      const nonzeroMantissa = /[1-9]/.test(match[0].split(/[eEpP]/, 1)[0]!);
+      if (!Number.isFinite(parsed) || (parsed === 0 && nonzeroMantissa))
+        throw new Error('stof argument out of range');
+      curve.push(parsed);
+    }
+    this.voiceLipCurve = curve;
   }
 
   private ovkSource(path: string, file: ByteSource): ByteSource {
@@ -1113,7 +1156,7 @@ export class SiglusAudio {
   ): void {
     if (this.closed) return;
     const isDuckSource = channel === 'voice' || Boolean(bgmFadeSource);
-    this.stop(channel, 0, isDuckSource);
+    this.stop(channel, 0, isDuckSource, channel === 'voice');
     const source = this.context.createBufferSource();
     const rate =
       Number.isFinite(playbackRate) && playbackRate > 0
@@ -1634,7 +1677,7 @@ export class SiglusAudio {
       this.updateVoiceDuckGains(false);
   }
 
-  stop(channel: string, fade = 0, skipDuckUpdate = false): void {
+  stop(channel: string, fade = 0, skipDuckUpdate = false, keepLipCurve = false): void {
     if (channel === 'se') {
       for (const voice of seVoices) this.stop(voice, fade, skipDuckUpdate);
       return;
@@ -1661,6 +1704,10 @@ export class SiglusAudio {
       this.pendingBgmPaused = false;
       delete this.root.dataset.bgm;
     }
+    // Native voice stop leaf 0x610ac0 clears the lip curve vector. The
+    // start() path passes keepLipCurve: native clears via stop-prev
+    // before 0x611370 loads the new curve, then plays.
+    if (channel === 'voice' && !keepLipCurve) this.voiceLipCurve = [];
     this.pendingPlayback.delete(channel);
     this.pendingPromises.delete(channel);
     this.pausedChannels?.delete(channel);

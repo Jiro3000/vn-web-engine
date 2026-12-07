@@ -7201,4 +7201,165 @@ test('170-op anemoi audit fixes: syscom 228/310 pendingLoadWipe, mwnd button x_e
   player.property([37, 2, -1, 0, 145], 0x1_0000_0002);
   assert.equal(player.property([37, 2, -1, 0, 145]), 2);
   assert.equal(loadedSave, null);
+test('Pillar2 #22: counter range paths truncate fractional elapsed (1.1.141.3 0x5c91e0)', async (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const player = makeMockPlayer();
+  const call = (path, ...args) => player.command({path, args, named: []});
+  // start_frame_loop from=0,to=3,dur=10 at t=1000. Native elapsed field is
+  // int32 (movd/cvtdq2pd at 0x5c9213): at 1096.7ms elapsed truncates to
+  // 1096, q=trunc(1096*3/10)=328, 328%3=1 (float elapsed would give 2).
+  await call([40, -1, 5, 12], 0, 3, 10);
+  now = 1000 + 1096.7;
+  assert.equal(await call([40, -1, 5, 1]), 1, 'loop get truncates elapsed to int ms');
+  now = 1000 + 1096;
+  assert.equal(await call([40, -1, 5, 1]), 1, 'integer elapsed control');
+  now = 1000 + 1099.9;
+  assert.equal(await call([40, -1, 5, 1]), 2, 'trunc 1099: q=329, 329%3=2');
+});
+
+test('Pillar2 #33/#119: keyboard hold sweep initializes rotate timestamps; keylist.clear zeroes holds (1.1.141.3 0x6c0c00/0x6c0ba0)', (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    keys: [
+      {down: false, pending: [], hold: undefined},
+      {down: false, pending: [], hold: undefined},
+    ],
+    vkDown: new Set(),
+    vkPressed: new Set(),
+    vkReleased: new Set(),
+    vkSampledPressed: new Set(),
+    vkSampledReleased: new Set(),
+    disabledShortcutKeys: new Set(),
+    sampledWheel: 0,
+    wheelDelta: 0,
+  });
+  // Native sweep runs every sample (256 entries), so timestamps exist
+  // before the key is first pressed: press at t=16 credits delta since
+  // the t=0 sweep, reaching 500ms three frames earlier than lazy init.
+  display.sampleKeyInput();
+  now = 1016;
+  display.recordKeyInput({target: null, keyCode: 13, type: 'keydown'});
+  display.sampleKeyInput();
+  now = 1500;
+  display.sampleKeyInput();
+  assert.equal(display.virtualKeyState(13, 16), 1, 'swept entry accumulates from t=1000 (500ms at t=1500)');
+  // keylist.clear zeroes accum/state/downFlag/timestamps (0x6c0ba0).
+  display.clearKeyInput();
+  display.sampleKeyInput();
+  assert.equal(display.virtualKeyState(13, 16), 0, 'clear resets the hold accumulator');
+  now = 1900;
+  display.sampleKeyInput();
+  assert.equal(display.virtualKeyState(13, 16), 0, '400ms after clear is below the 500ms threshold');
+  now = 2000;
+  display.sampleKeyInput();
+  assert.equal(display.virtualKeyState(13, 16), 1, 'fresh 500ms accumulates after clear');
+});
+
+test('Pillar2 #33: joypad hold sweep initializes timestamps before first press', (t) => {
+  const {SiglusJoypad: Joypad} = {SiglusJoypad};
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const pad = new Joypad();
+  const buttons = Array.from({length: 16}, () => ({pressed: false, value: 0}));
+  const gamepad = {mapping: 'standard', axes: [0, 0, 0, 0], buttons};
+  pad.sample(gamepad);
+  now = 1016;
+  buttons[12].pressed = true; // standardButtons[0] -> joypad code 0
+  pad.sample(gamepad);
+  now = 1500;
+  pad.sample(gamepad);
+  assert.equal(pad.state(0, 16), 1, 'joypad hold accumulates from the pre-press sweep');
+});
+
+test('Pillar2 #88/#89/#91: negative/huge vector resize counts throw like native length_error, size unchanged', async () => {
+  const player = makeMockPlayer({
+    saves: new Map([[0, {thumbnail: new Uint8Array([1])}]]),
+    cgTable: new Map(),
+    cgFlags: new Map(),
+  });
+  const cmd = (id, tail, args = [], named = []) =>
+    player.objectCommand({path: [37, 2, -1, id, ...tail], args, named, scene: 's0'});
+  const prop = (id, tail, val) => player.property([37, 2, -1, id, ...tail], val);
+  await cmd(6, [38], ['spr', 1, 0, 0, 2]);
+  const obj = player.objects[1].get(6);
+
+  // object.f.resize (0x560cd0 -> 0x562350, max 0x3fffffff unsigned)
+  await cmd(6, [111, 2], [3]);
+  assert.equal(obj.flags.length, 3);
+  await assert.rejects(cmd(6, [111, 2], [-1]), /vector too long/);
+  assert.equal(obj.flags.length, 3, 'failed f.resize leaves flags unchanged');
+  await assert.rejects(cmd(6, [111, 2], [0x40000000]), /vector too long/);
+  assert.equal(obj.flags.length, 3);
+
+  // object.tr_rep.resize (0x561640 -> 0x562970, max 0x5d1745d unsigned)
+  await cmd(6, [141, 2], [2]);
+  assert.equal(obj.trOffsets.length, 2);
+  await assert.rejects(cmd(6, [141, 2], [-1]), /vector too long/);
+  assert.equal(obj.trOffsets.length, 2, 'failed tr_rep.resize leaves offsets unchanged');
+  assert.deepEqual([prop(6, [141, -1, 0]), prop(6, [141, -1, 1])], [255, 255]);
+
+  // object.tr_rep_eve resize count (command 140 op 1, same 44-byte leaf)
+  await cmd(6, [140, 1], [2]);
+  await assert.rejects(cmd(6, [140, 1], [-5]), /vector too long/);
+  assert.equal(obj.offsetEventCounts.tr, 2);
+
+  // object.frame_action_ch.resize (0x5618d0 -> 0x5627b0, max 0x5b87dd)
+  await cmd(6, [115, 1], [2]);
+  assert.equal(obj.frameActionChannelCount, 2);
+  await assert.rejects(cmd(6, [115, 1], [-1]), /vector too long/);
+  assert.equal(obj.frameActionChannelCount, 2, 'failed frame_action_ch.resize leaves count unchanged');
+  await assert.rejects(cmd(6, [115, 1], [0x5b87de]), /vector too long/);
+});
+
+test('Pillar2 #58: save/quick_save overwrite confirmation gate (1.1.141.3 0x66bc70/0x66bf30 -> 0x61ab30)', async () => {
+  const player = makeMockPlayer();
+  player.game.config.set('SAVE.CNT', '3');
+  player.game.config.set('QUICK_SAVE.CNT', '2');
+  player.game.config.set('END_SAVE.CNT', '1');
+  player.savePoint = {version: 1, title: 'SP'};
+  player.root = {dataset: {}};
+  player.writeSlot = async (map, idx, save) => {
+    map.set(idx, save);
+  };
+  const cmd = (path, ...args) => player.command({path, args, named: []});
+  player.dialogConfirmEnabled = true; // mock bypasses ctor field init
+  player.saves.set(0, {version: 1, title: 'OLD'});
+
+  let asked = 0;
+  player.saveOverwriteConfirm = () => {
+    asked++;
+    return false;
+  };
+  // arg1=1 + occupied slot + decline -> return 0, no write (IDNO at 0x66bfef).
+  assert.equal(await cmd([63, 249], 0, 1, 0), 0, 'declined overwrite returns 0');
+  assert.equal(asked, 1);
+  assert.equal(player.saves.get(0).title, 'OLD', 'declined overwrite leaves the slot intact');
+
+  // Confirming proceeds and overwrites.
+  player.saveOverwriteConfirm = () => true;
+  assert.equal(await cmd([63, 249], 0, 1, 0), 1);
+  assert.equal(player.saves.get(0).title, 'SP');
+
+  // arg1=0 never prompts (caller EDX gate at 0x56ad95).
+  player.saveOverwriteConfirm = () => {
+    asked++;
+    return false;
+  };
+  const before = asked;
+  assert.equal(await cmd([63, 249], 0, 0, 0), 1, 'arg1=0 skips the prompt entirely');
+  assert.equal(asked, before);
+
+  // Confirmation-dialog flag off (syscom 80 -> +0x19b) skips the prompt.
+  player.dialogConfirmEnabled = false;
+  assert.equal(await cmd([63, 249], 0, 1, 0), 1);
+  assert.equal(asked, before, 'dialogConfirmEnabled=false skips the prompt');
+  player.dialogConfirmEnabled = true;
+
+  // quick_save (member 18) shares the gate; empty slot never prompts.
+  assert.equal(await cmd([63, 18], 1, 1, 0), 1, 'empty quick slot writes without prompting');
+  assert.equal(asked, before);
+  player.saveOverwriteConfirm = () => false;
+  assert.equal(await cmd([63, 18], 1, 1, 0), 0, 'occupied quick slot prompts and declines');
 });

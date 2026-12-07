@@ -422,6 +422,34 @@ export function proceduralWipeMask(
   options: readonly number[] = [],
 ): CustomMaskWipe | undefined {
   if (type === 0 || type === 1) return undefined;
+  // Pillar2 #108 (0x6b35c0): when the native device level byte
+  // [0xae1a34+0xa8] < 2 (signed jge exit at 0x6b35cf), wipe types are
+  // downgraded before generation: 220->221 with options[4]=0,
+  // 240/241->214 with options rewritten [11,0,old0,old1,...],
+  // 242/243->214 with options[0]=options[1]=0. TS has no device-level
+  // equivalent, so the transform is applied unconditionally (the only
+  // path TS can represent for 240-243 today).
+  if (type === 220 || type === 240 || type === 241 || type === 242 || type === 243) {
+    const o0 = Number(options[0] ?? 0) | 0;
+    const o1 = Number(options[1] ?? 0) | 0;
+    const rewritten = [...options];
+    if (type === 220) {
+      while (rewritten.length < 5) rewritten.push(0);
+      rewritten[4] = 0;
+      type = 221;
+    } else if (type === 240 || type === 241) {
+      rewritten[2] = o0;
+      rewritten[3] = o1;
+      rewritten[0] = 11;
+      rewritten[1] = 0;
+      type = 214;
+    } else {
+      rewritten[0] = 0;
+      rewritten[1] = 0;
+      type = 214;
+    }
+    options = rewritten;
+  }
   const opt = (i: number, fallback = 0) => Number(options[i] ?? fallback) | 0;
   const softness = wipeSoftness(opt(0, 0));
   const values = new Uint8Array(width * height);
@@ -793,14 +821,25 @@ export function proceduralWipeMask(
       return {softness, width, height, values};
     }
     case 120: {
-      // Box / Iris wipe (0x64a070): Chebyshev distance from center
-      const reverse = Boolean(opt(1, 0));
+      // Pillar2 #189 (0x653f50): mode=options[1], invert=options[2]!=0
+      // (dispatcher 0x628674 pushes [esi+0xc] mode / [esi+0x10]!=0 invert).
+      // mode==0 builds a 1xh vertical strip of two half ramps (counts
+      // trunc(h/2) and trunc((h+1)/2), trunc(i*255/(count-1)) signed idiv
+      // at 0x65406c, invert flip at 0x65407a); mode!=0 builds the same
+      // sawtooth as a wx1 horizontal strip. The strip value repeats
+      // across the other axis.
+      const mode = opt(1, 0);
+      const invert = opt(2, 0) !== 0;
+      const axisValue = (pos: number, len: number): number => {
+        const half = Math.trunc(len / 2);
+        const ramp = (i: number, count: number): number =>
+          count <= 1 ? 255 : Math.trunc((Math.max(0, Math.min(i, count - 1)) * 255) / (count - 1));
+        const v = pos < half ? ramp(pos, half) : ramp(pos - half, Math.trunc((len + 1) / 2));
+        return invert ? v : 255 - v;
+      };
       for (let y = 0; y < height; y++) {
-        const ny = cy ? Math.abs(y - cy) / cy : 0;
         for (let x = 0; x < width; x++) {
-          const nx = cx ? Math.abs(x - cx) / cx : 0;
-          const v = clamp255(Math.max(nx, ny) * 255);
-          values[y * width + x] = reverse ? v : 255 - v;
+          values[y * width + x] = mode === 0 ? axisValue(y, height) : axisValue(x, width);
         }
       }
       return {softness, width, height, values};
@@ -823,7 +862,31 @@ export function proceduralWipeMask(
       }
       return {softness, width, height, values};
     }
-    case 220: {
+    case 82: {
+      // Pillar2 #195 (0x652ed0): square-ring (Chebyshev) ramp. Center
+      // (trunc(w/2)-1, trunc(h/2)-1) (decl after sarl at 0x652f31/652ef3),
+      // R = max(|cx|,|w-cx|,|cy|,|h-cy|) (max chain 0x652f35-0x652fb9),
+      // alpha = trunc(clamp(step,0,R)*255/R) signed idiv, blitter flips
+      // when invert (options[1]) at 0x658d47. Non-positive dims return 0.
+      if (width <= 0 || height <= 0) return undefined;
+      const invert = Boolean(opt(1, 0));
+      const ringCx = Math.trunc(width / 2) - 1;
+      const ringCy = Math.trunc(height / 2) - 1;
+      const ringR = Math.max(
+        Math.abs(ringCx), Math.abs(width - ringCx),
+        Math.abs(ringCy), Math.abs(height - ringCy),
+      );
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const step = Math.max(Math.abs(x - ringCx), Math.abs(y - ringCy));
+          const v = ringR > 0 ? Math.trunc((Math.min(step, ringR) * 255) / ringR) : 255;
+          values[y * width + x] = invert ? 255 - v : v;
+        }
+      }
+      return {softness, width, height, values};
+    }
+    case 220:
+    case 221: {
       // Raster wave / ripple wipe (0x61c9a0)
       const waves = Math.max(1, opt(1, 6) || 6);
       for (let y = 0; y < height; y++) {

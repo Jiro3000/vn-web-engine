@@ -129,6 +129,10 @@ play.onclick = () => {
     },
     traceEnabled ? emit : undefined,
   );
+  // Native save/quick_save overwrite confirmation (MessageBoxW leaf
+  // 0x61ab30, Pillar2 #58); the browser host substitutes window.confirm.
+  active.saveOverwriteConfirm = () =>
+    surface.ownerDocument.defaultView?.confirm('Overwrite the existing save data?') ?? true;
   active.setTextMode(textMode.value === 'dom' ? 'dom' : 'native');
   fullscreenControls = mountFullscreenControls(active.windowDisplay);
   fullscreen.disabled = false;

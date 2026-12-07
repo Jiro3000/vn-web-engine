@@ -327,3 +327,23 @@ test('Siglus OMV copies transparent bitmap frames and releases superseded transf
   movie.setFrame({index: 2, bitmap: late});
   assert.deepEqual(calls, ['draw first', 'close first', 'close next', 'close late']);
 });
+
+test('Pillar2 #162: OMV header dword 0 is not validated, only the 257 word (1.1.141.3 0x6f67f0)', async () => {
+  const payload = await readFile(new URL('./fixtures/theora/testsrc2-444.ogv', import.meta.url));
+  const {bytes} = indexedOmv(payload, readTheoraOgg(payload).info);
+  const source = {
+    size: bytes.length,
+    async read(offset, length) {
+      return bytes.subarray(offset, offset + length);
+    },
+  };
+  const reference = new SiglusOmv(bytes);
+  // Zero the header-size dword: native reads 168 bytes unconditionally and
+  // never compares dword 0 (6f6913/6f6926), so the file still opens.
+  new DataView(bytes.buffer).setUint32(0, 0, true);
+  const movie = await SiglusOmv.open(source);
+  assert.deepEqual(await movie.readFrame(0), reference.frame(0), 'dword@0 == 0 still decodes frame 0');
+  // The 257 version word remains the sole header gate (6f6930/6f693a).
+  new DataView(bytes.buffer).setUint16(4, 256, true);
+  await assert.rejects(SiglusOmv.open(source), /Unsupported Siglus OMV header/);
+});
