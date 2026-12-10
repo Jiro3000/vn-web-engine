@@ -36,6 +36,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-graphics.test.mjs',
   'tests/siglus-label-call.test.mjs',
   'tests/siglus-mwnd-layout.test.mjs',
+  'tests/siglus-mwnd-flow.test.mjs',
   'tests/siglus-nwa.test.mjs',
   'tests/siglus-omv.test.mjs',
   'tests/siglus-timetable.test.mjs',
@@ -1240,11 +1241,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.koe-dont-stop-script-flags',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/mwnd-flow.ts',
     area: 'player/audio',
     description: 'shouldStopVoiceOnClear must check scriptKoeDontStopOn (+0x379) and scriptKoeDontStopOff (+0x37a) (disc-065, 0x55424e)',
-    target: "      !this.scriptKoeDontStopOn &&\n      (this.scriptKoeDontStopOff || !this.systemOption('KOE_DONT_STOP_ONOFF'))",
-    replacement: "      !this.systemOption('KOE_DONT_STOP_ONOFF')",
+    target: "    !state.scriptKoeDontStopOn &&\n    (state.scriptKoeDontStopOff || !systemOptionFor(state, 'KOE_DONT_STOP_ONOFF'))",
+    replacement: "    !systemOptionFor(state, 'KOE_DONT_STOP_ONOFF')",
   },
   {
     id: 'audio.bgm-same-loop-noop',
@@ -1480,11 +1481,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.koe-clear-on-message-wait',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/mwnd-flow.ts',
     area: 'player/koe',
     description: 'clearMessageWaitState must reset lastKoeNo to -1 (disc-100, 0x5542e0)',
-    target: '    // 1.1.141.3 0x5542e0/0x5542ea: clear latest replayable koe (+0x338/+0x33c) on message clear.\n    this.lastKoeNo = -1;',
-    replacement: '    // 1.1.141.3 0x5542e0/0x5542ea: clear latest replayable koe (+0x338/+0x33c) on message clear.\n    this.lastKoeNo = this.lastKoeNo;',
+    target: '  // 1.1.141.3 0x5542e0/0x5542ea: clear latest replayable koe (+0x338/+0x33c) on message clear.\n  state.lastKoeNo = -1;',
+    replacement: '  // 1.1.141.3 0x5542e0/0x5542ea: clear latest replayable koe (+0x338/+0x33c) on message clear.\n  state.lastKoeNo = state.lastKoeNo;',
   },
   {
     id: 'player.syscom-quick-append-dir',

@@ -366,6 +366,50 @@ export {
   type SiglusSaveSlotState,
   type SiglusSlotSave,
 };
+import {
+  clearSiglusMessageWaitState,
+  shouldStopSiglusVoiceOnClear,
+  siglusAutoCharacterWait,
+  siglusAutoMinimumWait,
+  siglusAutoModeChars,
+  siglusAutoModeEnabled,
+  siglusAutoModeVoiceWaitMs,
+  siglusAutoModeWaitMs,
+  siglusMessageAnimation,
+  siglusMessageRevealInstant,
+  siglusMessageRevealSpeed,
+  siglusMessageSkipUnread,
+  siglusMessageSkipping,
+  siglusPageControlsShown,
+  siglusReadSkipping,
+  siglusRevealRemainingMs,
+  siglusRevealVisibleCount,
+  siglusScriptIsSkipping,
+  siglusShouldDisableReadSkip,
+  type SiglusMwndFlowState,
+} from './mwnd-flow.js';
+export {
+  clearSiglusMessageWaitState,
+  shouldStopSiglusVoiceOnClear,
+  siglusAutoCharacterWait,
+  siglusAutoMinimumWait,
+  siglusAutoModeChars,
+  siglusAutoModeEnabled,
+  siglusAutoModeVoiceWaitMs,
+  siglusAutoModeWaitMs,
+  siglusMessageAnimation,
+  siglusMessageRevealInstant,
+  siglusMessageRevealSpeed,
+  siglusMessageSkipUnread,
+  siglusMessageSkipping,
+  siglusPageControlsShown,
+  siglusReadSkipping,
+  siglusRevealRemainingMs,
+  siglusRevealVisibleCount,
+  siglusScriptIsSkipping,
+  siglusShouldDisableReadSkip,
+  type SiglusMwndFlowState,
+};
 
 export interface SiglusGame {
   files: ReadonlyMap<string, ByteSource>;
@@ -845,16 +889,11 @@ export class SiglusPlayer {
   private stagedBackground?: SiglusBackground;
 
   private get skipping(): boolean {
-    // 1.1.141.3 0x62f0a0 (tnm_is_skipping): ctrl_disable (+0x351) blocks all skipping,
-    // Ctrl/ReadSkip bypass skip_disable (+0x350), and skip_trigger_fired (+0x1a5) only
-    // triggers when the user actually pressed advance while 64.48 (+0x378) was armed.
-    if (!this.skipAllowed) return false;
-    if (this.skip || this.readSkipEnabled) return true;
-    return !this.systemSkipDisabled && this.skipTriggerFired;
+    return siglusMessageSkipping(this as unknown as SiglusMwndFlowState);
   }
 
   private get skipUnread(): boolean {
-    return this.skipUnreadOverride ?? this.systemOption('SKIP_UNREAD_MESSAGE_ONOFF');
+    return siglusMessageSkipUnread(this as unknown as SiglusMwndFlowState);
   }
 
   private cachedGlobalFlagCount?: number;
@@ -2553,7 +2592,8 @@ export class SiglusPlayer {
     this.pageAlreadyRead =
       this.pageReadFlags.length > 0 &&
       this.pageReadFlags.every(({scene, flag}) => this.readFlags.get(scene)?.has(flag));
-    if (!this.pageAlreadyRead && !this.skipUnread) this.readSkipEnabled = false;
+    if (siglusShouldDisableReadSkip(this.pageAlreadyRead, this.skipUnread))
+      this.readSkipEnabled = false;
     if (hadPendingText) this.display.finishMessageSlide();
     if (continuesMessage) {
       // Mid-box continuation pause advances past the previous backlog checkpoint
@@ -2608,10 +2648,10 @@ export class SiglusPlayer {
     if (!this.keyWaitDisabled) {
       await this.waitAtPage();
     }
-    this.clearMessageWaitState(messageWindow);
+    clearSiglusMessageWaitState(this as unknown as SiglusMwndFlowState, messageWindow);
     // 1.1.141.3 0x55424e lines 304-309: stop voice (100ms fade, 0x612760) unless script_koe_dont_stop_on (+0x379),
     // or when script_koe_dont_stop_off (+0x37a) overrides config KOE_DONT_STOP_ONOFF (+0x199).
-    if (this.shouldStopVoiceOnClear()) {
+    if (shouldStopSiglusVoiceOnClear(this as unknown as SiglusMwndFlowState)) {
       this.replayGeneration++;
       this.audio.stop('voice', 100);
       this.audio.stop('history-voice');
@@ -2622,44 +2662,18 @@ export class SiglusPlayer {
   }
 
   private clearMessageWaitState(window: number): void {
-    // 1.1.141.3 0x55424e resets the skip trigger, one-shot async mode and auto character count.
-    this.skipTriggerFired = false;
-    if (this.msgAsyncModeOnce) {
-      this.msgAsyncMode = false;
-      this.msgAsyncModeOnce = false;
-    }
-    this.autoModeMojiCnt = 0;
-    if (this.voiceAutoWaitBypassWindow === window) this.voiceAutoWaitBypassWindow = undefined;
-    // 1.1.141.3 0x5542e0/0x5542ea: clear latest replayable koe (+0x338/+0x33c) on message clear.
-    this.lastKoeNo = -1;
-    this.lastKoeChar = -1;
+    clearSiglusMessageWaitState(this as unknown as SiglusMwndFlowState, window);
   }
 
   private shouldStopVoiceOnClear(): boolean {
-    // 1.1.141.3 0x55424e lines 304-309: (!+0x379) && (+0x37a || !config+0x199)
-    return (
-      !this.scriptKoeDontStopOn &&
-      (this.scriptKoeDontStopOff || !this.systemOption('KOE_DONT_STOP_ONOFF'))
-    );
+    return shouldStopSiglusVoiceOnClear(this as unknown as SiglusMwndFlowState);
   }
 
   private messageAnimation(
     kind: 'open' | 'close',
     index = this.display.messageWindow,
   ): MwndAnimation {
-    const forceOpen = kind === 'open' && this.scriptMwndOpenAnimeForce;
-    if (
-      this.skipping ||
-      (!forceOpen &&
-        (this.scriptMessageAnimationsDisabled || this.systemOption('NO_MWND_ANIME_ONOFF')))
-    ) {
-      return {type: 0, time: 0};
-    }
-    const override =
-      kind === 'open'
-        ? this.messageOpenAnimations.get(index)
-        : this.messageCloseAnimations.get(index);
-    return parseMwndAnimation(this.game.config, index, kind, override);
+    return siglusMessageAnimation(this as unknown as SiglusMwndFlowState, kind, index);
   }
 
   private beginMessage(): void {
@@ -2670,7 +2684,9 @@ export class SiglusPlayer {
     if (!parseMwndLayout(this.game.config, this.display.messageWindow).novelMode) {
       this.display.clearText();
     }
-    this.display.prepareOpenAnimation(this.messageAnimation('open'));
+    this.display.prepareOpenAnimation(
+      siglusMessageAnimation(this as unknown as SiglusMwndFlowState, 'open'),
+    );
     this.pendingText = true;
     this.pageCharacters = 0;
     this.revealWholePage = false;
@@ -2698,8 +2714,16 @@ export class SiglusPlayer {
     // Emoji tokens (0x65b390) reveal as single glyph steps, not per code point.
     const characters = splitSiglusEmojiTokens(value).map((segment) => segment.text);
     this.pageCharacters += characters.length;
-    const speed = this.speed !== -1 ? this.speed : (this.playback.messageNowait ? 0 : this.playback.messageSpeed);
-    if (this.scriptMessageNowait || speed <= 0 || !characters.length || this.skipping || this.revealWholePage) {
+    const speed = siglusMessageRevealSpeed(this as unknown as SiglusMwndFlowState);
+    if (
+      siglusMessageRevealInstant(
+        this.scriptMessageNowait,
+        speed,
+        characters.length,
+        this.skipping,
+        this.revealWholePage,
+      )
+    ) {
       this.queueMessageAction(() => this.display.append(value));
       return;
     }
@@ -2755,7 +2779,11 @@ export class SiglusPlayer {
           return;
         }
         const next = run.ruby ? characters.length : visible + 1;
-        const remaining = Math.max((run.ruby ? 1 : visible) * speed - (performance.now() - started), 0);
+        const remaining = siglusRevealRemainingMs(
+          run.ruby ? 1 : visible,
+          speed,
+          performance.now() - started,
+        );
         if (asyncMode) {
           const skipped = await new Promise<boolean>((resolve, reject) => {
             const signal = this.controller.signal;
@@ -2792,7 +2820,10 @@ export class SiglusPlayer {
         }
         visible = Math.min(
           characters.length,
-          Math.max(next, 1 + Math.floor((performance.now() - started) / speed)),
+          Math.max(
+            next,
+            siglusRevealVisibleCount(performance.now() - started, speed, characters.length),
+          ),
         );
         run.reveal(visible === characters.length ? value : characters.slice(0, visible).join(''));
       }
@@ -2903,7 +2934,7 @@ export class SiglusPlayer {
   }
 
   private showMessageControls(pageWait: boolean, readSkipping: boolean): void {
-    if (!this.messageButtonsEnabled || (this.skipping && !readSkipping)) {
+    if (!siglusPageControlsShown(this as unknown as SiglusMwndFlowState, readSkipping)) {
       this.display.pageControls();
       return;
     }
@@ -3024,8 +3055,11 @@ export class SiglusPlayer {
     this.display.clearPreloadedMovie?.();
     if (!this.systemCallActive) this.pruneDeadButtonGroups(true);
     for (;;) {
-      const readSkipping = this.skipping && this.readSkipEnabled && !this.skip;
-      const showControls = this.messageButtonsEnabled && (!this.skipping || readSkipping);
+      const readSkipping = siglusReadSkipping(this as unknown as SiglusMwndFlowState);
+      const showControls = siglusPageControlsShown(
+        this as unknown as SiglusMwndFlowState,
+        readSkipping,
+      );
       if (showControls) {
         this.queueMessageFrameInput();
       }
@@ -3033,27 +3067,18 @@ export class SiglusPlayer {
       let result = 1;
       let preload: AbortController | undefined;
       try {
-        const autoActive = (this.autoEnabled || this.scriptAutoMode) && !this.userMessageHidden;
+        const autoActive =
+          siglusAutoModeEnabled(this as unknown as SiglusMwndFlowState) && !this.userMessageHidden;
         // 1.1.141.3 0x62f130 / 0x62f160: script auto mode overrides apply only while 64.0 (+0x355) is active.
-        const autoCharWait = autoActive
-          ? this.scriptAutoMode && this.scriptAutoModeMojiWait >= 0
-            ? this.scriptAutoModeMojiWait
-            : this.playback.autoCharacterWait
+        const autoWaitMs = autoActive
+          ? siglusAutoModeWaitMs(this as unknown as SiglusMwndFlowState)
           : 0;
-        const autoMinWait = autoActive
-          ? this.scriptAutoMode && this.scriptAutoModeMinWait >= 0
-            ? this.scriptAutoModeMinWait
-            : this.playback.autoMinimumWait
-          : 0;
-        const autoChars = this.autoModeMojiCnt || this.pageCharacters;
         let waitingForVoice =
           autoActive &&
           this.voiceAutoWaitBypassWindow !== this.display.messageWindow &&
           this.audio?.channelState?.('voice') === 1;
         let deadline =
-          !autoActive || waitingForVoice
-            ? undefined
-            : performance.now() + autoMinWait + autoCharWait * autoChars;
+          !autoActive || waitingForVoice ? undefined : performance.now() + autoWaitMs;
         do {
           this.waitingForPage = false;
           if (this.frameActions.size && !this.skipping) {
@@ -3075,7 +3100,11 @@ export class SiglusPlayer {
           // before starting the minimum wait timer.
           if (waitingForVoice && this.audio.channelState('voice') !== 1) {
             waitingForVoice = false;
-            deadline = performance.now() + autoMinWait;
+            // 1.1.141.3 0x67daec: the voice-end timer uses the raw configured
+            // minimum (+0x148), not the script-aware 0x62f160 getter.
+            deadline =
+              performance.now() +
+              siglusAutoModeVoiceWaitMs(this as unknown as SiglusMwndFlowState);
           }
           // Give Read Skip a browser frame and keep its button between consecutive pages.
           result =
@@ -5609,7 +5638,7 @@ export class SiglusPlayer {
           await this.renderMessageObjects();
           break;
         case 10: {
-          const anime = this.messageAnimation('close');
+          const anime = siglusMessageAnimation(this as unknown as SiglusMwndFlowState, 'close');
           if (anime.type > 0 && anime.time > 0) {
             await this.display.closeMessageWithAnimation(anime);
           } else this.display.closeMessage();
@@ -5623,13 +5652,22 @@ export class SiglusPlayer {
           this.messageFaces.delete(this.display.messageWindow);
           this.pageVoices = [];
           this.pendingText = false;
-          this.clearMessageWaitState(this.display.messageWindow);
-          if (this.shouldStopVoiceOnClear()) this.audio?.stop('voice', 100);
+          clearSiglusMessageWaitState(
+            this as unknown as SiglusMwndFlowState,
+            this.display.messageWindow,
+          );
+          if (shouldStopSiglusVoiceOnClear(this as unknown as SiglusMwndFlowState))
+            this.audio?.stop('voice', 100);
           break;
         case 12:
           this.beginMessage();
           if (command.readFlag !== undefined && command.readFlag >= 0) {
-            if (!this.readFlags.get(command.scene)?.has(command.readFlag) && !this.skipUnread)
+            if (
+              siglusShouldDisableReadSkip(
+                Boolean(this.readFlags.get(command.scene)?.has(command.readFlag)),
+                this.skipUnread,
+              )
+            )
               this.readSkipEnabled = false;
             this.pageReadFlags.push({scene: command.scene, flag: command.readFlag});
           }
@@ -5933,7 +5971,9 @@ export class SiglusPlayer {
         if (op === 1 || op === 15 || op === 16) {
           // 1 and 15 queue the animation wait. 16 starts the same animation without waiting.
           if (idx === this.display.messageWindow) {
-            const opening = this.display.openMessage(this.messageAnimation('open', idx));
+            const opening = this.display.openMessage(
+              siglusMessageAnimation(this as unknown as SiglusMwndFlowState, 'open', idx),
+            );
             if (op !== 16) await opening;
           }
           return 0;
@@ -5944,7 +5984,11 @@ export class SiglusPlayer {
           if (idx !== this.display.messageWindow) return 0;
           if (op === 14 && !this.display.isMessageOpen()) return 0;
           if (op === 2 || op === 13) {
-            const anime = this.messageAnimation('close', idx);
+            const anime = siglusMessageAnimation(
+              this as unknown as SiglusMwndFlowState,
+              'close',
+              idx,
+            );
             if (anime.type > 0 && anime.time > 0) {
               await this.display.closeMessageWithAnimation(anime);
             } else this.display.closeMessage();
@@ -5958,13 +6002,14 @@ export class SiglusPlayer {
         if (op === 3) {
           // clear (0x55424e lines 289-314)
           this.messageFaces.delete(idx);
-          this.clearMessageWaitState(idx);
+          clearSiglusMessageWaitState(this as unknown as SiglusMwndFlowState, idx);
           if (idx === this.display.messageWindow) {
             this.display.clearText();
             this.pageVoices = [];
             this.pendingText = false;
           }
-          if (this.shouldStopVoiceOnClear()) this.audio?.stop('voice', 100);
+          if (shouldStopSiglusVoiceOnClear(this as unknown as SiglusMwndFlowState))
+            this.audio?.stop('voice', 100);
           return 0;
         }
         if (op === 7) {
@@ -7446,11 +7491,7 @@ export class SiglusPlayer {
       // 1.1.141.3 0x5632db -> leaf 0x62f000 exact chain: history-open (+0x168)
       // -> 0; ctrl-disable (+0x351) -> 0; skip (+0xcd) -> 1; skip-disable
       // (+0x350) -> 0; trigger fired (+0x1a5) -> 1; else raw read-skip byte.
-      if (this.historyOpen) return 0;
-      if (!this.skipAllowed) return 0;
-      if (this.skip) return 1;
-      if (this.systemSkipDisabled) return 0;
-      return this.skipTriggerFired ? 1 : Number(this.readSkipEnabled);
+      return Number(siglusScriptIsSkipping(this as unknown as SiglusMwndFlowState));
     }
     if (root === 64 && member !== undefined && member >= 83 && member <= 86) {
       // 1.1.141.3 0x563251..0x5632c8: get/set skip_disable (+0x350) and ctrl_disable (+0x351).

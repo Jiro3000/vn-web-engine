@@ -2183,7 +2183,9 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
   assert.match(playerSrc, /if \(root === 64 && \(member === 0 \|\| member === 1\)\)/);
   assert.match(playerSrc, /if \(root === 64 && \(member === 34 \|\| member === 35\)\)/);
   // 3. Native 0x62f0a0: skip_trigger (64.48) arms input trigger without clobbering Ctrl/ReadSkip or auto-skipping
-  assert.match(playerSrc, /if \(!this\.skipAllowed\) return false;\s*if \(this\.skip \|\| this\.readSkipEnabled\) return true;\s*return !this\.systemSkipDisabled && this\.skipTriggerFired;/);
+  const mwndFlowSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8');
+  assert.match(mwndFlowSrc, /if \(!state\.skipAllowed\) return false;\s*if \(state\.skip \|\| state\.readSkipEnabled\) return true;\s*if \(state\.systemSkipDisabled\) return false;\s*if \(state\.skipTriggerFired\) return true;/);
+  assert.match(playerSrc, /return siglusMessageSkipping\(this as unknown as SiglusMwndFlowState\);/);
   // 4. input.next yields a frame even outside system scenes & keys record outside systemInput
   assert.match(playerSrc, /await this\.nextInput\(true\)/);
   assert.match(displaySrc, /const pushKey = \(index: number, down: boolean\): void =>/);
@@ -2420,7 +2422,9 @@ test('Native 0x650980/0x650bd0 pageInput waits without pendingText (smartphone L
   // 1. pageInput must NOT early-return on !this.pendingText, must flush objectsDirty, and honor autoModeMojiCnt
   assert.doesNotMatch(playerSrc, /private async pageInput\([^)]*\): Promise<void> \{\s*if \(!this\.pendingText\) return;/);
   assert.match(playerSrc, /private async pageInput\([\s\S]{0,350}if \(this\.objectsDirty\) await this\.renderObjects\(\);/);
-  assert.match(playerSrc, /const autoChars = this\.autoModeMojiCnt \|\| this\.pageCharacters;/);
+  const mwndFlowSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8');
+  assert.match(mwndFlowSrc, /return cnt > 0 \? cnt : \(state\.pageCharacters \?\? 0\);/);
+  assert.match(playerSrc, /siglusAutoModeWaitMs\(this as unknown as SiglusMwndFlowState\)/);
   // 2. Restore playback before playing the pending load confirmation.
   assert.match(playerSrc, /this\.audio\.resetPlayback\(\);\s*if \(this\.pendingLoadSound\)/);
 });
@@ -2730,9 +2734,11 @@ test('get_save_message strips newlines, frame actions and pointer callbacks roun
 
   // 3. waitAtPage only queues message-frame hover input when showControls is true (source + behavior)
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
+  const mwndFlowSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8');
+  assert.match(mwndFlowSrc, /Boolean\(state\.messageButtonsEnabled\) && \(!skippingNow\(state\) \|\| readSkipping\)/);
   assert.match(
     playerSrc,
-    /const showControls = this\.messageButtonsEnabled && \(!this\.skipping \|\| readSkipping\);\s*if \(showControls\) \{\s*this\.queueMessageFrameInput\(\);/,
+    /const showControls = siglusPageControlsShown\(\s*this as unknown as SiglusMwndFlowState,\s*readSkipping,\s*\);\s*if \(showControls\) \{\s*this\.queueMessageFrameInput\(\);/,
   );
 
   // 4. Sidebar exposes DomTextStyle unconditionally and display.ts guards 0px baseline measurement

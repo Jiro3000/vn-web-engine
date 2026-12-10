@@ -840,6 +840,14 @@ function auditStateContracts(sources) {
           reads++;
         }
       }
+      if (label === 'player.ts' && sources.mwndFlow) {
+        // Reads/writes of player fields extracted to mwnd-flow.ts appear there as state.<field>.
+        for (const m of sources.mwndFlow.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
+          const after = sources.mwndFlow.slice(m.index + m[0].length, m.index + m[0].length + 28);
+          if (/^\s*(?:=(?!=)|\+=|-=|\?\?=|\|\|=|\.(?:set|delete|clear|add|push)\()/.test(after)) writes++;
+          else reads++;
+        }
+      }
       if (writes > 0 && reads === 0) {
         writeOnlyPrivateFields.push({file: label, field: f, writes});
       }
@@ -1043,6 +1051,7 @@ const sources = {
   audioDispatch: fs.readFileSync(path.join(SIGLUS_DIR, 'audio-dispatch.ts'), 'utf8'),
   saveSlots: fs.readFileSync(path.join(SIGLUS_DIR, 'save-slots.ts'), 'utf8'),
   mwnd: fs.readFileSync(MWND_PATH, 'utf8'),
+  mwndFlow: fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8'),
   selbtn: fs.readFileSync(SELBTN_PATH, 'utf8'),
   vm: fs.readFileSync(VM_PATH, 'utf8'),
   flick: fs.readFileSync(path.join(SIGLUS_DIR, 'flick.ts'), 'utf8'),
