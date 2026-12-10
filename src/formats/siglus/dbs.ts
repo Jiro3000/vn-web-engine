@@ -91,7 +91,9 @@ export class SiglusDbs {
 
   /** Native 0x5983a0 (database[n].check_item_no): returns true if any row matches rowId. */
   hasRow(rowId: number): boolean {
-    return this.rowIds.includes(rowId);
+    // Row/column ids compare as int32 dwords in the native scans; coerce so a
+    // host double (4294967297) matches slot 1 like the idiv-free dword compare.
+    return this.rowIds.includes(rowId | 0);
   }
 
   /**
@@ -102,7 +104,7 @@ export class SiglusDbs {
    * any other type dword returns 0. Result pushed via leaf 0x682ea0.
    */
   checkColumn(colId: number): number {
-    const col = this.columns.find((c) => c.id === colId);
+    const col = this.columns.find((c) => c.id === (colId | 0));
     if (!col) return 0;
     // Full-dword compares (0x55fdd3/0x55fddf): 0x00010053 is not 'S'.
     return col.typeCode === 0x56 ? 1 : col.typeCode === 0x53 ? 2 : 0;
@@ -110,27 +112,29 @@ export class SiglusDbs {
 
   /** Native 0x5b9e00: linear-scan first-match rowId & colId guarded by full type dword 0x56 (0x55fbf8). */
   getNum(rowId: number, colId: number): number {
-    const rIdx = this.rowIds.indexOf(rowId);
-    const cIdx = this.columns.findIndex((c) => c.id === colId);
+    const rIdx = this.rowIds.indexOf(rowId | 0);
+    const cIdx = this.columns.findIndex((c) => c.id === (colId | 0));
     if (rIdx < 0 || cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x56) return 0;
     return this.view.getInt32(this.dataOffset + (rIdx * this.columnCount + cIdx) * 4, true);
   }
 
   /** Native 0x5b9eb0: linear-scan first-match rowId & colId guarded by full type dword 0x53 (0x55fcb6). */
   getStr(rowId: number, colId: number): string {
-    const rIdx = this.rowIds.indexOf(rowId);
-    const cIdx = this.columns.findIndex((c) => c.id === colId);
+    const rIdx = this.rowIds.indexOf(rowId | 0);
+    const cIdx = this.columns.findIndex((c) => c.id === (colId | 0));
     if (rIdx < 0 || cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x53) return '';
     return this.readStrCell(rIdx, cIdx);
   }
 
   /** Native 0x55fb30 case 5 (database[n].find_num): first rowId where int column colId === value, else -1. */
   findNum(colId: number, value: number): number {
-    const cIdx = this.columns.findIndex((c) => c.id === colId);
+    const cIdx = this.columns.findIndex((c) => c.id === (colId | 0));
     if (cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x56) return -1;
     const target = value | 0;
     for (let r = 0; r < this.rowCount; r++) {
-      if (this.view.getInt32(this.dataOffset + (r * this.columnCount + cIdx) * 4, true) === target) {
+      if (
+        this.view.getInt32(this.dataOffset + (r * this.columnCount + cIdx) * 4, true) === target
+      ) {
         return this.rowIds[r]!;
       }
     }
@@ -146,7 +150,7 @@ export class SiglusDbs {
    * lowercasing. find_str_real has no fold call.
    */
   findStr(colId: number, value: string, caseSensitive = false): number {
-    const cIdx = this.columns.findIndex((c) => c.id === colId);
+    const cIdx = this.columns.findIndex((c) => c.id === (colId | 0));
     // Full-dword type guard: find_str 0x5ca1b9 / find_str_real 0x5ca339.
     if (cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x53) return -1;
     const target = caseSensitive ? value : foldDbsAsciiLower(value);

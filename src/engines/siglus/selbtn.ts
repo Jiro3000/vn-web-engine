@@ -1,3 +1,4 @@
+import {parseNativeInt, parseNumbers} from './mwnd.js';
 import type {Argument} from './vm.js';
 
 export interface SelbtnItem {
@@ -65,7 +66,9 @@ export function parseSelbtnArgs(args: readonly Argument[], named: readonly numbe
   let templateNo = 0;
   let pos = 0;
   if (positionalCount > 0 && typeof args[0] === 'number') {
-    templateNo = Number(args[0]);
+    // Argstruct int slots are int32 dwords (0x54da44 dispatcher reads [entry+8]
+    // raw); truncate like the named-arg reads below instead of keeping doubles.
+    templateNo = args[0] | 0;
     pos = 1;
   }
   const items: SelbtnItem[] = [];
@@ -75,9 +78,9 @@ export function parseSelbtnArgs(args: readonly Argument[], named: readonly numbe
     let dispFlag = 1;
     let colorMode = -1;
     if (pos < positionalCount && typeof args[pos] === 'number') {
-      dispFlag = Number(args[pos++]);
+      dispFlag = Number(args[pos++]) | 0;
       if (pos < positionalCount && typeof args[pos] === 'number') {
-        colorMode = Number(args[pos++]);
+        colorMode = Number(args[pos++]) | 0;
       }
     }
     items.push({index: items.length, text: entry, dispFlag, colorMode});
@@ -100,27 +103,25 @@ export function parseSelbtnArgs(args: readonly Argument[], named: readonly numbe
 }
 
 function parseSiglusIntPrefix(raw: string | undefined, fallback: number): number {
-  if (raw === undefined) return fallback;
-  const match = /^\s*([+-]?)(\d+)/.exec(raw);
-  if (!match) return fallback;
-  let value = 0;
-  for (const ch of match[2]!) value = (Math.imul(value, 10) + (ch.charCodeAt(0) - 48)) | 0;
-  return match[1] === '-' ? (-value) | 0 : value;
+  // Native %d leaf 0x6be110 skips only the ASCII whitespace charset handed to
+  // skip leaf 0x6bd7c0 (' \t\n\v\f\r') — the JS \s class also skips U+00A0 and
+  // other Unicode spaces the native scanner would reject as non-digits.
+  return parseNativeInt(raw, fallback);
 }
 
-export function readSelbtnTemplate(config: ReadonlyMap<string, string>, templateNo: number): SelbtnTemplate {
+export function readSelbtnTemplate(
+  config: ReadonlyMap<string, string>,
+  templateNo: number,
+): SelbtnTemplate {
   // Native 1.1.141.3: presets in C_tnm_gameexe_ini ctor (0x6989a0) & init_default (0x69783f..0x697994);
   // Gameexe parser (0x69ec05..0x69f288) uses %d prefix integer grammar.
   const prefix = `SELBTN.${String(Math.max(0, templateNo | 0)).padStart(3, '0')}.`;
-  const pair = (key: string, fallback: [number, number]): [number, number] => {
-    const raw = config.get(prefix + key);
-    if (raw === undefined) return fallback;
-    const parts = raw.split(',');
-    return [
-      parseSiglusIntPrefix(parts[0], fallback[0]),
-      parseSiglusIntPrefix(parts[1], fallback[1]),
-    ];
-  };
+  // Native formats are "%d , %d" (e.g. BASE_POS at 0xa77588) scanned by the
+  // 0x6be460 engine; the store is gated on its boolean success (`test al,al`
+  // at 0x69ed4d), so a missing comma or failed second %d retains BOTH
+  // defaults instead of applying the first value alone (parseNumbers).
+  const pair = (key: string, fallback: [number, number]): [number, number] =>
+    parseNumbers(config, prefix + key, fallback) as [number, number];
   const intOpt = (key: string, fallback: number): number =>
     parseSiglusIntPrefix(config.get(prefix + key), fallback);
   const baseFile = config.get(prefix + 'BASE_FILE')?.split('"')[1] ?? '';
@@ -130,9 +131,14 @@ export function readSelbtnTemplate(config: ReadonlyMap<string, string>, template
   const [alignX, alignY] = pair('ALIGN', [0, 0]);
   const [textX, textY] = pair('MOJI_POS', [0, 0]);
   const [textAlignX, textAlignY] = pair('MOJI_ALIGN', [0, 0]);
-  const fontSize = parseSiglusIntPrefix(config.get(prefix + 'MOJI_SIZE')?.split(',')[0], 25);
+  // SELBTN MOJI_SIZE uses the quad "%d , %d , %d , %d" format (0xa7767c,
+  // gated store at 0x69eedf): a short value fails the whole parse and the
+  // preset 25 stands, unlike MWND's single-%d MOJI_SIZE (0xa779a8).
+  const fontSize = parseNumbers(config, prefix + 'MOJI_SIZE', [25, 0, 0, 0])[0]!;
   const maxYCount = intOpt('MAX_Y_CNT', 0);
-  const xRep = intOpt('X_REP', 0);
+  // No X_REP format exists in the native parser string table; the field is
+  // retained for interface compatibility and always 0 (stride is LINE_WIDTH).
+  const xRep = 0;
   const lineWidth = Math.max(0, intOpt('LINE_WIDTH', 100));
   const textColor = intOpt('MOJI_COLOR', 0);
   const textShadowColor = intOpt('MOJI_SHADOW_COLOR', -1);
@@ -204,8 +210,8 @@ export function layoutSelbtnItems(
     if (template.maxYCount > 0 && rowInCol >= template.maxYCount) {
       rowInCol = 0;
       // Native 1.1.141.3 0x5c1dc7..0x5c1df6: multi-column X-stride adds SELBTN.nnn.LINE_WIDTH (+0x150),
-      // not word-wrap width. Keep xRep override if explicitly set.
-      colBaseX += template.xRep > 0 ? template.xRep : template.lineWidth;
+      // not word-wrap width. There is no native X_REP key (no format string).
+      colBaseX += template.lineWidth;
       x = colBaseX;
       y = 0;
     }
@@ -213,17 +219,9 @@ export function layoutSelbtnItems(
   const totalWidth = itemWidth - template.repX + maxX;
   const totalHeight = itemHeight - template.repY + maxY;
   const offsetX =
-    template.alignX === 1
-      ? -Math.trunc(totalWidth / 2)
-      : template.alignX === 2
-        ? -totalWidth
-        : 0;
+    template.alignX === 1 ? -Math.trunc(totalWidth / 2) : template.alignX === 2 ? -totalWidth : 0;
   const offsetY =
-    template.alignY === 1
-      ? -Math.trunc(totalHeight / 2)
-      : template.alignY === 2
-        ? -totalHeight
-        : 0;
+    template.alignY === 1 ? -Math.trunc(totalHeight / 2) : template.alignY === 2 ? -totalHeight : 0;
   return raw.map(({item, x: px, y: py}) => ({
     item,
     x: template.baseX + offsetX + px,

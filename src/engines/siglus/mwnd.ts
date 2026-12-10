@@ -206,6 +206,19 @@ export function parseNativeInt(raw: string | undefined, fallback: number): numbe
   return Math.imul(acc, sign);
 }
 
+/**
+ * Wraps a config-key digit run the way the native %d leaf does (imul at
+ * 0x6be262): `4294967297` indexes slot 1, `2147483648` goes negative and is
+ * rejected by the signed index validator (0x6a2fc0: `js` at 0x6a300e,
+ * `jge` vs CNT at 0x6a3012). Callers skip negative results.
+ */
+function wrapConfigIndex(digits: string): number {
+  let value = 0;
+  for (let i = 0; i < digits.length; i++)
+    value = (Math.imul(value, 10) + (digits.charCodeAt(i) - 0x30)) | 0;
+  return value;
+}
+
 export function parseMwndLayout(config: ReadonlyMap<string, string>, index: number): MwndLayout {
   const prefix = `MWND.${String(index).padStart(3, '0')}.`;
   // 1.1.141.3 0x6a1f20 lines 2174-2287: NOVEL_MODE, NAME_WINDOW_SIZE, TALK_MARGIN,
@@ -268,8 +281,11 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
     number,
     number,
   ];
-  const nameMargin = parseNumbers(config, prefix + 'NAME_MESSAGE_MARGIN', [0, 0, 0, 0]) as
-    MwndLayout['nameMessageMargin'];
+  const nameMargin = parseNumbers(
+    config,
+    prefix + 'NAME_MESSAGE_MARGIN',
+    [0, 0, 0, 0],
+  ) as MwndLayout['nameMessageMargin'];
   const nameMojiSize = parseNativeInt(config.get(prefix + 'NAME_MOJI_SIZE'), 36);
   const nameMojiSpace = parseNumbers(config, prefix + 'NAME_MOJI_SPACE', [0, 0]) as [
     number,
@@ -553,7 +569,9 @@ export function listConfiguredWakuIndices(config: ReadonlyMap<string, string>): 
   const indices = new Set<number>();
   for (const key of config.keys()) {
     const match = /^WAKU\.(\d+)\./.exec(key);
-    if (match) indices.add(Number(match[1]));
+    if (!match) continue;
+    const index = wrapConfigIndex(match[1]!);
+    if (index >= 0) indices.add(index);
   }
   return [...indices].sort((a, b) => a - b);
 }
@@ -605,9 +623,7 @@ export function parseButtonActionStates(
       ? `BUTTON.ACTION.${String(actionIndex).padStart(3, '0')}.SELECT`
       : '';
   const select =
-    hasTemplate && selectKey && config.has(selectKey)
-      ? parseState('SELECT', 0, true)
-      : {...normal};
+    hasTemplate && selectKey && config.has(selectKey) ? parseState('SELECT', 0, true) : {...normal};
   return {
     normal,
     hit: parseState('HIT', 1, hasTemplate),
@@ -622,10 +638,7 @@ export function parseButtonActionStates(
  * Returns `-1` for silent events. If the config defines no `BUTTON.SE.*` table at all
  * (minimal legacy fixture), falls back to treating `seIndex` directly as the decide SE.
  */
-export function parseButtonSe(
-  config: ReadonlyMap<string, string>,
-  seIndex?: number,
-): ButtonSeSet {
+export function parseButtonSe(config: ReadonlyMap<string, string>, seIndex?: number): ButtonSeSet {
   if (seIndex === undefined || !Number.isFinite(seIndex) || seIndex < 0) {
     return {hit: -1, push: -1, decide: -1};
   }
@@ -660,9 +673,9 @@ export function parseSpaceHideObjectIds(config: ReadonlyMap<string, string>): Re
   const ids = new Set<number>();
   for (const [key, value] of config) {
     const match = /^OBJECT\.(\d+)\.SPACE_HIDE$/.exec(key);
-    if (match && parseNativeInt(value, 0) !== 0) {
-      ids.add(Number(match[1]));
-    }
+    if (!match || parseNativeInt(value, 0) === 0) continue;
+    const index = wrapConfigIndex(match[1]!);
+    if (index >= 0) ids.add(index);
   }
   return ids;
 }
@@ -675,9 +688,9 @@ export function parseNoSaveObjectIds(config: ReadonlyMap<string, string>): Reado
   const ids = new Set<number>();
   for (const [key, value] of config) {
     const match = /^OBJECT\.(\d+)\.SAVE$/.exec(key);
-    if (match && parseNativeInt(value, 1) === 0) {
-      ids.add(Number(match[1]));
-    }
+    if (!match || parseNativeInt(value, 1) !== 0) continue;
+    const index = wrapConfigIndex(match[1]!);
+    if (index >= 0) ids.add(index);
   }
   return ids;
 }
@@ -730,9 +743,10 @@ export function parseDefaultSelMwndNo(config: ReadonlyMap<string, string>): numb
 /**
  * Parses `LOAD.WIPE = type, time` (`1.1.141.3 0x699d00` line 3422).
  */
-export function parseLoadWipeConfig(
-  config: ReadonlyMap<string, string>,
-): {type: number; time: number} {
+export function parseLoadWipeConfig(config: ReadonlyMap<string, string>): {
+  type: number;
+  time: number;
+} {
   const [type, time] = parseNumbers(config, 'LOAD.WIPE', [0, 0]);
   return {type: Math.max(0, type! | 0), time: Math.max(0, time! | 0)};
 }
@@ -783,7 +797,9 @@ export interface EmojiSpec {
 /**
  * Parses `EMOJI.nnn = "file", size` (`1.1.141.3 0x69d250`).
  */
-export function parseEmojiTable(config: ReadonlyMap<string, string>): ReadonlyMap<number, EmojiSpec> {
+export function parseEmojiTable(
+  config: ReadonlyMap<string, string>,
+): ReadonlyMap<number, EmojiSpec> {
   const table = new Map<number, EmojiSpec>();
   // Native EMOJI.CNT (format at 0xa76b9c, validator 0x6a2d80 at 0x69d93c)
   // bounds entries: index validator 0x6a2fc0 requires signed 0 <= idx < CNT
@@ -792,8 +808,8 @@ export function parseEmojiTable(config: ReadonlyMap<string, string>): ReadonlyMa
   for (const [key, value] of config) {
     const match = /^EMOJI\.(\d+)$/.exec(key);
     if (!match) continue;
-    const index = Number(match[1]);
-    if (index >= count) continue;
+    const index = wrapConfigIndex(match[1]!);
+    if (index < 0 || index >= count) continue;
     const parts = value.split(',');
     const file = parts[0]?.split('"')[1]?.trim() ?? '';
     const size = parseNativeInt(parts[1], 0) | 0;

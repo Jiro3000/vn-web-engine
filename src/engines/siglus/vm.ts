@@ -115,7 +115,9 @@ const elementOwner = (code: number): number => code >>> 24;
 const elementIndex = (code: number): number => code & 0xffff;
 
 // Native 0x54c4a0 global roots and 0x5502a0 mwnd members consuming a trailing 4-byte readFlag.
-const readFlagGlobalRoots = new Set([0x0c, 0x12, 0x13, 0x4c, 0x4d, 0x5a, 0x5b, 0x64, 0x65, 0x66, 0x7f]);
+const readFlagGlobalRoots = new Set([
+  0x0c, 0x12, 0x13, 0x4c, 0x4d, 0x5a, 0x5b, 0x64, 0x65, 0x66, 0x7f,
+]);
 const readFlagMwndMembers = new Set([4, 5, 9, 0x1a, 0x1b, 0x32, 0x33, 0x34]);
 
 function hasTrailingReadFlag(path: readonly number[]): boolean {
@@ -133,9 +135,10 @@ function hasTrailingReadFlag(path: readonly number[]): boolean {
   return false;
 }
 
-const lineAssetIncludes: ReadonlyMap<string, readonly [
-  'background' | 'portrait' | 'music' | 'sound', number,
-]> = new Map([
+const lineAssetIncludes: ReadonlyMap<
+  string,
+  readonly ['background' | 'portrait' | 'music' | 'sound', number]
+> = new Map([
   ['$bg_set', ['background', 0]],
   ['$bg_disp_in', ['background', 0]],
   ['$bg_pan', ['background', 0]],
@@ -149,7 +152,11 @@ const lineAssetIncludes: ReadonlyMap<string, readonly [
   ['$pcmch_play_loop', ['sound', 1]],
 ]);
 const lineCastIncludes = new Set([
-  '$$change_bs_face', '$$change_bs_only_face', '$$create_bs_object', '$$create_bs_object_back', '$$create_face',
+  '$$change_bs_face',
+  '$$change_bs_only_face',
+  '$$create_bs_object',
+  '$$create_bs_object_back',
+  '$$create_face',
 ]);
 const literalCastCode = /^((?:bs[123]_)?[a-z][a-z0-9]\d\d_\d\d)(?:_act_)?$/i;
 
@@ -158,20 +165,31 @@ function lineBoundary(path: readonly number[]): boolean {
   if (path.length === 1)
     return [2, 3, 4, 5, 12, 13, 14, 55, 76, 77, 115, 138, 140, 141].includes(root!);
   if (path.length === 2)
-    return (root === 24 && (member === 0 || member === 1)) ||
-      (root === 86 && (member === 4 || member === 5));
-  return path.length === 5 && path[1] === 3 && path[2] === -1 &&
+    return (
+      (root === 24 && (member === 0 || member === 1)) ||
+      (root === 86 && (member === 4 || member === 5))
+    );
+  return (
+    path.length === 5 &&
+    path[1] === 3 &&
+    path[2] === -1 &&
     (root === 37 || root === 38 || root === 49 || root === 65) &&
-    [4, 5, 0x32, 0x33, 0x34].includes(path[4]!);
+    [4, 5, 0x32, 0x33, 0x34].includes(path[4]!)
+  );
 }
 
 function literalLineAsset(
-  path: readonly number[], args: readonly unknown[], named: readonly number[],
+  path: readonly number[],
+  args: readonly unknown[],
+  named: readonly number[],
 ): SiglusLineAsset | undefined {
   const root = path[0];
   const op = path.at(-1);
   const positional = args.length - named.length;
-  const messageVoice = path.length === 5 && path[1] === 3 && path[2] === -1 &&
+  const messageVoice =
+    path.length === 5 &&
+    path[1] === 3 &&
+    path[2] === -1 &&
     (root === 37 || root === 38 || root === 49 || root === 65) &&
     (op === 9 || op === 26 || op === 27);
   if (messageVoice || (path.length === 1 && [18, 87, 88, 89, 90, 91].includes(root!))) {
@@ -230,10 +248,15 @@ function binary(op: number, a: Value, b: Value): Value {
       }
       return Math.imul(Number(a), Number(b));
     case 4: {
+      // Native 0x67f7fc: zero divisor logs severity 6 (0xa73630) and pushes 0;
+      // cdq/idiv at 0x67f839/0x67f83a has no INT32_MIN/-1 guard (hardware #DE).
+      // The web port returns the wrapped quotient (INT32_MIN) instead of faulting.
       const divisor = Number(b) | 0;
       return divisor === 0 ? 0 : Math.trunc((Number(a) | 0) / divisor) | 0;
     }
     case 5: {
+      // Native 0x67f848: same zero-divisor log/push-0 (0xa73650); idiv remainder
+      // at 0x67f888. INT32_MIN % -1 is 0 here; native faults on the overflow.
       const divisor = Number(b) | 0;
       return divisor === 0 ? 0 : ((Number(a) | 0) % divisor) | 0;
     }
@@ -591,9 +614,15 @@ export class SiglusVm {
             const value = stack.pop();
             const supported = operator === 1 || operator === 2 || operator === 48;
             if (supported) {
-              stack.push(typeof value === 'number'
-                ? operator === 1 ? value : operator === 2 ? -value | 0 : ~value
-                : null);
+              stack.push(
+                typeof value === 'number'
+                  ? operator === 1
+                    ? value
+                    : operator === 2
+                      ? -value | 0
+                      : ~value
+                  : null,
+              );
             }
             break;
           }
@@ -609,17 +638,25 @@ export class SiglusVm {
             const left = stack.pop();
             const valid =
               form1 === 10
-                ? operator === 1 || operator === 2 || operator === 3 || operator === 4 ||
-                  operator === 5 || (operator >= 16 && operator <= 21) ||
-                  operator === 32 || operator === 33 || (operator >= 49 && operator <= 54)
+                ? operator === 1 ||
+                  operator === 2 ||
+                  operator === 3 ||
+                  operator === 4 ||
+                  operator === 5 ||
+                  (operator >= 16 && operator <= 21) ||
+                  operator === 32 ||
+                  operator === 33 ||
+                  (operator >= 49 && operator <= 54)
                 : form2 === 10
                   ? operator === 3
                   : operator === 1 || (operator >= 16 && operator <= 21);
             // Numeric operations are bounded. Avoid speculative string construction.
             if (valid) {
-              stack.push(typeof left === 'number' && typeof right === 'number'
-                ? binary(operator, left, right)
-                : null);
+              stack.push(
+                typeof left === 'number' && typeof right === 'number'
+                  ? binary(operator, left, right)
+                  : null,
+              );
             }
             break;
           }
@@ -634,15 +671,18 @@ export class SiglusVm {
             const named = Array.from({length: namedCount}, readWord).reverse();
             const retForm = readWord();
             const start = points.pop();
-            const rawPath =
-              start !== undefined && stack.length > start ? stack.splice(start) : [];
+            const rawPath = start !== undefined && stack.length > start ? stack.splice(start) : [];
             const path = rawPath.flatMap((v) =>
               Array.isArray(v) ? (v as number[]) : [typeof v === 'number' ? v : Number.NaN],
             );
             if (hasTrailingReadFlag(path)) pc += 4;
             if (lineBoundary(path)) {
-              if (afterPagePause && path.length === 1 && retForm === 0 &&
-                  (path[0] === 13 || path[0] === 14 || path[0] === 115)) {
+              if (
+                afterPagePause &&
+                path.length === 1 &&
+                retForm === 0 &&
+                (path[0] === 13 || path[0] === 14 || path[0] === 115)
+              ) {
                 afterPagePause = false;
                 break;
               }
@@ -659,7 +699,8 @@ export class SiglusVm {
                 if (typeof resource === 'string' && resource) add({kind, name: resource});
               } else if (name && lineCastIncludes.has(name)) {
                 for (const code of args.slice(0, args.length - named.length)) {
-                  const resource = typeof code === 'string' ? literalCastCode.exec(code)?.[1] : undefined;
+                  const resource =
+                    typeof code === 'string' ? literalCastCode.exec(code)?.[1] : undefined;
                   if (resource) add({kind: 'cast', name: resource});
                 }
               } else if (name !== '$$init_bs_async_change_time') {
@@ -725,8 +766,7 @@ export class SiglusVm {
   private commandOffset(script: SiglusScene, entry: string): number | undefined {
     const exported = this.pack.commandNames.findIndex(
       (name, index) =>
-        name === entry &&
-        this.pack.sceneNames[this.pack.commandScenes[index * 2]!] === script.name,
+        name === entry && this.pack.sceneNames[this.pack.commandScenes[index * 2]!] === script.name,
     );
     return exported >= 0
       ? this.pack.commandScenes[exported * 2 + 1]
@@ -839,7 +879,11 @@ export class SiglusVm {
       path[0] === localRoot && slot !== undefined && elementOwner(slot) === callProperty
         ? frame.references.get(elementIndex(slot))
         : undefined;
-    this.property(frame, this.canonicalPath(reference ? [...reference, ...path.slice(2)] : path), value);
+    this.property(
+      frame,
+      this.canonicalPath(reference ? [...reference, ...path.slice(2)] : path),
+      value,
+    );
   }
 
   /** Resolve the current element count of an intlist reference (0x66ce20 / 0x66d950). */
@@ -872,7 +916,9 @@ export class SiglusVm {
     const base = this.canonicalPath(reference ? [...reference, ...path.slice(2)] : path);
     const out: number[] = [];
     for (let i = 0; i < count; i++) {
-      out.push(Number(this.property(frame, [...base, -1, start + i])) | 0);
+      // Native element leaves take a signed int32 index (0x560da0 `js` guard);
+      // wrap the computed index so start+i overflow cannot alias past it.
+      out.push(Number(this.property(frame, [...base, -1, (start + i) | 0])) | 0);
     }
     return out;
   }
@@ -887,7 +933,7 @@ export class SiglusVm {
         : undefined;
     const base = this.canonicalPath(reference ? [...reference, ...path.slice(2)] : path);
     for (let i = 0; i < values.length; i++) {
-      this.property(frame, [...base, -1, start + i], values[i]! | 0);
+      this.property(frame, [...base, -1, (start + i) | 0], values[i]! | 0);
     }
   }
 
@@ -973,7 +1019,11 @@ export class SiglusVm {
     const frame = new Frame(scene, offset);
     const indices = [0, 0];
     for (const value of parameters) {
-      if (typeof value === 'object') throw new Error('Unsupported Siglus label reference');
+      // Native gosub leaf 0x67fd50 binds only argstruct types 10 (int, cmp at
+      // 0x67fe2b) and 20 (str, cmp at 0x67fe61) into the callee L/K lists;
+      // path/reference entries are skipped without consuming a slot counter
+      // (inc ebx only at 0x67fe52, inc edi only at 0x67fe87).
+      if (typeof value === 'object') continue;
       const list = typeof value === 'string' ? 1 : 0;
       frame.locals.set(`${localRoot}.${list}.-1.${indices[list]}`, value);
       indices[list] = indices[list]! + 1;
@@ -997,7 +1047,17 @@ export class SiglusVm {
 
   private intListBitWidth(member: number): number {
     // Native 1.1.141.3 0x55d587..0x55d629: 3=bit(1), 4=bit2(2), 5=bit4(4), 6=bit16(16), 7=bit8(8).
-    return member === 3 ? 1 : member === 4 ? 2 : member === 5 ? 4 : member === 6 ? 16 : member === 7 ? 8 : 0;
+    return member === 3
+      ? 1
+      : member === 4
+        ? 2
+        : member === 5
+          ? 4
+          : member === 6
+            ? 16
+            : member === 7
+              ? 8
+              : 0;
   }
 
   /**
@@ -1054,9 +1114,8 @@ export class SiglusVm {
     const root = path[0] ?? 0;
     // Native 1.1.141.3 0x55d3d0: intlist bit views apply to ALL intlists (A..F, cur_call.L, declared intlist).
     const length = path.length;
-    const bitWidth = length >= 4 && path[length - 2] === -1
-      ? this.intListBitWidth(path[length - 3]!)
-      : 0;
+    const bitWidth =
+      length >= 4 && path[length - 2] === -1 ? this.intListBitWidth(path[length - 3]!) : 0;
     if (bitWidth) {
       const basePath = path.slice(0, -3);
       const idx = path[length - 1]!;
@@ -1107,11 +1166,12 @@ export class SiglusVm {
     const sceneProperty =
       elementOwner(root) === userProperty && index >= this.pack.properties.length / 2;
     const store = root === localRoot ? frame.locals : this.globals;
-    const pathKey = path.length === 2
-      ? `${root}.${path[1]}`
-      : path.length === 3
-        ? `${root}.${path[1]}.${path[2]}`
-        : path.join('.');
+    const pathKey =
+      path.length === 2
+        ? `${root}.${path[1]}`
+        : path.length === 3
+          ? `${root}.${path[1]}.${path[2]}`
+          : path.join('.');
     const key = sceneProperty ? `${frame.scene.name}:${pathKey}` : pathKey;
     if (value !== undefined) {
       store.set(key, value);
@@ -1139,7 +1199,9 @@ export class SiglusVm {
       } else if (typeof value !== 'number') {
         throw new Error('Expected a Siglus list integer');
       }
-      const targetIdx = base + index;
+      // Signed int32 target index: native set leaf 0x560da0 rejects wrapped
+      // negatives via `js`; a JS double sum would alias to a huge positive key.
+      const targetIdx = (base + index) | 0;
       if (targetIdx < 0) continue;
       this.property(frame, [...receiver, -1, targetIdx], value);
     }
@@ -1189,7 +1251,12 @@ export class SiglusVm {
               const value = frame.scene.strings[raw];
               if (value === undefined) throw new Error('Invalid Siglus string index');
               frame.stack.push(value);
-              if (value.length === 7 || value.length === 11 || value.length === 12 || value.length === 16)
+              if (
+                value.length === 7 ||
+                value.length === 11 ||
+                value.length === 12 ||
+                value.length === 16
+              )
                 this.services.sceneStringUsed?.(frame.scene, raw);
             }
             break;
@@ -1288,12 +1355,15 @@ export class SiglusVm {
           }
           case 21: {
             // 1.1.141.3 0x67fea0 lines 276-297: return arg is forwarded only when its type matches expectedRetForm (10=int, 20=str).
+            // Type/count mismatch (cmp esi,1 at 0x67ffc0/0x67fff6, arg type cmp
+            // at 0x67ffc8/0x680001) pushes the typed zero (0x67ffde int / '' via
+            // 0xa500a0 at 0x680014) instead of failing; a reference-form arg is
+            // just another mismatch. Other retforms push nothing (0x680038).
             const args = frame.args();
             const value = args.length === 1 ? args[0] : undefined;
-            if (typeof value === 'object') throw new Error('Unsupported Siglus reference return');
             if (frame.expectedRetForm === 20) return typeof value === 'string' ? value : '';
             if (frame.expectedRetForm === 10) return typeof value === 'number' ? value : 0;
-            return value ?? 0;
+            return typeof value === 'object' ? 0 : (value ?? 0);
           }
           case 22:
             return frame.expectedRetForm === 20 ? '' : 0;
@@ -1338,7 +1408,10 @@ export class SiglusVm {
             // and pushes nothing (jne 0x67f5ae after the pop).
             if (form !== 10) break;
             const value = Number(frame.scalar());
-            if (op === 1) frame.stack.push(value);
+            // Native 0x67f3cb op-1 path (0x67f335) re-pushes the popped int32
+            // dword unchanged; coerce like neg (0x67f3eb) / not (0x67f3df) so
+            // a host-produced double cannot leak past the identity op.
+            if (op === 1) frame.stack.push(value | 0);
             else if (op === 2) frame.stack.push(-value | 0);
             else if (op === 48) frame.stack.push(~value);
             break;
@@ -1356,8 +1429,14 @@ export class SiglusVm {
               const right = frame.scalar();
               const left = frame.scalar();
               if (
-                op === 1 || op === 2 || op === 3 || op === 4 || op === 5 ||
-                (op >= 16 && op <= 21) || op === 32 || op === 33 ||
+                op === 1 ||
+                op === 2 ||
+                op === 3 ||
+                op === 4 ||
+                op === 5 ||
+                (op >= 16 && op <= 21) ||
+                op === 32 ||
+                op === 33 ||
                 (op >= 49 && op <= 54)
               ) {
                 frame.stack.push(binary(op, left, right));
@@ -1476,7 +1555,8 @@ export class SiglusVm {
                   const last = Number(args[1]) | 0;
                   const fill = args.length >= 3 ? Number(args[2]) | 0 : 0;
                   if (last >= first) {
-                    if (last - first > 1_000_000) throw new Error('Invalid Siglus list clear range');
+                    if (last - first > 1_000_000)
+                      throw new Error('Invalid Siglus list clear range');
                     for (let index = first; index <= last; index++)
                       this.property(frame, [...bitReceiver, -1, index], fill);
                   }
@@ -1487,7 +1567,11 @@ export class SiglusVm {
                   let wordCount = this.flagCount;
                   if (basePath.length === 1 && basePath[0]! >= 25 && basePath[0]! <= 32) {
                     wordCount = basePath[0]! <= 30 ? this.flagCount : this.globalFlagCount;
-                  } else if (basePath.length === 2 && basePath[0] === localRoot && basePath[1] === 0) {
+                  } else if (
+                    basePath.length === 2 &&
+                    basePath[0] === localRoot &&
+                    basePath[1] === 0
+                  ) {
                     wordCount = frame.callIntListSize ?? this.callFlagCount;
                   } else if (elementOwner(basePath[0]!) === userProperty && basePath.length === 1) {
                     const lk =
@@ -1506,18 +1590,15 @@ export class SiglusVm {
                     elementOwner(basePath[1]!) === callProperty
                   ) {
                     const declKey = [...frame.declarations.keys()][elementIndex(basePath[1]!)];
-                    wordCount = declKey !== undefined ? (frame.localListSizes.get(declKey) ?? 0) : 0;
+                    wordCount =
+                      declKey !== undefined ? (frame.localListSizes.get(declKey) ?? 0) : 0;
                   }
                   pushResult((wordCount * (32 / bitWidth)) | 0);
                   break;
                 }
               }
             }
-            if (
-              path.length === 2 &&
-              path[1] === 1 &&
-              (path[0] === 106 || path[0] === 107)
-            ) {
+            if (path.length === 2 && path[1] === 1 && (path[0] === 106 || path[0] === 107)) {
               // Same invalid-member fallthrough as 34/35 below (dispatcher 0x55dfe0).
               pushResult(0);
               break;
@@ -1637,10 +1718,12 @@ export class SiglusVm {
             const form = receiverPath.length ? this.propertyForm(frame, receiverPath) : undefined;
             const declaredList =
               elementOwner(receiverPath[0]!) === userProperty && receiverPath.length === 1;
-            const localDeclaration = receiverPath[0] === localRoot && receiverPath.length === 2 &&
+            const localDeclaration =
+              receiverPath[0] === localRoot &&
+              receiverPath.length === 2 &&
               elementOwner(receiverPath[1]!) === callProperty
-              ? [...frame.declarations.keys()][elementIndex(receiverPath[1]!)]
-              : undefined;
+                ? [...frame.declarations.keys()][elementIndex(receiverPath[1]!)]
+                : undefined;
             const listKey = declaredList
               ? (elementIndex(receiverPath[0]!) >= this.pack.properties.length / 2
                   ? frame.scene.name + ':'
@@ -1684,7 +1767,8 @@ export class SiglusVm {
               }
               if (member === 2 && args.length === 1) {
                 const nextSize = Math.max(0, Number(args[0]) | 0);
-                if (localDeclaration !== undefined) frame.localListSizes.set(localDeclaration, nextSize);
+                if (localDeclaration !== undefined)
+                  frame.localListSizes.set(localDeclaration, nextSize);
                 else if (listKey !== undefined) this.declaredListSizes.set(listKey, nextSize);
                 const store = receiverPath[0] === localRoot ? frame.locals : this.globals;
                 const prefix = (listKey ?? receiverPath.join('.')) + '.-1.';
@@ -1705,7 +1789,11 @@ export class SiglusVm {
                 const rawFirst = args[0];
                 const rawLast = args[1];
                 const rawValue = args.length >= 3 ? args[2] : 0;
-                if (typeof rawFirst !== 'number' || typeof rawLast !== 'number' || typeof rawValue !== 'number')
+                if (
+                  typeof rawFirst !== 'number' ||
+                  typeof rawLast !== 'number' ||
+                  typeof rawValue !== 'number'
+                )
                   throw new Error('Invalid Siglus list clear range');
                 const first = rawFirst | 0;
                 const last = rawLast | 0;
@@ -1719,15 +1807,20 @@ export class SiglusVm {
                 break;
               }
             }
-            if ((declaredList || localDeclaration !== undefined) &&
-                ((member === 10 && form === 11) || (member === 3 && form === 21))) {
+            if (
+              (declaredList || localDeclaration !== undefined) &&
+              ((member === 10 && form === 11) || (member === 3 && form === 21))
+            ) {
               const store = localDeclaration === undefined ? this.globals : frame.locals;
               const prefix = (listKey ?? receiverPath.join('.')) + '.';
               for (const key of store.keys()) {
                 if (key.startsWith(prefix)) store.delete(key);
               }
               if (declaredList && listKey !== undefined) this.declaredListSizes.delete(listKey);
-              if (localDeclaration !== undefined && frame.localListInitialSizes.has(localDeclaration)) {
+              if (
+                localDeclaration !== undefined &&
+                frame.localListInitialSizes.has(localDeclaration)
+              ) {
                 frame.localListSizes.set(
                   localDeclaration,
                   frame.localListInitialSizes.get(localDeclaration)!,
@@ -1759,9 +1852,10 @@ export class SiglusVm {
                 typeof receiver === 'string'
                   ? this.stringCommand(receiver, member, args)
                   : this.services.command(command);
-              result = handled && typeof handled === 'object' && 'then' in handled
-                ? await handled
-                : handled;
+              result =
+                handled && typeof handled === 'object' && 'then' in handled
+                  ? await handled
+                  : handled;
             } finally {
               frame.pendingRetForm = undefined;
             }
@@ -1843,13 +1937,16 @@ export class SiglusVm {
         return foldAscii(receiver);
       case 7: {
         // Native 1.1.141.3 0x55e30c: signed int32 display-column limit (1 halfwidth / 2 fullwidth).
+        // The width loop steps per UTF-16 code unit (`movzx word [esi]; add esi,2`
+        // at 0x55e358/0x55e392), so an astral character counts as two width-2
+        // units and the cut may split a surrogate pair.
         const limit = arg0;
         let width = 0;
         let end = 0;
-        for (const character of receiver) {
-          width += charWidth(character);
+        for (let index = 0; index < receiver.length; index++) {
+          width += charWidth(receiver[index]!);
           if (width > limit) break;
-          end += character.length;
+          end = index + 1;
         }
         return receiver.slice(0, end);
       }
@@ -1872,8 +1969,10 @@ export class SiglusVm {
       }
       case 5: {
         // 1.1.80.8 0x645ac3: str.len returns halfwidth(1)/fullwidth(2) display-column width.
+        // Native iterates UTF-16 code units (0x55e284 `add esi,2` loop), so a
+        // surrogate pair contributes 2+2 rather than one code point's width.
         let width = 0;
-        for (const character of receiver) width += charWidth(character);
+        for (let index = 0; index < receiver.length; index++) width += charWidth(receiver[index]!);
         return width;
       }
       case 6:
@@ -1888,7 +1987,9 @@ export class SiglusVm {
         const limit = (rawStart + (Number(args[1] ?? 0) | 0)) | 0;
         let col = 0;
         let out = '';
-        for (const character of receiver) {
+        // Per-code-unit scan (`add esi,2` at 0x55e69f/0x55e6be), as in case 7.
+        for (let index = 0; index < receiver.length; index++) {
+          const character = receiver[index]!;
           const width = charWidth(character);
           if (col < rawStart) {
             col += width;
@@ -1902,8 +2003,10 @@ export class SiglusVm {
       }
       case 9: {
         // Native 1.1.141.3 0x55e3ec: signed int32 display-column limit scanning backwards.
+        // Steps per UTF-16 code unit from the end (`movzx word [edx-2]` at
+        // 0x55e450), so split('') not code points.
         const limit = arg0;
-        const chars = [...receiver];
+        const chars = receiver.split('');
         let width = 0;
         let begin = chars.length;
         while (begin > 0) {
@@ -1914,10 +2017,14 @@ export class SiglusVm {
         return chars.slice(begin).join('');
       }
       case 10:
-        return foldAscii(receiver).indexOf(foldAscii(String(args[0])));
+        // Native 0x55e6de: needle is copied from the argstruct string slot
+        // (+0xc at 0x55e6fc); a missing/non-string arg reads the zeroed
+        // default '' entry, so find('') == 0 rather than searching "undefined".
+        return foldAscii(receiver).indexOf(foldAscii(typeof args[0] === 'string' ? args[0] : ''));
       case 11: {
         // 1.1.141.3 0x55e792..0x55e7df (std::wstring::rfind): empty needle returns receiver.length via cmovb.
-        const needle = foldAscii(String(args[0] ?? ''));
+        // Missing/non-string needle reads the default '' argstruct slot (0x55e763).
+        const needle = foldAscii(typeof args[0] === 'string' ? args[0] : '');
         return foldAscii(receiver).lastIndexOf(needle);
       }
       case 12: {
