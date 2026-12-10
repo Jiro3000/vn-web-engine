@@ -1937,9 +1937,10 @@ test('Audit B: DrawObject persistent field parity across SerializedDrawObject, s
   const serFnEnd = objectEventsSrc.indexOf('\n}\n', serFnStart);
   const serFnBody = objectEventsSrc.slice(serFnStart, serFnEnd);
 
-  const deserStart = playerSrc.indexOf('private async deserializeDrawObject(');
-  const deserEnd = playerSrc.indexOf('\n  private saveSlotAddress(', deserStart);
-  const deserBody = playerSrc.slice(deserStart, deserEnd);
+  const saveSlotsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'save-slots.ts'), 'utf8');
+  const deserStart = saveSlotsSrc.indexOf('export async function siglusDeserializeDrawObject');
+  const deserEnd = saveSlotsSrc.indexOf('\nexport function siglusLocalCaptureGraphic(', deserStart);
+  const deserBody = saveSlotsSrc.slice(deserStart, deserEnd > deserStart ? deserEnd : undefined);
 
   for (const field of drawFields) {
     if (ephemeralFields.has(field)) continue;

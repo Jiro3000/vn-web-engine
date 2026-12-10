@@ -421,10 +421,10 @@ const GAMEEXE_TEMPLATE_READERS = [
   {re: /^FLICK_SCENE\.NNN\.(?:ANGLE|SCENE)$/, verify: ({player, flick}) => /FLICK_SCENE\./.test(player + flick)},
   {re: /^FONT_FILE\.NNN\.NAME$/, verify: ({display}) => /FONT_FILE\./.test(display) || /FONT_FILE/.test(display)},
   {re: /^ICON\.NNN\.(?:CNT|FILE|SPEED)$/, verify: ({mwnd}) => /ICON\.\$\{/.test(mwnd)},
-  {re: /^OBJECT\.(?:\d+(?:-\d+)?|NNN)\.(?:SAVE|USE)$/, verify: ({player}) => /OBJECT\.\$\{/.test(player)},
+  {re: /^OBJECT\.(?:\d+(?:-\d+)?|NNN)\.(?:SAVE|USE)$/, verify: ({player, saveSlots}) => /OBJECT\.\$\{/.test(player + (saveSlots ?? ''))},
   {re: /^JOYPAD\.MSGBK_(?:DPAD|LEFT_STICK)_CONTROL_MODE$/, verify: ({player}) => /JOYPAD\.MSGBK_\$\{/.test(player)},
   {re: /^JOYPAD\.SHORTCUT\.NNN\.(?:COND|KEY|SCENE)$/, verify: ({player}) => /JOYPAD\.SHORTCUT\./.test(player)},
-  {re: /^MESSAGE_BACK_SAVE\.INTERVAL$/, verify: ({player}) => /MESSAGE_BACK_SAVE/.test(player)},
+  {re: /^MESSAGE_BACK_SAVE\.INTERVAL$/, verify: ({player, saveSlots}) => /MESSAGE_BACK_SAVE/.test(player + (saveSlots ?? ''))},
   {re: /^MSGBK_ITEM\.(?:CLOSE_BTN|KOE_BTN|LOAD_BTN|MSG_DOWN_BTN|MSG_UP_BTN|SLIDER)\.(?:FILE|POS|SE)$/, verify: ({display}) => /MSGBK_ITEM\./.test(display)},
   {re: /^MWND\.NNN\.(?:OPEN|CLOSE)_ANIME_(?:TYPE|TIME)$/, verify: ({mwnd}) => /OPEN' : 'CLOSE'\}_ANIME_/.test(mwnd)},
   {re: /^NAMAE$/, verify: ({player}) => /nameEntries/.test(player)},
@@ -760,7 +760,9 @@ function auditStateContracts(sources) {
   const unrenderedFields = [];
   for (const f of drawFields) {
     if (INTENTIONAL_NON_RENDER_DRAW_FIELDS.has(f) || RUNTIME_ONLY_DRAW_FIELDS.has(f)) continue;
-    const inPlayer = (sources.player.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
+    const inPlayer =
+      (sources.player.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.saveSlots ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     const inRender = (displayRenderOnly.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     if (inPlayer > 0 && inRender === 0) {
       unrenderedFields.push({field: f, playerRefs: inPlayer});
@@ -1030,6 +1032,7 @@ const sources = {
   textLayout: fs.readFileSync(path.join(SIGLUS_DIR, 'text-layout.ts'), 'utf8'),
   audio: fs.readFileSync(AUDIO_PATH, 'utf8'),
   audioDispatch: fs.readFileSync(path.join(SIGLUS_DIR, 'audio-dispatch.ts'), 'utf8'),
+  saveSlots: fs.readFileSync(path.join(SIGLUS_DIR, 'save-slots.ts'), 'utf8'),
   mwnd: fs.readFileSync(MWND_PATH, 'utf8'),
   selbtn: fs.readFileSync(SELBTN_PATH, 'utf8'),
   vm: fs.readFileSync(VM_PATH, 'utf8'),

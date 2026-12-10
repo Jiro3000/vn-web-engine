@@ -554,7 +554,7 @@ const ROOT_DISPATCH_MAP = {
   55: {anchor: 'dispatcher.mwnd', name: 'koekoe', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts', 'src/engines/siglus/audio-dispatch.ts']},
   57: {anchor: 'dispatcher.mwnd', name: 'close', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   62: {anchor: 'dispatcher.mwnd', name: 'namae', ts: ['src/engines/siglus/player.ts']},
-  63: {anchor: 'dispatcher.syscom', name: 'syscom', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/configuration.ts']},
+  63: {anchor: 'dispatcher.syscom', name: 'syscom', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/configuration.ts', 'src/engines/siglus/save-slots.ts']},
   64: {anchor: 'dispatcher.script', name: 'script', ts: ['src/engines/siglus/player.ts']},
   65: {anchor: 'dispatcher.excall', name: 'excall', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   70: {anchor: 'dispatcher.screen', name: 'screen', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},

@@ -260,6 +260,43 @@ import {
 } from './syscom-state.js';
 export {resolveSiglusMovieSource, siglusInitDefaults};
 
+import {
+  siglusAttachHistoryToSave,
+  siglusCaptureFileKey,
+  siglusDeserializeDrawObject,
+  siglusLocalCaptureGraphic,
+  siglusNewestSlot,
+  siglusObjectPersisted,
+  siglusParseConfigInt32,
+  siglusQuickSlotAt,
+  siglusQuickUnifiedSlot,
+  siglusSaveCount,
+  siglusSaveHistorySlice,
+  siglusSaveSlot,
+  siglusSaveSlotAddress,
+  siglusUnifiedSlot,
+  type SiglusSaveSlotState,
+  type SiglusSlotSave,
+} from './save-slots.js';
+export {
+  siglusAttachHistoryToSave,
+  siglusCaptureFileKey,
+  siglusDeserializeDrawObject,
+  siglusLocalCaptureGraphic,
+  siglusNewestSlot,
+  siglusObjectPersisted,
+  siglusParseConfigInt32,
+  siglusQuickSlotAt,
+  siglusQuickUnifiedSlot,
+  siglusSaveCount,
+  siglusSaveHistorySlice,
+  siglusSaveSlot,
+  siglusSaveSlotAddress,
+  siglusUnifiedSlot,
+  type SiglusSaveSlotState,
+  type SiglusSlotSave,
+};
+
 export interface SiglusGame {
   files: ReadonlyMap<string, ByteSource>;
   pack: SiglusScenePack;
@@ -3142,37 +3179,21 @@ export class SiglusPlayer {
   }
 
   private attachHistoryToSave(base: PlayerSave): PlayerSave {
-    const history = this.backlog.slice(
-      Math.max(
-        0,
-        this.backlog.length - this.saveCount('MESSAGE_BACK_SAVE.CNT', 0, 10000),
-      ),
+    return siglusAttachHistoryToSave(
+      this as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>,
+      base,
     );
-    const historyPoints: [number, HistoryPoint][] = [];
-    for (const [index, entry] of history.entries()) {
-      const point = this.historyPoints.get(entry);
-      if (point) historyPoints.push([index, point]);
-    }
-    return {...base, history, historyPoints, historyNext: this.historyNext || undefined};
   }
 
   private captureSave(waitsForInput = true, includeHistory = true, commandResult = 0): PlayerSave {
     const now = performance.now();
     const {background} = this.root.dataset;
     const bgmPlayback = this.audio.bgmCheckpoint();
-    const history = includeHistory
-      ? this.backlog.slice(
-          Math.max(
-            0,
-            this.backlog.length - this.saveCount('MESSAGE_BACK_SAVE.CNT', 0, 10000),
-          ),
-        )
+    const savedHistory = includeHistory
+      ? siglusSaveHistorySlice(this as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>)
       : undefined;
-    const historyPoints: [number, HistoryPoint][] = [];
-    for (const [index, entry] of history?.entries() ?? []) {
-      const point = this.historyPoints.get(entry);
-      if (point) historyPoints.push([index, point]);
-    }
+    const history = savedHistory?.history;
+    const historyPoints: [number, HistoryPoint][] = savedHistory?.historyPoints ?? [];
     return {
       version: 1,
       vm: this.vm.checkpoint(commandResult),
@@ -3411,273 +3432,35 @@ export class SiglusPlayer {
     saved: SerializedDrawObject,
     anchored = false,
   ): Promise<DrawObject> {
-    const now = performance.now();
-    const sourceClipBounds = saved.sourceClip ?? saved.sourceClipBounds;
-    const restoreAxisEvents = (
-      savedEvents?: SerializedDrawObject['positionEvents'],
-    ): DrawObject['positionEvents'] => {
-      if (!savedEvents) return undefined;
-      const out: NonNullable<DrawObject['positionEvents']> = {};
-      for (const axis of ['x', 'y'] as const) {
-        const ev = savedEvents[axis];
-        if (ev)
-          out[axis] = {
-            from: ev.from,
-            started: now - ev.elapsed,
-            time: {...ev.time},
-            savedElapsed: ev.elapsed,
-            ...(anchored ? {anchored: true} : {}),
-          };
-      }
-      return out.x || out.y ? out : undefined;
-    };
-    const offsetEvents: NonNullable<DrawObject['offsetEvents']> = {};
-    if (saved.offsetEvents) {
-      for (const axis of ['x', 'y'] as const) {
-        const events = saved.offsetEvents[axis];
-        if (events?.length) offsetEvents[axis] = new Map(events.map(([index, event]) => [index, {
-          from: event.from,
-          ...(event.to !== undefined ? {to: event.to} : {}),
-          started: now - event.elapsed,
-          time: {...event.time},
-          ...(anchored ? {anchored: true} : {}),
-        }]));
-      }
-    }
-    const intEvents = saved.intEvents?.length
-      ? new Map(
-          saved.intEvents.map(([key, ev]) => {
-            const started = now - ev.elapsed;
-            return [
-              key,
-              {
-                mode: ev.mode,
-                from: ev.from,
-                target: ev.target,
-                duration: ev.duration,
-                delay: ev.delay,
-                easing: ev.easing,
-                started,
-                endAt: ev.mode === 0 ? started + ev.duration + ev.delay : Infinity,
-                savedElapsed: ev.elapsed,
-                ...(anchored ? {anchored: true} : {}),
-              },
-            ] as [string, ObjectIntEvent];
-          }),
-        )
-      : undefined;
-    const restoredOpacity = saved.opacity ? ([...saved.opacity.values] as NonNullable<DrawObject['opacity']>) : undefined;
-    if (anchored && restoredOpacity) (this.anchoredOpacities ??= new WeakSet()).add(restoredOpacity);
-    const restoredMovement = saved.movement ? ([...saved.movement.values] as NonNullable<DrawObject['movement']>) : undefined;
-    if (anchored && restoredMovement) (this.anchoredMovements ??= new WeakSet()).add(restoredMovement);
-    const object: DrawObject = {
-      type: saved.type,
-      name: saved.name,
-      frames: [],
-      x: saved.x,
-      y: saved.y,
-      z: saved.z,
-      visible: saved.visible,
-      layer: saved.layer,
-      order: saved.order,
-      world: saved.world,
-      transparency: saved.transparency,
-      opacity: restoredOpacity,
-      opacityElapsed: saved.opacity?.elapsed,
-      trOffsets: saved.trOffsets?.slice(),
-      flags: saved.flags?.slice(),
-      pattern: saved.pattern,
-      scale: saved.scale ? [saved.scale[0], saved.scale[1]] : undefined,
-      scaleZ: saved.scaleZ,
-      scaleEvents: restoreAxisEvents(saved.scaleEvents),
-      rotateX: saved.rotateX,
-      rotateY: saved.rotateY,
-      rotateZ: saved.rotateZ,
-      center: saved.center ? [saved.center[0], saved.center[1]] : undefined,
-      centerZ: saved.centerZ,
-      centerRep: saved.centerRep ? [saved.centerRep[0], saved.centerRep[1]] : undefined,
-      centerRepZ: saved.centerRepZ,
-      colorProps: saved.colorProps ? {...saved.colorProps} : undefined,
-      intEvents: intEvents,
-      mask: saved.mask,
-      blend: saved.blend,
-      tonecurveNo: saved.tonecurveNo,
-      wipeCopy: saved.wipeCopy,
-      wipeErase: saved.wipeErase,
-      clickDisable: saved.clickDisable,
-      fogUse: saved.fogUse,
-      culling: saved.culling,
-      alphaTest3d: saved.alphaTest3d,
-      alphaBlend3d: saved.alphaBlend3d,
-      lightNo: saved.lightNo,
-      childSortType: saved.childSortType,
-      emoteRepX: saved.emoteRepX,
-      emoteRepY: saved.emoteRepY,
-      emote: saved.emote
-        ? {...saved.emote, slots: saved.emote.slots.map((slot) => ({...slot}))}
-        : undefined,
-      rect: saved.rect ? {...saved.rect} : undefined,
-      positionEvents: restoreAxisEvents(saved.positionEvents),
-      positionOffsets: saved.positionOffsets
-        ? {
-            x: saved.positionOffsets.x?.slice(),
-            y: saved.positionOffsets.y?.slice(),
-            ...(saved.positionOffsets.z ? {z: saved.positionOffsets.z.slice()} : {}),
-          }
-        : undefined,
-      offsetEventCounts: saved.offsetEventCounts && {...saved.offsetEventCounts},
-      offsetEvents: offsetEvents.x || offsetEvents.y ? offsetEvents : undefined,
-      patternCycle: saved.patternCycle
-        ? {
-            count: saved.patternCycle.count,
-            duration: saved.patternCycle.duration,
-            started: now - saved.patternCycle.elapsed,
-            savedElapsed: saved.patternCycle.elapsed,
-            ...(anchored ? {anchored: true} : {}),
-          }
-        : undefined,
-      frameActionChannelCount: saved.frameActionChannelCount,
-      button: saved.button ? {...saved.button} : undefined,
-      buttonCall: saved.buttonCall ? {...saved.buttonCall} : undefined,
-      childCount: saved.childCount,
-      movieMeta: saved.movieMeta ? {...saved.movieMeta} : undefined,
-      text: saved.text ? {...saved.text} : undefined,
-      weather: saved.weather
-        ? {mode: saved.weather.mode, params: {...saved.weather.params}, started: now}
-        : undefined,
-      gan: saved.gan ? {...saved.gan} : undefined,
-      number: saved.number ? {...saved.number} : undefined,
-      clip: saved.clip ? [...saved.clip] : undefined,
-      sourceClipEnabled: saved.sourceClip ? true : saved.sourceClipEnabled,
-      sourceClipBounds: sourceClipBounds ? [...sourceClipBounds] : undefined,
-      renderFlags: saved.renderFlags,
-      // Older saves stored these button flags as booleans; Number() maps them to 1/0.
-      pushKeep: saved.pushKeep === undefined ? undefined : Number(saved.pushKeep),
-      alphaTest: saved.alphaTest === undefined ? undefined : Number(saved.alphaTest),
-      disabled: saved.disabled,
-      buttonState: saved.buttonState,
-      horizontalMotion: saved.horizontalMotion
-        ? {
-            from: saved.horizontalMotion.from,
-            duration: saved.horizontalMotion.duration,
-            delay: saved.horizontalMotion.delay,
-            easing: saved.horizontalMotion.easing,
-            started: now - saved.horizontalMotion.elapsed,
-            savedElapsed: saved.horizontalMotion.elapsed,
-            ...(anchored ? {anchored: true} : {}),
-          }
-        : undefined,
-      movement: restoredMovement,
-      movementStarted: saved.movement ? now - saved.movement.elapsed : undefined,
-      movementElapsed: saved.movement?.elapsed,
-    };
-    if (saved.rect) {
-      const {left, top, right, bottom, r, g, b, a} = saved.rect;
-      object.frames = [
-        this.display.rectangle(
-          Math.max(0, right - left),
-          Math.max(0, bottom - top),
-          r,
-          g,
-          b,
-          a,
-          left,
-          top,
-        ),
-      ];
-    } else if (saved.number && saved.name) {
-      const frame = await this.display.numberGraphic(saved.name, saved.number);
-      if (frame) object.frames = [frame];
-    } else if (saved.movieMeta && saved.name) {
-      const basename = 'mov/' + saved.name.toLowerCase();
-      // Native OMV resolver 0x61db90: only '<name>.omv' (Pillar2 #186).
-      const source = this.game.files.get(basename + '.omv');
-      if (source) {
-        const movie = await SiglusOmvPlayback.open(
-          source,
-          this.controller.signal,
-          saved.movieMeta.loop,
-        );
-        this.objectMovies.add(movie);
-        object.movie = movie;
-        if (!saved.movieMeta.readyOnly) movie.play();
-      }
-    } else if (saved.type === 11) {
-      const frame = await this.localCaptureGraphic(saved.name);
-      if (frame) object.frames = [frame];
-    } else if (saved.name && !saved.weather && !saved.text) {
-      const pat = Math.max(0, saved.pattern);
-      object.frames[pat] = await this.display.objectGraphic(saved.name, pat);
-    }
-    if (saved.children?.length) {
-      const children = new Map<number, DrawObject>();
-      for (const [childId, childSaved] of saved.children) {
-        children.set(childId, await this.deserializeDrawObject(childSaved, anchored));
-      }
-      object.children = children;
-    }
-    return object;
+    return siglusDeserializeDrawObject(
+      this as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>,
+      saved,
+      anchored,
+    );
   }
 
-  /**
-   * Native Gameexe save-count fields (loader 0x69cc29…): `%d` parse via leaf
-   * 0x6be110 (digit prefix, int32 wrap), then signed range validation via
-   * 0x6a2d80; parse/validation failure retains the preset default
-   * (SAVE 10, QUICK 3, END 0, INNER 0, HISTORY 100, MSG_BACK 0, SEL 1).
-   */
   private saveCount(key: string, preset: number, max: number, min = 0): number {
-    const raw = this.game?.config?.get(key);
-    if (raw === undefined) return preset;
-    let i = 0;
-    while (i < raw.length && ' \t\n\v\f\r'.includes(raw[i]!)) i++;
-    let sign = 1;
-    if (raw[i] === '+') i++;
-    else if (raw[i] === '-') {
-      sign = -1;
-      i++;
-    }
-    let acc = 0;
-    let digits = 0;
-    while (i < raw.length) {
-      const digit = raw.charCodeAt(i) - 0x30;
-      if (digit < 0 || digit > 9) break;
-      acc = (Math.imul(acc, 10) + digit) | 0;
-      digits++;
-      i++;
-    }
-    if (!digits) return preset;
-    const val = Math.imul(acc, sign);
-    return val >= min && val <= max ? val : preset;
+    return siglusSaveCount(
+      this as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>,
+      key,
+      preset,
+      max,
+      min,
+    );
   }
 
-  /**
-   * OBJECT.nnn.USE / OBJECT.nnn.SAVE gates (parser 0x69e43a: 'USE = %d' at
-   * 0xa766f0 -> byte +0x22420, 'SAVE = %d' at 0xa77104 -> byte +0x22421,
-   * setne on the parsed value). Save/restore serialization loops
-   * (0x600cc9/0x600d39) skip objects whose USE or SAVE byte is zero.
-   * Only explicitly configured keys gate inclusion.
-   */
   private objectPersisted(id: number): boolean {
-    const config = this.game?.config;
-    if (!config) return true;
-    const enabled = (suffix: string): boolean => {
-      const raw = config.get(`OBJECT.${String(id).padStart(3, '0')}.${suffix}`);
-      if (raw === undefined) return true;
-      const match = /^\s*([+-]?\d+)/.exec(raw);
-      return match !== null && Number.parseInt(match[1]!, 10) !== 0;
-    };
-    return enabled('USE') && enabled('SAVE');
+    return siglusObjectPersisted(
+      this as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>,
+      id,
+    );
   }
 
   private saveSlotAddress(number: number): [Map<number, PlayerSave>, number] {
-    // The slot browser addresses quick saves and end saves directly after ordinary saves.
-    const count = this.saveCount('SAVE.CNT', 10, 10000);
-    const quickCount = this.saveCount('QUICK_SAVE.CNT', 3, 10000);
-    const endCount = this.saveCount('END_SAVE.CNT', 0, 1);
-    if (number >= count && number < count + quickCount) return [this.quickSaves, number - count];
-    if (number >= count + quickCount && number < count + quickCount + endCount)
-      return [this.endSaves, number - count - quickCount];
-    return [this.saves, number];
+    return siglusSaveSlotAddress(
+      this as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>,
+      number,
+    );
   }
 
   private rememberSelection(save: PlayerSave): void {
@@ -3699,14 +3482,10 @@ export class SiglusPlayer {
   }
 
   private saveSlot(number: number): PlayerSave | undefined {
-    const abs = number | 0;
-    const total =
-      this.saveCount('SAVE.CNT', 10, 10000) +
-      this.saveCount('QUICK_SAVE.CNT', 3, 10000) +
-      this.saveCount('END_SAVE.CNT', 0, 1);
-    if (abs < 0 || abs >= total) return undefined;
-    const [slots, slot] = this.saveSlotAddress(abs);
-    return slots.get(slot);
+    return siglusSaveSlot(
+      this as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>,
+      number,
+    );
   }
 
   private async openSaveStore(): Promise<void> {
@@ -3764,10 +3543,7 @@ export class SiglusPlayer {
   }
 
   private captureFileKey(name: string): string | undefined {
-    const path = name.replaceAll('\\', '/').toLowerCase();
-    if (/[<>:"|?*\u0000-\u001f]/.test(path) || path.split('/').some((part) => !part || part === '.' || part === '..'))
-      return;
-    return `capture:${path}`;
+    return siglusCaptureFileKey(name);
   }
 
   private async storeCapture(
@@ -3787,13 +3563,10 @@ export class SiglusPlayer {
   }
 
   private async localCaptureGraphic(name: string) {
-    const key = this.captureFileKey(name);
-    const bytes = key && (await this.saveStore?.snapshot())?.get(key);
-    // Member-314 bmp captures store BMP bytes (footer included); decode by
-    // the key's extension (native 0x637d10/0x636220 stem load, Pillar2 #1295).
-    return bytes
-      ? this.display.capturedGraphic(bytes, name.toLowerCase().endsWith('.bmp'))
-      : undefined;
+    return siglusLocalCaptureGraphic(
+      this as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>,
+      name,
+    );
   }
 
   private async captureFileCommand(member: number, args: Argument[], named: readonly number[]): Promise<number> {
@@ -3903,36 +3676,13 @@ export class SiglusPlayer {
     count = Infinity,
     base = 0,
   ): number {
-    // Native scans (overall 0x6b2630 / ranged 0x65d040): iterate absolute
-    // slots ascending from `start` for `count` steps (overall form scans
-    // the whole range), skipping slot<0 and absolute>=bound and missing
-    // saves; ranged count<=0 -> -1. Accept candidate iff (time,title) >=
-    // best (compare 0x65c760: time fields +8..+0x24 lexicographic, then
-    // UTF-16 title at +0x428; exact tie accepts the later slot).
-    if (count <= 0) return -1;
-    const saveCnt = this.saveCount('SAVE.CNT', 10, 10000);
-    const bound =
-      base === 0 ? saveCnt : saveCnt + this.saveCount('QUICK_SAVE.CNT', 3, 10000) + this.saveCount('END_SAVE.CNT', 0, 1);
-    const steps = count === Infinity ? bound - base : count;
-    let newest = -1;
-    let bestTimestamp = -Infinity;
-    let bestTitle = '';
-    for (let i = 0; i < steps; i++) {
-      const slot = start + i;
-      if (slot < 0) continue;
-      const absolute = base + slot;
-      if (absolute < 0 || absolute >= bound) continue;
-      const save = slots.get(slot);
-      if (!save) continue;
-      const timestamp = save.timestamp ?? 0;
-      const title = save.title ?? '';
-      if (newest < 0 || timestamp > bestTimestamp || (timestamp === bestTimestamp && title >= bestTitle)) {
-        newest = slot;
-        bestTimestamp = timestamp;
-        bestTitle = title;
-      }
-    }
-    return newest;
+    return siglusNewestSlot(
+      this as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>,
+      slots,
+      start,
+      count,
+      base,
+    );
   }
 
   private saveTitle = '';
@@ -7378,26 +7128,16 @@ export class SiglusPlayer {
         if (member === 338) return Number(Boolean(entry && entry.voices.length > 0));
         return Number(Boolean(entry && this.historyPoints.has(entry)));
       }
-      const quickCountOf = (key: string, preset: number, max: number): number => {
-        const parsed = configIntPrefix(this.game?.config?.get(key), preset);
-        return parsed >= 0 && parsed <= max ? parsed : preset;
-      };
-      const unifiedSlot = (absRaw: number): [Map<number, PlayerSave>, number] | undefined => {
-        const saveCnt = quickCountOf('SAVE.CNT', 10, 10000);
-        const quickCnt = quickCountOf('QUICK_SAVE.CNT', 3, 10000);
-        const total = saveCnt + quickCnt + quickCountOf('END_SAVE.CNT', 0, 1);
-        const abs = absRaw | 0;
-        if (abs < 0 || abs >= total) return undefined;
-        if (abs < saveCnt) return [this.saves, abs];
-        if (abs < saveCnt + quickCnt) return [this.quickSaves, abs - saveCnt];
-        return [this.endSaves, abs - saveCnt - quickCnt];
-      };
+      // Unified addressing via save-slots.ts: the same %d/range counts as
+      // siglusSaveCount (loader 0x69cc29) instead of a configIntPrefix copy,
+      // with the total bound of getter 0x6b2360 (0x6b23bf).
+      const saveSlotState = this as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>;
+      const unifiedSlot = (absRaw: number): [Map<number, PlayerSave>, number] | undefined =>
+        siglusUnifiedSlot(saveSlotState, absRaw);
       const quickUnifiedSlot = (rel: number): [Map<number, PlayerSave>, number] | undefined =>
-        unifiedSlot(((rel | 0) + quickCountOf('SAVE.CNT', 10, 10000)) | 0);
-      const quickSlotAt = (rel: number): PlayerSave | undefined => {
-        const addr = quickUnifiedSlot(rel);
-        return addr ? addr[0]?.get(addr[1]) : undefined;
-      };
+        siglusQuickUnifiedSlot(saveSlotState, rel);
+      const quickSlotAt = (rel: number): PlayerSave | undefined =>
+        siglusQuickSlotAt(saveSlotState, rel);
       if (member === 69 || member === 169)
         return Number(Boolean(member === 69 ? this.saveSlot(n(0)) : quickSlotAt(n(0))));
       if (member === 79 || member === 170)
@@ -7857,6 +7597,18 @@ export class SiglusPlayer {
       if (member === 271) {
         const endCount = this.saveCount('END_SAVE.CNT', 0, 1);
         if (endCount <= 0 || !this.syscomMenuFlags('SAVE')[1] || !this.savePoint) return 0;
+        // Native end_save leaf 0x66c370: arg0 is the overwrite-confirm flag
+        // (EDX at 0x56ae6b); with the +0x19b dialog flag and an existing
+        // end-save file it prompts via 0x61ab30 and IDNO (7, cmp at
+        // 0x66c415) declines with return 0 before the write and SE.004.
+        if (
+          n(0) &&
+          this.dialogConfirmEnabled &&
+          this.endSaves.get(0) &&
+          this.saveOverwriteConfirm &&
+          !(await this.saveOverwriteConfirm(0))
+        )
+          return 0;
         await this.writeSlot(this.endSaves, 0, {...this.savePoint, timestamp: Date.now()});
         if (n(1)) await this.playSystemSound(4);
         return 1;

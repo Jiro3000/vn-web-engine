@@ -13,6 +13,7 @@ import {
 } from './syscom-state.js';
 import {evalSiglusCounterValue, type RealCounter} from './world-state.js';
 import type {Argument, Value} from './vm.js';
+import {siglusSaveCount, type SiglusSaveSlotState} from './save-slots.js';
 
 /**
  * One native frame_action storage slot (anemoi SiglusEngine.exe):
@@ -246,7 +247,12 @@ function recordSiglusFrameActionUnhandled(
   bucket.set(key, {count: 1, scene: scene ?? pos?.scene ?? '', line: pos?.line ?? -1});
 }
 
-/** Native Gameexe save-count parse (loader 0x69cc29): %d digit prefix, int32 wrap, range else preset. */
+/**
+ * Native Gameexe save-count parse (loader 0x69cc29): %d digit prefix, int32
+ * wrap, range else preset; shared with save-slots.ts (siglusSaveCount).
+ * A state double's own/prototype saveCount helper, when present, still
+ * wins (plain-object .call() compatibility).
+ */
 function siglusFrameActionSaveCount(
   state: SiglusFrameActionState,
   key: string,
@@ -255,28 +261,7 @@ function siglusFrameActionSaveCount(
   min = 0,
 ): number {
   if (typeof state.saveCount === 'function') return state.saveCount(key, preset, max, min);
-  const raw = state.game?.config?.get(key);
-  if (raw === undefined) return preset;
-  let i = 0;
-  while (i < raw.length && ' \t\n\v\f\r'.includes(raw[i]!)) i++;
-  let sign = 1;
-  if (raw[i] === '+') i++;
-  else if (raw[i] === '-') {
-    sign = -1;
-    i++;
-  }
-  let acc = 0;
-  let digits = 0;
-  while (i < raw.length) {
-    const digit = raw.charCodeAt(i) - 0x30;
-    if (digit < 0 || digit > 9) break;
-    acc = (Math.imul(acc, 10) + digit) | 0;
-    digits++;
-    i++;
-  }
-  if (!digits) return preset;
-  const val = Math.imul(acc, sign);
-  return val >= min && val <= max ? val : preset;
+  return siglusSaveCount(state as unknown as SiglusSaveSlotState, key, preset, max, min);
 }
 
 export function siglusFrameActionState(
