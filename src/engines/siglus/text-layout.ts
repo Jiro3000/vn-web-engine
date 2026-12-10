@@ -3,6 +3,10 @@ import type {SiglusFontChoice} from './configuration.js';
 
 export interface SiglusTextFragment {
   text: string;
+  /** Backlog image entry (global.insert_msgbk_img): graphic name; text stays ''. */
+  image?: string;
+  /** Backlog image x offset (native entry dword at +0x20c, default 0). */
+  imageX?: number;
   ruby?: string;
   color?: number;
   /** Active layer font size at append time (native layer +0xf0); absence = window default. */

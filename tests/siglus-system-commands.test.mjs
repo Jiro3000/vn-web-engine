@@ -378,8 +378,8 @@ test('system calendar/existence/language/time members (0x569322/0x569763/0x5697b
   assert.ok(assigned[0][2] >= 2020 && assigned[1][2] >= 1 && assigned[1][2] <= 12);
   assert.equal(
     await siglusSystemCommand(state, 14, cmd([92, 14], [])),
-    undefined,
-    'fewer than 8 refs falls through',
+    0,
+    'fewer than 8 refs still resolves: missing slots are zeroed defaults probed at 0x569333',
   );
 
   assert.equal(await siglusSystemCommand(state, 16, cmd([92, 16])), 'ja');

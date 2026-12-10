@@ -618,10 +618,12 @@ export async function siglusSystemCommand(
     // that same release byte (0x569686).
     return 0;
   }
-  if (member === 14 && args.length >= 8) {
+  if (member === 14) {
     // 0x569322 (get_calendar): GetLocalTime SYSTEMTIME order
     // (year, month, day, dayOfWeek, hour, min, sec, ms), stored through the
-    // bounded leaf 0x560da0 — invalid refs are skipped by vm.assign.
+    // bounded leaf 0x560da0 — invalid refs are skipped by vm.assign. All
+    // eight arg slots are always probed (stride 0x164 from +0x24 at
+    // 0x569333); missing slots hold the zeroed default ref and skip.
     const now = new Date();
     const values = [
       now.getFullYear(),

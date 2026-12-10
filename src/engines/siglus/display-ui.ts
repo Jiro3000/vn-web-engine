@@ -964,7 +964,25 @@ export async function siglusShowHistory(
     body.dataset.siglusHistoryText = '';
     body.style.cssText = `position:relative;margin-left:${textLeft}px;min-height:${fontSize + lineSpace!}px`;
     if (name && !msgBackInsertNl) body.append(name);
-    for (const {text, ruby} of entry.text) {
+    for (const {text, ruby, image, imageX} of entry.text) {
+      if (image) {
+        // Native backlog image entry (0x680ee0): drawn graphic, not text.
+        let imageNode: HTMLElement | undefined;
+        try {
+          imageNode = nodeOf(state, await graphicOf(state, image));
+        } catch {
+          imageNode = undefined;
+        }
+        if (imageNode) {
+          imageNode.dataset.siglusHistoryImage = '';
+          imageNode.style.position = 'relative';
+          imageNode.style.left = '0px';
+          imageNode.style.top = '0px';
+          if (imageX) imageNode.style.marginLeft = `${imageX}px`;
+          body.append(imageNode);
+          continue;
+        }
+      }
       if (!ruby) body.append(text);
       else {
         const annotation = document.createElement('ruby');

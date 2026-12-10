@@ -1309,9 +1309,11 @@ test('Phase 5 Ghidra fix: database root 105 dispatch (0x55fb30) supports check_i
   assert.equal(db.findStr(2, '\uFF41', false), -1);
   assert.equal(db.findStr(2, 'ALPHA', false), 10);
   // #86: indexed members bound-checked against validated DATABASE.CNT
-  // (lookup 0x5612a0 signed jle at 0x5612ec): out-of-range pushes nothing.
-  assert.equal(await call([105, -1, 1, 0], 10, 1), undefined, 'idx >= CNT pushes nothing');
-  assert.equal(await call([105, -1, -1, 0], 10, 1), undefined, 'negative idx pushes nothing');
+  // (lookup 0x5612a0 signed jle at 0x5612ec): the null slot je-exits at
+  // 0x5500d7 to the success tail 0x551e30 with the result untouched, so
+  // the web handler resolves to 0 instead of falling through unhandled.
+  assert.equal(await call([105, -1, 1, 0], 10, 1), 0, 'idx >= CNT leaves the untouched 0 result');
+  assert.equal(await call([105, -1, -1, 0], 10, 1), 0, 'negative idx leaves the untouched 0 result');
   assert.equal(await call([105, 1]), 1, 'member 1 returns validated CNT');
 });
 

@@ -4451,7 +4451,10 @@ export class SiglusPlayer {
           if (this.syscomMenuFlags('SAVE')[1]) this.rememberSelection(this.captureSave());
           break;
         case 149: // 1.1.141.3 at 0x550ec3 copies the current checkpoint to a temporary slot.
-          this.stagedSelectionSave = this.savePoint;
+          // Native 0x550ed3 calls the checkpoint copy leaf 0x65aa90 (+0x10 ->
+          // +0xf4), so later in-place savePoint edits (e.g. the thumbnail
+          // store at global 80) must not leak into the staged checkpoint.
+          this.stagedSelectionSave = this.savePoint ? {...this.savePoint} : undefined;
           break;
         case 150: // Commit the staged checkpoint to the selection history, then empty it.
           if (this.stagedSelectionSave) this.rememberSelection(this.stagedSelectionSave);
@@ -4767,9 +4770,15 @@ export class SiglusPlayer {
         case 122:
           this.display.setMessageSlide();
           break;
-        case 151:
-          this.display.repPosition(n(0), n(1));
+        case 151: {
+          // Native 1.1.141.3 0x551504 stores mwnd member 0x54 and jumps to the
+          // shared tail 0x5513a6, which resolves the current mwnd via 0x6598f0
+          // and dispatches 0x553e80 member 84 (0x554c3c pen offset) — the same
+          // handler as stage.mwnd[84], not a CSS translate of the window.
+          if (args.length === 0) this.display.resetMwndPenOffset?.();
+          else if (args.length === 2) this.display.setMwndPenOffset?.(n(0) | 0, n(1) | 0);
           break;
+        }
         case 152:
         case 153:
         case 154:
@@ -4821,9 +4830,15 @@ export class SiglusPlayer {
           }
           break;
         }
-        case 114: // global.insert_msgbk_img (0x54cf60): (filename, x)
-          this.appendHistory({name: '', text: [{text: `[image:${s(0)}]`}], voices: []});
+        case 114: {
+          // global.insert_msgbk_img (1.1.141.3 0x5516f2 -> 0x680ee0): (filename, x).
+          // Native creates a typed image backlog entry (type byte 1, x dword
+          // at +0x20c, filename wstring at +0x4), rendered as a graphic in
+          // the backlog instead of literal text.
+          const imageX = args.length >= 2 ? n(1) | 0 : 0;
+          this.appendHistory({name: '', text: [{text: '', image: s(0), imageX}], voices: []});
           break;
+        }
         case 164: // 1.1.102.1 mode 5 (0x635b00 -> 0x5ec770) includes the configured overlay.
           if (this.objectsDirty) await this.renderObjects();
           this.shareCapture = await this.display.capturePng(0, 0, {
@@ -4885,7 +4900,7 @@ export class SiglusPlayer {
           this.excallJoypadModeOverride = operation === 98 ? n(0) | 0 : -1;
           return 0;
         }
-        if (operation === 100) return this.excallJoypadModeOverride;
+        if (operation === 100) return this.excallJoypadModeOverride ?? -1;
         // Native 1.1.141.3 0x54d24e (jump table 0x54d42c, excall.script font overrides):
         // 0x57=set_font_name, 0x58=get_font_name, 0x59=init_font_name,
         // 0x5a=set_font_futoku, 0x5b=init_font_futoku, 0x5c=get_font_futoku,
@@ -5431,15 +5446,23 @@ export class SiglusPlayer {
     }
     if (root === 105 && member === -1 && path.length === 4) {
       const dbIndex = path[2]!;
-      if (dbIndex < 0 || dbIndex >= databaseCnt()) return undefined;
+      // Native 0x5500d0: indexed lookup 0x5612a0 returns null for an
+      // out-of-range slot (signed bounds at 0x5612ec) and for an unloaded
+      // slot; the je at 0x5500d7 then exits to the success tail 0x551e30
+      // with the result untouched (0 / '') instead of dispatching 0x55fb30.
+      if (dbIndex < 0 || dbIndex >= databaseCnt()) return path[3] === 1 ? '' : 0;
       const db = await this.loadDatabase(dbIndex);
-      if (path[3] === 0) return db ? db.getNum(n(0), n(1)) : 0;
-      if (path[3] === 1) return db ? db.getStr(n(0), n(1)) : '';
-      if (path[3] === 3) return db ? Number(db.hasRow(n(0))) : 0;
-      if (path[3] === 4) return db ? db.checkColumn(n(0)) : 0;
-      if (path[3] === 5) return db ? db.findNum(n(0), n(1)) : -1;
-      if (path[3] === 6) return db ? db.findStr(n(0), s(1), false) : -1;
-      if (path[3] === 7) return db ? db.findStr(n(0), s(1), true) : -1;
+      if (!db) return path[3] === 1 ? '' : 0;
+      if (path[3] === 0) return db.getNum(n(0), n(1));
+      if (path[3] === 1) return db.getStr(n(0), n(1));
+      if (path[3] === 3) return Number(db.hasRow(n(0)));
+      if (path[3] === 4) return db.checkColumn(n(0));
+      if (path[3] === 5) return db.findNum(n(0), n(1));
+      if (path[3] === 6) return db.findStr(n(0), s(1), false);
+      if (path[3] === 7) return db.findStr(n(0), s(1), true);
+      // Unknown members also leave the result untouched on the native
+      // invalid-command success tail (0x551e30 via 0x55011b log path).
+      return path[3] === 1 ? '' : 0;
     }
     // Native strlist dispatcher 0x55dfe0 for 106/107: member 3 init clears
     // the 702 entries (leaf 0x560f70), member 4 get_size = 702
