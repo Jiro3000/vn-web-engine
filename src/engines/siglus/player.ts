@@ -2,7 +2,6 @@ import {IndexedDbStore} from '../../platform/store.js';
 import type {WindowsMessageBoxHost} from '../../platform/windows-message-box.js';
 import {scheduleFrameDeadline} from '../../core/frame-deadline.js';
 import {BlobSource, type ByteSource} from '../../core/source.js';
-import {parseCgTable} from '../../formats/siglus/cgtable.js';
 import {SiglusDbs} from '../../formats/siglus/dbs.js';
 import {SiglusScenePack} from '../../formats/siglus/scene-pack.js';
 import {BrowserFullscreenMoviePlayer} from '../../video/fullscreen-movie.js';
@@ -282,6 +281,34 @@ import {
   type WipeRange,
 } from './syscom-state.js';
 export {resolveSiglusMovieSource, siglusInitDefaults};
+import {
+  expandSiglusNamae,
+  loadSiglusCgTable,
+  loadSiglusDatabase,
+  parseSiglusNamaeToken,
+  recordSiglusCgSeen,
+  resolveSiglusNamae,
+  siglusCgFlagCount,
+  siglusDatabaseCnt,
+  siglusMaskCnt,
+  siglusNamaeKey,
+  type SiglusNamaeCgTableState,
+  type SiglusNamaeToken,
+} from './namae-cgtable.js';
+export {
+  expandSiglusNamae,
+  loadSiglusCgTable,
+  loadSiglusDatabase,
+  parseSiglusNamaeToken,
+  recordSiglusCgSeen,
+  resolveSiglusNamae,
+  siglusCgFlagCount,
+  siglusDatabaseCnt,
+  siglusMaskCnt,
+  siglusNamaeKey,
+  type SiglusNamaeCgTableState,
+  type SiglusNamaeToken,
+};
 
 import {
   siglusAttachHistoryToSave,
@@ -5059,39 +5086,15 @@ export class SiglusPlayer {
   }
 
   private async loadCgTable(): Promise<void> {
-    if (this.cgTableLoaded) return;
-    this.cgTableLoaded = true;
-    const raw = this.game.config.get('CGTABLE_FILE')?.split('"')[1];
-    if (!raw) return;
-    const lower = raw.toLowerCase();
-    const file = this.game.files.get(`dat/${lower}`) ?? this.game.files.get(lower);
-    if (!file) return;
-    const parsed = parseCgTable(new Uint8Array(await file.read(0, file.size)));
-    const flags: (number | undefined)[] = [];
-    for (const {name, flagNo} of parsed.entries) {
-      const valid = flagNo >= 0 && (!this.cgFlagLimit || flagNo < this.cgFlagLimit);
-      flags.push(valid ? flagNo : undefined);
-      if (valid && name) {
-        // Native 0x68a4d0 is insert-if-absent: first entry wins (Pillar2 #339).
-        if (!this.cgTable.has(name.toLowerCase())) this.cgTable.set(name.toLowerCase(), flagNo);
-        if (!this.cgNameByFlag.has(flagNo)) this.cgNameByFlag.set(flagNo, name);
-      }
-    }
-    this.cgEntryFlags = flags;
+    await loadSiglusCgTable(this as unknown as SiglusNamaeCgTableState, this.cgFlagLimit);
   }
 
   private maskCnt(): number {
-    // Native MASK.CNT (preset 16 at 0x69654c; parser 0x69d8c5 %d via
-    // 0x6be460, validator 0x6a2d80 signed [0,256] else preset retained).
-    const parsed = configIntPrefix(this.game?.config?.get('MASK.CNT'), 16);
-    return parsed >= 0 && parsed <= 256 ? parsed : 16;
+    return siglusMaskCnt(this.game?.config);
   }
 
   private cgFlagCount(): number {
-    // Native CGTABLE_FLAG_CNT (preset 1000 at 0x696532, validated [0,10000] at
-    // 0x69d7ed, sizes cgtable flag intlist [esi+0x38] at 0x689879).
-    const parsed = configIntPrefix(this.game?.config?.get('CGTABLE_FLAG_CNT'), 1000);
-    return parsed >= 0 && parsed <= 10000 ? parsed : 1000;
+    return siglusCgFlagCount(this.game?.config);
   }
 
   private freshWorld(): SiglusWorld {
@@ -5261,28 +5264,7 @@ export class SiglusPlayer {
   }
 
   private recordCgSeen(name: string): void {
-    if (this.cgTableDisabled || !name || !this.cgTable.size) return;
-    let changed = false;
-    const mark = (candidate: string) => {
-      const flagNo = this.cgTable.get(candidate.toLowerCase());
-      if (flagNo !== undefined && !this.cgFlags.has(flagNo)) {
-        this.cgFlags.set(flagNo, 1);
-        changed = true;
-      }
-    };
-    mark(name);
-    if (name.includes('|')) {
-      for (const segment of name.split('|')) {
-        const trimmed = segment.trim();
-        if (!trimmed) continue;
-        const comma = trimmed.indexOf(',');
-        const partName = comma >= 0 ? trimmed.slice(0, comma).trim() : trimmed;
-        if (partName && !partName.startsWith('(')) mark(partName);
-      }
-    }
-    if (changed) {
-      localStorage.setItem(this.game.saveKey + ':cgtable', JSON.stringify([...this.cgFlags.entries()]));
-    }
+    recordSiglusCgSeen(this as unknown as SiglusNamaeCgTableState, name);
   }
 
   private async playBgm(name: string, fade = 0, crossfade = 0): Promise<void> {
@@ -5294,57 +5276,23 @@ export class SiglusPlayer {
   }
 
   private async loadDatabase(index: number): Promise<SiglusDbs | undefined> {
-    let pending = this.databases.get(index);
-    if (!pending) {
-      pending = (async () => {
-        const entry = this.game.config.get(`DATABASE.${String(index).padStart(3, '0')}`);
-        const name = entry?.split('"')[1];
-        if (!name) return undefined;
-        const lower = name.toLowerCase();
-        const file =
-          this.game.files.get(`dat/${lower}.dbs`) ??
-          this.game.files.get(`dat/${lower}`) ??
-          this.game.files.get(`${lower}.dbs`);
-        if (!file) return undefined;
-        return new SiglusDbs(new Uint8Array(await file.read(0, file.size)));
-      })();
-      this.databases.set(index, pending);
-    }
-    return pending;
+    return loadSiglusDatabase(this as unknown as SiglusNamaeCgTableState, index);
   }
 
-  // Native namae resolve (leaf 0x5ce060): word0 0xFF0A (＊) -> root 107
-  // (+0xa10), 0xFF05 (％) -> root 106 (+0xac8); 1 letter id = letter-0xFF21
-  // (uppercase fullwidth only, unsigned <= 0x19 via leaf 0x5cdf40), 2 letters
-  // id = (l1+1)*26 + l2 (26..701). Miss -> sev7 log + return 0.
-  private parseNamaeToken(key: string): {root: number; id: number} | undefined {
-    const chars = Array.from(key);
-    if (chars.length < 2 || chars.length > 3) return undefined;
-    const first = chars[0]!.charCodeAt(0);
-    const root = first === 0xff0a ? 107 : first === 0xff05 ? 106 : undefined;
-    if (root === undefined) return undefined;
-    const letters = chars.slice(1).map((ch) => ch.charCodeAt(0) - 0xff21);
-    if (letters.some((v) => v < 0 || v > 25)) return undefined;
-    const id = letters.length === 1 ? letters[0]! : (letters[0]! + 1) * 26 + letters[1]!;
-    return {root, id};
+  private parseNamaeToken(key: string): SiglusNamaeToken | undefined {
+    return parseSiglusNamaeToken(key);
   }
 
   private namaeKey(root: number, id: number): number {
-    return (root === 107 ? 1000 : 0) + id;
+    return siglusNamaeKey(root, id);
   }
 
   private resolveNamae(key: string): number[] {
-    const parsed = this.parseNamaeToken(key);
-    return parsed ? [parsed.root, parsed.id] : [108, 0];
+    return resolveSiglusNamae(key);
   }
 
   private expandNamae(text: string): string {
-    // Text-display leaf 0x5ce390: same letter lookup; miss -> empty string
-    // (tables are pre-sized 702 empties), no prefix fallback, uppercase only.
-    return text.replace(/[％＊][Ａ-Ｚ]{1,2}/gu, (token) => {
-      const parsed = this.parseNamaeToken(token);
-      return parsed ? (this.namaeValues.get(this.namaeKey(parsed.root, parsed.id)) ?? '') : token;
-    });
+    return expandSiglusNamae(this as unknown as SiglusNamaeCgTableState, text);
   }
 
   private async startFrameAction(
@@ -8219,10 +8167,7 @@ export class SiglusPlayer {
     // to it at init (0x619b90). Member 1 returns the vector size
     // ((bytes>>3)*0xc28f5c29 at 0x55010b); indexed lookup 0x5612a0 fails
     // signed (idx<0 or idx>=count, jle at 0x5612ec) pushing nothing.
-    const databaseCnt = (): number => {
-      const value = configIntPrefix(this.game.config.get('DATABASE.CNT'), 0);
-      return value >= 0 && value <= 256 ? value : 0;
-    };
+    const databaseCnt = (): number => siglusDatabaseCnt(this.game.config);
     if (root === 105 && member === 1 && path.length === 2) {
       return databaseCnt();
     }
@@ -8381,7 +8326,9 @@ export class SiglusPlayer {
         for (const flag of flags)
           if (flag !== undefined && flag >= 0 && flag < count && this.cgFlags.get(flag) === 1) viewed++;
         if (member === 5 || viewed === 0) return viewed;
-        return Math.max(1, Math.trunc((viewed * 100) / flags.length));
+        // Native percentage (0x55f8ee..0x55f8fb): int32 imul by 100 (wraps),
+        // idiv by row count (trunc toward zero), 0 result replaced with 1.
+        return Math.max(1, Math.trunc(Math.imul(viewed, 100) / flags.length));
       }
       if (member === 7) {
         // 1.1.141.3 0x55f780: cgtable.set_disable (+0x496 = 1)
@@ -8394,12 +8341,13 @@ export class SiglusPlayer {
         return 0;
       }
       if (member === 9) {
-        // Native set_all (0x55f864..0x55f876): bound leaf 0x560da0 skips OOB
-        // flag indices; in-bounds entries store the raw arg0 dword.
+        // Native set_all (0x55f841 loop over the entry vector rows at 0x55f859,
+        // bound leaf 0x560da0 at 0x55f867, raw store at 0x55f876): every row's
+        // flagNo is visited (duplicates included), OOB indices skipped.
         const count = this.cgFlagCount();
         const value = n(0) | 0;
-        for (const flagNo of this.cgTable.values()) {
-          if (flagNo >= 0 && flagNo < count) this.cgFlags.set(flagNo, value);
+        for (const flagNo of this.cgEntryFlags ?? this.cgTable.values()) {
+          if (flagNo !== undefined && flagNo >= 0 && flagNo < count) this.cgFlags.set(flagNo, value);
         }
         localStorage.setItem(this.game.saveKey + ':cgtable', JSON.stringify([...this.cgFlags.entries()]));
         return 0;

@@ -117,7 +117,9 @@ test('player.ts & display.ts implement cgtable (78.2), OBJECT.<n>.SAVE=0, _sound
   const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
   assert.match(displaySrc, /private preserveStageFocus\(/);
   assert.match(displaySrc, /if \(this\.stage\.contains\(event\.relatedTarget as Node \| null\)\) return;/);
-  assert.match(playerSrc, /parseCgTable/);
+  const namaeCgtableSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'namae-cgtable.ts'), 'utf8');
+  assert.match(namaeCgtableSrc, /parseCgTable/);
+  assert.match(playerSrc, /loadSiglusCgTable\(/);
   assert.match(playerSrc, /localStorage\.getItem\(game\.saveKey \+ ':cgtable'\)/);
   assert.match(playerSrc, /if \(root === 78\)/);
   assert.match(playerSrc, /parseNoSaveObjectIds\(config\)/);

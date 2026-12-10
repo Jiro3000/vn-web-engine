@@ -26,6 +26,7 @@ const CHECKPOINT_PATH = path.join(REPO_ROOT, 'targetgame/siglus-inventory/checkp
 const REPORT_OUT_PATH = path.join(REPO_ROOT, 'docs/siglus/mutation-report.json');
 
 export const FAST_SIGLUS_TESTS = [
+  'tests/siglus-namae-cgtable.test.mjs',
   'tests/siglus-frame-actions.test.mjs',
   'tests/siglus-subsystems.test.mjs',
   'tests/siglus-audit-invariants.test.mjs',
@@ -519,11 +520,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.cgtable-disable-gate',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/namae-cgtable.ts',
     area: 'player/cgtable',
     description: 'Drop cgTableDisabled guard in recordCgSeen (breaks cgtable.set_disable 78.7)',
-    target: 'if (this.cgTableDisabled || !name || !this.cgTable.size) return;',
-    replacement: 'if (!name || !this.cgTable.size) return;',
+    target: 'if (state.cgTableDisabled || !name || !state.cgTable.size) return;',
+    replacement: 'if (!name || !state.cgTable.size) return;',
   },
   {
     id: 'player.math-sqrt-negative-clamp',

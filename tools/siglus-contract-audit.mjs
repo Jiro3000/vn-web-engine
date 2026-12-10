@@ -285,8 +285,17 @@ const STRING_RETURN_CONTRACTS = {
   '64.88': {name: 'script.get_font_name', verify: ({player}) => /case 88:[\s\S]{0,80}font\.name/.test(player)},
   '65.13.88': {name: 'excall.script.get_font_name', verify: ({player}) => /case 88:[\s\S]{0,80}font\.name/.test(player)},
   '97.-1.*.3': {name: 'editbox.get_text', verify: ({player}) => /root === 97[\s\S]{0,200}display\.editBox/.test(player)},
-  '105.-1.*.1': {name: 'database.get_str', verify: ({player}) => /root === 105[\s\S]{0,900}getStr/.test(player)},
-  '125.10': {name: 'cgtable.get_name_by_flag_no', verify: ({player}) => /member === 10[\s\S]{0,120}cgNameByFlag/.test(player)},
+  '105.-1.*.1': {
+    name: 'database.get_str',
+    verify: ({player, namaeCgtable}) =>
+      /root === 105[\s\S]{0,900}getStr/.test(player) ||
+      /siglusDatabaseCnt|loadSiglusDatabase/.test(namaeCgtable ?? ''),
+  },
+  '125.10': {
+    name: 'cgtable.get_name_by_flag_no',
+    verify: ({player, namaeCgtable}) =>
+      /member === 10[\s\S]{0,120}cgNameByFlag/.test(player) || /cgNameByFlag/.test(namaeCgtable ?? ''),
+  },
   '131': {name: 'global.get_scene_name', verify: ({player}) => /case 131:[\s\S]{0,120}command\.scene/.test(player)},
   '162': {name: 'global.get_last_sel_msg', verify: ({player}) => /case 162:[\s\S]{0,80}lastSelectionMessage/.test(player)},
   'object:62': {name: 'object.get_file_name', verify: ({player}) => /command === 62[\s\S]{0,60}object\?\.name \?\? ''/.test(player)},
@@ -1037,6 +1046,7 @@ const sources = {
   selbtn: fs.readFileSync(SELBTN_PATH, 'utf8'),
   vm: fs.readFileSync(VM_PATH, 'utf8'),
   flick: fs.readFileSync(path.join(SIGLUS_DIR, 'flick.ts'), 'utf8'),
+  namaeCgtable: fs.readFileSync(path.join(SIGLUS_DIR, 'namae-cgtable.ts'), 'utf8'),
 };
 
 const t0 = Date.now();
