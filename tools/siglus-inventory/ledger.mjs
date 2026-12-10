@@ -525,7 +525,11 @@ const ROOT_DISPATCH_MAP = {
   32: {anchor: 'dispatcher.global', name: 'S', ts: ['src/engines/siglus/player.ts']},
   33: {anchor: 'dispatcher.global', name: 'M', ts: ['src/engines/siglus/player.ts']},
   35: {anchor: 'dispatcher.global', name: 'timewait', ts: ['src/engines/siglus/player.ts']},
-  36: {anchor: 'dispatcher.global', name: 'wipe', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/wipe.ts']},
+  36: {
+    anchor: 'dispatcher.global',
+    name: 'wipe',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/wipe.ts', 'src/engines/siglus/wipe-pipeline.ts'],
+  },
   37: {anchor: 'dispatcher.stage', name: 'back', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   38: {anchor: 'dispatcher.stage', name: 'front', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   39: {anchor: 'dispatcher.math', name: 'math', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/math.ts']},
@@ -539,7 +543,11 @@ const ROOT_DISPATCH_MAP = {
   47: {anchor: 'dispatcher.mwnd', name: 'mwnd_47', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   48: {anchor: 'dispatcher.koe', name: 'koe', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts', 'src/engines/siglus/audio-dispatch.ts']},
   49: {anchor: 'dispatcher.stage', name: 'next', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
-  50: {anchor: 'dispatcher.global', name: 'mask_wipe_all', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/wipe.ts']},
+  50: {
+    anchor: 'dispatcher.global',
+    name: 'mask_wipe_all',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/wipe.ts', 'src/engines/siglus/wipe-pipeline.ts'],
+  },
   52: {anchor: 'dispatcher.pcmevent', name: 'pcmevent', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts', 'src/engines/siglus/audio-dispatch.ts']},
   53: {
     anchor: 'runtime.frame_action',

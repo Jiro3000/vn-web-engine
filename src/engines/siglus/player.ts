@@ -90,7 +90,6 @@ import {
   evalSiglusCounterValue,
   evalSiglusWorldValue,
   freshSiglusWorld,
-  isInSiglusWipeRange,
   resetSiglusWorld,
   type RealCounter,
   type SiglusWorld,
@@ -198,7 +197,31 @@ import {splitSiglusEmojiTokens, type SiglusHistoryEntry} from './text-layout.js'
 import {SiglusDisplay, type WipeSpec} from './display.js';
 import {parseSelbtnArgs, selbtnPresentation} from './selbtn.js';
 import {eventEasing, timetable} from './timing.js';
-import {proceduralWipeMask, wipeSoftness} from './wipe.js';
+import {wipeSoftness} from './wipe.js';
+import {
+  runSiglusWipeCommand,
+  siglusCanSkipWipe,
+  siglusIsBackStagePath,
+  siglusProceduralWipe,
+  siglusPromoteWipeButtonGroups,
+  siglusPromoteWipeFrameActions,
+  siglusPromoteWipeObjects,
+  siglusWipe,
+  siglusWipeDuration,
+  type SiglusWipePipelineState,
+} from './wipe-pipeline.js';
+export {
+  runSiglusWipeCommand,
+  siglusCanSkipWipe,
+  siglusIsBackStagePath,
+  siglusProceduralWipe,
+  siglusPromoteWipeButtonGroups,
+  siglusPromoteWipeFrameActions,
+  siglusPromoteWipeObjects,
+  siglusWipe,
+  siglusWipeDuration,
+  type SiglusWipePipelineState,
+};
 import {
   SiglusVm,
   parseSiglusFlagCounts,
@@ -4235,33 +4258,20 @@ export class SiglusPlayer {
   }
 
   private wipeDuration(ms: number): number {
-    return this.skipping || this.systemOption('NO_WIPE_ANIME_ONOFF') ? 0 : ms;
+    return siglusWipeDuration(this as unknown as SiglusWipePipelineState, ms);
   }
 
-  private proceduralWipeMasks?: Map<string, NonNullable<ReturnType<typeof proceduralWipeMask>>>;
+  private proceduralWipeMasks?: Map<string, NonNullable<ReturnType<typeof siglusProceduralWipe>>>;
 
   private proceduralWipe(
     type: number,
     options: readonly number[],
-  ): ReturnType<typeof proceduralWipeMask> {
-    const masks = (this.proceduralWipeMasks ??= new Map());
-    const key = `${type}:${options.map((value) => value | 0).join(',')}`;
-    const cached = masks.get(key);
-    if (cached) return cached;
-    const mask = proceduralWipeMask(type, 256, 144, options);
-    if (mask) {
-      masks.set(key, mask);
-      if (masks.size > 32) masks.delete(masks.keys().next().value!);
-    }
-    return mask;
+  ): ReturnType<typeof siglusProceduralWipe> {
+    return siglusProceduralWipe(this as unknown as SiglusWipePipelineState, type, options);
   }
 
   private canSkipWipe(): boolean {
-    // 1.1.141.3 0x6b3800 lines 87-90: key_wait_mode 0 disables skip, 1 forces skip,
-    // any other value (default -1) uses system config SKIP_WIPE_ANIME_ONOFF (+0x196).
-    if (this.wipeKeyWaitMode === 0) return false;
-    if (this.wipeKeyWaitMode === 1) return true;
-    return this.systemOption('SKIP_WIPE_ANIME_ONOFF');
+    return siglusCanSkipWipe(this as unknown as SiglusWipePipelineState);
   }
 
   private async runWipeCommand(
@@ -4273,33 +4283,20 @@ export class SiglusPlayer {
     keyWaitMode = -1,
     startTime = 0,
   ): Promise<void> {
-    this.wipeKeyWaitMode = keyWaitMode;
-    // disc-125: anemoi 1.1.141.3 0x630f54..0x630f78 copies the signed start_time
-    // to the elapsed clock while retaining the authored total duration.
-    const run = this.wipe(duration, spec, speedMode, range, startTime);
-    this.pendingWipe = run;
-    if (waitFlag) {
-      await run;
-      if (this.pendingWipe === run) {
-        this.pendingWipe = undefined;
-        this.wipeKeyWaitMode = -1;
-      }
-      return;
-    }
-    void run
-      .catch((error) => {
-        if (!this.controller.signal.aborted) console.error(error);
-      })
-      .finally(() => {
-        if (this.pendingWipe === run) {
-          this.pendingWipe = undefined;
-          this.wipeKeyWaitMode = -1;
-        }
-      });
+    return runSiglusWipeCommand(
+      this as unknown as SiglusWipePipelineState,
+      duration,
+      spec,
+      waitFlag,
+      speedMode,
+      range,
+      keyWaitMode,
+      startTime,
+    );
   }
 
   private isBackStagePath(path: readonly number[]): boolean {
-    return path[0] === 37 || (path[0] === 65 && path[1] === 2);
+    return siglusIsBackStagePath(path);
   }
 
   private pruneExpiredObjectEvents(object: DrawObject, now: number): void {
@@ -4317,192 +4314,14 @@ export class SiglusPlayer {
     range?: WipeRange,
     startTime = 0,
   ): Promise<void> {
-    const wipeNow = performance.now();
-    if (this.excallAllocated && this.systemBackObjects) {
-      // Native 0x6a7cd0 (C_tnm_wipe::start): when EXCALL is allocated (target=1),
-      // wipe exclusively updates G_excall.m_stage_list (systemBackObjects -> systemObjects)
-      // without touching the underlying main stage, cast, or message window.
-      const back = this.systemBackObjects;
-      const copiedIds = new Set<number>();
-      if (this.systemObjects) {
-        for (const [id, object] of this.systemObjects) {
-          if (object.wipeCopy && !back.has(id)) {
-            back.set(id, this.copyObject(object));
-            copiedIds.add(id);
-          }
-        }
-      }
-      this.systemObjects = this.copyObjects(back);
-      for (const obj of this.systemObjects.values()) {
-        this.reanchorObjectEvents(obj, wipeNow);
-        this.pruneExpiredObjectEvents(obj, wipeNow);
-      }
-      back.clear();
-      this.promoteStageEffectsOnWipe(wipeNow, '65.2.', '65.1.');
-      this.systemObjectsDirty = false;
-    this.systemObjectMoves = undefined;
-      if (this.activeGroups.size || this.cancelGroups.size) {
-        const liveGroups = new Set<number>();
-        const collectGroups = (map?: ReadonlyMap<number, DrawObject>) => {
-          if (!map) return;
-          for (const obj of map.values()) {
-            if (obj.button) liveGroups.add(obj.button.group);
-            if (obj.children) collectGroups(obj.children);
-          }
-        };
-        collectGroups(this.systemObjects);
-        for (const group of [...this.activeGroups]) {
-          if (group >= 100_000 && !liveGroups.has(group)) {
-            this.activeGroups.delete(group);
-            this.cancelGroups.delete(group);
-            this.decisions.delete(group);
-          }
-        }
-      }
-      // Promote EXCALL back-stage object frame_actions (65.2.2.-1.<id>...) to front (65.1.2.-1.<id>...)
-      if (this.frameActions.size) {
-        const promoted: [string, ActiveFrameAction, RealCounter | undefined][] = [];
-        for (const [key, action] of [...this.frameActions]) {
-          if (action.path[0] === 65 && action.path[1] === 1 && action.path[2] === 2 && action.path[3] === -1) {
-            const objId = action.path[4];
-            if (objId !== undefined && !copiedIds.has(objId)) {
-              this.frameActions.delete(key);
-              this.frameActionCounters.delete(key);
-            }
-          } else if (action.path[0] === 65 && action.path[1] === 2 && action.path[2] === 2 && action.path[3] === -1) {
-            this.frameActions.delete(key);
-            const counter = this.frameActionCounters.get(key);
-            this.frameActionCounters.delete(key);
-            const frontPath = [65, 1, ...action.path.slice(2)];
-            promoted.push([frontPath.join('.'), {...action, path: frontPath}, counter]);
-          }
-        }
-        for (const [k, a, c] of promoted) {
-          this.frameActions.set(k, a);
-          if (c) this.frameActionCounters.set(k, c);
-        }
-      }
-      await this.display.showSystemObjects(
-        orderedObjects(this.systemObjects),
-        (button) => this.choose(button),
-        false,
-        this.wipeDuration(ms),
-        speedMode,
-        startTime,
-      );
-      this.releaseUnusedObjectMovies();
-      return;
-    }
-    this.display.finishWipe();
-    const back = this.objects[1]!;
-    const copiedIds = new Set<number>();
-    // 1.1.141.3 0x616060 lines 203-219: front objects outside (startOrder, startLayer)..(endOrder, endLayer)
-    // or marked wipe_copy=1 survive the wipe unless overwritten/erased by an entry in back.
-    for (const [id, object] of this.objects[0]!) {
-      const inRange = isInSiglusWipeRange(object.order ?? 0, object.layer ?? 0, range);
-      if ((object.wipeCopy || !inRange) && !back.has(id)) {
-        back.set(id, this.copyObject(object));
-        copiedIds.add(id);
-      }
-    }
-    // 1.1.141.3 0x616060 lines 210-218: back.wipe_erase (prop 92) clears the slot on front
-    // without preserving a front object that had wipe_copy=1.
-    for (const [id, backObj] of [...back]) {
-      if (backObj.wipeErase && backObj.type === undefined && !backObj.name && !backObj.children?.size) {
-        back.delete(id);
-      } else if (backObj.wipeErase) {
-        backObj.wipeErase = false;
-      }
-    }
-    // Commit front/back swap and frame_action promotion atomically before yielding
-    // so wait=0 wipes and subsequent restore/wipe calls never corrupt objects[0].
-    const nextFront = this.copyObjects(back);
-    for (const obj of nextFront.values()) {
-      this.reanchorObjectEvents(obj, wipeNow);
-      this.pruneExpiredObjectEvents(obj, wipeNow);
-    }
-    this.objects[0] = nextFront;
-    // 1.1.141.3 0x616060 consumes the prepared back page even if no script has set wipe_copy.
-    back.clear();
-    this.promoteStageEffectsOnWipe(wipeNow);
-    this.objectsDirty = false;
-    this.objectMoves = undefined;
-    const pendingGroups = this.backButtonGroups.size;
-    for (const [group, cancel] of this.backButtonGroups) {
-      this.activeGroups.add(group);
-      if (cancel) this.cancelGroups.add(group);
-      else this.cancelGroups.delete(group);
-      this.decisions.delete(group);
-      this.lastGroupResults.delete(group);
-      this.lastGroupActions.delete(group);
-      this.groupHitNos?.delete(group);
-      this.groupPushedNos?.delete(group);
-    }
-    this.backButtonGroups.clear();
-    this.pruneDeadButtonGroups();
-    if (pendingGroups) this.display.syncObjectButtonGroups(this.activeGroups);
-    // Promote back-stage object frame_actions (37.2.-1.<id>...) to front-stage (38.2.-1.<id>...)
-    // and drop overwritten front-stage object frame_actions unless preserved via wipeCopy.
-    if (this.frameActions.size) {
-      const promoted: [string, ActiveFrameAction, RealCounter | undefined][] = [];
-      for (const [key, action] of [...this.frameActions]) {
-        if (action.modalFront) continue;
-        if (action.path[0] === 38 && action.path[1] === 2 && action.path[2] === -1) {
-          const objId = action.path[3];
-          if (objId !== undefined && !copiedIds.has(objId)) {
-            this.frameActions.delete(key);
-            this.frameActionCounters.delete(key);
-          }
-        } else if (action.path[0] === 37 && action.path[1] === 2 && action.path[2] === -1) {
-          this.frameActions.delete(key);
-          const counter = this.frameActionCounters.get(key);
-          this.frameActionCounters.delete(key);
-          const frontPath = [38, ...action.path.slice(1)];
-          promoted.push([frontPath.join('.'), {...action, path: frontPath}, counter]);
-        }
-      }
-      for (const [k, a, c] of promoted) {
-        this.frameActions.set(k, a);
-        if (c) this.frameActionCounters.set(k, c);
-      }
-    }
-    // Native 1.1.141.3 0x616060 lines 225-240: stage wipe only swaps/closes a message
-    // window when its (order, layer) falls inside (startOrder, startLayer)..(endOrder, endLayer).
-    const mwndWindow = this.display.messageWindow;
-    const mwndOverride = this.mwndWindowOverrides?.get(mwndWindow);
-    const mwndOrder =
-      mwndOverride?.order ??
-      (this.game?.config ? parseLayerOrders(this.game.config).mwndOrder : 200);
-    const mwndLayer = mwndOverride?.layer ?? 0;
-    const mwndInRange = isInSiglusWipeRange(mwndOrder, mwndLayer, range);
-    if (mwndInRange) {
-      this.display.closeMessage();
-      this.messageFaces?.delete(mwndWindow);
-      this.pendingText = false;
-      this.pageVoices = [];
-    }
-    this.currentCast = [];
-    this.currentCastCostumes = [];
-    if (this.systemBackObjects && this.systemBackObjects.size) {
-      if (this.systemObjects)
-        for (const [id, object] of this.systemObjects)
-          if (object.wipeCopy && !this.systemBackObjects.has(id))
-            this.systemBackObjects.set(id, this.copyObject(object));
-      this.systemObjects = this.copyObjects(this.systemBackObjects);
-      this.systemBackObjects.clear();
-      this.systemObjectMoves = undefined;
-      this.systemObjectsDirty = true;
-      await this.renderObjects();
-    }
-    await this.display.show(
-      orderedObjects(nextFront, true),
-      this.wipeDuration(ms),
-      (id) => this.choose(id),
+    return siglusWipe(
+      this as unknown as SiglusWipePipelineState,
+      ms,
       fan,
       speedMode,
+      range,
       startTime,
     );
-    this.releaseUnusedObjectMovies();
   }
 
   private pruneDeadButtonGroups(visibleOnly = false): void {

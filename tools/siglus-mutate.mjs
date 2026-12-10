@@ -868,11 +868,12 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.wipe-order-range-preserve',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/wipe-pipeline.ts',
     area: 'player/wipe',
-    description: 'wipe must preserve front objects outside (startOrder,startLayer)..(endOrder,endLayer) (disc-036, 0x616060)',
-    target: '      if ((object.wipeCopy || !inRange) && !back.has(id)) {',
-    replacement: '      if (object.wipeCopy && !back.has(id)) {',
+    description:
+      'wipe must stage only in-range or back-active front objects and install the back slot honoring front wipe_copy, back type/children, and back wipe_erase (disc-036, 0x616060 gates at 0x61610a/0x61613c/0x616145/0x616165/0x616167)',
+    target: 'const install = staged && (!object.wipeCopy || backTyped || backChildren || backErase);',
+    replacement: 'const install = staged && (!object.wipeCopy || backTyped || backErase);',
   },
   {
     id: 'player.mask-wipe-named-time',
@@ -972,11 +973,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.wipe-start-time-phase',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/wipe-pipeline.ts',
     area: 'player/wipe',
     description: 'Restart a wipe at phase zero after subtracting its authored start_time',
-    target: 'const run = this.wipe(duration, spec, speedMode, range, startTime);',
-    replacement: 'const run = this.wipe(duration - startTime, spec, speedMode, range, 0);',
+    target: 'run = siglusWipe(state, duration, spec, speedMode, range, startTime);',
+    replacement: 'run = siglusWipe(state, duration - startTime, spec, speedMode, range, 0);',
   },
   {
     id: 'wipe.ease-after-quantization',
@@ -988,11 +989,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.wipe-key-wait-mode-override',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/wipe-pipeline.ts',
     area: 'player/wipe',
     description: 'wipe/wait_wipe key_wait_mode=0 must disable wipe skip even when SKIP_WIPE_ANIME_ONOFF is on (disc-045, 0x6b3800)',
-    target: '    if (this.wipeKeyWaitMode === 0) return false;\n    if (this.wipeKeyWaitMode === 1) return true;',
-    replacement: '    if (this.wipeKeyWaitMode === 0) return true;\n    if (this.wipeKeyWaitMode === 1) return true;',
+    target: '  if (state.wipeKeyWaitMode === 0) return false;\n  if (state.wipeKeyWaitMode === 1) return true;',
+    replacement: '  if (state.wipeKeyWaitMode === 0) return true;\n  if (state.wipeKeyWaitMode === 1) return true;',
   },
   {
     id: 'player.msgbk-scene-lookup-guard',

@@ -2167,10 +2167,11 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
   const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
   const frameActionsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'frame-actions.ts'), 'utf8');
+  const wipePipelineSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'wipe-pipeline.ts'), 'utf8');
 
   // 1. Object-owned frame_action passes (faPath, ownerPath, ...args) & promotes 37->38 on wipe
   assert.match(frameActionsSrc, /const ownerPath =[\s\S]*p\.at\(-1\) === 52[\s\S]*p\.at\(-3\) === 115/);
-  assert.match(playerSrc, /const frontPath = \[38, \.\.\.action\.path\.slice\(1\)\]/);
+  assert.match(wipePipelineSrc, /const frontPath = \[38, \.\.\.action\.path\.slice\(1\)\]/);
   // 2. Mask x_eve/y_eve intevents & unreached commands (object.free, bgm.wait, auto_mode, msg_back, owari)
   assert.match(playerSrc, /root === 135 &&[\s\S]*path\[3\] === 2 \|\| path\[3\] === 3/);
   assert.match(playerSrc, /if \(command === 35 \|\| command === 36\)/);
@@ -2189,7 +2190,7 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
   // 5. Zero-dimension drawImage guards
   assert.match(displaySrc, /if \(graphic\.width > 0 && graphic\.height > 0\)/);
   // 6. Native 0x6a7cd0 EXCALL wipe isolation: wiping while excallAllocated only updates systemLayer
-  assert.match(playerSrc, /if \(this\.excallAllocated && this\.systemBackObjects\) \{[\s\S]*?return;\s*\}/);
+  assert.match(wipePipelineSrc, /if \(state\.excallAllocated && state\.systemBackObjects\) \{[\s\S]*?return;\s*\}/);
   assert.match(displaySrc, /async showSystemObjects\([\s\S]*?duration = 0/);
 });
 
