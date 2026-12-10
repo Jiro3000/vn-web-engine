@@ -37,6 +37,52 @@ import {
 import {eventEasing} from './timing.js';
 import type {Argument, SiglusCommand, Value} from './vm.js';
 import {siglusIsBackStagePath} from './wipe-pipeline.js';
+import {
+  siglusButtonActionCount,
+  siglusClearEmoteSlots,
+  siglusClearObjectButtonCall,
+  siglusCreateEmoteObject,
+  siglusEndObjectMovieLoop,
+  siglusGetObjectButtonActionNo,
+  siglusGetObjectButtonAlphaTest,
+  siglusGetObjectButtonGroupNo,
+  siglusGetObjectButtonNo,
+  siglusGetObjectButtonPushKeep,
+  siglusGetObjectButtonSeNo,
+  siglusGetObjectButtonState,
+  siglusGetObjectNumber,
+  siglusGetObjectString,
+  siglusLoadObjectGan,
+  siglusObjectButtonHit,
+  siglusObjectButtonResult,
+  siglusObjectMovieActive,
+  siglusObjectMovieTime,
+  siglusPauseObjectMovie,
+  siglusReleaseUnusedObjectMovies,
+  siglusResetObjectButton,
+  siglusResumeObjectMovie,
+  siglusSeekObjectMovie,
+  siglusSetEmoteSlot,
+  siglusSetObjectButton,
+  siglusSetObjectButtonAlphaTest,
+  siglusSetObjectButtonCall,
+  siglusSetObjectButtonPushKeep,
+  siglusSetObjectButtonState,
+  siglusSetObjectMovieAutoFree,
+  siglusSetObjectNumber,
+  siglusSetObjectString,
+  siglusSetObjectStringParam,
+  siglusSetObjectWeatherParams,
+  siglusStartObjectGan,
+  siglusWaitObjectMovie,
+  siglusWaitObjectMovieCommand,
+  type SiglusObjectMediaCommandsState,
+} from './object-media-commands.js';
+export {
+  siglusButtonActionCount,
+  siglusReleaseUnusedObjectMovies,
+  siglusWaitObjectMovie,
+};
 
 /**
  * Stage-object command dispatcher (`stage.object[-1][id].<command>`) extracted
@@ -316,38 +362,6 @@ function storyFontOf(state: SiglusObjectCommandsState): SiglusFontSettings {
   return hasOwnFunction(state, 'storyFont') ? state.storyFont!() : siglusStoryFont(state);
 }
 
-export function siglusButtonActionCount(state: SiglusObjectCommandsState): number {
-  if (state.buttonActionCountCache !== undefined) return state.buttonActionCountCache;
-  const cfg = state.game?.config as ReadonlyMap<string, string> | undefined;
-  let count = 0;
-  if (cfg?.keys) {
-    for (const key of cfg.keys()) if (/^BUTTON_ACTION\.\d+$/.test(key)) count++;
-  }
-  state.buttonActionCountCache = count;
-  return count;
-}
-
-function buttonActionCountOf(state: SiglusObjectCommandsState): number {
-  return hasOwnFunction(state, 'buttonActionCount')
-    ? state.buttonActionCount!()
-    : siglusButtonActionCount(state);
-}
-
-export async function siglusWaitObjectMovie(
-  state: SiglusObjectCommandsState,
-  movie: SiglusOmvPlayback,
-  skippable: boolean,
-): Promise<number> {
-  await state.renderObjects();
-  while (movie.playing) {
-    if (await state.delay(16, skippable)) {
-      movie.pause();
-      return 1;
-    }
-  }
-  return 0;
-}
-
 function waitObjectMovieOf(
   state: SiglusObjectCommandsState,
   movie: SiglusOmvPlayback,
@@ -355,35 +369,18 @@ function waitObjectMovieOf(
 ): Promise<number> {
   return hasOwnFunction(state, 'waitObjectMovie')
     ? state.waitObjectMovie!(movie, skippable)
-    : siglusWaitObjectMovie(state, movie, skippable);
+    : siglusWaitObjectMovie(state as unknown as SiglusObjectMediaCommandsState, movie, skippable);
 }
 
-export function siglusReleaseUnusedObjectMovies(state: SiglusObjectCommandsState): void {
-  if (!state.objectMovies?.size) return;
-  const used = new Set<SiglusOmvPlayback>();
-  const visit = (page?: ReadonlyMap<number, DrawObject>) => {
-    for (const object of page?.values() ?? []) {
-      if (object.movie) used.add(object.movie);
-      if (object.children) visit(object.children);
-    }
-  };
-  for (const page of [
-    ...(state.objects ?? []),
-    state.systemObjects,
-    state.systemBackObjects,
-    state.systemFrontObjects,
-  ])
-    visit(page);
-  for (const movie of state.objectMovies) {
-    if (used.has(movie)) continue;
-    movie.close();
-    state.objectMovies.delete(movie);
-  }
+function mediaStateOf(
+  state: SiglusObjectCommandsState,
+): SiglusObjectMediaCommandsState {
+  return state as unknown as SiglusObjectMediaCommandsState;
 }
 
 function releaseUnusedObjectMoviesOf(state: SiglusObjectCommandsState): void {
   if (hasOwnFunction(state, 'releaseUnusedObjectMovies')) state.releaseUnusedObjectMovies!();
-  else siglusReleaseUnusedObjectMovies(state);
+  else siglusReleaseUnusedObjectMovies(state as unknown as SiglusObjectMediaCommandsState);
 }
 
 function isBackStagePathOf(state: SiglusObjectCommandsState, path: readonly number[]): boolean {
@@ -612,115 +609,62 @@ export async function siglusObjectCommand(
   }
   if (command === 177 || command === 178 || command === 179) {
     // JT 177 create_emote (0x55b5d1), 178 set slot (0x55c66f -> 0x6005a0),
-    // 179 clear slots (0x55c6cb). Native objects are pre-allocated, so
-    // slot ops materialize the TS record like other creates.
-    const en = (i: number) => Number(args[i] ?? 0);
+    // 179 clear slots (0x55c6cb); leaf semantics in object-media-commands.ts.
+    // Native objects are pre-allocated, so slot ops materialize the TS
+    // record like other creates. create_emote runs init(1) first
+    // (0x55b652), so its frame actions clear and an empty name drops
+    // the slot (empty check at 0x55b65b).
     let object = page.get(id!);
     if (!object) {
       object = emptyDrawObject();
       page.set(id!, object);
     }
-    const blankSlots = () => Array.from({length: 8}, () => ({name: '', value: 0}));
     if (command === 177) {
-      const positional = args.length - named.length;
-      const namedVal = (i: number): number => {
-        const at = named.indexOf(i);
-        return at >= 0 ? Number(args[positional + at] ?? 0) : 0;
-      };
-      object.emote = {
-        arg0: en(0) | 0,
-        arg1: en(1) | 0,
-        named0: namedVal(0) | 0,
-        named1: namedVal(1) | 0,
-        slots: blankSlots(),
-      };
-      const name = String(args[2] ?? '');
-      if (!name) return 0;
-      object.type = 12;
-      object.name = name;
-      if (args.length > 3) object.visible = en(3) !== 0;
-      // Native 0x55b716..0x55b72b: arg4 (+0x598) -> [esi+0x3b0] (x), arg5 (+0x6fc) -> [esi+0x3dc] (y).
-      object.x = en(4) | 0;
-      object.y = en(5) | 0;
+      clearObjectFrameActionsOf(state, path.slice(0, index + 2));
+      if (!siglusCreateEmoteObject(object, args, named)) page.delete(id!);
       return 0;
     }
-    const emote = (object.emote ??= {
-      arg0: 0,
-      arg1: 0,
-      named0: 0,
-      named1: 0,
-      slots: blankSlots(),
-    });
-    if (command === 178) {
-      const idx = en(0) | 0;
-      if (idx < 0 || idx > 7) return 0;
-      emote.slots[idx] = {
-        name: String(args[1] ?? ''),
-        value: args.length - named.length >= 3 ? en(2) | 0 : 0,
-      };
-      return 0;
-    }
-    if (args.length === 0) {
-      emote.slots = blankSlots();
-    } else {
-      const idx = en(0) | 0;
-      if (idx >= 0 && idx <= 7) emote.slots[idx] = {name: '', value: 0};
-    }
+    if (command === 178) siglusSetEmoteSlot(object, args, named);
+    else siglusClearEmoteSlots(object, args);
     return 0;
   }
   if (command === 123) {
     // 1.1.141.3: 0x55c529 -> 0x689020 returns 0 (normal), 1 (hit/hover), or 2 (push/pressed).
-    const existing = page.get(id!);
-    const btn = existing?.button;
-    if (
-      !existing?.visible ||
-      !btn ||
-      btn.group < 0 ||
-      existing.disabled ||
-      !state.activeGroups?.has(btn.group)
-    ) {
-      return 0;
-    }
-    if (state.display.buttonState(btn.group, true) === btn.id) return 2;
-    if (state.display.buttonState(btn.group, false) === btn.id) return 1;
-    return 0;
+    return siglusObjectButtonHit(mediaStateOf(state), page.get(id!));
   }
   if (command === 188) {
     // 1.1.141.3: 0x55c45b reads the base button number set by 0x602460.
-    return page.get(id!)?.button?.id ?? 0;
+    return siglusGetObjectButtonNo(page.get(id!));
   }
   if (command === 189) {
     // 1.1.141.3: 0x55c46b -> 0x602570: count dword (+0x344) == 0 -> -1,
     // else the raw stored group_no (negative arg1 to set_button clears
     // the count in leaf 0x6024d0, so it reads -1; never modulo).
-    const btn = page.get(id!)?.button;
-    if (!btn) return -1;
-    const raw = btn.groupNo ?? (btn.group >= 100_000 ? btn.group - 100_000 : btn.group);
-    return raw < 0 ? -1 : raw;
+    return siglusGetObjectButtonGroupNo(page.get(id!));
   }
   if (command === 190) {
     // 1.1.141.3: 0x55c47e reads button action_no (+0x2bc, default -1 in 0x602380).
-    return page.get(id!)?.button?.actionNo ?? -1;
+    return siglusGetObjectButtonActionNo(page.get(id!));
   }
   if (command === 191) {
     // 1.1.141.3: 0x55c48e reads button se_no (+0x2c0, default -1 in 0x602380).
-    return page.get(id!)?.button?.seNo ?? -1;
+    return siglusGetObjectButtonSeNo(page.get(id!));
   }
   if (command === 119) {
     // 1.1.141.3: 0x55c4b5 reads button push_keep (+0x348) as the raw stored int.
-    return page.get(id!)?.pushKeep ?? 0;
+    return siglusGetObjectButtonPushKeep(page.get(id!));
   }
   if (command === 176) {
     // 1.1.141.3: 0x55c4dc reads button alpha_test (+0x368) as the raw stored int.
-    return page.get(id!)?.alphaTest ?? 0;
+    return siglusGetObjectButtonAlphaTest(page.get(id!));
   }
   if (command === 135) {
     // 1.1.141.3: 0x55bb82 get_string (+0xd9c).
-    return page.get(id!)?.text?.value ?? '';
+    return siglusGetObjectString(page.get(id!));
   }
   if (command === 136) {
     // 1.1.141.3: 0x55bd4d get_number (+0x1f0).
-    return page.get(id!)?.number?.value ?? 0;
+    return siglusGetObjectNumber(page.get(id!));
   }
   if (command === 47) {
     // 1.1.141.3: 0x55aa1f -> 0x5ff7e0 get_size_z (0 for 2D object types).
@@ -1192,13 +1136,11 @@ export async function siglusObjectCommand(
   }
   if (command === 118) {
     // 1.1.141.3 reads the script-set button state at 0x55c519.
-    if (object?.disabled || object?.buttonState === 'disable') return 4;
-    return object?.buttonState === 'select' ? 3 : 0;
+    return siglusGetObjectButtonState(object);
   }
   if (!object) throw new Error(`Missing Siglus object ${id}`);
   if (command === 26) {
-    const cmdName = String(args[0] ?? '');
-    object.buttonCall = cmdName ? {scene, command: cmdName} : undefined;
+    siglusSetObjectButtonCall(object, scene, args);
     return 0;
   }
   if (command === 124) {
@@ -1208,129 +1150,54 @@ export async function siglusObjectCommand(
     // (3) script state +0x34c: 3 -> 3, 4 -> 4; (4) touch gate -> 0;
     // (5) group resolver null -> rect fallback; (6) decided -> 2;
     // (7) sticky hit -> 1; (8) sticky pushed -> 2; (9) rect fallback.
-    const btn = object.button;
-    if (!btn) return 0;
-    const actionNo = btn.actionNo ?? -1;
-    if (actionNo < 0 || actionNo >= buttonActionCountOf(state)) return 0;
-    if (object.buttonState === 'select') return 3;
-    if (object.disabled || object.buttonState === 'disable') return 4;
-    if (!state.mwndBtnTouchEnabled) return 0;
-    if (state.decisions?.get(btn.group) === btn.id) return 2;
-    if (!object.visible) return 0;
-    if (state.display.buttonState(btn.group, false) === btn.id) return 1;
-    if (state.display.buttonState(btn.group, true) === btn.id) return 2;
-    return 0;
+    return siglusObjectButtonResult(mediaStateOf(state), object);
   }
   if (command === 172) {
-    (object.movieMeta ??= {loop: false, autoFree: false, readyOnly: false}).autoFree = Boolean(
-      n(0),
-    );
+    siglusSetObjectMovieAutoFree(object, args);
     return 0;
   }
   if (command === 130 || command === 131) {
-    // object.set_weather_param_type_a (130, 0x5f7b60) / type_b (131, 0x5f7c20)
-    const weather =
-      object.weather ?? (object.weather = {mode: 0, params: {}, started: performance.now()});
-    weather.mode = command === 130 ? 1 : 2;
-    const positional = args.length - named.length;
-    for (let i = 0; i < named.length; i++) {
-      weather.params[named[i]!] = Number(args[positional + i] ?? 0) | 0;
-    }
+    // object.set_weather_param_type_a (130, 0x55bdc8) / type_b (131, 0x55bfda)
+    siglusSetObjectWeatherParams(object, command, args, named);
     return 0;
   }
   if (command === 0x1000000) {
-    // object.load_gan (0x557cbd)
-    object.gan = {file: String(args[0] ?? '')};
+    // object.load_gan (0x55c914)
+    siglusLoadObjectGan(object, args);
     return 0;
   }
   if (command === 0x1000001) {
-    // object.start_gan (0x557d45): (sequence, loop)
-    object.gan = {
-      file: object.gan?.file || object.name,
-      sequence: n(0),
-      loop: Boolean(n(1)),
-      started: performance.now(),
-    };
+    // object.start_gan (0x55c994 -> 0x6923b0): (sequence, loop)
+    siglusStartObjectGan(object, args);
     return 0;
   }
   if (command === 133 || command === 134) {
-    // object.set_number (133) / object.set_number_param (134) (0x5f5b60)
-    const hadSpec = Boolean(object.number);
-    const spec =
-      object.number ??
-      (object.number = {
-        value: 0,
-        ketaMax: 0,
-        dispZero: 0,
-        dispSign: 0,
-        tumeruSign: 0,
-        spaceMod: 0,
-        space: 0,
-      });
-    let changed = !hadSpec || !object.frames.length || object.pattern !== 0;
-    if (command === 133) {
-      const nextVal = n(0) | 0;
-      if (spec.value !== nextVal) {
-        spec.value = nextVal;
-        changed = true;
-      }
-    } else {
-      const nextKeta = n(0) | 0;
-      const nextZero = n(1) | 0;
-      const nextSign = n(2) | 0;
-      const nextTumeru = n(3) | 0;
-      const nextMod = n(4) | 0;
-      const nextSpace = n(5) | 0;
-      if (
-        spec.ketaMax !== nextKeta ||
-        spec.dispZero !== nextZero ||
-        spec.dispSign !== nextSign ||
-        spec.tumeruSign !== nextTumeru ||
-        spec.spaceMod !== nextMod ||
-        spec.space !== nextSpace
-      ) {
-        spec.ketaMax = nextKeta;
-        spec.dispZero = nextZero;
-        spec.dispSign = nextSign;
-        spec.tumeruSign = nextTumeru;
-        spec.spaceMod = nextMod;
-        spec.space = nextSpace;
-        changed = true;
-      }
-    }
-    if (changed) {
-      const frame = await state.display.numberGraphic(object.name, spec);
-      object.frames = frame ? [frame] : [];
-      object.pattern = 0;
-      markObjectsDirtyOf(state, path);
-    }
+    // object.set_number (133) / object.set_number_param (134) (0x55bd36/0x55bd5d)
+    await siglusSetObjectNumber(mediaStateOf(state), object, command, args, path);
     return 0;
   }
-  if (command === 127) return Number(object.movie?.active ?? false);
+  if (command === 127) return siglusObjectMovieActive(object);
   if (command === 138) {
     // Native jt[138] (0x55c2ae): null movie or duration <= 0 -> 0; else
     // signed remainder of the raw seek position by duration (idiv edx).
-    const movie = object?.movie;
-    if (!movie) return 0;
-    const duration = movie.duration | 0;
-    if (duration <= 0) return 0;
-    return (movie.rawTime | 0) % duration;
+    return siglusObjectMovieTime(object);
   }
   if (object.movie) {
     if (command === 128 || command === 142) {
-      const result = await waitObjectMovieOf(state, object.movie, command === 142);
-      if (object.movieMeta?.autoFree && page.get(id!) === object) {
-        page.delete(id!);
-        markObjectsDirtyOf(state, path);
-        releaseUnusedObjectMoviesOf(state);
-      }
-      return result;
+      return siglusWaitObjectMovieCommand(
+        mediaStateOf(state),
+        object,
+        page,
+        id!,
+        path,
+        command === 142,
+      );
     }
     if (command === 125 || command === 126 || command === 137 || command === 171) {
-      if (command === 125) object.movie.pause();
-      if (command === 126) object.movie.play();
-      if (command === 137) object.movie.seek(n(0));
-      if (command === 171) object.movie.endLoop();
+      if (command === 125) siglusPauseObjectMovie(object);
+      if (command === 126) siglusResumeObjectMovie(object);
+      if (command === 137) siglusSeekObjectMovie(object, args);
+      if (command === 171) siglusEndObjectMovieLoop(object);
       return 0;
     }
   }
@@ -1547,8 +1414,8 @@ export async function siglusObjectCommand(
     return undefined;
   }
   if (command === 99) {
-    // object.set_string (0x5575be -> 0x5f69d0)
-    if (object.text) object.text.value = String(args[0] ?? '');
+    // object.set_string (0x55bae7 -> assigns +0xd9c at 0x55bb69)
+    siglusSetObjectString(object, args);
     return 0;
   }
   if (command === 158 || command === 159) {
@@ -2130,26 +1997,13 @@ export async function siglusObjectCommand(
     // al=2 (4 args): (size, spaceX, spaceY, maxChars) -> colors default to MWND.{MOJI,SHADOW,FUCHI}_COLOR, shadowMode=-1.
     // al=0 (7 args): (size, spaceX, spaceY, maxChars, color, shadowColor, shadowMode) -> outlineColor=MWND.FUCHI_COLOR.
     // al=1 (8 args): (size, spaceX, spaceY, maxChars, color, shadowColor, shadowMode, outlineColor).
-    const defaults = parseMwndColors(state.game?.config ?? new Map(), -1);
-    object.text.size = n(0);
-    if (args.length >= 2) object.text.spaceX = n(1);
-    if (args.length >= 3) object.text.spaceY = n(2);
-    if (args.length >= 4) object.text.maxChars = n(3);
-    object.text.color = args.length >= 5 ? n(4) : defaults.mojiColor;
-    object.text.shadowColor = args.length >= 6 ? n(5) : defaults.shadowColor;
-    object.text.shadowMode = args.length >= 7 ? n(6) : -1;
-    object.text.outlineColor = args.length >= 8 ? n(7) : defaults.fuchiColor;
+    siglusSetObjectStringParam(mediaStateOf(state), object, args);
   } else if (command === 60) {
     // object.clear_button_call (0x55c5d9 -> 0x602590)
-    object.buttonCall = undefined;
+    siglusClearObjectButtonCall(object);
   } else if (command === 61) {
-    // Siglus 1.1.102.1 0x52fba4 -> 0x5ca740 resets the button fields on a live sprite.
-    object.button = undefined;
-    object.buttonCall = undefined;
-    object.buttonState = undefined;
-    object.disabled = undefined;
-    object.pushKeep = undefined;
-    object.alphaTest = undefined;
+    // Native 0x55c390 -> 0x602380 resets the button fields on a live sprite.
+    siglusResetObjectButton(object);
   } else if (command === 160)
     // 1.1.141.3 0x559c8e: set_clip normalizes clip_use to 0 | 1 (setne cl).
     object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];
@@ -2158,19 +2012,12 @@ export async function siglusObjectCommand(
     // slots at their zero initializers (arg1=0/arg2=0/arg3=0), NOT the
     // -1 init defaults of leaf 0x602380 — the short forms overwrite
     // action_no/se_no with 0.
-    const positional42 = args.length - named.length;
-    object.button = {
-      id: n(0),
-      group: (path[0] === 65 ? 100_000 : 0) + n(1),
-      groupNo: n(1) | 0,
-      actionNo: positional42 >= 3 ? n(2) | 0 : 0,
-      seNo: positional42 >= 4 ? n(3) | 0 : 0,
-    };
+    siglusSetObjectButton(object, args, named, path[0] === 65);
   }
   // 1.1.141.3: setters 98 (0x55c49e, +0x348) and 175 (0x55c4c5, +0x368) store
   // the raw int argument; getters 119/176 push it back unnormalized.
-  else if (command === 175) object.alphaTest = n(0) | 0;
-  else if (command === 98) object.pushKeep = n(0) | 0;
+  else if (command === 175) siglusSetObjectButtonAlphaTest(object, args);
+  else if (command === 98) siglusSetObjectButtonPushKeep(object, args);
   else if (command === 166) object.childSortType = 0;
   else if (command === 167) object.childSortType = 1;
   else if (command === 161) {
@@ -2205,15 +2052,8 @@ export async function siglusObjectCommand(
     object.rotateX = n(0) | 0;
     object.rotateY = n(1) | 0;
     if (args.length >= 3) object.rotateZ = n(2) | 0;
-  } else if (command === 97) {
-    object.disabled = true;
-    object.buttonState = 'disable';
-  } else if (command === 96) {
-    object.disabled = false;
-    object.buttonState = 'select';
-  } else if (command === 95) {
-    object.disabled = false;
-    object.buttonState = 'normal';
+  } else if (command === 95 || command === 96 || command === 97) {
+    siglusSetObjectButtonState(object, command);
   } else if (path.at(-1) === 0 && args.length === 5) {
     const animation: NonNullable<DrawObject['opacity']> = [n(0), n(1), n(2), n(3), n(4)];
     const anchored = !isBackStagePathOf(state, path);

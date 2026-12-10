@@ -2059,14 +2059,17 @@ test('Audit B: serializeDrawObject deep-copies all fields cleanly including butt
 
 test('Audit C: player.ts persists bgmtable, pcmEvents, namaeValues, messageFilterFiles, messageButtonOffsets, objectMasks, and mask offsets', () => {
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
-  const objectCommandsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'object-commands.ts'), 'utf8');
+  const objectMediaCommandsSrc = fs.readFileSync(
+    path.join(SIGLUS_DIR, 'object-media-commands.ts'),
+    'utf8',
+  );
   assert.match(playerSrc, /localStorage\.getItem\(game\.saveKey \+ ':bgmtable'\)/);
   assert.match(playerSrc, /recordBgmListened\(/);
   assert.match(playerSrc, /setMessageFilterFile\(/);
   assert.match(playerSrc, /setObjectMaskOffset\(/);
   assert.match(playerSrc, /saveObjectMasks\(/);
   assert.match(playerSrc, /restoreObjectMasks\(/);
-  assert.match(objectCommandsSrc, /object\.buttonState = 'select'/);
+  assert.match(objectMediaCommandsSrc, /object\.buttonState = 'select'/);
   for (const saveKey of [
     'pcmEvents:',
     'namaeValues:',

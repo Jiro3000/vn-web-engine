@@ -1,4 +1,5 @@
 import {emptyDrawObject, type DrawObject} from './object-events.js';
+import {siglusEmoteRepX, siglusEmoteRepY} from './object-media-commands.js';
 import {siglusCgFlagCount, siglusMaskCnt, siglusNamaeKey} from './namae-cgtable.js';
 import {siglusEffectProperty, type SiglusScreenEffectState} from './screen-effects.js';
 import {INTLIST_BIT_WIDTH, SCREEN_PROP_TO_EFFECT, configIntPrefix} from './syscom-state.js';
@@ -920,13 +921,11 @@ export function siglusProperty(
   }
   if (property === 186) {
     // object.emote_rep_x (+0x294, default -1, 0x55c83e)
-    if (value !== undefined) object.emoteRepX = Number(value) | 0;
-    return object.emoteRepX ?? -1;
+    return siglusEmoteRepX(object, value);
   }
   if (property === 187) {
     // object.emote_rep_y (+0x298, default 0, 0x55c872)
-    if (value !== undefined) object.emoteRepY = Number(value) | 0;
-    return object.emoteRepY ?? 0;
+    return siglusEmoteRepY(object, value);
   }
   if (property === 145) {
     // Native 1.1.141.3 0x55a0e2: object.mask stores raw int32 slot index.

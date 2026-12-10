@@ -215,28 +215,32 @@ const NAMED_ARG_CONTRACTS = {
   'object:120': {
     name: 'object.create_movie',
     handledIds: new Set([0, 1, 2]),
-    verify: ({player}) =>
-      /autoFreeIdx = named\.indexOf\(0\)/.test(player) &&
-      /realTimeIdx = named\.indexOf\(1\)/.test(player) &&
-      /readyIdx = named\.indexOf\(2\)/.test(player),
+    verify: ({player, objectCommands}) =>
+      /autoFreeIdx = named\.indexOf\(0\)/.test(objectCommands ?? player) &&
+      /realTimeIdx = named\.indexOf\(1\)/.test(objectCommands ?? player) &&
+      /readyIdx = named\.indexOf\(2\)/.test(objectCommands ?? player),
   },
   'object:121': {
     name: 'object.create_movie_loop',
     handledIds: new Set([0, 1, 2]),
-    verify: ({player}) =>
-      /autoFreeIdx = named\.indexOf\(0\)/.test(player) &&
-      /realTimeIdx = named\.indexOf\(1\)/.test(player) &&
-      /readyIdx = named\.indexOf\(2\)/.test(player),
+    verify: ({player, objectCommands}) =>
+      /autoFreeIdx = named\.indexOf\(0\)/.test(objectCommands ?? player) &&
+      /realTimeIdx = named\.indexOf\(1\)/.test(objectCommands ?? player) &&
+      /readyIdx = named\.indexOf\(2\)/.test(objectCommands ?? player),
   },
   'object:130': {
     name: 'object.set_weather_param_type_a',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]),
-    verify: ({player}) => /weather\.params\[named\[i\]!\]/.test(player),
+    verify: ({player, objectMediaCommands}) =>
+      /weather\.params\[id\]/.test(objectMediaCommands ?? '') ||
+      /weather\.params\[named\[i\]!\]/.test(player),
   },
   'object:131': {
     name: 'object.set_weather_param_type_b',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]),
-    verify: ({player}) => /weather\.params\[named\[i\]!\]/.test(player),
+    verify: ({player, objectMediaCommands}) =>
+      /weather\.params\[id\]/.test(objectMediaCommands ?? '') ||
+      /weather\.params\[named\[i\]!\]/.test(player),
   },
   'object:51.0': {
     name: 'object.x_eve.set',
@@ -299,8 +303,8 @@ const STRING_RETURN_CONTRACTS = {
   },
   '131': {name: 'global.get_scene_name', verify: ({player}) => /case 131:[\s\S]{0,120}command\.scene/.test(player)},
   '162': {name: 'global.get_last_sel_msg', verify: ({player}) => /case 162:[\s\S]{0,80}lastSelectionMessage/.test(player)},
-  'object:62': {name: 'object.get_file_name', verify: ({player}) => /command === 62[\s\S]{0,60}object\?\.name \?\? ''/.test(player)},
-  'object:135': {name: 'object.get_string', verify: ({player}) => /command === 135[\s\S]{0,120}text\?\.value/.test(player)},
+  'object:62': {name: 'object.get_file_name', verify: ({player, objectCommands}) => /command === 62[\s\S]{0,60}object\?\.name \?\? ''/.test(objectCommands ?? player)},
+  'object:135': {name: 'object.get_string', verify: ({player, objectMediaCommands}) => /siglusGetObjectString/.test(objectMediaCommands ?? '') && /text\?\.value/.test(objectMediaCommands ?? '') || /command === 135[\s\S]{0,120}text\?\.value/.test(player)},
 };
 
 /**
@@ -372,15 +376,15 @@ const OVERLOAD_CONTRACTS = {
   '152': {name: 'global.koe_set_volume', verify: ({audioDispatch}) => /root === 152 \|\| root === 153 \|\| root === 154[\s\S]{0,200}setChannelLevel/.test(audioDispatch)},
   '153': {name: 'global.koe_set_volume_max', verify: ({audioDispatch}) => /root === 152 \|\| root === 153 \|\| root === 154[\s\S]{0,200}setChannelLevel/.test(audioDispatch)},
   '154': {name: 'global.koe_set_volume_min', verify: ({audioDispatch}) => /root === 152 \|\| root === 153 \|\| root === 154[\s\S]{0,200}setChannelLevel/.test(audioDispatch)},
-  'object:38': {name: 'object.create', verify: ({player}) => /command === 38/.test(player)},
-  'object:39': {name: 'object.create_string', verify: ({player}) => /command === 39/.test(player)},
-  'object:40': {name: 'object.create_rect', verify: ({player}) => /command === 40/.test(player)},
-  'object:101': {name: 'object.get_pixel_color_r', verify: ({player}) => /command >= 100 && command <= 103/.test(player)},
-  'object:102': {name: 'object.get_pixel_color_g', verify: ({player}) => /command >= 100 && command <= 103/.test(player)},
-  'object:103': {name: 'object.get_pixel_color_b', verify: ({player}) => /command >= 100 && command <= 103/.test(player)},
-  'object:104': {name: 'object.set_string_param', verify: ({player}) => /command === 104 && object\.text[\s\S]{0,1200}args\.length >= 8/.test(player)},
-  'object:120': {name: 'object.create_movie', verify: ({player}) => /command === 120 \|\| command === 121/.test(player)},
-  'object:121': {name: 'object.create_movie_loop', verify: ({player}) => /command === 120 \|\| command === 121/.test(player)},
+  'object:38': {name: 'object.create', verify: ({player, objectCommands}) => /command === 38/.test(objectCommands ?? player)},
+  'object:39': {name: 'object.create_string', verify: ({player, objectCommands}) => /command === 39/.test(objectCommands ?? player)},
+  'object:40': {name: 'object.create_rect', verify: ({player, objectCommands}) => /command === 40/.test(objectCommands ?? player)},
+  'object:101': {name: 'object.get_pixel_color_r', verify: ({player, objectCommands}) => /command >= 100 && command <= 103/.test(objectCommands ?? player)},
+  'object:102': {name: 'object.get_pixel_color_g', verify: ({player, objectCommands}) => /command >= 100 && command <= 103/.test(objectCommands ?? player)},
+  'object:103': {name: 'object.get_pixel_color_b', verify: ({player, objectCommands}) => /command >= 100 && command <= 103/.test(objectCommands ?? player)},
+  'object:104': {name: 'object.set_string_param', verify: ({player, objectCommands, objectMediaCommands}) => /command === 104 && object\.text/.test(objectCommands ?? player) && /args\.length >= 8/.test(objectMediaCommands ?? '')},
+  'object:120': {name: 'object.create_movie', verify: ({player, objectCommands}) => /command === 120 \|\| command === 121/.test(objectCommands ?? player)},
+  'object:121': {name: 'object.create_movie_loop', verify: ({player, objectCommands}) => /command === 120 \|\| command === 121/.test(objectCommands ?? player)},
 };
 
 /**
@@ -844,8 +848,14 @@ function auditStateContracts(sources) {
       }
       if (label === 'player.ts') {
         // Reads/writes of player fields extracted to mwnd-flow.ts /
-        // object-properties.ts / object-commands.ts appear there as state.<field>.
-        for (const extSrc of [sources.mwndFlow, sources.objectProperties, sources.objectCommands]) {
+        // object-properties.ts / object-commands.ts / object-media-commands.ts
+        // appear there as state.<field>.
+        for (const extSrc of [
+          sources.mwndFlow,
+          sources.objectProperties,
+          sources.objectCommands,
+          sources.objectMediaCommands,
+        ]) {
           if (!extSrc) continue;
           for (const m of extSrc.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
             const after = extSrc.slice(m.index + m[0].length, m.index + m[0].length + 28);
@@ -1074,6 +1084,7 @@ const sources = {
   flick: fs.readFileSync(path.join(SIGLUS_DIR, 'flick.ts'), 'utf8'),
   namaeCgtable: fs.readFileSync(path.join(SIGLUS_DIR, 'namae-cgtable.ts'), 'utf8'),
   objectCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'object-commands.ts'), 'utf8'),
+  objectMediaCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'object-media-commands.ts'), 'utf8'),
 };
 
 const t0 = Date.now();
