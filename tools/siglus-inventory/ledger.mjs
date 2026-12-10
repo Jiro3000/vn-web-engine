@@ -295,6 +295,11 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/syscom-state.ts'))
       ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/syscom-state.ts'), 'utf8')
       : '');
+  const syscomCommandsSrc =
+    sourceText['src/engines/siglus/syscom-commands.ts'] ??
+    (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/syscom-commands.ts'))
+      ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/syscom-commands.ts'), 'utf8')
+      : '');
   const vmSrc = sourceText['src/engines/siglus/vm.ts'] ?? '';
   const objectPropertiesSrc =
     sourceText['src/engines/siglus/object-properties.ts'] ??
@@ -483,6 +488,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     const sysBody =
       syscomSrc +
       '\n' +
+      syscomCommandsSrc +
+      '\n' +
       playerSrc.slice(0, headerEnd > 0 ? headerEnd : 5000) +
       '\n' +
       playerSrc.slice(playerSrc.indexOf('if (root === 63) {'), playerSrc.indexOf('if (root === 64 && (member === 0'));
@@ -501,7 +508,7 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       (m >= 237 && m <= 241) ||
       (m >= 272 && m <= 276) ||
       (m >= 336 && m <= 339);
-    return {implemented: inTable, handler: 'src/engines/siglus/player.ts#syscom'};
+    return {implemented: inTable, handler: 'src/engines/siglus/syscom-commands.ts#siglusSyscomCommand'};
   }
 
   // 6. Script / Excall.script (root 64 or 65.13)
@@ -603,7 +610,7 @@ const ROOT_DISPATCH_MAP = {
   55: {anchor: 'dispatcher.mwnd', name: 'koekoe', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts', 'src/engines/siglus/audio-dispatch.ts']},
   57: {anchor: 'dispatcher.mwnd', name: 'close', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   62: {anchor: 'dispatcher.mwnd', name: 'namae', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts']},
-  63: {anchor: 'dispatcher.syscom', name: 'syscom', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/configuration.ts', 'src/engines/siglus/save-slots.ts']},
+  63: {anchor: 'dispatcher.syscom', name: 'syscom', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/syscom-commands.ts', 'src/engines/siglus/configuration.ts', 'src/engines/siglus/save-slots.ts']},
   64: {anchor: 'dispatcher.script', name: 'script', ts: ['src/engines/siglus/player.ts']},
   65: {anchor: 'dispatcher.excall', name: 'excall', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   70: {anchor: 'dispatcher.screen', name: 'screen', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},

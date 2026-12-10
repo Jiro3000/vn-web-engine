@@ -2217,7 +2217,8 @@ test('Native G_excall / excall_flag / G_syscom xref sweep invariants in player.t
   );
   // 4. Native 0x6321f0 -> 0x5bb740: restoreSave and return_to_menu (63.235) reinit EXCALL & modal state
   assert.match(playerSrc, /private async restoreSave\(save: PlayerSave\)[\s\S]*?await this\.releaseSystemObjects\(\);/);
-  assert.match(playerSrc, /if \(member === 235\)[\s\S]*?await this\.releaseSystemObjects\(\);/);
+  const syscomCommandsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'syscom-commands.ts'), 'utf8');
+  assert.match(syscomCommandsSrc, /if \(member === 235\)[\s\S]*?await releaseSystemObjectsOf\(state\);/);
   // 5. Native 0x56aba0 / 0x6a7e50 / 0x6a7ff0: wipe_end (33) and mask_wipe_all (50) handled
   assert.match(playerSrc, /case 33:[\s\S]*?this\.display\.finishWipe\(\);/);
   assert.match(playerSrc, /case 50:[\s\S]*?case 51:/);
