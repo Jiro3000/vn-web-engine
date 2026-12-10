@@ -41,8 +41,12 @@ test('Tsukikana engine fixes: global 115, cgtable 78.*, pcmevent 52.* oneshot/lo
 
   // 3. Native 0x55fe50: pcmevent[slot] modes 0 (oneshot), 1 (loop), 4/6 (wait), 5 (check)
   assert.match(playerSrc, /private startPcmEventSequence\(/);
-  assert.match(playerSrc, /this\.startPcmEventSequence\(slot, pcmchNo, entries, opts, op === 1\)/);
-  assert.match(playerSrc, /if \(op === 5\)/);
+  const audioDispatchSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'audio-dispatch.ts'), 'utf8');
+  assert.match(
+    audioDispatchSrc,
+    /startSiglusPcmEventSequence\(state, slot, pcmchNo, entries, opts, op === 1\)/,
+  );
+  assert.match(audioDispatchSrc, /if \(op === 5\)/);
 
   // 4. Native 0x623b80: VK_SPACE (0x20) toggles hide_mwnd without advancing dialogue
   assert.match(displaySrc, /toggleHideMessage\?: \(\) => boolean/);

@@ -8,7 +8,6 @@ import {SiglusScenePack} from '../../formats/siglus/scene-pack.js';
 import {BrowserFullscreenMoviePlayer} from '../../video/fullscreen-movie.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
 import {
-  MissingSiglusVoiceError,
   SiglusAudio,
   type SiglusAudioKind,
   type SiglusBgmCheckpoint,
@@ -151,11 +150,55 @@ export {
   type SiglusScreenEffectState,
   type SiglusStageEffectSlot,
 };
+import {
+  executeSiglusBgmCommand,
+  executeSiglusBgmtableCommand,
+  executeSiglusChrkoeCommand,
+  executeSiglusKoeCommand,
+  executeSiglusMessageVoice,
+  executeSiglusPcmchCommand,
+  executeSiglusPcmCommand,
+  executeSiglusPcmeventCommand,
+  playSiglusBgm,
+  playSiglusVoiceSafe,
+  recordSiglusBgmListened,
+  siglusVoicePlaybackRate,
+  startSiglusPcmEventRandom,
+  startSiglusPcmEventSequence,
+  stopSiglusPcmEvent,
+  waitSiglusAudio,
+  type SiglusAudioDispatchState,
+  type SiglusPcmEventConfig,
+  type SiglusPcmEventOptions,
+  type SiglusPcmEventRecord,
+} from './audio-dispatch.js';
+export {
+  executeSiglusBgmCommand,
+  executeSiglusBgmtableCommand,
+  executeSiglusChrkoeCommand,
+  executeSiglusKoeCommand,
+  executeSiglusMessageVoice,
+  executeSiglusPcmchCommand,
+  executeSiglusPcmCommand,
+  executeSiglusPcmeventCommand,
+  playSiglusBgm,
+  playSiglusVoiceSafe,
+  recordSiglusBgmListened,
+  siglusVoicePlaybackRate,
+  startSiglusPcmEventRandom,
+  startSiglusPcmEventSequence,
+  stopSiglusPcmEvent,
+  waitSiglusAudio,
+  type SiglusAudioDispatchState,
+  type SiglusPcmEventConfig,
+  type SiglusPcmEventOptions,
+  type SiglusPcmEventRecord,
+};
 import {splitSiglusEmojiTokens, type SiglusHistoryEntry} from './text-layout.js';
 import {SiglusDisplay, type WipeSpec} from './display.js';
 import {parseSelbtnArgs, selbtnPresentation} from './selbtn.js';
 import {eventEasing, timetable} from './timing.js';
-import {proceduralWipeMask, selectPcmEventIndex, wipeSoftness} from './wipe.js';
+import {proceduralWipeMask, wipeSoftness} from './wipe.js';
 import {
   SiglusVm,
   parseSiglusFlagCounts,
@@ -731,24 +774,7 @@ export class SiglusPlayer {
   private flushingButtonCalls = false;
   private mainFrameActionDepth?: number;
   private tickingFrameActions = false;
-  private readonly pcmEvents = new Map<
-    number,
-    {
-      cancel: (stopSound?: boolean) => void;
-      config: {
-        mode: 'oneshot' | 'loop' | 'random';
-        pcmchNo: number;
-        entries: {file: string; minTime: number; maxTime: number; probability: number}[];
-        options: {
-        volumeType?: number;
-        bgmFadeTarget?: boolean;
-        bgmFadeSource?: boolean;
-        addClipDuration?: boolean;
-        character?: number;
-      };
-      };
-    }
-  >();
+  private readonly pcmEvents = new Map<number, SiglusPcmEventRecord>();
   private currentCast: string[] = [];
   private currentCastCostumes: (string | null)[] = [];
   private pendingBackground?: SiglusBackground;
@@ -5224,7 +5250,7 @@ export class SiglusPlayer {
         this.audio.stop(`pcm${n(0)}`, Math.max(0, n(1)));
         break;
       case '$bgm_play':
-        await this.playBgm(s(0), Math.max(0, n(1)), Math.max(0, n(2)));
+        await playSiglusBgm(this as unknown as SiglusAudioDispatchState, s(0), Math.max(0, n(1)), Math.max(0, n(2)));
         break;
       case '$pcm_stop':
         this.audio.stop('pcm');
@@ -5374,41 +5400,11 @@ export class SiglusPlayer {
   private replayGeneration = 0;
 
   private voicePlaybackRate(): number {
-    // 1.1.141.3 0x659930: apply voiceSpeedRate (+0x158) when jitan switch matches current mode
-    // (switch[1] in auto mode, switch[0] in normal mode); otherwise 100 (1.0x).
-    const auto = this.autoEnabled || this.scriptAutoMode;
-    return this.voiceSpeedSwitches[auto ? 1 : 0] ? this.voiceSpeedRate / 100 : 1;
+    return siglusVoicePlaybackRate(this as unknown as SiglusAudioDispatchState);
   }
 
   private async messageVoice(command: SiglusCommand, op: 9 | 26 | 27, window: number): Promise<number> {
-    const {args, named, readFlag, scene} = command;
-    const positional = args.length - named.length;
-    const id = Number(positional > 0 ? args[0] : 0);
-    const character = positional > 1 ? Number(args[1]) : undefined;
-    const namedFlag = (key: number): boolean => {
-      const index = named.indexOf(key);
-      return index >= 0 && Boolean(Number(args[positional + index]));
-    };
-    // 1.1.141.3 0x65995e checks the cue's read flag before deciding whether to skip it.
-    if (readFlag !== undefined && readFlag >= 0) {
-      if (!this.skipUnread && !this.readFlags.get(scene)?.has(readFlag)) this.readSkipEnabled = false;
-      this.pageReadFlags.push({scene, flag: readFlag});
-    }
-    this.pageVoices = [...this.pageVoices, {id, character}];
-    // 1.1.141.3 0x659930 lines 470-471: always record latest koe (+0x338/+0x33c) even when skipped or muted.
-    this.lastKoeNo = id | 0;
-    this.lastKoeChar = character !== undefined ? character | 0 : -1;
-    // 0x659976: koe named(1) bypasses skip suppression. named(0) is saved at +0x1fd
-    // and bypasses the voice portion of a subsequent auto page wait (0x67da98).
-    if (this.voiceMode === 1 || (this.skipping && !(op === 9 && namedFlag(1)))) return 0;
-    this.voiceAutoWaitBypassWindow = op === 9 && namedFlag(0) ? window : undefined;
-    const rate = this.voicePlaybackRate();
-    if (op === 9) {
-      this.audio.voiceStart(id, 'voice', character, undefined, rate);
-      return 0;
-    }
-    if (!(await this.playVoiceSafe(id, 'voice', character, rate))) return 0;
-    return this.waitAudio('voice', op === 27);
+    return executeSiglusMessageVoice(this as unknown as SiglusAudioDispatchState, command, op, window);
   }
 
   private async playVoiceSafe(
@@ -5417,15 +5413,7 @@ export class SiglusPlayer {
     character?: number,
     playbackRate?: number,
   ): Promise<boolean> {
-    // 1.1.141.3 0x62f190: koe_mode == 1 (text-only) suppresses voice playback.
-    if (this.voiceMode === 1) return false;
-    try {
-      await this.audio.voice(id, channel, character, undefined, playbackRate);
-      return true;
-    } catch (error) {
-      if (error instanceof MissingSiglusVoiceError) return false;
-      throw error;
-    }
+    return playSiglusVoiceSafe(this as unknown as SiglusAudioDispatchState, id, channel, character, playbackRate);
   }
 
   private async replayHistoryVoice(entry?: SiglusHistoryEntry): Promise<void> {
@@ -5498,10 +5486,7 @@ export class SiglusPlayer {
   }
 
   private recordBgmListened(name: string): void {
-    const key = name.toLowerCase();
-    if (this.bgmListened.has(key) || !this.audio.hasBgmTrack(key)) return;
-    this.bgmListened.add(key);
-    localStorage.setItem(this.game.saveKey + ':bgmtable', JSON.stringify([...this.bgmListened]));
+    recordSiglusBgmListened(this as unknown as SiglusAudioDispatchState, name);
   }
 
   private async loadCgTable(): Promise<void> {
@@ -5732,22 +5717,11 @@ export class SiglusPlayer {
   }
 
   private async playBgm(name: string, fade = 0, crossfade = 0): Promise<void> {
-    this.recordBgmListened(name);
-    if (this.audio.isLoopingBgm(name)) return;
-    this.audio.bgmStart(name, true, fade, crossfade);
+    await playSiglusBgm(this as unknown as SiglusAudioDispatchState, name, fade, crossfade);
   }
 
   private async waitAudio(channel: string, skippable: boolean): Promise<number> {
-    while (this.audio.channelState(channel) === 1) {
-      const remaining = this.audio.channelRemainingMs(channel);
-      if (remaining <= 0) {
-        if (!this.audio.isPending(channel)) break;
-        if (await this.delay(16, skippable)) return 1;
-        continue;
-      }
-      if (await this.delay(Math.min(200, Math.max(16, remaining)), skippable)) return 1;
-    }
-    return 0;
+    return waitSiglusAudio(this as unknown as SiglusAudioDispatchState, channel, skippable);
   }
 
   private async loadDatabase(index: number): Promise<SiglusDbs | undefined> {
@@ -6032,180 +6006,26 @@ export class SiglusPlayer {
   }
 
   private stopPcmEvent(slot: number, stopSound = true): void {
-    const active = this.pcmEvents.get(slot);
-    if (active) {
-      active.cancel(stopSound);
-      this.pcmEvents.delete(slot);
-    }
+    stopSiglusPcmEvent(this as unknown as SiglusAudioDispatchState, slot, stopSound);
   }
 
   private startPcmEventRandom(
     slot: number,
     pcmchNo: number,
     entries: readonly {file: string; minTime: number; maxTime: number; probability: number}[],
-    options: {
-        volumeType?: number;
-        bgmFadeTarget?: boolean;
-        bgmFadeSource?: boolean;
-        addClipDuration?: boolean;
-        character?: number;
-      },
+    options: SiglusPcmEventOptions,
   ): void {
-    // 1.1.141.3 0x5652f0 line 472 -> 0x607130: resets prior event state without fading unrelated SE.
-    this.stopPcmEvent(slot, false);
-    if (!entries.length) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let previousIndex = -1;
-    const cancel = (stopSound = true): void => {
-      cancelled = true;
-      if (timer !== undefined) clearTimeout(timer);
-      if (stopSound) {
-        this.audio.stop(pcmchNo >= 0 ? `pcm${pcmchNo}` : 'se', 100);
-      }
-    };
-    this.pcmEvents.set(slot, {
-      cancel,
-      config: {
-        mode: 'random',
-        pcmchNo,
-        entries: entries.map((e) => ({...e})),
-        options: {...options},
-      },
-    });
-
-    const step = async (): Promise<void> => {
-      if (cancelled || this.controller.signal.aborted) return;
-      const idx = selectPcmEventIndex(
-        entries.map((e) => e.probability),
-        previousIndex,
-      );
-      if (idx < 0) return;
-      previousIndex = idx;
-      const chosen = entries[idx]!;
-      try {
-        if (pcmchNo >= 0) {
-          await this.audio.pcm(
-            pcmchNo,
-            {
-              resource: chosen.file,
-              loop: false,
-              volumeType: options.volumeType,
-              character: options.character,
-              bgmFadeTarget: options.bgmFadeTarget,
-              bgmFadeSource: options.bgmFadeSource,
-            },
-            false,
-            0,
-          );
-        } else {
-          await this.audio.effect('se', chosen.file);
-        }
-      } catch {
-        // Missing optional BGV clip should not crash background ambient loop.
-      }
-      if (cancelled || this.controller.signal.aborted) return;
-      // Tick 0x607760: signed lo/hi swap (cmovl at 0x607993/0x60799f), offset
-      // lo + rand % (hi-lo) via signed idiv (0x6079b3), no >=0 clamp; clip
-      // duration (leaf 0x612b00) added only when event byte +0xb4 (named11)
-      // is set (cmovne at 0x60798f) and a pcmch channel is loaded.
-      const lo = Math.min(chosen.minTime, chosen.maxTime);
-      const hi = Math.max(chosen.minTime, chosen.maxTime);
-      const gap = hi > lo ? lo + Math.floor(Math.random() * (hi - lo)) : lo;
-      const clipMs =
-        options.addClipDuration && pcmchNo >= 0 ? await this.audio.effectDurationMs(chosen.file) : 0;
-      if (cancelled || this.controller.signal.aborted) return;
-      timer = setTimeout(() => void step(), Math.max(16, clipMs + gap));
-    };
-    void step();
+    startSiglusPcmEventRandom(this as unknown as SiglusAudioDispatchState, slot, pcmchNo, entries, options);
   }
 
   private startPcmEventSequence(
     slot: number,
     pcmchNo: number,
     entries: readonly {file: string; minTime: number; maxTime: number}[],
-    options: {
-        volumeType?: number;
-        bgmFadeTarget?: boolean;
-        bgmFadeSource?: boolean;
-        addClipDuration?: boolean;
-        character?: number;
-      },
+    options: SiglusPcmEventOptions,
     loop: boolean,
   ): void {
-    // Native 0x5652f0 modes 0 (start_oneshot) and 1 (start_loop); line 472 resets prior state without fading SE.
-    this.stopPcmEvent(slot, false);
-    if (!entries.length) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let index = 0;
-    const cancel = (stopSound = true): void => {
-      cancelled = true;
-      if (timer !== undefined) clearTimeout(timer);
-      if (stopSound) {
-        this.audio.stop(pcmchNo >= 0 ? `pcm${pcmchNo}` : 'se', 100);
-      }
-    };
-    const entry = {
-      cancel,
-      config: {
-        mode: (loop ? 'loop' : 'oneshot') as 'loop' | 'oneshot',
-        pcmchNo,
-        entries: entries.map((e) => ({...e, probability: 1})),
-        options: {...options},
-      },
-    };
-    this.pcmEvents.set(slot, entry);
-
-    const step = async (): Promise<void> => {
-      if (cancelled || this.controller.signal.aborted) return;
-      if (index >= entries.length) {
-        if (!loop) {
-          if (this.pcmEvents.get(slot) === entry) this.pcmEvents.delete(slot);
-          return;
-        }
-        index = 0;
-      }
-      const chosen = entries[index++]!;
-      try {
-        if (pcmchNo >= 0) {
-          await this.audio.pcm(
-            pcmchNo,
-            {
-              resource: chosen.file,
-              loop: false,
-              volumeType: options.volumeType,
-              character: options.character,
-              bgmFadeTarget: options.bgmFadeTarget,
-              bgmFadeSource: options.bgmFadeSource,
-            },
-            false,
-            0,
-          );
-        } else {
-          await this.audio.effect('se', chosen.file);
-        }
-      } catch {
-        // Ignore missing optional clip
-      }
-      if (cancelled || this.controller.signal.aborted) return;
-      // Same tick formula as random mode (0x607760 site 2 @0x607bc7-0x607bf3):
-      // signed gap, clip duration only when named(11) (+0xb4) is set.
-      const lo = Math.min(chosen.minTime, chosen.maxTime);
-      const hi = Math.max(chosen.minTime, chosen.maxTime);
-      const gap = hi > lo ? lo + Math.floor(Math.random() * (hi - lo)) : lo;
-      const clipMs =
-        options.addClipDuration && pcmchNo >= 0 ? await this.audio.effectDurationMs(chosen.file) : 0;
-      if (cancelled || this.controller.signal.aborted) return;
-      if (!loop && index >= entries.length) {
-        timer = setTimeout(() => {
-          if (this.pcmEvents.get(slot) === entry) this.pcmEvents.delete(slot);
-        }, Math.max(16, clipMs + gap));
-        return;
-      }
-      timer = setTimeout(() => void step(), Math.max(16, clipMs + gap));
-    };
-    void step();
+    startSiglusPcmEventSequence(this as unknown as SiglusAudioDispatchState, slot, pcmchNo, entries, options, loop);
   }
 
   private async runSelbtn(command: SiglusCommand, cancelable: boolean): Promise<number> {
@@ -6474,7 +6294,7 @@ export class SiglusPlayer {
           break;
         }
         case 18:
-          return this.messageVoice(command, 9, this.display.messageWindow);
+          return executeSiglusMessageVoice(this as unknown as SiglusAudioDispatchState, command, 9, this.display?.messageWindow ?? 0);
         case 2: // global.owari: end script cleanly and return to title menu
           return this.vm.returnToMenu();
         case 138: // 1.1.141.3 0x54fc20 case 0x8a -> 0x5c71f0: del_call_stack(n)
@@ -6554,9 +6374,9 @@ export class SiglusPlayer {
         case 77:
           return this.runSelbtn(command, root === 77);
         case 90:
-          return this.messageVoice(command, 26, this.display.messageWindow);
+          return executeSiglusMessageVoice(this as unknown as SiglusAudioDispatchState, command, 26, this.display?.messageWindow ?? 0);
         case 91:
-          return this.messageVoice(command, 27, this.display.messageWindow);
+          return executeSiglusMessageVoice(this as unknown as SiglusAudioDispatchState, command, 27, this.display?.messageWindow ?? 0);
         case 93: // global.next_msg (0x5da150: multi-message sub-block advance)
           break;
         case 108: // global.namae (0x5bee20 -> 0x6791b0, ret=strref(23))
@@ -6588,41 +6408,17 @@ export class SiglusPlayer {
           return 0;
         }
         case 68: // global.koe_stop (1.1.141.3 0x54fc20 case 0x44 -> 0x612760: default fade 100ms)
-          this.audio.stop('voice', args.length ? Math.max(0, n(0)) : 100);
-          break;
+          return executeSiglusKoeCommand(this as unknown as SiglusAudioDispatchState, root, command, this.display?.messageWindow ?? 0);
         case 69: // global.koe_check
-          return this.audio.channelState('voice');
+          return executeSiglusKoeCommand(this as unknown as SiglusAudioDispatchState, root, command, this.display?.messageWindow ?? 0);
         case 85: // global.koe_wait
-          await this.waitAudio('voice', false);
-          return 0;
+          return executeSiglusKoeCommand(this as unknown as SiglusAudioDispatchState, root, command, this.display?.messageWindow ?? 0);
         case 99: // global.koe_wait_key
-          return this.waitAudio('voice', true);
+          return executeSiglusKoeCommand(this as unknown as SiglusAudioDispatchState, root, command, this.display?.messageWindow ?? 0);
         case 87:
         case 88:
         case 89: {
-          // 1.1.141.3 0x54fc20 cases 0x57..0x59 -> 0x60e7a0:
-          // named IDs: 0=koe_no, 1=chara_no, 2=wait_flag, 3=key_wait_flag, 4=play_speed_flag
-          const positional = args.length - command.named.length;
-          const namedNumber = (id: number): number | undefined => {
-            const idx = command.named.indexOf(id);
-            return idx >= 0 ? n(positional + idx) : undefined;
-          };
-          const koeNo = namedNumber(0) ?? (positional >= 1 ? n(0) : 0);
-          const charaRaw = namedNumber(1) ?? (positional >= 2 ? n(1) : undefined);
-          const charaNo = charaRaw !== undefined && charaRaw >= 0 ? charaRaw : undefined;
-          const waitFlag =
-            namedNumber(2) !== undefined ? Boolean(namedNumber(2)) : root === 88 || root === 89;
-          const keyWaitFlag =
-            namedNumber(3) !== undefined ? Boolean(namedNumber(3)) : root === 89;
-          const playbackRate = Boolean(namedNumber(4)) ? this.voiceSpeedRate / 100 : 1;
-          if (this.skipping) return 0;
-          this.voiceAutoWaitBypassWindow = undefined;
-          if (!waitFlag) {
-            this.audio.voiceStart(koeNo, 'voice', charaNo, undefined, playbackRate);
-            return 0;
-          }
-          if (!(await this.playVoiceSafe(koeNo, 'voice', charaNo, playbackRate))) return 0;
-          return this.waitAudio('voice', keyWaitFlag);
+          return executeSiglusKoeCommand(this as unknown as SiglusAudioDispatchState, root, command, this.display?.messageWindow ?? 0);
         }
         case 72:
           this.messageFaces.delete(this.display.messageWindow);
@@ -6672,14 +6468,8 @@ export class SiglusPlayer {
         case 152:
         case 153:
         case 154:
-          this.audio.setChannelLevel(
-            'voice',
-            root === 152 ? n(0) : root === 153 ? 255 : 0,
-            n(root === 152 ? 1 : 0),
-          );
-          break;
         case 155:
-          return this.audio.channelLevel('voice');
+          return executeSiglusKoeCommand(this as unknown as SiglusAudioDispatchState, root, command, this.display?.messageWindow ?? 0);
         case 110: // global.check_selpoint (0x54cdd9)
           return Number(this.selectionSaves.length > 0);
         case 111: // global.clear_selpoint (0x54cdcf)
@@ -6843,7 +6633,7 @@ export class SiglusPlayer {
           }
           return 0;
         }
-        if (op === 9 || op === 26 || op === 27) return this.messageVoice(command, op, idx);
+        if (op === 9 || op === 26 || op === 27) return executeSiglusMessageVoice(this as unknown as SiglusAudioDispatchState, command, op, idx);
         if (op === 10 || op === 11) {
           // 10=layer (+0x128, 0x5550c6), 11=order (+0x12c, 0x5550f4)
           const cur = this.mwndWindowOverrides.get(idx);
@@ -7985,16 +7775,8 @@ export class SiglusPlayer {
         return 0;
       }
       if (member === 282) return Number(this.audio.soundEnabled(n(0)));
-      if (member === 145) return Number(this.audio.characterEnabled(n(0)));
-      if (member === 188) return this.audio.characterLevel(n(0));
-      if (member === 143 || member === 144) {
-        this.audio.setCharacterEnabled(n(0), member === 143 ? Boolean(n(1)) : undefined);
-        return 0;
-      }
-      if (member === 186 || member === 187) {
-        this.audio.setCharacterLevel(n(0), member === 186 ? n(1) : undefined);
-        return 0;
-      }
+      const chrkoeResult = executeSiglusChrkoeCommand(this as unknown as SiglusAudioDispatchState, member, args);
+      if (chrkoeResult !== undefined) return chrkoeResult;
       if (member === 96) return this.playback.voiceDuckLevel;
       if (member === 98) return Number(this.playback.voiceDuckEnabled);
       if (member === 94 || member === 95) {
@@ -9057,37 +8839,8 @@ export class SiglusPlayer {
       }
     }
     if (root === 123) {
-      if (member === 0) {
-        let count = 0;
-        for (const key of this.game.config.keys()) if (/^BGM\.\d+$/.test(key)) count++;
-        return count;
-      }
-      if (member === 1) {
-        // 0x550247 returns -1 when the Gameexe track lookup fails.
-        const key = s(0).toLowerCase();
-        return this.audio.hasBgmTrack(key) ? Number(this.bgmListened.has(key)) : -1;
-      }
-      if (member === 2) {
-        const key = s(0).toLowerCase();
-        if (!this.audio.hasBgmTrack(key)) return 0;
-        if (n(1)) this.bgmListened.add(key);
-        else this.bgmListened.delete(key);
-        localStorage.setItem(this.game.saveKey + ':bgmtable', JSON.stringify([...this.bgmListened]));
-        return 0;
-      }
-      if (member === 4) {
-        // 1.1.141.3 at 0x5501e6 applies the listened flag to all declared tracks.
-        const listened = Boolean(n(0));
-        for (const [key, value] of this.game.config) {
-          if (!/^BGM\.\d+$/.test(key)) continue;
-          const track = value.split('"')[1]?.toLowerCase();
-          if (!track) continue;
-          if (listened) this.bgmListened.add(track);
-          else this.bgmListened.delete(track);
-        }
-        localStorage.setItem(this.game.saveKey + ':bgmtable', JSON.stringify([...this.bgmListened]));
-        return 0;
-      }
+      const bgmtableResult = executeSiglusBgmtableCommand(this as unknown as SiglusAudioDispatchState, member, command);
+      if (bgmtableResult !== undefined) return bgmtableResult;
     }
     if (root === 124) {
       if (path.length === 2 && member === 0) {
@@ -9111,78 +8864,8 @@ export class SiglusPlayer {
       }
     }
     if (root === 52 && member === -1 && path.length === 4) {
-      // pcmevent[slot] (native 1.1.141.3 0x5652f0)
-      const slot = path[2]!;
-      const op = path[3];
-      if (op === 3) {
-        // 1.1.141.3 0x5652f0 case 3: stop(wait_flag) fades out channel (100ms) only when arg0 != 0.
-        this.stopPcmEvent(slot, args.length > 0 ? Boolean(n(0)) : false);
-        return 0;
-      }
-      if (op === 5) return Number(this.pcmEvents.has(slot));
-      if (op === 4 || op === 6) {
-        while (!this.skipping) {
-          const active = this.pcmEvents.get(slot);
-          if (!active || active.config.mode !== 'oneshot') break;
-          if (await this.delay(32, op === 6)) return 1;
-        }
-        return 0;
-      }
-      if (op === 0 || op === 1 || op === 2) {
-        const positional = args.length - command.named.length;
-        const namedNumber = (id: number): number | undefined => {
-          const idx = command.named.indexOf(id);
-          return idx < 0 ? undefined : n(positional + idx);
-        };
-        const hasChannel = positional > 0 && typeof args[0] === 'number';
-        const pcmchNo = hasChannel ? n(0) : -1;
-        const startIdx = hasChannel ? 1 : 0;
-        // 1.1.141.3 0x5652f0 named loop (table 0x565cb8): volumeType (3) validated
-        // to [-1..31] else 2; named4 -> +0xb0, named5 -> +0xb1, chara (6) -> +0xac.
-        // Leaf trace supersedes disc-067's handler-level mapping: named12 -> var
-        // [ebp-0x1b8] -> event +0xb2 (0x565c3e), which tick 0x607760 pushes as
-        // arg8 to play leaf 0x60f820 -> byte [pcmch+0xef], the same slot pcmch.play
-        // fills from its named(11) (table 0x564d94[11]=0x564644, push at 0x56468e)
-        // — i.e. bgm_fade_source is named(12) here. Named11 -> +0xb4 (0x565c61)
-        // instead gates clip-duration addition in the tick (cmovne 0x60798f).
-        const rawVol = namedNumber(3);
-        const volumeType =
-          rawVol === undefined ? undefined : rawVol >= -1 && rawVol <= 31 ? rawVol | 0 : 2;
-        const opts = {
-          volumeType,
-          bgmFadeTarget: Boolean(namedNumber(4)) || Boolean(namedNumber(5)),
-          bgmFadeSource: Boolean(namedNumber(12)),
-          addClipDuration: Boolean(namedNumber(11)),
-          character: namedNumber(6),
-        };
-        if (op === 2) {
-          // 1.1.141.3 0x5652f0 lines 1288-1320: random tuple layout is [file, prob?, minTime?, maxTime?].
-          const entries: {file: string; minTime: number; maxTime: number; probability: number}[] =
-            [];
-          for (let i = startIdx; i < positional; i++) {
-            const entry = args[i];
-            if (Array.isArray(entry) && typeof entry[0] === 'string') {
-              const probability = entry.length >= 2 ? Number(entry[1] ?? 1) : 1;
-              const minTime = entry.length >= 3 ? Number(entry[2] ?? 0) : 0;
-              const maxTime = entry.length >= 4 ? Number(entry[3] ?? minTime) : minTime;
-              entries.push({file: entry[0], minTime, maxTime, probability});
-            }
-          }
-          this.startPcmEventRandom(slot, pcmchNo, entries, opts);
-        } else {
-          const entries: {file: string; minTime: number; maxTime: number}[] = [];
-          for (let i = startIdx; i < positional; i++) {
-            const entry = args[i];
-            if (Array.isArray(entry) && typeof entry[0] === 'string') {
-              const minTime = entry.length >= 2 ? Number(entry[1] ?? 0) : 0;
-              const maxTime = entry.length >= 3 ? Number(entry[2] ?? minTime) : minTime;
-              entries.push({file: entry[0], minTime, maxTime});
-            }
-          }
-          this.startPcmEventSequence(slot, pcmchNo, entries, opts, op === 1);
-        }
-        return 0;
-      }
+      const pcmeventResult = await executeSiglusPcmeventCommand(this as unknown as SiglusAudioDispatchState, path[2]!, path[3], command);
+      if (pcmeventResult !== undefined) return pcmeventResult;
     }
     if (root === 135 && member === 1 && path.length === 2) return this.maskCnt();
     if (root === 135 && member === -1 && path.length === 4 && (path[3] === 0 || path[3] === 1)) {
@@ -9420,235 +9103,16 @@ export class SiglusPlayer {
       return Math.min(Math.max(val, lo), hi) | 0;
     }
     if (root === 42) {
-      const positional = args.length - command.named.length;
-      const named = (id: number) => {
-        const index = command.named.indexOf(id);
-        return index < 0 ? undefined : args[positional + index];
-      };
-      if (member === 13) return this.audio.bgmPlayPosition();
-      if (member === 19) return this.audio.bgmName();
-      if (member === 18) return this.audio.channelState('bgm');
-      if (member === 3 || member === 14) return this.waitAudio('bgm', member === 14);
-      if (member === 5 || member === 15)
-        return this.delay(this.audio.fadeRemaining('bgm'), member === 15);
-      if (member === 4 || member === 10) {
-        // 1.1.102.1 (0x537d00/0x537d32) defaults both operations to a 100 ms fade.
-        const fade = positional ? Math.max(0, n(0)) : 100;
-        if (member === 4) this.audio.stop('bgm', fade);
-        else this.audio.pauseBgm(fade);
-        return 0;
-      }
-      if (member === 11) {
-        // Native 0x5641a0: named scan ignores ids != 0, last id-0 wins,
-        // negative delay clamps to 0 (cmovns at 0x5641c1).
-        let delay = 0;
-        for (let i = command.named.length - 1; i >= 0; i--) {
-          if (command.named[i] === 0) {
-            const raw = Number(args[positional + i] ?? 0) | 0;
-            delay = raw < 0 ? 0 : raw;
-            break;
-          }
-        }
-        const name = this.audio.bgmName?.();
-        if (name) this.recordBgmListened(name);
-        this.audio.resumeBgm(positional ? Math.max(0, n(0)) : 0, delay);
-        return 0;
-      }
-      if (member === 12) {
-        const name = this.audio.bgmName?.();
-        if (name) this.recordBgmListened(name);
-        this.audio.resumeBgm(positional ? Math.max(0, n(0)) : 0);
-        return this.waitAudio('bgm', false);
-      }
-      if (member === 0 && positional === 1 && !command.named.length) {
-        await this.playBgm(s(0));
-        return 0;
-      }
-      if (member === 2 && positional >= 1 && !command.named.length) {
-        const name = s(0);
-        const fadeIn = positional > 1 ? Math.max(0, n(1)) : 0;
-        const fadeOut = positional > 2 ? Math.max(0, n(2)) : 0;
-        this.recordBgmListened(name);
-        this.audio.bgmStart(name, false, fadeIn, fadeOut);
-        return this.waitAudio('bgm', false);
-      }
-      if (member === 0 || member === 1 || member === 16 || member === 17) {
-        const ready = member === 16 || member === 17;
-        // 1.1.141.3 0x563ce0: named arg 2 is wait_flag on bgm.play/play_oneshot.
-        if (command.named.every((id) => [0, 1, 3, 5, ...(ready ? [] : [2, 4, 6])].includes(id))) {
-          const name = String(named(0) ?? s(0));
-          const waitFlag = !ready && Boolean(named(2));
-          // 1.1.141.3 0x563ce0 lines 431-455: wait_flag=1 forces loop=false so playback finishes.
-          const loop = waitFlag ? false : Boolean(named(1) ?? (member === 0 || member === 16));
-          const start = Number(named(3) ?? -1);
-          // Old-track fade slot B (leaf 0x60dba0 arg4 -> branch-stop 0x612760
-          // at 0x60dc3f): member16 defaults B=100 (0x563fee) overwritten by
-          // positional arg1 (0x56400c) or named5 (0x564066); member17 is
-          // positional-only with B=arg2 / 0 (0x564103). A (fade-in) is arg1.
-          const fadeOut = Math.max(
-            0,
-            Number(
-              named(5) ??
-                (member === 16
-                  ? positional > 1
-                    ? n(1)
-                    : 100
-                  : positional > 2
-                    ? n(2)
-                    : 0),
-            ),
-          );
-          if (ready) await this.audio.readyBgm(name, loop, fadeOut, start);
-          else {
-            const fadeIn = Math.max(0, Number(named(4) ?? (positional > 1 ? n(1) : 0)));
-            this.recordBgmListened(name);
-            // 1.1.141.3 0x60dba0 lines 157-173: same track with both old and new loop=true is a no-op.
-            if (loop && this.audio.isLoopingBgm?.(name)) return 0;
-            this.audio.bgmStart(name, loop, fadeIn, fadeOut, Number(named(6) ?? 0), start);
-            if (waitFlag) return this.waitAudio('bgm', false);
-          }
-          return 0;
-        }
-      }
-      if (member === 9) return this.audio.channelLevel('bgm');
-      if (member === 6 || member === 7 || member === 8) {
-        // Fade follows the positional form (al_id), not raw args[]:
-        // member6 al1 fade=arg1, members7/8 al1 fade=arg0, al0 fade=0.
-        this.audio.setChannelLevel(
-          'bgm',
-          member === 6 ? n(0) : member === 7 ? 255 : 0,
-          member === 6 ? (positional > 1 ? n(1) : 0) : positional > 0 ? n(0) : 0,
-        );
-        return 0;
-      }
+      const bgmResult = await executeSiglusBgmCommand(this as unknown as SiglusAudioDispatchState, member, command);
+      if (bgmResult !== undefined) return bgmResult;
     }
     if (root === 43) {
-      if (member === 0) {
-        this.audio.effectStart('pcm', s(0));
-        return 0;
-      }
-      if (member === 1) {
-        this.audio.stop('pcm', 100);
-        return 0;
-      }
+      const pcmResult = executeSiglusPcmCommand(this as unknown as SiglusAudioDispatchState, member, command);
+      if (pcmResult !== undefined) return pcmResult;
     }
     if (root === 44 && member === -1 && path.length === 4) {
-      const channel = path[2]!;
-      const key = `pcm${channel}`;
-      const opcode = path[3];
-      const positionalCount = args.length - command.named.length;
-      if (opcode === 3 || opcode === 6) return this.waitAudio(key, opcode === 6);
-      if (opcode === 4) return this.audio.channelState(key);
-      if (opcode === 7 || opcode === 8)
-        return this.delay(this.audio.fadeRemaining(key), opcode === 7);
-      if (opcode === 5) {
-        // 1.1.141.3 0x5644d0: pcmch.stop() al0 overload defaults fade to
-        // 100ms (0x564ab2); al1 fade = arg0. Named values are not positional.
-        this.audio.stop(key, positionalCount >= 1 ? Math.max(0, n(0)) : 100);
-        return 0;
-      }
-      if (opcode === 10) {
-        this.audio.pausePcm(channel, positionalCount >= 1 ? Math.max(0, n(0)) : 100);
-        return 0;
-      }
-      if (opcode === 9 && command.named.every((id) => id === 0)) {
-        const positional = args.length - command.named.length;
-        const delayed = command.named.includes(0);
-        this.audio.resumePcm(
-          channel,
-          positional ? Math.max(0, n(0)) : 0,
-          delayed ? n(positional) : 0,
-        );
-        return 0;
-      }
-      if (opcode === 1 && !command.named.length) {
-        const fade = positionalCount > 1 ? Math.max(0, n(1)) : 0;
-        this.audio.pcmStart(channel, {resource: s(0), loop: false}, false, fade);
-        return this.waitAudio(key, false);
-      }
-      if (opcode === 17 && !command.named.length) {
-        this.audio.resumePcm(channel, args.length ? Math.max(0, n(0)) : 0);
-        return this.waitAudio(key, false);
-      }
-      if (opcode === 12) return this.audio.channelLevel(key);
-      if (opcode === 13 || opcode === 14 || opcode === 15) {
-        // Fade by form: 13 al1 -> arg1 else 0; 14/15 al1 -> arg0 else 0.
-        this.audio.setChannelLevel(
-          key,
-          opcode === 13 ? n(0) : opcode === 14 ? 255 : 0,
-          opcode === 13 ? (positionalCount > 1 ? n(1) : 0) : positionalCount > 0 ? n(0) : 0,
-        );
-        return 0;
-      }
-      if (
-        (opcode === 0 || opcode === 2 || opcode === 11 || opcode === 16) &&
-        command.named.every((id) => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(id))
-      ) {
-        const positional = args.length - command.named.length;
-        const namedNumber = (id: number): number | undefined => {
-          const index = command.named.indexOf(id);
-          return index < 0 ? undefined : n(positional + index);
-        };
-        const namedValue = (id: number): Argument | undefined => {
-          const index = command.named.indexOf(id);
-          return index < 0 ? undefined : args[positional + index];
-        };
-        const voice = namedNumber(8);
-        const seNo = namedNumber(9);
-        const seFile =
-          seNo !== undefined && seNo >= 0
-            ? this.game.config.get(`SE.${String(seNo | 0).padStart(3, '0')}`)?.split('"')[1]
-            : undefined;
-        const bgmNameVal = namedValue(10);
-        const bgmName = typeof bgmNameVal === 'string' ? bgmNameVal : undefined;
-        const fileIndex = command.named.indexOf(7);
-        // 1.1.141.3 0x5644d0 lines 546-645: file (positional or named(7)) > bgm_name (10) > koe_no (8) > se_no (9).
-        const file =
-          fileIndex >= 0
-            ? args[positional + fileIndex]
-            : positional > 0
-              ? args[0]
-              : undefined;
-        const resource =
-          (typeof file === 'string' && file ? file : undefined) ??
-          bgmName ??
-          voice ??
-          seFile;
-        if (typeof resource === 'string' || typeof resource === 'number') {
-          const isReady = opcode === 11 || opcode === 16;
-          // 1.1.141.3 0x5644d0: clamp named(3) volumeType to [-1..31], else default 2 (0x564551/0x5645b7/0x5645ee).
-          const rawVolumeType = namedNumber(3);
-          const volumeType =
-            rawVolumeType === undefined
-              ? undefined
-              : rawVolumeType >= -1 && rawVolumeType <= 31
-                ? rawVolumeType | 0
-                : 2;
-          const pcmSource = {
-            resource,
-            bgmName,
-            loop: opcode === 2 || opcode === 16 || Boolean(namedNumber(0)),
-            volumeType,
-            character: namedNumber(6),
-            // Branch flag bytes (0x60f8e0): named(4) -> +0xed duck stage 1
-            // ([mgr+0x140] at 0x681e31), named(5) -> +0xee duck stage 2
-            // ([mgr+0x150] at 0x681e5b), named(11) -> +0xef fade-source.
-            // (ALL volume is pre-multiplied into mix slots at 0x682070.)
-            applyAllVolume: Boolean(namedNumber(4)),
-            bgmFadeTarget: Boolean(namedNumber(5)),
-            bgmFadeSource: Boolean(namedNumber(11)),
-          };
-          const fade = Math.max(0, namedNumber(2) ?? (positional > 1 ? n(1) : 0));
-          const waitFlag = !isReady && Boolean(namedNumber(1));
-          if (bgmName && !isReady) this.recordBgmListened(bgmName);
-          if (isReady) await this.audio.pcm(channel, pcmSource, true, fade);
-          else {
-            this.audio.pcmStart(channel, pcmSource, false, fade);
-            if (waitFlag) return this.waitAudio(key, false);
-          }
-          return 0;
-        }
-      }
+      const pcmchResult = await executeSiglusPcmchCommand(this as unknown as SiglusAudioDispatchState, path[2]!, path[3], command);
+      if (pcmchResult !== undefined) return pcmchResult;
     }
     if (root === 45) {
       if (member === 0 || member === 9) {

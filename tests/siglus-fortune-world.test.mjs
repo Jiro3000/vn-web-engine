@@ -127,12 +127,18 @@ test('player.ts & display.ts implement cgtable (78.2), OBJECT.<n>.SAVE=0, _sound
     'case 85: // global.koe_wait',
     'case 99: // global.koe_wait_key',
     'case 87:\n        case 88:\n        case 89: {',
-    "if (member === 3 || member === 14) return this.waitAudio('bgm', member === 14);",
     "if (member === 8 || member === 10) return this.waitAudio('se', member === 10);",
     "if (member === 11) return this.audio.channelState('se');",
   ]) {
     assert.ok(playerSrc.includes(needle), `player.ts missing expected handler: ${needle}`);
   }
+  const audioDispatchSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'audio-dispatch.ts'), 'utf8');
+  assert.ok(
+    audioDispatchSrc.includes(
+      "if (member === 3 || member === 14) return waitForAudio(state, 'bgm', member === 14);",
+    ),
+    'audio-dispatch.ts missing expected bgm.wait handler',
+  );
 });
 
 test(
