@@ -296,6 +296,11 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/syscom-state.ts'), 'utf8')
       : '');
   const vmSrc = sourceText['src/engines/siglus/vm.ts'] ?? '';
+  const objectPropertiesSrc =
+    sourceText['src/engines/siglus/object-properties.ts'] ??
+    (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/object-properties.ts'))
+      ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/object-properties.ts'), 'utf8')
+      : '');
   if (PLATFORM_BOUNDARY_PATHS.has(pathStr)) {
     return {implemented: false, handler: 'platform_boundary'};
   }
@@ -330,8 +335,10 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
         const list = Number(parts[1]);
         const ok =
           parts[1] === '-1' ||
-          ([3, 4, 5, 6, 7].includes(list) && playerSrc.includes('INTLIST_BIT_WIDTH[list]'));
-        return {implemented: ok, handler: 'src/engines/siglus/player.ts#property'};
+          ([3, 4, 5, 6, 7].includes(list) &&
+            (playerSrc.includes('INTLIST_BIT_WIDTH[list]') ||
+              objectPropertiesSrc.includes('INTLIST_BIT_WIDTH[list]')));
+        return {implemented: ok, handler: 'src/engines/siglus/object-properties.ts#siglusProperty'};
       }
       return {implemented: vmSrc.includes('private property('), handler: 'src/engines/siglus/vm.ts#property'};
     }
@@ -367,14 +374,23 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       while (tail[0] === '93' && tail[1] === '-1') tail = tail.slice(3);
       const head = Number(tail[0]);
       if (kind === 'property') {
-        const propBody = playerSrc.slice(playerSrc.indexOf('private property('), playerSrc.indexOf('private async command('));
+        // siglusProperty() lives in object-properties.ts; player.ts keeps a
+        // thin `private property(` delegating wrapper.
+        const opStart = objectPropertiesSrc.indexOf('export function siglusProperty(');
+        const propBody =
+          opStart >= 0
+            ? objectPropertiesSrc.slice(
+                opStart,
+                objectPropertiesSrc.indexOf('\nexport function siglusSetGalleryFlag(', opStart),
+              )
+            : playerSrc.slice(playerSrc.indexOf('private property('), playerSrc.indexOf('private async command('));
         const ok =
           new RegExp(`\\b(?:property === ${head}\\b|${head}:)`).test(propBody) ||
           (head >= 18 && head <= 22 && propBody.includes('property >= 18 && property <= 22')) ||
           (head >= 28 && head <= 34 && propBody.includes("28: 'mono'")) ||
           (head >= 57 && head <= 59 && propBody.includes("57: 'addR'")) ||
           (head >= 150 && head <= 153 && propBody.includes('property >= 150 && property <= 153'));
-        return {implemented: ok, handler: 'src/engines/siglus/player.ts#property'};
+        return {implemented: ok, handler: 'src/engines/siglus/object-properties.ts#siglusProperty'};
       }
       const objBody = playerSrc.slice(playerSrc.indexOf('private async objectCommand('), playerSrc.indexOf('private async waitObjectMovie('));
       const ok =

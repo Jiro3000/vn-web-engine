@@ -30,6 +30,7 @@ const SIGLUS_DIR = path.join(REPO_ROOT, 'src/engines/siglus');
 const PLAYER_PATH = path.join(SIGLUS_DIR, 'player.ts');
 const DISPLAY_PATH = path.join(SIGLUS_DIR, 'display.ts');
 const OBJECT_EVENTS_PATH = path.join(SIGLUS_DIR, 'object-events.ts');
+const OBJECT_PROPERTIES_PATH = path.join(SIGLUS_DIR, 'object-properties.ts');
 const AUDIO_PATH = path.join(SIGLUS_DIR, 'audio.ts');
 const MWND_PATH = path.join(SIGLUS_DIR, 'mwnd.ts');
 const SELBTN_PATH = path.join(SIGLUS_DIR, 'selbtn.ts');
@@ -771,7 +772,8 @@ function auditStateContracts(sources) {
     if (INTENTIONAL_NON_RENDER_DRAW_FIELDS.has(f) || RUNTIME_ONLY_DRAW_FIELDS.has(f)) continue;
     const inPlayer =
       (sources.player.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
-      ((sources.saveSlots ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
+      ((sources.saveSlots ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.objectProperties ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     const inRender = (displayRenderOnly.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     if (inPlayer > 0 && inRender === 0) {
       unrenderedFields.push({field: f, playerRefs: inPlayer});
@@ -840,12 +842,16 @@ function auditStateContracts(sources) {
           reads++;
         }
       }
-      if (label === 'player.ts' && sources.mwndFlow) {
-        // Reads/writes of player fields extracted to mwnd-flow.ts appear there as state.<field>.
-        for (const m of sources.mwndFlow.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
-          const after = sources.mwndFlow.slice(m.index + m[0].length, m.index + m[0].length + 28);
-          if (/^\s*(?:=(?!=)|\+=|-=|\?\?=|\|\|=|\.(?:set|delete|clear|add|push)\()/.test(after)) writes++;
-          else reads++;
+      if (label === 'player.ts') {
+        // Reads/writes of player fields extracted to mwnd-flow.ts /
+        // object-properties.ts appear there as state.<field>.
+        for (const extSrc of [sources.mwndFlow, sources.objectProperties]) {
+          if (!extSrc) continue;
+          for (const m of extSrc.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
+            const after = extSrc.slice(m.index + m[0].length, m.index + m[0].length + 28);
+            if (/^\s*(?:=(?!=)|\+=|-=|\?\?=|\|\|=|\.(?:set|delete|clear|add|push)\()/.test(after)) writes++;
+            else reads++;
+          }
         }
       }
       if (writes > 0 && reads === 0) {
@@ -854,13 +860,23 @@ function auditStateContracts(sources) {
     }
   }
 
-  // Missing dirty-invalidation audit inside SiglusPlayer.property() for visual DrawObject fields
+  // Missing dirty-invalidation audit inside siglusProperty()
+  // (object-properties.ts; SiglusPlayer.property() is a thin delegating
+  // wrapper) for visual DrawObject fields.
   const missingDirtyInvalidations = [];
+  const opSrc = sources.objectProperties ?? '';
+  const opStart = opSrc.indexOf('export function siglusProperty(');
+  const opEnd = opSrc.indexOf('\nexport function siglusSetGalleryFlag(', opStart);
   const propStart = sources.player.indexOf('private property(path: number[]');
   const propEnd = sources.player.indexOf('\n  private setGalleryFlag', propStart);
-  if (propStart >= 0 && propEnd > propStart) {
-    const propBody = sources.player.slice(propStart, propEnd);
-    const blocks = propBody.split(/(?=\n\s{4}if \()/);
+  const fromObjectProperties = opStart >= 0 && opEnd > opStart;
+  const propBody = fromObjectProperties
+    ? opSrc.slice(opStart, opEnd)
+    : propStart >= 0 && propEnd > propStart
+      ? sources.player.slice(propStart, propEnd)
+      : '';
+  if (propBody) {
+    const blocks = propBody.split(fromObjectProperties ? /(?=\n {2}if \()/ : /(?=\n\s{4}if \()/);
     for (const block of blocks) {
       const propMatch = block.match(/if \(\s*property\b[^\n{]*\)/);
       if (!propMatch) continue;
@@ -1041,6 +1057,7 @@ const sources = {
   player: fs.readFileSync(PLAYER_PATH, 'utf8'),
   display: fs.readFileSync(DISPLAY_PATH, 'utf8'),
   objectEvents: fs.readFileSync(OBJECT_EVENTS_PATH, 'utf8'),
+  objectProperties: fs.readFileSync(OBJECT_PROPERTIES_PATH, 'utf8'),
   backlogState: fs.readFileSync(path.join(SIGLUS_DIR, 'backlog-state.ts'), 'utf8'),
   syscomState: fs.readFileSync(path.join(SIGLUS_DIR, 'syscom-state.ts'), 'utf8'),
   inputState: fs.readFileSync(path.join(SIGLUS_DIR, 'input-state.ts'), 'utf8'),

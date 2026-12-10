@@ -741,11 +741,13 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.z-bit16-alias',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-properties.ts',
     area: 'player/intlist',
     description: 'Restrict system (31) bit-view aliasing back to 1-bit (list===3) only, breaking Z.bit16 (31.6.-1.*)',
-    target: '    if (page === 31 && list !== undefined && INTLIST_BIT_WIDTH[list] && array === -1 && path[3] !== undefined && path[3] >= 0) {',
-    replacement: '    if (page === 31 && list === 3 && array === -1 && path[3] !== undefined && path[3] >= 0) {',
+    target:
+      '  if (\n    page === 31 &&\n    list !== undefined &&\n    INTLIST_BIT_WIDTH[list] &&\n    array === -1 &&\n    path[3] !== undefined\n  ) {',
+    replacement:
+      '  if (\n    page === 31 &&\n    list === 3 &&\n    array === -1 &&\n    path[3] !== undefined\n  ) {',
   },
   {
     id: 'display.key-edge-frame-sync',
@@ -951,11 +953,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.object-click-disable-dirty',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-properties.ts',
     area: 'player/object',
     description: 'object.click_disable (prop 139) must mark objects dirty when toggled (disc-042, 0x5594ef)',
-    target: '        if (Boolean(object.clickDisable) !== next) {\n          object.clickDisable = next;\n          this.markObjectsDirty(path);\n        }',
-    replacement: '        if (Boolean(object.clickDisable) !== next) {\n          object.clickDisable = next;\n        }',
+    target: '      if (Boolean(object.clickDisable) !== next) {\n        object.clickDisable = next;\n        markObjectsDirtyOf(state, path);\n      }',
+    replacement: '      if (Boolean(object.clickDisable) !== next) {\n        object.clickDisable = next;\n      }',
   },
   {
     id: 'player.exkoe-named-play-speed',
