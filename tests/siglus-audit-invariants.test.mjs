@@ -2059,13 +2059,14 @@ test('Audit B: serializeDrawObject deep-copies all fields cleanly including butt
 
 test('Audit C: player.ts persists bgmtable, pcmEvents, namaeValues, messageFilterFiles, messageButtonOffsets, objectMasks, and mask offsets', () => {
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
+  const objectCommandsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'object-commands.ts'), 'utf8');
   assert.match(playerSrc, /localStorage\.getItem\(game\.saveKey \+ ':bgmtable'\)/);
   assert.match(playerSrc, /recordBgmListened\(/);
   assert.match(playerSrc, /setMessageFilterFile\(/);
   assert.match(playerSrc, /setObjectMaskOffset\(/);
   assert.match(playerSrc, /saveObjectMasks\(/);
   assert.match(playerSrc, /restoreObjectMasks\(/);
-  assert.match(playerSrc, /object\.buttonState = 'select'/);
+  assert.match(objectCommandsSrc, /object\.buttonState = 'select'/);
   for (const saveKey of [
     'pcmEvents:',
     'namaeValues:',
@@ -2168,13 +2169,15 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
   const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
   const frameActionsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'frame-actions.ts'), 'utf8');
   const wipePipelineSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'wipe-pipeline.ts'), 'utf8');
+  const objectCommandsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'object-commands.ts'), 'utf8');
 
   // 1. Object-owned frame_action passes (faPath, ownerPath, ...args) & promotes 37->38 on wipe
   assert.match(frameActionsSrc, /const ownerPath =[\s\S]*p\.at\(-1\) === 52[\s\S]*p\.at\(-3\) === 115/);
   assert.match(wipePipelineSrc, /const frontPath = \[38, \.\.\.action\.path\.slice\(1\)\]/);
   // 2. Mask x_eve/y_eve intevents & unreached commands (object.free, bgm.wait, auto_mode, msg_back, owari)
   assert.match(playerSrc, /root === 135 &&[\s\S]*path\[3\] === 2 \|\| path\[3\] === 3/);
-  assert.match(playerSrc, /if \(command === 35 \|\| command === 36\)/);
+  assert.match(objectCommandsSrc, /if \(command === 35\)/);
+  assert.match(objectCommandsSrc, /if \(command === 36\)/);
   const audioDispatchSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'audio-dispatch.ts'), 'utf8');
   assert.match(
     audioDispatchSrc,

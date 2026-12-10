@@ -1667,11 +1667,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.intevent-wait-clears-dom-anim',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/intevent',
-    description: 'runObjectIntEvent wait (4/10) must clear positionEvents/scaleEvents/horizontalMotion (disc-113, 0x677bc0)',
-    target: '        events.delete(key);\n        clearDomAnim();',
-    replacement: '        events.delete(key);',
+    description: 'siglusRunObjectIntEvent wait (4/10) must clear positionEvents/scaleEvents/horizontalMotion (disc-113, 0x677bc0)',
+    target: '      events.delete(key);\n      clearDomAnim();',
+    replacement: '      events.delete(key);',
   },
 ];
 

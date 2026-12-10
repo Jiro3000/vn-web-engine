@@ -844,8 +844,8 @@ function auditStateContracts(sources) {
       }
       if (label === 'player.ts') {
         // Reads/writes of player fields extracted to mwnd-flow.ts /
-        // object-properties.ts appear there as state.<field>.
-        for (const extSrc of [sources.mwndFlow, sources.objectProperties]) {
+        // object-properties.ts / object-commands.ts appear there as state.<field>.
+        for (const extSrc of [sources.mwndFlow, sources.objectProperties, sources.objectCommands]) {
           if (!extSrc) continue;
           for (const m of extSrc.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
             const after = extSrc.slice(m.index + m[0].length, m.index + m[0].length + 28);
@@ -1073,6 +1073,7 @@ const sources = {
   vm: fs.readFileSync(VM_PATH, 'utf8'),
   flick: fs.readFileSync(path.join(SIGLUS_DIR, 'flick.ts'), 'utf8'),
   namaeCgtable: fs.readFileSync(path.join(SIGLUS_DIR, 'namae-cgtable.ts'), 'utf8'),
+  objectCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'object-commands.ts'), 'utf8'),
 };
 
 const t0 = Date.now();

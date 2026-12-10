@@ -301,6 +301,11 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/object-properties.ts'))
       ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/object-properties.ts'), 'utf8')
       : '');
+  const objectCommandsSrc =
+    sourceText['src/engines/siglus/object-commands.ts'] ??
+    (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/object-commands.ts'))
+      ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/object-commands.ts'), 'utf8')
+      : '');
   if (PLATFORM_BOUNDARY_PATHS.has(pathStr)) {
     return {implemented: false, handler: 'platform_boundary'};
   }
@@ -368,7 +373,7 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     // Stage objects (S.2.*)
     if (parts[1] === '2') {
       if (parts.length === 3 && parts[2] === '3') {
-        return {implemented: playerSrc.includes('objectCommand('), handler: 'src/engines/siglus/player.ts#objectCommand'};
+        return {implemented: playerSrc.includes('objectCommand('), handler: 'src/engines/siglus/object-commands.ts#siglusObjectCommand'};
       }
       let tail = parts.slice(4);
       while (tail[0] === '93' && tail[1] === '-1') tail = tail.slice(3);
@@ -392,7 +397,16 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
           (head >= 150 && head <= 153 && propBody.includes('property >= 150 && property <= 153'));
         return {implemented: ok, handler: 'src/engines/siglus/object-properties.ts#siglusProperty'};
       }
-      const objBody = playerSrc.slice(playerSrc.indexOf('private async objectCommand('), playerSrc.indexOf('private async waitObjectMovie('));
+      // siglusObjectCommand() lives in object-commands.ts; player.ts keeps a
+      // thin `private async objectCommand(` delegating wrapper.
+      const objStart = objectCommandsSrc.indexOf('export async function siglusObjectCommand(');
+      const objBody =
+        objStart >= 0
+          ? objectCommandsSrc.slice(
+              objStart,
+              objectCommandsSrc.indexOf('export async function siglusRunObjectIntEvent(', objStart),
+            )
+          : playerSrc.slice(playerSrc.indexOf('private async objectCommand('), playerSrc.indexOf('private async waitObjectMovie('));
       const ok =
         head === 0x1000000 || head === 0x1000001
           ? objBody.includes(`0x${head.toString(16)}`)
@@ -402,7 +416,7 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
             (head >= 105 && head <= 108 && objBody.includes('command >= 105 && command <= 108')) ||
             (head >= 154 && head <= 157 && objBody.includes('command >= 154 && command <= 157')) ||
             (head === 93 && objBody.includes('path.at(-2) === 93'));
-      return {implemented: ok, handler: 'src/engines/siglus/player.ts#objectCommand'};
+      return {implemented: ok, handler: 'src/engines/siglus/object-commands.ts#siglusObjectCommand'};
     }
     // Stage MWND (S.3.*)
     if (parts[1] === '3') {
