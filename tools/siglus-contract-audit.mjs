@@ -785,6 +785,7 @@ function auditStateContracts(sources) {
     const inRender =
       (displayRenderOnly.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       (((sources.displayGraphics ?? '').match(new RegExp(`\\.${f}\\b`, 'g'))) || []).length +
+      (((sources.displayObjectRender ?? '').match(new RegExp(`\\.${f}\\b`, 'g'))) || []).length +
       (((sources.displayMwnd ?? '').match(new RegExp(`\\.${f}\\b`, 'g'))) || []).length;
     if (inPlayer > 0 && inRender === 0) {
       unrenderedFields.push({field: f, playerRefs: inPlayer});
@@ -874,12 +875,24 @@ function auditStateContracts(sources) {
           }
         }
       }
-      if (label === 'display.ts' && (sources.displayMasks || sources.displayGraphics || sources.displayMwnd)) {
+      if (
+        label === 'display.ts' &&
+        (sources.displayMasks ||
+          sources.displayGraphics ||
+          sources.displayObjectRender ||
+          sources.displayMwnd)
+      ) {
         // Mask/filter fields extracted to display-masks.ts, G00
-        // graphics fields extracted to display-graphics.ts, and MWND
-        // frame/text fields extracted to display-mwnd.ts appear
-        // there as state.<field>.
-        for (const extSrc of [sources.displayMasks, sources.displayGraphics, sources.displayMwnd].filter(Boolean)) {
+        // graphics fields extracted to display-graphics.ts, object
+        // visual-property fields extracted to
+        // display-object-render.ts, and MWND frame/text fields
+        // extracted to display-mwnd.ts appear there as state.<field>.
+        for (const extSrc of [
+          sources.displayMasks,
+          sources.displayGraphics,
+          sources.displayObjectRender,
+          sources.displayMwnd,
+        ].filter(Boolean)) {
           for (const m of extSrc.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
             const after = extSrc.slice(m.index + m[0].length, m.index + m[0].length + 28);
             if (/^\s*(?:=(?!=)|\+=|-=|\?\?=|\|\|=|\.(?:set|delete|clear|add|push)\()/.test(after)) writes++;
@@ -1114,6 +1127,7 @@ const sources = {
   displayQuake: fs.readFileSync(path.join(SIGLUS_DIR, 'display-quake.ts'), 'utf8'),
   displayMasks: fs.readFileSync(path.join(SIGLUS_DIR, 'display-masks.ts'), 'utf8'),
   displayGraphics: fs.readFileSync(path.join(SIGLUS_DIR, 'display-graphics.ts'), 'utf8'),
+  displayObjectRender: fs.readFileSync(path.join(SIGLUS_DIR, 'display-object-render.ts'), 'utf8'),
   displayMwnd: fs.readFileSync(path.join(SIGLUS_DIR, 'display-mwnd.ts'), 'utf8'),
 };
 

@@ -295,6 +295,28 @@ import {
   type SiglusMessageButtonState,
   type SiglusWakuAsset,
 } from './display-mwnd.js';
+import {
+  siglusApplyLeafOpacity,
+  siglusApplyObjectClip,
+  siglusApplyObjectOpacity,
+  siglusApplyObjectPosition,
+  siglusApplyObjectScale,
+  siglusDestinationClipLayer,
+  siglusRegisterAnimatedNumber,
+  siglusUpdateLayerObjectPositions,
+  type SiglusDisplayObjectRenderState,
+} from './display-object-render.js';
+export {
+  siglusApplyLeafOpacity,
+  siglusApplyObjectClip,
+  siglusApplyObjectOpacity,
+  siglusApplyObjectPosition,
+  siglusApplyObjectScale,
+  siglusDestinationClipLayer,
+  siglusRegisterAnimatedNumber,
+  siglusUpdateLayerObjectPositions,
+  type SiglusDisplayObjectRenderState,
+};
 export {
   siglusAlignDomText,
   siglusApplyMessageFrame,
@@ -343,18 +365,6 @@ type MovieEffectLayer = {
 };
 type RectangleEffect = {geometry: SiglusRectangleEffectCheckpoint};
 type StageEffect = GanLayer | MovieEffectLayer | RectangleEffect;
-
-const registeredNumberProperties = new Set<string>();
-
-function registerAnimatedNumber(name: string): void {
-  if (registeredNumberProperties.has(name)) return;
-  CSS.registerProperty({name, syntax: '<number>', inherits: true, initialValue: '1'});
-  registeredNumberProperties.add(name);
-}
-
-function additiveTranslation(axis: 'x' | 'y', delta: number): Keyframe {
-  return {translate: axis === 'x' ? `${delta}px 0px` : `0px ${delta}px`, composite: 'add'};
-}
 
 interface ObjectButtonView {
   seNo?: number;
@@ -2431,57 +2441,11 @@ export class SiglusDisplay {
     layer: HTMLElement | null | undefined,
     moved: ReadonlySet<DrawObject>,
   ): boolean {
-    if (!layer?.isConnected || !this.positionTargets) return false;
-    const now = performance.now();
-    const axisEventActive = (ev?: NonNullable<DrawObject['positionEvents']>['x']): boolean => {
-      if (!ev) return false;
-      if (ev.time.iterations === Infinity) return true;
-      return Math.max(0, now - ev.started) < Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0);
-    };
-    const intEventActive = (ev?: ObjectIntEvent): boolean => {
-      if (!ev) return false;
-      if (ev.mode !== 0) return true;
-      return now < ev.endAt;
-    };
-    const offsetMapActive = (map?: NonNullable<DrawObject['offsetEvents']>['x']): boolean => {
-      if (!map?.size) return false;
-      for (const ev of map.values()) {
-        if (ev.time.iterations === Infinity) return true;
-        if (Math.max(0, now - ev.started) < Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0))
-          return true;
-      }
-      return false;
-    };
-    const unmatched = new Set<DrawObject>();
-    for (const object of moved) {
-      if (
-        object.mask !== undefined ||
-        axisEventActive(object.positionEvents?.x) ||
-        axisEventActive(object.positionEvents?.y) ||
-        offsetMapActive(object.offsetEvents?.x) ||
-        offsetMapActive(object.offsetEvents?.y) ||
-        (object.horizontalMotion &&
-          Math.max(0, now - object.horizontalMotion.started) <
-            object.horizontalMotion.duration + object.horizontalMotion.delay) ||
-        intEventActive(object.intEvents?.get('ch:51')) ||
-        intEventActive(object.intEvents?.get('ch:64'))
-      )
-        return false;
-      if (object.visible) unmatched.add(object);
-    }
-    const changes = [];
-    for (const element of layer.querySelectorAll<HTMLElement>('[data-siglus-positioned]')) {
-      const target = this.positionTargets.get(element);
-      if (!target || !moved.has(target.object)) continue;
-      // A descendant's destination crop or stage-space mask is positioned in stage coordinates.
-      if (element.querySelector('[data-siglus-dst-clip], [data-siglus-masked]')) return false;
-      changes.push({element, ...target});
-      unmatched.delete(target.object);
-    }
-    if (unmatched.size) return false;
-    for (const {element, object, originX, originY} of changes)
-      this.applyObjectPosition(element, object, originX, originY);
-    return true;
+    return siglusUpdateLayerObjectPositions(
+      this as unknown as SiglusDisplayObjectRenderState,
+      layer,
+      moved,
+    );
   }
 
   private async preloadObjectGraphics(objects: Iterable<DrawObject>): Promise<void> {
@@ -2551,68 +2515,30 @@ export class SiglusDisplay {
     element: HTMLElement,
     object: DrawObject,
     key: 'dstClip' | 'sourceClip',
-    [left, top, right, bottom]: readonly [number, number, number, number],
+    bounds: readonly [number, number, number, number],
     width: number,
     height: number,
   ): void {
-    const now = performance.now();
-    const active = [0, 1, 2, 3].map((edge) => {
-      const ev = object.intEvents?.get(`${key}:${edge}`);
-      return ev && (ev.mode !== 0 || now - ev.started < ev.duration + ev.delay) ? ev : undefined;
-    });
-    if (active.every((ev) => !ev)) {
-      if (right <= left || bottom <= top) {
-        element.style.clipPath = 'inset(100%)';
-        return;
-      }
-      element.style.clipPath = `inset(${Math.max(0, top)}px ${Math.max(0, width - right)}px ${Math.max(0, height - bottom)}px ${Math.max(0, left)}px)`;
-      return;
-    }
-    const edgePx = (edge: 0 | 1 | 2 | 3, fallback: number): string => {
-      const ev = active[edge];
-      if (!ev) return `${fallback}px`;
-      const property = `--siglus-${key === 'dstClip' ? 'dst' : 'source'}-clip-${edge}`;
-      registerAnimatedNumber(property);
-      element.style.setProperty(property, String(fallback));
-      const animation = element.animate(
-        {[property]: [String(ev.from), String(ev.target)]},
-        {
-          duration: ev.duration,
-          delay: ev.delay,
-          easing: eventEasing(ev.easing),
-          fill: 'both',
-          iterations: ev.mode === 0 ? 1 : Infinity,
-          direction: ev.mode === 2 ? 'alternate' : 'normal',
-        },
-      );
-      animation.currentTime = Math.max(0, now - ev.started);
-      return `calc(var(${property}) * 1px)`;
-    };
-    const leftPx = edgePx(0, left);
-    const topPx = edgePx(1, top);
-    const rightPx = edgePx(2, right);
-    const bottomPx = edgePx(3, bottom);
-    element.style.clipPath = `inset(max(0px, ${topPx}) max(0px, ${width}px - ${rightPx}) max(0px, ${height}px - ${bottomPx}) max(0px, ${leftPx}))`;
+    siglusApplyObjectClip(
+      this as unknown as SiglusDisplayObjectRenderState,
+      element,
+      object,
+      key,
+      bounds,
+      width,
+      height,
+    );
   }
 
   private destinationClipLayer(
     object: DrawObject,
-    [x, y]: readonly [number, number],
+    origin: readonly [number, number],
   ): {viewport: HTMLElement; content: HTMLElement} | undefined {
-    if (!object.clip?.[0]) return;
-    const [, left, top, right, bottom] = object.clip;
-    // Native combines destination rectangles in stage coordinates before drawing the
-    // transformed sprite. Keep the viewport outside the object's animated transform.
-    const document = this.stage.ownerDocument;
-    const viewport = document.createElement('div');
-    viewport.dataset.siglusDstClip = '';
-    viewport.style.cssText = `position:absolute;left:${-x}px;top:${-y}px;width:${this.width}px;height:${this.height}px;pointer-events:none`;
-    this.applyObjectClip(viewport, object, 'dstClip', [left, top, right, bottom], this.width, this.height);
-    if (!x && !y) return {viewport, content: viewport};
-    const content = document.createElement('div');
-    content.style.cssText = `position:absolute;left:${x}px;top:${y}px;pointer-events:none`;
-    viewport.append(content);
-    return {viewport, content};
+    return siglusDestinationClipLayer(
+      this as unknown as SiglusDisplayObjectRenderState,
+      object,
+      origin,
+    );
   }
 
   private async appendObjects(
@@ -3123,14 +3049,13 @@ export class SiglusDisplay {
     animate: boolean,
     parentOpacity: readonly string[],
   ): void {
-    let property = 'opacity';
-    if (parentOpacity.length) {
-      property = '--siglus-object-opacity';
-      registerAnimatedNumber(property);
-      const factor = [property, ...parentOpacity].map((name) => `var(${name})`).join(' * ');
-      element.style.opacity = `calc(${factor})`;
-    }
-    this.applyObjectOpacity(element, object, animate, property);
+    siglusApplyLeafOpacity(
+      this as unknown as SiglusDisplayObjectRenderState,
+      element,
+      object,
+      animate,
+      parentOpacity,
+    );
   }
 
   private applyObjectOpacity(
@@ -3139,172 +3064,13 @@ export class SiglusDisplay {
     animate: boolean,
     property: string,
   ): void {
-    const now = performance.now();
-    if (object.opacityElapsed !== undefined) {
-      object.opacityStarted = now - object.opacityElapsed;
-      object.opacityElapsed = undefined;
-    }
-    // Native compose (0x5feb3f): each rep multiplies the running integer
-    // transparency with trunc-by-255 (int32 imul magic), rep curs unclamped.
-    const trunc255Mul = (a: number, b: number) => Math.trunc(Math.imul(a, b) / 255);
-    let staticTr = object.transparency ?? 255;
-    const animatedFactors: string[] = [];
-    for (const [slot, factor] of (object.trOffsets ?? []).entries()) {
-      const clamped = Math.max(0, Math.min(255, factor)) / 255;
-      const ev = object.intEvents?.get(`tr_rep:${slot}`);
-      if (ev && (ev.mode !== 0 || now - ev.started < ev.duration + ev.delay)) {
-        if (ev.duration < 0 || (ev.mode !== 0 && ev.duration === 0)) {
-          // WAAPI rejects negative durations and zero-length infinite loops;
-          // native tick-eval (0x5d3d40) evaluates the value directly.
-          const v = evalObjectIntEvent(ev, now);
-          if (v !== undefined) animatedFactors.push(String(v / 255));
-          else staticTr = trunc255Mul(staticTr, factor);
-          continue;
-        }
-        const trProp = `--siglus-tr-rep-${slot}`;
-        registerAnimatedNumber(trProp);
-        element.style.setProperty(trProp, String(clamped));
-        const animation = element.animate(
-          {
-            [trProp]: [
-              String(Math.max(0, Math.min(255, ev.from)) / 255),
-              String(Math.max(0, Math.min(255, ev.target)) / 255),
-            ],
-          },
-          {
-            duration: ev.duration,
-            delay: ev.delay,
-            easing: eventEasing(ev.easing),
-            fill: 'both',
-            iterations: ev.mode === 0 ? 1 : Infinity,
-            direction: ev.mode === 2 ? 'alternate' : 'normal',
-          },
-        );
-        animation.currentTime = Math.max(0, now - ev.started);
-        animatedFactors.push(`var(${trProp})`);
-      } else {
-        staticTr = trunc255Mul(staticTr, factor);
-      }
-    }
-    const transparencyValue = object.transparency ?? 255;
-    const staticRepScale = transparencyValue !== 0 ? staticTr / transparencyValue : 1;
-    const baseOpacity = animatedFactors.length
-      ? (transparencyValue / 255) * staticRepScale
-      : staticTr / 255;
-    const trLoopEv = object.intEvents?.get('ch:72');
-    const hasTrLoop = Boolean(trLoopEv && trLoopEv.mode !== 0 && trLoopEv.duration > 0);
-    const hasTrLoopNeg = Boolean(trLoopEv && trLoopEv.mode !== 0 && trLoopEv.duration < 0);
-    const fadeElapsed =
-      object.opacityStarted === undefined ? 0 : Math.max(0, now - object.opacityStarted);
-    const hasFade = Boolean(
-      !hasTrLoop &&
-        !hasTrLoopNeg &&
-        object.opacity &&
-        (animate || object.opacityStarted !== undefined) &&
-        object.opacity[1] + object.opacity[2] > fadeElapsed,
+    siglusApplyObjectOpacity(
+      this as unknown as SiglusDisplayObjectRenderState,
+      element,
+      object,
+      animate,
+      property,
     );
-    if (animatedFactors.length) {
-      if (hasTrLoop && trLoopEv) {
-        const fadeProp = '--siglus-fade-opacity';
-        registerAnimatedNumber(fadeProp);
-        element.style.setProperty(fadeProp, String(Math.max(0, Math.min(255, trLoopEv.target)) / 255));
-        const animation = element.animate(
-          {
-            [fadeProp]: [
-              String(Math.max(0, Math.min(255, trLoopEv.from)) / 255),
-              String(Math.max(0, Math.min(255, trLoopEv.target)) / 255),
-            ],
-          },
-          {
-            duration: trLoopEv.duration,
-            delay: trLoopEv.delay,
-            easing: eventEasing(trLoopEv.easing),
-            fill: 'both',
-            iterations: Infinity,
-            direction: trLoopEv.mode === 2 ? 'alternate' : 'normal',
-          },
-        );
-        animation.currentTime = Math.max(0, now - trLoopEv.started);
-        animatedFactors.push(`var(${fadeProp})`);
-        if (staticRepScale !== 1) animatedFactors.push(String(staticRepScale));
-      } else if (hasTrLoopNeg && trLoopEv) {
-        const fadeProp = '--siglus-fade-opacity';
-        registerAnimatedNumber(fadeProp);
-        const v = evalObjectIntEvent(trLoopEv, now);
-        element.style.setProperty(
-          fadeProp,
-          String(Math.max(0, Math.min(255, v ?? trLoopEv.from)) / 255),
-        );
-        animatedFactors.push(`var(${fadeProp})`);
-        if (staticRepScale !== 1) animatedFactors.push(String(staticRepScale));
-      } else if (hasFade && object.opacity) {
-        const [target, duration, delay, mode, start] = object.opacity;
-        const fadeProp = '--siglus-fade-opacity';
-        registerAnimatedNumber(fadeProp);
-        element.style.setProperty(fadeProp, String(target / 255));
-        // WAAPI rejects negative durations (native tick-eval handles them);
-        // the static target value above already applies.
-        if (duration >= 0) {
-          const animation = element.animate(
-            {[fadeProp]: [String(start / 255), String(target / 255)]},
-            {duration, delay, easing: eventEasing(mode), fill: 'both'},
-          );
-          animation.currentTime = Math.max(0, fadeElapsed);
-        }
-        animatedFactors.push(`var(${fadeProp})`);
-        if (staticRepScale !== 1) animatedFactors.push(String(staticRepScale));
-      } else if (baseOpacity !== 1) {
-        animatedFactors.push(String(baseOpacity));
-      }
-      element.style.setProperty(
-        property,
-        animatedFactors.length === 1 ? animatedFactors[0]! : `calc(${animatedFactors.join(' * ')})`,
-      );
-      return;
-    }
-    if (object.transparency !== undefined || object.trOffsets?.length)
-      element.style.setProperty(property, String(baseOpacity));
-    if (hasTrLoopNeg && trLoopEv) {
-      const v = evalObjectIntEvent(trLoopEv, now);
-      const value = String(((Math.max(0, Math.min(255, v ?? trLoopEv.from)) / 255) * staticRepScale));
-      if (property.startsWith('--')) element.style.setProperty(property, value);
-      else (element.style as unknown as Record<string, string>)[property] = value;
-      return;
-    }
-    if (hasTrLoop && trLoopEv) {
-      const animation = element.animate(
-        {
-          [property]: [
-            String((Math.max(0, Math.min(255, trLoopEv.from)) / 255) * staticRepScale),
-            String((Math.max(0, Math.min(255, trLoopEv.target)) / 255) * staticRepScale),
-          ],
-        },
-        {
-          duration: trLoopEv.duration,
-          delay: trLoopEv.delay,
-          easing: eventEasing(trLoopEv.easing),
-          fill: 'both',
-          iterations: Infinity,
-          direction: trLoopEv.mode === 2 ? 'alternate' : 'normal',
-        },
-      );
-      animation.currentTime = Math.max(0, now - trLoopEv.started);
-      return;
-    }
-    if (!hasFade || !object.opacity) return;
-    const [target, duration, delay, mode, start] = object.opacity;
-    if (duration >= 0) {
-      const animation = element.animate(
-        {
-          [property]: [
-            String((start / 255) * staticRepScale),
-            String((target / 255) * staticRepScale),
-          ],
-        },
-        {duration, delay, easing: eventEasing(mode), fill: 'both'},
-      );
-      animation.currentTime = Math.max(0, fadeElapsed);
-    }
   }
 
   private async appendChildren(
@@ -3329,7 +3095,7 @@ export class SiglusDisplay {
       object.intEvents?.has('ch:72')
     ) {
       const property = '--siglus-group-opacity-' + parentOpacity.length;
-      registerAnimatedNumber(property);
+      siglusRegisterAnimatedNumber(property);
       this.applyObjectOpacity(children, object, animate, property);
       parentOpacity = [...parentOpacity, property];
     }
@@ -3359,80 +3125,13 @@ export class SiglusDisplay {
     originX = 0,
     originY = 0,
   ): void {
-    const targets = (this.positionTargets ??= new WeakMap());
-    if (!targets.has(element)) {
-      targets.set(element, {object, originX, originY});
-      element.dataset.siglusPositioned = '';
-    }
-    // A flat sprite can move through compositor transforms without laying out
-    // its stage on every tick. Groups and stage-space effects keep layout motion.
-    const useTranslation =
-      !object.children && !object.blend && !object.clip?.[0] && object.mask === undefined;
-    const now = performance.now();
-    for (const axis of ['x', 'y'] as const) {
-      const property = axis === 'x' ? 'left' : 'top';
-      const offsets = object.positionOffsets?.[axis];
-      const baseOrigin = axis === 'x' ? originX : originY;
-      const origin = baseOrigin + (offsets?.reduce((sum, value) => sum + value, 0) ?? 0);
-      const position = object[axis];
-      element.style[property] = `${position + origin}px`;
-      const loopEv = object.intEvents?.get(axis === 'x' ? 'ch:51' : 'ch:64');
-      if (loopEv && loopEv.mode !== 0 && loopEv.duration > 0) {
-        const animation = element.animate(
-          useTranslation
-            ? [
-                additiveTranslation(axis, loopEv.from - position),
-                additiveTranslation(axis, loopEv.target - position),
-              ]
-            : {[property]: [`${loopEv.from + origin}px`, `${loopEv.target + origin}px`]},
-          {
-            duration: loopEv.duration,
-            delay: loopEv.delay,
-            easing: eventEasing(loopEv.easing),
-            fill: 'both',
-            iterations: Infinity,
-            direction: loopEv.mode === 2 ? 'alternate' : 'normal',
-          },
-        );
-        animation.currentTime = Math.max(0, now - loopEv.started);
-      } else if (loopEv && loopEv.mode !== 0 && loopEv.duration < 0) {
-        // WAAPI rejects negative durations; native tick-eval 0x5d3d40
-        // evaluates the signed-remainder position directly each render.
-        const v = evalObjectIntEvent(loopEv, now);
-        if (v !== undefined) element.style[property] = `${Math.trunc(v) + origin}px`;
-      } else {
-        const event = object.positionEvents?.[axis];
-        if (event) {
-          const elapsed = Math.max(0, now - event.started);
-          const duration = Number(event.time.duration ?? 0);
-          const total = duration + Number(event.time.delay ?? 0);
-          if (duration >= 0 && elapsed < total) {
-            const animation = element.animate(
-              useTranslation
-                ? [additiveTranslation(axis, event.from - position), additiveTranslation(axis, 0)]
-                : {[property]: [`${event.from + origin}px`, element.style[property]]},
-              event.time,
-            );
-            animation.currentTime = elapsed;
-          }
-        }
-      }
-      for (const [index, offset] of object.offsetEvents?.[axis] ?? []) {
-        const elapsed = Math.max(0, now - offset.started);
-        const total = Number(offset.time.duration ?? 0) + Number(offset.time.delay ?? 0);
-        const isInfinite = offset.time.iterations === Infinity;
-        if (!isInfinite && elapsed >= total) continue;
-        if (isInfinite && Number(offset.time.duration ?? 0) <= 0) continue;
-        const base = offsets?.[index] ?? 0;
-        const startDelta = offset.from - base;
-        const endDelta = (offset.to ?? base) - base;
-        const animation = element.animate(
-          [additiveTranslation(axis, startDelta), additiveTranslation(axis, endDelta)],
-          offset.time,
-        );
-        animation.currentTime = elapsed;
-      }
-    }
+    siglusApplyObjectPosition(
+      this as unknown as SiglusDisplayObjectRenderState,
+      element,
+      object,
+      originX,
+      originY,
+    );
   }
 
   private colorFilterUrl(key: string, setup: (filter: SVGFilterElement) => void): string {
@@ -3456,279 +3155,12 @@ export class SiglusDisplay {
     object: DrawObject,
     origin: readonly [number, number],
   ): void {
-    const now = performance.now();
-    const activeEvent = (key: string): ObjectIntEvent | undefined => {
-      const ev = object.intEvents?.get(key);
-      return ev && ev.duration > 0 && (ev.mode !== 0 || now < ev.endAt) ? ev : undefined;
-    };
-    const rotXEv = activeEvent('ch:69');
-    const rotYEv = activeEvent('ch:70');
-    const rotZEv = activeEvent('ch:71');
-    const scaleXLoop = activeEvent('ch:67');
-    const scaleYLoop = activeEvent('ch:68');
-    const hasTransform =
-      Boolean(object.scale) ||
-      Boolean(object.rotateX) ||
-      Boolean(object.rotateY) ||
-      Boolean(object.rotateZ) ||
-      Boolean(rotXEv || rotYEv || rotZEv || scaleXLoop || scaleYLoop);
-    if (hasTransform) element.style.transformOrigin = `${origin[0]}px ${origin[1]}px`;
-    if (rotZEv) {
-      element.style.rotate = `${rotZEv.target / 10}deg`;
-      const anim = element.animate(
-        {rotate: [`${rotZEv.from / 10}deg`, `${rotZEv.target / 10}deg`]},
-        {
-          duration: rotZEv.duration,
-          delay: rotZEv.delay,
-          easing: eventEasing(rotZEv.easing),
-          fill: 'both',
-          iterations: rotZEv.mode === 0 ? 1 : Infinity,
-          direction: rotZEv.mode === 2 ? 'alternate' : 'normal',
-        },
-      );
-      anim.currentTime = Math.max(0, now - rotZEv.started);
-    } else if (object.rotateZ) {
-      element.style.rotate = `${object.rotateZ / 10}deg`;
-    }
-    if (rotXEv || rotYEv) {
-      const parts: string[] = [];
-      for (const [ev, prop, fn, fallback] of [
-        [rotXEv, '--siglus-rot-x', 'rotateX', object.rotateX ?? 0],
-        [rotYEv, '--siglus-rot-y', 'rotateY', object.rotateY ?? 0],
-      ] as const) {
-        if (ev) {
-          registerAnimatedNumber(prop);
-          element.style.setProperty(prop, String(ev.target / 10));
-          const anim = element.animate(
-            {[prop]: [String(ev.from / 10), String(ev.target / 10)]},
-            {
-              duration: ev.duration,
-              delay: ev.delay,
-              easing: eventEasing(ev.easing),
-              fill: 'both',
-              iterations: ev.mode === 0 ? 1 : Infinity,
-              direction: ev.mode === 2 ? 'alternate' : 'normal',
-            },
-          );
-          anim.currentTime = Math.max(0, now - ev.started);
-          parts.push(`${fn}(calc(var(${prop}) * 1deg))`);
-        } else if (fallback) {
-          parts.push(`${fn}(${fallback / 10}deg)`);
-        }
-      }
-      if (parts.length) element.style.transform = parts.join(' ');
-    } else if (object.rotateX || object.rotateY) {
-      const parts: string[] = [];
-      if (object.rotateX) parts.push(`rotateX(${object.rotateX / 10}deg)`);
-      if (object.rotateY) parts.push(`rotateY(${object.rotateY / 10}deg)`);
-      element.style.transform = parts.join(' ');
-    }
-    const toneFilter =
-      object.tonecurveNo !== undefined ? siglusToneCurveFilterUrl(this as unknown as SiglusDisplayMaskState, object.tonecurveNo) : undefined;
-    const subFilter = object.blend === 2 ? siglusReverseSubtractFilterUrl(this as unknown as SiglusDisplayMaskState) : undefined;
-    const staticColorFilter = (cp: DrawObject['colorProps']): string => {
-      if (!cp) return '';
-      const needsMatrix =
-        Boolean(cp.colorRate && cp.colorRate > 0) ||
-        Boolean(cp.bright && cp.bright > 0) ||
-        Boolean(cp.addR || cp.addG || cp.addB);
-      if (needsMatrix) {
-        const matrix = computeColorMatrix(cp);
-        return matrix
-          ? siglusColorFilterUrl(this as unknown as SiglusDisplayMaskState, matrix, (filter) => siglusAppendColorMatrix(filter, matrix))
-          : '';
-      }
-      const filters: string[] = [];
-      if (cp.mono && cp.mono > 0)
-        filters.push(`grayscale(${Math.min(1, cp.mono / 255).toFixed(3)})`);
-      if (cp.reverse && cp.reverse > 0)
-        filters.push(`invert(${Math.min(1, cp.reverse / 255).toFixed(3)})`);
-      if (cp.dark && cp.dark > 0)
-        filters.push(`brightness(${Math.max(0, 1 - cp.dark / 255).toFixed(3)})`);
-      return filters.join(' ');
-    };
-    const colorChannelMap: ReadonlyArray<[string, keyof NonNullable<DrawObject['colorProps']>]> = [
-      ['ch:73', 'mono'],
-      ['ch:74', 'reverse'],
-      ['ch:75', 'bright'],
-      ['ch:76', 'dark'],
-      ['ch:83', 'colorRate'],
-      ['ch:84', 'addR'],
-      ['ch:85', 'addG'],
-      ['ch:86', 'addB'],
-      ['ch:87', 'colorR'],
-      ['ch:88', 'colorG'],
-      ['ch:89', 'colorB'],
-    ];
-    const activeColorEvents = colorChannelMap.flatMap(([ch, prop]) => {
-      const ev = activeEvent(ch);
-      return ev ? [[prop, ev] as const] : [];
-    });
-    if (activeColorEvents.length) {
-      const baseCp = {...(object.colorProps ?? {})};
-      const needsAnimatedMatrix =
-        activeColorEvents.length > 1 ||
-        Boolean(toneFilter) ||
-        Boolean(subFilter) ||
-        Boolean(baseCp.colorRate && baseCp.colorRate > 0) ||
-        Boolean(baseCp.bright && baseCp.bright > 0) ||
-        Boolean(baseCp.addR || baseCp.addG || baseCp.addB) ||
-        activeColorEvents.some(
-          ([prop]) =>
-            prop === 'bright' ||
-            prop === 'colorRate' ||
-            prop === 'addR' ||
-            prop === 'addG' ||
-            prop === 'addB' ||
-            prop === 'colorR' ||
-            prop === 'colorG' ||
-            prop === 'colorB',
-        );
-      if (needsAnimatedMatrix) {
-        if (!this.colorFilterSvg) {
-          const svg = document.createElementNS(svgNamespace, 'svg');
-          svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
-          svg.append(document.createElementNS(svgNamespace, 'defs'));
-          this.stage.append(svg);
-          this.colorFilterSvg = svg;
-        }
-        const filterId = `siglus-cm-dyn-${++this.dynamicColorFilterId}`;
-        const filterEl = document.createElementNS(svgNamespace, 'filter');
-        filterEl.id = filterId;
-        filterEl.setAttribute('color-interpolation-filters', 'sRGB');
-        const matrixEl = document.createElementNS(svgNamespace, 'feColorMatrix');
-        matrixEl.setAttribute('type', 'matrix');
-        filterEl.append(matrixEl);
-        this.colorFilterSvg.firstElementChild!.append(filterEl);
-        const dynUrl = `url(#${filterId})`;
-        element.style.filter = [dynUrl, toneFilter, subFilter].filter(Boolean).join(' ');
-        const identityMatrix = '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0';
-        const sample = (t: number): boolean => {
-          let running = false;
-          const cur = {...baseCp};
-          for (const [prop, ev] of activeColorEvents) {
-            const v = evalObjectIntEvent(ev, t);
-            if (v !== undefined) {
-              cur[prop] = v;
-              running = true;
-            }
-          }
-          matrixEl.setAttribute('values', computeColorMatrix(cur) ?? identityMatrix);
-          return running;
-        };
-        const stillRunning = sample(now);
-        if (!stillRunning) {
-          filterEl.remove();
-          element.style.filter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
-            .filter(Boolean)
-            .join(' ');
-        } else {
-          let mounted = false;
-          let unmountedTicks = 0;
-          const cleanup = () => filterEl.remove();
-          const tick = () => {
-            if (this.signal.aborted) {
-              cleanup();
-              return;
-            }
-            if (element.isConnected) mounted = true;
-            else if (mounted || ++unmountedTicks > 8) {
-              cleanup();
-              return;
-            }
-            if (!sample(performance.now())) {
-              cleanup();
-              element.style.filter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
-                .filter(Boolean)
-                .join(' ');
-              return;
-            }
-            requestAnimationFrame(tick);
-          };
-          requestAnimationFrame(tick);
-        }
-      } else {
-        // Pure CSS-filter-only single color animation (dark / mono / reverse) via GPU-composited WAAPI.
-        // Emit all active filter functions in consistent order at both endpoints to avoid discrete 50% snaps.
-        const [prop, ev] = activeColorEvents[0]!;
-        const buildFilter = (val: number) => {
-          const cur = {...baseCp, [prop]: val};
-          const parts: string[] = [];
-          if (prop === 'mono' || (cur.mono && cur.mono > 0))
-            parts.push(`grayscale(${Math.max(0, Math.min(1, (cur.mono ?? 0) / 255)).toFixed(3)})`);
-          if (prop === 'reverse' || (cur.reverse && cur.reverse > 0))
-            parts.push(`invert(${Math.max(0, Math.min(1, (cur.reverse ?? 0) / 255)).toFixed(3)})`);
-          if (prop === 'dark' || (cur.dark && cur.dark > 0))
-            parts.push(`brightness(${Math.max(0, 1 - (cur.dark ?? 0) / 255).toFixed(3)})`);
-          return parts.join(' ') || 'none';
-        };
-        const endFilter = buildFilter(ev.target);
-        element.style.filter = endFilter === 'none' ? '' : endFilter;
-        const anim = element.animate(
-          {filter: [buildFilter(ev.from), endFilter]},
-          {
-            duration: ev.duration,
-            delay: ev.delay,
-            easing: eventEasing(ev.easing),
-            fill: 'both',
-            iterations: ev.mode === 0 ? 1 : Infinity,
-            direction: ev.mode === 2 ? 'alternate' : 'normal',
-          },
-        );
-        anim.currentTime = Math.max(0, now - ev.started);
-      }
-    } else {
-      const staticFilter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
-        .filter(Boolean)
-        .join(' ');
-      if (staticFilter) element.style.filter = staticFilter;
-    }
-    const hasLoopScale = Boolean(
-      (scaleXLoop && scaleXLoop.mode !== 0) || (scaleYLoop && scaleYLoop.mode !== 0),
+    siglusApplyObjectScale(
+      this as unknown as SiglusDisplayObjectRenderState,
+      element,
+      object,
+      origin,
     );
-    if (!object.scale && !hasLoopScale) return;
-    if (!object.scaleEvents && !hasLoopScale) {
-      element.style.scale = object.scale!.map((value) => value / 1000).join(' ');
-      return;
-    }
-    const scaleBase = object.scale ?? ([1000, 1000] as const);
-    const properties = ['--siglus-scale-x', '--siglus-scale-y'] as const;
-    element.style.scale = properties.map((property) => `var(${property})`).join(' ');
-    for (const [index, axis] of (['x', 'y'] as const).entries()) {
-      const property = properties[index]!;
-      registerAnimatedNumber(property);
-      const to = String(scaleBase[index]! / 1000);
-      element.style.setProperty(property, to);
-      const loopEv = axis === 'x' ? scaleXLoop : scaleYLoop;
-      if (loopEv && loopEv.mode !== 0) {
-        const anim = element.animate(
-          {[property]: [String(loopEv.from / 1000), String(loopEv.target / 1000)]},
-          {
-            duration: loopEv.duration,
-            delay: loopEv.delay,
-            easing: eventEasing(loopEv.easing),
-            fill: 'both',
-            iterations: Infinity,
-            direction: loopEv.mode === 2 ? 'alternate' : 'normal',
-          },
-        );
-        anim.currentTime = Math.max(0, now - loopEv.started);
-        continue;
-      }
-      const event = object.scaleEvents?.[axis];
-      if (event) {
-        const elapsed = Math.max(0, now - event.started);
-        const duration = Number(event.time.duration ?? 0);
-        const total = duration + Number(event.time.delay ?? 0);
-        if (duration >= 0 && elapsed < total) {
-          const animation = element.animate(
-            {[property]: [String(event.from / 1000), to]},
-            event.time,
-          );
-          animation.currentTime = elapsed;
-        }
-      }
-    }
   }
 
   finishWipe(): boolean {
