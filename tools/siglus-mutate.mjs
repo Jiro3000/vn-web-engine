@@ -22,7 +22,10 @@ import path from 'node:path';
 import ts from 'typescript';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
-const CHECKPOINT_PATH = path.join(REPO_ROOT, 'targetgame/siglus-inventory/checkpoints/mutation-checkpoint.json');
+const CHECKPOINT_PATH = path.join(
+  REPO_ROOT,
+  'targetgame/siglus-inventory/checkpoints/mutation-checkpoint.json',
+);
 const REPORT_OUT_PATH = path.join(REPO_ROOT, 'docs/siglus/mutation-report.json');
 
 export const FAST_SIGLUS_TESTS = [
@@ -43,6 +46,25 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-nwa.test.mjs',
   'tests/siglus-omv.test.mjs',
   'tests/siglus-timetable.test.mjs',
+  'tests/siglus-anemoi-gameexe.test.mjs',
+  'tests/siglus-anemoi-parity-1.test.mjs',
+  'tests/siglus-anemoi-parity-2.test.mjs',
+  'tests/siglus-audio-dispatch.test.mjs',
+  'tests/siglus-cursor-shortcuts.test.mjs',
+  'tests/siglus-display-graphics.test.mjs',
+  'tests/siglus-display-masks.test.mjs',
+  'tests/siglus-display-mwnd.test.mjs',
+  'tests/siglus-display-object-render.test.mjs',
+  'tests/siglus-display-quake.test.mjs',
+  'tests/siglus-display-ui.test.mjs',
+  'tests/siglus-object-commands.test.mjs',
+  'tests/siglus-object-media-commands.test.mjs',
+  'tests/siglus-object-properties.test.mjs',
+  'tests/siglus-save-slots.test.mjs',
+  'tests/siglus-screen-effects.test.mjs',
+  'tests/siglus-vm-formats-parity.test.mjs',
+  'tests/siglus-wipe-pipeline.test.mjs',
+  'tests/siglus-mutation-killers.test.mjs',
 ];
 
 /**
@@ -80,7 +102,7 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/vm.ts',
     area: 'vm',
     description: 'Omit stack-argument reversal in Frame.readArguments',
-    target: 'return args.reverse();',
+    target: 'return count > 1 ? args.reverse() : args;',
     replacement: 'return args;',
   },
   {
@@ -121,7 +143,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/display.ts',
     area: 'display/objbutton',
     description: 'Draw the hovered graphic over a script-selected stage button',
-    target: "state === 'rest' || object.buttonState === 'select' ? restingState() : actionStates[state]",
+    target:
+      "state === 'rest' || object.buttonState === 'select' ? restingState() : actionStates[state]",
     replacement: "state === 'rest' ? restingState() : actionStates[state]",
   },
   {
@@ -129,7 +152,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/display.ts',
     area: 'display/objbutton',
     description: 'Leave the old hover state in place after replacing the stage DOM',
-    target: 'this.trackHoveredButton(target && this.stage.contains(target) ? target : null);\n  }\n\n  buttonState(',
+    target:
+      'this.trackHoveredButton(target && this.stage.contains(target) ? target : null);\n  }\n\n  buttonState(',
     replacement: 'void target;\n  }\n\n  buttonState(',
   },
   {
@@ -156,7 +180,8 @@ export const MUTATION_CATALOG = [
     area: 'formats/tonecurve',
     description: 'Reject a complete fixed-width record when its unused length word disagrees',
     target: '    if (offset + plainSize + mode * 4 > bytes.length)',
-    replacement: '    if (view.getUint32(offset + 4, true) < plainSize + mode * 4 || offset + plainSize + mode * 4 > bytes.length)',
+    replacement:
+      '    if (view.getUint32(offset + 4, true) < plainSize + mode * 4 || offset + plainSize + mode * 4 > bytes.length)',
   },
   {
     id: 'tonecurve.header-count-unsigned',
@@ -213,7 +238,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/backlog-state.ts',
     area: 'player/msgbk',
     description: 'Append visible empty history rows on every go_next_msg call',
-    target: 'if (last && last.text.some((fragment) => fragment.text.length > 0)) state.historyNext = true;',
+    target:
+      'if (last && last.text.some((fragment) => fragment.text.length > 0)) state.historyNext = true;',
     replacement: "appendSiglusHistory(state, {name: '', text: [], voices: []}, capacity);",
   },
   {
@@ -221,14 +247,16 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/save-slots.ts',
     area: 'player/msgbk',
     description: 'Drop the reserved backlog row from the save checkpoint',
-    target: 'return {...base, history, historyPoints, historyNext: state.historyNext || undefined};',
+    target:
+      'return {...base, history, historyPoints, historyNext: state.historyNext || undefined};',
     replacement: 'return {...base, history, historyPoints};',
   },
   {
     id: 'player.savecount-ignore-max',
     file: 'src/engines/siglus/save-slots.ts',
     area: 'player/syscom',
-    description: 'Accept out-of-range SAVE.CNT values instead of retaining the preset (validator 0x6a2d80)',
+    description:
+      'Accept out-of-range SAVE.CNT values instead of retaining the preset (validator 0x6a2d80)',
     target: 'return val >= min && val <= max ? val : preset;',
     replacement: 'return val >= min ? val : preset;',
   },
@@ -236,7 +264,8 @@ export const MUTATION_CATALOG = [
     id: 'player.object-persisted-requires-save',
     file: 'src/engines/siglus/save-slots.ts',
     area: 'player/syscom',
-    description: 'Ignore OBJECT.nnn.SAVE=0 when deciding save serialization (bytes +0x22420/+0x22421, loops 0x600cc9/0x600d39)',
+    description:
+      'Ignore OBJECT.nnn.SAVE=0 when deciding save serialization (bytes +0x22420/+0x22421, loops 0x600cc9/0x600d39)',
     target: "return enabled('USE') && enabled('SAVE');",
     replacement: "return enabled('USE');",
   },
@@ -244,7 +273,8 @@ export const MUTATION_CATALOG = [
     id: 'player.unified-slot-ignore-total-bound',
     file: 'src/engines/siglus/save-slots.ts',
     area: 'player/syscom',
-    description: 'Skip the unified total bound so out-of-range slots alias the end-save map (getter 0x6b2360, 0x6b23bf)',
+    description:
+      'Skip the unified total bound so out-of-range slots alias the end-save map (getter 0x6b2360, 0x6b23bf)',
     target: '  const abs = absRaw | 0;\n  if (abs < 0 || abs >= total) return undefined;',
     replacement: '  const abs = absRaw | 0;\n  if (abs < 0) return undefined;',
   },
@@ -262,7 +292,8 @@ export const MUTATION_CATALOG = [
     area: 'player/objbtngroup',
     description: 'Consume the latched decision when get_decided_no reads it',
     target: '      return {value: state.decisions.get(group) ?? -2, syncActive: false};',
-    replacement: '      { const id = state.decisions.get(group) ?? -2; state.decisions.delete(group); return {value: id, syncActive: false}; }',
+    replacement:
+      '      { const id = state.decisions.get(group) ?? -2; state.decisions.delete(group); return {value: id, syncActive: false}; }',
   },
   {
     id: 'player.objbtngroup-result-code',
@@ -298,7 +329,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.dirty-guard-visible',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-properties.ts',
     area: 'player',
     description: 'Remove no-op write guard on object.visible (causes spurious DOM dirtying)',
     target: 'if (value !== undefined && object.visible !== Boolean(value)) {',
@@ -354,11 +385,12 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.object-hit-state-disabled',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-media-commands.ts',
     area: 'player',
     description: 'Ignore disabled flag in object.get_button_hit_state (123)',
-    target: '        btn.group < 0 ||\n        existing.disabled ||\n        !this.activeGroups.has(btn.group)',
-    replacement: '        btn.group < 0 ||\n        !this.activeGroups.has(btn.group)',
+    target:
+      '  if (btn.group < 0 || object.disabled || !state.activeGroups?.has(btn.group)) return 0;',
+    replacement: '  if (btn.group < 0 || !state.activeGroups?.has(btn.group)) return 0;',
   },
 
   // --- display.ts ---
@@ -383,7 +415,7 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/display.ts',
     area: 'display',
     description: 'Drop detached/inert node guard in leaveButtonHover',
-    target: 'if (!element.isConnected || element.closest(\'[inert]\')) return;',
+    target: "if (!element.isConnected || element.closest('[inert]')) return;",
     replacement: 'if (false && !element.isConnected) return;',
   },
   {
@@ -391,8 +423,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/display-graphics.ts',
     area: 'display',
     description: 'Corrupt empty-bounds hit path in buttonHitPath',
-    target: 'if (right <= left || bottom <= top) return \'inset(100%)\';',
-    replacement: 'if (right <= left || bottom <= top) return \'inset(0px)\';',
+    target: "if (right <= left || bottom <= top) return 'inset(100%)';",
+    replacement: "if (right <= left || bottom <= top) return 'inset(0px)';",
   },
   {
     id: 'display.number-cache-cap',
@@ -408,15 +440,18 @@ export const MUTATION_CATALOG = [
     area: 'display',
     description: 'Always drop active opacity event in serializeDrawObject',
     target: '      object.opacity && opacityElapsed < object.opacity[1] + object.opacity[2]',
-    replacement: '      false && object.opacity && opacityElapsed < object.opacity[1] + object.opacity[2]',
+    replacement:
+      '      false && object.opacity && opacityElapsed < object.opacity[1] + object.opacity[2]',
   },
   {
     id: 'display.serialize-offset-event-expiry',
     file: 'src/engines/siglus/object-events.ts',
     area: 'display',
     description: 'Invert offsetEvent expiry check (>= -> <) in serializeDrawObject',
-    target: '        !infinite &&\n        elapsed + 1e-6 >= Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)',
-    replacement: '        !infinite &&\n        elapsed + 1e-6 < Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)',
+    target:
+      '        !infinite &&\n        elapsed + 1e-6 >= Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)',
+    replacement:
+      '        !infinite &&\n        elapsed + 1e-6 < Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)',
   },
 
   // --- mwnd.ts ---
@@ -425,16 +460,18 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/mwnd.ts',
     area: 'mwnd',
     description: 'Break vertical text mode detection (TATEYOKO_MODE === 1 -> === 2)',
-    target: 'const vertical = Number(config.get(\'TATEYOKO_MODE\') ?? 0) === 1;',
-    replacement: 'const vertical = Number(config.get(\'TATEYOKO_MODE\') ?? 0) === 2;',
+    target: "const vertical = parseNativeInt(config.get('TATEYOKO_MODE'), 0) === 1;",
+    replacement: "const vertical = parseNativeInt(config.get('TATEYOKO_MODE'), 0) === 2;",
   },
   {
     id: 'mwnd.name-align-right-sign',
     file: 'src/engines/siglus/mwnd.ts',
     area: 'mwnd',
     description: 'Add instead of subtract nameMsgX for NAME_WINDOW_ALIGN == 2',
-    target: 'nameAlign === 0 ? originX + nameMsgX : nameAlign === 2 ? originX - nameMsgX : originX;',
-    replacement: 'nameAlign === 0 ? originX + nameMsgX : nameAlign === 2 ? originX + nameMsgX : originX;',
+    target:
+      'nameAlign === 0 ? originX + nameMsgX : nameAlign === 2 ? originX - nameMsgX : originX;',
+    replacement:
+      'nameAlign === 0 ? originX + nameMsgX : nameAlign === 2 ? originX + nameMsgX : originX;',
   },
 
   // --- wipe.ts ---
@@ -479,8 +516,9 @@ export const MUTATION_CATALOG = [
     file: 'src/formats/siglus/g00.ts',
     area: 'formats/g00',
     description: 'Drop invalid palette index bounds check in G00 Type 1 decoder',
-    target: 'if (color >= paletteSize) throw new Error(\'Invalid G00 palette index\');',
-    replacement: 'if (color > 9999) throw new Error(\'Invalid G00 palette index\');',
+    target:
+      "if (paletteOffset + 4 > this.data.length) throw new Error('Invalid G00 palette index');",
+    replacement: "if (color >= paletteSize) throw new Error('Invalid G00 palette index');",
   },
   {
     id: 'g00.type2-negative-dedup-length',
@@ -495,7 +533,7 @@ export const MUTATION_CATALOG = [
     file: 'src/formats/siglus/dbs.ts',
     area: 'formats/dbs',
     description: 'Drop type === "V" guard in SiglusDbs.getNum',
-    target: 'if (rIdx < 0 || cIdx < 0 || this.columns[cIdx]!.type !== \'V\') return 0;',
+    target: 'if (rIdx < 0 || cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x56) return 0;',
     replacement: 'if (rIdx < 0 || cIdx < 0) return 0;',
   },
   {
@@ -503,15 +541,15 @@ export const MUTATION_CATALOG = [
     file: 'src/formats/siglus/dbs.ts',
     area: 'formats/dbs',
     description: 'Swap int/string return codes (2 : 1 -> 1 : 2) in SiglusDbs.checkColumn',
-    target: 'return col.type === \'V\' ? 2 : 1;',
-    replacement: 'return col.type === \'V\' ? 1 : 2;',
+    target: 'return col.typeCode === 0x56 ? 1 : col.typeCode === 0x53 ? 2 : 0;',
+    replacement: 'return col.typeCode === 0x56 ? 2 : col.typeCode === 0x53 ? 1 : 0;',
   },
   {
     id: 'dbs.findstr-case-sensitivity',
     file: 'src/formats/siglus/dbs.ts',
     area: 'formats/dbs',
     description: 'Always fold case in SiglusDbs.findStr (breaks find_str_real 105.-1.*.7)',
-    target: 'const target = caseSensitive ? value : value.toLowerCase();',
+    target: 'const target = caseSensitive ? value : foldDbsAsciiLower(value);',
     replacement: 'const target = value.toLowerCase();',
   },
   {
@@ -519,8 +557,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/player.ts',
     area: 'player/database',
     description: 'Reintroduce off-by-one member ID (3 -> 2) for database.check_item_no',
-    target: 'if (path[3] === 3) return db ? Number(db.hasRow(n(0))) : 0;',
-    replacement: 'if (path[3] === 2) return db ? Number(db.hasRow(n(0))) : 0;',
+    target: 'if (path[3] === 3) return Number(db.hasRow(n(0)));',
+    replacement: 'if (path[3] === 2) return Number(db.hasRow(n(0)));',
   },
   {
     id: 'player.cgtable-disable-gate',
@@ -542,7 +580,8 @@ export const MUTATION_CATALOG = [
     id: 'player.pcmevent-random-prob-slot',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'player/pcmevent',
-    description: 'Read probability from entry[3] instead of native entry[1] in pcmevent.start_random',
+    description:
+      'Read probability from entry[3] instead of native entry[1] in pcmevent.start_random',
     target: 'const probability = entry.length >= 2 ? Number(entry[1] ?? 1) : 1;',
     replacement: 'const probability = entry.length >= 4 ? Number(entry[3] ?? 1) : 1;',
   },
@@ -551,7 +590,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/callstack',
     description: 'Skip pruned-frame propagation after farcall return (breaks del_call_stack 138)',
-    target: 'if (this.prunedFrames.has(initial)) return value;\n              pushResult(value);\n              break;',
+    target:
+      'if (this.prunedFrames.has(initial)) return value;\n              pushResult(value);\n              break;',
     replacement: 'pushResult(value);\n              break;',
   },
   {
@@ -597,43 +637,48 @@ export const MUTATION_CATALOG = [
   // --- Phase 5 Batch 4: dispatcher.object (0x5593a0) ---
   {
     id: 'player.object-create-string-disp',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/object',
     description: 'Revert 1-arg create_string (39) visible default from false back to true',
-    target: '        type: 3,\n        name: \'\',\n        frames: [],\n        x: n(2),\n        y: n(3),\n        visible: args.length >= 2 ? Boolean(n(1)) : false,',
-    replacement: '        type: 3,\n        name: \'\',\n        frames: [],\n        x: n(2),\n        y: n(3),\n        visible: args.length === 1 || Boolean(n(1)),',
+    target:
+      "      type: 3,\n      name: '',\n      frames: [],\n      x: n(2) | 0,\n      y: n(3) | 0,\n      visible: args.length >= 2 ? Boolean(n(1)) : false,",
+    replacement:
+      "      type: 3,\n      name: '',\n      frames: [],\n      x: n(2) | 0,\n      y: n(3) | 0,\n      visible: args.length === 1 || Boolean(n(1)),",
   },
   {
     id: 'player.object-color-clamp',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-properties.ts',
     area: 'player/object',
     description: 'Drop [0, 255] clamping on object color properties (28..34, 57..59)',
-    target: '          // Native FUN_00558b00..FUN_00558ce0 clamp all 10 color fields to [0, 255].\n          const next = Math.min(255, Math.max(0, Number(value) | 0));',
-    replacement: '          // Mutated: no clamp\n          const next = Number(value) | 0;',
+    target:
+      '        // Native FUN_00558b00..FUN_00558ce0 clamp all 10 color fields to [0, 255].\n        const next = Math.min(255, Math.max(0, Number(value) | 0));',
+    replacement: '        // Mutated: no clamp\n        const next = Number(value) | 0;',
   },
   {
     id: 'player.object-tr-clamp',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-properties.ts',
     area: 'player/object',
     description: 'Drop [0, 255] clamping on object transparency property (27)',
-    target: '          : field === \'transparency\'\n            ? Math.min(255, Math.max(0, raw | 0))',
-    replacement: '          : field === \'transparency\'\n            ? (raw | 0)',
+    target: ": field === 'transparency'\n          ? Math.min(255, Math.max(0, raw))",
+    replacement: ": field === 'transparency'\n          ? raw",
   },
   {
     id: 'player.object-pixel-default-pat0',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/object',
     description: 'Use object.pattern instead of native pat=0 for 2-arg get_pixel_color (100..103)',
-    target: '      // 1.1.141.3 0x55aa4b..0x55ab72: 2-arg overload always pushes pat=0 (NOT object.pattern).\n      const pattern = args.length >= 3 ? n(2) : 0;',
-    replacement: '      // Mutated: use object.pattern\n      const pattern = args.length >= 3 ? n(2) : object.pattern;',
+    target:
+      '    // 1.1.141.3 0x55aa4b..0x55ab72: 2-arg overload always pushes pat=0 (NOT object.pattern).\n    const pattern = args.length >= 3 ? n(2) : 0;',
+    replacement:
+      '    // Mutated: use object.pattern\n    const pattern = args.length >= 3 ? n(2) : object.pattern;',
   },
   {
     id: 'player.object-init-param-world',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/object',
     description: 'Reset world to 0 instead of native -1 in object.init_param (37)',
-    target: '        existing.layer = 0;\n        existing.world = -1;',
-    replacement: '        existing.layer = 0;\n        existing.world = 0;',
+    target: '  object.layer = 0;\n  object.world = -1;',
+    replacement: '  object.layer = 0;\n  object.world = 0;',
   },
   // --- Phase 5 Batch 5: dispatcher.syscom (0x569f60) ---
   {
@@ -648,7 +693,8 @@ export const MUTATION_CATALOG = [
     id: 'player.syscom-auto-min-wait-clamp',
     file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
-    description: 'Revert syscom.set_auto_mode_min_wait (54) upper clamp from native 5000 back to 10000',
+    description:
+      'Revert syscom.set_auto_mode_min_wait (54) upper clamp from native 5000 back to 10000',
     target: '  autoCharacterWait: 500,\n  autoMinimumWait: 5000,\n  voiceDuckLevel: 255,',
     replacement: '  autoCharacterWait: 500,\n  autoMinimumWait: 10000,\n  voiceDuckLevel: 255,',
   },
@@ -690,15 +736,17 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/syscom-commands.ts',
     area: 'player/syscom',
     description: 'Ignore CONFIG.MOUSE_CURSOR_HIDE_TIME default in syscom 319',
-    target: "        (Number.parseInt(state.game.config.get('CONFIG.MOUSE_CURSOR_HIDE_TIME') ?? '0', 10) || 0)",
-    replacement: '        0',
+    target: "configIntPrefix(state.game.config.get('CONFIG.MOUSE_CURSOR_HIDE_TIME'), 5000)",
+    replacement: '0',
   },
   {
     id: 'player.syscom-read-skip-menu-gate',
     file: 'src/engines/siglus/syscom-commands.ts',
     area: 'player/syscom',
-    description: 'READ_SKIP menu setters (202/204) must re-gate readSkipEnabled via leaf 0x66b750 (0x56a1f3)',
-    target: "      if (menu === 'READ_SKIP' && !readSkipAvailableOf(state)) state.readSkipEnabled = false;",
+    description:
+      'READ_SKIP menu setters (202/204) must re-gate readSkipEnabled via leaf 0x66b750 (0x56a1f3)',
+    target:
+      "      if (menu === 'READ_SKIP' && !readSkipAvailableOf(state)) state.readSkipEnabled = false;",
     replacement: '      void 0;',
   },
   {
@@ -711,11 +759,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.effect-color-clamp',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/screen-effects.ts',
     area: 'player/effect',
     description: 'Drop [0, 255] clamping on effect properties 3..13 (0x54e240)',
-    target: '        prop >= 3 && prop <= 13\n          ? Math.min(255, Math.max(0, raw))',
-    replacement: '        prop >= 3 && prop <= 13\n          ? raw',
+    target: '  if (prop >= 3 && prop <= 13) return Math.min(255, Math.max(0, raw));',
+    replacement: '  if (prop >= 3 && prop <= 13) return raw;',
   },
   {
     id: 'player.pcmch-stop-default-fade',
@@ -730,23 +778,28 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/call-stack',
     description: 'Drop prunedFrames check after user-defined include command returns',
-    target: '              } finally {\n                frame.pendingRetForm = undefined;\n              }\n              if (this.prunedFrames.has(initial)) return value;\n              pushResult(value);\n            } else throw',
-    replacement: '              } finally {\n                frame.pendingRetForm = undefined;\n              }\n              pushResult(value);\n            } else throw',
+    target:
+      '              } finally {\n                frame.pendingRetForm = undefined;\n              }\n              if (this.prunedFrames.has(initial)) return value;\n              pushResult(value);\n            } else throw',
+    replacement:
+      '              } finally {\n                frame.pendingRetForm = undefined;\n              }\n              pushResult(value);\n            } else throw',
   },
   {
     id: 'vm.str-search-last-empty',
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/string',
-    description: 'Return -1 instead of native receiver.length for str.search_last("") (0x55e792..0x55e7df)',
+    description:
+      'Return -1 instead of native receiver.length for str.search_last("") (0x55e792..0x55e7df)',
     target: '        return foldAscii(receiver).lastIndexOf(needle);',
-    replacement: '        return needle.length === 0 ? -1 : foldAscii(receiver).lastIndexOf(needle);',
+    replacement:
+      '        return needle.length === 0 ? -1 : foldAscii(receiver).lastIndexOf(needle);',
   },
   // --- Final Audit: math.angle (39.22) & intlist bit16/bit8 mapping (0x55d587..0x55d629) ---
   {
     id: 'math.angle-quadrant-wrap',
     file: 'src/engines/siglus/math.ts',
     area: 'math',
-    description: 'Drop +3600 modulo wrap in siglusAngle (39.22, 0x55f2c0) so Q3/Q4 angles go negative',
+    description:
+      'Drop +3600 modulo wrap in siglusAngle (39.22, 0x55f2c0) so Q3/Q4 angles go negative',
     target: '  return ((rounded + 3600) % 3600) | 0;',
     replacement: '  return rounded | 0;',
   },
@@ -755,14 +808,17 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/intlist',
     description: 'Swap native 6=bit16 and 7=bit8 widths in INTLIST_BIT_WIDTH (0x55d5ed/0x55d60f)',
-    target: 'const INTLIST_BIT_WIDTH: Readonly<Record<number, number>> = {3: 1, 4: 2, 5: 4, 6: 16, 7: 8};',
-    replacement: 'const INTLIST_BIT_WIDTH: Readonly<Record<number, number>> = {3: 1, 4: 2, 5: 4, 6: 8, 7: 16};',
+    target:
+      'const INTLIST_BIT_WIDTH: Readonly<Record<number, number>> = {3: 1, 4: 2, 5: 4, 6: 16, 7: 8};',
+    replacement:
+      'const INTLIST_BIT_WIDTH: Readonly<Record<number, number>> = {3: 1, 4: 2, 5: 4, 6: 8, 7: 16};',
   },
   {
     id: 'player.z-bit16-alias',
     file: 'src/engines/siglus/object-properties.ts',
     area: 'player/intlist',
-    description: 'Restrict system (31) bit-view aliasing back to 1-bit (list===3) only, breaking Z.bit16 (31.6.-1.*)',
+    description:
+      'Restrict system (31) bit-view aliasing back to 1-bit (list===3) only, breaking Z.bit16 (31.6.-1.*)',
     target:
       '  if (\n    page === 31 &&\n    list !== undefined &&\n    INTLIST_BIT_WIDTH[list] &&\n    array === -1 &&\n    path[3] !== undefined\n  ) {',
     replacement:
@@ -772,7 +828,8 @@ export const MUTATION_CATALOG = [
     id: 'display.key-edge-frame-sync',
     file: 'src/engines/siglus/input-state.ts',
     area: 'minigame-input',
-    description: 'virtualKeyState(vk, 1) must read vkSampledPressed non-destructively rather than deleting on read (disc-026, 0x553230)',
+    description:
+      'virtualKeyState(vk, 1) must read vkSampledPressed non-destructively rather than deleting on read (disc-026, 0x553230)',
     target: `    case 1: // on_down ([edx+0x04] == 1)
       return Number(bank.vkSampledPressed.has(vk));`,
     replacement: `    case 1: {
@@ -785,7 +842,8 @@ export const MUTATION_CATALOG = [
     id: 'display.clear-input-clears-keys',
     file: 'src/engines/siglus/display.ts',
     area: 'minigame-input',
-    description: 'input.clear() (0x6c0e20) must clear keyboard edges via clearKeyInput() as well as mouse edges (disc-026)',
+    description:
+      'input.clear() (0x6c0e20) must clear keyboard edges via clearKeyInput() as well as mouse edges (disc-026)',
     target: `  clearInput(reset = false): void {
     this.clearMouseInput(reset);
     this.clearKeyInput(reset);
@@ -799,7 +857,8 @@ export const MUTATION_CATALOG = [
     id: 'player.objbtngroup-start-resets-cancel',
     file: 'src/engines/siglus/button-groups.ts',
     area: 'minigame-objbtngroup',
-    description: 'objbtngroup.start (case 2, 0x5668e0 -> 0x5d1900) must clear prior start_cancel flag and stale decision (disc-027)',
+    description:
+      'objbtngroup.start (case 2, 0x5668e0 -> 0x5d1900) must clear prior start_cancel flag and stale decision (disc-027)',
     target: `      } else {
         state.cancelGroups.delete(group);
         state.groupCancelSe?.delete(group);
@@ -813,47 +872,53 @@ export const MUTATION_CATALOG = [
     id: 'display.missing-g00-nonfatal',
     file: 'src/engines/siglus/display-graphics.ts',
     area: 'minigame-assets',
-    description: 'objectGraphic must return undefined (not throw) for missing G00 matching native 0x636220 (disc-029)',
-    target: '      if (error instanceof MissingSiglusImageError) return undefined;',
-    replacement: '      if (error instanceof MissingSiglusImageError) throw error;',
+    description:
+      'objectGraphic must return undefined (not throw) for missing G00 matching native 0x636220 (disc-029)',
+    target: '    if (error instanceof MissingSiglusImageError) return undefined;',
+    replacement: '    if (error instanceof MissingSiglusImageError) throw error;',
   },
   {
     id: 'player.object-162-163-flags',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'minigame-object',
-    description: 'object.162/163 (0x55c61f) must clear renderFlags on 163 and set bit 0 from named arg 0 (disc-030)',
-    target: '      let flags = command === 163 ? 0 : (object.renderFlags ?? 0);',
-    replacement: '      let flags = object.renderFlags ?? 0;',
+    description:
+      'object.162/163 (0x55c61f) must clear renderFlags on 163 and set bit 0 from named arg 0 (disc-030)',
+    target: '    let flags = command === 163 ? 0 : (object.renderFlags ?? 0);',
+    replacement: '    let flags = object.renderFlags ?? 0;',
   },
   {
     id: 'player.rep-eve-turn-alternate',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'minigame-object',
-    description: 'x_rep_eve/y_rep_eve turn (op 2/9) must use alternate direction (disc-031, 0x55db90)',
-    target: "        const direction = operation === 2 || operation === 9 ? 'alternate' : 'normal';",
-    replacement: "        const direction = 'normal';",
+    description:
+      'x_rep_eve/y_rep_eve turn (op 2/9) must use alternate direction (disc-031, 0x55db90)',
+    target: "const direction = operation === 2 || operation === 9 ? 'alternate' : 'normal';",
+    replacement: "const direction = 'normal';",
   },
   {
     id: 'player.effect-layer-defaults',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/screen-effects.ts',
     area: 'player/effect',
-    description: 'effect begin_layer (33) / end_layer (34) must default to INT32_MIN / INT32_MAX (disc-032, 0x609350)',
-    target: '    if (prop === 33) return -2147483648;\n    if (prop === 34) return 2147483647;',
-    replacement: '    if (prop === 33) return 0;\n    if (prop === 34) return 0;',
+    description:
+      'effect begin_layer (33) / end_layer (34) must default to INT32_MIN / INT32_MAX (disc-032, 0x609350)',
+    target: '  if (prop === 33) return -2147483648;\n  if (prop === 34) return 2147483647;',
+    replacement: '  if (prop === 33) return 0;\n  if (prop === 34) return 0;',
   },
   {
     id: 'player.effect-wipe-promote',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/screen-effects.ts',
     area: 'player/effect',
-    description: 'stage wipe must promote back effects (37.*) to front (38.*) honoring wipe_copy/wipe_erase (disc-032, 0x616060)',
-    target: '      if (!frontWipeCopy || backWipeErase) {',
-    replacement: '      if (false && (!frontWipeCopy || backWipeErase)) {',
+    description:
+      'stage wipe must promote back effects (37.*) to front (38.*) honoring wipe_copy/wipe_erase (disc-032, 0x616060)',
+    target: '    if (frontWipeCopy === 0 || backWipeErase === 1) {',
+    replacement: '    if (false && (frontWipeCopy === 0 || backWipeErase === 1)) {',
   },
   {
     id: 'player.quake-compass-bounds',
     file: 'src/engines/siglus/player.ts',
     area: 'player/screen',
-    description: 'quake dir_idx outside [0..7] must yield [0, 0] rather than wrapping (disc-033, 0x60a3a0)',
+    description:
+      'quake dir_idx outside [0..7] must yield [0, 0] rather than wrapping (disc-033, 0x60a3a0)',
     target: '            dirIdx >= 0 && dirIdx <= 7 ? directions[dirIdx]! : [0, 0];',
     replacement: '            directions[dirIdx & 7]!;',
   },
@@ -869,9 +934,10 @@ export const MUTATION_CATALOG = [
     id: 'player.koe-stop-default-fade',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'player/global',
-    description: 'global.koe_stop (68) 0-arg overload must default fade to 100ms (disc-034, 0x54fc20)',
-    target: '    state.audio.stop(\'voice\', args.length ? Math.max(0, n(0)) : 100);',
-    replacement: '    state.audio.stop(\'voice\', 0);',
+    description:
+      'global.koe_stop (68) 0-arg overload must default fade to 100ms (disc-034, 0x54fc20)',
+    target: "    state.audio.stop('voice', args.length ? Math.max(0, n(0)) : 100);",
+    replacement: "    state.audio.stop('voice', 0);",
   },
   {
     id: 'player.wipe-default-500ms',
@@ -885,7 +951,8 @@ export const MUTATION_CATALOG = [
     id: 'player.local-extra-switch-default',
     file: 'src/engines/siglus/syscom-commands.ts',
     area: 'player/syscom',
-    description: 'syscom 301 must read 3rd field default_onoff from SYSCOMMENU.LOCAL_EXTRA_SWITCH.%03d (disc-035, 0x699d00)',
+    description:
+      'syscom 301 must read 3rd field default_onoff from SYSCOMMENU.LOCAL_EXTRA_SWITCH.%03d (disc-035, 0x699d00)',
     target: '      return state.localExtraSwitches.get(idx) ?? cfgField(2);',
     replacement: '      return state.localExtraSwitches.get(idx) ?? 0;',
   },
@@ -895,38 +962,43 @@ export const MUTATION_CATALOG = [
     area: 'player/wipe',
     description:
       'wipe must stage only in-range or back-active front objects and install the back slot honoring front wipe_copy, back type/children, and back wipe_erase (disc-036, 0x616060 gates at 0x61610a/0x61613c/0x616145/0x616165/0x616167)',
-    target: 'const install = staged && (!object.wipeCopy || backTyped || backChildren || backErase);',
+    target:
+      'const install = staged && (!object.wipeCopy || backTyped || backChildren || backErase);',
     replacement: 'const install = staged && (!object.wipeCopy || backTyped || backErase);',
   },
   {
     id: 'player.mask-wipe-named-time',
     file: 'src/engines/siglus/player.ts',
     area: 'player/wipe',
-    description: 'mask_wipe (50/51) must honor named arg 1 (time) over positional default (disc-036, 0x56e0d0)',
+    description:
+      'mask_wipe (50/51) must honor named arg 1 (time) over positional default (disc-036, 0x56e0d0)',
     target: '          const rawTime = Number(named(1) ?? (positional >= 3 ? args[2] : 500));',
     replacement: '          const rawTime = Number(positional >= 3 ? args[2] : 500);',
   },
   {
     id: 'player.effect-event-loop-turn',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/screen-effects.ts',
     area: 'player/effect',
-    description: 'stage.effect loop/turn (op 1/2/8/9) must set mode 1/2 rather than one-shot mode 0 (disc-037, 0x5d3d40)',
-    target: '          slot.events.set(channel, {\n            mode: op === 1 || op === 8 ? 1 : 2,',
-    replacement: '          slot.events.set(channel, {\n            mode: 0,',
+    description:
+      'stage.effect loop/turn (op 1/2/8/9) must set mode 1/2 rather than one-shot mode 0 (disc-037, 0x5d3d40)',
+    target: '      slot.events.set(channel, {\n        mode: op === 1 || op === 8 ? 1 : 2,',
+    replacement: '      slot.events.set(channel, {\n        mode: 0,',
   },
   {
     id: 'player.effect-order-affect-all',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/screen-effects.ts',
     area: 'player/effect',
-    description: 'stage.effect (38.4.*) with endOrder < mwndOrder must stay stage-scoped (affectAll=false) (disc-037)',
-    target: "        if (key.startsWith('70.') || endOrder >= mwndOrder) affectAll = true;",
-    replacement: '        affectAll = true;',
+    description:
+      'stage.effect (38.4.*) with endOrder < mwndOrder must stay stage-scoped (affectAll=false) (disc-037)',
+    target: "      if (key.startsWith('70.') || endOrder >= mwndOrder) affectAll = true;",
+    replacement: '      affectAll = true;',
   },
   {
     id: 'player.quake-start-all-order',
     file: 'src/engines/siglus/player.ts',
     area: 'player/screen',
-    description: 'screen.quake start_all (ops 4..7) and endOrder >= mwndOrder must set shakeAll=true (disc-038, 0x54ea00)',
+    description:
+      'screen.quake start_all (ops 4..7) and endOrder >= mwndOrder must set shakeAll=true (disc-038, 0x54ea00)',
     target: '        const shakeAll = endOrder >= mwndOrder || beginOrder < 0;',
     replacement: '        const shakeAll = false;',
   },
@@ -934,15 +1006,19 @@ export const MUTATION_CATALOG = [
     id: 'display.composite-revsub-clamp',
     file: 'src/engines/siglus/object-events.ts',
     area: 'display/blend',
-    description: 'compositeReverseSubtract (blend mode 2) must subtract src*sa/255 and clamp at 0 (disc-039)',
-    target: '      dstData[di] = Math.max(0, dstData[di]! - Math.trunc((srcData[si]! * sa) / 255));',
-    replacement: '      dstData[di] = Math.min(255, dstData[di]! + Math.trunc((srcData[si]! * sa) / 255));',
+    description:
+      'compositeReverseSubtract (blend mode 2) must subtract src*sa/255 and clamp at 0 (disc-039)',
+    target:
+      '      dstData[di] = Math.max(0, dstData[di]! - Math.trunc((srcData[si]! * sa) / 255));',
+    replacement:
+      '      dstData[di] = Math.min(255, dstData[di]! + Math.trunc((srcData[si]! * sa) / 255));',
   },
   {
     id: 'audio.volume-fade-remaining',
     file: 'src/engines/siglus/audio.ts',
     area: 'audio/fade',
-    description: 'setChannelLevel(fade > 0) must record volumeFadeEnds so wait_fade waits for volume ramps (disc-040, 0x612990)',
+    description:
+      'setChannelLevel(fade > 0) must record volumeFadeEnds so wait_fade waits for volume ramps (disc-040, 0x612990)',
     target: '    if (fadeSec > 0) this.volumeFadeEnds?.set(channel, time + fadeSec);',
     replacement: '    if (false && fadeSec > 0) this.volumeFadeEnds?.set(channel, time + fadeSec);',
   },
@@ -950,15 +1026,17 @@ export const MUTATION_CATALOG = [
     id: 'player.pcmch-play-named-wait',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'player/audio',
-    description: 'pcmch.play (44.-1.*.0) must honor named(1) wait_flag (disc-040, 0x5644d0/0x60f820)',
-    target: '          const waitFlag = !isReady && Boolean(namedNumber(1));',
-    replacement: '          const waitFlag = false;',
+    description:
+      'pcmch.play (44.-1.*.0) must honor named(1) wait_flag (disc-040, 0x5644d0/0x60f820)',
+    target: '      const waitFlag = !isReady && Boolean(namedNumber(1));',
+    replacement: '      const waitFlag = false;',
   },
   {
     id: 'player.mask-eve-wait-mode0',
     file: 'src/engines/siglus/player.ts',
     area: 'player/mask',
-    description: 'mask.x_eve/y_eve wait (op 4/10) must only delay on one-shot mode===0 events (disc-041/069)',
+    description:
+      'mask.x_eve/y_eve wait (op 4/10) must only delay on one-shot mode===0 events (disc-041/069)',
     target: '        const ev = this.maskEvents.get(evKey);\n        if (ev && ev.mode === 0) {',
     replacement: '        const ev = this.maskEvents.get(evKey);\n        if (ev) {',
   },
@@ -966,23 +1044,29 @@ export const MUTATION_CATALOG = [
     id: 'player.mask-eve-loop-mode',
     file: 'src/engines/siglus/player.ts',
     area: 'player/mask',
-    description: 'mask.x_eve/y_eve loop/turn (op 1/2/8/9) must record mode 1/2 rather than mode 0 (disc-041)',
-    target: '          const ev: ObjectIntEvent = {\n            mode: op === 1 || op === 8 ? 1 : 2,',
+    description:
+      'mask.x_eve/y_eve loop/turn (op 1/2/8/9) must record mode 1/2 rather than mode 0 (disc-041)',
+    target:
+      '          const ev: ObjectIntEvent = {\n            mode: op === 1 || op === 8 ? 1 : 2,',
     replacement: '          const ev: ObjectIntEvent = {\n            mode: 0,',
   },
   {
     id: 'player.object-click-disable-dirty',
     file: 'src/engines/siglus/object-properties.ts',
     area: 'player/object',
-    description: 'object.click_disable (prop 139) must mark objects dirty when toggled (disc-042, 0x5594ef)',
-    target: '      if (Boolean(object.clickDisable) !== next) {\n        object.clickDisable = next;\n        markObjectsDirtyOf(state, path);\n      }',
-    replacement: '      if (Boolean(object.clickDisable) !== next) {\n        object.clickDisable = next;\n      }',
+    description:
+      'object.click_disable (prop 139) must mark objects dirty when toggled (disc-042, 0x5594ef)',
+    target:
+      '      if (Boolean(object.clickDisable) !== next) {\n        object.clickDisable = next;\n        markObjectsDirtyOf(state, path);\n      }',
+    replacement:
+      '      if (Boolean(object.clickDisable) !== next) {\n        object.clickDisable = next;\n      }',
   },
   {
     id: 'player.exkoe-named-play-speed',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'player/audio',
-    description: 'global.exkoe_play (87..89) must apply voiceSpeedRate/100 when named(4) is set (disc-043, 0x550a80)',
+    description:
+      'global.exkoe_play (87..89) must apply voiceSpeedRate/100 when named(4) is set (disc-043, 0x550a80)',
     target: 'const playbackRate = Boolean(namedNumber(4)) ? state.voiceSpeedRate / 100 : 1;',
     replacement: '          const playbackRate = 1;',
   },
@@ -990,8 +1074,10 @@ export const MUTATION_CATALOG = [
     id: 'player.capture-to-file-dimensions',
     file: 'src/engines/siglus/player.ts',
     area: 'player/capture',
-    description: 'global.capture_to_file (144) must honor named(3)=width and named(4)=height (disc-044, 0x54fc20)',
-    target: '          const width = Math.max(0, namedNum(3, 0));\n          const height = Math.max(0, namedNum(4, 0));',
+    description:
+      'global.capture_to_file (144) must honor named(3)=width and named(4)=height (disc-044, 0x54fc20)',
+    target:
+      '          const width = Math.max(0, namedNum(3, 0));\n          const height = Math.max(0, namedNum(4, 0));',
     replacement: '          const width = 0;\n          const height = 0;',
   },
   {
@@ -1008,23 +1094,27 @@ export const MUTATION_CATALOG = [
     area: 'wipe',
     description: 'Quantize time before applying quadratic wipe acceleration',
     target: 'if (speedMode === 1) return truncate(((time * time * 65536) / duration) / duration);',
-    replacement: 'if (speedMode === 1) return truncate(Math.trunc(time * 65536 / duration) ** 2 / 65536);',
+    replacement:
+      'if (speedMode === 1) return truncate(Math.trunc(time * 65536 / duration) ** 2 / 65536);',
   },
   {
     id: 'player.wipe-key-wait-mode-override',
     file: 'src/engines/siglus/wipe-pipeline.ts',
     area: 'player/wipe',
-    description: 'wipe/wait_wipe key_wait_mode=0 must disable wipe skip even when SKIP_WIPE_ANIME_ONOFF is on (disc-045, 0x6b3800)',
-    target: '  if (state.wipeKeyWaitMode === 0) return false;\n  if (state.wipeKeyWaitMode === 1) return true;',
-    replacement: '  if (state.wipeKeyWaitMode === 0) return true;\n  if (state.wipeKeyWaitMode === 1) return true;',
+    description:
+      'wipe/wait_wipe key_wait_mode=0 must disable wipe skip even when SKIP_WIPE_ANIME_ONOFF is on (disc-045, 0x6b3800)',
+    target:
+      '  if (state.wipeKeyWaitMode === 0) return false;\n  if (state.wipeKeyWaitMode === 1) return true;',
+    replacement:
+      '  if (state.wipeKeyWaitMode === 0) return true;\n  if (state.wipeKeyWaitMode === 1) return true;',
   },
   {
     id: 'player.msgbk-scene-lookup-guard',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/backlog-state.ts',
     area: 'player/msgbk',
     description: 'msgbk named(0)=scene must reject unknown scene names (disc-046, 0x555860)',
-    target: '        return names.some((name) => name.toLowerCase() === lower);',
-    replacement: '        return true;',
+    target: '    return sceneNames.some((name) => name.toLowerCase() === lower);',
+    replacement: '    return true;',
   },
   {
     id: 'display.ordered-objects-child-sort-type',
@@ -1038,7 +1128,8 @@ export const MUTATION_CATALOG = [
     id: 'selbtn.named-arg-4-sync-type',
     file: 'src/engines/siglus/selbtn.ts',
     area: 'selbtn',
-    description: 'global.selbtn must map named(4) to syncType per native 0x54fc20 case 0x4c (disc-048)',
+    description:
+      'global.selbtn must map named(4) to syncType per native 0x54fc20 case 0x4c (disc-048)',
     target: "    else if (id === 4 && typeof value === 'number') syncType = value | 0;",
     replacement: "    else if (id === 4 && typeof value === 'number') syncType = 0;",
   },
@@ -1047,22 +1138,26 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/selbtn.ts',
     area: 'selbtn',
     description: 'readSelbtnTemplate must parse SELBTN.nnn.LINE_WIDTH (disc-048, 0x69d250)',
-    target: "  const lineWidth = Math.max(0, intOpt('LINE_WIDTH', 0));",
+    target: "  const lineWidth = Math.max(0, intOpt('LINE_WIDTH', 100));",
     replacement: '  const lineWidth = 0;',
   },
   {
     id: 'player.syscom-local-extra-mode-check',
     file: 'src/engines/siglus/syscom-commands.ts',
     area: 'player/syscom',
-    description: 'syscom.check_local_extra_mode_enable (64) must require both exist && enable (disc-049, 0x66cc50)',
-    target: '    const exist = state.localExtraModeExist.get(idx) ?? cfgField(0);\n    const enable = state.localExtraModeEnable.get(idx) ?? cfgField(1);\n    return Number(Boolean(exist && enable));',
-    replacement: '    const exist = state.localExtraModeExist.get(idx) ?? cfgField(0);\n    const enable = state.localExtraModeEnable.get(idx) ?? cfgField(1);\n    return Number(Boolean(exist || enable));',
+    description:
+      'syscom.check_local_extra_mode_enable (64) must require both exist && enable (disc-049, 0x66cc50)',
+    target:
+      '    const exist = state.localExtraModeExist.get(idx) ?? cfgField(0);\n    const enable = state.localExtraModeEnable.get(idx) ?? cfgField(1);\n    return Number(Boolean(exist && enable));',
+    replacement:
+      '    const exist = state.localExtraModeExist.get(idx) ?? cfgField(0);\n    const enable = state.localExtraModeEnable.get(idx) ?? cfgField(1);\n    return Number(Boolean(exist || enable));',
   },
   {
     id: 'mwnd.name-color-cascade',
     file: 'src/engines/siglus/mwnd.ts',
     area: 'mwnd',
-    description: 'parseMwndColors must apply NAME_MOJI_COLOR before MWND.MOJI_COLOR fallback (disc-050, 0x5ef2b0)',
+    description:
+      'parseMwndColors must apply NAME_MOJI_COLOR before MWND.MOJI_COLOR fallback (disc-050, 0x5ef2b0)',
     target: "    nameMojiColor: readName('NAME_MOJI_COLOR', 'MOJI_COLOR'),",
     replacement: '    nameMojiColor: mojiColor,',
   },
@@ -1095,7 +1190,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/player.ts',
     area: 'player/mwnd',
     description: 'beginMessage must skip clearText when MWND.nnn.NOVEL_MODE=1 (disc-051, 0x6a1f20)',
-    target: '    if (!parseMwndLayout(this.game.config, this.display.messageWindow).novelMode) {\n      this.display.clearText();\n    }',
+    target:
+      '    if (!parseMwndLayout(this.game.config, this.display.messageWindow).novelMode) {\n      this.display.clearText();\n    }',
     replacement: '    this.display.clearText();',
   },
   {
@@ -1103,15 +1199,17 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/mwnd.ts',
     area: 'mwnd',
     description: 'parseWakuConfig must parse WAKU.nnn.PAGE_ICON_NO (disc-052, 0x6a1210)',
-    target: "  const pageIconNo = Number(config.get(prefix + 'PAGE_ICON_NO') ?? -1);",
+    target: "  const pageIconNo = parseNativeInt(config.get(prefix + 'PAGE_ICON_NO'), -1);",
     replacement: '  const pageIconNo = -1;',
   },
   {
     id: 'player.koe-mode-text-only-suppress',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'player/audio',
-    description: 'global.koe (18) must suppress voice playback when voiceMode === 1 (disc-053, 0x62f190)',
-    target: 'if (state.voiceMode === 1 || (state.skipping && !(op === 9 && namedFlag(1)))) return 0;',
+    description:
+      'global.koe (18) must suppress voice playback when voiceMode === 1 (disc-053, 0x62f190)',
+    target:
+      'if (state.voiceMode === 1 || (state.skipping && !(op === 9 && namedFlag(1)))) return 0;',
     replacement: 'if (state.skipping && !(op === 9 && namedFlag(1))) return 0;',
   },
   {
@@ -1119,8 +1217,10 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/player.ts',
     area: 'player/excall',
     description: 'releaseSystemObjects must clear systemFrontObjects on EXCALL exit (disc-055)',
-    target: '    this.systemFrontObjects = undefined;\n    this.systemFrontObjectsDirty = false;',
-    replacement: '    this.systemFrontObjectsDirty = false;',
+    target:
+      '      this.systemBackObjects = undefined;\n      this.systemFrontObjects = undefined;\n      this.systemFrontObjectsDirty = false;',
+    replacement:
+      '      this.systemBackObjects = undefined;\n      this.systemFrontObjectsDirty = false;',
   },
   // --- Batch 2 (disc-056..063): VM string/intlist, intEvent base preservation, object init_param/string_param, objbtngroup, bgm/pcmch, script flags ---
   {
@@ -1128,7 +1228,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/string',
     description: 'str.upper must fold ASCII a-z only, not fullwidth/Unicode (disc-056, 0x6bba90)',
-    target: "        return receiver.replace(/[a-z]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 32));",
+    target:
+      '        return receiver.replace(/[a-z]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 32));',
     replacement: '        return receiver.toUpperCase();',
   },
   {
@@ -1136,14 +1237,17 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/string',
     description: 'str.get_code must return -1 (not 0) when out of bounds (disc-056, 0x55e7f1)',
-    target: '        return index >= 0 && index < receiver.length ? receiver.charCodeAt(index) : -1;',
-    replacement: '        return index >= 0 && index < receiver.length ? receiver.charCodeAt(index) : 0;',
+    target:
+      '        return index >= 0 && index < receiver.length ? receiver.charCodeAt(index) : -1;',
+    replacement:
+      '        return index >= 0 && index < receiver.length ? receiver.charCodeAt(index) : 0;',
   },
   {
     id: 'vm.str-tonum-no-space-skip',
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/string',
-    description: 'str.tonum must not skip leading whitespace and must wrap signed 32-bit (disc-056, 0x6bd940)',
+    description:
+      'str.tonum must not skip leading whitespace and must wrap signed 32-bit (disc-056, 0x6bd940)',
     target: '        if (first < 0 || first > 9) return 0;',
     replacement: '        if (first < 0 || first > 9) return Number.parseInt(receiver, 10) || 0;',
   },
@@ -1151,57 +1255,73 @@ export const MUTATION_CATALOG = [
     id: 'vm.str-mid-len-negative-start',
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/string',
-    description: 'str.mid_len must use raw signed start for limit = rawStart + len (disc-056, 0x55e150)',
-    target: '        const limit = rawStart + (Number(args[1] ?? 0) | 0);',
-    replacement: '        const limit = Math.max(0, rawStart) + (Number(args[1] ?? 0) | 0);',
+    description:
+      'str.mid_len must use raw signed start for limit = rawStart + len (disc-056, 0x55e150)',
+    target: '        const limit = (rawStart + (Number(args[1] ?? 0) | 0)) | 0;',
+    replacement: '        const limit = (Math.max(0, rawStart) + (Number(args[1] ?? 0) | 0)) | 0;',
   },
   {
     id: 'vm.intlist-curcall-bit-view',
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/intlist',
     description: 'isIntListReceiver must allow cur_call.L [83, 0] bit views (disc-057, 0x55d3d0)',
-    target: '    if (receiver.length === 2 && receiver[0] === localRoot && receiver[1] === 0) return true;',
-    replacement: '    if (receiver.length === 2 && receiver[0] === localRoot && receiver[1] === 0) return false;',
+    target:
+      '    if (receiver.length === 2 && receiver[0] === localRoot && receiver[1] === 0) return true;',
+    replacement:
+      '    if (receiver.length === 2 && receiver[0] === localRoot && receiver[1] === 0) return false;',
   },
   {
     id: 'display.intevent-unknown-easing',
     file: 'src/engines/siglus/object-events.ts',
     area: 'display/intevent',
-    description: 'evalObjectIntEvent must return undefined on unknown easing != 0,1,2 (disc-058, 0x5d3d40)',
-    target: '  if (ev.easing === 2) {\n    const rem = t - ev.duration;\n    return siglusTruncateInt32(ev.target - (delta * rem * rem) / ev.duration / ev.duration);\n  }\n  return undefined;',
-    replacement: '  if (ev.easing === 2) {\n    const rem = t - ev.duration;\n    return siglusTruncateInt32(ev.target - (delta * rem * rem) / ev.duration / ev.duration);\n  }\n  return ev.target;',
+    description:
+      'evalObjectIntEvent must return undefined on unknown easing != 0,1,2 (disc-058, 0x5d3d40)',
+    target:
+      '  if (ev.easing === 2) {\n    const rem = t - ev.duration;\n    return siglusTruncateInt32(ev.target - (delta * rem * rem) / ev.duration / ev.duration);\n  }\n  return undefined;',
+    replacement:
+      '  if (ev.easing === 2) {\n    const rem = t - ev.duration;\n    return siglusTruncateInt32(ev.target - (delta * rem * rem) / ev.duration / ev.duration);\n  }\n  return ev.target;',
   },
   {
     id: 'player.intevent-loop-preserves-base',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/intevent',
-    description: 'intEvent.loop/turn (op 1/2) must not overwrite base_value with target (disc-058, 0x5d2100/0x5d2140)',
-    target: '      // intevent.loop / loop_real (0x5d2100, mode=1) & turn / turn_real (0x5d2140, mode=2):\n      // (start, end, time, delay, type); preserves base_value (+0x04) rather than overwriting with target.\n      const from = n(0) | 0;\n      const target = n(1) | 0;\n      const duration = Math.max(0, n(2));\n      const waitDelay = n(3) | 0;\n      const easing = n(4);\n      const now = performance.now();\n      events.set(key, {',
-    replacement: '      const from = n(0) | 0;\n      const target = n(1) | 0;\n      const duration = Math.max(0, n(2));\n      const waitDelay = n(3) | 0;\n      const easing = n(4);\n      const now = performance.now();\n      setVal(target);\n      events.set(key, {',
+    description:
+      'intEvent.loop/turn (op 1/2) must not overwrite base_value with target (disc-058, 0x5d2100/0x5d2140)',
+    target:
+      '    // intevent.loop / loop_real (0x5d2100, mode=1) & turn / turn_real (0x5d2140, mode=2):\n    // (start, end, time, delay, type); preserves base_value (+0x04) rather than overwriting with target.\n    const from = n(0) | 0;\n    const target = n(1) | 0;\n    const duration = n(2) | 0;\n    const waitDelay = n(3) | 0;\n    const easing = n(4) | 0;\n    const now = performance.now();\n    events.set(key, {',
+    replacement:
+      '    const from = n(0) | 0;\n    const target = n(1) | 0;\n    const duration = n(2) | 0;\n    const waitDelay = n(3) | 0;\n    const easing = n(4) | 0;\n    const now = performance.now();\n    setVal(target);\n    events.set(key, {',
   },
   {
     id: 'player.intevent-end-preserves-base',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/intevent',
-    description: 'intEvent.end (op 3) must not overwrite base_value with ev.target (disc-058, 0x55db90)',
-    target: '      // intevent.end (0x55db90 case 3): marks loop_type=-1 without overwriting base_value (+0x04).\n      events.delete(key);',
-    replacement: '      const ev = events.get(key);\n      if (ev) setVal(ev.target);\n      events.delete(key);',
+    description:
+      'intEvent.end (op 3) must not overwrite base_value with ev.target (disc-058, 0x55db90)',
+    target:
+      '    // intevent.end (0x55db90 case 3): marks loop_type=-1 without overwriting base_value (+0x04).\n    events.delete(key);',
+    replacement:
+      '    const evEnd = events.get(key);\n    if (evEnd) setVal(evEnd.target);\n    events.delete(key);',
   },
   {
     id: 'player.intevent-wait-keeps-loop',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/intevent',
-    description: 'intEvent.wait (op 4) must only delete mode===0 events, preserving active loop/turn (disc-058)',
-    target: '      if (ev && ev.mode === 0) {\n        if (!this.skipping) {\n          const rem = Math.ceil(ev.endAt - performance.now());\n          if (rem > 0) {\n            const skipped = await this.delay(rem, op === 10);\n            events.delete(key);\n            clearDomAnim();\n            return op === 10 ? Number(skipped) : 0;\n          }\n        }\n        events.delete(key);\n        clearDomAnim();\n      }',
-    replacement: '      if (ev && ev.mode === 0 && !this.skipping) {\n        const rem = Math.ceil(ev.endAt - performance.now());\n        if (rem > 0) {\n          const skipped = await this.delay(rem, op === 10);\n          events.delete(key);\n          clearDomAnim();\n          return op === 10 ? Number(skipped) : 0;\n        }\n      }\n      events.delete(key);\n      clearDomAnim();',
+    description:
+      'intEvent.wait (op 4) must only delete mode===0 events, preserving active loop/turn (disc-058)',
+    target:
+      '    if (ev && ev.mode === 0) {\n      const rem = Math.ceil(ev.endAt - performance.now());\n      let skipped = 0;\n      if (rem > 0) {\n        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);\n      }\n      events.delete(key);\n      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;\n    }\n    return 0;',
+    replacement:
+      '    if (ev && ev.mode === 0 && !state.skipping) {\n      const rem = Math.ceil(ev.endAt - performance.now());\n      let skipped = 0;\n      if (rem > 0) {\n        skipped = await state.delay(rem, op === 10);\n      }\n      events.delete(key);\n      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;\n    }\n    events.delete(key);\n    clearDomAnim();\n    return 0;',
   },
   {
     id: 'player.object-init-param-clears-flags-gan',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/object',
-    description: 'object.init_param (37) must clear flags, gan, and frameActions (disc-059, 0x5f5730)',
-    target: '        existing.flags?.fill(0);\n        existing.gan = undefined;',
-    replacement: '        existing.gan = existing.gan;',
+    description:
+      'object.init_param (37) must clear flags, gan, and frameActions (disc-059, 0x5f5730)',
+    target: '  object.flags?.fill(0);\n  object.gan = undefined;',
+    replacement: '  object.gan = object.gan;',
   },
   {
     id: 'player.objbtngroup-get-result',
@@ -1215,23 +1335,30 @@ export const MUTATION_CATALOG = [
     id: 'player.object-set-string-param-arg-order',
     file: 'src/engines/siglus/object-media-commands.ts',
     area: 'player/object',
-    description: 'object.set_string_param (104) arg6=shadowMode and arg7=outlineColor (disc-061, 0x55bbad)',
-    target: '  object.text.shadowMode = args.length >= 7 ? n(6) | 0 : -1;\n  object.text.outlineColor = args.length >= 8 ? n(7) | 0 : defaults.fuchiColor;',
-    replacement: '  object.text.outlineColor = args.length >= 7 ? n(6) | 0 : defaults.fuchiColor;\n  object.text.shadowMode = args.length >= 8 ? n(7) | 0 : -1;',
+    description:
+      'object.set_string_param (104) arg6=shadowMode and arg7=outlineColor (disc-061, 0x55bbad)',
+    target:
+      '  object.text.shadowMode = args.length >= 7 ? n(6) | 0 : -1;\n  object.text.outlineColor = args.length >= 8 ? n(7) | 0 : defaults.fuchiColor;',
+    replacement:
+      '  object.text.outlineColor = args.length >= 7 ? n(6) | 0 : defaults.fuchiColor;\n  object.text.shadowMode = args.length >= 8 ? n(7) | 0 : -1;',
   },
   {
     id: 'player.object-button-hit-action-bounds',
     file: 'src/engines/siglus/object-media-commands.ts',
     area: 'player/object',
-    description: 'object button hit query (123) must bounds-check action_no before hover (0x55c529 js at 0x55c531, count jle at 0x55c548)',
-    target: '  const actionNo = btn.actionNo;\n  if (actionNo !== undefined && (actionNo < 0 || actionNo >= buttonActionCountOf(state))) return 0;\n  if (btn.group < 0 || object.disabled || !state.activeGroups?.has(btn.group)) return 0;',
-    replacement: '  if (btn.group < 0 || object.disabled || !state.activeGroups?.has(btn.group)) return 0;',
+    description:
+      'object button hit query (123) must bounds-check action_no before hover (0x55c529 js at 0x55c531, count jle at 0x55c548)',
+    target:
+      '  const actionNo = btn.actionNo;\n  if (actionNo !== undefined && (actionNo < 0 || actionNo >= buttonActionCountOf(state))) return 0;\n  if (btn.group < 0 || object.disabled || !state.activeGroups?.has(btn.group)) return 0;',
+    replacement:
+      '  if (btn.group < 0 || object.disabled || !state.activeGroups?.has(btn.group)) return 0;',
   },
   {
     id: 'player.object-weather-type-gate',
     file: 'src/engines/siglus/object-media-commands.ts',
     area: 'player/object',
-    description: 'object weather params (130/131) must no-op unless type is 4 (0x55bf0b/0x55c16b cmp +0x1ac,4)',
+    description:
+      'object weather params (130/131) must no-op unless type is 4 (0x55bf0b/0x55c16b cmp +0x1ac,4)',
     target: '  if (object.type !== 4) return;',
     replacement: '  if (false) return;',
   },
@@ -1239,7 +1366,8 @@ export const MUTATION_CATALOG = [
     id: 'player.object-gan-start-sequence-int32',
     file: 'src/engines/siglus/object-media-commands.ts',
     area: 'player/object',
-    description: 'object.start_gan (0x1000001) must store the sequence as int32 (0x6923b6 dword store +0x28)',
+    description:
+      'object.start_gan (0x1000001) must store the sequence as int32 (0x6923b6 dword store +0x28)',
     target: '    sequence: argNumber(args, 0) | 0,',
     replacement: '    sequence: argNumber(args, 0),',
   },
@@ -1248,31 +1376,38 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'player/audio',
     description: 'bgm.play with wait_flag=1 must force loop=false (disc-062, 0x563ce0)',
-    target: '          const loop = waitFlag ? false : Boolean(named(1) ?? (member === 0 || member === 16));',
-    replacement: '          const loop = Boolean(named(1) ?? (member === 0 || member === 16));',
+    target:
+      '      const loop = waitFlag ? false : Boolean(named(1) ?? (member === 0 || member === 16));',
+    replacement: '      const loop = Boolean(named(1) ?? (member === 0 || member === 16));',
   },
   {
     id: 'player.script-75-flag-only',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/system-commands.ts',
     area: 'player/script',
-    description: 'script.75 must read skipUnreadOverride only, not config playback.skipUnread (disc-063, 0x56334b)',
-    target: '      return Number(Boolean(this.skipUnreadOverride));',
-    replacement: '      return Number(Boolean(this.skipUnreadOverride || this.playback.skipUnread));',
+    description:
+      'script.75 must read skipUnreadOverride only, not config playback.skipUnread (disc-063, 0x56334b)',
+    target: 'return Number(Boolean(state.skipUnreadOverride));',
+    replacement:
+      'return Number(Boolean(state.skipUnreadOverride || (state as unknown as {playback?: {skipUnread?: boolean}}).playback?.skipUnread));',
   },
   // --- Batch 3 (disc-064..070): stage.mwnd parity, koe_dont_stop, bgm idempotency, pcmevent named args, counter.set, mask wait ---
   {
     id: 'player.mwnd-moji-cnt-xy-order',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'player/mwnd',
-    description: 'stage.mwnd case 76 reads cnt_y and case 77 reads cnt_x (disc-064, 0x55530f/0x5552ff)',
-    target: '      if (op === 76) return ov?.mojiCnt ? ov.mojiCnt[1] : layout.rows;\n      if (op === 77) return ov?.mojiCnt ? ov.mojiCnt[0] : layout.columns;',
-    replacement: '      if (op === 76) return ov?.mojiCnt ? ov.mojiCnt[0] : layout.columns;\n      if (op === 77) return ov?.mojiCnt ? ov.mojiCnt[1] : layout.rows;',
+    description:
+      'stage.mwnd case 76 reads cnt_y and case 77 reads cnt_x (disc-064, 0x55530f/0x5552ff)',
+    target:
+      '      if (op === 76) return ov?.mojiCnt ? ov.mojiCnt[1] : layout.rows;\n      if (op === 77) return ov?.mojiCnt ? ov.mojiCnt[0] : layout.columns;',
+    replacement:
+      '      if (op === 76) return ov?.mojiCnt ? ov.mojiCnt[0] : layout.columns;\n      if (op === 77) return ov?.mojiCnt ? ov.mojiCnt[1] : layout.rows;',
   },
   {
     id: 'player.mwnd-check-open-65',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'player/mwnd',
-    description: 'stage.mwnd.check_open (65) must report display.isMessageOpen() (disc-064, 0x5540bc)',
+    description:
+      'stage.mwnd.check_open (65) must report display.isMessageOpen() (disc-064, 0x5540bc)',
     target: '      return idx === display?.messageWindow ? Number(display?.isMessageOpen()) : 0;',
     replacement: '      return 0;',
   },
@@ -1280,15 +1415,18 @@ export const MUTATION_CATALOG = [
     id: 'player.mwnd-anime-getter-override',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'player/mwnd',
-    description: 'stage.mwnd anime getters (38/46/47/48) must return active override over config default (disc-064, 0x5553e7)',
-    target: '      return op === 38 || op === 48 ? (ov?.type ?? base.type) : (ov?.time ?? base.time);',
+    description:
+      'stage.mwnd anime getters (38/46/47/48) must return active override over config default (disc-064, 0x5553e7)',
+    target:
+      '      return op === 38 || op === 48 ? (ov?.type ?? base.type) : (ov?.time ?? base.time);',
     replacement: '      return op === 38 || op === 48 ? base.type : base.time;',
   },
   {
     id: 'mwnd.end-close-closed-preserves-faces',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'player/mwnd',
-    description: 'stage.mwnd end_close (14) must exit before clearing faces when already closed (0x5540df/0x5540e6)',
+    description:
+      'stage.mwnd end_close (14) must exit before clearing faces when already closed (0x5540df/0x5540e6)',
     target: '      if (op === 14 && !display?.isMessageOpen()) return 0;',
     replacement: '      if (false && op === 14 && !display?.isMessageOpen()) return 0;',
   },
@@ -1296,7 +1434,8 @@ export const MUTATION_CATALOG = [
     id: 'mwnd.color-queued',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'player/mwnd',
-    description: 'stage.mwnd color (8) must queue behind a pending reveal like size (0x554d43 layer store)',
+    description:
+      'stage.mwnd color (8) must queue behind a pending reveal like size (0x554d43 layer store)',
     target: '      queueMessageActionOf(state, () => display?.setMessageTextColor(color, idx));',
     replacement: '      display?.setMessageTextColor(color, idx);',
   },
@@ -1304,7 +1443,8 @@ export const MUTATION_CATALOG = [
     id: 'world.alloc-returns-old-count',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'player/world',
-    description: 'stage.world_list alloc (member 8 elem 1) must push the old count (0x566771..0x566782)',
+    description:
+      'stage.world_list alloc (member 8 elem 1) must push the old count (0x566771..0x566782)',
     target: '        worlds.push(freshWorld());\n        return index;',
     replacement: '        worlds.push(freshWorld());\n        return index + 1;',
   },
@@ -1312,15 +1452,18 @@ export const MUTATION_CATALOG = [
     id: 'player.koe-dont-stop-script-flags',
     file: 'src/engines/siglus/mwnd-flow.ts',
     area: 'player/audio',
-    description: 'shouldStopVoiceOnClear must check scriptKoeDontStopOn (+0x379) and scriptKoeDontStopOff (+0x37a) (disc-065, 0x55424e)',
-    target: "    !state.scriptKoeDontStopOn &&\n    (state.scriptKoeDontStopOff || !systemOptionFor(state, 'KOE_DONT_STOP_ONOFF'))",
+    description:
+      'shouldStopVoiceOnClear must check scriptKoeDontStopOn (+0x379) and scriptKoeDontStopOff (+0x37a) (disc-065, 0x55424e)',
+    target:
+      "    !state.scriptKoeDontStopOn &&\n    (state.scriptKoeDontStopOff || !systemOptionFor(state, 'KOE_DONT_STOP_ONOFF'))",
     replacement: "    !systemOptionFor(state, 'KOE_DONT_STOP_ONOFF')",
   },
   {
     id: 'audio.bgm-same-loop-noop',
     file: 'src/engines/siglus/audio.ts',
     area: 'audio/bgm',
-    description: 'SiglusAudio.bgm() must be a no-op when re-playing the same looping track (disc-066, 0x60dba0)',
+    description:
+      'SiglusAudio.bgm() must be a no-op when re-playing the same looping track (disc-066, 0x60dba0)',
     target: '    if (loop && this.isLoopingBgm(name)) return;',
     replacement: '    if (false && loop && this.isLoopingBgm(name)) return;',
   },
@@ -1328,7 +1471,8 @@ export const MUTATION_CATALOG = [
     id: 'player.bgm-same-loop-noop',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'player/audio',
-    description: 'bgm.play (42.0) must skip bgmStart when same track is already looping (disc-066, 0x60dba0)',
+    description:
+      'bgm.play (42.0) must skip bgmStart when same track is already looping (disc-066, 0x60dba0)',
     target: 'if (loop && state.audio.isLoopingBgm?.(name)) return 0;',
     replacement: 'if (false && loop && state.audio.isLoopingBgm?.(name)) return 0;',
   },
@@ -1336,7 +1480,8 @@ export const MUTATION_CATALOG = [
     id: 'player.pcmevent-voltype-clamp',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'player/audio',
-    description: 'pcmevent named(3) volumeType must default to 2 when outside [-1..31] (disc-067, 0x5652f0)',
+    description:
+      'pcmevent named(3) volumeType must default to 2 when outside [-1..31] (disc-067, 0x5652f0)',
     target: 'result = raw >= -1 && raw <= 31 ? raw | 0 : (result ?? 2);',
     replacement: 'result = raw;',
   },
@@ -1344,15 +1489,19 @@ export const MUTATION_CATALOG = [
     id: 'player.pcmevent-named-fade-target',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'player/audio',
-    description: 'pcmevent must honor named(4) bgm_fade_target alongside named(5) (disc-067, 0x5652f0)',
-    target: '    const opts = {\n      volumeType,\n      bgmFadeTarget: Boolean(namedNumber(4)) || Boolean(namedNumber(5)),',
-    replacement: '    const opts = {\n      volumeType,\n      bgmFadeTarget: Boolean(namedNumber(5)),',
+    description:
+      'pcmevent must honor named(4) bgm_fade_target alongside named(5) (disc-067, 0x5652f0)',
+    target:
+      '    const opts = {\n      volumeType,\n      bgmFadeTarget: Boolean(namedNumber(4)) || Boolean(namedNumber(5)),',
+    replacement:
+      '    const opts = {\n      volumeType,\n      bgmFadeTarget: Boolean(namedNumber(5)),',
   },
   {
     id: 'player.counter-set-frame-mode-preserve',
     file: 'src/engines/siglus/frame-actions.ts',
     area: 'player/counter',
-    description: 'counter.set(v) in frame_mode must preserve range and inverse-map elapsed (disc-068, 0x5c9290)',
+    description:
+      'counter.set(v) in frame_mode must preserve range and inverse-map elapsed (disc-068, 0x5c9290)',
     target: '      if (counter?.range) {',
     replacement: '      if (false && counter?.range) {',
   },
@@ -1360,7 +1509,8 @@ export const MUTATION_CATALOG = [
     id: 'player.mwnd-koe-wait-flag',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'player/mwnd',
-    description: 'stage.mwnd.koe named(0) must bypass the voice wait in auto mode (disc-070, 0x67da98)',
+    description:
+      'stage.mwnd.koe named(0) must bypass the voice wait in auto mode (disc-070, 0x67da98)',
     target: 'state.voiceAutoWaitBypassWindow = op === 9 && namedFlag(0) ? window : undefined;',
     replacement: 'state.voiceAutoWaitBypassWindow = undefined;',
   },
@@ -1368,7 +1518,8 @@ export const MUTATION_CATALOG = [
     id: 'math.linear-int32-overflow',
     file: 'src/engines/siglus/math.ts',
     area: 'math/linear',
-    description: 'math.linear (39.9) must return INT32_MIN on overflow via siglusTruncateInt32 (disc-075, 0x55f333)',
+    description:
+      'math.linear (39.9) must return INT32_MIN on overflow via siglusTruncateInt32 (disc-075, 0x55f333)',
     target: '  return siglusTruncateInt32((startY | 0) + (dy * dx) / span);',
     replacement: '  return Math.trunc((startY | 0) + (dy * dx) / span) | 0;',
   },
@@ -1376,7 +1527,8 @@ export const MUTATION_CATALOG = [
     id: 'timing.timetable-mul-before-div',
     file: 'src/engines/siglus/timing.ts',
     area: 'timing/timetable',
-    description: 'math.timetable must multiply by time offset before dividing by duration (disc-076, 0x55f431)',
+    description:
+      'math.timetable must multiply by time offset before dividing by duration (disc-076, 0x55f431)',
     target: '    if (mode === 0) value += (distance * sinceStart) / duration;',
     replacement: '    if (mode === 0) value += distance * (sinceStart / duration);',
   },
@@ -1384,7 +1536,8 @@ export const MUTATION_CATALOG = [
     id: 'math.trig-fround-intermediate',
     file: 'src/engines/siglus/math.ts',
     area: 'math/trig',
-    description: 'siglusScaledTrig must fround intermediate angle division before trig (disc-077, 0x55f107)',
+    description:
+      'siglusScaledTrig must fround intermediate angle division before trig (disc-077, 0x55f107)',
     target: '  const radians = Math.fround(scaledRadians / 10);',
     replacement: '  const radians = scaledRadians / 10;',
   },
@@ -1392,7 +1545,8 @@ export const MUTATION_CATALOG = [
     id: 'audio.chrkoe-group-bounds',
     file: 'src/engines/siglus/audio.ts',
     area: 'audio/chrkoe',
-    description: 'hasCharacterGroup must enforce [0..characterGroupCount-1] bounds (disc-078, 0x695883)',
+    description:
+      'hasCharacterGroup must enforce [0..characterGroupCount-1] bounds (disc-078, 0x695883)',
     target: '    return Number.isInteger(group) && group >= 0 && group < this.characterGroupCount;',
     replacement: '    return Number.isInteger(group);',
   },
@@ -1400,9 +1554,12 @@ export const MUTATION_CATALOG = [
     id: 'display.g00buf-retain-resource',
     file: 'src/engines/siglus/display-graphics.ts',
     area: 'display/g00buf',
-    description: 'SiglusDisplay.resource() must return retained G00 buffer across cache eviction (disc-080, 0x5d1050)',
-    target: '    for (const buffer of g00BuffersOf(state).values()) {\n      if (buffer.path === path) return buffer.image;\n    }',
-    replacement: '    for (const buffer of g00BuffersOf(state).values()) {\n      if (false && buffer.path === path) return buffer.image;\n    }',
+    description:
+      'SiglusDisplay.resource() must return retained G00 buffer across cache eviction (disc-080, 0x5d1050)',
+    target:
+      '    for (const buffer of g00BuffersOf(state).values()) {\n      if (buffer.path === path) return buffer.image;\n    }',
+    replacement:
+      '    for (const buffer of g00BuffersOf(state).values()) {\n      if (false && buffer.path === path) return buffer.image;\n    }',
   },
   {
     id: 'player.syscom-hide-mwnd-script-veto',
@@ -1416,8 +1573,10 @@ export const MUTATION_CATALOG = [
     id: 'player.syscom-read-skip-available',
     file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
-    description: 'readSkipAvailable must check pageAlreadyRead or unread-skip permission (disc-084, 0x66b750)',
-    target: '  return flags[0] && flags[1] && (pageAlreadyRead || skipUnreadOverride || skipUnreadOption);',
+    description:
+      'readSkipAvailable must check pageAlreadyRead or unread-skip permission (disc-084, 0x66b750)',
+    target:
+      '  return flags[0] && flags[1] && (pageAlreadyRead || skipUnreadOverride || skipUnreadOption);',
     replacement: '  return flags[0] && flags[1] && true;',
   },
   {
@@ -1432,7 +1591,8 @@ export const MUTATION_CATALOG = [
     id: 'player.syscom-save-exist-flag',
     file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
-    description: 'saveAvailable must require both exist and enable flags alongside savePoint (disc-087, 0x66bad0)',
+    description:
+      'saveAvailable must require both exist and enable flags alongside savePoint (disc-087, 0x66bad0)',
     target: '  return flags[0] && flags[1] && hasSavePoint;',
     replacement: '  return flags[1] && hasSavePoint;',
   },
@@ -1441,14 +1601,17 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
     description: 'loadAvailable must require both exist and enable flags (disc-088, 0x66bc50)',
-    target: 'export function isSyscomLoadAvailable(flags: SyscomMenuFlags): boolean {\n  return flags[0] && flags[1];',
-    replacement: 'export function isSyscomLoadAvailable(flags: SyscomMenuFlags): boolean {\n  return (Boolean(flags[0]) && false) || flags[1];',
+    target:
+      'export function isSyscomLoadAvailable(flags: SyscomMenuFlags): boolean {\n  return flags[0] && flags[1];',
+    replacement:
+      'export function isSyscomLoadAvailable(flags: SyscomMenuFlags): boolean {\n  return (Boolean(flags[0]) && false) || flags[1];',
   },
   {
     id: 'player.syscom-msg-back-exist-flag',
     file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
-    description: 'msgBackAvailable must require exist, enable, !scriptMsgBackDisabled, and backlog > 0 (disc-089, 0x66b8d0)',
+    description:
+      'msgBackAvailable must require exist, enable, !scriptMsgBackDisabled, and backlog > 0 (disc-089, 0x66b8d0)',
     target: '  return flags[0] && flags[1] && !scriptMsgBackDisabled && backlogLength > 0;',
     replacement: '  return flags[1] && !scriptMsgBackDisabled && backlogLength > 0;',
   },
@@ -1465,24 +1628,28 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/system-commands.ts',
     area: 'player/math',
     description: 'math.limit (39.10) must swap bounds when min > max (disc-091, 0x55ef5b)',
-    target: '    const lo = Math.min(a, b);\n    const hi = Math.max(a, b);\n    return Math.min(Math.max(val, lo), hi) | 0;',
+    target:
+      '    const lo = Math.min(a, b);\n    const hi = Math.max(a, b);\n    return Math.min(Math.max(val, lo), hi) | 0;',
     replacement: '    return Math.min(Math.max(val, a), b) | 0;',
   },
   {
     id: 'player.math-sqrt-scale',
     file: 'src/engines/siglus/system-commands.ts',
     area: 'player/math',
-    description: 'math.sqrt (39.14) must multiply sqrt(val) by arg1 scale before truncation (disc-091, 0x55efec)',
+    description:
+      'math.sqrt (39.14) must multiply sqrt(val) by arg1 scale before truncation (disc-091, 0x55efec)',
     target: '    return v <= 0 ? 0 : siglusTruncateInt32(Math.sqrt(v) * scale);',
     replacement: '    return v <= 0 ? 0 : siglusTruncateInt32(Math.sqrt(v));',
   },
   {
     id: 'player.screen-direct-prop-alias',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-properties.ts',
     area: 'player/screen',
     description: 'direct screen (root 70) props must alias screen.effect[0] (disc-092, 0x54d970)',
-    target: "      if (mappedProp !== undefined) return this.effectProperty('70.0', mappedProp, value);",
-    replacement: "      if (false && mappedProp !== undefined) return this.effectProperty('70.0', mappedProp, value);",
+    target:
+      "    if (mappedProp !== undefined) return effectPropertyOf(state, '70.0', mappedProp, value);",
+    replacement:
+      "    if (false && mappedProp !== undefined) return effectPropertyOf(state, '70.0', mappedProp, value);",
   },
   {
     id: 'player.mov-play-nonblocking',
@@ -1496,7 +1663,8 @@ export const MUTATION_CATALOG = [
     id: 'player.keylist-bounds-256',
     file: 'src/engines/siglus/player.ts',
     area: 'player/input',
-    description: 'keylist (24.-1.key) must reject key >= 256 without querying virtualKeyState (disc-094, 0x552ff0)',
+    description:
+      'keylist (24.-1.key) must reject key >= 256 without querying virtualKeyState (disc-094, 0x552ff0)',
     target: '        if (key < 0 || key >= 256) return 0;',
     replacement: '        if (false && (key < 0 || key >= 256)) return 0;',
   },
@@ -1504,7 +1672,8 @@ export const MUTATION_CATALOG = [
     id: 'player.frame-action-end-counter',
     file: 'src/engines/siglus/frame-actions.ts',
     area: 'player/frame_action',
-    description: 'runFrameActionEnd must pin counter to endTime (or 0 for -1) before callback (disc-095, 0x5d0090)',
+    description:
+      'runFrameActionEnd must pin counter to endTime (or 0 for -1) before callback (disc-095, 0x5d0090)',
     target: '  const endCounter = action.endTime === -1 ? 0 : action.endTime;',
     replacement: '  const endCounter = 999999;',
   },
@@ -1512,15 +1681,18 @@ export const MUTATION_CATALOG = [
     id: 'player.frame-action-is-end-flag',
     file: 'src/engines/siglus/frame-actions.ts',
     area: 'player/frame_action',
-    description: 'isFrameActionEnding (member 4) must return 1 during end_action callback (disc-095, 0x5607e9)',
-    target: '  return Number(Boolean(state.endingFrameActions?.has(siglusFrameActionKey(state, faPath))));',
+    description:
+      'isFrameActionEnding (member 4) must return 1 during end_action callback (disc-095, 0x5607e9)',
+    target:
+      '  return Number(Boolean(state.endingFrameActions?.has(siglusFrameActionKey(state, faPath))));',
     replacement: '  return 0;',
   },
   {
     id: 'player.syscom-return-sel-gameexe',
     file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
-    description: 'returnSelAvailable must check SYSCOMMENU.RETURN_SEL exist & enable alongside selectionSaves (disc-096, 0x66c970)',
+    description:
+      'returnSelAvailable must check SYSCOMMENU.RETURN_SEL exist & enable alongside selectionSaves (disc-096, 0x66c970)',
     target: '  return flags[0] && flags[1] && selectionCount > 0;',
     replacement: '  return flags[1] && selectionCount > 0;',
   },
@@ -1528,15 +1700,18 @@ export const MUTATION_CATALOG = [
     id: 'player.syscom-config-btn-flags',
     file: 'src/engines/siglus/frame-actions.ts',
     area: 'player/syscom',
-    description: 'CONFIG frame button must require SYSCOMMENU.CONFIG exist & enable (disc-098, 0x602670)',
-    target: "Boolean(state.game?.config?.has('CONFIG_SCENE')) && menuFlags('CONFIG').every(Boolean);",
+    description:
+      'CONFIG frame button must require SYSCOMMENU.CONFIG exist & enable (disc-098, 0x602670)',
+    target:
+      "Boolean(state.game?.config?.has('CONFIG_SCENE')) && menuFlags('CONFIG').every(Boolean);",
     replacement: "Boolean(state.game?.config?.has('CONFIG_SCENE'));",
   },
   {
     id: 'player.syscom-init-flag-local-extra',
     file: 'src/engines/siglus/syscom-commands.ts',
     area: 'player/syscom',
-    description: 'syscom 5 (init_syscom_flag) must clear localExtraSwitches and runtime toggles (disc-099, 0x66b460)',
+    description:
+      'syscom 5 (init_syscom_flag) must clear localExtraSwitches and runtime toggles (disc-099, 0x66b460)',
     target: '    state.localExtraSwitches?.clear();',
     replacement: '    // mutant: skip clearing localExtraSwitches',
   },
@@ -1544,33 +1719,42 @@ export const MUTATION_CATALOG = [
     id: 'player.syscom-replay-koe-jitan-switch',
     file: 'src/engines/siglus/syscom-commands.ts',
     area: 'player/koe',
-    description: 'syscom 288 (replay_koe) must use voiceSpeedSwitches[2] (+0x156), not switch 0 (disc-100, 0x66cb40)',
-    target: '  if (member === 288) {\n    // 1.1.141.3 0x56a946 -> 0x66cb40: replay latest koe with replay jitan switch (+0x156 = voiceSpeedSwitches[2]).\n    if (state.lastKoeNo >= 0) {\n      const rate = state.voiceSpeedSwitches[2] ? state.voiceSpeedRate / 100 : 1;',
-    replacement: '  if (member === 288) {\n    // 1.1.141.3 0x56a946 -> 0x66cb40: replay latest koe with replay jitan switch (+0x156 = voiceSpeedSwitches[2]).\n    if (state.lastKoeNo >= 0) {\n      const rate = state.voiceSpeedSwitches[0] ? state.voiceSpeedRate / 100 : 1;',
+    description:
+      'syscom 288 (replay_koe) must use voiceSpeedSwitches[2] (+0x156), not switch 0 (disc-100, 0x66cb40)',
+    target:
+      '  if (member === 288) {\n    // 1.1.141.3 0x56a946 -> 0x66cb40: replay latest koe with replay jitan switch (+0x156 = voiceSpeedSwitches[2]).\n    if (state.lastKoeNo >= 0) {\n      const rate = state.voiceSpeedSwitches[2] ? state.voiceSpeedRate / 100 : 1;',
+    replacement:
+      '  if (member === 288) {\n    // 1.1.141.3 0x56a946 -> 0x66cb40: replay latest koe with replay jitan switch (+0x156 = voiceSpeedSwitches[2]).\n    if (state.lastKoeNo >= 0) {\n      const rate = state.voiceSpeedSwitches[0] ? state.voiceSpeedRate / 100 : 1;',
   },
   {
     id: 'player.koe-clear-on-message-wait',
     file: 'src/engines/siglus/mwnd-flow.ts',
     area: 'player/koe',
     description: 'clearMessageWaitState must reset lastKoeNo to -1 (disc-100, 0x5542e0)',
-    target: '  // 1.1.141.3 0x5542e0/0x5542ea: clear latest replayable koe (+0x338/+0x33c) on message clear.\n  state.lastKoeNo = -1;',
-    replacement: '  // 1.1.141.3 0x5542e0/0x5542ea: clear latest replayable koe (+0x338/+0x33c) on message clear.\n  state.lastKoeNo = state.lastKoeNo;',
+    target:
+      '  // 1.1.141.3 0x5542e0/0x5542ea: clear latest replayable koe (+0x338/+0x33c) on message clear.\n  state.lastKoeNo = -1;',
+    replacement:
+      '  // 1.1.141.3 0x5542e0/0x5542ea: clear latest replayable koe (+0x338/+0x33c) on message clear.\n  state.lastKoeNo = state.lastKoeNo;',
   },
   {
     id: 'player.syscom-quick-append-dir',
     file: 'src/engines/siglus/syscom-commands.ts',
     area: 'player/syscom',
     description: 'syscom 322 must return quick-save append_dir (disc-101, 0x56bd71)',
-    target: "  if (member === 322) return quick ? (quick.appendDir ?? state.game.appendDir ?? '') : '';",
+    target:
+      "  if (member === 322) return quick ? (quick.appendDir ?? state.game.appendDir ?? '') : '';",
     replacement: "  if (member === 322) return '';",
   },
   {
     id: 'player.wipe60-negative-softness',
     file: 'src/engines/siglus/player.ts',
     area: 'player/wipe',
-    description: 'wipe mode 60 must use wipeSoftness() so negative softness maps to 0 (disc-102, 0x61c210)',
-    target: '              // 1.1.141.3 0x61c210: negative softness maps to 0 (sharp edge), not 1.\n              softness: wipeSoftness(softness),',
-    replacement: '              // 1.1.141.3 0x61c210: negative softness maps to 0 (sharp edge), not 1.\n              softness: softness < 0 || softness >= 8 ? 1 : 1 - 2 ** -softness,',
+    description:
+      'wipe mode 60 must use wipeSoftness() so negative softness maps to 0 (disc-102, 0x61c210)',
+    target:
+      '              // 1.1.141.3 0x61c210: negative softness maps to 0 (sharp edge), not 1.\n              softness: wipeSoftness(softness),',
+    replacement:
+      '              // 1.1.141.3 0x61c210: negative softness maps to 0 (sharp edge), not 1.\n              softness: softness < 0 || softness >= 8 ? 1 : 1 - 2 ** -softness,',
   },
   {
     id: 'player.qsave-requires-quick-save-cnt',
@@ -1586,21 +1770,23 @@ export const MUTATION_CATALOG = [
     area: 'audio/volume',
     description: 'soundLevel(0..4) must alias BGM/KOE/PCM/SE/MOV mix slots (disc-103, 0x619580)',
     target: '    if (type < soundTypeKinds.length) return this.level(soundTypeKinds[type]!);',
-    replacement: '    if (false && type < soundTypeKinds.length) return this.level(soundTypeKinds[type]!);',
+    replacement:
+      '    if (false && type < soundTypeKinds.length) return this.level(soundTypeKinds[type]!);',
   },
   {
     id: 'audio.playback-volume-type-neg1',
     file: 'src/engines/siglus/audio.ts',
     area: 'audio/volume',
     description: 'playbackVolume with volumeType=-1 must use ALL volume only (disc-103, 0x681dc8)',
-    target: "      if (volumeType === -1) {\n        volume = this.enabled('ALL') ? (this.level('ALL') * individual) / 255 : 0;",
-    replacement: "      if (volumeType === -1) {\n        volume = 0;",
+    target: '    } else if (volumeType === -1) {\n      esi = allSlot;',
+    replacement: '    } else if (volumeType === -1) {\n      esi = 0;',
   },
   {
     id: 'audio.se-koe-uses-se-kind',
     file: 'src/engines/siglus/audio.ts',
     area: 'audio/se',
-    description: 'se.play_by_koe_no (channel=se) must start with kind SE, not KOE (disc-103, 0x564e00)',
+    description:
+      'se.play_by_koe_no (channel=se) must start with kind SE, not KOE (disc-103, 0x564e00)',
     target: "      this.start(channel, buffer, isSe ? 'SE' : 'KOE', {",
     replacement: "      this.start(channel, buffer, 'KOE', {",
   },
@@ -1616,55 +1802,63 @@ export const MUTATION_CATALOG = [
     id: 'audio.set-enabled-gameexe-default',
     file: 'src/engines/siglus/audio.ts',
     area: 'audio/volume',
-    description: 'setEnabled(kind, undefined) must restore CONFIG.VOLUME.<kind>_ONOFF default (disc-105, 0x56c52f)',
-    target: "    const next = enabled ?? this.config?.get('CONFIG.VOLUME.' + kind + '_ONOFF') !== '0';",
-    replacement: '    const next = enabled ?? true;',
+    description:
+      'setEnabled(kind, undefined) must restore CONFIG.VOLUME.<kind>_ONOFF default (disc-105, 0x56c52f)',
+    target:
+      "enabled ?? parseNativeInt(this.config?.get('CONFIG.VOLUME.' + kind + '_ONOFF'), 1) !== 0;",
+    replacement: 'enabled ?? true;',
   },
   {
     id: 'player.object-init-param-render-flags',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/object',
     description: 'object.init_param (37) must reset renderFlags (+0x9d8) (disc-106, 0x5f5730)',
-    target: '        existing.renderFlags = undefined;',
-    replacement: '        // mutant: preserve renderFlags',
+    target: '  object.renderFlags = undefined;',
+    replacement: '  // mutant: preserve renderFlags',
   },
   {
     id: 'player.object-create-clears-frame-actions',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/object',
-    description: 'object.create_string (39) must clear stale frameActions on the slot (disc-106, 0x5f5010)',
-    target: '    if (command === 39) {\n      this.clearObjectFrameActions(objectPath);',
-    replacement: '    if (command === 39) {\n      // mutant: leak frame actions',
+    description:
+      'object.create_string (39) must clear stale frameActions on the slot (disc-106, 0x5f5010)',
+    target: '  if (command === 39) {\n    clearObjectFrameActionsOf(state, objectPath);',
+    replacement: '  if (command === 39) {\n    // mutant: leak frame actions',
   },
   {
     id: 'player.object-yrep-marks-dirty',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/object',
     description: 'object.y_rep (63) must mark stage objects dirty (disc-107, 0x55d9f0)',
-    target: '    if (command !== 175 && command !== 48 && !isReadOnlyObjectCommand)',
-    replacement: '    if (command !== 175 && command !== 63 && command !== 48 && !isReadOnlyObjectCommand)',
+    target: '  if (command !== 175 && command !== 48 && !isReadOnlyObjectCommand)',
+    replacement:
+      '  if (command !== 175 && command !== 63 && command !== 48 && !isReadOnlyObjectCommand)',
   },
   {
     id: 'player.object-clip-use-normalize',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/object',
     description: 'object.set_clip (160) must normalize clip_use to 0 | 1 (disc-107, 0x559c8e)',
-    target: '      object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];',
-    replacement: '      object.clip = [n(0), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];',
+    target: '    object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];',
+    replacement: '    object.clip = [n(0), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];',
   },
   {
     id: 'player.object-create-empty-name',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/object-commands.ts',
     area: 'player/object',
-    description: 'object.create (38) with empty filename must delete slot without throwing (disc-108, 0x55ac12)',
-    target: '      if (!name) {\n        page.delete(id!);\n        return 0;\n      }',
-    replacement: '      if (false && !name) {\n        page.delete(id!);\n        return 0;\n      }',
+    description:
+      'object.create (38) with empty filename must delete slot without throwing (disc-108, 0x55ac12)',
+    target:
+      "    clearObjectFrameActionsOf(state, objectPath);\n    const name = String(args[0] ?? '');\n    if (!name) {\n      page.delete(id!);\n      return 0;\n    }\n    recordCgSeenOf(state, name);",
+    replacement:
+      "    clearObjectFrameActionsOf(state, objectPath);\n    const name = String(args[0] ?? '');\n    if (false && !name) {\n      page.delete(id!);\n      return 0;\n    }\n    recordCgSeenOf(state, name);",
   },
   {
     id: 'vm.flag-cnt-default-1000',
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/flags',
-    description: 'parseSiglusFlagCounts must default FLAG.CNT to 1000, not 2000 (disc-109, 0x6963e1)',
+    description:
+      'parseSiglusFlagCounts must default FLAG.CNT to 1000, not 2000 (disc-109, 0x6963e1)',
     target: "    flag: parse('FLAG.CNT', 1000, 10000),",
     replacement: "    flag: parse('FLAG.CNT', 2000, 10000),",
   },
@@ -1672,7 +1866,8 @@ export const MUTATION_CATALOG = [
     id: 'vm.call-flag-cnt-default-50',
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/flags',
-    description: 'parseSiglusFlagCounts must default CALL_FLAG.CNT to 50 with max 256 (disc-109, 0x6963ff)',
+    description:
+      'parseSiglusFlagCounts must default CALL_FLAG.CNT to 50 with max 256 (disc-109, 0x6963ff)',
     target: "    callFlag: parse('CALL_FLAG.CNT', 50, 256),",
     replacement: "    callFlag: parse('CALL_FLAG.CNT', 50, 10000),",
   },
@@ -1680,7 +1875,8 @@ export const MUTATION_CATALOG = [
     id: 'vm.strlist-get-size',
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/lists',
-    description: 'S/M strlist.get_size (34.4/35.4) must distinguish FLAG.CNT vs GLOBAL_FLAG.CNT (disc-109, 0x55dfe0)',
+    description:
+      'S/M strlist.get_size (34.4/35.4) must distinguish FLAG.CNT vs GLOBAL_FLAG.CNT (disc-109, 0x55dfe0)',
     target: '                pushResult(path[0] === 34 ? this.flagCount : this.globalFlagCount);',
     replacement: '                pushResult(this.flagCount);',
   },
@@ -1688,8 +1884,10 @@ export const MUTATION_CATALOG = [
     id: 'vm.cd-return-type-coerce',
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/call',
-    description: 'CD_RETURN (op 21) must coerce mismatched return type to 0/"" (disc-110, 0x67fea0)',
-    target: "            if (frame.expectedRetForm === 20) return typeof value === 'string' ? value : '';",
+    description:
+      'CD_RETURN (op 21) must coerce mismatched return type to 0/"" (disc-110, 0x67fea0)',
+    target:
+      "            if (frame.expectedRetForm === 20) return typeof value === 'string' ? value : '';",
     replacement: '            if (false && frame.expectedRetForm === 20) return value ?? "";',
   },
   {
@@ -1697,14 +1895,17 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/str',
     description: 'str.mid (3) must wrap rawStart + len as signed 32-bit int (disc-110, 0x55e150)',
-    target: '        const end = Math.max(clampedStart, Math.min(receiver.length, (rawStart + len) | 0));',
-    replacement: '        const end = Math.max(clampedStart, Math.min(receiver.length, rawStart + len));',
+    target:
+      '        const end = Math.max(clampedStart, Math.min(receiver.length, (rawStart + len) | 0));',
+    replacement:
+      '        const end = Math.max(clampedStart, Math.min(receiver.length, rawStart + len));',
   },
   {
     id: 'audio.voice-duck-requires-audible-koe',
     file: 'src/engines/siglus/audio.ts',
     area: 'audio/duck',
-    description: 'isVoiceDucking must require effective KOE volume > 0 for voice-triggered ducking (disc-111, 0x682386)',
+    description:
+      'isVoiceDucking must require effective KOE volume > 0 for voice-triggered ducking (disc-111, 0x682386)',
     target: "    if (voice && this.volume('KOE', voice.character) > 0) return true;",
     replacement: '    if (voice) return true;',
   },
@@ -1712,15 +1913,19 @@ export const MUTATION_CATALOG = [
     id: 'player.script-bgm-fade-persistent',
     file: 'src/engines/siglus/system-commands.ts',
     area: 'player/script',
-    description: 'script.start_bgm_fade / end_bgm_fade (64.36/37) must toggle scriptBgmFade without clobbering voiceDuck (disc-111, 0x5637ec)',
-    target: '    state.scriptBgmFade = member === 36;\n    state.audio?.setScriptBgmFade?.(state.scriptBgmFade);',
-    replacement: '    state.scriptBgmFade = member === 36;\n    state.audio?.setVoiceDuck?.(member === 36 ? 128 : 255);',
+    description:
+      'script.start_bgm_fade / end_bgm_fade (64.36/37) must toggle scriptBgmFade without clobbering voiceDuck (disc-111, 0x5637ec)',
+    target:
+      '    state.scriptBgmFade = member === 36;\n    state.audio?.setScriptBgmFade?.(state.scriptBgmFade);',
+    replacement:
+      '    state.scriptBgmFade = member === 36;\n    state.audio?.setVoiceDuck?.(member === 36 ? 128 : 255);',
   },
   {
     id: 'player.script-get-mwnd-anime-off',
     file: 'src/engines/siglus/system-commands.ts',
     area: 'player/script',
-    description: 'script.get_mwnd_anime_off (64.9) must read scriptMessageAnimationsDisabled (disc-112, 0x563678)',
+    description:
+      'script.get_mwnd_anime_off (64.9) must read scriptMessageAnimationsDisabled (disc-112, 0x563678)',
     target: '  if (member === 9) return Number(state.scriptMessageAnimationsDisabled);',
     replacement: '  if (member === 9) return 0;',
   },
@@ -1728,15 +1933,19 @@ export const MUTATION_CATALOG = [
     id: 'system.debug-msgbox-members-noop',
     file: 'src/engines/siglus/system-commands.ts',
     area: 'player/system',
-    description: 'system debug msgbox members 8/9/10 (92.8..10) must return 0 in release (debug byte gate 0x56995e/0x5699e8)',
-    target: '    member === 2 ||\n    member === 7 ||\n    member === 8 ||\n    member === 9 ||\n    member === 10 ||\n    member === 11 ||\n    member === 13',
-    replacement: '    member === 2 ||\n    member === 7 ||\n    member === 11 ||\n    member === 13',
+    description:
+      'system debug msgbox members 8/9/10 (92.8..10) must return 0 in release (debug byte gate 0x56995e/0x5699e8)',
+    target:
+      '    member === 2 ||\n    member === 7 ||\n    member === 8 ||\n    member === 9 ||\n    member === 10 ||\n    member === 11 ||\n    member === 13',
+    replacement:
+      '    member === 2 ||\n    member === 7 ||\n    member === 11 ||\n    member === 13',
   },
   {
     id: 'script.flag30-persisted',
     file: 'src/engines/siglus/system-commands.ts',
     area: 'player/script',
-    description: 'script members 30/31 must store the +0x352 flag (0x5632ed/0x5632fe, save copy 0x5a9537)',
+    description:
+      'script members 30/31 must store the +0x352 flag (0x5632ed/0x5632fe, save copy 0x5a9537)',
     target: '    state.scriptFlag30 = member === 30;',
     replacement: '    state.scriptFlag30 = false;',
   },
@@ -1744,7 +1953,8 @@ export const MUTATION_CATALOG = [
     id: 'math.rand-int32-span-wrap',
     file: 'src/engines/siglus/system-commands.ts',
     area: 'player/math',
-    description: 'math.rand (39.0) must wrap hi-lo+1 to int32 before idiv (0x55efdc); full-range span 0 returns lo',
+    description:
+      'math.rand (39.0) must wrap hi-lo+1 to int32 before idiv (0x55efdc); full-range span 0 returns lo',
     target: '    const span = (hi - lo + 1) | 0;',
     replacement: '    const span = hi - lo + 1;',
   },
@@ -1752,7 +1962,8 @@ export const MUTATION_CATALOG = [
     id: 'g00buf.cnt-config-prefix',
     file: 'src/engines/siglus/system-commands.ts',
     area: 'player/g00buf',
-    description: 'G00BUF.CNT must parse %d prefix like the loader (0x69d862), not Number() whole-string',
+    description:
+      'G00BUF.CNT must parse %d prefix like the loader (0x69d862), not Number() whole-string',
     target: "  const parsed = configIntPrefix(state.game?.config?.get('G00BUF.CNT'), 16);",
     replacement: "  const parsed = Number(state.game?.config?.get('G00BUF.CNT') ?? 16);",
   },
@@ -1761,24 +1972,322 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/timing.ts',
     area: 'timing/timetable',
     description: 'math.timetable rounding must saturate cvttsd2si overflow to INT32_MIN (0x55f4ba)',
-    target: '    return rounded >= -0x80000000 && rounded <= 0x7fffffff ? rounded || 0 : -0x80000000;',
+    target:
+      '    return rounded >= -0x80000000 && rounded <= 0x7fffffff ? rounded || 0 : -0x80000000;',
     replacement: '    return rounded || 0;',
   },
   {
     id: 'display.intevent-trunc-int',
     file: 'src/engines/siglus/object-events.ts',
     area: 'display/intevent',
-    description: 'evalObjectIntEvent must truncate linear interpolation to integer (disc-113, 0x5d3d40)',
-    target: '  if (ev.easing === 0) return siglusTruncateInt32((delta * t) / ev.duration + ev.from);',
+    description:
+      'evalObjectIntEvent must truncate linear interpolation to integer (disc-113, 0x5d3d40)',
+    target:
+      '  if (ev.easing === 0) return siglusTruncateInt32((delta * t) / ev.duration + ev.from);',
     replacement: '  if (ev.easing === 0) return (delta * t) / ev.duration + ev.from;',
   },
   {
     id: 'player.intevent-wait-clears-dom-anim',
     file: 'src/engines/siglus/object-commands.ts',
     area: 'player/intevent',
-    description: 'siglusRunObjectIntEvent wait (4/10) must clear positionEvents/scaleEvents/horizontalMotion (disc-113, 0x677bc0)',
-    target: '      events.delete(key);\n      clearDomAnim();',
-    replacement: '      events.delete(key);',
+    description:
+      'siglusRunObjectIntEvent wait (4/10) must clear positionEvents/scaleEvents/horizontalMotion (disc-113, 0x677bc0)',
+    target:
+      '      events.delete(key);\n      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;',
+    replacement:
+      '      events.delete(key);\n      return op === 10 ? Number(Boolean(skipped)) : 0;',
+  },
+  // --- Slice 25: extracted subsystems (slices 01-20) & anemoi parity fixes (21-24) ---
+  {
+    id: 'syscom.config-int-prefix-ascii-whitespace',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'player/syscom',
+    description:
+      'configIntPrefix %d leaf must skip only ASCII whitespace (0x6be110 via skip leaf 0x6bd7c0), not JS whitespace',
+    target: "while (i < raw.length && ' \\t\\n\\v\\f\\r'.includes(raw[i]!)) i++;",
+    replacement: 'while (i < raw.length && /\\s/.test(raw[i]!)) i++;',
+  },
+  {
+    id: 'syscom.koe-mode-default-clamp',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'player/syscom',
+    description: 'CONFIG.KOE_MODE default must clamp to {0,1,2} else 0 (0x56c7fd/0x56c823)',
+    target: '  return mode === 0 || mode === 1 || mode === 2 ? mode : 0;',
+    replacement: '  return mode;',
+  },
+  {
+    id: 'syscom.init-defaults-bgmfade-range',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'player/syscom',
+    description:
+      'BGMFADE_VOLUME must validate unsigned 0..255 retaining preset 192 (validator 0x6a2b40 called at 0x69afc0)',
+    target:
+      '      voiceDuckLevel: bgmFadeVolume >= 0 && bgmFadeVolume <= 255 ? bgmFadeVolume : 192,',
+    replacement: '      voiceDuckLevel: bgmFadeVolume,',
+  },
+  {
+    id: 'syscom.format-numbered-stem-sign-width',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'player/syscom',
+    description: 'formatNumberedStem %0<width>d must count the minus sign in width (0x68d160)',
+    target:
+      "  return sign + String(Math.abs(size)).padStart(Math.max(0, width - sign.length), '0');",
+    replacement: "  return sign + String(Math.abs(size)).padStart(Math.max(0, width), '0');",
+  },
+  {
+    id: 'syscom.resize-count-bound',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'player/syscom',
+    description:
+      'siglusResizeCount must accept size == max (unsigned resize callees 0x562399/0x56297b)',
+    target:
+      '  if (size < 0 || size > max) throw new Error(`Siglus vector too long: ${what} resize ${size}`);',
+    replacement:
+      '  if (size < 0 || size >= max) throw new Error(`Siglus vector too long: ${what} resize ${size}`);',
+  },
+  {
+    id: 'math.truncate-int32-overflow',
+    file: 'src/engines/siglus/math.ts',
+    area: 'math',
+    description:
+      'siglusTruncateInt32 must saturate out-of-range to INT32_MIN like cvttsd2si (0x55f107 tail)',
+    target:
+      '  return integer >= -0x80000000 && integer <= 0x7fffffff ? integer || 0 : -0x80000000;',
+    replacement: '  return integer >= -0x80000000 && integer <= 0x7fffffff ? integer || 0 : 0;',
+  },
+  {
+    id: 'math.asin-ratio-clamp',
+    file: 'src/engines/siglus/math.ts',
+    area: 'math/trig',
+    description: 'math.asin (0x55f187) must clamp num/den ratio to [-1,1] before asin',
+    target:
+      '  const ratio = Math.max(-1, Math.min(1, (num | 0) / d));\n  return siglusRoundHalfAway(Math.asin(ratio) * RAD_TO_DEG_F32 * 10);',
+    replacement:
+      '  const ratio = (num | 0) / d;\n  return siglusRoundHalfAway(Math.asin(ratio) * RAD_TO_DEG_F32 * 10);',
+  },
+  {
+    id: 'math.tostr-pad-int32min-digits',
+    file: 'src/engines/siglus/math.ts',
+    area: 'math/tostr',
+    description:
+      'siglusTostrPad digit count for INT32_MIN is 0 (leaf 0x6c31f0, jle at 0x6c3208), pads fill full width',
+    target: '    const digitCount = n === -0x80000000 ? 0 : String(negated).length;',
+    replacement: '    const digitCount = String(negated).length;',
+  },
+  {
+    id: 'timing.event-easing-mode-swap',
+    file: 'src/engines/siglus/timing.ts',
+    area: 'timing/easing',
+    description:
+      'eventEasing mode 1 (ease-in bezier) and mode 2 (ease-out bezier) must not be swapped',
+    target:
+      "  if (mode === 1) return 'cubic-bezier(0.3333333333, 0, 0.6666666667, 0.3333333333)';\n  if (mode === 2) return 'cubic-bezier(0.3333333333, 0.6666666667, 0.6666666667, 1)';",
+    replacement:
+      "  if (mode === 1) return 'cubic-bezier(0.3333333333, 0.6666666667, 0.6666666667, 1)';\n  if (mode === 2) return 'cubic-bezier(0.3333333333, 0, 0.6666666667, 0.3333333333)';",
+  },
+  {
+    id: 'timing.timetable-mode2-since-end',
+    file: 'src/engines/siglus/timing.ts',
+    area: 'timing/timetable',
+    description:
+      'math.timetable mode 2 must use squared remaining time (sinceEnd), not elapsed since start (0x55f431 family)',
+    target:
+      '    else if (mode === 2) value = target - (distance * sinceEnd * sinceEnd) / duration / duration;',
+    replacement:
+      '    else if (mode === 2) value = target - (distance * sinceStart * sinceStart) / duration / duration;',
+  },
+  {
+    id: 'display.quake-decay-infinite',
+    file: 'src/engines/siglus/display-quake.ts',
+    area: 'display/screen',
+    description:
+      'Quake decay factor must stay 1 while infinite (skip at 0x60a79b in calc 0x60a3a0)',
+    target: '  if (infinite) return 1;',
+    replacement: '  if (infinite) return 0;',
+  },
+  {
+    id: 'display.zoom-quake-power-clamp',
+    file: 'src/engines/siglus/display-quake.ts',
+    area: 'display/screen',
+    description:
+      'Zoom quake power must clamp to [0,255] before peak idiv (cmovg at 0x60a6e1, idiv at 0x60a6f1)',
+    target: '  const clampedPower = Math.max(0, Math.min(255, power | 0));',
+    replacement: '  const clampedPower = power | 0;',
+  },
+  {
+    id: 'namae.token-two-letter-id',
+    file: 'src/engines/siglus/namae-cgtable.ts',
+    area: 'player/namae',
+    description: 'Two-letter namae id is (l1+1)*26+l2 (imul 0x1a at 0x5ce29a in leaf 0x5ce060)',
+    target:
+      '  const id = letters.length === 1 ? letters[0]! : (letters[0]! + 1) * 26 + letters[1]!;',
+    replacement:
+      '  const id = letters.length === 1 ? letters[0]! : letters[0]! * 26 + letters[1]!;',
+  },
+  {
+    id: 'world.fresh-member2-minus1000',
+    file: 'src/engines/siglus/world-state.ts',
+    area: 'player/world',
+    description:
+      'freshSiglusWorld/reset member 2 must be -1000 and member 7 must be 1 (reset leaf 0x617ad0)',
+    target: '    values: [0, 0, -1000, 0, 0, 0, 0, 1, 0],',
+    replacement: '    values: [0, 0, 0, 0, 0, 0, 0, 1, 0],',
+  },
+  {
+    id: 'world.counter-loop-modulo',
+    file: 'src/engines/siglus/world-state.ts',
+    area: 'player/counter',
+    description:
+      'Counter loop mode must wrap via q % diff signed remainder (0x5c9249..0x5c9252 in 0x5c91e0)',
+    target: '    return (fromI + (q % diff)) | 0;',
+    replacement: '    return (fromI + q) | 0;',
+  },
+  {
+    id: 'world.wipe-range-start-layer-inclusive',
+    file: 'src/engines/siglus/world-state.ts',
+    area: 'player/world',
+    description:
+      'Wipe range start-layer bound is inclusive (0x616060 lexicographic (order,layer) check)',
+    target:
+      '    (range.startOrder < order || (range.startOrder === order && range.startLayer <= layer)) &&',
+    replacement:
+      '    (range.startOrder < order || (range.startOrder === order && range.startLayer < layer)) &&',
+  },
+  {
+    id: 'dbs.getstr-type-guard',
+    file: 'src/formats/siglus/dbs.ts',
+    area: 'formats/dbs',
+    description: 'SiglusDbs.getStr must guard full type dword 0x53 (0x5b9eb0, guard 0x55fcb6)',
+    target: "    if (rIdx < 0 || cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x53) return '';",
+    replacement: "    if (rIdx < 0 || cIdx < 0) return '';",
+  },
+  {
+    id: 'dbs.hasrow-int32-coerce',
+    file: 'src/formats/siglus/dbs.ts',
+    area: 'formats/dbs',
+    description: 'SiglusDbs.hasRow must coerce rowId to int32 dword before scan (0x5983a0)',
+    target: '    return this.rowIds.includes(rowId | 0);',
+    replacement: '    return this.rowIds.includes(rowId);',
+  },
+  {
+    id: 'selbtn.presentation-disabled-flag',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'selbtn',
+    description:
+      'selbtn dispFlag 2 must present as disabled, not hidden (draw 0x58b520, hit-test flag 1 at 0x5882db)',
+    target: "  return dispFlag === 1 ? 'enabled' : dispFlag === 2 ? 'disabled' : 'hidden';",
+    replacement: "  return dispFlag === 1 ? 'enabled' : dispFlag === 2 ? 'hidden' : 'hidden';",
+  },
+  {
+    id: 'selbtn.args-template-int32',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'selbtn',
+    description: 'global.selbtn template index argstruct slot is an int32 dword (0x54da44)',
+    target: '    templateNo = args[0] | 0;',
+    replacement: '    templateNo = args[0];',
+  },
+  {
+    id: 'save-slots.address-quick-offset',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/syscom',
+    description:
+      'Unified quick-save addressing must subtract SAVE.CNT from the absolute slot (0x660cf0 family)',
+    target: '    return [(state.quickSaves ?? EMPTY_SLOTS) as Map<number, TSave>, number - count];',
+    replacement: '    return [(state.quickSaves ?? EMPTY_SLOTS) as Map<number, TSave>, number];',
+  },
+  {
+    id: 'save-slots.newest-tie-later-wins',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/syscom',
+    description:
+      'Newest-slot scan exact tie (timestamp+title) must accept the later slot (compare leaf 0x65c760)',
+    target: '      (timestamp === bestTimestamp && title >= bestTitle)',
+    replacement: '      (timestamp === bestTimestamp && title > bestTitle)',
+  },
+  {
+    id: 'save-slots.history-slice-count',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/syscom',
+    description:
+      'Save history slice must keep only the last MESSAGE_BACK_SAVE.CNT rows (loader 0x69cd56)',
+    target:
+      "  const history = backlog.slice(\n    Math.max(0, backlog.length - siglusSaveCount(state, 'MESSAGE_BACK_SAVE.CNT', 0, 10000)),\n  );",
+    replacement: '  const history = backlog.slice(0);',
+  },
+  {
+    id: 'cursor.effective-bound-exclusive',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'display/cursor',
+    description:
+      'Script cursor number equal to CNT must fall back to arrow (-1) (jle at 0x68cf39 in updater 0x68cf29)',
+    target: '  return no >= 0 && no < table.count ? no : -1;',
+    replacement: '  return no >= 0 && no <= table.count ? no : -1;',
+  },
+  {
+    id: 'cursor.hide-boundary-inclusive',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'display/cursor',
+    description:
+      'Timed cursor hide must trigger at exact hide-time equality (signed jge hides at 0x68cf07..0x68cf18)',
+    target: '  if (now - (state.mouseCursorLastMoveAt ?? now) >= hideTime) return true;',
+    replacement: '  if (now - (state.mouseCursorLastMoveAt ?? now) > hideTime) return true;',
+  },
+  {
+    id: 'cursor.keyboard-shortcut-clamp-256',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'player/input',
+    description:
+      'Keyboard SHORTCUT scan count must clamp to 256 loader entries (0x69a64a in bank 0x632ce0)',
+    target:
+      "  const count = Number(config.get('SHORTCUT.CNT') ?? 0);\n  for (let index = 0; index < Math.min(count, 256); index++) {",
+    replacement:
+      "  const count = Number(config.get('SHORTCUT.CNT') ?? 0);\n  for (let index = 0; index < count; index++) {",
+  },
+  {
+    id: 'cgtable.code-exist-clamp-5',
+    file: 'src/formats/siglus/cgtable.ts',
+    area: 'formats/cgtable',
+    description: 'CGTABLE2 codeExistCnt must clamp to codes[0..4] (0x68a008..0x68a215)',
+    target: '      const codeExistCnt = Math.min(5, Math.max(0, view.getInt32(off + 56, true)));',
+    replacement: '      const codeExistCnt = Math.max(0, view.getInt32(off + 56, true));',
+  },
+  {
+    id: 'cgtable.byname-first-wins',
+    file: 'src/formats/siglus/cgtable.ts',
+    area: 'formats/cgtable',
+    description:
+      'CGTABLE byName must keep the first entry for a duplicate name (insert skip at 0x68a6ca)',
+    target:
+      '    if (name && !byName.has(name.toLowerCase())) byName.set(name.toLowerCase(), flagNo);',
+    replacement: '    if (name) byName.set(name.toLowerCase(), flagNo);',
+  },
+  {
+    id: 'tonecurve.adjustment-clamp',
+    file: 'src/formats/siglus/tonecurve.ts',
+    area: 'formats/tonecurve',
+    description: 'Tone curve mode-1 adjustment must clamp to [-100,0] percent (0x5c50ab)',
+    target: '    const percent = 100 + Math.max(-100, Math.min(0, adjustment));',
+    replacement: '    const percent = 100 + Math.max(-100, adjustment);',
+  },
+  {
+    id: 'effect.clamp-wipecopy-setne',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'player/effect',
+    description:
+      'Effect props 31/32 (wipe_copy/wipe_erase) must store only 0|1 via setne (0x54e2c6..0x54e2cc)',
+    target: '  if (prop === 31 || prop === 32) return raw !== 0 ? 1 : 0;',
+    replacement: '  if (prop === 31 || prop === 32) return raw;',
+  },
+  {
+    id: 'display.object-clip-inset-right',
+    file: 'src/engines/siglus/display-object-render.ts',
+    area: 'display/object',
+    description:
+      'Static clip inset right must be width-right, not the raw right edge (siglusApplyObjectClip)',
+    target:
+      '    element.style.clipPath = `inset(${Math.max(0, top)}px ${Math.max(0, width - right)}px ${Math.max(0, height - bottom)}px ${Math.max(0, left)}px)`;',
+    replacement:
+      '    element.style.clipPath = `inset(${Math.max(0, top)}px ${Math.max(0, right)}px ${Math.max(0, height - bottom)}px ${Math.max(0, left)}px)`;',
   },
 ];
 
@@ -1853,10 +2362,15 @@ export function runSingleMutant(mutant, workDir, {timeoutMs = 20000} = {}) {
     return {id: mutant.id, status: 'invalid', reason: 'Mutation target substring not found'};
   }
   if (origTs.indexOf(mutant.target, firstIdx + 1) >= 0) {
-    return {id: mutant.id, status: 'invalid', reason: 'Mutation target matched multiple locations (ambiguous)'};
+    return {
+      id: mutant.id,
+      status: 'invalid',
+      reason: 'Mutation target matched multiple locations (ambiguous)',
+    };
   }
 
-  const mutatedTs = origTs.slice(0, firstIdx) + mutant.replacement + origTs.slice(firstIdx + mutant.target.length);
+  const mutatedTs =
+    origTs.slice(0, firstIdx) + mutant.replacement + origTs.slice(firstIdx + mutant.target.length);
   const compiled = compileMutatedTs(mutatedTs, mutant.file);
   if (!compiled.ok) {
     // STRICT: compilation failure is `invalid`, NEVER `killed`!
@@ -1870,7 +2384,10 @@ export function runSingleMutant(mutant, workDir, {timeoutMs = 20000} = {}) {
   // Verify JS syntax validity using node --check before running tests
   fs.writeFileSync(isoJs, compiled.outputText);
   try {
-    const syntax = spawnSync(process.execPath, ['--check', isoJs], {encoding: 'utf8', timeout: 5000});
+    const syntax = spawnSync(process.execPath, ['--check', isoJs], {
+      encoding: 'utf8',
+      timeout: 5000,
+    });
     if (syntax.status !== 0) {
       return {
         id: mutant.id,
@@ -1888,7 +2405,11 @@ export function runSingleMutant(mutant, workDir, {timeoutMs = 20000} = {}) {
     });
     const durationMs = Date.now() - t0;
 
-    if (testRun.error?.code === 'ETIMEDOUT' || testRun.signal === 'SIGTERM' || testRun.signal === 'SIGKILL') {
+    if (
+      testRun.error?.code === 'ETIMEDOUT' ||
+      testRun.signal === 'SIGTERM' ||
+      testRun.signal === 'SIGKILL'
+    ) {
       return {id: mutant.id, status: 'timed_out', durationMs};
     }
     if (testRun.status !== 0) {
@@ -1921,7 +2442,9 @@ export function runSingleMutant(mutant, workDir, {timeoutMs = 20000} = {}) {
 export function runMutationSuite({ids = null, force = false, timeoutMs = 20000} = {}) {
   // Compute suite + source fingerprint for resumable caching
   const testFingerprint = sha256(
-    FAST_SIGLUS_TESTS.map((f) => `${f}:${sha256(fs.readFileSync(path.join(REPO_ROOT, f)))}`).join('\n'),
+    FAST_SIGLUS_TESTS.map((f) => `${f}:${sha256(fs.readFileSync(path.join(REPO_ROOT, f)))}`).join(
+      '\n',
+    ),
   );
   let checkpoint = {testFingerprint, results: {}};
   if (!force && fs.existsSync(CHECKPOINT_PATH)) {
@@ -1945,7 +2468,9 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 20000} 
       timeout: timeoutMs * 2,
     });
     if (base.status !== 0) {
-      throw new Error(`Unmutated baseline test suite failed in isolated workspace:\n${base.stdout}\n${base.stderr}`);
+      throw new Error(
+        `Unmutated baseline test suite failed in isolated workspace:\n${base.stdout}\n${base.stderr}`,
+      );
     }
 
     for (const m of selected) {
@@ -1957,11 +2482,20 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 20000} 
       } else {
         res = runSingleMutant(m, workDir, {timeoutMs});
         checkpoint.results[cacheKey] = res;
-        fs.mkdirSync(path.dirname(CHECKPOINT_PATH), {recursive: true});
-        fs.writeFileSync(CHECKPOINT_PATH, JSON.stringify(checkpoint, null, 2) + '\n');
+        try {
+          fs.mkdirSync(path.dirname(CHECKPOINT_PATH), {recursive: true});
+          fs.writeFileSync(CHECKPOINT_PATH, JSON.stringify(checkpoint, null, 2) + '\n');
+        } catch {
+          // Checkpoint is a resumable cache only; its directory may live on
+          // an unmounted evidence volume (broken targetgame symlink).
+        }
         console.log(
           `  [${res.status.padEnd(9)}] ${m.id.padEnd(38)} (${res.durationMs ?? 0}ms)` +
-            (res.killedBy ? ` ${res.killedBy.slice(0, 70)}` : res.reason ? ` ${res.reason.slice(0, 70)}` : ''),
+            (res.killedBy
+              ? ` ${res.killedBy.slice(0, 70)}`
+              : res.reason
+                ? ` ${res.reason.slice(0, 70)}`
+                : ''),
         );
       }
       results.push({
@@ -1976,7 +2510,14 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 20000} 
     fs.rmSync(workDir, {recursive: true, force: true});
   }
 
-  const counts = {total: results.length, killed: 0, surviving: 0, equivalent: 0, invalid: 0, timed_out: 0};
+  const counts = {
+    total: results.length,
+    killed: 0,
+    surviving: 0,
+    equivalent: 0,
+    invalid: 0,
+    timed_out: 0,
+  };
   for (const r of results) counts[r.status] = (counts[r.status] ?? 0) + 1;
   const denom = counts.killed + counts.surviving + counts.timed_out;
   counts.killRatePct = denom > 0 ? Number(((counts.killed / denom) * 100).toFixed(1)) : 0;
@@ -2000,7 +2541,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   let timeoutMs = 20000;
   for (let i = 2; i < process.argv.length; i++) {
     const a = process.argv[i];
-    if (a === '--ids') ids = process.argv[++i].split(',').map((s) => s.trim()).filter(Boolean);
+    if (a === '--ids')
+      ids = process.argv[++i]
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
     else if (a === '--force') force = true;
     else if (a === '--timeout-ms') timeoutMs = Number(process.argv[++i]);
   }
