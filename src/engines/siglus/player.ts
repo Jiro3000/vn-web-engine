@@ -77,7 +77,6 @@ import {
   serializeDrawObject,
   type DrawObject,
   type ObjectIntEvent,
-  type ScreenEffectState,
   type SerializedDrawObject,
   type SiglusBackground,
   type SiglusCaptureOptions,
@@ -129,6 +128,28 @@ export {
   type ActiveFrameAction,
   type SavedFrameAction,
   type SiglusFrameActionState,
+};
+import {
+  clampSiglusEffectValue,
+  siglusApplyScreenEffects,
+  siglusEffectCommand,
+  siglusEffectProperty,
+  siglusEffectPropertyDefault,
+  siglusEffectSlot,
+  siglusPromoteStageEffectsOnWipe,
+  type SiglusScreenEffectState,
+  type SiglusStageEffectSlot,
+} from './screen-effects.js';
+export {
+  clampSiglusEffectValue,
+  siglusApplyScreenEffects,
+  siglusEffectCommand,
+  siglusEffectProperty,
+  siglusEffectPropertyDefault,
+  siglusEffectSlot,
+  siglusPromoteStageEffectsOnWipe,
+  type SiglusScreenEffectState,
+  type SiglusStageEffectSlot,
 };
 import {splitSiglusEmojiTokens, type SiglusHistoryEntry} from './text-layout.js';
 import {SiglusDisplay, type WipeSpec} from './display.js';
@@ -404,7 +425,7 @@ export class SiglusPlayer {
     number,
     {pos?: [number, number]; size?: [number, number]; mojiCnt?: [number, number]; layer?: number; order?: number}
   >();
-  private readonly stageEffects = new Map<string, {props: Map<number, number>; events: Map<number, ObjectIntEvent>}>();
+  private readonly stageEffects = new Map<string, SiglusStageEffectSlot>();
   private readonly maskEvents = new Map<string, ObjectIntEvent>();
   private anchoredOpacities?: WeakSet<NonNullable<DrawObject['opacity']>>;
   private anchoredMovements?: WeakSet<NonNullable<DrawObject['movement']>>;
@@ -5822,38 +5843,12 @@ export class SiglusPlayer {
     return siglusFrameActionKey(this as unknown as SiglusFrameActionState, path);
   }
 
-  private effectSlot(key: string): {
-    props: Map<number, number>;
-    events: Map<number, ObjectIntEvent>;
-  } {
-    let slot = this.stageEffects.get(key);
-    if (!slot) {
-      slot = {props: new Map(), events: new Map()};
-      this.stageEffects.set(key, slot);
-    }
-    return slot;
+  private effectSlot(key: string): SiglusStageEffectSlot {
+    return siglusEffectSlot(this as unknown as SiglusScreenEffectState, key);
   }
 
   private effectProperty(key: string, prop: number, value?: Value): number {
-    const slot = this.effectSlot(key);
-    if (value !== undefined) {
-      const raw = Number(value) | 0;
-      // 1.1.141.3 0x54e240 (FUN_0054d750..FUN_0054d930): props 3..13 clamp to [0, 255]; 31/32 are booleans.
-      const clamped =
-        prop >= 3 && prop <= 13
-          ? Math.min(255, Math.max(0, raw))
-          : prop === 31 || prop === 32
-            ? Number(Boolean(raw))
-            : raw;
-      slot.props.set(prop, clamped);
-      this.applyScreenEffects();
-    }
-    const existing = slot.props.get(prop);
-    if (existing !== undefined) return existing;
-    // 1.1.141.3 0x609350 (effect.init): begin_layer (33, +0x30c) = INT32_MIN, end_layer (34, +0x314) = INT32_MAX.
-    if (prop === 33) return -2147483648;
-    if (prop === 34) return 2147483647;
-    return 0;
+    return siglusEffectProperty(this as unknown as SiglusScreenEffectState, key, prop, value);
   }
 
   private promoteStageEffectsOnWipe(
@@ -5861,45 +5856,12 @@ export class SiglusPlayer {
     backPrefix = '37.',
     frontPrefix = '38.',
   ): void {
-    // 1.1.141.3 0x616060 lines 321-347: for each effect slot, if front.wipe_copy (31) == 0
-    // or back.wipe_erase (32) == 1, copy back to front and re-init back (0x609350).
-    if (!this.stageEffects?.size) return;
-    const indices = new Set<string>();
-    for (const key of this.stageEffects.keys()) {
-      if (key.startsWith(backPrefix)) indices.add(key.slice(backPrefix.length));
-      else if (key.startsWith(frontPrefix)) indices.add(key.slice(frontPrefix.length));
-    }
-    if (!indices.size) return;
-    for (const idx of indices) {
-      const backKey = `${backPrefix}${idx}`;
-      const frontKey = `${frontPrefix}${idx}`;
-      const front = this.stageEffects.get(frontKey);
-      const back = this.stageEffects.get(backKey);
-      const frontWipeCopy = (front?.props.get(31) ?? 0) !== 0;
-      const backWipeErase = (back?.props.get(32) ?? 0) !== 0;
-      if (!frontWipeCopy || backWipeErase) {
-        if (back && (back.props.size > 0 || back.events.size > 0)) {
-          const events = new Map<number, ObjectIntEvent>();
-          for (const [ch, ev] of back.events) {
-            const started = ev.anchored ? ev.started : now;
-            events.set(ch, {
-              ...ev,
-              started,
-              endAt: ev.mode === 0 ? started + ev.duration + ev.delay : Infinity,
-              anchored: true,
-            });
-          }
-          this.stageEffects.set(frontKey, {
-            props: new Map(back.props),
-            events,
-          });
-        } else {
-          this.stageEffects.delete(frontKey);
-        }
-        this.stageEffects.delete(backKey);
-      }
-    }
-    this.applyScreenEffects();
+    siglusPromoteStageEffectsOnWipe(
+      this as unknown as SiglusScreenEffectState,
+      now,
+      backPrefix,
+      frontPrefix,
+    );
   }
 
   private async effectCommand(
@@ -5907,194 +5869,11 @@ export class SiglusPlayer {
     tail: readonly number[],
     args: readonly Argument[],
   ): Promise<number | undefined> {
-    const slot = this.effectSlot(key);
-    if (tail.length === 1 && tail[0] === 30) {
-      slot.props.clear();
-      slot.events.clear();
-      this.applyScreenEffects();
-      return 0;
-    }
-    if (tail.length === 2) {
-      const channel = tail[0]!;
-      const op = tail[1]!;
-      // 1.1.141.3 0x54e240 + 0x609bb0 + 0x5d3d40: intevent channels 14..27 (0xe..0x1b) map to props 0..13.
-      const prop = channel >= 14 && channel <= 27 ? channel - 14 : -1;
-      if (prop < 0) return undefined;
-      // Intevent ingestion stores raw signed dwords natively (leaf 0x55db90
-      // op0/7 at 0x55dc06: [edi+c]=arg1, [edi+10]=arg2 delay, [edi+1c]=arg0
-      // target — no cmp/cmov clamp). The [0,255] clamp applies only to direct
-      // property setters (e.g. 0x54d750), not to intevent set/loop ingestion.
-      if (op === 0 || op === 7) {
-        // set / set_real: (target, time, delay, speed_mode[, start])
-        const target = Number(args[0] ?? 0) | 0;
-        const duration = Number(args[1] ?? 0);
-        const waitDelay = Number(args[2] ?? 0);
-        const easing = Number(args[3] ?? 0) | 0;
-        const from = args.length >= 5 ? Number(args[4] ?? 0) | 0 : (slot.props.get(prop) ?? 0);
-        const now = performance.now();
-        const anchored = !(key.startsWith('37.') || key.startsWith('65.2.'));
-        slot.props.set(prop, target);
-        if (duration + waitDelay > 0 && !this.skipping) {
-          slot.events.set(channel, {
-            mode: 0,
-            from,
-            target,
-            duration,
-            delay: waitDelay,
-            easing,
-            started: now,
-            endAt: now + duration + waitDelay,
-            ...(anchored ? {anchored: true} : {}),
-          });
-        } else {
-          slot.events.delete(channel);
-        }
-        this.applyScreenEffects();
-        return 0;
-      }
-      if (op === 1 || op === 8 || op === 2 || op === 9) {
-        // loop / loop_real (0x5d2100, mode=1) & turn / turn_real (0x5d2140, mode=2):
-        // preserves base prop value (+0x04) rather than overwriting with target.
-        const from = Number(args[0] ?? 0) | 0;
-        const target = Number(args[1] ?? 0) | 0;
-        const duration = Number(args[2] ?? 0);
-        const waitDelay = Number(args[3] ?? 0);
-        const easing = Number(args[4] ?? 0) | 0;
-        const now = performance.now();
-        const anchored = !(key.startsWith('37.') || key.startsWith('65.2.'));
-        if (duration !== 0) {
-          slot.events.set(channel, {
-            mode: op === 1 || op === 8 ? 1 : 2,
-            from,
-            target,
-            duration,
-            delay: waitDelay,
-            easing,
-            started: now,
-            endAt: Infinity,
-            ...(anchored ? {anchored: true} : {}),
-          });
-        } else {
-          slot.events.delete(channel);
-        }
-        this.applyScreenEffects();
-        return 0;
-      }
-      if (op === 3) {
-        // Native 1.1.141.3 0x55db90 case 3: stops active event so cur_value restores to base prop (+0x04).
-        slot.events.delete(channel);
-        this.applyScreenEffects();
-        return 0;
-      }
-      if (op === 4 || op === 10) {
-        // 1.1.141.3 0x55db90 cases 4/10 (0x55dd41/0x55dd9d) only build a wait
-        // request (0x5521b0/0x681370); loop_type (+0x20) is untouched, so
-        // loop/turn events survive wait/wait_key — only one-shot mode-0
-        // events clear, mirroring the mask path.
-        const ev = slot.events.get(channel);
-        if (ev && ev.mode === 0 && !this.skipping) {
-          const remaining = Math.ceil(ev.endAt - performance.now());
-          if (remaining > 0) {
-            const skipped = await this.delay(remaining, op === 10);
-            slot.events.delete(channel);
-            this.applyScreenEffects();
-            return op === 10 ? Number(skipped) : 0;
-          }
-        }
-        if (ev && ev.mode === 0) {
-          slot.events.delete(channel);
-          this.applyScreenEffects();
-        }
-        return 0;
-      }
-      if (op === 5) {
-        const ev = slot.events.get(channel);
-        if (!ev) return 0;
-        if (!ev.anchored && (key.startsWith('37.') || key.startsWith('65.2.'))) {
-          return Number(ev.mode !== 0 || ev.duration + ev.delay > 0);
-        }
-        if (ev.mode === 0 && performance.now() >= ev.endAt) {
-          slot.events.delete(channel);
-          return 0;
-        }
-        return 1;
-      }
-    }
-    return undefined;
+    return siglusEffectCommand(this as unknown as SiglusScreenEffectState, key, tail, args);
   }
 
   private applyScreenEffects(): void {
-    const now = performance.now();
-    const mwndOrder = Number(this.game?.config?.get('MWND.ORDER') ?? 200) | 0;
-    const activeEvents = new Map<number, ObjectIntEvent>();
-    let affectAll = false;
-    const agg: ScreenEffectState = {
-      x: 0,
-      y: 0,
-      z: 0,
-      mono: 0,
-      reverse: 0,
-      bright: 0,
-      dark: 0,
-      colorR: 0,
-      colorG: 0,
-      colorB: 0,
-      colorRate: 0,
-      addR: 0,
-      addG: 0,
-      addB: 0,
-    };
-    for (const [key, {props, events}] of this.stageEffects) {
-      // Only front (38.*) and screen (70.*) effects affect the visible stage
-      if (!key.startsWith('38.') && !key.startsWith('70.')) continue;
-      let hasActive = false;
-      const x = props.get(0) ?? 0;
-      const y = props.get(1) ?? 0;
-      const z = props.get(2) ?? 0;
-      if (x || y || z) {
-        agg.x = (agg.x ?? 0) + x;
-        agg.y = (agg.y ?? 0) + y;
-        agg.z = (agg.z ?? 0) + z;
-        hasActive = true;
-      }
-      const mono = props.get(3) ?? 0;
-      const reverse = props.get(4) ?? 0;
-      const bright = props.get(5) ?? 0;
-      const dark = props.get(6) ?? 0;
-      const rate = props.get(10) ?? 0;
-      const addR = props.get(11) ?? 0;
-      const addG = props.get(12) ?? 0;
-      const addB = props.get(13) ?? 0;
-      if (mono || reverse || bright || dark || rate || addR || addG || addB) hasActive = true;
-      agg.mono = Math.max(agg.mono, mono);
-      agg.reverse = Math.max(agg.reverse, reverse);
-      agg.bright = Math.max(agg.bright, bright);
-      agg.dark = Math.max(agg.dark, dark);
-      if (rate > agg.colorRate) {
-        agg.colorRate = rate;
-        agg.colorR = props.get(7) ?? 0;
-        agg.colorG = props.get(8) ?? 0;
-        agg.colorB = props.get(9) ?? 0;
-      }
-      agg.addR = Math.max(agg.addR, addR);
-      agg.addG = Math.max(agg.addG, addG);
-      agg.addB = Math.max(agg.addB, addB);
-      for (const [channel, ev] of events) {
-        if (ev.mode === 0 && now >= ev.endAt) continue;
-        const prop = channel - 14;
-        if (prop >= 0 && prop <= 13) {
-          activeEvents.set(prop, ev);
-          hasActive = true;
-        }
-      }
-      if (hasActive) {
-        const endOrder = props.get(29) ?? 0;
-        if (key.startsWith('70.') || endOrder >= mwndOrder) affectAll = true;
-      }
-    }
-    agg.affectAll = affectAll;
-    if (activeEvents.size) agg.events = activeEvents;
-    this.display.setScreenEffect(agg);
+    siglusApplyScreenEffects(this as unknown as SiglusScreenEffectState);
   }
 
   private frameActionCounter(

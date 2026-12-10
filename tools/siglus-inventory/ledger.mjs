@@ -403,9 +403,14 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     }
     // Stage Effect (S.4.*)
     if (parts[1] === '4') {
+      const screenEffectsSrc = sourceText['src/engines/siglus/screen-effects.ts'] ?? '';
       return {
-        implemented: playerSrc.includes('private effectProperty(') && playerSrc.includes('private async effectCommand('),
-        handler: 'src/engines/siglus/player.ts#effectCommand',
+        implemented:
+          (playerSrc.includes('private effectProperty(') &&
+            playerSrc.includes('private async effectCommand(')) ||
+          (screenEffectsSrc.includes('export function siglusEffectProperty(') &&
+            screenEffectsSrc.includes('export async function siglusEffectCommand(')),
+        handler: 'src/engines/siglus/screen-effects.ts#siglusEffectCommand',
       };
     }
     // Stage ObjBtnGroup (S.6.*)
@@ -592,6 +597,13 @@ function resolveAnchorForPath(pathStr) {
       anchor: 'dispatcher.group',
       name: 'stage.objbtngroup',
       ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+    };
+  }
+  if ((root === 37 || root === 38 || root === 49) && parts[1] === 4) {
+    return {
+      anchor: 'dispatcher.effectlist',
+      name: 'stage.effectlist',
+      ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/screen-effects.ts'],
     };
   }
   if (root === 65 && parts.includes(2) && parts.length >= 5) {
