@@ -290,6 +290,11 @@ const PLATFORM_BOUNDARY_PATHS = new Set(['46.10', '92.2', '92.7', '92.11']);
 
 export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   const playerSrc = sourceText['src/engines/siglus/player.ts'] ?? '';
+  const syscomSrc =
+    sourceText['src/engines/siglus/syscom-state.ts'] ??
+    (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/syscom-state.ts'))
+      ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/syscom-state.ts'), 'utf8')
+      : '');
   const vmSrc = sourceText['src/engines/siglus/vm.ts'] ?? '';
   if (PLATFORM_BOUNDARY_PATHS.has(pathStr)) {
     return {implemented: false, handler: 'platform_boundary'};
@@ -430,6 +435,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     const m = Number(parts[1]);
     const headerEnd = playerSrc.indexOf('export interface SiglusGame');
     const sysBody =
+      syscomSrc +
+      '\n' +
       playerSrc.slice(0, headerEnd > 0 ? headerEnd : 5000) +
       '\n' +
       playerSrc.slice(playerSrc.indexOf('if (root === 63) {'), playerSrc.indexOf('if (root === 64 && (member === 0'));
@@ -456,6 +463,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     const m = Number(parts.at(-1));
     const headerEnd = playerSrc.indexOf('export interface SiglusGame');
     const scriptBody =
+      syscomSrc +
+      '\n' +
       playerSrc.slice(0, headerEnd > 0 ? headerEnd : 5000) +
       '\n' +
       playerSrc.slice(playerSrc.indexOf('if (root === 64 && (member === 0'), playerSrc.indexOf('if (root === 97 && member === -1'));

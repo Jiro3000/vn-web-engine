@@ -1883,7 +1883,7 @@ test('parseSpaceHideObjectIds and parseMwndColors resolve config keys accurately
 });
 
 test('Audit B: DrawObject persistent field parity across SerializedDrawObject, serialize/deserialize, and copyObject', () => {
-  const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
+  const objectEventsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'object-events.ts'), 'utf8');
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
 
   const extractInterfaceFields = (src, name) => {
@@ -1920,8 +1920,8 @@ test('Audit B: DrawObject persistent field parity across SerializedDrawObject, s
     return fields;
   };
 
-  const drawFields = extractInterfaceFields(displaySrc, 'DrawObject');
-  const serFields = new Set(extractInterfaceFields(displaySrc, 'SerializedDrawObject'));
+  const drawFields = extractInterfaceFields(objectEventsSrc, 'DrawObject');
+  const serFields = new Set(extractInterfaceFields(objectEventsSrc, 'SerializedDrawObject'));
   const ephemeralFields = new Set([
     'frames',
     'movie',
@@ -1933,9 +1933,9 @@ test('Audit B: DrawObject persistent field parity across SerializedDrawObject, s
     'movementElapsed',
   ]);
 
-  const serFnStart = displaySrc.indexOf('export function serializeDrawObject(');
-  const serFnEnd = displaySrc.indexOf('\n}\n', serFnStart);
-  const serFnBody = displaySrc.slice(serFnStart, serFnEnd);
+  const serFnStart = objectEventsSrc.indexOf('export function serializeDrawObject(');
+  const serFnEnd = objectEventsSrc.indexOf('\n}\n', serFnStart);
+  const serFnBody = objectEventsSrc.slice(serFnStart, serFnEnd);
 
   const deserStart = playerSrc.indexOf('private async deserializeDrawObject(');
   const deserEnd = playerSrc.indexOf('\n  private saveSlotAddress(', deserStart);
@@ -1957,10 +1957,10 @@ test('Audit B: DrawObject persistent field parity across SerializedDrawObject, s
     );
   }
 
-  // Verify copyObject deep-clones every mutable array/object field so back/front never alias
-  const copyStart = playerSrc.indexOf('private copyObject(');
-  const copyEnd = playerSrc.indexOf('\n  private backgroundName(', copyStart);
-  const copyBody = playerSrc.slice(copyStart, copyEnd);
+  // Verify copySiglusDrawObject deep-clones every mutable array/object field so back/front never alias
+  const copyStart = objectEventsSrc.indexOf('export function copySiglusDrawObject(');
+  const copyEnd = objectEventsSrc.indexOf('\nexport function copySiglusDrawObjects(', copyStart);
+  const copyBody = objectEventsSrc.slice(copyStart, copyEnd);
   for (const mutableField of [
     'text',
     'number',

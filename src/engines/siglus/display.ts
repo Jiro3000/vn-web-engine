@@ -1,5 +1,4 @@
 import {readsFreshBytes, type ByteSource} from '../../core/source.js';
-import {siglusTruncateInt32} from './math.js';
 import {BrowserWindowDisplayHost} from '../../platform/browser-window-display.js';
 import {WorkerPool} from '../../platform/worker-pool.js';
 import {
@@ -10,24 +9,94 @@ import {
 } from '../../text/dom-text-style.js';
 import {readSfntFontMetadata} from '../../formats/sfnt.js';
 import {readBrowserLocalFontMetadata} from '../../text/browser-local-fonts.js';
-import {
-  enumerateGdiFontFamiliesW,
-  type GdiEnumeratedFamily,
-} from '../../text/gdi-font-families.js';
+import {enumerateGdiFontFamiliesW} from '../../text/gdi-font-families.js';
 import {readGan} from '../../formats/siglus/gan.js';
-import {G00Image, type G00Frame} from '../../formats/siglus/g00.js';
+import {G00Image} from '../../formats/siglus/g00.js';
 import {readSiglusToneCurves, type SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
 import {captureLayers, encodeCaptureBmp} from './capture.js';
 import {
-  consumeSiglusHold,
-  newSiglusHoldEntry,
-  peekSiglusHold,
-  updateSiglusHold,
-  type SiglusHoldEntry,
-} from './joypad.js';
+  clearSiglusKeyBank,
+  clearSiglusMouseKeys,
+  consumeSiglusKeyHold,
+  consumeSiglusMouseHold,
+  createSiglusMouseKeyState,
+  readSiglusMouseButtonState,
+  readSiglusVirtualKeyState,
+  recordSiglusKeyEvent,
+  sampleSiglusKeyBank,
+  sampleSiglusMouseKeys,
+  type SiglusDownUpPhase,
+  type SiglusKeyBankState,
+  type SiglusMouseKeyState,
+} from './input-state.js';
+import type {SiglusHoldEntry} from './joypad.js';
 import type {G00WorkerRequest, G00WorkerResponse} from './g00-worker.js';
 import {siglusFontShadow, type SiglusFontChoice} from './configuration.js';
+import {
+  compositeReverseSubtract,
+  evalObjectIntEvent,
+  objectGanElapsed,
+  orderedObjects,
+  serializeDrawObject,
+  type BackgroundPan,
+  type DrawObject,
+  type Graphic,
+  type ObjectIntEvent,
+  type ScreenEffectState,
+  type SerializedDrawObject,
+  type SiglusBackground,
+  type SiglusCaptureOptions,
+  type SiglusCastPlacement,
+  type SiglusFrameAction,
+  type SiglusGanCheckpoint,
+  type SiglusMovieEffectCheckpoint,
+  type SiglusRectangleEffectCheckpoint,
+} from './object-events.js';
+import {
+  SIGLUS_KINSOKU_CODES,
+  createSiglusHangingIndentState,
+  embeddedCut,
+  isCompositeGraphic,
+  layoutSiglusCompositeLayers,
+  mergeSiglusSystemFontChoices,
+  parseSiglusCompositeSpec,
+  selectionOpenAnimation,
+  splitSiglusEmojiTokens,
+  stepSiglusHangingIndent,
+  type SiglusCompositeLayerSpec,
+  type SiglusEmojiSegment,
+  type SiglusHistoryEntry,
+  type SiglusMessageSnapshot,
+  type SiglusTextFragment,
+} from './text-layout.js';
+export {
+  compositeReverseSubtract,
+  evalObjectIntEvent,
+  layoutSiglusCompositeLayers,
+  mergeSiglusSystemFontChoices,
+  orderedObjects,
+  parseSiglusCompositeSpec,
+  selectionOpenAnimation,
+  serializeDrawObject,
+  splitSiglusEmojiTokens,
+  type BackgroundPan,
+  type DrawObject,
+  type Graphic,
+  type ObjectIntEvent,
+  type ScreenEffectState,
+  type SerializedDrawObject,
+  type SiglusBackground,
+  type SiglusCaptureOptions,
+  type SiglusCastPlacement,
+  type SiglusCompositeLayerSpec,
+  type SiglusEmojiSegment,
+  type SiglusFrameAction,
+  type SiglusGanCheckpoint,
+  type SiglusHistoryEntry,
+  type SiglusMovieEffectCheckpoint,
+  type SiglusRectangleEffectCheckpoint,
+};
 import {
   computeAlignedNameLeft,
   computeColorMatrix,
@@ -91,372 +160,6 @@ const WORKER_BITMAP_MIN_PIXELS = 128 * 1024;
 const compactCastCode = /^(bs[123]_)?([a-z][a-z0-9]\d\d_\d\d)(?:_act_)?$/i;
 const castDirections = [2, 6, 1, 4, 3, 5, 7, 8, 9];
 
-interface SiglusTextFragment {
-  text: string;
-  ruby?: string;
-  color?: number;
-  /** Active layer font size at append time (native layer +0xf0); absence = window default. */
-  size?: number;
-  /** Pen shift relative to the text base at append time (op84 layer +0xe8/+0xec). */
-  penShift?: {x: number; y: number};
-  emoji?: {index: number; flag: number; size: number};
-}
-
-export interface SiglusHistoryEntry {
-  name: string;
-  text: readonly SiglusTextFragment[];
-  voices: readonly {id: number; character?: number}[];
-}
-
-interface SiglusMessageSnapshot extends Omit<SiglusHistoryEntry, 'voices'> {
-  face?: string;
-  faceCostume?: string;
-  index: number;
-  size?: number;
-  slideTime?: number;
-  position?: readonly [number, number];
-  textColors?: [number, number][];
-  penOffset?: {x: number; y: number};
-  layerTuple?: {values: number[]; enabled: boolean};
-}
-
-export interface Graphic {
-  image: CanvasImageSource;
-  width: number;
-  height: number;
-  x: number;
-  y: number;
-  centerX: number;
-  centerY: number;
-  contentBounds?: G00Frame['contentBounds'];
-  pixels?: Uint8ClampedArray;
-}
-
-export interface SiglusCaptureOptions {
-  limit?: readonly [order: number, layer: number];
-  overlay?: string;
-  size?: readonly [width: number, height: number];
-}
-
-export interface ObjectIntEvent {
-  mode: 0 | 1 | 2;
-  from: number;
-  target: number;
-  duration: number;
-  delay: number;
-  easing: number;
-  started: number;
-  endAt: number;
-  savedElapsed?: number;
-  anchored?: boolean;
-}
-
-export interface ScreenEffectState {
-  x?: number;
-  y?: number;
-  z?: number;
-  mono: number;
-  reverse: number;
-  bright: number;
-  dark: number;
-  colorR: number;
-  colorG: number;
-  colorB: number;
-  colorRate: number;
-  addR: number;
-  addG: number;
-  addB: number;
-  /** True when effect covers message/overlays (screen.effect 70.31.* or endOrder >= mwndOrder). */
-  affectAll?: boolean;
-  /** Active animated intEvent channels keyed by effect prop index 0..13. */
-  events?: ReadonlyMap<number, ObjectIntEvent>;
-}
-
-/**
- * Pixel-exact D3D9 D3DBLENDOP_REVSUBTRACT (blend mode 2) for composite G00 layers:
- * dstRGB = max(0, dstRGB - trunc(srcRGB * srcA / 255)), preserving dstA.
- */
-export function compositeReverseSubtract(
-  dstData: Uint8ClampedArray,
-  dstWidth: number,
-  dstHeight: number,
-  srcData: Uint8ClampedArray,
-  srcWidth: number,
-  srcHeight: number,
-  drawX: number,
-  drawY: number,
-): void {
-  const ox = Math.trunc(drawX);
-  const oy = Math.trunc(drawY);
-  const x0 = Math.max(0, ox);
-  const y0 = Math.max(0, oy);
-  const x1 = Math.min(dstWidth, ox + srcWidth);
-  const y1 = Math.min(dstHeight, oy + srcHeight);
-  for (let y = y0; y < y1; y++) {
-    const sy = y - oy;
-    for (let x = x0; x < x1; x++) {
-      const sx = x - ox;
-      const si = (sy * srcWidth + sx) * 4;
-      const sa = srcData[si + 3]!;
-      if (sa === 0) continue;
-      const di = (y * dstWidth + x) * 4;
-      dstData[di] = Math.max(0, dstData[di]! - Math.trunc((srcData[si]! * sa) / 255));
-      dstData[di + 1] = Math.max(0, dstData[di + 1]! - Math.trunc((srcData[si + 1]! * sa) / 255));
-      dstData[di + 2] = Math.max(0, dstData[di + 2]! - Math.trunc((srcData[si + 2]! * sa) / 255));
-    }
-  }
-}
-
-/**
- * Evaluates a Siglus object intEvent at timestamp `now`, returning undefined once a one-shot event finishes.
- * Matches native 1.1.141.3 0x5d3d40: signed elapsed = (now - started) - delay, integer truncation via Math.trunc.
- */
-export function evalObjectIntEvent(ev: ObjectIntEvent, now: number): number | undefined {
-  let t = now - ev.started - ev.delay;
-  if (ev.mode === 0 && t >= ev.duration) return undefined;
-  if (t <= 0) return ev.from;
-  // Native 0x5d3d40: mode1/2 take signed idiv remainders (0x5d3d8c/0x5d3d9b),
-  // so negative durations fold through JS % (truncated, same remainder sign
-  // as x86 idiv for t>0). Duration 0 would trap idiv-by-zero natively; keep
-  // the target shortcut only for that crashing case.
-  if (ev.duration === 0) return ev.target;
-  if (ev.mode === 1) {
-    t = t % ev.duration;
-  } else if (ev.mode === 2) {
-    t = t % (ev.duration * 2);
-    if (t > ev.duration) t = ev.duration * 2 - t;
-  }
-  // Native 0x5d3d40: (target-from) is a wrapping int32 sub (0x5d3db3 /
-  // 0x5d3df7 / 0x5d3e3f) converted to f64; finals store via cvttsd2si
-  // (saturates to INT32_MIN out of range, 0x5d3de4/0x5d3e29/0x5d3e6b).
-  const delta = (ev.target - ev.from) | 0;
-  if (ev.easing === 0) return siglusTruncateInt32((delta * t) / ev.duration + ev.from);
-  if (ev.easing === 1) return siglusTruncateInt32(((delta * t * t) / ev.duration) / ev.duration + ev.from);
-  if (ev.easing === 2) {
-    const rem = t - ev.duration;
-    return siglusTruncateInt32(ev.target - ((delta * rem * rem) / ev.duration) / ev.duration);
-  }
-  return undefined;
-}
-
-/**
- * Merges enumerated system fonts into the registered choices, mirroring
- * native 0x6beb80's final list: SHIFTJIS (0x80) charsets only, no '@'
- * vertical faces, deduped by name (bundled FONT_FILE entries win), sorted
- * by name (Pillar2 #348).
- */
-export function mergeSiglusSystemFontChoices(
-  choices: SiglusFontChoice[],
-  families: readonly GdiEnumeratedFamily[],
-): void {
-  const system = families
-    .filter(({name, charset}) => charset === 128 && !name.startsWith('@'))
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  const known = new Set(choices.map(({name}) => name));
-  for (const {name, fixedPitch} of system) {
-    if (known.has(name)) continue;
-    known.add(name);
-    choices.push({name, family: name, proportional: !fixedPitch});
-  }
-}
-
-interface ObjectGanCheckpoint {
-  file: string;
-  sequence?: number;
-  loop?: boolean;
-  elapsed?: number;
-}
-
-export interface DrawObject {
-  type?: number;
-  name: string;
-  frames: (Graphic | undefined)[];
-  x: number;
-  y: number;
-  z?: number;
-  visible: boolean;
-  layer?: number;
-  order?: number;
-  world?: number;
-  transparency?: number;
-  trOffsets?: number[];
-  flags?: number[];
-  pattern: number;
-  scale?: readonly [number, number];
-  scaleZ?: number;
-  scaleEvents?: DrawObject['positionEvents'];
-  rotateX?: number;
-  rotateY?: number;
-  rotateZ?: number;
-  center?: readonly [number, number];
-  centerZ?: number;
-  centerRep?: readonly [number, number];
-  centerRepZ?: number;
-  colorProps?: {
-    bright?: number;
-    dark?: number;
-    mono?: number;
-    reverse?: number;
-    colorR?: number;
-    colorG?: number;
-    colorB?: number;
-    colorRate?: number;
-    addR?: number;
-    addG?: number;
-    addB?: number;
-  };
-  intEvents?: Map<string, ObjectIntEvent>;
-  mask?: number;
-  blend?: number;
-  tonecurveNo?: number;
-  wipeCopy?: boolean;
-  wipeErase?: boolean;
-  clickDisable?: boolean;
-  fogUse?: boolean;
-  culling?: boolean;
-  alphaTest3d?: boolean;
-  alphaBlend3d?: boolean;
-  lightNo?: number;
-  childSortType?: number;
-  emoteRepX?: number;
-  emoteRepY?: number;
-  emote?: {
-    arg0: number;
-    arg1: number;
-    named0: number;
-    named1: number;
-    slots: {name: string; value: number}[];
-  };
-  rect?: {
-    left: number;
-    top: number;
-    right: number;
-    bottom: number;
-    r: number;
-    g: number;
-    b: number;
-    a: number;
-  };
-  positionEvents?: Partial<
-    Record<
-      'x' | 'y',
-      {
-        from: number;
-        started: number;
-        time: KeyframeAnimationOptions;
-        savedElapsed?: number;
-        anchored?: boolean;
-      }
-    >
-  >;
-  positionOffsets?: Partial<Record<'x' | 'y' | 'z', number[]>>;
-  offsetEventCounts?: Partial<Record<'x' | 'y' | 'z' | 'tr', number>>;
-  frameActionChannelCount?: number;
-  offsetEvents?: Partial<
-    Record<
-      'x' | 'y',
-      Map<
-        number,
-        {
-          from: number;
-          to?: number;
-          started: number;
-          time: KeyframeAnimationOptions;
-          anchored?: boolean;
-        }
-      >
-    >
-  >;
-  patternCycle?: {
-    count: number;
-    duration: number;
-    started: number;
-    savedElapsed?: number;
-    anchored?: boolean;
-  };
-  button?: {
-    id: number;
-    group: number;
-    groupNo?: number;
-    actionNo?: number;
-    seNo?: number;
-    buttonCall?: {scene: string; command: string};
-  };
-  buttonCall?: {scene: string; command: string};
-  children?: Map<number, DrawObject>;
-  childCount?: number;
-  movie?: SiglusOmvPlayback;
-  movieMeta?: {loop: boolean; autoFree: boolean; readyOnly: boolean; realTime?: boolean};
-  text?: {
-    value: string;
-    font?: string;
-    size: number;
-    bold: boolean;
-    shadow: number;
-    spaceX?: number;
-    spaceY?: number;
-    maxChars?: number;
-    color?: number;
-    shadowColor?: number;
-    outlineColor?: number;
-    shadowMode?: number;
-  };
-  weather?: {mode: 0 | 1 | 2; params: Record<number, number>; started: number};
-  gan?: ObjectGanCheckpoint & {started?: number};
-  number?: {
-    value: number;
-    ketaMax: number;
-    dispZero: number;
-    dispSign: number;
-    tumeruSign: number;
-    spaceMod: number;
-    space: number;
-  };
-  clip?: [number, number, number, number, number];
-  sourceClipEnabled?: boolean;
-  sourceClipBounds?: [number, number, number, number];
-  renderFlags?: number;
-  pushKeep?: number;
-  alphaTest?: number;
-  disabled?: boolean;
-  buttonState?: 'normal' | 'select' | 'disable';
-  slotId?: number;
-  opacity?: [target: number, duration: number, delay: number, easing: number, start: number];
-  opacityStarted?: number;
-  opacityElapsed?: number;
-  horizontalMotion?: {
-    from: number;
-    duration: number;
-    delay: number;
-    easing: number;
-    started: number;
-    savedElapsed?: number;
-    anchored?: boolean;
-  };
-  movement?: [target: number, duration: number, delay: number, easing: number, start: number];
-  movementStarted?: number;
-  movementElapsed?: number;
-}
-
-export interface SiglusGanCheckpoint {
-  slot?: number;
-  name: string;
-  sequence: number;
-  loop: boolean;
-  x: number;
-  y: number;
-  elapsed: number;
-}
-
-export interface SiglusMovieEffectCheckpoint {
-  slot: number;
-  name: string;
-  layer: number;
-  scale: readonly [number, number];
-  loop: boolean;
-  elapsed: number;
-}
-
 type GanLayer = {
   checkpoint: SiglusGanCheckpoint;
   layer: HTMLElement;
@@ -467,494 +170,10 @@ type MovieEffectLayer = {
   layer: HTMLElement;
   movie: SiglusOmvPlayback;
 };
-export interface SiglusRectangleEffectCheckpoint {
-  slot: number;
-  layer: number;
-  rectangles: readonly (readonly [x: number, y: number, width: number, height: number])[];
-  rgba: readonly [number, number, number, number];
-  retire?: boolean;
-}
-
 type RectangleEffect = {geometry: SiglusRectangleEffectCheckpoint};
 type StageEffect = GanLayer | MovieEffectLayer | RectangleEffect;
-type BackgroundPan = {
-  from: [number, number];
-  to: [number, number];
-  time: number;
-  scale?: [number, number];
-};
-export type SiglusBackground = {name: string; pan?: BackgroundPan};
-
-export interface SiglusCastPlacement {
-  position: [x: number, y: number];
-  drawOrder?: [layer: number, objectId: number];
-}
-
-export interface SiglusFrameAction {
-  id: number;
-  type: string;
-  state: number | undefined;
-  slot: number | undefined;
-  sound: number;
-  call: string | undefined;
-}
-
-export interface SerializedDrawObject {
-  type?: number;
-  name: string;
-  x: number;
-  y: number;
-  z?: number;
-  visible: boolean;
-  layer?: number;
-  order?: number;
-  world?: number;
-  transparency?: number;
-  opacity?: {values: NonNullable<DrawObject['opacity']>; elapsed: number};
-  trOffsets?: number[];
-  flags?: number[];
-  pattern: number;
-  scale?: [number, number];
-  scaleZ?: number;
-  scaleEvents?: Partial<
-    Record<'x' | 'y', {from: number; elapsed: number; time: KeyframeAnimationOptions}>
-  >;
-  rotateX?: number;
-  rotateY?: number;
-  rotateZ?: number;
-  center?: [number, number];
-  centerZ?: number;
-  centerRep?: [number, number];
-  centerRepZ?: number;
-  colorProps?: DrawObject['colorProps'];
-  intEvents?: [
-    string,
-    {
-      mode: 0 | 1 | 2;
-      from: number;
-      target: number;
-      duration: number;
-      delay: number;
-      easing: number;
-      elapsed: number;
-    },
-  ][];
-  mask?: number;
-  blend?: number;
-  tonecurveNo?: number;
-  wipeCopy?: boolean;
-  wipeErase?: boolean;
-  clickDisable?: boolean;
-  fogUse?: boolean;
-  culling?: boolean;
-  alphaTest3d?: boolean;
-  alphaBlend3d?: boolean;
-  lightNo?: number;
-  childSortType?: number;
-  emoteRepX?: number;
-  emoteRepY?: number;
-  emote?: DrawObject['emote'];
-  rect?: DrawObject['rect'];
-  positionEvents?: Partial<
-    Record<'x' | 'y', {from: number; elapsed: number; time: KeyframeAnimationOptions}>
-  >;
-  positionOffsets?: DrawObject['positionOffsets'];
-  offsetEventCounts?: DrawObject['offsetEventCounts'];
-  offsetEvents?: Partial<Record<'x' | 'y', [number, {
-    from: number;
-    to?: number;
-    elapsed: number;
-    time: KeyframeAnimationOptions;
-  }][]>>;
-  patternCycle?: {count: number; duration: number; elapsed: number};
-  frameActionChannelCount?: number;
-  button?: DrawObject['button'];
-  buttonCall?: {scene: string; command: string};
-  childCount?: number;
-  children?: [number, SerializedDrawObject][];
-  movieMeta?: DrawObject['movieMeta'];
-  text?: DrawObject['text'];
-  weather?: {mode: 0 | 1 | 2; params: Record<number, number>};
-  gan?: ObjectGanCheckpoint;
-  number?: DrawObject['number'];
-  clip?: [number, number, number, number, number];
-  /** Bounds saved by older browser builds before the clip command shared the property fields. */
-  sourceClip?: [number, number, number, number];
-  sourceClipEnabled?: boolean;
-  sourceClipBounds?: [number, number, number, number];
-  renderFlags?: number;
-  pushKeep?: number;
-  alphaTest?: number;
-  disabled?: boolean;
-  buttonState?: 'normal' | 'select' | 'disable';
-  horizontalMotion?: {
-    from: number;
-    duration: number;
-    delay: number;
-    easing: number;
-    elapsed: number;
-  };
-  movement?: {values: NonNullable<DrawObject['movement']>; elapsed: number};
-}
-
-function objectGanElapsed(gan: NonNullable<DrawObject['gan']>, now: number): number {
-  return (gan.elapsed ?? 0) + (gan.started === undefined ? 0 : Math.max(0, now - gan.started));
-}
-
-export function serializeDrawObject(
-  object: DrawObject,
-  now = performance.now(),
-): SerializedDrawObject {
-  const opacityElapsed = object.opacityStarted === undefined
-    ? (object.opacityElapsed ?? 0)
-    : Math.max(0, now - object.opacityStarted);
-  const offsetEvents: NonNullable<SerializedDrawObject['offsetEvents']> = {};
-  for (const axis of ['x', 'y'] as const) {
-    const events = object.offsetEvents?.[axis];
-    if (!events?.size) continue;
-    for (const [index, event] of events) {
-      const elapsed = Math.max(0, now - event.started);
-      const infinite = event.time.iterations === Infinity;
-      if (!infinite && elapsed + 1e-6 >= Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)) continue;
-      (offsetEvents[axis] ??= []).push([
-        index,
-        {
-          from: event.from,
-          ...(event.to !== undefined ? {to: event.to} : {}),
-          elapsed,
-          time: {...event.time},
-        },
-      ]);
-    }
-  }
-  const serializeAxisEvents = (
-    events?: DrawObject['positionEvents'],
-  ): SerializedDrawObject['positionEvents'] => {
-    if (!events) return undefined;
-    const out: NonNullable<SerializedDrawObject['positionEvents']> = {};
-    for (const axis of ['x', 'y'] as const) {
-      const ev = events[axis];
-      if (!ev) continue;
-      const elapsed = ev.savedElapsed ?? Math.max(0, now - ev.started);
-      const infinite = ev.time.iterations === Infinity;
-      if (!infinite && elapsed + 1e-6 >= Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0)) continue;
-      out[axis] = {from: ev.from, elapsed, time: {...ev.time}};
-    }
-    return out.x || out.y ? out : undefined;
-  };
-  const intEvents: NonNullable<SerializedDrawObject['intEvents']> = [];
-  for (const [key, ev] of object.intEvents ?? []) {
-    const elapsed = ev.savedElapsed ?? Math.max(0, now - ev.started);
-    if (ev.mode === 0 && elapsed + 1e-6 >= ev.duration + ev.delay) continue;
-    intEvents.push([
-      key,
-      {
-        mode: ev.mode,
-        from: ev.from,
-        target: ev.target,
-        duration: ev.duration,
-        delay: ev.delay,
-        easing: ev.easing,
-        elapsed,
-      },
-    ]);
-  }
-  const horizontalElapsed = object.horizontalMotion
-    ? (object.horizontalMotion.savedElapsed ?? Math.max(0, now - object.horizontalMotion.started))
-    : 0;
-  const movementElapsed = object.movement
-    ? (object.movementElapsed ??
-      (object.movementStarted === undefined ? 0 : Math.max(0, now - object.movementStarted)))
-    : 0;
-  return {
-    type: object.type,
-    name: object.name,
-    x: object.x,
-    y: object.y,
-    z: object.z,
-    visible: object.visible,
-    layer: object.layer,
-    order: object.order,
-    world: object.world,
-    transparency: object.transparency,
-    // 1.1.137.0 saves and restores the active transparency event at 0x5e90a2 and 0x5ea941.
-    opacity: object.opacity && opacityElapsed < object.opacity[1] + object.opacity[2]
-      ? {values: [...object.opacity], elapsed: opacityElapsed}
-      : undefined,
-    trOffsets: object.trOffsets?.slice(),
-    flags: object.flags?.slice(),
-    pattern: object.pattern,
-    scale: object.scale ? [object.scale[0], object.scale[1]] : undefined,
-    scaleZ: object.scaleZ,
-    scaleEvents: serializeAxisEvents(object.scaleEvents),
-    rotateX: object.rotateX,
-    rotateY: object.rotateY,
-    rotateZ: object.rotateZ,
-    center: object.center ? [object.center[0], object.center[1]] : undefined,
-    centerZ: object.centerZ,
-    centerRep: object.centerRep ? [object.centerRep[0], object.centerRep[1]] : undefined,
-    centerRepZ: object.centerRepZ,
-    colorProps: object.colorProps ? {...object.colorProps} : undefined,
-    intEvents: intEvents.length ? intEvents : undefined,
-    mask: object.mask,
-    blend: object.blend,
-    tonecurveNo: object.tonecurveNo,
-    wipeCopy: object.wipeCopy,
-    wipeErase: object.wipeErase,
-    clickDisable: object.clickDisable,
-    fogUse: object.fogUse,
-    culling: object.culling,
-    alphaTest3d: object.alphaTest3d,
-    alphaBlend3d: object.alphaBlend3d,
-    lightNo: object.lightNo,
-    childSortType: object.childSortType,
-    emoteRepX: object.emoteRepX,
-    emoteRepY: object.emoteRepY,
-    emote: object.emote
-      ? {...object.emote, slots: object.emote.slots.map((slot) => ({...slot}))}
-      : undefined,
-    rect: object.rect ? {...object.rect} : undefined,
-    positionEvents: serializeAxisEvents(object.positionEvents),
-    positionOffsets: object.positionOffsets
-      ? {
-          x: object.positionOffsets.x?.slice(),
-          y: object.positionOffsets.y?.slice(),
-          ...(object.positionOffsets.z ? {z: object.positionOffsets.z.slice()} : {}),
-        }
-      : undefined,
-    offsetEventCounts: object.offsetEventCounts && {...object.offsetEventCounts},
-    offsetEvents: offsetEvents.x || offsetEvents.y ? offsetEvents : undefined,
-    patternCycle: object.patternCycle
-      ? {
-          count: object.patternCycle.count,
-          duration: object.patternCycle.duration,
-          elapsed: object.patternCycle.savedElapsed ?? Math.max(0, now - object.patternCycle.started),
-        }
-      : undefined,
-    frameActionChannelCount: object.frameActionChannelCount,
-    button: object.button ? {...object.button} : undefined,
-    buttonCall: object.buttonCall ? {...object.buttonCall} : undefined,
-    childCount: object.childCount,
-    children: object.children?.size
-      ? [...object.children].map(([id, child]) => [id, serializeDrawObject(child, now)])
-      : undefined,
-    movieMeta: object.movieMeta ? {...object.movieMeta} : undefined,
-    text: object.text ? {...object.text} : undefined,
-    weather: object.weather
-      ? {mode: object.weather.mode, params: {...object.weather.params}}
-      : undefined,
-    gan: object.gan
-      ? {
-          file: object.gan.file,
-          sequence: object.gan.sequence,
-          loop: object.gan.loop,
-          // Siglus 1.1.134.0 saves and restores the GAN clock at 0x68801d and 0x688242.
-          elapsed:
-            object.gan.sequence === undefined
-              ? undefined
-              : Math.floor(objectGanElapsed(object.gan, now)),
-        }
-      : undefined,
-    number: object.number ? {...object.number} : undefined,
-    clip: object.clip ? [...object.clip] : undefined,
-    sourceClipEnabled: object.sourceClipEnabled,
-    sourceClipBounds: object.sourceClipBounds ? [...object.sourceClipBounds] : undefined,
-    renderFlags: object.renderFlags,
-    pushKeep: object.pushKeep,
-    alphaTest: object.alphaTest,
-    disabled: object.disabled,
-    buttonState: object.buttonState,
-    horizontalMotion:
-      object.horizontalMotion &&
-      horizontalElapsed + 1e-6 < object.horizontalMotion.duration + object.horizontalMotion.delay
-        ? {
-            from: object.horizontalMotion.from,
-            duration: object.horizontalMotion.duration,
-            delay: object.horizontalMotion.delay,
-            easing: object.horizontalMotion.easing,
-            elapsed: horizontalElapsed,
-          }
-        : undefined,
-    movement:
-      object.movement && movementElapsed + 1e-6 < object.movement[1] + object.movement[2]
-        ? {values: [...object.movement], elapsed: movementElapsed}
-        : undefined,
-  };
-}
-
-export function orderedObjects(
-  objects: ReadonlyMap<number, DrawObject>,
-  assignSlotId = false,
-  childSortType = 0,
-): DrawObject[] {
-  const visible: [number, DrawObject][] = [];
-  objects.forEach((object, slot) => {
-    if (object.visible) visible.push([slot, object]);
-  });
-  return visible
-    .sort(
-      ([a, first], [b, second]) =>
-        (childSortType === 1 ? (second.z ?? 0) - (first.z ?? 0) : 0) ||
-        (first.order ?? 0) - (second.order ?? 0) ||
-        (first.layer ?? 0) - (second.layer ?? 0) ||
-        a - b,
-    )
-    .map(([id, object]) => {
-      if (assignSlotId) object.slotId = id;
-      return object;
-    });
-}
 
 const registeredNumberProperties = new Set<string>();
-
-const explicitCompositeDimPattern = /^\(\s*([+-]?\d+)\s*,\s*([+-]?\d+)\s*\)$/;
-const compositeLayerPattern =
-  /^([^()]+?)(?:\(\s*([+-]?\d+)\s*,\s*([+-]?\d+)(?:\s*,\s*([+-]?\d+))?(?:\s*,\s*blend\s*=\s*([+-]?\d+))?\s*\))?$/;
-
-/** A parsed layer entry inside a Siglus composite graphic specification. */
-export interface SiglusCompositeLayerSpec {
-  part: string;
-  name: string;
-  dx: number;
-  dy: number;
-  pattern: number;
-  blend?: string;
-}
-
-/**
- * Pillar2 #837 (0x5c0c60 open triple at [this+0x1ac]): per-item open-anime
- * keyframes. Type 1 is alpha-only; types 2-6 also slide from a full stage
- * dimension away with quadratic ease-out: 2 = -width X (stagger reversed:
- * adjusted elapsed = elapsed-(count-rem)*50, 0x5c0d74), 3 = +width X
- * (0x5c0ec7), 4 = -height Y (0x5c1053), 5 = +height Y (0x5c0fad), 6 =
- * alternating ±height by remainder parity (testb $1,%bl at 0x5c101c).
- * Types 3-6 stagger adjusted = elapsed-rem*50 (50ms per item).
- */
-export function selectionOpenAnimation(
-  type: number,
-  index: number,
-  count: number,
-  width: number,
-  height: number,
-): {keyframes: {opacity: number; transform?: string}[]; delay: number} {
-  const from =
-    type === 2
-      ? `translateX(${-width}px)`
-      : type === 3
-        ? `translateX(${width}px)`
-        : type === 4
-          ? `translateY(${-height}px)`
-          : type === 5
-            ? `translateY(${height}px)`
-            : type === 6
-              ? index % 2 === 0
-                ? `translateY(${height}px)`
-                : `translateY(${-height}px)`
-              : undefined;
-  if (!from) return {keyframes: [{opacity: 0}, {opacity: 1}], delay: 0};
-  const to = from.startsWith('translateX') ? 'translateX(0px)' : 'translateY(0px)';
-  const rem = count > 0 ? index % count : 0;
-  const delay = (type === 2 ? count - rem : rem) * 50;
-  return {
-    keyframes: [
-      {opacity: 0, transform: from},
-      {opacity: 1, transform: to},
-    ],
-    delay,
-  };
-}
-
-/** Parses a Siglus composite image string into optional canvas size and ordered layer specs. */
-export function parseSiglusCompositeSpec(specification: string): {
-  explicitDim?: {width: number; height: number};
-  layers: SiglusCompositeLayerSpec[];
-} {
-  // Pillar2 #911 (0x6bc150): native removes every U+0020 from the whole
-  // composite spec before the 0x635b60 tokeniser splits on '|'.
-  const tokens = specification
-    .replaceAll(' ', '')
-    .split('|')
-    .map((t) => t.trim())
-    .filter((t) => t.length > 0);
-  const explicitMatch = explicitCompositeDimPattern.exec(tokens[0] ?? '');
-  const explicitDim = explicitMatch
-    ? {width: Number(explicitMatch[1]), height: Number(explicitMatch[2])}
-    : undefined;
-  const partTokens = explicitDim ? tokens.slice(1) : tokens;
-  const layers = partTokens.map((part) => {
-    const layer = compositeLayerPattern.exec(part);
-    if (!layer) throw new Error('Invalid Siglus composite image component ' + part);
-    return {
-      part,
-      name: layer[1]!.trim(),
-      dx: Number(layer[2] ?? 0),
-      dy: Number(layer[3] ?? 0),
-      pattern: Number(layer[4] ?? 0),
-      blend: layer[5],
-    };
-  });
-  return {explicitDim, layers};
-}
-
-/** Computes composite surface dimensions, base center pivot, and per-layer blit coordinates. */
-export function layoutSiglusCompositeLayers(
-  layers: ReadonlyArray<{
-    frame: {width: number; height: number; x: number; y: number; centerX: number; centerY: number};
-    dx: number;
-    dy: number;
-  }>,
-  explicitDim?: {width: number; height: number},
-): {
-  width: number;
-  height: number;
-  baseX: number;
-  baseY: number;
-  baseCenterX: number;
-  baseCenterY: number;
-  placements: Array<{drawX: number; drawY: number}>;
-} {
-  let width = explicitDim ? explicitDim.width : 0;
-  let height = explicitDim ? explicitDim.height : 0;
-  let baseX = 0;
-  let baseY = 0;
-  let baseCenterX = 0;
-  let baseCenterY = 0;
-  if (!explicitDim && layers.length > 0) {
-    const first = layers[0]!;
-    baseX = first.frame.x;
-    baseY = first.frame.y;
-    baseCenterX = first.frame.centerX;
-    baseCenterY = first.frame.centerY;
-    width = first.frame.width;
-    height = first.frame.height;
-    for (const [idx, {frame, dx, dy}] of layers.entries()) {
-      if (idx === 0) continue;
-      const right = dx + baseCenterX + frame.x - frame.centerX + frame.width;
-      const bottom = dy + baseCenterY + frame.y - frame.centerY + frame.height;
-      if (right > width) width = right;
-      if (bottom > height) height = bottom;
-    }
-  }
-  const placements = layers.map(({frame, dx, dy}, idx) => ({
-    drawX: !explicitDim && idx === 0 ? dx : dx + baseCenterX + frame.x - frame.centerX,
-    drawY: !explicitDim && idx === 0 ? dy : dy + baseCenterY + frame.y - frame.centerY,
-  }));
-  return {width, height, baseX, baseY, baseCenterX, baseCenterY, placements};
-}
-
-function isCompositeGraphic(name: string): boolean {
-  const trimmed = name.trim();
-  return (
-    trimmed.includes('|') ||
-    /\(\s*[+-]?\d+\s*,\s*[+-]?\d+(?:\s*,\s*[+-]?\d+)?(?:\s*,\s*blend\s*=\s*[+-]?\d+)?\s*\)$/.test(trimmed)
-  );
-}
-
-function embeddedCut(files: ReadonlyMap<string, unknown>, name: string): [string, number] | undefined {
-  if (files.has(`g00/${name.toLowerCase()}.g00`)) return;
-  const cut = /^(.*?)___(\d+)$/.exec(name);
-  if (cut) return [cut[1]!, Number(cut[2])];
-}
 
 function registerAnimatedNumber(name: string): void {
   if (registeredNumberProperties.has(name)) return;
@@ -971,61 +190,6 @@ class MissingSiglusImageError extends Error {}
 interface ObjectButtonView {
   seNo?: number;
   paint?: (state: 'rest' | 'hit' | 'push') => Promise<void>;
-}
-
-// Kinsoku line-start prohibition set (predicate leaf 0x5ee0e0: 76 exact
-// UTF-16 compares — mov-edx chain, cmp-cx immediates, final 0xff6e sete).
-const SIGLUS_KINSOKU_CODES: ReadonlySet<number> = new Set([
-  0x3002, 0x3001, 0xff01, 0xff1f, 0xff1a, 0xff1b, 0x300d, 0x300f, 0xff09, 0x3011, 0xff5d, 0xff3d, 0x3009, 0x300b, 0x201d, 0x2019, 0x301f, 0xff5e, 0x30fc, 0x2026, 0x2025, 0x30fb, 0xff0e, 0xff0c, 0x309b, 0x309c, 0x3041, 0x3043, 0x3045, 0x3047, 0x3049, 0x3063, 0x3083, 0x3085, 0x3087, 0x308e, 0x30a1, 0x30a3, 0x30a5, 0x30a7, 0x30a9, 0x30c3, 0x30e3, 0x30e5, 0x30e7, 0x30ee, 0x30f5, 0x30f6, 0xff9e, 0xff9f, 0xff61, 0xff64, 0x0021, 0x003f, 0x003a, 0x003b, 0xff63, 0x0029, 0x005d, 0x003e, 0x007d, 0x0027, 0x0022, 0xff70, 0xff65, 0x002e, 0x002c, 0xff67, 0xff68, 0xff69, 0xff6a, 0xff6b, 0xff6f, 0xff6c, 0xff6d, 0xff6e,
-]);
-
-export interface SiglusEmojiSegment {
-  text: string;
-  emoji?: {index: number; flag: number};
-}
-
-/**
- * Emoji token splitter mirroring token parser 0x65b390: '＃'(FF03) followed
- * by 'Ａ'(FF21, flag 1) or 'Ｂ'(FF22, flag 2) and one or more fullwidth
- * digits (FF10–FF19), accumulated int32-wrapped (ebx = digit + 10*ebx);
- * signed-negative overflow or digit-less sequences leave '＃' as normal text.
- */
-export function splitSiglusEmojiTokens(value: string): SiglusEmojiSegment[] {
-  const segments: SiglusEmojiSegment[] = [];
-  let text = '';
-  const flush = () => {
-    if (text) {
-      segments.push({text});
-      text = '';
-    }
-  };
-  let i = 0;
-  while (i < value.length) {
-    const ch = value[i]!;
-    if (ch === '\uFF03' && (value[i + 1] === '\uFF21' || value[i + 1] === '\uFF22')) {
-      const flag = value[i + 1] === '\uFF21' ? 1 : 2;
-      let j = i + 2;
-      let num = 0;
-      let digits = 0;
-      while (j < value.length) {
-        const code = value.charCodeAt(j);
-        if (code < 0xff10 || code > 0xff19) break;
-        num = Math.imul(num, 10) + (code - 0xff10) | 0;
-        digits++;
-        j++;
-      }
-      if (digits > 0 && num >= 0) {
-        flush();
-        segments.push({text: value.slice(i, j), emoji: {index: num, flag}});
-        i = j;
-        continue;
-      }
-    }
-    text += ch;
-    i++;
-  }
-  flush();
-  return segments;
 }
 
 export class SiglusDisplay {
@@ -1214,12 +378,14 @@ export class SiglusDisplay {
   private systemInput = false;
   // Native 0x552e20 mouse buttons: left/right only. Keyboard state lives in the vk* sets (0x6c0c00)
   // because 0x553230 reads the two surfaces independently.
-  private readonly keys = [this.inputKey(), this.inputKey()];
+  private readonly keys: SiglusMouseKeyState[] = [createSiglusMouseKeyState(), createSiglusMouseKeyState()];
   private readonly vkDown = new Set<number>();
   private readonly vkPressed = new Set<number>();
   private readonly vkReleased = new Set<number>();
   private readonly vkSampledPressed = new Set<number>();
   private readonly vkSampledReleased = new Set<number>();
+  private readonly vkDownUpPhase = new Map<number, SiglusDownUpPhase>();
+  private readonly vkSampledDownUp = new Set<number>();
   private vkHolds = new Map<number, SiglusHoldEntry>();
   private readonly disabledShortcutKeys = new Set<number>();
   private wheelDelta = 0;
@@ -1695,28 +861,10 @@ export class SiglusDisplay {
     }
   }
 
-  private inputKey(): {
-    down: boolean;
-    edge?: boolean;
-    pending: boolean[];
-    hold: SiglusHoldEntry;
-  } {
-    return {down: false, pending: [], hold: newSiglusHoldEntry()};
-  }
-
   // Native 1.1.141.3 0x6c0a10 (mouse.clear): clears mouse button/wheel edges
   // and zeroes the button hold accum/state/downFlag/timestamp fields.
   clearMouseInput(reset = false): void {
-    for (const key of this.keys) {
-      key.edge = undefined;
-      key.pending.length = 0;
-      const hold = key.hold;
-      hold.accum = 0;
-      hold.state = 0;
-      hold.downFlag = 0;
-      hold.lastRotate = 0;
-      if (reset) key.down = false;
-    }
+    clearSiglusMouseKeys(this.keys, reset);
     this.sampledWheel = 0;
     this.wheelDelta = 0;
   }
@@ -1725,19 +873,7 @@ export class SiglusDisplay {
   // pending & sampled edges and zeroes every entry's hold fields
   // (accum/state/downFlag and rotate timestamps, Pillar2 #119).
   clearKeyInput(reset = false): void {
-    this.vkPressed.clear();
-    this.vkReleased.clear();
-    this.vkSampledPressed.clear();
-    this.vkSampledReleased.clear();
-    if (this.vkHolds) {
-      for (const hold of this.vkHolds.values()) {
-        hold.accum = 0;
-        hold.state = 0;
-        hold.downFlag = 0;
-        hold.lastRotate = 0;
-      }
-    }
-    if (reset) this.vkDown.clear();
+    clearSiglusKeyBank(this as unknown as SiglusKeyBankState, reset);
   }
 
   // Native 1.1.141.3 0x6c0e20 (input.clear): calls mouse.clear (0x6c0a10) + keylist.clear (0x6c0ba0).
@@ -1751,46 +887,18 @@ export class SiglusDisplay {
    * Recording a key never changes the mouse button state read by 0x553230.
    */
   recordKeyInput(event: KeyboardEvent): number {
-    const editing =
-      (typeof HTMLInputElement !== 'undefined' && event.target instanceof HTMLInputElement) ||
-      (typeof HTMLTextAreaElement !== 'undefined' && event.target instanceof HTMLTextAreaElement);
-    if (editing) return -1;
-    const vk = event.keyCode || 0;
-    if (vk > 0 && vk < 256) {
-      if (event.type === 'keydown') {
-        if (!this.vkDown.has(vk)) this.vkPressed.add(vk);
-        this.vkDown.add(vk);
-      } else {
-        this.vkDown.delete(vk);
-        this.vkReleased.add(vk);
-      }
-    }
-    return vk;
+    return recordSiglusKeyEvent(this as unknown as SiglusKeyBankState, event);
   }
 
   // Native 1.1.141.3 0x553230 (key[vk]): reads current-frame sampled edges non-destructively
   // until the next sampleKeyInput() / clearKeyInput() (0x6c0c00 / 0x6c0ba0).
   virtualKeyState(vk: number, command: number): number {
-    switch (command) {
-      case 1:
-        return Number(this.vkSampledPressed.has(vk));
-      case 4:
-      case 5:
-        return Number(this.vkSampledReleased.has(vk));
-      case 6:
-        return Number(this.vkDown.has(vk));
-      case 7:
-        return Number(!this.vkDown.has(vk));
-      case 16:
-        return peekSiglusHold(this.vkHolds?.get(vk));
-      default:
-        return 0;
-    }
+    return readSiglusVirtualKeyState(this as unknown as SiglusKeyBankState, vk, command);
   }
 
   /** Consuming keyboard hold query for the aggregate matcher (leaf 0x6c09b0). */
   consumeKeyHold(vk: number): number {
-    return consumeSiglusHold(this.vkHolds?.get(vk));
+    return consumeSiglusKeyHold(this as unknown as SiglusKeyBankState, vk);
   }
 
   setShortcutKeyDisabled(vk: number, disabled: boolean): void {
@@ -1799,15 +907,14 @@ export class SiglusDisplay {
     else this.disabledShortcutKeys.delete(vk);
   }
 
+  /** Native 1.1.141.3 0x645368: script+0x38e+vk key-disable mask checked by aggregate input. */
+  isShortcutKeyDisabled(vk: number): boolean {
+    return this.disabledShortcutKeys?.has(vk) ?? false;
+  }
+
   // Native 1.1.141.3 0x6c0b60 (mouse.next): advances mouse button edges and wheel delta.
   sampleMouseInput(): void {
-    const now = performance.now();
-    for (const key of this.keys) {
-      const next = key.pending.shift();
-      key.edge = next !== undefined && next !== key.down ? next : undefined;
-      if (next !== undefined) key.down = next;
-      updateSiglusHold((key.hold ??= newSiglusHoldEntry()), key.down, now);
-    }
+    sampleSiglusMouseKeys(this.keys, performance.now());
     this.sampledWheel = this.wheelDelta;
     this.wheelDelta = 0;
   }
@@ -1815,23 +922,7 @@ export class SiglusDisplay {
   // Native 1.1.141.3 0x6c0c00 + 0x6c0f70 (keylist.next): clears previous frame's sampled edges
   // and promotes pending press/release edges into the current frame.
   sampleKeyInput(): void {
-    this.vkSampledPressed.clear();
-    for (const vk of this.vkPressed) this.vkSampledPressed.add(vk);
-    this.vkPressed.clear();
-    this.vkSampledReleased.clear();
-    for (const vk of this.vkReleased) this.vkSampledReleased.add(vk);
-    this.vkReleased.clear();
-    const now = performance.now();
-    const holds = (this.vkHolds ??= new Map());
-    // Native 0x6c0c00 sweeps all 256 entries every sample (mov $0x100 at
-    // 0x6c0c14), so every entry's rotate timestamp is current before its
-    // key is ever pressed; lazy creation would starve the first held
-    // frame of its accumulated delta (Pillar2 #33).
-    for (let vk = 0; vk < 256; vk++) {
-      let entry = holds.get(vk);
-      if (!entry) holds.set(vk, (entry = newSiglusHoldEntry()));
-      updateSiglusHold(entry, this.vkDown.has(vk), now);
-    }
+    sampleSiglusKeyBank(this as unknown as SiglusKeyBankState, performance.now());
   }
 
   // Native 1.1.141.3 0x6c0f70 (input.next): advances mouse + keyboard frame state together.
@@ -1842,25 +933,12 @@ export class SiglusDisplay {
 
   /** Native 1.1.141.3 0x552e20/0x553230: mouse button state (0=left, 1=right), independent of keys. */
   inputState(index: number, command: number): number | undefined {
-    const key = this.keys[index]!;
-    switch (command) {
-      case 1: // on_down
-        return Number(key.edge === true);
-      case 4: // on_up
-      case 5: // on_down_up
-        return Number(key.edge === false);
-      case 6: // is_down
-        return Number(key.down);
-      case 7: // is_up
-        return Number(!key.down);
-      case 16:
-        return peekSiglusHold(key.hold);
-    }
+    return readSiglusMouseButtonState(this.keys[index]!, command);
   }
 
   /** Consuming mouse-button hold query for the aggregate matcher (leaf 0x6c09b0). */
   consumeMouseHold(index: number): number {
-    return consumeSiglusHold(this.keys[index]?.hold);
+    return consumeSiglusMouseHold(this.keys[index]);
   }
 
   inputWheel(): number {
@@ -2704,17 +1782,12 @@ export class SiglusDisplay {
       indent: number;
       width: number;
     }[] = [];
-    // Native 1.1.141.3 0x5ee9aa..0x5eeadf + 0x5ef0a0: automatic hanging quote indent
-    // for line-leading 「 (0x300C), 『 (0x300E), and （ (0xFF08) with matched nesting depth.
-    let indentPos = 0;
-    let indentMoji = 0;
-    let indentCnt = 0;
-    let lineHead = true;
+    const indentState = createSiglusHangingIndentState();
     let line: (typeof lines)[number] = {cells: [], indent: 0, width: 0};
     const nextLine = () => {
       lines.push(line);
-      line = {cells: [], indent: indentPos, width: indentPos};
-      lineHead = indentCnt === 0;
+      line = {cells: [], indent: indentState.indentPos, width: indentState.indentPos};
+      indentState.lineHead = indentState.indentCnt === 0;
     };
     const add = (
       character: string,
@@ -2743,40 +1816,20 @@ export class SiglusDisplay {
           if (character === ' ' || character === '\u3000') return;
         }
       }
+      const lineStartWidth = line.width;
       line.cells.push({
         character, ruby, color, width: cellWidth, emojiIndex, emojiSize, size: fragSize,
         penShiftX: penShift?.x ?? 0, penShiftY: penShift?.y ?? 0,
       });
       line.width += cellWidth;
       if (emojiIndex === undefined) {
+        let pen = lineStartWidth;
         for (const ch of character) {
-          const code = ch.codePointAt(0)!;
-          if (code === 0x300c || code === 0x300e || code === 0xff08) {
-            if (lineHead) {
-              indentPos = line.width;
-              indentMoji = code;
-              indentCnt = 1;
-            } else if (indentMoji === code) {
-              indentCnt++;
-            }
-          }
-          lineHead = false;
-          if (indentCnt > 0) {
-            if (
-              (indentMoji === 0x300c && code === 0x300d) ||
-              (indentMoji === 0x300e && code === 0x300f) ||
-              (indentMoji === 0xff08 && code === 0xff09)
-            ) {
-              indentCnt--;
-              if (indentCnt === 0) {
-                indentPos = 0;
-                indentMoji = 0;
-              }
-            }
-          }
+          pen += advance(ch, fragSize);
+          stepSiglusHangingIndent(indentState, ch.codePointAt(0)!, pen);
         }
       } else {
-        lineHead = false;
+        indentState.lineHead = false;
       }
     };
     for (const {text, ruby, color, emoji, size: fragSizeRaw, penShift} of this.currentText) {

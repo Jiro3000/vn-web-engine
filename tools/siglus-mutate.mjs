@@ -26,6 +26,7 @@ const CHECKPOINT_PATH = path.join(REPO_ROOT, 'targetgame/siglus-inventory/checkp
 const REPORT_OUT_PATH = path.join(REPO_ROOT, 'docs/siglus/mutation-report.json');
 
 export const FAST_SIGLUS_TESTS = [
+  'tests/siglus-subsystems.test.mjs',
   'tests/siglus-audit-invariants.test.mjs',
   'tests/siglus-stateful-interactions.test.mjs',
   'tests/siglus-audio-checkpoint.test.mjs',
@@ -187,27 +188,27 @@ export const MUTATION_CATALOG = [
   // --- player.ts ---
   {
     id: 'player.msgbk-default-capacity',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/backlog-state.ts',
     area: 'player/msgbk',
     description: 'Set the default backlog capacity to 1000 rows',
-    target: "this.game.config.get('MSGBK.HISTORY_CNT') ?? 256",
-    replacement: "this.game.config.get('MSGBK.HISTORY_CNT') ?? 1000",
+    target: "const count = configIntPrefix(config.get('MSGBK.HISTORY_CNT'), 256);",
+    replacement: "const count = configIntPrefix(config.get('MSGBK.HISTORY_CNT'), 1000);",
   },
   {
     id: 'player.msgbk-bypass-capacity',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/backlog-state.ts',
     area: 'player/msgbk',
     description: 'Keep all inserted history rows after the ring fills',
-    target: 'if (excess > 0) this.backlog.splice(0, excess);',
-    replacement: 'if (excess < 0) this.backlog.splice(0, excess);',
+    target: 'if (excess > 0) state.backlog.splice(0, excess);',
+    replacement: 'if (excess < 0) state.backlog.splice(0, excess);',
   },
   {
     id: 'player.msgbk-next-reservation',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/backlog-state.ts',
     area: 'player/msgbk',
     description: 'Append visible empty history rows on every go_next_msg call',
-    target: 'if (last && (last.name || last.text.length || last.voices.length)) this.historyNext = true;',
-    replacement: "this.appendHistory({name: '', text: [], voices: []});",
+    target: 'if (last && last.text.some((fragment) => fragment.text.length > 0)) state.historyNext = true;',
+    replacement: "appendSiglusHistory(state, {name: '', text: [], voices: []}, capacity);",
   },
   {
     id: 'player.msgbk-reservation-save',
@@ -227,35 +228,35 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.objbtngroup-retain-decision',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/button-groups.ts',
     area: 'player/objbtngroup',
     description: 'Consume the latched decision when get_decided_no reads it',
-    target: '        return this.decisions.get(group) ?? -2;',
-    replacement: '        { const id = this.decisions.get(group) ?? -2; this.decisions.delete(group); return id; }',
+    target: '      return {value: state.decisions.get(group) ?? -2, syncActive: false};',
+    replacement: '      { const id = state.decisions.get(group) ?? -2; state.decisions.delete(group); return {value: id, syncActive: false}; }',
   },
   {
     id: 'player.objbtngroup-result-code',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/button-groups.ts',
     area: 'player/objbtngroup',
     description: 'Store the button ID in place of the confirmation or cancellation code',
-    target: 'this.lastGroupResults.set(group, cancelled ? -1 : 1);',
-    replacement: 'this.lastGroupResults.set(group, id);',
+    target: 'state.lastGroupResults?.set(group, cancelled ? -1 : 1);',
+    replacement: 'state.lastGroupResults?.set(group, id);',
   },
   {
     id: 'player.objbtngroup-reset-retained',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/button-groups.ts',
     area: 'player/objbtngroup',
     description: 'Reset only active button groups and leak their latched results across allocation',
-    target: 'if ((group >= 100_000) === excall) this.groupCommand(group, 4);',
-    replacement: 'if ((group >= 100_000) === excall && this.activeGroups.has(group)) this.groupCommand(group, 4);',
+    target: 'if (group >= EXCALL_GROUP_OFFSET === excall) {',
+    replacement: 'if (group >= EXCALL_GROUP_OFFSET === excall && state.activeGroups.has(group)) {',
   },
   {
     id: 'player.objbtngroup-end-retain-result',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/button-groups.ts',
     area: 'player/objbtngroup',
     description: 'Clear the stored result when ending the group',
-    target: '        if (command === 4) {\n          this.lastGroupResults.delete(group);',
-    replacement: '        this.lastGroupResults.delete(group);\n        if (command === 4) {',
+    target: '      if (command === 4) {\n        state.lastGroupResults?.delete(group);',
+    replacement: '      state.lastGroupResults?.delete(group);\n      if (command === 4) {',
   },
   {
     id: 'player.frame-action-restore-clock',
@@ -307,11 +308,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.excall-release-groups-scope',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/button-groups.ts',
     area: 'player',
     description: 'Clear story button groups (< 100000) during EXCALL releaseSystemObjects',
-    target: 'if (group >= 100_000) {\n        this.activeGroups.delete(group);',
-    replacement: 'if (group >= 0) {\n        this.activeGroups.delete(group);',
+    target: '    if (group >= EXCALL_GROUP_OFFSET) {\n      state.activeGroups.delete(group);',
+    replacement: '    if (group >= 0) {\n      state.activeGroups.delete(group);',
   },
   {
     id: 'player.excall-joypad-fallback',
@@ -373,19 +374,19 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.serialize-opacity-elapsed',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/object-events.ts',
     area: 'display',
     description: 'Always drop active opacity event in serializeDrawObject',
-    target: 'opacity: object.opacity && opacityElapsed < object.opacity[1] + object.opacity[2]',
-    replacement: 'opacity: false && object.opacity && opacityElapsed < object.opacity[1] + object.opacity[2]',
+    target: '      object.opacity && opacityElapsed < object.opacity[1] + object.opacity[2]',
+    replacement: '      false && object.opacity && opacityElapsed < object.opacity[1] + object.opacity[2]',
   },
   {
     id: 'display.serialize-offset-event-expiry',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/object-events.ts',
     area: 'display',
     description: 'Invert offsetEvent expiry check (>= -> <) in serializeDrawObject',
-    target: 'if (!infinite && elapsed + 1e-6 >= Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)) continue;',
-    replacement: 'if (!infinite && elapsed + 1e-6 < Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)) continue;',
+    target: '        !infinite &&\n        elapsed + 1e-6 >= Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)',
+    replacement: '        !infinite &&\n        elapsed + 1e-6 < Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)',
   },
 
   // --- mwnd.ts ---
@@ -525,11 +526,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.msgbk-clear-member',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/backlog-state.ts',
     area: 'player/msgbk',
     description: 'No-op msgbk.clear (145.6) backlog clear',
-    target: '        // 1.1.141.3 0x555b20 case 6 (msgbk.clear): clears message history entries.\n        this.clearHistory();',
-    replacement: '        // 1.1.141.3 0x555b20 case 6 (msgbk.clear): mutated no-op',
+    target: '    // clear (0x555b20 case 6).\n    clearSiglusHistory(state);',
+    replacement: '    // clear (0x555b20 case 6): mutated no-op',
   },
   {
     id: 'cgtable.v2-stride',
@@ -607,7 +608,7 @@ export const MUTATION_CATALOG = [
   // --- Phase 5 Batch 5: dispatcher.syscom (0x569f60) ---
   {
     id: 'player.syscom-msg-speed-clamp',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
     description: 'Revert syscom.set_message_speed (46) upper clamp from native 100 back to 255',
     target: '  messageSpeed: 100,\n  autoCharacterWait: 500,\n  autoMinimumWait: 5000,',
@@ -615,7 +616,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.syscom-auto-min-wait-clamp',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
     description: 'Revert syscom.set_auto_mode_min_wait (54) upper clamp from native 5000 back to 10000',
     target: '  autoCharacterWait: 500,\n  autoMinimumWait: 5000,\n  voiceDuckLevel: 255,',
@@ -705,7 +706,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.intlist-bit16-vs-bit8',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/intlist',
     description: 'Swap native 6=bit16 and 7=bit8 widths in INTLIST_BIT_WIDTH (0x55d5ed/0x55d60f)',
     target: 'const INTLIST_BIT_WIDTH: Readonly<Record<number, number>> = {3: 1, 4: 2, 5: 4, 6: 16, 7: 8};',
@@ -721,16 +722,16 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.key-edge-frame-sync',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/input-state.ts',
     area: 'minigame-input',
     description: 'virtualKeyState(vk, 1) must read vkSampledPressed non-destructively rather than deleting on read (disc-026, 0x553230)',
-    target: `      case 1:
-        return Number(this.vkSampledPressed.has(vk));`,
-    replacement: `      case 1: {
-        const v = this.vkSampledPressed.has(vk);
-        this.vkSampledPressed.delete(vk);
-        return Number(v);
-      }`,
+    target: `    case 1: // on_down ([edx+0x04] == 1)
+      return Number(bank.vkSampledPressed.has(vk));`,
+    replacement: `    case 1: {
+      const v = bank.vkSampledPressed.has(vk);
+      bank.vkSampledPressed.delete(vk);
+      return Number(v);
+    }`,
   },
   {
     id: 'display.clear-input-clears-keys',
@@ -748,17 +749,17 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.objbtngroup-start-resets-cancel',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/button-groups.ts',
     area: 'minigame-objbtngroup',
     description: 'objbtngroup.start (case 2, 0x5668e0 -> 0x5d1900) must clear prior start_cancel flag and stale decision (disc-027)',
-    target: `        } else {
-          this.cancelGroups.delete(group);
-          this.groupCancelSe.delete(group);
-        }
-        this.decisions.delete(group);`,
-    replacement: `        } else {
-          this.groupCancelSe.delete(group);
-        }`,
+    target: `      } else {
+        state.cancelGroups.delete(group);
+        state.groupCancelSe?.delete(group);
+      }
+      state.decisions.delete(group);`,
+    replacement: `      } else {
+        state.groupCancelSe?.delete(group);
+      }`,
   },
   {
     id: 'display.missing-g00-nonfatal',
@@ -882,7 +883,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.composite-revsub-clamp',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/object-events.ts',
     area: 'display/blend',
     description: 'compositeReverseSubtract (blend mode 2) must subtract src*sa/255 and clamp at 0 (disc-039)',
     target: '      dstData[di] = Math.max(0, dstData[di]! - Math.trunc((srcData[si]! * sa) / 255));',
@@ -978,7 +979,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.ordered-objects-child-sort-type',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/object-events.ts',
     area: 'display/object',
     description: 'orderedObjects must honor childSortType === 1 descending z order (disc-047)',
     target: '        (childSortType === 1 ? (second.z ?? 0) - (first.z ?? 0) : 0) ||',
@@ -1115,11 +1116,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.intevent-unknown-easing',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/object-events.ts',
     area: 'display/intevent',
     description: 'evalObjectIntEvent must return undefined on unknown easing != 0,1,2 (disc-058, 0x5d3d40)',
-    target: '  if (ev.easing === 2) {\n    const rem = t - ev.duration;\n    return Math.trunc(ev.target - ((delta * rem * rem) / ev.duration) / ev.duration);\n  }\n  return undefined;',
-    replacement: '  if (ev.easing === 2) {\n    const rem = t - ev.duration;\n    return Math.trunc(ev.target - ((delta * rem * rem) / ev.duration) / ev.duration);\n  }\n  return ev.target;',
+    target: '  if (ev.easing === 2) {\n    const rem = t - ev.duration;\n    return siglusTruncateInt32(ev.target - (delta * rem * rem) / ev.duration / ev.duration);\n  }\n  return undefined;',
+    replacement: '  if (ev.easing === 2) {\n    const rem = t - ev.duration;\n    return siglusTruncateInt32(ev.target - (delta * rem * rem) / ev.duration / ev.duration);\n  }\n  return ev.target;',
   },
   {
     id: 'player.intevent-loop-preserves-base',
@@ -1155,11 +1156,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.objbtngroup-get-result',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/button-groups.ts',
     area: 'player/objbtngroup',
     description: 'Discard the saved object button result on read',
-    target: '        return this.lastGroupResults.get(group) ?? 0;',
-    replacement: '        return 0;',
+    target: '      return {value: state.lastGroupResults?.get(group) ?? 0, syncActive: false};',
+    replacement: '      return {value: 0, syncActive: false};',
   },
   {
     id: 'player.object-set-string-param-arg-order',
@@ -1308,19 +1309,19 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.syscom-hide-mwnd-script-veto',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
     description: 'hideMwndAvailable must honor scriptHideMwndDisabled veto (disc-083, 0x66b7f0)',
-    target: '    return exists && enabled && !this.scriptHideMwndDisabled;',
-    replacement: '    return exists && enabled;',
+    target: '  return flags[0] && flags[1] && !scriptHideMwndDisabled;',
+    replacement: '  return flags[0] && flags[1];',
   },
   {
     id: 'player.syscom-read-skip-available',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
     description: 'readSkipAvailable must check pageAlreadyRead or unread-skip permission (disc-084, 0x66b750)',
-    target: "      (this.pageAlreadyRead || Boolean(this.skipUnreadOverride) || this.systemOption('SKIP_UNREAD_MESSAGE_ONOFF'))",
-    replacement: '      true',
+    target: '  return flags[0] && flags[1] && (pageAlreadyRead || skipUnreadOverride || skipUnreadOption);',
+    replacement: '  return flags[0] && flags[1] && true;',
   },
   {
     id: 'math.log2-f32-divisor',
@@ -1332,27 +1333,27 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.syscom-save-exist-flag',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
     description: 'saveAvailable must require both exist and enable flags alongside savePoint (disc-087, 0x66bad0)',
-    target: '    return exists && enabled && Boolean(this.savePoint);',
-    replacement: '    return enabled && Boolean(this.savePoint);',
+    target: '  return flags[0] && flags[1] && hasSavePoint;',
+    replacement: '  return flags[1] && hasSavePoint;',
   },
   {
     id: 'player.syscom-load-exist-flag',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
     description: 'loadAvailable must require both exist and enable flags (disc-088, 0x66bc50)',
-    target: "  private loadAvailable(): boolean {\n    // 1.1.141.3 0x66bc50: LOAD requires exist (+0x12) and enable (+0x13) independently of save slots.\n    const [exists, enabled] = this.syscomMenuFlags('LOAD');\n    return exists && enabled;",
-    replacement: "  private loadAvailable(): boolean {\n    // 1.1.141.3 0x66bc50: LOAD requires exist (+0x12) and enable (+0x13) independently of save slots.\n    const [exists, enabled] = this.syscomMenuFlags('LOAD');\n    return Boolean(exists) && false || enabled;",
+    target: 'export function isSyscomLoadAvailable(flags: SyscomMenuFlags): boolean {\n  return flags[0] && flags[1];',
+    replacement: 'export function isSyscomLoadAvailable(flags: SyscomMenuFlags): boolean {\n  return (Boolean(flags[0]) && false) || flags[1];',
   },
   {
     id: 'player.syscom-msg-back-exist-flag',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
     description: 'msgBackAvailable must require exist, enable, !scriptMsgBackDisabled, and backlog > 0 (disc-089, 0x66b8d0)',
-    target: '    return exists && enabled && !this.scriptMsgBackDisabled && this.backlog.length > 0;',
-    replacement: '    return enabled && !this.scriptMsgBackDisabled && this.backlog.length > 0;',
+    target: '  return flags[0] && flags[1] && !scriptMsgBackDisabled && backlogLength > 0;',
+    replacement: '  return flags[1] && !scriptMsgBackDisabled && backlogLength > 0;',
   },
   {
     id: 'player.g-init-clears-gallery',
@@ -1420,11 +1421,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.syscom-return-sel-gameexe',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/syscom-state.ts',
     area: 'player/syscom',
     description: 'returnSelAvailable must check SYSCOMMENU.RETURN_SEL exist & enable alongside selectionSaves (disc-096, 0x66c970)',
-    target: '    return exists && enabled && this.selectionSaves.length > 0;',
-    replacement: '    return enabled && this.selectionSaves.length > 0;',
+    target: '  return flags[0] && flags[1] && selectionCount > 0;',
+    replacement: '  return flags[1] && selectionCount > 0;',
   },
   {
     id: 'player.syscom-config-btn-flags',
@@ -1628,10 +1629,10 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.intevent-trunc-int',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/object-events.ts',
     area: 'display/intevent',
     description: 'evalObjectIntEvent must truncate linear interpolation to integer (disc-113, 0x5d3d40)',
-    target: '  if (ev.easing === 0) return Math.trunc((delta * t) / ev.duration + ev.from);',
+    target: '  if (ev.easing === 0) return siglusTruncateInt32((delta * t) / ev.duration + ev.from);',
     replacement: '  if (ev.easing === 0) return (delta * t) / ev.duration + ev.from;',
   },
   {

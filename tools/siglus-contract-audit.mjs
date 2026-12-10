@@ -29,6 +29,7 @@ const PROFILES_DIR = path.join(REPO_ROOT, 'tools/siglus-profiles');
 const SIGLUS_DIR = path.join(REPO_ROOT, 'src/engines/siglus');
 const PLAYER_PATH = path.join(SIGLUS_DIR, 'player.ts');
 const DISPLAY_PATH = path.join(SIGLUS_DIR, 'display.ts');
+const OBJECT_EVENTS_PATH = path.join(SIGLUS_DIR, 'object-events.ts');
 const AUDIO_PATH = path.join(SIGLUS_DIR, 'audio.ts');
 const MWND_PATH = path.join(SIGLUS_DIR, 'mwnd.ts');
 const SELBTN_PATH = path.join(SIGLUS_DIR, 'selbtn.ts');
@@ -740,11 +741,14 @@ const INTENTIONAL_NON_RENDER_DRAW_FIELDS = new Set([
 ]);
 
 function auditStateContracts(sources) {
-  const drawFields = parseTopLevelFields(sources.display, 'DrawObject');
-  const serFields = new Set(parseTopLevelFields(sources.display, 'SerializedDrawObject'));
+  const drawSource = sources.objectEvents || sources.display;
+  const drawFields = parseTopLevelFields(drawSource, 'DrawObject');
+  const serFields = new Set(parseTopLevelFields(drawSource, 'SerializedDrawObject'));
   const serIdx = sources.display.indexOf('export function serializeDrawObject');
-  const serEnd = sources.display.indexOf('\n}\n', serIdx) + 3;
-  const displayRenderOnly = sources.display.slice(0, serIdx) + sources.display.slice(serEnd);
+  const displayRenderOnly =
+    serIdx >= 0
+      ? sources.display.slice(0, serIdx) + sources.display.slice(sources.display.indexOf('\n}\n', serIdx) + 3)
+      : sources.display;
 
   const unserializedLiveFields = [];
   for (const f of drawFields) {
@@ -1017,6 +1021,13 @@ function readUnexercisedQueue() {
 const sources = {
   player: fs.readFileSync(PLAYER_PATH, 'utf8'),
   display: fs.readFileSync(DISPLAY_PATH, 'utf8'),
+  objectEvents: fs.readFileSync(OBJECT_EVENTS_PATH, 'utf8'),
+  backlogState: fs.readFileSync(path.join(SIGLUS_DIR, 'backlog-state.ts'), 'utf8'),
+  syscomState: fs.readFileSync(path.join(SIGLUS_DIR, 'syscom-state.ts'), 'utf8'),
+  inputState: fs.readFileSync(path.join(SIGLUS_DIR, 'input-state.ts'), 'utf8'),
+  buttonGroups: fs.readFileSync(path.join(SIGLUS_DIR, 'button-groups.ts'), 'utf8'),
+  worldState: fs.readFileSync(path.join(SIGLUS_DIR, 'world-state.ts'), 'utf8'),
+  textLayout: fs.readFileSync(path.join(SIGLUS_DIR, 'text-layout.ts'), 'utf8'),
   audio: fs.readFileSync(AUDIO_PATH, 'utf8'),
   mwnd: fs.readFileSync(MWND_PATH, 'utf8'),
   selbtn: fs.readFileSync(SELBTN_PATH, 'utf8'),

@@ -16,6 +16,21 @@ import {
 } from './audio.js';
 import {readCaptureBmpFlags} from './capture.js';
 import {measureSiglusFlick, siglusFlickScene} from './flick.js';
+import {
+  decideSiglusButtonGroup,
+  executeSiglusButtonGroupCommand,
+  pruneDeadSiglusButtonGroups,
+  releaseExcallButtonGroups,
+  resetSiglusButtonGroups,
+  stickySiglusGroupHitNo,
+  stickySiglusGroupPushedNo,
+  type SiglusButtonGroupState,
+} from './button-groups.js';
+import {
+  evalSiglusConfirmCancelInput,
+  evalSiglusDirectionInput,
+  resolveSiglusJoypadControlMode,
+} from './input-state.js';
 import {SiglusJoypad} from './joypad.js';
 import {
   siglusAcos,
@@ -52,9 +67,13 @@ import {
   type SiglusScreenSettings,
 } from './configuration.js';
 import {
-  SiglusDisplay,
+  copySiglusDrawObject,
+  copySiglusDrawObjects,
+  emptyDrawObject,
   evalObjectIntEvent,
   orderedObjects,
+  pruneExpiredSiglusObjectEvents,
+  reanchorSiglusObjectEvents,
   serializeDrawObject,
   type DrawObject,
   type ObjectIntEvent,
@@ -63,14 +82,26 @@ import {
   type SiglusBackground,
   type SiglusCaptureOptions,
   type SiglusCastPlacement,
+  type SiglusEventAnchorSets,
   type SiglusFrameAction,
   type SiglusGanCheckpoint,
   type SiglusMovieEffectCheckpoint,
   type SiglusRectangleEffectCheckpoint,
-  type SiglusHistoryEntry,
-  type WipeSpec,
-  splitSiglusEmojiTokens,
-} from './display.js';
+} from './object-events.js';
+import {
+  evalSiglusCounterValue,
+  evalSiglusWorldValue,
+  freshSiglusWorld,
+  isInSiglusWipeRange,
+  resetSiglusWorld,
+  type ActiveFrameAction,
+  type RealCounter,
+  type SavedFrameAction,
+  type SiglusWorld,
+  type SiglusWorldSave,
+} from './world-state.js';
+import {splitSiglusEmojiTokens, type SiglusHistoryEntry} from './text-layout.js';
+import {SiglusDisplay, type WipeSpec} from './display.js';
 import {parseSelbtnArgs, selbtnPresentation} from './selbtn.js';
 import {eventEasing, timetable} from './timing.js';
 import {proceduralWipeMask, selectPcmEventIndex, wipeSoftness} from './wipe.js';
@@ -85,172 +116,55 @@ import {
   type Value,
 } from './vm.js';
 
-// Native 1.1.141.3 0x55d587..0x55d629: 3=bit(1), 4=bit2(2), 5=bit4(4), 6=bit16(16), 7=bit8(8).
-const INTLIST_BIT_WIDTH: Readonly<Record<number, number>> = {3: 1, 4: 2, 5: 4, 6: 16, 7: 8};
-
-interface SiglusAuditObserver {
-  commands: Set<string>;
-  properties: Set<string>;
-  gameexe: Set<string>;
-}
-
-interface WipeRange {
-  startOrder: number;
-  endOrder: number;
-  startLayer: number;
-  endLayer: number;
-}
-
-const fadeTimes = [
-  250, 100, 500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 12000,
-  14000, 16000, 18000, 20000,
-];
-const spriteActor = (name: string): string => name.replace(/^bs\d_/i, '').slice(0, 2);
-const isEmptyStageSlot = (name: string): boolean =>
-  !name || name.startsWith('none') || name === 'nothing' || name.startsWith('nothing');
-const emptyDrawObject = (): DrawObject => ({
-  name: '',
-  frames: [],
-  x: 0,
-  y: 0,
-  pattern: 0,
-  visible: false,
-});
-const systemFlags = new Set([6, 7, 133, 134]);
-const syscomMenuFirstMember = {
-  MSG_BACK: 194,
-  READ_SKIP: 202,
-  AUTO_SKIP: 209,
-  AUTO_MODE: 216,
-  HIDE_MWND: 223,
-  RETURN_SEL: 230,
-  RETURN_MENU: 237,
-  GAME_END: 244,
-  SAVE: 251,
-  LOAD: 258,
-};
-type SyscomMenu = keyof typeof syscomMenuFirstMember | 'CONFIG';
-type SyscomMenuFlags = readonly [exists: boolean, enabled: boolean];
-type SyscomMenus = Partial<Record<SyscomMenu, SyscomMenuFlags>>;
-// In 1.1.102.1, members 30/31 set the flag read by the script diagnostics panel at 0x573b42.
-const scriptFlags = new Set([
-  30, 31, 12, 13, 32, 33, 48, 51, 54, 55,
-]);
-const messageFrameWatchers = [
-  {flag: 1010, slot: 2, command: '$msg_btn_watch01'},
-  {flag: 1011, slot: 3, command: '$msg_btn_watch02'},
-] as const;
-// syscom's set, reset, and get opcodes for each configured volume.
-const soundLevels: ReadonlyArray<[SiglusAudioKind | 'ALL' | 'MOV', number, number, number]> = [
-  ['ALL', 39, 40, 41],
-  ['BGM', 21, 24, 25],
-  ['KOE', 26, 27, 28],
-  ['PCM', 29, 30, 31],
-  ['SE', 32, 33, 34],
-  ['MOV', 263, 264, 265],
-];
-const soundSwitches: ReadonlyArray<[SiglusAudioKind | 'ALL' | 'MOV', number, number, number]> = [
-  ['ALL', 60, 101, 61],
-  ['BGM', 35, 102, 42],
-  ['KOE', 36, 103, 43],
-  ['PCM', 37, 104, 44],
-  ['SE', 38, 105, 45],
-  ['MOV', 266, 267, 268],
-];
-const systemOptions = [
-  ['SLEEP_ONOFF', 110, 111, 112],
-  ['NO_WIPE_ANIME_ONOFF', 113, 114, 115],
-  ['NO_MWND_ANIME_ONOFF', 8, 109, 81],
-  ['SKIP_WIPE_ANIME_ONOFF', 116, 117, 118],
-  ['WHEEL_NEXT_MESSAGE_ONOFF', 119, 120, 121],
-  ['KOE_DONT_STOP_ONOFF', 122, 123, 124],
-  ['SKIP_UNREAD_MESSAGE_ONOFF', 125, 126, 127],
-  ['PLAY_SILENT_SOUND_ONOFF', 250, 257, 243],
-  ['MESSAGE_CHRCOLOR_ONOFF', -1, -1, -1],
-] as const;
-type SystemOption = (typeof systemOptions)[number][0];
-
-const playbackLimits = {
-  // 1.1.141.3 syscom 0x569f60 clamps: case 46 [0..100], case 51 [0..500], case 54 [0..5000], case 94 [0..255].
-  messageSpeed: 100,
-  autoCharacterWait: 500,
-  autoMinimumWait: 5000,
-  voiceDuckLevel: 255,
-} as const;
-const playbackSwitches = ['messageNowait', 'voiceDuckEnabled'] as const;
-type PlaybackSettings = Record<keyof typeof playbackLimits, number> &
-  Record<(typeof playbackSwitches)[number], boolean>;
-
-// 1.1.141.3 0x54d970 (screen): direct screen effect props alias screen.effect[0] ([screen+0x144]).
-const SCREEN_PROP_TO_EFFECT: Record<number, number> = {
-  10: 0, // x (+0xa4)
-  26: 1, // y (+0xd0)
-  27: 2, // z (+0xfc)
-  0: 3, // mono (+0x128)
-  2: 4, // reverse (+0x154)
-  3: 5, // bright (+0x180)
-  4: 6, // dark (+0x1ac)
-  5: 7, // color_r (+0x1d8)
-  6: 8, // color_g (+0x204)
-  7: 9, // color_b (+0x230)
-  8: 10, // color_rate (+0x25c)
-  19: 11, // add_r (+0x288)
-  20: 12, // add_g (+0x2b4)
-  21: 13, // add_b (+0x2e0)
-};
-// 1.1.141.3 0x54d970 (screen): direct screen intEvent channels alias screen.effect[0] channels 14..27.
-const SCREEN_EVENT_TO_EFFECT: Record<number, number> = {
-  28: 14, // x_eve (+0xa0)
-  29: 15, // y_eve (+0xcc)
-  30: 16, // z_eve (+0xf8)
-  11: 17, // mono_eve (+0x124)
-  12: 18, // reverse_eve (+0x150)
-  13: 19, // bright_eve (+0x17c)
-  14: 20, // dark_eve (+0x1a8)
-  15: 21, // color_r_eve (+0x1d4)
-  16: 22, // color_g_eve (+0x200)
-  17: 23, // color_b_eve (+0x22c)
-  18: 24, // color_rate_eve (+0x258)
-  22: 25, // add_r_eve (+0x284)
-  23: 26, // add_g_eve (+0x2b0)
-  24: 27, // add_b_eve (+0x2dc)
-};
-
-interface RealCounter {
-  start: number;
-  from: number;
-  pausedAt?: number;
-  range?: {to: number; duration: number; loop?: boolean};
-}
-
-interface ActiveFrameAction {
-  readonly path: readonly number[];
-  readonly scene: string;
-  readonly command: string;
-  readonly args: readonly Argument[];
-  readonly endTime: number;
-  readonly realTime: boolean;
-  readonly started: number;
-  readonly modalFront: boolean;
-}
-
-type SavedFrameAction = Omit<ActiveFrameAction, 'started' | 'modalFront'> & {
-  elapsed: number;
-  counter?: RealCounter;
-};
-
-interface ScriptFontOverride {
-  name?: string;
-  bold?: number;
-  shadow?: number;
-}
-
-const filterCommands = [
-  [82, 83, 84],
-  [85, 88, 91],
-  [86, 89, 92],
-  [87, 90, 93],
-] as const;
+import {
+  addSiglusHistory,
+  appendSiglusHistory,
+  clearSiglusHistory,
+  executeSiglusMsgbkCommand,
+  siglusHistoryCapacity,
+  type SiglusBacklogState,
+} from './backlog-state.js';
+import {
+  INTLIST_BIT_WIDTH,
+  SCREEN_EVENT_TO_EFFECT,
+  SCREEN_PROP_TO_EFFECT,
+  configIntPrefix,
+  fadeTimes,
+  filterCommands,
+  formatNumberedStem,
+  isEmptyStageSlot,
+  isSyscomHideMwndAvailable,
+  isSyscomLoadAvailable,
+  isSyscomMsgBackAvailable,
+  isSyscomReadSkipAvailable,
+  isSyscomReturnSelAvailable,
+  isSyscomSaveAvailable,
+  messageFrameWatchers,
+  parseSelectIniEntry,
+  playbackLimits,
+  playbackSwitches,
+  readSyscomMenuFlags,
+  resolveSiglusKoeModeDefault,
+  resolveSiglusMovieSource,
+  scriptFlags,
+  siglusInitDefaults,
+  siglusResizeCount,
+  soundLevels,
+  soundSwitches,
+  spriteActor,
+  syscomMenuFirstMember,
+  systemFlags,
+  systemOptions,
+  type PlaybackSettings,
+  type ScriptFontOverride,
+  type SiglusAuditObserver,
+  type SyscomMenu,
+  type SyscomMenuFlags,
+  type SyscomMenus,
+  type SystemOption,
+  type WipeRange,
+} from './syscom-state.js';
+export {resolveSiglusMovieSource, siglusInitDefaults};
 
 export interface SiglusGame {
   files: ReadonlyMap<string, ByteSource>;
@@ -261,97 +175,6 @@ export interface SiglusGame {
   saveKey: string;
   appendDir?: string;
   appendName?: string;
-}
-
-/**
- * Native vector resize counts are unsigned size_t in the resize callees:
- * negative script counts wrap huge and take the grow path into the
- * length_error throw (562350 cmp $0x3fffffff/ja at 0x562399 for int32
- * elements, 0x56297b cmp $0x5d1745d for 44-byte elements, 0x5627dd
- * cmp $0x5b87dd for 716-byte elements). No clamp exists in the leaves;
- * throw before mutating so the target size stays unchanged (Pillar2
- * #88/#89/#91).
- */
-function siglusResizeCount(value: number, max: number, what: string): number {
-  const size = value | 0;
-  if (size < 0 || size > max) throw new Error(`Siglus vector too long: ${what} resize ${size}`);
-  return size;
-}
-
-/** C "%0<width>d" formatting (zero-padded to width, sign counts) for native 0x68d160 / 0x637d10. */
-function formatNumberedStem(value: number, width = 4): string {
-  const size = value | 0;
-  const sign = size < 0 ? '-' : '';
-  return sign + String(Math.abs(size)).padStart(Math.max(0, width - sign.length), '0');
-}
-
-/**
- * External-movie source resolution (native 0x61e010): try `<name>.wmv`
- * (code 3 at 0x61e25f), then `<name>.mpg` (2 at 0x61e408), then
- * `<name>.avi` (1); never extensionless or .mp4 (Pillar2 #319).
- */
-export function resolveSiglusMovieSource(
-  files: ReadonlyMap<string, ByteSource>,
-  name: string,
-): ByteSource | null {
-  const base = 'mov/' + name.toLowerCase();
-  return files.get(base + '.wmv') ?? files.get(base + '.mpg') ?? files.get(base + '.avi') ?? null;
-}
-
-/** sscanf %d prefix grammar (sign, digit prefix, int32 wrap); fallback when no digits. */
-function configIntPrefix(raw: string | undefined, fallback: number): number {
-  if (raw === undefined) return fallback;
-  const match = /^\s*([+-]?)(\d+)/.exec(raw);
-  if (!match) return fallback;
-  let value = 0;
-  for (const ch of match[2]!) value = (Math.imul(value, 10) + (ch.charCodeAt(0) - 48)) | 0;
-  return match[1] === '-' ? (-value) | 0 : value;
-}
-
-export function siglusInitDefaults(config: ReadonlyMap<string, string>) {
-  // Native loader defaults (initializer 0x6957c8-0x695844) and %d reads:
-  // FONT.SHADOW unsigned range 0..3 else preset 2 (0x69b182 ja), FUTOKU
-  // setne, WINDOW_MODE ==1, MESSAGE_SPEED raw store preset 20 (0x69b254),
-  // NOWAIT byte preset 0 setne, BGMFADE_VOLUME preset 192 raw, ONOFF byte
-  // preset 1 setne, auto waits 70/300 ([+0xf840/+0xf844]).
-  const shadowValue = configIntPrefix(config.get('CONFIG.FONT.SHADOW'), 2);
-  return {
-    fontBold: configIntPrefix(config.get('CONFIG.FONT.FUTOKU'), 0) !== 0,
-    fontShadow: shadowValue >= 0 && shadowValue <= 3 ? shadowValue : 2,
-    fullscreen: configIntPrefix(config.get('CONFIG.WINDOW_MODE'), 0) === 1,
-    playbackDefaults: {
-      messageSpeed: configIntPrefix(config.get('CONFIG.MESSAGE_SPEED'), 20),
-      messageNowait: configIntPrefix(config.get('CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF'), 0) !== 0,
-      autoCharacterWait: 70,
-      autoMinimumWait: 300,
-      voiceDuckLevel: configIntPrefix(config.get('CONFIG.BGMFADE_VOLUME'), 192),
-      voiceDuckEnabled: configIntPrefix(config.get('CONFIG.BGMFADE_ONOFF'), 1) !== 0,
-    },
-  };
-}
-
-function parseSelectIniEntry(
-  bytes: Uint8Array,
-  preferredDir?: string,
-): {appendDir: string; appendName: string} | undefined {
-  const text =
-    bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe
-      ? new TextDecoder('utf-16le').decode(bytes.subarray(2))
-      : new TextDecoder('shift_jis').decode(bytes);
-  const rows: {appendDir: string; appendName: string}[] = [];
-  for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    const [dirCol = '', nameCol = ''] = line.split('\t');
-    const appendDir = dirCol.trim();
-    if (appendDir) rows.push({appendDir, appendName: nameCol.trim()});
-  }
-  if (!rows.length) return undefined;
-  if (preferredDir) {
-    const match = rows.find((r) => r.appendDir.toLowerCase() === preferredDir.toLowerCase());
-    if (match) return match;
-  }
-  return rows[0];
 }
 
 export async function openSiglusGame(
@@ -385,38 +208,6 @@ export async function openSiglusGame(
 }
 
 type HistoryPoint = Omit<PlayerSave, 'history' | 'historyPoints'>;
-
-interface SiglusWorld {
-  values: number[];
-  extra234: number;
-  extra238: number;
-  flags: boolean[];
-  view240: number;
-  view244: number;
-  view24c: number;
-  extraBc: number;
-  extraC4: number;
-  extra114: number;
-  extra11c: number;
-  id0: number;
-  intEvents: Map<string, ObjectIntEvent>;
-}
-
-interface SiglusWorldSave {
-  values: number[];
-  extra234: number;
-  extra238: number;
-  flags: boolean[];
-  view240: number;
-  view244: number;
-  view24c: number;
-  extraBc: number;
-  extraC4: number;
-  extra114: number;
-  extra11c: number;
-  id0: number;
-  intEvents?: [string, {mode: number; from: number; target: number; duration: number; delay: number; easing: number; elapsed: number}][];
-}
 
 interface PlayerSave {
   version: 1;
@@ -729,23 +520,21 @@ export class SiglusPlayer {
   }
 
   private joypadDirectionState(direction: number, command: number): number {
-    const config = this.game.config;
-    const mode = (key: string): number => {
-      const normal = Number(config.get(`JOYPAD.${key}`) ?? 1);
-      const history = Number(config.get(`JOYPAD.MSGBK_${key}`) ?? -1);
-      const resolved = this.historyOpen && !this.systemCallActive && history !== -1 ? history : normal;
-      // Native 1.1.141.3 0x62f450/0x62f4b0 tails (0x62f499-0x62f4a0 /
-      // 0x62f4f9-0x62f500): a resolved mode of exactly 0 is rewritten to 1
-      // (cmovel) before the caller's ==1 test, so an explicit config value
-      // of 0 enables the pad instead of disabling it. Absent keys coincide:
-      // the native ctor stores 0 (0x694ebf) and takes the same 0->1 tail.
-      return resolved === 0 ? 1 : resolved;
-    };
-    // The virtual arrow group adds these inputs only in mode 1 (0x645be2–0x645d68).
-    const dpad = mode('DPAD_CONTROL_MODE') === 1;
-    const stick = mode('LEFT_STICK_CONTROL_MODE') === 1;
+    const dpad =
+      resolveSiglusJoypadControlMode(
+        this.game.config,
+        'DPAD_CONTROL_MODE',
+        this.historyOpen,
+        this.systemCallActive,
+      ) === 1;
+    const stick =
+      resolveSiglusJoypadControlMode(
+        this.game.config,
+        'LEFT_STICK_CONTROL_MODE',
+        this.historyOpen,
+        this.systemCallActive,
+      ) === 1;
     if (!dpad && !stick) return 0;
-    // 0x645a20 appends every enabled pad code to the direction list and 0x645280 ORs the matches.
     return Number(
       [dpad ? this.joypad.state(direction, command) : undefined,
         stick ? this.joypad.state(16 + direction, command) : undefined].some(
@@ -756,26 +545,27 @@ export class SiglusPlayer {
 
   /** Consuming twin of joypadDirectionState for operation 16 (leaf 0x6c09b0). */
   private joypadDirectionConsume(direction: number): number {
-    const config = this.game.config;
-    const mode = (key: string): number => {
-      const normal = Number(config.get(`JOYPAD.${key}`) ?? 1);
-      const history = Number(config.get(`JOYPAD.MSGBK_${key}`) ?? -1);
-      const resolved = this.historyOpen && !this.systemCallActive && history !== -1 ? history : normal;
-      // Native 1.1.141.3 0x62f450/0x62f4b0 tails (0x62f499-0x62f4a0 /
-      // 0x62f4f9-0x62f500): a resolved mode of exactly 0 is rewritten to 1
-      // (cmovel) before the caller's ==1 test, so an explicit config value
-      // of 0 enables the pad instead of disabling it. Absent keys coincide:
-      // the native ctor stores 0 (0x694ebf) and takes the same 0->1 tail.
-      return resolved === 0 ? 1 : resolved;
-    };
-    const dpad = mode('DPAD_CONTROL_MODE') === 1;
-    const stick = mode('LEFT_STICK_CONTROL_MODE') === 1;
+    const dpad =
+      resolveSiglusJoypadControlMode(
+        this.game.config,
+        'DPAD_CONTROL_MODE',
+        this.historyOpen,
+        this.systemCallActive,
+      ) === 1;
+    const stick =
+      resolveSiglusJoypadControlMode(
+        this.game.config,
+        'LEFT_STICK_CONTROL_MODE',
+        this.historyOpen,
+        this.systemCallActive,
+      ) === 1;
     if (!dpad && !stick) return 0;
     return Number(
       (dpad && this.joypad.consumeHold(direction) === 1) ||
         (stick && this.joypad.consumeHold(16 + direction) === 1),
     );
   }
+
 
   private sampleInputNow(): void {
     this.display.sampleInput();
@@ -1014,6 +804,7 @@ export class SiglusPlayer {
     this.filterColor = [...this.filterDefaults];
     this.playbackDefaults = initDefaults.playbackDefaults;
     this.playback = {...this.playbackDefaults};
+    this.voiceMode = resolveSiglusKoeModeDefault(config);
     const savedOptions = localStorage.getItem(game.saveKey + ':options');
     if (savedOptions) {
       try {
@@ -1858,25 +1649,7 @@ export class SiglusPlayer {
   }
 
   private counterValue(counter: RealCounter | undefined, elapsed: number): number {
-    if (!counter) return 0;
-    const {from, range} = counter;
-    if (!range) return (from + Math.trunc(elapsed)) | 0;
-    // Native get leaf 0x5c91e0: frame-mode duration <= 0 returns `to`
-    // (signed jg at 0x5c91f5) BEFORE the loop/turn byte test at 0x5c9220;
-    // check_value case 7 takes the same jle shortcut (0x5602fc -> 0x5603a6).
-    if (range.duration <= 0) return range.to | 0;
-    // Native 0x5c91e0 loads the elapsed field as int32 (movd + cvtdq2pd at
-    // 0x5c9213/0x5c9227): range math sees whole milliseconds only. Truncate
-    // the float caller elapsed so loop-remainder and clamp paths match
-    // (e.g. 1096.7ms loop from=0,to=3,dur=10: native q=328, 328%3=1).
-    const e = Math.trunc(elapsed);
-    if (range.loop) {
-      const duration = range.duration;
-      const pos = ((e % duration) + duration) % duration;
-      return (from + Math.trunc(((range.to - from) * pos) / duration)) | 0;
-    }
-    if (e >= range.duration) return range.to | 0;
-    return (from + Math.trunc(((range.to - from) * e) / range.duration)) | 0;
+    return evalSiglusCounterValue(counter, elapsed);
   }
 
   private async releaseSystemObjects(): Promise<void> {
@@ -1907,25 +1680,7 @@ export class SiglusPlayer {
       this.systemCounters.clear();
       this.systemFont = undefined;
       this.excallJoypadModeOverride = -1;
-      for (const group of [...this.activeGroups]) {
-        if (group >= 100_000) {
-          this.activeGroups.delete(group);
-          this.cancelGroups.delete(group);
-          this.groupCancelSe.delete(group);
-          this.decisions.delete(group);
-        }
-      }
-      for (const map of [this.groupCancelSe, this.decisions, this.lastGroupResults, this.lastGroupActions, this.groupHitNos ??= new Map(), this.groupPushedNos ??= new Map()]) {
-        for (const group of [...map.keys()]) {
-          if (group >= 100_000) map.delete(group);
-        }
-      }
-      for (const group of [...this.backButtonGroups.keys()]) {
-        if (group >= 100_000) this.backButtonGroups.delete(group);
-      }
-      for (const key of [...this.groupProps.keys()]) {
-        if (key.startsWith('65.')) this.groupProps.delete(key);
-      }
+      releaseExcallButtonGroups(this as unknown as SiglusButtonGroupState);
       this.worldsByPage?.delete(651);
       this.worldsByPage?.delete(652);
       for (const key of [...(this.stageEffects?.keys() ?? [])]) {
@@ -3030,47 +2785,42 @@ export class SiglusPlayer {
   }
 
   private syscomMenuFlags(menu: SyscomMenu): SyscomMenuFlags {
-    const menus = (this.syscomMenus ??= {});
-    if (menus[menu]) return menus[menu];
-    // 1.1.141.3 Gameexe (0x695023..0x695047, 0x69b61d..0x69b782) and runtime defaults (0x66b460).
-    const [exists = '1', enabled = '1'] = this.game?.config?.get(`SYSCOMMENU.${menu}`)?.split(',') ?? [];
-    return (menus[menu] = [Number(exists) !== 0, Number(enabled) !== 0]);
+    return readSyscomMenuFlags((this.syscomMenus ??= {}), this.game?.config, menu);
   }
 
   private msgBackAvailable(): boolean {
-    // 1.1.141.3 0x66b8d0: MSG_BACK requires exist (+0xe), enable (+0xf), backlog > 0, and !scriptMsgBackDisabled.
-    const [exists, enabled] = this.syscomMenuFlags('MSG_BACK');
-    return exists && enabled && !this.scriptMsgBackDisabled && this.backlog.length > 0;
+    return isSyscomMsgBackAvailable(
+      this.syscomMenuFlags('MSG_BACK'),
+      this.scriptMsgBackDisabled,
+      this.backlog.length,
+    );
   }
 
   private saveAvailable(): boolean {
-    // 1.1.141.3 0x66bad0: SAVE requires exist (+0x10), enable (+0x11), and an available save checkpoint.
-    const [exists, enabled] = this.syscomMenuFlags('SAVE');
-    return exists && enabled && Boolean(this.savePoint);
+    return isSyscomSaveAvailable(this.syscomMenuFlags('SAVE'), Boolean(this.savePoint));
   }
 
   private loadAvailable(): boolean {
-    // 1.1.141.3 0x66bc50: LOAD requires exist (+0x12) and enable (+0x13) independently of save slots.
-    const [exists, enabled] = this.syscomMenuFlags('LOAD');
-    return exists && enabled;
+    return isSyscomLoadAvailable(this.syscomMenuFlags('LOAD'));
   }
 
   private hideMwndAvailable(): boolean {
-    const [exists, enabled] = this.syscomMenuFlags('HIDE_MWND');
-    return exists && enabled && !this.scriptHideMwndDisabled;
+    return isSyscomHideMwndAvailable(this.syscomMenuFlags('HIDE_MWND'), this.scriptHideMwndDisabled);
   }
 
   private returnSelAvailable(): boolean {
-    // 1.1.141.3 0x56a790 -> 0x66c970: RETURN_SEL requires exist (+0x1a), enable (+0x1b), and a selection checkpoint.
-    const [exists, enabled] = this.syscomMenuFlags('RETURN_SEL');
-    return exists && enabled && this.selectionSaves.length > 0;
+    return isSyscomReturnSelAvailable(
+      this.syscomMenuFlags('RETURN_SEL'),
+      this.selectionSaves.length,
+    );
   }
 
   private readSkipAvailable(): boolean {
-    const [exists, enabled] = this.syscomMenuFlags('READ_SKIP');
-    return (
-      exists && enabled &&
-      (this.pageAlreadyRead || Boolean(this.skipUnreadOverride) || this.systemOption('SKIP_UNREAD_MESSAGE_ONOFF'))
+    return isSyscomReadSkipAvailable(
+      this.syscomMenuFlags('READ_SKIP'),
+      this.pageAlreadyRead,
+      Boolean(this.skipUnreadOverride),
+      this.systemOption('SKIP_UNREAD_MESSAGE_ONOFF'),
     );
   }
 
@@ -4678,38 +4428,29 @@ export class SiglusPlayer {
     this.pendingText = Boolean(save.messagePause);
   }
 
-  // Sticky hit fields (+0x1cc/+0x1d0): updated only when the live button
-  // state hits this group (writes at 0x602976/0x602a00 during input update).
   private stickyHitNo(group: number): number {
-    const live = this.display.buttonState(group, false);
-    if (live >= 0) (this.groupHitNos ??= new Map()).set(group, live);
-    return this.groupHitNos?.get(group) ?? -1;
+    return stickySiglusGroupHitNo(
+      this as unknown as SiglusButtonGroupState,
+      group,
+      this.display.buttonState(group, false),
+    );
   }
 
   private stickyPushedNo(group: number): number {
-    const live = this.display.buttonState(group, true);
-    if (live >= 0) (this.groupPushedNos ??= new Map()).set(group, live);
-    return this.groupPushedNos?.get(group) ?? -1;
+    return stickySiglusGroupPushedNo(
+      this as unknown as SiglusButtonGroupState,
+      group,
+      this.display.buttonState(group, true),
+    );
   }
 
   private choose(target: NonNullable<DrawObject['button']>, cancelled = false): void {
     const {id, group, seNo, buttonCall} = target;
-    // disc-121: anemoi 1.1.141.3 0x602a55..0x602a82 and 0x5d19ac..0x5d19e9
-    // deactivate the group as part of deciding and keep the decision readable.
-    if (!this.activeGroups.delete(group)) return;
-    // Cancel copies the sticky last-hit field (+0x1cc -> +0x13c at 0x5d19e9),
-    // then decide/cancel blocks reset both sticky fields to -1.
-    const resultButton = cancelled ? this.stickyHitNo(group) : id;
-    this.cancelGroups.delete(group);
+    const liveHit = cancelled ? this.display.buttonState(group, false) : -1;
+    if (!decideSiglusButtonGroup(this as unknown as SiglusButtonGroupState, group, id, cancelled, liveHit))
+      return;
     this.skip = false;
     if (seNo !== undefined && seNo >= 0) void this.playButtonSound(seNo, 'decide');
-    this.decisions.set(group, id);
-    // disc-122: 0x602a78 and 0x5d19df write the result code; the adjacent
-    // field holds the decided button or the button under the pointer on cancel.
-    this.lastGroupResults.set(group, cancelled ? -1 : 1);
-    this.lastGroupActions.set(group, resultButton);
-    this.groupHitNos?.delete(group);
-    this.groupPushedNos?.delete(group);
     this.display.syncObjectButtonGroups(this.activeGroups);
     if (buttonCall) this.pendingButtonCalls.push(buttonCall);
     this.decisionReady?.();
@@ -4722,78 +4463,16 @@ export class SiglusPlayer {
     args: readonly Argument[] = [],
     propKeyPrefix?: string,
   ): Value | undefined {
-    const baseGroup = group >= 100_000 ? group - 100_000 : group;
-    switch (command) {
-      case 2: // start (1.1.141.3 0x5668e0 -> 0x5d1900: clears cancel flag and resets decided = -2)
-      case 10: // start_cancel (0x5668e0: sets cancel flag +0x143=1, cancel_se_no +0x130, and resets decided = -2)
-        this.activeGroups.add(group);
-        if (command === 10) {
-          this.cancelGroups.add(group);
-          const cancelSe = args.length >= 1 ? Number(args[0]) | 0 : -1;
-          if (cancelSe >= 0) this.groupCancelSe.set(group, cancelSe);
-          else this.groupCancelSe.delete(group);
-        } else {
-          this.cancelGroups.delete(group);
-          this.groupCancelSe.delete(group);
-        }
-        this.decisions.delete(group);
-        this.lastGroupResults.delete(group);
-        this.lastGroupActions.delete(group);
-        // Start leaf 0x5d193c/0x5d1946 resets sticky hit/pushed fields to -1;
-        // 0x5d1900 resets only cancel_priority (+0x12c), order/layer persist.
-        this.groupHitNos?.delete(group);
-        this.groupPushedNos?.delete(group);
-        if (propKeyPrefix) this.groupProps?.delete(`${propKeyPrefix}.14`);
-        this.display.syncObjectButtonGroups(this.activeGroups);
-        return 0;
-      case 3: // get_decided_no (0x566ab4)
-        return this.decisions.get(group) ?? -2;
-      case 15:
-        // get_result (0x566ac4, +0x138)
-        return this.lastGroupResults.get(group) ?? 0;
-      case 16:
-        // get_result_button_action (0x566ad4, +0x13c)
-        return this.lastGroupActions.get(group) ?? 0;
-      case 4: // init (1.1.141.3 0x5668e0 -> 0x5d1860: also resets order/layer/cancel_priority +0x124..+0x12c)
-      case 5: // end
-        // disc-123: anemoi 1.1.141.3 0x566a7e only clears the active flag and decision.
-        this.activeGroups.delete(group);
-        this.cancelGroups.delete(group);
-        this.groupCancelSe.delete(group);
-        this.decisions.delete(group);
-        if (command === 4) {
-          this.lastGroupResults.delete(group);
-          this.lastGroupActions.delete(group);
-          // Init leaf 0x5d18c8/0x5d18d2 resets sticky hit/pushed fields.
-          this.groupHitNos?.delete(group);
-          this.groupPushedNos?.delete(group);
-          for (const key of [...this.groupProps.keys()]) {
-            const isEx = group >= 100_000;
-            if (isEx ? key.startsWith('65.') && key.includes(`.6.-1.${baseGroup}.`) : !key.startsWith('65.') && key.includes(`.6.-1.${baseGroup}.`)) {
-              this.groupProps.delete(key);
-            }
-          }
-        }
-        this.display.syncObjectButtonGroups(this.activeGroups);
-        return 0;
-      case 6: // get_hit_no (+0x1cc sticky field read at 0x566a94)
-        return this.stickyHitNo(group);
-      case 7: // get_pushed_no (+0x1d0 sticky field read at 0x566aa4)
-        return this.stickyPushedNo(group);
-      case 8: // order (+0x124): al_id 0=get / 1=set elem0 (0x566ae4)
-      case 13: // layer (+0x128): (0x566b12)
-      case 14: { // cancel_priority (+0x12c): (0x566b39)
-        if (!propKeyPrefix) return undefined;
-        const key = `${propKeyPrefix}.${command}`;
-        if (args.length === 0) return this.groupProps.get(key) ?? 0;
-        if (args.length === 1) {
-          this.groupProps.set(key, Number(args[0]) | 0);
-          return undefined;
-        }
-        return undefined;
-      }
-    }
-    return undefined;
+    const {value, syncActive} = executeSiglusButtonGroupCommand(
+      this as unknown as SiglusButtonGroupState,
+      group,
+      command,
+      args,
+      propKeyPrefix,
+      (g, pressed) => this.display.buttonState(g, pressed),
+    );
+    if (syncActive) this.display.syncObjectButtonGroups(this.activeGroups);
+    return value;
   }
 
   private async selectGroup(
@@ -4816,11 +4495,12 @@ export class SiglusPlayer {
   }
 
   private resetButtonGroups(excall: boolean): void {
-    // anemoi 1.1.141.3 0x566580 -> 0x566ce0 frees the group list, including
-    // decisions retained by groups that have already deactivated.
-    const groups = new Set([...this.activeGroups, ...this.decisions.keys(), ...this.lastGroupResults.keys()]);
-    for (const group of groups) {
-      if ((group >= 100_000) === excall) this.groupCommand(group, 4);
+    if (
+      resetSiglusButtonGroups(this as unknown as SiglusButtonGroupState, excall, (g, pressed) =>
+        this.display.buttonState(g, pressed),
+      )
+    ) {
+      this.display.syncObjectButtonGroups(this.activeGroups);
     }
   }
 
@@ -4934,129 +4614,11 @@ export class SiglusPlayer {
   }
 
   private pruneExpiredObjectEvents(object: DrawObject, now: number): void {
-    // Native 1.1.141.3 0x5d3d40: completed one-shot events (loop_type==0, cur_time-delay>=duration)
-    // transition to loop_type=-1 so create_copy_from and subsequent wipes never replay them.
-    if (object.opacity && this.anchoredOpacities?.has(object.opacity)) {
-      const elapsed =
-        object.opacityElapsed ??
-        (object.opacityStarted !== undefined ? Math.max(0, now - object.opacityStarted) : 0);
-      if (elapsed >= object.opacity[1] + object.opacity[2]) {
-        object.opacity = undefined;
-        object.opacityStarted = undefined;
-        object.opacityElapsed = undefined;
-      }
-    }
-    if (object.movement && this.anchoredMovements?.has(object.movement)) {
-      const elapsed =
-        object.movementElapsed ??
-        (object.movementStarted !== undefined ? Math.max(0, now - object.movementStarted) : 0);
-      if (elapsed >= object.movement[1] + object.movement[2]) {
-        object.movement = undefined;
-        object.movementStarted = undefined;
-        object.movementElapsed = undefined;
-      }
-    }
-    if (object.horizontalMotion?.anchored) {
-      const elapsed =
-        object.horizontalMotion.savedElapsed ?? Math.max(0, now - object.horizontalMotion.started);
-      if (elapsed >= object.horizontalMotion.duration + object.horizontalMotion.delay) {
-        object.horizontalMotion = undefined;
-      }
-    }
-    for (const [field, map] of [
-      ['positionEvents', object.positionEvents],
-      ['scaleEvents', object.scaleEvents],
-    ] as const) {
-      if (!map) continue;
-      for (const axis of ['x', 'y'] as const) {
-        const ev = map[axis];
-        if (!ev?.anchored || ev.time.iterations === Infinity) continue;
-        const elapsed = ev.savedElapsed ?? Math.max(0, now - ev.started);
-        const total = Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0);
-        if (elapsed >= total) delete map[axis];
-      }
-      if (!map.x && !map.y) object[field] = undefined;
-    }
-    if (object.offsetEvents) {
-      for (const axis of ['x', 'y'] as const) {
-        const map = object.offsetEvents[axis];
-        if (!map) continue;
-        for (const [idx, ev] of [...map]) {
-          if (!ev.anchored || ev.time.iterations === Infinity) continue;
-          const elapsed = Math.max(0, now - ev.started);
-          const total = Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0);
-          if (elapsed >= total) map.delete(idx);
-        }
-        if (!map.size) delete object.offsetEvents[axis];
-      }
-      if (!object.offsetEvents.x && !object.offsetEvents.y) object.offsetEvents = undefined;
-    }
-    if (object.intEvents) {
-      for (const [key, ev] of [...object.intEvents]) {
-        if (ev.mode !== 0 || !ev.anchored) continue;
-        const elapsed = ev.savedElapsed ?? Math.max(0, now - ev.started);
-        if (elapsed >= ev.duration + ev.delay) object.intEvents.delete(key);
-      }
-    }
-    if (object.children) {
-      for (const child of object.children.values()) this.pruneExpiredObjectEvents(child, now);
-    }
+    pruneExpiredSiglusObjectEvents(this as unknown as SiglusEventAnchorSets, object, now);
   }
 
   private reanchorObjectEvents(object: DrawObject, now: number): void {
-    // Only unanchored back-stage events start at t=0 on wipe and become anchored.
-    // Already-anchored events (copied from front via create_copy_from or wipeCopy) keep their live clock.
-    if (object.opacityStarted !== undefined && (!object.opacity || !this.anchoredOpacities?.has(object.opacity))) {
-      object.opacityStarted = now;
-      object.opacityElapsed = undefined;
-      if (object.opacity) (this.anchoredOpacities ??= new WeakSet()).add(object.opacity);
-    }
-    if (object.movementStarted !== undefined && (!object.movement || !this.anchoredMovements?.has(object.movement))) {
-      object.movementStarted = now;
-      object.movementElapsed = undefined;
-      if (object.movement) (this.anchoredMovements ??= new WeakSet()).add(object.movement);
-    }
-    if (object.horizontalMotion && !object.horizontalMotion.anchored) {
-      object.horizontalMotion.started = now;
-      object.horizontalMotion.savedElapsed = undefined;
-      object.horizontalMotion.anchored = true;
-    }
-    if (object.patternCycle && !object.patternCycle.anchored) {
-      object.patternCycle.started = now;
-      object.patternCycle.savedElapsed = undefined;
-      object.patternCycle.anchored = true;
-    }
-    for (const ev of [
-      object.positionEvents?.x,
-      object.positionEvents?.y,
-      object.scaleEvents?.x,
-      object.scaleEvents?.y,
-    ]) {
-      if (ev && !ev.anchored) {
-        ev.started = now;
-        ev.savedElapsed = undefined;
-        ev.anchored = true;
-      }
-    }
-    for (const map of [object.offsetEvents?.x, object.offsetEvents?.y]) {
-      for (const ev of map?.values() ?? []) {
-        if (!ev.anchored) {
-          ev.started = now;
-          ev.anchored = true;
-        }
-      }
-    }
-    for (const ev of object.intEvents?.values() ?? []) {
-      if (!ev.anchored) {
-        ev.started = now;
-        ev.savedElapsed = undefined;
-        ev.anchored = true;
-        if (ev.mode === 0) ev.endAt = now + ev.duration + ev.delay;
-      }
-    }
-    if (object.children) {
-      for (const child of object.children.values()) this.reanchorObjectEvents(child, now);
-    }
+    reanchorSiglusObjectEvents(this as unknown as SiglusEventAnchorSets, object, now);
   }
 
   private async wipe(
@@ -5148,12 +4710,7 @@ export class SiglusPlayer {
     // 1.1.141.3 0x616060 lines 203-219: front objects outside (startOrder, startLayer)..(endOrder, endLayer)
     // or marked wipe_copy=1 survive the wipe unless overwritten/erased by an entry in back.
     for (const [id, object] of this.objects[0]!) {
-      const order = object.order ?? 0;
-      const layer = object.layer ?? 0;
-      const inRange =
-        !range ||
-        ((range.startOrder < order || (range.startOrder === order && range.startLayer <= layer)) &&
-          (order < range.endOrder || (order === range.endOrder && layer <= range.endLayer)));
+      const inRange = isInSiglusWipeRange(object.order ?? 0, object.layer ?? 0, range);
       if ((object.wipeCopy || !inRange) && !back.has(id)) {
         back.set(id, this.copyObject(object));
         copiedIds.add(id);
@@ -5228,12 +4785,7 @@ export class SiglusPlayer {
       mwndOverride?.order ??
       (this.game?.config ? parseLayerOrders(this.game.config).mwndOrder : 200);
     const mwndLayer = mwndOverride?.layer ?? 0;
-    const mwndInRange =
-      !range ||
-      ((range.startOrder < mwndOrder ||
-        (range.startOrder === mwndOrder && range.startLayer <= mwndLayer)) &&
-        (mwndOrder < range.endOrder ||
-          (mwndOrder === range.endOrder && mwndLayer <= range.endLayer)));
+    const mwndInRange = isInSiglusWipeRange(mwndOrder, mwndLayer, range);
     if (mwndInRange) {
       this.display.closeMessage();
       this.messageFaces?.delete(mwndWindow);
@@ -5265,23 +4817,7 @@ export class SiglusPlayer {
   }
 
   private pruneDeadButtonGroups(visibleOnly = false): void {
-    if (!this.activeGroups.size && !this.cancelGroups.size) return;
-    const liveGroups = new Set<number>();
-    const collectGroups = (map?: ReadonlyMap<number, DrawObject>) => {
-      if (!map) return;
-      for (const obj of map.values()) {
-        if (obj.button && (!visibleOnly || obj.visible)) liveGroups.add(obj.button.group);
-        if (obj.children) collectGroups(obj.children);
-      }
-    };
-    collectGroups(this.objects[0]);
-    for (const group of [...this.activeGroups]) {
-      if (group < 100_000 && !liveGroups.has(group)) {
-        this.activeGroups.delete(group);
-        this.cancelGroups.delete(group);
-        this.decisions.delete(group);
-      }
-    }
+    pruneDeadSiglusButtonGroups(this as unknown as SiglusButtonGroupState, this.objects[0], visibleOnly);
   }
 
   private clearStageObjectPages(): void {
@@ -5410,64 +4946,11 @@ export class SiglusPlayer {
   }
 
   private copyObjects(objects: Map<number, DrawObject>): Map<number, DrawObject> {
-    return new Map([...objects].map(([id, object]) => [id, this.copyObject(object)]));
+    return copySiglusDrawObjects(this as unknown as SiglusEventAnchorSets, objects);
   }
 
   private copyObject(object: DrawObject): DrawObject {
-    const copiedOpacity = object.opacity
-      ? ([...object.opacity] as NonNullable<DrawObject['opacity']>)
-      : undefined;
-    if (copiedOpacity && object.opacity && this.anchoredOpacities?.has(object.opacity)) {
-      (this.anchoredOpacities ??= new WeakSet()).add(copiedOpacity);
-    }
-    const copiedMovement = object.movement
-      ? ([...object.movement] as NonNullable<DrawObject['movement']>)
-      : undefined;
-    if (copiedMovement && object.movement && this.anchoredMovements?.has(object.movement)) {
-      (this.anchoredMovements ??= new WeakSet()).add(copiedMovement);
-    }
-    return {
-      ...object,
-      text: object.text && {...object.text},
-      number: object.number && {...object.number},
-      opacity: copiedOpacity,
-      weather: object.weather && {...object.weather, params: {...object.weather.params}},
-      gan: object.gan && {...object.gan},
-      rect: object.rect && {...object.rect},
-      movieMeta: object.movieMeta && {...object.movieMeta},
-      button: object.button && {...object.button},
-      buttonCall: object.buttonCall && {...object.buttonCall},
-      flags: object.flags?.slice(),
-      trOffsets: object.trOffsets?.slice(),
-      scale: object.scale && ([...object.scale] as [number, number]),
-      center: object.center && ([...object.center] as [number, number]),
-      centerRep: object.centerRep && ([...object.centerRep] as [number, number]),
-      sourceClipBounds: object.sourceClipBounds && ([...object.sourceClipBounds] as [number, number, number, number]),
-      colorProps: object.colorProps && {...object.colorProps},
-      intEvents: object.intEvents && new Map([...object.intEvents].map(([k, v]) => [k, {...v}])),
-      clip: object.clip && [...object.clip],
-      positionOffsets: object.positionOffsets && {
-        x: object.positionOffsets.x?.slice(),
-        y: object.positionOffsets.y?.slice(),
-        ...(object.positionOffsets.z ? {z: object.positionOffsets.z.slice()} : {}),
-      },
-      offsetEventCounts: object.offsetEventCounts && {...object.offsetEventCounts},
-      positionEvents: object.positionEvents && {
-        x: object.positionEvents.x && {...object.positionEvents.x, time: {...object.positionEvents.x.time}},
-        y: object.positionEvents.y && {...object.positionEvents.y, time: {...object.positionEvents.y.time}},
-      },
-      scaleEvents: object.scaleEvents && {
-        x: object.scaleEvents.x && {...object.scaleEvents.x, time: {...object.scaleEvents.x.time}},
-        y: object.scaleEvents.y && {...object.scaleEvents.y, time: {...object.scaleEvents.y.time}},
-      },
-      horizontalMotion: object.horizontalMotion && {...object.horizontalMotion},
-      movement: copiedMovement,
-      offsetEvents: object.offsetEvents && {
-        x: object.offsetEvents.x && new Map([...object.offsetEvents.x].map(([k, v]) => [k, {...v, time: {...v.time}}])),
-        y: object.offsetEvents.y && new Map([...object.offsetEvents.y].map(([k, v]) => [k, {...v, time: {...v.time}}])),
-      },
-      children: object.children && this.copyObjects(object.children),
-    };
+    return copySiglusDrawObject(this as unknown as SiglusEventAnchorSets, object);
   }
 
   private backgroundName(name: string): string {
@@ -5950,37 +5433,29 @@ export class SiglusPlayer {
   private voiceAutoWaitBypassWindow?: number;
 
   private historyCapacity(): number {
-    // disc-132: anemoi 1.1.141.3 0x6979b1 defaults HISTORY_CNT to 256.
-    // 0x69f2e7..0x69f320 parses %d (0x6be460) and accepts [0, 1024] (else retains 256).
-    const count = configIntPrefix(this.game.config.get('MSGBK.HISTORY_CNT'), 256);
-    return count >= 0 && count <= 1024 ? count : 256;
+    return siglusHistoryCapacity(this.game.config);
   }
 
   private appendHistory(entry: SiglusHistoryEntry): void {
-    this.backlog.push(entry);
-    this.historyNext = false;
-    // 0x5e3ca0 rotates the oldest entry on every insertion into a full ring.
-    const excess = this.backlog.length - this.historyCapacity();
-    if (excess > 0) this.backlog.splice(0, excess);
+    appendSiglusHistory(
+      this as unknown as SiglusBacklogState<HistoryPoint>,
+      entry,
+      this.historyCapacity(),
+    );
   }
 
   private clearHistory(): void {
-    this.backlog.length = 0;
-    this.historyNext = false;
+    clearSiglusHistory(this as unknown as SiglusBacklogState<HistoryPoint>);
   }
 
   private addHistory(entry: SiglusHistoryEntry): void {
-    if (!entry.text.length) return;
-    // 1.1.141.3 0x6a1f20: MWND.nnn.MSG_BACK_INSERT_NL controls whether a new entry opens a
-    // separate backlog line or appends to the current backlog entry.
     const insertNl = parseMwndLayout(this.game.config, this.display.messageWindow).msgBackInsertNl;
-    const last = this.backlog.at(-1);
-    if (!this.historyNext && !insertNl && last && last.name === entry.name) {
-      last.text = [...last.text, ...entry.text];
-      last.voices = [...last.voices, ...entry.voices];
-      return;
-    }
-    this.appendHistory(entry);
+    addSiglusHistory(
+      this as unknown as SiglusBacklogState<HistoryPoint>,
+      entry,
+      insertNl,
+      this.historyCapacity(),
+    );
   }
 
   private replayGeneration = 0;
@@ -6153,53 +5628,15 @@ export class SiglusPlayer {
   }
 
   private freshWorld(): SiglusWorld {
-    const world: SiglusWorld = {
-      values: [0, 0, -1000, 0, 0, 0, 0, 1, 0],
-      extra234: 0,
-      extra238: 0,
-      flags: [false, false, false, false],
-      view240: 0,
-      view244: 0,
-      view24c: 0,
-      extraBc: 0,
-      extraC4: 0,
-      extra114: 0,
-      extra11c: 0,
-      id0: 0,
-      intEvents: new Map(),
-    };
-    return world;
+    return freshSiglusWorld();
   }
 
   private resetWorld(world: SiglusWorld): void {
-    // Native reset leaf 0x617ad0: raw fields zeroed except member2 (-1000
-    // at +0x104) and member7 (+0x1e0 = 1); chan structs cleared.
-    world.values = [0, 0, -1000, 0, 0, 0, 0, 1, 0];
-    world.extra234 = 0;
-    world.extra238 = 0;
-    world.flags = [false, false, false, false];
-    world.view240 = 0;
-    world.view244 = 0;
-    world.view24c = 0;
-    world.extraBc = 0;
-    world.extraC4 = 0;
-    world.extra114 = 0;
-    world.extra11c = 0;
-    world.intEvents.clear();
+    resetSiglusWorld(world);
   }
 
   private evalWorldValue(world: SiglusWorld, chan: number): number {
-    const key = `w:${chan}`;
-    const ev = world.intEvents.get(key);
-    if (ev) {
-      const now = performance.now();
-      const v = evalObjectIntEvent(ev, now);
-      if (v !== undefined) {
-        world.values[chan] = siglusTruncateInt32(v);
-        if (ev.mode === 0 && now >= ev.endAt) world.intEvents.delete(key);
-      }
-    }
-    return world.values[chan]!;
+    return evalSiglusWorldValue(world, chan, performance.now());
   }
 
   private btnSelCommand(
@@ -9002,7 +8439,8 @@ export class SiglusPlayer {
       if (member === 222) return Number(this.userMessageHidden);
       if (member === 148 || member === 149) {
         // 1.1.141.3 0x56c7fd: set_koe_mode clamps any value outside {0, 1, 2} to 0.
-        const mode = member === 148 ? n(0) | 0 : 0;
+        // 1.1.141.3 0x56c823: init_koe_mode resets to G_gameexe_config+0xf858 (CONFIG.KOE_MODE).
+        const mode = member === 148 ? n(0) | 0 : resolveSiglusKoeModeDefault(this.game?.config);
         this.voiceMode = mode === 0 || mode === 1 || mode === 2 ? mode : 0;
         return 0;
       }
@@ -9585,94 +9023,15 @@ export class SiglusPlayer {
       }
     }
     if (root === 145) {
-      // msgbk (1.1.141.3 0x555b20 -> 0x555860 -> 0x65a830):
-      // 1=insert_msg, 2=go_next_msg, 3=add_msg, 4=add_koe, 5=add_namae, 6=clear
-      // 0x555860 named args: 0=scene_name (str), 1=line_no (int), 2=no_save_flag (int)
-      const positional = args.length - command.named.length;
-      const namedSceneIdx = command.named.indexOf(0);
-      const namedNoSaveIdx = command.named.indexOf(2);
-      const namedScene = namedSceneIdx >= 0 ? s(positional + namedSceneIdx) : undefined;
-      const noSaveFlag = namedNoSaveIdx >= 0 ? Boolean(n(positional + namedNoSaveIdx)) : false;
-      const hasValidScene = (): boolean => {
-        if (!namedScene) return true;
-        const names = this.game?.pack?.sceneNames;
-        if (!names?.length) return true;
-        const lower = namedScene.toLowerCase();
-        return names.some((name) => name.toLowerCase() === lower);
-      };
-      const ensureLast = (): {
-        name: string;
-        text: {text: string; ruby?: string}[];
-        voices: {id: number; character?: number}[];
-      } => {
-        const last = this.backlog.at(-1);
-        if (last && !this.historyNext) {
-          const mutable = {name: last.name, text: [...last.text], voices: [...last.voices]};
-          const point = this.historyPoints.get(last);
-          if (point && !noSaveFlag) this.historyPoints.set(mutable, point);
-          this.backlog[this.backlog.length - 1] = mutable;
-          return mutable;
-        }
-        const created = {name: '', text: [] as {text: string; ruby?: string}[], voices: [] as {id: number; character?: number}[]};
-        this.appendHistory(created);
-        return created;
-      };
-      if (member === 1) {
-        // insert_msg (0x555bb6 -> go-next 0x680d40 -> add_msg 0x65a830):
-        // advance only when the current slot is occupied (text present,
-        // leaf 0x680d40), then append into the current slot; empty text
-        // creates no entry (leaf length gate 0x65a85d).
-        if (hasValidScene() && s(0)) {
-          const last = this.backlog.at(-1);
-          if (last && !this.historyNext && last.text.some((f) => f.text.length > 0))
-            this.historyNext = true;
-          ensureLast().text.push({text: s(0)});
-        }
-        return 0;
-      }
-      if (member === 2) {
-        // Native leaf 0x680d40: advance only when the current slot is
-        // occupied — kind byte [entry+0] != 0 OR message string length
-        // [entry+0x14] != 0 (0x680d62/0x680d68). Name/voice-only entries
-        // (add_namae 0x680e40 / add_koe 0x680d90 write neither field) do
-        // not count, so following text stays in the same entry.
-        const last = this.backlog.at(-1);
-        if (last && last.text.some((fragment) => fragment.text.length > 0)) this.historyNext = true;
-        return 0;
-      }
-      if (member === 3) {
-        // add_msg leaf 0x65a830: empty message string skips entry creation.
-        if (hasValidScene() && s(0)) ensureLast().text.push({text: s(0)});
-        return 0;
-      }
-      if (member === 4) {
-        // add_koe leaf 0x680d90: negative id is a total no-op (js at
-        // 0x680da3); dispatcher al_id forms (0x555bd9): 1 positional ->
-        // (id,-1), 2 positional -> (id,chara), >=3 -> (0,-1) regardless.
-        if (hasValidScene()) {
-          let id = 0;
-          let character: number | undefined = -1;
-          if (positional === 1) {
-            id = n(0) | 0;
-            character = undefined;
-          } else if (positional === 2) {
-            id = n(0) | 0;
-            character = n(1) | 0;
-          }
-          if (id >= 0) ensureLast().voices.push({id, character});
-        }
-        return 0;
-      }
-      if (member === 5) {
-        // add_namae leaf 0x680e40: empty name is a total no-op (0x680e50).
-        if (hasValidScene() && s(0)) ensureLast().name = s(0);
-        return 0;
-      }
-      if (member === 6) {
-        // 1.1.141.3 0x555b20 case 6 (msgbk.clear): clears message history entries.
-        this.clearHistory();
-        return 0;
-      }
+      const result = executeSiglusMsgbkCommand(
+        this as unknown as SiglusBacklogState<HistoryPoint>,
+        member,
+        args,
+        command.named,
+        this.game?.pack?.sceneNames,
+        this.historyCapacity(),
+      );
+      if (result !== undefined) return result;
     }
     if (root === 86 && member === 2) {
       this.display.clearInput();
@@ -9690,51 +9049,40 @@ export class SiglusPlayer {
       return 0;
     }
     if (root === 86 && (member === 0 || member === 1) && path.length === 3) {
-      // 1.1.141.3 0x552c40 member 0/1 -> 0x553230(0x400/0x401) -> 0x645a20 -> 0x645280:
-      // confirm = {VK_LBUTTON, VK_RETURN, 'X', pad A}, cancel = {VK_RBUTTON, VK_ESCAPE, 'Z', pad B}
-      // (lists built at 0x645df4/0x645ebf from 0xa87540/0xa87550) matched as a disjunction.
-      const operation = path[2]!;
-      const keys = member === 0 ? [13, 88] : [27, 90];
-      // Operation 16 routes to the consuming hold leaf 0x6c09b0 per source
-      // (matcher 0x645280); other operations peek the sampled state.
-      if (operation === 16) {
-        return Number(
-          this.display.consumeMouseHold(member) === 1 ||
-            keys.some((vk) => this.display.consumeKeyHold(vk) === 1) ||
-            this.joypad.consumeHold(member === 0 ? 4 : 5) === 1,
-        );
-      }
-      // Native 1.1.80.7/1.1.102.x 0x530330: confirm/cancel is_up (op 7) requires
-      // every bound source to be up (conjunction), so holding LMB makes decide.is_up()
-      // return 0 even while Return/'X'/pad A remain unpressed (required by Angel Beats!,
-      // Fortune World, SSR, Tsukikana menus that branch `if (decide.is_up) ... else if (decide.is_down)`).
-      if (operation === 7) {
-        return Number(
-          this.display.inputState(member, 7) === 1 &&
-            keys.every((vk) => this.display.virtualKeyState(vk, 7) === 1) &&
-            this.joypad.state(member === 0 ? 4 : 5, 6) !== 1,
-        );
-      }
-      return Number(
-        this.display.inputState(member, operation) === 1 ||
-          keys.some((vk) => this.display.virtualKeyState(vk, operation) === 1) ||
-          this.joypad.state(member === 0 ? 4 : 5, operation) === 1,
+      return evalSiglusConfirmCancelInput(
+        {
+          mouseState: (button, op) => this.display.inputState(button, op),
+          consumeMouseHold: (button) => this.display.consumeMouseHold(button),
+          virtualKeyState: (vk, op) => this.display.virtualKeyState(vk, op),
+          consumeKeyHold: (vk) => this.display.consumeKeyHold(vk),
+          isKeyDisabled: (vk) => this.display.isShortcutKeyDisabled?.(vk) ?? false,
+          joypadState: (code, op) => this.joypad.state(code, op),
+          joypadConsumeHold: (code) => this.joypad.consumeHold(code),
+          joypadDirectionState: (dir, op) => this.joypadDirectionState(dir, op),
+          joypadDirectionConsume: (dir) => this.joypadDirectionConsume(dir),
+        },
+        member,
+        path[2]!,
+        !this.systemCallActive && !this.historyOpen,
       );
     }
     if (root === 86 && member !== undefined && member >= 6 && member <= 9 && path.length === 3) {
-      // 1.1.141.3 0x552c40 -> 0x553230: 6=up(0x402), 7=down(0x403), 8=left(0x404), 9=right(0x405).
-      // 0x645a20 adds VK_UP/DOWN/LEFT/RIGHT plus the enabled pad d-pad/stick codes and 0x645280
-      // ORs every list entry for the requested state, including is_up (op 7).
-      const direction = member - 6;
-      const operation = path[2]!;
-      if (operation === 16) {
-        return Number(
-          this.display.consumeKeyHold([38, 40, 37, 39][direction]!) === 1 ||
-            this.joypadDirectionConsume(direction) === 1,
-        );
-      }
-      const keyboard = this.display.virtualKeyState([38, 40, 37, 39][direction]!, operation);
-      return Number(keyboard === 1 || this.joypadDirectionState(direction, operation) === 1);
+      return evalSiglusDirectionInput(
+        {
+          mouseState: (button, op) => this.display.inputState(button, op),
+          consumeMouseHold: (button) => this.display.consumeMouseHold(button),
+          virtualKeyState: (vk, op) => this.display.virtualKeyState(vk, op),
+          consumeKeyHold: (vk) => this.display.consumeKeyHold(vk),
+          isKeyDisabled: (vk) => this.display.isShortcutKeyDisabled?.(vk) ?? false,
+          joypadState: (code, op) => this.joypad.state(code, op),
+          joypadConsumeHold: (code) => this.joypad.consumeHold(code),
+          joypadDirectionState: (dir, op) => this.joypadDirectionState(dir, op),
+          joypadDirectionConsume: (dir) => this.joypadDirectionConsume(dir),
+        },
+        member - 6,
+        path[2]!,
+        !this.systemCallActive && !this.historyOpen,
+      );
     }
     if (root === 86 && member === 10) {
       // 1.1.141.3 0x552dc3: input.get_last_input_device (0 = keyboard/mouse).
