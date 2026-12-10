@@ -1,4 +1,5 @@
 import {parseMwndAnimation, type MwndAnimation} from './mwnd.js';
+import {configIntPrefix} from './syscom-state.js';
 
 /**
  * Plain-object state for the message-window playback flow helpers extracted
@@ -60,12 +61,16 @@ const EMPTY_CONFIG: ReadonlyMap<string, string> = new Map();
 function systemOptionFor(state: SiglusMwndFlowState, option: string): boolean {
   if (typeof state.systemOption === 'function') return state.systemOption(option);
   // Matches SiglusPlayer.systemOption: a stored runtime boolean wins as-is,
-  // otherwise the Gameexe CONFIG.<NAME>.ONOFF string must be exactly '1'.
+  // otherwise the Gameexe CONFIG.<NAME>.ONOFF byte is setne(%d) (1.1.141.3
+  // loader, e.g. KOE_DONT_STOP at 0x69b54b), so any nonzero value is on.
   const stored = state.options?.get(option);
   if (stored !== undefined) return stored;
   const configKey = 'CONFIG.' + option.replace(/_ONOFF$/, '.ONOFF');
   return (
-    (state.game?.config?.get(configKey) ?? state.game?.config?.get('CONFIG.' + option)) === '1'
+    configIntPrefix(
+      state.game?.config?.get(configKey) ?? state.game?.config?.get('CONFIG.' + option),
+      0,
+    ) !== 0
   );
 }
 

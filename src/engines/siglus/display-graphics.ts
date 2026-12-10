@@ -43,6 +43,8 @@ import {
   type Graphic,
   type SiglusCaptureOptions,
 } from './object-events.js';
+import {parseNumbers} from './mwnd.js';
+import {configIntPrefix} from './syscom-state.js';
 import {
   embeddedCut,
   isCompositeGraphic,
@@ -686,8 +688,16 @@ export function siglusRectangle(
 }
 
 export function siglusCaptureThumbnail(state: SiglusDisplayGraphicsState): string | undefined {
-  if (state.config?.get('SAVE_THUMB.USE') !== '1') return;
-  const [width, height] = (state.config?.get('SAVE_THUMB.SIZE') ?? '').split(',').map(Number);
+  // 1.1.141.3 loader: SAVE_THUMB.USE is setne(%d) (store at 0x69ceab, preset
+  // byte 0 at 0x696378), SIZE is '%d , %d' all-or-nothing (0x69cef6) with
+  // preset (200, 150) at 0x696389/0x696393, and TYPE is a raw %d dword
+  // (store at 0x69cee0, preset 0 at 0x69637f) compared against 1 at runtime.
+  if (configIntPrefix(state.config?.get('SAVE_THUMB.USE'), 0) === 0) return;
+  const [width, height] = parseNumbers(
+    state.config ?? new Map(),
+    'SAVE_THUMB.SIZE',
+    [200, 150],
+  ) as [number, number];
   if (!width || !height || width > state.width! || height > state.height!) return;
   const stage = captureStageOf(state);
   if (!stage) return;
@@ -695,7 +705,7 @@ export function siglusCaptureThumbnail(state: SiglusDisplayGraphicsState): strin
   canvas.width = width;
   canvas.height = height;
   canvas.getContext('2d')!.drawImage(stage, 0, 0, width, height);
-  return state.config?.get('SAVE_THUMB.TYPE') === '1'
+  return configIntPrefix(state.config?.get('SAVE_THUMB.TYPE'), 0) === 1
     ? canvas.toDataURL('image/png')
     : canvas.toDataURL('image/jpeg', 0.8);
 }

@@ -35,6 +35,7 @@ import {
   parseMwndColors,
   parseMwndLayout,
   parseNoSaveObjectIds,
+  parseNumbers,
   parseWakuConfig,
   type MwndAnimation,
 } from './mwnd.js';
@@ -1125,8 +1126,13 @@ export class SiglusPlayer {
       files.get('siglusengine.exe'),
       this.controller.signal,
     );
-    const color = config.get('CONFIG.FILTER_COLOR')?.split(',').map(Number) ?? [];
-    this.filterDefaults = [color[0] ?? 0, color[1] ?? 0, color[2] ?? 0, color[3] ?? 255];
+    // 1.1.141.3 loader 0x69b02e ('FILTER_COLOR = %d , %d , %d , %d' via the
+    // all-or-nothing sscanf engine 0x6be460) packs via 0x55d360 into the
+    // dword at +0xf7dd; its preset 0x80000000 there (store at 0x6957d9) is
+    // [0, 0, 0, 128] in component order. A partial/malformed value retains
+    // every preset component, unlike per-element Number() fallbacks.
+    const color = parseNumbers(config, 'CONFIG.FILTER_COLOR', [0, 0, 0, 128]);
+    this.filterDefaults = [color[0] ?? 0, color[1] ?? 0, color[2] ?? 0, color[3] ?? 128];
     this.filterColor = [...this.filterDefaults];
     this.playbackDefaults = initDefaults.playbackDefaults;
     this.playback = {...this.playbackDefaults};
@@ -1719,11 +1725,16 @@ export class SiglusPlayer {
   }
 
   private systemOption(option: SystemOption): boolean {
-    // 1.1.141.3 0x699d00 & 0x6198b0: Gameexe.dat uses dot-form CONFIG.<NAME>.ONOFF.
+    // 1.1.141.3 0x699d00 & 0x6198b0: Gameexe.dat uses dot-form CONFIG.<NAME>.ONOFF;
+    // the loader stores setne(%d) (e.g. KOE_DONT_STOP at 0x69b54b), so any
+    // nonzero %d value ('2', '01') is on, not only the exact string '1'.
     const configKey = 'CONFIG.' + option.replace(/_ONOFF$/, '.ONOFF');
     return (
       this.options.get(option) ??
-      (this.game.config.get(configKey) ?? this.game.config.get('CONFIG.' + option)) === '1'
+      configIntPrefix(
+        this.game.config.get(configKey) ?? this.game.config.get('CONFIG.' + option),
+        0,
+      ) !== 0
     );
   }
 

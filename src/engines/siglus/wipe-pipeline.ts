@@ -12,7 +12,7 @@ import {siglusPromoteStageEffectsOnWipe, type SiglusScreenEffectState} from './s
 import {pruneDeadSiglusButtonGroups, type SiglusButtonGroupState} from './button-groups.js';
 import {parseLayerOrders} from './mwnd.js';
 import {proceduralWipeMask, type CustomMaskWipe} from './wipe.js';
-import type {WipeRange} from './syscom-state.js';
+import {configIntPrefix, type WipeRange} from './syscom-state.js';
 import type {WipeSpec} from './display.js';
 import type {ActiveFrameAction} from './frame-actions.js';
 
@@ -217,9 +217,14 @@ export function siglusWipeSystemOption(state: SiglusWipePipelineState, option: s
   if (typeof state.systemOption === 'function') return state.systemOption(option);
   const override = state.options?.get(option);
   if (override !== undefined) return override;
+  // 1.1.141.3 loader stores setne(%d) for CONFIG.*.ONOFF bytes (e.g.
+  // NO_WIPE_ANIME at 0x69b48a), so any nonzero %d value enables the option.
   const configKey = 'CONFIG.' + option.replace(/_ONOFF$/, '.ONOFF');
   return (
-    (state.game?.config?.get(configKey) ?? state.game?.config?.get('CONFIG.' + option)) === '1'
+    configIntPrefix(
+      state.game?.config?.get(configKey) ?? state.game?.config?.get('CONFIG.' + option),
+      0,
+    ) !== 0
   );
 }
 

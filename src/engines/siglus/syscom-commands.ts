@@ -406,10 +406,15 @@ function globalExtraSwitchOf(state: SiglusSyscomCommandsState, slot: number): bo
 
 function systemOptionOf(state: SiglusSyscomCommandsState, option: SystemOption): boolean {
   if (typeof state.systemOption === 'function') return state.systemOption(option);
+  // 1.1.141.3 loader stores setne(%d) for every CONFIG.*.ONOFF byte (e.g.
+  // KOE_DONT_STOP at 0x69b54b), so any nonzero %d value is on.
   const configKey = 'CONFIG.' + option.replace(/_ONOFF$/, '.ONOFF');
   return (
     state.options?.get(option) ??
-    (state.game?.config?.get(configKey) ?? state.game?.config?.get('CONFIG.' + option)) === '1'
+    configIntPrefix(
+      state.game?.config?.get(configKey) ?? state.game?.config?.get('CONFIG.' + option),
+      0,
+    ) !== 0
   );
 }
 
@@ -1088,9 +1093,11 @@ export async function siglusSyscomCommand(
   if (member === 317 || member === 318 || member === 319) {
     // 1.1.141.3 0x56ccd8..0x56cd09 & 0x619720: mouse_cursor_hide_time (+0x150), default CONFIG.MOUSE_CURSOR_HIDE_TIME.
     if (member === 319) {
+      // 1.1.141.3 loader stores the raw %d at +0xf84c (0x69b318) with preset
+      // 5000 (0x695850), copied to script +0x150 by init at 0x56ccf3.
       return (
         state.mouseCursorHideTime ??
-        (Number.parseInt(state.game.config.get('CONFIG.MOUSE_CURSOR_HIDE_TIME') ?? '0', 10) || 0)
+        configIntPrefix(state.game.config.get('CONFIG.MOUSE_CURSOR_HIDE_TIME'), 5000)
       );
     }
     state.mouseCursorHideTime = member === 317 ? n(0) | 0 : undefined;

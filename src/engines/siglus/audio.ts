@@ -1434,8 +1434,11 @@ export class SiglusAudio {
   }
 
   setEnabled(kind: MixKind, enabled?: boolean): void {
-    // 1.1.141.3 0x56c52f..0x56c5cc: init_*_onoff restores CONFIG.VOLUME.<kind>_ONOFF default.
-    const next = enabled ?? this.config?.get('CONFIG.VOLUME.' + kind + '_ONOFF') !== '0';
+    // 1.1.141.3 0x56c52f..0x56c5cc: init_*_onoff restores CONFIG.VOLUME.<kind>_ONOFF
+    // default (cfg bytes +0xf7d0..+0xf7d5, preset 1 at 0x6957b5), matching the
+    // constructor's %d<->setne read instead of a raw !== '0' string compare.
+    const next =
+      enabled ?? parseNativeInt(this.config?.get('CONFIG.VOLUME.' + kind + '_ONOFF'), 1) !== 0;
     if (this.enabled(kind) === next) return;
     if (next) this.disabled.delete(kind);
     else this.disabled.add(kind);

@@ -234,9 +234,11 @@ export function effectiveMouseCursor(state: SiglusCursorShortcutState): number {
  */
 export function mouseCursorHidden(state: SiglusCursorShortcutState, now: number): boolean {
   if (state.systemCallActive || state.historyOpen) return false;
+  // 1.1.141.3 loader stores MOUSE_CURSOR_HIDE_ONOFF with setne at 0x69b2e7
+  // (preset byte 0 at +0xf848, 0x695849), so any nonzero %d value enables it.
   const mainEnabled =
     state.mouseCursorHideEnabled ??
-    state.game?.config?.get('CONFIG.MOUSE_CURSOR_HIDE_ONOFF') === '1';
+    configIntPrefix(state.game?.config?.get('CONFIG.MOUSE_CURSOR_HIDE_ONOFF'), 0) !== 0;
   const mode = state.scriptMouseCursorHideOnoff ?? -1;
   const forceHidden = state.scriptMouseCursorForceHidden ?? false;
   if (mode !== 1 && !(mode !== 0 && mainEnabled)) return forceHidden;
@@ -244,8 +246,9 @@ export function mouseCursorHidden(state: SiglusCursorShortcutState, now: number)
   const hideTime =
     scriptTime !== undefined && scriptTime !== -1
       ? scriptTime
-      : (state.mouseCursorHideTime ??
-        configIntPrefix(state.game?.config?.get('CONFIG.MOUSE_CURSOR_HIDE_TIME'), 0));
+      : // Loader preset for +0xf84c is 5000 (0x695850; raw %d store at 0x69b318).
+        (state.mouseCursorHideTime ??
+        configIntPrefix(state.game?.config?.get('CONFIG.MOUSE_CURSOR_HIDE_TIME'), 5000));
   if (now - (state.mouseCursorLastMoveAt ?? now) >= hideTime) return true;
   return forceHidden;
 }

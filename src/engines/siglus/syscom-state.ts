@@ -183,14 +183,34 @@ export function resolveSiglusMovieSource(
   return files.get(base + '.wmv') ?? files.get(base + '.mpg') ?? files.get(base + '.avi') ?? null;
 }
 
-/** sscanf %d prefix grammar (sign, digit prefix, int32 wrap); fallback when no digits. */
+/**
+ * sscanf %d prefix grammar (sign, digit prefix, int32 wrap); fallback when no
+ * digits. Native 1.1.141.3 leaf 0x6be110 skips only the ASCII whitespace set
+ * handed to 0x6bd7c0 (' ', \t, \n, \v, \f, \r) and accumulates with 32-bit
+ * wrap (imul at 0x6be262), so a JS `\s` (which also matches NBSP/BOM/etc.)
+ * would accept inputs the native %d rejects and then retain the preset.
+ */
 export function configIntPrefix(raw: string | undefined, fallback: number): number {
   if (raw === undefined) return fallback;
-  const match = /^\s*([+-]?)(\d+)/.exec(raw);
-  if (!match) return fallback;
+  let i = 0;
+  while (i < raw.length && ' \t\n\v\f\r'.includes(raw[i]!)) i++;
+  let sign = 1;
+  if (raw[i] === '+') i++;
+  else if (raw[i] === '-') {
+    sign = -1;
+    i++;
+  }
   let value = 0;
-  for (const ch of match[2]!) value = (Math.imul(value, 10) + (ch.charCodeAt(0) - 48)) | 0;
-  return match[1] === '-' ? -value | 0 : value;
+  let digits = 0;
+  while (i < raw.length) {
+    const digit = raw.charCodeAt(i) - 0x30;
+    if (digit < 0 || digit > 9) break;
+    value = (Math.imul(value, 10) + digit) | 0;
+    digits++;
+    i++;
+  }
+  if (!digits) return fallback;
+  return Math.imul(value, sign);
 }
 
 /** Native 1.1.141.3 0x56c7fd / 0x56c823: CONFIG.KOE_MODE default (clamped to {0, 1, 2}, else 0). */
@@ -205,9 +225,12 @@ export function siglusInitDefaults(config: ReadonlyMap<string, string>) {
   // Native loader defaults (initializer 0x6957c8-0x695844) and %d reads:
   // FONT.SHADOW unsigned range 0..3 else preset 2 (0x69b182 ja), FUTOKU
   // setne, WINDOW_MODE ==1, MESSAGE_SPEED raw store preset 20 (0x69b254),
-  // NOWAIT byte preset 0 setne, BGMFADE_VOLUME preset 192 raw, ONOFF byte
-  // preset 1 setne, auto waits 70/300 ([+0xf840/+0xf844]).
+  // NOWAIT byte preset 0 setne, BGMFADE_VOLUME preset 192 validated to
+  // unsigned 0..255 (store at 0x69afdc only after validator 0x6a2b40,
+  // cmp 0xff/ja at 0x6a2b82, called at 0x69afc0; failure retains preset),
+  // ONOFF byte preset 1 setne, auto waits 70/300 ([+0xf840/+0xf844]).
   const shadowValue = configIntPrefix(config.get('CONFIG.FONT.SHADOW'), 2);
+  const bgmFadeVolume = configIntPrefix(config.get('CONFIG.BGMFADE_VOLUME'), 192);
   return {
     fontBold: configIntPrefix(config.get('CONFIG.FONT.FUTOKU'), 0) !== 0,
     fontShadow: shadowValue >= 0 && shadowValue <= 3 ? shadowValue : 2,
@@ -217,7 +240,7 @@ export function siglusInitDefaults(config: ReadonlyMap<string, string>) {
       messageNowait: configIntPrefix(config.get('CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF'), 0) !== 0,
       autoCharacterWait: 70,
       autoMinimumWait: 300,
-      voiceDuckLevel: configIntPrefix(config.get('CONFIG.BGMFADE_VOLUME'), 192),
+      voiceDuckLevel: bgmFadeVolume >= 0 && bgmFadeVolume <= 255 ? bgmFadeVolume : 192,
       voiceDuckEnabled: configIntPrefix(config.get('CONFIG.BGMFADE_ONOFF'), 1) !== 0,
     },
   };
@@ -248,7 +271,14 @@ export function parseSelectIniEntry(
   return rows[0];
 }
 
-/** Native 1.1.141.3 Gameexe (0x695023..0x695047, 0x69b61d..0x69b782) & runtime defaults (0x66b460). */
+/**
+ * Native 1.1.141.3 Gameexe (preset words 0x101 at 0x695023..0x695098, stores
+ * at 0x69b61d..0x69b782) & runtime defaults (0x66b460): each SYSCOMMENU field
+ * is a %d (leaf 0x6be110) reduced with setne (cmp 0 / setne at e.g.
+ * 0x69b616/0x69b623 for READ_SKIP), so '2', '01' and '-1' enable while a
+ * digit prefix wrapping to int32 0 disables; `Number()` diverges on all of
+ * those ('0x10' -> 16, '4294967296' -> nonzero, '0abc' -> NaN).
+ */
 export function readSyscomMenuFlags(
   menus: SyscomMenus,
   config: ReadonlyMap<string, string> | undefined,
@@ -256,7 +286,7 @@ export function readSyscomMenuFlags(
 ): SyscomMenuFlags {
   if (menus[menu]) return menus[menu]!;
   const [exists = '1', enabled = '1'] = config?.get(`SYSCOMMENU.${menu}`)?.split(',') ?? [];
-  return (menus[menu] = [Number(exists) !== 0, Number(enabled) !== 0]);
+  return (menus[menu] = [configIntPrefix(exists, 1) !== 0, configIntPrefix(enabled, 1) !== 0]);
 }
 
 /** Native 1.1.141.3 0x66b8d0: MSG_BACK requires exist (+0xe), enable (+0xf), backlog > 0, and !scriptMsgBackDisabled. */

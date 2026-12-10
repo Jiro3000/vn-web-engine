@@ -25,6 +25,7 @@ import {
   type SiglusObjectPropertiesState,
 } from './object-properties.js';
 import {parseSelbtnArgs, selbtnPresentation, type SelbtnCall} from './selbtn.js';
+import {configIntPrefix} from './syscom-state.js';
 import {eventEasing} from './timing.js';
 import type {Argument, SiglusCommand, Value} from './vm.js';
 import {
@@ -273,11 +274,17 @@ function expandNamaeOf(state: SiglusMwndCommandsState, text: string): string {
 function systemOptionOf(state: SiglusMwndCommandsState, option: string): boolean {
   if (typeof state.systemOption === 'function') return state.systemOption(option);
   // Matches SiglusPlayer.systemOption (1.1.141.3 0x699d00 / 0x6198b0): a
-  // stored runtime boolean wins, else CONFIG.<NAME>.ONOFF must be '1'.
+  // stored runtime boolean wins, else CONFIG.<NAME>.ONOFF is setne(%d) in
+  // the loader (e.g. KOE_DONT_STOP at 0x69b54b), so any nonzero value is on.
   const stored = state.options?.get(option);
   if (stored !== undefined) return stored;
   const configKey = 'CONFIG.' + option.replace(/_ONOFF$/, '.ONOFF');
-  return (configOf(state).get(configKey) ?? configOf(state).get('CONFIG.' + option)) === '1';
+  return (
+    configIntPrefix(
+      configOf(state).get(configKey) ?? configOf(state).get('CONFIG.' + option),
+      0,
+    ) !== 0
+  );
 }
 
 function skippingOf(state: SiglusMwndCommandsState): boolean {

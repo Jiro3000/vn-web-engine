@@ -1,5 +1,6 @@
 import type {SiglusFrameAction} from './object-events.js';
 import {
+  configIntPrefix,
   isSyscomHideMwndAvailable,
   isSyscomLoadAvailable,
   isSyscomMsgBackAvailable,
@@ -273,20 +274,27 @@ export function siglusFrameActionState(
     typeof state.syscomMenuFlags === 'function'
       ? state.syscomMenuFlags(menu)
       : readSyscomMenuFlags((state.syscomMenus ??= {}), state.game?.config, menu);
+  // 1.1.141.3 loader stores setne(%d) for CONFIG.*.ONOFF bytes (global-extra
+  // switch at 0x69b3c5, KOE_DONT_STOP at 0x69b54b), so any nonzero %d is on.
   const globalExtraSwitch = (slotNo: number): boolean =>
     typeof state.globalExtraSwitch === 'function'
       ? state.globalExtraSwitch(slotNo)
       : (state.globalExtraSwitches?.get(slotNo) ??
-        state.game?.config?.get(
-          `CONFIG.GLOBAL_EXTRA_SWITCH.${String(slotNo).padStart(3, '0')}.ONOFF`,
-        ) === '1');
+        configIntPrefix(
+          state.game?.config?.get(
+            `CONFIG.GLOBAL_EXTRA_SWITCH.${String(slotNo).padStart(3, '0')}.ONOFF`,
+          ),
+          0,
+        ) !== 0);
   const systemOption = (option: string): boolean => {
     if (typeof state.systemOption === 'function') return state.systemOption(option);
     const configKey = 'CONFIG.' + option.replace(/_ONOFF$/, '.ONOFF');
     return (
-      (state.options?.get(option) ??
-        state.game?.config?.get(configKey) ??
-        state.game?.config?.get('CONFIG.' + option)) === '1'
+      state.options?.get(option) ??
+      configIntPrefix(
+        state.game?.config?.get(configKey) ?? state.game?.config?.get('CONFIG.' + option),
+        0,
+      ) !== 0
     );
   };
   const readSkipAvailable = (): boolean =>
