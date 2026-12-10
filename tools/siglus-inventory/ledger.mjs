@@ -636,7 +636,7 @@ const ROOT_DISPATCH_MAP = {
   70: {anchor: 'dispatcher.screen', name: 'screen', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts', 'src/engines/siglus/display-quake.ts']},
   73: {anchor: 'dispatcher.stage', name: 'stage_73', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   78: {anchor: 'dispatcher.cgtable', name: 'cgtable', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts', 'src/formats/siglus/cgtable.ts']},
-  79: {anchor: 'dispatcher.mask', name: 'mask', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts', 'src/engines/siglus/display.ts']},
+  79: {anchor: 'dispatcher.mask', name: 'mask', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts', 'src/engines/siglus/display.ts', 'src/engines/siglus/display-masks.ts']},
   83: {anchor: 'dispatcher.call', name: 'cur_call', ts: ['src/engines/siglus/vm.ts']},
   84: {anchor: 'dispatcher.global', name: 'sel_or_text', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/selbtn.ts']},
   86: {anchor: 'dispatcher.input', name: 'input', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},

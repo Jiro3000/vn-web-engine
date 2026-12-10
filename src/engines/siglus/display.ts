@@ -190,6 +190,39 @@ export {
   type SiglusQuakeTarget,
 };
 
+import {
+  MissingSiglusImageError,
+  siglusAppendColorMatrix,
+  siglusApplyObjectMask,
+  siglusColorFilterUrl,
+  siglusGetObjectMaskOffset,
+  siglusRestoreObjectMasks,
+  siglusReverseSubtractFilterUrl,
+  siglusSaveObjectMasks,
+  siglusSetObjectMask,
+  siglusSetObjectMaskEvent,
+  siglusSetObjectMaskOffset,
+  siglusToneCurveFilterUrl,
+  type SiglusDisplayMaskState,
+  type SiglusObjectMaskEntry,
+} from './display-masks.js';
+export {
+  MissingSiglusImageError,
+  siglusAppendColorMatrix,
+  siglusApplyObjectMask,
+  siglusColorFilterUrl,
+  siglusGetObjectMaskOffset,
+  siglusRestoreObjectMasks,
+  siglusReverseSubtractFilterUrl,
+  siglusSaveObjectMasks,
+  siglusSetObjectMask,
+  siglusSetObjectMaskEvent,
+  siglusSetObjectMaskOffset,
+  siglusToneCurveFilterUrl,
+  type SiglusDisplayMaskState,
+  type SiglusObjectMaskEntry,
+};
+
 export type WipeSpec = FanWipe | CustomMaskWipe;
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
@@ -232,8 +265,6 @@ function registerAnimatedNumber(name: string): void {
 function additiveTranslation(axis: 'x' | 'y', delta: number): Keyframe {
   return {translate: axis === 'x' ? `${delta}px 0px` : `0px ${delta}px`, composite: 'add'};
 }
-
-class MissingSiglusImageError extends Error {}
 
 interface ObjectButtonView {
   seNo?: number;
@@ -2536,82 +2567,20 @@ export class SiglusDisplay {
   }
 
   async setObjectMask(slot: number, name?: string): Promise<void> {
-    this.pendingObjectMasks.delete(slot);
-    if (name === undefined) {
-      this.objectMasks.delete(slot);
-      return;
-    }
-    const existing = this.objectMasks.get(slot);
-    if (existing?.name === name && existing.url) return;
-    const update = {};
-    this.pendingObjectMasks.set(slot, update);
-    const key = name.toLowerCase();
-    try {
-      let url = this.maskUrlCache.get(key);
-      if (url) {
-        this.maskUrlCache.delete(key);
-        this.maskUrlCache.set(key, url);
-      } else {
-        let graphic: Graphic;
-        try {
-          graphic = await this.graphic(name);
-        } catch (error) {
-          if (error instanceof MissingSiglusImageError) {
-            if (this.pendingObjectMasks.get(slot) !== update) return;
-            const prev = this.objectMasks.get(slot);
-            this.objectMasks.set(slot, {
-              name,
-              x: prev?.x ?? 0,
-              y: prev?.y ?? 0,
-              ...(prev?.xEvent ? {xEvent: prev.xEvent} : {}),
-              ...(prev?.yEvent ? {yEvent: prev.yEvent} : {}),
-            });
-            return;
-          }
-          throw error;
-        }
-        if (this.pendingObjectMasks.get(slot) !== update) return;
-        const canvas =
-          graphic.image instanceof HTMLCanvasElement ? graphic.image : this.node(graphic);
-        url = canvas.toDataURL();
-        this.maskUrlCache.set(key, url);
-        if (this.maskUrlCache.size > 32) {
-          this.maskUrlCache.delete(this.maskUrlCache.keys().next().value!);
-        }
-      }
-      const prev = this.objectMasks.get(slot);
-      this.objectMasks.set(slot, {
-        name,
-        url,
-        x: prev?.x ?? 0,
-        y: prev?.y ?? 0,
-        ...(prev?.xEvent ? {xEvent: prev.xEvent} : {}),
-        ...(prev?.yEvent ? {yEvent: prev.yEvent} : {}),
-      });
-    } finally {
-      if (this.pendingObjectMasks.get(slot) === update) this.pendingObjectMasks.delete(slot);
-    }
+    return siglusSetObjectMask(this as unknown as SiglusDisplayMaskState, slot, name);
   }
 
   setObjectMaskOffset(slot: number, axis: 'x' | 'y', value: number): number {
-    let entry = this.objectMasks.get(slot);
-    if (!entry) {
-      entry = {x: 0, y: 0};
-      this.objectMasks.set(slot, entry);
-    }
-    entry[axis] = value | 0;
-    return entry[axis];
+    return siglusSetObjectMaskOffset(
+      this as unknown as SiglusDisplayMaskState,
+      slot,
+      axis,
+      value,
+    );
   }
 
   setObjectMaskEvent(slot: number, axis: 'x' | 'y', event?: ObjectIntEvent): void {
-    let entry = this.objectMasks.get(slot);
-    if (!entry) {
-      if (!event) return;
-      entry = {x: 0, y: 0};
-      this.objectMasks.set(slot, entry);
-    }
-    if (axis === 'x') entry.xEvent = event;
-    else entry.yEvent = event;
+    siglusSetObjectMaskEvent(this as unknown as SiglusDisplayMaskState, slot, axis, event);
   }
 
   private applyObjectMask(
@@ -2620,88 +2589,27 @@ export class SiglusDisplay {
     baseOffsetX: number,
     baseOffsetY: number,
   ): void {
-    if (!mask.url) return;
-    element.dataset.siglusMasked = '1';
-    element.style.maskImage = `url("${mask.url}")`;
-    element.style.maskMode = 'luminance';
-    element.style.maskRepeat = 'no-repeat';
-    const staticPos = `${mask.x - baseOffsetX}px ${mask.y - baseOffsetY}px`;
-    element.style.maskPosition = staticPos;
-    const now = performance.now();
-    const active = (ev?: ObjectIntEvent) =>
-      ev && ev.duration > 0 && (ev.mode !== 0 || now < ev.endAt) ? ev : undefined;
-    const xEv = active(mask.xEvent);
-    const yEv = active(mask.yEvent);
-    if (!xEv && !yEv) return;
-    if ((xEv && !yEv) || (!xEv && yEv)) {
-      const ev = (xEv ?? yEv)!;
-      const fromX = (xEv ? xEv.from : mask.x) - baseOffsetX;
-      const fromY = (yEv ? yEv.from : mask.y) - baseOffsetY;
-      const toX = (xEv ? xEv.target : mask.x) - baseOffsetX;
-      const toY = (yEv ? yEv.target : mask.y) - baseOffsetY;
-      if (typeof element.animate === 'function') {
-        const anim = element.animate(
-          {maskPosition: [`${fromX}px ${fromY}px`, `${toX}px ${toY}px`]},
-          {
-            duration: ev.duration,
-            delay: ev.delay,
-            easing: eventEasing(ev.easing),
-            fill: 'both',
-            iterations: ev.mode === 0 ? 1 : Infinity,
-            direction: ev.mode === 2 ? 'alternate' : 'normal',
-          },
-        );
-        anim.currentTime = Math.max(0, now - ev.started);
-      }
-      return;
-    }
-    // Dual independent axis events: sample via rAF until finished or unmounted.
-    const sample = (t: number): boolean => {
-      const vx = xEv ? evalObjectIntEvent(xEv, t) : undefined;
-      const vy = yEv ? evalObjectIntEvent(yEv, t) : undefined;
-      const cx = (vx !== undefined ? Math.trunc(vx) : mask.x) - baseOffsetX;
-      const cy = (vy !== undefined ? Math.trunc(vy) : mask.y) - baseOffsetY;
-      element.style.maskPosition = `${cx}px ${cy}px`;
-      return vx !== undefined || vy !== undefined;
-    };
-    if (!sample(now) || typeof requestAnimationFrame !== 'function') {
-      element.style.maskPosition = staticPos;
-      return;
-    }
-    let mounted = false;
-    let unmountedTicks = 0;
-    const tick = () => {
-      if (this.signal.aborted) return;
-      if (element.isConnected) mounted = true;
-      else if (mounted || ++unmountedTicks > 8) return;
-      if (!sample(performance.now())) {
-        element.style.maskPosition = staticPos;
-        return;
-      }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
+    siglusApplyObjectMask(
+      this as unknown as SiglusDisplayMaskState,
+      element,
+      mask,
+      baseOffsetX,
+      baseOffsetY,
+    );
   }
 
   getObjectMaskOffset(slot: number, axis: 'x' | 'y'): number {
-    return this.objectMasks.get(slot)?.[axis] ?? 0;
+    return siglusGetObjectMaskOffset(this as unknown as SiglusDisplayMaskState, slot, axis);
   }
 
   saveObjectMasks(): [number, {name?: string; x: number; y: number}][] {
-    return [...this.objectMasks].map(([slot, m]) => [slot, {name: m.name, x: m.x, y: m.y}]);
+    return siglusSaveObjectMasks(this as unknown as SiglusDisplayMaskState);
   }
 
   async restoreObjectMasks(
     saved?: readonly [number, {name?: string; x: number; y: number}][],
   ): Promise<void> {
-    const generation = ++this.objectMaskRestoreGeneration;
-    this.pendingObjectMasks.clear();
-    this.objectMasks.clear();
-    for (const [slot, m] of saved ?? []) {
-      if (generation !== this.objectMaskRestoreGeneration) return;
-      this.objectMasks.set(slot, {x: m.x, y: m.y});
-      if (m.name) await this.setObjectMask(slot, m.name);
-    }
+    return siglusRestoreObjectMasks(this as unknown as SiglusDisplayMaskState, saved);
   }
 
   async graphic(name: string, pattern = 0): Promise<Graphic> {
@@ -3834,13 +3742,13 @@ export class SiglusDisplay {
           ]);
           const ganMask = object.mask === undefined ? undefined : this.objectMasks.get(object.mask);
           if (ganMask?.url) {
-            this.applyObjectMask(ganLayer, ganMask, parentOrigin[0] + object.x, parentOrigin[1] + object.y);
+            siglusApplyObjectMask(this as unknown as SiglusDisplayMaskState, ganLayer, ganMask, parentOrigin[0] + object.x, parentOrigin[1] + object.y);
           }
           const ganBlendTarget = clip && !object.children ? clip.viewport : ganLayer;
           if (object.blend === 1) ganBlendTarget.style.mixBlendMode = 'plus-lighter';
           if (object.blend === 2) {
             ganBlendTarget.style.mixBlendMode = 'multiply';
-            ganLayer.style.filter = this.reverseSubtractFilterUrl();
+            ganLayer.style.filter = siglusReverseSubtractFilterUrl(this as unknown as SiglusDisplayMaskState);
           }
           if (object.blend === 3) ganBlendTarget.style.mixBlendMode = 'multiply';
           if (object.blend === 4) ganBlendTarget.style.mixBlendMode = 'screen';
@@ -3955,7 +3863,7 @@ export class SiglusDisplay {
       tagStageSlot(clip?.viewport ?? element, object);
       const mask = object.mask === undefined ? undefined : this.objectMasks.get(object.mask);
       if (mask?.url) {
-        this.applyObjectMask(element, mask, parentOrigin[0] + placement.placedX, parentOrigin[1] + placement.placedY);
+        siglusApplyObjectMask(this as unknown as SiglusDisplayMaskState, element, mask, parentOrigin[0] + placement.placedX, parentOrigin[1] + placement.placedY);
       }
       const blendTarget = clip && !object.children ? clip.viewport : element;
       if (object.blend === 1) blendTarget.style.mixBlendMode = 'plus-lighter';
@@ -4525,63 +4433,19 @@ export class SiglusDisplay {
   }
 
   private colorFilterUrl(key: string, setup: (filter: SVGFilterElement) => void): string {
-    const cached = this.colorFilterCache.get(key);
-    if (cached) return cached;
-    if (!this.colorFilterSvg) {
-      const svg = document.createElementNS(svgNamespace, 'svg');
-      svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
-      const defs = document.createElementNS(svgNamespace, 'defs');
-      svg.append(defs);
-      this.stage.append(svg);
-      this.colorFilterSvg = svg;
-    }
-    const id = 'siglus-cm-' + this.colorFilterCache.size;
-    const filter = document.createElementNS(svgNamespace, 'filter');
-    filter.id = id;
-    filter.setAttribute('color-interpolation-filters', 'sRGB');
-    setup(filter);
-    this.colorFilterSvg.firstChild!.appendChild(filter);
-    const url = `url(#${id})`;
-    this.colorFilterCache.set(key, url);
-    return url;
+    return siglusColorFilterUrl(this as unknown as SiglusDisplayMaskState, key, setup);
   }
 
   private appendColorMatrix(filter: SVGFilterElement, matrix: string): void {
-    const transform = document.createElementNS(svgNamespace, 'feColorMatrix');
-    transform.setAttribute('type', 'matrix');
-    transform.setAttribute('values', matrix);
-    filter.append(transform);
+    siglusAppendColorMatrix(filter, matrix);
   }
 
   private reverseSubtractFilterUrl(): string {
-    // Native D3D9 blend mode 2 (D3DBLENDOP_REVSUBTRACT): invert RGB while keeping alpha,
-    // paired with mix-blend-mode: multiply -> out = dst * (1 - srcA * srcRGB).
-    return this.colorFilterUrl('blend:revsub', (filter) => {
-      this.appendColorMatrix(filter, '-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0');
-    });
+    return siglusReverseSubtractFilterUrl(this as unknown as SiglusDisplayMaskState);
   }
 
   private toneCurveFilterUrl(index: number): string | undefined {
-    const curve = this.toneCurves?.get(index);
-    if (!curve) return;
-    return this.colorFilterUrl(`tone:${index}`, (filter) => {
-      // The 2D pixel shader at file offset 0x7920a0 mixes luminance before
-      // looking up the three channels, and retains the sprite's alpha.
-      if (curve.monochrome) {
-        const weights = [0.2989, 0.5886, 0.1145];
-        const rows = weights.map((_, channel) => [...weights.map((weight, component) =>
-          curve.monochrome * weight + (component === channel ? 1 - curve.monochrome : 0)), 0, 0]);
-        this.appendColorMatrix(filter, [...rows.flat(), 0, 0, 0, 1, 0].join(' '));
-      }
-      const transfer = document.createElementNS(svgNamespace, 'feComponentTransfer');
-      for (const [channel, name] of ['feFuncR', 'feFuncG', 'feFuncB'].entries()) {
-        const component = document.createElementNS(svgNamespace, name);
-        component.setAttribute('type', 'table');
-        component.setAttribute('tableValues', Array.from(curve.channels[channel]!, (byte) => byte / 255).join(' '));
-        transfer.append(component);
-      }
-      filter.append(transfer);
-    });
+    return siglusToneCurveFilterUrl(this as unknown as SiglusDisplayMaskState, index);
   }
 
   private applyObjectScale(
@@ -4657,8 +4521,8 @@ export class SiglusDisplay {
       element.style.transform = parts.join(' ');
     }
     const toneFilter =
-      object.tonecurveNo !== undefined ? this.toneCurveFilterUrl(object.tonecurveNo) : undefined;
-    const subFilter = object.blend === 2 ? this.reverseSubtractFilterUrl() : undefined;
+      object.tonecurveNo !== undefined ? siglusToneCurveFilterUrl(this as unknown as SiglusDisplayMaskState, object.tonecurveNo) : undefined;
+    const subFilter = object.blend === 2 ? siglusReverseSubtractFilterUrl(this as unknown as SiglusDisplayMaskState) : undefined;
     const staticColorFilter = (cp: DrawObject['colorProps']): string => {
       if (!cp) return '';
       const needsMatrix =
@@ -4668,7 +4532,7 @@ export class SiglusDisplay {
       if (needsMatrix) {
         const matrix = computeColorMatrix(cp);
         return matrix
-          ? this.colorFilterUrl(matrix, (filter) => this.appendColorMatrix(filter, matrix))
+          ? siglusColorFilterUrl(this as unknown as SiglusDisplayMaskState, matrix, (filter) => siglusAppendColorMatrix(filter, matrix))
           : '';
       }
       const filters: string[] = [];
@@ -6493,7 +6357,7 @@ export class SiglusDisplay {
     const applyStatic = (cur: ScreenEffectState): void => {
       const matrix = computeColorMatrix(cur);
       target.style.filter = matrix
-        ? this.colorFilterUrl(matrix, (filter) => this.appendColorMatrix(filter, matrix))
+        ? siglusColorFilterUrl(this as unknown as SiglusDisplayMaskState, matrix, (filter) => siglusAppendColorMatrix(filter, matrix))
         : '';
       const x = Math.trunc(cur.x ?? 0);
       const y = Math.trunc(cur.y ?? 0);
@@ -6553,7 +6417,7 @@ export class SiglusDisplay {
     } else {
       const matrix = computeColorMatrix(state);
       target.style.filter = matrix
-        ? this.colorFilterUrl(matrix, (filter) => this.appendColorMatrix(filter, matrix))
+        ? siglusColorFilterUrl(this as unknown as SiglusDisplayMaskState, matrix, (filter) => siglusAppendColorMatrix(filter, matrix))
         : '';
     }
     const sample = (t: number): boolean => {

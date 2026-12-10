@@ -461,9 +461,12 @@ export function computeColorMatrix(cp?: ObjectColorProps): string | undefined {
   const cB = Math.max(0, Math.min(255, cp.colorB ?? 0)) / 255;
   const bright = Math.max(0, Math.min(255, cp.bright ?? 0)) / 255;
   const dark = Math.max(0, Math.min(255, cp.dark ?? 0)) / 255;
-  const addR = (cp.addR ?? 0) / 255;
-  const addG = (cp.addG ?? 0) / 255;
-  const addB = (cp.addB ?? 0) / 255;
+  // All eleven color fields clamp to [0, 255] in the native setters
+  // (0x558b00..0x558d09: `cmp edx,0xff`/`cmovg` at 0x558cfd for +0x990),
+  // including the stage-B adds (`color += g_C2`, HLSL VA 0xa840c0).
+  const addR = Math.max(0, Math.min(255, cp.addR ?? 0)) / 255;
+  const addG = Math.max(0, Math.min(255, cp.addG ?? 0)) / 255;
+  const addB = Math.max(0, Math.min(255, cp.addB ?? 0)) / 255;
   if (!mono && !rev && !cRate && !bright && !dark && !addR && !addG && !addB) return undefined;
 
   // Native shader composition (1.1.141.3): stage A (0xa83fa0) —
