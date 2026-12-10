@@ -906,8 +906,14 @@ export async function siglusSyscomCommand(
   }
   const sceneKeys = ['CANCEL_SCENE', 'SAVE_SCENE', 'LOAD_SCENE', 'CONFIG_SCENE'] as const;
   const sceneKey = member === undefined ? undefined : sceneKeys[member];
-  if (sceneKey && (member !== 0 || state.game.config.has(sceneKey))) {
-    // 1.1.141.3 system-menu dispatch reads CANCEL_SCENE at 0x66b719.
+  if (sceneKey) {
+    // 1.1.141.3 system-menu cases 0..3 (0x56a0e3/0x56ac8e/0x56ad0e/0x56c067)
+    // call leaves 0x66b680/0x66ba70/0x66bb00/0x66cb90, which search the
+    // configured scene-name vector via 0x669940: a missing name logs at
+    // severity 9 (0x6699a7) and the case still jumps to the success tail
+    // 0x56db0f, so an absent CONFIG_SCENE-style key is a handled no-op
+    // (never a throw / unhandled fall-through).
+    if (!state.game.config.get(sceneKey)?.split(',')[0]?.split('"')[1]) return 0;
     await callSystemSceneOf(state, sceneKey);
     return 0;
   }

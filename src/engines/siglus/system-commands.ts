@@ -243,9 +243,11 @@ export function siglusMathCommand(
   }
   if (member === 1) {
     // 0x55f4de: 0-arg itos (int32 dword at 0x55f4ea) / 1-arg padded helper.
+    // Any other count (eax = count-1 outside {0,1}) jumps to the untouched
+    // success tail 0x55f6e4 at 0x55f513, leaving the default '' result.
     if (args.length === 1) return String(n(0) | 0);
     if (args.length === 2) return siglusTostrPad(n(0), n(1), ' ');
-    return undefined;
+    return '';
   }
   if (member === 3) return Math.max(n(0) | 0, n(1) | 0); // 0x55ef25
   if (member === 4) return Math.min(n(0) | 0, n(1) | 0); // 0x55ef40
@@ -253,7 +255,11 @@ export function siglusMathCommand(
   if (member === 5) return Math.abs(n(0) | 0) | 0;
   if (member === 2) {
     // 0x55f397 (math.timetable): elapsed is the double difference arg0-arg1.
-    if (args.length < 3) return undefined;
+    // Missing slots read as the zeroed argstruct defaults and the segment
+    // loop jae-exits at 0x55f3cc when no segment slot exists, so fewer
+    // than 3 args (e.g. reference-element calls with an empty arg list)
+    // return 0 instead of falling through unhandled.
+    if (args.length < 3) return 0;
     const segments = args.slice(3);
     if (!segments.every(Array.isArray)) return undefined;
     return timetable(n(0) - n(1), n(2), segments as readonly (readonly number[])[]);
@@ -263,7 +269,13 @@ export function siglusMathCommand(
   if (member === 6) return siglusSin(n(0), n(1));
   if (member === 7) return siglusCos(n(0), n(1));
   if (member === 8) return siglusTan(n(0), n(1));
-  if (member === 12) return siglusTostrZen(n(0), args.length > 1 ? n(1) : undefined);
+  if (member === 12) {
+    // 0x55f570: eax=count-1 outside {0,1} jumps untouched to 0x55f6e4
+    // (0x55f5bb), leaving the default '' result; 1 arg unpadded, 2 padded.
+    if (args.length === 1) return siglusTostrZen(n(0));
+    if (args.length === 2) return siglusTostrZen(n(0), n(1));
+    return '';
+  }
   if (member === 13) return siglusTostrZenZero(n(0), n(1));
   if (member === 14) {
     // 0x55efec..0x55f02e (math.sqrt): negative clamped to 0, sqrt*scale truncated.

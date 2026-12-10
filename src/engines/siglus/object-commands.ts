@@ -1193,13 +1193,18 @@ export async function siglusObjectCommand(
         command === 142,
       );
     }
-    if (command === 125 || command === 126 || command === 137 || command === 171) {
-      if (command === 125) siglusPauseObjectMovie(object);
-      if (command === 126) siglusResumeObjectMovie(object);
-      if (command === 137) siglusSeekObjectMovie(object, args);
-      if (command === 171) siglusEndObjectMovieLoop(object);
-      return 0;
-    }
+  }
+  if (command === 125 || command === 126 || command === 137 || command === 171) {
+    // Native jt[125] 0x55c260 / jt[126] 0x55c26c set/clear the pause byte
+    // +0x26b unconditionally; jt[137] 0x55c278 stores the seek dword at
+    // +0x15f8 then je-success on a null movie (0x55c292); jt[171] 0x55c31b
+    // je-success on a null movie (0x55c323). All four are handled no-ops
+    // (return 0) when the object has no movie attached.
+    if (command === 125) siglusPauseObjectMovie(object);
+    if (command === 126) siglusResumeObjectMovie(object);
+    if (command === 137) siglusSeekObjectMovie(object, args);
+    if (command === 171) siglusEndObjectMovieLoop(object);
+    return 0;
   }
   if (command === 111 && path[index + 3] === 1) {
     // object.f.sets(start, v0, v1, ...) (0x55d3d0): bound leaf 0x560da0
