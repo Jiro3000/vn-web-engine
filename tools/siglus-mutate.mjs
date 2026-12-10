@@ -859,11 +859,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.quake-zoom-formula',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-quake.ts',
     area: 'display/screen',
     description: 'zoom quake peak must use 0x3e800/(256-power) (disc-033, 0x60a3a0)',
-    target: '    const peak = Math.trunc(0x3e800 / (256 - clampedPower));',
-    replacement: '    const peak = 1000 + clampedPower;',
+    target: '  const peak = Math.trunc(0x3e800 / (256 - clampedPower));',
+    replacement: '  const peak = 1000 + clampedPower;',
   },
   {
     id: 'player.koe-stop-default-fade',

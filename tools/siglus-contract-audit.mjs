@@ -364,10 +364,10 @@ const OVERLOAD_CONTRACTS = {
   '63.242': {name: 'syscom.end_game', verify: ({player, syscomCommands}) => /member === 242[\s\S]{0,400}dispose/.test(syscomCommands ?? player)},
   '65.-1.*.1.6.-1.*.10': {name: 'excall.objbtngroup.init', verify: ({player}) => /groupCommand/.test(player)},
   '68': {name: 'global.koe_stop', verify: ({audioDispatch}) => /root === 68[\s\S]{0,200}args\.length \? Math\.max\(0, n\(0\)\) : 100/.test(audioDispatch)},
-  '70.25.-1.*.0': {name: 'screen.quake.start', verify: ({player}) => /quakeCommand|startQuake|root === 70 && member === 25/.test(player)},
-  '70.25.-1.*.1': {name: 'screen.quake.start_wait', verify: ({player}) => /quakeCommand|startQuake|root === 70 && member === 25/.test(player)},
-  '70.25.-1.*.4': {name: 'screen.quake.start_all', verify: ({player}) => /quakeCommand|startQuake|root === 70 && member === 25/.test(player)},
-  '70.25.-1.*.8': {name: 'screen.quake.end', verify: ({player}) => /operation === 8[\s\S]{0,80}endShake/.test(player)},
+  '70.25.-1.*.0': {name: 'screen.quake.start', verify: ({player, displayQuake}) => /quakeCommand|startQuake|root === 70 && member === 25/.test(player) || /siglusStartQuake|siglusStartZoomQuake/.test(displayQuake ?? '')},
+  '70.25.-1.*.1': {name: 'screen.quake.start_wait', verify: ({player, displayQuake}) => /quakeCommand|startQuake|root === 70 && member === 25/.test(player) || /siglusStartQuake|siglusStartZoomQuake/.test(displayQuake ?? '')},
+  '70.25.-1.*.4': {name: 'screen.quake.start_all', verify: ({player, displayQuake}) => /quakeCommand|startQuake|root === 70 && member === 25/.test(player) || /siglusStartQuake|siglusStartZoomQuake/.test(displayQuake ?? '')},
+  '70.25.-1.*.8': {name: 'screen.quake.end', verify: ({player, displayQuake}) => /operation === 8[\s\S]{0,80}endShake/.test(player) || /siglusEndShake/.test(displayQuake ?? '')},
   '76': {name: 'global.selbtn', verify: ({selbtn}) => /parseSelbtnArgs/.test(selbtn)},
   '87': {name: 'global.exkoe_play', verify: ({audioDispatch}) => /root === 87 \|\| root === 88 \|\| root === 89[\s\S]{0,900}positional >= 2/.test(audioDispatch)},
   '88': {name: 'global.exkoe_play_wait', verify: ({audioDispatch}) => /root === 87 \|\| root === 88 \|\| root === 89[\s\S]{0,900}positional >= 2/.test(audioDispatch)},
@@ -1095,6 +1095,7 @@ const sources = {
   namaeCgtable: fs.readFileSync(path.join(SIGLUS_DIR, 'namae-cgtable.ts'), 'utf8'),
   objectCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'object-commands.ts'), 'utf8'),
   objectMediaCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'object-media-commands.ts'), 'utf8'),
+  displayQuake: fs.readFileSync(path.join(SIGLUS_DIR, 'display-quake.ts'), 'utf8'),
 };
 
 const t0 = Date.now();

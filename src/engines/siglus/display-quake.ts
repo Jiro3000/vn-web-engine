@@ -1,0 +1,607 @@
+/**
+ * Display quake / screen-shake state and math, extracted from display.ts.
+ *
+ * Native reference: anemoi SiglusEngine.exe (Siglus 1.1.141.3), verified
+ * with `/usr/bin/objdump -d --x86-asm-syntax=intel`:
+ * - quake struct init leaf 0x60a1e0: type [this+0xa0] = -1, dir [this+0xa4],
+ *   power [this+0xa8], elapsed [this+0xac], period [this+0xb0],
+ *   ending flag [this+0xb4] = 0, end_elapsed [this+0xb8] = 0,
+ *   end_duration [this+0xbc] = 0, cycles [this+0xc0] = 0,
+ *   decay cycles (end_cnt) [this+0xc4] = 0, centre_x/y [this+0xc8]/[this+0xcc],
+ *   begin/end_order [this+0xd0]/[this+0xd4], outputs x/y/zoom_permille
+ *   [this+0xd8]/[this+0xdc]/[this+0xe0] = 0/0/1000.
+ * - end leaf 0x60a2a0: [this+0xb4] = 1, [this+0xb8] = 0, [this+0xbc] = arg;
+ *   arg == 0 (test at 0x60a2c0) re-runs init 0x60a1e0 immediately.
+ * - wait leaf 0x60a2d0 copies the 0x25-dword struct into a wait request.
+ * - calc leaf 0x60a3a0 (below), handler 0x54ea00 (start branches store
+ *   type/period/cycles/decay at 0x54ed1d..0x54ed43, [this+0xa0] = 0/1/2;
+ *   op 8 end at 0x54ea99..0x54eabd calls 0x60a2a0; op 9 check at
+ *   0x54eaed..0x54eb15; ops 10/11 wait at 0x54eac7..0x54eae8 call 0x60a2d0
+ *   with flag 0/1).
+ * - quadratic ease helpers 0x5bf610 (ease-in) and 0x5bf6b0 (ease-out):
+ *   double math, truncated toward zero via cvttsd2si.
+ */
+
+/** Minimal animation-target shape shared by sceneLayers / stageContent / layers. */
+export interface SiglusQuakeTarget {
+  style: {transformOrigin?: string; filter?: string};
+  animate(
+    keyframes: Keyframe | Keyframe[] | Record<string, unknown>,
+    options?: KeyframeAnimationOptions,
+  ): Animation;
+  getAnimations?: () => Animation[];
+}
+
+export type SiglusQuakeDisplacement = (elapsed: number) => readonly [number, number];
+
+export interface SiglusQuakeEntry {
+  animation: Animation;
+  duration: number;
+  infinite: boolean;
+  ending?: boolean;
+  hasDisplacement: boolean;
+  displacement: SiglusQuakeDisplacement;
+  /** Element the (possibly ending) animation runs on; native outputs are
+   * per-struct, so an ending fade must continue on the original target. */
+  target?: SiglusQuakeTarget;
+  kind?: 'vec' | 'zoom' | 'steps';
+  /** Raw (pre-ending-factor, post-decay) zoom permille for zoom quakes. */
+  zoomPermille?: (elapsed: number) => number;
+  /** Raw elapsed offset captured when an ending fade started (native
+   * [this+0xac] keeps running while [this+0xb8] resets at 0x60a2a0). */
+  endBaseElapsed?: number;
+  /** Original finite total in ms (Infinity for infinite quakes). */
+  totalDuration?: number;
+}
+
+export interface SiglusDisplayQuakeState {
+  quakes: Map<string, SiglusQuakeEntry>;
+  shakeAnimation?: Animation;
+  sceneLayers: SiglusQuakeTarget;
+  stageContent?: SiglusQuakeTarget;
+  layers: SiglusQuakeTarget;
+  width: number;
+  height: number;
+  /** Display-private stage-effect cleanup, supplied by SiglusDisplay (or an
+   * own-property stub on plain-object receivers). */
+  clearStageEffects?: () => void;
+}
+
+function quakeMap(state: SiglusDisplayQuakeState): Map<string, SiglusQuakeEntry> {
+  state.quakes ??= new Map<string, SiglusQuakeEntry>();
+  return state.quakes;
+}
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+/**
+ * Native ease-in helper 0x5bf610: duration ([ebp+0xc]) == 0 returns the
+ * target ([ebp+0x10]) at 0x5bf61a; otherwise the time (ecx) is clamped to
+ * [0, duration] and the result is trunc(from + t^2 * (to-from) / duration /
+ * duration) computed in double (divsd at 0x5bf695/0x5bf699, cvttsd2si at
+ * 0x5bf6a1).
+ */
+export function siglusQuakeEaseIn(
+  from: number,
+  to: number,
+  duration: number,
+  time: number,
+): number {
+  if (duration === 0) return to;
+  const t = Math.max(0, Math.min(duration, time));
+  return Math.trunc(from + (t * t * (to - from)) / duration / duration) || 0;
+}
+
+/**
+ * Native ease-out helper 0x5bf6b0: edx (the zero start offset used by every
+ * quake call site) == duration returns the target ([ebp+0x10]) at 0x5bf6ba;
+ * otherwise trunc(to - (t-duration)^2 * (to-from) / duration / duration).
+ * Note the zero-duration case returns `to`, unlike composing the old TS
+ * easeOut through easeIn (which returned `from` when quarter == 0).
+ */
+export function siglusQuakeEaseOut(
+  from: number,
+  to: number,
+  duration: number,
+  time: number,
+): number {
+  if (duration === 0) return to;
+  const t = Math.max(0, Math.min(duration, time));
+  const remaining = t - duration;
+  return Math.trunc(to - (remaining * remaining * (to - from)) / duration / duration) || 0;
+}
+
+/**
+ * Native decay (end_cnt) factor from calc 0x60a3a0 at 0x60a784..0x60a988:
+ * skipped while infinite (byte [ebp-1] set at 0x60a3d9, jne at 0x60a79b) or
+ * while elapsed < cycles*period (js at 0x60a7b6); otherwise
+ * 1 - clamp(elapsed, cycles*period, (cycles+decay)*period) /
+ * (decay*period) with the doubles 1.0 [0xa86c90] / 1000.0 [0xa86d80], and a
+ * zero denominator forces factor 0 (xorps xmm6 at 0x60a7ed). Products are
+ * the wrapped int32 `imul` results at 0x60a7b1/0x60a7ce.
+ */
+export function siglusQuakeDecayFactor(
+  elapsed: number,
+  cycles: number,
+  decayCycles: number,
+  period: number,
+  infinite: boolean,
+): number {
+  if (infinite) return 1;
+  const start = Math.imul(cycles | 0, period | 0);
+  if (elapsed < start) return 1;
+  const total = Math.imul(((cycles | 0) + (decayCycles | 0)) | 0, period | 0);
+  const span = total - start;
+  if (span === 0) return 0;
+  const clamped = Math.min(Math.max(elapsed, Math.min(start, total)), Math.max(start, total));
+  return 1 - (clamped - start) / span;
+}
+
+function quakeQuarters(period: number): {quarter: number; half: number; lastQuarter: number} {
+  // Native 0x60a486..0x60a4a2 (and twins): truncating signed divisions by 4
+  // and 2 of the positive period (idiv/sar idiom after the period <= 0
+  // reset gate at 0x60a3bf).
+  return {
+    quarter: Math.trunc(period / 4),
+    half: Math.trunc(period / 2),
+    lastQuarter: Math.trunc((period * 3) / 4),
+  };
+}
+
+/**
+ * Raw vector-quake displacement (type 0 one-sided / type 1 centered) from
+ * calc 0x60a3a0 (type 0 at 0x60a404, type 1 at 0x60a549), before the
+ * decay-factor truncations of outputs x/y at 0x60a848..0x60a8ed.
+ * halfPower is trunc(power/2) via the (power - sign) sar idiom; direction
+ * components are the compass values already mapped by the caller.
+ */
+export function siglusVecQuakeDisplacement(
+  period: number,
+  cycles: number,
+  decayCycles: number,
+  power: number,
+  direction: readonly [number, number],
+  centered = false,
+): SiglusQuakeDisplacement {
+  const p = period | 0;
+  const cy = cycles | 0;
+  const dc = decayCycles | 0;
+  const pw = power | 0;
+  const infinite = cy === 0 && dc === 0; // exact-zero tests at 0x60a3cf/0x60a3d7
+  const {quarter, half, lastQuarter} = quakeQuarters(p);
+  const halfPower = Math.trunc(pw / 2);
+  const amplitudeAt = (phase: number): number => {
+    if (centered) {
+      if (phase < quarter) return siglusQuakeEaseOut(0, halfPower, quarter, phase);
+      if (phase < half) return siglusQuakeEaseIn(halfPower, 0, quarter, phase - quarter);
+      if (phase < lastQuarter) return siglusQuakeEaseOut(0, -halfPower, quarter, phase - half);
+      return siglusQuakeEaseIn(-halfPower, 0, quarter, phase - lastQuarter);
+    }
+    if (phase < quarter) return siglusQuakeEaseIn(0, halfPower, quarter, phase);
+    if (phase < half) return siglusQuakeEaseOut(halfPower, pw, quarter, phase - quarter);
+    if (phase < lastQuarter) return siglusQuakeEaseIn(pw, halfPower, quarter, phase - half);
+    return siglusQuakeEaseOut(halfPower, 0, quarter, phase - lastQuarter);
+  };
+  return (elapsed: number): readonly [number, number] => {
+    if (p <= 0) return [0, 0];
+    const amplitude = amplitudeAt(elapsed % p);
+    // Native multiplies amplitude by dx/dy first (imul at 0x60a6ab/0x60a6af),
+    // then truncates x*factor and y*factor in the decay stage.
+    const factor = siglusQuakeDecayFactor(elapsed, cy, dc, p, infinite);
+    return [
+      Math.trunc(direction[0]! * amplitude * factor) || 0,
+      Math.trunc(direction[1]! * amplitude * factor) || 0,
+    ];
+  };
+}
+
+/**
+ * Raw zoom-quake permille (type 2) from calc 0x60a3a0 at 0x60a6c3: power is
+ * clamped to [0, 255] (cmovg at 0x60a6e1), peak = trunc(0x3e800 /
+ * (256-power)) (idiv at 0x60a6f1), mid = trunc((peak-1000)/2)+1000
+ * (0x60a6f6..0x60a705), then quadratic quarters 1000 -> mid -> peak -> mid
+ * -> 1000 and the decay stage rescales (permille-1000) at 0x60a961.
+ */
+export function siglusZoomQuakePermille(
+  period: number,
+  cycles: number,
+  decayCycles: number,
+  power: number,
+): (elapsed: number) => number {
+  const p = period | 0;
+  const cy = cycles | 0;
+  const dc = decayCycles | 0;
+  const clampedPower = Math.max(0, Math.min(255, power | 0));
+  const peak = Math.trunc(0x3e800 / (256 - clampedPower));
+  const mid = Math.trunc((peak - 1000) / 2) + 1000;
+  const infinite = cy === 0 && dc === 0; // exact-zero tests at 0x60a3cf/0x60a3d7
+  const {quarter, half, lastQuarter} = quakeQuarters(p);
+  return (elapsed: number): number => {
+    if (p <= 0) return 1000;
+    const phase = elapsed % p;
+    let permille: number;
+    if (phase < quarter) permille = siglusQuakeEaseIn(1000, mid, quarter, phase);
+    else if (phase < half) permille = siglusQuakeEaseOut(mid, peak, quarter, phase - quarter);
+    else if (phase < lastQuarter) permille = siglusQuakeEaseIn(peak, mid, quarter, phase - half);
+    else permille = siglusQuakeEaseOut(mid, 1000, quarter, phase - lastQuarter);
+    const factor = siglusQuakeDecayFactor(elapsed, cy, dc, p, infinite);
+    return factor === 1 ? permille : Math.trunc((permille - 1000) * factor) + 1000;
+  };
+}
+
+export interface SiglusAnimateQuakeOptions {
+  target?: SiglusQuakeTarget;
+  rawDisplacement?: SiglusQuakeDisplacement;
+  baseElapsed?: number;
+  totalDuration?: number;
+  kind?: SiglusQuakeEntry['kind'];
+}
+
+export function siglusAnimateQuake(
+  state: SiglusDisplayQuakeState,
+  slot: number,
+  duration: number,
+  displacement: SiglusQuakeDisplacement,
+  container = 'screen',
+  ending = false,
+  options?: SiglusAnimateQuakeOptions,
+): void {
+  if (!(duration > 0)) return;
+  const key = `${container}:${slot}`;
+  // Sample integer milliseconds for short effects without allocating
+  // a frame per millisecond for an arbitrarily long script duration.
+  const samples = Math.min(duration, 2000);
+  const keyframes = Array.from({length: samples + 1}, (_, index) => {
+    const offset = index / samples;
+    const [x, y] = displacement(Math.round(duration * offset));
+    return {offset, translate: `${x}px ${y}px`, easing: 'steps(1, end)'};
+  });
+  const target = options?.target ?? state.sceneLayers;
+  const animation = target.animate(keyframes, {duration, composite: 'add'});
+  quakeMap(state).set(key, {
+    animation,
+    duration,
+    infinite: false,
+    hasDisplacement: true,
+    displacement: options?.rawDisplacement ?? displacement,
+    target,
+    kind: options?.kind ?? 'vec',
+    totalDuration: options?.totalDuration ?? duration,
+    ...(ending ? {ending, endBaseElapsed: options?.baseElapsed ?? 0} : {}),
+  });
+  animation.onfinish = () => {
+    if (quakeMap(state).get(key)?.animation === animation) quakeMap(state).delete(key);
+  };
+}
+
+export function siglusStartQuake(
+  state: SiglusDisplayQuakeState,
+  slot: number,
+  period: number,
+  cycles: number,
+  decayCycles: number,
+  power: number,
+  direction: readonly [number, number],
+  centered = false,
+  shakeAll = false,
+  container = 'screen',
+): number {
+  const key = `${container}:${slot}`;
+  const quakes = quakeMap(state);
+  quakes.get(key)?.animation.cancel();
+  quakes.delete(key);
+  const p = period | 0;
+  const cy = cycles | 0;
+  const dc = decayCycles | 0;
+  const infinite = cy === 0 && dc === 0; // exact-zero tests at 0x60a3cf/0x60a3d7
+  const effectiveCycles = infinite ? 1 : cy;
+  // Native finite-total gate at 0x60a3df..0x60a3f6: (cycles+decay)*period is
+  // an int32 imul; elapsed >= total re-runs init 0x60a1e0.
+  const duration = Math.imul((effectiveCycles + dc) | 0, p);
+  if (p <= 0 || duration <= 0) return 0;
+  const displacement = siglusVecQuakeDisplacement(p, cy, dc, power | 0, direction, centered);
+  const samples = Math.min(duration, 2000);
+  const keyframes = Array.from({length: samples + 1}, (_, index) => {
+    const offset = index / samples;
+    const [x, y] = displacement(Math.round(duration * offset));
+    return {offset, translate: `${x}px ${y}px`, easing: 'steps(1, end)'};
+  });
+  const target = (shakeAll ? state.sceneLayers : state.stageContent) ?? state.sceneLayers;
+  const animation = target.animate(keyframes, {
+    duration,
+    iterations: infinite ? Infinity : 1,
+    composite: 'add',
+  });
+  quakes.set(key, {
+    animation,
+    duration,
+    infinite,
+    hasDisplacement: true,
+    displacement,
+    target,
+    kind: 'vec',
+    totalDuration: infinite ? Infinity : Math.imul((cy + dc) | 0, p),
+  });
+  animation.onfinish = () => {
+    if (quakes.get(key)?.animation === animation) quakes.delete(key);
+  };
+  return infinite ? 0 : duration;
+}
+
+export function siglusStartZoomQuake(
+  state: SiglusDisplayQuakeState,
+  slot: number,
+  period: number,
+  cycles: number,
+  decayCycles: number,
+  power: number,
+  centerX: number,
+  centerY: number,
+  shakeAll = false,
+  container = 'screen',
+): number {
+  const key = `${container}:${slot}`;
+  const quakes = quakeMap(state);
+  quakes.get(key)?.animation.cancel();
+  quakes.delete(key);
+  const p = period | 0;
+  const cy = cycles | 0;
+  const dc = decayCycles | 0;
+  const infinite = cy === 0 && dc === 0; // exact-zero tests at 0x60a3cf/0x60a3d7
+  const effectiveCycles = infinite ? 1 : cy;
+  const duration = Math.imul((effectiveCycles + dc) | 0, p);
+  if (p <= 0 || duration <= 0) return 0;
+  const originX = state.width / 2 + (centerX | 0);
+  const originY = state.height / 2 + (centerY | 0);
+  const target = (shakeAll ? state.sceneLayers : state.stageContent) ?? state.sceneLayers;
+  target.style.transformOrigin = `${originX}px ${originY}px`;
+  const zoomPermille = siglusZoomQuakePermille(p, cy, dc, power | 0);
+  const samples = Math.min(duration, 1000);
+  const keyframes = Array.from({length: samples + 1}, (_, index) => {
+    const offset = index / samples;
+    const permille = zoomPermille(Math.round(duration * offset));
+    return {offset, transform: `scale(${(permille / 1000).toFixed(4)})`};
+  });
+  const animation = target.animate(keyframes, {
+    duration,
+    iterations: infinite ? Infinity : 1,
+  });
+  quakes.set(key, {
+    animation,
+    duration,
+    infinite,
+    hasDisplacement: false,
+    displacement: () => [0, 0],
+    target,
+    kind: 'zoom',
+    zoomPermille,
+    totalDuration: infinite ? Infinity : Math.imul((cy + dc) | 0, p),
+  });
+  animation.onfinish = () => {
+    if (quakes.get(key)?.animation === animation) quakes.delete(key);
+  };
+  return infinite ? 0 : duration;
+}
+
+/** Plays a `SHAKE.NNN` step pattern `(dx, dy, ms)` via the stage quake channel. */
+export function siglusStartShakeSteps(
+  state: SiglusDisplayQuakeState,
+  slot: number,
+  steps: readonly (readonly [number, number, number])[],
+): number {
+  const key = `screen:${slot}`;
+  const quakes = quakeMap(state);
+  quakes.get(key)?.animation.cancel();
+  quakes.delete(key);
+  const duration = steps.reduce((sum, [, , ms]) => sum + Math.max(0, ms), 0);
+  if (duration <= 0) return 0;
+  const keyframes: Keyframe[] = [];
+  let elapsed = 0;
+  for (const [dx, dy, ms] of steps) {
+    if (ms <= 0) continue;
+    keyframes.push({
+      offset: elapsed / duration,
+      translate: `${dx}px ${dy}px`,
+      easing: 'steps(1, end)',
+    });
+    elapsed += ms;
+  }
+  keyframes.push({offset: 1, translate: '0px 0px', easing: 'steps(1, end)'});
+  const target = state.sceneLayers;
+  const animation = target.animate(keyframes, {duration, iterations: 1, composite: 'add'});
+  quakes.set(key, {
+    animation,
+    duration,
+    infinite: false,
+    hasDisplacement: false,
+    displacement: () => [0, 0],
+    target,
+    kind: 'steps',
+    totalDuration: duration,
+  });
+  animation.onfinish = () => {
+    if (quakes.get(key)?.animation === animation) quakes.delete(key);
+  };
+  return duration;
+}
+
+export function siglusIsQuakeActive(
+  state: SiglusDisplayQuakeState,
+  slot: number,
+  container = 'screen',
+): boolean {
+  const q = state.quakes?.get(`${container}:${slot}`);
+  return Boolean(q && q.animation.playState === 'running');
+}
+
+/** Native op 9 (0x54eaed): 0 inactive, 2 infinite-active, 1 finite-active. */
+export function siglusQuakeCheck(
+  state: SiglusDisplayQuakeState,
+  slot: number,
+  container = 'screen',
+): number {
+  const q = state.quakes?.get(`${container}:${slot}`);
+  if (!q || q.animation.playState !== 'running') return 0;
+  // Native 0x54eaf2..0x54eb15: type [this+0xa0] == -1 -> 0; else
+  // b4 ([this+0xb4], set by end leaf 0x60a2a0) ? 2 : 1 via dec/neg/sbb/add 2.
+  // b4 is 0 for all normally-started quakes (finite or infinite alike) —
+  // init leaf 0x60a1e0 writes [b4]=0 and start branches at
+  // 0x54eccd/0x54ed89/0x54ee7c store 1 only transiently before that init call.
+  return q.ending ? 2 : 1;
+}
+
+export function siglusQuakeRemainingMs(
+  state: SiglusDisplayQuakeState,
+  slot: number,
+  container = 'screen',
+): number {
+  const q = state.quakes?.get(`${container}:${slot}`);
+  if (!q || q.animation.playState !== 'running') return 0;
+  if (q.infinite) return Number.POSITIVE_INFINITY;
+  const elapsed = Number(q.animation.currentTime ?? 0);
+  return Math.max(0, Math.ceil(q.duration - elapsed));
+}
+
+function siglusAnimateZoomQuakeEnding(
+  state: SiglusDisplayQuakeState,
+  slot: number,
+  duration: number,
+  zoomPermille: (elapsed: number) => number,
+  baseElapsed: number,
+  endDuration: number,
+  container: string,
+  target: SiglusQuakeTarget,
+  totalDuration: number,
+): void {
+  const key = `${container}:${slot}`;
+  const samples = Math.min(duration, 1000);
+  const keyframes = Array.from({length: samples + 1}, (_, index) => {
+    const offset = index / samples;
+    const time = Math.round(duration * offset);
+    // Ending stage at 0x60ab2a..0x60ab49: trunc((permille-1000)*factor+1000).
+    const factor = 1 - clamp01(time / endDuration);
+    const permille = Math.trunc((zoomPermille(baseElapsed + time) - 1000) * factor) + 1000;
+    return {offset, transform: `scale(${(permille / 1000).toFixed(4)})`};
+  });
+  const animation = target.animate(keyframes, {duration, iterations: 1});
+  quakeMap(state).set(key, {
+    animation,
+    duration,
+    infinite: false,
+    ending: true,
+    hasDisplacement: false,
+    displacement: () => [0, 0],
+    target,
+    kind: 'zoom',
+    zoomPermille,
+    endBaseElapsed: baseElapsed,
+    totalDuration,
+  });
+  animation.onfinish = () => {
+    if (quakeMap(state).get(key)?.animation === animation) quakeMap(state).delete(key);
+  };
+}
+
+export function siglusEndShake(
+  state: SiglusDisplayQuakeState,
+  slot: number,
+  duration: number,
+  container = 'screen',
+): void {
+  const key = `${container}:${slot}`;
+  const quakes = quakeMap(state);
+  const quake = quakes.get(key);
+  if (quake) {
+    const {animation} = quake;
+    const elapsed = Math.floor(Number(animation.currentTime ?? 0));
+    // Native end leaf 0x60a2a0 keeps the waveform clock [this+0xac] running
+    // and only resets the end clock [this+0xb8]; re-ending therefore resumes
+    // the raw displacement at base+elapsed instead of compounding factors.
+    const rawElapsed = (quake.ending ? (quake.endBaseElapsed ?? 0) : 0) + elapsed;
+    const totalDuration = quake.totalDuration ?? (quake.infinite ? Infinity : quake.duration);
+    // arg is stored as the int32 end_duration [this+0xbc] at 0x60a2ba;
+    // 0 re-runs init 0x60a1e0 (0x60a2c4) and a negative value resets on the
+    // next calc pass (end_elapsed - end_duration >= 0 at 0x60a9b3..0x60a9b7).
+    const endDuration = duration | 0;
+    const paused = animation.playState === 'paused';
+    animation.cancel();
+    quakes.delete(key);
+    if (endDuration <= 0) return;
+    const naturalRemaining = totalDuration === Infinity ? Infinity : totalDuration - rawElapsed;
+    const remaining = Math.min(naturalRemaining, endDuration);
+    if (!(remaining > 0)) return;
+    const target = quake.target ?? state.sceneLayers;
+    if (quake.kind === 'zoom' && quake.zoomPermille) {
+      // Native ending stage applies to zoom too (0x60ab2a..0x60ab49); the
+      // previous TS code dropped zoom quakes with no fade at all.
+      siglusAnimateZoomQuakeEnding(
+        state,
+        slot,
+        remaining,
+        quake.zoomPermille,
+        rawElapsed,
+        endDuration,
+        container,
+        target,
+        totalDuration,
+      );
+      if (paused) quakes.get(key)?.animation.pause?.();
+      return;
+    }
+    if (!quake.hasDisplacement) return;
+    const rawDisplacement = quake.displacement;
+    siglusAnimateQuake(
+      state,
+      slot,
+      remaining,
+      (time) => {
+        const [x, y] = rawDisplacement(rawElapsed + time);
+        // Ending factor 1 - clamp(end_elapsed, 0, end_duration)/end_duration
+        // at 0x60a98e..0x60aa4a, truncating each output toward zero.
+        const factor = 1 - clamp01(time / endDuration);
+        return [Math.trunc(x * factor), Math.trunc(y * factor)];
+      },
+      container,
+      true,
+      {target, rawDisplacement, baseElapsed: rawElapsed, totalDuration, kind: quake.kind ?? 'vec'},
+    );
+    if (paused) quakes.get(key)?.animation.pause?.();
+    return;
+  }
+  const animation = state.shakeAnimation;
+  if (!animation || animation.playState !== 'running') return;
+  if (duration <= 0) animation.cancel();
+  else {
+    const transform = getComputedStyle(state.layers as unknown as Element).transform;
+    animation.cancel();
+    state.shakeAnimation = state.layers.animate({transform: [transform, 'none']}, {duration});
+  }
+}
+
+export function siglusShake(state: SiglusDisplayQuakeState, strength: number): void {
+  const delta = 8 + Math.max(0, strength) * 2;
+  state.shakeAnimation?.cancel();
+  state.shakeAnimation = state.layers.animate(
+    {transform: [0, -delta, delta, -delta / 2, 0].map((x) => `translateX(${x}px)`)},
+    {duration: 350},
+  );
+}
+
+export function siglusDizzy(state: SiglusDisplayQuakeState, delay: number, strength: number): void {
+  state.layers.animate(
+    {filter: ['blur(0)', `blur(${Math.max(2, strength)}px)`, 'blur(0)']},
+    {duration: 1800, delay, iterations: Infinity},
+  );
+}
+
+export function siglusEndEffect(state: SiglusDisplayQuakeState): void {
+  state.clearStageEffects?.();
+  siglusEndLayerEffects(state);
+}
+
+export function siglusEndLayerEffects(state: SiglusDisplayQuakeState): void {
+  for (const animation of state.layers.getAnimations?.() ?? []) animation.cancel();
+  state.layers.style.filter = '';
+}
