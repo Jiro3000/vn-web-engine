@@ -54,15 +54,12 @@ import {
   type SiglusRectangleEffectCheckpoint,
 } from './object-events.js';
 import {
-  SIGLUS_KINSOKU_CODES,
-  createSiglusHangingIndentState,
   isCompositeGraphic,
   layoutSiglusCompositeLayers,
   mergeSiglusSystemFontChoices,
   parseSiglusCompositeSpec,
   selectionOpenAnimation,
   splitSiglusEmojiTokens,
-  stepSiglusHangingIndent,
   type SiglusCompositeLayerSpec,
   type SiglusEmojiSegment,
   type SiglusHistoryEntry,
@@ -101,7 +98,6 @@ import {
   computeColorMatrix,
   computeObjectPlacement,
   computeSpriteOffset,
-  computeWakuButtonOrigin,
   listConfiguredWakuIndices,
   parseButtonActionStates,
   parseDefaultMwndNo,
@@ -275,6 +271,51 @@ export {
   siglusSavedThumbnail,
   siglusSetG00Buffer,
   type SiglusDisplayGraphicsState,
+};
+
+import {
+  siglusAlignDomText,
+  siglusApplyMessageFrame,
+  siglusDrawNativeMessage,
+  siglusEndMessageButtonPositionEvent,
+  siglusMessageButtonCount,
+  siglusMessageButtonPointerState,
+  siglusMessageButtonPositionEventActive,
+  siglusMessageButtonState,
+  siglusMountFrameActions,
+  siglusOffsetMessageButton,
+  siglusOverflowSlideAllowed,
+  siglusPaintMessageFilter,
+  siglusPositionMessageButtons,
+  siglusSetMessageButtonProperty,
+  siglusSyncDomHangingIndent,
+  siglusUpdateWaitIcon,
+  type SiglusDisplayMwndState,
+  type SiglusFrameActionEntry,
+  type SiglusMessageButtonState,
+  type SiglusWakuAsset,
+} from './display-mwnd.js';
+export {
+  siglusAlignDomText,
+  siglusApplyMessageFrame,
+  siglusDrawNativeMessage,
+  siglusEndMessageButtonPositionEvent,
+  siglusMessageButtonCount,
+  siglusMessageButtonPointerState,
+  siglusMessageButtonPositionEventActive,
+  siglusMessageButtonState,
+  siglusMountFrameActions,
+  siglusOffsetMessageButton,
+  siglusOverflowSlideAllowed,
+  siglusPaintMessageFilter,
+  siglusPositionMessageButtons,
+  siglusSetMessageButtonProperty,
+  siglusSyncDomHangingIndent,
+  siglusUpdateWaitIcon,
+  type SiglusDisplayMwndState,
+  type SiglusFrameActionEntry,
+  type SiglusMessageButtonState,
+  type SiglusWakuAsset,
 };
 
 export type WipeSpec = FanWipe | CustomMaskWipe;
@@ -1376,73 +1417,16 @@ export class SiglusDisplay {
   }
 
   private updateWaitIcon(visible: boolean, pageWait = true): void {
-    if (this.waitIconTimer !== undefined) {
-      clearInterval(this.waitIconTimer);
-      this.waitIconTimer = undefined;
-    }
-    this.waitIconElement?.remove();
-    this.waitIconElement = undefined;
-    if (!visible || this.message.hidden) return;
-    const asset = this.wakuAssets.get(this.frameIndex);
-    // 1.1.141.3 0x6a1210: PAGE_ICON_NO overrides ICON_NO on page waits when >= 0.
-    const chosenIconNo =
-      asset && pageWait && asset.config.pageIconNo >= 0
-        ? asset.config.pageIconNo
-        : (asset?.config.iconNo ?? -1);
-    if (!asset || chosenIconNo < 0) return;
-    const icon = this.waitIcons.get(chosenIconNo);
-    if (!icon?.frames.length) return;
-    const [anchor, ix, iy] = asset.config.iconPos;
-    const windowSize = this.mwndLayout?.windowSize ?? [this.width, this.height];
-    const first = icon.frames[0]!;
-    // 1.1.141.3 0x6a1210: ICON_POS_TYPE 1 = fixed anchor relative to window, 0 = default/text-relative anchor.
-    const origin =
-      asset.config.iconPosType === 0 && anchor === 0 && ix === 0 && iy === 0
-        ? {
-            left: this.textMetrics.x + this.textMetrics.width - first.width,
-            top: this.textMetrics.y + this.textMetrics.rows * (this.messageTextSize + this.textMetrics.lineSpace) - first.height,
-          }
-        : computeWakuButtonOrigin(anchor, [0, 0], windowSize, ix, iy, first);
-    const canvas = this.node(first);
-    canvas.dataset.siglusWaitIcon = String(chosenIconNo);
-    canvas.style.left = `${origin.left}px`;
-    canvas.style.top = `${origin.top}px`;
-    canvas.style.zIndex = '2';
-    canvas.style.pointerEvents = 'none';
-    this.message.append(canvas);
-    this.waitIconElement = canvas;
-    if (icon.frames.length > 1) {
-      let frameIndex = 0;
-      const context = canvas.getContext('2d')!;
-      this.waitIconTimer = setInterval(() => {
-        if (!canvas.isConnected) return;
-        frameIndex = (frameIndex + 1) % icon.frames.length;
-        const next = icon.frames[frameIndex]!;
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(next.image, 0, 0);
-      }, icon.config.speed);
-    }
+    siglusUpdateWaitIcon(this as unknown as SiglusDisplayMwndState, visible, pageWait);
   }
 
   private paintMessageFilter(
     config: WakuConfig,
     canvas: HTMLCanvasElement,
     frame: Graphic,
-    [red, green, blue, alpha]: readonly number[],
+    color: readonly number[],
   ): void {
-    const context = canvas.getContext('2d')!;
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(frame.image, 0, 0);
-    if (config.filterConfigColor && (red || green || blue)) {
-      const image = context.getImageData(0, 0, canvas.width, canvas.height);
-      for (let i = 0; i < image.data.length; i += 4) {
-        image.data[i] = image.data[i]! + red!;
-        image.data[i + 1] = image.data[i + 1]! + green!;
-        image.data[i + 2] = image.data[i + 2]! + blue!;
-      }
-      context.putImageData(image, 0, 0);
-    }
-    canvas.style.opacity = config.filterConfigTr ? String(alpha! / 255) : '1';
+    siglusPaintMessageFilter(config, canvas, frame, color);
   }
 
   setMessageFilter(color: readonly number[]): void {
@@ -1526,97 +1510,11 @@ export class SiglusDisplay {
   }
 
   private applyMessageFrame(index: number): void {
-    this.frameIndex = index;
-    for (const asset of this.wakuAssets.values()) {
-      if (asset.filterLayer) asset.filterLayer.hidden = true;
-      if (asset.wakuLayer) asset.wakuLayer.hidden = true;
-    }
-    for (const entry of this.messageFilterOverrides.values()) {
-      if (entry.layer) entry.layer.hidden = true;
-    }
-    for (const entry of this.messageFrameOverrides.values()) {
-      if (entry.layer) entry.layer.hidden = true;
-    }
-    const asset = this.wakuAssets.get(index);
-    const cfg = asset?.config ?? parseWakuConfig(this.config, Math.max(0, index));
-    const override = this.messageFilterOverrides.get(this.windowIndex);
-    if (override?.layer && override.frame) {
-      override.layer.hidden = false;
-      this.paintMessageFilter(cfg, override.layer, override.frame, this.lastFilterColor);
-    } else if (asset?.filterLayer && asset.filterFrame) {
-      asset.filterLayer.hidden = false;
-      this.paintMessageFilter(
-        asset.config,
-        asset.filterLayer,
-        asset.filterFrame,
-        this.lastFilterColor,
-      );
-    }
-    const frameOverride = this.messageFrameOverrides.get(this.windowIndex);
-    if (frameOverride?.layer) frameOverride.layer.hidden = false;
-    else if (asset?.wakuLayer) asset.wakuLayer.hidden = false;
-    // Faces carry their per-slot FACE.nnn.POS offsets on the objects
-    // themselves (native draw adds them per face); the portrait layer spans
-    // the whole window instead of one body's 340px box.
-    const windowWidth = this.mwndLayout?.windowSize[0] ?? 1906;
-    const windowHeight = this.mwndLayout?.windowSize[1] ?? 353;
-    Object.assign(this.portrait.style, {
-      left: '0px',
-      top: '0px',
-      width: `${windowWidth}px`,
-      height: `${windowHeight}px`,
-    });
-    this.mountFrameActions(index);
+    siglusApplyMessageFrame(this as unknown as SiglusDisplayMwndState, index);
   }
 
   private mountFrameActions(wakuIndex: number): void {
-    if (wakuIndex < 0) {
-      this.activeFrameActions = [];
-      this.preserveStageFocus(() => this.controls.replaceChildren());
-      this.controls.hidden = true;
-      return;
-    }
-    const existing = this.frameActionsByWaku.get(wakuIndex);
-    if (existing) {
-      this.activeFrameActions = existing;
-      this.preserveStageFocus(() =>
-        this.controls.replaceChildren(...existing.map((entry) => entry.element)),
-      );
-      this.positionMessageButtons();
-      if (this.activateFrameAction) {
-        this.pageControls(this.activateFrameAction, this.frameActionStateResolver, this.waitIconRequested);
-      }
-      return;
-    }
-    const prefix = `WAKU.${String(wakuIndex).padStart(3, '0')}.BTN.`;
-    let hasButtons = false;
-    for (const key of this.config.keys()) {
-      if (key.startsWith(prefix)) {
-        hasButtons = true;
-        break;
-      }
-    }
-    if (!hasButtons) {
-      this.frameActionsByWaku.set(wakuIndex, []);
-      this.activeFrameActions = [];
-      this.preserveStageFocus(() => this.controls.replaceChildren());
-      this.controls.hidden = true;
-      return;
-    }
-    let loading = this.frameActionsLoading.get(wakuIndex);
-    if (!loading) {
-      loading = this.prepareFrameActions(wakuIndex).finally(() => {
-        this.frameActionsLoading.delete(wakuIndex);
-      });
-      this.frameActionsLoading.set(wakuIndex, loading);
-    }
-    void loading
-      .then(() => {
-        if (this.frameIndex === wakuIndex && !this.signal.aborted) {
-          this.mountFrameActions(wakuIndex);
-        }
-      })
-      .catch(() => {});
+    siglusMountFrameActions(this as unknown as SiglusDisplayMwndState, wakuIndex);
   }
 
   setTextMode(mode: 'native' | 'dom'): void {
@@ -1681,149 +1579,17 @@ export class SiglusDisplay {
   }
 
   private alignDomText(): void {
-    if (this.textMode !== 'dom' || !this.text.style.fontSize || this.messageTextSize <= 0) return;
-    const context = this.nativeText.getContext('2d')!;
-    context.save();
-    context.textBaseline = 'top';
-    for (const [element, y] of [
-      [this.text, this.textMetrics.y],
-      [this.speaker, this.speakerMetrics.y],
-    ] as const) {
-      if (element === this.text && this.mwndLayout?.vertical) continue;
-      const {fontSize, fontWeight, fontFamily, lineHeight} = getComputedStyle(element);
-      if (Number.parseFloat(fontSize) <= 0) continue;
-      const font = `${fontWeight} ${fontSize} ${fontFamily}`;
-      const key = `${font} / ${lineHeight}`;
-      let offset = this.domBaselineOffsets.get(key);
-      if (offset === undefined) {
-        const line = document.createElement('div');
-        const baseline = document.createElement('span');
-        line.style.cssText = 'position:absolute;top:0;left:0;visibility:hidden;white-space:pre';
-        line.style.font = font;
-        line.style.lineHeight = lineHeight;
-        baseline.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
-        line.append('国', baseline);
-        this.stage.append(line);
-        const cssBaseline = baseline.offsetTop;
-        line.remove();
-        context.font = font;
-        // A top-aligned canvas run starts above its alphabetic baseline.
-        offset = -context.measureText('国').alphabeticBaseline - cssBaseline;
-        if (this.stage.getClientRects().length) this.domBaselineOffsets.set(key, offset);
-      }
-      element.style.top = `${y + offset}px`;
-    }
-    context.restore();
+    siglusAlignDomText(this as unknown as SiglusDisplayMwndState);
   }
 
-  /**
-   * Native overflow gate leaf 0x5e9ec0 (callers 0x55414d / 0x65c11f check
-   * [mwnd+0x1b8] OVERFLOW_CHECK_SIZE > 0 before calling; <= 0 skips the
-   * gate entirely). [mwnd+0x1e0] is cur_mwnd_layer_no and [mwnd+0x228] the
-   * layer vector (stride 0x1c0) — the gate evaluates the ACTIVE LAYER's
-   * current pen ([+0xe0]/[+0xe4]) against its text bounds with the margin
-   * subtracted: horizontal allowed iff adjusted penY < [layer+0x130]
-   * (bottom copy) - margin; vertical iff adjusted penX > margin -
-   * [layer+0x12c] (right copy). Adjustments of [layer+0xf8]+[f0] apply
-   * once on overhang and once more for the page-advance caller flag
-   * (0x5e9f90 / 0x5e9f3e, outside the overhang conditional).
-   */
   private overflowSlideAllowed(
     lines?: readonly {cells: readonly {width: number; size?: number}[]; indent?: number; width: number}[],
   ): boolean {
-    const margin = this.mwndLayout?.overflowCheckSize ?? 0;
-    if (margin <= 0) return true;
-    const pitch = this.messageTextSize + this.textMetrics.lineSpace;
-    const size = this.messageTextSize;
-    const slack = size + this.textMetrics.spacing;
-    const vertical = Boolean(this.mwndLayout?.vertical);
-    if (lines) {
-      const last = lines.at(-1);
-      if (!last) return true;
-      const contentWidth = last.width - (last.indent ?? 0);
-      const pen =
-        this.text.style.textAlign === 'center'
-          ? (this.textMetrics.width - contentWidth) / 2 + contentWidth
-          : last.width;
-      if (vertical) {
-        const penY = pen;
-        let edi = pitch * (this.textMetrics.rows - 1 - (lines.length - 1));
-        if (penY + size > this.textMetrics.width + slack) edi -= pitch;
-        edi -= pitch;
-        return edi > margin - pitch * this.textMetrics.rows;
-      }
-      const penX = pen;
-      let penY = (lines.length - 1) * pitch;
-      if (penX + size > this.textMetrics.width + slack) penY += pitch;
-      penY += pitch;
-      return penY < this.textMetrics.rows * pitch - margin;
-    }
-    // DOM path: last fragment rect via Range over append-recorded nodes.
-    try {
-      if (typeof document.createRange !== 'function') return true;
-      const textRect = (this.text as HTMLElement).getBoundingClientRect?.();
-      const lastFragment = [...this.currentText].reverse().find((f) => f.text.length > 0);
-      const node = lastFragment ? this.fragmentDomNodes?.get(lastFragment) : undefined;
-      if (!textRect || !node) return true;
-      const range = document.createRange();
-      range.selectNode(node as HTMLElement);
-      const rect = range.getBoundingClientRect();
-      if (vertical) {
-        let edi = rect.left - textRect.left;
-        if (rect.top - textRect.top + size > this.textMetrics.width + slack) edi -= pitch;
-        edi -= pitch;
-        return edi > margin - pitch * this.textMetrics.rows;
-      }
-      let penY = rect.top - textRect.top;
-      if (rect.right - textRect.left + size > this.textMetrics.width + slack) penY += pitch;
-      penY += pitch;
-      return penY < this.textMetrics.rows * pitch - margin;
-    } catch {
-      return true;
-    }
+    return siglusOverflowSlideAllowed(this as unknown as SiglusDisplayMwndState, lines);
   }
 
   private syncDomHangingIndent(): void {
-    if (this.text.style.textAlign === 'center' || !this.currentText.length) {
-      this.text.style.paddingInlineStart = '';
-      this.text.style.textIndent = '';
-      return;
-    }
-    let openCode = 0;
-    let closeCode = 0;
-    let depth = 0;
-    let active = false;
-    let sawFirst = false;
-    for (const frag of this.currentText) {
-      if (frag.emoji) {
-        if (!sawFirst) break;
-        continue;
-      }
-      for (const ch of frag.text) {
-        const code = ch.codePointAt(0)!;
-        if (!sawFirst) {
-          sawFirst = true;
-          if (code === 0x300c) { openCode = 0x300c; closeCode = 0x300d; depth = 1; active = true; }
-          else if (code === 0x300e) { openCode = 0x300e; closeCode = 0x300f; depth = 1; active = true; }
-          else if (code === 0xff08) { openCode = 0xff08; closeCode = 0xff09; depth = 1; active = true; }
-          else { active = false; break; }
-          continue;
-        }
-        if (code === openCode) depth++;
-        else if (code === closeCode && depth > 0) depth--;
-        else if (ch === '\n' && depth === 0) { active = false; break; }
-      }
-      if (!sawFirst || !active) break;
-    }
-    if (active) {
-      const adv = Math.max(0, this.messageTextSize + this.textMetrics.spacing);
-      this.text.style.boxSizing = 'border-box';
-      this.text.style.paddingInlineStart = `${adv}px`;
-      this.text.style.textIndent = `${-adv}px`;
-    } else {
-      this.text.style.paddingInlineStart = '';
-      this.text.style.textIndent = '';
-    }
+    siglusSyncDomHangingIndent(this as unknown as SiglusDisplayMwndState);
   }
 
   private paintMessageText(): void {
@@ -1845,230 +1611,7 @@ export class SiglusDisplay {
   }
 
   private drawNativeMessage(canvas: HTMLCanvasElement, slideOffset?: number): void {
-    const context = canvas.getContext('2d')!;
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    const family = this.message.style.fontFamily || 'sans-serif';
-    const weight = this.message.style.fontWeight || 'normal';
-    context.fillStyle = this.messageColors.text;
-    context.strokeStyle = this.messageColors.fuchi;
-    context.lineJoin = 'round';
-    context.lineWidth = 2;
-    context.shadowColor = this.messageShadow & 1 ? this.messageColors.shadow : 'transparent';
-    context.shadowBlur = 3;
-    context.shadowOffsetX = 1;
-    context.shadowOffsetY = 2;
-    context.textBaseline = 'top';
-    const draw = (text: string, x: number, y: number) => {
-      const canvasY = y - this.nativeTextTop;
-      if (this.messageShadow & 2) context.strokeText(text, x, canvasY);
-      context.fillText(text, x, canvasY);
-    };
-    const speakerSize = this.speakerMetrics.size;
-    if (this.hasSeparateSpeaker()) {
-      context.fillStyle = this.messageColors.nameText;
-      context.strokeStyle = this.messageColors.nameFuchi;
-      context.shadowColor = this.messageShadow & 1 ? this.messageColors.nameShadow : 'transparent';
-      context.font = `${weight} ${speakerSize}px ${family}`;
-      if ('letterSpacing' in context) {
-        (context as CanvasRenderingContext2D & {letterSpacing: string}).letterSpacing =
-          `${this.speakerMetrics.spacing}px`;
-      }
-      const nameWidth = context.measureText(this.currentName).width;
-      const nameX = computeAlignedNameLeft(
-        this.speakerMetrics.x,
-        this.speakerMetrics.align,
-        nameWidth,
-      );
-      draw(this.currentName, nameX, this.speakerMetrics.y);
-      if ('letterSpacing' in context) {
-        (context as CanvasRenderingContext2D & {letterSpacing: string}).letterSpacing = '0px';
-      }
-      context.fillStyle = this.messageColors.text;
-      context.strokeStyle = this.messageColors.fuchi;
-      context.shadowColor = this.messageShadow & 1 ? this.messageColors.shadow : 'transparent';
-    }
-    const size = this.messageTextSize;
-    if (!size || !this.currentText.length) return;
-    const {x, y, width, rows, spacing, lineSpace, rubySize, rubySpace} = this.textMetrics;
-    const vertical = Boolean(this.mwndLayout?.vertical);
-    const advance = (character: string, fragSize: number) => {
-      const unit = character.codePointAt(0)!;
-      return (unit <= 0x7f || (unit >= 0xff61 && unit <= 0xff9f) ? fragSize / 2 : fragSize) + spacing;
-    };
-    const lines: {
-      cells: {
-        character: string;
-        ruby?: string;
-        color?: number;
-        width: number;
-        emojiIndex?: number;
-        emojiSize?: number;
-        size?: number;
-        penShiftX?: number;
-        penShiftY?: number;
-      }[];
-      indent: number;
-      width: number;
-    }[] = [];
-    const indentState = createSiglusHangingIndentState();
-    let line: (typeof lines)[number] = {cells: [], indent: 0, width: 0};
-    const nextLine = () => {
-      lines.push(line);
-      line = {cells: [], indent: indentState.indentPos, width: indentState.indentPos};
-      indentState.lineHead = indentState.indentCnt === 0;
-    };
-    const add = (
-      character: string,
-      ruby: string | undefined,
-      color: number | undefined,
-      widthOverride?: number,
-      firstCode?: number,
-      emojiIndex?: number,
-      emojiSize?: number,
-      cellSize?: number,
-      penShift?: {x: number; y: number},
-    ) => {
-      const fragSize = cellSize ?? size;
-      const cellWidth =
-        widthOverride ??
-        Array.from(character).reduce((total, unit) => total + advance(unit, fragSize), 0);
-      if (line.cells.length && line.width + cellWidth > width) {
-        // Kinsoku (layout converge 0x5ee739 + predicate 0x5ee0e0): a
-        // prohibited line-start char stays on the current line while the
-        // next pen position stays within width + one pitch; a space or
-        // U+3000 that wraps is discarded (0x5ee754/0x5ee75f).
-        const first = firstCode ?? character.codePointAt(0);
-        const prohibited = first !== undefined && SIGLUS_KINSOKU_CODES.has(first & 0xffff);
-        if (!(prohibited && line.width + cellWidth <= width + fragSize + spacing)) {
-          nextLine();
-          if (character === ' ' || character === '\u3000') return;
-        }
-      }
-      const lineStartWidth = line.width;
-      line.cells.push({
-        character, ruby, color, width: cellWidth, emojiIndex, emojiSize, size: fragSize,
-        penShiftX: penShift?.x ?? 0, penShiftY: penShift?.y ?? 0,
-      });
-      line.width += cellWidth;
-      if (emojiIndex === undefined) {
-        let pen = lineStartWidth;
-        for (const ch of character) {
-          pen += advance(ch, fragSize);
-          stepSiglusHangingIndent(indentState, ch.codePointAt(0)!, pen);
-        }
-      } else {
-        indentState.lineHead = false;
-      }
-    };
-    for (const {text, ruby, color, emoji, size: fragSizeRaw, penShift} of this.currentText) {
-      const fragSize = fragSizeRaw ?? size;
-      if (emoji) {
-        // Emoji glyph (layout 0x5ee4b0): full advance, image at spec size;
-        // the kinsoku predicate sees the token number as its code (0x65b461).
-        add('', undefined, color, fragSize + spacing, emoji.index, emoji.index, emoji.size || fragSize, fragSize, penShift);
-      } else if (ruby)
-        // Native empty-target gate (0x5ef301): ruby over an empty base run
-        // is suppressed and cleared, never drawn (Pillar2 #170).
-        add(text, text ? ruby : undefined, color, undefined, undefined, undefined, undefined, fragSize, penShift);
-      else
-        for (const character of text) {
-          if (character === '\n') nextLine();
-          else add(character, undefined, color, undefined, undefined, undefined, undefined, fragSize, penShift);
-        }
-    }
-    nextLine();
-    const pitch = size + lineSpace;
-    const offset =
-      slideOffset ??
-      this.updateSlide(this.overflowSlideAllowed(lines) ? (lines.length - rows) * pitch : 0);
-    if (this.slideTime !== undefined) {
-      context.save();
-      context.beginPath();
-      if (vertical) context.rect(x, 0, pitch * rows + rubySize + rubySpace + 2, canvas.height);
-      else context.rect(0, y - this.nativeTextTop - rubySize - rubySpace - 2,
-        canvas.width, pitch * rows + rubySize + rubySpace + 2);
-      context.clip();
-    }
-    let previousColor: number | undefined;
-    for (const [index, row] of lines.entries()) {
-      const block = index * pitch - offset;
-      const firstColumnX = x + pitch * (rows - 1);
-      const columnX = firstColumnX - block;
-      const rowY = y + block;
-      const indent =
-        this.text.style.textAlign === 'center' ? (width - (row.width - row.indent)) / 2 : row.indent;
-      let inline = indent;
-      for (const cell of row.cells) {
-        if (cell.color !== previousColor) {
-          context.fillStyle = this.tableColor(cell.color ?? -1) ?? this.messageColors.text;
-          previousColor = cell.color;
-        }
-        context.font = `${weight} ${cell.size ?? size}px ${family}`;
-        let glyph = inline;
-        if (cell.emojiIndex !== undefined) {
-          const frame = this.emojiFrames?.get(cell.emojiIndex);
-          const emojiSize = cell.emojiSize ?? size;
-          if (frame) {
-            if (vertical) {
-              context.drawImage(frame.image as CanvasImageSource, columnX + (cell.penShiftX ?? 0), y + glyph + (cell.penShiftY ?? 0), emojiSize, emojiSize);
-            } else {
-              context.drawImage(frame.image as CanvasImageSource, x + glyph + (cell.penShiftX ?? 0), rowY + (cell.penShiftY ?? 0), emojiSize, emojiSize);
-            }
-          }
-          glyph += cell.width;
-        }
-        for (const character of cell.character) {
-          if (vertical) draw(character, columnX + (cell.penShiftX ?? 0), y + glyph + (cell.penShiftY ?? 0));
-          else draw(character, x + glyph + (cell.penShiftX ?? 0), rowY + (cell.penShiftY ?? 0));
-          glyph += advance(character, cell.size ?? size);
-        }
-        if (cell.ruby) {
-          context.font = `${weight} ${rubySize}px ${family}`;
-          // Native placer 0x5ef2b0 distributes ruby glyphs across the base
-          // advance: spacing = trunc((base - rubyTotal) / (n+1)) signed idiv
-          // (0x5ef418 / 0x5ef6d8). When spacing < 0 (0x5ef446 / 0x5ef703),
-          // native clamps spacing to 0 and centers ruby over the base
-          // (clamping to base start if centered would cross < 0) so wider
-          // furigana never overlaps itself (Pillar2 #170).
-          const characters = Array.from(cell.ruby);
-          if (vertical) {
-            const rubyTotal = characters.length * rubySize;
-            let spacing = Math.trunc((cell.width - rubyTotal) / (characters.length + 1));
-            let offset = spacing;
-            if (spacing < 0) {
-              spacing = 0;
-              const centered = Math.trunc(cell.width / 2) - Math.trunc(rubyTotal / 2);
-              offset = inline + centered < 0 ? 0 : centered;
-            }
-            let top = y + inline + (cell.penShiftY ?? 0) + offset;
-            for (const character of characters) {
-              draw(character, columnX + (cell.penShiftX ?? 0) + (cell.size ?? size) + rubySpace, top);
-              top += spacing + rubySize;
-            }
-          } else {
-            const rubyAdvance = characters.reduce(
-              (total, character) => total + advance(character, rubySize),
-              0,
-            );
-            let spacing = Math.trunc((cell.width - rubyAdvance) / (characters.length + 1));
-            let offset = spacing;
-            if (spacing < 0) {
-              spacing = 0;
-              const centered = Math.trunc(cell.width / 2) - Math.trunc(rubyAdvance / 2);
-              offset = inline + centered < 0 ? 0 : centered;
-            }
-            let rubyX = x + inline + (cell.penShiftX ?? 0) + offset;
-            context.textAlign = 'start';
-            for (const character of characters) {
-              draw(character, rubyX, rowY + (cell.penShiftY ?? 0) - rubySize - rubySpace);
-              rubyX += spacing + advance(character, rubySize);
-            }
-          }
-        }
-        inline += cell.width;
-      }
-    }
-    if (this.slideTime !== undefined) context.restore();
+    siglusDrawNativeMessage(this as unknown as SiglusDisplayMwndState, canvas, slideOffset);
   }
 
   selectMessageWindow(index: number): void {
@@ -2169,40 +1712,15 @@ export class SiglusDisplay {
   }
 
   messageButtonCount(window: number): number {
-    const {wakuNo} = parseMwndLayout(this.config, window);
-    if (wakuNo < 0) return 0;
-    const loaded = this.frameActionsByWaku.get(wakuNo);
-    if (loaded) return loaded.length;
-    const wakuTag = String(wakuNo).padStart(3, '0');
-    const patternRe = new RegExp(`^WAKU\\.${wakuTag}\\.BTN\\.(\\d+)\\.TYPE$`);
-    let count = 0;
-    for (const key of this.config.keys()) if (patternRe.test(key)) count++;
-    return count;
+    return siglusMessageButtonCount(this as unknown as SiglusDisplayMwndState, window);
   }
 
   messageButtonPointerState(window: number, buttonId: number): number {
-    const {wakuNo} = parseMwndLayout(this.config, window);
-    const entry = this.frameActionsByWaku.get(wakuNo)?.find((item) => item.action.id === buttonId);
-    if (!entry) return 0;
-    const state = this.messageButtonStates.get(`${window}.${buttonId}`);
-    if (state?.visible === false) return 0;
-    const resolved = entry.decorative ? 'normal' : this.frameActionStateResolver?.(entry.action);
-    if (resolved === 'hidden') return 0;
-    if (entry.button?.disabled || resolved === 'disabled') return 4;
-    if (entry.action.state === 1) return 3;
-    if (entry.pointerState === 'push') return 2;
-    if (entry.pointerState === 'hit') return 1;
-    return 0;
+    return siglusMessageButtonPointerState(this as unknown as SiglusDisplayMwndState, window, buttonId);
   }
 
   private messageButtonState(window: number, id: number) {
-    const key = `${window}.${id}`;
-    let state = this.messageButtonStates.get(key);
-    if (!state) {
-      state = {visible: true, posX: 0, posY: 0, repX: 0, repY: 0, patno: 0};
-      this.messageButtonStates.set(key, state);
-    }
-    return state;
+    return siglusMessageButtonState(this as unknown as SiglusDisplayMwndState, window, id);
   }
 
   offsetMessageButton(
@@ -2213,103 +1731,42 @@ export class SiglusDisplay {
     timing?: KeyframeAnimationOptions,
     kind: 'pos' | 'rep' = 'pos',
   ): void {
-    const state = this.messageButtonState(window, id);
-    if (kind === 'pos') {
-      const ends = (state.positionEventEnds ??= {});
-      if (timing) ends[axis] = performance.now() + Number(timing.duration ?? 0) + Number(timing.delay ?? 0);
-      else delete ends[axis];
-    }
-    const field =
-      kind === 'rep' ? (axis === 'x' ? 'repX' : 'repY') : axis === 'x' ? 'posX' : 'posY';
-    if (state[field] === value) return;
-    state[field] = value;
-    if (window !== this.windowIndex) return;
-    const entry = this.activeFrameActions.find(({action}) => action.id === id);
-    if (!entry) return;
-    const {element} = entry;
-    const from = timing ? getComputedStyle(element).translate : '';
-    entry.motion?.cancel();
-    element.style.translate = `${state.posX + state.repX}px ${state.posY + state.repY}px`;
-    entry.motion = timing
-      ? element.animate([{translate: from}, {translate: element.style.translate}], timing)
-      : undefined;
+    siglusOffsetMessageButton(
+      this as unknown as SiglusDisplayMwndState,
+      window,
+      id,
+      axis,
+      value,
+      timing,
+      kind,
+    );
   }
 
   messageButtonPositionEventActive(window: number, id: number, axis: 'x' | 'y'): boolean {
-    return (this.messageButtonStates.get(`${window}.${id}`)?.positionEventEnds?.[axis] ?? 0) > performance.now();
+    return siglusMessageButtonPositionEventActive(
+      this as unknown as SiglusDisplayMwndState,
+      window,
+      id,
+      axis,
+    );
   }
 
   endMessageButtonPositionEvent(window: number, id: number, axis: 'x' | 'y'): void {
-    const state = this.messageButtonStates.get(`${window}.${id}`);
-    if (state?.positionEventEnds) delete state.positionEventEnds[axis];
-    if (window === this.windowIndex) {
-      const entry = this.activeFrameActions.find(({action}) => action.id === id);
-      entry?.motion?.cancel();
-      if (entry) entry.motion = undefined;
-    }
+    siglusEndMessageButtonPositionEvent(this as unknown as SiglusDisplayMwndState, window, id, axis);
   }
 
   setMessageButtonProperty(window: number, id: number, prop: 0 | 1 | 3 | 4, value?: number): number {
-    const state = this.messageButtonState(window, id);
-    if (value !== undefined) {
-      const next = value | 0;
-      if (prop === 0) state.visible = Boolean(next);
-      else if (prop === 1) state.patno = next;
-      else if (prop === 3) state.posX = next;
-      else state.posY = next;
-      if (state.positionEventEnds) {
-        if (prop === 3) delete state.positionEventEnds.x;
-        if (prop === 4) delete state.positionEventEnds.y;
-      }
-      if (window === this.windowIndex) {
-        const entry = this.activeFrameActions.find(({action}) => action.id === id);
-        if (entry) {
-          if (prop === 3 || prop === 4) {
-            entry.motion?.cancel();
-            entry.motion = undefined;
-            entry.element.style.translate = `${state.posX + state.repX}px ${state.posY + state.repY}px`;
-          } else {
-            if (prop === 1) entry.element.dataset.patno = String(state.patno);
-            entry.refresh();
-          }
-        }
-      }
-    }
-    if (prop === 0) return Number(state.visible);
-    if (prop === 1) return state.patno;
-    return prop === 3 ? state.posX : state.posY;
+    return siglusSetMessageButtonProperty(
+      this as unknown as SiglusDisplayMwndState,
+      window,
+      id,
+      prop,
+      value,
+    );
   }
 
   private positionMessageButtons(): void {
-    const windowPos = this.mwndLayout?.windowPos ?? [
-      Number.parseFloat(this.message.style.left) || 0,
-      Number.parseFloat(this.message.style.top) || 0,
-    ];
-    const windowSize = this.mwndLayout?.windowSize ?? [
-      Number.parseFloat(this.message.style.width) || this.width,
-      Number.parseFloat(this.message.style.height) || this.height,
-    ];
-    for (const entry of this.activeFrameActions) {
-      const {action, element} = entry;
-      entry.motion?.cancel();
-      entry.motion = undefined;
-      const origin = computeWakuButtonOrigin(
-        entry.anchor,
-        windowPos,
-        windowSize,
-        entry.posX,
-        entry.posY,
-        entry.frameOrigin,
-      );
-      element.style.left = `${origin.left}px`;
-      element.style.top = `${origin.top}px`;
-      const state = this.messageButtonStates.get(`${this.windowIndex}.${action.id}`);
-      const tx = (state?.posX ?? 0) + (state?.repX ?? 0);
-      const ty = (state?.posY ?? 0) + (state?.repY ?? 0);
-      element.style.translate = `${tx}px ${ty}px`;
-      if (state) element.dataset.patno = String(state.patno);
-      entry.refresh();
-    }
+    siglusPositionMessageButtons(this as unknown as SiglusDisplayMwndState);
   }
 
   async showMessageObjects(objects: Iterable<DrawObject>): Promise<void> {

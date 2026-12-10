@@ -665,7 +665,12 @@ function resolveAnchorForPath(pathStr) {
     return {
       anchor: 'dispatcher.mwnd',
       name: 'stage.mwnd',
-      ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/mwnd.ts', 'src/engines/siglus/display.ts'],
+      ts: [
+        'src/engines/siglus/player.ts',
+        'src/engines/siglus/mwnd.ts',
+        'src/engines/siglus/display.ts',
+        'src/engines/siglus/display-mwnd.ts',
+      ],
     };
   }
   if ((root === 37 || root === 38 || root === 49) && parts[1] === 6) {

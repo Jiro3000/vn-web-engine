@@ -1,0 +1,733 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as displayModule from '../dist/engines/siglus/display.js';
+import * as mwndModule from '../dist/engines/siglus/display-mwnd.js';
+import {SiglusDisplay} from '../dist/engines/siglus/display.js';
+
+const {
+  siglusAlignDomText,
+  siglusApplyMessageFrame,
+  siglusDrawNativeMessage,
+  siglusEndMessageButtonPositionEvent,
+  siglusMessageButtonCount,
+  siglusMessageButtonPointerState,
+  siglusMessageButtonPositionEventActive,
+  siglusMessageButtonState,
+  siglusMountFrameActions,
+  siglusOffsetMessageButton,
+  siglusOverflowSlideAllowed,
+  siglusPaintMessageFilter,
+  siglusPositionMessageButtons,
+  siglusSetMessageButtonProperty,
+  siglusSyncDomHangingIndent,
+  siglusUpdateWaitIcon,
+} = mwndModule;
+
+/** Recording 2d context for fake canvases. */
+function recordingContext(drawn) {
+  return {
+    fillStyle: '',
+    strokeStyle: '',
+    shadowColor: '',
+    font: '',
+    textAlign: '',
+    fillText(text, x, y) {
+      drawn.push([text, x, y]);
+    },
+    strokeText() {},
+    clearRect() {},
+    save() {},
+    restore() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
+    measureText(text) {
+      return {width: text.length * 10, alphabeticBaseline: 0};
+    },
+    drawImage() {},
+  };
+}
+
+function fakeCanvas(drawn = []) {
+  const context = recordingContext(drawn);
+  return {
+    width: 400,
+    height: 400,
+    style: {},
+    dataset: {},
+    hidden: false,
+    isConnected: true,
+    getContext: () => context,
+    append() {},
+    remove() {},
+  };
+}
+
+function bareState(overrides = {}) {
+  return {
+    config: new Map(),
+    width: 800,
+    height: 600,
+    signal: undefined,
+    message: {
+      hidden: false,
+      style: {},
+      append() {},
+    },
+    portrait: {style: {}},
+    controls: {
+      hidden: false,
+      style: {},
+      replaceChildren() {},
+    },
+    text: {style: {textAlign: '', paddingInlineStart: '', textIndent: '', boxSizing: ''}},
+    speaker: {style: {}},
+    stage: {append() {}, getClientRects: () => []},
+    nativeText: fakeCanvas(),
+    frameIndex: 0,
+    windowIndex: 0,
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 400,
+      rows: 1,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 10,
+      rubySpace: 2,
+    },
+    speakerMetrics: {x: 0, y: 0, align: 0, spacing: 0, size: 0},
+    messageTextSize: 38,
+    messageShadow: 0,
+    messageColors: {
+      text: '#fff',
+      fuchi: '#000',
+      shadow: '#000',
+      nameText: '#fff',
+      nameShadow: '#000',
+      nameFuchi: '#000',
+    },
+    currentName: '',
+    currentText: [],
+    nativeTextTop: 0,
+    ...overrides,
+  };
+}
+
+test('display.ts re-exports every extracted MWND helper and keeps prototype delegates', () => {
+  for (const name of [
+    'siglusAlignDomText',
+    'siglusApplyMessageFrame',
+    'siglusDrawNativeMessage',
+    'siglusEndMessageButtonPositionEvent',
+    'siglusMessageButtonCount',
+    'siglusMessageButtonPointerState',
+    'siglusMessageButtonPositionEventActive',
+    'siglusMessageButtonState',
+    'siglusMountFrameActions',
+    'siglusOffsetMessageButton',
+    'siglusOverflowSlideAllowed',
+    'siglusPaintMessageFilter',
+    'siglusPositionMessageButtons',
+    'siglusSetMessageButtonProperty',
+    'siglusSyncDomHangingIndent',
+    'siglusUpdateWaitIcon',
+  ]) {
+    assert.equal(displayModule[name], mwndModule[name], `${name} re-exported from display.ts`);
+  }
+  for (const name of [
+    'messageButtonCount',
+    'messageButtonPointerState',
+    'offsetMessageButton',
+    'messageButtonPositionEventActive',
+    'endMessageButtonPositionEvent',
+    'setMessageButtonProperty',
+  ]) {
+    assert.equal(typeof SiglusDisplay.prototype[name], 'function', `prototype.${name} delegate`);
+  }
+});
+
+test('halfwidth advance truncates fragSize/2 like native 0x5ee6c8..0x5ee6cb (signed div2 idiom)', () => {
+  const drawn = [];
+  const canvas = fakeCanvas(drawn);
+  const state = bareState({
+    messageTextSize: 39,
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 400,
+      rows: 1,
+      spacing: 1,
+      lineSpace: 0,
+      rubySize: 13,
+      rubySpace: 2,
+    },
+    // 'A','B' ASCII (<=0x7f) + halfwidth katakana U+FF71: advance = trunc(39/2)+1 = 20 each.
+    // Fullwidth 'あ' advances the full 39+1 = 40.
+    currentText: [{text: 'ABｱあ'}],
+  });
+  siglusDrawNativeMessage(state, canvas);
+  const xs = drawn.map(([, x]) => x);
+  assert.deepEqual(
+    xs,
+    [0, 20, 40, 60],
+    'halfwidth chars advance trunc(39/2)+spacing = 20, not 20.5',
+  );
+});
+
+test('kinsoku keeps a prohibited char on the line and discards a wrapping space (0x5ee739)', () => {
+  const drawn = [];
+  const canvas = fakeCanvas(drawn);
+  const state = bareState({
+    messageTextSize: 20,
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 50,
+      rows: 2,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 10,
+      rubySpace: 2,
+    },
+    currentText: [{text: 'ああ。あ'}],
+  });
+  siglusDrawNativeMessage(state, canvas);
+  const pos = (ch, nth = 0) => drawn.filter(([t]) => t === ch)[nth];
+  assert.deepEqual(pos('。'), ['。', 40, 0], 'prohibited 。 stays on line 1 past the width');
+  assert.deepEqual(pos('あ', 2), ['あ', 0, 20], 'next char wraps to line 2');
+
+  drawn.length = 0;
+  state.textMetrics = {...state.textMetrics, width: 45};
+  state.currentText = [{text: 'ああ あ'}];
+  // Space advance is halfwidth (trunc(20/2)=10): 40+10 > 45 wraps and discards it.
+  siglusDrawNativeMessage(state, canvas);
+  assert.equal(
+    drawn.some(([t]) => t === ' '),
+    false,
+    'wrapping space is discarded (0x5ee754)',
+  );
+  assert.deepEqual(
+    drawn.filter(([t]) => t === 'あ').at(-1),
+    ['あ', 0, 20],
+    'text after discarded space starts line 2',
+  );
+});
+
+test('native hanging indent indents continuation lines under the opening bracket (0x5ee9aa)', () => {
+  const drawn = [];
+  const canvas = fakeCanvas(drawn);
+  const state = bareState({
+    messageTextSize: 26,
+    textMetrics: {
+      x: 250,
+      y: 580,
+      width: 725,
+      rows: 3,
+      spacing: -1,
+      lineSpace: 10,
+      rubySize: 9,
+      rubySpace: 1,
+    },
+    currentText: [
+      {text: '「ご予約ありがとうございます～。'},
+      {text: '\n'},
+      {text: 'では、注文書にお名前を」'},
+      {text: '\n'},
+      {text: '通常の行。'},
+    ],
+  });
+  siglusDrawNativeMessage(state, canvas);
+  const at = (ch) => drawn.find(([t]) => t === ch);
+  assert.equal(at('「')[1], 250);
+  assert.equal(at('ご')[1], 275, 'pitch = 26 + (-1) = 25');
+  assert.equal(at('で')[1], 275, 'line 2 indents under ご after opening 「');
+  assert.equal(at('通')[1], 250, 'line 3 resets after closing 」');
+});
+
+test('ruby wide-clamp compares the ABSOLUTE start against 0 (native cmovs 0x5ef73c)', () => {
+  const drawn = [];
+  const canvas = fakeCanvas(drawn);
+  const state = bareState({
+    messageTextSize: 38,
+    textMetrics: {
+      x: 100,
+      y: 0,
+      width: 400,
+      rows: 1,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 10,
+      rubySpace: 2,
+    },
+    currentText: [{text: 'い', ruby: 'かきくけこ'}],
+  });
+  siglusDrawNativeMessage(state, canvas);
+  const ruby = drawn.filter(([t]) => 'かきくけこ'.includes(t));
+  // centered = trunc(38/2)-trunc(50/2) = -6; absolute start = 100-6 = 94 >= 0, so
+  // native keeps the centered offset instead of clamping to the base start.
+  assert.deepEqual(
+    ruby.map(([, x]) => x),
+    [94, 104, 114, 124, 134],
+    'centered ruby kept when absolute start >= 0',
+  );
+
+  drawn.length = 0;
+  state.textMetrics = {...state.textMetrics, x: 0};
+  siglusDrawNativeMessage(state, canvas);
+  const clamped = drawn.filter(([t]) => 'かきくけこ'.includes(t));
+  assert.deepEqual(
+    clamped.map(([, x]) => x),
+    [0, 10, 20, 30, 40],
+    'absolute start < 0 clamps to base start',
+  );
+});
+
+test('ruby end clamp right-aligns to the base end at bound+size (0x5ef74a..0x5ef756)', () => {
+  const drawn = [];
+  const canvas = fakeCanvas(drawn);
+  const state = bareState({
+    messageTextSize: 38,
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 60,
+      rows: 1,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 10,
+      rubySpace: 2,
+    },
+    currentText: [{text: 'あい', ruby: 'かきくけこさしすせそ'}],
+  });
+  siglusDrawNativeMessage(state, canvas);
+  const ruby = drawn.filter(([t]) => 'かきくけこさしすせそ'.includes(t));
+  // base=76, rubyAdvance=100, centered=-12 -> absolute start <0 clamps offset 0;
+  // end 100 >= width+size (60+38=98) -> right-align: offset = 76-100 = -24.
+  assert.deepEqual(
+    ruby.map(([, x]) => x),
+    [-24, -14, -4, 6, 16, 26, 36, 46, 56, 66],
+    'ruby right-aligns to base end when end >= bound+size',
+  );
+});
+
+test('vertical ruby applies the same end clamp along Y (0x5ef483..0x5ef49c)', () => {
+  const drawn = [];
+  const canvas = fakeCanvas(drawn);
+  const state = bareState({
+    messageTextSize: 38,
+    mwndLayout: {vertical: true, overflowCheckSize: 0},
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 60,
+      rows: 1,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 10,
+      rubySpace: 2,
+    },
+    currentText: [{text: 'あい', ruby: 'かきくけこさしすせそ'}],
+  });
+  siglusDrawNativeMessage(state, canvas);
+  const ruby = drawn.filter(([t]) => 'かきくけこさしすせそ'.includes(t));
+  assert.deepEqual(
+    ruby.map(([, , y]) => y),
+    [-24, -14, -4, 6, 16, 26, 36, 46, 56, 66],
+    'vertical ruby bottom-aligns to base end when end >= bound+size',
+  );
+});
+
+test('paintMessageFilter adds clamped RGB and applies config alpha (display delegates via prototype.call)', () => {
+  const px = new Uint8ClampedArray([250, 10, 0, 200]);
+  const context = {
+    clearRect() {},
+    drawImage() {},
+    getImageData: () => ({width: 1, height: 1, data: px}),
+    putImageData() {},
+  };
+  const canvas = {width: 1, height: 1, style: {}, getContext: () => context};
+  const config = {filterConfigColor: true, filterConfigTr: true};
+  siglusPaintMessageFilter(config, canvas, {image: {}}, [10, 20, 30, 128]);
+  assert.deepEqual([...px], [255, 30, 30, 200], 'channel adds clamp at 255');
+  assert.equal(canvas.style.opacity, String(128 / 255));
+
+  // Plain-object .call() compatibility through the prototype delegate.
+  const canvas2 = {width: 1, height: 1, style: {}, getContext: () => context};
+  SiglusDisplay.prototype.paintMessageFilter.call({}, config, canvas2, {image: {}}, [0, 0, 0, 255]);
+  assert.equal(canvas2.style.opacity, String(255 / 255));
+});
+
+test('updateWaitIcon selects PAGE_ICON_NO on page waits and clears its timer on hide (0x6a1210)', () => {
+  const appended = [];
+  const frame = {width: 10, height: 8, x: 0, y: 0, centerX: 0, centerY: 0, image: {}};
+  const makeState = (config) =>
+    bareState({
+      frameIndex: 1,
+      mwndLayout: {windowSize: [800, 600]},
+      textMetrics: {
+        x: 100,
+        y: 50,
+        width: 400,
+        rows: 2,
+        spacing: 0,
+        lineSpace: 10,
+        rubySize: 10,
+        rubySpace: 2,
+      },
+      messageTextSize: 38,
+      wakuAssets: new Map([[1, {config}]]),
+      waitIcons: new Map([
+        [3, {config: {speed: 10000, count: 1}, frames: [frame]}],
+        [7, {config: {speed: 10000, count: 2}, frames: [frame, frame]}],
+      ]),
+      node: () => {
+        const c = fakeCanvas();
+        c.dataset = {};
+        return c;
+      },
+    });
+  const baseConfig = {
+    filterConfigColor: true,
+    filterConfigTr: false,
+    facePos: [0, 0],
+    facePosList: [],
+    iconNo: 3,
+    pageIconNo: 7,
+    iconPosType: 0,
+    iconPos: [0, 0, 0],
+  };
+  const state = makeState(baseConfig);
+  state.message.append = (c) => appended.push(c);
+  siglusUpdateWaitIcon(state, true, true);
+  assert.equal(appended.length, 1);
+  assert.equal(appended[0].dataset.siglusWaitIcon, '7', 'page icon wins on page wait');
+  // Default text-relative anchor: left = 100+400-10, top = 50 + 2*(38+10) - 8.
+  assert.equal(appended[0].style.left, '490px');
+  assert.equal(appended[0].style.top, '138px');
+  assert.ok(state.waitIconTimer !== undefined, 'multi-frame icon arms the cycle timer');
+
+  siglusUpdateWaitIcon(state, false);
+  assert.equal(state.waitIconElement, undefined, 'hide removes the icon element');
+  assert.equal(state.waitIconTimer, undefined, 'hide clears the cycle timer');
+
+  const state2 = makeState({...baseConfig, iconPosType: 1, iconPos: [1, 20, 10]});
+  state2.message.append = (c) => appended.push(c);
+  siglusUpdateWaitIcon(state2, true, false);
+  const fixed = appended.at(-1);
+  assert.equal(fixed.dataset.siglusWaitIcon, '3', 'non-page wait uses ICON_NO');
+  // Anchor 1 (top-right): left = windowW - 20 + 0 - 0 = 780, top = 10.
+  assert.equal(fixed.style.left, '780px');
+  assert.equal(fixed.style.top, '10px');
+  siglusUpdateWaitIcon(state2, false);
+});
+
+test('applyMessageFrame toggles layers and honours plain-receiver paint/mount seams', () => {
+  const paints = [];
+  const mounts = [];
+  const filterLayer = {hidden: true};
+  const wakuLayer = {hidden: true};
+  const overrideLayer = {hidden: true};
+  const state = bareState({
+    windowIndex: 2,
+    mwndLayout: {windowSize: [1000, 300]},
+    wakuAssets: new Map([
+      [
+        4,
+        {
+          config: {filterConfigColor: true, filterConfigTr: false},
+          filterLayer,
+          filterFrame: {image: {}},
+          wakuLayer,
+        },
+      ],
+    ]),
+    frameIndex: 0,
+    messageFilterOverrides: new Map([[2, {file: 'f', layer: overrideLayer, frame: {image: {}}}]]),
+    paintMessageFilter: (...args) => paints.push(args),
+    mountFrameActions: (i) => mounts.push(i),
+  });
+  siglusApplyMessageFrame(state, 4);
+  assert.equal(state.frameIndex, 4);
+  assert.equal(overrideLayer.hidden, false, 'filter override layer shown');
+  assert.equal(filterLayer.hidden, true, 'asset filter stays hidden behind override');
+  assert.equal(wakuLayer.hidden, false);
+  assert.equal(paints.length, 1, 'override painted through the seam');
+  assert.deepEqual(mounts, [4], 'mount seam called with the new waku');
+  assert.equal(state.portrait.style.left, '0px');
+  assert.equal(state.portrait.style.width, '1000px');
+});
+
+test('mountFrameActions clears controls for negative/no-button waku and mounts existing entries', () => {
+  const replaced = [];
+  const state = bareState({
+    config: new Map(),
+    controls: {hidden: false, replaceChildren: (...kids) => replaced.push(kids)},
+  });
+  siglusMountFrameActions(state, -1);
+  assert.equal(state.controls.hidden, true);
+  assert.equal(state.activeFrameActions.length, 0);
+
+  // Bare receiver without the prepare seam: config buttons but no loader.
+  const state2 = bareState({config: new Map([['WAKU.003.BTN.001.TYPE', '"save"']])});
+  state2.controls = {hidden: false, replaceChildren: (...kids) => replaced.push(kids)};
+  siglusMountFrameActions(state2, 3);
+  assert.deepEqual(
+    state2.frameActionsByWaku.get(3),
+    [],
+    'no prepare seam marks the waku button-less',
+  );
+  assert.equal(state2.controls.hidden, true);
+
+  const element = {style: {}, dataset: {}};
+  const entry = {action: {id: 1}, decorative: false, element, pointerState: 'normal', refresh() {}};
+  let positioned = 0;
+  let pageControlsArgs;
+  const state3 = bareState({
+    frameActionsByWaku: new Map([[3, [entry]]]),
+    activateFrameAction: () => {},
+    frameActionStateResolver: () => 'enabled',
+    waitIconRequested: true,
+    positionMessageButtons: () => positioned++,
+    pageControls: (...args) => {
+      pageControlsArgs = args;
+    },
+  });
+  state3.controls = {hidden: false, replaceChildren: (...kids) => replaced.push(kids)};
+  siglusMountFrameActions(state3, 3);
+  assert.equal(replaced.at(-1)[0], element, 'existing entry element mounted');
+  assert.equal(positioned, 1, 'position seam honoured');
+  assert.equal(pageControlsArgs.length, 3, 'pageControls seam receives activate/resolver/waitIcon');
+});
+
+test('message button state helpers: defaults, property writes, offsets, pointer states', () => {
+  const element = {style: {}, dataset: {}, animate: () => ({cancel() {}})};
+  const entry = {
+    action: {id: 2, state: 0},
+    decorative: false,
+    element,
+    button: {disabled: false},
+    pointerState: 'normal',
+    refresh() {},
+  };
+  const state = bareState({
+    config: new Map([
+      ['MWND.000.WAKU_NO', '5'],
+      ['WAKU.005.BTN.001.TYPE', '"save"'],
+      ['WAKU.005.BTN.002.TYPE', '"load"'],
+    ]),
+    windowIndex: 0,
+    frameActionsByWaku: new Map([[5, [entry]]]),
+    activeFrameActions: [entry],
+  });
+  assert.equal(siglusMessageButtonCount(state, 0), 1, 'loaded entries win over config count');
+  state.frameActionsByWaku = new Map();
+  assert.equal(siglusMessageButtonCount(state, 0), 2, 'config TYPE keys counted when unloaded');
+  state.frameActionsByWaku = new Map([[5, [entry]]]);
+
+  const btn = siglusMessageButtonState(state, 0, 2);
+  assert.deepEqual(
+    {
+      visible: btn.visible,
+      posX: btn.posX,
+      posY: btn.posY,
+      repX: btn.repX,
+      repY: btn.repY,
+      patno: btn.patno,
+    },
+    {visible: true, posX: 0, posY: 0, repX: 0, repY: 0, patno: 0},
+  );
+  assert.equal(siglusMessageButtonPointerState(state, 0, 2), 0);
+  entry.pointerState = 'hit';
+  assert.equal(siglusMessageButtonPointerState(state, 0, 2), 1);
+  entry.pointerState = 'push';
+  assert.equal(siglusMessageButtonPointerState(state, 0, 2), 2);
+  entry.action.state = 1;
+  assert.equal(
+    siglusMessageButtonPointerState(state, 0, 2),
+    3,
+    'script-selected state wins over hit/push',
+  );
+  entry.action.state = 0;
+  entry.button.disabled = true;
+  assert.equal(siglusMessageButtonPointerState(state, 0, 2), 4);
+  entry.button.disabled = false;
+  siglusSetMessageButtonProperty(state, 0, 2, 0, 0);
+  assert.equal(siglusMessageButtonPointerState(state, 0, 2), 0, 'invisible button reports 0');
+  siglusSetMessageButtonProperty(state, 0, 2, 0, 1);
+  assert.equal(
+    siglusSetMessageButtonProperty(state, 0, 2, 1, 9),
+    9,
+    'patno write returns new value',
+  );
+
+  siglusOffsetMessageButton(state, 0, 2, 'x', 15);
+  assert.equal(element.style.translate, '15px 0px');
+  siglusOffsetMessageButton(state, 0, 2, 'y', 5, undefined, 'rep');
+  assert.equal(element.style.translate, '15px 5px', 'rep offsets sum with pos offsets');
+
+  btn.positionEventEnds = {x: performance.now() + 1000, y: performance.now() - 1};
+  assert.equal(siglusMessageButtonPositionEventActive(state, 0, 2, 'x'), true);
+  assert.equal(siglusMessageButtonPositionEventActive(state, 0, 2, 'y'), false);
+  siglusSetMessageButtonProperty(state, 0, 2, 3, 7);
+  assert.equal(btn.positionEventEnds.x, undefined, 'pos write clears the x position event');
+  siglusEndMessageButtonPositionEvent(state, 0, 2, 'y');
+  assert.equal(btn.positionEventEnds.y, undefined);
+});
+
+test('positionMessageButtons places entries by anchor and applies pos+rep translate', () => {
+  const refreshed = [];
+  const element = {style: {}, dataset: {}};
+  const entry = {
+    action: {id: 4},
+    decorative: false,
+    element,
+    anchor: 3,
+    posX: 30,
+    posY: 40,
+    frameOrigin: {x: 5, y: 6, centerX: 10, centerY: 12},
+    pointerState: 'normal',
+    refresh: () => refreshed.push(4),
+  };
+  const state = bareState({
+    windowIndex: 0,
+    width: 800,
+    height: 600,
+    mwndLayout: {windowPos: [100, 200], windowSize: [400, 300]},
+    activeFrameActions: [entry],
+    messageButtonStates: new Map([
+      ['0.4', {visible: true, posX: 3, posY: 4, repX: 1, repY: 2, patno: 6}],
+    ]),
+  });
+  siglusPositionMessageButtons(state);
+  // Anchor 3 (bottom-right): anchor pt = (100+400-30, 200+300-40) = (470,460);
+  // sprite offset adds pivot: left = 470+5-10, top = 460+6-12.
+  assert.equal(element.style.left, '465px');
+  assert.equal(element.style.top, '454px');
+  assert.equal(element.style.translate, '4px 6px');
+  assert.equal(element.dataset.patno, '6');
+  assert.deepEqual(refreshed, [4]);
+});
+
+test('overflow gate: margin<=0 always allows; horizontal/vertical margins against the pen (0x5e9ec0)', () => {
+  const lines = [{cells: [{width: 10, size: 20}], width: 10}];
+  const state = bareState({
+    mwndLayout: {overflowCheckSize: 200, vertical: false},
+    messageTextSize: 20,
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 760,
+      rows: 1,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 0,
+      rubySpace: 0,
+    },
+  });
+  assert.equal(
+    siglusOverflowSlideAllowed(state, lines),
+    false,
+    'margin 200 swallows whole text height',
+  );
+  state.mwndLayout = {overflowCheckSize: 0, vertical: false};
+  assert.equal(
+    siglusOverflowSlideAllowed(state, lines),
+    true,
+    'margin<=0 skips the gate at callers',
+  );
+  state.mwndLayout = {overflowCheckSize: 10, vertical: false};
+  state.textMetrics = {...state.textMetrics, rows: 2};
+  assert.equal(siglusOverflowSlideAllowed(state, lines), true, 'penY 0+20 < bottom 40-10');
+
+  state.mwndLayout = {overflowCheckSize: 50, vertical: true};
+  // vertical: edi = 20*(2-1-0) - 20 (page-advance adj) = 0; 0 > 50 - 40 = 10 is false.
+  assert.equal(
+    siglusOverflowSlideAllowed(state, lines),
+    false,
+    'vertical margin blocks past the right copy',
+  );
+  state.mwndLayout = {overflowCheckSize: 10, vertical: true};
+  assert.equal(siglusOverflowSlideAllowed(state, lines), true, 'vertical: 0 > 10-40');
+});
+
+test('syncDomHangingIndent mirrors the native bracket-depth scan for DOM mode', () => {
+  const state = bareState({
+    messageTextSize: 26,
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 400,
+      rows: 1,
+      spacing: -1,
+      lineSpace: 10,
+      rubySize: 9,
+      rubySpace: 1,
+    },
+    currentText: [{text: '「ご予約ありがとうございます～。\nでは、注文書にお名前を」'}],
+  });
+  siglusSyncDomHangingIndent(state);
+  assert.equal(state.text.style.paddingInlineStart, '25px');
+  assert.equal(state.text.style.textIndent, '-25px');
+
+  state.text.style.textAlign = 'center';
+  siglusSyncDomHangingIndent(state);
+  assert.equal(
+    state.text.style.paddingInlineStart,
+    '',
+    'centered text uses native centering instead',
+  );
+
+  state.text.style.textAlign = '';
+  state.currentText = [{text: '通常の行。'}];
+  siglusSyncDomHangingIndent(state);
+  assert.equal(state.text.style.paddingInlineStart, '', 'non-bracket lead clears the indent');
+});
+
+test('alignDomText guards native mode and zero size without touching the DOM', () => {
+  const state = bareState({textMode: 'native', messageTextSize: 38});
+  state.text.style.fontSize = '38px';
+  siglusAlignDomText(state);
+  assert.equal(state.text.style.top, undefined, 'native mode leaves DOM text alone');
+  const dom = bareState({textMode: 'dom', messageTextSize: 0});
+  dom.text.style.fontSize = '38px';
+  siglusAlignDomText(dom);
+  assert.equal(dom.text.style.top, undefined, 'zero message size skips alignment');
+});
+
+test('prototype delegates honour plain-object receivers (selectMessageWindow stubs win)', () => {
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    config: new Map([
+      ['MWND.000.WINDOW_SIZE', '1920,310'],
+      ['MWND.000.NAME_MESSAGE_POS', '375,-36'],
+      ['MWND.000.MESSAGE_POS', '375,30'],
+      ['MWND.000.MESSAGE_MARGIN', '0,0,0,0'],
+    ]),
+    message: {style: {}, hidden: false},
+    text: {style: {}, dataset: {}},
+    speaker: {style: {}, dataset: {}},
+    nameplate: bareState().controls,
+    wakuAssets: new Map(),
+    nativeText: {...fakeCanvas(), style: {}},
+    currentName: '',
+    currentText: [{text: '文'}],
+    messageTextSize: 39,
+    messageShadow: 0,
+    applyMessageFrame() {},
+    positionMessageButtons() {},
+    setTextSize() {},
+    updateSlide: () => 0,
+  });
+  display.nativeText.style = {};
+  display.selectMessageWindow(0);
+  // drawNativeMessage through the prototype delegate with an own updateSlide stub.
+  const drawn = [];
+  const context = recordingContext(drawn);
+  const canvas = {width: 800, height: 400, getContext: () => context};
+  SiglusDisplay.prototype.drawNativeMessage.call(display, canvas);
+  assert.deepEqual(
+    drawn.map(([t]) => t),
+    ['文'],
+    'extracted draw runs on the plain receiver',
+  );
+});

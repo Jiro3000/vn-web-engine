@@ -2755,7 +2755,9 @@ test('get_save_message strips newlines, frame actions and pointer callbacks roun
   const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
   assert.match(displaySrc, /size > 0 \? `\$\{size \* scale\}px` : ''/);
   assert.match(displaySrc, /if \(this\.messageTextSize > 0\) this\.alignDomText\(\);/);
-  assert.match(displaySrc, /if \(Number\.parseFloat\(fontSize\) <= 0\) continue;/);
+  // alignDomText moved to display-mwnd.ts in slice 18; the 0px-baseline guard lives there now.
+  const displayMwndSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display-mwnd.ts'), 'utf8');
+  assert.match(displayMwndSrc, /if \(Number\.parseFloat\(fontSize\) <= 0\) continue;/);
 });
 
 test('SiglusVm stringCommand implements 1.1.80.8 (0x6459d0) display-column string methods', () => {
