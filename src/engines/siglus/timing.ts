@@ -25,9 +25,12 @@ export function timetable(
     let value = previous;
     // 0x55f431 multiplies by the time offsets before dividing by the duration.
     if (mode === 0) value += (distance * sinceStart) / duration;
-    else if (mode === 1) value += ((distance * sinceStart * sinceStart) / duration) / duration;
-    else if (mode === 2) value = target - ((distance * sinceEnd * sinceEnd) / duration) / duration;
-    return Math.trunc(value + (value < 0 ? -0.5 : 0.5)) || 0;
+    else if (mode === 1) value += (distance * sinceStart * sinceStart) / duration / duration;
+    else if (mode === 2) value = target - (distance * sinceEnd * sinceEnd) / duration / duration;
+    // Native rounding tail at 0x55f4a8..0x55f4d4: add/subtract 0.5 then
+    // cvttsd2si, which saturates out-of-range results to INT32_MIN.
+    const rounded = Math.trunc(value + (value < 0 ? -0.5 : 0.5));
+    return rounded >= -0x80000000 && rounded <= 0x7fffffff ? rounded || 0 : -0x80000000;
   }
   return previous;
 }

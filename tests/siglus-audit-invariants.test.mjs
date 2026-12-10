@@ -2186,8 +2186,9 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
     audioDispatchSrc,
     /if \(member === 3 \|\| member === 14\) return waitForAudio\(state, 'bgm', member === 14\)/,
   );
-  assert.match(playerSrc, /if \(root === 64 && \(member === 0 \|\| member === 1\)\)/);
-  assert.match(playerSrc, /if \(root === 64 && \(member === 34 \|\| member === 35\)\)/);
+  const systemCommandsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'system-commands.ts'), 'utf8');
+  assert.match(systemCommandsSrc, /if \(member === 0 \|\| member === 1\)/);
+  assert.match(systemCommandsSrc, /if \(member === 34 \|\| member === 35\)/);
   // 3. Native 0x62f0a0: skip_trigger (64.48) arms input trigger without clobbering Ctrl/ReadSkip or auto-skipping
   const mwndFlowSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8');
   assert.match(mwndFlowSrc, /if \(!state\.skipAllowed\) return false;\s*if \(state\.skip \|\| state\.readSkipEnabled\) return true;\s*if \(state\.systemSkipDisabled\) return false;\s*if \(state\.skipTriggerFired\) return true;/);

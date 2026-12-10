@@ -27,21 +27,6 @@ import {
 import {evalSiglusConfirmCancelInput, evalSiglusDirectionInput} from './input-state.js';
 import {SiglusJoypad} from './joypad.js';
 import {
-  siglusAcos,
-  siglusAngle,
-  siglusAsin,
-  siglusAtan,
-  siglusCos,
-  siglusLinear,
-  siglusLog,
-  siglusSin,
-  siglusTan,
-  siglusTruncateInt32,
-  siglusTostrPad,
-  siglusTostrZen,
-  siglusTostrZenZero,
-} from './math.js';
-import {
   parseButtonSe,
   parseChrkoeNotLookName,
   parseDefaultSelMwndNo,
@@ -317,7 +302,6 @@ export {
 };
 import {splitSiglusEmojiTokens, type SiglusHistoryEntry} from './text-layout.js';
 import {SiglusDisplay, type WipeSpec} from './display.js';
-import {timetable} from './timing.js';
 import {wipeSoftness} from './wipe.js';
 import {
   runSiglusWipeCommand,
@@ -383,7 +367,6 @@ import {
   readSyscomMenuFlags,
   resolveSiglusKoeModeDefault,
   resolveSiglusMovieSource,
-  scriptFlags,
   siglusInitDefaults,
   siglusResizeCount,
   spriteActor,
@@ -400,6 +383,42 @@ import {
 import {siglusSyscomCommand, type SiglusSyscomCommandsState} from './syscom-commands.js';
 export {resolveSiglusMovieSource, siglusInitDefaults};
 export {siglusSyscomCommand, type SiglusSyscomCommandsState};
+import {
+  siglusApplyMovieVolume,
+  siglusEditboxCommand,
+  siglusEditboxCount,
+  siglusG00bufCommand,
+  siglusG00bufCount,
+  siglusIncludeCommand,
+  siglusMathCommand,
+  siglusMovieAttenuation,
+  siglusMovieCommand,
+  siglusPlayMovie,
+  siglusScriptCommand,
+  siglusStartMovie,
+  siglusStopMovie,
+  siglusSystemCommand,
+  siglusTimewaitCommand,
+  type SiglusSystemCommandsState,
+} from './system-commands.js';
+export {
+  siglusApplyMovieVolume,
+  siglusEditboxCommand,
+  siglusEditboxCount,
+  siglusG00bufCommand,
+  siglusG00bufCount,
+  siglusIncludeCommand,
+  siglusMathCommand,
+  siglusMovieAttenuation,
+  siglusMovieCommand,
+  siglusPlayMovie,
+  siglusScriptCommand,
+  siglusStartMovie,
+  siglusStopMovie,
+  siglusSystemCommand,
+  siglusTimewaitCommand,
+  type SiglusSystemCommandsState,
+};
 import {
   expandSiglusNamae,
   loadSiglusCgTable,
@@ -643,6 +662,7 @@ interface PlayerSave {
     scriptFlag96?: boolean;
     mouseCursorNo?: number;
     scriptFont?: ScriptFontOverride;
+    scriptFlag30?: boolean;
     backButtonGroups?: [number, boolean][];
     systemSkipDisabled?: boolean;
     quakeStopped?: boolean;
@@ -767,6 +787,8 @@ export class SiglusPlayer {
   private scriptMwndOpenAnimeForce = false;
   private keyWaitDisabled = false;
   private scriptFlag10 = false;
+  private scriptFlag30 = false;
+  private mathRandSeed = 1;
   private skipTriggerArmed = false;
   private skipTriggerFired = false;
   private msgAsyncMode = false;
@@ -1806,11 +1828,7 @@ export class SiglusPlayer {
   }
 
   private editboxCount(): number {
-    // Native 1.1.141.3 0x697e8c (preset 4) & 0x6a1035..0x6a106e (#EDITBOX . CNT = %d,
-    // validator 0x6a2d80 [0, 256]; invalid/OOB retains preset 4).
-    const raw = this.game?.config?.get('EDITBOX.CNT');
-    const parsed = configIntPrefix(raw, 4);
-    return parsed >= 0 && parsed <= 256 ? parsed : 4;
+    return siglusEditboxCount(this as unknown as SiglusSystemCommandsState);
   }
 
   private defaultFlagCount(key: 'FLAG.CNT' | 'GLOBAL_FLAG.CNT' = 'FLAG.CNT'): number {
@@ -2711,6 +2729,7 @@ export class SiglusPlayer {
         scriptFlag96: this.scriptFlag96 || undefined,
         mouseCursorNo: this.mouseCursorNo || undefined,
         scriptFont: this.scriptFont && {...this.scriptFont},
+        scriptFlag30: this.scriptFlag30 || undefined,
         backButtonGroups: this.backButtonGroups.size ? [...this.backButtonGroups] : undefined,
         messageSpeedOverride: this.speed !== -1 ? this.speed : undefined,
         systemSkipDisabled: this.systemSkipDisabled || undefined,
@@ -3198,6 +3217,7 @@ export class SiglusPlayer {
     this.scriptBgmFade = save.controls?.scriptBgmFade ?? false;
     this.audio.setScriptBgmFade?.(this.scriptBgmFade);
     this.scriptMsgBackDispOff = save.controls?.scriptMsgBackDispOff ?? false;
+    this.scriptFlag30 = save.controls?.scriptFlag30 ?? false;
     this.scriptFlag68 = save.controls?.scriptFlag68 ?? false;
     this.scriptFlag69 = save.controls?.scriptFlag69 ?? false;
     this.scriptFlag70 = save.controls?.scriptFlag70 ?? false;
@@ -4002,293 +4022,28 @@ export class SiglusPlayer {
     return String(this.stageProperties.get('$bs_dress_info.-1.' + slot) || '01');
   }
 
-  // Native 1.1.141.3 0x5db3f0 sends the premultiplied MOV slot (0..255)
-  // linearly: MCI mode trunc(slot*1000/255) on the 0..1000 setaudio scale
-  // (0x5db419), WMP mode trunc(slot*100/255) percent via COM slot+0x64
-  // (0x5db4fc-0x5db50f) — not the DirectSound dB curve used for BGM/SE.
-  // Returns hundredths of a decibel for the shared movie interface.
   private movieAttenuation(): number {
-    const slot = Math.max(0, Math.min(255, Math.round(this.audio.volume('MOV') * 255)));
-    const gain =
-      this.moviePlayer === 'mci'
-        ? Math.trunc((slot * 1000) / 255) / 1000
-        : Math.trunc((slot * 100) / 255) / 100;
-    return gain > 0 ? 2000 * Math.log10(gain) : -10000;
+    return siglusMovieAttenuation(this as unknown as SiglusSystemCommandsState);
   }
 
   private applyMovieVolume(): void {
-    if (this.movies.playing) this.movies.setVolume?.(this.movieAttenuation());
+    siglusApplyMovieVolume(this as unknown as SiglusSystemCommandsState);
   }
 
   private async startMovie(name: string): Promise<void> {
-    // 1.1.141.3 0x565100 case 0 (mov.play): starts non-blocking movie playback (0x5daee0).
-    this.movieError = undefined;
-    this.root.dataset.movie = name;
-    this.display.pageControls();
-    const attenuation = this.movieAttenuation();
-    if (!(await this.movies.play({path: name, attenuation, renderer: 0}))) {
-      delete this.root.dataset.movie;
-      throw new Error('Missing Siglus movie ' + name);
-    }
+    return siglusStartMovie(this as unknown as SiglusSystemCommandsState, name);
   }
 
   private stopMovie(): void {
-    // 1.1.141.3 0x565100 case 1 (mov.stop): stops active fullscreen movie (0x5daf30).
-    this.movies.close();
-    delete this.root.dataset.movie;
+    siglusStopMovie(this as unknown as SiglusSystemCommandsState);
   }
 
   private async movie(name: string, skippable: boolean): Promise<number> {
-    this.skip = false;
-    this.readSkipEnabled = false;
-    this.movieError = undefined;
-    this.root.dataset.movie = name;
-    this.display.pageControls();
-    const attenuation = this.movieAttenuation();
-    try {
-      // The Windows modes share the browser's container-based player.
-      if (!(await this.movies.play({path: name, attenuation, renderer: 0})))
-        throw new Error('Missing Siglus movie ' + name);
-      let progress: typeof this.movies.progress = null;
-      while (this.movies.playing) {
-        progress = this.movies.progress ?? progress;
-        if (await this.delay(40, skippable)) return 1;
-      }
-      if (this.movieError) throw this.movieError;
-      this.root.dispatchEvent(new CustomEvent('siglus-movie-ended', {detail: {name, ...progress}}));
-      return 0;
-    } finally {
-      this.movies.close();
-      delete this.root.dataset.movie;
-    }
+    return siglusPlayMovie(this as unknown as SiglusSystemCommandsState, name, skippable);
   }
 
   private async include(command: SiglusCommand): Promise<Value | undefined> {
-    const args = command.args;
-    const n = (i: number) => Number(args[i] ?? 0);
-    const s = (i: number) => String(args[i] ?? '');
-    switch (command.name) {
-      case '$sys_set_gsd':
-        await this.runOriginalCommand('$sys_set_gsd');
-        // Earlier browser profiles may have an initialization flag without this setting.
-        if (!this.system.has(1330)) this.property([31, -1, 1330], 1);
-        for (const watcher of messageFrameWatchers) {
-          const {flag, slot} = watcher;
-          if (!this.system.has(flag)) this.property([31, -1, flag], 1);
-          if (!this.globalExtraSwitches.has(slot))
-            this.globalExtraSwitches.set(slot, Boolean(this.system.get(flag)));
-          if (this.system.get(flag) === 0 && this.game.pack.commandNames.includes(watcher.command))
-            this.pendingFrameWatchers.add(watcher);
-        }
-        return 0;
-      case '$bg_disp_in':
-        await this.background(s(0), n(1), undefined, !n(4));
-        if (!n(4)) await this.cast([], -1);
-        break;
-      case '$bg_set':
-        this.stageProperties.set('$bg_name.-1.0', s(0));
-        this.pendingBackground = {
-          name: s(0),
-          pan: {from: [n(2), n(3)], to: [n(2), n(3)], time: 0, scale: [n(6), n(6)]},
-        };
-        this.stageProperties.set('$bg_set_ready', 1);
-        break;
-      case '$bg_disp_set':
-        if (this.pendingBackground) {
-          const {name, pan} = this.pendingBackground;
-          // The script uses both "none" and names containing it (for example
-          // "b_none" from the blur macro) as empty background slots.
-          if (!name.includes('none') && !isEmptyStageSlot(name)) {
-            if (this.display.hasStageEffectChanges) {
-              this.stagedBackground = {name: this.backgroundName(name), pan};
-              this.stageProperties.set('$bg_name_prev.-1.0', name);
-            } else await this.background(name, 0, pan);
-          }
-          this.pendingBackground = undefined;
-          this.stageProperties.set('$bg_set_ready', 0);
-        }
-        break;
-      case '$bs_disp_in':
-        await this.cast(
-          Array.from({length: 6}, (_, i) =>
-            String(this.stageProperties.get('$bs_name.-1.' + i) ?? 'none'),
-          ),
-          Number(this.stageProperties.get('$bs_wipe_set') ?? 0),
-          undefined,
-          true,
-        );
-        break;
-      case '$$change_bs_only_face': {
-        const names = [...this.currentCast];
-        for (const [i, value] of args.entries()) {
-          const face = String(value);
-          if (isEmptyStageSlot(face)) break;
-          const index = names.findIndex((name) => spriteActor(name) === spriteActor(face));
-          const prefix = index < 0 ? undefined : /^bs\d_/.exec(names[index]!)?.[0];
-          names[index < 0 ? i : index] = prefix && !face.startsWith('bs') ? prefix + face : face;
-        }
-        await this.cast(names, 0, undefined, true);
-        break;
-      }
-      case '$bg_pan':
-        await this.background(s(0), n(1), {
-          from: [n(2), n(4)],
-          to: [n(3), n(5)],
-          time: n(8),
-          scale: [n(6), n(7)],
-        });
-        await this.cast([], -1);
-        break;
-      case '$check_file_exist': {
-        const exists = this.game.files.has('g00/' + s(0).toLowerCase() + '.g00');
-        this.stageProperties.set('$bg_file_exist', Number(exists));
-        this.stageProperties.set('$bg_type', exists ? 1 : 2);
-        break;
-      }
-      case '$auto_save_disp':
-        await this.display.autosaveNotice();
-        break;
-      case '$scene_fade':
-        this.audio.stop('bgm', n(3));
-        this.audio.stopEffects();
-        await this.fade('bg_kuro', n(0));
-        await this.delay(n(2), true);
-        break;
-      case '$bg_pan_ud':
-      case '$bg_pan_du':
-      case '$bg_pan_lr':
-      case '$bg_pan_rl': {
-        const positions: Record<string, [number, number]> = {
-          $bg_pan_ud: [0, 270],
-          $bg_pan_du: [0, -270],
-          $bg_pan_lr: [480, n(4)],
-          $bg_pan_rl: [-480, 0],
-        };
-        const from = positions[command.name]!;
-        const to: [number, number] = [-from[0], command.name === '$bg_pan_lr' ? from[1] : -from[1]];
-        await this.background(s(1), n(0), {from, to, time: n(2)});
-        await this.cast([], -1);
-        break;
-      }
-      case '$pcmch_play':
-      case '$pcmch_play_loop':
-        await this.audio.pcm(
-          n(0),
-          {resource: s(1), loop: command.name === '$pcmch_play_loop'},
-          false,
-          Math.max(0, n(2)),
-        );
-        break;
-      case '$pcmch_stop':
-        this.audio.stop(`pcm${n(0)}`, Math.max(0, n(1)));
-        break;
-      case '$bgm_play':
-        await playSiglusBgm(this as unknown as SiglusAudioDispatchState, s(0), Math.max(0, n(1)), Math.max(0, n(2)));
-        break;
-      case '$pcm_stop':
-        this.audio.stop('pcm');
-        break;
-      case '$pcmch_stop_all':
-        this.audio.stopPcmChannels();
-        break;
-      case '$bgm_stop':
-        this.audio.stop('bgm', Math.max(0, n(0)));
-        break;
-      case '$ef_throb_start':
-        this.display.throb(n(2));
-        break;
-      case '$set_face':
-        if (!this.pendingText) {
-          this.display.clearText();
-          this.pageCharacters = 0;
-          this.revealWholePage = false;
-        }
-        await this.display.face(s(0), await this.spriteCostume(s(0), 0, 1));
-        this.pendingText = true;
-        break;
-      case '$sc_recollect':
-        // _effect creates a looping child in the requested back-page slot,
-        // with the 1024 × 512 frame scaled in thousandths by the scene.
-        await this.display.stageMovieEffect({
-          slot: n(1),
-          name: s(0) === '白' ? 'ef_rec_white00' : 'ef_rec_black00',
-          layer: 5000,
-          loop: true,
-          scale: [
-            Math.trunc((this.display.width * 1000) / 1024),
-            Math.trunc((this.display.height * 1000) / 512),
-          ],
-          elapsed: 0,
-        });
-        break;
-      case '$ef_end':
-        this.display.retireStageEffects(n(0), n(1));
-        this.display.endLayerEffects();
-        break;
-      case '$sc_sepia':
-        this.display.sepia(Boolean(n(0)));
-        break;
-      case '$fade':
-        await this.fade(s(1), n(0));
-        break;
-      case '$sc_cinemascope': {
-        const {width, height} = this.display;
-        const thickness = n(0);
-        const vertical = n(2) !== 0;
-        this.display.stageRectangleEffect({
-          slot: vertical ? 164 : 163,
-          layer: vertical ? -20 : n(6),
-          rectangles: vertical
-            ? [[0, 0, thickness, height], [width - thickness, 0, thickness, height]]
-            : [[0, 0, width, thickness], [0, height - thickness, width, thickness]],
-          rgba: [n(3), n(4), n(5), n(1)],
-        });
-        break;
-      }
-      case '$sc_cinemascope_off':
-        this.display.retireStageEffects(163, 2);
-        break;
-      case '$screen_shake':
-        // Let the scene select the original parameters for translation quakes.
-        if (!n(1) && [0, 1, 3, 4].includes(n(0))) return undefined;
-        if (!this.skipping) this.display.shake(n(0));
-        if (n(2)) await this.delay(350, true);
-        break;
-      case '$ef_line_start1':
-        await this.display.stageGan({
-          slot: n(1),
-          name: n(2) ? 'ef_line02' : 'ef_line01',
-          sequence: 0,
-          loop: true,
-          x: -64,
-          y: -60,
-          elapsed: 0,
-        });
-        break;
-      case '$ef_dizzy_start':
-        this.display.dizzy(n(1), n(2));
-        break;
-      case '$$auto_centering':
-        this.display.centerText(Boolean(n(1)));
-        break;
-      case '$$add_msgback':
-        this.addHistory({
-          name: s(2),
-          text: [{text: s(3)}],
-          voices: n(0) < 0 ? [] : [{id: n(0), character: n(1)}],
-        });
-        break;
-      case '$wait_bs_face_change_time':
-        await this.delay(n(0), true);
-        break;
-      case '$wipe':
-        if (n(0) === 121) await this.runOriginalCommand('$wipe', [...args]);
-        else await this.wipe(fadeTimes[n(0)] ?? 0);
-        break;
-      default:
-        return undefined;
-    }
-    return 0;
+    return siglusIncludeCommand(this as unknown as SiglusSystemCommandsState, command);
   }
 
   private readonly backlog: SiglusHistoryEntry[] = [];
@@ -4910,13 +4665,10 @@ export class SiglusPlayer {
           await this.runWipeCommand(duration, mask, waitFlag, speedMode, range, keyWaitMode, startTime);
           break;
         }
-        case 54:
-          if (this.objectsDirty) await this.renderObjects();
-          if (!this.skipping) await this.delay(n(0));
-          break;
-        case 55:
-          if (this.objectsDirty) await this.renderObjects();
-          return this.delay(n(0), true);
+        case 54: // global.timewait (0x54ffec)
+          return siglusTimewaitCommand(this as unknown as SiglusSystemCommandsState, false, command);
+        case 55: // global.timewait_key (0x550057)
+          return siglusTimewaitCommand(this as unknown as SiglusSystemCommandsState, true, command);
         case 61: {
           const ruby = s(0);
           if (ruby) this.beginMessage();
@@ -5347,275 +5099,35 @@ export class SiglusPlayer {
       );
       if (syscomResult !== undefined) return syscomResult;
     }
-    if (root === 64 && (member === 0 || member === 1)) {
-      // 1.1.141.3 0x563365/0x563376 & 0x62f100: script auto mode (+0x355) is independent of user autoEnabled (+0x141).
-      this.scriptAutoMode = member === 0;
-      return 0;
+    if (root === 64) {
+      // Native 1.1.141.3 0x5631d0 (jump table 0x563ad0): script.*
+      // (extracted to system-commands.ts; undefined = fall through).
+      const scriptResult = siglusScriptCommand(
+        this as unknown as SiglusSystemCommandsState,
+        member,
+        command,
+      );
+      if (scriptResult !== undefined) return scriptResult;
     }
-    if (root === 64 && member !== undefined && member >= 60 && member <= 65) {
-      // 1.1.141.3 0x563387..0x5633fd & 0x62f130/0x62f160: script auto_mode_moji_wait (+0x358) & min_wait (+0x35c).
-      if (member === 60) this.scriptAutoModeMojiWait = n(0) | 0;
-      else if (member === 62) this.scriptAutoModeMojiWait = -1;
-      else if (member === 64) return this.scriptAutoModeMojiWait;
-      else if (member === 61) this.scriptAutoModeMinWait = n(0) | 0;
-      else if (member === 63) this.scriptAutoModeMinWait = -1;
-      else if (member === 65) return this.scriptAutoModeMinWait;
-      return 0;
+    if (root === 20) {
+      // Native 1.1.141.3 0x565100: mov.* (extracted to system-commands.ts).
+      const movieResult = await siglusMovieCommand(
+        this as unknown as SiglusSystemCommandsState,
+        member,
+        command,
+      );
+      if (movieResult !== undefined) return movieResult;
     }
-    if (root === 64 && (member === 4 || member === 16)) {
-      // 1.1.141.3 0x563692/0x5636ac & 0x5e9d8f: force MWND open animation (+0x37d).
-      if (member === 4) this.scriptMwndOpenAnimeForce = Boolean(n(0));
-      else return Number(this.scriptMwndOpenAnimeForce);
-      return 0;
-    }
-    if (root === 64 && (member === 10 || member === 24)) {
-      // 1.1.141.3 0x56380e/0x563828: script flag at +0x49a.
-      if (member === 10) this.scriptFlag10 = Boolean(n(0));
-      else return Number(this.scriptFlag10);
-      return 0;
-    }
-    if (root === 64 && (member === 49 || member === 50)) {
-      // 1.1.141.3 0x563853/0x563864 & 0x65c105: key-wait disable flag (+0x499).
-      this.keyWaitDisabled = member === 49;
-      return 0;
-    }
-    if (root === 64 && (member === 21 || member === 22)) {
-      // 1.1.141.3 0x563511/0x563537: start/end persistent async_msg_mode (+0x375/+0x376).
-      this.msgAsyncMode = member === 21;
-      this.msgAsyncModeOnce = false;
-      return 0;
-    }
-    if (root === 64 && member === 18) {
-      // 1.1.141.3 0x5632db -> leaf 0x62f000 exact chain: history-open (+0x168)
-      // -> 0; ctrl-disable (+0x351) -> 0; skip (+0xcd) -> 1; skip-disable
-      // (+0x350) -> 0; trigger fired (+0x1a5) -> 1; else raw read-skip byte.
-      return Number(siglusScriptIsSkipping(this as unknown as SiglusMwndFlowState));
-    }
-    if (root === 64 && member !== undefined && member >= 83 && member <= 86) {
-      // 1.1.141.3 0x563251..0x5632c8: get/set skip_disable (+0x350) and ctrl_disable (+0x351).
-      if (member === 83) return Number(this.systemSkipDisabled);
-      if (member === 84) return Number(!this.skipAllowed);
-      if (member === 85) this.systemSkipDisabled = Boolean(n(0));
-      if (member === 86) this.skipAllowed = !Boolean(n(0));
-      return 0;
-    }
-    if (root === 64 && (member === 34 || member === 35)) {
-      // 1.1.102.1 0x6235d4 suppresses recording while still displaying the message.
-      this.scriptHistoryRecordingDisabled = member === 34;
-      return 0;
-    }
-    if (root === 64 && (member === 38 || member === 39)) {
-      // 1.1.102.1 0x622bf5 gates the automatic page save point; the explicit command still works.
-      this.scriptAutoSavePointDisabled = member === 38;
-      return 0;
-    }
-    if (root === 64 && (member === 6 || member === 7)) {
-      this.skipAllowed = member === 7;
-      return 0;
-    }
-    if (root === 64 && member === 66) {
-      this.timeStopped = Boolean(n(0));
-      this.display.setScenePaused(this.timeStopped);
-      return 0;
-    }
-    if (root === 64 && member === 67) return Number(this.timeStopped);
-    if (root === 64 && member !== undefined && member >= 87 && member <= 95) {
-      // These values belong to the story script. EXCALL resolves its own
-      // overrides against configured defaults in the native font resolver.
-      const font = (this.scriptFont ??= {});
-      switch (member) {
-        case 87: // 0x563971
-          font.name = s(0);
-          break;
-        case 88:
-          return font.name ?? '';
-        case 89:
-          font.name = undefined;
-          break;
-        case 90:
-          font.bold = n(0) | 0;
-          break;
-        case 91:
-          font.bold = undefined;
-          break;
-        case 92:
-          return font.bold ?? -1;
-        case 93:
-          font.shadow = n(0) | 0;
-          break;
-        case 94:
-          font.shadow = undefined;
-          break;
-        case 95:
-          return font.shadow ?? -1;
-      }
-      this.applyMessageFont();
-      return 0;
-    }
-    if (root === 64 && member === 96) {
-      // Native 0x5637c7 stores a boolean that member 97 reads at 0x5637d9.
-      this.scriptFlag96 = Boolean(n(0));
-      return 0;
-    }
-    if (root === 64 && member === 97) return Number(this.scriptFlag96);
-    if (root === 64 && (member === 98 || member === 99)) {
-      // 1.1.141.3 stores the override at 0x563a42 and resets it at 0x563a4f.
-      // The joypad mode resolver at 0x62f510 uses -1 to defer to Gameexe.dat.
-      this.joypadModeOverride = member === 98 ? n(0) | 0 : -1;
-      return 0;
-    }
-    if (root === 64 && member === 100) return this.joypadModeOverride;
-    if (root === 64 && member === 17) return Number(this.messageHidden);
-    if (root === 64 && member === 8) {
-      this.messageHidden = Boolean(n(0));
-      this.display.setMessageDisplayed(!this.messageHidden && !this.userMessageHidden);
-      return 0;
-    }
-    if (root === 64 && (member === 14 || member === 15)) {
-      // 1.1.141.3 0x5635d2/0x5635e3: set/clear the script+0x38c force-hide
-      // byte; the cursor updater applies it at 0x68cf20 on the next frame.
-      this.scriptMouseCursorForceHidden = member === 14;
-      siglusUpdateMouseCursor(this as unknown as SiglusCursorShortcutState);
-      return 0;
-    }
-    if (root === 64 && (member === 36 || member === 37)) {
-      // 1.1.141.3 0x5637ec/0x5637fd -> 0x682379: persistent script.start_bgm_fade / end_bgm_fade (+0x497).
-      this.scriptBgmFade = member === 36;
-      this.audio.setScriptBgmFade?.(this.scriptBgmFade);
-      return 0;
-    }
-    if (root === 64 && member === 9) {
-      // 1.1.141.3 0x563678: get_mwnd_anime_off (+0x37e).
-      return Number(this.scriptMessageAnimationsDisabled);
-    }
-    if (root === 64 && (member === 56 || member === 57)) {
-      // 1.1.141.3 0x5635b0/0x5635c1 -> 0x620b6b: set/clear +0x381.
-      this.scriptMsgBackDispOff = member === 56;
-      return 0;
-    }
-    if (root === 64 && member !== undefined && member >= 68 && member <= 73) {
-      // 1.1.141.3 0x5638d5..0x563957: set/get +0x49d (68/73), +0x49e (69/72), +0x49f (70/71).
-      if (member === 68) this.scriptFlag68 = Boolean(n(0));
-      else if (member === 73) return Number(this.scriptFlag68);
-      else if (member === 69) this.scriptFlag69 = Boolean(n(0));
-      else if (member === 72) return Number(this.scriptFlag69);
-      else if (member === 70) this.scriptFlag70 = Boolean(n(0));
-      else return Number(this.scriptFlag70);
-      return 0;
-    }
-    if (root === 64 && member !== undefined && member >= 77 && member <= 82) {
-      // 1.1.141.3 0x56341d..0x563487 -> 0x68cee9..0x68cf1e: mouse_cursor_hide_onoff (+0x364: 77/82/78) & hide_time (+0x368: 79/80/81).
-      if (member === 77) this.scriptMouseCursorHideOnoff = n(0) | 0;
-      else if (member === 82) this.scriptMouseCursorHideOnoff = -1;
-      else if (member === 78) return this.scriptMouseCursorHideOnoff;
-      else if (member === 79) this.scriptMouseCursorHideTime = n(0) | 0;
-      else if (member === 80) this.scriptMouseCursorHideTime = -1;
-      else return this.scriptMouseCursorHideTime;
-      return 0;
-    }
-    if (root === 64 && member === 23) return Number(this.quakeStopped);
-    if (root === 64 && member === 11) {
-      this.quakeStopped = Boolean(n(0));
-      return 0;
-    }
-    if (root === 64 && (member === 2 || member === 5)) {
-      this.systemSkipDisabled = member === 2;
-      return 0;
-    }
-    if (root === 64 && member === 3) {
-      this.scriptMessageAnimationsDisabled = Boolean(n(0));
-      return 0;
-    }
-    if (root === 20 && member === 0) {
-      await this.startMovie(s(0));
-      return 0;
-    }
-    if (root === 20 && member === 1) {
-      this.stopMovie();
-      return 0;
-    }
-    if (root === 20 && (member === 2 || member === 3)) return this.movie(s(0), member === 3);
-    if (root === 64 && (member === 19 || member === 20)) {
-      // 1.1.141.3 0x563... cases 0x13/0x14: set/clear +0x38d (mouse_move_by_key_disable).
-      this.mouseMoveByKeyDisabled = member === 19;
-      return 0;
-    }
-    if (root === 64 && member === 76) {
-      this.autoModeMojiCnt = n(0) | 0;
-      return 0;
-    }
-    if (root === 64 && member === 74) {
-      this.skipUnreadOverride = Boolean(n(0));
-      return 0;
-    }
-    if (root === 64 && member === 75) {
-      // 1.1.141.3 0x56334b: reads script flag +0x354 only (independent of config skipUnread).
-      return Number(Boolean(this.skipUnreadOverride));
-    }
-    if (root === 64 && (member === 25 || member === 27)) {
-      // 1.1.102.1 (0x537091/0x5370a7) uses -1 to defer to the user's interval.
-      this.speed = member === 25 ? n(0) | 0 : -1;
-      return 0;
-    }
-    if (root === 64 && member === 26) return this.speed;
-    if (root === 64 && member === 28) {
-      // 1.1.102.1 (0x5370d1 -> 0x5f5df0) overrides the message reveal interval with zero.
-      this.scriptMessageNowait = Boolean(n(0));
-      return 0;
-    }
-    if (root === 64 && member === 29) return Number(this.scriptMessageNowait);
-    if (root === 64 && (member === 40 || member === 41)) {
-      // 1.1.102.1 writes the per-key suppression table at 0x537229/0x537255.
-      // The input helper reads it only for calls that honor shortcut suppression.
-      this.display.setShortcutKeyDisabled(n(0), member === 40);
-      return 0;
-    }
-    if (root === 64 && member !== undefined && member >= 42 && member <= 45) {
-      // 1.1.141.3 0x5631d0 cases 0x2a..0x2d: set/get koe_dont_stop_on (+0x379) and koe_dont_stop_off (+0x37a).
-      if (member === 42) {
-        this.scriptKoeDontStopOn = Boolean(n(0));
-        return 0;
-      }
-      if (member === 43) return Number(this.scriptKoeDontStopOn);
-      if (member === 44) {
-        this.scriptKoeDontStopOff = Boolean(n(0));
-        return 0;
-      }
-      return Number(this.scriptKoeDontStopOff);
-    }
-    if (root === 64 && (member === 46 || member === 47)) {
-      // 1.1.141.3 0x56354f/0x563560 set and clear the script hide prohibition.
-      this.scriptHideMwndDisabled = member === 46;
-      return 0;
-    }
-    if (root === 64 && member === 52) {
-      // 1.1.141.3 0x563875 stores script.cursor_no read by 0x68cf29.
-      this.mouseCursorNo = n(0) | 0;
-      return 0;
-    }
-    if (root === 64 && member === 53) return this.mouseCursorNo;
-    if (root === 64 && scriptFlags.has(member!)) {
-      if (member === 12 || member === 13) this.scriptMsgBackDisabled = member === 12;
-      if (member === 32 || member === 33) this.shortcutDisabled = member === 32;
-      if (member === 48) {
-        // 1.1.141.3 0x563842: arms skip_trigger (+0x378); only user advance input fires it.
-        this.skipTriggerArmed = true;
-      }
-      if (member === 51) {
-        // 1.1.141.3 0x563524: sets async_msg_mode (+0x375) and async_msg_mode_once (+0x376).
-        this.msgAsyncMode = true;
-        this.msgAsyncModeOnce = true;
-      }
-      if (member === 54 || member === 55) this.endMsgByKeyDisabled = member === 54;
-      return 0;
-    }
-    if (root === 97 && member === 1 && path.length === 2) {
-      this.display.clearEditBoxInputs();
-      return 0;
-    }
-    if (root === 97 && member === -1 && path.length === 4) {
-      const idx = path[2]! | 0;
-      return idx >= 0 && idx < (this.editboxCount?.() ?? 4) ? this.display.editBox(idx, path[3]!, n, s) : path[3] === 3 ? '' : 0;
+    if (root === 97) {
+      // Native 1.1.141.3 global case 0x61 at 0x5503b4: editbox.*
+      // (extracted to system-commands.ts; undefined = fall through).
+      const editboxResult = siglusEditboxCommand(
+        this as unknown as SiglusSystemCommandsState,
+        member,
+        path,
+        command,
+      );
+      if (editboxResult !== undefined) return editboxResult;
     }
     if (root === 24) {
       // keylist (1.1.141.3 0x552ff0 -> 0x553230 / 0x6c0ba0 / 0x6c0c00)
@@ -5895,60 +5407,16 @@ export class SiglusPlayer {
         return 0;
       }
     }
-    if (root === 92 && member === 0)
-      return Number(!this.root.ownerDocument.hidden && this.root.ownerDocument.hasFocus());
-    if (root === 92 && member === 6)
-      return Number(
-        this.game.files.has(
-          s(0)
-            .replace(/[\\/]+/g, '/')
-            .toLowerCase(),
-        ),
+    if (root === 92) {
+      // Native 1.1.141.3 0x5692e0 (jump table 0x569f04): system.*
+      // (extracted to system-commands.ts; undefined = fall through).
+      const systemResult = await siglusSystemCommand(
+        this as unknown as SiglusSystemCommandsState,
+        member,
+        command,
       );
-    if (root === 92 && member === 12) {
-      // 0x53e312 checks for a regular file relative to the capture folder.
-      const key = this.captureFileKey(s(0));
-      return key && this.saveStore ? Number((await this.saveStore.snapshot()).has(key)) : 0;
+      if (systemResult !== undefined) return systemResult;
     }
-    if (root === 92 && (member === 7 || member === 11 || member === 13 || member === 2)) return 0;
-    if (root === 92 && member === 14 && args.length >= 8) {
-      // Native 0x565925 GetLocalTime SYSTEMTIME order: (year, month, day, dayOfWeek, hour, min, sec, ms)
-      const now = new Date();
-      const values = [
-        now.getFullYear(),
-        now.getMonth() + 1,
-        now.getDate(),
-        now.getDay(),
-        now.getHours(),
-        now.getMinutes(),
-        now.getSeconds(),
-        now.getMilliseconds(),
-      ];
-      for (let i = 0; i < 8; i++) {
-        const ref = args[i];
-        if (Array.isArray(ref)) this.vm.assign(ref as readonly number[], values[i]!);
-      }
-      return 0;
-    }
-    // 1.1.141.3 converts FILETIME to Unix seconds at 0x763c74 and returns the low word.
-    if (root === 92 && member === 15) return Math.floor(Date.now() / 1000) | 0;
-    // 1.1.141.3 0x5692e0 case 0x10 (system.get_language): returns literal "ja" (0xa5166c).
-    if (root === 92 && member === 16) return 'ja';
-    // 1.1.141.3 0x5692e0 cases 0x11..0x14 (msgbox_ok/okcancel/yesno/yesnocancel):
-    // MB flags: 17->0 (MB_OK), 18->1 (MB_OKCANCEL), 19->4 (MB_YESNO), 20->3 (MB_YESNOCANCEL).
-    // Native normalization (0x5698a8 / 0x56992d): IDOK(1)/IDYES(6)->0,
-    // IDCANCEL(2) on ok/okcancel or IDNO(7) on yesno/yesnocancel->1,
-    // IDCANCEL(2) on yesno/yesnocancel->2. Headless (no host) returns OK/Yes (0).
-    if (root === 92 && member !== undefined && member >= 17 && member <= 20) {
-      if (!this.messageBox) return 0;
-      const text = typeof args[0] === 'number' ? String(n(0)) : s(0);
-      const flags = member === 17 ? 0 : member === 18 ? 1 : member === 19 ? 4 : 3;
-      const raw = await this.messageBox.messageBox(text, this.game.title, flags);
-      if (member <= 18) return raw === 2 ? 1 : 0;
-      return raw === 2 ? 2 : raw === 7 ? 1 : 0;
-    }
-    // 1.1.141.3 0x5692e0 case 0x15: clears debug log flag (+0xb80).
-    if (root === 92 && member === 21) return 0;
     // 1.1.141.3 0x54fc20 case 0x69 member 1 (database.cnt) and 0x55fb30 (database[n]):
     // 0=get_num, 1=get_str, 3=check_item_no, 4=check_column_no, 5=find_num,
     // 6=find_str (case-insensitive), 7=find_str_real (exact).
@@ -6152,25 +5620,15 @@ export class SiglusPlayer {
       if (bgmtableResult !== undefined) return bgmtableResult;
     }
     if (root === 124) {
-      if (path.length === 2 && member === 0) {
-        this.display.clearG00Buffers();
-        return 0;
-      }
-      // 1.1.141.3 0x696542 initializes G00BUF.CNT to 16.
-      const configuredCount = Number(this.game.config.get('G00BUF.CNT') ?? 16);
-      const count = Number.isInteger(configuredCount) && configuredCount >= 0 && configuredCount <= 256
-        ? configuredCount
-        : 16;
-      if (path.length === 2 && member === 2) return count;
-      if (member === -1 && path.length === 4) {
-        const slot = path[2]!;
-        const op = path[3];
-        if (op === 0 || op === 1) {
-          // 0x561bb2 checks the configured buffer array before loading or releasing anything.
-          if (slot >= 0 && slot < count) await this.display.setG00Buffer(slot, op === 0 ? s(0) : undefined);
-          return 0;
-        }
-      }
+      // Native 1.1.141.3 g00buf slot accessor 0x561b70 (bounds at 0x561bb2):
+      // (extracted to system-commands.ts; undefined = fall through).
+      const g00bufResult = await siglusG00bufCommand(
+        this as unknown as SiglusSystemCommandsState,
+        member,
+        path,
+        command,
+      );
+      if (g00bufResult !== undefined) return g00bufResult;
     }
     if (root === 52 && member === -1 && path.length === 4) {
       const pcmeventResult = await executeSiglusPcmeventCommand(this as unknown as SiglusAudioDispatchState, path[2]!, path[3], command);
@@ -6348,68 +5806,15 @@ export class SiglusPlayer {
         ? this.joypad.axisValue(member! - 1, path[2]!)
         : this.joypad.triggerValue(member! - 3, path[2]!);
     }
-    if (root === 39 && member === 0) {
-      // 1.1.141.3 0x55efb6..0x55efe7 (math.rand): swaps [a, b] when a > b.
-      const a = n(0) | 0;
-      const b = n(1) | 0;
-      const lo = Math.min(a, b);
-      const hi = Math.max(a, b);
-      return (lo + Math.floor(Math.random() * (hi - lo + 1))) | 0;
-    }
-    if (root === 39 && member === 1) {
-      if (args.length === 1) return String(n(0));
-      if (args.length === 2) return siglusTostrPad(n(0), n(1), ' ');
-    }
-    if (root === 39 && member === 3) return Math.max(n(0) | 0, n(1) | 0); // 1.1.102.1 0x532986
-    if (root === 39 && member === 4) return Math.min(n(0) | 0, n(1) | 0); // 1.1.141.3 at 0x55ef40
-    if (root === 39 && member === 5) return Math.abs(n(0)) | 0;
-    if (root === 39 && member === 2 && args.length >= 3) {
-      const segments = args.slice(3);
-      if (segments.every(Array.isArray))
-        return timetable(n(0) - n(1), n(2), segments as readonly (readonly number[])[]);
-    }
-    if (root === 39 && member === 9) return siglusLinear(n(0), n(1), n(2), n(3), n(4));
-    if (root === 39 && member === 11) {
-      return siglusTostrPad(n(0), n(1), '0');
-    }
-    if (root === 39 && member === 6) return siglusSin(n(0), n(1));
-    if (root === 39 && member === 7) return siglusCos(n(0), n(1));
-    if (root === 39 && member === 8) return siglusTan(n(0), n(1));
-    if (root === 39 && member === 12)
-      return siglusTostrZen(n(0), args.length > 1 ? n(1) : undefined);
-    if (root === 39 && member === 13) return siglusTostrZenZero(n(0), n(1));
-    if (root === 39 && member === 14) {
-      // 1.1.141.3 0x55efec..0x55f02e (math.sqrt): clamps val >= 0, multiplies sqrt(val) by scale (arg1), truncates to int32.
-      const v = n(0) | 0;
-      const scale = args.length >= 2 ? (n(1) | 0) : 1;
-      return v <= 0 ? 0 : siglusTruncateInt32(Math.sqrt(v) * scale);
-    }
-    if (root === 39 && member === 15) {
-      // 1.1.141.3 math dispatch at 0x55f26a squares signed int32 deltas before sqrt.
-      const dx = (n(2) - n(0)) | 0;
-      const dy = (n(3) - n(1)) | 0;
-      const squared = (Math.imul(dx, dx) + Math.imul(dy, dy)) | 0;
-      return squared < 0 ? -0x80000000 : Math.trunc(Math.sqrt(squared));
-    }
-    if (root === 39 && member === 16) return siglusAsin(n(0), n(1));
-    if (root === 39 && member === 17) return siglusAcos(n(0), n(1));
-    if (root === 39 && member === 18) return siglusAtan(n(0), n(1));
-    if (root === 39 && (member === 19 || member === 20 || member === 21))
-      return siglusLog(n(0), args.length >= 2 ? n(1) : 1, member === 20 ? 2 : member === 21 ? 10 : 'e');
-    if (root === 39 && member === 22) return siglusAngle(n(0), n(1), n(2), n(3));
-    if (root === 39 && member === 23) {
-      // 1.1.141.3 0x55f657 -> 0x6bace0 (math.tochar): swprintf("%c", code & 0xffff).
-      const code = n(0) & 0xffff;
-      return code === 0 ? '' : String.fromCharCode(code);
-    }
-    if (root === 39 && member === 10) {
-      // 1.1.141.3 0x55ef5b..0x55ef9a (math.limit): swaps [min, max] when min > max before clamping val.
-      const a = n(0) | 0;
-      const val = n(1) | 0;
-      const b = n(2) | 0;
-      const lo = Math.min(a, b);
-      const hi = Math.max(a, b);
-      return Math.min(Math.max(val, lo), hi) | 0;
+    if (root === 39) {
+      // Native 1.1.141.3 0x55eed0 (jump table 0x55f714): math.*
+      // (extracted to system-commands.ts; undefined = fall through).
+      const mathResult = siglusMathCommand(
+        this as unknown as SiglusSystemCommandsState,
+        member,
+        command,
+      );
+      if (mathResult !== undefined) return mathResult;
     }
     if (root === 42) {
       const bgmResult = await executeSiglusBgmCommand(this as unknown as SiglusAudioDispatchState, member, command);

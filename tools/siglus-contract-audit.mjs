@@ -274,10 +274,10 @@ const NAMED_ARG_CONTRACTS = {
  * scene-exported str commands) are verified against vm.ts; engine commands against player.ts.
  */
 const STRING_RETURN_CONTRACTS = {
-  '39.1': {name: 'math.tostr', verify: ({player}) => /siglusTostrPad/.test(player)},
-  '39.11': {name: 'math.tostr_zero', verify: ({player}) => /padStart|siglusTostrPad/.test(player)},
-  '39.12': {name: 'math.tostr_zen', verify: ({player}) => /siglusTostrZen/.test(player)},
-  '39.13': {name: 'math.tostr_zen_zero', verify: ({player}) => /siglusTostrZenZero/.test(player)},
+  '39.1': {name: 'math.tostr', verify: ({player, systemCommands}) => /siglusTostrPad/.test(systemCommands ?? player)},
+  '39.11': {name: 'math.tostr_zero', verify: ({player, systemCommands}) => /padStart|siglusTostrPad/.test(systemCommands ?? player)},
+  '39.12': {name: 'math.tostr_zen', verify: ({player, systemCommands}) => /siglusTostrZen/.test(systemCommands ?? player)},
+  '39.13': {name: 'math.tostr_zen_zero', verify: ({player, systemCommands}) => /siglusTostrZenZero/.test(systemCommands ?? player)},
   '42.19': {name: 'bgm.get_regist_name', verify: ({audioDispatch}) => /member === 19[\s\S]{0,120}bgmName/.test(audioDispatch)},
   '63.78': {name: 'syscom.get_save_title', verify: ({player, syscomCommands}) => /member === 78 \|\| member === 179/.test(syscomCommands ?? player)},
   '63.129': {name: 'syscom.get_save_message', verify: ({player, syscomCommands}) => /member === 129 \|\| member === 130/.test(syscomCommands ?? player)},
@@ -291,9 +291,9 @@ const STRING_RETURN_CONTRACTS = {
   '63.324': {name: 'syscom.get_save_message2', verify: ({player, syscomCommands}) => /member === 324 \|\| member === 325/.test(syscomCommands ?? player)},
   '63.325': {name: 'syscom.get_quick_save_message2', verify: ({player, syscomCommands}) => /member === 324 \|\| member === 325/.test(syscomCommands ?? player)},
   '63.331': {name: 'syscom.get_system_extra_str_value', verify: ({player, syscomCommands}) => /member === 331[\s\S]{0,200}SYSTEM\.EXTRA_STR_VALUE/.test(syscomCommands ?? player)},
-  '64.88': {name: 'script.get_font_name', verify: ({player}) => /case 88:[\s\S]{0,80}font\.name/.test(player)},
+  '64.88': {name: 'script.get_font_name', verify: ({player, systemCommands}) => /case 88:[\s\S]{0,80}font\.name/.test(systemCommands ?? player)},
   '65.13.88': {name: 'excall.script.get_font_name', verify: ({player}) => /case 88:[\s\S]{0,80}font\.name/.test(player)},
-  '97.-1.*.3': {name: 'editbox.get_text', verify: ({player}) => /root === 97[\s\S]{0,200}display\.editBox/.test(player)},
+  '97.-1.*.3': {name: 'editbox.get_text', verify: ({player, systemCommands}) => /siglusEditboxCommand/.test(player) && /editBox\(/.test(systemCommands ?? '')},
   '105.-1.*.1': {
     name: 'database.get_str',
     verify: ({player, namaeCgtable}) =>
@@ -325,7 +325,7 @@ const OVERLOAD_CONTRACTS = {
   '17': {name: 'global.color', verify: ({player}) => /case 17:[\s\S]{0,160}args\.length \? n\(0\) : -1/.test(player)},
   '18': {name: 'global.koe', verify: ({player}) => /case 18:[\s\S]{0,160}executeSiglusMessageVoice\(/.test(player)},
   '23': {name: 'global.wipe_all', verify: ({player}) => /case 7:\s*\n\s*case 23:/.test(player)},
-  '39.1': {name: 'math.tostr', verify: ({player}) => /siglusTostrPad/.test(player)},
+  '39.1': {name: 'math.tostr', verify: ({player, systemCommands}) => /siglusTostrPad/.test(systemCommands ?? player)},
   '41': {name: 'global.face', verify: ({player}) => /case 41:[\s\S]{0,120}typeof args\[0\] === 'number'/.test(player)},
   '42.0': {name: 'bgm.play', verify: ({audioDispatch}) => /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(audioDispatch)},
   '42.1': {name: 'bgm.play_oneshot', verify: ({audioDispatch}) => /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(audioDispatch)},
@@ -861,6 +861,7 @@ function auditStateContracts(sources) {
           sources.objectCommands,
           sources.objectMediaCommands,
           sources.syscomCommands,
+          sources.systemCommands,
         ]) {
           if (!extSrc) continue;
           for (const m of extSrc.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
@@ -1077,6 +1078,7 @@ const sources = {
   backlogState: fs.readFileSync(path.join(SIGLUS_DIR, 'backlog-state.ts'), 'utf8'),
   syscomState: fs.readFileSync(path.join(SIGLUS_DIR, 'syscom-state.ts'), 'utf8'),
   syscomCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'syscom-commands.ts'), 'utf8'),
+  systemCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'system-commands.ts'), 'utf8'),
   mwndCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-commands.ts'), 'utf8'),
   inputState: fs.readFileSync(path.join(SIGLUS_DIR, 'input-state.ts'), 'utf8'),
   buttonGroups: fs.readFileSync(path.join(SIGLUS_DIR, 'button-groups.ts'), 'utf8'),

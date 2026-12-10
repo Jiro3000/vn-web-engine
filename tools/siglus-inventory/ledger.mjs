@@ -324,6 +324,11 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/mwnd-commands.ts'))
       ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/mwnd-commands.ts'), 'utf8')
       : '');
+  const systemCommandsSrc =
+    sourceText['src/engines/siglus/system-commands.ts'] ??
+    (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/system-commands.ts'))
+      ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/system-commands.ts'), 'utf8')
+      : '');
   if (PLATFORM_BOUNDARY_PATHS.has(pathStr)) {
     return {implemented: false, handler: 'platform_boundary'};
   }
@@ -480,10 +485,17 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   // 4. Math (root 39)
   if (rootNum === 39) {
     const m = Number(parts[1]);
-    const mathBody = playerSrc.slice(playerSrc.indexOf('if (root === 39 && member === 0)'), playerSrc.indexOf('if (root === 42) {'));
+    // siglusMathCommand() lives in system-commands.ts; player.ts keeps a
+    // thin `if (root === 39)` delegating branch.
+    const mathStart = systemCommandsSrc.indexOf('export function siglusMathCommand(');
+    const mathEnd = systemCommandsSrc.indexOf('export function siglusScriptCommand(', mathStart);
+    const mathBody =
+      mathStart >= 0
+        ? systemCommandsSrc.slice(mathStart, mathEnd > mathStart ? mathEnd : undefined)
+        : playerSrc.slice(playerSrc.indexOf('if (root === 39 && member === 0)'), playerSrc.indexOf('if (root === 42) {'));
     return {
       implemented: new RegExp(`member === ${m}\\b`).test(mathBody),
-      handler: 'src/engines/siglus/player.ts#math',
+      handler: 'src/engines/siglus/system-commands.ts#siglusMathCommand',
     };
   }
 
@@ -524,14 +536,16 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     const scriptBody =
       syscomSrc +
       '\n' +
+      systemCommandsSrc +
+      '\n' +
       playerSrc.slice(0, headerEnd > 0 ? headerEnd : 5000) +
       '\n' +
-      playerSrc.slice(playerSrc.indexOf('if (root === 64 && (member === 0'), playerSrc.indexOf('if (root === 97 && member === -1'));
+      playerSrc.slice(playerSrc.indexOf('if (root === 64) {'), playerSrc.indexOf('if (root === 97) {'));
     const ok =
       new RegExp(`\\b${m}\\b`).test(scriptBody) ||
       (m >= 60 && m <= 65) ||
       (m >= 83 && m <= 95);
-    return {implemented: ok, handler: 'src/engines/siglus/player.ts#script'};
+    return {implemented: ok, handler: 'src/engines/siglus/system-commands.ts#siglusScriptCommand'};
   }
 
   // 7. Excall (root 65 non-stage)
@@ -571,7 +585,7 @@ const ROOT_DISPATCH_MAP = {
   14: {anchor: 'dispatcher.global', name: 'r', ts: ['src/engines/siglus/player.ts']},
   17: {anchor: 'dispatcher.global', name: 'color', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   18: {anchor: 'dispatcher.global', name: 'p', ts: ['src/engines/siglus/player.ts']},
-  20: {anchor: 'dispatcher.mov', name: 'mov', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
+  20: {anchor: 'dispatcher.mov', name: 'mov', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/system-commands.ts', 'src/engines/siglus/display.ts']},
   24: {anchor: 'dispatcher.keylist', name: 'key', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   29: {anchor: 'dispatcher.global', name: 'F', ts: ['src/engines/siglus/player.ts']},
   30: {anchor: 'dispatcher.global', name: 'G', ts: ['src/engines/siglus/player.ts']},
@@ -586,7 +600,7 @@ const ROOT_DISPATCH_MAP = {
   },
   37: {anchor: 'dispatcher.stage', name: 'back', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   38: {anchor: 'dispatcher.stage', name: 'front', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
-  39: {anchor: 'dispatcher.math', name: 'math', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/math.ts']},
+  39: {anchor: 'dispatcher.math', name: 'math', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/system-commands.ts', 'src/engines/siglus/math.ts']},
   40: {anchor: 'dispatcher.counter', name: 'counter', ts: ['src/engines/siglus/player.ts']},
   41: {anchor: 'dispatcher.mwnd', name: 'face', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   42: {anchor: 'dispatcher.bgm', name: 'bgm', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts', 'src/engines/siglus/audio-dispatch.ts']},
@@ -617,7 +631,7 @@ const ROOT_DISPATCH_MAP = {
   57: {anchor: 'dispatcher.mwnd', name: 'close', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   62: {anchor: 'dispatcher.mwnd', name: 'namae', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts']},
   63: {anchor: 'dispatcher.syscom', name: 'syscom', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/syscom-commands.ts', 'src/engines/siglus/configuration.ts', 'src/engines/siglus/save-slots.ts']},
-  64: {anchor: 'dispatcher.script', name: 'script', ts: ['src/engines/siglus/player.ts']},
+  64: {anchor: 'dispatcher.script', name: 'script', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/system-commands.ts']},
   65: {anchor: 'dispatcher.excall', name: 'excall', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   70: {anchor: 'dispatcher.screen', name: 'screen', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   73: {anchor: 'dispatcher.stage', name: 'stage_73', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
@@ -626,7 +640,7 @@ const ROOT_DISPATCH_MAP = {
   83: {anchor: 'dispatcher.call', name: 'cur_call', ts: ['src/engines/siglus/vm.ts']},
   84: {anchor: 'dispatcher.global', name: 'sel_or_text', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/selbtn.ts']},
   86: {anchor: 'dispatcher.input', name: 'input', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
-  92: {anchor: 'dispatcher.system', name: 'system', ts: ['src/engines/siglus/player.ts']},
+  92: {anchor: 'dispatcher.system', name: 'system', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/system-commands.ts']},
   105: {anchor: 'dispatcher.database', name: 'database', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts', 'src/formats/siglus/dbs.ts']},
   123: {anchor: 'dispatcher.bgmtable', name: 'bgmtable', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio-dispatch.ts']},
   138: {anchor: 'dispatcher.global', name: 'del_call_stack', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/vm.ts']},
