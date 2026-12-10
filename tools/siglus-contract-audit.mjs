@@ -443,7 +443,7 @@ const GAMEEXE_TEMPLATE_READERS = [
   {re: /^JOYPAD\.MSGBK_(?:DPAD|LEFT_STICK)_CONTROL_MODE$/, verify: ({player}) => /JOYPAD\.MSGBK_\$\{/.test(player)},
   {re: /^JOYPAD\.SHORTCUT\.NNN\.(?:COND|KEY|SCENE)$/, verify: ({player}) => /JOYPAD\.SHORTCUT\./.test(player)},
   {re: /^MESSAGE_BACK_SAVE\.INTERVAL$/, verify: ({player, saveSlots}) => /MESSAGE_BACK_SAVE/.test(player + (saveSlots ?? ''))},
-  {re: /^MSGBK_ITEM\.(?:CLOSE_BTN|KOE_BTN|LOAD_BTN|MSG_DOWN_BTN|MSG_UP_BTN|SLIDER)\.(?:FILE|POS|SE)$/, verify: ({display}) => /MSGBK_ITEM\./.test(display)},
+  {re: /^MSGBK_ITEM\.(?:CLOSE_BTN|KOE_BTN|LOAD_BTN|MSG_DOWN_BTN|MSG_UP_BTN|SLIDER)\.(?:FILE|POS|SE)$/, verify: ({display, displayUi}) => /MSGBK_ITEM\./.test(displayUi ?? '') || /MSGBK_ITEM\./.test(display)},
   {re: /^MWND\.NNN\.(?:OPEN|CLOSE)_ANIME_(?:TYPE|TIME)$/, verify: ({mwnd}) => /OPEN' : 'CLOSE'\}_ANIME_/.test(mwnd)},
   {re: /^NAMAE$/, verify: ({player}) => /nameEntries/.test(player)},
   {re: /^OBJECT\.NNN\.SAVE$/, verify: ({mwnd}) => /parseNoSaveObjectIds/.test(mwnd)},
@@ -880,18 +880,22 @@ function auditStateContracts(sources) {
         (sources.displayMasks ||
           sources.displayGraphics ||
           sources.displayObjectRender ||
-          sources.displayMwnd)
+          sources.displayMwnd ||
+          sources.displayUi)
       ) {
         // Mask/filter fields extracted to display-masks.ts, G00
         // graphics fields extracted to display-graphics.ts, object
         // visual-property fields extracted to
-        // display-object-render.ts, and MWND frame/text fields
-        // extracted to display-mwnd.ts appear there as state.<field>.
+        // display-object-render.ts, MWND frame/text fields
+        // extracted to display-mwnd.ts, and selection/backlog/
+        // EditBox/page-control fields extracted to display-ui.ts
+        // appear there as state.<field>.
         for (const extSrc of [
           sources.displayMasks,
           sources.displayGraphics,
           sources.displayObjectRender,
           sources.displayMwnd,
+          sources.displayUi,
         ].filter(Boolean)) {
           for (const m of extSrc.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
             const after = extSrc.slice(m.index + m[0].length, m.index + m[0].length + 28);
@@ -1129,6 +1133,7 @@ const sources = {
   displayGraphics: fs.readFileSync(path.join(SIGLUS_DIR, 'display-graphics.ts'), 'utf8'),
   displayObjectRender: fs.readFileSync(path.join(SIGLUS_DIR, 'display-object-render.ts'), 'utf8'),
   displayMwnd: fs.readFileSync(path.join(SIGLUS_DIR, 'display-mwnd.ts'), 'utf8'),
+  displayUi: fs.readFileSync(path.join(SIGLUS_DIR, 'display-ui.ts'), 'utf8'),
 };
 
 const t0 = Date.now();

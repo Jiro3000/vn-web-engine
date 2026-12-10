@@ -638,7 +638,15 @@ const ROOT_DISPATCH_MAP = {
   78: {anchor: 'dispatcher.cgtable', name: 'cgtable', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts', 'src/formats/siglus/cgtable.ts']},
   79: {anchor: 'dispatcher.mask', name: 'mask', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts', 'src/engines/siglus/display.ts', 'src/engines/siglus/display-masks.ts']},
   83: {anchor: 'dispatcher.call', name: 'cur_call', ts: ['src/engines/siglus/vm.ts']},
-  84: {anchor: 'dispatcher.global', name: 'sel_or_text', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/selbtn.ts']},
+  84: {
+    anchor: 'dispatcher.global',
+    name: 'sel_or_text',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/selbtn.ts',
+      'src/engines/siglus/display-ui.ts',
+    ],
+  },
   86: {anchor: 'dispatcher.input', name: 'input', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   92: {anchor: 'dispatcher.system', name: 'system', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/system-commands.ts']},
   105: {anchor: 'dispatcher.database', name: 'database', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts', 'src/formats/siglus/dbs.ts']},
@@ -647,7 +655,15 @@ const ROOT_DISPATCH_MAP = {
   139: {anchor: 'dispatcher.global', name: 'get_call_stack_cnt', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/vm.ts']},
   140: {anchor: 'dispatcher.global', name: 'set_call_stack_cnt', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/vm.ts']},
   141: {anchor: 'dispatcher.global', name: 'clear_call_stack', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/vm.ts']},
-  145: {anchor: 'dispatcher.msgbk', name: 'msgbk', ts: ['src/engines/siglus/player.ts']},
+  145: {
+    anchor: 'dispatcher.msgbk',
+    name: 'msgbk',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-ui.ts',
+    ],
+  },
 };
 
 function resolveAnchorForPath(pathStr) {

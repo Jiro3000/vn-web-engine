@@ -106,8 +106,6 @@ import {
   parseLayerOrders,
   parseMwndColors,
   parseMwndLayout,
-  parseNativeInt,
-  parseNumbers,
   parseSpaceHideObjectIds,
   parseWakuConfig,
   type ButtonActionSet,
@@ -121,13 +119,7 @@ import {
   type WakuConfig,
 } from './mwnd.js';
 import {layoutObjectText} from './object-text.js';
-import {
-  layoutSelbtnItems,
-  readSelbtnTemplate,
-  selbtnPresentation,
-  type SelbtnCall,
-  type SelbtnTemplate,
-} from './selbtn.js';
+import type {SelbtnCall, SelbtnTemplate} from './selbtn.js';
 import {eventEasing} from './timing.js';
 import {
   fanWipeMask,
@@ -338,6 +330,47 @@ export {
   type SiglusFrameActionEntry,
   type SiglusMessageButtonState,
   type SiglusWakuAsset,
+};
+
+import {
+  siglusClearEditBoxInputs,
+  siglusClearEdits,
+  siglusClearSelectionButtons,
+  siglusEditBox,
+  siglusFinishSelectionButtons,
+  siglusHistoryLayout,
+  siglusHistorySliderTop,
+  siglusHistorySliderTrack,
+  siglusHistoryTextShadow,
+  siglusPageControls,
+  siglusSelectionDecideOffset,
+  siglusSelectionInputReady,
+  siglusSelectionTextShadow,
+  siglusShowHistory,
+  siglusShowSelectionButtons,
+  type SiglusDisplayUiState,
+  type SiglusEditBoxEntry,
+  type SiglusHistoryLayout,
+} from './display-ui.js';
+export {
+  siglusClearEditBoxInputs,
+  siglusClearEdits,
+  siglusClearSelectionButtons,
+  siglusEditBox,
+  siglusFinishSelectionButtons,
+  siglusHistoryLayout,
+  siglusHistorySliderTop,
+  siglusHistorySliderTrack,
+  siglusHistoryTextShadow,
+  siglusPageControls,
+  siglusSelectionDecideOffset,
+  siglusSelectionInputReady,
+  siglusSelectionTextShadow,
+  siglusShowHistory,
+  siglusShowSelectionButtons,
+  type SiglusDisplayUiState,
+  type SiglusEditBoxEntry,
+  type SiglusHistoryLayout,
 };
 
 export type WipeSpec = FanWipe | CustomMaskWipe;
@@ -1205,76 +1238,15 @@ export class SiglusDisplay {
     n: (index: number) => number,
     s: (index: number) => string,
   ): number | string | undefined {
-    const edit = this.edits.get(id);
-    if (command === 0) {
-      edit?.input.remove();
-      const input = document.createElement('input');
-      const state = {input, result: ''};
-      input.type = 'text';
-      input.style.cssText = `position:absolute;left:${n(0)}px;top:${n(1)}px;width:${n(2)}px;height:${n(3)}px;font-size:${n(4)}px;box-sizing:border-box;pointer-events:auto;background:#fff;color:#000;border:1px solid #7f9db9;padding:0 2px;color-scheme:light`;
-      if (this.message?.style?.fontFamily) input.style.fontFamily = this.message.style.fontFamily;
-      input.setAttribute('aria-label', 'Save comment');
-      input.addEventListener('keydown', (event) => {
-        event.stopPropagation();
-        if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
-        event.preventDefault();
-        state.result = event.key;
-      });
-      input.addEventListener('keyup', (event) => event.stopPropagation());
-      input.addEventListener('pointerdown', (event) => event.stopPropagation());
-      input.addEventListener('click', (event) => event.stopPropagation());
-      this.edits.set(id, state);
-      this.editLayer.append(input);
-      // disc-129: anemoi 1.1.141.3 0x5cab20 calls SetFocus at 0x5cacb4 after showing the edit box.
-      input.focus({preventScroll: true});
-      return 0;
-    }
-    if (command === 1) {
-      if (edit) {
-        // Native destroy leaf 0x5cacf0 destroys the window but never writes
-        // the result field +0x14c (and the struct stays in the vector), so
-        // check_enter/check_escape keep reporting the stale result after
-        // destroy until create (cmd0) or clear (cmd7) resets it.
-        edit.input.remove();
-        edit.input.value = '';
-        edit.destroyed = true;
-        this.stage.focus({preventScroll: true});
-      }
-      return 0;
-    }
-    if (command === 7) {
-      if (edit) edit.result = '';
-      return 0;
-    }
-    if (!edit) {
-      if (command === 3) return '';
-      if (command === 2 || command === 4 || command === 5 || command === 6) return 0;
-      return undefined;
-    }
-    switch (command) {
-      case 2:
-        if (!edit.destroyed) edit.input.value = s(0);
-        return 0;
-      case 3:
-        return edit.input.value;
-      case 4:
-        return Number(edit.result === 'Enter');
-      case 5:
-        return Number(edit.result === 'Escape');
-      case 6:
-        if (!edit.destroyed) edit.input.focus({preventScroll: true});
-        return 0;
-    }
+    return siglusEditBox(this as unknown as SiglusDisplayUiState, id, command, n, s);
   }
 
   clearEditBoxInputs(): void {
-    // Native 1.1.141.3 0x54fc20 case 0x61 member 1 (editbox.clear_input): resets result (+0x14c) on all boxes.
-    for (const edit of this.edits.values()) edit.result = '';
+    siglusClearEditBoxInputs(this as unknown as SiglusDisplayUiState);
   }
 
   clearEdits(): void {
-    this.edits.clear();
-    this.preserveStageFocus(() => this.editLayer.replaceChildren());
+    siglusClearEdits(this as unknown as SiglusDisplayUiState);
   }
 
   clearSystemObjects(): void {
@@ -2072,76 +2044,19 @@ export class SiglusDisplay {
   }
 
   selectionInputReady(): boolean {
-    return performance.now() >= this.selectionOpenUntil;
+    return siglusSelectionInputReady(this as unknown as SiglusDisplayUiState);
   }
 
   clearSelectionButtons(): void {
-    const hadLayer = this.selectionLayer !== undefined;
-    this.selectionLayer?.remove();
-    this.selectionLayer = undefined;
-    this.selectionTemplate = undefined;
-    this.selectionOpenUntil = 0;
-    if (hadLayer) this.stage.focus({preventScroll: true});
+    siglusClearSelectionButtons(this as unknown as SiglusDisplayUiState);
   }
 
   async finishSelectionButtons(chosenIndex: number, animate = true): Promise<void> {
-    const layer = this.selectionLayer;
-    const template = this.selectionTemplate;
-    if (!layer || !animate || !template || typeof layer.animate !== 'function') {
-      this.clearSelectionButtons();
-      return;
-    }
-    const buttons = [...layer.querySelectorAll('button')];
-    for (const button of buttons) button.disabled = true;
-    const animations: Animation[] = [];
-    if (chosenIndex >= 0 && template.decideAnime[0] > 0 && template.decideAnime[1] > 0) {
-      const duration = template.decideAnime[1];
-      const chosenSelector = String(chosenIndex);
-      for (const child of [...layer.children]) {
-        const element = child as HTMLElement;
-        if (element.dataset.siglusChoice === chosenSelector) {
-          const keyframes =
-            template.decideAnime[0] === 2
-              ? [
-                  {filter: 'brightness(1.35)', opacity: 1},
-                  {filter: 'brightness(1)', opacity: 1, offset: 0.45},
-                  {filter: 'brightness(1)', opacity: 0},
-                ]
-              : [{opacity: 1}, {opacity: 0}];
-          animations.push(element.animate(keyframes, {duration, easing: 'ease-out', fill: 'forwards'}));
-        } else {
-          animations.push(
-            element.animate([{opacity: 1}, {opacity: 0}], {
-              duration: Math.max(80, Math.round(duration * 0.6)),
-              easing: 'ease-out',
-              fill: 'forwards',
-            }),
-          );
-        }
-      }
-    } else if (chosenIndex < 0 && template.closeAnime[0] > 0 && template.closeAnime[1] > 0) {
-      const duration = template.closeAnime[1];
-      const keyframes =
-        template.closeAnime[0] === 6
-          ? [
-              {opacity: 1, transform: 'translateY(0px)'},
-              {opacity: 0, transform: 'translateY(10px)'},
-            ]
-          : [{opacity: 1}, {opacity: 0}];
-      animations.push(layer.animate(keyframes, {duration, easing: 'ease-in', fill: 'forwards'}));
-    }
-    if (animations.length) {
-      const cancel = () => {
-        for (const anim of animations) anim.cancel();
-      };
-      this.signal.addEventListener('abort', cancel, {once: true});
-      try {
-        await Promise.all(animations.map((anim) => anim.finished.catch(() => {})));
-      } finally {
-        this.signal.removeEventListener('abort', cancel);
-      }
-    }
-    if (this.selectionLayer === layer) this.clearSelectionButtons();
+    return siglusFinishSelectionButtons(
+      this as unknown as SiglusDisplayUiState,
+      chosenIndex,
+      animate,
+    );
   }
 
   async showSelectionButtons(
@@ -2150,184 +2065,13 @@ export class SiglusDisplay {
     onHover?: () => void,
     animate = true,
   ): Promise<void> {
-    this.clearSelectionButtons();
-    const template = readSelbtnTemplate(this.config, call.templateNo);
-    this.selectionTemplate = template;
-    const actionStates = parseButtonActionStates(this.config, template.btnAction);
-    const loadCut = (cut: number) =>
-      template.baseFile ? this.objectGraphic(template.baseFile, Math.max(0, cut)) : Promise.resolve(undefined);
-    const normal = await loadCut(actionStates.normal.cutOffset);
-    const hover = (await loadCut(actionStates.hit.cutOffset)) ?? normal;
-    const pressed = (await loadCut(actionStates.push.cutOffset)) ?? hover ?? normal;
-    const disabled = (await loadCut(actionStates.disable.cutOffset)) ?? normal;
-    if (this.selectionTemplate !== template) return;
-    const itemWidth = normal?.width ?? 640;
-    const itemHeight = normal?.height ?? 80;
-    const placements = layoutSelbtnItems(call.items, template, itemWidth, itemHeight);
-    const layer = document.createElement('div');
-    layer.dataset.siglusSelbtn = String(call.templateNo);
-    layer.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:30';
-    if (template.backFile && this.files.has(`g00/${template.backFile.toLowerCase()}.g00`)) {
-      const back = await this.graphic(template.backFile);
-      if (this.selectionTemplate !== template) return;
-      const backOff = computeSpriteOffset(0, 0, back);
-      const backCanvas = this.node(back);
-      backCanvas.style.left = `${backOff.left}px`;
-      backCanvas.style.top = `${backOff.top}px`;
-      backCanvas.style.pointerEvents = 'none';
-      layer.append(backCanvas);
-    }
-    const originX = normal?.centerX ?? 0;
-    const originY = normal?.centerY ?? 0;
-    const normalColor = this.tableColor(template.textColor) ?? 'white';
-    const hitColor = this.tableColor(template.textHitColor) ?? normalColor;
-    // 1.1.141.3 0x69d250 / 0x69793e..0x69795a: SELBTN.nnn.{MOJI_SHADOW_COLOR, MOJI_FUCHI_COLOR, ...}
-    // default to -1 (inherit MWND palette); SELBTN.nnn.LINE_WIDTH is multi-column X-stride (0x5c1dc7),
-    // NOT text wrap width.
-    const buildSelbtnTextShadow = (shadowIdx: number, fuchiIdx: number): string => {
-      const shadowCol = shadowIdx >= 0 ? this.tableColor(shadowIdx) : this.messageColors.shadow;
-      const fuchiCol = fuchiIdx >= 0 ? this.tableColor(fuchiIdx) : this.messageColors.fuchi;
-      const parts: string[] = [];
-      if (fuchiCol) {
-        parts.push(
-          `1px 0 0 ${fuchiCol}`,
-          `-1px 0 0 ${fuchiCol}`,
-          `0 1px 0 ${fuchiCol}`,
-          `0 -1px 0 ${fuchiCol}`,
-        );
-      }
-      if (shadowCol) parts.push(`1px 2px 3px ${shadowCol}`);
-      return parts.join(', ');
-    };
-    const normalShadow = buildSelbtnTextShadow(template.textShadowColor, template.textFuchiColor);
-    const hitShadow =
-      buildSelbtnTextShadow(
-        template.textHitShadowColor >= 0 ? template.textHitShadowColor : template.textShadowColor,
-        template.textHitFuchiColor >= 0 ? template.textHitFuchiColor : template.textFuchiColor,
-      ) || normalShadow;
-    const wrapStyle = `white-space:pre;text-align:${template.textAlignX === 1 ? 'center' : template.textAlignX === 2 ? 'right' : 'left'}`;
-    const labelAnchorX = originX + template.textX;
-    const labelAnchorY = originY + template.textY;
-    const labelTx =
-      template.textAlignX === 1 ? '-50%' : template.textAlignX === 2 ? '-100%' : '0%';
-    const labelTy =
-      template.textAlignY === 1 ? '-50%' : template.textAlignY === 2 ? '-100%' : '0%';
-    const usePositionedLabel = Boolean(normal);
-    for (const {item, x, y} of placements) {
-      const presentation = selbtnPresentation(item.dispFlag);
-      if (presentation === 'hidden') continue;
-      const isDisabled = presentation === 'disabled';
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.disabled = isDisabled;
-      button.dataset.siglusChoice = String(item.index);
-      button.style.cssText = `position:absolute;left:${x - originX}px;top:${y - originY}px;width:${itemWidth}px;height:${itemHeight}px;padding:0;border:0;background:transparent;cursor:${isDisabled ? 'default' : 'pointer'};pointer-events:auto;overflow:hidden`;
-      let bgCanvas: HTMLCanvasElement | undefined;
-      const paintState = (graphic: Graphic | undefined, spec: ButtonActionState) => {
-        if (!bgCanvas || !graphic) return;
-        const ctx = bgCanvas.getContext('2d');
-        ctx?.clearRect(0, 0, itemWidth, itemHeight);
-        ctx?.drawImage(graphic.image, 0, 0);
-        bgCanvas.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
-        bgCanvas.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
-        const b = 1 + spec.bright / 255 - spec.dark / 255;
-        bgCanvas.style.filter = Math.abs(b - 1) > 0.005 ? `brightness(${Math.max(0, b).toFixed(3)})` : '';
-      };
-      if (normal) {
-        bgCanvas = document.createElement('canvas');
-        bgCanvas.width = itemWidth;
-        bgCanvas.height = itemHeight;
-        bgCanvas.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-        paintState(isDisabled ? disabled : normal, isDisabled ? actionStates.disable : actionStates.normal);
-        button.append(bgCanvas);
-      } else {
-        button.style.background = 'rgba(20, 28, 48, 0.88)';
-        button.style.border = '2px solid rgba(255, 255, 255, 0.65)';
-        button.style.borderRadius = '8px';
-      }
-      const itemNormalColor =
-        (item.colorMode >= 0 ? this.tableColor(item.colorMode) : undefined) ?? normalColor;
-      const label = document.createElement('span');
-      label.textContent = item.text;
-      label.style.cssText = usePositionedLabel
-        ? `position:absolute;left:${labelAnchorX}px;top:${labelAnchorY}px;transform:translate(${labelTx},${labelTy});font-size:${template.fontSize}px;line-height:1;color:${itemNormalColor};pointer-events:none;${wrapStyle}`
-        : `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:${template.fontSize}px;color:${itemNormalColor};text-shadow:0 2px 4px rgba(0,0,0,0.85);pointer-events:none;${wrapStyle}`;
-      if (normalShadow) label.style.textShadow = normalShadow;
-      label.style.fontFamily = this.message.style.fontFamily;
-      button.append(label);
-      if (!isDisabled) {
-        button.addEventListener('pointerenter', () => {
-          if (performance.now() < this.selectionOpenUntil) return;
-          onHover?.();
-          paintState(hover, actionStates.hit);
-          label.style.color = hitColor;
-          if (hitShadow) label.style.textShadow = hitShadow;
-        });
-        button.addEventListener('pointerleave', () => {
-          paintState(normal, actionStates.normal);
-          label.style.color = itemNormalColor;
-          label.style.textShadow = normalShadow;
-        });
-        button.addEventListener('pointerdown', () => {
-          if (performance.now() < this.selectionOpenUntil) return;
-          paintState(pressed, actionStates.push);
-          label.style.color = hitColor;
-          if (hitShadow) label.style.textShadow = hitShadow;
-        });
-        button.addEventListener('pointerup', () => {
-          if (performance.now() < this.selectionOpenUntil) return;
-          paintState(hover, actionStates.hit);
-          label.style.color = hitColor;
-          if (hitShadow) label.style.textShadow = hitShadow;
-        });
-        button.addEventListener('click', (event) => {
-          if (performance.now() < this.selectionOpenUntil) return;
-          event.stopPropagation();
-          onChoose(item.index);
-        });
-      }
-      layer.append(button);
-    }
-    this.selectionLayer = layer;
-    this.stage.append(layer);
-    // Native tick (0x5c19ba): while the open counter (+0x1ac) is positive,
-    // all input (hover/push/cancel) is ignored until the open anime ends.
-    this.selectionOpenUntil =
-      animate && template.openAnime[0] > 0 && template.openAnime[1] > 0
-        ? performance.now() + template.openAnime[1]
-        : 0;
-    if (
-      animate &&
-      template.openAnime[0] > 0 &&
-      template.openAnime[1] > 0 &&
-      typeof layer.animate === 'function'
-    ) {
-      const [openType, openDuration] = template.openAnime;
-      const buttons = [...layer.querySelectorAll('button')];
-      for (let i = 0; i < buttons.length; i++) {
-        const btn = buttons[i]!;
-        const {keyframes, delay} = selectionOpenAnimation(
-          openType,
-          i,
-          buttons.length,
-          this.width,
-          this.height,
-        );
-        btn.animate(keyframes, {
-          duration: openDuration,
-          delay,
-          easing: 'ease-out',
-          fill: 'backwards',
-        });
-      }
-      const back = layer.firstElementChild as HTMLElement | null;
-      if (back && back.tagName === 'CANVAS') {
-        back.animate([{opacity: 0}, {opacity: 1}], {
-          duration: openDuration,
-          easing: 'ease-out',
-        });
-      }
-    }
+    return siglusShowSelectionButtons(
+      this as unknown as SiglusDisplayUiState,
+      call,
+      onChoose,
+      onHover,
+      animate,
+    );
   }
 
   async show(
@@ -5203,335 +4947,13 @@ export class SiglusDisplay {
     canJump: (entry: SiglusHistoryEntry) => boolean,
     focus?: SiglusHistoryEntry,
   ): Promise<SiglusHistoryEntry | undefined> {
-    const quoted = (key: string) => this.config.get(key)?.split('"')[1];
-    // Native 1.1.141.3 0x6979b1..0x697ab0 presets & 0x69f289..0x69f650 %d parser (0x6be460).
-    const numbers = (key: string, fallback: number[]) => parseNumbers(this.config, key, fallback);
-    const num = (key: string, fallback: number) => parseNativeInt(this.config.get(key), fallback);
-    const backdrop = quoted('MSGBK.BACK_FILE');
-    if (!backdrop) return;
-    const overlay = document.createElement('div');
-    overlay.dataset.siglusHistory = '';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-label', 'Message history');
-    const [x, y] = numbers('MSGBK.WINDOW_POS', [10, 10]);
-    const [width, height] = numbers('MSGBK.WINDOW_SIZE', [780, 580]);
-    // Overlay covers the full stage so full-screen BACK_FILE/FILTER_FILE and
-    // bottom-edge CLOSE_BTN are never clipped by MSGBK.WINDOW_SIZE (e.g. 1920x980).
-    overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:auto';
-    const filterFile = quoted('MSGBK.FILTER_FILE');
-    if (filterFile && this.files.has(`g00/${filterFile.toLowerCase()}.g00`)) {
-      const filterFrame = await this.graphic(filterFile);
-      const filterOff = computeSpriteOffset(0, 0, filterFrame);
-      const [fl, ft] = numbers('MSGBK.FILTER_MARGIN', [0, 0, 0, 0]);
-      const filterCanvas = this.node(filterFrame);
-      filterCanvas.dataset.siglusHistoryFilter = '';
-      filterCanvas.style.left = `${filterOff.left + (fl ?? 0)}px`;
-      filterCanvas.style.top = `${filterOff.top + (ft ?? 0)}px`;
-      filterCanvas.style.pointerEvents = 'none';
-      const filterColor = numbers('MSGBK.FILTER_COLOR', [0, 0, 0, 255]);
-      filterCanvas.style.opacity = String(Math.max(0, Math.min(255, filterColor[3] ?? 255)) / 255);
-      overlay.append(filterCanvas);
-    }
-    const backFrame = await this.graphic(backdrop);
-    const backOff = computeSpriteOffset(0, 0, backFrame);
-    const backCanvas = this.node(backFrame);
-    backCanvas.style.left = `${backOff.left}px`;
-    backCanvas.style.top = `${backOff.top}px`;
-    backCanvas.style.pointerEvents = 'none';
-    overlay.append(backCanvas);
-    const [left, top, right, bottom] = numbers('MSGBK.DISP_MARGIN', [20, 20, 20, 20]);
-    const [columns] = numbers('MSGBK.MOJI_CNT', [20, 15]);
-    const [letterSpace, lineSpace] = numbers('MSGBK.MOJI_SPACE', [-1, 10]);
-    const fontSize = num('MSGBK.MOJI_SIZE', 24);
-    const textLeft = num('MSGBK.MESSAGE_POS', 30);
-    const defaultMwndPrefix = `MWND.${String(num('MWND.DEFAULT_MWND_NO', 0)).padStart(3, '0')}.`;
-    const mwndMojiColor = num('MWND.MOJI_COLOR', 0);
-    const mwndFuchiColor = num('MWND.FUCHI_COLOR', 1);
-    const mwndShadowColor = num('MWND.SHADOW_COLOR', 1);
-    const textColor = this.tableColor(num('MSGBK.MOJI_COLOR', mwndMojiColor)) ?? 'white';
-    const activeTextColor = this.tableColor(num('MSGBK.ACTIVE_MOJI_COLOR', 7)) ?? textColor;
-    const fuchiColor = this.tableColor(num('MSGBK.MOJI_FUCHI_COLOR', mwndFuchiColor)) ?? 'black';
-    const shadowColor = this.tableColor(num('MSGBK.MOJI_SHADOW_COLOR', mwndShadowColor));
-    const activeFuchiColor =
-      this.tableColor(num('MSGBK.ACTIVE_MOJI_FUCHI_COLOR', mwndFuchiColor)) ?? fuchiColor;
-    const activeShadowColor =
-      this.tableColor(num('MSGBK.ACTIVE_MOJI_SHADOW_COLOR', mwndShadowColor)) ?? shadowColor;
-    const buildShadow = (fuchi: string, shadow?: string) =>
-      `1px 0 0 ${fuchi},-1px 0 0 ${fuchi},0 1px 0 ${fuchi},0 -1px 0 ${fuchi},1px 1px 0 ${fuchi},-1px 1px 0 ${fuchi},1px -1px 0 ${fuchi},-1px -1px 0 ${fuchi}` +
-      (shadow ? `,2px 2px 0 ${shadow}` : '');
-    const normalShadow = buildShadow(fuchiColor, shadowColor);
-    const activeShadow = buildShadow(activeFuchiColor, activeShadowColor);
-    const scrollHeight = Math.max(100, height! - top! - bottom!);
-    const scrollWidth = Math.min(
-      Math.max(100, width! - left! - right!),
-      textLeft + columns! * (fontSize + letterSpace!),
+    return siglusShowHistory(
+      this as unknown as SiglusDisplayUiState,
+      entries,
+      play,
+      canJump,
+      focus,
     );
-    const scroll = document.createElement('div');
-    scroll.style.cssText = `position:absolute;left:${x! + left!}px;top:${y! + top!}px;width:${scrollWidth}px;height:${scrollHeight}px;overflow:auto;scrollbar-width:none;user-select:text;color:${textColor};text-shadow:${normalShadow};font-size:${fontSize}px;line-height:${fontSize + lineSpace!}px;letter-spacing:${letterSpace}px`;
-    scroll.style.fontFamily = this.message.style.fontFamily;
-    overlay.append(scroll);
-    const loadButtonSpec = async (kind: string) => {
-      const key = 'MSGBK_ITEM.' + kind + '.';
-      const file = quoted(key + 'FILE');
-      if (!file || !this.files.has(`g00/${file.toLowerCase()}.g00`)) return undefined;
-      const [bx, by] = numbers(key + 'POS', [0, 0]);
-      const actionRaw = this.config.get(key + 'ACTION');
-      const actionStates = parseButtonActionStates(
-        this.config,
-        actionRaw !== undefined ? parseNativeInt(actionRaw, -1) : undefined,
-      );
-      const res = await this.resource(file);
-      const cuts: Graphic[] = [];
-      for (let c = 0; c < Math.min(res.count, 8); c++) cuts.push(await this.graphic(file, c));
-      const frame = cuts[0]!;
-      return {
-        key,
-        bx: bx!,
-        by: by!,
-        frame,
-        cuts,
-        actionStates,
-        se: num(key + 'SE', -1),
-      };
-    };
-    const buildHistoryButton = (
-      spec: NonNullable<Awaited<ReturnType<typeof loadButtonSpec>>>,
-      label: string,
-      action: () => void,
-    ) => {
-      const offset = computeSpriteOffset(spec.bx, spec.by, spec.frame);
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.setAttribute('aria-label', label);
-      button.style.cssText = `position:absolute;left:${offset.left}px;top:${offset.top}px;width:${spec.frame.width}px;height:${spec.frame.height}px;padding:0;border:0;background:none;cursor:pointer`;
-      const canvas = this.node(spec.frame);
-      canvas.style.left = '0';
-      canvas.style.top = '0';
-      canvas.style.pointerEvents = 'none';
-      const paint = (st: ButtonActionState) => {
-        const g = spec.cuts[Math.max(0, Math.min(spec.cuts.length - 1, st.cutOffset))] ?? spec.frame;
-        const ctx = canvas.getContext('2d')!;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(g.image, 0, 0);
-        canvas.style.translate = st.dx || st.dy ? `${st.dx}px ${st.dy}px` : '';
-      };
-      button.addEventListener('pointerenter', () => {
-        paint(spec.actionStates.hit);
-        if (spec.se >= 0) this.onButtonSound?.(spec.se, 'hit');
-      });
-      button.addEventListener('pointerleave', () => paint(spec.actionStates.normal));
-      button.addEventListener('pointerdown', (event) => {
-        paint(spec.actionStates.push);
-        if (event.button === 0 && spec.se >= 0) this.onButtonSound?.(spec.se, 'push');
-      });
-      button.addEventListener('pointerup', () => paint(spec.actionStates.hit));
-      button.append(canvas);
-      button.onclick = (event) => {
-        event.stopPropagation();
-        play(undefined, spec.se);
-        action();
-      };
-      return button;
-    };
-    const makeButton = async (kind: string, label: string, action: () => void) => {
-      const spec = await loadButtonSpec(kind);
-      return spec ? buildHistoryButton(spec, label, action) : undefined;
-    };
-    const loadSeparator = async (key: string) => {
-      const name = quoted(key);
-      return name && this.files.has(`g00/${name.toLowerCase()}.g00`)
-        ? this.graphic(name)
-        : undefined;
-    };
-    const separator = await loadSeparator('MSGBK.SEPARATOR_FILE');
-    const separatorTop = await loadSeparator('MSGBK.SEPARATOR_TOP_FILE');
-    const separatorBottom = await loadSeparator('MSGBK.SEPARATOR_BOTTOM_FILE');
-    if (separatorTop && entries.length) {
-      const line = this.node(separatorTop);
-      line.style.position = 'relative';
-      scroll.append(line);
-    }
-    const replaySpec = await loadButtonSpec('KOE_BTN');
-    const jumpSpec = await loadButtonSpec('LOAD_BTN');
-    // 1.1.141.3 0x69d250: MSGBK.MSG_CLICK_ACTION (0=none, 1=replay voice, 2=load checkpoint).
-    const msgClickAction = num('MSGBK.MSG_CLICK_ACTION', 0);
-    // Native SiglusEngine places the speaker name at MSGBK.MESSAGE_POS inside the message
-    // column (above the dialogue when MWND.nnn.MSG_BACK_INSERT_NL != 0, default 1).
-    const msgBackInsertNl = num(defaultMwndPrefix + 'MSG_BACK_INSERT_NL', 1) !== 0;
-    let closeHistory: (entry?: SiglusHistoryEntry) => void = () => {};
-    let focusedRow: HTMLElement | undefined;
-    for (const [entryIndex, entry] of entries.entries()) {
-      const row = document.createElement('div');
-      row.style.cssText =
-        'position:relative;white-space:pre-wrap;overflow-wrap:anywhere;padding:6px 0';
-      row.dataset.siglusHistoryEntry = '';
-      if (msgClickAction === 1 && entry.voices.length) {
-        row.style.cursor = 'pointer';
-        row.addEventListener('click', (event) => {
-          event.stopPropagation();
-          play(entry, replaySpec?.se ?? -1);
-        });
-      } else if (msgClickAction === 2 && canJump(entry)) {
-        row.style.cursor = 'pointer';
-        row.addEventListener('click', (event) => {
-          event.stopPropagation();
-          closeHistory(entry);
-        });
-      }
-      if (activeTextColor !== textColor || activeShadow !== normalShadow) {
-        row.addEventListener('pointerenter', () => {
-          if (activeTextColor !== textColor) row.style.color = activeTextColor;
-          if (activeShadow !== normalShadow) row.style.textShadow = activeShadow;
-        });
-        row.addEventListener('pointerleave', () => {
-          row.style.color = '';
-          row.style.textShadow = '';
-        });
-      }
-      let name: HTMLElement | undefined;
-      if (entry.name) {
-        name = document.createElement(msgBackInsertNl ? 'div' : 'span');
-        name.dataset.siglusHistorySpeaker = '';
-        name.style.cssText = msgBackInsertNl ? `margin-left:${textLeft}px` : '';
-        name.textContent = entry.name;
-      }
-      const body = document.createElement('div');
-      body.dataset.siglusHistoryText = '';
-      body.style.cssText = `position:relative;margin-left:${textLeft}px;min-height:${fontSize + lineSpace!}px`;
-      if (name && !msgBackInsertNl) body.append(name);
-      for (const {text, ruby} of entry.text) {
-        if (!ruby) body.append(text);
-        else {
-          const annotation = document.createElement('ruby');
-          const reading = document.createElement('rt');
-          reading.textContent = ruby;
-          annotation.append(text, reading);
-          body.append(annotation);
-        }
-      }
-      if (replaySpec && entry.voices.length) {
-        const button = buildHistoryButton(replaySpec, 'Replay history voice', () => {});
-        button.onclick = (event) => {
-          event.stopPropagation();
-          play(entry, replaySpec.se);
-        };
-        body.append(button);
-      }
-      if (jumpSpec && canJump(entry)) {
-        const button = buildHistoryButton(jumpSpec, 'Resume from this message', () =>
-          closeHistory(entry),
-        );
-        if (entry === focus) button.dataset.historySelected = '';
-        body.append(button);
-      }
-      if (entry === focus) focusedRow = row;
-      if (name && msgBackInsertNl) row.append(name, body);
-      else row.append(body);
-      const rowSep = entryIndex < entries.length - 1 ? separator : (separatorBottom ?? separator);
-      if (rowSep) {
-        const line = this.node(rowSep);
-        line.style.position = 'relative';
-        row.append(line);
-      }
-      scroll.append(row);
-    }
-    const step = (direction: number) => scroll.scrollBy(0, direction * (fontSize + lineSpace!));
-    let syncSlider: (() => void) | undefined;
-    const sliderFile = quoted('MSGBK_ITEM.SLIDER.FILE');
-    if (sliderFile && this.files.has(`g00/${sliderFile.toLowerCase()}.g00`)) {
-      const [sx, from, to] = numbers('MSGBK_ITEM.SLIDER.POS', [0, 0, 0]);
-      const thumb = await this.graphic(sliderFile);
-      const trackHeight = Math.max(thumb.height, to! - from!);
-      const travel = Math.max(0, trackHeight - thumb.height);
-      const track = document.createElement('div');
-      track.style.cssText = `position:absolute;left:${sx! - thumb.centerX}px;top:${from! - thumb.centerY}px;width:${thumb.width}px;height:${trackHeight}px;touch-action:none`;
-      const icon = this.node(thumb);
-      icon.style.left = '0';
-      icon.style.top = '0';
-      const update = () => {
-        const limit = scroll.scrollHeight - scroll.clientHeight;
-        // Native MSGBK slider bounds thumb inside [from, to] (bottom edge at `to`,
-        // never overlapping MSG_DOWN_BTN) and rests at bottom for newest entries.
-        icon.style.top = `${limit > 0 ? (scroll.scrollTop / limit) * travel : travel}px`;
-      };
-      syncSlider = update;
-      const move = (event: PointerEvent) => {
-        if (!track.hasPointerCapture(event.pointerId)) return;
-        const bounds = track.getBoundingClientRect();
-        const position = (event.clientY - bounds.top) / bounds.height;
-        scroll.scrollTop =
-          ((position * trackHeight - thumb.height / 2) / Math.max(1, travel)) *
-          (scroll.scrollHeight - scroll.clientHeight);
-      };
-      track.onpointerdown = (event) => {
-        event.stopPropagation();
-        track.setPointerCapture(event.pointerId);
-        move(event);
-      };
-      track.onpointermove = move;
-      scroll.addEventListener('scroll', update);
-      track.append(icon);
-      overlay.append(track);
-      queueMicrotask(update);
-    }
-    const up = await makeButton('MSG_UP_BTN', 'Scroll history up', () => step(-1));
-    const down = await makeButton('MSG_DOWN_BTN', 'Scroll history down', () => step(1));
-    if (up) overlay.append(up);
-    if (down) overlay.append(down);
-    this.signal.throwIfAborted();
-    const close = await makeButton('CLOSE_BTN', 'Close message history', () => closeHistory());
-    if (close) overlay.append(close);
-    return new Promise<SiglusHistoryEntry | undefined>((resolve, reject) => {
-      const finish = (entry?: SiglusHistoryEntry) => {
-        this.signal.removeEventListener('abort', abort);
-        this.preserveStageFocus(() => overlay.remove());
-        resolve(entry);
-      };
-      const abort = () => {
-        overlay.remove();
-        reject(this.signal.reason);
-      };
-      closeHistory = finish;
-      this.signal.addEventListener('abort', abort, {once: true});
-      overlay.tabIndex = -1;
-      overlay.onkeydown = (event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          finish();
-        } else if (event.key === 'PageUp') {
-          event.preventDefault();
-          event.stopPropagation();
-          scroll.scrollBy(0, -scroll.clientHeight);
-        } else if (event.key === 'PageDown') {
-          event.preventDefault();
-          event.stopPropagation();
-          scroll.scrollBy(0, scroll.clientHeight);
-        } else if (event.key === 'ArrowUp') {
-          event.preventDefault();
-          event.stopPropagation();
-          step(-1);
-        } else if (event.key === 'ArrowDown') {
-          event.preventDefault();
-          event.stopPropagation();
-          step(1);
-        }
-      };
-      overlay.onpointerdown = (event) => event.stopPropagation();
-      overlay.onclick = (event) => event.stopPropagation();
-      overlay.onwheel = (event) => event.stopPropagation();
-      overlay.oncontextmenu = (event) => {
-        if (!this.stage.ownerDocument.getSelection()?.isCollapsed) return;
-        event.preventDefault();
-        event.stopPropagation();
-        finish();
-      };
-      this.setSystemInput(true);
-      this.systemLayer.append(overlay);
-      overlay.focus({preventScroll: true});
-      if (focusedRow) focusedRow.scrollIntoView({block: 'nearest'});
-      else scroll.scrollTop = scroll.scrollHeight;
-      syncSlider?.();
-    }).finally(() => this.setSystemInput(false));
   }
 
   pageControls(
@@ -5539,31 +4961,7 @@ export class SiglusDisplay {
     state?: (action: SiglusFrameAction) => 'hidden' | 'disabled' | 'enabled',
     waitIcon = Boolean(activate),
   ): void {
-    this.activateFrameAction = activate;
-    this.frameActionStateResolver = state;
-    this.waitIconRequested = waitIcon;
-    this.updateWaitIcon(waitIcon);
-    this.controls.hidden =
-      !activate || this.frameIndex < 0 || !this.activeFrameActions.length || this.message.hidden;
-    if (this.controls.hidden) {
-      for (const entry of this.activeFrameActions) {
-        if (entry.pointerState !== 'normal') {
-          entry.pointerState = 'normal';
-          entry.refresh();
-        }
-      }
-      return;
-    }
-    for (const entry of this.activeFrameActions) {
-      if (entry.decorative) {
-        entry.refresh();
-        continue;
-      }
-      const status = state?.(entry.action);
-      entry.button!.disabled = status !== 'enabled';
-      if (entry.button!.disabled) entry.pointerState = 'normal';
-      entry.refresh();
-    }
+    siglusPageControls(this as unknown as SiglusDisplayUiState, activate, state, waitIcon);
   }
 
   sepia(active: boolean): void {

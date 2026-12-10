@@ -142,10 +142,10 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.editbox-create-does-not-focus',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-ui.ts',
     area: 'display/editbox',
     description: 'Leave focus on the stage when the script creates an edit box',
-    target: '      input.focus({preventScroll: true});',
+    target: '    input.focus({preventScroll: true});',
     replacement: '      void input;',
   },
 
