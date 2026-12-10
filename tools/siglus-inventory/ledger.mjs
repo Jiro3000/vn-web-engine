@@ -536,8 +536,16 @@ const ROOT_DISPATCH_MAP = {
   49: {anchor: 'dispatcher.stage', name: 'next', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   50: {anchor: 'dispatcher.global', name: 'mask_wipe_all', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/wipe.ts']},
   52: {anchor: 'dispatcher.pcmevent', name: 'pcmevent', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts']},
-  53: {anchor: 'runtime.frame_action', name: 'frame_action_ch', ts: ['src/engines/siglus/player.ts']},
-  54: {anchor: 'runtime.frame_action', name: 'frame_action', ts: ['src/engines/siglus/player.ts']},
+  53: {
+    anchor: 'runtime.frame_action',
+    name: 'frame_action_ch',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/frame-actions.ts'],
+  },
+  54: {
+    anchor: 'runtime.frame_action',
+    name: 'frame_action',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/frame-actions.ts'],
+  },
   55: {anchor: 'dispatcher.mwnd', name: 'koekoe', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts']},
   57: {anchor: 'dispatcher.mwnd', name: 'close', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
   62: {anchor: 'dispatcher.mwnd', name: 'namae', ts: ['src/engines/siglus/player.ts']},

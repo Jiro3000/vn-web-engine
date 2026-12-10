@@ -1,7 +1,6 @@
 import {siglusTruncateInt32} from './math.js';
 import {evalObjectIntEvent, type ObjectIntEvent} from './object-events.js';
 import type {WipeRange} from './syscom-state.js';
-import type {Argument} from './vm.js';
 
 export interface RealCounter {
   start: number;
@@ -10,21 +9,7 @@ export interface RealCounter {
   range?: {to: number; duration: number; loop?: boolean};
 }
 
-export interface ActiveFrameAction {
-  readonly path: readonly number[];
-  readonly scene: string;
-  readonly command: string;
-  readonly args: readonly Argument[];
-  readonly endTime: number;
-  readonly realTime: boolean;
-  readonly started: number;
-  readonly modalFront: boolean;
-}
-
-export type SavedFrameAction = Omit<ActiveFrameAction, 'started' | 'modalFront'> & {
-  elapsed: number;
-  counter?: RealCounter;
-};
+export type {ActiveFrameAction, SavedFrameAction} from './frame-actions.js';
 
 export interface SiglusWorld {
   values: number[];

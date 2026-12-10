@@ -94,12 +94,42 @@ import {
   freshSiglusWorld,
   isInSiglusWipeRange,
   resetSiglusWorld,
-  type ActiveFrameAction,
   type RealCounter,
-  type SavedFrameAction,
   type SiglusWorld,
   type SiglusWorldSave,
 } from './world-state.js';
+import {
+  captureSiglusFrameActions,
+  clearSiglusObjectFrameActions,
+  endSiglusFrameAction,
+  executeSiglusCounterCommand,
+  runSiglusFrameActionEnd,
+  siglusFrameActionCounter,
+  siglusFrameActionKey,
+  siglusFrameActionState,
+  siglusIsFrameActionEnding,
+  startSiglusFrameAction,
+  tickSiglusFrameActions,
+  type ActiveFrameAction,
+  type SavedFrameAction,
+  type SiglusFrameActionState,
+} from './frame-actions.js';
+export {
+  captureSiglusFrameActions,
+  clearSiglusObjectFrameActions,
+  endSiglusFrameAction,
+  executeSiglusCounterCommand,
+  runSiglusFrameActionEnd,
+  siglusFrameActionCounter,
+  siglusFrameActionKey,
+  siglusFrameActionState,
+  siglusIsFrameActionEnding,
+  startSiglusFrameAction,
+  tickSiglusFrameActions,
+  type ActiveFrameAction,
+  type SavedFrameAction,
+  type SiglusFrameActionState,
+};
 import {splitSiglusEmojiTokens, type SiglusHistoryEntry} from './text-layout.js';
 import {SiglusDisplay, type WipeSpec} from './display.js';
 import {parseSelbtnArgs, selbtnPresentation} from './selbtn.js';
@@ -1538,87 +1568,7 @@ export class SiglusPlayer {
     member: number,
     args: SiglusCommand['args'],
   ): Value | undefined {
-    const counter = counters.get(id);
-    const now = performance.now();
-    const elapsed = counter ? (counter.pausedAt ?? now) - counter.start : 0;
-    switch (member) {
-      case 0: {
-        // set (1.1.141.3 0x5c9290..0x5c9306): in frame_mode (+0xa2 != 0), preserves range and inverse-maps value to elapsed.
-        const val = Number(args[0] ?? 0) | 0;
-        if (counter?.range) {
-          const {from, range} = counter;
-          let nextElapsed = 0;
-          if (range.to !== from) {
-            // Native 0x5c9290: duration*(val-from) wraps int32 (imul at
-            // 0x5c92cc) before signed idiv (0x5c92d0) — replicate the wrap.
-            const raw = Math.trunc(Math.imul(range.duration, val - from) / (range.to - from));
-            const maxElapsed = range.loop ? range.duration - 1 : range.duration;
-            nextElapsed = Math.max(0, Math.min(maxElapsed, raw));
-          }
-          const refTime = counter.pausedAt ?? now;
-          counters.set(id, {
-            ...counter,
-            start: refTime - nextElapsed,
-          });
-        } else {
-          counters.set(id, {
-            start: now,
-            from: val,
-            ...(!counter || counter.pausedAt !== undefined ? {pausedAt: now} : {}),
-          });
-        }
-        return 0;
-      }
-      case 1: {
-        // get
-        return this.counterValue(counter, elapsed);
-      }
-      case 7: {
-        // 1.1.141.3 0x560090 case 7 (check_value): returns 1 iff current counter value >= target.
-        const target = Number(args[0] ?? 0) | 0;
-        return Number(this.counterValue(counter, elapsed) >= target);
-      }
-      case 2: // reset
-        counters.delete(id);
-        return 0;
-      case 3: // start
-      case 9: // start_real
-        counters.set(id, {start: now, from: 0});
-        return 0;
-      case 4: // 1.1.102.1 0x533b7b pauses the counter without resetting its value.
-        if (counter) counter.pausedAt ??= now;
-        return 0;
-      case 5: // 1.1.102.1 0x533b8c resumes the counter at its retained value.
-        if (!counter) counters.set(id, {start: now, from: 0});
-        else if (counter.pausedAt !== undefined) {
-          counter.start += now - counter.pausedAt;
-          delete counter.pausedAt;
-        }
-        return 0;
-      case 10: // start_frame (1.1.141.3 0x560090 case 10)
-      case 11: // start_frame_real
-        counters.set(id, {
-          start: now,
-          from: Number(args[0] ?? 0) | 0,
-          range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0},
-        });
-        return 0;
-      case 12: // start_frame_loop (1.1.141.3 0x560090 case 12)
-      case 13: // start_frame_loop_real
-        counters.set(id, {
-          start: now,
-          from: Number(args[0] ?? 0) | 0,
-          // Duration stored raw int32 (0x5601f5..0x560201): get leaf 0x5c91e0
-          // returns `to` for duration <= 0 before any loop handling.
-          range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0, loop: true},
-        });
-        return 0;
-      case 14: // check_active
-        return Number(
-          Boolean(counter && counter.pausedAt === undefined &&
-            (!counter.range || counter.range.loop || elapsed < counter.range.duration)),
-        );
-    }
+    return executeSiglusCounterCommand(counters, id, member, args);
   }
 
   private counterCount(): number {
@@ -2833,68 +2783,10 @@ export class SiglusPlayer {
   }
 
   private frameActionState(
-    {id, type, state, slot, call}: SiglusFrameAction,
+    action: SiglusFrameAction,
     readSkipping: boolean,
   ): 'hidden' | 'disabled' | 'enabled' {
-    if (type === 'auto_mode' && state !== Number(this.autoEnabled)) return 'hidden';
-    if (type === 'read_skip' && state !== Number(this.readSkipEnabled)) return 'hidden';
-    if (slot !== undefined && state !== Number(this.globalExtraSwitch(slot))) return 'hidden';
-    if (
-      !this.mwndBtnTouchEnabled ||
-      this.disabledMessageButtons.has(id) ||
-      (readSkipping && type !== 'read_skip')
-    )
-      return 'disabled';
-    let enabled: boolean;
-    switch (type) {
-      case 'auto_mode':
-        enabled = this.syscomMenuFlags('AUTO_MODE').every(Boolean);
-        break;
-      case 'global_switch':
-      case 'none':
-        enabled = Boolean(call);
-        break;
-      case 'read_skip':
-        enabled = this.readSkipAvailable();
-        break;
-      case 'config':
-        // 1.1.141.3 0x602670 case 0xb: CONFIG button requires CONFIG_SCENE plus SYSCOMMENU.CONFIG (+0x16/+0x17).
-        enabled = this.game.config.has('CONFIG_SCENE') && this.syscomMenuFlags('CONFIG').every(Boolean);
-        break;
-      case 'msg_log':
-        enabled = this.msgBackAvailable();
-        break;
-      case 'koe_play':
-        // 1.1.141.3 0x602670: koe_play button checks latest voice ID ([0xae1a84 + 0x338] >= 0).
-        enabled = this.lastKoeNo >= 0;
-        break;
-      case 'close_mwnd':
-        enabled = this.hideMwndAvailable();
-        break;
-      case 'return_sel':
-        enabled = this.returnSelAvailable();
-        break;
-      case 'save':
-        enabled = this.saveAvailable();
-        break;
-      case 'qsave':
-        // 1.1.141.3 0x602670 case 7: qsave also requires QUICK_SAVE.CNT > 0.
-        enabled = this.saveAvailable() && this.saveCount('QUICK_SAVE.CNT', 3, 10000) > 0;
-        break;
-      case 'load':
-        enabled = this.loadAvailable();
-        break;
-      case 'qload':
-        // 1.1.141.3 0x602670 case 8: qload also requires QUICK_SAVE.CNT > 0 and an existing quick save.
-        enabled =
-          this.loadAvailable() &&
-          this.saveCount('QUICK_SAVE.CNT', 3, 10000) > 0 &&
-          this.quickSaves.size > 0;
-        break;
-      default:
-        enabled = false;
-    }
-    return enabled ? 'enabled' : 'disabled';
+    return siglusFrameActionState(this as unknown as SiglusFrameActionState, action, readSkipping);
   }
 
   private globalExtraSwitch(slot: number): boolean {
@@ -5899,129 +5791,35 @@ export class SiglusPlayer {
     extraArgs: readonly Argument[],
     realTime: boolean,
   ): Promise<void> {
-    const key = this.frameActionKey(faPath);
-    // Native start gate (0x5605d7/0x5606da -> lookup 0x6a4f70 at 0x56064f,
-    // signed test/jns at 0x560654): the command name is resolved (global
-    // table, then current scene; ASCII-only fold via 0x6bbaf0) BEFORE the
-    // start leaf 0x5d0450 runs. A miss logs severity 9 and returns — the
-    // previous action and its counter are completely untouched.
-    const name = command.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
-    const pack = this.game.pack;
-    const exported = pack.commandNames.indexOf(name);
-    let callbackScene: string | undefined;
-    if (exported >= 0) callbackScene = pack.sceneNames[pack.commandScenes[exported * 2]!];
-    else if (pack.scene?.(scene)?.commandNames?.includes(name)) callbackScene = scene;
-    else {
-      if (this.unhandledCommands) this.recordUnhandled(this.unhandledCommands, faPath, scene);
-      return;
-    }
-    // 1.1.141.3 0x5d0454 -> 0x5cfff0(1) -> 0x5d0090: overwriting an active frame_action runs end_action first.
-    const previous = this.frameActions.get(key);
-    if (previous) await this.runFrameActionEnd(key, previous);
-    const now = performance.now();
-    this.frameActions.set(key, {
-      path: [...faPath],
-      scene: callbackScene ?? scene,
-      command: name,
-      args: [...extraArgs],
+    await startSiglusFrameAction(
+      this as unknown as SiglusFrameActionState,
+      faPath,
+      scene,
       endTime,
+      command,
+      extraArgs,
       realTime,
-      started: now,
-      modalFront: key.startsWith('modal:'),
-    });
-    this.frameActionCounters.set(key, {start: now, from: 0});
+    );
   }
 
   private captureFrameActions(now: number): SavedFrameAction[] | undefined {
-    // disc-124: anemoi 1.1.141.3 0x5d0130 / 0x5d0250 serialize the
-    // callback, arguments and current clocks for story frame actions.
-    const saved: SavedFrameAction[] = [];
-    for (const [key, {modalFront, started, ...action}] of this.frameActions) {
-      const path = action.path;
-      if (modalFront || path[0] === 65) continue;
-      if ((path[0] === 37 || path[0] === 38) && path[1] === 2 && path[2] === -1 &&
-          this.noSaveObjectIds.has(path[3]!)) continue;
-      const counter = this.frameActionCounters.get(key);
-      saved.push({
-        ...action,
-        elapsed: now - started,
-        counter: counter && {
-          ...counter,
-          start: counter.start - now,
-          pausedAt: counter.pausedAt === undefined ? undefined : counter.pausedAt - now,
-          range: counter.range && {...counter.range},
-        },
-      });
-    }
-    return saved.length ? saved : undefined;
+    return captureSiglusFrameActions(this as unknown as SiglusFrameActionState, now);
   }
 
   private async endFrameAction(faPath: readonly number[]): Promise<void> {
-    const key = this.frameActionKey(faPath);
-    // 1.1.141.3 0x5607c4 -> 0x5cfff0(1) -> 0x5d0090: end() triggers final callback with is_end_action=1.
-    const active = this.frameActions.get(key);
-    if (active) {
-      await this.runFrameActionEnd(key, active);
-    } else {
-      this.frameActions.delete(key);
-      this.frameActionCounters.delete(key);
-    }
+    await endSiglusFrameAction(this as unknown as SiglusFrameActionState, faPath);
   }
 
   private async runFrameActionEnd(key: string, action: ActiveFrameAction): Promise<void> {
-    // 1.1.141.3 0x5d0090: clear active slot, set is_end_action=1 ([esi+0x2c8]), pin counter to
-    // (end_time === -1 ? 0 : end_time) via 0x5c9290, invoke callback once, then clear is_end_action=0.
-    this.frameActions.delete(key);
-    const pack = this.game?.pack;
-    const vmCanSuspend =
-      !this.controller?.signal?.aborted &&
-      (this.vm?.canSuspend === undefined || this.vm.canSuspend);
-    const canRun = Boolean(
-      vmCanSuspend &&
-        typeof this.vm?.callScene === 'function' &&
-        pack &&
-        (pack.commandNames.includes(action.command) ||
-          pack.scene(action.scene).commandNames.includes(action.command)),
-    );
-    if (!canRun) {
-      this.frameActionCounters.delete(key);
-      return;
-    }
-    const now = performance.now();
-    const endCounter = action.endTime === -1 ? 0 : action.endTime;
-    this.frameActionCounters.set(key, {start: now, from: endCounter, pausedAt: now});
-    const ending = this.endingFrameActions;
-    ending?.add(key);
-    const previousDepth = this.mainFrameActionDepth;
-    try {
-      const p = action.path;
-      const isExcallAction = p[0] === 65;
-      const ownerPath =
-        p.length >= 2 && p.at(-1) === 52
-          ? p.slice(0, -1)
-          : p.length >= 4 && p.at(-3) === 115 && p.at(-2) === -1
-            ? p.slice(0, -3)
-            : undefined;
-      const params: Argument[] = ownerPath
-        ? [action.path, ownerPath, ...action.args]
-        : [action.path, ...action.args];
-      this.mainFrameActionDepth = !isExcallAction && !action.modalFront ? this.systemCallDepth : undefined;
-      await this.vm.callScene(action.scene, action.command, params);
-    } finally {
-      this.mainFrameActionDepth = previousDepth;
-      ending?.delete(key);
-      if (!this.frameActions.has(key)) this.frameActionCounters.delete(key);
-    }
+    await runSiglusFrameActionEnd(this as unknown as SiglusFrameActionState, key, action);
   }
 
   private isFrameActionEnding(faPath: readonly number[]): number {
-    // 1.1.141.3 0x5607e9..0x5607fe: case 4 (is_end_action) returns byte ptr [esi + 0x2c8] != 0.
-    return Number(Boolean(this.endingFrameActions?.has(this.frameActionKey(faPath))));
+    return siglusIsFrameActionEnding(this as unknown as SiglusFrameActionState, faPath);
   }
 
   private frameActionKey(path: readonly number[]): string {
-    const modal = (path[0] === 38 || path[0] === 53 || path[0] === 79) && this.modalFrontObjects;
-    return (modal ? 'modal:' : '') + path.join('.');
+    return siglusFrameActionKey(this as unknown as SiglusFrameActionState, path);
   }
 
   private effectSlot(key: string): {
@@ -6304,10 +6102,7 @@ export class SiglusPlayer {
     member: number,
     args: SiglusCommand['args'] = [],
   ): Value | undefined {
-    const key = this.frameActionKey(faPath);
-    const value = this.counter(this.frameActionCounters, key, member, args);
-    if (member === 14) return Number(Boolean(this.frameActions.get(key)) && Boolean(value));
-    return value;
+    return siglusFrameActionCounter(this as unknown as SiglusFrameActionState, faPath, member, args);
   }
 
   // Native object-advance leaf 0x5fb290 movie tail (0x5fb9d6): at end of
@@ -6452,55 +6247,9 @@ export class SiglusPlayer {
   }
 
   private async tickFrameActions(): Promise<void> {
-    this.sweepEndedMovies();
-    if (this.pendingButtonCalls.length) await this.flushButtonCalls();
-    if (this.tickingFrameActions || !this.frameActions.size) return;
-    this.tickingFrameActions = true;
-    const previousDepth = this.mainFrameActionDepth;
-    try {
-      const now = performance.now();
-      for (const [key, action] of [...this.frameActions]) {
-        if (this.frameActions.get(key) !== action) continue;
-        const isExcallAction = action.path[0] === 65;
-        // Native 0x622e70 / 0x625c10: time_stop freezes normal-stage frame_actions,
-        // while G_excall.is_ready (excallAllocated) frame_actions continue ticking.
-        // Real-time actions accumulate the real delta even under time_stop
-        // (accumulation loops 0x63088b cmovne selects real delta by +0x2b5).
-        if (isExcallAction ? !this.excallAllocated : this.timeStopped && !action.realTime) continue;
-        // Native expiry (0x6311cc): compare the counter-get leaf 0x5c91e0 value
-        // against endTime (signed jl skip), not wall-clock since start — pause,
-        // set-value, and frame-mode interpolation all move the expiry point.
-        const counter = this.frameActionCounters.get(key);
-        const counterElapsed = counter ? (counter.pausedAt ?? now) - counter.start : 0;
-        if (action.endTime >= 0 && this.counterValue(counter, counterElapsed) >= action.endTime) {
-          await this.runFrameActionEnd(key, action);
-          continue;
-        }
-        const canRun =
-          this.game.pack.commandNames.includes(action.command) ||
-          this.game.pack.scene(action.scene).commandNames.includes(action.command);
-        if (!canRun) continue;
-        // Native Siglus passes (frame_action_ref, owner_object_ref, ...extra_args)
-        // for object.frame_action (52) and object.frame_action_ch (115.-1.<ch>),
-        // and (frame_action_ref, ...extra_args) for global frame_action (79 / 53.-1.<ch>).
-        const p = action.path;
-        const ownerPath =
-          p.length >= 2 && p.at(-1) === 52
-            ? p.slice(0, -1)
-            : p.length >= 4 && p.at(-3) === 115 && p.at(-2) === -1
-              ? p.slice(0, -3)
-              : undefined;
-        const params: Argument[] = ownerPath
-          ? [action.path, ownerPath, ...action.args]
-          : [action.path, ...action.args];
-        // Native 0x5c8080 -> 0x598300 runs the callback on its owning object page.
-        this.mainFrameActionDepth = !isExcallAction && !action.modalFront ? this.systemCallDepth : undefined;
-        await this.vm.callScene(action.scene, action.command, params);
-      }
-    } finally {
-      this.mainFrameActionDepth = previousDepth;
-      this.tickingFrameActions = false;
-    }
+    this.sweepEndedMovies?.();
+    if (this.pendingButtonCalls?.length) await this.flushButtonCalls?.();
+    await tickSiglusFrameActions(this as unknown as SiglusFrameActionState);
   }
 
   private stopPcmEvent(slot: number, stopSound = true): void {
@@ -10230,13 +9979,7 @@ export class SiglusPlayer {
   }
 
   private clearObjectFrameActions(objectPath: readonly number[]): void {
-    const prefix = this.frameActionKey(objectPath) + '.';
-    for (const key of [...(this.frameActions?.keys() ?? [])]) {
-      if (key.startsWith(prefix)) {
-        this.frameActions.delete(key);
-        this.frameActionCounters?.delete(key);
-      }
-    }
+    clearSiglusObjectFrameActions(this as unknown as SiglusFrameActionState, objectPath);
   }
 
   private async objectCommand({path, args, named, scene}: SiglusCommand): Promise<Value | undefined> {

@@ -2165,9 +2165,10 @@ test(
 test('Full-route crawl regressions: frame_action owner ref, mask intevents, skipTriggerPending, input.next, and 0-size drawImage guards', () => {
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
   const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
+  const frameActionsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'frame-actions.ts'), 'utf8');
 
   // 1. Object-owned frame_action passes (faPath, ownerPath, ...args) & promotes 37->38 on wipe
-  assert.match(playerSrc, /const ownerPath =[\s\S]*p\.at\(-1\) === 52[\s\S]*p\.at\(-3\) === 115/);
+  assert.match(frameActionsSrc, /const ownerPath =[\s\S]*p\.at\(-1\) === 52[\s\S]*p\.at\(-3\) === 115/);
   assert.match(playerSrc, /const frontPath = \[38, \.\.\.action\.path\.slice\(1\)\]/);
   // 2. Mask x_eve/y_eve intevents & unreached commands (object.free, bgm.wait, auto_mode, msg_back, owari)
   assert.match(playerSrc, /root === 135 &&[\s\S]*path\[3\] === 2 \|\| path\[3\] === 3/);
@@ -2189,11 +2190,12 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
 
 test('Native G_excall / excall_flag / G_syscom xref sweep invariants in player.ts', () => {
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
+  const frameActionsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'frame-actions.ts'), 'utf8');
   // 1. Nested EXCALL support via depth counter (0x65f260 / 0x65f400 / 0x65f6a0) + cursor forced visible (0x621ec0)
   assert.match(playerSrc, /private systemCallDepth = 0;/);
   assert.doesNotMatch(playerSrc, /Nested Siglus system scene/);
   // 2. Native 0x622e70 / 0x625c10: time_stop freezes main frame_actions while EXCALL frame_actions tick
-  assert.match(playerSrc, /if \(isExcallAction \? !this\.excallAllocated : this\.timeStopped && !action\.realTime\) continue;/);
+  assert.match(frameActionsSrc, /if \(isExcallAction \? !state\.excallAllocated : state\.timeStopped && !action\.realTime\) continue;/);
   // 3. Native 0x5cb710 (excall.free): releaseSystemObjects ends 65.* frameActions with callbacks first
   assert.match(
     playerSrc,

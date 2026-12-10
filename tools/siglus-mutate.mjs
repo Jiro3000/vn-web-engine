@@ -26,6 +26,7 @@ const CHECKPOINT_PATH = path.join(REPO_ROOT, 'targetgame/siglus-inventory/checkp
 const REPORT_OUT_PATH = path.join(REPO_ROOT, 'docs/siglus/mutation-report.json');
 
 export const FAST_SIGLUS_TESTS = [
+  'tests/siglus-frame-actions.test.mjs',
   'tests/siglus-subsystems.test.mjs',
   'tests/siglus-audit-invariants.test.mjs',
   'tests/siglus-stateful-interactions.test.mjs',
@@ -276,7 +277,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.counter-pause-retain',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/frame-actions.ts',
     area: 'player',
     description: 'Skip setting pausedAt on counter.pause (member 4)',
     target: 'if (counter) counter.pausedAt ??= now;',
@@ -284,27 +285,27 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.counter-resume-offset',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/frame-actions.ts',
     area: 'player',
     description: 'Fail to clear pausedAt on counter.resume (member 5)',
-    target: 'counter.start += now - counter.pausedAt;\n          delete counter.pausedAt;',
+    target: 'counter.start += now - counter.pausedAt;\n        delete counter.pausedAt;',
     replacement: 'counter.start += now - counter.pausedAt;',
   },
   {
     id: 'player.counter-check-active-paused',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/frame-actions.ts',
     area: 'player',
     description: 'Ignore pausedAt === undefined in counter.check_active (member 14)',
-    target: 'Boolean(counter && counter.pausedAt === undefined &&',
-    replacement: 'Boolean(counter &&',
+    target: 'counter.pausedAt === undefined &&',
+    replacement: 'true &&',
   },
   {
     id: 'player.excall-release-frameactions-scope',
     file: 'src/engines/siglus/player.ts',
     area: 'player',
     description: 'Delete story frameActions too on EXCALL releaseSystemObjects',
-    target: 'if (action.path[0] === 65) {\n        this.frameActions.delete(key);',
-    replacement: 'if (action.path[0] !== -1) {\n        this.frameActions.delete(key);',
+    target: 'if (action.path[0] === 65) {\n          this.frameActions.delete(key);',
+    replacement: 'if (action.path[0] !== -1) {\n          this.frameActions.delete(key);',
   },
   {
     id: 'player.excall-release-groups-scope',
@@ -1253,11 +1254,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.counter-set-frame-mode-preserve',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/frame-actions.ts',
     area: 'player/counter',
     description: 'counter.set(v) in frame_mode must preserve range and inverse-map elapsed (disc-068, 0x5c9290)',
-    target: '        if (counter?.range) {',
-    replacement: '        if (false && counter?.range) {',
+    target: '      if (counter?.range) {',
+    replacement: '      if (false && counter?.range) {',
   },
   {
     id: 'player.mwnd-koe-wait-flag',
@@ -1405,19 +1406,19 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.frame-action-end-counter',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/frame-actions.ts',
     area: 'player/frame_action',
     description: 'runFrameActionEnd must pin counter to endTime (or 0 for -1) before callback (disc-095, 0x5d0090)',
-    target: '    const endCounter = action.endTime === -1 ? 0 : action.endTime;',
-    replacement: '    const endCounter = 999999;',
+    target: '  const endCounter = action.endTime === -1 ? 0 : action.endTime;',
+    replacement: '  const endCounter = 999999;',
   },
   {
     id: 'player.frame-action-is-end-flag',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/frame-actions.ts',
     area: 'player/frame_action',
     description: 'isFrameActionEnding (member 4) must return 1 during end_action callback (disc-095, 0x5607e9)',
-    target: '    return Number(Boolean(this.endingFrameActions?.has(this.frameActionKey(faPath))));',
-    replacement: '    return 0;',
+    target: '  return Number(Boolean(state.endingFrameActions?.has(siglusFrameActionKey(state, faPath))));',
+    replacement: '  return 0;',
   },
   {
     id: 'player.syscom-return-sel-gameexe',
@@ -1429,11 +1430,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.syscom-config-btn-flags',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/frame-actions.ts',
     area: 'player/syscom',
     description: 'CONFIG frame button must require SYSCOMMENU.CONFIG exist & enable (disc-098, 0x602670)',
-    target: "        enabled = this.game.config.has('CONFIG_SCENE') && this.syscomMenuFlags('CONFIG').every(Boolean);",
-    replacement: "        enabled = this.game.config.has('CONFIG_SCENE');",
+    target: "Boolean(state.game?.config?.has('CONFIG_SCENE')) && menuFlags('CONFIG').every(Boolean);",
+    replacement: "Boolean(state.game?.config?.has('CONFIG_SCENE'));",
   },
   {
     id: 'player.syscom-init-flag-local-extra',
@@ -1477,11 +1478,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.qsave-requires-quick-save-cnt',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/frame-actions.ts',
     area: 'player/syscom',
     description: 'qsave frame button must check QUICK_SAVE.CNT > 0 (disc-102, 0x602670)',
-    target: "        enabled = this.saveAvailable() && Number(this.game?.config?.get('QUICK_SAVE.CNT') ?? 1) > 0;",
-    replacement: '        enabled = this.saveAvailable();',
+    target: "saveAvailable() && siglusFrameActionSaveCount(state, 'QUICK_SAVE.CNT', 3, 10000) > 0;",
+    replacement: 'saveAvailable();',
   },
   {
     id: 'audio.sound-level-aliases-mix-kinds',
