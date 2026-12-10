@@ -342,7 +342,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.excall-joypad-fallback',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
     area: 'player',
     description: 'Drop defaultMode fallback in EXCALL joypadModeActive',
     target: '? excallMode === 1 || (excallMode !== 0 && defaultMode !== 0)',

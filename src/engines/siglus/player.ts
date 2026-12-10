@@ -24,11 +24,7 @@ import {
   stickySiglusGroupPushedNo,
   type SiglusButtonGroupState,
 } from './button-groups.js';
-import {
-  evalSiglusConfirmCancelInput,
-  evalSiglusDirectionInput,
-  resolveSiglusJoypadControlMode,
-} from './input-state.js';
+import {evalSiglusConfirmCancelInput, evalSiglusDirectionInput} from './input-state.js';
 import {SiglusJoypad} from './joypad.js';
 import {
   siglusAcos,
@@ -147,6 +143,30 @@ export {
   siglusPromoteStageEffectsOnWipe,
   type SiglusScreenEffectState,
   type SiglusStageEffectSlot,
+};
+import {
+  effectiveMouseCursor as siglusEffectiveMouseCursor,
+  joypadDirectionConsume as siglusJoypadDirectionConsume,
+  joypadDirectionState as siglusJoypadDirectionState,
+  joypadModeActive as siglusJoypadModeActive,
+  joypadShortcut as siglusJoypadShortcut,
+  keyboardShortcut as siglusKeyboardShortcut,
+  mouseCursorHidden as siglusMouseCursorHidden,
+  updateMouseCursor as siglusUpdateMouseCursor,
+  type SiglusCursorShortcutState,
+  type SiglusMouseCursorTable,
+} from './cursor-shortcuts.js';
+export {
+  siglusEffectiveMouseCursor as effectiveMouseCursor,
+  siglusJoypadDirectionConsume as joypadDirectionConsume,
+  siglusJoypadDirectionState as joypadDirectionState,
+  siglusJoypadModeActive as joypadModeActive,
+  siglusJoypadShortcut as joypadShortcut,
+  siglusKeyboardShortcut as keyboardShortcut,
+  siglusMouseCursorHidden as mouseCursorHidden,
+  siglusUpdateMouseCursor as updateMouseCursor,
+  type SiglusCursorShortcutState,
+  type SiglusMouseCursorTable,
 };
 import {
   executeSiglusBgmCommand,
@@ -475,6 +495,7 @@ interface PlayerSave {
     scriptFlag70?: boolean;
     scriptMouseCursorHideOnoff?: number;
     scriptMouseCursorHideTime?: number;
+    scriptMouseCursorForceHidden?: boolean;
     lastKoeNo?: number;
     lastKoeChar?: number;
   };
@@ -621,8 +642,9 @@ export class SiglusPlayer {
   private scriptFlag70 = false;
   private scriptMouseCursorHideOnoff = -1;
   private scriptMouseCursorHideTime = -1;
+  private scriptMouseCursorForceHidden = false;
   private mouseCursorNo = 0;
-  private mouseCursorTable?: {count: number; def: number; entries: Map<number, string>};
+  private mouseCursorTable?: SiglusMouseCursorTable;
   private mouseCursorLastMoveAt?: number;
   private mouseCursorLastPointer?: readonly [number, number];
   private mouseCursorUrls = new Map<number, Promise<string>>();
@@ -686,65 +708,20 @@ export class SiglusPlayer {
   }
 
   private joypadModeActive(): boolean {
-    const config = this.game.config;
-    const defaultMode = Number(config.get('JOYPAD.ALLOW_JOYPAD_MODE') ?? 0);
-    const storyMode = this.joypadModeOverride;
-    const excallMode = this.excallJoypadModeOverride;
-    const historyMode = Number(config.get('JOYPAD.MSGBK_ALLOW_JOYPAD_MODE') ?? -1);
-    // 1.1.141.3 0x62f510–0x62f574: both EXCALL and story mode fall back to ALLOW_JOYPAD_MODE when override is -1.
-    const allowed = this.systemCallActive
-      ? excallMode === 1 || (excallMode !== 0 && defaultMode !== 0)
-      : this.historyOpen
-        ? (historyMode === -1 ? defaultMode : historyMode) !== 0
-        : storyMode === 1 || (storyMode !== 0 && defaultMode !== 0);
-    return allowed && this.joypad.active;
+    return siglusJoypadModeActive(this as unknown as SiglusCursorShortcutState);
   }
 
   private joypadDirectionState(direction: number, command: number): number {
-    const dpad =
-      resolveSiglusJoypadControlMode(
-        this.game.config,
-        'DPAD_CONTROL_MODE',
-        this.historyOpen,
-        this.systemCallActive,
-      ) === 1;
-    const stick =
-      resolveSiglusJoypadControlMode(
-        this.game.config,
-        'LEFT_STICK_CONTROL_MODE',
-        this.historyOpen,
-        this.systemCallActive,
-      ) === 1;
-    if (!dpad && !stick) return 0;
-    return Number(
-      [dpad ? this.joypad.state(direction, command) : undefined,
-        stick ? this.joypad.state(16 + direction, command) : undefined].some(
-        (state) => state === 1,
-      ),
+    return siglusJoypadDirectionState(
+      this as unknown as SiglusCursorShortcutState,
+      direction,
+      command,
     );
   }
 
   /** Consuming twin of joypadDirectionState for operation 16 (leaf 0x6c09b0). */
   private joypadDirectionConsume(direction: number): number {
-    const dpad =
-      resolveSiglusJoypadControlMode(
-        this.game.config,
-        'DPAD_CONTROL_MODE',
-        this.historyOpen,
-        this.systemCallActive,
-      ) === 1;
-    const stick =
-      resolveSiglusJoypadControlMode(
-        this.game.config,
-        'LEFT_STICK_CONTROL_MODE',
-        this.historyOpen,
-        this.systemCallActive,
-      ) === 1;
-    if (!dpad && !stick) return 0;
-    return Number(
-      (dpad && this.joypad.consumeHold(direction) === 1) ||
-        (stick && this.joypad.consumeHold(16 + direction) === 1),
-    );
+    return siglusJoypadDirectionConsume(this as unknown as SiglusCursorShortcutState, direction);
   }
 
 
@@ -1199,11 +1176,12 @@ export class SiglusPlayer {
           this.sampleJoypad();
           if (this.systemMenuEnabled && !this.userMessageHidden) {
             // Pillar2 #905 (0x632ce0): the keyboard SHORTCUT bank is scanned
-            // before the joypad bank under the shared head gates; it is not
-            // gated on joypad mode.
-            const shortcut =
-              this.keyboardShortcut() ??
-              (this.joypadModeActive() ? this.joypadShortcut() : undefined);
+            // before the joypad bank under the shared head gates. Neither
+            // bank is gated on joypad mode in the native dispatch (the
+            // joypad bank at 0x632e0a follows the keyboard bank in the same
+            // function); only the X_MENU_SCENE fallback inside
+            // joypadShortcut carries the 0x62f510 gate from 0x633fe2.
+            const shortcut = this.keyboardShortcut() ?? this.joypadShortcut();
             if (shortcut) {
               this.pendingSystemShortcut = shortcut;
               this.wait(7);
@@ -1421,47 +1399,12 @@ export class SiglusPlayer {
     await this.runSystemScene(name, label?.split('"')[1] ?? Number(label ?? 0));
   }
 
-  // Pillar2 #905 (0x632ce0 bank 1, loader 0x69a560): keyboard SHORTCUT scan.
-  // Count clamped to 0x100 by the loader (69a64a); KEY>c0xff entries are
-  // skipped (ja at 632d59); COND 0 queries pressed (645a20 arg 0 at
-  // 632d6c-632d75), COND 1 queries released/click (arg 2 at 632d88-632d92),
-  // any other COND is skipped. SCENE forms (name / name,label / name,int)
-  // are all resolved by callSystemScene's "scene",entry split.
   private keyboardShortcut(): string | undefined {
-    if (this.shortcutDisabled) return undefined;
-    const config = this.game.config;
-    const count = Number(config.get('SHORTCUT.CNT') ?? 0);
-    for (let index = 0; index < Math.min(count, 256); index++) {
-      const prefix = `SHORTCUT.${String(index).padStart(3, '0')}`;
-      const key = Number(config.get(`${prefix}.KEY`) ?? -1);
-      if (!(key >= 0 && key <= 255)) continue;
-      const condition = Number(config.get(`${prefix}.COND`) ?? 0);
-      const scene = `${prefix}.SCENE`;
-      if (
-        (condition === 0 || condition === 1) &&
-        config.has(scene) &&
-        this.display.virtualKeyState(key, condition === 0 ? 1 : 5)
-      )
-        return scene;
-    }
-    return undefined;
+    return siglusKeyboardShortcut(this as unknown as SiglusCursorShortcutState);
   }
 
   private joypadShortcut(): string | undefined {
-    if (this.shortcutDisabled) return undefined;
-    const config = this.game.config;
-    // 1.1.141.3 at 0x632e24 selects a press or a completed click by condition.
-    const count = Number(config.get('JOYPAD.SHORTCUT.CNT') ?? 0);
-    for (let index = 0; index < Math.min(count, 256); index++) {
-      const prefix = `JOYPAD.SHORTCUT.${String(index).padStart(3, '0')}`;
-      const button = Number(config.get(`${prefix}.KEY`) ?? -1);
-      const condition = Number(config.get(`${prefix}.COND`) ?? 0);
-      const scene = `${prefix}.SCENE`;
-      if ((condition === 0 || condition === 1) && config.has(scene) &&
-          this.joypad.state(button, condition === 0 ? 1 : 5)) return scene;
-    }
-    // The standard X-button release calls the configured scene at 0x634037.
-    if (config.has('X_MENU_SCENE') && this.joypad.state(6, 5)) return 'X_MENU_SCENE';
+    return siglusJoypadShortcut(this as unknown as SiglusCursorShortcutState);
   }
 
   private installFlickInput(): void {
@@ -3373,6 +3316,7 @@ export class SiglusPlayer {
           this.scriptMouseCursorHideOnoff === -1 ? undefined : this.scriptMouseCursorHideOnoff,
         scriptMouseCursorHideTime:
           this.scriptMouseCursorHideTime === -1 ? undefined : this.scriptMouseCursorHideTime,
+        scriptMouseCursorForceHidden: this.scriptMouseCursorForceHidden || undefined,
         lastKoeNo: this.lastKoeNo >= 0 ? this.lastKoeNo : undefined,
         lastKoeChar: this.lastKoeNo >= 0 ? this.lastKoeChar : undefined,
       },
@@ -3848,6 +3792,7 @@ export class SiglusPlayer {
     this.scriptFlag70 = save.controls?.scriptFlag70 ?? false;
     this.scriptMouseCursorHideOnoff = save.controls?.scriptMouseCursorHideOnoff ?? -1;
     this.scriptMouseCursorHideTime = save.controls?.scriptMouseCursorHideTime ?? -1;
+    this.scriptMouseCursorForceHidden = save.controls?.scriptMouseCursorForceHidden ?? false;
     this.mwndWindowOverrides?.clear();
     for (const [win, ov] of save.mwndWindowOverrides ?? []) {
       this.mwndWindowOverrides?.set(win, {
@@ -5379,113 +5324,15 @@ export class SiglusPlayer {
   // non-looping playback, auto_free objects are freed (0x5f5100) and
   // others pause (+0x26b=1). Runs every frame tick regardless of waits.
   private effectiveMouseCursor(): number {
-    const table = this.mouseCursorTable;
-    if (!table) return -1;
-    return this.mouseCursorNo >= 0 && this.mouseCursorNo < table.count
-      ? this.mouseCursorNo
-      : table.def;
+    return siglusEffectiveMouseCursor(this as unknown as SiglusCursorShortcutState);
   }
 
-  // Native cursor updater (0x68cd60): the script cursor number is bounded
-  // at use (signed js / CNT jle -> DEFAULT entry at 0x68cf29-0x68cf3f);
-  // the table comes from MOUSE_CURSOR.CNT/DEFAULT/.%d Gameexe lines
-  // (parser 0x69ac18, validator [0,256], entries idx<CNT via 0x6a2fc0).
-  // Hide-timer application (bc/c0 paths at 0x68cee9+) not yet mirrored.
   private mouseCursorHidden(now: number): boolean {
-    // Updater tail (0x68cee9+): script mode [mgr+0x364]: 1 = timed hide
-    // after hide_time idle; 0 = never; other nonzero = hide iff main
-    // onoff ([cfg+0x14c]). Unset script mode falls back to timed hide
-    // under the main onoff.
-    const mainEnabled =
-      this.mouseCursorHideEnabled ??
-      this.game?.config?.get('CONFIG.MOUSE_CURSOR_HIDE_ONOFF') === '1';
-    if (!mainEnabled && this.scriptMouseCursorHideOnoff !== 1) return false;
-    const mode = this.scriptMouseCursorHideOnoff;
-    if (mode === 0) return false;
-    if (mode > 1) return mainEnabled;
-    const hideTime =
-      this.scriptMouseCursorHideTime >= 0
-        ? this.scriptMouseCursorHideTime
-        : (this.mouseCursorHideTime ??
-          (Number.parseInt(this.game?.config?.get('CONFIG.MOUSE_CURSOR_HIDE_TIME') ?? '0', 10) || 0));
-    return now - (this.mouseCursorLastMoveAt ?? now) >= hideTime;
+    return siglusMouseCursorHidden(this as unknown as SiglusCursorShortcutState, now);
   }
 
   private updateMouseCursor(): void {
-    const stage = this.display?.stage as HTMLElement | undefined;
-    if (!stage?.style) return;
-    const now = performance.now();
-    let px: number | undefined;
-    let py: number | undefined;
-    try {
-      px = this.display.pointerPosition?.(0);
-      py = this.display.pointerPosition?.(1);
-    } catch {
-      px = py = undefined;
-    }
-    if (px !== undefined && py !== undefined) {
-      const last = this.mouseCursorLastPointer;
-      if (!last || last[0] !== px || last[1] !== py) {
-        this.mouseCursorLastPointer = [px, py];
-        this.mouseCursorLastMoveAt = now;
-      }
-    }
-    this.mouseCursorLastMoveAt ??= now;
-    if (this.mouseCursorHidden(now)) {
-      stage.style.cursor = 'none';
-      return;
-    }
-    if (!this.mouseCursorTable) {
-      const cntRaw = configIntPrefix(this.game?.config?.get('MOUSE_CURSOR.CNT'), 0);
-      const count = cntRaw >= 0 && cntRaw <= 256 ? cntRaw : 0;
-      const defRaw = configIntPrefix(this.game?.config?.get('MOUSE_CURSOR.DEFAULT'), 0);
-      const entries = new Map<number, string>();
-      for (const [key, value] of this.game?.config ?? []) {
-        const m = /^MOUSE_CURSOR\.(\d+)$/.exec(key);
-        if (!m) continue;
-        const idx = Number(m[1]);
-        if (idx >= count) continue;
-        const file = value.split('"')[1] ?? value.trim();
-        if (file) entries.set(idx, file);
-      }
-      this.mouseCursorTable = {count, def: defRaw >= 0 && defRaw < count ? defRaw : -1, entries};
-    }
-    const eff = this.effectiveMouseCursor();
-    if (eff < 0 || !this.mouseCursorTable.entries.has(eff)) {
-      stage.style.cursor = '';
-      return;
-    }
-    let pending = (this.mouseCursorUrls ??= new Map()).get(eff);
-    if (!pending) {
-      const file = this.mouseCursorTable.entries.get(eff)!;
-      const lower = file.toLowerCase();
-      const source = this.game?.files?.get(`dat/${lower}`) ?? this.game?.files?.get(lower);
-      if (!source) {
-        stage.style.cursor = '';
-        return;
-      }
-      pending = (async () => {
-        try {
-          const bytes = new Uint8Array(await source.read(0, source.size));
-          if (typeof URL.createObjectURL !== 'function') return '';
-          const url = URL.createObjectURL(new Blob([bytes]));
-          let hx = 0;
-          let hy = 0;
-          if (bytes.byteLength >= 10) {
-            const v = new DataView(bytes.buffer, bytes.byteOffset, 10);
-            hx = v.getUint16(6, true);
-            hy = v.getUint16(8, true);
-          }
-          return `url(${url}) ${hx} ${hy}, auto`;
-        } catch {
-          return '';
-        }
-      })();
-      this.mouseCursorUrls.set(eff, pending);
-    }
-    void pending.then((url) => {
-      if (url && this.effectiveMouseCursor() === eff) stage.style.cursor = url;
-    });
+    siglusUpdateMouseCursor(this as unknown as SiglusCursorShortcutState);
   }
 
   private sweepEndedMovies(): void {
@@ -7443,6 +7290,7 @@ export class SiglusPlayer {
         this.messageHidden = false;
         this.mwndBtnTouchEnabled = true;
         this.mouseCursorNo = 0;
+        this.scriptMouseCursorForceHidden = false;
         this.display.setScenePaused(false);
         this.display.setMessageDisplayed(true);
         this.display.stage.style.cursor = '';
@@ -7685,7 +7533,10 @@ export class SiglusPlayer {
       return 0;
     }
     if (root === 64 && (member === 14 || member === 15)) {
-      this.display.stage.style.cursor = member === 14 ? 'none' : '';
+      // 1.1.141.3 0x5635d2/0x5635e3: set/clear the script+0x38c force-hide
+      // byte; the cursor updater applies it at 0x68cf20 on the next frame.
+      this.scriptMouseCursorForceHidden = member === 14;
+      siglusUpdateMouseCursor(this as unknown as SiglusCursorShortcutState);
       return 0;
     }
     if (root === 64 && (member === 36 || member === 37)) {

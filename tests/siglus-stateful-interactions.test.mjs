@@ -5018,8 +5018,8 @@ test('Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_
   assert.equal(await q(322, -1), 'rd', 'abs 9 append_dir');
   assert.equal(await q(323, 3), 'en', 'rel 3 -> end slot 0 append_name');
   assert.equal(await q(169, 99), 0, 'abs beyond total -> 0');
-  // #119: MOUSE_CURSOR table parsed; script-no bounded at use with
-  // DEFAULT fallback (updater 0x68cf29: js / CNT jle -> default entry).
+  // #119: MOUSE_CURSOR table parsed; script-no bounded at use in the
+  // updater (0x68cf29: js / CNT jle -> IDC_ARROW load at 0x68cf7a).
   player.game.config.set('MOUSE_CURSOR.CNT', '2');
   player.game.config.set('MOUSE_CURSOR.DEFAULT', '1');
   player.game.config.set('MOUSE_CURSOR.0', '"a.cur"');
@@ -5042,7 +5042,10 @@ test('Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_
   player.mouseCursorNo = 99;
   player.updateMouseCursor();
   await new Promise((r) => setTimeout(r, 0));
-  assert.match(player.display.stage.style.cursor, / 5 6, auto$/, 'out-of-range falls back to DEFAULT');
+  // Raw x86 (anemoi SiglusEngine.exe 0x68cf31 js / 0x68cf39 jle -> 0x68cf7a
+  // IDC_ARROW): an out-of-range script cursor number loads the system
+  // arrow, not the MOUSE_CURSOR.DEFAULT entry.
+  assert.equal(player.display.stage.style.cursor, '', 'out-of-range loads IDC_ARROW at 0x68cf7a');
   // #134: timed hide after idle (main onoff + hide_time), shown on move.
   player.game.config.set('CONFIG.MOUSE_CURSOR_HIDE_ONOFF', '1');
   player.game.config.set('CONFIG.MOUSE_CURSOR_HIDE_TIME', '1000');
@@ -5055,6 +5058,7 @@ test('Batch 5 native parity: syscom RETURN_SEL/RETURN_MENU/GAME_END/CONFIG/init_
   player.updateMouseCursor();
   assert.equal(player.display.stage.style.cursor, 'none', 'idle past hide_time hides cursor');
   player.mouseCursorLastMoveAt = performance.now();
+  player.mouseCursorNo = 0; // back in range: the updater shows the selected entry again
   player.updateMouseCursor();
   await new Promise((r) => setTimeout(r, 0));
   assert.match(player.display.stage.style.cursor, /^url\(blob:/, 'recent move shows cursor again');
