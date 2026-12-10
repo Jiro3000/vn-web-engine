@@ -319,6 +319,11 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
           'utf8',
         )
       : '');
+  const mwndCommandsSrc =
+    sourceText['src/engines/siglus/mwnd-commands.ts'] ??
+    (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/mwnd-commands.ts'))
+      ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/mwnd-commands.ts'), 'utf8')
+      : '');
   if (PLATFORM_BOUNDARY_PATHS.has(pathStr)) {
     return {implemented: false, handler: 'platform_boundary'};
   }
@@ -437,15 +442,16 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     // Stage MWND (S.3.*)
     if (parts[1] === '3') {
       const m = Number(parts[4]);
-      const mwndStart = playerSrc.indexOf('if (root === 38 && member === 3) {');
-      const mwndEnd = playerSrc.indexOf('if (root === 65) {', mwndStart);
-      const mwndBody = mwndStart >= 0 ? playerSrc.slice(mwndStart, mwndEnd > mwndStart ? mwndEnd : mwndStart + 8000) : '';
+      // siglusStageMwndCommand() lives in mwnd-commands.ts; player.ts keeps
+      // a thin `if (root === 38 && member === 3)` delegating branch (plus
+      // the EXCALL stage.mwnd route at 0x54d195/0x54d1c7).
+      const mwndBody = mwndCommandsSrc;
       const ok =
         (kind === 'property' && [30, 32, 53].includes(m)) ||
         (kind === 'command' &&
           (new RegExp(`\\b(?:op|path\\[4\\]) === ${m}\\b`).test(mwndBody) ||
             (m >= 66 && m <= 77 && mwndBody.includes('op >= 66 && op <= 77'))));
-      return {implemented: ok, handler: 'src/engines/siglus/player.ts#mwnd'};
+      return {implemented: ok, handler: 'src/engines/siglus/mwnd-commands.ts#siglusStageMwndCommand'};
     }
     // Stage Effect (S.4.*)
     if (parts[1] === '4') {

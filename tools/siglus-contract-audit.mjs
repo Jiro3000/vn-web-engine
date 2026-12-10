@@ -852,10 +852,11 @@ function auditStateContracts(sources) {
       }
       if (label === 'player.ts') {
         // Reads/writes of player fields extracted to mwnd-flow.ts /
-        // object-properties.ts / object-commands.ts / object-media-commands.ts
-        // appear there as state.<field>.
+        // mwnd-commands.ts / object-properties.ts / object-commands.ts /
+        // object-media-commands.ts appear there as state.<field>.
         for (const extSrc of [
           sources.mwndFlow,
+          sources.mwndCommands,
           sources.objectProperties,
           sources.objectCommands,
           sources.objectMediaCommands,
@@ -1076,6 +1077,7 @@ const sources = {
   backlogState: fs.readFileSync(path.join(SIGLUS_DIR, 'backlog-state.ts'), 'utf8'),
   syscomState: fs.readFileSync(path.join(SIGLUS_DIR, 'syscom-state.ts'), 'utf8'),
   syscomCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'syscom-commands.ts'), 'utf8'),
+  mwndCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-commands.ts'), 'utf8'),
   inputState: fs.readFileSync(path.join(SIGLUS_DIR, 'input-state.ts'), 'utf8'),
   buttonGroups: fs.readFileSync(path.join(SIGLUS_DIR, 'button-groups.ts'), 'utf8'),
   worldState: fs.readFileSync(path.join(SIGLUS_DIR, 'world-state.ts'), 'utf8'),

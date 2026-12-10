@@ -47,7 +47,6 @@ import {
   parseDefaultSelMwndNo,
   parseLoadWipeConfig,
   parseLayerOrders,
-  parseMwndAnimation,
   parseMwndColors,
   parseMwndLayout,
   parseNoSaveObjectIds,
@@ -318,8 +317,7 @@ export {
 };
 import {splitSiglusEmojiTokens, type SiglusHistoryEntry} from './text-layout.js';
 import {SiglusDisplay, type WipeSpec} from './display.js';
-import {parseSelbtnArgs, selbtnPresentation} from './selbtn.js';
-import {eventEasing, timetable} from './timing.js';
+import {timetable} from './timing.js';
 import {wipeSoftness} from './wipe.js';
 import {
   runSiglusWipeCommand,
@@ -510,6 +508,24 @@ export {
   siglusScriptIsSkipping,
   siglusShouldDisableReadSkip,
   type SiglusMwndFlowState,
+};
+import {
+  siglusBtnSelCommand,
+  siglusRunSelbtn,
+  siglusStageMwndCommand,
+  siglusWorldCommand,
+  type SiglusMwndCommandsDisplay,
+  type SiglusMwndCommandsState,
+  type SiglusMwndWindowOverride,
+} from './mwnd-commands.js';
+export {
+  siglusBtnSelCommand,
+  siglusRunSelbtn,
+  siglusStageMwndCommand,
+  siglusWorldCommand,
+  type SiglusMwndCommandsDisplay,
+  type SiglusMwndCommandsState,
+  type SiglusMwndWindowOverride,
 };
 
 export interface SiglusGame {
@@ -4436,33 +4452,7 @@ export class SiglusPlayer {
     args: readonly Argument[],
     command: SiglusCommand,
   ): Promise<Value | undefined> | Value | undefined {
-    const n = (i: number) => Number(args[i] ?? 0);
-    let items = (this.btnSelItemsByPage ??= new Map()).get(page);
-    if (!items) this.btnSelItemsByPage.set(page, (items = []));
-    if (path.length === 3) {
-      // Receiver 0x5556e0 elem 1: clear-all (0x5560b0) + resize-to-arg0
-      // (0x555fe0, grow-only after clear); elem 2: clear-all only.
-      if (path[2] === 1) {
-        const count = Math.max(0, n(0) | 0);
-        this.btnSelItemsByPage.set(
-          page,
-          Array.from({length: count}, () => ({name: ''})),
-        );
-        this.releaseUnusedObjectMovies();
-        return 0;
-      }
-      if (path[2] === 2) {
-        this.btnSelItemsByPage.set(page, []);
-        this.releaseUnusedObjectMovies();
-        return 0;
-      }
-      return undefined;
-    }
-    if (path[2] !== -1 || path.length < 5) return undefined;
-    const item = items[path[3]!];
-    if (!item) return path[4] === 0 ? this.objectCommand({...command, path}) : 0;
-    if (path[4] !== 0) return undefined;
-    return this.objectCommand({...command, path});
+    return siglusBtnSelCommand(this as unknown as SiglusMwndCommandsState, page, path, args, command);
   }
 
   private worldCommand(
@@ -4471,117 +4461,7 @@ export class SiglusPlayer {
     path: number[],
     args: readonly Argument[],
   ): Promise<Value | undefined> | Value | undefined {
-    const n = (i: number) => Number(args[i] ?? 0);
-    let worlds = (this.worldsByPage ??= new Map()).get(page);
-    if (!worlds) this.worldsByPage.set(page, (worlds = []));
-    if (member === 8) {
-      if (path.length === 3) {
-        if (path[2] === 1) {
-          // Native 0x566771..0x566782: pushes old count (0-based index of new world).
-          const index = worlds.length;
-          worlds.push(this.freshWorld());
-          return index;
-        }
-        if (path[2] === 2) {
-          if (worlds.length) worlds.pop();
-          return 0;
-        }
-        return undefined;
-      }
-      if (path[2] !== -1 || path.length < 5) return undefined;
-      const world = worlds[path[3]!];
-      if (!world) return 0;
-      const sub = path[4]!;
-      if (sub >= 0 && sub <= 8) {
-        if (path.length === 5) {
-          if (args.length) {
-            world.values[sub] = n(0) | 0;
-            return 0;
-          }
-          return this.evalWorldValue(world, sub);
-        }
-        return undefined;
-      }
-      if (sub === 9 || sub === 16) {
-        // Spherical recompute (0x56e92c / 0x56ea47): angles are decNow-degrees
-        // converted as (arg/10) * [0xa86bf8] in f64, dist arg0 re-multiplied
-        // per component; stores via cvttsd2si.
-        const dist = n(0);
-        const a1 = (n(1) / 10) * 0.01745329238474369;
-        const a2 = (n(2) / 10) * 0.01745329238474369;
-        const cosA2 = Math.cos(a2);
-        const sinA1 = Math.sin(a1);
-        const cosA1 = Math.cos(a1);
-        const sinA2 = Math.sin(a2);
-        if (sub === 9) {
-          world.values[0] = siglusTruncateInt32(world.values[3]! - sinA1 * dist * cosA2);
-          world.values[1] = siglusTruncateInt32(world.values[4]! + sinA2 * dist);
-          world.values[2] = siglusTruncateInt32(world.values[5]! - cosA1 * dist * cosA2);
-        } else {
-          world.values[3] = siglusTruncateInt32(world.values[0]! + sinA1 * dist * cosA2);
-          world.values[4] = siglusTruncateInt32(world.values[1]! + sinA2 * dist);
-          world.values[5] = siglusTruncateInt32(world.values[2]! + cosA1 * dist * cosA2);
-        }
-        return 0;
-      }
-      if (sub >= 10 && sub <= 12) {
-        const base = (sub - 10) * 3;
-        world.values[base] = n(0) | 0;
-        world.values[base + 1] = n(1) | 0;
-        world.values[base + 2] = n(2) | 0;
-        return 0;
-      }
-      if (sub === 13) {
-        if (args.length) world.extra234 = n(0) | 0;
-        return args.length ? 0 : world.extra234;
-      }
-      if (sub === 14) return world.id0;
-      if (sub === 15) {
-        this.resetWorld(world);
-        return 0;
-      }
-      if (sub === 17) {
-        if (args.length) {
-          const v = n(0) | 0;
-          world.extra238 = v < 0 ? 0 : v > 255 ? 255 : v;
-          return 0;
-        }
-        return world.extra238;
-      }
-      if (sub >= 18 && sub <= 26) {
-        const chan = sub - 18;
-        if (path.length === 5) return this.evalWorldValue(world, chan);
-        const op = path[5]!;
-        return this.runObjectIntEvent(
-          world as unknown as DrawObject,
-          `w:${chan}`,
-          op,
-          args,
-          () => this.evalWorldValue(world, chan),
-          (v) => {
-            world.values[chan] = v | 0;
-          },
-        );
-      }
-      if (sub === 27) {
-        world.extraBc = world.values[0]!;
-        world.extra114 = world.values[2]!;
-        world.view240 = n(2) | 0;
-        world.view244 = n(3) | 0;
-        world.view24c = n(4) | 0;
-        world.values[0] = n(0) | 0;
-        world.extraC4 = world.values[0]!;
-        world.values[2] = n(1) | 0;
-        world.extra11c = world.values[2]!;
-        return 0;
-      }
-      if (sub >= 28 && sub <= 31) {
-        if (args.length) world.flags[sub - 28] = n(0) !== 0;
-        return args.length ? 0 : Number(world.flags[sub - 28]!);
-      }
-      return undefined;
-    }
-    return undefined;
+    return siglusWorldCommand(this as unknown as SiglusMwndCommandsState, page, member, path, args);
   }
 
   private recordCgSeen(name: string): void {
@@ -4769,83 +4649,7 @@ export class SiglusPlayer {
   }
 
   private async runSelbtn(command: SiglusCommand, cancelable: boolean): Promise<number> {
-    await this.renderObjects();
-    const rawCall = parseSelbtnArgs(command.args, command.named);
-    const call = {
-      ...rawCall,
-      items: rawCall.items.map((item) => ({...item, text: this.expandNamae(item.text)})),
-    };
-    const hasEnabled = call.items.some((item) => selbtnPresentation(item.dispFlag) === 'enabled');
-    const hasVisible = call.items.some((item) => selbtnPresentation(item.dispFlag) !== 'hidden');
-    if (!hasVisible || (!hasEnabled && !cancelable)) return -1;
-    const signal = this.controller.signal;
-    signal.throwIfAborted();
-    this.skip = false;
-    const animate =
-      !this.scriptMessageAnimationsDisabled && !this.systemOption('NO_MWND_ANIME_ONOFF');
-    const chosen = await new Promise<number>((resolve, reject) => {
-      let settled = false;
-      const cleanup = (): void => {
-        settled = true;
-        signal.removeEventListener('abort', abort);
-        window.removeEventListener('keydown', onKey);
-        this.display.stage.removeEventListener('contextmenu', onContextMenu, true);
-      };
-      const finish = (index: number): void => {
-        if (settled) return;
-        cleanup();
-        // Decision tick 0x5c1ae2: SE index = (ebx sar 31 & 1) + 1, so a real
-        // choice plays system SE 1 and a cancel (-1) plays SE 2 (0x60efe0).
-        void this.playSystemSound(index >= 0 ? 1 : 2);
-        resolve(index);
-      };
-      const fail = (error: unknown): void => {
-        if (settled) return;
-        cleanup();
-        this.display.clearSelectionButtons();
-        reject(error);
-      };
-      const abort = (): void => fail(signal.reason);
-      const onKey = (event: KeyboardEvent): void => {
-        if (this.display.selectionInputReady?.() === false) return;
-        if (cancelable && (event.key === 'Escape' || event.key === 'Backspace')) {
-          event.preventDefault();
-          finish(-1);
-        }
-      };
-      const onContextMenu = (event: MouseEvent): void => {
-        if (this.display.selectionInputReady?.() === false) return;
-        if (!cancelable) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        finish(-1);
-      };
-      signal.addEventListener('abort', abort, {once: true});
-      window.addEventListener('keydown', onKey);
-      this.display.stage.addEventListener('contextmenu', onContextMenu, true);
-      void this.display
-        .showSelectionButtons(
-          call,
-          (index) => finish(index),
-          () => void this.playSystemSound(0),
-          animate,
-        )
-        .catch(fail);
-    });
-    await this.display.finishSelectionButtons(chosen, animate && !this.skipping);
-    if (command.readFlag !== undefined && command.readFlag >= 0) {
-      let flags = this.readFlags.get(command.scene);
-      if (!flags) this.readFlags.set(command.scene, (flags = new Set()));
-      if (!flags.has(command.readFlag)) {
-        flags.add(command.readFlag);
-        localStorage.setItem(
-          this.game.saveKey + ':read',
-          JSON.stringify([...this.readFlags].map(([scene, set]) => [scene, [...set]])),
-        );
-      }
-    }
-    this.lastSelectionMessage = chosen >= 0 ? (call.items[chosen]?.text ?? '') : '';
-    return chosen;
+    return siglusRunSelbtn(this as unknown as SiglusMwndCommandsState, command, cancelable);
   }
 
   private async command(command: SiglusCommand): Promise<Argument | undefined> {
@@ -5312,271 +5116,14 @@ export class SiglusPlayer {
     if ((root === 37 || root === 38) && member === 2) return this.objectCommand({...command, path});
     if (root === 38 && member === 3) {
       // Native 1.1.141.3 0x553e80 (jump table 0x555520): stage.mwnd[idx].*
-      if (path[2] === -1 && path.length === 5) {
-        const idx = path[3]!;
-        const op = path[4]!;
-        if (op === 1 || op === 15 || op === 16) {
-          // 1 and 15 queue the animation wait. 16 starts the same animation without waiting.
-          if (idx === this.display.messageWindow) {
-            const opening = this.display.openMessage(
-              siglusMessageAnimation(this as unknown as SiglusMwndFlowState, 'open', idx),
-            );
-            if (op !== 16) await opening;
-          }
-          return 0;
-        }
-        if (op === 2 || op === 13 || op === 14 || op === 22) {
-          // 2=close / 13=close_wait (0x5540d1), 14=end_close (0x5540df), 22=close_nowait (0x554fe8)
-          this.messageFaces.delete(idx);
-          if (idx !== this.display.messageWindow) return 0;
-          if (op === 14 && !this.display.isMessageOpen()) return 0;
-          if (op === 2 || op === 13) {
-            const anime = siglusMessageAnimation(
-              this as unknown as SiglusMwndFlowState,
-              'close',
-              idx,
-            );
-            if (anime.type > 0 && anime.time > 0) {
-              await this.display.closeMessageWithAnimation(anime);
-            } else this.display.closeMessage();
-          } else {
-            this.display.closeMessage();
-          }
-          this.pageVoices = [];
-          this.pendingText = false;
-          return 0;
-        }
-        if (op === 3) {
-          // clear (0x55424e lines 289-314)
-          this.messageFaces.delete(idx);
-          clearSiglusMessageWaitState(this as unknown as SiglusMwndFlowState, idx);
-          if (idx === this.display.messageWindow) {
-            this.display.clearText();
-            this.pageVoices = [];
-            this.pendingText = false;
-          }
-          if (shouldStopSiglusVoiceOnClear(this as unknown as SiglusMwndFlowState))
-            this.audio?.stop('voice', 100);
-          return 0;
-        }
-        if (op === 7) {
-          // size([n]) (0x554cae)
-          if (idx === this.display.messageWindow) {
-            const textSize = args.length ? n(0) : undefined;
-            this.queueMessageAction(() => this.display.setTextSize(textSize));
-          }
-          return 0;
-        }
-        if (op === 8) {
-          this.display.setMessageTextColor(args.length ? n(0) : -1, idx);
-          return 0;
-        }
-        if (op === 84) {
-          // pen offset ([layer+0xe8/+0xec], 0x554c3c): () resets to the
-          // layer defaults, (x,y) sets the pen base for subsequent text.
-          if (idx === this.display.messageWindow) {
-            if (args.length === 0) this.display.resetMwndPenOffset();
-            else if (args.length === 2) this.display.setMwndPenOffset(n(0) | 0, n(1) | 0);
-          }
-          return 0;
-        }
-        if (op === 86) {
-          // layer tuple (+0x194..+0x1a0, flag +0x1a7; leaf 0x5ea0d0):
-          // () clears only the flag; (a..) stores tuple + sets flag.
-          if (idx === this.display.messageWindow) {
-            if (args.length === 0) this.display.clearMwndLayerTupleFlag();
-            else if (args.length <= 4) this.display.setMwndLayerTuple([n(0), n(1), n(2), n(3)]);
-          }
-          return 0;
-        }
-        if (op === 9 || op === 26 || op === 27) return executeSiglusMessageVoice(this as unknown as SiglusAudioDispatchState, command, op, idx);
-        if (op === 10 || op === 11) {
-          // 10=layer (+0x128, 0x5550c6), 11=order (+0x12c, 0x5550f4)
-          const cur = this.mwndWindowOverrides.get(idx);
-          if (!args.length) {
-            if (op === 10) return cur?.layer ?? 0;
-            return cur?.order ?? (Number(this.game.config.get('MWND.ORDER') ?? 200) | 0);
-          }
-          const next = cur ?? {};
-          if (op === 10) next.layer = n(0) | 0;
-          else next.order = n(0) | 0;
-          this.mwndWindowOverrides.set(idx, next);
-          return 0;
-        }
-        if (op === 65) {
-          // check_open (0x5540bc -> [esi + 0x1d6])
-          return idx === this.display.messageWindow ? Number(this.display.isMessageOpen()) : 0;
-        }
-        if (op >= 66 && op <= 77) {
-          // 66..77 (0x42..0x4d, 0x55518e..0x555315): window_pos, window_size, window_moji_cnt.
-          // Note native x86: 76 (0x4c -> 0x55530f) reads [esi+0x164] (cnt_y); 77 (0x4d -> 0x5552ff) reads [esi+0x160] (cnt_x).
-          const layout = parseMwndLayout(this.game.config, idx);
-          const ov = this.mwndWindowOverrides.get(idx);
-          if (op === 66) {
-            if (ov) delete ov.pos;
-            return 0;
-          }
-          if (op === 67) {
-            if (ov) delete ov.size;
-            return 0;
-          }
-          if (op === 68) {
-            const next = ov ?? {};
-            next.pos = [n(0) | 0, n(1) | 0];
-            this.mwndWindowOverrides.set(idx, next);
-            return 0;
-          }
-          if (op === 69) {
-            const next = ov ?? {};
-            next.size = [n(0) | 0, n(1) | 0];
-            this.mwndWindowOverrides.set(idx, next);
-            return 0;
-          }
-          if (op === 70) return (ov?.pos ?? layout.windowPos)[0];
-          if (op === 71) return (ov?.pos ?? layout.windowPos)[1];
-          if (op === 72) return (ov?.size ?? layout.windowSize)[0];
-          if (op === 73) return (ov?.size ?? layout.windowSize)[1];
-          if (op === 74) {
-            if (ov) delete ov.mojiCnt;
-            return 0;
-          }
-          if (op === 75) {
-            const next = ov ?? {};
-            next.mojiCnt = [n(0) | 0, n(1) | 0];
-            this.mwndWindowOverrides.set(idx, next);
-            return 0;
-          }
-          if (op === 76) return ov?.mojiCnt ? ov.mojiCnt[1] : layout.rows;
-          if (op === 77) return ov?.mojiCnt ? ov.mojiCnt[0] : layout.columns;
-        }
-        if (op === 33 || op === 36 || op === 39 || op === 40) {
-          // 1.1.141.3 0x555427..0x55549e: default open/close anime type & time from Gameexe.
-          const cfg = parseMwndAnimation(this.game.config, idx, op === 33 || op === 36 ? 'open' : 'close');
-          return op === 36 || op === 40 ? cfg.type : cfg.time;
-        }
-        if (op === 38 || op === 46 || op === 47 || op === 48) {
-          // 1.1.141.3 0x5553e7..0x55541d: active (overridden or default) open/close anime type & time.
-          const isOpen = op === 47 || op === 48;
-          const base = parseMwndAnimation(this.game.config, idx, isOpen ? 'open' : 'close');
-          const ov = isOpen ? this.messageOpenAnimations.get(idx) : this.messageCloseAnimations.get(idx);
-          return op === 38 || op === 48 ? (ov?.type ?? base.type) : (ov?.time ?? base.time);
-        }
-        if (op === 34 || op === 37 || op === 41 || op === 42) {
-          // 34=set_open_anime_time, 37=set_open_anime_type, 41=init_open_anime_type, 42=init_open_anime_time
-          const settings = this.messageOpenAnimations.get(idx) ?? {};
-          if (op === 34) settings.time = n(0) | 0;
-          if (op === 37) settings.type = n(0) | 0;
-          if (op === 41) delete settings.type;
-          if (op === 42) delete settings.time;
-          if (settings.type === undefined && settings.time === undefined)
-            this.messageOpenAnimations.delete(idx);
-          else this.messageOpenAnimations.set(idx, settings);
-          return 0;
-        }
-        if (op === 35 || op === 43 || op === 44 || op === 45) {
-          // 35=set_close_anime_time, 43=init_close_anime_type, 44=init_close_anime_time, 45=set_close_anime_type
-          const settings = this.messageCloseAnimations.get(idx) ?? {};
-          if (op === 35) settings.time = n(0) | 0;
-          if (op === 44) delete settings.time;
-          if (op === 45) settings.type = n(0) | 0;
-          if (op === 43) delete settings.type;
-          if (settings.type === undefined && settings.time === undefined)
-            this.messageCloseAnimations.delete(idx);
-          else this.messageCloseAnimations.set(idx, settings);
-          return 0;
-        }
-        if (op === 78 || op === 79) {
-          // 78=set_waku_file (0x553f8c -> 0x5f3f50), 79=init_waku_file (0x553f7c -> 0x5f3e50)
-          const file = op === 78 ? s(0) : '';
-          if (file) this.messageFrameFiles.set(idx, file);
-          else this.messageFrameFiles.delete(idx);
-          await this.display.setMessageFrameFile(idx, file);
-          return 0;
-        }
-        if (op === 80 || op === 83) {
-          // 80=get_waku_file (0x553fb6), 83=get_filter_file (0x554013)
-          const override = op === 80 ? this.messageFrameFiles.get(idx) : this.messageFilterFiles.get(idx);
-          if (override !== undefined) return override;
-          const wakuNo = parseMwndLayout(this.game.config, idx).wakuNo;
-          const waku = wakuNo >= 0 ? parseWakuConfig(this.game.config, wakuNo) : undefined;
-          return (op === 80 ? waku?.wakuFile : waku?.filterFile) ?? '';
-        }
-        if (op === 81 || op === 82) {
-          // 81=set_filter_file (0x553fe9 -> 0x5f42d0), 82=init_filter_file (0x553fd9 -> 0x5f41d0)
-          const file = op === 81 ? s(0) : '';
-          if (file) this.messageFilterFiles.set(idx, file);
-          else this.messageFilterFiles.delete(idx);
-          await this.display.setMessageFilterFile(idx, file);
-          return 0;
-        }
-      }
-      if (path[4] === 30 || path[4] === 53) return this.objectCommand(command);
-      if (path.length === 6 && path[2] === -1 && path[4] === 32 && path[5] === 3) {
-        // 1.1.141.3 0x555122 -> 0x559200 @ 0x559315 returns the configured button count for this MWND.
-        return this.display.messageButtonCount(path[3]!);
-      }
-      if (path.length === 8 && path[2] === -1 && path[4] === 32 && path[5] === -1 && path[7] === 124) {
-        return this.display.messageButtonPointerState(path[3]!, path[6]!);
-      }
-      if (path.length === 9 && path[2] === -1 && path[4] === 32 && path[5] === -1 &&
-          (path[7] === 51 || path[7] === 64)) {
-        // The MWND button receiver delegates X/Y to object integer events (0x555122).
-        const window = path[3]!;
-        const button = path[6]!;
-        const axis = path[7] === 51 ? 'x' : 'y';
-        if (path[8] === 5) return Number(this.display.messageButtonPositionEventActive(window, button, axis));
-        if (path[8] === 3) {
-          this.display.endMessageButtonPositionEvent?.(window, button, axis);
-          return 0;
-        }
-        if (path[8] === 0 || path[8] === 7) {
-          // Delay is stored raw signed natively (0x55db90 op0 [edi+0x10]=arg2
-          // via delegation 0x555133 -> 0x559200 -> 0x55a2bc); the active
-          // window ends at duration+delay (possibly already past). Duration
-          // stays clamped only because the WAAPI consumer rejects negatives.
-          this.display.offsetMessageButton(window, button, axis, n(0) | 0, {
-            duration: Math.max(0, n(1) | 0),
-            delay: n(2) | 0,
-            easing: eventEasing(n(3) | 0),
-            fill: 'backwards',
-          });
-          return 0;
-        }
-      }
-      if (path.length === 9 && path[8] === 2) {
-        const offsets = this.messageButtonList(path);
-        if (offsets) {
-          offsets.length = Math.max(0, n(0));
-          this.updateMessageButton(path, offsets);
-          return 0;
-        }
-      }
-      if (
-        path.length === 11 &&
-        path[8] === -1 &&
-        path[10] === 0 &&
-        (path[7] === 112 || path[7] === 113)
-      ) {
-        const offsetPath = [...path.slice(0, 7), path[7] === 112 ? 54 : 63];
-        const offsets = this.messageButtonList(offsetPath);
-        if (offsets) {
-          offsets[path[9]!] = n(0);
-          const duration = Math.max(0, n(1));
-          this.updateMessageButton(
-            offsetPath,
-            offsets,
-            duration > 0
-              ? {
-                  duration,
-                  delay: n(2),
-                  easing: eventEasing(n(3)),
-                  fill: 'backwards',
-                }
-              : undefined,
-          );
-          return 0;
-        }
-      }
+      // (extracted to mwnd-commands.ts; undefined = fall through).
+      const mwndResult = await siglusStageMwndCommand(
+        this as unknown as SiglusMwndCommandsState,
+        command,
+        path,
+        args,
+      );
+      if (mwndResult !== undefined) return mwndResult;
     }
     if (root === 65) {
       if (member === 13 && path.length === 3) {
@@ -5702,6 +5249,29 @@ export class SiglusPlayer {
       if ((member === 1 || member === 2) && path[2] === 8) {
         // 1.1.141.3 0x54d195/0x54d1c7 -> 0x566580 (member 8 = world_list -> 0x56e560)
         return this.worldCommand(650 + member, 8, [650 + member, ...path.slice(2)], args);
+      }
+      if ((member === 1 || member === 2) && path[2] === 3) {
+        // 1.1.141.3 0x54d1ec (member 1, +0x8fc) / 0x54d19e (member 2) ->
+        // 0x566580 member 3 = mwnd_list -> 0x553d50 -> 0x553e80. The web
+        // display models a single front message window, so EXCALL stage
+        // mwnd shares the front [38, 3, ...] receiver like the indexed
+        // EXCALL form routed by siglusStagePath (0x54d0cc).
+        const mwndPath = [38, 3, ...path.slice(3)];
+        const mwndResult = await siglusStageMwndCommand(
+          this as unknown as SiglusMwndCommandsState,
+          command,
+          mwndPath,
+          args,
+        );
+        if (mwndResult !== undefined) return mwndResult;
+      }
+      if ((member === 1 || member === 2) && path[2] === 5) {
+        // 1.1.141.3 0x54d195/0x54d1c7 -> 0x566580 (member 5 = btnselitem_list -> 0x5556e0)
+        const btnPath = [38, 5, ...path.slice(3)];
+        return siglusBtnSelCommand(this as unknown as SiglusMwndCommandsState, 38, btnPath, args, {
+          ...command,
+          path: btnPath,
+        });
       }
       if ((member === 1 || member === 2) && path[2] === 4 && path[3] === -1 && path.length >= 6) {
         // 1.1.141.3 0x54d195/0x54d1c7 -> 0x566580 (member 4 = effect_list -> 0x54e140)
