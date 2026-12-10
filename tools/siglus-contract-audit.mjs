@@ -782,7 +782,9 @@ function auditStateContracts(sources) {
       (sources.player.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.saveSlots ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.objectProperties ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
-    const inRender = (displayRenderOnly.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
+    const inRender =
+      (displayRenderOnly.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      (((sources.displayGraphics ?? '').match(new RegExp(`\\.${f}\\b`, 'g'))) || []).length;
     if (inPlayer > 0 && inRender === 0) {
       unrenderedFields.push({field: f, playerRefs: inPlayer});
     }
@@ -871,14 +873,16 @@ function auditStateContracts(sources) {
           }
         }
       }
-      if (label === 'display.ts' && sources.displayMasks) {
-        // Mask/filter fields extracted to display-masks.ts appear there
-        // as state.<field> (SiglusDisplayMaskState).
-        const extSrc = sources.displayMasks;
-        for (const m of extSrc.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
-          const after = extSrc.slice(m.index + m[0].length, m.index + m[0].length + 28);
-          if (/^\s*(?:=(?!=)|\+=|-=|\?\?=|\|\|=|\.(?:set|delete|clear|add|push)\()/.test(after)) writes++;
-          else reads++;
+      if (label === 'display.ts' && (sources.displayMasks || sources.displayGraphics)) {
+        // Mask/filter fields extracted to display-masks.ts and G00
+        // graphics fields extracted to display-graphics.ts appear
+        // there as state.<field>.
+        for (const extSrc of [sources.displayMasks, sources.displayGraphics].filter(Boolean)) {
+          for (const m of extSrc.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
+            const after = extSrc.slice(m.index + m[0].length, m.index + m[0].length + 28);
+            if (/^\s*(?:=(?!=)|\+=|-=|\?\?=|\|\|=|\.(?:set|delete|clear|add|push)\()/.test(after)) writes++;
+            else reads++;
+          }
         }
       }
       if (writes > 0 && reads === 0) {
@@ -1107,6 +1111,7 @@ const sources = {
   objectMediaCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'object-media-commands.ts'), 'utf8'),
   displayQuake: fs.readFileSync(path.join(SIGLUS_DIR, 'display-quake.ts'), 'utf8'),
   displayMasks: fs.readFileSync(path.join(SIGLUS_DIR, 'display-masks.ts'), 'utf8'),
+  displayGraphics: fs.readFileSync(path.join(SIGLUS_DIR, 'display-graphics.ts'), 'utf8'),
 };
 
 const t0 = Date.now();

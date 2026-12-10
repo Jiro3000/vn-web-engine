@@ -1,4 +1,4 @@
-import {readsFreshBytes, type ByteSource} from '../../core/source.js';
+import {type ByteSource} from '../../core/source.js';
 import {BrowserWindowDisplayHost} from '../../platform/browser-window-display.js';
 import {WorkerPool} from '../../platform/worker-pool.js';
 import {
@@ -14,7 +14,7 @@ import {readGan} from '../../formats/siglus/gan.js';
 import {G00Image} from '../../formats/siglus/g00.js';
 import {readSiglusToneCurves, type SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
-import {captureLayers, encodeCaptureBmp} from './capture.js';
+import {captureLayers} from './capture.js';
 import {
   clearSiglusKeyBank,
   clearSiglusMouseKeys,
@@ -56,7 +56,6 @@ import {
 import {
   SIGLUS_KINSOKU_CODES,
   createSiglusHangingIndentState,
-  embeddedCut,
   isCompositeGraphic,
   layoutSiglusCompositeLayers,
   mergeSiglusSystemFontChoices,
@@ -223,21 +222,71 @@ export {
   type SiglusObjectMaskEntry,
 };
 
+import {
+  siglusButtonHitPath,
+  siglusCaptureBmp,
+  siglusCapturePng,
+  siglusCaptureThumbnail,
+  siglusCapturedGraphic,
+  siglusClearG00Buffers,
+  siglusCompositeGraphic,
+  siglusGraphic,
+  siglusGraphicAlpha,
+  siglusGraphicCutCount,
+  siglusGraphicPixelChannel,
+  siglusLooseGraphic,
+  siglusNode,
+  siglusNumberedLooseGraphic,
+  siglusNumberGraphic,
+  siglusObjectGraphic,
+  siglusPrepareG00Bitmap,
+  siglusReadG00,
+  siglusRectangle,
+  siglusRememberComposite,
+  siglusRememberGraphic,
+  siglusResource,
+  siglusSavedThumbnail,
+  siglusSetG00Buffer,
+  type SiglusDisplayGraphicsState,
+} from './display-graphics.js';
+export {
+  siglusButtonHitPath,
+  siglusCaptureBmp,
+  siglusCapturePng,
+  siglusCaptureThumbnail,
+  siglusCapturedGraphic,
+  siglusClearG00Buffers,
+  siglusCompositeGraphic,
+  siglusGraphic,
+  siglusGraphicAlpha,
+  siglusGraphicCutCount,
+  siglusGraphicPixelChannel,
+  siglusLooseGraphic,
+  siglusNode,
+  siglusNumberedLooseGraphic,
+  siglusNumberGraphic,
+  siglusObjectGraphic,
+  siglusPrepareG00Bitmap,
+  siglusReadG00,
+  siglusRectangle,
+  siglusRememberComposite,
+  siglusRememberGraphic,
+  siglusResource,
+  siglusSavedThumbnail,
+  siglusSetG00Buffer,
+  type SiglusDisplayGraphicsState,
+};
+
 export type WipeSpec = FanWipe | CustomMaskWipe;
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
 let nextWipeMaskId = 0;
-const GRAPHIC_CACHE_MAX_BYTES = 192 * 1024 * 1024;
-const GRAPHIC_CACHE_MAX_ENTRIES = 256;
-const COMPOSITE_CACHE_MAX_BYTES = 128 * 1024 * 1024;
-const COMPOSITE_CACHE_MAX_ENTRIES = 96;
 const CAST_ATLAS_WARM_FILES = 16;
 const CAST_ATLAS_WARM_BYTES = 24 * 1024 * 1024;
 const CAST_ATLAS_VARIANT_FILES = 8;
 const CAST_ATLAS_VARIANT_BYTES = 8 * 1024 * 1024;
 const CAST_ATLAS_WARM_STEP = 48;
 const NEXT_CAST_ATLAS_BYTES = 20 * 1024 * 1024;
-const WORKER_BITMAP_MIN_PIXELS = 128 * 1024;
 const compactCastCode = /^(bs[123]_)?([a-z][a-z0-9]\d\d_\d\d)(?:_act_)?$/i;
 const castDirections = [2, 6, 1, 4, 3, 5, 7, 8, 9];
 
@@ -2305,265 +2354,39 @@ export class SiglusDisplay {
   }
 
   private async resource(name: string): Promise<G00Image> {
-    const key = name.toLowerCase();
-    const path = `g00/${key}.g00`;
-    const pose = /^(bs[123]_)([a-z][a-z0-9]\d)_base([1-9])\d$/.exec(key);
-    if (pose && this.files.has(path)) {
-      const [, prefix, actor, direction] = pose;
-      const directions = (this.castActorDirections ??= new Map());
-      const hint = {prefix: prefix!, direction: Number(direction)};
-      for (const key of [actor!, actor!.slice(0, 2)]) {
-        directions.delete(key);
-        directions.set(key, hint);
-        if (directions.size > 64) directions.delete(directions.keys().next().value!);
-      }
-    }
-    let pending = this.media.get(path);
-    if (pending) {
-      this.media.delete(path);
-      this.media.set(path, pending);
-    } else {
-      const file = this.files.get(path);
-      if (!file) throw new MissingSiglusImageError(`Missing Siglus image ${name}`);
-      for (const buffer of this.g00Buffers.values()) {
-        if (buffer.path === path) return buffer.image;
-      }
-      pending = this.readG00(file);
-      this.media.set(path, pending);
-      void pending.catch(() => {
-        if (this.media.get(path) === pending) this.media.delete(path);
-      });
-      if (this.media.size > 24) this.media.delete(this.media.keys().next().value!);
-    }
-    return pending;
+    return siglusResource(this as unknown as SiglusDisplayGraphicsState, name);
   }
 
   async setG00Buffer(slot: number, name?: string): Promise<void> {
-    if (name === undefined) {
-      this.g00Buffers.delete(slot);
-      return;
-    }
-    // 0x5d1050 keeps a shared G00 resource alive for every cut while the slot is occupied.
-    const buffer = {path: `g00/${name.toLowerCase()}.g00`, image: this.resource(name)};
-    this.g00Buffers.set(slot, buffer);
-    try {
-      await buffer.image;
-    } catch (error) {
-      if (this.g00Buffers.get(slot) === buffer) this.g00Buffers.delete(slot);
-      if (!(error instanceof MissingSiglusImageError)) throw error;
-    }
+    return siglusSetG00Buffer(this as unknown as SiglusDisplayGraphicsState, slot, name);
   }
 
   clearG00Buffers(): void {
-    this.g00Buffers.clear();
+    siglusClearG00Buffers(this as unknown as SiglusDisplayGraphicsState);
   }
 
   private async readG00(file: ByteSource): Promise<G00Image> {
-    const signal = this.signal;
-    signal.throwIfAborted();
-    const pool = (this.g00Worker ??= new WorkerPool<G00WorkerRequest, G00WorkerResponse>(
-      () => new Worker(new URL('./g00-worker.js', import.meta.url), {type: 'module'}),
-    ));
-    // Start file I/O independently of the decoder queue. Scene warming shares
-    // the same compressed bytes, including a read that is still in flight.
-    const read = () => file.read(0, file.size, signal);
-    const sceneBytes = this.castAtlasWarm?.bytes.get(file);
-    const retained = this.nextCastAtlasBytes?.get(file);
-    const warming = this.sharedCastGraphics?.get(file) ?? retained ?? sceneBytes;
-    const bytes = await (warming ? warming.catch(read) : read());
-    signal.throwIfAborted();
-    // A requested cast atlas is a better reuse candidate than a prediction.
-    // Retain the existing compressed allocation across scene windows.
-    if (this.nextCastAtlasBytes && (retained || sceneBytes) && file.size <= NEXT_CAST_ATLAS_BYTES) {
-      this.rememberCastAtlasBytes(file, Promise.resolve(bytes));
-    }
-    if (pool.available) {
-      // Transfer an owned file buffer. The scene cache and arbitrary sources
-      // can still have other readers of their bytes.
-      const ownedBuffer = !warming && readsFreshBytes(file) && bytes.buffer instanceof ArrayBuffer
-        ? bytes.buffer
-        : undefined;
-      const input = ownedBuffer
-        ? new Uint8Array(ownedBuffer, bytes.byteOffset, bytes.byteLength)
-        : bytes.slice();
-      const decoded = await pool.run(input, [input.buffer]);
-      signal.throwIfAborted();
-      if (decoded && 'data' in decoded) return new G00Image(decoded);
-      if (ownedBuffer?.byteLength === 0) return new G00Image(await read());
-    }
-    return new G00Image(bytes);
+    return siglusReadG00(this as unknown as SiglusDisplayGraphicsState, file);
   }
 
   private rememberGraphic(key: string, graphic: Graphic, cuts: number): void {
-    const existing = this.graphicCache.get(key);
-    if (existing) {
-      this.graphicCacheBytes -= existing.bytes;
-      this.graphicCache.delete(key);
-    }
-    const bytes = Math.max(4, graphic.width * graphic.height * (graphic.pixels ? 8 : 4));
-    this.graphicCache.set(key, {graphic, bytes, cuts});
-    this.graphicCacheBytes += bytes;
-    while (
-      this.graphicCache.size > GRAPHIC_CACHE_MAX_ENTRIES ||
-      (this.graphicCacheBytes > GRAPHIC_CACHE_MAX_BYTES && this.graphicCache.size > 1)
-    ) {
-      const oldestKey = this.graphicCache.keys().next().value!;
-      const oldest = this.graphicCache.get(oldestKey)!;
-      this.graphicCache.delete(oldestKey);
-      this.graphicCacheBytes -= oldest.bytes;
-      // An active draw object can still own this cel after cache eviction.
-    }
+    siglusRememberGraphic(this as unknown as SiglusDisplayGraphicsState, key, graphic, cuts);
   }
 
   private rememberComposite(key: string, graphic: Graphic): void {
-    const existing = this.compositeCache.get(key);
-    if (existing) {
-      this.compositeCacheBytes -= existing.bytes;
-      this.compositeCache.delete(key);
-    }
-    const bytes = Math.max(4, graphic.width * graphic.height * (graphic.pixels ? 8 : 4));
-    this.compositeCache.set(key, {graphic, bytes});
-    this.compositeCacheBytes += bytes;
-    while (
-      this.compositeCache.size > COMPOSITE_CACHE_MAX_ENTRIES ||
-      (this.compositeCacheBytes > COMPOSITE_CACHE_MAX_BYTES && this.compositeCache.size > 1)
-    ) {
-      const oldestKey = this.compositeCache.keys().next().value!;
-      const oldest = this.compositeCache.get(oldestKey)!;
-      this.compositeCache.delete(oldestKey);
-      this.compositeCacheBytes -= oldest.bytes;
-    }
+    siglusRememberComposite(this as unknown as SiglusDisplayGraphicsState, key, graphic);
   }
 
   async objectGraphic(name: string, pattern: number, compositeLayer = false): Promise<Graphic | undefined> {
-    if (pattern < 0 && !compositeLayer) return;
-    if (isCompositeGraphic(name))
-      return pattern === 0 ? this.compositeGraphic(name) : undefined;
-    const split = `${name}___${String(pattern).padStart(3, '0')}`;
-    if (this.files.has(`g00/${split.toLowerCase()}.g00`)) return this.graphic(split);
-    const cut = embeddedCut(this.files, name);
-    if (cut) [name, pattern] = cut;
-    // The rendered cut can outlive the much larger decompressed atlas.
-    const cached = this.graphicCache?.get(`${name.toLowerCase()}#${pattern}`);
-    if (cached && pattern >= 0 && pattern < cached.cuts) return this.graphic(name, pattern);
-    // Native 0x636220 loads loose .bmp/.png files by full name (numbered
-    // billboards via 0x68d160); a loose file never shadows an existing g00.
-    if (
-      pattern === 0 &&
-      /\.(bmp|png)$/i.test(name) &&
-      !this.files.has(`g00/${name.toLowerCase()}.g00`)
-    ) {
-      const loose = await this.looseGraphic(name);
-      if (loose) return loose;
-    }
-    let resource: G00Image;
-    try {
-      resource = await this.resource(name);
-    } catch (error) {
-      // Native 1.1.141.3 0x636220 returns an empty album for missing assets.
-      if (error instanceof MissingSiglusImageError) return undefined;
-      throw error;
-    }
-    // 1.1.102.1 (0x6c4bae) clamps a composite layer's cut before drawing it.
-    if (compositeLayer && resource.count > 0) pattern = Math.max(0, Math.min(pattern, resource.count - 1));
-    if (pattern >= resource.count) return;
-    return this.graphic(name, pattern);
+    return siglusObjectGraphic(this as unknown as SiglusDisplayGraphicsState, name, pattern, compositeLayer);
   }
 
   async graphicCutCount(name: string): Promise<number> {
-    if (!name) return 0;
-    if (isCompositeGraphic(name)) return 1;
-    try {
-      return (await this.resource(embeddedCut(this.files, name)?.[0] ?? name)).count;
-    } catch (error) {
-      if (error instanceof MissingSiglusImageError) return 0;
-      throw error;
-    }
+    return siglusGraphicCutCount(this as unknown as SiglusDisplayGraphicsState, name);
   }
 
   private async compositeGraphic(specification: string): Promise<Graphic | undefined> {
-    const cached = this.compositeCache.get(specification);
-    if (cached) {
-      this.compositeCache.delete(specification);
-      this.compositeCache.set(specification, cached);
-      return cached.graphic;
-    }
-    const inflight = this.inFlightComposites.get(specification);
-    if (inflight) return inflight;
-    const job = (async () => {
-      const {explicitDim, layers: parsed} = parseSiglusCompositeSpec(specification);
-      const frames = await Promise.all(parsed.map((p) => this.objectGraphic(p.name, p.pattern, true)));
-      const loaded: {frame: Graphic; dx: number; dy: number; blend?: string}[] = [];
-      for (let idx = 0; idx < parsed.length; idx++) {
-        const frame = frames[idx];
-        if (!frame) return undefined;
-        const p = parsed[idx]!;
-        loaded.push({frame, dx: p.dx, dy: p.dy, blend: p.blend});
-      }
-      const {width, height, baseX, baseY, baseCenterX, baseCenterY, placements} = layoutSiglusCompositeLayers(
-        loaded,
-        explicitDim,
-      );
-      if (width <= 0 || height <= 0 || width * height > 16_777_216)
-        throw new Error('Invalid Siglus composite image dimensions');
-      // Only the composition needs a drawing context. Retain its immutable
-      // bitmap so a long route cannot lose the cached cel's Canvas2D context.
-      const composition = new OffscreenCanvas(width, height);
-      // Ordinary blends can remain accelerated. Reverse subtract needs readbacks.
-      const readback = loaded.some(({blend}) => blend === '2');
-      const context = composition.getContext('2d', {willReadFrequently: readback})!;
-      for (const [idx, {frame, blend}] of loaded.entries()) {
-        if (frame.width <= 0 || frame.height <= 0) continue;
-        const {drawX, drawY} = placements[idx]!;
-        if (blend === '2') {
-          const srcCanvas = new OffscreenCanvas(frame.width, frame.height);
-          const srcCtx = srcCanvas.getContext('2d', {willReadFrequently: true})!;
-          srcCtx.drawImage(frame.image, 0, 0);
-          const srcImg = srcCtx.getImageData(0, 0, frame.width, frame.height);
-          const dstImg = context.getImageData(0, 0, width, height);
-          compositeReverseSubtract(
-            dstImg.data,
-            width,
-            height,
-            srcImg.data,
-            frame.width,
-            frame.height,
-            drawX,
-            drawY,
-          );
-          context.putImageData(dstImg, 0, 0);
-        } else {
-          context.globalCompositeOperation =
-            blend === '4'
-              ? 'screen'
-              : blend === '3'
-                ? 'multiply'
-                : blend === '1'
-                  ? 'lighter'
-                  : 'source-over';
-          context.drawImage(frame.image, drawX, drawY);
-        }
-      }
-      const result: Graphic = {
-        image: composition.transferToImageBitmap(),
-        width,
-        height,
-        x: baseX,
-        y: baseY,
-        centerX: baseCenterX,
-        centerY: baseCenterY,
-      };
-      this.rememberComposite(specification, result);
-      return result;
-    })();
-    this.inFlightComposites.set(specification, job);
-    try {
-      return await job;
-    } finally {
-      if (this.inFlightComposites.get(specification) === job) {
-        this.inFlightComposites.delete(specification);
-      }
-    }
+    return siglusCompositeGraphic(this as unknown as SiglusDisplayGraphicsState, specification);
   }
 
   async setObjectMask(slot: number, name?: string): Promise<void> {
@@ -2613,149 +2436,18 @@ export class SiglusDisplay {
   }
 
   async graphic(name: string, pattern = 0): Promise<Graphic> {
-    const cacheKey = `${name.toLowerCase()}#${pattern}`;
-    const cached = this.graphicCache.get(cacheKey);
-    if (cached) {
-      this.graphicCache.delete(cacheKey);
-      this.graphicCache.set(cacheKey, cached);
-      return cached.graphic;
-    }
-    const inflight = this.inFlightGraphics.get(cacheKey);
-    if (inflight) return inflight;
-    const job = (async (): Promise<Graphic> => {
-      const resource = await this.resource(name);
-      this.signal.throwIfAborted();
-      let result: Graphic & {image: ImageBitmap};
-      if (resource.type === 3) {
-        const jpeg = new Blob([resource.jpeg()], {type: 'image/jpeg'});
-        const prepared = await this.prepareG00Bitmap(jpeg, resource.width * resource.height);
-        const image = prepared?.image ?? await createImageBitmap(jpeg);
-        result = {
-          image,
-          width: image.width,
-          height: image.height,
-          x: 0,
-          y: 0,
-          centerX: 0,
-          centerY: 0,
-        };
-      } else {
-        const {width, height, x, y, centerX, centerY, contentBounds, rgba} =
-          resource.rgbaFrame(pattern);
-        const prepared = await this.prepareG00Bitmap({pixels: rgba, width, height}, width * height);
-        // A terminated worker may have detached the transfer before returning it.
-        const pixels = prepared?.pixels ?? (rgba.byteLength ? rgba : resource.rgbaFrame(pattern).rgba);
-        const image = prepared?.image ?? await createImageBitmap(new ImageData(pixels, width, height), {
-          colorSpaceConversion: 'none',
-        });
-        result = {image, width, height, x, y, centerX, centerY, contentBounds, pixels};
-      }
-      if (this.signal.aborted) {
-        result.image.close();
-        this.signal.throwIfAborted();
-      }
-      this.rememberGraphic(cacheKey, result, resource.count);
-      return result;
-    })();
-    this.inFlightGraphics.set(cacheKey, job);
-    try {
-      return await job;
-    } finally {
-      if (this.inFlightGraphics.get(cacheKey) === job) {
-        this.inFlightGraphics.delete(cacheKey);
-      }
-    }
+    return siglusGraphic(this as unknown as SiglusDisplayGraphicsState, name, pattern);
   }
 
   private async prepareG00Bitmap(request: Exclude<G00WorkerRequest, Uint8Array>, area: number) {
-    const worker = this.g00Worker;
-    if (area < WORKER_BITMAP_MIN_PIXELS || this.workerBitmapsUnavailable || !worker?.available)
-      return;
-    const transfer = 'pixels' in request ? [request.pixels.buffer] : [];
-    const prepared = await worker.run(request, transfer);
-    if (!prepared || !('image' in prepared)) {
-      this.workerBitmapsUnavailable = true;
-      this.signal.throwIfAborted();
-      return;
-    }
-    if (this.signal.aborted) {
-      prepared.image?.close();
-      this.signal.throwIfAborted();
-    }
-    if (!prepared.image) this.workerBitmapsUnavailable = true;
-    return prepared;
+    return siglusPrepareG00Bitmap(this as unknown as SiglusDisplayGraphicsState, request, area);
   }
 
   async numberGraphic(
     name: string,
     spec: NonNullable<DrawObject['number']>,
   ): Promise<Graphic | undefined> {
-    if (!name) return undefined;
-    const cacheKey = `${name.toLowerCase()}:${Math.trunc(spec.value)}:${spec.ketaMax}:${spec.dispZero}:${spec.dispSign}:${spec.tumeruSign}:${spec.spaceMod}:${spec.space}`;
-    const cached = this.numberGraphicCache.get(cacheKey);
-    if (cached) {
-      this.numberGraphicCache.delete(cacheKey);
-      this.numberGraphicCache.set(cacheKey, cached);
-      return cached;
-    }
-    const baseDigit = await this.objectGraphic(name, 0);
-    if (!baseDigit) return undefined;
-    // Native 1.1.141.3 0x603c81..0x604197:
-    // - sign cut: <0 -> 10 (always), >0 -> 11 (when dispSign), ===0 -> 12 (when dispSign)
-    // - tumeruSign is suppressed when dispZero != 0 (0x603cbf..0x603cd9)
-    // - spaceMod != 0 advances by spec.space verbatim (0x603fdd..0x603ff2);
-    //   spaceMod == 0 advances by (glyph?.width ?? cellW) + spec.space (0x604148).
-    const intVal = Math.trunc(spec.value) | 0;
-    const abs = Math.abs(intVal);
-    const digits = String(abs);
-    const signIndex =
-      intVal < 0 ? 10 : spec.dispSign ? (intVal > 0 ? 11 : 12) : -1;
-    const packSign = Boolean(spec.tumeruSign) && !spec.dispZero;
-    const keta = Math.max(spec.ketaMax || 0, digits.length);
-    const padCount = Math.max(0, keta - digits.length);
-    const slots: number[] = [];
-    if (signIndex >= 0 && !packSign) slots.push(signIndex);
-    for (let i = 0; i < padCount; i++) slots.push(spec.dispZero ? 0 : -1);
-    if (signIndex >= 0 && packSign) slots.push(signIndex);
-    for (const ch of digits) slots.push(ch.charCodeAt(0) - 48);
-    const glyphs = await Promise.all(
-      slots.map((idx) => (idx >= 0 ? this.objectGraphic(name, idx) : Promise.resolve(undefined))),
-    );
-    const cellW = baseDigit.width;
-    const cellH = Math.max(baseDigit.height, ...glyphs.map((g) => g?.height ?? 0));
-    const xs: number[] = [];
-    let cursorX = 0;
-    let maxRight = cellW;
-    for (let i = 0; i < glyphs.length; i++) {
-      xs.push(cursorX);
-      const g = glyphs[i];
-      const w = g ? g.width : cellW;
-      if (cursorX + w > maxRight) maxRight = cursorX + w;
-      cursorX += spec.spaceMod ? (spec.space | 0) : w + (spec.space | 0);
-    }
-    const width = Math.max(1, maxRight);
-    const height = Math.max(1, cellH);
-    const image = document.createElement('canvas');
-    image.width = width;
-    image.height = height;
-    const context = image.getContext('2d')!;
-    for (let i = 0; i < glyphs.length; i++) {
-      const g = glyphs[i];
-      if (g) context.drawImage(g.image, xs[i]!, 0);
-    }
-    const graphic: Graphic = {
-      image,
-      width,
-      height,
-      x: baseDigit.x,
-      y: baseDigit.y,
-      centerX: baseDigit.centerX,
-      centerY: baseDigit.centerY,
-    };
-    this.numberGraphicCache.set(cacheKey, graphic);
-    if (this.numberGraphicCache.size > 256)
-      this.numberGraphicCache.delete(this.numberGraphicCache.keys().next().value!);
-    return graphic;
+    return siglusNumberGraphic(this as unknown as SiglusDisplayGraphicsState, name, spec);
   }
 
   rectangle(
@@ -2768,30 +2460,11 @@ export class SiglusDisplay {
     x = 0,
     y = 0,
   ): Graphic {
-    const image = document.createElement('canvas');
-    image.width = width;
-    image.height = height;
-    const context = image.getContext('2d')!;
-    if (width > 0 && height > 0) {
-      context.fillStyle = `rgba(${r},${g},${b},${alpha / 255})`;
-      context.fillRect(0, 0, width, height);
-    }
-    return {image, width, height, x, y, centerX: 0, centerY: 0};
+    return siglusRectangle(width, height, r, g, b, alpha, x, y);
   }
 
   captureThumbnail(): string | undefined {
-    if (this.config.get('SAVE_THUMB.USE') !== '1') return;
-    const [width, height] = (this.config.get('SAVE_THUMB.SIZE') ?? '').split(',').map(Number);
-    if (!width || !height || width > this.width || height > this.height) return;
-    const stage = this.captureStage();
-    if (!stage) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    canvas.getContext('2d')!.drawImage(stage, 0, 0, width, height);
-    return this.config.get('SAVE_THUMB.TYPE') === '1'
-      ? canvas.toDataURL('image/png')
-      : canvas.toDataURL('image/jpeg', 0.8);
+    return siglusCaptureThumbnail(this as unknown as SiglusDisplayGraphicsState);
   }
 
   private captureStage(x = 0, y = 0, limit?: readonly [number, number]): HTMLCanvasElement | undefined {
@@ -2836,143 +2509,41 @@ export class SiglusDisplay {
     y: number,
     {limit, overlay, size}: SiglusCaptureOptions = {},
   ): Promise<Uint8Array | undefined> {
-    let stage = this.captureStage(x, y, limit);
-    if (!stage) return;
-    if (overlay && this.files.has(`g00/${overlay.toLowerCase()}.g00`)) {
-      const graphic = await this.graphic(overlay);
-      stage.getContext('2d')!.drawImage(graphic.image, 0, 0);
-    }
-    if (size && (size[0] !== stage.width || size[1] !== stage.height)) {
-      const result = document.createElement('canvas');
-      [result.width, result.height] = size;
-      const context = result.getContext('2d')!;
-      context.fillStyle = 'black';
-      context.fillRect(0, 0, result.width, result.height);
-      context.drawImage(stage, 0, 0);
-      stage = result;
-    }
-    const blob = await new Promise<Blob | null>((resolve) => stage.toBlob(resolve, 'image/png'));
-    if (blob) return new Uint8Array(await blob.arrayBuffer());
+    return siglusCapturePng(this as unknown as SiglusDisplayGraphicsState, x, y, {limit, overlay, size});
   }
 
   async capturedGraphic(bytes: Uint8Array, bmp = false): Promise<Graphic> {
-    // Member-314 bmp captures carry BMP bytes plus the flag footer
-    // (0x66ce20); select the blob type by source format (Pillar2 #1295).
-    const image = await createImageBitmap(
-      new Blob([new Uint8Array(bytes)], {type: bmp ? 'image/bmp' : 'image/png'}),
-    );
-    return {image, width: image.width, height: image.height, x: 0, y: 0, centerX: 0, centerY: 0};
+    return siglusCapturedGraphic(bytes, bmp);
   }
 
   async looseGraphic(filename: string): Promise<Graphic | undefined> {
-    const key = filename.toLowerCase();
-    const file = this.files.get(key);
-    if (!file) return;
-    let image: ImageBitmap;
-    try {
-      const bytes = await file.read(0, file.size, this.signal);
-      const type = key.endsWith('.png') ? 'image/png' : 'image/bmp';
-      image = await createImageBitmap(new Blob([new Uint8Array(bytes)], {type}));
-    } catch (error) {
-      if (this.signal.aborted) throw error;
-      // Native 0x636220 returns an empty album for unloadable assets.
-      return;
-    }
-    if (this.signal.aborted) {
-      image.close();
-      this.signal.throwIfAborted();
-    }
-    const graphic: Graphic = {
-      image,
-      width: image.width,
-      height: image.height,
-      x: 0,
-      y: 0,
-      centerX: 0,
-      centerY: 0,
-    };
-    this.rememberGraphic(`${key}#0`, graphic, 1);
-    return graphic;
+    return siglusLooseGraphic(this as unknown as SiglusDisplayGraphicsState, filename);
   }
 
   async numberedLooseGraphic(
     stem: string,
   ): Promise<{filename: string; graphic: Graphic} | undefined> {
-    // Native 0x68d160 selects ".png" iff the TYPE config global
-    // ([0xae1abc]+0x14868) equals 1, else ".bmp" (default 0 stored at
-    // 0x69637f; TYPE parsed at 0x69cee0). The TS config layer has no TYPE
-    // source, so probe the native default first — shipped numbered sets
-    // contain a single format (Pillar2 #1004).
-    for (const extension of ['.bmp', '.png']) {
-      const filename = `${stem}${extension}`;
-      const graphic = await this.looseGraphic(filename);
-      if (graphic) return {filename, graphic};
-    }
-    return;
+    return siglusNumberedLooseGraphic(this as unknown as SiglusDisplayGraphicsState, stem);
   }
 
   async captureBmp(png: Uint8Array, flags: readonly number[]): Promise<Uint8Array> {
-    const image = await createImageBitmap(new Blob([new Uint8Array(png)], {type: 'image/png'}));
-    try {
-      const surface = this.stage.ownerDocument.createElement('canvas');
-      surface.width = image.width;
-      surface.height = image.height;
-      const context = surface.getContext('2d', {willReadFrequently: true})!;
-      context.drawImage(image, 0, 0);
-      return encodeCaptureBmp(context.getImageData(0, 0, image.width, image.height), flags);
-    } finally {
-      image.close();
-    }
+    return siglusCaptureBmp(this as unknown as SiglusDisplayGraphicsState, png, flags);
   }
 
   async savedThumbnail(url: string): Promise<Graphic> {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    return {
-      image,
-      width: image.naturalWidth,
-      height: image.naturalHeight,
-      x: 0,
-      y: 0,
-      centerX: 0,
-      centerY: 0,
-    };
+    return siglusSavedThumbnail(url);
   }
 
   graphicPixelChannel(graphic: Graphic, x: number, y: number, channel: 0 | 1 | 2 | 3): number {
-    const ix = Math.trunc(x);
-    const iy = Math.trunc(y);
-    if (ix < 0 || iy < 0 || ix >= graphic.width || iy >= graphic.height) return 0;
-    if (graphic.pixels) {
-      return graphic.pixels[(iy * graphic.width + ix) * 4 + channel]!;
-    }
-    const canvas =
-      graphic.image instanceof HTMLCanvasElement ? graphic.image : this.node(graphic, true);
-    return canvas.getContext('2d')!.getImageData(ix, iy, 1, 1).data[channel]!;
+    return siglusGraphicPixelChannel(this as unknown as SiglusDisplayGraphicsState, graphic, x, y, channel);
   }
 
   graphicAlpha(graphic: Graphic, x: number, y: number): number {
-    return this.graphicPixelChannel(graphic, x, y, 3);
+    return siglusGraphicAlpha(this as unknown as SiglusDisplayGraphicsState, graphic, x, y);
   }
 
   private node(graphic: Graphic, readFrequently = false): HTMLCanvasElement {
-    const canvas = document.createElement('canvas');
-    canvas.width = graphic.width;
-    canvas.height = graphic.height;
-    canvas.style.cssText = `position:absolute;left:${graphic.x}px;top:${graphic.y}px`;
-    if (graphic.width > 0 && graphic.height > 0) {
-      const image = graphic.image;
-      const context = canvas.getContext('2d', {willReadFrequently: readFrequently})!;
-      const draw = () => context.drawImage(image, 0, 0);
-      draw();
-      if (!readFrequently) {
-        canvas.addEventListener('contextrestored', () => {
-          if (canvas.isConnected) draw();
-        });
-      }
-    }
-    return canvas;
+    return siglusNode(graphic, readFrequently);
   }
 
   private buttonHitPath(
@@ -2980,32 +2551,7 @@ export class SiglusDisplay {
     canvas: HTMLCanvasElement,
     object: DrawObject,
   ): string {
-    const {width, height} = frame;
-    const cached = object.alphaTest ? this.hitPaths.get(frame) : undefined;
-    if (cached !== undefined) return cached;
-    const [cutLeft, cutTop, cutRight, cutBottom] = frame.contentBounds ?? [0, 0, width, height];
-    const left = Math.max(0, cutLeft);
-    const top = Math.max(0, cutTop);
-    const right = Math.min(width, cutRight);
-    const bottom = Math.min(height, cutBottom);
-    if (right <= left || bottom <= top) return 'inset(100%)';
-    if (!object.alphaTest)
-      return `inset(${top}px ${width - right}px ${height - bottom}px ${left}px)`;
-    const data = frame.pixels ?? canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
-    const runs: string[] = [];
-    for (let row = top; row < bottom; row++) {
-      let column = left;
-      while (column < right) {
-        while (column < right && data[(row * width + column) * 4 + 3] === 0) column++;
-        const start = column;
-        while (column < right && data[(row * width + column) * 4 + 3] !== 0) column++;
-        const length = column - start;
-        if (length) runs.push(`M${start} ${row}h${length}v1h${-length}z`);
-      }
-    }
-    const path = runs.length ? `path("${runs.join('')}")` : 'inset(100%)';
-    this.hitPaths.set(frame, path);
-    return path;
+    return siglusButtonHitPath(this as unknown as SiglusDisplayGraphicsState, frame, canvas, object);
   }
 
   private selectionLayer?: HTMLElement;

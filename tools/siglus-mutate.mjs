@@ -388,7 +388,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.button-hit-path-empty-bounds',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-graphics.ts',
     area: 'display',
     description: 'Corrupt empty-bounds hit path in buttonHitPath',
     target: 'if (right <= left || bottom <= top) return \'inset(100%)\';',
@@ -396,11 +396,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.number-cache-cap',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-graphics.ts',
     area: 'display',
     description: 'Disable LRU eviction cap (> 256) in numberGraphicCache',
-    target: 'if (this.numberGraphicCache.size > 256)',
-    replacement: 'if (this.numberGraphicCache.size > 1_000_000)',
+    target: 'if (numberGraphicCacheOf(state).size > 256)',
+    replacement: 'if (numberGraphicCacheOf(state).size > 1_000_000)',
   },
   {
     id: 'display.serialize-opacity-elapsed',
@@ -811,7 +811,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.missing-g00-nonfatal',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-graphics.ts',
     area: 'minigame-assets',
     description: 'objectGraphic must return undefined (not throw) for missing G00 matching native 0x636220 (disc-029)',
     target: '      if (error instanceof MissingSiglusImageError) return undefined;',
@@ -1398,11 +1398,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.g00buf-retain-resource',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-graphics.ts',
     area: 'display/g00buf',
     description: 'SiglusDisplay.resource() must return retained G00 buffer across cache eviction (disc-080, 0x5d1050)',
-    target: '      for (const buffer of this.g00Buffers.values()) {\n        if (buffer.path === path) return buffer.image;\n      }',
-    replacement: '      for (const buffer of this.g00Buffers.values()) {\n        if (false && buffer.path === path) return buffer.image;\n      }',
+    target: '    for (const buffer of g00BuffersOf(state).values()) {\n      if (buffer.path === path) return buffer.image;\n    }',
+    replacement: '    for (const buffer of g00BuffersOf(state).values()) {\n      if (false && buffer.path === path) return buffer.image;\n    }',
   },
   {
     id: 'player.syscom-hide-mwnd-script-veto',
