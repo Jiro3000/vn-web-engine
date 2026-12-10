@@ -121,14 +121,24 @@ test('Phase 2A VM string.mid_len (member 8) and string.get_code (member 13) matc
     ...elm(999),
     ...elm(83, 1, -1, 0, strMethod),
     ...intArgs.flatMap(pushInt),
-    ...cmd(0, intArgs.map(() => 10), [], 20),
+    ...cmd(
+      0,
+      intArgs.map(() => 10),
+      [],
+      20,
+    ),
     ...cmd(0, [20], [], 0),
   ];
   const probeInt = (strMethod, intArgs) => [
     ...elm(999),
     ...elm(83, 1, -1, 0, strMethod),
     ...intArgs.flatMap(pushInt),
-    ...cmd(0, intArgs.map(() => 10), [], 10),
+    ...cmd(
+      0,
+      intArgs.map(() => 10),
+      [],
+      10,
+    ),
     ...cmd(0, [10], [], 0),
   ];
 
@@ -190,14 +200,19 @@ test('Phase 2D proceduralWipeMask supports all 21 verified SSR wipe types', () =
   assert.equal(proceduralWipeMask(900, 32, 24, []), undefined);
 
   // All 18 procedural mask wipe types observed across SSR Scene.pck
-  const maskTypes = [10, 11, 60, 70, 72, 73, 80, 81, 83, 100, 101, 102, 110, 120, 150, 200, 214, 220];
+  const maskTypes = [
+    10, 11, 60, 70, 72, 73, 80, 81, 83, 100, 101, 102, 110, 120, 150, 200, 214, 220,
+  ];
   for (const type of maskTypes) {
     const mask = proceduralWipeMask(type, 32, 24, [16, 1, 0, 0]);
     assert.ok(mask, `Expected procedural mask for SSR wipe type ${type}`);
     assert.equal(mask.width, 32);
     assert.equal(mask.height, 24);
     assert.equal(mask.values.length, 32 * 24);
-    assert.ok(mask.softness >= 0 && mask.softness <= 255, `Invalid softness ${mask.softness} for type ${type}`);
+    assert.ok(
+      mask.softness >= 0 && mask.softness <= 255,
+      `Invalid softness ${mask.softness} for type ${type}`,
+    );
   }
 
   // Directional check (255 reveals first, matching fanWipeMask/animateFanWipe):

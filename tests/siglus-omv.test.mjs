@@ -260,7 +260,8 @@ test('Siglus check_movie reports prepared and paused OMVs until playback ends', 
   // #72: seek stores the raw signed position; get_time (jt138) returns the
   // signed remainder by duration, and 0 without a movie.
   const getTime = (id) => player.objectCommand({path: [38, 2, -1, id, 138], args: [], named: []});
-  const seekTo = (id, t) => player.objectCommand({path: [38, 2, -1, id, 137], args: [t], named: []});
+  const seekTo = (id, t) =>
+    player.objectCommand({path: [38, 2, -1, id, 137], args: [t], named: []});
   await seekTo(0, 4500);
   assert.equal(await getTime(0), 500, '4500 % 4000 = 500');
   await seekTo(0, -500);
@@ -364,7 +365,11 @@ test('Pillar2 #162: OMV header dword 0 is not validated, only the 257 word (1.1.
   // never compares dword 0 (6f6913/6f6926), so the file still opens.
   new DataView(bytes.buffer).setUint32(0, 0, true);
   const movie = await SiglusOmv.open(source);
-  assert.deepEqual(await movie.readFrame(0), reference.frame(0), 'dword@0 == 0 still decodes frame 0');
+  assert.deepEqual(
+    await movie.readFrame(0),
+    reference.frame(0),
+    'dword@0 == 0 still decodes frame 0',
+  );
   // The 257 version word remains the sole header gate (6f6930/6f693a).
   new DataView(bytes.buffer).setUint16(4, 256, true);
   await assert.rejects(SiglusOmv.open(source), /Unsupported Siglus OMV header/);

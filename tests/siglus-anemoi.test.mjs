@@ -26,7 +26,8 @@ const digests = {
   'Version.json': '5e3dcd77493944c9e68eabd2d81e955495533adac40eab53630d9bdcc151d2db',
   'dat/mode.cgm': '07564a4e4db969b67f4e4fd9f60c04511fd848c4fbf4befca71e9ef92d42932b',
   'dat/tcdata.tcr': '79c7b047051e98d03fa60b351d66f7b0f850e6aea12aeb1395a9286400473712',
-  'dat/NotoSansCJKjp-DemiLight.otf': '53f8a6290445e414efaf7feac2b4c6d321d371037a772cc04750b7c56bca0267',
+  'dat/NotoSansCJKjp-DemiLight.otf':
+    '53f8a6290445e414efaf7feac2b4c6d321d371037a772cc04750b7c56bca0267',
   'dat/mplus-1mn-medium.ttf': '1d60ea367b25467830c33f8247dfc36ae2e18882bc5b0edaa4ed9bee50614d0f',
   'dat/ZenMaruGothic-Black.ttf': '80e8bf5787a5b66bd3cef2f54d1d1f00033c2560fab4a55749709bc4709eb573',
   'dat/NotoSansJP-Black.ttf': '290a8fbc5ab2a5dda285c300127dd7b0af73baae1484cf3883b210c1e281fd6a',
@@ -53,7 +54,10 @@ test('anemoi release identity and complete Scene.pck bytecode', {skip: !installe
   const version = read('Version.json');
   assert.equal(executable.length, 8_694_784);
   assert.equal(executable.readUInt16LE(executable.readUInt32LE(0x3c) + 4), 0x14c);
-  assert.deepEqual(readPeVersionStrings(executable).map(({values}) => values.FileVersion), ['1.1.141.3']);
+  assert.deepEqual(
+    readPeVersionStrings(executable).map(({values}) => values.FileVersion),
+    ['1.1.141.3'],
+  );
   assert.equal(gameexe.length, 16_120);
   assert.equal(scenePack.length, 26_654_556);
   assert.equal(version.length, 23);
@@ -97,7 +101,10 @@ test('anemoi Gameexe schema, backlog callback, and bundled fonts', {skip: !insta
     if (signature === 0x4f54544f) assert.equal(bytes.length, 16_445_132);
     const faces = readSfntFontData(bytes);
     assert.equal(faces.length, 1, file);
-    assert.ok(faces[0].names.some(({unicode}) => unicode === family), file);
+    assert.ok(
+      faces[0].names.some(({unicode}) => unicode === family),
+      file,
+    );
   }
 
   const coverage = auditGameexeCoverage(config, GAME_DIR, {
@@ -139,6 +146,10 @@ test('anemoi packaged assets and exact JS/WASM WMA Pro parity', {skip: !installe
   });
   const movie = path.join(GAME_DIR, 'mov/anemoi_op.wmv');
   assert.equal(fs.statSync(movie).size, 103_755_212);
-  const parity = auditWmaParity(movie, {expectedCodec: 0x162, expectedRate: 44_100, maxPackets: Infinity});
+  const parity = auditWmaParity(movie, {
+    expectedCodec: 0x162,
+    expectedRate: 44_100,
+    maxPackets: Infinity,
+  });
   assert.equal(parity.maxDiff, 0);
 });

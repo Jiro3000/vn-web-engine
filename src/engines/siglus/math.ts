@@ -43,7 +43,13 @@ export function siglusTan(deg10: number, scale: number): number {
 }
 
 /** Native 1.1.141.3 0x55f333 subtracts in int32 before evaluating the interpolation as doubles. */
-export function siglusLinear(x: number, startX: number, startY: number, endX: number, endY: number): number {
+export function siglusLinear(
+  x: number,
+  startX: number,
+  startY: number,
+  endX: number,
+  endY: number,
+): number {
   const span = (endX - startX) | 0;
   if (span === 0) return startY | 0;
   const dx = (x - startX) | 0;
@@ -54,9 +60,12 @@ export function siglusLinear(x: number, startX: number, startY: number, endX: nu
 /** Native 1.1.141.3 0x55f033..0x55f101: log2 divides by the float result of logf(2). */
 export function siglusLog(value: number, scale: number, base: 'e' | 2 | 10): number {
   const input = Math.max(1, value | 0);
-  const logarithm = base === 10 ? Math.log10(input)
-    : base === 2 ? Math.log(input) / Math.fround(Math.log(2))
-    : Math.log(input);
+  const logarithm =
+    base === 10
+      ? Math.log10(input)
+      : base === 2
+        ? Math.log(input) / Math.fround(Math.log(2))
+        : Math.log(input);
   return siglusTruncateInt32(logarithm * (scale | 0));
 }
 
@@ -109,7 +118,7 @@ export function siglusTostrPad(value: number, width: number, padChar: ' ' | '0')
   const n = value | 0;
   const w = width | 0;
   if (n < 0) {
-    const negated = (-n) | 0;
+    const negated = -n | 0;
     const digitCount = n === -0x80000000 ? 0 : String(negated).length;
     const padCount = Math.max(0, w - digitCount - 1);
     return '-' + padChar.repeat(padCount) + String(negated);

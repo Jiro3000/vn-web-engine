@@ -56,7 +56,6 @@ test('disc-134: unknown tone curve modes leave their slots unavailable', () => {
   assert.equal(readSiglusToneCurves(known.subarray(0, known.length - 1)).has(255), false);
 });
 
-
 test('tone curve offsets inside the table parse without a lower bound (#56)', () => {
   const bytes = new Uint8Array(1864);
   const view = new DataView(bytes.buffer);
@@ -79,10 +78,41 @@ test('GAN sequences with total duration <= 0 draw frame 0 statically (#57)', asy
     return bytes;
   };
   const zeroDuration = ganBytes(
-    10000, 10000, 20000, 1, 30000, 1, 30100, 5, 30101, 10, 30102, 20, 30103, 0, 30104, 200, 999999,
+    10000,
+    10000,
+    20000,
+    1,
+    30000,
+    1,
+    30100,
+    5,
+    30101,
+    10,
+    30102,
+    20,
+    30103,
+    0,
+    30104,
+    200,
+    999999,
   );
   const negativeTotal = ganBytes(
-    10000, 10000, 20000, 1, 30000, 2, 30100, 7, 30103, 100, 999999, 30100, 8, 30103, -200, 999999,
+    10000,
+    10000,
+    20000,
+    1,
+    30000,
+    2,
+    30100,
+    7,
+    30103,
+    100,
+    999999,
+    30100,
+    8,
+    30103,
+    -200,
+    999999,
   );
   const display = Object.assign(Object.create(SiglusDisplay.prototype), {
     signal: new AbortController().signal,
@@ -101,24 +131,52 @@ test('GAN sequences with total duration <= 0 draw frame 0 statically (#57)', asy
       pattern,
     }),
   });
-  const stage = await display.ganAnimation({name: 'test', sequence: 0, loop: false, x: 0, y: 0, elapsed: 0});
+  const stage = await display.ganAnimation({
+    name: 'test',
+    sequence: 0,
+    loop: false,
+    x: 0,
+    y: 0,
+    elapsed: 0,
+  });
   assert.equal(stage.layer.children.length, 1);
   assert.equal(stage.layer.children[0].dataset.siglusGanPattern, '5');
   assert.equal(stage.layer.children[0].style.opacity, String(200 / 255));
   assert.deepEqual(stage.animations, []);
-  const neg = await display.ganAnimation({name: 'neg', sequence: 0, loop: true, x: 0, y: 0, elapsed: 0});
-  assert.equal(neg.layer.children[0].dataset.siglusGanPattern, '7', 'negative total still draws frame 0');
+  const neg = await display.ganAnimation({
+    name: 'neg',
+    sequence: 0,
+    loop: true,
+    x: 0,
+    y: 0,
+    elapsed: 0,
+  });
+  assert.equal(
+    neg.layer.children[0].dataset.siglusGanPattern,
+    '7',
+    'negative total still draws frame 0',
+  );
   await assert.rejects(
     display.ganAnimation({name: 'test', sequence: 3, loop: false, x: 0, y: 0, elapsed: 0}),
     /Invalid Siglus GAN sequence 3/,
     'missing sequence still throws',
   );
-  const objLayer = await display.objectGanLayer({name: 'test', x: 3, y: 4, gan: {file: 'test', sequence: 0, loop: false}});
+  const objLayer = await display.objectGanLayer({
+    name: 'test',
+    x: 3,
+    y: 4,
+    gan: {file: 'test', sequence: 0, loop: false},
+  });
   assert.ok(objLayer);
   assert.equal(objLayer.children.length, 1);
   assert.equal(objLayer.children[0].style.opacity, String(200 / 255));
   assert.equal(
-    await display.objectGanLayer({name: 'test', x: 0, y: 0, gan: {file: 'test', sequence: 9, loop: false}}),
+    await display.objectGanLayer({
+      name: 'test',
+      x: 0,
+      y: 0,
+      gan: {file: 'test', sequence: 9, loop: false},
+    }),
     undefined,
   );
 });
@@ -131,15 +189,13 @@ test('disc-127: signed nonpositive GAN counts skip their record loops', () => {
     return readGan(bytes);
   };
   assert.deepEqual(gan(10000, 10000, 20000, -1), []);
-  assert.deepEqual(gan(10000, 10000, 20000, 2, 30000, -1, 30000, 1,
-    30100, 12, 30103, 25, 30104, -2, 999999), [
-    [],
-    [{pattern: 12, x: 0, y: 0, alpha: 254, duration: 25}],
-  ]);
+  assert.deepEqual(
+    gan(10000, 10000, 20000, 2, 30000, -1, 30000, 1, 30100, 12, 30103, 25, 30104, -2, 999999),
+    [[], [{pattern: 12, x: 0, y: 0, alpha: 254, duration: 25}]],
+  );
   assert.throws(() => gan(10000, 10000, 20000, 1), /Invalid range/);
   assert.throws(() => gan(10000, 10000, 20000, 1, 30000, 1), /Invalid range/);
 });
-
 
 test('disc-126: wipe easing truncates the native progress after applying its curve', () => {
   assert.equal(wipe.wipeProgress16(1, 3, 0), 21845);
@@ -301,7 +357,10 @@ test('Siglus redraws reuse missing graphic cuts and can load replacement frames'
   object.frames = [];
   object.name = 'replacement';
   await display.drawObjects([object], () => {});
-  assert.deepEqual(requests, [['control', 2], ['replacement', 2]]);
+  assert.deepEqual(requests, [
+    ['control', 2],
+    ['replacement', 2],
+  ]);
 });
 
 test('a next-line background starts its slow read before advance and the renderer joins it', async (t) => {
@@ -311,7 +370,10 @@ test('a next-line background starts its slow read before advance and the rendere
   const voiceRequests = [];
   const display = Object.assign(Object.create(SiglusDisplay.prototype), {
     signal: new AbortController().signal,
-    files: new Map([['g00/bg01a.g00', {}], ['g00/bg02a.g00', {}]]),
+    files: new Map([
+      ['g00/bg01a.g00', {}],
+      ['g00/bg02a.g00', {}],
+    ]),
     graphicCache: new Map(),
     graphicCacheBytes: 0,
     inFlightGraphics: new Map(),
@@ -324,7 +386,8 @@ test('a next-line background starts its slow read before advance and the rendere
   });
   const bitmap = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
   Object.defineProperty(globalThis, 'createImageBitmap', {
-    configurable: true, value: async () => ({width: 1, height: 1}),
+    configurable: true,
+    value: async () => ({width: 1, height: 1}),
   });
   t.after(() => {
     if (bitmap) Object.defineProperty(globalThis, 'createImageBitmap', bitmap);
@@ -350,7 +413,11 @@ test('a next-line background starts its slow read before advance and the rendere
   const wait = new AbortController();
   const warm = player.preloadNextLine(wait.signal);
   assert.equal(reads, 1, 'the disk read is already pending at the current page');
-  assert.deepEqual(voiceRequests, [42], 'voice preloading starts while the graphic read is pending');
+  assert.deepEqual(
+    voiceRequests,
+    [42],
+    'voice preloading starts while the graphic read is pending',
+  );
   wait.abort();
   const foreground = display.graphic('bg01a');
   read.resolve({type: 3, count: 1, jpeg: () => new Uint8Array()});
@@ -415,7 +482,11 @@ test('an OMV requested by the next line claims the prepared decoder exactly once
   });
   const prepare = display.preloadMovie('clip', true);
   const requested = display.openMovie('CLIP', true);
-  const movie = {close: () => { closes++; }};
+  const movie = {
+    close: () => {
+      closes++;
+    },
+  };
   loaded.resolve(movie);
   assert.equal(await requested, movie);
   await prepare;
@@ -466,7 +537,11 @@ test('compact cast lookahead warms compressed bodies across actors without decod
   await preload;
   assert.equal((await display.readG00(alternate)).width, 1);
   assert.deepEqual(reads, [
-    'bs2_ab2_base42', 'bs1_cd1_base13', 'bs2_ab2_face4x1', 'bs2_ab2_base22', 'bs2_ab2_face2x1',
+    'bs2_ab2_base42',
+    'bs1_cd1_base13',
+    'bs2_ab2_face4x1',
+    'bs2_ab2_base22',
+    'bs2_ab2_face2x1',
   ]);
 });
 
@@ -543,19 +618,31 @@ test('scene warming follows later cast literals and includes alternate sprite si
 test('scene warming also keeps the directional body behind a neutral cast code', async () => {
   const reads = [];
   const assets = ['bs2_ab2_basex2', 'bs2_ab2_base42', 'bs2_ab2_base22', 'bs2_ab2_face001'];
-  const files = new Map(assets.map((name) => [`g00/${name}.g00`, {
-    size: 1,
-    async read() {
-      reads.push(name);
-      return Uint8Array.of(0);
-    },
-  }]));
+  const files = new Map(
+    assets.map((name) => [
+      `g00/${name}.g00`,
+      {
+        size: 1,
+        async read() {
+          reads.push(name);
+          return Uint8Array.of(0);
+        },
+      },
+    ]),
+  );
   const display = Object.assign(Object.create(SiglusDisplay.prototype), {
-    signal: new AbortController().signal, files, media: new Map(),
+    signal: new AbortController().signal,
+    files,
+    media: new Map(),
   });
   display.warmSceneCastAtlases(['ab22_09']);
   await display.castAtlasWarmJob;
-  assert.deepEqual(reads, ['bs2_ab2_basex2', 'bs2_ab2_face001', 'bs2_ab2_base42', 'bs2_ab2_base22']);
+  assert.deepEqual(reads, [
+    'bs2_ab2_basex2',
+    'bs2_ab2_face001',
+    'bs2_ab2_base42',
+    'bs2_ab2_base22',
+  ]);
 });
 
 test('shared cast graphics survive decoded cache eviction without a second disk read', async () => {
@@ -618,9 +705,19 @@ test('large G00 bitmaps can be uploaded on the worker while keeping exact hit-te
     graphicCacheBytes: 0,
     inFlightGraphics: new Map(),
     async resource() {
-      return {type: 2, count: 1, rgbaFrame: () => ({
-        rgba, width: 512, height: 256, x: 0, y: 0, centerX: 0, centerY: 0,
-      })};
+      return {
+        type: 2,
+        count: 1,
+        rgbaFrame: () => ({
+          rgba,
+          width: 512,
+          height: 256,
+          x: 0,
+          y: 0,
+          centerX: 0,
+          centerY: 0,
+        }),
+      };
     },
     g00Worker: {
       available: true,
@@ -781,7 +878,9 @@ test('disc-135: a stage rebuild uses the current hover for the highlight and ret
     const button = page.children[0];
     button.isConnected = true;
     button.closest = (selector) =>
-      selector === '[data-siglus-button]' || (selector === '[inert]' && button.inert) ? button : null;
+      selector === '[data-siglus-button]' || (selector === '[inert]' && button.inert)
+        ? button
+        : null;
     return button;
   };
 
@@ -805,7 +904,10 @@ test('disc-135: a stage rebuild uses the current hover for the highlight and ret
   hit = stationary;
   display.syncHoverAfterDomUpdate();
   assert.equal(stationary.children[0].image, 'highlight');
-  assert.deepEqual(sounds, [[6, 'hit'], [6, 'hit']]);
+  assert.deepEqual(sounds, [
+    [6, 'hit'],
+    [6, 'hit'],
+  ]);
   stationary.inert = true;
   display.syncHoverAfterDomUpdate();
   assert.equal(stationary.children[0].image, 'normal');
@@ -821,18 +923,20 @@ test('disc-136: the configured selected graphic takes precedence over hover', as
   ]);
   await display.appendObjects(
     stage,
-    [{
-      ...base,
-      frames: [base.frames[0], frame('highlight'), frame('selected')],
-      button: {id: 0, group: 0, actionNo: 0},
-      buttonState: 'select',
-    }],
+    [
+      {
+        ...base,
+        frames: [base.frames[0], frame('highlight'), frame('selected')],
+        button: {id: 0, group: 0, actionNo: 0},
+        buttonState: 'select',
+      },
+    ],
     () => {},
     false,
   );
   const button = stage.children[0];
   button.isConnected = true;
-  button.closest = (selector) => selector === '[data-siglus-button]' ? button : null;
+  button.closest = (selector) => (selector === '[data-siglus-button]' ? button : null);
   assert.equal(button.children[0].image, 'selected');
   button.dispatchEvent(new Event('pointerenter'));
   assert.equal(display.buttonState(0, false), 0);
@@ -853,7 +957,19 @@ test('negative-duration loop events render via tick eval, not WAAPI (#37)', asyn
         ...base,
         x: 0,
         intEvents: new Map([
-          ['ch:51', {mode: 1, from: 0, target: 100, duration: -100, delay: 0, easing: 0, started, endAt: Infinity}],
+          [
+            'ch:51',
+            {
+              mode: 1,
+              from: 0,
+              target: 100,
+              duration: -100,
+              delay: 0,
+              easing: 0,
+              started,
+              endAt: Infinity,
+            },
+          ],
         ]),
       },
     ],
@@ -861,7 +977,11 @@ test('negative-duration loop events render via tick eval, not WAAPI (#37)', asyn
     false,
   );
   // Eval leaf 0x5d3d40: 250 % -100 = 50 -> trunc(100*50/-100) = -50.
-  assert.equal(stage.children[0].style.left, '-50px', 'loop x with negative duration evaluates signed remainder');
+  assert.equal(
+    stage.children[0].style.left,
+    '-50px',
+    'loop x with negative duration evaluates signed remainder',
+  );
 
   const trStarted = 1000;
   await display.appendObjects(
@@ -870,7 +990,19 @@ test('negative-duration loop events render via tick eval, not WAAPI (#37)', asyn
       {
         ...base,
         intEvents: new Map([
-          ['ch:72', {mode: 1, from: 0, target: 100, duration: -100, delay: 0, easing: 0, started: trStarted, endAt: Infinity}],
+          [
+            'ch:72',
+            {
+              mode: 1,
+              from: 0,
+              target: 100,
+              duration: -100,
+              delay: 0,
+              easing: 0,
+              started: trStarted,
+              endAt: Infinity,
+            },
+          ],
         ]),
       },
     ],
@@ -878,7 +1010,11 @@ test('negative-duration loop events render via tick eval, not WAAPI (#37)', asyn
     false,
   );
   const opacityElement = stage.children.at(-1);
-  assert.equal(opacityElement.style.opacity, '0', 'loop transparency with negative duration evaluates to clamped 0');
+  assert.equal(
+    opacityElement.style.opacity,
+    '0',
+    'loop transparency with negative duration evaluates to clamped 0',
+  );
 });
 
 test('wipe types 20/21/22 use native pattern tables; 5/101 use signed-idiv gradient (#49/#50)', () => {
@@ -900,7 +1036,11 @@ test('wipe types 20/21/22 use native pattern tables; 5/101 use signed-idiv gradi
   // Selector opt3 outside 0..7 falls back to row 0; opt4 reverses values.
   assert.equal(wipe.proceduralWipeMask(21, 4, 4, [0, 0, 0, 8, 0]).values[0], 255);
   assert.equal(wipe.proceduralWipeMask(21, 4, 4, [0, 0, 0, -1, 0]).values[0], 255);
-  assert.equal(wipe.proceduralWipeMask(21, 4, 4, [0, 0, 0, 0, 1]).values[0], 0, 'reverse flips 255->0');
+  assert.equal(
+    wipe.proceduralWipeMask(21, 4, 4, [0, 0, 0, 0, 1]).values[0],
+    0,
+    'reverse flips 255->0',
+  );
   // Tile size opt1/opt2 select cells: tile 2x2 over 4x4 -> cell (1,1) at (2,2) = row0[5].
   assert.equal(wipe.proceduralWipeMask(21, 4, 4, [0, 2, 2, 0, 0]).values[2 * 4 + 2], 170);
 
@@ -990,7 +1130,16 @@ test('kinsoku keeps prohibited chars on the line and discards wrapped spaces (#5
     currentText: [],
     messageTextSize: 38,
     mwndLayout: {vertical: false, overflowCheckSize: 0},
-    textMetrics: {x: 0, y: 0, width: 152, rows: 2, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 152,
+      rows: 2,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 0,
+      rubySpace: 0,
+    },
   });
   const layoutRows = (text) => {
     drawn.length = 0;
@@ -1005,10 +1154,18 @@ test('kinsoku keeps prohibited chars on the line and discards wrapped spaces (#5
   assert.equal(rowOf(cells, '、'), rowOf(cells, 'あ'), 'prohibited char overhangs on line 1');
   assert.ok(rowOf(cells, 'x') > rowOf(cells, 'あ'), 'x wraps to line 2');
   cells = layoutRows('あいうえ x');
-  assert.equal(cells.some(([t]) => t === ' '), false, 'wrapped ASCII space discarded');
+  assert.equal(
+    cells.some(([t]) => t === ' '),
+    false,
+    'wrapped ASCII space discarded',
+  );
   assert.ok(rowOf(cells, 'x') > rowOf(cells, 'あ'));
   cells = layoutRows('あいうえ　x');
-  assert.equal(cells.some(([t]) => t === '\u3000'), false, 'wrapped U+3000 discarded');
+  assert.equal(
+    cells.some(([t]) => t === '\u3000'),
+    false,
+    'wrapped U+3000 discarded',
+  );
   // Second prohibited char exceeds width+pitch (228 > 190) and wraps.
   cells = layoutRows('あいうえ、、x');
   assert.equal(rowOf(cells, '、'), rowOf(cells, 'あ'), 'first prohibited char still overhangs');
@@ -1067,7 +1224,16 @@ test('emoji tokens become image glyphs in appendRun and native layout (#54)', (t
     paintMessageText() {},
     messageTextSize: 38,
     mwndLayout: {vertical: false, overflowCheckSize: 0},
-    textMetrics: {x: 0, y: 0, width: 152, rows: 2, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 152,
+      rows: 2,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 0,
+      rubySpace: 0,
+    },
   });
   const run = display.appendRun('あ＃Ａ０です');
   assert.equal(display.currentText.length, 3);
@@ -1111,7 +1277,14 @@ test('emoji tokens tokenize inside ruby runs (#84)', (t) => {
     nativeText: {width: 400, height: 400, getContext: () => ({})},
     nativeTextTop: 0,
     messageShadow: 0,
-    messageColors: {text: '#fff', fuchi: '#000', shadow: '#000', nameText: '#fff', nameFuchi: '#000', nameShadow: '#000'},
+    messageColors: {
+      text: '#fff',
+      fuchi: '#000',
+      shadow: '#000',
+      nameText: '#fff',
+      nameFuchi: '#000',
+      nameShadow: '#000',
+    },
     currentName: '',
     speakerMetrics: {size: 20},
     hasSeparateSpeaker: () => false,
@@ -1125,14 +1298,27 @@ test('emoji tokens tokenize inside ruby runs (#84)', (t) => {
     paintMessageText() {},
     messageTextSize: 38,
     mwndLayout: {vertical: false, overflowCheckSize: 0},
-    textMetrics: {x: 0, y: 0, width: 152, rows: 2, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 152,
+      rows: 2,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 0,
+      rubySpace: 0,
+    },
   });
   display.annotate('reading');
   const run = display.appendRun('あ＃Ａ０です');
   assert.equal(run.ruby, true, 'ruby run keeps ruby reveal semantics');
   assert.equal(display.currentText.length, 3);
   assert.equal(display.currentText[0].ruby, 'reading', 'reading attaches to first base segment');
-  assert.deepEqual(display.currentText[1].emoji, {index: 0, flag: 1, size: 26}, 'emoji tokenized inside ruby base');
+  assert.deepEqual(
+    display.currentText[1].emoji,
+    {index: 0, flag: 1, size: 26},
+    'emoji tokenized inside ruby base',
+  );
   assert.equal(display.currentText[2].text, 'です');
   assert.equal(display.ruby, '', 'pending ruby consumed');
 });
@@ -1187,7 +1373,16 @@ test('MWND size op affects subsequent glyphs only (#92)', (t) => {
     messageTextSize: 20,
     defaultTextSize: 20,
     mwndLayout: {vertical: false, overflowCheckSize: 0},
-    textMetrics: {x: 0, y: 0, width: 760, rows: 2, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 760,
+      rows: 2,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 0,
+      rubySpace: 0,
+    },
   });
   const xOf = (ch) => drawn.find(([t]) => t === ch)?.[1];
   const draw = () => {
@@ -1257,7 +1452,16 @@ test('MWND op84 pen offset shifts subsequent glyphs only (#107)', (t) => {
     messageTextSize: 20,
     defaultTextSize: 20,
     mwndLayout: {vertical: false, overflowCheckSize: 0},
-    textMetrics: {x: 0, y: 0, width: 760, rows: 2, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 760,
+      rows: 2,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 0,
+      rubySpace: 0,
+    },
   });
   const posOf = (ch) => drawn.find(([t]) => t === ch);
   const draw = () => {
@@ -1306,7 +1510,10 @@ test('color matrix follows native shader composition (#58)', async () => {
   // Mono from the ORIGINAL color with exact g_Mono weights (0.2989/0.5886/0.1145):
   // mono=255 + reverse=255 on (1,0,0) -> mono_y = 0.2989 everywhere.
   const monoRev = parse(computeColorMatrix({mono: 255, reverse: 255}));
-  assert.deepEqual(apply(monoRev, [1, 0, 0]).map((v) => Number(v.toFixed(4))), [0.2989, 0.2989, 0.2989]);
+  assert.deepEqual(
+    apply(monoRev, [1, 0, 0]).map((v) => Number(v.toFixed(4))),
+    [0.2989, 0.2989, 0.2989],
+  );
   const mono = parse(computeColorMatrix({mono: 255}));
   assert.deepEqual([mono[0], mono[1], mono[2]], [0.2989, 0.5886, 0.1145]);
 });
@@ -1334,12 +1541,17 @@ test('tr_rep composition truncates by 255 stepwise with unclamped reps (#59)', (
 });
 
 test('wipe types 30/31/32 use 8x8 static pattern tables (#63)', () => {
-  const at = (type, w, h, opts, x, y) => wipe.proceduralWipeMask(type, w, h, opts).values[y * w + x];
+  const at = (type, w, h, opts, x, y) =>
+    wipe.proceduralWipeMask(type, w, h, opts).values[y * w + x];
   assert.equal(at(30, 32, 32, [0, 2, 2, 0, 0], 0, 0), 255);
   assert.equal(at(30, 32, 32, [0, 2, 2, 0, 0], 2, 0), 251, 'cell (1,0) of row 0');
   assert.equal(at(30, 32, 32, [0, 2, 2, 0, 0], 0, 2), 146, 'cell (0,1) of row 0');
   assert.equal(at(30, 32, 32, [0, 2, 2, 8, 0], 0, 0), 255, 'selector 8 falls back to row 0');
-  assert.equal(at(30, 32, 32, [0, 2, 2, -1, 0], 0, 0), 255, 'negative selector falls back to row 0');
+  assert.equal(
+    at(30, 32, 32, [0, 2, 2, -1, 0], 0, 0),
+    255,
+    'negative selector falls back to row 0',
+  );
   assert.equal(at(30, 32, 32, [0, 2, 2, 0, 1], 0, 0), 0, 'opt4 reverse flips 255->0');
   assert.equal(at(31, 32, 32, [0, 1, 1, 0, 0], 0, 1), 223, 'type31 row0[8]');
   assert.equal(at(32, 32, 32, [0, 1, 1, 0, 0], 0, 1), 195, 'type32 row0[8]');
@@ -1359,9 +1571,21 @@ test('wipe type 11 is the stack-pattern dissolve (#123)', () => {
   assert.equal(at(11, 8, 8, [0, 1, 1], 0, 1), 85);
   assert.equal(at(11, 8, 8, [0, 1, 1], 3, 3), 170);
   assert.equal(at(11, 8, 8, [0, 1, 1], 4, 0), 255, 'pattern repeats every 4 tiles');
-  assert.equal(wipe.proceduralWipeMask(2, 8, 8, [0, 1, 1]), undefined, 'type 2 never enters the byte table');
-  assert.equal(wipe.proceduralWipeMask(3, 8, 8, [0, 1, 1]), undefined, 'type 3 is not JT[3] (that is type 20)');
-  assert.equal(wipe.proceduralWipeMask(4, 8, 8, [0, 1, 1]), undefined, 'type 4 is not JT[4] (that is type 21)');
+  assert.equal(
+    wipe.proceduralWipeMask(2, 8, 8, [0, 1, 1]),
+    undefined,
+    'type 2 never enters the byte table',
+  );
+  assert.equal(
+    wipe.proceduralWipeMask(3, 8, 8, [0, 1, 1]),
+    undefined,
+    'type 3 is not JT[3] (that is type 20)',
+  );
+  assert.equal(
+    wipe.proceduralWipeMask(4, 8, 8, [0, 1, 1]),
+    undefined,
+    'type 4 is not JT[4] (that is type 21)',
+  );
 });
 
 test('Pillar2 #853: wipe type 140 quadrant ramps (0x6550d0)', () => {
@@ -1384,19 +1608,29 @@ test('Pillar2 #853: wipe type 140 quadrant ramps (0x6550d0)', () => {
   assert.equal(at(5, 3, [0, 0], 3, 1), 127, 'BR ramp(1,3)=trunc(255/2)');
   assert.equal(at(5, 3, [0, 0], 4, 2), 255, 'BR ramp(2,3)');
   assert.equal(at(5, 3, [0, 0], 0, 2), 255, 'BL ramp(1,2)');
-  assert.equal(wipe.proceduralWipeMask(140, 0, 4, [0, 0]), undefined, 'non-positive dims return undefined');
+  assert.equal(
+    wipe.proceduralWipeMask(140, 0, 4, [0, 0]),
+    undefined,
+    'non-positive dims return undefined',
+  );
 });
 
 test('wipe types 40-41 shuffled ramp tiles (#124-#125)', () => {
   // 40: 2x2 tiles of 2px on 4x4 -> ramp bytes {0,85,170,255} shuffled.
   const m40 = wipe.proceduralWipeMask(40, 4, 4, [0, 2, 2]);
-  assert.deepEqual([...new Set(m40.values)].sort((a, b) => a - b), [0, 85, 170, 255]);
+  assert.deepEqual(
+    [...new Set(m40.values)].sort((a, b) => a - b),
+    [0, 85, 170, 255],
+  );
   assert.equal(m40.values[0], m40.values[1], 'tile uniform horizontally');
   assert.equal(m40.values[0], m40.values[4], 'tile uniform vertically');
   // 41 horizontal strip (opt1=0): constant down each column.
   const m41 = wipe.proceduralWipeMask(41, 8, 4, [0, 0, 2]);
   assert.equal(m41.values[0], m41.values[8], 'strip repeats per row');
-  assert.deepEqual([...new Set(m41.values)].sort((a, b) => a - b), [0, 85, 170, 255]);
+  assert.deepEqual(
+    [...new Set(m41.values)].sort((a, b) => a - b),
+    [0, 85, 170, 255],
+  );
   // 41 vertical strip (opt1!=0): constant across each row.
   const m41v = wipe.proceduralWipeMask(41, 4, 8, [0, 1, 2]);
   assert.equal(m41v.values[0], m41v.values[1], 'vertical strip constant across row');
@@ -1449,7 +1683,8 @@ test('wipe types 62/63 four-quadrant fans (#115/#116)', () => {
 });
 
 test('wipe types 64-69 sector fans paint radial wedges (#93)', () => {
-  const at = (type, w, h, opts, x, y) => wipe.proceduralWipeMask(type, w, h, opts).values[y * w + x];
+  const at = (type, w, h, opts, x, y) =>
+    wipe.proceduralWipeMask(type, w, h, opts).values[y * w + x];
   // Generator A quad0: origin (0,0), sweep 0..90deg, byte 255-t per wedge.
   // Mid-angle pixel (16,16) sits in the wedge at t=128 -> byte 255-128=127.
   assert.equal(at(64, 32, 32, [0, 0, 0], 16, 16), 127, 'mid-sector wedge byte');
@@ -1458,13 +1693,20 @@ test('wipe types 64-69 sector fans paint radial wedges (#93)', () => {
   assert.equal(at(64, 32, 32, [0, 0, 0], 0, 31), 0, 'angleB edge is last wedge t=255');
   // opt1 is the quadrant (0..3 validated), not reverse: quad1 origin (31,0).
   assert.equal(at(64, 32, 32, [0, 1, 0], 16, 16), 132, 'quad1 wedge t=123 (origin at (31,0))');
-  assert.equal(at(64, 32, 32, [0, 1, 0], 31, 31), 253, 'quad1 angleA edge is first non-degenerate wedge t=2 (t=1 skipped at 0x651a67)');
+  assert.equal(
+    at(64, 32, 32, [0, 1, 0], 31, 31),
+    253,
+    'quad1 angleA edge is first non-degenerate wedge t=2 (t=1 skipped at 0x651a67)',
+  );
   assert.equal(at(64, 32, 32, [0, 1, 0], 0, 0), 0, 'quad1 angleB edge is last wedge t=255');
   assert.equal(at(64, 32, 32, [0, 9, 0], 16, 16), 127, 'quad >=4 falls back to case 0');
   // Type 67 (angle-leaf literal): geometry differs from 64.
   const m64 = wipe.proceduralWipeMask(64, 32, 32, [0, 0, 0]);
   const m67 = wipe.proceduralWipeMask(67, 32, 32, [0, 0, 0]);
-  assert.ok(m67.values.some((v, i) => v !== m64.values[i]), 'type 67 differs from 64');
+  assert.ok(
+    m67.values.some((v, i) => v !== m64.values[i]),
+    'type 67 differs from 64',
+  );
   // Generator B: two fills; lit2 schemes and lit1 doubling differ measurably.
   for (const type of [65, 66, 68, 69]) {
     const m = wipe.proceduralWipeMask(type, 32, 32, [0, 0, 0]);
@@ -1472,9 +1714,15 @@ test('wipe types 64-69 sector fans paint radial wedges (#93)', () => {
   }
   const m65 = wipe.proceduralWipeMask(65, 32, 32, [0, 0, 0]);
   const m66 = wipe.proceduralWipeMask(66, 32, 32, [0, 0, 0]);
-  assert.ok(m66.values.some((v, i) => v !== m65.values[i]), 'lit2 level scheme differs');
+  assert.ok(
+    m66.values.some((v, i) => v !== m65.values[i]),
+    'lit2 level scheme differs',
+  );
   const m68 = wipe.proceduralWipeMask(68, 32, 32, [0, 0, 0]);
-  assert.ok(m68.values.some((v, i) => v !== m65.values[i]), 'lit1 doubled dims differ');
+  assert.ok(
+    m68.values.some((v, i) => v !== m65.values[i]),
+    'lit1 doubled dims differ',
+  );
 });
 
 test('overflow gate uses OVERFLOW_CHECK_SIZE margin against layer pen (#48/#121)', () => {
@@ -1483,12 +1731,25 @@ test('overflow gate uses OVERFLOW_CHECK_SIZE margin against layer pen (#48/#121)
     currentText: [{text: 'abc'}],
     messageTextSize: 20,
     text: {style: {textAlign: ''}},
-    textMetrics: {x: 0, y: 0, width: 760, rows: 1, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 760,
+      rows: 1,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 0,
+      rubySpace: 0,
+    },
   });
   const lines = [{cells: [{width: 10, size: 20}], width: 10}];
   assert.equal(display.overflowSlideAllowed(lines), false, 'margin 200 swallows whole text height');
   display.mwndLayout = {overflowCheckSize: 0};
-  assert.equal(display.overflowSlideAllowed(lines), true, 'margin<=0 skips gate at callers (0x55414d)');
+  assert.equal(
+    display.overflowSlideAllowed(lines),
+    true,
+    'margin<=0 skips gate at callers (0x55414d)',
+  );
   display.mwndLayout = {overflowCheckSize: -1};
   assert.equal(display.overflowSlideAllowed(lines), true, 'negative margin also skips gate');
   display.mwndLayout = {overflowCheckSize: 10};
@@ -1538,7 +1799,16 @@ test('overflow margin blocks canvas slide past the text bottom (#121)', () => {
     slideStarted: 0,
     slideFrame: 0,
     mwndLayout: {vertical: false, overflowCheckSize: 10},
-    textMetrics: {x: 0, y: 0, width: 25, rows: 1, spacing: 0, lineSpace: 0, rubySize: 0, rubySpace: 0},
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 25,
+      rows: 1,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 0,
+      rubySpace: 0,
+    },
   });
   const yOf = (ch) => drawn.find(([t]) => t === ch)?.[2];
   display.drawNativeMessage(display.nativeText);
@@ -1674,7 +1944,9 @@ test('translation animations preserve sprite rotation and combine across axes', 
       {
         ...base,
         rotateY: 600,
-        positionEvents: {x: {from: base.x - 20, started: performance.now(), time: {duration: 1000}}},
+        positionEvents: {
+          x: {from: base.x - 20, started: performance.now(), time: {duration: 1000}},
+        },
         horizontalMotion: {
           from: -35,
           duration: 1000,
@@ -1710,7 +1982,8 @@ test('translation animations preserve sprite rotation and combine across axes', 
 test('object.text honors shadowMode 3 (outline+shadow), -1 (system inherit), and 0 (none) (#153)', async (t) => {
   const {display, stage, base} = renderFixture(t);
   display.fontFamily = () => 'sans-serif';
-  display.tableColor = (idx) => (idx === 1 ? 'rgb(255,0,0)' : idx === 2 ? 'rgb(0,0,255)' : undefined);
+  display.tableColor = (idx) =>
+    idx === 1 ? 'rgb(255,0,0)' : idx === 2 ? 'rgb(0,0,255)' : undefined;
   const makeTextObj = (id, shadowMode) => ({
     ...base,
     id,
@@ -1762,20 +2035,33 @@ test('Pillar2 #195: wipe type 82 square-ring generator (1.1.141.3 0x652ed0)', ()
   const inverted = wipe.proceduralWipeMask(82, 256, 144, [0, 1]);
   assert.equal(inverted.values[71 * 256 + 127], 255, 'invert flips center');
   assert.equal(inverted.values[0], 255 - Math.trunc((127 * 255) / 129));
-  assert.equal(wipe.proceduralWipeMask(82, 0, 10, [0, 0]), undefined, 'non-positive dims return undefined (native return 0)');
+  assert.equal(
+    wipe.proceduralWipeMask(82, 0, 10, [0, 0]),
+    undefined,
+    'non-positive dims return undefined (native return 0)',
+  );
 });
 
 test('Pillar2 #189: wipe type 120 mode/invert mapping and half-strip ramps (1.1.141.3 0x653f50)', () => {
   const at = (m, x, y, w) => m.values[y * w + x];
   // mode 0 (options[1]==0): vertical strip, two half ramps of trunc(i*255/(count-1)).
   const strip = wipe.proceduralWipeMask(120, 8, 6, [0, 0, 0]);
-  assert.deepEqual([...Array(6).keys()].map((y) => at(strip, 0, y, 8)), [255, 128, 0, 255, 128, 0]);
+  assert.deepEqual(
+    [...Array(6).keys()].map((y) => at(strip, 0, y, 8)),
+    [255, 128, 0, 255, 128, 0],
+  );
   assert.equal(at(strip, 7, 1, 8), 128, 'strip constant across x');
   const stripInv = wipe.proceduralWipeMask(120, 8, 6, [0, 0, 1]);
-  assert.deepEqual([...Array(6).keys()].map((y) => at(stripInv, 3, y, 8)), [0, 127, 255, 0, 127, 255]);
+  assert.deepEqual(
+    [...Array(6).keys()].map((y) => at(stripInv, 3, y, 8)),
+    [0, 127, 255, 0, 127, 255],
+  );
   // mode !=0: horizontal strip along x (options[1] is mode, NOT reverse).
   const horiz = wipe.proceduralWipeMask(120, 8, 6, [0, 1, 0]);
-  assert.deepEqual([...Array(8).keys()].map((x) => at(horiz, x, 0, 8)), [255, 170, 85, 0, 255, 170, 85, 0]);
+  assert.deepEqual(
+    [...Array(8).keys()].map((x) => at(horiz, x, 0, 8)),
+    [255, 170, 85, 0, 255, 170, 85, 0],
+  );
   assert.equal(at(horiz, 0, 5, 8), 255, 'horizontal strip constant across y');
   assert.notDeepEqual(
     [...wipe.proceduralWipeMask(120, 8, 6, [0, 1, 0]).values],
@@ -1800,7 +2086,10 @@ test('Pillar2 #108: wipe downgrade transform 240-243->214 and 220->221 (1.1.141.
     wipe.proceduralWipeMask(214, 16, 16, [0, 0]),
     '242 downgrades to 214 with options[0]=options[1]=0',
   );
-  eq(wipe.proceduralWipeMask(243, 16, 16, [7, 9, 1]), wipe.proceduralWipeMask(214, 16, 16, [0, 0, 1]));
+  eq(
+    wipe.proceduralWipeMask(243, 16, 16, [7, 9, 1]),
+    wipe.proceduralWipeMask(214, 16, 16, [0, 0, 1]),
+  );
   const m220 = wipe.proceduralWipeMask(220, 16, 16, [0, 2, 0, 0, 99]);
   assert.ok(m220, '220 remains defined through the 221 transform');
   eq(m220, wipe.proceduralWipeMask(221, 16, 16, [0, 2, 0, 0, 0]));
@@ -1841,12 +2130,25 @@ test('Pillar2 #170: ruby distributes per-character on canvas, suppresses on newl
     currentText: [{text: 'あいう', ruby: 'かきく'}],
     messageTextSize: 38,
     mwndLayout: {vertical: false, overflowCheckSize: 0},
-    textMetrics: {x: 0, y: 0, width: 400, rows: 1, spacing: 0, lineSpace: 0, rubySize: 10, rubySpace: 2},
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 400,
+      rows: 1,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 10,
+      rubySpace: 2,
+    },
   });
   display.drawNativeMessage(display.nativeText);
   const rubyDraws = drawn.filter(([text]) => 'かきく'.includes(text) && text.length === 1);
   // cell.width=114, rubyAdvance=30, spacing=trunc((114-30)/4)=21 -> x 21, 52, 83.
-  assert.deepEqual(rubyDraws.map(([, x]) => x), [21, 52, 83], 'ruby glyphs distributed with trunc spacing');
+  assert.deepEqual(
+    rubyDraws.map(([, x]) => x),
+    [21, 52, 83],
+    'ruby glyphs distributed with trunc spacing',
+  );
   // Wider ruby than base (native 0x5ef446/0x5ef703): spacing clamps to 0 (no
   // overlapping characters) and centers over base (clamped to base start when <0).
   drawn.length = 0;
@@ -1854,18 +2156,30 @@ test('Pillar2 #170: ruby distributes per-character on canvas, suppresses on newl
   display.drawNativeMessage(display.nativeText);
   const wideRuby = drawn.filter(([text]) => 'かきくけこ'.includes(text) && text.length === 1);
   // inline=38, base=38, rubyAdvance=50 -> centered=-6, inline+centered=32>=0 -> x 32,42,52,62,72.
-  assert.deepEqual(wideRuby.map(([, x]) => x), [32, 42, 52, 62, 72], 'wide ruby centers with spacing=0 and no overlap');
+  assert.deepEqual(
+    wideRuby.map(([, x]) => x),
+    [32, 42, 52, 62, 72],
+    'wide ruby centers with spacing=0 and no overlap',
+  );
   // At line start (inline=0), negative centered offset clamps to base start 0 (cmovsl).
   drawn.length = 0;
   display.currentText = [{text: 'い', ruby: 'かきくけこ'}];
   display.drawNativeMessage(display.nativeText);
   const clampedRuby = drawn.filter(([text]) => 'かきくけこ'.includes(text) && text.length === 1);
-  assert.deepEqual(clampedRuby.map(([, x]) => x), [0, 10, 20, 30, 40], 'wide ruby at line start clamps to base start');
+  assert.deepEqual(
+    clampedRuby.map(([, x]) => x),
+    [0, 10, 20, 30, 40],
+    'wide ruby at line start clamps to base start',
+  );
   // Empty base run: ruby suppressed (native empty-target gate).
   drawn.length = 0;
   display.currentText = [{text: '', ruby: 'か'}];
   display.drawNativeMessage(display.nativeText);
-  assert.equal(drawn.some(([text]) => text === 'か'), false, 'ruby over empty base is not drawn');
+  assert.equal(
+    drawn.some(([text]) => text === 'か'),
+    false,
+    'ruby over empty base is not drawn',
+  );
 
   // Newline drops the pending reading (native newline gate).
   const host = Object.assign(Object.create(SiglusDisplay.prototype), {
@@ -1891,7 +2205,15 @@ test('Pillar2 #322: weather count is unclamped and mode-1 spawns in-screen (nati
   const display = Object.assign(Object.create(SiglusDisplay.prototype), {
     width: 800,
     height: 600,
-    objectGraphic: async () => ({name: 'snow', width: 8, height: 8, x: 0, y: 0, centerX: 0, centerY: 0}),
+    objectGraphic: async () => ({
+      name: 'snow',
+      width: 8,
+      height: 8,
+      x: 0,
+      y: 0,
+      centerX: 0,
+      centerY: 0,
+    }),
   });
   const layer = await display.weatherLayer({
     name: 'snow',
@@ -1955,6 +2277,14 @@ test('Pillar2 #1004: numbered loose .bmp/.png loads via the 0x68d160 stem probe'
   const bmp = await display.objectGraphic('0008.bmp', 0);
   assert.equal(bmp.width, 3, 'ext-suffixed names load loose in objectGraphic');
   assert.deepEqual(types, ['image/png', 'image/bmp']);
-  assert.equal(await display.objectGraphic('0008.bmp', 1), undefined, 'single loose image has one cut');
-  assert.equal(await display.numberedLooseGraphic('9999'), undefined, 'missing numbered file -> no frame');
+  assert.equal(
+    await display.objectGraphic('0008.bmp', 1),
+    undefined,
+    'single loose image has one cut',
+  );
+  assert.equal(
+    await display.numberedLooseGraphic('9999'),
+    undefined,
+    'missing numbered file -> no frame',
+  );
 });

@@ -15,12 +15,19 @@ serveWorkerPool<NwaRequest, ReturnType<typeof decodeNwa>>(async ({source: descri
   if (range) {
     let reader = readers.get(range.key);
     if (reader) readers.delete(range.key);
-    else reader = await openNwa(descriptor.kind === 'blob'
-      ? new BlobSource(descriptor.blob, 0)
-      : openWorkerSource(descriptor));
+    else
+      reader = await openNwa(
+        descriptor.kind === 'blob'
+          ? new BlobSource(descriptor.blob, 0)
+          : openWorkerSource(descriptor),
+      );
     readers.set(range.key, reader);
     if (readers.size > 8) readers.delete(readers.keys().next().value!);
-    response = {channels: reader.channels, rate: reader.rate, pcm: await reader.read(range.frame, range.count)};
+    response = {
+      channels: reader.channels,
+      rate: reader.rate,
+      pcm: await reader.read(range.frame, range.count),
+    };
   } else {
     const source = openWorkerSource(descriptor);
     response = decodeNwa(await source.read(0, source.size));

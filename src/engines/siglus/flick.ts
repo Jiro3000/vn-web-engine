@@ -5,7 +5,7 @@ function flickInt(raw: string | undefined): number {
   if (!match) return 0;
   let value = 0;
   for (const ch of match[2]!) value = (Math.imul(value, 10) + (ch.charCodeAt(0) - 48)) | 0;
-  return match[1] === '-' ? (-value) | 0 : value;
+  return match[1] === '-' ? -value | 0 : value;
 }
 
 export function measureSiglusFlick(
@@ -39,7 +39,7 @@ export function siglusFlickScene(
   if (!(millimetresPerSecond >= 180)) return;
   const quarter = Math.fround(Math.PI / 4);
   const half = Math.fround(Math.PI / 2);
-  const threeQuarters = Math.fround(3 * Math.PI / 4);
+  const threeQuarters = Math.fround((3 * Math.PI) / 4);
   // 1.1.141.3 0x633e57–0x633f3b: 5=up, 6=right (+pi/4..+3pi/4), 7=down (-pi/4..+pi/4), 8=left.
   const regions: readonly (readonly [number, number, boolean?])[] = [
     [-half, half, true],

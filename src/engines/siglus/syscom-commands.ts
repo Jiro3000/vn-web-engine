@@ -605,7 +605,11 @@ function requireSlotWriter(
 ): NonNullable<SiglusSyscomCommandsState['writeSlot']> {
   if (typeof state.writeSlot !== 'function')
     throw new Error('Siglus syscom save command requires writeSlot');
-  return state.writeSlot;
+  // Bind: SiglusPlayer.writeSlot is a prototype method reached via
+  // `this as unknown as SiglusSyscomCommandsState` (plain-object .call()
+  // receivers included); returning it unbound loses `this.updateSlots`.
+  // Native syscom 182/183/185 save-value paths: 0x568857, 0x56b64d, 0x56b57e.
+  return state.writeSlot.bind(state);
 }
 
 async function writeSlotOf(

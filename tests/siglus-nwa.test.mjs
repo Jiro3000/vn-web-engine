@@ -107,7 +107,11 @@ test('NWA 8-bit compressed streams decode as zero PCM (#38)', async () => {
       view.setUint32(44, 52, true);
       view.setUint32(48, 60, true);
       bytes.fill(0xab, 52);
-      assert.deepEqual(decodeNwa(bytes).pcm, new Int16Array(samples), `level ${level} ch ${channels}`);
+      assert.deepEqual(
+        decodeNwa(bytes).pcm,
+        new Int16Array(samples),
+        `level ${level} ch ${channels}`,
+      );
       const stream = await openNwa({
         size: bytes.length,
         async read(offset, count) {
@@ -141,7 +145,11 @@ test('NWA out-of-range levels load and yield zero PCM (#70)', async () => {
       view.setUint32(44, 52, true);
       view.setUint32(48, 60, true);
       bytes.fill(0xab, 52);
-      assert.deepEqual(decodeNwa(bytes).pcm, new Int16Array(samples), `level ${level} ch ${channels}`);
+      assert.deepEqual(
+        decodeNwa(bytes).pcm,
+        new Int16Array(samples),
+        `level ${level} ch ${channels}`,
+      );
       const stream = await openNwa({
         size: bytes.length,
         async read(offset, count) {

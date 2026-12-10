@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import {checkLedger, resolveDispatchImplemented} from '../tools/siglus-inventory/ledger.mjs';
 import {
   clearSiglusKeyBank,
   clearSiglusMouseKeys,
@@ -487,4 +492,110 @@ test('text-layout: hanging quote indent per-char pen advance (0x5ee9aa..0x5eeadf
   assert.deepEqual(parsed.explicitDim, {width: 800, height: 600});
   assert.equal(parsed.layers.length, 2);
   assert.equal(parsed.layers[1].blend, '2');
+});
+
+test('consolidation: contract-audit and inventory ledger inspect every extracted Siglus module with zero blind spots', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..');
+  const modules = fs
+    .readdirSync(path.join(repoRoot, 'src/engines/siglus'))
+    .filter((n) => n.endsWith('.ts'))
+    .sort();
+  assert.ok(modules.length >= 46, `expected all extracted modules on disk, got ${modules.length}`);
+
+  // Contract audit: every module on disk is loaded into its sources map
+  // (the audit also throws at runtime if a module is dropped from it).
+  const auditText = fs.readFileSync(path.join(repoRoot, 'tools/siglus-contract-audit.mjs'), 'utf8');
+  for (const m of modules) {
+    assert.ok(auditText.includes(`'${m}'`), `siglus-contract-audit.mjs must load ${m}`);
+  }
+  const auditRun = spawnSync(
+    process.execPath,
+    [path.join(repoRoot, 'tools/siglus-contract-audit.mjs'), '--skip-corpus', '--strict'],
+    {cwd: repoRoot, encoding: 'utf8', timeout: 60_000},
+  );
+  assert.equal(
+    auditRun.status,
+    0,
+    `contract-audit --skip-corpus --strict failed:\n${auditRun.stdout}${auditRun.stderr}`,
+  );
+  assert.match(auditRun.stdout, /Total contract issues: 0/);
+
+  // Ledger: every module is referenced (dispatch/tsLink/pin-only note) and
+  // the dynamic workspace scan pins all of them on rebuild.
+  const ledgerText = fs.readFileSync(
+    path.join(repoRoot, 'tools/siglus-inventory/ledger.mjs'),
+    'utf8',
+  );
+  for (const m of modules) {
+    assert.ok(ledgerText.includes(m), `ledger.mjs must inspect ${m}`);
+  }
+  assert.ok(
+    ledgerText.includes('collectDir(SIGLUS_ENGINE_DIR'),
+    'ledger pin scan must cover the engine dir',
+  );
+
+  // Ledger dispatch resolver credits the extracted owners (not player.ts)
+  // for handlers moved in slices 01-20, and still reports the genuine
+  // platform boundaries as unimplemented.
+  const sourceText = Object.fromEntries(
+    modules.map((m) => [
+      `src/engines/siglus/${m}`,
+      fs.readFileSync(path.join(repoRoot, 'src/engines/siglus', m), 'utf8'),
+    ]),
+  );
+  const expectHandler = (kind, p, handlerFragment) => {
+    const res = resolveDispatchImplemented(kind, p, sourceText);
+    assert.equal(res.implemented, true, `${kind} ${p} must resolve implemented`);
+    assert.ok(
+      res.handler.includes(handlerFragment),
+      `${kind} ${p} handler ${res.handler} must credit ${handlerFragment}`,
+    );
+  };
+  expectHandler('command', '63.143', 'audio-dispatch.ts#executeSiglusChrkoeCommand');
+  expectHandler('command', '63.186', 'audio-dispatch.ts#executeSiglusChrkoeCommand');
+  expectHandler('property', '65.7.-1.*', 'object-properties.ts#siglusProperty');
+  expectHandler(
+    'property',
+    '65.-1.*.1.6.-1.*.8',
+    'button-groups.ts#executeSiglusButtonGroupCommand',
+  );
+  expectHandler('command', '145.3', 'backlog-state.ts#executeSiglusMsgbkCommand');
+  expectHandler('command', '42.0', 'audio-dispatch.ts#executeSiglusBgmCommand');
+  expectHandler('command', '70.25.-1.*.0', 'display-quake.ts#siglusStartQuake');
+  expectHandler('command', '53.-1.*.1', 'frame-actions.ts#siglusFrameActionKey');
+  expectHandler('command', '86.0.1', 'input-state.ts#evalSiglusConfirmCancelInput');
+  expectHandler('command', '62.0', 'namae-cgtable.ts#expandSiglusNamae');
+  expectHandler('command', '7', 'wipe-pipeline.ts#siglusWipeDuration');
+  assert.equal(resolveDispatchImplemented('command', '46.10', sourceText).implemented, false);
+  assert.equal(resolveDispatchImplemented('command', '92.11', sourceText).implemented, false);
+
+  // Ledger check flags any on-disk module missing from sourcePins instead
+  // of silently skipping its staleness invalidation.
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'siglus-ledger-pins-'));
+  try {
+    const tmpPath = path.join(tmpDir, 'ledger.json');
+    fs.writeFileSync(
+      tmpPath,
+      JSON.stringify({schema: 'siglus-verification-ledger/v1', sourcePins: {}, entries: []}),
+    );
+    const res = checkLedger(tmpPath);
+    assert.equal(res.valid, false);
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.includes('Unpinned Siglus source file') && e.includes('src/engines/siglus/capture.ts'),
+      ),
+      'checkLedger must flag unpinned extracted modules',
+    );
+    assert.ok(
+      res.errors.some(
+        (e) =>
+          e.includes('Unpinned Siglus source file') &&
+          e.includes('src/engines/siglus/wipe-pipeline.ts'),
+      ),
+      'checkLedger must flag unpinned extracted modules',
+    );
+  } finally {
+    fs.rmSync(tmpDir, {recursive: true, force: true});
+  }
 });

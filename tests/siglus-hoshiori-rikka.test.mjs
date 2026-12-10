@@ -70,55 +70,66 @@ test('Hoshi Ori Rikka Gameexe schema, message windows and buttons', {skip: !inst
   assert.deepEqual(parseButtonSe(config, 7), {hit: 13, push: -1, decide: 14});
 });
 
-test('Hoshi Ori Rikka packaged assets and exact JS/WASM WMA parity', {skip: !installed}, async () => {
-  assert.deepEqual(auditToneCurveFile(path.join(GAME_DIR, 'dat/tcdata.tcr')), [1, 2, 3, 30]);
-  const curves = readSiglusToneCurves(read('dat/tcdata.tcr'));
-  assert.equal(curves.get(1).monochrome, 0);
-  assert.equal(curves.get(2).monochrome, 100 / 255);
-  assert.equal(curves.get(3).monochrome, 131 / 255);
-  assert.equal(curves.get(30).monochrome, 1);
-  await auditSiglusAssets(GAME_DIR, {
-    dbs: [
-      {file: 'dat/BGM_LIST.dbs', rows: 43, cols: 4},
-      {file: 'dat/CALENDAR.dbs', rows: 72, cols: 21},
-      {file: 'dat/name_chg.dbs', rows: 3, cols: 2},
-    ],
-    ganCount: 2,
-    omvCount: 10,
-    bgmOggCount: 11,
-    nwaCount: 34,
-    oggCount: 3,
-    ovkCount: 0,
-    g00Count: 264,
-    g00CutCount: 1_042,
-    sampleLimit: Infinity,
-  });
-  auditWmaParity(path.join(GAME_DIR, 'mov', 'logo.wmv'), {
-    expectedCodec: 0x161,
-    expectedRate: 44100,
-    maxPackets: Infinity,
-  });
-});
+test(
+  'Hoshi Ori Rikka packaged assets and exact JS/WASM WMA parity',
+  {skip: !installed},
+  async () => {
+    assert.deepEqual(auditToneCurveFile(path.join(GAME_DIR, 'dat/tcdata.tcr')), [1, 2, 3, 30]);
+    const curves = readSiglusToneCurves(read('dat/tcdata.tcr'));
+    assert.equal(curves.get(1).monochrome, 0);
+    assert.equal(curves.get(2).monochrome, 100 / 255);
+    assert.equal(curves.get(3).monochrome, 131 / 255);
+    assert.equal(curves.get(30).monochrome, 1);
+    await auditSiglusAssets(GAME_DIR, {
+      dbs: [
+        {file: 'dat/BGM_LIST.dbs', rows: 43, cols: 4},
+        {file: 'dat/CALENDAR.dbs', rows: 72, cols: 21},
+        {file: 'dat/name_chg.dbs', rows: 3, cols: 2},
+      ],
+      ganCount: 2,
+      omvCount: 10,
+      bgmOggCount: 11,
+      nwaCount: 34,
+      oggCount: 3,
+      ovkCount: 0,
+      g00Count: 264,
+      g00CutCount: 1_042,
+      sampleLimit: Infinity,
+    });
+    auditWmaParity(path.join(GAME_DIR, 'mov', 'logo.wmv'), {
+      expectedCodec: 0x161,
+      expectedRate: 44100,
+      maxPackets: Infinity,
+    });
+  },
+);
 
-test('Hoshi Ori Rikka NWA sample seeks decode only the requested block range', {skip: !installed}, async () => {
-  const bytes = read('wav/SE0111.nwa');
-  const full = decodeNwa(bytes);
-  const reads = [];
-  const source = await openNwa({
-    size: bytes.length,
-    read: async (offset, length) => {
-      reads.push({offset, length});
-      return bytes.subarray(offset, offset + length);
-    },
-  });
-  assert.equal(source.rate, full.rate);
-  assert.equal(source.channels, full.channels);
-  assert.equal(source.frames * source.channels, full.pcm.length);
-  for (const start of [0, 253, Math.floor(source.frames / 2), source.frames - 1027]) {
-    const count = 1027;
-    assert.deepEqual(await source.read(start, count), full.pcm.subarray(start * 2, (start + count) * 2));
-  }
-  assert.equal(reads.length, 6);
-  assert.ok(reads.reduce((total, {length}) => total + length, 0) < bytes.length / 50);
-  await assert.rejects(source.read(source.frames, 1), /Invalid range/);
-});
+test(
+  'Hoshi Ori Rikka NWA sample seeks decode only the requested block range',
+  {skip: !installed},
+  async () => {
+    const bytes = read('wav/SE0111.nwa');
+    const full = decodeNwa(bytes);
+    const reads = [];
+    const source = await openNwa({
+      size: bytes.length,
+      read: async (offset, length) => {
+        reads.push({offset, length});
+        return bytes.subarray(offset, offset + length);
+      },
+    });
+    assert.equal(source.rate, full.rate);
+    assert.equal(source.channels, full.channels);
+    assert.equal(source.frames * source.channels, full.pcm.length);
+    for (const start of [0, 253, Math.floor(source.frames / 2), source.frames - 1027]) {
+      const count = 1027;
+      assert.deepEqual(
+        await source.read(start, count),
+        full.pcm.subarray(start * 2, (start + count) * 2),
+      );
+    }
+    assert.equal(reads.length, 6);
+    assert.ok(reads.reduce((total, {length}) => total + length, 0) < bytes.length / 50);
+    await assert.rejects(source.read(source.frames, 1), /Invalid range/);
+  },
+);

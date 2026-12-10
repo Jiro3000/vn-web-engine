@@ -431,7 +431,14 @@ export class SiglusDisplay {
   private objectButtonGroups?: ReadonlySet<number>;
   private readonly objectMasks = new Map<
     number,
-    {name?: string; url?: string; x: number; y: number; xEvent?: ObjectIntEvent; yEvent?: ObjectIntEvent}
+    {
+      name?: string;
+      url?: string;
+      x: number;
+      y: number;
+      xEvent?: ObjectIntEvent;
+      yEvent?: ObjectIntEvent;
+    }
   >();
   private readonly pendingObjectMasks = new Map<number, object>();
   private objectMaskRestoreGeneration = 0;
@@ -478,9 +485,8 @@ export class SiglusDisplay {
     }[]
   >();
   private readonly frameActionsLoading = new Map<number, Promise<void>>();
-  private activeFrameActions: NonNullable<
-    ReturnType<SiglusDisplay['frameActionsByWaku']['get']>
-  > = [];
+  private activeFrameActions: NonNullable<ReturnType<SiglusDisplay['frameActionsByWaku']['get']>> =
+    [];
   private readonly messageButtonStates = new Map<
     string,
     {
@@ -526,13 +532,14 @@ export class SiglusDisplay {
     rubySize: 13,
     rubySpace: 2,
   };
-  private speakerMetrics: {x: number; y: number; align: NameAlign; spacing: number; size: number} = {
-    x: 0,
-    y: 0,
-    align: 0,
-    spacing: 0,
-    size: 0,
-  };
+  private speakerMetrics: {x: number; y: number; align: NameAlign; spacing: number; size: number} =
+    {
+      x: 0,
+      y: 0,
+      align: 0,
+      spacing: 0,
+      size: 0,
+    };
   private mwndLayout?: MwndLayout;
   private readonly wakuAssets = new Map<
     number,
@@ -558,7 +565,10 @@ export class SiglusDisplay {
   private readonly g00Buffers = new Map<number, {path: string; image: Promise<G00Image>}>();
   private g00Worker?: WorkerPool<G00WorkerRequest, G00WorkerResponse>;
   private workerBitmapsUnavailable = false;
-  private readonly graphicCache = new Map<string, {graphic: Graphic; bytes: number; cuts: number}>();
+  private readonly graphicCache = new Map<
+    string,
+    {graphic: Graphic; bytes: number; cuts: number}
+  >();
   private graphicCacheBytes = 0;
   private readonly numberGraphicCache = new Map<string, Graphic>();
   private readonly inFlightGraphics = new Map<string, Promise<Graphic>>();
@@ -570,11 +580,14 @@ export class SiglusDisplay {
   private readonly hitPaths = new WeakMap<Graphic, string>();
   private background?: HTMLElement;
   private objectLayer?: HTMLElement;
-  private positionTargets?: WeakMap<HTMLElement, {
-    object: DrawObject;
-    originX: number;
-    originY: number;
-  }>;
+  private positionTargets?: WeakMap<
+    HTMLElement,
+    {
+      object: DrawObject;
+      originX: number;
+      originY: number;
+    }
+  >;
   private stageGeneration = 0;
   private refreshGeneration = 0;
   private activeWipeLayer?: HTMLElement;
@@ -590,7 +603,10 @@ export class SiglusDisplay {
   private systemInput = false;
   // Native 0x552e20 mouse buttons: left/right only. Keyboard state lives in the vk* sets (0x6c0c00)
   // because 0x553230 reads the two surfaces independently.
-  private readonly keys: SiglusMouseKeyState[] = [createSiglusMouseKeyState(), createSiglusMouseKeyState()];
+  private readonly keys: SiglusMouseKeyState[] = [
+    createSiglusMouseKeyState(),
+    createSiglusMouseKeyState(),
+  ];
   private readonly vkDown = new Set<number>();
   private readonly vkPressed = new Set<number>();
   private readonly vkReleased = new Set<number>();
@@ -763,9 +779,17 @@ export class SiglusDisplay {
       }
       const target = event.target as Element | null;
       if (
-        event.isTrusted && event.isPrimary && event.pointerType === 'mouse' &&
-        !event.defaultPrevented && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
-        !this.systemInput && target && !this.message.contains(target) &&
+        event.isTrusted &&
+        event.isPrimary &&
+        event.pointerType === 'mouse' &&
+        !event.defaultPrevented &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        !this.systemInput &&
+        target &&
+        !this.message.contains(target) &&
         !target.closest('button, a, input, textarea, select, label, [contenteditable]') &&
         canAdvanceDialogueOnPress?.()
       ) {
@@ -819,21 +843,32 @@ export class SiglusDisplay {
       }
     };
     this.stage.tabIndex = 0;
-    this.stage.addEventListener('pointerdown', (event) => {
-      if (event.button === 0) this.pressedDialoguePointer = undefined;
-    }, {capture: true, signal});
+    this.stage.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (event.button === 0) this.pressedDialoguePointer = undefined;
+      },
+      {capture: true, signal},
+    );
     // The physical press already advanced the script. Consume its trailing click
     // before it can advance again or activate a control on the newly drawn page.
-    this.stage.addEventListener('click', (event) => {
-      if (
-        !event.isTrusted || event.detail === 0 || event.button !== 0 ||
-        this.pressedDialoguePointer === undefined ||
-        ('pointerId' in event && event.pointerId !== this.pressedDialoguePointer)
-      ) return;
-      this.pressedDialoguePointer = undefined;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }, {capture: true, signal});
+    this.stage.addEventListener(
+      'click',
+      (event) => {
+        if (
+          !event.isTrusted ||
+          event.detail === 0 ||
+          event.button !== 0 ||
+          this.pressedDialoguePointer === undefined ||
+          ('pointerId' in event && event.pointerId !== this.pressedDialoguePointer)
+        )
+          return;
+        this.pressedDialoguePointer = undefined;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      },
+      {capture: true, signal},
+    );
     this.stage.addEventListener('click', this.click);
     this.stage.addEventListener('pointerdown', this.pointerDown);
     this.stage.addEventListener('pointerenter', (event) => this.trackPointer(event));
@@ -848,7 +883,8 @@ export class SiglusDisplay {
         if (type === 'pointerup' && (event.button === 0 || event.button === 2))
           pushKey(event.button === 0 ? 0 : 1, false);
         if (type === 'pointercancel') {
-          if (this.pressedDialoguePointer === event.pointerId) this.pressedDialoguePointer = undefined;
+          if (this.pressedDialoguePointer === event.pointerId)
+            this.pressedDialoguePointer = undefined;
           this.clearInput(true);
         }
         this.pressed = undefined;
@@ -955,8 +991,8 @@ export class SiglusDisplay {
     const bounds = this.stage.getBoundingClientRect();
     this.pointer = [x | 0, y | 0];
     const target = this.stage.ownerDocument.elementFromPoint(
-      bounds.left + x * bounds.width / this.width,
-      bounds.top + y * bounds.height / this.height,
+      bounds.left + (x * bounds.width) / this.width,
+      bounds.top + (y * bounds.height) / this.height,
     );
     this.trackHoveredButton(target && this.stage.contains(target) ? target : null);
   }
@@ -966,7 +1002,10 @@ export class SiglusDisplay {
     const activeButton =
       button && !button.disabled && !button.closest('[inert]') ? button : undefined;
     this.hovered = activeButton
-      ? {id: Number(activeButton.dataset.siglusButton), group: Number(activeButton.dataset.siglusGroup)}
+      ? {
+          id: Number(activeButton.dataset.siglusButton),
+          group: Number(activeButton.dataset.siglusGroup),
+        }
       : undefined;
     const wakuButton = activeButton
       ? undefined
@@ -974,7 +1013,10 @@ export class SiglusDisplay {
     const activeWaku =
       wakuButton && !wakuButton.disabled && !wakuButton.closest('[inert]') ? wakuButton : undefined;
     const controlKey = activeButton?.dataset.siglusHoverKey ?? activeWaku?.dataset.siglusHoverKey;
-    if (!controlKey || (this.hoveredControlKey !== undefined && this.hoveredControlKey !== controlKey)) {
+    if (
+      !controlKey ||
+      (this.hoveredControlKey !== undefined && this.hoveredControlKey !== controlKey)
+    ) {
       this.hoveredControlKey = undefined;
     }
 
@@ -988,7 +1030,8 @@ export class SiglusDisplay {
         void this.objectButtonViews?.get(previous)?.paint?.('rest');
       }
       if (this.hovered) {
-        const pressed = this.pressed?.group === this.hovered.group && this.pressed?.id === this.hovered.id;
+        const pressed =
+          this.pressed?.group === this.hovered.group && this.pressed?.id === this.hovered.id;
         void view?.paint?.(pressed ? 'push' : 'hit');
       }
     }
@@ -1031,7 +1074,9 @@ export class SiglusDisplay {
 
   syncObjectButtonGroups(groups: ReadonlySet<number>): void {
     this.objectButtonGroups = groups;
-    for (const control of this.stage.querySelectorAll<HTMLButtonElement>('button[data-siglus-group]'))
+    for (const control of this.stage.querySelectorAll<HTMLButtonElement>(
+      'button[data-siglus-group]',
+    ))
       control.inert = !groups.has(Number(control.dataset.siglusGroup));
     if (this.hovered && !groups.has(this.hovered.group)) {
       this.hovered = undefined;
@@ -1279,7 +1324,9 @@ export class SiglusDisplay {
     const toneFile = this.config.get('TONECURVE_FILE')?.split('"')[1]?.toLowerCase();
     const toneSource = toneFile && this.files.get(`dat/${toneFile}`);
     if (toneSource)
-      this.toneCurves = readSiglusToneCurves(await toneSource.read(0, toneSource.size, this.signal));
+      this.toneCurves = readSiglusToneCurves(
+        await toneSource.read(0, toneSource.size, this.signal),
+      );
   }
 
   private async prepareFonts(): Promise<void> {
@@ -1299,16 +1346,19 @@ export class SiglusDisplay {
         },
       });
       const family = 'SiglusGame' + index;
-      const fontBytes = bytes.buffer instanceof ArrayBuffer
-        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-        : bytes.slice();
+      const fontBytes =
+        bytes.buffer instanceof ArrayBuffer
+          ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+          : bytes.slice();
       const font = await new FontFace(family, fontBytes).load();
       return {family, font, names: metadata?.names ?? []};
     };
     // Overlap file reads and browser font validation while preserving configured order.
     const firstIndex = this.loadedFonts.length;
     for (let i = 0; i < sources.length; i += 2) {
-      const batch = await Promise.all(sources.slice(i, i + 2).map((file, j) => load(file, firstIndex + i + j)));
+      const batch = await Promise.all(
+        sources.slice(i, i + 2).map((file, j) => load(file, firstIndex + i + j)),
+      );
       this.signal.throwIfAborted();
       for (const {family, font, names} of batch) {
         document.fonts.add(font);
@@ -1390,7 +1440,8 @@ export class SiglusDisplay {
             const res = await this.resource(iconCfg.file);
             const count = Math.max(1, Math.min(res.count, iconCfg.count, 64));
             const frames: Graphic[] = [];
-            for (let cut = 0; cut < count; cut++) frames.push(await this.graphic(iconCfg.file, cut));
+            for (let cut = 0; cut < count; cut++)
+              frames.push(await this.graphic(iconCfg.file, cut));
             this.waitIcons.set(iconId, {config: iconCfg, frames});
           }
         }
@@ -1538,23 +1589,25 @@ export class SiglusDisplay {
       const name = element === this.speaker;
       const outline = name ? this.messageColors.nameFuchi : this.messageColors.fuchi;
       const shade = name ? this.messageColors.nameShadow : this.messageColors.shadow;
-      element.style.textShadow = styled && !reader.effects
-        ? 'none'
-        : siglusFontShadow(this.messageShadow, outline, shade);
+      element.style.textShadow =
+        styled && !reader.effects ? 'none' : siglusFontShadow(this.messageShadow, outline, shade);
     }
     this.text.style.lineHeight = natural
       ? `${this.messageTextSize * scale + Math.max(0, this.textMetrics.lineSpace)}px`
       : `${pitch}px`;
-    this.text.style[vertical ? 'width' : 'height'] = natural && this.slideTime === undefined
-      ? 'auto'
-      : `${pitch * this.textMetrics.rows}px`;
+    this.text.style[vertical ? 'width' : 'height'] =
+      natural && this.slideTime === undefined ? 'auto' : `${pitch * this.textMetrics.rows}px`;
     const fitClip = styled && !natural && this.slideTime === undefined;
     const rubyRoom = this.textMetrics.rubySize + this.textMetrics.rubySpace + 2;
-    this.text.style.clipPath = fitClip ? (vertical ? `inset(-8px ${-rubyRoom}px -8px 0)` : `inset(${-rubyRoom}px -8px 0 -8px)`) : '';
+    this.text.style.clipPath = fitClip
+      ? vertical
+        ? `inset(-8px ${-rubyRoom}px -8px 0)`
+        : `inset(${-rubyRoom}px -8px 0 -8px)`
+      : '';
     this.text.style.setProperty('--siglus-ruby-size', `${this.textMetrics.rubySize * scale}px`);
     this.text.style.setProperty(
       '--siglus-ruby-offset',
-      `${this.messageTextSize * scale / 2 + this.textMetrics.rubySpace}px`,
+      `${(this.messageTextSize * scale) / 2 + this.textMetrics.rubySpace}px`,
     );
     if (this.messageTextSize > 0) this.alignDomText();
     this.paintMessageText();
@@ -1565,7 +1618,11 @@ export class SiglusDisplay {
   }
 
   private overflowSlideAllowed(
-    lines?: readonly {cells: readonly {width: number; size?: number}[]; indent?: number; width: number}[],
+    lines?: readonly {
+      cells: readonly {width: number; size?: number}[];
+      indent?: number;
+      width: number;
+    }[],
   ): boolean {
     return siglusOverflowSlideAllowed(this as unknown as SiglusDisplayMwndState, lines);
   }
@@ -1579,7 +1636,9 @@ export class SiglusDisplay {
       this.syncDomHangingIndent();
       if (this.slideTime === undefined) return;
       const vertical = this.mwndLayout?.vertical;
-      const measured = vertical ? this.text.scrollWidth - this.text.clientWidth : this.text.scrollHeight - this.text.clientHeight;
+      const measured = vertical
+        ? this.text.scrollWidth - this.text.clientWidth
+        : this.text.scrollHeight - this.text.clientHeight;
       const overflow = this.overflowSlideAllowed() ? measured : 0;
       const offset = this.updateSlide(overflow);
       this.text.style.translate = vertical ? `${offset}px 0` : `0 ${-offset}px`;
@@ -1600,7 +1659,11 @@ export class SiglusDisplay {
     this.windowIndex = index;
     const layout = parseMwndLayout(this.config, index);
     this.mwndLayout = layout;
-    const place = (element: HTMLElement, position: readonly number[], size: readonly number[]): void => {
+    const place = (
+      element: HTMLElement,
+      position: readonly number[],
+      size: readonly number[],
+    ): void => {
       const [x, y] = position;
       const [w, h] = size;
       Object.assign(element.style, {
@@ -1698,7 +1761,11 @@ export class SiglusDisplay {
   }
 
   messageButtonPointerState(window: number, buttonId: number): number {
-    return siglusMessageButtonPointerState(this as unknown as SiglusDisplayMwndState, window, buttonId);
+    return siglusMessageButtonPointerState(
+      this as unknown as SiglusDisplayMwndState,
+      window,
+      buttonId,
+    );
   }
 
   private messageButtonState(window: number, id: number) {
@@ -1734,10 +1801,20 @@ export class SiglusDisplay {
   }
 
   endMessageButtonPositionEvent(window: number, id: number, axis: 'x' | 'y'): void {
-    siglusEndMessageButtonPositionEvent(this as unknown as SiglusDisplayMwndState, window, id, axis);
+    siglusEndMessageButtonPositionEvent(
+      this as unknown as SiglusDisplayMwndState,
+      window,
+      id,
+      axis,
+    );
   }
 
-  setMessageButtonProperty(window: number, id: number, prop: 0 | 1 | 3 | 4, value?: number): number {
+  setMessageButtonProperty(
+    window: number,
+    id: number,
+    prop: 0 | 1 | 3 | 4,
+    value?: number,
+  ): number {
     return siglusSetMessageButtonProperty(
       this as unknown as SiglusDisplayMwndState,
       window,
@@ -1816,8 +1893,17 @@ export class SiglusDisplay {
     siglusRememberComposite(this as unknown as SiglusDisplayGraphicsState, key, graphic);
   }
 
-  async objectGraphic(name: string, pattern: number, compositeLayer = false): Promise<Graphic | undefined> {
-    return siglusObjectGraphic(this as unknown as SiglusDisplayGraphicsState, name, pattern, compositeLayer);
+  async objectGraphic(
+    name: string,
+    pattern: number,
+    compositeLayer = false,
+  ): Promise<Graphic | undefined> {
+    return siglusObjectGraphic(
+      this as unknown as SiglusDisplayGraphicsState,
+      name,
+      pattern,
+      compositeLayer,
+    );
   }
 
   async graphicCutCount(name: string): Promise<number> {
@@ -1833,12 +1919,7 @@ export class SiglusDisplay {
   }
 
   setObjectMaskOffset(slot: number, axis: 'x' | 'y', value: number): number {
-    return siglusSetObjectMaskOffset(
-      this as unknown as SiglusDisplayMaskState,
-      slot,
-      axis,
-      value,
-    );
+    return siglusSetObjectMaskOffset(this as unknown as SiglusDisplayMaskState, slot, axis, value);
   }
 
   setObjectMaskEvent(slot: number, axis: 'x' | 'y', event?: ObjectIntEvent): void {
@@ -1906,7 +1987,11 @@ export class SiglusDisplay {
     return siglusCaptureThumbnail(this as unknown as SiglusDisplayGraphicsState);
   }
 
-  private captureStage(x = 0, y = 0, limit?: readonly [number, number]): HTMLCanvasElement | undefined {
+  private captureStage(
+    x = 0,
+    y = 0,
+    limit?: readonly [number, number],
+  ): HTMLCanvasElement | undefined {
     const bounds = this.stage.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
     let substitute: Parameters<typeof captureLayers>[4];
@@ -1924,22 +2009,30 @@ export class SiglusDisplay {
       substitute = {
         target: this.nativeText,
         image,
-        bounds: new DOMRect(message.left, message.top + this.nativeTextTop * scale, message.width, image.height * scale),
+        bounds: new DOMRect(
+          message.left,
+          message.top + this.nativeTextTop * scale,
+          message.width,
+          image.height * scale,
+        ),
       };
     }
     const layers = [this.layers, this.cast, this.effect, this.message, this.controls].filter(
       (layer) =>
         layer.parentElement === this.sceneLayers || layer.parentElement === this.stageContent,
     );
-    const include = limit && ((element: HTMLElement) => {
-      const value = element === this.message || element === this.controls
-        ? this.config.get('MWND.ORDER') ?? '200'
-        : element.dataset.siglusDrawOrder;
-      if (value === undefined) return true;
-      const order = Number(value);
-      const layer = Number(element.dataset.siglusDrawLayer ?? 0);
-      return order < limit[0] || (order === limit[0] && layer <= limit[1]);
-    });
+    const include =
+      limit &&
+      ((element: HTMLElement) => {
+        const value =
+          element === this.message || element === this.controls
+            ? (this.config.get('MWND.ORDER') ?? '200')
+            : element.dataset.siglusDrawOrder;
+        if (value === undefined) return true;
+        const order = Number(value);
+        const layer = Number(element.dataset.siglusDrawLayer ?? 0);
+        return order < limit[0] || (order === limit[0] && layer <= limit[1]);
+      });
     return captureLayers(this.width, this.height, bounds, layers, substitute, x, y, include);
   }
 
@@ -1948,7 +2041,11 @@ export class SiglusDisplay {
     y: number,
     {limit, overlay, size}: SiglusCaptureOptions = {},
   ): Promise<Uint8Array | undefined> {
-    return siglusCapturePng(this as unknown as SiglusDisplayGraphicsState, x, y, {limit, overlay, size});
+    return siglusCapturePng(this as unknown as SiglusDisplayGraphicsState, x, y, {
+      limit,
+      overlay,
+      size,
+    });
   }
 
   async capturedGraphic(bytes: Uint8Array, bmp = false): Promise<Graphic> {
@@ -1974,7 +2071,13 @@ export class SiglusDisplay {
   }
 
   graphicPixelChannel(graphic: Graphic, x: number, y: number, channel: 0 | 1 | 2 | 3): number {
-    return siglusGraphicPixelChannel(this as unknown as SiglusDisplayGraphicsState, graphic, x, y, channel);
+    return siglusGraphicPixelChannel(
+      this as unknown as SiglusDisplayGraphicsState,
+      graphic,
+      x,
+      y,
+      channel,
+    );
   }
 
   graphicAlpha(graphic: Graphic, x: number, y: number): number {
@@ -1985,12 +2088,13 @@ export class SiglusDisplay {
     return siglusNode(graphic, readFrequently);
   }
 
-  private buttonHitPath(
-    frame: Graphic,
-    canvas: HTMLCanvasElement,
-    object: DrawObject,
-  ): string {
-    return siglusButtonHitPath(this as unknown as SiglusDisplayGraphicsState, frame, canvas, object);
+  private buttonHitPath(frame: Graphic, canvas: HTMLCanvasElement, object: DrawObject): string {
+    return siglusButtonHitPath(
+      this as unknown as SiglusDisplayGraphicsState,
+      frame,
+      canvas,
+      object,
+    );
   }
 
   private selectionLayer?: HTMLElement;
@@ -2178,7 +2282,10 @@ export class SiglusDisplay {
     if (this.wipe) return false;
     const container = front ? this.systemFrontLayer : this.systemLayer;
     if (container.childElementCount !== 1) return false;
-    return this.updateLayerObjectPositions(container.firstElementChild as HTMLElement | null, moved);
+    return this.updateLayerObjectPositions(
+      container.firstElementChild as HTMLElement | null,
+      moved,
+    );
   }
 
   private updateLayerObjectPositions(
@@ -2415,13 +2522,21 @@ export class SiglusDisplay {
           ]);
           const ganMask = object.mask === undefined ? undefined : this.objectMasks.get(object.mask);
           if (ganMask?.url) {
-            siglusApplyObjectMask(this as unknown as SiglusDisplayMaskState, ganLayer, ganMask, parentOrigin[0] + object.x, parentOrigin[1] + object.y);
+            siglusApplyObjectMask(
+              this as unknown as SiglusDisplayMaskState,
+              ganLayer,
+              ganMask,
+              parentOrigin[0] + object.x,
+              parentOrigin[1] + object.y,
+            );
           }
           const ganBlendTarget = clip && !object.children ? clip.viewport : ganLayer;
           if (object.blend === 1) ganBlendTarget.style.mixBlendMode = 'plus-lighter';
           if (object.blend === 2) {
             ganBlendTarget.style.mixBlendMode = 'multiply';
-            ganLayer.style.filter = siglusReverseSubtractFilterUrl(this as unknown as SiglusDisplayMaskState);
+            ganLayer.style.filter = siglusReverseSubtractFilterUrl(
+              this as unknown as SiglusDisplayMaskState,
+            );
           }
           if (object.blend === 3) ganBlendTarget.style.mixBlendMode = 'multiply';
           if (object.blend === 4) ganBlendTarget.style.mixBlendMode = 'screen';
@@ -2514,7 +2629,8 @@ export class SiglusDisplay {
       // The outer crop applies to every pattern and intersects the button's alpha hit path.
       const element = sourceBounds && object.button ? document.createElement('div') : content;
       if (element !== content) {
-        content.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;pointer-events:none';
+        content.style.cssText =
+          'position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;pointer-events:none';
         element.append(content);
       }
       let canvas: HTMLCanvasElement;
@@ -2536,7 +2652,13 @@ export class SiglusDisplay {
       tagStageSlot(clip?.viewport ?? element, object);
       const mask = object.mask === undefined ? undefined : this.objectMasks.get(object.mask);
       if (mask?.url) {
-        siglusApplyObjectMask(this as unknown as SiglusDisplayMaskState, element, mask, parentOrigin[0] + placement.placedX, parentOrigin[1] + placement.placedY);
+        siglusApplyObjectMask(
+          this as unknown as SiglusDisplayMaskState,
+          element,
+          mask,
+          parentOrigin[0] + placement.placedX,
+          parentOrigin[1] + placement.placedY,
+        );
       }
       const blendTarget = clip && !object.children ? clip.viewport : element;
       if (object.blend === 1) blendTarget.style.mixBlendMode = 'plus-lighter';
@@ -2550,14 +2672,15 @@ export class SiglusDisplay {
         const elapsed = performance.now() - started;
         if (object.pattern < 0 || object.pattern >= count) canvas.style.opacity = '0';
         for (let index = 0; index < count; index++) {
-          const graphic = index in object.frames
-            ? object.frames[index]
-            : (object.frames[index] = await this.objectGraphic(object.name, index));
+          const graphic =
+            index in object.frames
+              ? object.frames[index]
+              : (object.frames[index] = await this.objectGraphic(object.name, index));
           if (!graphic) continue;
           const image = index === object.pattern ? canvas : this.node(graphic);
           if (image !== canvas) content.append(image);
-          image.style.left = `${(graphic.x - graphic.centerX) - (frame.x - frame.centerX)}px`;
-          image.style.top = `${(graphic.y - graphic.centerY) - (frame.y - frame.centerY)}px`;
+          image.style.left = `${graphic.x - graphic.centerX - (frame.x - frame.centerX)}px`;
+          image.style.top = `${graphic.y - graphic.centerY - (frame.y - frame.centerY)}px`;
           image.style.opacity = '0';
           const animation = image.animate(
             [
@@ -2572,7 +2695,11 @@ export class SiglusDisplay {
       } else if (!object.movie && object.name && object.intEvents?.has('ch:90')) {
         const patEv = object.intEvents.get('ch:90')!;
         const now = performance.now();
-        if (patEv.duration > 0 && patEv.from !== patEv.target && (patEv.mode !== 0 || now < patEv.endAt)) {
+        if (
+          patEv.duration > 0 &&
+          patEv.from !== patEv.target &&
+          (patEv.mode !== 0 || now < patEv.endAt)
+        ) {
           const step = patEv.target >= patEv.from ? 1 : -1;
           const seq: number[] = [];
           for (let p = patEv.from; seq.length < 64; p += step) {
@@ -2589,16 +2716,17 @@ export class SiglusDisplay {
             const seen = new Map<number, HTMLCanvasElement>();
             for (const p of seq) {
               if (seen.has(p)) continue;
-              const g = p in object.frames
-                ? object.frames[p]
-                : (await this.objectGraphic(object.name, p)
-                    .then((graphic) => (object.frames[p] = graphic))
-                    .catch(() => undefined));
+              const g =
+                p in object.frames
+                  ? object.frames[p]
+                  : await this.objectGraphic(object.name, p)
+                      .then((graphic) => (object.frames[p] = graphic))
+                      .catch(() => undefined);
               if (!g) continue;
               const img = p === object.pattern ? canvas : this.node(g);
               if (img !== canvas) {
-                img.style.left = `${(g.x - g.centerX) - (frame.x - frame.centerX)}px`;
-                img.style.top = `${(g.y - g.centerY) - (frame.y - frame.centerY)}px`;
+                img.style.left = `${g.x - g.centerX - (frame.x - frame.centerX)}px`;
+                img.style.top = `${g.y - g.centerY - (frame.y - frame.centerY)}px`;
                 img.style.pointerEvents = 'none';
                 content.append(img);
               }
@@ -2628,13 +2756,19 @@ export class SiglusDisplay {
       }
       targetParent.append(element);
       if (sourceBounds)
-        this.applyObjectClip(element, object, 'sourceClip', sourceBounds, frame.width, frame.height);
+        this.applyObjectClip(
+          element,
+          object,
+          'sourceClip',
+          sourceBounds,
+          frame.width,
+          frame.height,
+        );
       if (content instanceof HTMLButtonElement) {
         const target = object.buttonCall
           ? {...object.button!, buttonCall: object.buttonCall}
           : object.button!;
-        if ('image' in frame)
-          content.style.clipPath = this.buttonHitPath(frame, canvas, object);
+        if ('image' in frame) content.style.clipPath = this.buttonHitPath(frame, canvas, object);
         const role = object.name.split('_').at(-1);
         const supported =
           !object.name.startsWith('__sys_title_btn_') ||
@@ -2676,10 +2810,19 @@ export class SiglusDisplay {
           if (content.isConnected && !content.closest('[inert]')) this.trackHoveredButton(content);
         });
         content.addEventListener('pointerleave', () => {
-          if (content.isConnected && !content.closest('[inert]') && this.hoveredObjectButton === content)
+          if (
+            content.isConnected &&
+            !content.closest('[inert]') &&
+            this.hoveredObjectButton === content
+          )
             this.trackHoveredButton(null);
         });
-        if (target.actionNo !== undefined && target.actionNo >= 0 && object.name && 'image' in frame) {
+        if (
+          target.actionNo !== undefined &&
+          target.actionNo >= 0 &&
+          object.name &&
+          'image' in frame
+        ) {
           const actionStates = parseButtonActionStates(this.config, target.actionNo);
           const changesGraphic = ({cutOffset, dx, dy, alpha, bright, dark}: ButtonActionState) =>
             cutOffset !== 0 || dx !== 0 || dy !== 0 || alpha !== 255 || bright !== 0 || dark !== 0;
@@ -2712,15 +2855,19 @@ export class SiglusDisplay {
                   : actionStates.normal;
             // disc-136: anemoi 1.1.141.3 0x6027f7 checks the selected state
             // before consulting the pointer's hit or push state.
-            view.paint = (state) => applyBtnState(
-              state === 'rest' || object.buttonState === 'select' ? restingState() : actionStates[state],
-            );
+            view.paint = (state) =>
+              applyBtnState(
+                state === 'rest' || object.buttonState === 'select'
+                  ? restingState()
+                  : actionStates[state],
+              );
             const initial = restingState();
             if (changesGraphic(initial)) await applyBtnState(initial);
           }
         }
         content.addEventListener('pointerup', () => {
-          if (!content.disabled) void view.paint?.(this.hoveredObjectButton === content ? 'hit' : 'rest');
+          if (!content.disabled)
+            void view.paint?.(this.hoveredObjectButton === content ? 'hit' : 'rest');
         });
         content.addEventListener('click', (event) => {
           event.stopPropagation();
@@ -2729,7 +2876,8 @@ export class SiglusDisplay {
         });
         content.addEventListener('pointerdown', (event) => {
           if (event.button !== 0 || content.disabled || content.closest('[inert]')) return;
-          if (target.seNo !== undefined && target.seNo >= 0) this.onButtonSound?.(target.seNo, 'push');
+          if (target.seNo !== undefined && target.seNo >= 0)
+            this.onButtonSound?.(target.seNo, 'push');
           this.pressed = target;
           void view.paint?.('push');
           this.heldButton = {
@@ -2762,8 +2910,14 @@ export class SiglusDisplay {
       if (object.movement) {
         const [target, time, delay, mode, start] = object.movement;
         const elapsed =
-          object.movementStarted === undefined ? 0 : Math.max(0, performance.now() - object.movementStarted);
-        if ((animate || object.movementStarted !== undefined) && time >= 0 && elapsed < time + delay) {
+          object.movementStarted === undefined
+            ? 0
+            : Math.max(0, performance.now() - object.movementStarted);
+        if (
+          (animate || object.movementStarted !== undefined) &&
+          time >= 0 &&
+          elapsed < time + delay
+        ) {
           const animation = element.animate(
             [
               {translate: `0px ${start}px`, composite: 'add'},
@@ -2988,9 +3142,8 @@ export class SiglusDisplay {
     // Softness changes the transfer function. The fan raster depends only on
     // the direction and quadrant for this fixed-size stage.
     const fanKey = 'values' in fan ? undefined : fan.quadrant * 2 + Number(fan.reverse);
-    let maskHref = fanKey === undefined
-      ? this.wipeMaskUrlCache.get(fan)
-      : this.fanMaskUrls.get(fanKey);
+    let maskHref =
+      fanKey === undefined ? this.wipeMaskUrlCache.get(fan) : this.fanMaskUrls.get(fanKey);
     if (!maskHref) {
       const maskWidth = 'values' in fan ? fan.width : width;
       const maskHeight = 'values' in fan ? fan.height : height;
@@ -3184,18 +3337,17 @@ export class SiglusDisplay {
       const inAnim = characters.length
         ? incoming.animate({opacity: [0, 1]}, {duration})
         : undefined;
-      void Promise.all([outAnim.finished, inAnim?.finished].filter(Boolean))
-        .then(
-          () => {
-            if (outgoing.parentElement === this.cast) outgoing.remove();
-            if (incoming.parentElement === this.cast) {
-              this.cast.replaceChildren(...incoming.children);
-            }
-          },
-          () => {
-            if (outgoing.parentElement === this.cast) outgoing.remove();
-          },
-        );
+      void Promise.all([outAnim.finished, inAnim?.finished].filter(Boolean)).then(
+        () => {
+          if (outgoing.parentElement === this.cast) outgoing.remove();
+          if (incoming.parentElement === this.cast) {
+            this.cast.replaceChildren(...incoming.children);
+          }
+        },
+        () => {
+          if (outgoing.parentElement === this.cast) outgoing.remove();
+        },
+      );
     } else {
       this.cast.replaceChildren(...characters);
       if (duration > 0 && characters.length) this.cast.animate({opacity: [0, 1]}, {duration});
@@ -3333,7 +3485,10 @@ export class SiglusDisplay {
     const speedX = weather.mode === 1 ? (params[1] ?? 0) : (params[5] ?? 0);
     const speedY = weather.mode === 1 ? (params[2] ?? 120) : (params[7] ?? 60);
     const upward = speedY < 0;
-    const baseDuration = Math.max(1200, Math.min(18000, Math.round(1200000 / Math.max(40, Math.hypot(speedX, speedY)))));
+    const baseDuration = Math.max(
+      1200,
+      Math.min(18000, Math.round(1200000 / Math.max(40, Math.hypot(speedX, speedY)))),
+    );
     for (let i = 0; i < count; i++) {
       // Deterministic pseudo-random spread per particle index (no layout thrash on re-render)
       const h1 = ((i * 2654435761) >>> 0) / 4294967296;
@@ -3342,7 +3497,10 @@ export class SiglusDisplay {
       // Native mode 1 spawns uniformly in the screen rect (rand%w at
       // 0x60597d, rand%h at 0x60598a), not at the entry edge (Pillar2 #322).
       const startY = Math.round(h2 * this.height);
-      const dx = weather.mode === 1 ? Math.round((speedX / Math.max(1, Math.abs(speedY) || 100)) * this.height) : Math.round((h2 - 0.5) * 240);
+      const dx =
+        weather.mode === 1
+          ? Math.round((speedX / Math.max(1, Math.abs(speedY) || 100)) * this.height)
+          : Math.round((h2 - 0.5) * 240);
       const dy =
         weather.mode === 1
           ? (upward ? -1 : 1) * (this.height + graphic.height * 2)
@@ -3353,8 +3511,16 @@ export class SiglusDisplay {
       const anim = node.animate(
         [
           {transform: 'translate(0px, 0px)', opacity: 0},
-          {transform: `translate(${Math.round(dx * 0.15)}px, ${Math.round(dy * 0.15)}px)`, opacity: 1, offset: 0.15},
-          {transform: `translate(${Math.round(dx * 0.85)}px, ${Math.round(dy * 0.85)}px)`, opacity: 1, offset: 0.85},
+          {
+            transform: `translate(${Math.round(dx * 0.15)}px, ${Math.round(dy * 0.15)}px)`,
+            opacity: 1,
+            offset: 0.15,
+          },
+          {
+            transform: `translate(${Math.round(dx * 0.85)}px, ${Math.round(dy * 0.85)}px)`,
+            opacity: 1,
+            offset: 0.85,
+          },
           {transform: `translate(${dx}px, ${dy}px)`, opacity: 0},
         ],
         {duration: dur, iterations: Infinity},
@@ -3430,11 +3596,14 @@ export class SiglusDisplay {
         offset: !loop && index + 1 === frames.length ? 1 : offset(end),
       });
       animations.push(
-        node.animate(keyframes.map((k) => ({...k, easing: 'steps(1, end)'})), {
-          duration,
-          iterations: loop ? Infinity : 1,
-          fill: 'both',
-        }),
+        node.animate(
+          keyframes.map((k) => ({...k, easing: 'steps(1, end)'})),
+          {
+            duration,
+            iterations: loop ? Infinity : 1,
+            fill: 'both',
+          },
+        ),
       );
       layer.append(node);
     }
@@ -3563,7 +3732,11 @@ export class SiglusDisplay {
   clearPreloadedMovie(): void {
     const entry = this.preloadedMovie;
     this.preloadedMovie = undefined;
-    if (entry) void entry.pending.then((movie) => movie.close(), () => {});
+    if (entry)
+      void entry.pending.then(
+        (movie) => movie.close(),
+        () => {},
+      );
   }
 
   async openMovie(name: string, loop: boolean): Promise<SiglusOmvPlayback> {
@@ -3692,8 +3865,7 @@ export class SiglusDisplay {
 
   private removeStageEffect(effect: StageEffect): void {
     if ('movie' in effect) effect.movie.close();
-    else if ('animations' in effect)
-      for (const animation of effect.animations) animation.cancel();
+    else if ('animations' in effect) for (const animation of effect.animations) animation.cancel();
     if ('layer' in effect) effect.layer.remove();
   }
 
@@ -3754,7 +3926,9 @@ export class SiglusDisplay {
     startTime = 0,
   ): Promise<void> {
     const previous = this.background;
-    const retired = [...this.pendingEffects.keys()].flatMap((slot) => this.activeEffects.get(slot) ?? []);
+    const retired = [...this.pendingEffects.keys()].flatMap(
+      (slot) => this.activeEffects.get(slot) ?? [],
+    );
     next.style.position = 'absolute';
     next.style.inset = '0';
     next.style.backgroundColor = 'black';
@@ -3780,7 +3954,8 @@ export class SiglusDisplay {
       this.cast.inert = false;
       cast.remove();
       for (const effect of this.activeEffects.values())
-        if ('layer' in effect && effect.layer.parentElement === next) this.effect.append(effect.layer);
+        if ('layer' in effect && effect.layer.parentElement === next)
+          this.effect.append(effect.layer);
     }
   }
 
@@ -3948,7 +4123,9 @@ export class SiglusDisplay {
     const [, size = 'bs2_', actor, arm] = codeParts;
     const actorPrefix = size + actor;
     const exists = (name: string) => this.files.has(`g00/${name}.g00`);
-    const base = [`${actorPrefix}_basex${arm}`, `${actorPrefix}_base${direction}${arm}`].find(exists);
+    const base = [`${actorPrefix}_basex${arm}`, `${actorPrefix}_base${direction}${arm}`].find(
+      exists,
+    );
     const face = [
       `${actorPrefix}_face${direction}${arm}1`,
       `${actorPrefix}_face${direction}x1`,
@@ -3963,13 +4140,18 @@ export class SiglusDisplay {
       const match = compactCastCode.exec(code.toLowerCase());
       if (!match) return [];
       const [, explicitSize, literal] = match;
-      const previous = this.castActorDirections?.get(literal!.slice(0, 3)) ??
+      const previous =
+        this.castActorDirections?.get(literal!.slice(0, 3)) ??
         this.castActorDirections?.get(literal!.slice(0, 2));
       const direction = previous?.direction ?? 4;
       const primarySize = explicitSize ?? previous?.prefix ?? 'bs2_';
-      const prefixes = explicitSize ? [explicitSize] : [...new Set([primarySize, 'bs2_', 'bs1_', 'bs3_'])];
+      const prefixes = explicitSize
+        ? [explicitSize]
+        : [...new Set([primarySize, 'bs2_', 'bs1_', 'bs3_'])];
       const sizes = prefixes.map((prefix) => this.castAtlasNames(prefix + literal, direction)!);
-      return [{primary: sizes[0]!, sizes, directions: [...new Set([direction, ...castDirections])]}];
+      return [
+        {primary: sizes[0]!, sizes, directions: [...new Set([direction, ...castDirections])]},
+      ];
     });
     const names = new Set([
       ...groups.map(({primary}) => primary.base),
@@ -3977,16 +4159,25 @@ export class SiglusDisplay {
       ...groups.map(({primary}) => `${primary.actorPrefix}_face001`),
       // A direction changes more often than the sprite size. Give each actor's
       // current size an early read before spending the budget on other sizes.
-      ...Array.from({length: 4}, (_, i) => groups.flatMap(({primary, directions}) => {
-        const {actorPrefix, arm} = primary;
-        const dir = directions[i];
-        const directionalFace = [`${actorPrefix}_face${dir}${arm}1`, `${actorPrefix}_face${dir}x1`]
-          .find((name) => this.files.has(`g00/${name}.g00`));
-        return [`${actorPrefix}_base${dir}${arm}`, directionalFace];
-      })).flat(),
-      ...groups.flatMap(({sizes}) => sizes.slice(1).map(({actorPrefix}) => `${actorPrefix}_face001`)),
-      ...Array.from({length: castDirections.length}, (_, i) => groups.flatMap(({sizes, directions}) =>
-        sizes.map(({actorPrefix, arm}) => `${actorPrefix}_base${directions[i]}${arm}`))).flat(),
+      ...Array.from({length: 4}, (_, i) =>
+        groups.flatMap(({primary, directions}) => {
+          const {actorPrefix, arm} = primary;
+          const dir = directions[i];
+          const directionalFace = [
+            `${actorPrefix}_face${dir}${arm}1`,
+            `${actorPrefix}_face${dir}x1`,
+          ].find((name) => this.files.has(`g00/${name}.g00`));
+          return [`${actorPrefix}_base${dir}${arm}`, directionalFace];
+        }),
+      ).flat(),
+      ...groups.flatMap(({sizes}) =>
+        sizes.slice(1).map(({actorPrefix}) => `${actorPrefix}_face001`),
+      ),
+      ...Array.from({length: castDirections.length}, (_, i) =>
+        groups.flatMap(({sizes, directions}) =>
+          sizes.map(({actorPrefix, arm}) => `${actorPrefix}_base${directions[i]}${arm}`),
+        ),
+      ).flat(),
     ]);
     // Only the actual draw decodes the chosen cut. The forecast stages compressed
     // data so an unused guess cannot allocate another large decoded atlas or bitmap.
@@ -3997,8 +4188,13 @@ export class SiglusDisplay {
       if (!name) continue;
       const path = `g00/${name}.g00`;
       const file = this.files.get(path);
-      if (!file || file.size > NEXT_CAST_ATLAS_BYTES || this.media.has(path) ||
-          this.castAtlasWarm?.bytes.has(file)) continue;
+      if (
+        !file ||
+        file.size > NEXT_CAST_ATLAS_BYTES ||
+        this.media.has(path) ||
+        this.castAtlasWarm?.bytes.has(file)
+      )
+        continue;
       const cache = this.nextCastAtlasBytes;
       let bytes = cache.get(file);
       if (!bytes) {
@@ -4038,7 +4234,8 @@ export class SiglusDisplay {
     const files = new Map<ByteSource, string>();
     const variants = new Set<string>();
     let size = 0;
-    const end = index === 0 ? literals.length : Math.min(literals.length, index + 4 * CAST_ATLAS_WARM_STEP);
+    const end =
+      index === 0 ? literals.length : Math.min(literals.length, index + 4 * CAST_ATLAS_WARM_STEP);
     for (let i = index; i < end && files.size < CAST_ATLAS_WARM_FILES; i++) {
       const match = compactCastCode.exec(literals[i]!);
       if (!match) continue;
@@ -4125,20 +4322,30 @@ export class SiglusDisplay {
   }
 
   private hasSeparateSpeaker(): boolean {
-    return Boolean(this.currentName && this.speakerMetrics.size > 0 &&
+    return Boolean(
+      this.currentName &&
+      this.speakerMetrics.size > 0 &&
       this.mwndLayout?.nameDispMode !== 2 &&
-      !(this.mwndLayout?.faceHideName && this.hasMessageFaces));
+      !(this.mwndLayout?.faceHideName && this.hasMessageFaces),
+    );
   }
 
   private mountNameplate(index: number): void {
     const asset = this.wakuAssets.get(index);
     this.nameplateFilter = asset?.filterFrame ? this.node(asset.filterFrame) : undefined;
     this.nameplateFrame = asset?.wakuFrame ? this.node(asset.wakuFrame) : undefined;
-    this.nameplate.replaceChildren(...[this.nameplateFilter, this.nameplateFrame].filter(
-      (layer): layer is HTMLCanvasElement => layer !== undefined,
-    ));
+    this.nameplate.replaceChildren(
+      ...[this.nameplateFilter, this.nameplateFrame].filter(
+        (layer): layer is HTMLCanvasElement => layer !== undefined,
+      ),
+    );
     if (this.nameplateFilter && asset?.filterFrame)
-      this.paintMessageFilter(asset.config, this.nameplateFilter, asset.filterFrame, this.lastFilterColor);
+      this.paintMessageFilter(
+        asset.config,
+        this.nameplateFilter,
+        asset.filterFrame,
+        this.lastFilterColor,
+      );
   }
 
   private updateSpeakerVisibility(): void {
@@ -4269,7 +4476,11 @@ export class SiglusDisplay {
             }
             return handle;
           }
-          const fragment: SiglusTextFragment = {text: segment.text, size: this.messageTextSize, penShift: this.currentPenShift()};
+          const fragment: SiglusTextFragment = {
+            text: segment.text,
+            size: this.messageTextSize,
+            penShift: this.currentPenShift(),
+          };
           if (color >= 0) fragment.color = color;
           if (rubyText && !rubyAttached) {
             fragment.ruby = rubyText;
@@ -4278,11 +4489,15 @@ export class SiglusDisplay {
           const node = document.createTextNode(segment.text);
           (this.fragmentDomNodes ??= new WeakMap()).set(fragment, node);
           this.currentText.push(fragment);
-          if (colorCss || fragment.size !== this.defaultTextSize || (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
+          if (
+            colorCss ||
+            fragment.size !== this.defaultTextSize ||
+            (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))
+          ) {
             const span = document.createElement('span');
             if (colorCss) span.style.color = colorCss;
             if (fragment.size !== this.defaultTextSize) span.style.fontSize = `${fragment.size}px`;
-            if ((fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
+            if (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0)) {
               span.style.position = 'relative';
               span.style.left = `${fragment.penShift!.x}px`;
               span.style.top = `${fragment.penShift!.y}px`;
@@ -4340,7 +4555,12 @@ export class SiglusDisplay {
         };
       }
     }
-    const fragment: SiglusTextFragment = {text: value, ruby: this.ruby || undefined, size: this.messageTextSize, penShift: this.currentPenShift()};
+    const fragment: SiglusTextFragment = {
+      text: value,
+      ruby: this.ruby || undefined,
+      size: this.messageTextSize,
+      penShift: this.currentPenShift(),
+    };
     if (color >= 0) fragment.color = color;
     const colorCss = color >= 0 ? this.tableColor(color) : undefined;
     const node = document.createTextNode(value);
@@ -4358,10 +4578,13 @@ export class SiglusDisplay {
         : 'position:absolute;bottom:calc(50% + var(--siglus-ruby-offset));left:50%;transform:translateX(-50%);line-height:1;user-select:none';
       annotation.style.fontSize = 'var(--siglus-ruby-size)';
       annotation.textContent = value ? fragment.ruby : '';
-      if (fragment.size !== this.defaultTextSize || (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
+      if (
+        fragment.size !== this.defaultTextSize ||
+        (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))
+      ) {
         const baseSpan = document.createElement('span');
         if (fragment.size !== this.defaultTextSize) baseSpan.style.fontSize = `${fragment.size}px`;
-        if ((fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
+        if (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0)) {
           baseSpan.style.position = 'relative';
           baseSpan.style.left = `${fragment.penShift!.x}px`;
           baseSpan.style.top = `${fragment.penShift!.y}px`;
@@ -4371,11 +4594,15 @@ export class SiglusDisplay {
       } else ruby.append(node, annotation);
       this.text.append(ruby);
       this.ruby = '';
-    } else if (colorCss || fragment.size !== this.defaultTextSize || (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
+    } else if (
+      colorCss ||
+      fragment.size !== this.defaultTextSize ||
+      (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))
+    ) {
       const span = document.createElement('span');
       if (colorCss) span.style.color = colorCss;
       if (fragment.size !== this.defaultTextSize) span.style.fontSize = `${fragment.size}px`;
-      if ((fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))) {
+      if (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0)) {
         span.style.position = 'relative';
         span.style.left = `${fragment.penShift!.x}px`;
         span.style.top = `${fragment.penShift!.y}px`;
@@ -4474,12 +4701,7 @@ export class SiglusDisplay {
 
   private playMessageOpenAnimation(anime: MwndAnimation): Promise<void> | undefined {
     this.cancelMessageVisibilityAnimation();
-    if (
-      anime.type <= 0 ||
-      anime.time <= 0 ||
-      typeof this.message.animate !== 'function'
-    )
-      return;
+    if (anime.type <= 0 || anime.time <= 0 || typeof this.message.animate !== 'function') return;
     const animation = this.message.animate(this.messageAnimationKeyframes(anime.type, false), {
       duration: anime.time,
       easing: 'ease-out',
@@ -4536,7 +4758,9 @@ export class SiglusDisplay {
     const applyStatic = (cur: ScreenEffectState): void => {
       const matrix = computeColorMatrix(cur);
       target.style.filter = matrix
-        ? siglusColorFilterUrl(this as unknown as SiglusDisplayMaskState, matrix, (filter) => siglusAppendColorMatrix(filter, matrix))
+        ? siglusColorFilterUrl(this as unknown as SiglusDisplayMaskState, matrix, (filter) =>
+            siglusAppendColorMatrix(filter, matrix),
+          )
         : '';
       const x = Math.trunc(cur.x ?? 0);
       const y = Math.trunc(cur.y ?? 0);
@@ -4596,7 +4820,9 @@ export class SiglusDisplay {
     } else {
       const matrix = computeColorMatrix(state);
       target.style.filter = matrix
-        ? siglusColorFilterUrl(this as unknown as SiglusDisplayMaskState, matrix, (filter) => siglusAppendColorMatrix(filter, matrix))
+        ? siglusColorFilterUrl(this as unknown as SiglusDisplayMaskState, matrix, (filter) =>
+            siglusAppendColorMatrix(filter, matrix),
+          )
         : '';
     }
     const sample = (t: number): boolean => {
@@ -4606,7 +4832,8 @@ export class SiglusDisplay {
         const v = evalObjectIntEvent(ev, t);
         if (v !== undefined) {
           running = true;
-          const clamped = prop >= 3 && prop <= 13 ? Math.max(0, Math.min(255, Math.trunc(v))) : Math.trunc(v);
+          const clamped =
+            prop >= 3 && prop <= 13 ? Math.max(0, Math.min(255, Math.trunc(v))) : Math.trunc(v);
           const key = propKeys[prop];
           if (key) (cur as unknown as Record<string, number>)[key] = clamped;
         }
@@ -4811,10 +5038,7 @@ export class SiglusDisplay {
       let paintedGraphic = primaryFrame;
       let paintedState: ButtonActionState | undefined;
       const applyState = (spec: ButtonActionState, patno: number) => {
-        const cutIndex = Math.max(
-          0,
-          Math.min(frames.length - 1, baseCut + patno + spec.cutOffset),
-        );
+        const cutIndex = Math.max(0, Math.min(frames.length - 1, baseCut + patno + spec.cutOffset));
         const graphic = frames[cutIndex] ?? primaryFrame;
         if (graphic !== paintedGraphic) {
           const context = canvas.getContext('2d')!;
@@ -4828,7 +5052,9 @@ export class SiglusDisplay {
         canvas.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
         const brightness = 1 + spec.bright / 255 - spec.dark / 255;
         canvas.style.filter =
-          Math.abs(brightness - 1) > 0.005 ? `brightness(${Math.max(0, brightness).toFixed(3)})` : '';
+          Math.abs(brightness - 1) > 0.005
+            ? `brightness(${Math.max(0, brightness).toFixed(3)})`
+            : '';
       };
 
       let element: HTMLElement;
@@ -4885,7 +5111,8 @@ export class SiglusDisplay {
         refresh: () => {
           const state = this.messageButtonStates.get(`${this.windowIndex}.${id}`);
           const patno = state?.patno ?? 0;
-          element.hidden = state?.visible === false ||
+          element.hidden =
+            state?.visible === false ||
             (!decorative && this.frameActionStateResolver?.(action) === 'hidden');
           if (element.hidden) return;
           if (decorative) {

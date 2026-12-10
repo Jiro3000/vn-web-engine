@@ -57,80 +57,101 @@ function read(file) {
   return fs.readFileSync(path.join(GAME_DIR, file));
 }
 
-test('Hoshi Ori Perfect Edition release identity and complete Scene.pck bytecode', {skip: !installed}, () => {
-  verifyPinnedDigests(GAME_DIR, digests);
-  const executable = read('SiglusEngine.exe');
-  const gameexe = read('Gameexe.dat');
-  const scenePack = read('Scene.pck');
-  assert.equal(executable.length, 9_604_608);
-  assert.equal(gameexe.length, 18_368);
-  assert.equal(scenePack.length, 20_138_386);
-  assert.deepEqual(readPeVersionStrings(executable).map(({values}) => values.FileVersion), ['1.1.137.0']);
+test(
+  'Hoshi Ori Perfect Edition release identity and complete Scene.pck bytecode',
+  {skip: !installed},
+  () => {
+    verifyPinnedDigests(GAME_DIR, digests);
+    const executable = read('SiglusEngine.exe');
+    const gameexe = read('Gameexe.dat');
+    const scenePack = read('Scene.pck');
+    assert.equal(executable.length, 9_604_608);
+    assert.equal(gameexe.length, 18_368);
+    assert.equal(scenePack.length, 20_138_386);
+    assert.deepEqual(
+      readPeVersionStrings(executable).map(({values}) => values.FileVersion),
+      ['1.1.137.0'],
+    );
 
-  const pack = new SiglusScenePack(scenePack);
-  const coverage = auditScenePackBytecode(pack, {
-    expectedSceneCount: 510,
-    exactInstructions: 3_550_750,
-  });
-  assert.equal(coverage.commandPaths.size, 688);
-  for (const command of additionalCommandPaths) {
-    assert.ok(coverage.commandPaths.has(command), `Missing command path ${command}`);
-  }
-  assert.equal(auditScenePackStack(pack), 3_544_996);
-});
-
-test('Hoshi Ori Perfect Edition Gameexe schema, backlog callback, and bundled fonts', {skip: !installed}, () => {
-  const config = new SiglusScenePack(read('Scene.pck')).configuration(read('Gameexe.dat'));
-  const coverage = auditGameexeCoverage(config, GAME_DIR, {
-    expectedScreenSize: '1920, 1080',
-    expectedMwndCount: 4,
-    expectedSpaceHide: [58, 79, 120],
-  });
-  assert.deepEqual(coverage.unclassified, []);
-  // Includes 4 OBJECT.<lo>-<hi>.* range directives (USE, SAVE, SPACE_HIDE).
-  assert.equal(config.size, 1_007);
-  assert.equal(config.get('SAVE.CNT'), '111');
-  assert.equal(config.get('QUICK_SAVE.CNT'), '11');
-  assert.equal(config.get('MSGBK.LOAD_CALL'), '"_00com", "$msgbk_btn_load"');
-  assert.equal(config.get('CONFIG.FONT.NAME'), '"モトヤLシータ゛3等幅"');
-  assert.equal(config.get('FONT_FILE.CNT'), '2');
-  for (const [index, file, family] of [
-    ['000', 'font02.ttf', 'MotoyaLCedar'],
-    ['001', 'font01.ttf', 'MotoyaLMaru'],
-  ]) {
-    assert.equal(config.get(`FONT_FILE.${index}.NAME`), `"${file}"`);
-    const faces = readSfntFontData(read(`dat/${file}`));
-    assert.equal(faces.length, 1);
-    assert.ok(faces[0].names.some(({unicode}) => unicode === family), file);
-  }
-});
-
-test('Hoshi Ori Perfect Edition packaged assets and exact JS/WASM WMA parity', {skip: !installed}, async () => {
-  assert.deepEqual(auditToneCurveFile(path.join(GAME_DIR, 'dat/tcdata.tcr')), [1, 2, 3, 30]);
-  await auditSiglusAssets(GAME_DIR, {
-    dbs: [
-      {file: 'dat/BGM_LIST.dbs', rows: 54, cols: 5},
-      {file: 'dat/CALENDAR.dbs', rows: 72, cols: 21},
-      {file: 'dat/name_chg.dbs', rows: 3, cols: 2},
-    ],
-    ganCount: 2,
-    omvCount: 40,
-    endingOmvPrefix: 'ed_',
-    endingOmvCount: 7,
-    bgmNwaCount: 55,
-    nwaCount: 582,
-    oggCount: 3,
-    ovkCount: 594,
-    g00Count: 3_895,
-    g00CutCount: 141_067,
-    sampleLimit: Infinity,
-  });
-  for (const [file, expectedRate] of [['logo.wmv', 44_100], ['OPMV.wmv', 48_000]]) {
-    const parity = auditWmaParity(path.join(GAME_DIR, 'mov', file), {
-      expectedCodec: 0x161,
-      expectedRate,
-      maxPackets: Infinity,
+    const pack = new SiglusScenePack(scenePack);
+    const coverage = auditScenePackBytecode(pack, {
+      expectedSceneCount: 510,
+      exactInstructions: 3_550_750,
     });
-    assert.equal(parity.maxDiff, 0, file);
-  }
-});
+    assert.equal(coverage.commandPaths.size, 688);
+    for (const command of additionalCommandPaths) {
+      assert.ok(coverage.commandPaths.has(command), `Missing command path ${command}`);
+    }
+    assert.equal(auditScenePackStack(pack), 3_544_996);
+  },
+);
+
+test(
+  'Hoshi Ori Perfect Edition Gameexe schema, backlog callback, and bundled fonts',
+  {skip: !installed},
+  () => {
+    const config = new SiglusScenePack(read('Scene.pck')).configuration(read('Gameexe.dat'));
+    const coverage = auditGameexeCoverage(config, GAME_DIR, {
+      expectedScreenSize: '1920, 1080',
+      expectedMwndCount: 4,
+      expectedSpaceHide: [58, 79, 120],
+    });
+    assert.deepEqual(coverage.unclassified, []);
+    // Includes 4 OBJECT.<lo>-<hi>.* range directives (USE, SAVE, SPACE_HIDE).
+    assert.equal(config.size, 1_007);
+    assert.equal(config.get('SAVE.CNT'), '111');
+    assert.equal(config.get('QUICK_SAVE.CNT'), '11');
+    assert.equal(config.get('MSGBK.LOAD_CALL'), '"_00com", "$msgbk_btn_load"');
+    assert.equal(config.get('CONFIG.FONT.NAME'), '"モトヤLシータ゛3等幅"');
+    assert.equal(config.get('FONT_FILE.CNT'), '2');
+    for (const [index, file, family] of [
+      ['000', 'font02.ttf', 'MotoyaLCedar'],
+      ['001', 'font01.ttf', 'MotoyaLMaru'],
+    ]) {
+      assert.equal(config.get(`FONT_FILE.${index}.NAME`), `"${file}"`);
+      const faces = readSfntFontData(read(`dat/${file}`));
+      assert.equal(faces.length, 1);
+      assert.ok(
+        faces[0].names.some(({unicode}) => unicode === family),
+        file,
+      );
+    }
+  },
+);
+
+test(
+  'Hoshi Ori Perfect Edition packaged assets and exact JS/WASM WMA parity',
+  {skip: !installed},
+  async () => {
+    assert.deepEqual(auditToneCurveFile(path.join(GAME_DIR, 'dat/tcdata.tcr')), [1, 2, 3, 30]);
+    await auditSiglusAssets(GAME_DIR, {
+      dbs: [
+        {file: 'dat/BGM_LIST.dbs', rows: 54, cols: 5},
+        {file: 'dat/CALENDAR.dbs', rows: 72, cols: 21},
+        {file: 'dat/name_chg.dbs', rows: 3, cols: 2},
+      ],
+      ganCount: 2,
+      omvCount: 40,
+      endingOmvPrefix: 'ed_',
+      endingOmvCount: 7,
+      bgmNwaCount: 55,
+      nwaCount: 582,
+      oggCount: 3,
+      ovkCount: 594,
+      g00Count: 3_895,
+      g00CutCount: 141_067,
+      sampleLimit: Infinity,
+    });
+    for (const [file, expectedRate] of [
+      ['logo.wmv', 44_100],
+      ['OPMV.wmv', 48_000],
+    ]) {
+      const parity = auditWmaParity(path.join(GAME_DIR, 'mov', file), {
+        expectedCodec: 0x161,
+        expectedRate,
+        maxPackets: Infinity,
+      });
+      assert.equal(parity.maxDiff, 0, file);
+    }
+  },
+);

@@ -9,7 +9,9 @@ import {ovkIndex} from '../dist/formats/siglus/sound.js';
 test('a save sound can finish decoding while a button sound starts on another voice', async () => {
   const started = [];
   let finishSave;
-  const save = new Promise((resolve) => { finishSave = resolve; });
+  const save = new Promise((resolve) => {
+    finishSave = resolve;
+  });
   const audio = Object.assign(Object.create(SiglusAudio.prototype), {
     nextSeVoice: 0,
     playing: new Map(),
@@ -17,7 +19,7 @@ test('a save sound can finish decoding while a button sound starts on another vo
     pendingPlayback: new Map(),
     pendingPromises: new Map(),
     context: {currentTime: 0},
-    effectBuffer: (name) => name === 'save' ? save : Promise.resolve({duration: 0.25}),
+    effectBuffer: (name) => (name === 'save' ? save : Promise.resolve({duration: 0.25})),
     start: (voice, _buffer, kind, {resource}) => started.push([voice, kind, resource]),
   });
   const pendingSave = audio.effect('se', 'save');
@@ -25,7 +27,10 @@ test('a save sound can finish decoding while a button sound starts on another vo
   assert.equal(audio.channelState('se'), 1);
   finishSave({duration: 0.4});
   await pendingSave;
-  assert.deepEqual(started, [['se:1', 'SE', 'button'], ['se:0', 'SE', 'save']]);
+  assert.deepEqual(started, [
+    ['se:1', 'SE', 'button'],
+    ['se:0', 'SE', 'save'],
+  ]);
   assert.equal(audio.channelState('se'), 0);
 });
 
@@ -123,7 +128,8 @@ test('disc-128: channel volume getters retain the script value and gain uses the
   const {audio} = mockAudio(t, []);
   audio.setLevel('ALL', 128);
   const player = Object.assign(Object.create(SiglusPlayer.prototype), {
-    game: {config: new Map()}, audio,
+    game: {config: new Map()},
+    audio,
   });
   const call = (path, ...args) => player.command({path, args, named: []});
   for (const [channel, kind, set, get] of [
@@ -201,16 +207,30 @@ test('BGM resume retains the fading branch and honors delayed resume (#118)', as
 
 test('character volume and enable controls use Gameexe defaults and group bounds', async (t) => {
   const storage = new Map([
-    ['', JSON.stringify({characters: [[2, 30], [12, 100]], mutedCharacters: [2, 12]})],
+    [
+      '',
+      JSON.stringify({
+        characters: [
+          [2, 30],
+          [12, 100],
+        ],
+        mutedCharacters: [2, 12],
+      }),
+    ],
   ]);
-  const {audio} = mockAudio(t, [], [
-    ['CHRKOE.CNT', '3'],
-    ['CHRKOE.001', '"Muted, by default", 1, "", 0, 95, (17)'],
-    ['CHRKOE.002', '"Legacy group", 1, "", (21)'],
-  ], {
-    getItem: (key) => storage.get(key),
-    setItem: (key, value) => storage.set(key, value),
-  });
+  const {audio} = mockAudio(
+    t,
+    [],
+    [
+      ['CHRKOE.CNT', '3'],
+      ['CHRKOE.001', '"Muted, by default", 1, "", 0, 95, (17)'],
+      ['CHRKOE.002', '"Legacy group", 1, "", (21)'],
+    ],
+    {
+      getItem: (key) => storage.get(key),
+      setItem: (key, value) => storage.set(key, value),
+    },
+  );
   const player = Object.assign(Object.create(SiglusPlayer.prototype), {
     game: {config: new Map()},
     audio,
@@ -227,7 +247,10 @@ test('character volume and enable controls use Gameexe defaults and group bounds
   await call(186, 1, 120);
   assert.equal(audio.characterEnabled(1), true);
   assert.equal(audio.characterLevel(1), 120);
-  assert.deepEqual(JSON.parse(storage.get('')).characterSwitches, [[2, false], [1, true]]);
+  assert.deepEqual(JSON.parse(storage.get('')).characterSwitches, [
+    [2, false],
+    [1, true],
+  ]);
   await call(144, 1);
   await call(187, 1);
   await call(144, 2);
@@ -245,10 +268,14 @@ test('character volume and enable controls use Gameexe defaults and group bounds
 });
 
 test('voice and PCM playback use only explicitly assigned character groups', async (t) => {
-  const {audio} = mockAudio(t, [], [
-    ['CHRKOE.CNT', '3'],
-    ['CHRKOE.002', '"Group 2", 1, "", (17)'],
-  ]);
+  const {audio} = mockAudio(
+    t,
+    [],
+    [
+      ['CHRKOE.CNT', '3'],
+      ['CHRKOE.002', '"Group 2", 1, "", (17)'],
+    ],
+  );
   const started = [];
   audio.voiceBuffer = async () => ({duration: 1});
   audio.start = (_channel, _buffer, _kind, options) => started.push(options.character);
@@ -271,7 +298,11 @@ test('pcm pause/resume preserves absolute position across segments (#23)', async
   audio.pausePcm(1, 0);
   assert.equal(audio.preparedPcm.get('pcm1').start, 2, 'first pause folds elapsed into start');
   audio.resumePcm(1, 0);
-  assert.deepEqual(context.sources.at(-1).started, [12, 2], 'resume continues at absolute position 2s');
+  assert.deepEqual(
+    context.sources.at(-1).started,
+    [12, 2],
+    'resume continues at absolute position 2s',
+  );
   context.currentTime = 13;
   audio.pausePcm(1, 0);
   assert.equal(
@@ -294,14 +325,22 @@ test('pcm pause/resume preserves absolute position across segments (#23)', async
   });
   context.currentTime = 20;
   await audio.pcm(2, {resource: 'theme', bgmName: 'theme', loop: false});
-  assert.deepEqual(context.sources.at(-1).started, [20, 2, 8], 'bgm-sourced play starts at track start (loopEnd-start=8)');
+  assert.deepEqual(
+    context.sources.at(-1).started,
+    [20, 2, 8],
+    'bgm-sourced play starts at track start (loopEnd-start=8)',
+  );
   context.currentTime = 21;
   audio.pausePcm(2, 0);
   const prepared = audio.preparedPcm.get('pcm2');
   assert.equal(prepared.start, 3, 'bgm offset folded into absolute pause position');
   assert.equal(prepared.bgm.loopEnd, 10, 'bgm loopEnd retained');
   audio.resumePcm(2, 0);
-  assert.deepEqual(context.sources.at(-1).started, [21, 3, 7], 'resume continues at 3s for remaining 7s');
+  assert.deepEqual(
+    context.sources.at(-1).started,
+    [21, 3, 7],
+    'resume continues at 3s for remaining 7s',
+  );
   context.currentTime = 22;
   audio.pausePcm(2, 0);
   assert.equal(audio.preparedPcm.get('pcm2').start, 4, 'bgm-sourced second pause accumulates');
@@ -373,9 +412,11 @@ test('a BGM prepare supersedes an in-flight play and is cancelled by reset', asy
 });
 
 test('non-looping PCM using a BGM alias stops at its configured end sample', async (t) => {
-  const {audio, context} = mockAudio(t, [['bgm/shared.ogg', source(vorbisHeader(48000))]], [
-    ['BGM.000', '"excerpt", "shared", 48000, 144000, 96000'],
-  ]);
+  const {audio, context} = mockAudio(
+    t,
+    [['bgm/shared.ogg', source(vorbisHeader(48000))]],
+    [['BGM.000', '"excerpt", "shared", 48000, 144000, 96000']],
+  );
   await audio.pcm(2, {resource: 'excerpt', bgmName: 'excerpt', loop: false});
   assert.deepEqual(context.sources.at(-1).started, [10, 1, 2]);
   assert.equal(audio.channelRemainingMs('pcm2'), 2000);
@@ -385,7 +426,10 @@ test('a checkpoint preserves a looping PCM request before its audio is decoded',
   const {audio, context} = mockAudio(t, []);
   const ambient = {resource: 'rain', loop: true};
   let finishDecode;
-  audio.effectBuffer = () => new Promise((resolve) => { finishDecode = resolve; });
+  audio.effectBuffer = () =>
+    new Promise((resolve) => {
+      finishDecode = resolve;
+    });
   const starting = audio.pcm(2, ambient);
   const checkpoint = audio.pcmCheckpoint();
   audio.resetPlayback();
@@ -541,9 +585,11 @@ test('large NWA BGM schedules a bounded PCM window with a sample-exact loop', as
       return bytes;
     },
   };
-  const {audio, context} = mockAudio(t, [['bgm/shared.nwa', file]], [
-    ['BGM.000', '"intro", "shared", 90000, 96000, 95998'],
-  ]);
+  const {audio, context} = mockAudio(
+    t,
+    [['bgm/shared.nwa', file]],
+    [['BGM.000', '"intro", "shared", 90000, 96000, 95998']],
+  );
   await audio.bgm('intro');
   await new Promise(setImmediate);
   const playback = context.sources[0];
@@ -554,7 +600,11 @@ test('large NWA BGM schedules a bounded PCM window with a sample-exact loop', as
   assert.equal(samples[6000], (95998 % 16384) / 32768);
   assert.equal(samples[6001], samples[5999]);
   assert.equal(samples[6002], samples[6000]);
-  assert.deepEqual(reads, [[0, 44], [180044, 12000], [192040, 4]]);
+  assert.deepEqual(reads, [
+    [0, 44],
+    [180044, 12000],
+    [192040, 4],
+  ]);
   assert.ok(context.sources.length > 1 && context.sources.length <= 4);
   audio.stop('bgm');
   assert.equal(audio.channelState('bgm'), 0);
@@ -691,13 +741,43 @@ test('ovkIndex is first-match and tolerant of corrupt or truncated tables (#98)'
     return b;
   };
   // Duplicate id: first match wins (native search stops at 0x611a89).
-  let idx = await ovkIndex(source(bank([{size: 10, offset: 100, id: 7}, {size: 20, offset: 200, id: 7}], 2)));
+  let idx = await ovkIndex(
+    source(
+      bank(
+        [
+          {size: 10, offset: 100, id: 7},
+          {size: 20, offset: 200, id: 7},
+        ],
+        2,
+      ),
+    ),
+  );
   assert.deepEqual(idx.get(7), {offset: 100, size: 10});
   // Offset -1 sentinel on the first match blocks the later duplicate.
-  idx = await ovkIndex(source(bank([{size: 10, offset: 0xffffffff, id: 7}, {size: 20, offset: 200, id: 7}], 2)));
+  idx = await ovkIndex(
+    source(
+      bank(
+        [
+          {size: 10, offset: 0xffffffff, id: 7},
+          {size: 20, offset: 200, id: 7},
+        ],
+        2,
+      ),
+    ),
+  );
   assert.equal(idx.get(7).offset, 0xffffffff);
   // An out-of-range unrelated entry does not poison the whole bank.
-  idx = await ovkIndex(source(bank([{size: 10, offset: 99999, id: 1}, {size: 20, offset: 200, id: 7}], 2)));
+  idx = await ovkIndex(
+    source(
+      bank(
+        [
+          {size: 10, offset: 99999, id: 1},
+          {size: 20, offset: 200, id: 7},
+        ],
+        2,
+      ),
+    ),
+  );
   assert.deepEqual(idx.get(7), {offset: 200, size: 20});
   // Truncated table (declared 2, bytes for ~1.5): present entry still resolves.
   const trunc = bank([{size: 10, offset: 100, id: 7}], 2).subarray(0, 28);
@@ -767,7 +847,11 @@ test('Siglus next-line scan resolves literal branches without mutating VM state'
     new DataView(b).setInt32(0, v | 0, true);
     bytes.push(...new Uint8Array(b));
   };
-  const pushInt = (v) => { u8(2); i32(10); i32(v); };
+  const pushInt = (v) => {
+    u8(2);
+    i32(10);
+    i32(v);
+  };
   const cmdKoe = (id, ch = 5) => {
     u8(8); // CD_ELM_POINT
     pushInt(18); // global.koe
@@ -775,23 +859,32 @@ test('Siglus next-line scan resolves literal branches without mutating VM state'
     pushInt(ch);
     u8(48); // CD_COMMAND
     i32(0); // overload
-    i32(2); i32(10); i32(10); // args: (int, int)
+    i32(2);
+    i32(10);
+    i32(10); // args: (int, int)
     i32(0); // named count
     i32(0); // retForm = void
     i32(0); // trailing readFlag (0x12 is in readFlagGlobalRoots)
   };
 
   cmdKoe(110100067);
-  u8(16); i32(0); // unconditional jump to label 0 (later in stream -> exercises label follow cleanly)
+  u8(16);
+  i32(0); // unconditional jump to label 0 (later in stream -> exercises label follow cleanly)
   const label0 = bytes.length;
-  pushInt(2); pushInt(2);
-  u8(34); i32(10); i32(10); u8(16); // 2 == 2
-  u8(17); i32(1);
+  pushInt(2);
+  pushInt(2);
+  u8(34);
+  i32(10);
+  i32(10);
+  u8(16); // 2 == 2
+  u8(17);
+  i32(1);
   cmdKoe(110100998);
   const label1 = bytes.length;
   cmdKoe(110100072);
   u8(5); // a runtime property cannot be resolved by the read-only scan
-  u8(17); i32(0);
+  u8(17);
+  i32(0);
   cmdKoe(110100999);
   u8(0);
 
@@ -830,16 +923,35 @@ test('Siglus next-line scan stops at text and never reads through a choice', () 
     wordOp(8);
     for (const element of path) push(10, element);
     if (form !== undefined) push(form, arg);
-    wordOp(48, 0, ...(form === undefined ? [0] : [1, form]), 0, 0,
-      ...(readFlag === undefined ? [] : [readFlag]));
+    wordOp(
+      48,
+      0,
+      ...(form === undefined ? [0] : [1, form]),
+      0,
+      0,
+      ...(readFlag === undefined ? [] : [readFlag]),
+    );
   }
-  const frame = {pc: 0, points: [], stack: [], scene: {
-    strings: ['bg01', 'clip', 'next line', 'ab22_09', 'cd13_01', 'ab22_09_act_', 'ef11_02'],
-  }};
+  const frame = {
+    pc: 0,
+    points: [],
+    stack: [],
+    scene: {
+      strings: ['bg01', 'clip', 'next line', 'ab22_09', 'cd13_01', 'ab22_09_act_', 'ef11_02'],
+    },
+  };
   const vm = Object.assign(Object.create(SiglusVm.prototype), {
     frames: [frame],
     sceneJumps: new Map(),
-    pack: {commandNames: ['$bg_set', '$$change_bs_face', '$$init_bs_async_change_time', '$$create_bs_object', '$$create_face']},
+    pack: {
+      commandNames: [
+        '$bg_set',
+        '$$change_bs_face',
+        '$$init_bs_async_change_time',
+        '$$create_bs_object',
+        '$$create_face',
+      ],
+    },
   });
   command([0x7e000002]);
   command([0x7e000000], 20, 0);
@@ -877,19 +989,33 @@ test('Siglus reveal lookahead crosses one page pause and leaves the next pause i
     for (const word of words)
       bytes.push(word & 255, (word >>> 8) & 255, (word >>> 16) & 255, (word >>> 24) & 255);
   };
-  const page = () => { op(8); op(2, 10, 14); op(48, 0, 0, 0, 0); };
+  const page = () => {
+    op(8);
+    op(2, 10, 14);
+    op(48, 0, 0, 0, 0);
+  };
   const cast = (index) => {
-    op(8); op(2, 10, 0x7e000000); op(2, 20, index); op(48, 0, 1, 20, 0, 0);
+    op(8);
+    op(2, 10, 0x7e000000);
+    op(2, 20, index);
+    op(48, 0, 1, 20, 0, 0);
   };
   cast(0);
   page();
   cast(1);
   page();
   cast(2);
-  const frame = {pc: 0, points: [], stack: [], scene: {strings: ['ab22_09', 'cd13_01', 'ef11_02']},
-    code: new DataView(Uint8Array.from(bytes).buffer)};
+  const frame = {
+    pc: 0,
+    points: [],
+    stack: [],
+    scene: {strings: ['ab22_09', 'cd13_01', 'ef11_02']},
+    code: new DataView(Uint8Array.from(bytes).buffer),
+  };
   const vm = Object.assign(Object.create(SiglusVm.prototype), {
-    frames: [frame], sceneJumps: new Map(), pack: {commandNames: ['$$create_bs_object']},
+    frames: [frame],
+    sceneJumps: new Map(),
+    pack: {commandNames: ['$$create_bs_object']},
   });
   assert.deepEqual(vm.peekNextLineAssets(), [{kind: 'cast', name: 'ab22_09'}]);
   assert.deepEqual(vm.peekNextLineAssets(8, 384, true), [{kind: 'cast', name: 'cd13_01'}]);
@@ -953,8 +1079,8 @@ test('SiglusAudio.level parses CONFIG.VOLUME.* with %d prefix grammar and [0,255
       ['CONFIG.VOLUME.BGM', '128'],
       ['CONFIG.VOLUME.KOE', '300'], // > 255 -> preset 255
       ['CONFIG.VOLUME.PCM', '-10'], // < 0 -> preset 255
-      ['CONFIG.VOLUME.SE', 'abc'],  // non-numeric -> preset 255
-      ['CONFIG.VOLUME.MOV', '0'],   // boundary 0 accepted
+      ['CONFIG.VOLUME.SE', 'abc'], // non-numeric -> preset 255
+      ['CONFIG.VOLUME.MOV', '0'], // boundary 0 accepted
     ],
   );
   assert.equal(audio.level('ALL'), 200);
@@ -978,7 +1104,7 @@ test('Wave-6 Batch 6 (#166-#167): ovkIndex signed/bounded count, playBgmStream v
   hv.setInt32(0, 0x0800_0000, true); // 134M entries declared, only 1 present
   hv.setUint32(4, 128, true); // size
   hv.setUint32(8, 256, true); // offset
-  hv.setUint32(12, 7, true);  // id = 7
+  hv.setUint32(12, 7, true); // id = 7
   const hugeEntries = await ovkIndex(new BlobSource(new Blob([hugeBuf])));
   assert.deepEqual(hugeEntries.get(7), {offset: 256, size: 128});
   assert.deepEqual(hugeEntries.get(0), {offset: 0, size: 0});
@@ -994,11 +1120,22 @@ test('Wave-6 Batch 6 (#166-#167): ovkIndex signed/bounded count, playBgmStream v
   };
   context.currentTime = 5;
   audio.playBgmStream(
-    {name: 'stream_bgm', stream: fakeStream, sourceRate: 48000, start: 0, loop: true, loopStart: 0, loopEnd: 10},
+    {
+      name: 'stream_bgm',
+      stream: fakeStream,
+      sourceRate: 48000,
+      start: 0,
+      loop: true,
+      loopStart: 0,
+      loopEnd: 10,
+    },
     1000,
     0,
   );
-  assert.ok(audio.fadeRemaining('bgm') >= 1000, `expected stream fadeRemaining >= 1000, got ${audio.fadeRemaining('bgm')}`);
+  assert.ok(
+    audio.fadeRemaining('bgm') >= 1000,
+    `expected stream fadeRemaining >= 1000, got ${audio.fadeRemaining('bgm')}`,
+  );
   audio.stop('bgm');
 
   // #167b: script.start_bgm_fade ducks duck1 (BGM / applyAllVolume) ONLY, NOT duck2 (bgmFadeTarget / BGMFADE2) (0x682367..0x6823cc)
@@ -1027,14 +1164,18 @@ test('Wave-6 Batch 9 (#175): BGMFADE2 defaults (500ms), CHRKOE.CNT [0,256] %d va
   assert.equal(defAudio.characterGroupCount, 64);
 
   // Explicit 0, %d comments, out-of-range CHRKOE.CNT (>256 or <0 retains 64), and ONOFF %d
-  const {audio: cfgAudio} = mockAudio(t, [], [
-    ['BGMFADE2.IN_START_TIME', '100 ; start'],
-    ['BGMFADE2.IN_TIME_LEN', '0 ; instant'],
-    ['BGMFADE2.OUT_TIME_LEN', '250 ; fade'],
-    ['CHRKOE.CNT', '300'], // > 256 -> retains preset 64
-    ['CONFIG.VOLUME.SE_ONOFF', '0 ; muted'],
-    ['CONFIG.VOLUME.BGM_ONOFF', '00'],
-  ]);
+  const {audio: cfgAudio} = mockAudio(
+    t,
+    [],
+    [
+      ['BGMFADE2.IN_START_TIME', '100 ; start'],
+      ['BGMFADE2.IN_TIME_LEN', '0 ; instant'],
+      ['BGMFADE2.OUT_TIME_LEN', '250 ; fade'],
+      ['CHRKOE.CNT', '300'], // > 256 -> retains preset 64
+      ['CONFIG.VOLUME.SE_ONOFF', '0 ; muted'],
+      ['CONFIG.VOLUME.BGM_ONOFF', '00'],
+    ],
+  );
   assert.equal(cfgAudio.bgmFadeInStart, 0.1);
   assert.equal(cfgAudio.bgmFadeInLen, 0);
   assert.equal(cfgAudio.bgmFadeOutLen, 0.25);
@@ -1051,7 +1192,11 @@ test('Pillar2 #143: voice .vol.csv lip curve side-loads with stof semantics (1.1
   const wave = new Uint8Array(44);
   const wav = new DataView(wave.buffer);
   const encoder = new TextEncoder();
-  for (const [offset, tag] of [[0, 'RIFF'], [8, 'WAVEfmt '], [36, 'data']])
+  for (const [offset, tag] of [
+    [0, 'RIFF'],
+    [8, 'WAVEfmt '],
+    [36, 'data'],
+  ])
     wave.set(encoder.encode(tag), offset);
   wav.setUint32(4, 36, true);
   wav.setUint32(16, 16, true);
@@ -1096,7 +1241,11 @@ test('Pillar2 #143: voice .vol.csv lip curve side-loads with stof semantics (1.1
   assert.deepEqual([...audio.currentVoiceLipCurve()], [], 'missing csv leaves an empty curve');
 
   await audio.voice(100009);
-  assert.deepEqual([...audio.currentVoiceLipCurve()], [], 'empty csv leaves an empty curve without throwing');
+  assert.deepEqual(
+    [...audio.currentVoiceLipCurve()],
+    [],
+    'empty csv leaves an empty curve without throwing',
+  );
 
   // stof is a prefix conversion: trailing junk after a valid prefix is
   // accepted (endptr moved), only no-conversion throws (0x612355).

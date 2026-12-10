@@ -50,8 +50,8 @@ export function updateSiglusHold(entry: SiglusHoldEntry, down: boolean, nowMs: n
 /** Native peek leaf 0x6c0910: state 0 -> accum >= 500 (unsigned jb), state 1 -> >= 30 (setae), else 0. */
 export function peekSiglusHold(entry: SiglusHoldEntry | undefined): number {
   if (!entry) return 0;
-  if (entry.state === 0) return (entry.accum >>> 0) >= 500 ? 1 : 0;
-  if (entry.state === 1) return (entry.accum >>> 0) >= 30 ? 1 : 0;
+  if (entry.state === 0) return entry.accum >>> 0 >= 500 ? 1 : 0;
+  if (entry.state === 1) return entry.accum >>> 0 >= 30 ? 1 : 0;
   return 0;
 }
 
@@ -59,14 +59,14 @@ export function peekSiglusHold(entry: SiglusHoldEntry | undefined): number {
 export function consumeSiglusHold(entry: SiglusHoldEntry | undefined): number {
   if (!entry || entry.downFlag !== 1) return 0;
   if (entry.state === 0) {
-    if ((entry.accum >>> 0) < 500) return 0;
+    if (entry.accum >>> 0 < 500) return 0;
     entry.accum = (entry.accum - 500) | 0;
     entry.downFlag = 0;
     entry.state = 1;
     return 1;
   }
   if (entry.state === 1) {
-    if ((entry.accum >>> 0) < 30) return 0;
+    if (entry.accum >>> 0 < 30) return 0;
     entry.accum = (entry.accum - 30) | 0;
     entry.downFlag = 0;
     return 1;
@@ -89,11 +89,13 @@ export class SiglusJoypad {
     // Raw native sampler state (0x6c15da..0x6c1622 copies): signed int16
     // axes LX/LY/RX/RY and unsigned trigger bytes; absent gamepad zeroes.
     if (gamepad?.mapping === 'standard') {
-      const toAxis = (v: number) =>
-        Math.max(-32768, Math.min(32767, Math.round((v ?? 0) * 32767)));
+      const toAxis = (v: number) => Math.max(-32768, Math.min(32767, Math.round((v ?? 0) * 32767)));
       this.axesRaw = [0, 1, 2, 3].map((i) => toAxis(gamepad.axes[i] ?? 0));
       const toTrigger = (v: number) => Math.max(0, Math.min(255, Math.round((v ?? 0) * 255)));
-      this.triggersRaw = [toTrigger(gamepad.buttons[6]?.value ?? 0), toTrigger(gamepad.buttons[7]?.value ?? 0)];
+      this.triggersRaw = [
+        toTrigger(gamepad.buttons[6]?.value ?? 0),
+        toTrigger(gamepad.buttons[7]?.value ?? 0),
+      ];
     } else {
       this.axesRaw = [0, 0, 0, 0];
       this.triggersRaw = [0, 0];
@@ -109,7 +111,10 @@ export class SiglusJoypad {
       // 10/11, L3/R3) -> codes 24/25 via seta, unaffected by swap flags.
       if (gamepad.buttons[10]?.pressed) held.add(24);
       if (gamepad.buttons[11]?.pressed) held.add(25);
-      for (const [stick, x, y] of [[16, 0, 1], [20, 2, 3]] as const) {
+      for (const [stick, x, y] of [
+        [16, 0, 1],
+        [20, 2, 3],
+      ] as const) {
         const axisX = gamepad.axes[x] ?? 0;
         const axisY = gamepad.axes[y] ?? 0;
         if (axisY <= -0.5) held.add(stick);

@@ -54,9 +54,11 @@ test('Tsukikana engine fixes: global 115, cgtable 78.*, pcmevent 52.* oneshot/lo
   assert.match(playerSrc, /0x623b80[\s\S]{0,600}this\.setUserMessageHidden\(true\)/);
 
   // 5. Backlog slider track must be appended BEFORE MSG_UP_BTN / MSG_DOWN_BTN so down arrow is hit-testable
-  const trackIdx = displaySrc.indexOf('overlay.append(track);');
-  const upIdx = displaySrc.indexOf("makeButton('MSG_UP_BTN'");
-  const downIdx = displaySrc.indexOf("makeButton('MSG_DOWN_BTN'");
+  // (backlog UI extracted from display.ts to display-ui.ts in slice 20)
+  const displayUiSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display-ui.ts'), 'utf8');
+  const trackIdx = displayUiSrc.indexOf('overlay.append(track);');
+  const upIdx = displayUiSrc.indexOf("makeButton('MSG_UP_BTN'");
+  const downIdx = displayUiSrc.indexOf("makeButton('MSG_DOWN_BTN'");
   assert.ok(trackIdx > 0 && upIdx > 0 && downIdx > 0);
   assert.ok(
     trackIdx < upIdx && trackIdx < downIdx,
@@ -86,7 +88,9 @@ test(
       'mov/OP.wmv': 'ddc14584ef8b0f8f3ebaf6260da7c635be291afc56f3069793ba3354aeef2558',
     });
 
-    const pack = new SiglusScenePack(new Uint8Array(fs.readFileSync(path.join(TK_DIR, 'Scene.pck'))));
+    const pack = new SiglusScenePack(
+      new Uint8Array(fs.readFileSync(path.join(TK_DIR, 'Scene.pck'))),
+    );
     auditScenePackBytecode(pack, {
       expectedSceneCount: 326,
       exactInstructions: 3_188_290,
@@ -98,8 +102,12 @@ test(
   'Tsuki no Kanata de Aimashou Gameexe.dat 100% schema coverage & 1920x1080 static geometry invariants',
   {skip: !HAS_TK},
   () => {
-    const pack = new SiglusScenePack(new Uint8Array(fs.readFileSync(path.join(TK_DIR, 'Scene.pck'))));
-    const cfg = pack.configuration(new Uint8Array(fs.readFileSync(path.join(TK_DIR, 'Gameexe.dat'))));
+    const pack = new SiglusScenePack(
+      new Uint8Array(fs.readFileSync(path.join(TK_DIR, 'Scene.pck'))),
+    );
+    const cfg = pack.configuration(
+      new Uint8Array(fs.readFileSync(path.join(TK_DIR, 'Gameexe.dat'))),
+    );
 
     assert.deepEqual(parseMwndColors(cfg, 0), {
       mojiColor: 0,

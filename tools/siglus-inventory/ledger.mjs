@@ -199,7 +199,7 @@ export function scanScenePackPaths(pack) {
             const norm = normalizeElement(el);
             if (norm) bump(propertyPaths, norm);
           }
-          if (el.length === 2 && el[0] === 83 && (el[1] >>> 24) === 125) {
+          if (el.length === 2 && el[0] === 83 && el[1] >>> 24 === 125) {
             const declForm = [...declarations.values()][el[1] & 0xffff];
             if (declForm !== undefined && ![0, 10, 20, 30].includes(declForm)) {
               points.push(stack.length);
@@ -314,10 +314,7 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   const objectMediaCommandsSrc =
     sourceText['src/engines/siglus/object-media-commands.ts'] ??
     (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/object-media-commands.ts'))
-      ? fs.readFileSync(
-          path.join(REPO_ROOT, 'src/engines/siglus/object-media-commands.ts'),
-          'utf8',
-        )
+      ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/object-media-commands.ts'), 'utf8')
       : '');
   const mwndCommandsSrc =
     sourceText['src/engines/siglus/mwnd-commands.ts'] ??
@@ -329,6 +326,23 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/system-commands.ts'))
       ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/system-commands.ts'), 'utf8')
       : '');
+  // Extracted modules consulted below for roots whose handlers moved out of
+  // player.ts (slices 01-20). Loaded from sourceText when the caller scanned
+  // the workspace, else from disk, mirroring the loaders above.
+  const loadExtracted = (file) =>
+    sourceText[`src/engines/siglus/${file}`] ??
+    (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus', file))
+      ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus', file), 'utf8')
+      : '');
+  const audioDispatchSrc = loadExtracted('audio-dispatch.ts');
+  const backlogStateSrc = loadExtracted('backlog-state.ts');
+  const buttonGroupsSrc = loadExtracted('button-groups.ts');
+  const cursorShortcutsSrc = loadExtracted('cursor-shortcuts.ts');
+  const displayQuakeSrc = loadExtracted('display-quake.ts');
+  const frameActionsSrc = loadExtracted('frame-actions.ts');
+  const inputStateSrc = loadExtracted('input-state.ts');
+  const namaeCgtableSrc = loadExtracted('namae-cgtable.ts');
+  const wipePipelineSrc = loadExtracted('wipe-pipeline.ts');
   if (PLATFORM_BOUNDARY_PATHS.has(pathStr)) {
     return {implemented: false, handler: 'platform_boundary'};
   }
@@ -345,11 +359,18 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   if (root === '83') {
     const member = Number(parts.at(-1));
     if (kind === 'property') {
-      return {implemented: vmSrc.includes('private property('), handler: 'src/engines/siglus/vm.ts#property'};
+      return {
+        implemented: vmSrc.includes('private property('),
+        handler: 'src/engines/siglus/vm.ts#property',
+      };
     }
     const ok =
-      (parts[1] === '0' && member === 10 && vmSrc.includes('path[0] === localRoot && path[1] === 0 && path[2] === 10')) ||
-      (parts[1] === '1' && member === 3 && vmSrc.includes('path[0] === localRoot && path[1] === 1 && path[2] === 3')) ||
+      (parts[1] === '0' &&
+        member === 10 &&
+        vmSrc.includes('path[0] === localRoot && path[1] === 0 && path[2] === 10')) ||
+      (parts[1] === '1' &&
+        member === 3 &&
+        vmSrc.includes('path[0] === localRoot && path[1] === 1 && path[2] === 3')) ||
       (vmSrc.includes('private stringCommand(') && member >= 0 && member <= 13) ||
       (vmSrc.includes('this.setList(') && [1, 2, 3, 4, 8, 9, 10].includes(member));
     return {implemented: ok, handler: 'src/engines/siglus/vm.ts#execute'};
@@ -368,12 +389,17 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
               objectPropertiesSrc.includes('INTLIST_BIT_WIDTH[list]')));
         return {implemented: ok, handler: 'src/engines/siglus/object-properties.ts#siglusProperty'};
       }
-      return {implemented: vmSrc.includes('private property('), handler: 'src/engines/siglus/vm.ts#property'};
+      return {
+        implemented: vmSrc.includes('private property('),
+        handler: 'src/engines/siglus/vm.ts#property',
+      };
     }
     const last = Number(parts.at(-1));
     if (rootNum === 32 && parts[1] === '3' && last === 8) {
       return {
-        implemented: playerSrc.includes('if (root === 32 && member === 3 && path.length === 3 && path[2] === 8)'),
+        implemented: playerSrc.includes(
+          'if (root === 32 && member === 3 && path.length === 3 && path[2] === 8)',
+        ),
         handler: 'src/engines/siglus/player.ts#command',
       };
     }
@@ -386,7 +412,9 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     const ok =
       vmSrc.includes('path[0]! >= 25 && path[0]! <= 32') &&
       ([1, 3, 8, 9, 10].includes(last) ||
-        (rootNum === 31 && last === 10 && playerSrc.includes('if (root === 31 && member === 10)')) ||
+        (rootNum === 31 &&
+          last === 10 &&
+          playerSrc.includes('if (root === 31 && member === 10)')) ||
         (rootNum === 32 && last === 10 && playerSrc.includes('if (root === 32 && member === 10)')));
     return {implemented: ok, handler: 'src/engines/siglus/vm.ts#execute'};
   }
@@ -396,7 +424,10 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     // Stage objects (S.2.*)
     if (parts[1] === '2') {
       if (parts.length === 3 && parts[2] === '3') {
-        return {implemented: playerSrc.includes('objectCommand('), handler: 'src/engines/siglus/object-commands.ts#siglusObjectCommand'};
+        return {
+          implemented: playerSrc.includes('objectCommand('),
+          handler: 'src/engines/siglus/object-commands.ts#siglusObjectCommand',
+        };
       }
       let tail = parts.slice(4);
       while (tail[0] === '93' && tail[1] === '-1') tail = tail.slice(3);
@@ -411,7 +442,10 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
                 opStart,
                 objectPropertiesSrc.indexOf('\nexport function siglusSetGalleryFlag(', opStart),
               )
-            : playerSrc.slice(playerSrc.indexOf('private property('), playerSrc.indexOf('private async command('));
+            : playerSrc.slice(
+                playerSrc.indexOf('private property('),
+                playerSrc.indexOf('private async command('),
+              );
         const ok =
           new RegExp(`\\b(?:property === ${head}\\b|${head}:)`).test(propBody) ||
           (head >= 18 && head <= 22 && propBody.includes('property >= 18 && property <= 22')) ||
@@ -432,7 +466,10 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
             ) +
             '\n' +
             objectMediaCommandsSrc
-          : playerSrc.slice(playerSrc.indexOf('private async objectCommand('), playerSrc.indexOf('private async waitObjectMovie('));
+          : playerSrc.slice(
+              playerSrc.indexOf('private async objectCommand('),
+              playerSrc.indexOf('private async waitObjectMovie('),
+            );
       const ok =
         head === 0x1000000 || head === 0x1000001
           ? objBody.includes(`0x${head.toString(16)}`)
@@ -442,7 +479,10 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
             (head >= 105 && head <= 108 && objBody.includes('command >= 105 && command <= 108')) ||
             (head >= 154 && head <= 157 && objBody.includes('command >= 154 && command <= 157')) ||
             (head === 93 && objBody.includes('path.at(-2) === 93'));
-      return {implemented: ok, handler: 'src/engines/siglus/object-commands.ts#siglusObjectCommand'};
+      return {
+        implemented: ok,
+        handler: 'src/engines/siglus/object-commands.ts#siglusObjectCommand',
+      };
     }
     // Stage MWND (S.3.*)
     if (parts[1] === '3') {
@@ -456,7 +496,10 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
         (kind === 'command' &&
           (new RegExp(`\\b(?:op|path\\[4\\]) === ${m}\\b`).test(mwndBody) ||
             (m >= 66 && m <= 77 && mwndBody.includes('op >= 66 && op <= 77'))));
-      return {implemented: ok, handler: 'src/engines/siglus/mwnd-commands.ts#siglusStageMwndCommand'};
+      return {
+        implemented: ok,
+        handler: 'src/engines/siglus/mwnd-commands.ts#siglusStageMwndCommand',
+      };
     }
     // Stage Effect (S.4.*)
     if (parts[1] === '4') {
@@ -470,14 +513,17 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
         handler: 'src/engines/siglus/screen-effects.ts#siglusEffectCommand',
       };
     }
-    // Stage ObjBtnGroup (S.6.*)
+    // Stage ObjBtnGroup (S.6.*): player.ts keeps the groupCommand wrapper;
+    // the implementation (incl. groupProps get/set) lives in button-groups.ts.
     if (parts[1] === '6') {
       return {
         implemented:
           kind === 'property'
-            ? playerSrc.includes('this.groupProps.set(')
-            : playerSrc.includes('this.groupCommand('),
-        handler: 'src/engines/siglus/player.ts#groupCommand',
+            ? playerSrc.includes('this.groupProps.set(') ||
+              /\(state\.groupProps \?\?= new Map\(\)\)\.set\(key/.test(buttonGroupsSrc)
+            : playerSrc.includes('this.groupCommand(') ||
+              buttonGroupsSrc.includes('executeSiglusButtonGroupCommand'),
+        handler: 'src/engines/siglus/button-groups.ts#executeSiglusButtonGroupCommand',
       };
     }
   }
@@ -492,7 +538,10 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     const mathBody =
       mathStart >= 0
         ? systemCommandsSrc.slice(mathStart, mathEnd > mathStart ? mathEnd : undefined)
-        : playerSrc.slice(playerSrc.indexOf('if (root === 39 && member === 0)'), playerSrc.indexOf('if (root === 42) {'));
+        : playerSrc.slice(
+            playerSrc.indexOf('if (root === 39 && member === 0)'),
+            playerSrc.indexOf('if (root === 42) {'),
+          );
     return {
       implemented: new RegExp(`member === ${m}\\b`).test(mathBody),
       handler: 'src/engines/siglus/system-commands.ts#siglusMathCommand',
@@ -508,9 +557,14 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       '\n' +
       syscomCommandsSrc +
       '\n' +
+      audioDispatchSrc +
+      '\n' +
       playerSrc.slice(0, headerEnd > 0 ? headerEnd : 5000) +
       '\n' +
-      playerSrc.slice(playerSrc.indexOf('if (root === 63) {'), playerSrc.indexOf('if (root === 64 && (member === 0'));
+      playerSrc.slice(
+        playerSrc.indexOf('if (root === 63) {'),
+        playerSrc.indexOf('if (root === 64 && (member === 0'),
+      );
     const menuStarts = [
       ...sysBody.matchAll(
         /\b(?:MSG_BACK|READ_SKIP|AUTO_SKIP|AUTO_MODE|HIDE_MWND|RETURN_SEL|RETURN_MENU|GAME_END|SAVE|LOAD):\s*(\d+)/g,
@@ -526,7 +580,17 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       (m >= 237 && m <= 241) ||
       (m >= 272 && m <= 276) ||
       (m >= 336 && m <= 339);
-    return {implemented: inTable, handler: 'src/engines/siglus/syscom-commands.ts#siglusSyscomCommand'};
+    // chrkoe character enable/level (143/144/186/187) live in
+    // audio-dispatch.ts#executeSiglusChrkoeCommand, not syscom-commands.ts.
+    const isChrkoe =
+      (m === 143 || m === 144 || m === 186 || m === 187) &&
+      audioDispatchSrc.includes('executeSiglusChrkoeCommand');
+    return {
+      implemented: inTable || isChrkoe,
+      handler: isChrkoe
+        ? 'src/engines/siglus/audio-dispatch.ts#executeSiglusChrkoeCommand'
+        : 'src/engines/siglus/syscom-commands.ts#siglusSyscomCommand',
+    };
   }
 
   // 6. Script / Excall.script (root 64 or 65.13)
@@ -540,36 +604,122 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       '\n' +
       playerSrc.slice(0, headerEnd > 0 ? headerEnd : 5000) +
       '\n' +
-      playerSrc.slice(playerSrc.indexOf('if (root === 64) {'), playerSrc.indexOf('if (root === 97) {'));
+      playerSrc.slice(
+        playerSrc.indexOf('if (root === 64) {'),
+        playerSrc.indexOf('if (root === 97) {'),
+      );
     const ok =
-      new RegExp(`\\b${m}\\b`).test(scriptBody) ||
-      (m >= 60 && m <= 65) ||
-      (m >= 83 && m <= 95);
+      new RegExp(`\\b${m}\\b`).test(scriptBody) || (m >= 60 && m <= 65) || (m >= 83 && m <= 95);
     return {implemented: ok, handler: 'src/engines/siglus/system-commands.ts#siglusScriptCommand'};
   }
 
-  // 7. Excall (root 65 non-stage)
+  // 7. Excall (root 65 non-stage): excall.f/Z list properties live in
+  // object-properties.ts (`page === 65 && list === 7`); player.ts keeps
+  // only its property() delegating wrapper.
   if (rootNum === 65) {
     return {
       implemented:
         kind === 'property'
-          ? parts[1] === '7' && playerSrc.includes('page === 65 && list === 7')
+          ? parts[1] === '7' &&
+            (playerSrc.includes('page === 65 && list === 7') ||
+              objectPropertiesSrc.includes('page === 65 && list === 7'))
           : playerSrc.includes('if (root === 65) {'),
-      handler: 'src/engines/siglus/player.ts#excall',
+      handler:
+        kind === 'property' && parts[1] === '7'
+          ? 'src/engines/siglus/object-properties.ts#siglusProperty'
+          : 'src/engines/siglus/player.ts#excall',
     };
   }
 
-  // 8. Remaining subsystem roots (20, 24, 40, 42, 43, 44, 45, 46, 52, 53, 70, 78, 79, 86, 92, 97, 105, 123, 124, 135, 145, 188) and single-token globals
+  // 8. Remaining subsystem roots (20, 24, 40, 42, 43, 44, 45, 46, 52, 53, 70, 78, 79, 86, 92, 97, 105, 123, 124, 135, 145, 188) and single-token globals.
+  // Extracted handlers: player.ts delegates to these modules, so the generic
+  // player-text checks below are corroborated (and the handler credited) by
+  // the owning extracted module instead of player.ts alone.
+  let extracted = null;
+  const audioDispatchFns = {
+    42: 'executeSiglusBgmCommand',
+    43: 'executeSiglusPcmCommand',
+    44: 'executeSiglusPcmchCommand',
+    48: 'executeSiglusMessageVoice',
+    52: 'executeSiglusPcmeventCommand',
+    68: 'root === 68',
+    87: 'root === 87',
+    88: 'root === 87',
+    89: 'root === 87',
+    90: 'executeSiglusMessageVoice',
+    91: 'executeSiglusMessageVoice',
+    123: 'executeSiglusBgmtableCommand',
+    152: 'root === 152',
+    153: 'root === 152',
+    154: 'root === 152',
+  };
+  if (audioDispatchFns[rootNum] && audioDispatchSrc.includes(audioDispatchFns[rootNum])) {
+    extracted = {
+      ok: true,
+      handler: `src/engines/siglus/audio-dispatch.ts#${audioDispatchFns[rootNum].startsWith('root') ? 'executeSiglusKoeCommand' : audioDispatchFns[rootNum]}`,
+    };
+  } else if (rootNum === 145 && backlogStateSrc.includes('executeSiglusMsgbkCommand')) {
+    extracted = {
+      ok: new RegExp(`\\bmember === ${parts[1]}\\b`).test(backlogStateSrc),
+      handler: 'src/engines/siglus/backlog-state.ts#executeSiglusMsgbkCommand',
+    };
+  } else if (
+    (rootNum === 53 || rootNum === 54) &&
+    frameActionsSrc.includes('siglusFrameActionKey')
+  ) {
+    extracted = {ok: true, handler: 'src/engines/siglus/frame-actions.ts#siglusFrameActionKey'};
+  } else if (rootNum === 70 && parts[1] === '25' && displayQuakeSrc.includes('siglusStartQuake')) {
+    extracted = {ok: true, handler: 'src/engines/siglus/display-quake.ts#siglusStartQuake'};
+  } else if (
+    rootNum === 86 &&
+    (inputStateSrc.includes('evalSiglusConfirmCancelInput') ||
+      inputStateSrc.includes('evalSiglusDirectionInput'))
+  ) {
+    extracted = {
+      ok: true,
+      handler: 'src/engines/siglus/input-state.ts#evalSiglusConfirmCancelInput',
+    };
+  } else if (
+    rootNum === 46 &&
+    (cursorShortcutsSrc.includes('updateMouseCursor') ||
+      cursorShortcutsSrc.includes('mouseCursorHidden') ||
+      inputStateSrc.includes('readSiglusMouseButtonState'))
+  ) {
+    extracted = {ok: true, handler: 'src/engines/siglus/cursor-shortcuts.ts#updateMouseCursor'};
+  } else if (
+    (rootNum === 62 || rootNum === 78 || rootNum === 79 || rootNum === 105 || rootNum === 125) &&
+    namaeCgtableSrc.includes('expandSiglusNamae')
+  ) {
+    extracted = {ok: true, handler: 'src/engines/siglus/namae-cgtable.ts#expandSiglusNamae'};
+  } else if (
+    (rootNum === 7 || rootNum === 23 || rootNum === 50 || rootNum === 51 || rootNum === 103) &&
+    wipePipelineSrc.includes('siglusWipeDuration')
+  ) {
+    extracted = {ok: true, handler: 'src/engines/siglus/wipe-pipeline.ts#siglusWipeDuration'};
+  }
   if (parts.length === 1) {
-    const cmdRegion = playerSrc.slice(playerSrc.indexOf('private async command('), playerSrc.indexOf('private async playSystemSound('));
+    const cmdRegion = playerSrc.slice(
+      playerSrc.indexOf('private async command('),
+      playerSrc.indexOf('private async playSystemSound('),
+    );
     const ok =
       new RegExp(`\\b(?:root === ${rootNum}|case ${rootNum}:)`).test(cmdRegion) ||
-      new RegExp(`\\bid === ${rootNum}\\b`).test(vmSrc);
-    return {implemented: ok, handler: 'src/engines/siglus/player.ts#command'};
+      new RegExp(`\\bid === ${rootNum}\\b`).test(vmSrc) ||
+      (extracted?.ok ?? false);
+    return {
+      implemented: ok,
+      handler: extracted ? extracted.handler : 'src/engines/siglus/player.ts#command',
+    };
   }
   const hasRoot =
-    new RegExp(`\\b(?:root === ${rootNum}|page === ${rootNum}|path\\[0\\] === ${rootNum})\\b`).test(playerSrc);
-  return {implemented: hasRoot, handler: 'src/engines/siglus/player.ts'};
+    new RegExp(`\\b(?:root === ${rootNum}|page === ${rootNum}|path\\[0\\] === ${rootNum})\\b`).test(
+      playerSrc,
+    ) ||
+    (extracted?.ok ?? false);
+  return {
+    implemented: hasRoot,
+    handler: extracted ? extracted.handler : 'src/engines/siglus/player.ts',
+  };
 }
 
 /**
@@ -583,60 +733,280 @@ const ROOT_DISPATCH_MAP = {
   10: {anchor: 'dispatcher.global', name: 'wait', ts: ['src/engines/siglus/player.ts']},
   13: {anchor: 'dispatcher.global', name: 'nl', ts: ['src/engines/siglus/player.ts']},
   14: {anchor: 'dispatcher.global', name: 'r', ts: ['src/engines/siglus/player.ts']},
-  17: {anchor: 'dispatcher.global', name: 'color', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
+  17: {
+    anchor: 'dispatcher.global',
+    name: 'color',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+  },
   18: {anchor: 'dispatcher.global', name: 'p', ts: ['src/engines/siglus/player.ts']},
-  20: {anchor: 'dispatcher.mov', name: 'mov', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/system-commands.ts', 'src/engines/siglus/display.ts']},
-  24: {anchor: 'dispatcher.keylist', name: 'key', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
+  20: {
+    anchor: 'dispatcher.mov',
+    name: 'mov',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/system-commands.ts',
+      'src/engines/siglus/display.ts',
+    ],
+  },
+  24: {
+    anchor: 'dispatcher.keylist',
+    name: 'key',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/input-state.ts',
+    ],
+  },
   29: {anchor: 'dispatcher.global', name: 'F', ts: ['src/engines/siglus/player.ts']},
   30: {anchor: 'dispatcher.global', name: 'G', ts: ['src/engines/siglus/player.ts']},
   31: {anchor: 'dispatcher.global', name: 'Z', ts: ['src/engines/siglus/player.ts']},
   32: {anchor: 'dispatcher.global', name: 'S', ts: ['src/engines/siglus/player.ts']},
   33: {anchor: 'dispatcher.global', name: 'M', ts: ['src/engines/siglus/player.ts']},
-  35: {anchor: 'dispatcher.global', name: 'timewait', ts: ['src/engines/siglus/player.ts']},
+  35: {
+    anchor: 'dispatcher.global',
+    name: 'timewait',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/system-commands.ts',
+      'src/engines/siglus/timing.ts',
+    ],
+  },
   36: {
     anchor: 'dispatcher.global',
     name: 'wipe',
-    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/wipe.ts', 'src/engines/siglus/wipe-pipeline.ts'],
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/wipe.ts',
+      'src/engines/siglus/wipe-pipeline.ts',
+    ],
   },
-  37: {anchor: 'dispatcher.stage', name: 'back', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts', 'src/engines/siglus/display-quake.ts']},
-  38: {anchor: 'dispatcher.stage', name: 'front', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts', 'src/engines/siglus/display-quake.ts']},
-  39: {anchor: 'dispatcher.math', name: 'math', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/system-commands.ts', 'src/engines/siglus/math.ts']},
-  40: {anchor: 'dispatcher.counter', name: 'counter', ts: ['src/engines/siglus/player.ts']},
-  41: {anchor: 'dispatcher.mwnd', name: 'face', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
-  42: {anchor: 'dispatcher.bgm', name: 'bgm', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts', 'src/engines/siglus/audio-dispatch.ts']},
-  43: {anchor: 'dispatcher.pcm', name: 'pcm', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts', 'src/engines/siglus/audio-dispatch.ts']},
-  44: {anchor: 'dispatcher.pcmch', name: 'pcmch', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts', 'src/engines/siglus/audio-dispatch.ts']},
-  45: {anchor: 'dispatcher.se', name: 'se', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts']},
-  46: {anchor: 'dispatcher.mouse', name: 'mouse', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
-  47: {anchor: 'dispatcher.mwnd', name: 'mwnd_47', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
-  48: {anchor: 'dispatcher.koe', name: 'koe', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts', 'src/engines/siglus/audio-dispatch.ts']},
-  49: {anchor: 'dispatcher.stage', name: 'next', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
+  37: {
+    anchor: 'dispatcher.stage',
+    name: 'back',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-quake.ts',
+    ],
+  },
+  38: {
+    anchor: 'dispatcher.stage',
+    name: 'front',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-quake.ts',
+    ],
+  },
+  39: {
+    anchor: 'dispatcher.math',
+    name: 'math',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/system-commands.ts',
+      'src/engines/siglus/math.ts',
+    ],
+  },
+  40: {
+    anchor: 'dispatcher.counter',
+    name: 'counter',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/frame-actions.ts',
+      'src/engines/siglus/world-state.ts',
+    ],
+  },
+  41: {
+    anchor: 'dispatcher.mwnd',
+    name: 'face',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+  },
+  42: {
+    anchor: 'dispatcher.bgm',
+    name: 'bgm',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/audio.ts',
+      'src/engines/siglus/audio-dispatch.ts',
+    ],
+  },
+  43: {
+    anchor: 'dispatcher.pcm',
+    name: 'pcm',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/audio.ts',
+      'src/engines/siglus/audio-dispatch.ts',
+    ],
+  },
+  44: {
+    anchor: 'dispatcher.pcmch',
+    name: 'pcmch',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/audio.ts',
+      'src/engines/siglus/audio-dispatch.ts',
+    ],
+  },
+  45: {
+    anchor: 'dispatcher.se',
+    name: 'se',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts'],
+  },
+  46: {
+    anchor: 'dispatcher.mouse',
+    name: 'mouse',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/cursor-shortcuts.ts',
+      'src/engines/siglus/input-state.ts',
+      'src/engines/siglus/joypad.ts',
+      'src/engines/siglus/flick.ts',
+    ],
+  },
+  47: {
+    anchor: 'dispatcher.mwnd',
+    name: 'mwnd_47',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+  },
+  48: {
+    anchor: 'dispatcher.koe',
+    name: 'koe',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/audio.ts',
+      'src/engines/siglus/audio-dispatch.ts',
+    ],
+  },
+  49: {
+    anchor: 'dispatcher.stage',
+    name: 'next',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+  },
   50: {
     anchor: 'dispatcher.global',
     name: 'mask_wipe_all',
-    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/wipe.ts', 'src/engines/siglus/wipe-pipeline.ts'],
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/wipe.ts',
+      'src/engines/siglus/wipe-pipeline.ts',
+    ],
   },
-  52: {anchor: 'dispatcher.pcmevent', name: 'pcmevent', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts', 'src/engines/siglus/audio-dispatch.ts']},
+  52: {
+    anchor: 'dispatcher.pcmevent',
+    name: 'pcmevent',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/audio.ts',
+      'src/engines/siglus/audio-dispatch.ts',
+    ],
+  },
   53: {
     anchor: 'runtime.frame_action',
     name: 'frame_action_ch',
-    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/frame-actions.ts'],
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/frame-actions.ts',
+      'src/engines/siglus/world-state.ts',
+    ],
   },
   54: {
     anchor: 'runtime.frame_action',
     name: 'frame_action',
-    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/frame-actions.ts'],
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/frame-actions.ts',
+      'src/engines/siglus/world-state.ts',
+    ],
   },
-  55: {anchor: 'dispatcher.mwnd', name: 'koekoe', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio.ts', 'src/engines/siglus/audio-dispatch.ts']},
-  57: {anchor: 'dispatcher.mwnd', name: 'close', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
-  62: {anchor: 'dispatcher.mwnd', name: 'namae', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts']},
-  63: {anchor: 'dispatcher.syscom', name: 'syscom', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/syscom-commands.ts', 'src/engines/siglus/configuration.ts', 'src/engines/siglus/save-slots.ts']},
-  64: {anchor: 'dispatcher.script', name: 'script', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/system-commands.ts']},
-  65: {anchor: 'dispatcher.excall', name: 'excall', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts', 'src/engines/siglus/display-quake.ts']},
-  70: {anchor: 'dispatcher.screen', name: 'screen', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts', 'src/engines/siglus/display-quake.ts']},
-  73: {anchor: 'dispatcher.stage', name: 'stage_73', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
-  78: {anchor: 'dispatcher.cgtable', name: 'cgtable', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts', 'src/formats/siglus/cgtable.ts']},
-  79: {anchor: 'dispatcher.mask', name: 'mask', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts', 'src/engines/siglus/display.ts', 'src/engines/siglus/display-masks.ts']},
+  55: {
+    anchor: 'dispatcher.mwnd',
+    name: 'koekoe',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/audio.ts',
+      'src/engines/siglus/audio-dispatch.ts',
+    ],
+  },
+  57: {
+    anchor: 'dispatcher.mwnd',
+    name: 'close',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+  },
+  62: {
+    anchor: 'dispatcher.mwnd',
+    name: 'namae',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts'],
+  },
+  63: {
+    anchor: 'dispatcher.syscom',
+    name: 'syscom',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/syscom-commands.ts',
+      'src/engines/siglus/syscom-state.ts',
+      'src/engines/siglus/configuration.ts',
+      'src/engines/siglus/save-slots.ts',
+      'src/engines/siglus/audio-dispatch.ts',
+      'src/engines/siglus/capture.ts',
+    ],
+  },
+  64: {
+    anchor: 'dispatcher.script',
+    name: 'script',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/system-commands.ts',
+      'src/engines/siglus/syscom-state.ts',
+    ],
+  },
+  65: {
+    anchor: 'dispatcher.excall',
+    name: 'excall',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-quake.ts',
+      'src/engines/siglus/object-properties.ts',
+      'src/engines/siglus/object-commands.ts',
+      'src/engines/siglus/system-commands.ts',
+    ],
+  },
+  70: {
+    anchor: 'dispatcher.screen',
+    name: 'screen',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-quake.ts',
+      'src/engines/siglus/screen-effects.ts',
+    ],
+  },
+  73: {
+    anchor: 'dispatcher.stage',
+    name: 'stage_73',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+  },
+  78: {
+    anchor: 'dispatcher.cgtable',
+    name: 'cgtable',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/namae-cgtable.ts',
+      'src/formats/siglus/cgtable.ts',
+    ],
+  },
+  79: {
+    anchor: 'dispatcher.mask',
+    name: 'mask',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/namae-cgtable.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-masks.ts',
+    ],
+  },
   83: {anchor: 'dispatcher.call', name: 'cur_call', ts: ['src/engines/siglus/vm.ts']},
   84: {
     anchor: 'dispatcher.global',
@@ -647,14 +1017,60 @@ const ROOT_DISPATCH_MAP = {
       'src/engines/siglus/display-ui.ts',
     ],
   },
-  86: {anchor: 'dispatcher.input', name: 'input', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts']},
-  92: {anchor: 'dispatcher.system', name: 'system', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/system-commands.ts']},
-  105: {anchor: 'dispatcher.database', name: 'database', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts', 'src/formats/siglus/dbs.ts']},
-  123: {anchor: 'dispatcher.bgmtable', name: 'bgmtable', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio-dispatch.ts']},
-  138: {anchor: 'dispatcher.global', name: 'del_call_stack', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/vm.ts']},
-  139: {anchor: 'dispatcher.global', name: 'get_call_stack_cnt', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/vm.ts']},
-  140: {anchor: 'dispatcher.global', name: 'set_call_stack_cnt', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/vm.ts']},
-  141: {anchor: 'dispatcher.global', name: 'clear_call_stack', ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/vm.ts']},
+  86: {
+    anchor: 'dispatcher.input',
+    name: 'input',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/input-state.ts',
+      'src/engines/siglus/cursor-shortcuts.ts',
+    ],
+  },
+  92: {
+    anchor: 'dispatcher.system',
+    name: 'system',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/system-commands.ts',
+      'src/engines/siglus/configuration.ts',
+      'src/engines/siglus/cursor-shortcuts.ts',
+    ],
+  },
+  105: {
+    anchor: 'dispatcher.database',
+    name: 'database',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/namae-cgtable.ts',
+      'src/formats/siglus/dbs.ts',
+    ],
+  },
+  123: {
+    anchor: 'dispatcher.bgmtable',
+    name: 'bgmtable',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio-dispatch.ts'],
+  },
+  138: {
+    anchor: 'dispatcher.global',
+    name: 'del_call_stack',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/vm.ts'],
+  },
+  139: {
+    anchor: 'dispatcher.global',
+    name: 'get_call_stack_cnt',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/vm.ts'],
+  },
+  140: {
+    anchor: 'dispatcher.global',
+    name: 'set_call_stack_cnt',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/vm.ts'],
+  },
+  141: {
+    anchor: 'dispatcher.global',
+    name: 'clear_call_stack',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/vm.ts'],
+  },
   145: {
     anchor: 'dispatcher.msgbk',
     name: 'msgbk',
@@ -662,7 +1078,104 @@ const ROOT_DISPATCH_MAP = {
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
       'src/engines/siglus/display-ui.ts',
+      'src/engines/siglus/backlog-state.ts',
     ],
+  },
+  7: {
+    anchor: 'dispatcher.global',
+    name: 'wipe',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/wipe-pipeline.ts',
+      'src/engines/siglus/wipe.ts',
+      'src/engines/siglus/wipe-wasm.ts',
+      'src/engines/siglus/wipe-wasm-binary.ts',
+    ],
+  },
+  23: {
+    anchor: 'dispatcher.global',
+    name: 'wipe_all',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/wipe-pipeline.ts',
+      'src/engines/siglus/wipe.ts',
+      'src/engines/siglus/wipe-wasm.ts',
+      'src/engines/siglus/wipe-wasm-binary.ts',
+    ],
+  },
+  76: {
+    anchor: 'dispatcher.global',
+    name: 'selbtn',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/selbtn.ts'],
+  },
+  87: {
+    anchor: 'dispatcher.global',
+    name: 'exkoe_play',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio-dispatch.ts'],
+  },
+  88: {
+    anchor: 'dispatcher.global',
+    name: 'exkoe_play_wait',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio-dispatch.ts'],
+  },
+  89: {
+    anchor: 'dispatcher.global',
+    name: 'exkoe_play_wait_key',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio-dispatch.ts'],
+  },
+  90: {
+    anchor: 'dispatcher.global',
+    name: 'koe_play_wait',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio-dispatch.ts'],
+  },
+  91: {
+    anchor: 'dispatcher.global',
+    name: 'koe_play_wait_key',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio-dispatch.ts'],
+  },
+  103: {
+    anchor: 'dispatcher.global',
+    name: 'wait_wipe',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/wipe-pipeline.ts'],
+  },
+  114: {
+    anchor: 'dispatcher.global',
+    name: 'insert_msgbk_img',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display-ui.ts'],
+  },
+  125: {
+    anchor: 'dispatcher.global',
+    name: 'cgtable_get',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/namae-cgtable.ts'],
+  },
+  144: {
+    anchor: 'dispatcher.global',
+    name: 'capture_to_file',
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/capture.ts',
+      'src/engines/siglus/display-graphics.ts',
+    ],
+  },
+  151: {
+    anchor: 'dispatcher.global',
+    name: 'rep_pos',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display-mwnd.ts'],
+  },
+  152: {
+    anchor: 'dispatcher.global',
+    name: 'koe_set_volume',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio-dispatch.ts'],
+  },
+  153: {
+    anchor: 'dispatcher.global',
+    name: 'koe_set_volume_max',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio-dispatch.ts'],
+  },
+  154: {
+    anchor: 'dispatcher.global',
+    name: 'koe_set_volume_min',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/audio-dispatch.ts'],
   },
 };
 
@@ -674,7 +1187,16 @@ function resolveAnchorForPath(pathStr) {
     return {
       anchor: 'dispatcher.object',
       name: 'stage.object',
-      ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+      ts: [
+        'src/engines/siglus/player.ts',
+        'src/engines/siglus/object-commands.ts',
+        'src/engines/siglus/object-media-commands.ts',
+        'src/engines/siglus/object-properties.ts',
+        'src/engines/siglus/object-events.ts',
+        'src/engines/siglus/object-text.ts',
+        'src/engines/siglus/display-object-render.ts',
+        'src/engines/siglus/display.ts',
+      ],
     };
   }
   if ((root === 37 || root === 38 || root === 49) && parts[1] === 3) {
@@ -683,9 +1205,12 @@ function resolveAnchorForPath(pathStr) {
       name: 'stage.mwnd',
       ts: [
         'src/engines/siglus/player.ts',
+        'src/engines/siglus/mwnd-commands.ts',
+        'src/engines/siglus/mwnd-flow.ts',
         'src/engines/siglus/mwnd.ts',
         'src/engines/siglus/display.ts',
         'src/engines/siglus/display-mwnd.ts',
+        'src/engines/siglus/text-layout.ts',
       ],
     };
   }
@@ -693,7 +1218,11 @@ function resolveAnchorForPath(pathStr) {
     return {
       anchor: 'dispatcher.group',
       name: 'stage.objbtngroup',
-      ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+      ts: [
+        'src/engines/siglus/player.ts',
+        'src/engines/siglus/button-groups.ts',
+        'src/engines/siglus/display.ts',
+      ],
     };
   }
   if ((root === 37 || root === 38 || root === 49) && parts[1] === 4) {
@@ -707,21 +1236,32 @@ function resolveAnchorForPath(pathStr) {
     return {
       anchor: 'dispatcher.object',
       name: 'excall.stage.object',
-      ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+      ts: [
+        'src/engines/siglus/player.ts',
+        'src/engines/siglus/object-commands.ts',
+        'src/engines/siglus/object-media-commands.ts',
+        'src/engines/siglus/object-properties.ts',
+        'src/engines/siglus/object-events.ts',
+        'src/engines/siglus/object-text.ts',
+        'src/engines/siglus/display-object-render.ts',
+        'src/engines/siglus/display.ts',
+      ],
     };
   }
   if (root === 65 && parts[1] === 13) {
     return {
       anchor: 'dispatcher.script',
       name: 'excall.script',
-      ts: ['src/engines/siglus/player.ts'],
+      ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/system-commands.ts'],
     };
   }
-  return ROOT_DISPATCH_MAP[root] ?? {
-    anchor: 'dispatcher.global',
-    name: `root_${root}`,
-    ts: ['src/engines/siglus/player.ts'],
-  };
+  return (
+    ROOT_DISPATCH_MAP[root] ?? {
+      anchor: 'dispatcher.global',
+      name: `root_${root}`,
+      ts: ['src/engines/siglus/player.ts'],
+    }
+  );
 }
 
 /**
@@ -744,7 +1284,9 @@ function scanSiglusWorkspace() {
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         if (!line.includes('//') && !line.includes('*')) continue;
-        const vas = [...line.matchAll(/\b0x([4-9a-f][0-9a-f]{5})\b/gi)].map((m) => '0x' + m[1].toLowerCase());
+        const vas = [...line.matchAll(/\b0x([4-9a-f][0-9a-f]{5})\b/gi)].map(
+          (m) => '0x' + m[1].toLowerCase(),
+        );
         if (vas.length === 0) continue;
         const verMatch = line.match(/\b(1\.1\.\d+\.\d+)\b/);
         for (const va of vas) {
@@ -759,6 +1301,10 @@ function scanSiglusWorkspace() {
       }
     }
   };
+  // Dynamic pin scan: every src/engines/siglus/*.ts module is pinned here,
+  // including pin-only modules with no command/property surface
+  // (installation-markers.ts platform detection, wipe-wasm-binary.ts
+  // generated embedded wasm bytes) so staleness checks never miss a file.
   collectDir(SIGLUS_ENGINE_DIR, 'src/engines/siglus');
   collectDir(SIGLUS_FORMAT_DIR, 'src/formats/siglus');
 
@@ -792,7 +1338,12 @@ export function hashSourceRegion(text, startMarker, endMarker) {
  * Check whether an entry's verified snapshot is stale relative to current TS source hashes,
  * region-scoped source slices, dependency hashes, or native binary identities.
  */
-export function evaluateStaleness(entry, currentSourcePins, currentBinaries, currentSourceText = null) {
+export function evaluateStaleness(
+  entry,
+  currentSourcePins,
+  currentBinaries,
+  currentSourceText = null,
+) {
   const staleReasons = [];
   const snap = entry.verifiedSnapshot;
   if (!snap) return {stale: false, staleReasons: []};
@@ -803,14 +1354,17 @@ export function evaluateStaleness(entry, currentSourcePins, currentBinaries, cur
       if (!actual) {
         staleReasons.push(`missing-source:${relFile}`);
       } else if (actual !== pinnedSha) {
-        staleReasons.push(`source-changed:${relFile} (pinned=${pinnedSha.slice(0, 12)} actual=${actual.slice(0, 12)})`);
+        staleReasons.push(
+          `source-changed:${relFile} (pinned=${pinnedSha.slice(0, 12)} actual=${actual.slice(0, 12)})`,
+        );
       }
     }
   }
   if (Array.isArray(snap.sourceRegions)) {
     for (const reg of snap.sourceRegions) {
       const abs = path.join(REPO_ROOT, reg.file);
-      const text = currentSourceText?.[reg.file] ?? (fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : null);
+      const text =
+        currentSourceText?.[reg.file] ?? (fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : null);
       if (text === null) {
         staleReasons.push(`missing-region-file:${reg.file}`);
         continue;
@@ -819,7 +1373,9 @@ export function evaluateStaleness(entry, currentSourcePins, currentBinaries, cur
       if (!actual) {
         staleReasons.push(`missing-region-marker:${reg.file}:${reg.startMarker.slice(0, 40)}`);
       } else if (actual !== reg.sha256) {
-        staleReasons.push(`region-changed:${reg.file} (pinned=${reg.sha256.slice(0, 12)} actual=${actual.slice(0, 12)})`);
+        staleReasons.push(
+          `region-changed:${reg.file} (pinned=${reg.sha256.slice(0, 12)} actual=${actual.slice(0, 12)})`,
+        );
       }
     }
   }
@@ -830,7 +1386,9 @@ export function evaluateStaleness(entry, currentSourcePins, currentBinaries, cur
       if (!actual) {
         staleReasons.push(`missing-dependency:${relFile}`);
       } else if (actual !== pinnedSha) {
-        staleReasons.push(`dependency-changed:${relFile} (pinned=${pinnedSha.slice(0, 12)} actual=${actual.slice(0, 12)})`);
+        staleReasons.push(
+          `dependency-changed:${relFile} (pinned=${pinnedSha.slice(0, 12)} actual=${actual.slice(0, 12)})`,
+        );
       }
     }
   }
@@ -840,7 +1398,9 @@ export function evaluateStaleness(entry, currentSourcePins, currentBinaries, cur
       if (!actual) {
         staleReasons.push(`missing-binary:${binId}`);
       } else if (actual !== pinnedSha) {
-        staleReasons.push(`binary-changed:${binId} (pinned=${pinnedSha.slice(0, 12)} actual=${actual.slice(0, 12)})`);
+        staleReasons.push(
+          `binary-changed:${binId} (pinned=${pinnedSha.slice(0, 12)} actual=${actual.slice(0, 12)})`,
+        );
       }
     }
   }
@@ -889,7 +1449,13 @@ export function buildLedger({
       for (const rev of matchMap.revisions) {
         const a = matchMap.anchors?.[rev.id]?.[anchorId];
         if (a?.va) {
-          perRev[rev.id] = {va: a.va, rva: a.rva, rawBytesSha256: a.rawBytesSha256, normalizedInsnSha256: a.normalizedInsnSha256, inlinedInto: a.inlinedInto ?? null};
+          perRev[rev.id] = {
+            va: a.va,
+            rva: a.rva,
+            rawBytesSha256: a.rawBytesSha256,
+            normalizedInsnSha256: a.normalizedInsnSha256,
+            inlinedInto: a.inlinedInto ?? null,
+          };
           anchoredCount++;
         } else if (a) {
           perRev[rev.id] = {va: null, status: a.status};
@@ -897,17 +1463,28 @@ export function buildLedger({
       }
       for (const p of matchMap.pairs ?? []) {
         const m = p.matches.find((x) => x.anchorId === anchorId);
-        if (m && (m.changeClass === 'modified' || m.changeClass === 'merged' || m.changeClass === 'split')) {
+        if (
+          m &&
+          (m.changeClass === 'modified' || m.changeClass === 'merged' || m.changeClass === 'split')
+        ) {
           modifiedTransitions++;
           if (p.toId === 'anemoi') modifiedInLatest = true;
         }
       }
     }
-    return {perRev, matched: anchoredCount >= 2, anchoredCount, modifiedTransitions, modifiedInLatest};
+    return {
+      perRev,
+      matched: anchoredCount >= 2,
+      anchoredCount,
+      modifiedTransitions,
+      modifiedInLatest,
+    };
   };
 
   const hasInteractionSuite = testFiles.includes('tests/siglus-stateful-interactions.test.mjs');
-  const interactionText = hasInteractionSuite ? testContents['tests/siglus-stateful-interactions.test.mjs'] : '';
+  const interactionText = hasInteractionSuite
+    ? testContents['tests/siglus-stateful-interactions.test.mjs']
+    : '';
 
   // Load killed mutants from mutation-report.json so mutation_tested reflects real killed mutants only
   const killedMutantsByArea = new Map();
@@ -933,7 +1510,9 @@ export function buildLedger({
   const browserObserved = fs.existsSync(BROWSER_OBSERVED_PATH)
     ? JSON.parse(fs.readFileSync(BROWSER_OBSERVED_PATH, 'utf8'))
     : null;
-  const hasBrowserRuns = Boolean(browserObserved && Object.keys(browserObserved.runs ?? {}).length > 0);
+  const hasBrowserRuns = Boolean(
+    browserObserved && Object.keys(browserObserved.runs ?? {}).length > 0,
+  );
   // Track which structural anchors were actually exercised by observed runtime telemetry
   const browserObservedAnchors = new Set();
   if (browserObserved) {
@@ -1030,14 +1609,16 @@ export function buildLedger({
 
   // 1. Add all Phase 2 structural anchors (dispatchers, parsers, asset decoders, runtime loops)
   if (matchMap) {
-    const anchorIds = Object.keys(matchMap.anchors[matchMap.revisions.find((r) => r.containerKind !== 'packed-pe')?.id] ?? {});
+    const anchorIds = Object.keys(
+      matchMap.anchors[matchMap.revisions.find((r) => r.containerKind !== 'packed-pe')?.id] ?? {},
+    );
     for (const anchorId of anchorIds.sort()) {
       const cross = anchorCrossStatus(anchorId);
       const isDecoder = anchorId.startsWith('decoder.');
       const kind = isDecoder ? 'asset_decoder' : 'native_function';
       const defaultTs =
         anchorId === 'decoder.g00' || anchorId === 'decoder.g00_loader'
-          ? ['src/formats/siglus/g00.ts']
+          ? ['src/formats/siglus/g00.ts', 'src/engines/siglus/g00-worker.ts']
           : anchorId === 'decoder.dbs'
             ? ['src/formats/siglus/dbs.ts']
             : anchorId === 'decoder.omv'
@@ -1045,7 +1626,7 @@ export function buildLedger({
               : anchorId === 'decoder.cgtable'
                 ? ['src/formats/siglus/cgtable.ts']
                 : anchorId === 'decoder.ovk' || anchorId === 'decoder.owp'
-                  ? ['src/formats/siglus/sound.ts']
+                  ? ['src/formats/siglus/sound.ts', 'src/engines/siglus/nwa-worker.ts']
                   : anchorId === 'loader.scene_pck'
                     ? ['src/formats/siglus/scene-pack.ts']
                     : anchorId.startsWith('parser.gameexe')
@@ -1053,7 +1634,11 @@ export function buildLedger({
                       : ['src/engines/siglus/player.ts'];
 
       // Find any RVA comment hints mentioning one of this anchor's VAs
-      const anchorVas = new Set(Object.values(cross.perRev).map((r) => r.va).filter(Boolean));
+      const anchorVas = new Set(
+        Object.values(cross.perRev)
+          .map((r) => r.va)
+          .filter(Boolean),
+      );
       const hints = commentHints.filter((h) => anchorVas.has(h.va));
       const testLinks = findTestsForSurface([anchorId.split('.').at(-1)]);
 
@@ -1082,11 +1667,9 @@ export function buildLedger({
           implemented: anchorId !== 'runtime.save_file',
           statically_verified: false,
           unit_tested: testLinks.length > 0,
-          interaction_tested: hasInteractionSuite && interactionText.includes(anchorId.split('.').at(-1)),
-          browser_verified:
-            isDecoder
-              ? hasBrowserRuns
-              : browserObservedAnchors.has(anchorId),
+          interaction_tested:
+            hasInteractionSuite && interactionText.includes(anchorId.split('.').at(-1)),
+          browser_verified: isDecoder ? hasBrowserRuns : browserObservedAnchors.has(anchorId),
         },
       };
       entries.push(applyVerifiedEvidence(entry));
@@ -1133,7 +1716,9 @@ export function buildLedger({
   }
 
   // 3. Emit 100% of observed Scene.pck commands
-  for (const [pathStr, usage] of [...cmdCorpus.entries()].sort((a, b) => b[1].totalCalls - a[1].totalCalls)) {
+  for (const [pathStr, usage] of [...cmdCorpus.entries()].sort(
+    (a, b) => b[1].totalCalls - a[1].totalCalls,
+  )) {
     const route = resolveAnchorForPath(pathStr);
     const cross = anchorCrossStatus(route.anchor);
     const dispatch = resolveDispatchImplemented('command', pathStr, sourceText);
@@ -1180,7 +1765,9 @@ export function buildLedger({
   }
 
   // 4. Emit 100% of observed Scene.pck properties
-  for (const [pathStr, usage] of [...propCorpus.entries()].sort((a, b) => b[1].totalCalls - a[1].totalCalls)) {
+  for (const [pathStr, usage] of [...propCorpus.entries()].sort(
+    (a, b) => b[1].totalCalls - a[1].totalCalls,
+  )) {
     const route = resolveAnchorForPath(pathStr);
     const cross = anchorCrossStatus(route.anchor);
     const dispatch = resolveDispatchImplemented('property', pathStr, sourceText);
@@ -1228,14 +1815,18 @@ export function buildLedger({
 
   // 5. Emit 100% of observed Gameexe.dat key schemas
   const gxCross = anchorCrossStatus('parser.gameexe.core');
-  for (const [schema, gameSet] of [...gameexeCorpus.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+  for (const [schema, gameSet] of [...gameexeCorpus.entries()].sort((a, b) =>
+    a[0].localeCompare(b[0]),
+  )) {
     const tokens = schema.split('.').filter((t) => t !== 'NNN');
     const last = tokens.at(-1);
     const first = tokens[0];
     const inSource =
       combinedEngineSource.includes(schema) ||
       (tokens.length >= 2 && combinedEngineSource.includes(tokens.slice(-2).join('.'))) ||
-      (first && (combinedEngineSource.includes(`${first}.`) || combinedEngineSource.includes(`${first}\\.`))) ||
+      (first &&
+        (combinedEngineSource.includes(`${first}.`) ||
+          combinedEngineSource.includes(`${first}\\.`))) ||
       (last && last.length > 4 && combinedEngineSource.includes(last));
     const allowlisted = DEFAULT_GAMEEXE_ALLOWLIST.some((re) => re.test(schema));
     const testLinks = findTestsForSurface([schema]);
@@ -1287,7 +1878,8 @@ export function buildLedger({
           binaryId: rev.id,
           fileVersion: rev.fileVersion,
           sha256: rev.sha256,
-          description: 'On-disk executable is statically packed; static analysis cannot expose unpacked engine dispatchers without execution (prohibited).',
+          description:
+            'On-disk executable is statically packed; static analysis cannot expose unpacked engine dispatchers without execution (prohibited).',
         });
       }
       const reach = matchMap.reachability?.[rev.id];
@@ -1329,7 +1921,13 @@ export function buildLedger({
 
   for (const e of entries) {
     if (!metrics.byKind[e.kind]) {
-      metrics.byKind[e.kind] = {total: 0, stale: 0, leaf_verified: 0, wrapper_dispatch: 0, platform_boundary: 0};
+      metrics.byKind[e.kind] = {
+        total: 0,
+        stale: 0,
+        leaf_verified: 0,
+        wrapper_dispatch: 0,
+        platform_boundary: 0,
+      };
       for (const k of VERIFICATION_METRIC_KEYS) metrics.byKind[e.kind][k] = 0;
     }
     metrics.byKind[e.kind].total++;
@@ -1337,7 +1935,11 @@ export function buildLedger({
       metrics.overall.stale++;
       metrics.byKind[e.kind].stale++;
     }
-    if (e.verificationDepth === 'leaf_verified' || e.verificationDepth === 'wrapper_dispatch' || e.verificationDepth === 'platform_boundary') {
+    if (
+      e.verificationDepth === 'leaf_verified' ||
+      e.verificationDepth === 'wrapper_dispatch' ||
+      e.verificationDepth === 'platform_boundary'
+    ) {
       metrics.overall[e.verificationDepth]++;
       metrics.byKind[e.kind][e.verificationDepth]++;
     }
@@ -1351,16 +1953,33 @@ export function buildLedger({
 
   // Priority burn-down queue: unverified, wrapper_dispatch, or stale (excluding verified platform_boundary)
   const burnDownQueue = entries
-    .filter((e) => !e.status.statically_verified || e.verificationDepth === 'wrapper_dispatch' || e.stale)
+    .filter(
+      (e) => !e.status.statically_verified || e.verificationDepth === 'wrapper_dispatch' || e.stale,
+    )
     .filter((e) => !(e.classification === 'platform_boundary' && e.status.statically_verified))
-    .filter((e) => e.kind === 'command' || e.kind === 'property' || e.kind === 'native_function' || e.kind === 'gameexe_key')
+    .filter(
+      (e) =>
+        e.kind === 'command' ||
+        e.kind === 'property' ||
+        e.kind === 'native_function' ||
+        e.kind === 'gameexe_key',
+    )
     .map((e) => {
       const freq = e.corpusUsage?.totalCalls ?? 0;
       const games = e.corpusUsage?.gameCount ?? 0;
-      const modBoost = e.crossVersion?.modifiedInLatest ? 2.0 : e.crossVersion?.modifiedTransitions > 0 ? 1.3 : 1.0;
+      const modBoost = e.crossVersion?.modifiedInLatest
+        ? 2.0
+        : e.crossVersion?.modifiedTransitions > 0
+          ? 1.3
+          : 1.0;
       const staleBoost = e.stale ? 3.0 : 1.0;
       const depthBoost = e.verificationDepth === 'wrapper_dispatch' ? 0.65 : 1.0;
-      const score = Math.round(((Math.log10(freq + 10) * 100 + games * 25 + (e.kind === 'native_function' ? 120 : 0)) * modBoost * staleBoost * depthBoost));
+      const score = Math.round(
+        (Math.log10(freq + 10) * 100 + games * 25 + (e.kind === 'native_function' ? 120 : 0)) *
+          modBoost *
+          staleBoost *
+          depthBoost,
+      );
       return {
         id: e.id,
         kind: e.kind,
@@ -1417,6 +2036,20 @@ export function checkLedger(ledgerPath = LEDGER_OUT_PATH, {strictStale = false} 
     }
   }
 
+  // Zero-blind-spot check: every Siglus TS module on disk must be pinned.
+  // An extracted module missing from sourcePins would escape staleness
+  // invalidation entirely (the ledger would never notice it changed).
+  for (const absDir of [SIGLUS_ENGINE_DIR, SIGLUS_FORMAT_DIR]) {
+    if (!fs.existsSync(absDir)) continue;
+    for (const name of fs.readdirSync(absDir).sort()) {
+      if (name.startsWith('._') || !name.endsWith('.ts')) continue;
+      const rel = path.join(path.relative(REPO_ROOT, absDir), name).split(path.sep).join('/');
+      if (!(rel in (ledger.sourcePins ?? {}))) {
+        errors.push(`Unpinned Siglus source file (missing from sourcePins): ${rel}`);
+      }
+    }
+  }
+
   for (const e of ledger.entries ?? []) {
     for (const link of e.tsLinks ?? []) {
       const abs = path.join(REPO_ROOT, link.file);
@@ -1425,7 +2058,9 @@ export function checkLedger(ledgerPath = LEDGER_OUT_PATH, {strictStale = false} 
       } else if (link.line !== undefined) {
         const lineCount = fs.readFileSync(abs, 'utf8').split('\n').length;
         if (link.line < 1 || link.line > lineCount) {
-          errors.push(`Out-of-range tsLink line in ${e.id}: ${link.file}:${link.line} (max ${lineCount})`);
+          errors.push(
+            `Out-of-range tsLink line in ${e.id}: ${link.file}:${link.line} (max ${lineCount})`,
+          );
         }
       }
     }
@@ -1438,7 +2073,9 @@ export function checkLedger(ledgerPath = LEDGER_OUT_PATH, {strictStale = false} 
     if (st.stale) {
       staleEntries.push({id: e.id, reasons: st.staleReasons});
       if (e.status?.statically_verified && !e.stale) {
-        errors.push(`Stale verified entry ${e.id} has not been invalidated: ${st.staleReasons.join('; ')}`);
+        errors.push(
+          `Stale verified entry ${e.id} has not been invalidated: ${st.staleReasons.join('; ')}`,
+        );
       }
     }
   }
@@ -1462,12 +2099,16 @@ export function renderCoverageMarkdown(ledger) {
   lines.push('');
   lines.push(`Generated: \`${ledger.generatedAt}\``);
   lines.push('');
-  lines.push('> Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.');
+  lines.push(
+    '> Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.',
+  );
   lines.push('');
 
   lines.push('## Binary Corpus (8 Revisions)');
   lines.push('');
-  lines.push('| ID | Title | FileVersion | Container | Discovered Functions | Analyzed SHA-256 (prefix) |');
+  lines.push(
+    '| ID | Title | FileVersion | Container | Discovered Functions | Analyzed SHA-256 (prefix) |',
+  );
   lines.push('| --- | --- | --- | --- | ---: | --- |');
   for (const b of Object.values(ledger.binaries)) {
     lines.push(
@@ -1478,10 +2119,18 @@ export function renderCoverageMarkdown(ledger) {
 
   lines.push('## Multi-Layer Coverage Summary');
   lines.push('');
-  const cols = ['total', ...VERIFICATION_METRIC_KEYS, 'leaf_verified', 'wrapper_dispatch', 'platform_boundary', 'stale'];
+  const cols = [
+    'total',
+    ...VERIFICATION_METRIC_KEYS,
+    'leaf_verified',
+    'wrapper_dispatch',
+    'platform_boundary',
+    'stale',
+  ];
   lines.push(`| Layer / Kind | ${cols.join(' | ')} |`);
   lines.push(`| --- | ${cols.map(() => '---:').join(' | ')} |`);
-  const fmtRow = (label, obj) => `| ${label} | ${cols.map((c) => (obj[c] ?? 0).toLocaleString()).join(' | ')} |`;
+  const fmtRow = (label, obj) =>
+    `| ${label} | ${cols.map((c) => (obj[c] ?? 0).toLocaleString()).join(' | ')} |`;
   lines.push(fmtRow('**Overall**', ledger.metrics.overall));
   for (const [kind, obj] of Object.entries(ledger.metrics.byKind)) {
     lines.push(fmtRow(`\`${kind}\``, obj));
@@ -1493,14 +2142,20 @@ export function renderCoverageMarkdown(ledger) {
     lines.push('## Targeted Mutation Testing Summary');
     lines.push('');
     lines.push(`- Generated: \`${mut.generatedAt}\``);
-    lines.push(`- Total Mutants: **${mut.summary.total}** | Killed: **${mut.summary.killed}** | Surviving: **${mut.summary.surviving}** | Equivalent: **${mut.summary.equivalent}** | Invalid: **${mut.summary.invalid}** | Timed Out: **${mut.summary.timed_out}**`);
-    lines.push(`- Effective Kill Rate (killed / (killed + surviving + timed_out)): **${mut.summary.killRatePct}%**`);
+    lines.push(
+      `- Total Mutants: **${mut.summary.total}** | Killed: **${mut.summary.killed}** | Surviving: **${mut.summary.surviving}** | Equivalent: **${mut.summary.equivalent}** | Invalid: **${mut.summary.invalid}** | Timed Out: **${mut.summary.timed_out}**`,
+    );
+    lines.push(
+      `- Effective Kill Rate (killed / (killed + surviving + timed_out)): **${mut.summary.killRatePct}%**`,
+    );
     lines.push('');
   }
 
   lines.push('## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)');
   lines.push('');
-  lines.push('| Priority | Entry ID | Kind | Surface | Calls (8 games) | Games | Modified in 1.1.141.3 | Stale |');
+  lines.push(
+    '| Priority | Entry ID | Kind | Surface | Calls (8 games) | Games | Modified in 1.1.141.3 | Stale |',
+  );
   lines.push('| ---: | --- | --- | --- | ---: | ---: | --- | --- |');
   for (const item of ledger.burnDownQueue.slice(0, 25)) {
     lines.push(
@@ -1511,17 +2166,27 @@ export function renderCoverageMarkdown(ledger) {
 
   lines.push('## Tier C Cross-Version Semantic Verification Summary (8 Revisions)');
   lines.push('');
-  lines.push('- **Monotonic additive dispatcher evolution (`1.1.80.8` → `1.1.141.3`)**: Direct disassembly across all 7 unpacked revisions (`hoshiori-rikka` `1.1.80.8`, `ginharu` `1.1.102.1`, `tsukikana`/`ssr` `1.1.134.0`, `hoshiori-pe`/`fortune-world` `1.1.137.0`, `anemoi` `1.1.141.3`) confirms strictly monotonic switch-table growth (`global`: `149→151→152→155`, `object`: `173→173→181→182→188`, `syscom`: `324→330→332→341`, `script`: `82→86→95→97→100`, `mwnd`: `79→81`, `system`: `14→17→18`) with zero case-ID renumbering across revisions.');
-  lines.push('- **Byte-identical `1.1.137.0` pair**: `hoshiori-pe` (`direct-pe`) and `fortune-world` (`sdwrap-embedded-pe`) share 100% byte-identical engine code across all 55 structural anchors.');
-  lines.push('- **Direct cross-version clamp & handler verification**: Identical `syscom` clamps (`message_speed <= 100`, `auto_moji <= 500`, `auto_min <= 5000`, `koe_mode in {0,1,2}`) verified directly in `1.1.80.8`, `1.1.134.0`, and `1.1.141.3`; identical `syscom 330/331` (`get_system_extra_int/str_value`) verified in `1.1.134.0` (`0x569351`/`0x569381`) and `1.1.141.3` (`0x56d9a5`/`0x56d9d6`).');
-  lines.push('- **Packed-binary static boundary (`angel-beats`, `1.1.80.7`)**: Preserved explicitly as `packed_binary_blocker` without fabricated matches; validated programmatically against its real `Scene.pck`/`Gameexe.dat` corpus and headless browser audit.');
+  lines.push(
+    '- **Monotonic additive dispatcher evolution (`1.1.80.8` → `1.1.141.3`)**: Direct disassembly across all 7 unpacked revisions (`hoshiori-rikka` `1.1.80.8`, `ginharu` `1.1.102.1`, `tsukikana`/`ssr` `1.1.134.0`, `hoshiori-pe`/`fortune-world` `1.1.137.0`, `anemoi` `1.1.141.3`) confirms strictly monotonic switch-table growth (`global`: `149→151→152→155`, `object`: `173→173→181→182→188`, `syscom`: `324→330→332→341`, `script`: `82→86→95→97→100`, `mwnd`: `79→81`, `system`: `14→17→18`) with zero case-ID renumbering across revisions.',
+  );
+  lines.push(
+    '- **Byte-identical `1.1.137.0` pair**: `hoshiori-pe` (`direct-pe`) and `fortune-world` (`sdwrap-embedded-pe`) share 100% byte-identical engine code across all 55 structural anchors.',
+  );
+  lines.push(
+    '- **Direct cross-version clamp & handler verification**: Identical `syscom` clamps (`message_speed <= 100`, `auto_moji <= 500`, `auto_min <= 5000`, `koe_mode in {0,1,2}`) verified directly in `1.1.80.8`, `1.1.134.0`, and `1.1.141.3`; identical `syscom 330/331` (`get_system_extra_int/str_value`) verified in `1.1.134.0` (`0x569351`/`0x569381`) and `1.1.141.3` (`0x56d9a5`/`0x56d9d6`).',
+  );
+  lines.push(
+    '- **Packed-binary static boundary (`angel-beats`, `1.1.80.7`)**: Preserved explicitly as `packed_binary_blocker` without fabricated matches; validated programmatically against its real `Scene.pck`/`Gameexe.dat` corpus and headless browser audit.',
+  );
   lines.push('');
 
   lines.push('## Unresolved Coverage Gaps & Indirect-Call Frontiers');
   lines.push('');
   for (const gap of ledger.unresolvedGaps) {
     if (gap.kind === 'packed_binary_blocker') {
-      lines.push(`- **Packed binary blocker** (\`${gap.binaryId}\` \`${gap.fileVersion}\`): ${gap.description}`);
+      lines.push(
+        `- **Packed binary blocker** (\`${gap.binaryId}\` \`${gap.fileVersion}\`): ${gap.description}`,
+      );
     } else if (gap.kind === 'indirect_call_frontier') {
       lines.push(
         `- **Indirect-call frontier** (\`${gap.binaryId}\` \`${gap.fileVersion}\`): reachable lower bound \`>= ${gap.reachableLowerBound}\` functions; **${gap.frontierFunctionCount}** reachable functions contain **${gap.indirectSiteCount}** unresolved indirect-call / vtable / function-pointer sites.`,
@@ -1553,7 +2218,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     fs.mkdirSync(path.dirname(LEDGER_OUT_PATH), {recursive: true});
     fs.writeFileSync(LEDGER_OUT_PATH, JSON.stringify(ledger, null, 2) + '\n');
     fs.writeFileSync(REPORT_OUT_PATH, renderCoverageMarkdown(ledger));
-    console.log(`[ok] Wrote ledger (${ledger.entries.length} entries) to ${path.relative(REPO_ROOT, LEDGER_OUT_PATH)}`);
+    console.log(
+      `[ok] Wrote ledger (${ledger.entries.length} entries) to ${path.relative(REPO_ROOT, LEDGER_OUT_PATH)}`,
+    );
     console.log(`[ok] Wrote report to ${path.relative(REPO_ROOT, REPORT_OUT_PATH)}`);
     console.log('Metrics:', JSON.stringify(ledger.metrics.overall));
   } else if (cmd === 'check') {
@@ -1570,7 +2237,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     fs.writeFileSync(REPORT_OUT_PATH, renderCoverageMarkdown(ledger));
     console.log(`[ok] Regenerated ${path.relative(REPO_ROOT, REPORT_OUT_PATH)}`);
   } else {
-    console.error('Usage: node tools/siglus-inventory/ledger.mjs <build|check|report> [--strict-stale]');
+    console.error(
+      'Usage: node tools/siglus-inventory/ledger.mjs <build|check|report> [--strict-stale]',
+    );
     process.exit(1);
   }
 }

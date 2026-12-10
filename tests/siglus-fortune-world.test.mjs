@@ -116,7 +116,10 @@ test('player.ts & display.ts implement cgtable (78.2), OBJECT.<n>.SAVE=0, _sound
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
   const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
   assert.match(displaySrc, /private preserveStageFocus\(/);
-  assert.match(displaySrc, /if \(this\.stage\.contains\(event\.relatedTarget as Node \| null\)\) return;/);
+  assert.match(
+    displaySrc,
+    /if \(this\.stage\.contains\(event\.relatedTarget as Node \| null\)\) return;/,
+  );
   const namaeCgtableSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'namae-cgtable.ts'), 'utf8');
   assert.match(namaeCgtableSrc, /parseCgTable/);
   assert.match(playerSrc, /loadSiglusCgTable\(/);
@@ -163,7 +166,9 @@ test(
     const pack = new SiglusScenePack(new Uint8Array(fs.readFileSync(`${FW_DIR}/Scene.pck`)));
     assert.equal(pack.sceneNames.length, 49);
 
-    const readFlagGlobalRoots = new Set([0x0c, 0x12, 0x13, 0x4c, 0x4d, 0x5a, 0x5b, 0x64, 0x65, 0x66, 0x7f]);
+    const readFlagGlobalRoots = new Set([
+      0x0c, 0x12, 0x13, 0x4c, 0x4d, 0x5a, 0x5b, 0x64, 0x65, 0x66, 0x7f,
+    ]);
     const readFlagMwndMembers = new Set([4, 5, 9, 0x1a, 0x1b, 0x32, 0x33, 0x34]);
     const hasTrailingReadFlag = (p) => {
       if (p.length === 1) return readFlagGlobalRoots.has(p[0]);
@@ -279,7 +284,10 @@ test(
     assert.ok(totalInstructions > 1_000_000, `Expected >1M instructions, got ${totalInstructions}`);
     for (const op of unaryOps) assert.ok([1, 2, 48].includes(op), `Unhandled unary op ${op}`);
     for (const op of binaryOps)
-      assert.ok([1, 2, 3, 4, 5, 16, 17, 18, 19, 20, 21, 32, 33, 49, 50, 51, 52, 53, 54].includes(op), `Unhandled binary op ${op}`);
+      assert.ok(
+        [1, 2, 3, 4, 5, 16, 17, 18, 19, 20, 21, 32, 33, 49, 50, 51, 52, 53, 54].includes(op),
+        `Unhandled binary op ${op}`,
+      );
   },
 );
 
@@ -341,8 +349,14 @@ test(
       ]) {
         assert.ok(Number.isFinite(v), `MWND.${mwndIdx} has non-finite coordinate`);
       }
-      assert.ok(l.windowPos[0] >= 0 && l.windowPos[0] + l.windowSize[0] <= 1920, `MWND.${mwndIdx} horizontal overflow`);
-      assert.ok(l.windowPos[1] >= 0 && l.windowPos[1] + l.windowSize[1] <= 1080, `MWND.${mwndIdx} vertical overflow`);
+      assert.ok(
+        l.windowPos[0] >= 0 && l.windowPos[0] + l.windowSize[0] <= 1920,
+        `MWND.${mwndIdx} horizontal overflow`,
+      );
+      assert.ok(
+        l.windowPos[1] >= 0 && l.windowPos[1] + l.windowSize[1] <= 1080,
+        `MWND.${mwndIdx} vertical overflow`,
+      );
     }
     // MWND.000 speaker name is centered at stage X = 7 + 509 = 516
     const l0 = parseMwndLayout(cfg, 0);
@@ -438,7 +452,9 @@ test(
     let maxDiff = 0;
     for (
       let off = layout.dataOffset, count = 0;
-      off + layout.packetSize <= buf.length && count < Math.min(layout.packetCount, 500) && frames < 12;
+      off + layout.packetSize <= buf.length &&
+      count < Math.min(layout.packetCount, 500) &&
+      frames < 12;
       off += layout.packetSize, count++
     ) {
       for (const pkt of demux.packet(buf.subarray(off, off + layout.packetSize))) {

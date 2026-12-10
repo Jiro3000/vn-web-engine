@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {layoutSelbtnItems, parseSelbtnArgs, readSelbtnTemplate} from '../dist/engines/siglus/selbtn.js';
+import {
+  layoutSelbtnItems,
+  parseSelbtnArgs,
+  readSelbtnTemplate,
+} from '../dist/engines/siglus/selbtn.js';
 import {SiglusVm} from '../dist/engines/siglus/vm.js';
-import {g00MaskValues, selectPcmEventIndex, wipeSoftness, wipeSoftnessTable} from '../dist/engines/siglus/wipe.js';
+import {
+  g00MaskValues,
+  selectPcmEventIndex,
+  wipeSoftness,
+  wipeSoftnessTable,
+} from '../dist/engines/siglus/wipe.js';
 
 const i32 = (value) => [value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, value >>> 24];
 const push = (form, value) => [0x02, ...i32(form), ...i32(value)];
@@ -92,8 +101,13 @@ test('an animation frame can resume the VM when the sleep option adds a delay', 
   const request = globalThis.requestAnimationFrame;
   const cancel = globalThis.cancelAnimationFrame;
   let provideFrame;
-  const scheduled = new Promise((resolve) => { provideFrame = resolve; });
-  globalThis.requestAnimationFrame = (tick) => { provideFrame(tick); return 1; };
+  const scheduled = new Promise((resolve) => {
+    provideFrame = resolve;
+  });
+  globalThis.requestAnimationFrame = (tick) => {
+    provideFrame(tick);
+    return 1;
+  };
   globalThis.cancelAnimationFrame = () => {};
   t.after(() => {
     globalThis.requestAnimationFrame = request;
@@ -150,12 +164,18 @@ test('VM-GAP-03: CD_POP(void(0)) is a no-op and retForm=void(0) pushes nothing o
   let depthAfterVoidCalls = -1;
   const code = [
     // Two unpopped void commands (like global.msg_block)
-    ...elm(84), ...cmd(0, [], [], 0),
-    ...elm(84), ...cmd(0, [], [], 0),
+    ...elm(84),
+    ...cmd(0, [], [], 0),
+    ...elm(84),
+    ...cmd(0, [], [], 0),
     // One void command followed by CD_POP(void(0))
-    ...elm(84), ...cmd(0, [], [], 0), ...pop(0),
+    ...elm(84),
+    ...cmd(0, [], [], 0),
+    ...pop(0),
     // Probe command inspecting stack depth
-    ...elm(36), ...cmd(0, [], [], 10), ...pop(10),
+    ...elm(36),
+    ...cmd(0, [], [], 10),
+    ...pop(10),
     0x16,
   ];
   await runVm(code, [], async (c, vm) => {
@@ -170,15 +190,27 @@ test('VM-GAP-04: OPERATE_2 handles / 0 === 0, % 0 === 0, signed int32 >>>, and s
     ...elm(23, -1, slot),
     ...pushInt(lhs),
     ...pushInt(rhs),
-    0x22, ...i32(10), ...i32(10), op,
-    0x20, ...i32(13), ...i32(10), ...i32(1),
+    0x22,
+    ...i32(10),
+    ...i32(10),
+    op,
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
   ];
   const assignGlobalStrMul = (slot, strIdx, count) => [
     ...elm(34, -1, slot),
     ...pushStr(strIdx),
     ...pushInt(count),
-    0x22, ...i32(20), ...i32(10), 0x03,
-    0x20, ...i32(23), ...i32(20), ...i32(1),
+    0x22,
+    ...i32(20),
+    ...i32(10),
+    0x03,
+    0x20,
+    ...i32(23),
+    ...i32(20),
+    ...i32(1),
   ];
   const code = [
     ...assignGlobalInt(0, 10, 0, 0x04), // 10 / 0 === 0
@@ -203,48 +235,136 @@ test('VM-GAP-04: OPERATE_2 handles / 0 === 0, % 0 === 0, signed int32 >>>, and s
 test('Phase 1 VM refs & intlist: retForm=23 strref (global.namae), vm.assign intref (get_calendar), intlist clear/init/resize, global S string method', async () => {
   const code = [
     // 1) global.namae("％Ａ") = "Hero" then read back into global.S[0]
-    ...elm(108), ...pushStr(0), ...cmd(0, [20], [], 23),
+    ...elm(108),
+    ...pushStr(0),
+    ...cmd(0, [20], [], 23),
     ...pushStr(1),
-    0x20, ...i32(23), ...i32(20), ...i32(1),
+    0x20,
+    ...i32(23),
+    ...i32(20),
+    ...i32(1),
     ...elm(34, -1, 0),
-    ...elm(108), ...pushStr(0), ...cmd(0, [20], [], 23),
+    ...elm(108),
+    ...pushStr(0),
+    ...cmd(0, [20], [], 23),
     0x05, // CD_PROPERTY on strref [108, 0]
-    0x20, ...i32(23), ...i32(20), ...i32(1),
+    0x20,
+    ...i32(23),
+    ...i32(20),
+    ...i32(1),
 
     // 2) global.S[0].cnt() (member 5) -> store in global.A[0]
     ...elm(23, -1, 0),
-    ...elm(34, -1, 0, 5), ...cmd(0, [], [], 10),
-    0x20, ...i32(13), ...i32(10), ...i32(1),
+    ...elm(34, -1, 0, 5),
+    ...cmd(0, [], [], 10),
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
 
     // 3) system.get_calendar(&A[1]) using vm.assign(refPath, val)
-    ...elm(92, 14), ...elm(23, -1, 1), ...cmd(0, [13], [], 0),
+    ...elm(92, 14),
+    ...elm(23, -1, 1),
+    ...cmd(0, [13], [], 0),
 
     // 4) global.Z[0..2] = 7 then Z.clear(0, 1) -> Z[0]=0, Z[1]=0, Z[2]=7
-    ...elm(31, -1, 0), ...pushInt(7), 0x20, ...i32(13), ...i32(10), ...i32(1),
-    ...elm(31, -1, 1), ...pushInt(7), 0x20, ...i32(13), ...i32(10), ...i32(1),
-    ...elm(31, -1, 2), ...pushInt(7), 0x20, ...i32(13), ...i32(10), ...i32(1),
-    ...elm(31, 8), ...pushInt(0), ...pushInt(1), ...cmd(0, [10, 10], [], 0),
+    ...elm(31, -1, 0),
+    ...pushInt(7),
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
+    ...elm(31, -1, 1),
+    ...pushInt(7),
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
+    ...elm(31, -1, 2),
+    ...pushInt(7),
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
+    ...elm(31, 8),
+    ...pushInt(0),
+    ...pushInt(1),
+    ...cmd(0, [10, 10], [], 0),
 
     // 5) cur_call.L[0] = 99 then cur_call.L.init() -> L[0] === 0; store L[0] into A[2]
-    ...elm(83, 0, -1, 0), ...pushInt(99), 0x20, ...i32(13), ...i32(10), ...i32(1),
-    ...elm(83, 0, 10), ...cmd(0, [], [], 0),
-    ...elm(23, -1, 2), ...elm(83, 0, -1, 0), 0x05, 0x20, ...i32(13), ...i32(10), ...i32(1),
+    ...elm(83, 0, -1, 0),
+    ...pushInt(99),
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
+    ...elm(83, 0, 10),
+    ...cmd(0, [], [], 0),
+    ...elm(23, -1, 2),
+    ...elm(83, 0, -1, 0),
+    0x05,
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
 
     // 6) Declare call-local intlist (propId 0x7d000000, size 2), resize to 5, write [4]=42, read into A[3]
-    ...pushInt(2), 0x07, ...i32(11), ...i32(0),
-    ...elm(23, -1, 4), ...elm(83, 0x7d000000, 9), ...cmd(0, [], [], 10),
-    0x20, ...i32(13), ...i32(10), ...i32(1),
-    ...elm(83, 0x7d000000, 2), ...pushInt(5), ...cmd(0, [10], [], 0),
-    ...elm(23, -1, 5), ...elm(83, 0x7d000000, 9), ...cmd(0, [], [], 10),
-    0x20, ...i32(13), ...i32(10), ...i32(1),
-    ...elm(83, 0x7d000000, -1, 4), ...pushInt(42), 0x20, ...i32(13), ...i32(10), ...i32(1),
-    ...elm(23, -1, 3), ...elm(83, 0x7d000000, -1, 4), 0x05, 0x20, ...i32(13), ...i32(10), ...i32(1),
-    ...elm(83, 0x7d000000, 10), ...cmd(0, [], [], 0),
-    ...elm(23, -1, 6), ...elm(83, 0x7d000000, -1, 4), 0x05, 0x20, ...i32(13), ...i32(10), ...i32(1),
-    ...elm(23, -1, 7), ...elm(83, 0x7d000000, 9), ...cmd(0, [], [], 10),
-    0x20, ...i32(13), ...i32(10), ...i32(1),
+    ...pushInt(2),
+    0x07,
+    ...i32(11),
+    ...i32(0),
+    ...elm(23, -1, 4),
+    ...elm(83, 0x7d000000, 9),
+    ...cmd(0, [], [], 10),
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
+    ...elm(83, 0x7d000000, 2),
+    ...pushInt(5),
+    ...cmd(0, [10], [], 0),
+    ...elm(23, -1, 5),
+    ...elm(83, 0x7d000000, 9),
+    ...cmd(0, [], [], 10),
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
+    ...elm(83, 0x7d000000, -1, 4),
+    ...pushInt(42),
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
+    ...elm(23, -1, 3),
+    ...elm(83, 0x7d000000, -1, 4),
+    0x05,
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
+    ...elm(83, 0x7d000000, 10),
+    ...cmd(0, [], [], 0),
+    ...elm(23, -1, 6),
+    ...elm(83, 0x7d000000, -1, 4),
+    0x05,
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
+    ...elm(23, -1, 7),
+    ...elm(83, 0x7d000000, 9),
+    ...cmd(0, [], [], 10),
+    0x20,
+    ...i32(13),
+    ...i32(10),
+    ...i32(1),
     // Global integer list set begins writing at the supplied index.
-    ...elm(26, 1), ...pushInt(51), ...pushInt(7), ...pushInt(-3), ...cmd(0, [10, 10, 10], [], 0),
+    ...elm(26, 1),
+    ...pushInt(51),
+    ...pushInt(7),
+    ...pushInt(-3),
+    ...cmd(0, [10, 10, 10], [], 0),
     0x16,
   ];
 
@@ -310,7 +430,10 @@ test('Phase 1 SELBTN parsing and 0x5b0d60 layout contracts', () => {
 });
 
 test('Phase 1 mask wipe softness (0x61c210), luminance extraction, and pcmevent half-weight anti-repeat (0x5f9fa0)', () => {
-  assert.deepEqual([...wipeSoftnessTable], [0, 0.5, 0.75, 0.875, 0.9375, 0.96875, 0.984375, 0.9921875, 1]);
+  assert.deepEqual(
+    [...wipeSoftnessTable],
+    [0, 0.5, 0.75, 0.875, 0.9375, 0.96875, 0.984375, 0.9921875, 1],
+  );
   assert.equal(wipeSoftness(0), 0);
   assert.equal(wipeSoftness(1), 0.5);
   assert.equal(wipeSoftness(99), 1);
@@ -321,9 +444,18 @@ test('Phase 1 mask wipe softness (0x61c210), luminance extraction, and pcmevent 
   assert.deepEqual([...g00MaskValues(bgra, 2, 1, true)], [255, 0]);
 
   // 0x5f9fa0 anti-repeat: [10, 10, 10] with previousIndex=1 -> weights [20, 10, 20], total 50
-  assert.equal(selectPcmEventIndex([10, 10, 10], 1, () => 0.0), 0); // r=0 -> [0..20)
-  assert.equal(selectPcmEventIndex([10, 10, 10], 1, () => 0.41), 1); // r=20 -> [20..30)
-  assert.equal(selectPcmEventIndex([10, 10, 10], 1, () => 0.61), 2); // r=30 -> [30..50)
+  assert.equal(
+    selectPcmEventIndex([10, 10, 10], 1, () => 0.0),
+    0,
+  ); // r=0 -> [0..20)
+  assert.equal(
+    selectPcmEventIndex([10, 10, 10], 1, () => 0.41),
+    1,
+  ); // r=20 -> [20..30)
+  assert.equal(
+    selectPcmEventIndex([10, 10, 10], 1, () => 0.61),
+    2,
+  ); // r=30 -> [30..50)
 });
 
 test('VM op 48 resolves call-local frame.references before command dispatch (#151)', async () => {
@@ -336,12 +468,19 @@ test('VM op 48 resolves call-local frame.references before command dispatch (#15
   const assignRef = (slot, target) => [
     ...elm(83, slot),
     ...elm(...target),
-    0x20, ...i32(14), ...i32(14), ...i32(0),
+    0x20,
+    ...i32(14),
+    ...i32(14),
+    ...i32(0),
   ];
   const code = [
     // Declare two local call properties (op 0x07 = CD_DEC_PROP: form, id)
-    0x07, ...i32(14), ...i32(0),
-    0x07, ...i32(14), ...i32(1),
+    0x07,
+    ...i32(14),
+    ...i32(0),
+    0x07,
+    ...i32(14),
+    ...i32(1),
     ...assignRef(callProp0, [30]),
     ...assignRef(callProp1, [37, 2, -1, 0]),
     // Call ref0.sets(0, 42, 99) -> member 1 on F

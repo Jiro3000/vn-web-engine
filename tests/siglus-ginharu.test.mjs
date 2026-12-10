@@ -81,9 +81,14 @@ test('GinHaru packaged assets and exact JS/WASM WMA parity', {skip: !installed},
   assert.equal(curves.get(1).monochrome, 0);
   assert.equal(curves.get(2).monochrome, 100 / 255);
   assert.equal(curves.get(30).monochrome, 1);
-  assert.deepEqual(curves.get(1).channels.map((channel) => [...channel.subarray(0, 6)]), [
-    [0, 1, 2, 4, 5, 7], [0, 1, 2, 3, 5, 6], [0, 0, 1, 2, 3, 4],
-  ]);
+  assert.deepEqual(
+    curves.get(1).channels.map((channel) => [...channel.subarray(0, 6)]),
+    [
+      [0, 1, 2, 4, 5, 7],
+      [0, 1, 2, 3, 5, 6],
+      [0, 0, 1, 2, 3, 4],
+    ],
+  );
   for (const file of ['dat/font01.ttf', 'dat/font02.ttf']) {
     const faces = readSfntFontData(read(file));
     assert.equal(faces.length, 1, file);
@@ -117,25 +122,32 @@ test('GinHaru packaged assets and exact JS/WASM WMA parity', {skip: !installed},
   }
 });
 
-test('GinHaru NWA sample seeks decode only the requested block range', {skip: !installed}, async () => {
-  const bytes = read('bgm/BGM101.nwa');
-  const full = decodeNwa(bytes);
-  const reads = [];
-  const source = await openNwa({
-    size: bytes.length,
-    read: async (offset, length) => {
-      reads.push({offset, length});
-      return bytes.subarray(offset, offset + length);
-    },
-  });
-  assert.equal(source.rate, full.rate);
-  assert.equal(source.channels, full.channels);
-  assert.equal(source.frames * source.channels, full.pcm.length);
-  for (const start of [0, 253, Math.floor(source.frames / 2), source.frames - 1027]) {
-    const count = 1027;
-    assert.deepEqual(await source.read(start, count), full.pcm.subarray(start * 2, (start + count) * 2));
-  }
-  assert.equal(reads.length, 6);
-  assert.ok(reads.reduce((total, {length}) => total + length, 0) < bytes.length / 100);
-  await assert.rejects(source.read(source.frames, 1), /Invalid range/);
-});
+test(
+  'GinHaru NWA sample seeks decode only the requested block range',
+  {skip: !installed},
+  async () => {
+    const bytes = read('bgm/BGM101.nwa');
+    const full = decodeNwa(bytes);
+    const reads = [];
+    const source = await openNwa({
+      size: bytes.length,
+      read: async (offset, length) => {
+        reads.push({offset, length});
+        return bytes.subarray(offset, offset + length);
+      },
+    });
+    assert.equal(source.rate, full.rate);
+    assert.equal(source.channels, full.channels);
+    assert.equal(source.frames * source.channels, full.pcm.length);
+    for (const start of [0, 253, Math.floor(source.frames / 2), source.frames - 1027]) {
+      const count = 1027;
+      assert.deepEqual(
+        await source.read(start, count),
+        full.pcm.subarray(start * 2, (start + count) * 2),
+      );
+    }
+    assert.equal(reads.length, 6);
+    assert.ok(reads.reduce((total, {length}) => total + length, 0) < bytes.length / 100);
+    await assert.rejects(source.read(source.frames, 1), /Invalid range/);
+  },
+);

@@ -144,8 +144,9 @@ export const MUTATION_CATALOG = [
     area: 'display/objbutton',
     description: 'Draw the hovered graphic over a script-selected stage button',
     target:
-      "state === 'rest' || object.buttonState === 'select' ? restingState() : actionStates[state]",
-    replacement: "state === 'rest' ? restingState() : actionStates[state]",
+      "state === 'rest' || object.buttonState === 'select'\n                  ? restingState()\n                  : actionStates[state]",
+    replacement:
+      "state === 'rest'\n                  ? restingState()\n                  : actionStates[state]",
   },
   {
     id: 'display.object-hover-after-rebuild',
@@ -1093,7 +1094,7 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/wipe.ts',
     area: 'wipe',
     description: 'Quantize time before applying quadratic wipe acceleration',
-    target: 'if (speedMode === 1) return truncate(((time * time * 65536) / duration) / duration);',
+    target: 'if (speedMode === 1) return truncate((time * time * 65536) / duration / duration);',
     replacement:
       'if (speedMode === 1) return truncate(Math.trunc(time * 65536 / duration) ** 2 / 65536);',
   },
@@ -1584,8 +1585,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/math.ts',
     area: 'math/log',
     description: 'siglusLog base-2 must divide by float32 logf(2) (disc-086, 0x55f090)',
-    target: '    : base === 2 ? Math.log(input) / Math.fround(Math.log(2))',
-    replacement: '    : base === 2 ? Math.log2(input)',
+    target: '        ? Math.log(input) / Math.fround(Math.log(2))',
+    replacement: '        ? Math.log2(input)',
   },
   {
     id: 'player.syscom-save-exist-flag',

@@ -78,11 +78,7 @@ import {
   siglusWaitObjectMovieCommand,
   type SiglusObjectMediaCommandsState,
 } from './object-media-commands.js';
-export {
-  siglusButtonActionCount,
-  siglusReleaseUnusedObjectMovies,
-  siglusWaitObjectMovie,
-};
+export {siglusButtonActionCount, siglusReleaseUnusedObjectMovies, siglusWaitObjectMovie};
 
 /**
  * Stage-object command dispatcher (`stage.object[-1][id].<command>`) extracted
@@ -372,9 +368,7 @@ function waitObjectMovieOf(
     : siglusWaitObjectMovie(state as unknown as SiglusObjectMediaCommandsState, movie, skippable);
 }
 
-function mediaStateOf(
-  state: SiglusObjectCommandsState,
-): SiglusObjectMediaCommandsState {
+function mediaStateOf(state: SiglusObjectCommandsState): SiglusObjectMediaCommandsState {
   return state as unknown as SiglusObjectMediaCommandsState;
 }
 

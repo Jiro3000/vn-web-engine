@@ -211,7 +211,9 @@ export class SiglusAudio {
       const group = Number(index);
       if (!this.hasCharacterGroup(group)) continue;
       const members = /\(([^()]*)\)\s*$/.exec(value)?.[1];
-      const defaults = /^"[^"]*"\s*,\s*-?\d+\s*,\s*"[^"]*"\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,/.exec(value);
+      const defaults = /^"[^"]*"\s*,\s*-?\d+\s*,\s*"[^"]*"\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,/.exec(
+        value,
+      );
       if (defaults) {
         this.characterDefaults.set(group, {
           enabled: Number(defaults[1]) !== 0,
@@ -251,7 +253,11 @@ export class SiglusAudio {
         }
       if (Array.isArray(characterSwitches)) {
         for (const entry of characterSwitches)
-          if (Array.isArray(entry) && this.hasCharacterGroup(entry[0]) && typeof entry[1] === 'boolean')
+          if (
+            Array.isArray(entry) &&
+            this.hasCharacterGroup(entry[0]) &&
+            typeof entry[1] === 'boolean'
+          )
             this.characterSwitches.set(entry[0], entry[1]);
       } else if (Array.isArray(mutedCharacters)) {
         for (const group of mutedCharacters)
@@ -309,43 +315,46 @@ export class SiglusAudio {
   }
 
   private nwaDecodeWorker(): NonNullable<SiglusAudio['nwaWorker']> {
-    return this.nwaWorker ??= new WorkerPool(
+    return (this.nwaWorker ??= new WorkerPool(
       () => new Worker(new URL('./nwa-worker.js', import.meta.url), {type: 'module'}),
       1,
-    );
+    ));
   }
 
   private async loadNwaStream(key: string, file: ByteSource): Promise<PcmRangeSource> {
     let pending = this.nwaStreams.get(key);
     if (pending) this.nwaStreams.delete(key);
-    else pending = (async () => {
-      const reader = await openNwa(file);
-      const worker = typeof Worker === 'undefined' ? undefined : this.nwaDecodeWorker();
-      const source = worker?.available ? await workerSourceOf(file) : undefined;
-      const cache = new Map<string, Promise<Int16Array>>();
-      const read: PcmRangeSource['read'] = async (frame, count, signal) => {
-        signal?.throwIfAborted();
-        const rangeKey = `${frame}:${count}`;
-        let decoded = cache.get(rangeKey);
-        if (decoded) cache.delete(rangeKey);
-        else {
-          decoded = source && worker?.available
-            ? worker.run({source, range: {key, frame, count}}, [], this.nwaQueue)
-              .then((result) => result?.pcm ?? reader.read(frame, count))
-            : reader.read(frame, count);
-          const job = decoded;
-          void job.catch(() => {
-            if (cache.get(rangeKey) === job) cache.delete(rangeKey);
-          });
-        }
-        cache.set(rangeKey, decoded);
-        if (cache.size > 8) cache.delete(cache.keys().next().value!);
-        const pcm = await decoded;
-        signal?.throwIfAborted();
-        return pcm;
-      };
-      return {...reader, read};
-    })();
+    else
+      pending = (async () => {
+        const reader = await openNwa(file);
+        const worker = typeof Worker === 'undefined' ? undefined : this.nwaDecodeWorker();
+        const source = worker?.available ? await workerSourceOf(file) : undefined;
+        const cache = new Map<string, Promise<Int16Array>>();
+        const read: PcmRangeSource['read'] = async (frame, count, signal) => {
+          signal?.throwIfAborted();
+          const rangeKey = `${frame}:${count}`;
+          let decoded = cache.get(rangeKey);
+          if (decoded) cache.delete(rangeKey);
+          else {
+            decoded =
+              source && worker?.available
+                ? worker
+                    .run({source, range: {key, frame, count}}, [], this.nwaQueue)
+                    .then((result) => result?.pcm ?? reader.read(frame, count))
+                : reader.read(frame, count);
+            const job = decoded;
+            void job.catch(() => {
+              if (cache.get(rangeKey) === job) cache.delete(rangeKey);
+            });
+          }
+          cache.set(rangeKey, decoded);
+          if (cache.size > 8) cache.delete(cache.keys().next().value!);
+          const pcm = await decoded;
+          signal?.throwIfAborted();
+          return pcm;
+        };
+        return {...reader, read};
+      })();
     this.nwaStreams.set(key, pending);
     if (this.nwaStreams.size > 8) this.nwaStreams.delete(this.nwaStreams.keys().next().value!);
     try {
@@ -366,19 +375,38 @@ export class SiglusAudio {
   }
 
   private loadBgm(name: string, loop: boolean): Promise<BufferedBgm>;
-  private loadBgm(name: string, loop: boolean, startSample: number | undefined, allowStream: true): Promise<BgmTrack>;
-  private async loadBgm(name: string, loop: boolean, startSample?: number, allowStream = false): Promise<BgmTrack> {
+  private loadBgm(
+    name: string,
+    loop: boolean,
+    startSample: number | undefined,
+    allowStream: true,
+  ): Promise<BgmTrack>;
+  private async loadBgm(
+    name: string,
+    loop: boolean,
+    startSample?: number,
+    allowStream = false,
+  ): Promise<BgmTrack> {
     const key = name.toLowerCase();
     const fields = this.bgmTable.get(key) ?? [];
     const file = fields[1]?.split('"')[1] ?? name;
     const path = `bgm/${file.toLowerCase()}`;
-    const nwa = allowStream && !this.files.has(`${path}.wav`) ? this.files.get(`${path}.nwa`) : undefined;
+    const nwa =
+      allowStream && !this.files.has(`${path}.wav`) ? this.files.get(`${path}.nwa`) : undefined;
     if (nwa && nwa.size >= NWA_STREAM_MIN_BYTES) {
       const stream = await this.loadNwaStream(path, nwa);
-      const range = this.bgmRange(name, fields, loop, startSample, stream.rate, stream.frames / stream.rate);
+      const range = this.bgmRange(
+        name,
+        fields,
+        loop,
+        startSample,
+        stream.rate,
+        stream.frames / stream.rate,
+      );
       const first = Math.round(range.start * stream.rate);
       const end = Math.round(range.loopEnd * stream.rate);
-      if (first < end) await stream.read(first, Math.min(end - first, Math.ceil(stream.rate * 1.5)));
+      if (first < end)
+        await stream.read(first, Math.min(end - first, Math.ceil(stream.rate * 1.5)));
       return {...range, stream};
     }
     let entry = this.bgmCache.get(path);
@@ -411,7 +439,14 @@ export class SiglusAudio {
     return {...this.bgmRange(name, fields, loop, startSample, sourceRate, buffer.duration), buffer};
   }
 
-  private bgmRange(name: string, fields: readonly string[], loop: boolean, startSample: number | undefined, sourceRate: number, duration: number): BgmRange {
+  private bgmRange(
+    name: string,
+    fields: readonly string[],
+    loop: boolean,
+    startSample: number | undefined,
+    sourceRate: number,
+    duration: number,
+  ): BgmRange {
     // Gameexe %d consumes a signed integer, leaving trailing comments unread.
     const sampleField = (index: number, fallback: number): number => {
       const sample = Number.parseInt(fields[index] ?? '', 10);
@@ -511,7 +546,11 @@ export class SiglusAudio {
     if (!this.closed) this.root.dataset.bgm = name;
   }
 
-  private playBgmStream(track: BgmRange & {stream: PcmRangeSource}, fade: number, delay: number): void {
+  private playBgmStream(
+    track: BgmRange & {stream: PcmRangeSource},
+    fade: number,
+    delay: number,
+  ): void {
     if (this.closed) return;
     this.stop('bgm');
     const gain = this.context.createGain();
@@ -536,16 +575,40 @@ export class SiglusAudio {
     const loopStart = Math.round(track.loopStart * sourceRate);
     const loop = track.loop && end > loopStart;
     const source = new ScheduledPcmRange(
-      this.context, stream, gain, startsAt, first, end, loop ? loopStart : undefined,
-      (buffer) => this.tracePlayback(buffer, {
-        channel: 'bgm', resource: name, gain: volume, frames: stream.frames, streaming: true,
-        startSample: first, startDelay: Math.max(0, delay), sourceRate,
-        loop, loopStartSample: loopStart, loopEndSample: end,
-      }),
+      this.context,
+      stream,
+      gain,
+      startsAt,
+      first,
+      end,
+      loop ? loopStart : undefined,
+      (buffer) =>
+        this.tracePlayback(buffer, {
+          channel: 'bgm',
+          resource: name,
+          gain: volume,
+          frames: stream.frames,
+          streaming: true,
+          startSample: first,
+          startDelay: Math.max(0, delay),
+          sourceRate,
+          loop,
+          loopStartSample: loopStart,
+          loopEndSample: end,
+        }),
       (error) => console.error(`Siglus BGM stream ${name}:`, error),
     );
-    this.registerPlayback('bgm', {source, gain, kind: 'BGM', resource: name, bgm: track,
-      startOffset: track.start, startsAt, duration: (end - first) / sourceRate, loop});
+    this.registerPlayback('bgm', {
+      source,
+      gain,
+      kind: 'BGM',
+      resource: name,
+      bgm: track,
+      startOffset: track.start,
+      startsAt,
+      duration: (end - first) / sourceRate,
+      loop,
+    });
     this.root.dataset.bgm = name;
     this.root.dataset.audioState = this.context.state;
     source.start();
@@ -661,7 +724,8 @@ export class SiglusAudio {
 
   isLoopingBgm(name: string): boolean {
     const lower = name.toLowerCase();
-    if (this.pendingBgm) return this.pendingBgm.name.toLowerCase() === lower && this.pendingBgm.loop;
+    if (this.pendingBgm)
+      return this.pendingBgm.name.toLowerCase() === lower && this.pendingBgm.loop;
     const playing = this.playing.get('bgm')?.bgm;
     return Boolean(playing && playing.name.toLowerCase() === lower && playing.loop);
   }
@@ -699,7 +763,10 @@ export class SiglusAudio {
     if (active?.bgm) return positionOf(active);
     // During stop/pause fades the native cursor keeps advancing (0x6f3710);
     // after the fade completes the stop-complete path has cleared it.
-    const fading = (this.fadeEnds.get('bgm') ?? 0) > this.context.currentTime ? this.fading.get('bgm') : undefined;
+    const fading =
+      (this.fadeEnds.get('bgm') ?? 0) > this.context.currentTime
+        ? this.fading.get('bgm')
+        : undefined;
     if (fading) {
       const entry = [...fading].at(-1);
       if (entry?.bgm) return positionOf(entry);
@@ -904,7 +971,8 @@ export class SiglusAudio {
       index = loading;
     }
     const entry = (await index).get(id % 100000);
-    if (!entry || entry.offset === 0xffffffff) throw new MissingSiglusVoiceError(`Missing Siglus voice ${id}`);
+    if (!entry || entry.offset === 0xffffffff)
+      throw new MissingSiglusVoiceError(`Missing Siglus voice ${id}`);
     const data = await readOvk(source, entry);
     return this.context.decodeAudioData(data.buffer);
   }
@@ -1043,7 +1111,8 @@ export class SiglusAudio {
     const prepared = this.preparedPcm.get(key);
     if (!prepared) return;
     const {source, buffer, bgm} = prepared;
-    const {resource, loop, volumeType, character, applyAllVolume, bgmFadeTarget, bgmFadeSource} = source;
+    const {resource, loop, volumeType, character, applyAllVolume, bgmFadeTarget, bgmFadeSource} =
+      source;
     this.start(key, buffer, typeof resource === 'number' ? 'KOE' : 'PCM', {
       resource,
       loop,
@@ -1164,7 +1233,14 @@ export class SiglusAudio {
         : 1;
     if (source.playbackRate) source.playbackRate.value = rate;
     const gain = this.context.createGain();
-    const volume = this.playbackVolume(channel, kind, character, volumeType, bgmFadeTarget, applyAllVolume);
+    const volume = this.playbackVolume(
+      channel,
+      kind,
+      character,
+      volumeType,
+      bgmFadeTarget,
+      applyAllVolume,
+    );
     const now = this.context.currentTime;
     const startsAt = now + Math.max(0, delay) / 1000;
     const initial = fade > 0 ? 0 : volume;
@@ -1205,16 +1281,21 @@ export class SiglusAudio {
     if (isDuckSource) this.updateVoiceDuckGains(true);
     this.root.dataset.audioState = this.context.state;
     this.tracePlayback(buffer, {
-      channel: channel.startsWith('se:') ? 'se' : channel, resource, volumeType, gain: volume,
+      channel: channel.startsWith('se:') ? 'se' : channel,
+      resource,
+      volumeType,
+      gain: volume,
       frames: buffer.length,
-      ...(kind === 'BGM' || pcm ? {
-        startSample: Math.round(start * sourceRate),
-        startDelay: Math.max(0, delay),
-        sourceRate,
-        loop,
-        loopStartSample: Math.round(source.loopStart * sourceRate),
-        loopEndSample: Math.round(source.loopEnd * sourceRate),
-      } : {}),
+      ...(kind === 'BGM' || pcm
+        ? {
+            startSample: Math.round(start * sourceRate),
+            startDelay: Math.max(0, delay),
+            sourceRate,
+            loop,
+            loopStartSample: Math.round(source.loopStart * sourceRate),
+            loopEndSample: Math.round(source.loopEnd * sourceRate),
+          }
+        : {}),
     });
   }
 
@@ -1244,7 +1325,10 @@ export class SiglusAudio {
     else source.onended = ended;
   }
 
-  private tracePlayback(buffer: AudioBuffer, detail: Record<string, string | number | boolean | undefined>): void {
+  private tracePlayback(
+    buffer: AudioBuffer,
+    detail: Record<string, string | number | boolean | undefined>,
+  ): void {
     if (!new URLSearchParams(location.search).has('siglus-trace')) return;
     let levels = this.measured.get(buffer);
     if (!levels) {
@@ -1259,9 +1343,11 @@ export class SiglusAudio {
       levels = {peak, rms: Math.sqrt(sum / (buffer.length * buffer.numberOfChannels))};
       this.measured.set(buffer, levels);
     }
-    this.root.dispatchEvent(new CustomEvent('siglus-audio', {
-      detail: {...detail, rate: buffer.sampleRate, ...levels},
-    }));
+    this.root.dispatchEvent(
+      new CustomEvent('siglus-audio', {
+        detail: {...detail, rate: buffer.sampleRate, ...levels},
+      }),
+    );
   }
 
   private isVoiceDucking(includeScriptFade = true): boolean {
@@ -1569,11 +1655,20 @@ export class SiglusAudio {
 
   private updateGains(kind: MixKind, duckFade?: {delay: number; duration: number}): void {
     const time = this.context.currentTime;
-    for (const [channel, {gain, kind: playingKind, character, volumeType, applyAllVolume, bgmFadeTarget}] of this
-      .playing) {
+    for (const [
+      channel,
+      {gain, kind: playingKind, character, volumeType, applyAllVolume, bgmFadeTarget},
+    ] of this.playing) {
       if (kind !== 'ALL' && playingKind !== kind) continue;
       if (duckFade && playingKind !== 'BGM' && !bgmFadeTarget) continue;
-      const target = this.playbackVolume(channel, playingKind, character, volumeType, bgmFadeTarget, applyAllVolume);
+      const target = this.playbackVolume(
+        channel,
+        playingKind,
+        character,
+        volumeType,
+        bgmFadeTarget,
+        applyAllVolume,
+      );
       if (duckFade && duckFade.duration > 0) {
         this.holdAndCancelGain(gain.gain, time);
         if (duckFade.delay > 0) gain.gain.setValueAtTime(gain.gain.value, time + duckFade.delay);
@@ -1607,7 +1702,8 @@ export class SiglusAudio {
   }
 
   channelRemainingMs(channel: string): number {
-    if (channel === 'se') return Math.max(...seVoices.map((voice) => this.channelRemainingMs(voice)));
+    if (channel === 'se')
+      return Math.max(...seVoices.map((voice) => this.channelRemainingMs(voice)));
     const playing = this.playing.get(channel);
     if (!playing || playing.loop) return 0;
     const endsAt = playing.startsAt + playing.duration;
@@ -1615,7 +1711,8 @@ export class SiglusAudio {
   }
 
   private stopFadeRemaining(channel: string): number {
-    if (channel === 'se') return Math.max(...seVoices.map((voice) => this.stopFadeRemaining(voice)));
+    if (channel === 'se')
+      return Math.max(...seVoices.map((voice) => this.stopFadeRemaining(voice)));
     const end = this.fadeEnds.get(channel) ?? 0;
     return Math.max(0, Math.ceil((end - this.context.currentTime) * 1000));
   }
@@ -1690,8 +1787,7 @@ export class SiglusAudio {
       // buffer survives until fade completion, so a later resume can
       // restart from the cursor; fade 0 releases it immediately.
       if (fade > 0) {
-        const entry =
-          this.playing.get('bgm') ?? [...(this.fading.get('bgm') ?? [])].at(-1);
+        const entry = this.playing.get('bgm') ?? [...(this.fading.get('bgm') ?? [])].at(-1);
         this.retainedBgm = entry?.bgm
           ? {
               track: entry.bgm,

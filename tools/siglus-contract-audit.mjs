@@ -22,7 +22,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {SiglusScenePack} from '../dist/formats/siglus/scene-pack.js';
-import {READ_FLAG_GLOBAL_ROOTS, READ_FLAG_MWND_MEMBERS} from '../tests/helpers/siglus-game-suite.mjs';
+import {
+  READ_FLAG_GLOBAL_ROOTS,
+  READ_FLAG_MWND_MEMBERS,
+} from '../tests/helpers/siglus-game-suite.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const PROFILES_DIR = path.join(REPO_ROOT, 'tools/siglus-profiles');
@@ -100,8 +103,14 @@ function normalizeElement(el) {
  * 37.2.-1.*.120, 38.2.-1.*.93.-1.*.120, and 65.1.2.-1.*.120 map to `object:120`.
  */
 function canonicalizeCommandPath(norm) {
-  if (/^(?:37|38|65(?:\.(?:\*|-1|\d+))*)\.(?:2)\.-1\.\*(?:\.93\.-1\.\*)*\.(\d+)(?:\.(.*))?$/.test(norm)) {
-    const m = norm.match(/^(?:37|38|65(?:\.(?:\*|-1|\d+))*)\.2\.-1\.\*(?:\.93\.-1\.\*)*\.(\d+(?:\..*)?)$/);
+  if (
+    /^(?:37|38|65(?:\.(?:\*|-1|\d+))*)\.(?:2)\.-1\.\*(?:\.93\.-1\.\*)*\.(\d+)(?:\.(.*))?$/.test(
+      norm,
+    )
+  ) {
+    const m = norm.match(
+      /^(?:37|38|65(?:\.(?:\*|-1|\d+))*)\.2\.-1\.\*(?:\.93\.-1\.\*)*\.(\d+(?:\..*)?)$/,
+    );
     if (m) return `object:${m[1]}`;
   }
   return norm;
@@ -114,71 +123,76 @@ function canonicalizeCommandPath(norm) {
  *   - verify: (sources) => boolean proving the source actually reads those named args
  */
 const NAMED_ARG_CONTRACTS = {
-  '7': {
+  7: {
     name: 'global.wipe',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
     verify: ({player}) =>
-      /case 7:\s*\n\s*case 23:[\s\S]{0,1800}named\(9\)[\s\S]{0,600}named\(11\)/.test(player),
+      /case 7:\s*case 23:[\s\S]{0,3000}named\(9\)[\s\S]{0,1500}named\(11\)/.test(player),
   },
-  '23': {
+  23: {
     name: 'global.wipe_all',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
     verify: ({player}) =>
-      /case 7:\s*\n\s*case 23:[\s\S]{0,1800}named\(9\)[\s\S]{0,600}named\(11\)/.test(player),
+      /case 7:\s*case 23:[\s\S]{0,3000}named\(9\)[\s\S]{0,1500}named\(11\)/.test(player),
   },
-  '50': {
+  50: {
     name: 'global.mask_wipe_all',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
-    verify: ({player}) =>
-      /case 50:[\s\S]{0,1800}named\(9\)[\s\S]{0,600}named\(11\)/.test(player),
+    verify: ({player}) => /case 50:[\s\S]{0,3000}named\(9\)[\s\S]{0,1500}named\(11\)/.test(player),
   },
-  '51': {
+  51: {
     name: 'global.mask_wipe',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
-    verify: ({player}) =>
-      /case 50:[\s\S]{0,1800}named\(9\)[\s\S]{0,600}named\(11\)/.test(player),
+    verify: ({player}) => /case 50:[\s\S]{0,3000}named\(9\)[\s\S]{0,1500}named\(11\)/.test(player),
   },
-  '76': {
+  76: {
     name: 'global.selbtn',
     handledIds: new Set([1, 2, 3, 4]),
     verify: ({selbtn}) =>
       /parseSelbtnArgs/.test(selbtn) && /id === 4 && typeof value === 'number'/.test(selbtn),
   },
-  '87': {
+  87: {
     name: 'global.exkoe_play',
     handledIds: new Set([0, 1, 2, 3, 4]),
     verify: ({audioDispatch}) =>
-      /root === 87 \|\| root === 88 \|\| root === 89[\s\S]{0,1200}namedNumberAt\(args, command\.named/.test(audioDispatch),
+      /root === 87 \|\| root === 88 \|\| root === 89[\s\S]{0,1200}namedNumberAt\(args, command\.named/.test(
+        audioDispatch,
+      ),
   },
-  '103': {
+  103: {
     name: 'global.wait_wipe',
     handledIds: new Set([0]),
-    verify: ({player}) =>
-      /case 103:[\s\S]{0,600}command\.named\.indexOf\(0\)/.test(player),
+    verify: ({player}) => /case 103:[\s\S]{0,600}command\.named\.indexOf\(0\)/.test(player),
   },
-  '144': {
+  144: {
     name: 'global.capture_to_file',
     handledIds: new Set([0, 1, 2, 3, 4]),
     verify: ({player}) =>
       /case 144:[\s\S]{0,900}namedNum\(3,[\s\S]{0,200}namedNum\(4,/.test(player),
   },
-  '145.3': {
+  145.3: {
     name: 'msgbk.add_msg',
     handledIds: new Set([0, 1, 2]),
-    verify: ({player}) =>
-      /if \(root === 145\)[\s\S]{0,1600}command\.named\.indexOf/.test(player),
+    // Handler extracted to backlog-state.ts (native 0x555b20 -> 0x555860):
+    // player.ts keeps the `root === 145` delegation; named 0 (scene) and
+    // named 2 (no-save) drive hasValidScene/noSaveFlag there. Named 1
+    // (line_no) is accepted in the handled-id set as before extraction.
+    verify: ({player, backlogState}) =>
+      /if \(root === 145\)[\s\S]{0,600}executeSiglusMsgbkCommand/.test(player) &&
+      /named\.indexOf\(0\)[\s\S]{0,400}named\.indexOf\(2\)/.test(backlogState ?? ''),
   },
   '42.0': {
     name: 'bgm.play',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6]),
     verify: ({audioDispatch}) => /member === 0 \|\| member === 16/.test(audioDispatch),
   },
-  '42.11': {
+  42.11: {
     name: 'bgm.resume',
     handledIds: new Set([0]),
-    verify: ({audioDispatch}) => /if \(member === 11\)[\s\S]{0,400}command\.named\[i\] === 0/.test(audioDispatch),
+    verify: ({audioDispatch}) =>
+      /if \(member === 11\)[\s\S]{0,400}command\.named\[i\] === 0/.test(audioDispatch),
   },
-  '42.16': {
+  42.16: {
     name: 'bgm.play_oneshot',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6]),
     verify: ({audioDispatch}) => /member === 0 \|\| member === 16/.test(audioDispatch),
@@ -186,12 +200,14 @@ const NAMED_ARG_CONTRACTS = {
   '44.-1.*.0': {
     name: 'pcmch.play',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
-    verify: ({audioDispatch}) => /\[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11\]\.includes\(id\)/.test(audioDispatch),
+    verify: ({audioDispatch}) =>
+      /\[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11\]\.includes\(id\)/.test(audioDispatch),
   },
   '44.-1.*.11': {
     name: 'pcmch.ready',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
-    verify: ({audioDispatch}) => /\[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11\]\.includes\(id\)/.test(audioDispatch),
+    verify: ({audioDispatch}) =>
+      /\[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11\]\.includes\(id\)/.test(audioDispatch),
   },
   '52.-1.*.2': {
     name: 'pcmevent.start_random',
@@ -202,14 +218,14 @@ const NAMED_ARG_CONTRACTS = {
       /Boolean\(namedNumber\(11\)\)/.test(audioDispatch) &&
       /character: namedNumber\(6\)/.test(audioDispatch),
   },
-  '63.314': {
+  63.314: {
     name: 'syscom.create_capture_buffer',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7]),
     verify: ({player, syscomCommands}) =>
       /captureFileCommand\(member, args, command\.named/.test(player) ||
       /captureFileCommandOf\(state, member, args, command\.named/.test(syscomCommands ?? ''),
   },
-  '63.315': {
+  63.315: {
     name: 'syscom.save_capture_buffer_to_file',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7]),
     verify: ({player, syscomCommands}) =>
@@ -249,22 +265,38 @@ const NAMED_ARG_CONTRACTS = {
   'object:51.0': {
     name: 'object.x_eve.set',
     handledIds: new Set([0]),
-    verify: ({player}) => /named\.length === 0 \|\| named\[0\] === 0/.test(player),
+    // Extracted to object-commands.ts: the 51/64 op=0|7 set path guards the
+    // optional named-0 from-override before reading args[4].
+    verify: ({objectCommands}) =>
+      /command === 51 \|\| command === 64[\s\S]{0,500}named\.length === 0 \|\| named\[0\] === 0/.test(
+        objectCommands ?? '',
+      ),
   },
   'object:64.0': {
     name: 'object.y_eve.set',
     handledIds: new Set([0]),
-    verify: ({player}) => /named\.length === 0 \|\| named\[0\] === 0/.test(player),
+    verify: ({objectCommands}) =>
+      /command === 51 \|\| command === 64[\s\S]{0,500}named\.length === 0 \|\| named\[0\] === 0/.test(
+        objectCommands ?? '',
+      ),
   },
   'object:72.0': {
     name: 'object.tr_eve.set',
     handledIds: new Set([0]),
-    verify: ({player}) => /named\.length === 0 \|\| named\[0\] === 0/.test(player),
+    verify: ({objectCommands}) =>
+      /command === 72 && path\.length === index \+ 4[\s\S]{0,500}named\.length === 0 \|\| named\[0\] === 0/.test(
+        objectCommands ?? '',
+      ),
   },
   'object:113.-1.*.0': {
     name: 'object.x_rep_eve[].set',
     handledIds: new Set([0]),
-    verify: ({player}) => /named\.length === 0 \|\| named\[0\] === 0/.test(player),
+    // Extracted to object-commands.ts: the 112/113 op=0|7 set path reads the
+    // optional fifth (named-0) from-override via args.length >= 5 ? n(4).
+    verify: ({objectCommands}) =>
+      /command === 112 \|\| command === 113[\s\S]{0,9000}args\.length >= 5 \? n\(4\)/.test(
+        objectCommands ?? '',
+      ),
   },
 };
 
@@ -274,26 +306,100 @@ const NAMED_ARG_CONTRACTS = {
  * scene-exported str commands) are verified against vm.ts; engine commands against player.ts.
  */
 const STRING_RETURN_CONTRACTS = {
-  '39.1': {name: 'math.tostr', verify: ({player, systemCommands}) => /siglusTostrPad/.test(systemCommands ?? player)},
-  '39.11': {name: 'math.tostr_zero', verify: ({player, systemCommands}) => /padStart|siglusTostrPad/.test(systemCommands ?? player)},
-  '39.12': {name: 'math.tostr_zen', verify: ({player, systemCommands}) => /siglusTostrZen/.test(systemCommands ?? player)},
-  '39.13': {name: 'math.tostr_zen_zero', verify: ({player, systemCommands}) => /siglusTostrZenZero/.test(systemCommands ?? player)},
-  '42.19': {name: 'bgm.get_regist_name', verify: ({audioDispatch}) => /member === 19[\s\S]{0,120}bgmName/.test(audioDispatch)},
-  '63.78': {name: 'syscom.get_save_title', verify: ({player, syscomCommands}) => /member === 78 \|\| member === 179/.test(syscomCommands ?? player)},
-  '63.129': {name: 'syscom.get_save_message', verify: ({player, syscomCommands}) => /member === 129 \|\| member === 130/.test(syscomCommands ?? player)},
-  '63.130': {name: 'syscom.get_quick_save_message', verify: ({player, syscomCommands}) => /member === 129 \|\| member === 130/.test(syscomCommands ?? player)},
-  '63.131': {name: 'syscom.get_save_comment', verify: ({player, syscomCommands}) => /member === 131 \|\| member === 132/.test(syscomCommands ?? player)},
-  '63.132': {name: 'syscom.get_quick_save_comment', verify: ({player, syscomCommands}) => /member === 131 \|\| member === 132/.test(syscomCommands ?? player)},
-  '63.179': {name: 'syscom.get_quick_save_title', verify: ({player, syscomCommands}) => /member === 78 \|\| member === 179/.test(syscomCommands ?? player)},
-  '63.284': {name: 'syscom.get_font_name', verify: ({player, syscomCommands}) => /member === 284[\s\S]{0,120}messageFont\.name/.test(syscomCommands ?? player)},
-  '63.320': {name: 'syscom.get_save_append_dir', verify: ({player, syscomCommands}) => /member === 320[\s\S]{0,120}appendDir/.test(syscomCommands ?? player)},
-  '63.321': {name: 'syscom.get_save_append_name', verify: ({player, syscomCommands}) => /member === 321[\s\S]{0,120}appendName/.test(syscomCommands ?? player)},
-  '63.324': {name: 'syscom.get_save_message2', verify: ({player, syscomCommands}) => /member === 324 \|\| member === 325/.test(syscomCommands ?? player)},
-  '63.325': {name: 'syscom.get_quick_save_message2', verify: ({player, syscomCommands}) => /member === 324 \|\| member === 325/.test(syscomCommands ?? player)},
-  '63.331': {name: 'syscom.get_system_extra_str_value', verify: ({player, syscomCommands}) => /member === 331[\s\S]{0,200}SYSTEM\.EXTRA_STR_VALUE/.test(syscomCommands ?? player)},
-  '64.88': {name: 'script.get_font_name', verify: ({player, systemCommands}) => /case 88:[\s\S]{0,80}font\.name/.test(systemCommands ?? player)},
-  '65.13.88': {name: 'excall.script.get_font_name', verify: ({player}) => /case 88:[\s\S]{0,80}font\.name/.test(player)},
-  '97.-1.*.3': {name: 'editbox.get_text', verify: ({player, systemCommands}) => /siglusEditboxCommand/.test(player) && /editBox\(/.test(systemCommands ?? '')},
+  39.1: {
+    name: 'math.tostr',
+    verify: ({player, systemCommands}) => /siglusTostrPad/.test(systemCommands ?? player),
+  },
+  39.11: {
+    name: 'math.tostr_zero',
+    verify: ({player, systemCommands}) => /padStart|siglusTostrPad/.test(systemCommands ?? player),
+  },
+  39.12: {
+    name: 'math.tostr_zen',
+    verify: ({player, systemCommands}) => /siglusTostrZen/.test(systemCommands ?? player),
+  },
+  39.13: {
+    name: 'math.tostr_zen_zero',
+    verify: ({player, systemCommands}) => /siglusTostrZenZero/.test(systemCommands ?? player),
+  },
+  42.19: {
+    name: 'bgm.get_regist_name',
+    verify: ({audioDispatch}) => /member === 19[\s\S]{0,120}bgmName/.test(audioDispatch),
+  },
+  63.78: {
+    name: 'syscom.get_save_title',
+    verify: ({player, syscomCommands}) =>
+      /member === 78 \|\| member === 179/.test(syscomCommands ?? player),
+  },
+  63.129: {
+    name: 'syscom.get_save_message',
+    verify: ({player, syscomCommands}) =>
+      /member === 129 \|\| member === 130/.test(syscomCommands ?? player),
+  },
+  '63.130': {
+    name: 'syscom.get_quick_save_message',
+    verify: ({player, syscomCommands}) =>
+      /member === 129 \|\| member === 130/.test(syscomCommands ?? player),
+  },
+  63.131: {
+    name: 'syscom.get_save_comment',
+    verify: ({player, syscomCommands}) =>
+      /member === 131 \|\| member === 132/.test(syscomCommands ?? player),
+  },
+  63.132: {
+    name: 'syscom.get_quick_save_comment',
+    verify: ({player, syscomCommands}) =>
+      /member === 131 \|\| member === 132/.test(syscomCommands ?? player),
+  },
+  63.179: {
+    name: 'syscom.get_quick_save_title',
+    verify: ({player, syscomCommands}) =>
+      /member === 78 \|\| member === 179/.test(syscomCommands ?? player),
+  },
+  63.284: {
+    name: 'syscom.get_font_name',
+    verify: ({player, syscomCommands}) =>
+      /member === 284[\s\S]{0,120}messageFont\.name/.test(syscomCommands ?? player),
+  },
+  '63.320': {
+    name: 'syscom.get_save_append_dir',
+    verify: ({player, syscomCommands}) =>
+      /member === 320[\s\S]{0,120}appendDir/.test(syscomCommands ?? player),
+  },
+  63.321: {
+    name: 'syscom.get_save_append_name',
+    verify: ({player, syscomCommands}) =>
+      /member === 321[\s\S]{0,120}appendName/.test(syscomCommands ?? player),
+  },
+  63.324: {
+    name: 'syscom.get_save_message2',
+    verify: ({player, syscomCommands}) =>
+      /member === 324 \|\| member === 325/.test(syscomCommands ?? player),
+  },
+  63.325: {
+    name: 'syscom.get_quick_save_message2',
+    verify: ({player, syscomCommands}) =>
+      /member === 324 \|\| member === 325/.test(syscomCommands ?? player),
+  },
+  63.331: {
+    name: 'syscom.get_system_extra_str_value',
+    verify: ({player, syscomCommands}) =>
+      /member === 331[\s\S]{0,200}SYSTEM\.EXTRA_STR_VALUE/.test(syscomCommands ?? player),
+  },
+  64.88: {
+    name: 'script.get_font_name',
+    verify: ({player, systemCommands}) =>
+      /case 88:[\s\S]{0,80}font\.name/.test(systemCommands ?? player),
+  },
+  '65.13.88': {
+    name: 'excall.script.get_font_name',
+    verify: ({player}) => /case 88:[\s\S]{0,80}font\.name/.test(player),
+  },
+  '97.-1.*.3': {
+    name: 'editbox.get_text',
+    verify: ({player, systemCommands}) =>
+      /siglusEditboxCommand/.test(player) && /editBox\(/.test(systemCommands ?? ''),
+  },
   '105.-1.*.1': {
     name: 'database.get_str',
     verify: ({player, namaeCgtable}) =>
@@ -303,12 +409,29 @@ const STRING_RETURN_CONTRACTS = {
   '125.10': {
     name: 'cgtable.get_name_by_flag_no',
     verify: ({player, namaeCgtable}) =>
-      /member === 10[\s\S]{0,120}cgNameByFlag/.test(player) || /cgNameByFlag/.test(namaeCgtable ?? ''),
+      /member === 10[\s\S]{0,120}cgNameByFlag/.test(player) ||
+      /cgNameByFlag/.test(namaeCgtable ?? ''),
   },
-  '131': {name: 'global.get_scene_name', verify: ({player}) => /case 131:[\s\S]{0,120}command\.scene/.test(player)},
-  '162': {name: 'global.get_last_sel_msg', verify: ({player}) => /case 162:[\s\S]{0,80}lastSelectionMessage/.test(player)},
-  'object:62': {name: 'object.get_file_name', verify: ({player, objectCommands}) => /command === 62[\s\S]{0,60}object\?\.name \?\? ''/.test(objectCommands ?? player)},
-  'object:135': {name: 'object.get_string', verify: ({player, objectMediaCommands}) => /siglusGetObjectString/.test(objectMediaCommands ?? '') && /text\?\.value/.test(objectMediaCommands ?? '') || /command === 135[\s\S]{0,120}text\?\.value/.test(player)},
+  131: {
+    name: 'global.get_scene_name',
+    verify: ({player}) => /case 131:[\s\S]{0,120}command\.scene/.test(player),
+  },
+  162: {
+    name: 'global.get_last_sel_msg',
+    verify: ({player}) => /case 162:[\s\S]{0,80}lastSelectionMessage/.test(player),
+  },
+  'object:62': {
+    name: 'object.get_file_name',
+    verify: ({player, objectCommands}) =>
+      /command === 62[\s\S]{0,60}object\?\.name \?\? ''/.test(objectCommands ?? player),
+  },
+  'object:135': {
+    name: 'object.get_string',
+    verify: ({player, objectMediaCommands}) =>
+      (/siglusGetObjectString/.test(objectMediaCommands ?? '') &&
+        /text\?\.value/.test(objectMediaCommands ?? '')) ||
+      /command === 135[\s\S]{0,120}text\?\.value/.test(player),
+  },
 };
 
 /**
@@ -317,78 +440,323 @@ const STRING_RETURN_CONTRACTS = {
  * positional arities / overload shapes.
  */
 const OVERLOAD_CONTRACTS = {
-  '4': {name: 'global.jump', verify: ({vm}) => /path\[0\] === 4/.test(vm)},
-  '5': {name: 'global.farcall', verify: ({vm}) => /callScene|path\[0\] === 5|farcall/i.test(vm)},
-  '7': {name: 'global.wipe', verify: ({player}) => /case 7:\s*\n\s*case 23:/.test(player)},
-  '12': {name: 'global.sel', verify: ({player}) => /case 12:/.test(player)},
-  '16': {name: 'global.size', verify: ({player}) => /case 16:[\s\S]{0,120}args\.length \? n\(0\) : undefined/.test(player)},
-  '17': {name: 'global.color', verify: ({player}) => /case 17:[\s\S]{0,160}args\.length \? n\(0\) : -1/.test(player)},
-  '18': {name: 'global.koe', verify: ({player}) => /case 18:[\s\S]{0,160}executeSiglusMessageVoice\(/.test(player)},
-  '23': {name: 'global.wipe_all', verify: ({player}) => /case 7:\s*\n\s*case 23:/.test(player)},
-  '39.1': {name: 'math.tostr', verify: ({player, systemCommands}) => /siglusTostrPad/.test(systemCommands ?? player)},
-  '41': {name: 'global.face', verify: ({player}) => /case 41:[\s\S]{0,120}typeof args\[0\] === 'number'/.test(player)},
-  '42.0': {name: 'bgm.play', verify: ({audioDispatch}) => /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(audioDispatch)},
-  '42.1': {name: 'bgm.play_oneshot', verify: ({audioDispatch}) => /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(audioDispatch)},
-  '42.2': {name: 'bgm.play_wait', verify: ({audioDispatch}) => /member === 2 && positional >= 1/.test(audioDispatch)},
-  '42.4': {name: 'bgm.stop', verify: ({audioDispatch}) => /member === 4 \|\| member === 10[\s\S]{0,180}positional \? Math\.max\(0, n\(0\)\) : 100/.test(audioDispatch)},
-  '42.6': {name: 'bgm.set_volume', verify: ({audioDispatch}) => /member === 6 \|\| member === 7 \|\| member === 8/.test(audioDispatch)},
-  '42.7': {name: 'bgm.set_volume_max', verify: ({audioDispatch}) => /member === 6 \|\| member === 7 \|\| member === 8/.test(audioDispatch)},
-  '42.8': {name: 'bgm.set_volume_min', verify: ({audioDispatch}) => /member === 6 \|\| member === 7 \|\| member === 8/.test(audioDispatch)},
-  '42.10': {name: 'bgm.pause', verify: ({audioDispatch}) => /member === 4 \|\| member === 10[\s\S]{0,300}pauseBgm/.test(audioDispatch)},
-  '42.11': {name: 'bgm.resume', verify: ({audioDispatch}) => /member === 11[\s\S]{0,400}command\.named\[i\] === 0/.test(audioDispatch)},
-  '42.12': {name: 'bgm.resume_wait', verify: ({audioDispatch}) => /member === 12[\s\S]{0,160}resumeBgm/.test(audioDispatch)},
-  '42.16': {name: 'bgm.ready', verify: ({audioDispatch}) => /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(audioDispatch)},
-  '42.17': {name: 'bgm.ready_oneshot', verify: ({audioDispatch}) => /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(audioDispatch)},
-  '44.-1.*.0': {name: 'pcmch.play', verify: ({audioDispatch}) => /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(audioDispatch)},
-  '44.-1.*.1': {name: 'pcmch.play_wait', verify: ({audioDispatch}) => /opcode === 1 && !command\.named\.length/.test(audioDispatch)},
-  '44.-1.*.2': {name: 'pcmch.play_loop', verify: ({audioDispatch}) => /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(audioDispatch)},
-  '44.-1.*.5': {name: 'pcmch.stop', verify: ({audioDispatch}) => /opcode === 5[\s\S]{0,400}positionalCount >= 1 \? Math\.max\(0, n\(0\)\) : 100/.test(audioDispatch)},
-  '44.-1.*.9': {name: 'pcmch.resume', verify: ({audioDispatch}) => /opcode === 9 && command\.named\.every/.test(audioDispatch)},
-  '44.-1.*.11': {name: 'pcmch.ready', verify: ({audioDispatch}) => /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(audioDispatch)},
-  '44.-1.*.13': {name: 'pcmch.set_volume', verify: ({audioDispatch}) => /opcode === 13 \|\| opcode === 14 \|\| opcode === 15/.test(audioDispatch)},
-  '44.-1.*.14': {name: 'pcmch.set_volume_max', verify: ({audioDispatch}) => /opcode === 13 \|\| opcode === 14 \|\| opcode === 15/.test(audioDispatch)},
-  '44.-1.*.15': {name: 'pcmch.set_volume_min', verify: ({audioDispatch}) => /opcode === 13 \|\| opcode === 14 \|\| opcode === 15/.test(audioDispatch)},
-  '44.-1.*.17': {name: 'pcmch.resume_wait', verify: ({audioDispatch}) => /opcode === 17 && !command\.named\.length/.test(audioDispatch)},
-  '45.1': {name: 'se.set_volume', verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player)},
-  '45.2': {name: 'se.set_volume_max', verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player)},
-  '45.3': {name: 'se.set_volume_min', verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player)},
-  '45.7': {name: 'se.stop', verify: ({player}) => /member === 7[\s\S]{0,400}sePositional >= 1 \? Math\.max\(0, n\(0\)\) : 100/.test(player)},
-  '50': {name: 'global.mask_wipe_all', verify: ({player}) => /case 50:/.test(player)},
-  '51': {name: 'global.mask_wipe', verify: ({player}) => /case 51:/.test(player)},
-  '52.-1.*.0': {name: 'pcmevent.start_oneshot', verify: ({audioDispatch}) => /hasChannel = positional > 0 && typeof args\[0\] === 'number'/.test(audioDispatch)},
-  '61': {name: 'global.ruby', verify: ({player}) => /case 61:[\s\S]{0,180}annotate/.test(player)},
-  '63.11': {name: 'syscom.set_read_skip', verify: ({player, syscomCommands}) => /member === 11 \|\| member === 12/.test(syscomCommands ?? player)},
-  '63.12': {name: 'syscom.set_auto_mode', verify: ({player, syscomCommands}) => /member === 11 \|\| member === 12/.test(syscomCommands ?? player)},
-  '63.79': {name: 'syscom.get_save_new_no', verify: ({player, syscomCommands}) => /member === 79 \|\| member === 170[\s\S]{0,160}args\.length > 1/.test(syscomCommands ?? player)},
-  '63.236': {name: 'syscom.call_excall', verify: ({player, syscomCommands}) => /member === 236[\s\S]{0,600}runSystemScene/.test(syscomCommands ?? player)},
-  '63.242': {name: 'syscom.end_game', verify: ({player, syscomCommands}) => /member === 242[\s\S]{0,400}dispose/.test(syscomCommands ?? player)},
-  '65.-1.*.1.6.-1.*.10': {name: 'excall.objbtngroup.init', verify: ({player}) => /groupCommand/.test(player)},
-  '68': {name: 'global.koe_stop', verify: ({audioDispatch}) => /root === 68[\s\S]{0,200}args\.length \? Math\.max\(0, n\(0\)\) : 100/.test(audioDispatch)},
-  '70.25.-1.*.0': {name: 'screen.quake.start', verify: ({player, displayQuake}) => /quakeCommand|startQuake|root === 70 && member === 25/.test(player) || /siglusStartQuake|siglusStartZoomQuake/.test(displayQuake ?? '')},
-  '70.25.-1.*.1': {name: 'screen.quake.start_wait', verify: ({player, displayQuake}) => /quakeCommand|startQuake|root === 70 && member === 25/.test(player) || /siglusStartQuake|siglusStartZoomQuake/.test(displayQuake ?? '')},
-  '70.25.-1.*.4': {name: 'screen.quake.start_all', verify: ({player, displayQuake}) => /quakeCommand|startQuake|root === 70 && member === 25/.test(player) || /siglusStartQuake|siglusStartZoomQuake/.test(displayQuake ?? '')},
-  '70.25.-1.*.8': {name: 'screen.quake.end', verify: ({player, displayQuake}) => /operation === 8[\s\S]{0,80}endShake/.test(player) || /siglusEndShake/.test(displayQuake ?? '')},
-  '76': {name: 'global.selbtn', verify: ({selbtn}) => /parseSelbtnArgs/.test(selbtn)},
-  '87': {name: 'global.exkoe_play', verify: ({audioDispatch}) => /root === 87 \|\| root === 88 \|\| root === 89[\s\S]{0,900}positional >= 2/.test(audioDispatch)},
-  '88': {name: 'global.exkoe_play_wait', verify: ({audioDispatch}) => /root === 87 \|\| root === 88 \|\| root === 89[\s\S]{0,900}positional >= 2/.test(audioDispatch)},
-  '89': {name: 'global.exkoe_play_wait_key', verify: ({audioDispatch}) => /root === 87 \|\| root === 88 \|\| root === 89[\s\S]{0,900}positional >= 2/.test(audioDispatch)},
-  '90': {name: 'global.koe_play_wait', verify: ({player}) => /case 90:/.test(player)},
-  '91': {name: 'global.koe_play_wait_key', verify: ({player}) => /case 91:/.test(player)},
-  '92.11': {name: 'input.key.wait', verify: ({player}) => /root === 92/.test(player)},
-  '114': {name: 'global.insert_msgbk_img', verify: ({player}) => /case 114:/.test(player)},
-  '151': {name: 'global.rep_pos', verify: ({player}) => /case 151:[\s\S]{0,80}repPosition/.test(player)},
-  '152': {name: 'global.koe_set_volume', verify: ({audioDispatch}) => /root === 152 \|\| root === 153 \|\| root === 154[\s\S]{0,200}setChannelLevel/.test(audioDispatch)},
-  '153': {name: 'global.koe_set_volume_max', verify: ({audioDispatch}) => /root === 152 \|\| root === 153 \|\| root === 154[\s\S]{0,200}setChannelLevel/.test(audioDispatch)},
-  '154': {name: 'global.koe_set_volume_min', verify: ({audioDispatch}) => /root === 152 \|\| root === 153 \|\| root === 154[\s\S]{0,200}setChannelLevel/.test(audioDispatch)},
-  'object:38': {name: 'object.create', verify: ({player, objectCommands}) => /command === 38/.test(objectCommands ?? player)},
-  'object:39': {name: 'object.create_string', verify: ({player, objectCommands}) => /command === 39/.test(objectCommands ?? player)},
-  'object:40': {name: 'object.create_rect', verify: ({player, objectCommands}) => /command === 40/.test(objectCommands ?? player)},
-  'object:101': {name: 'object.get_pixel_color_r', verify: ({player, objectCommands}) => /command >= 100 && command <= 103/.test(objectCommands ?? player)},
-  'object:102': {name: 'object.get_pixel_color_g', verify: ({player, objectCommands}) => /command >= 100 && command <= 103/.test(objectCommands ?? player)},
-  'object:103': {name: 'object.get_pixel_color_b', verify: ({player, objectCommands}) => /command >= 100 && command <= 103/.test(objectCommands ?? player)},
-  'object:104': {name: 'object.set_string_param', verify: ({player, objectCommands, objectMediaCommands}) => /command === 104 && object\.text/.test(objectCommands ?? player) && /args\.length >= 8/.test(objectMediaCommands ?? '')},
-  'object:120': {name: 'object.create_movie', verify: ({player, objectCommands}) => /command === 120 \|\| command === 121/.test(objectCommands ?? player)},
-  'object:121': {name: 'object.create_movie_loop', verify: ({player, objectCommands}) => /command === 120 \|\| command === 121/.test(objectCommands ?? player)},
+  4: {name: 'global.jump', verify: ({vm}) => /path\[0\] === 4/.test(vm)},
+  5: {name: 'global.farcall', verify: ({vm}) => /callScene|path\[0\] === 5|farcall/i.test(vm)},
+  7: {name: 'global.wipe', verify: ({player}) => /case 7:\s*case 23:/.test(player)},
+  12: {name: 'global.sel', verify: ({player}) => /case 12:/.test(player)},
+  16: {
+    name: 'global.size',
+    verify: ({player}) => /case 16:[\s\S]{0,120}args\.length \? n\(0\) : undefined/.test(player),
+  },
+  17: {
+    name: 'global.color',
+    verify: ({player}) => /case 17:[\s\S]{0,160}args\.length \? n\(0\) : -1/.test(player),
+  },
+  18: {
+    name: 'global.koe',
+    verify: ({player}) => /case 18:[\s\S]{0,160}executeSiglusMessageVoice\(/.test(player),
+  },
+  23: {name: 'global.wipe_all', verify: ({player}) => /case 7:\s*case 23:/.test(player)},
+  39.1: {
+    name: 'math.tostr',
+    verify: ({player, systemCommands}) => /siglusTostrPad/.test(systemCommands ?? player),
+  },
+  41: {
+    name: 'global.face',
+    verify: ({player}) => /case 41:[\s\S]{0,120}typeof args\[0\] === 'number'/.test(player),
+  },
+  '42.0': {
+    name: 'bgm.play',
+    verify: ({audioDispatch}) =>
+      /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(audioDispatch),
+  },
+  42.1: {
+    name: 'bgm.play_oneshot',
+    verify: ({audioDispatch}) =>
+      /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(audioDispatch),
+  },
+  42.2: {
+    name: 'bgm.play_wait',
+    verify: ({audioDispatch}) => /member === 2 && positional >= 1/.test(audioDispatch),
+  },
+  42.4: {
+    name: 'bgm.stop',
+    verify: ({audioDispatch}) =>
+      /member === 4 \|\| member === 10[\s\S]{0,180}positional \? Math\.max\(0, n\(0\)\) : 100/.test(
+        audioDispatch,
+      ),
+  },
+  42.6: {
+    name: 'bgm.set_volume',
+    verify: ({audioDispatch}) =>
+      /member === 6 \|\| member === 7 \|\| member === 8/.test(audioDispatch),
+  },
+  42.7: {
+    name: 'bgm.set_volume_max',
+    verify: ({audioDispatch}) =>
+      /member === 6 \|\| member === 7 \|\| member === 8/.test(audioDispatch),
+  },
+  42.8: {
+    name: 'bgm.set_volume_min',
+    verify: ({audioDispatch}) =>
+      /member === 6 \|\| member === 7 \|\| member === 8/.test(audioDispatch),
+  },
+  '42.10': {
+    name: 'bgm.pause',
+    verify: ({audioDispatch}) =>
+      /member === 4 \|\| member === 10[\s\S]{0,300}pauseBgm/.test(audioDispatch),
+  },
+  42.11: {
+    name: 'bgm.resume',
+    verify: ({audioDispatch}) =>
+      /member === 11[\s\S]{0,400}command\.named\[i\] === 0/.test(audioDispatch),
+  },
+  42.12: {
+    name: 'bgm.resume_wait',
+    verify: ({audioDispatch}) => /member === 12[\s\S]{0,160}resumeBgm/.test(audioDispatch),
+  },
+  42.16: {
+    name: 'bgm.ready',
+    verify: ({audioDispatch}) =>
+      /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(audioDispatch),
+  },
+  42.17: {
+    name: 'bgm.ready_oneshot',
+    verify: ({audioDispatch}) =>
+      /member === 0 \|\| member === 1 \|\| member === 16 \|\| member === 17/.test(audioDispatch),
+  },
+  '44.-1.*.0': {
+    name: 'pcmch.play',
+    verify: ({audioDispatch}) =>
+      /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(audioDispatch),
+  },
+  '44.-1.*.1': {
+    name: 'pcmch.play_wait',
+    verify: ({audioDispatch}) => /opcode === 1 && !command\.named\.length/.test(audioDispatch),
+  },
+  '44.-1.*.2': {
+    name: 'pcmch.play_loop',
+    verify: ({audioDispatch}) =>
+      /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(audioDispatch),
+  },
+  '44.-1.*.5': {
+    name: 'pcmch.stop',
+    verify: ({audioDispatch}) =>
+      /opcode === 5[\s\S]{0,400}positionalCount >= 1 \? Math\.max\(0, n\(0\)\) : 100/.test(
+        audioDispatch,
+      ),
+  },
+  '44.-1.*.9': {
+    name: 'pcmch.resume',
+    verify: ({audioDispatch}) => /opcode === 9 && command\.named\.every/.test(audioDispatch),
+  },
+  '44.-1.*.11': {
+    name: 'pcmch.ready',
+    verify: ({audioDispatch}) =>
+      /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(audioDispatch),
+  },
+  '44.-1.*.13': {
+    name: 'pcmch.set_volume',
+    verify: ({audioDispatch}) =>
+      /opcode === 13 \|\| opcode === 14 \|\| opcode === 15/.test(audioDispatch),
+  },
+  '44.-1.*.14': {
+    name: 'pcmch.set_volume_max',
+    verify: ({audioDispatch}) =>
+      /opcode === 13 \|\| opcode === 14 \|\| opcode === 15/.test(audioDispatch),
+  },
+  '44.-1.*.15': {
+    name: 'pcmch.set_volume_min',
+    verify: ({audioDispatch}) =>
+      /opcode === 13 \|\| opcode === 14 \|\| opcode === 15/.test(audioDispatch),
+  },
+  '44.-1.*.17': {
+    name: 'pcmch.resume_wait',
+    verify: ({audioDispatch}) => /opcode === 17 && !command\.named\.length/.test(audioDispatch),
+  },
+  45.1: {
+    name: 'se.set_volume',
+    verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player),
+  },
+  45.2: {
+    name: 'se.set_volume_max',
+    verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player),
+  },
+  45.3: {
+    name: 'se.set_volume_min',
+    verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player),
+  },
+  45.7: {
+    name: 'se.stop',
+    verify: ({player}) =>
+      /member === 7[\s\S]{0,400}sePositional >= 1 \? Math\.max\(0, n\(0\)\) : 100/.test(player),
+  },
+  50: {name: 'global.mask_wipe_all', verify: ({player}) => /case 50:/.test(player)},
+  51: {name: 'global.mask_wipe', verify: ({player}) => /case 51:/.test(player)},
+  '52.-1.*.0': {
+    name: 'pcmevent.start_oneshot',
+    verify: ({audioDispatch}) =>
+      /hasChannel = positional > 0 && typeof args\[0\] === 'number'/.test(audioDispatch),
+  },
+  61: {name: 'global.ruby', verify: ({player}) => /case 61:[\s\S]{0,180}annotate/.test(player)},
+  63.11: {
+    name: 'syscom.set_read_skip',
+    verify: ({player, syscomCommands}) =>
+      /member === 11 \|\| member === 12/.test(syscomCommands ?? player),
+  },
+  63.12: {
+    name: 'syscom.set_auto_mode',
+    verify: ({player, syscomCommands}) =>
+      /member === 11 \|\| member === 12/.test(syscomCommands ?? player),
+  },
+  63.79: {
+    name: 'syscom.get_save_new_no',
+    verify: ({player, syscomCommands}) =>
+      /member === 79 \|\| member === 170[\s\S]{0,160}args\.length > 1/.test(
+        syscomCommands ?? player,
+      ),
+  },
+  63.236: {
+    name: 'syscom.call_excall',
+    verify: ({player, syscomCommands}) =>
+      /member === 236[\s\S]{0,600}runSystemScene/.test(syscomCommands ?? player),
+  },
+  63.242: {
+    name: 'syscom.end_game',
+    verify: ({player, syscomCommands}) =>
+      /member === 242[\s\S]{0,400}dispose/.test(syscomCommands ?? player),
+  },
+  '65.-1.*.1.6.-1.*.10': {
+    name: 'excall.objbtngroup.init',
+    verify: ({player}) => /groupCommand/.test(player),
+  },
+  68: {
+    name: 'global.koe_stop',
+    verify: ({audioDispatch}) =>
+      /root === 68[\s\S]{0,200}args\.length \? Math\.max\(0, n\(0\)\) : 100/.test(audioDispatch),
+  },
+  '70.25.-1.*.0': {
+    name: 'screen.quake.start',
+    verify: ({player, displayQuake}) =>
+      /quakeCommand|startQuake|root === 70 && member === 25/.test(player) ||
+      /siglusStartQuake|siglusStartZoomQuake/.test(displayQuake ?? ''),
+  },
+  '70.25.-1.*.1': {
+    name: 'screen.quake.start_wait',
+    verify: ({player, displayQuake}) =>
+      /quakeCommand|startQuake|root === 70 && member === 25/.test(player) ||
+      /siglusStartQuake|siglusStartZoomQuake/.test(displayQuake ?? ''),
+  },
+  '70.25.-1.*.4': {
+    name: 'screen.quake.start_all',
+    verify: ({player, displayQuake}) =>
+      /quakeCommand|startQuake|root === 70 && member === 25/.test(player) ||
+      /siglusStartQuake|siglusStartZoomQuake/.test(displayQuake ?? ''),
+  },
+  '70.25.-1.*.8': {
+    name: 'screen.quake.end',
+    verify: ({player, displayQuake}) =>
+      /operation === 8[\s\S]{0,80}endShake/.test(player) ||
+      /siglusEndShake/.test(displayQuake ?? ''),
+  },
+  76: {name: 'global.selbtn', verify: ({selbtn}) => /parseSelbtnArgs/.test(selbtn)},
+  87: {
+    name: 'global.exkoe_play',
+    verify: ({audioDispatch}) =>
+      /root === 87 \|\| root === 88 \|\| root === 89[\s\S]{0,900}positional >= 2/.test(
+        audioDispatch,
+      ),
+  },
+  88: {
+    name: 'global.exkoe_play_wait',
+    verify: ({audioDispatch}) =>
+      /root === 87 \|\| root === 88 \|\| root === 89[\s\S]{0,900}positional >= 2/.test(
+        audioDispatch,
+      ),
+  },
+  89: {
+    name: 'global.exkoe_play_wait_key',
+    verify: ({audioDispatch}) =>
+      /root === 87 \|\| root === 88 \|\| root === 89[\s\S]{0,900}positional >= 2/.test(
+        audioDispatch,
+      ),
+  },
+  90: {name: 'global.koe_play_wait', verify: ({player}) => /case 90:/.test(player)},
+  91: {name: 'global.koe_play_wait_key', verify: ({player}) => /case 91:/.test(player)},
+  92.11: {name: 'input.key.wait', verify: ({player}) => /root === 92/.test(player)},
+  114: {name: 'global.insert_msgbk_img', verify: ({player}) => /case 114:/.test(player)},
+  151: {
+    name: 'global.rep_pos',
+    // Native 1.1.141.3 0x551504 -> shared tail 0x5513a6 -> 0x553e80 member 84:
+    // player.ts case 151 now dispatches display.setMwndPenOffset /
+    // resetMwndPenOffset (the pen-offset handler, not CSS repPosition).
+    verify: ({player}) =>
+      /case 151:[\s\S]{0,1200}(setMwndPenOffset|resetMwndPenOffset)/.test(player),
+  },
+  152: {
+    name: 'global.koe_set_volume',
+    verify: ({audioDispatch}) =>
+      /root === 152 \|\| root === 153 \|\| root === 154[\s\S]{0,200}setChannelLevel/.test(
+        audioDispatch,
+      ),
+  },
+  153: {
+    name: 'global.koe_set_volume_max',
+    verify: ({audioDispatch}) =>
+      /root === 152 \|\| root === 153 \|\| root === 154[\s\S]{0,200}setChannelLevel/.test(
+        audioDispatch,
+      ),
+  },
+  154: {
+    name: 'global.koe_set_volume_min',
+    verify: ({audioDispatch}) =>
+      /root === 152 \|\| root === 153 \|\| root === 154[\s\S]{0,200}setChannelLevel/.test(
+        audioDispatch,
+      ),
+  },
+  'object:38': {
+    name: 'object.create',
+    verify: ({player, objectCommands}) => /command === 38/.test(objectCommands ?? player),
+  },
+  'object:39': {
+    name: 'object.create_string',
+    verify: ({player, objectCommands}) => /command === 39/.test(objectCommands ?? player),
+  },
+  'object:40': {
+    name: 'object.create_rect',
+    verify: ({player, objectCommands}) => /command === 40/.test(objectCommands ?? player),
+  },
+  'object:101': {
+    name: 'object.get_pixel_color_r',
+    verify: ({player, objectCommands}) =>
+      /command >= 100 && command <= 103/.test(objectCommands ?? player),
+  },
+  'object:102': {
+    name: 'object.get_pixel_color_g',
+    verify: ({player, objectCommands}) =>
+      /command >= 100 && command <= 103/.test(objectCommands ?? player),
+  },
+  'object:103': {
+    name: 'object.get_pixel_color_b',
+    verify: ({player, objectCommands}) =>
+      /command >= 100 && command <= 103/.test(objectCommands ?? player),
+  },
+  'object:104': {
+    name: 'object.set_string_param',
+    verify: ({player, objectCommands, objectMediaCommands}) =>
+      /command === 104 && object\.text/.test(objectCommands ?? player) &&
+      /args\.length >= 8/.test(objectMediaCommands ?? ''),
+  },
+  'object:120': {
+    name: 'object.create_movie',
+    verify: ({player, objectCommands}) =>
+      /command === 120 \|\| command === 121/.test(objectCommands ?? player),
+  },
+  'object:121': {
+    name: 'object.create_movie_loop',
+    verify: ({player, objectCommands}) =>
+      /command === 120 \|\| command === 121/.test(objectCommands ?? player),
+  },
 };
 
 /**
@@ -415,6 +783,9 @@ const GAMEEXE_DYNAMIC_CNT_KEYS = new Set([
   'PCMEVENT.CNT',
   'QUAKE.CNT',
   'SELBTN.CNT',
+  // Bounds the SYSTEM.EXTRA_STR_VALUE.%03d template reads in
+  // syscom-commands.ts (member 331 shares the cfg+0x194 count field).
+  'SYSTEM.EXTRA_STR_VALUE.CNT',
   'SHAKE.CNT',
   'WAKU.BTN.CNT',
   'WAKU.CNT',
@@ -427,29 +798,86 @@ const GAMEEXE_DYNAMIC_CNT_KEYS = new Set([
  * each verified by a regex proving the template reader exists in source.
  */
 const GAMEEXE_TEMPLATE_READERS = [
-  {re: /^BUTTON\.ACTION\.NNN\.(?:NORMAL|HIT|PUSH|DISABLE|SELECT)$/, verify: ({mwnd}) => /BUTTON\.ACTION\.\$\{/.test(mwnd)},
+  {
+    re: /^BUTTON\.ACTION\.NNN\.(?:NORMAL|HIT|PUSH|DISABLE|SELECT)$/,
+    verify: ({mwnd}) => /BUTTON\.ACTION\.\$\{/.test(mwnd),
+  },
   {re: /^BUTTON\.SE\.NNN\.(?:HIT|PUSH|DECIDE)$/, verify: ({mwnd}) => /BUTTON\.SE\.\$\{/.test(mwnd)},
-  {re: /^CONFIG\.VOLUME\.(?:ALL|BGM|KOE|MOV|PCM|SE)$/, verify: ({audio}) => /'CONFIG\.VOLUME\.' \+ kind/.test(audio)},
+  {
+    re: /^CONFIG\.VOLUME\.(?:ALL|BGM|KOE|MOV|PCM|SE)$/,
+    verify: ({audio}) => /'CONFIG\.VOLUME\.' \+ kind/.test(audio),
+  },
   {re: /^CONFIG\.FONT\.TYPE$/, verify: ({player}) => /CONFIG\.FONT\.NAME/.test(player)},
-  {re: /^CONFIG\.(?:KOE_DONT_STOP|MESSAGE_CHRCOLOR|NO_MWND_ANIME|NO_WIPE_ANIME|PLAY_SILENT_SOUND|SKIP_UNREAD_MESSAGE|SKIP_WIPE_ANIME|SLEEP|WHEEL_NEXT_MESSAGE)\.ONOFF$/, verify: ({player}) => /'CONFIG\.' \+ option/.test(player)},
-  {re: /^CONFIG\.GLOBAL_EXTRA_MODE\.NNN\.MODE$/, verify: ({player}) => /CONFIG\.GLOBAL_EXTRA_MODE\.\$\{/.test(player)},
-  {re: /^CONFIG\.GLOBAL_EXTRA_SWITCH\.NNN\.ONOFF$/, verify: ({player}) => /CONFIG\.GLOBAL_EXTRA_SWITCH\.\$\{/.test(player)},
-  {re: /^CONFIG\.OBJECT_DISP\.NNN\.ONOFF$/, verify: ({player}) => /CONFIG\.OBJECT_DISP\.\$\{/.test(player)},
+  {
+    re: /^CONFIG\.(?:KOE_DONT_STOP|MESSAGE_CHRCOLOR|NO_MWND_ANIME|NO_WIPE_ANIME|PLAY_SILENT_SOUND|SKIP_UNREAD_MESSAGE|SKIP_WIPE_ANIME|SLEEP|WHEEL_NEXT_MESSAGE)\.ONOFF$/,
+    verify: ({player}) => /'CONFIG\.' \+ option/.test(player),
+  },
+  {
+    re: /^CONFIG\.GLOBAL_EXTRA_MODE\.NNN\.MODE$/,
+    verify: ({player, syscomCommands}) =>
+      /CONFIG\.GLOBAL_EXTRA_MODE\.\$\{/.test(syscomCommands ?? player),
+  },
+  {
+    re: /^CONFIG\.GLOBAL_EXTRA_SWITCH\.NNN\.ONOFF$/,
+    verify: ({player}) => /CONFIG\.GLOBAL_EXTRA_SWITCH\.\$\{/.test(player),
+  },
+  {
+    re: /^CONFIG\.OBJECT_DISP\.NNN\.ONOFF$/,
+    verify: ({player, syscomCommands}) =>
+      /CONFIG\.OBJECT_DISP\.\$\{/.test(syscomCommands ?? player),
+  },
   {re: /^EMOJI\.NNN$/, verify: ({mwnd}) => /parseEmojiTable/.test(mwnd)},
-  {re: /^FLICK_SCENE\.NNN\.(?:ANGLE|SCENE)$/, verify: ({player, flick}) => /FLICK_SCENE\./.test(player + flick)},
-  {re: /^FONT_FILE\.NNN\.NAME$/, verify: ({display}) => /FONT_FILE\./.test(display) || /FONT_FILE/.test(display)},
+  {
+    re: /^FLICK_SCENE\.NNN\.(?:ANGLE|SCENE)$/,
+    verify: ({player, flick}) => /FLICK_SCENE\./.test(player + flick),
+  },
+  {
+    re: /^FONT_FILE\.NNN\.NAME$/,
+    verify: ({display}) => /FONT_FILE\./.test(display) || /FONT_FILE/.test(display),
+  },
   {re: /^ICON\.NNN\.(?:CNT|FILE|SPEED)$/, verify: ({mwnd}) => /ICON\.\$\{/.test(mwnd)},
-  {re: /^OBJECT\.(?:\d+(?:-\d+)?|NNN)\.(?:SAVE|USE)$/, verify: ({player, saveSlots}) => /OBJECT\.\$\{/.test(player + (saveSlots ?? ''))},
-  {re: /^JOYPAD\.MSGBK_(?:DPAD|LEFT_STICK)_CONTROL_MODE$/, verify: ({player}) => /JOYPAD\.MSGBK_\$\{/.test(player)},
-  {re: /^JOYPAD\.SHORTCUT\.NNN\.(?:COND|KEY|SCENE)$/, verify: ({player}) => /JOYPAD\.SHORTCUT\./.test(player)},
-  {re: /^MESSAGE_BACK_SAVE\.INTERVAL$/, verify: ({player, saveSlots}) => /MESSAGE_BACK_SAVE/.test(player + (saveSlots ?? ''))},
-  {re: /^MSGBK_ITEM\.(?:CLOSE_BTN|KOE_BTN|LOAD_BTN|MSG_DOWN_BTN|MSG_UP_BTN|SLIDER)\.(?:FILE|POS|SE)$/, verify: ({display, displayUi}) => /MSGBK_ITEM\./.test(displayUi ?? '') || /MSGBK_ITEM\./.test(display)},
-  {re: /^MWND\.NNN\.(?:OPEN|CLOSE)_ANIME_(?:TYPE|TIME)$/, verify: ({mwnd}) => /OPEN' : 'CLOSE'\}_ANIME_/.test(mwnd)},
+  {
+    re: /^OBJECT\.(?:\d+(?:-\d+)?|NNN)\.(?:SAVE|USE)$/,
+    verify: ({player, saveSlots}) => /OBJECT\.\$\{/.test(player + (saveSlots ?? '')),
+  },
+  {
+    re: /^JOYPAD\.MSGBK_(?:DPAD|LEFT_STICK)_CONTROL_MODE$/,
+    verify: ({inputState}) => /JOYPAD\.MSGBK_\$\{/.test(inputState ?? ''),
+  },
+  {
+    re: /^JOYPAD\.SHORTCUT\.NNN\.(?:COND|KEY|SCENE)$/,
+    verify: ({player}) => /JOYPAD\.SHORTCUT\./.test(player),
+  },
+  {
+    re: /^MESSAGE_BACK_SAVE\.INTERVAL$/,
+    verify: ({player, saveSlots}) => /MESSAGE_BACK_SAVE/.test(player + (saveSlots ?? '')),
+  },
+  {
+    re: /^MSGBK_ITEM\.(?:CLOSE_BTN|KOE_BTN|LOAD_BTN|MSG_DOWN_BTN|MSG_UP_BTN|SLIDER)\.(?:FILE|POS|SE)$/,
+    verify: ({display, displayUi}) =>
+      /MSGBK_ITEM\./.test(displayUi ?? '') || /MSGBK_ITEM\./.test(display),
+  },
+  {
+    re: /^MWND\.NNN\.(?:OPEN|CLOSE)_ANIME_(?:TYPE|TIME)$/,
+    verify: ({mwnd}) => /OPEN' : 'CLOSE'\}_ANIME_/.test(mwnd),
+  },
   {re: /^NAMAE$/, verify: ({player}) => /nameEntries/.test(player)},
   {re: /^OBJECT\.NNN\.SAVE$/, verify: ({mwnd}) => /parseNoSaveObjectIds/.test(mwnd)},
-  {re: /^SELBTN\.NNN\.(?:ALIGN|LINE_WIDTH|MOJI_HIT_FUCHI_COLOR|MOJI_HIT_SHADOW_COLOR)$/, verify: ({selbtn}) => /readSelbtnTemplate/.test(selbtn) && /LINE_WIDTH/.test(selbtn)},
-  {re: /^SYSCOMMENU\.LOCAL_EXTRA_MODE\.NNN$/, verify: ({player}) => /SYSCOMMENU\.LOCAL_EXTRA_MODE\./.test(player)},
-  {re: /^WAKU\.NNN\.BTN\.NNN\.(?:CALL|FILE|POS|SE|TYPE)$/, verify: ({display}) => /WAKU\.\$\{/.test(display)},
+  {
+    re: /^SELBTN\.NNN\.(?:ALIGN|LINE_WIDTH|MOJI_HIT_FUCHI_COLOR|MOJI_HIT_SHADOW_COLOR)$/,
+    verify: ({selbtn}) => /readSelbtnTemplate/.test(selbtn) && /LINE_WIDTH/.test(selbtn),
+  },
+  {
+    re: /^SYSCOMMENU\.LOCAL_EXTRA_MODE\.NNN$/,
+    verify: ({player}) => /SYSCOMMENU\.LOCAL_EXTRA_MODE\./.test(player),
+  },
+  {
+    re: /^WAKU\.NNN\.BTN\.NNN\.(?:CALL|FILE|POS|SE|TYPE)$/,
+    verify: ({display, displayMwnd}) =>
+      /WAKU\.\$\{[\s\S]{0,80}\}\.BTN\./.test(displayMwnd ?? '') ||
+      /WAKU\\\.\$\{wakuTag\}\\\\.BTN/.test(displayMwnd ?? '') ||
+      /WAKU\.\$\{/.test(display),
+  },
   {re: /^WAKU\.NNN\.FACE\.NNN\.POS$/, verify: ({mwnd}) => /FACE\.000\.POS/.test(mwnd)},
 ];
 
@@ -578,7 +1006,7 @@ function scanAllCorpus() {
             stack.push(top, top);
           } else if (op === 5) {
             const el = readElement();
-            if (el.length === 2 && el[0] === 83 && (el[1] >>> 24) === 125) {
+            if (el.length === 2 && el[0] === 83 && el[1] >>> 24 === 125) {
               const declForm = [...declarations.values()][el[1] & 0xffff];
               if (declForm !== undefined && ![0, 10, 20, 30].includes(declForm)) {
                 points.push(stack.length);
@@ -765,7 +1193,8 @@ function auditStateContracts(sources) {
   const serIdx = sources.display.indexOf('export function serializeDrawObject');
   const displayRenderOnly =
     serIdx >= 0
-      ? sources.display.slice(0, serIdx) + sources.display.slice(sources.display.indexOf('\n}\n', serIdx) + 3)
+      ? sources.display.slice(0, serIdx) +
+        sources.display.slice(sources.display.indexOf('\n}\n', serIdx) + 3)
       : sources.display;
 
   const unserializedLiveFields = [];
@@ -781,12 +1210,19 @@ function auditStateContracts(sources) {
     const inPlayer =
       (sources.player.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.saveSlots ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
-      ((sources.objectProperties ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
+      ((sources.objectProperties ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.objectCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.objectMediaCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.screenEffects ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.wipePipeline ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     const inRender =
       (displayRenderOnly.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
-      (((sources.displayGraphics ?? '').match(new RegExp(`\\.${f}\\b`, 'g'))) || []).length +
-      (((sources.displayObjectRender ?? '').match(new RegExp(`\\.${f}\\b`, 'g'))) || []).length +
-      (((sources.displayMwnd ?? '').match(new RegExp(`\\.${f}\\b`, 'g'))) || []).length;
+      ((sources.displayGraphics ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayObjectRender ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayMasks ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayQuake ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayUi ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayMwnd ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     if (inPlayer > 0 && inRender === 0) {
       unrenderedFields.push({field: f, playerRefs: inPlayer});
     }
@@ -812,15 +1248,21 @@ function auditStateContracts(sources) {
   const restStart = sources.player.indexOf('private async restoreSave(');
   const restEnd = sources.player.indexOf('\n  }\n', restStart);
   const restBody = sources.player.slice(restStart, restEnd);
-  const SAVE_META_KEYS = new Set(['version', 'vm', 'history', 'historyPoints', 'appendDir', 'appendName']);
+  const SAVE_META_KEYS = new Set([
+    'version',
+    'vm',
+    'history',
+    'historyPoints',
+    'appendDir',
+    'appendName',
+  ]);
   const unrestoredSaveKeys = captureKeys.filter(
     (k) => !SAVE_META_KEYS.has(k) && !new RegExp(`save\\.${k}\\b`).test(restBody),
   );
 
   // Dead / write-only private fields across player.ts, display.ts, audio.ts, mwnd.ts, selbtn.ts
   const writeOnlyPrivateFields = [];
-  const WRITE_ONLY_ALLOWLIST = new Set([
-  ]);
+  const WRITE_ONLY_ALLOWLIST = new Set([]);
   for (const [label, src] of [
     ['player.ts', sources.player],
     ['display.ts', sources.display],
@@ -857,7 +1299,12 @@ function auditStateContracts(sources) {
       if (label === 'player.ts') {
         // Reads/writes of player fields extracted to mwnd-flow.ts /
         // mwnd-commands.ts / object-properties.ts / object-commands.ts /
-        // object-media-commands.ts appear there as state.<field>.
+        // object-media-commands.ts / syscom-commands.ts /
+        // system-commands.ts / audio-dispatch.ts / save-slots.ts /
+        // backlog-state.ts / button-groups.ts / cursor-shortcuts.ts /
+        // frame-actions.ts / namae-cgtable.ts / screen-effects.ts /
+        // wipe-pipeline.ts / object-events.ts / input-state.ts /
+        // world-state.ts appear there as state.<field>.
         for (const extSrc of [
           sources.mwndFlow,
           sources.mwndCommands,
@@ -866,11 +1313,25 @@ function auditStateContracts(sources) {
           sources.objectMediaCommands,
           sources.syscomCommands,
           sources.systemCommands,
+          sources.audioDispatch,
+          sources.saveSlots,
+          sources.backlogState,
+          sources.buttonGroups,
+          sources.syscomState,
+          sources.cursorShortcuts,
+          sources.frameActions,
+          sources.namaeCgtable,
+          sources.screenEffects,
+          sources.wipePipeline,
+          sources.objectEvents,
+          sources.inputState,
+          sources.worldState,
         ]) {
           if (!extSrc) continue;
           for (const m of extSrc.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
             const after = extSrc.slice(m.index + m[0].length, m.index + m[0].length + 28);
-            if (/^\s*(?:=(?!=)|\+=|-=|\?\?=|\|\|=|\.(?:set|delete|clear|add|push)\()/.test(after)) writes++;
+            if (/^\s*(?:=(?!=)|\+=|-=|\?\?=|\|\|=|\.(?:set|delete|clear|add|push)\()/.test(after))
+              writes++;
             else reads++;
           }
         }
@@ -896,10 +1357,12 @@ function auditStateContracts(sources) {
           sources.displayObjectRender,
           sources.displayMwnd,
           sources.displayUi,
+          sources.displayQuake,
         ].filter(Boolean)) {
           for (const m of extSrc.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
             const after = extSrc.slice(m.index + m[0].length, m.index + m[0].length + 28);
-            if (/^\s*(?:=(?!=)|\+=|-=|\?\?=|\|\|=|\.(?:set|delete|clear|add|push)\()/.test(after)) writes++;
+            if (/^\s*(?:=(?!=)|\+=|-=|\?\?=|\|\|=|\.(?:set|delete|clear|add|push)\()/.test(after))
+              writes++;
             else reads++;
           }
         }
@@ -1020,9 +1483,7 @@ function auditOverloadsAndReturns(sigUsage, sources) {
       const contract = OVERLOAD_CONTRACTS[canon];
       const ok = contract ? contract.verify(sources) : false;
       if (!contract || !ok) {
-        const sigs = [...sigMap.entries()]
-          .map(([k, v]) => `${k}(${v.count}x)`)
-          .join(', ');
+        const sigs = [...sigMap.entries()].map(([k, v]) => `${k}(${v.count}x)`).join(', ');
         overloadFindings.push({
           command: canon,
           name: contract?.name ?? '(unknown)',
@@ -1134,7 +1595,42 @@ const sources = {
   displayObjectRender: fs.readFileSync(path.join(SIGLUS_DIR, 'display-object-render.ts'), 'utf8'),
   displayMwnd: fs.readFileSync(path.join(SIGLUS_DIR, 'display-mwnd.ts'), 'utf8'),
   displayUi: fs.readFileSync(path.join(SIGLUS_DIR, 'display-ui.ts'), 'utf8'),
+  // Modules extracted in slices 01-20 that predate the sources map above;
+  // loaded so no extracted handler is a contract-audit blind spot.
+  capture: fs.readFileSync(path.join(SIGLUS_DIR, 'capture.ts'), 'utf8'),
+  configuration: fs.readFileSync(path.join(SIGLUS_DIR, 'configuration.ts'), 'utf8'),
+  cursorShortcuts: fs.readFileSync(path.join(SIGLUS_DIR, 'cursor-shortcuts.ts'), 'utf8'),
+  frameActions: fs.readFileSync(path.join(SIGLUS_DIR, 'frame-actions.ts'), 'utf8'),
+  g00Worker: fs.readFileSync(path.join(SIGLUS_DIR, 'g00-worker.ts'), 'utf8'),
+  installationMarkers: fs.readFileSync(path.join(SIGLUS_DIR, 'installation-markers.ts'), 'utf8'),
+  joypad: fs.readFileSync(path.join(SIGLUS_DIR, 'joypad.ts'), 'utf8'),
+  math: fs.readFileSync(path.join(SIGLUS_DIR, 'math.ts'), 'utf8'),
+  nwaWorker: fs.readFileSync(path.join(SIGLUS_DIR, 'nwa-worker.ts'), 'utf8'),
+  objectText: fs.readFileSync(path.join(SIGLUS_DIR, 'object-text.ts'), 'utf8'),
+  screenEffects: fs.readFileSync(path.join(SIGLUS_DIR, 'screen-effects.ts'), 'utf8'),
+  timing: fs.readFileSync(path.join(SIGLUS_DIR, 'timing.ts'), 'utf8'),
+  wipe: fs.readFileSync(path.join(SIGLUS_DIR, 'wipe.ts'), 'utf8'),
+  wipePipeline: fs.readFileSync(path.join(SIGLUS_DIR, 'wipe-pipeline.ts'), 'utf8'),
+  wipeWasm: fs.readFileSync(path.join(SIGLUS_DIR, 'wipe-wasm.ts'), 'utf8'),
+  wipeWasmBinary: fs.readFileSync(path.join(SIGLUS_DIR, 'wipe-wasm-binary.ts'), 'utf8'),
 };
+
+// Zero-blind-spot guard: every src/engines/siglus/*.ts module on disk must be
+// loaded above. A newly extracted module that is not added here fails loudly
+// instead of silently escaping the named/overload/state/Gameexe audits.
+{
+  const loaded = new Set(Object.values(sources));
+  for (const f of fs
+    .readdirSync(SIGLUS_DIR)
+    .filter((n) => n.endsWith('.ts'))
+    .sort()) {
+    if (!loaded.has(fs.readFileSync(path.join(SIGLUS_DIR, f), 'utf8'))) {
+      throw new Error(
+        `siglus-contract-audit blind spot: src/engines/siglus/${f} is not loaded into sources`,
+      );
+    }
+  }
+}
 
 const t0 = Date.now();
 const namedFindings = [];
@@ -1215,7 +1711,9 @@ const report = {
 if (JSON_OUT) {
   console.log(JSON.stringify(report, null, 2));
 } else {
-  console.log(`=== SiglusEngine Static Contract Audit (${elapsedMs} ms, ${scannedGames} games) ===`);
+  console.log(
+    `=== SiglusEngine Static Contract Audit (${elapsedMs} ms, ${scannedGames} games) ===`,
+  );
   console.log(`Named-arg pairs checked: ${checkedNamedPairs} | Issues: ${namedFindings.length}`);
   for (const f of namedFindings) {
     console.log(
@@ -1259,7 +1757,9 @@ if (JSON_OUT) {
   );
   console.log(`\nTop Unexercised High-Call Entries (0 tests, 0 browser):`);
   for (const q of unexercisedQueue.slice(0, 10)) {
-    console.log(`  ${String(q.calls).padStart(7)} calls | ${q.games}g | ${q.id.padEnd(32)} | ${q.surface}`);
+    console.log(
+      `  ${String(q.calls).padStart(7)} calls | ${q.games}g | ${q.id.padEnd(32)} | ${q.surface}`,
+    );
   }
   console.log(`\nTotal contract issues: ${totalIssues}`);
 }

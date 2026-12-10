@@ -107,12 +107,33 @@ function defaultDialog(
 }
 
 const defaultDialogTemplates = new Map<number, DialogTemplate>([
-  [joypadDialogResource, defaultDialog(285, 64, 'コントローラーの設定', [
-    defaultDialogItem(1038, 128, 244, 30, 34, 14, 0x50030000, '閉じる'),
-    defaultDialogItem(1282, 128, 7, 7, 271, 10, 0x50030003, '（仮）コントローラーの A / B を入れ替える。'),
-    defaultDialogItem(1283, 128, 7, 21, 271, 10, 0x50030003, '（仮）コントローラーの X / Y を入れ替える。'),
-    defaultDialogItem(1039, 128, 171, 30, 68, 14, 0x50030000, '初期状態に戻す'),
-  ])],
+  [
+    joypadDialogResource,
+    defaultDialog(285, 64, 'コントローラーの設定', [
+      defaultDialogItem(1038, 128, 244, 30, 34, 14, 0x50030000, '閉じる'),
+      defaultDialogItem(
+        1282,
+        128,
+        7,
+        7,
+        271,
+        10,
+        0x50030003,
+        '（仮）コントローラーの A / B を入れ替える。',
+      ),
+      defaultDialogItem(
+        1283,
+        128,
+        7,
+        21,
+        271,
+        10,
+        0x50030003,
+        '（仮）コントローラーの X / Y を入れ替える。',
+      ),
+      defaultDialogItem(1039, 128, 171, 30, 68, 14, 0x50030000, '初期状態に戻す'),
+    ]),
+  ],
   [
     autoModeDialogResource,
     defaultDialog(284, 137, 'オートモード （文章の自動送り機能） の設定', [
@@ -276,7 +297,10 @@ export class SiglusConfiguration {
     return selected === 'mci' || selected === 'wmp' ? selected : current;
   }
 
-  async joypad(current: SiglusJoypadSettings, apply: (settings: SiglusJoypadSettings) => void): Promise<void> {
+  async joypad(
+    current: SiglusJoypadSettings,
+    apply: (settings: SiglusJoypadSettings) => void,
+  ): Promise<void> {
     const template = await this.template(joypadDialogResource);
     const {dialog, place} = this.templateDialog('joypad', template);
     const document = this.owner.ownerDocument;
@@ -301,11 +325,12 @@ export class SiglusConfiguration {
         const button = document.createElement('button');
         button.type = item.id === 1038 ? 'submit' : 'button';
         button.textContent = title;
-        if (item.id === 1039) button.addEventListener('click', () => {
-          for (const checkbox of checkboxes) checkbox.checked = false;
-          settings.swapAB = settings.swapXY = false;
-          apply({...settings});
-        });
+        if (item.id === 1039)
+          button.addEventListener('click', () => {
+            for (const checkbox of checkboxes) checkbox.checked = false;
+            settings.swapAB = settings.swapXY = false;
+            apply({...settings});
+          });
         place(item, button);
       }
     }
@@ -344,22 +369,29 @@ export class SiglusConfiguration {
           settings[field] = slider.valueAsNumber;
           update();
         });
-        refresh.push(() => { slider.value = String(settings[field]); });
+        refresh.push(() => {
+          slider.value = String(settings[field]);
+        });
         place(item, slider);
       } else if (id === 1002 || id === 1003) {
         const button = document.createElement('button');
         button.type = id === 1002 ? 'submit' : 'button';
         button.textContent = typeof title === 'string' ? title : '';
-        if (id === 1003) button.addEventListener('click', () => {
-          Object.assign(settings, defaults);
-          update();
-        });
+        if (id === 1003)
+          button.addEventListener('click', () => {
+            Object.assign(settings, defaults);
+            update();
+          });
         place(item, button);
       } else if (id >= 1205 && id <= 1207) {
         const readout = document.createElement('output');
         refresh.push(() => {
-          const time = id === 1205 ? settings.autoMinimumWait : id === 1206 ? settings.autoCharacterWait :
-            settings.autoMinimumWait + settings.autoCharacterWait * 10;
+          const time =
+            id === 1205
+              ? settings.autoMinimumWait
+              : id === 1206
+                ? settings.autoCharacterWait
+                : settings.autoMinimumWait + settings.autoCharacterWait * 10;
           readout.value = `${(time / 1000).toFixed(3)} 秒`;
         });
         place(item, readout);
@@ -695,9 +727,10 @@ export class SiglusConfiguration {
     save.textContent = '画像を保存';
     save.addEventListener('click', () => {
       exported = true;
-      if (!sharing) document.defaultView?.requestAnimationFrame(() => {
-        if (dialog.open) dialog.close();
-      });
+      if (!sharing)
+        document.defaultView?.requestAnimationFrame(() => {
+          if (dialog.open) dialog.close();
+        });
     });
     const close = document.createElement('button');
     close.textContent = '閉じる';
@@ -714,7 +747,10 @@ export class SiglusConfiguration {
       status.setAttribute('role', 'status');
       share.addEventListener('click', () => {
         void navigator.share({files: [file], text: message.value}).then(
-          () => { exported = true; if (dialog.open) dialog.close(); },
+          () => {
+            exported = true;
+            if (dialog.open) dialog.close();
+          },
           (error: unknown) => {
             if (!(error instanceof DOMException && error.name === 'AbortError'))
               status.textContent = '共有できませんでした。画像を保存できます。';

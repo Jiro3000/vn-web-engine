@@ -59,7 +59,10 @@ export async function readCaptureBmpFlags(
   let flagsStart = imageEnd;
   if (imageEnd + 4 <= source.size) {
     const footer = await source.read(imageEnd, 4, signal);
-    if (new DataView(footer.buffer, footer.byteOffset, footer.byteLength).getUint32(0, true) === captureFooterSize) {
+    if (
+      new DataView(footer.buffer, footer.byteOffset, footer.byteLength).getUint32(0, true) ===
+      captureFooterSize
+    ) {
       flagsStart = imageEnd + captureFooterSize;
     }
   }

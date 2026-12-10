@@ -64,7 +64,10 @@ test('G00 type 0 uses pixel runs and retains opaque BGRA after transferring the 
   assert.deepEqual(frame.bgra, expected);
   assert.deepEqual(new G00Image(bytes).frame(0).bgra, expected);
   const rgba = new G00Image(transferred).rgbaFrame(0).rgba;
-  assert.deepEqual(rgba.subarray(0, 12), Uint8ClampedArray.of(11, 7, 3, 255, 19, 17, 13, 255, 31, 29, 23, 255));
+  assert.deepEqual(
+    rgba.subarray(0, 12),
+    Uint8ClampedArray.of(11, 7, 3, 255, 19, 17, 13, 255, 31, 29, 23, 255),
+  );
 });
 
 test('G00 expands clipped Type 2 chip rows directly to RGBA and zeroes the unused area', () => {
@@ -125,7 +128,11 @@ test('Siglus LZSS byte mode: distance 0 self-copy and packedSize mismatch (#27)'
     const packed = pack(fillTokens, size);
     assert.deepEqual(unpackSiglusLz(packed), expected, `distance-0 decode size ${size}`);
     if (size >= 65536)
-      assert.deepEqual(unpackSiglusLzWasm(packed.subarray(8), size, false), expected, `wasm size ${size}`);
+      assert.deepEqual(
+        unpackSiglusLzWasm(packed.subarray(8), size, false),
+        expected,
+        `wasm size ${size}`,
+      );
     const mismatched = packed.slice();
     new DataView(mismatched.buffer).setUint32(0, mismatched.length + 999, true);
     assert.deepEqual(unpackSiglusLz(mismatched), expected, `packedSize ignored size ${size}`);
@@ -144,7 +151,11 @@ test('Siglus LZSS pixel mode: distance 0 self-copy and packedSize mismatch (#29)
   );
   const mismatched = small.slice();
   new DataView(mismatched.buffer).setUint32(0, mismatched.length + 999, true);
-  assert.deepEqual(unpackSiglusLz(mismatched, true), unpackSiglusLz(small, true), 'pixel packedSize ignored');
+  assert.deepEqual(
+    unpackSiglusLz(mismatched, true),
+    unpackSiglusLz(small, true),
+    'pixel packedSize ignored',
+  );
 
   const bigTokens = [literal(1, 2, 3), reference(0, 0), literal(9, 9, 9)];
   for (let out = 12; out < 65536; out += 64) bigTokens.push(reference(0x1f, 0));
@@ -153,7 +164,11 @@ test('Siglus LZSS pixel mode: distance 0 self-copy and packedSize mismatch (#29)
   expectedBig.set([1, 2, 3, 255, 0, 0, 0, 0], 0);
   for (let i = 8; i < 65536; i += 4) expectedBig.set([9, 9, 9, 255], i);
   assert.deepEqual(unpackSiglusLz(big, true), expectedBig, 'pixel distance-0 wasm path');
-  assert.deepEqual(unpackSiglusLzWasm(big.subarray(8), 65536, true), expectedBig, 'pixel distance-0 direct wasm');
+  assert.deepEqual(
+    unpackSiglusLzWasm(big.subarray(8), 65536, true),
+    expectedBig,
+    'pixel distance-0 direct wasm',
+  );
 });
 
 test('Siglus LZSS rejects the same malformed tokens in JavaScript and WebAssembly', () => {

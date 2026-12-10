@@ -69,15 +69,25 @@ test('Siglus flick dispatch uses the configured regions after the native velocit
   // #64: scan fires EVERY match (fallthrough at 0x633f98) — last entry wins.
   const overlap = new Map([
     ['FLICK_SCENE.CNT', '2'],
-    ['FLICK_SCENE.000.ANGLE', '7'], ['FLICK_SCENE.000.SCENE', '"A"'],
-    ['FLICK_SCENE.001.ANGLE', '7'], ['FLICK_SCENE.001.SCENE', '"B"'],
+    ['FLICK_SCENE.000.ANGLE', '7'],
+    ['FLICK_SCENE.000.SCENE', '"A"'],
+    ['FLICK_SCENE.001.ANGLE', '7'],
+    ['FLICK_SCENE.001.SCENE', '"B"'],
   ]);
   assert.equal(siglusFlickScene(overlap, measureSiglusFlick(0, 12, 10)), 'FLICK_SCENE.001.SCENE');
   // #65: elapsed 0 divides by signed 0.0 -> +Infinity mm/s fires; NaN suppresses.
   assert.equal(measureSiglusFlick(50, 0, 0).millimetresPerSecond, Infinity);
   assert.equal(siglusFlickScene(config, measureSiglusFlick(50, 0, 0)), 'FLICK_SCENE.001.SCENE');
-  assert.equal(siglusFlickScene(config, measureSiglusFlick(0, 0, 0)), undefined, 'NaN velocity suppressed');
-  assert.equal(siglusFlickScene(config, measureSiglusFlick(0, -12, -10)), undefined, 'negative elapsed -> negative velocity');
+  assert.equal(
+    siglusFlickScene(config, measureSiglusFlick(0, 0, 0)),
+    undefined,
+    'NaN velocity suppressed',
+  );
+  assert.equal(
+    siglusFlickScene(config, measureSiglusFlick(0, -12, -10)),
+    undefined,
+    'negative elapsed -> negative velocity',
+  );
 });
 
 test('CONFIG loader defaults and %d reads match native presets (#74)', () => {
@@ -101,11 +111,31 @@ test('CONFIG loader defaults and %d reads match native presets (#74)', () => {
   assert.equal(cfg([['CONFIG.FONT.SHADOW', '2.7']]).fontShadow, 2, '%d prefix truncates');
   assert.equal(cfg([['CONFIG.FONT.SHADOW', '-1']]).fontShadow, 2, 'unsigned ja keeps preset');
   assert.equal(cfg([['CONFIG.FONT.SHADOW', '0']]).fontShadow, 0);
-  assert.equal(cfg([['CONFIG.MESSAGE_SPEED', '150']]).playbackDefaults.messageSpeed, 150, 'raw store, no init clamp');
-  assert.equal(cfg([['CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF', '2']]).playbackDefaults.messageNowait, true, 'setne');
-  assert.equal(cfg([['CONFIG.BGMFADE_VOLUME', '12x']]).playbackDefaults.voiceDuckLevel, 12, '%d prefix');
-  assert.equal(cfg([['CONFIG.BGMFADE_VOLUME', 'abc']]).playbackDefaults.voiceDuckLevel, 192, 'no digits -> preset');
-  assert.equal(cfg([['CONFIG.BGMFADE_ONOFF', '2']]).playbackDefaults.voiceDuckEnabled, true, 'setne');
+  assert.equal(
+    cfg([['CONFIG.MESSAGE_SPEED', '150']]).playbackDefaults.messageSpeed,
+    150,
+    'raw store, no init clamp',
+  );
+  assert.equal(
+    cfg([['CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF', '2']]).playbackDefaults.messageNowait,
+    true,
+    'setne',
+  );
+  assert.equal(
+    cfg([['CONFIG.BGMFADE_VOLUME', '12x']]).playbackDefaults.voiceDuckLevel,
+    12,
+    '%d prefix',
+  );
+  assert.equal(
+    cfg([['CONFIG.BGMFADE_VOLUME', 'abc']]).playbackDefaults.voiceDuckLevel,
+    192,
+    'no digits -> preset',
+  );
+  assert.equal(
+    cfg([['CONFIG.BGMFADE_ONOFF', '2']]).playbackDefaults.voiceDuckEnabled,
+    true,
+    'setne',
+  );
   assert.equal(cfg([['CONFIG.BGMFADE_ONOFF', '0']]).playbackDefaults.voiceDuckEnabled, false);
 });
 
@@ -210,7 +240,10 @@ test('Siglus message text color commands address the active or explicitly indexe
   await invoke([17], 4);
   await invoke([38, 3, -1, 1, 8], 7);
   const message = display.saveMessage();
-  assert.deepEqual(message.textColors, [[2, 4], [1, 7]]);
+  assert.deepEqual(message.textColors, [
+    [2, 4],
+    [1, 7],
+  ]);
   await invoke([17]);
   assert.deepEqual(display.saveMessage().textColors, [[1, 7]]);
   display.restoreMessageTextColors(message.textColors);
@@ -224,7 +257,10 @@ test('Siglus vertical text swaps the message inline and block extents', () => {
     ['MWND.000.MOJI_SPACE', '1, 7'],
   ]);
   const horizontal = parseMwndLayout(config, 0);
-  assert.deepEqual([horizontal.vertical, horizontal.textWidth, horizontal.textHeight], [false, 168, 81]);
+  assert.deepEqual(
+    [horizontal.vertical, horizontal.textWidth, horizontal.textHeight],
+    [false, 168, 81],
+  );
   config.set('TATEYOKO_MODE', '1');
   const vertical = parseMwndLayout(config, 0);
   assert.deepEqual([vertical.vertical, vertical.textWidth, vertical.textHeight], [true, 81, 168]);
@@ -271,9 +307,15 @@ test('Siglus resolves position events on message buttons and restores indexed ob
 
   const time = {duration: 100, delay: 10, easing: 'linear'};
   const original = {
-    name: '', frames: [], x: 0, y: 0, visible: false, pattern: 0,
+    name: '',
+    frames: [],
+    x: 0,
+    y: 0,
+    visible: false,
+    pattern: 0,
     offsetEvents: {x: new Map([[0, {from: 10, started: 40, time}]])},
-    offsetEventCounts: {x: 1}, positionOffsets: {x: [80]},
+    offsetEventCounts: {x: 1},
+    positionOffsets: {x: [80]},
   };
   const saved = serializeDrawObject(original, 100);
   assert.deepEqual(saved.offsetEvents, {x: [[0, {from: 10, elapsed: 60, time}]]});
@@ -292,10 +334,15 @@ test('Siglus reads the base button number from a restored child object', async (
     children: new Map([[2, {...object, button: {id: 37, group: 100_001}}]]),
   };
   const player = Object.create(SiglusPlayer.prototype);
-  player.systemObjects = new Map([[4, await player.deserializeDrawObject(serializeDrawObject(parent))]]);
-  const readNumber = (child) => player.command({
-    path: [65, 1, 2, -1, 4, 93, -1, child, 188], args: [], named: [],
-  });
+  player.systemObjects = new Map([
+    [4, await player.deserializeDrawObject(serializeDrawObject(parent))],
+  ]);
+  const readNumber = (child) =>
+    player.command({
+      path: [65, 1, 2, -1, 4, 93, -1, child, 188],
+      args: [],
+      named: [],
+    });
   assert.equal(await readNumber(2), 37);
   assert.equal(await readNumber(3), 0);
   assert.equal(player.systemObjectsDirty, undefined);
@@ -420,11 +467,20 @@ test('Siglus 1.1.141.3 EXCALL joypad fallback, MWND button count, return_sel, cu
     saves,
     quickSaves,
     endSaves: new Map(),
-    objects: [new Map([[0, {name: '', frames: [], x: 0, y: 0, visible: true, pattern: 0, transparency: 255}]]), new Map()],
-    systemObjects: new Map([[0, {name: '', frames: [], x: 0, y: 0, visible: true, pattern: 0, transparency: 255}]]),
+    objects: [
+      new Map([
+        [0, {name: '', frames: [], x: 0, y: 0, visible: true, pattern: 0, transparency: 255}],
+      ]),
+      new Map(),
+    ],
+    systemObjects: new Map([
+      [0, {name: '', frames: [], x: 0, y: 0, visible: true, pattern: 0, transparency: 255}],
+    ]),
     excallAllocated: true,
     activeGroups: new Set(),
-    writeSlot: async (map, idx, data) => { map.set(idx, data); },
+    writeSlot: async (map, idx, data) => {
+      map.set(idx, data);
+    },
     updateSlots: async (map, entries) => {
       for (const [idx, data] of entries) {
         if (data === undefined) map.delete(idx);
@@ -491,7 +547,14 @@ test('the fixed Siglus viewport clips overflow without becoming a scroll contain
 });
 
 test('destination clips stay in stage space around translated and scaled objects', () => {
-  const createElement = () => ({style: {}, dataset: {}, children: [], append(child) { this.children.push(child); }});
+  const createElement = () => ({
+    style: {},
+    dataset: {},
+    children: [],
+    append(child) {
+      this.children.push(child);
+    },
+  });
   const display = Object.assign(Object.create(SiglusDisplay.prototype), {
     width: 1920,
     height: 1080,
@@ -513,7 +576,11 @@ test('destination clips stay in stage space around translated and scaled objects
 test('native message text draws a speaker above the window without moving the dialogue', () => {
   const element = () => ({style: {}, dataset: {}});
   const runs = [];
-  const context = {clearRect() {}, measureText: () => ({width: 40}), fillText: (...args) => runs.push(args)};
+  const context = {
+    clearRect() {},
+    measureText: () => ({width: 40}),
+    fillText: (...args) => runs.push(args),
+  };
   const display = Object.assign(Object.create(SiglusDisplay.prototype), {
     config: new Map([
       ['MWND.000.WINDOW_POS', '0,840'],
@@ -541,7 +608,10 @@ test('native message text draws a speaker above the window without moving the di
   display.drawNativeMessage(display.nativeText);
   assert.equal(display.nativeText.style.top, '-36px');
   assert.equal(display.nativeText.height, 346);
-  assert.deepEqual(runs, [['名前', 375, 0], ['文', 375, 66]]);
+  assert.deepEqual(runs, [
+    ['名前', 375, 0],
+    ['文', 375, 66],
+  ]);
 });
 
 test('message portraits survive continuation waits and expire at the end of a page', async () => {
@@ -589,7 +659,9 @@ test('a dismissed choice cannot reappear after its graphic has loaded', async (t
     else delete globalThis.document;
   });
   let finishLoad;
-  const asset = new Promise((resolve) => { finishLoad = resolve; });
+  const asset = new Promise((resolve) => {
+    finishLoad = resolve;
+  });
   const mounted = [];
   const display = Object.assign(Object.create(SiglusDisplay.prototype), {
     config: new Map([['SELBTN.000.BASE_FILE', '"choice"']]),
@@ -633,7 +705,8 @@ test('replacing a focused script control preserves held input until focus leaves
   const cleared = [];
   const display = {stage, clearInput: (reset) => cleared.push(reset)};
   const skip = (active) => cleared.push(active);
-  const focusOut = () => SiglusDisplay.prototype.handleStageFocusOut.call(display, {relatedTarget: null}, skip);
+  const focusOut = () =>
+    SiglusDisplay.prototype.handleStageFocusOut.call(display, {relatedTarget: null}, skip);
 
   focusOut();
   stage.ownerDocument.activeElement = stage;
@@ -754,13 +827,17 @@ test('G00 Type 1 expands palette indices with their stored alpha', () => {
   assert.deepEqual(image2.rgbaFrame(0).rgba.subarray(0, 4), Uint8ClampedArray.of(1, 0, 2, 2));
 });
 
-test('G00 Type 3 unscrambles the real SSR JPEG and preserves its dimensions', {skip: !HAS_SSR}, () => {
-  const image = new G00Image(fs.readFileSync(path.join(SSR_DIR, 'g00', 'bb_BG303n.g00')));
-  assert.equal(image.type, 3);
-  const jpeg = readJpegHeader(image.jpeg());
-  assert.deepEqual([jpeg.width, jpeg.height], [image.width, image.height]);
-  assert.ok(jpeg.components > 0);
-});
+test(
+  'G00 Type 3 unscrambles the real SSR JPEG and preserves its dimensions',
+  {skip: !HAS_SSR},
+  () => {
+    const image = new G00Image(fs.readFileSync(path.join(SSR_DIR, 'g00', 'bb_BG303n.g00')));
+    assert.equal(image.type, 3);
+    const jpeg = readJpegHeader(image.jpeg());
+    assert.deepEqual([jpeg.width, jpeg.height], [image.width, image.height]);
+    assert.ok(jpeg.components > 0);
+  },
+);
 
 test('source-clip integer events update only their edge and support the script wait', async () => {
   const object = {type: 2, name: 'atlas', sourceClipBounds: [3, 4, 85, 100]};
@@ -768,11 +845,17 @@ test('source-clip integer events update only their edge and support the script w
   const player = Object.assign(Object.create(SiglusPlayer.prototype), {
     objectAddress: () => ({page: new Map([[1, object]]), index: 2}),
     markObjectsDirty: () => {},
-    display: {graphicCutCount: async (name) => name === 'atlas' ? 5 : 0},
-    renderObjects: async () => { phases.push('render'); },
-    delay: async () => { phases.push('wait'); return 0; },
+    display: {graphicCutCount: async (name) => (name === 'atlas' ? 5 : 0)},
+    renderObjects: async () => {
+      phases.push('render');
+    },
+    delay: async () => {
+      phases.push('wait');
+      return 0;
+    },
   });
-  const command = (tail, ...args) => player.objectCommand({path: [37, 2, -1, 1, ...tail], args, named: []});
+  const command = (tail, ...args) =>
+    player.objectCommand({path: [37, 2, -1, 1, ...tail], args, named: []});
   assert.equal(await command([169]), 5);
   assert.equal(await command([157, 0], 400, 400, 0, 0), 0);
   assert.deepEqual(object.sourceClipBounds, [3, 4, 85, 400]);
@@ -790,7 +873,8 @@ test('object center commands distinguish the sprite origin from the pivot offset
     objectAddress: () => ({page: objects, index: 2}),
     markObjectsDirty: () => {},
   };
-  const command = (id, ...args) => SiglusPlayer.prototype.objectCommand.call(player, {path: [37, 2, -1, 1, id], args});
+  const command = (id, ...args) =>
+    SiglusPlayer.prototype.objectCommand.call(player, {path: [37, 2, -1, 1, id], args});
   assert.equal(await command(158, 512, 300), 0);
   assert.equal(await command(159, 30, -10), 0);
   assert.deepEqual(objects.get(1).center, [512, 300]);
@@ -810,15 +894,20 @@ test('object dimensions select cel zero or the explicit index independently of t
       },
     },
   };
-  const query = (id, ...args) => SiglusPlayer.prototype.objectCommand.call(player, {
-    path: [37, 2, -1, 1, id], args,
-  });
+  const query = (id, ...args) =>
+    SiglusPlayer.prototype.objectCommand.call(player, {
+      path: [37, 2, -1, 1, id],
+      args,
+    });
   assert.equal(await query(25), 20);
   assert.equal(await query(24), 10);
   assert.equal(await query(25, 1), 40);
   assert.equal(await query(25, 12), 0);
   assert.equal(await query(24, -1), 0);
-  assert.deepEqual(loads, [['atlas', 0], ['atlas', 12]]);
+  assert.deepEqual(loads, [
+    ['atlas', 0],
+    ['atlas', 12],
+  ]);
   assert.equal(object.pattern, 1);
 });
 
@@ -894,7 +983,11 @@ test('immutable stage cels can use accelerated canvases and redraw after context
     const graphic = {image, x: 0, y: 0, width: 32, height: 32};
     assert.equal(SiglusDisplay.prototype.node(graphic), canvas);
     events.get('contextrestored')();
-    assert.deepEqual(calls, [{type: '2d', options: {willReadFrequently: false}}, [image, 0, 0], [image, 0, 0]]);
+    assert.deepEqual(calls, [
+      {type: '2d', options: {willReadFrequently: false}},
+      [image, 0, 0],
+      [image, 0, 0],
+    ]);
     events.clear();
     calls.length = 0;
     assert.equal(SiglusDisplay.prototype.node(graphic, true), canvas);
@@ -911,24 +1004,45 @@ test('tone-curve rendering mixes luminance before looking up RGB channels', () =
     name,
     attributes: {},
     children: [],
-    setAttribute(key, value) { this.attributes[key] = value; },
-    append(...elements) { this.children.push(...elements); },
+    setAttribute(key, value) {
+      this.attributes[key] = value;
+    },
+    append(...elements) {
+      this.children.push(...elements);
+    },
   });
   globalThis.document = {createElementNS: (_, name) => create(name)};
   try {
     const filter = create('filter');
     const display = {
-      toneCurves: new Map([[2, {monochrome: 1, channels: [Uint8Array.of(255, 0), Uint8Array.of(64, 128), Uint8Array.of(0, 255)]}]]),
-      colorFilterUrl(key, setup) { setup(filter); return `url(#${key})`; },
+      toneCurves: new Map([
+        [
+          2,
+          {
+            monochrome: 1,
+            channels: [Uint8Array.of(255, 0), Uint8Array.of(64, 128), Uint8Array.of(0, 255)],
+          },
+        ],
+      ]),
+      colorFilterUrl(key, setup) {
+        setup(filter);
+        return `url(#${key})`;
+      },
       appendColorMatrix: SiglusDisplay.prototype.appendColorMatrix,
     };
     assert.equal(SiglusDisplay.prototype.toneCurveFilterUrl.call(display, 2), 'url(#tone:2)');
     assert.equal(SiglusDisplay.prototype.toneCurveFilterUrl.call(display, 3), undefined);
     const [matrix, transfer] = filter.children;
     assert.equal(matrix.name, 'feColorMatrix');
-    assert.deepEqual(matrix.attributes.values.split(' ').slice(0, 5).map(Number), [0.2989, 0.5886, 0.1145, 0, 0]);
+    assert.deepEqual(
+      matrix.attributes.values.split(' ').slice(0, 5).map(Number),
+      [0.2989, 0.5886, 0.1145, 0, 0],
+    );
     assert.equal(transfer.name, 'feComponentTransfer');
-    assert.deepEqual(transfer.children.map((child) => child.name), ['feFuncR', 'feFuncG', 'feFuncB']);
+    assert.deepEqual(
+      transfer.children.map((child) => child.name),
+      ['feFuncR', 'feFuncG', 'feFuncB'],
+    );
     assert.equal(transfer.children[0].attributes.tableValues, '1 0');
   } finally {
     globalThis.document = previous;
@@ -983,7 +1097,12 @@ test('Siglus name references expand to the current script values', () => {
 test('absolute save and load commands share the configured quick slots', async () => {
   const sound = [];
   const player = {
-    game: {config: new Map([['SAVE.CNT', '171'], ['QUICK_SAVE.CNT', '11']])},
+    game: {
+      config: new Map([
+        ['SAVE.CNT', '171'],
+        ['QUICK_SAVE.CNT', '11'],
+      ]),
+    },
     root: {dataset: {}},
     saves: new Map(),
     quickSaves: new Map([[3, {comment: 'overwrite'}]]),
@@ -995,7 +1114,9 @@ test('absolute save and load commands share the configured quick slots', async (
     saveSlot: SiglusPlayer.prototype.saveSlot,
     writeSlot: async (slots, index, save) => slots.set(index, save),
     playSystemSound: async (id) => sound.push(id),
-    loadSave: (save) => { player.loaded = save; },
+    loadSave: (save) => {
+      player.loaded = save;
+    },
   };
   const command = (member, args) =>
     SiglusPlayer.prototype.command.call(player, {path: [63, member], args});
@@ -1024,18 +1145,26 @@ test('the scene-based system call resolves labels and forwards scalar arguments'
     quickSaves: new Map(),
     runSystemScene: async (...call) => calls.push(call),
   };
-  const command = (args) =>
-    SiglusPlayer.prototype.command.call(player, {path: [63, 236], args});
+  const command = (args) => SiglusPlayer.prototype.command.call(player, {path: [63, 236], args});
   assert.equal(await command(['_scene']), 1);
   assert.equal(await command(['_scene', 4, [5, 'text', [27, -1, 1]]]), 1);
   assert.equal(await command(['_missing']), 0);
-  assert.deepEqual(calls, [['_Scene', 0, []], ['_Scene', 4, [5, 'text']]]);
+  assert.deepEqual(calls, [
+    ['_Scene', 0, []],
+    ['_Scene', 4, [5, 'text']],
+  ]);
 });
 
 test('resizing offset event lists preserves the separate position offsets', async () => {
   const object = {
     positionOffsets: {x: [10, 20], y: [30, 40]},
-    offsetEvents: {x: new Map([[0, {}], [1, {}]]), y: new Map([[1, {}]])},
+    offsetEvents: {
+      x: new Map([
+        [0, {}],
+        [1, {}],
+      ]),
+      y: new Map([[1, {}]]),
+    },
   };
   const page = new Map([[3, object]]);
   const player = {
@@ -1057,7 +1186,9 @@ test('ending an object button group removes its sprites from pointer routing', (
   const next = {dataset: {siglusGroup: '0'}, inert: true};
   const display = {stage: {querySelectorAll: () => [old, next]}};
   const player = {
-    display: Object.assign(display, {syncObjectButtonGroups: SiglusDisplay.prototype.syncObjectButtonGroups}),
+    display: Object.assign(display, {
+      syncObjectButtonGroups: SiglusDisplay.prototype.syncObjectButtonGroups,
+    }),
     activeGroups: new Set([4]),
     cancelGroups: new Set(),
     groupCancelSe: new Map(),
@@ -1066,7 +1197,8 @@ test('ending an object button group removes its sprites from pointer routing', (
     lastGroupActions: new Map(),
     groupProps: new Map(),
   };
-  const command = (group, member) => SiglusPlayer.prototype.groupCommand.call(player, group, member);
+  const command = (group, member) =>
+    SiglusPlayer.prototype.groupCommand.call(player, group, member);
   command(4, 5);
   command(0, 2);
   assert.equal(old.inert, true);
@@ -1125,8 +1257,17 @@ test('system-call status and mouse-coordinate references follow the active playe
   const command = (path, args = []) => SiglusPlayer.prototype.command.call(player, {path, args});
   assert.equal(await command([65, 12]), 1);
   assert.equal(await command([65, 8]), 0);
-  await command([46, 9], [[26, -1, 5], [26, -1, 6]]);
-  assert.deepEqual(writes, [[[26, -1, 5], 240], [[26, -1, 6], 360]]);
+  await command(
+    [46, 9],
+    [
+      [26, -1, 5],
+      [26, -1, 6],
+    ],
+  );
+  assert.deepEqual(writes, [
+    [[26, -1, 5], 240],
+    [[26, -1, 6], 360],
+  ]);
 });
 
 test('a message-window button can be hidden and shown independently in each window', () => {
@@ -1136,16 +1277,17 @@ test('a message-window button can be hidden and shown independently in each wind
     messageButtonStates: new Map(),
     messageButtonState: SiglusDisplay.prototype.messageButtonState,
     setMessageButtonProperty: SiglusDisplay.prototype.setMessageButtonProperty,
-    activeFrameActions: [{
-      action: {id: 3},
-      element: {dataset: {}},
-      refresh: () => refreshed.push(display.messageButtonState(0, 3).visible),
-    }],
+    activeFrameActions: [
+      {
+        action: {id: 3},
+        element: {dataset: {}},
+        refresh: () => refreshed.push(display.messageButtonState(0, 3).visible),
+      },
+    ],
   };
   const player = {stagePath: (path) => path, display};
-  const visible = (window, value) => SiglusPlayer.prototype.property.call(
-    player, [38, 3, -1, window, 32, -1, 3, 0], value,
-  );
+  const visible = (window, value) =>
+    SiglusPlayer.prototype.property.call(player, [38, 3, -1, window, 32, -1, 3, 0], value);
   assert.equal(visible(0), 1);
   assert.equal(visible(0, 0), 0);
   assert.equal(visible(1), 1);
@@ -1163,7 +1305,12 @@ test('a generated capture is reported only in the game capture folder', async ()
     stagePath: (path) => path,
     saveSlot: () => undefined,
     quickSaves: new Map(),
-    display: {capturePng: async (x, y) => { offsets.push([x, y]); return png; }},
+    display: {
+      capturePng: async (x, y) => {
+        offsets.push([x, y]);
+        return png;
+      },
+    },
     controller: new AbortController(),
     saveStore: store,
   });
@@ -1189,8 +1336,14 @@ test('a numbered capture is stored, reopened as an object, and restored from a c
     objectAddress: () => ({page: objects, index: 2}),
     markObjectsDirty: () => {},
     display: {
-      capturePng: async (...args) => { captures.push(args); return png; },
-      capturedGraphic: async (bytes) => { assert.deepEqual(bytes, png); return frame; },
+      capturePng: async (...args) => {
+        captures.push(args);
+        return png;
+      },
+      capturedGraphic: async (bytes) => {
+        assert.deepEqual(bytes, png);
+        return frame;
+      },
     },
     controller: new AbortController(),
     saveStore: store,
@@ -1199,9 +1352,20 @@ test('a numbered capture is stored, reopened as an object, and restored from a c
   assert.ok(photoId > 0);
   assert.deepEqual(captures, [[0, 0, {limit: [99, 0x7fffffff]}]]);
   assert.equal(await player.command({path: [92, 12], args: [`${photoId}.png`]}), 1);
-  assert.equal(await player.objectCommand({path: [37, 2, -1, 3, 170], args: [photoId, 1, 158, 280]}), 0);
+  assert.equal(
+    await player.objectCommand({path: [37, 2, -1, 3, 170], args: [photoId, 1, 158, 280]}),
+    0,
+  );
   const photo = objects.get(3);
-  assert.deepEqual(photo, {type: 11, name: `${photoId}.png`, frames: [frame], x: 158, y: 280, visible: true, pattern: 0});
+  assert.deepEqual(photo, {
+    type: 11,
+    name: `${photoId}.png`,
+    frames: [frame],
+    x: 158,
+    y: 280,
+    visible: true,
+    pattern: 0,
+  });
   const restored = await player.deserializeDrawObject(serializeDrawObject(photo));
   assert.equal(restored.frames[0], frame);
   assert.equal(await player.objectCommand({path: [37, 2, -1, 4, 170], args: [1, 0]}), 0);
@@ -1217,7 +1381,9 @@ test('Pillar2 #1295: command 170 finds bmp session capture and loose numbered ro
   // the .bmp store key (bmp blob type) then loose numbered root files.
   const store = new MemoryStore();
   const bmpBytes = Uint8Array.of(9, 8, 7);
-  await store.update((records) => { records.set('capture:0000000007.bmp', bmpBytes); });
+  await store.update((records) => {
+    records.set('capture:0000000007.bmp', bmpBytes);
+  });
   const frame = {width: 64, height: 48};
   const looseFrame = {width: 32, height: 24};
   const formats = [];
@@ -1242,15 +1408,31 @@ test('Pillar2 #1295: command 170 finds bmp session capture and loose numbered ro
   });
   assert.equal(await player.objectCommand({path: [37, 2, -1, 3, 170], args: [7, 1, 10, 20]}), 0);
   assert.deepEqual(objects.get(3), {
-    type: 11, name: '0000000007.bmp', frames: [frame], x: 10, y: 20, visible: true, pattern: 0,
+    type: 11,
+    name: '0000000007.bmp',
+    frames: [frame],
+    x: 10,
+    y: 20,
+    visible: true,
+    pattern: 0,
   });
   assert.deepEqual(formats, [true]);
   assert.equal(await player.objectCommand({path: [37, 2, -1, 4, 170], args: [8, 1, 30, 40]}), 0);
   assert.deepEqual(objects.get(4), {
-    type: 11, name: '0000000008.bmp', frames: [looseFrame], x: 30, y: 40, visible: true, pattern: 0,
+    type: 11,
+    name: '0000000008.bmp',
+    frames: [looseFrame],
+    x: 30,
+    y: 40,
+    visible: true,
+    pattern: 0,
   });
   assert.equal(await player.objectCommand({path: [37, 2, -1, 5, 170], args: [-7, 1, 0, 0]}), 0);
-  assert.equal(objects.get(5).name, '-000000007.bmp', 'negative cmd170 stem uses C %010d formatting');
+  assert.equal(
+    objects.get(5).name,
+    '-000000007.bmp',
+    'negative cmd170 stem uses C %010d formatting',
+  );
 });
 
 test('Pillar2 #790: create_billboard (command 45) kind-7 string and kind-8 numbered creates', async () => {
@@ -1275,7 +1457,15 @@ test('Pillar2 #790: create_billboard (command 45) kind-7 string and kind-8 numbe
   });
   // Non-empty string name: kind-7 g00 object (native 0x55b310 tag + 0x5fb0a0 load).
   assert.equal(await player.objectCommand({path: [37, 2, -1, 1, 45], args: ['bg1', 1, 10, 20]}), 0);
-  assert.deepEqual(objects.get(1), {type: 7, name: 'bg1', frames: [frame], x: 10, y: 20, visible: true, pattern: 0});
+  assert.deepEqual(objects.get(1), {
+    type: 7,
+    name: 'bg1',
+    frames: [frame],
+    x: 10,
+    y: 20,
+    visible: true,
+    pattern: 0,
+  });
   assert.deepEqual(loads, [['bg1', 0]]);
   // Same kind-7 name again: native skips the reload (compare 0x55b2bd-0x55b302)
   // but the shared tail still applies x/y/visible.
@@ -1289,14 +1479,43 @@ test('Pillar2 #790: create_billboard (command 45) kind-7 string and kind-8 numbe
   // via 0x68d160: "%04d" stem + ".bmp"/".png" by TYPE global; Pillar2 #1004
   // supersedes the chunk-5 "%010d" pin — PE string @0xa73f94 is "%04d").
   assert.equal(await player.objectCommand({path: [37, 2, -1, 2, 45], args: [7, 1, 3, 4]}), 0);
-  assert.deepEqual(objects.get(2), {type: 8, name: '0007.bmp', frames: [frame], x: 3, y: 4, visible: true, pattern: 0});
+  assert.deepEqual(objects.get(2), {
+    type: 8,
+    name: '0007.bmp',
+    frames: [frame],
+    x: 3,
+    y: 4,
+    visible: true,
+    pattern: 0,
+  });
   // Empty string name: still creates the kind-8 object (stem of 0), no throw.
   assert.equal(await player.objectCommand({path: [37, 2, -1, 3, 45], args: ['']}), 0);
-  assert.deepEqual(objects.get(3), {type: 8, name: '0000.bmp', frames: [frame], x: 0, y: 0, visible: false, pattern: 0});
+  assert.deepEqual(objects.get(3), {
+    type: 8,
+    name: '0000.bmp',
+    frames: [frame],
+    x: 0,
+    y: 0,
+    visible: false,
+    pattern: 0,
+  });
   // Negative ints keep the C "%04d" sign-in-width form ("-007").
   assert.equal(await player.objectCommand({path: [37, 2, -1, 4, 45], args: [-7, 1, 5, 6]}), 0);
-  assert.deepEqual(objects.get(4), {type: 8, name: '-007.bmp', frames: [frame], x: 5, y: 6, visible: true, pattern: 0});
-  assert.deepEqual(loads, [['bg1', 0], ['0007', 0], ['0000', 0], ['-007', 0]]);
+  assert.deepEqual(objects.get(4), {
+    type: 8,
+    name: '-007.bmp',
+    frames: [frame],
+    x: 5,
+    y: 6,
+    visible: true,
+    pattern: 0,
+  });
+  assert.deepEqual(loads, [
+    ['bg1', 0],
+    ['0007', 0],
+    ['0000', 0],
+    ['-007', 0],
+  ]);
 });
 
 test('the save and share capture commands keep independent buffers and preserve capture dimensions', async () => {
@@ -1305,15 +1524,28 @@ test('the save and share capture commands keep independent buffers and preserve 
   const dialogs = [];
   const png = Uint8Array.of(1, 2, 3);
   const player = Object.assign(Object.create(SiglusPlayer.prototype), {
-    game: {config: new Map([['TWITTER.OVERLAP_IMAGE', '"watermark"'], ['TWITTER.INITIAL_TWEET_TEXT', '"Draft"']])},
+    game: {
+      config: new Map([
+        ['TWITTER.OVERLAP_IMAGE', '"watermark"'],
+        ['TWITTER.INITIAL_TWEET_TEXT', '"Draft"'],
+      ]),
+    },
     stagePath: (path) => path,
     saveSlot: () => undefined,
     quickSaves: new Map(),
     display: {
-      capturePng: async (...args) => { captures.push(args); return png; },
+      capturePng: async (...args) => {
+        captures.push(args);
+        return png;
+      },
       stage: {focus() {}},
     },
-    configuration: {shareCapture: async (...args) => { dialogs.push(args); return true; }},
+    configuration: {
+      shareCapture: async (...args) => {
+        dialogs.push(args);
+        return true;
+      },
+    },
     controller: new AbortController(),
     saveStore: store,
   });
@@ -1327,7 +1559,11 @@ test('the save and share capture commands keep independent buffers and preserve 
   assert.equal(await command([63, 327]), 0);
   assert.equal(await command([63, 316], 0, 0), 0);
   assert.equal(await player.command({path: [63, 314], args: ['test', 'png', 1], named: [0]}), 1);
-  assert.deepEqual(captures, [[4, -9, {size: [640, 360]}], [0, 0, {overlay: 'watermark'}], [0, 0, {size: undefined}]]);
+  assert.deepEqual(captures, [
+    [4, -9, {size: [640, 360]}],
+    [0, 0, {overlay: 'watermark'}],
+    [0, 0, {size: undefined}],
+  ]);
   assert.equal(dialogs.length, 2);
   assert.deepEqual(dialogs[0], [png, 'Draft']);
   const [preview, text, file] = dialogs[1];
@@ -1361,9 +1597,12 @@ test('BMP capture exports append signed flags after the native image size and im
     saveStore: store,
     controller: new AbortController(),
   });
-  const command = (member, start, count) => player.command({
-    path: [63, member], args: ['flags', 'bmp', list, start, count], named: [2, 3, 4],
-  });
+  const command = (member, start, count) =>
+    player.command({
+      path: [63, member],
+      args: ['flags', 'bmp', list, start, count],
+      named: [2, 3, 4],
+    });
   assert.equal(await command(314, 7, 5), 1);
   const bytes = (await store.snapshot()).get('capture:flags.bmp');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -1385,24 +1624,40 @@ test('a scene-counter wait renders pending objects before waiting for input', as
   const calls = [];
   const player = {
     stagePath: (path) => path,
-    renderObjects: async () => { calls.push('render'); },
+    renderObjects: async () => {
+      calls.push('render');
+    },
     counter: () => 30,
-    delay: async (ms, skippable) => { calls.push([ms, skippable]); return 1; },
+    delay: async (ms, skippable) => {
+      calls.push([ms, skippable]);
+      return 1;
+    },
   };
-  assert.equal(await SiglusPlayer.prototype.command.call(player, {
-    path: [40, -1, 0, 8], args: [100],
-  }), 1);
+  assert.equal(
+    await SiglusPlayer.prototype.command.call(player, {
+      path: [40, -1, 0, 8],
+      args: [100],
+    }),
+    1,
+  );
   assert.deepEqual(calls, ['render', [70, true]]);
 });
 
 test('a finite Siglus wait completes when animation frames run ahead of a delayed timer', async (t) => {
   let tick;
   const previousRequest = globalThis.requestAnimationFrame;
-  globalThis.requestAnimationFrame = (callback) => { tick = callback; return 1; };
-  t.after(() => { globalThis.requestAnimationFrame = previousRequest; });
+  globalThis.requestAnimationFrame = (callback) => {
+    tick = callback;
+    return 1;
+  };
+  t.after(() => {
+    globalThis.requestAnimationFrame = previousRequest;
+  });
   const previousCancel = globalThis.cancelAnimationFrame;
   globalThis.cancelAnimationFrame = () => {};
-  t.after(() => { globalThis.cancelAnimationFrame = previousCancel; });
+  t.after(() => {
+    globalThis.cancelAnimationFrame = previousCancel;
+  });
   const player = {controller: new AbortController(), skipping: false};
   const pending = SiglusPlayer.prototype.delay.call(player, 2000, true);
   assert.equal(typeof player.wait, 'function');
@@ -1510,11 +1765,16 @@ test('BGM stop and pause use the native default fade while preserving explicit z
       pauseBgm: (fade) => actions.push(['pause', fade]),
     },
   };
-  const command = (member, args) => SiglusPlayer.prototype.command.call(player, {path: [42, member], args, named: []});
+  const command = (member, args) =>
+    SiglusPlayer.prototype.command.call(player, {path: [42, member], args, named: []});
   await command(4, []);
   await command(10, []);
   await command(4, [0]);
-  assert.deepEqual(actions, [['stop', 'bgm', 100], ['pause', 100], ['stop', 'bgm', 0]]);
+  assert.deepEqual(actions, [
+    ['stop', 'bgm', 100],
+    ['pause', 100],
+    ['stop', 'bgm', 0],
+  ]);
 });
 
 test('backlog load queues its sound only for a selected checkpoint with se_flag set', async () => {
@@ -1603,35 +1863,69 @@ test('msgbackCurrentPoint advances on continuesMessage and subsequent page pause
   // pinned to the earlier backlog entry (otherwise jumping back to entry 0 is a no-op).
   player.pendingText = true;
   await player.pageInput(true);
-  assert.equal(player.msgbackCurrentPoint, undefined, 'continuesMessage clears msgbackCurrentPoint');
+  assert.equal(
+    player.msgbackCurrentPoint,
+    undefined,
+    'continuesMessage clears msgbackCurrentPoint',
+  );
 
   // Subsequent non-continuation pause on the same backlog entry (e.g. hadPendingText=false)
   // must advance msgbackCurrentPoint even though backlog[0] already has its historyPoint.
   player.pendingText = false;
   await player.pageInput(false);
-  assert.equal(player.historyPoints.get(player.backlog[0]), firstPoint, 'existing entry keeps its original point');
-  assert.notEqual(player.msgbackCurrentPoint, firstPoint, 'msgbackCurrentPoint advances to new snapshot');
+  assert.equal(
+    player.historyPoints.get(player.backlog[0]),
+    firstPoint,
+    'existing entry keeps its original point',
+  );
+  assert.notEqual(
+    player.msgbackCurrentPoint,
+    firstPoint,
+    'msgbackCurrentPoint advances to new snapshot',
+  );
 });
 
 test('VM input sampling reports the destination scene after a script jump', async () => {
   const word = (value) => [value & 255, (value >>> 8) & 255, (value >>> 16) & 255, value >>> 24];
   const push = (form, value) => [2, ...word(form), ...word(value)];
-  const command = (...forms) => [48, ...word(0), ...word(forms.length), ...forms.flatMap(word), ...word(0), ...word(0)];
+  const command = (...forms) => [
+    48,
+    ...word(0),
+    ...word(forms.length),
+    ...forms.flatMap(word),
+    ...word(0),
+    ...word(0),
+  ];
   const scenes = {
     start: {strings: ['destination'], code: [8, ...push(10, 4), ...push(20, 0), ...command(20)]},
-    destination: {strings: [], code: [1, ...word(73), 8, ...push(10, 86), ...push(10, 3), ...command(), 22]},
+    destination: {
+      strings: [],
+      code: [1, ...word(73), 8, ...push(10, 86), ...push(10, 3), ...command(), 22],
+    },
   };
   const pack = {
     commandNames: [],
-    scene: (name) => ({...scenes[name], name, entries: [0], code: Uint8Array.from(scenes[name].code)}),
+    scene: (name) => ({
+      ...scenes[name],
+      name,
+      entries: [0],
+      code: Uint8Array.from(scenes[name].code),
+    }),
   };
   const samples = [];
-  const vm = new SiglusVm(pack, {
-    command: () => { samples.push(vm.currentPosition()); return 0; },
-    property: () => undefined,
-    message() {},
-    trace() {},
-  }, new AbortController().signal);
+  const vm = new SiglusVm(
+    pack,
+    {
+      command: () => {
+        samples.push(vm.currentPosition());
+        return 0;
+      },
+      property: () => undefined,
+      message() {},
+      trace() {},
+    },
+    new AbortController().signal,
+  );
   await vm.run('start');
   assert.deepEqual(samples, [{scene: 'destination', line: 73}]);
 });
@@ -1641,28 +1935,41 @@ test('only the key-enabled quake commands let input interrupt their wait', async
   const player = {
     stagePath: (path) => path,
     display: {startQuake: () => 450},
-    delay: async (duration, byKey) => { waits.push([duration, byKey]); return 0; },
+    delay: async (duration, byKey) => {
+      waits.push([duration, byKey]);
+      return 0;
+    },
   };
   for (const member of [0, 1, 2, 4, 5, 6]) {
     const command = {path: [70, 25, -1, 0, member], args: [0, 150, 1, 2, [20, 6]], named: []};
     assert.equal(await SiglusPlayer.prototype.command.call(player, command), 0);
   }
-  assert.deepEqual(waits, [[450, false], [450, true], [450, false], [450, true]]);
+  assert.deepEqual(waits, [
+    [450, false],
+    [450, true],
+    [450, false],
+    [450, true],
+  ]);
 });
 
 test('message-window timing queries retain the configured defaults after runtime overrides', async () => {
   const player = {
     stagePath: (path) => path,
-    game: {config: new Map([
-      ['MWND.003.OPEN_ANIME_TIME', '240'],
-      ['MWND.003.CLOSE_ANIME_TIME', '180'],
-    ])},
+    game: {
+      config: new Map([
+        ['MWND.003.OPEN_ANIME_TIME', '240'],
+        ['MWND.003.CLOSE_ANIME_TIME', '180'],
+      ]),
+    },
     messageOpenAnimations: new Map(),
     messageCloseAnimations: new Map(),
   };
-  const command = (member, ...args) => SiglusPlayer.prototype.command.call(player, {
-    path: [38, 3, -1, 3, member], args, named: [],
-  });
+  const command = (member, ...args) =>
+    SiglusPlayer.prototype.command.call(player, {
+      path: [38, 3, -1, 3, member],
+      args,
+      named: [],
+    });
   await command(34, 120);
   await command(35, 90);
   assert.equal(await command(33), 240);
@@ -1676,7 +1983,8 @@ test('camera input can stop and resume its EXCALL counter without resetting elap
     sceneCounters: new Map(),
     systemCounters: new Map(),
   });
-  const command = (member) => player.command({path: [65, -1, 1, 6, -1, 0, member], args: [], named: []});
+  const command = (member) =>
+    player.command({path: [65, -1, 1, 6, -1, 0, member], args: [], named: []});
   assert.equal(await command(9), 0);
   const counter = player.systemCounters.get(0);
   counter.start -= 500;
@@ -1688,7 +1996,7 @@ test('camera input can stop and resume its EXCALL counter without resetting elap
   assert.equal(await command(5), 0);
   assert.equal(counter.pausedAt, undefined);
   assert.equal(await command(14), 1);
-  assert.ok(await command(1) >= stopped);
+  assert.ok((await command(1)) >= stopped);
 });
 
 test('an object frame action still addresses its own child during a modal display command', async () => {
@@ -1765,16 +2073,27 @@ test('nested stage objects retain child state through object copy and save resto
   const restored = await player.deserializeDrawObject(saved);
   assert.deepEqual(JSON.parse(JSON.stringify(serializeDrawObject(copied, now))), saved);
   assert.deepEqual(JSON.parse(JSON.stringify(serializeDrawObject(restored, now))), saved);
-  assert.deepEqual(restored.children.get(5).children.get(2).frames, [{name: 'indicator', pattern: 0}]);
+  assert.deepEqual(restored.children.get(5).children.get(2).frames, [
+    {name: 'indicator', pattern: 0},
+  ]);
   const animation = {};
   const restoredLeaf = restored.children.get(5).children.get(2);
-  SiglusDisplay.prototype.applyObjectOpacity.call({}, {
-    style: {setProperty() {}},
-    animate: () => animation,
-  }, restoredLeaf, false, 'opacity');
+  SiglusDisplay.prototype.applyObjectOpacity.call(
+    {},
+    {
+      style: {setProperty() {}},
+      animate: () => animation,
+    },
+    restoredLeaf,
+    false,
+    'opacity',
+  );
   assert.ok(Math.abs(animation.currentTime - 500) < 0.001);
   assert.equal(restoredLeaf.opacityElapsed, undefined);
-  assert.equal(serializeDrawObject(original, now + 5000).children[0][1].children[0][1].opacity, undefined);
+  assert.equal(
+    serializeDrawObject(original, now + 5000).children[0][1].children[0][1].opacity,
+    undefined,
+  );
   copied.children.get(5).clip[1] = 0;
   copied.children.get(5).children.get(2).button.id = 0;
   assert.equal(original.children.get(5).clip[1], 312);
@@ -1863,7 +2182,10 @@ test('parseSpaceHideObjectIds and parseMwndColors resolve config keys accurately
     ['MWND.FUCHI_COLOR', '2'],
     ['MWND.003.MOJI_COLOR', '12'],
   ]);
-  assert.deepEqual([...parseSpaceHideObjectIds(cfg)].sort((a, b) => a - b), [47, 58]);
+  assert.deepEqual(
+    [...parseSpaceHideObjectIds(cfg)].sort((a, b) => a - b),
+    [47, 58],
+  );
   assert.deepEqual(parseMwndColors(cfg, 0), {
     mojiColor: 0,
     shadowColor: 1,
@@ -1953,7 +2275,8 @@ test('Audit B: DrawObject persistent field parity across SerializedDrawObject, s
       `Persistent DrawObject.${field} missing from serializeDrawObject()`,
     );
     assert.ok(
-      new RegExp(`\\b${field}:`).test(deserBody) || new RegExp(`object\\.${field}\\s*=`).test(deserBody),
+      new RegExp(`\\b${field}:`).test(deserBody) ||
+        new RegExp(`object\\.${field}\\s*=`).test(deserBody),
       `Persistent DrawObject.${field} missing from deserializeDrawObject()`,
     );
   }
@@ -2089,7 +2412,10 @@ test(
     const cfg = pack.configuration(new Uint8Array(fs.readFileSync(`${SSR_DIR}/Gameexe.dat`)));
 
     // 1. Concrete SSR value checks
-    assert.deepEqual([...parseSpaceHideObjectIds(cfg)].sort((a, b) => a - b), [47, 58, 79, 120, 121]);
+    assert.deepEqual(
+      [...parseSpaceHideObjectIds(cfg)].sort((a, b) => a - b),
+      [47, 58, 79, 120, 121],
+    );
     assert.deepEqual(parseMwndColors(cfg, 0), {
       mojiColor: 0,
       shadowColor: 1,
@@ -2175,7 +2501,10 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
   const objectCommandsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'object-commands.ts'), 'utf8');
 
   // 1. Object-owned frame_action passes (faPath, ownerPath, ...args) & promotes 37->38 on wipe
-  assert.match(frameActionsSrc, /const ownerPath =[\s\S]*p\.at\(-1\) === 52[\s\S]*p\.at\(-3\) === 115/);
+  assert.match(
+    frameActionsSrc,
+    /const ownerPath =[\s\S]*p\.at\(-1\) === 52[\s\S]*p\.at\(-3\) === 115/,
+  );
   assert.match(wipePipelineSrc, /const frontPath = \[38, \.\.\.action\.path\.slice\(1\)\]/);
   // 2. Mask x_eve/y_eve intevents & unreached commands (object.free, bgm.wait, auto_mode, msg_back, owari)
   assert.match(playerSrc, /root === 135 &&[\s\S]*path\[3\] === 2 \|\| path\[3\] === 3/);
@@ -2191,15 +2520,24 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
   assert.match(systemCommandsSrc, /if \(member === 34 \|\| member === 35\)/);
   // 3. Native 0x62f0a0: skip_trigger (64.48) arms input trigger without clobbering Ctrl/ReadSkip or auto-skipping
   const mwndFlowSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8');
-  assert.match(mwndFlowSrc, /if \(!state\.skipAllowed\) return false;\s*if \(state\.skip \|\| state\.readSkipEnabled\) return true;\s*if \(state\.systemSkipDisabled\) return false;\s*if \(state\.skipTriggerFired\) return true;/);
-  assert.match(playerSrc, /return siglusMessageSkipping\(this as unknown as SiglusMwndFlowState\);/);
+  assert.match(
+    mwndFlowSrc,
+    /if \(!state\.skipAllowed\) return false;\s*if \(state\.skip \|\| state\.readSkipEnabled\) return true;\s*if \(state\.systemSkipDisabled\) return false;\s*if \(state\.skipTriggerFired\) return true;/,
+  );
+  assert.match(
+    playerSrc,
+    /return siglusMessageSkipping\(this as unknown as SiglusMwndFlowState\);/,
+  );
   // 4. input.next yields a frame even outside system scenes & keys record outside systemInput
   assert.match(playerSrc, /await this\.nextInput\(true\)/);
   assert.match(displaySrc, /const pushKey = \(index: number, down: boolean\): void =>/);
   // 5. Zero-dimension drawImage guards
   assert.match(displaySrc, /if \(graphic\.width > 0 && graphic\.height > 0\)/);
   // 6. Native 0x6a7cd0 EXCALL wipe isolation: wiping while excallAllocated only updates systemLayer
-  assert.match(wipePipelineSrc, /if \(state\.excallAllocated && state\.systemBackObjects\) \{[\s\S]*?return;\s*\}/);
+  assert.match(
+    wipePipelineSrc,
+    /if \(state\.excallAllocated && state\.systemBackObjects\) \{[\s\S]*?return;\s*\}/,
+  );
   assert.match(displaySrc, /async showSystemObjects\([\s\S]*?duration = 0/);
 });
 
@@ -2210,25 +2548,40 @@ test('Native G_excall / excall_flag / G_syscom xref sweep invariants in player.t
   assert.match(playerSrc, /private systemCallDepth = 0;/);
   assert.doesNotMatch(playerSrc, /Nested Siglus system scene/);
   // 2. Native 0x622e70 / 0x625c10: time_stop freezes main frame_actions while EXCALL frame_actions tick
-  assert.match(frameActionsSrc, /if \(isExcallAction \? !state\.excallAllocated : state\.timeStopped && !action\.realTime\) continue;/);
+  assert.match(
+    frameActionsSrc,
+    /if \(isExcallAction \? !state\.excallAllocated : state\.timeStopped && !action\.realTime\) continue;/,
+  );
   // 3. Native 0x5cb710 (excall.free): releaseSystemObjects ends 65.* frameActions with callbacks first
   assert.match(
     playerSrc,
     /if \(action\.path\[0\] === 65\) await this\.runFrameActionEnd\(key, action\);/,
   );
   // 4. Native 0x6321f0 -> 0x5bb740: restoreSave and return_to_menu (63.235) reinit EXCALL & modal state
-  assert.match(playerSrc, /private async restoreSave\(save: PlayerSave\)[\s\S]*?await this\.releaseSystemObjects\(\);/);
+  assert.match(
+    playerSrc,
+    /private async restoreSave\(save: PlayerSave\)[\s\S]*?await this\.releaseSystemObjects\(\);/,
+  );
   const syscomCommandsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'syscom-commands.ts'), 'utf8');
-  assert.match(syscomCommandsSrc, /if \(member === 235\)[\s\S]*?await releaseSystemObjectsOf\(state\);/);
+  assert.match(
+    syscomCommandsSrc,
+    /if \(member === 235\)[\s\S]*?await releaseSystemObjectsOf\(state\);/,
+  );
   // 5. Native 0x56aba0 / 0x6a7e50 / 0x6a7ff0: wipe_end (33) and mask_wipe_all (50) handled
   assert.match(playerSrc, /case 33:[\s\S]*?this\.display\.finishWipe\(\);/);
   assert.match(playerSrc, /case 50:[\s\S]*?case 51:/);
   // 6. Native 1.1.141.3 0x54d24e (0x54d42c): excall.script font overrides (0x57..0x5f = 87..95)
-  assert.match(playerSrc, /case 88:\s*return font\.name \?\? '';\s*case 89:\s*font\.name = undefined;\s*return 0;/);
+  assert.match(
+    playerSrc,
+    /case 88:\s*return font\.name \?\? '';\s*case 89:\s*font\.name = undefined;\s*return 0;/,
+  );
   assert.match(playerSrc, /case 92:\s*return font\.bold \?\? -1;/);
   assert.match(playerSrc, /case 95:\s*return font\.shadow \?\? -1;/);
   // 7. Native 0x625960 / 0x624dd0 / 0x6614b0 / 0x6615a0: cancel skip & auto on right-click, hide, backlog
-  assert.match(playerSrc, /if \(result === 3\) \{\s*this\.readSkipEnabled = this\.autoEnabled = false;/);
+  assert.match(
+    playerSrc,
+    /if \(result === 3\) \{\s*this\.readSkipEnabled = this\.autoEnabled = false;/,
+  );
   // 8. Native 0x623b80: VK_SPACE (0x20) toggles hide_mwnd without advancing dialogue
   assert.match(playerSrc, /0x623b80[\s\S]{0,600}this\.setUserMessageHidden\(true\)/);
   // 9. Native 0x54f140 / 0x650bd0 (global 115), 0x559a80 (cgtable 78.*), 0x55fe50 (pcmevent 52.* oneshot/loop)
@@ -2307,8 +2660,10 @@ test('Optimized unpackSiglusLz, xorByteInPlace, and decodeOwp preserve exact byt
     0x03, // flags: bits 0,1 literal; bits 2,3 backrefs
     0x41, // 'A'
     0x42, // 'B'
-    (1 << 4) | 3, 0, // dist=1, count=3+2=5 -> 'B'x5
-    (7 << 4) | 2, 0, // dist=7, count=2+2=4 -> 'A','B','B','B'
+    (1 << 4) | 3,
+    0, // dist=1, count=3+2=5 -> 'B'x5
+    (7 << 4) | 2,
+    0, // dist=7, count=2+2=4 -> 'A','B','B','B'
   ];
   const packed = new Uint8Array(8 + payload.length);
   const dv = new DataView(packed.buffer);
@@ -2321,8 +2676,11 @@ test('Optimized unpackSiglusLz, xorByteInPlace, and decodeOwp preserve exact byt
   // 4. unpackSiglusLz pixel mode: literal BGR -> BGRA (A=255) + pixel backref
   const pxPayload = [
     0x01, // bit 0 literal (3 bytes BGR), bit 1 backref
-    10, 20, 30,
-    (1 << 4) | 1, 0, // dist=1 pixel (4 bytes), count=1+1=2 pixels (8 bytes)
+    10,
+    20,
+    30,
+    (1 << 4) | 1,
+    0, // dist=1 pixel (4 bytes), count=1+1=2 pixels (8 bytes)
   ];
   const pxPacked = new Uint8Array(8 + pxPayload.length);
   const pdv = new DataView(pxPacked.buffer);
@@ -2330,10 +2688,7 @@ test('Optimized unpackSiglusLz, xorByteInPlace, and decodeOwp preserve exact byt
   pdv.setUint32(4, 12, true);
   pxPacked.set(pxPayload, 8);
   const pxOut = unpackSiglusLz(pxPacked, true);
-  assert.deepEqual(
-    [...pxOut],
-    [10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255],
-  );
+  assert.deepEqual([...pxOut], [10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255]);
 });
 
 test('G00 Type 2 skips 24-byte outer atlas crop table (0x6de310/0x6de430)', () => {
@@ -2413,7 +2768,9 @@ test('G00 Type 2 skips 24-byte outer atlas crop table (0x6de310/0x6de430)', () =
     assert.equal(glyphCut.width, 30);
     assert.equal(glyphCut.height, 30);
     if (fs.existsSync(`${dir}/g00/_chr_menu_btn01.g00`)) {
-      const btnImg = new G00Image(new Uint8Array(fs.readFileSync(`${dir}/g00/_chr_menu_btn01.g00`)));
+      const btnImg = new G00Image(
+        new Uint8Array(fs.readFileSync(`${dir}/g00/_chr_menu_btn01.g00`)),
+      );
       const btnCut2 = btnImg.frame(2);
       assert.equal(btnCut2.x, 0, `${label} _chr_menu_btn01 cut 2 leaked outer X`);
       assert.equal(btnCut2.y, 0, `${label} _chr_menu_btn01 cut 2 leaked outer Y`);
@@ -2422,14 +2779,23 @@ test('G00 Type 2 skips 24-byte outer atlas crop table (0x6de310/0x6de430)', () =
 
   // Verify object.text outlines honor their configured shadow mode (0..3, -1 inherits system shadow).
   const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
-  assert.match(displaySrc, /resolvedShadowMode === 3[\s\S]*resolvedShadowMode === 2[\s\S]*resolvedShadowMode === 1/);
+  assert.match(
+    displaySrc,
+    /resolvedShadowMode === 3[\s\S]*resolvedShadowMode === 2[\s\S]*resolvedShadowMode === 1/,
+  );
 });
 
 test('Native 0x650980/0x650bd0 pageInput waits without pendingText (smartphone LIME) and 0x661af0/cf0/c20/e70 play save/load SE', () => {
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
   // 1. pageInput must NOT early-return on !this.pendingText, must flush objectsDirty, and honor autoModeMojiCnt
-  assert.doesNotMatch(playerSrc, /private async pageInput\([^)]*\): Promise<void> \{\s*if \(!this\.pendingText\) return;/);
-  assert.match(playerSrc, /private async pageInput\([\s\S]{0,350}if \(this\.objectsDirty\) await this\.renderObjects\(\);/);
+  assert.doesNotMatch(
+    playerSrc,
+    /private async pageInput\([^)]*\): Promise<void> \{\s*if \(!this\.pendingText\) return;/,
+  );
+  assert.match(
+    playerSrc,
+    /private async pageInput\([\s\S]{0,350}if \(this\.objectsDirty\) await this\.renderObjects\(\);/,
+  );
   const mwndFlowSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8');
   assert.match(mwndFlowSrc, /return cnt > 0 \? cnt : \(state\.pageCharacters \?\? 0\);/);
   assert.match(playerSrc, /siglusAutoModeWaitMs\(this as unknown as SiglusMwndFlowState\)/);
@@ -2561,7 +2927,12 @@ test('get_save_message strips newlines, frame actions and pointer callbacks roun
   const restoredStage = [];
   const player = Object.assign(Object.create(SiglusPlayer.prototype), {
     stagePath: (path) => path,
-    game: {config: new Map([['SAVE.CNT', '10'], ['QUICK_SAVE.CNT', '10']])},
+    game: {
+      config: new Map([
+        ['SAVE.CNT', '10'],
+        ['QUICK_SAVE.CNT', '10'],
+      ]),
+    },
     root: {dataset: {}},
     saves: new Map([[0, {message: {text: [{text: '一行目\r\n'}, {text: '二行目\n三行目'}]}}]]),
     quickSaves: new Map([[0, {message: {text: [{text: 'クイック\nテキスト'}]}}]]),
@@ -2593,7 +2964,8 @@ test('get_save_message strips newlines, frame actions and pointer callbacks roun
       clearObjects: () => {},
       setBackground: async () => {},
       show: async (objects) => restoredStage.push([...objects].map(({name}) => name)),
-      offsetMessageButton: (window, id, axis, value) => buttonOffsets.set(`${window}.${id}.${axis}`, value),
+      offsetMessageButton: (window, id, axis, value) =>
+        buttonOffsets.set(`${window}.${id}.${axis}`, value),
       setCast: async () => {},
       renderMessageObjects: async () => {},
     },
@@ -2683,15 +3055,24 @@ test('get_save_message strips newlines, frame actions and pointer callbacks roun
   await script(46);
   const started = performance.now() - 125;
   const action = {
-    path: [79], scene: 'main', command: '$animation', args: [1, 'arg'],
-    endTime: 2000, realTime: true, started, modalFront: false,
+    path: [79],
+    scene: 'main',
+    command: '$animation',
+    args: [1, 'arg'],
+    endTime: 2000,
+    realTime: true,
+    started,
+    modalFront: false,
   };
   player.frameActions.set('79', action);
   player.frameActions.set('65.9', {...action, path: [65, 9]});
   player.frameActions.set('modal:79', {...action, modalFront: true});
   player.frameActionCounters.set('79', {start: started, from: 12, pausedAt: started + 50});
   const captured = player.captureSave(false);
-  assert.deepEqual(captured.frameActions?.map((frame) => frame.path), [[79]]);
+  assert.deepEqual(
+    captured.frameActions?.map((frame) => frame.path),
+    [[79]],
+  );
   assert.deepEqual(captured.controls.backButtonGroups, [[3, false]]);
   assert.equal(captured.messageFaces[0][1][0][1].name, 'portrait');
   assert.deepEqual(captured.messagePointerAction, {
@@ -2724,7 +3105,12 @@ test('get_save_message strips newlines, frame actions and pointer callbacks roun
   assert.equal(await sys(227), 1);
   await player.restoreSave({
     ...captured,
-    controls: {...captured.controls, syscomMenus: undefined, hideMwndEnabled: false, scriptHideMwndDisabled: undefined},
+    controls: {
+      ...captured.controls,
+      syscomMenus: undefined,
+      hideMwndEnabled: false,
+      scriptHideMwndDisabled: undefined,
+    },
     messageFaces: undefined,
     messagePointerAction: undefined,
     messageButtonOffsets: undefined,
@@ -2743,7 +3129,10 @@ test('get_save_message strips newlines, frame actions and pointer callbacks roun
   // 3. waitAtPage only queues message-frame hover input when showControls is true (source + behavior)
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
   const mwndFlowSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8');
-  assert.match(mwndFlowSrc, /Boolean\(state\.messageButtonsEnabled\) && \(!skippingNow\(state\) \|\| readSkipping\)/);
+  assert.match(
+    mwndFlowSrc,
+    /Boolean\(state\.messageButtonsEnabled\) && \(!skippingNow\(state\) \|\| readSkipping\)/,
+  );
   assert.match(
     playerSrc,
     /const showControls = siglusPageControlsShown\(\s*this as unknown as SiglusMwndFlowState,\s*readSkipping,\s*\);\s*if \(showControls\) \{\s*this\.queueMessageFrameInput\(\);/,
@@ -2791,7 +3180,12 @@ test('SiglusVm stringCommand implements 1.1.80.8 (0x6459d0) display-column strin
 });
 
 test('SiglusAudio/Player handle missing koe/ voice banks gracefully via MissingSiglusVoiceError', async () => {
-  const audio = {files: new Map(), decodeSound: async () => { throw new Error('unexpected decode'); }};
+  const audio = {
+    files: new Map(),
+    decodeSound: async () => {
+      throw new Error('unexpected decode');
+    },
+  };
   await assert.rejects(
     () => SiglusAudio.prototype.loadVoice.call(audio, 100001),
     (error) => error instanceof MissingSiglusVoiceError && /koe\/z0001\.ovk/.test(error.message),
@@ -2804,7 +3198,10 @@ test('SiglusAudio/Player handle missing koe/ voice banks gracefully via MissingS
       },
     },
   };
-  assert.equal(await SiglusPlayer.prototype.playVoiceSafe.call(playerMissing, 100001, 'voice', 0), false);
+  assert.equal(
+    await SiglusPlayer.prototype.playVoiceSafe.call(playerMissing, 100001, 'voice', 0),
+    false,
+  );
 
   const playerCrash = {
     audio: {
@@ -2940,7 +3337,8 @@ test('SiglusDbs supports hasRow, checkColumn, and typed linear-scan cell reads',
   pdv.setUint32(dataOffset + 20, 0, true);
   plain.set(stringTable, stringOffset);
   for (let i = 0; i < paddedLen / 4; i++) {
-    const key = dbsMask[(Math.floor(i / 16) % 5) * 5 + ((i % 16) % 5)] >= 0x80 ? 0x7190c70e : 0x499bf135;
+    const key =
+      dbsMask[(Math.floor(i / 16) % 5) * 5 + ((i % 16) % 5)] >= 0x80 ? 0x7190c70e : 0x499bf135;
     pdv.setUint32(i * 4, (pdv.getUint32(i * 4, true) ^ key) >>> 0, true);
   }
   const lzBody = [];
@@ -3075,9 +3473,17 @@ test('SiglusVm dynamic list resize/clear/sets/init, checkpoints, and commandArit
   const elm = (...segments) => [0x08, ...segments.flatMap(pushInt)];
   const encodeArgs = (forms) => [
     ...i32(forms.length),
-    ...forms.toReversed().flatMap((f) => (Array.isArray(f) ? [...i32(-1), ...encodeArgs(f)] : i32(f))),
+    ...forms
+      .toReversed()
+      .flatMap((f) => (Array.isArray(f) ? [...i32(-1), ...encodeArgs(f)] : i32(f))),
   ];
-  const cmd = (forms, retForm = 0) => [0x30, ...i32(0), ...encodeArgs(forms), ...i32(0), ...i32(retForm)];
+  const cmd = (forms, retForm = 0) => [
+    0x30,
+    ...i32(0),
+    ...encodeArgs(forms),
+    ...i32(0),
+    ...i32(retForm),
+  ];
   const assign = (lhsForm, rhsForm) => [0x20, ...i32(lhsForm), ...i32(rhsForm), ...i32(0)];
   const dec = (form, size) => [0x07, ...i32(form), ...i32(size)];
 
@@ -3090,63 +3496,142 @@ test('SiglusVm dynamic list resize/clear/sets/init, checkpoints, and commandArit
 
   // Test scene: declared global intlist[2] and strlist[1], plus local intlist[3], sets/resize/clear/init
   const code = [
-    ...pushInt(3), ...dec(11, 0), // L[0]: intlist size 3
+    ...pushInt(3),
+    ...dec(11, 0), // L[0]: intlist size 3
     ...dec(10, 0), // L[1]: scratch int
     ...dec(20, 0), // L[2]: scratch str
     // globalIntList.sets(0, 10, 20, 30) & resize(4)
-    ...elm(globalIntList, 1), ...pushInt(0), ...pushInt(10), ...pushInt(20), ...pushInt(30), ...cmd([10, 10, 10, 10]),
-    ...elm(globalIntList, 2), ...pushInt(4), ...cmd([10]),
+    ...elm(globalIntList, 1),
+    ...pushInt(0),
+    ...pushInt(10),
+    ...pushInt(20),
+    ...pushInt(30),
+    ...cmd([10, 10, 10, 10]),
+    ...elm(globalIntList, 2),
+    ...pushInt(4),
+    ...cmd([10]),
     // globalIntList.clear(1, 99, 7) (clamps end to size-1 = 3)
-    ...elm(globalIntList, 8), ...pushInt(1), ...pushInt(99), ...pushInt(7), ...cmd([10, 10, 10]),
+    ...elm(globalIntList, 8),
+    ...pushInt(1),
+    ...pushInt(99),
+    ...pushInt(7),
+    ...cmd([10, 10, 10]),
     // 2-arg clear fills with 0; reversed range (3, 1) is no-op
-    ...elm(globalIntList, 8), ...pushInt(2), ...pushInt(2), ...cmd([10, 10]),
-    ...elm(globalIntList, 8), ...pushInt(3), ...pushInt(1), ...pushInt(55), ...cmd([10, 10, 10]),
+    ...elm(globalIntList, 8),
+    ...pushInt(2),
+    ...pushInt(2),
+    ...cmd([10, 10]),
+    ...elm(globalIntList, 8),
+    ...pushInt(3),
+    ...pushInt(1),
+    ...pushInt(55),
+    ...cmd([10, 10, 10]),
     // local intlist resize(2), sets(0, 5, 6), 2-arg clear(1, 1)
     ...elm(0x7c000000 - 0x7c000000 + 83), // placeholder replaced below via proper localRoot=83
   ];
   // Build clean bytecode cleanly with explicit localRoot = 83:
   const mainCode = Uint8Array.from([
-    ...pushInt(3), ...dec(11, 0),
+    ...pushInt(3),
+    ...dec(11, 0),
     // globalIntList.resize(4) & sets(0, 11, 22, 33, 44) & 3-arg clear(1, 99, 7) & 2-arg clear(2, 2) & no-op clear(3, 1, 99)
-    ...elm(globalIntList, 2), ...pushInt(4), ...cmd([10]),
-    ...elm(globalIntList, 1), ...pushInt(0), ...pushInt(11), ...pushInt(22), ...pushInt(33), ...pushInt(44), ...cmd([10, 10, 10, 10, 10]),
-    ...elm(globalIntList, 8), ...pushInt(1), ...pushInt(99), ...pushInt(7), ...cmd([10, 10, 10]),
-    ...elm(globalIntList, 8), ...pushInt(2), ...pushInt(2), ...cmd([10, 10]),
-    ...elm(globalIntList, 8), ...pushInt(3), ...pushInt(1), ...pushInt(99), ...cmd([10, 10, 10]),
+    ...elm(globalIntList, 2),
+    ...pushInt(4),
+    ...cmd([10]),
+    ...elm(globalIntList, 1),
+    ...pushInt(0),
+    ...pushInt(11),
+    ...pushInt(22),
+    ...pushInt(33),
+    ...pushInt(44),
+    ...cmd([10, 10, 10, 10, 10]),
+    ...elm(globalIntList, 8),
+    ...pushInt(1),
+    ...pushInt(99),
+    ...pushInt(7),
+    ...cmd([10, 10, 10]),
+    ...elm(globalIntList, 8),
+    ...pushInt(2),
+    ...pushInt(2),
+    ...cmd([10, 10]),
+    ...elm(globalIntList, 8),
+    ...pushInt(3),
+    ...pushInt(1),
+    ...pushInt(99),
+    ...cmd([10, 10, 10]),
     // localIntList.resize(2) & clear(0, 1, 88) & clear(1, 1)
-    ...elm(83, localIntList, 2), ...pushInt(2), ...cmd([10]),
-    ...elm(83, localIntList, 8), ...pushInt(0), ...pushInt(1), ...pushInt(88), ...cmd([10, 10, 10]),
-    ...elm(83, localIntList, 8), ...pushInt(1), ...pushInt(1), ...cmd([10, 10]),
+    ...elm(83, localIntList, 2),
+    ...pushInt(2),
+    ...cmd([10]),
+    ...elm(83, localIntList, 8),
+    ...pushInt(0),
+    ...pushInt(1),
+    ...pushInt(88),
+    ...cmd([10, 10, 10]),
+    ...elm(83, localIntList, 8),
+    ...pushInt(1),
+    ...pushInt(1),
+    ...cmd([10, 10]),
     // globalStrList.resize(2), sets(0, 'A', 'B'), host report (command 999)
-    ...elm(globalStrList, 2), ...pushInt(2), ...cmd([10]),
-    ...elm(globalStrList, 1), ...pushInt(0), ...pushStr(0), ...pushStr(1), ...cmd([10, 20, 20]),
+    ...elm(globalStrList, 2),
+    ...pushInt(2),
+    ...cmd([10]),
+    ...elm(globalStrList, 1),
+    ...pushInt(0),
+    ...pushStr(0),
+    ...pushStr(1),
+    ...cmd([10, 20, 20]),
     // report sizes and elements via host cmd 999:
     ...elm(999),
-    ...elm(globalIntList, 9), ...cmd([], 10),
-    ...elm(globalIntList, -1, 0), [0x05],
-    ...elm(globalIntList, -1, 1), [0x05],
-    ...elm(globalIntList, -1, 2), [0x05],
-    ...elm(globalIntList, -1, 3), [0x05],
-    ...elm(83, localIntList, 9), ...cmd([], 10),
-    ...elm(83, localIntList, -1, 0), [0x05],
-    ...elm(83, localIntList, -1, 1), [0x05],
-    ...elm(globalStrList, 4), ...cmd([], 10),
-    ...elm(globalStrList, -1, 1), [0x05],
+    ...elm(globalIntList, 9),
+    ...cmd([], 10),
+    ...elm(globalIntList, -1, 0),
+    [0x05],
+    ...elm(globalIntList, -1, 1),
+    [0x05],
+    ...elm(globalIntList, -1, 2),
+    [0x05],
+    ...elm(globalIntList, -1, 3),
+    [0x05],
+    ...elm(83, localIntList, 9),
+    ...cmd([], 10),
+    ...elm(83, localIntList, -1, 0),
+    [0x05],
+    ...elm(83, localIntList, -1, 1),
+    [0x05],
+    ...elm(globalStrList, 4),
+    ...cmd([], 10),
+    ...elm(globalStrList, -1, 1),
+    [0x05],
     ...cmd([10, 10, 10, 10, 10, 10, 10, 10, 10, 20]),
     // init globalStrList (3) and globalIntList (10) -> check reset sizes (2, 1)
-    ...elm(globalIntList, 10), ...cmd([]),
-    ...elm(globalStrList, 3), ...cmd([]),
-    ...elm(998), ...elm(globalIntList, 9), ...cmd([], 10), ...elm(globalStrList, 4), ...cmd([], 10), ...cmd([10, 10]),
-    0x15, ...i32(0), ...encodeArgs([]),
+    ...elm(globalIntList, 10),
+    ...cmd([]),
+    ...elm(globalStrList, 3),
+    ...cmd([]),
+    ...elm(998),
+    ...elm(globalIntList, 9),
+    ...cmd([], 10),
+    ...elm(globalStrList, 4),
+    ...cmd([], 10),
+    ...cmd([10, 10]),
+    0x15,
+    ...i32(0),
+    ...encodeArgs([]),
   ]);
-  void code; void assign; void localIntRef; void localStrRef;
+  void code;
+  void assign;
+  void localIntRef;
+  void localStrRef;
 
   const subCode = Uint8Array.from([
-    0x01, ...i32(10),
+    0x01,
+    ...i32(10),
     ...dec(10, 0),
     ...dec(20, 0),
     0x09,
-    0x15, ...i32(0), ...encodeArgs([]),
+    0x15,
+    ...i32(0),
+    ...encodeArgs([]),
   ]);
   const pack = {
     sceneNames: ['main'],
@@ -3204,7 +3689,10 @@ test('SiglusVm dynamic list resize/clear/sets/init, checkpoints, and commandArit
   // 0x55dfe0 cmp chain 3/2/4 only) — invalid-command no-op, nothing stored.
   assert.deepEqual(hostCalls[0], {cmd: 999, args: [4, 11, 7, 0, 7, 2, 88, 0, 2, '']});
   assert.deepEqual(hostCalls[1], {cmd: 998, args: [2, 1]});
-  assert.deepEqual(savedCheckpoint.declaredListSizes, [['2130706432', 4], ['2130706433', 2]]);
+  assert.deepEqual(savedCheckpoint.declaredListSizes, [
+    ['2130706432', 4],
+    ['2130706433', 2],
+  ]);
   assert.deepEqual(savedCheckpoint.frames[0].localListSizes, [[0, 2]]);
 });
 
@@ -3291,8 +3779,14 @@ test('SiglusConfiguration falls back to built-in Japanese dialogs 115 and 124 wh
   const cfg = new SiglusConfiguration({}, garbageExe, new AbortController().signal);
   const autoTmpl = await cfg.template(115);
   const movieTmpl = await cfg.template(124);
-  assert.ok(autoTmpl.items.some((item) => item.id === 1177) && autoTmpl.items.some((item) => item.id === 1176));
-  assert.ok(movieTmpl.items.some((item) => item.id === 1164) && movieTmpl.items.some((item) => item.id === 1165));
+  assert.ok(
+    autoTmpl.items.some((item) => item.id === 1177) &&
+      autoTmpl.items.some((item) => item.id === 1176),
+  );
+  assert.ok(
+    movieTmpl.items.some((item) => item.id === 1164) &&
+      movieTmpl.items.some((item) => item.id === 1165),
+  );
 });
 
 test('SiglusPlayer commits wait=0 wipe synchronously before async display, supports audio wait commands, and tolerates missing child parents', async () => {
@@ -3334,7 +3828,10 @@ test('SiglusPlayer commits wait=0 wipe synchronously before async display, suppo
     },
     closeMessage() {},
     syncObjectButtonGroups: (groups) => (renderedGroups = [...groups]),
-    show: () => new Promise((resolve) => { releaseShow = resolve; }),
+    show: () =>
+      new Promise((resolve) => {
+        releaseShow = resolve;
+      }),
   };
   const player = Object.assign(Object.create(SiglusPlayer.prototype), {
     controller: new AbortController(),
@@ -3362,7 +3859,10 @@ test('SiglusPlayer commits wait=0 wipe synchronously before async display, suppo
       pcmStart: (...args) => audioLog.push(['pcmStart', ...args]),
       resumePcm: (...args) => audioLog.push(['resumePcm', ...args]),
     },
-    waitAudio: async (...args) => { audioLog.push(['waitAudio', ...args]); return 0; },
+    waitAudio: async (...args) => {
+      audioLog.push(['waitAudio', ...args]);
+      return 0;
+    },
     recordBgmListened: () => {},
   });
 
@@ -3370,21 +3870,35 @@ test('SiglusPlayer commits wait=0 wipe synchronously before async display, suppo
   await player.command({path: [37, 6, -1, 3, 2], args: [], named: []});
   await player.command({path: [37, 2, -1, 12, 115, 1], args: [5], named: []});
   assert.equal(player.activeGroups.has(3), false);
-  await player.command({path: [7], args: [0, 250, 0], named: [8], scene: 't', line: 1, pc: 0, name: ''});
+  await player.command({
+    path: [7],
+    args: [0, 250, 0],
+    named: [8],
+    scene: 't',
+    line: 1,
+    pc: 0,
+    name: '',
+  });
   assert.ok(finishedWipe);
   assert.deepEqual(renderedGroups, [3]);
   assert.equal(player.backButtonGroups.size, 0);
   assert.equal(await player.command({path: [38, 2, -1, 12, 115, 2], args: [], named: []}), 5);
   assert.equal(serializeDrawObject(player.objects[0].get(12)).frameActionChannelCount, 5);
   assert.equal(player.objects[1].size, 0);
-  assert.equal(await player.objectCommand({path: [38, 2, -1, 12, 93, -1, 0, 62], args: [], named: []}), 'bs2_yr0101_01');
+  assert.equal(
+    await player.objectCommand({path: [38, 2, -1, 12, 93, -1, 0, 62], args: [], named: []}),
+    'bs2_yr0101_01',
+  );
   // Calling wipe_end or resolving previous show does not clobber front[12]
   releaseShow();
   await player.pendingWipe;
   assert.equal(player.objects[0].get(12).children.get(0).name, 'bs2_yr0101_01');
 
   // 2. Missing parent .child traversal returns "" / 0 and write returns value without allocating or recording unhandledProperties
-  assert.equal(await player.objectCommand({path: [38, 2, -1, 99, 93, -1, 0, 62], args: [], named: []}), '');
+  assert.equal(
+    await player.objectCommand({path: [38, 2, -1, 99, 93, -1, 0, 62], args: [], named: []}),
+    '',
+  );
   assert.equal(player.property([38, 2, -1, 99, 93, -1, 0, 27]), 0);
   assert.equal(player.property([38, 2, -1, 99, 93, -1, 0, 27], 128), 128);
   assert.equal(player.property([38, 2, -1, 99, 93, -1, 0, 27]), 0);
@@ -3392,10 +3906,42 @@ test('SiglusPlayer commits wait=0 wipe synchronously before async display, suppo
   assert.equal(unhandledProperties.size, 0);
 
   // 3. Native 1.1.80.8 audio wait commands (42.2, 42.12, 44.-1.*.1, 44.-1.*.17)
-  await player.command({path: [42, 2], args: ['bgm01', 100, 50], named: [], scene: 't', line: 2, pc: 0, name: ''});
-  await player.command({path: [42, 12], args: [120], named: [], scene: 't', line: 3, pc: 0, name: ''});
-  await player.command({path: [44, -1, 3, 1], args: ['se01', 40], named: [], scene: 't', line: 4, pc: 0, name: ''});
-  await player.command({path: [44, -1, 3, 17], args: [60], named: [], scene: 't', line: 5, pc: 0, name: ''});
+  await player.command({
+    path: [42, 2],
+    args: ['bgm01', 100, 50],
+    named: [],
+    scene: 't',
+    line: 2,
+    pc: 0,
+    name: '',
+  });
+  await player.command({
+    path: [42, 12],
+    args: [120],
+    named: [],
+    scene: 't',
+    line: 3,
+    pc: 0,
+    name: '',
+  });
+  await player.command({
+    path: [44, -1, 3, 1],
+    args: ['se01', 40],
+    named: [],
+    scene: 't',
+    line: 4,
+    pc: 0,
+    name: '',
+  });
+  await player.command({
+    path: [44, -1, 3, 17],
+    args: [60],
+    named: [],
+    scene: 't',
+    line: 5,
+    pc: 0,
+    name: '',
+  });
   assert.deepEqual(audioLog, [
     ['bgmStart', 'bgm01', false, 100, 50],
     ['waitAudio', 'bgm', false],
@@ -3460,8 +4006,24 @@ test('Native 1.1.141.3 dialogue wait (64.48/64.51/64.21/64.22), skip/auto flags 
     },
   });
 
-  await player.command({path: [64, 51], args: [], named: [], scene: '010', line: 126, pc: 0, name: ''});
-  await player.command({path: [64, 48], args: [], named: [], scene: '010', line: 126, pc: 0, name: ''});
+  await player.command({
+    path: [64, 51],
+    args: [],
+    named: [],
+    scene: '010',
+    line: 126,
+    pc: 0,
+    name: '',
+  });
+  await player.command({
+    path: [64, 48],
+    args: [],
+    named: [],
+    scene: '010',
+    line: 126,
+    pc: 0,
+    name: '',
+  });
   assert.equal(player.msgAsyncMode, true);
   assert.equal(player.msgAsyncModeOnce, true);
   assert.equal(player.skipTriggerArmed, true);
@@ -3474,49 +4036,260 @@ test('Native 1.1.141.3 dialogue wait (64.48/64.51/64.21/64.22), skip/auto flags 
   assert.equal(player.msgAsyncModeOnce, false);
 
   // 2. Persistent async_msg_mode (64.21/64.22) survives page end until 64.22
-  await player.command({path: [64, 21], args: [], named: [], scene: '010', line: 127, pc: 0, name: ''});
+  await player.command({
+    path: [64, 21],
+    args: [],
+    named: [],
+    scene: '010',
+    line: 127,
+    pc: 0,
+    name: '',
+  });
   await player.pageInput(false);
   assert.equal(waitCount, 2);
   assert.equal(player.msgAsyncMode, true);
-  await player.command({path: [64, 22], args: [], named: [], scene: '010', line: 128, pc: 0, name: ''});
+  await player.command({
+    path: [64, 22],
+    args: [],
+    named: [],
+    scene: '010',
+    line: 128,
+    pc: 0,
+    name: '',
+  });
   assert.equal(player.msgAsyncMode, false);
 
   // 3. 64.0/64.1 script auto mode does not clobber user autoEnabled; 64.60..65 manage script timings
-  await player.command({path: [64, 0], args: [], named: [], scene: '010', line: 130, pc: 0, name: ''});
+  await player.command({
+    path: [64, 0],
+    args: [],
+    named: [],
+    scene: '010',
+    line: 130,
+    pc: 0,
+    name: '',
+  });
   assert.equal(player.scriptAutoMode, true);
   assert.equal(player.autoEnabled, true);
-  await player.command({path: [64, 1], args: [], named: [], scene: '010', line: 131, pc: 0, name: ''});
+  await player.command({
+    path: [64, 1],
+    args: [],
+    named: [],
+    scene: '010',
+    line: 131,
+    pc: 0,
+    name: '',
+  });
   assert.equal(player.scriptAutoMode, false);
   assert.equal(player.autoEnabled, true, '64.1 must preserve user autoEnabled');
-  await player.command({path: [64, 60], args: [45], named: [], scene: '010', line: 132, pc: 0, name: ''});
-  await player.command({path: [64, 61], args: [800], named: [], scene: '010', line: 133, pc: 0, name: ''});
-  assert.equal(await player.command({path: [64, 64], args: [], named: [], scene: '010', line: 134, pc: 0, name: ''}), 45);
-  assert.equal(await player.command({path: [64, 65], args: [], named: [], scene: '010', line: 135, pc: 0, name: ''}), 800);
-  await player.command({path: [64, 62], args: [], named: [], scene: '010', line: 136, pc: 0, name: ''});
-  await player.command({path: [64, 63], args: [], named: [], scene: '010', line: 137, pc: 0, name: ''});
-  assert.equal(await player.command({path: [64, 64], args: [], named: [], scene: '010', line: 138, pc: 0, name: ''}), -1);
-  assert.equal(await player.command({path: [64, 65], args: [], named: [], scene: '010', line: 139, pc: 0, name: ''}), -1);
+  await player.command({
+    path: [64, 60],
+    args: [45],
+    named: [],
+    scene: '010',
+    line: 132,
+    pc: 0,
+    name: '',
+  });
+  await player.command({
+    path: [64, 61],
+    args: [800],
+    named: [],
+    scene: '010',
+    line: 133,
+    pc: 0,
+    name: '',
+  });
+  assert.equal(
+    await player.command({
+      path: [64, 64],
+      args: [],
+      named: [],
+      scene: '010',
+      line: 134,
+      pc: 0,
+      name: '',
+    }),
+    45,
+  );
+  assert.equal(
+    await player.command({
+      path: [64, 65],
+      args: [],
+      named: [],
+      scene: '010',
+      line: 135,
+      pc: 0,
+      name: '',
+    }),
+    800,
+  );
+  await player.command({
+    path: [64, 62],
+    args: [],
+    named: [],
+    scene: '010',
+    line: 136,
+    pc: 0,
+    name: '',
+  });
+  await player.command({
+    path: [64, 63],
+    args: [],
+    named: [],
+    scene: '010',
+    line: 137,
+    pc: 0,
+    name: '',
+  });
+  assert.equal(
+    await player.command({
+      path: [64, 64],
+      args: [],
+      named: [],
+      scene: '010',
+      line: 138,
+      pc: 0,
+      name: '',
+    }),
+    -1,
+  );
+  assert.equal(
+    await player.command({
+      path: [64, 65],
+      args: [],
+      named: [],
+      scene: '010',
+      line: 139,
+      pc: 0,
+      name: '',
+    }),
+    -1,
+  );
 
   // 4. Native 0x62f0a0 / 0x62f000: skip_disable (64.2/5/83/85) blocks only skipTriggerFired, ctrl_disable (64.6/7/84/86) blocks all
   player.skipTriggerFired = true;
   assert.equal(player.skipping, true);
-  assert.equal(await player.command({path: [64, 18], args: [], named: [], scene: '010', line: 140, pc: 0, name: ''}), 1);
-  await player.command({path: [64, 2], args: [], named: [], scene: '010', line: 141, pc: 0, name: ''});
-  assert.equal(await player.command({path: [64, 83], args: [], named: [], scene: '010', line: 142, pc: 0, name: ''}), 1);
+  assert.equal(
+    await player.command({
+      path: [64, 18],
+      args: [],
+      named: [],
+      scene: '010',
+      line: 140,
+      pc: 0,
+      name: '',
+    }),
+    1,
+  );
+  await player.command({
+    path: [64, 2],
+    args: [],
+    named: [],
+    scene: '010',
+    line: 141,
+    pc: 0,
+    name: '',
+  });
+  assert.equal(
+    await player.command({
+      path: [64, 83],
+      args: [],
+      named: [],
+      scene: '010',
+      line: 142,
+      pc: 0,
+      name: '',
+    }),
+    1,
+  );
   assert.equal(player.skipping, false, '64.2 blocks skipTriggerFired');
   player.skip = true;
   assert.equal(player.skipping, true, '64.2 does not block physical Ctrl skip');
-  await player.command({path: [64, 6], args: [], named: [], scene: '010', line: 143, pc: 0, name: ''});
-  assert.equal(await player.command({path: [64, 84], args: [], named: [], scene: '010', line: 144, pc: 0, name: ''}), 1);
+  await player.command({
+    path: [64, 6],
+    args: [],
+    named: [],
+    scene: '010',
+    line: 143,
+    pc: 0,
+    name: '',
+  });
+  assert.equal(
+    await player.command({
+      path: [64, 84],
+      args: [],
+      named: [],
+      scene: '010',
+      line: 144,
+      pc: 0,
+      name: '',
+    }),
+    1,
+  );
   assert.equal(player.skipping, false, '64.6 blocks Ctrl skip as well');
-  await player.command({path: [64, 4], args: [1], named: [], scene: '010', line: 145, pc: 0, name: ''});
-  assert.equal(await player.command({path: [64, 16], args: [], named: [], scene: '010', line: 146, pc: 0, name: ''}), 1);
-  await player.command({path: [64, 10], args: [1], named: [], scene: '010', line: 147, pc: 0, name: ''});
-  assert.equal(await player.command({path: [64, 24], args: [], named: [], scene: '010', line: 148, pc: 0, name: ''}), 1);
-  await player.command({path: [64, 49], args: [], named: [], scene: '010', line: 149, pc: 0, name: ''});
+  await player.command({
+    path: [64, 4],
+    args: [1],
+    named: [],
+    scene: '010',
+    line: 145,
+    pc: 0,
+    name: '',
+  });
+  assert.equal(
+    await player.command({
+      path: [64, 16],
+      args: [],
+      named: [],
+      scene: '010',
+      line: 146,
+      pc: 0,
+      name: '',
+    }),
+    1,
+  );
+  await player.command({
+    path: [64, 10],
+    args: [1],
+    named: [],
+    scene: '010',
+    line: 147,
+    pc: 0,
+    name: '',
+  });
+  assert.equal(
+    await player.command({
+      path: [64, 24],
+      args: [],
+      named: [],
+      scene: '010',
+      line: 148,
+      pc: 0,
+      name: '',
+    }),
+    1,
+  );
+  await player.command({
+    path: [64, 49],
+    args: [],
+    named: [],
+    scene: '010',
+    line: 149,
+    pc: 0,
+    name: '',
+  });
   await player.pageInput(false);
   assert.equal(waitCount, 2, '64.49 (+0x499) suppresses key-wait until 64.50 clears it');
-  await player.command({path: [64, 50], args: [], named: [], scene: '010', line: 150, pc: 0, name: ''});
+  await player.command({
+    path: [64, 50],
+    args: [],
+    named: [],
+    scene: '010',
+    line: 150,
+    pc: 0,
+    name: '',
+  });
   assert.equal(player.unhandledCommands.size, 0);
 
   // 5. SiglusDisplay hover-sound deduplication across DOM layer rebuilds
@@ -3535,7 +4308,11 @@ test('Native 1.1.141.3 dialogue wait (64.48/64.51/64.21/64.22), skip/auto flags 
   display.leaveButtonHover('obj:stage:0:1', detachedBtn);
   display.enterButtonHover('obj:stage:0:1', 0);
   display.enterButtonHover('obj:stage:0:1', 0);
-  assert.deepEqual(sounds, [[0, 'hit']], 'Stationary hover across DOM rebuilds must play hit sound once');
+  assert.deepEqual(
+    sounds,
+    [[0, 'hit']],
+    'Stationary hover across DOM rebuilds must play hit sound once',
+  );
   // Genuine pointerleave on live node clears key; re-entering plays hit sound once again
   display.leaveButtonHover('obj:stage:0:1', liveBtn);
   display.enterButtonHover('obj:stage:0:1', 0);
@@ -3553,7 +4330,16 @@ test('Transition smoothness: evalObjectIntEvent, non-blocking wipe preservation,
   const {SiglusPlayer} = await import('../dist/engines/siglus/player.js');
 
   // 1. evalObjectIntEvent: one-shot linear/ease-in/ease-out, delay, loop, and turn (ping-pong)
-  const oneShot = {mode: 0, from: 0, target: 100, duration: 200, delay: 50, easing: 0, started: 1000, endAt: 1250};
+  const oneShot = {
+    mode: 0,
+    from: 0,
+    target: 100,
+    duration: 200,
+    delay: 50,
+    easing: 0,
+    started: 1000,
+    endAt: 1250,
+  };
   assert.equal(evalObjectIntEvent(oneShot, 1020), 0);
   assert.equal(evalObjectIntEvent(oneShot, 1150), 50);
   assert.equal(evalObjectIntEvent(oneShot, 1250), undefined);
@@ -3561,9 +4347,27 @@ test('Transition smoothness: evalObjectIntEvent, non-blocking wipe preservation,
   assert.equal(evalObjectIntEvent(easeIn, 1150), 25);
   const easeOut = {...oneShot, easing: 2};
   assert.equal(evalObjectIntEvent(easeOut, 1150), 75);
-  const loopEv = {mode: 1, from: 10, target: 110, duration: 100, delay: 0, easing: 0, started: 0, endAt: Infinity};
+  const loopEv = {
+    mode: 1,
+    from: 10,
+    target: 110,
+    duration: 100,
+    delay: 0,
+    easing: 0,
+    started: 0,
+    endAt: Infinity,
+  };
   assert.equal(evalObjectIntEvent(loopEv, 150), 60);
-  const turnEv = {mode: 2, from: 0, target: 100, duration: 100, delay: 0, easing: 0, started: 0, endAt: Infinity};
+  const turnEv = {
+    mode: 2,
+    from: 0,
+    target: 100,
+    duration: 100,
+    delay: 0,
+    easing: 0,
+    started: 0,
+    endAt: Infinity,
+  };
   assert.equal(evalObjectIntEvent(turnEv, 50), 50);
   assert.equal(evalObjectIntEvent(turnEv, 125), 75);
   assert.equal(evalObjectIntEvent(turnEv, 175), 25);
@@ -3595,7 +4399,11 @@ test('Transition smoothness: evalObjectIntEvent, non-blocking wipe preservation,
   });
   await display.refreshObjects([], () => {});
   assert.equal(finishedWipe, false);
-  assert.equal(display.stageGeneration, 7, 'in-place wipe refresh must not invalidate show() stageGeneration');
+  assert.equal(
+    display.stageGeneration,
+    7,
+    'in-place wipe refresh must not invalidate show() stageGeneration',
+  );
   assert.equal(oldChild.inert, true);
   assert.deepEqual(replacedInPlace, ['updated-node']);
   assert.equal(display.objectLayer, wipingLayer);
@@ -3616,7 +4424,21 @@ test('Transition smoothness: evalObjectIntEvent, non-blocking wipe preservation,
     horizontalMotion: {from: 0, duration: 200, delay: 0, easing: 0, started: 100},
     positionEvents: {x: {from: 0, started: 100, time: {duration: 200, delay: 0}}},
     scaleEvents: {y: {from: 500, started: 100, time: {duration: 300, delay: 0}}},
-    intEvents: new Map([['ch:75', {mode: 0, from: 0, target: 255, duration: 200, delay: 50, easing: 0, started: 100, endAt: 350}]]),
+    intEvents: new Map([
+      [
+        'ch:75',
+        {
+          mode: 0,
+          from: 0,
+          target: 255,
+          duration: 200,
+          delay: 50,
+          easing: 0,
+          started: 100,
+          endAt: 350,
+        },
+      ],
+    ]),
   };
   const cloned = player.copyObject(srcObj);
   player.reanchorObjectEvents(cloned, 500);
@@ -3627,7 +4449,11 @@ test('Transition smoothness: evalObjectIntEvent, non-blocking wipe preservation,
   assert.equal(cloned.scaleEvents.y.started, 500);
   assert.equal(cloned.intEvents.get('ch:75').started, 500);
   assert.equal(cloned.intEvents.get('ch:75').endAt, 750);
-  assert.equal(srcObj.positionEvents.x.started, 100, 're-anchoring clone must not mutate source object');
+  assert.equal(
+    srcObj.positionEvents.x.started,
+    100,
+    're-anchoring clone must not mutate source object',
+  );
   assert.equal(srcObj.scaleEvents.y.started, 100);
   assert.equal(srcObj.horizontalMotion.started, 100);
 });
@@ -3707,12 +4533,20 @@ test('Multi-subsystem audit regressions: audio Firefox/fade/duck, VM post-jump/l
     voiceDuckingActive: false,
   });
   audio.setChannelLevel('bgm', 128, 500);
-  assert.equal(ops[0][0], 'cancelScheduled', 'Firefox fallback must not require cancelAndHoldAtTime');
+  assert.equal(
+    ops[0][0],
+    'cancelScheduled',
+    'Firefox fallback must not require cancelAndHoldAtTime',
+  );
   assert.equal(ops[1][0], 'set');
   assert.equal(ops[2][0], 'ramp');
   ops.length = 0;
   audio.stopActiveChannel('bgm', 1000);
-  assert.equal(ops[0][0], 'cancelScheduled', 'fade-out must anchor at currentTime before ramping to 0');
+  assert.equal(
+    ops[0][0],
+    'cancelScheduled',
+    'fade-out must anchor at currentTime before ramping to 0',
+  );
   assert.equal(ops[1][0], 'set');
   assert.deepEqual(ops[2], ['ramp', 0, 11]);
   assert.equal(audio.fading.get('bgm')?.size, 1);
@@ -3753,17 +4587,72 @@ test('Multi-subsystem audit regressions: audio Firefox/fade/duck, VM post-jump/l
     appendColorMatrix: () => {},
   });
   display.sampleKeyInput();
-  assert.equal(display.virtualKeyState(38, 5), 0, 'held key without release must return 0 for command 5');
-  assert.equal(display.virtualKeyState(40, 5), 1, 'released key must return 1 for command 5 in sampled frame');
-  assert.equal(display.virtualKeyState(40, 5), 1, 'second read in same frame stays 1 until next sampleKeyInput');
+  assert.equal(
+    display.virtualKeyState(38, 5),
+    0,
+    'held key without release must return 0 for command 5',
+  );
+  assert.equal(
+    display.virtualKeyState(40, 5),
+    1,
+    'released key must return 1 for command 5 in sampled frame',
+  );
+  assert.equal(
+    display.virtualKeyState(40, 5),
+    1,
+    'second read in same frame stays 1 until next sampleKeyInput',
+  );
   display.sampleKeyInput();
   assert.equal(display.virtualKeyState(40, 5), 0, 'next frame clears sampled release edge');
-  assert.equal(display.editBox(99, 3, () => 0, () => ''), '');
-  assert.equal(display.editBox(99, 4, () => 0, () => ''), 0);
-  assert.equal(display.editBox(99, 5, () => 0, () => ''), 0);
-  display.setScreenEffect({mono: 0, reverse: 0, bright: 0, dark: 0, colorR: 0, colorG: 0, colorB: 0, colorRate: 0, addR: 40, addG: 20, addB: 0});
-  assert.equal(display.effectTint.style.display, 'none', 'setScreenEffect must not use isolated effectTint overlay');
-  assert.ok(filterApplied.startsWith('url(#cm:'), 'setScreenEffect must use SVG color matrix filter');
+  assert.equal(
+    display.editBox(
+      99,
+      3,
+      () => 0,
+      () => '',
+    ),
+    '',
+  );
+  assert.equal(
+    display.editBox(
+      99,
+      4,
+      () => 0,
+      () => '',
+    ),
+    0,
+  );
+  assert.equal(
+    display.editBox(
+      99,
+      5,
+      () => 0,
+      () => '',
+    ),
+    0,
+  );
+  display.setScreenEffect({
+    mono: 0,
+    reverse: 0,
+    bright: 0,
+    dark: 0,
+    colorR: 0,
+    colorG: 0,
+    colorB: 0,
+    colorRate: 0,
+    addR: 40,
+    addG: 20,
+    addB: 0,
+  });
+  assert.equal(
+    display.effectTint.style.display,
+    'none',
+    'setScreenEffect must not use isolated effectTint overlay',
+  );
+  assert.ok(
+    filterApplied.startsWith('url(#cm:'),
+    'setScreenEffect must use SVG color matrix filter',
+  );
 
   // 4. SiglusConfiguration: fallback screen dialog template (127) resolves without SiglusEngine.exe
   const configUi = new SiglusConfiguration({}, undefined, new AbortController().signal);
@@ -3798,9 +4687,17 @@ test('Multi-subsystem audit regressions: audio Firefox/fade/duck, VM post-jump/l
     game: {saveKey: 'test-siglus', config: new Map()},
   });
   player.counter(player.sceneCounters, 0, 0, [500]);
-  assert.equal(player.counter(player.sceneCounters, 0, 14, []), 0, 'counter.set on unstarted counter must stay stopped');
+  assert.equal(
+    player.counter(player.sceneCounters, 0, 14, []),
+    0,
+    'counter.set on unstarted counter must stay stopped',
+  );
   assert.equal(player.counter(player.sceneCounters, 0, 1, []), 500);
-  assert.equal(player.newestSlot(player.saves, 5, Infinity), 5, 'slot 12 >= SAVE.CNT default 10 is skipped (#97)');
+  assert.equal(
+    player.newestSlot(player.saves, 5, Infinity),
+    5,
+    'slot 12 >= SAVE.CNT default 10 is skipped (#97)',
+  );
   const selResult = await player.runSelbtn(
     {
       scene: 'test',
@@ -3815,11 +4712,25 @@ test('Multi-subsystem audit regressions: audio Firefox/fade/duck, VM post-jump/l
     },
     false,
   );
-  assert.equal(selResult, -1, 'non-cancelable selbtn with zero enabled items must return -1 instead of softlocking');
+  assert.equal(
+    selResult,
+    -1,
+    'non-cancelable selbtn with zero enabled items must return -1 instead of softlocking',
+  );
 
   // 6. SiglusVm: activeFrame() resolves post-jump frame for assign/readIntList/writeIntList
-  const preJump = {scene: {name: 'boot', properties: []}, locals: new Map(), references: new Map(), declarations: new Map()};
-  const postJump = {scene: {name: 'story', properties: []}, locals: new Map(), references: new Map(), declarations: new Map()};
+  const preJump = {
+    scene: {name: 'boot', properties: []},
+    locals: new Map(),
+    references: new Map(),
+    declarations: new Map(),
+  };
+  const postJump = {
+    scene: {name: 'story', properties: []},
+    locals: new Map(),
+    references: new Map(),
+    declarations: new Map(),
+  };
   const vm = Object.assign(Object.create(SiglusVm.prototype), {
     frames: [preJump],
     sceneJumps: new WeakMap([[preJump, postJump]]),
@@ -3842,7 +4753,9 @@ test('stage input, read-only object commands, no-op property writes, and system 
     dataset: {},
     classList: {add() {}, remove() {}, toggle() {}},
     attributes: new Map(),
-    setAttribute(k, v) { this.attributes.set(k, v); },
+    setAttribute(k, v) {
+      this.attributes.set(k, v);
+    },
     append() {},
     replaceChildren() {},
     querySelectorAll: () => [],
@@ -3895,7 +4808,9 @@ test('stage input, read-only object commands, no-op property writes, and system 
       1280,
       720,
       new AbortController().signal,
-      () => { advanced++; },
+      () => {
+        advanced++;
+      },
       {root, changed() {}, report() {}},
       () => {},
       () => false,
@@ -3906,21 +4821,44 @@ test('stage input, read-only object commands, no-op property writes, and system 
     assert.equal(wheelHandlers.length, 1);
     display.setSystemInput(true);
     let prevented = 0;
-    wheelHandlers[0]({deltaY: 120, preventDefault: () => { prevented++; }});
+    wheelHandlers[0]({
+      deltaY: 120,
+      preventDefault: () => {
+        prevented++;
+      },
+    });
     display.sampleInput();
-    assert.equal(display.inputWheel(), 1, 'wheel-down (deltaY > 0) must yield positive mouse.wheel');
+    assert.equal(
+      display.inputWheel(),
+      1,
+      'wheel-down (deltaY > 0) must yield positive mouse.wheel',
+    );
     assert.equal(prevented, 1);
 
-    wheelHandlers[0]({deltaY: -120, preventDefault: () => { prevented++; }});
+    wheelHandlers[0]({
+      deltaY: -120,
+      preventDefault: () => {
+        prevented++;
+      },
+    });
     display.sampleInput();
     assert.equal(display.inputWheel(), -1, 'wheel-up (deltaY < 0) must yield negative mouse.wheel');
 
     // Main-stage interactive menus with active button groups also receive wheel input
     display.setSystemInput(false);
     display.syncObjectButtonGroups(new Set([0]));
-    wheelHandlers[0]({deltaY: 120, preventDefault: () => { prevented++; }});
+    wheelHandlers[0]({
+      deltaY: 120,
+      preventDefault: () => {
+        prevented++;
+      },
+    });
     display.sampleInput();
-    assert.equal(display.inputWheel(), 1, 'active main-stage button groups must receive wheel input');
+    assert.equal(
+      display.inputWheel(),
+      1,
+      'active main-stage button groups must receive wheel input',
+    );
     assert.equal(prevented, 3);
 
     const listener = (type, capture = false) =>
@@ -3929,15 +4867,28 @@ test('stage input, read-only object commands, no-op property writes, and system 
     const dialogue = {closest: () => null};
     display.message.contains = (target) => target === dialogue;
     const press = (target, pointerType = 'mouse') => {
-      const event = {target, pointerType, pointerId: 1, button: 0, isTrusted: true, isPrimary: true};
+      const event = {
+        target,
+        pointerType,
+        pointerId: 1,
+        button: 0,
+        isTrusted: true,
+        isPrimary: true,
+      };
       listener('pointerdown', true)(event);
       listener('pointerdown')(event);
     };
     const click = () => {
       let suppressed = false;
       const event = {
-        pointerId: 1, button: 0, detail: 1, isTrusted: true, preventDefault() {},
-        stopImmediatePropagation() { suppressed = true; },
+        pointerId: 1,
+        button: 0,
+        detail: 1,
+        isTrusted: true,
+        preventDefault() {},
+        stopImmediatePropagation() {
+          suppressed = true;
+        },
       };
       listener('click', true)(event);
       if (!suppressed) listener('click')(event);
@@ -4017,7 +4968,11 @@ test('stage input, read-only object commands, no-op property writes, and system 
   assert.equal(await callObj([115, 2]), 0);
   assert.equal(await callObj([72, 5]), 0);
   assert.equal(await callObj([48], [100, 200]), 0);
-  assert.equal(dirtyCalls.length, 0, 'read-only queries and no-op set_pos must not mark objects dirty');
+  assert.equal(
+    dirtyCalls.length,
+    0,
+    'read-only queries and no-op set_pos must not mark objects dirty',
+  );
 
   // No-op property writes: y_rep[0] = 50, tr_rep[0] = 255, scale_x = 1000
   SiglusPlayer.prototype.property.call(player, [65, 1, -1, 5, 63, -1, 0], 50);
@@ -4041,7 +4996,17 @@ test('Pillar2 #65: flick mm/s uses per-axis device DPI (1.1.141.3 0x6c0770 GetDe
   const hiDpi = measureSiglusFlick(720, 0, 1000, 144, 144);
   close(hiDpi.millimetresPerSecond, 127);
   assert.equal(hiDpi.pixelsPerSecond, 720);
-  assert.equal(siglusFlickScene(new Map([['FLICK_SCENE.CNT', '1'], ['FLICK_SCENE.000.ANGLE', '6'], ['FLICK_SCENE.000.SCENE', '"x"']]), hiDpi), undefined);
+  assert.equal(
+    siglusFlickScene(
+      new Map([
+        ['FLICK_SCENE.CNT', '1'],
+        ['FLICK_SCENE.000.ANGLE', '6'],
+        ['FLICK_SCENE.000.SCENE', '"x"'],
+      ]),
+      hiDpi,
+    ),
+    undefined,
+  );
   // Anisotropic: only the Y axis is at 192 DPI.
   close(measureSiglusFlick(0, 96, 1000, 96, 192).millimetresPerSecond, 12.7);
   close(measureSiglusFlick(96, 0, 1000, 192, 96).millimetresPerSecond, 12.7);
