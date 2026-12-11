@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-03T11:46:08.204Z`
+Generated: `2026-12-11T22:58:27.374Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -21,23 +21,48 @@ Generated: `2026-12-03T11:46:08.204Z`
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,086 | 2,086 | 2,086 | 2,086 | 2,081 | 2,086 | 578 | 467 | 282 | 1,279 | 1,980 | 0 | 106 | 0 |
-| `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 5 | 7 | 7 | 0 | 0 | 0 |
-| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 36 | 34 | 30 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 294 | 231 | 111 | 791 | 1,254 | 0 | 12 | 0 |
-| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 122 | 130 | 107 | 280 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 370 | 370 | 370 | 370 | 370 | 370 | 120 | 69 | 29 | 171 | 277 | 0 | 93 | 0 |
+| **Overall** | 2,096 | 2,096 | 2,096 | 3 | 2,091 | 3 | 672 | 496 | 284 | 1,280 | 3 | 0 | 0 | 2,083 |
+| `asset_decoder` | 7 | 7 | 7 | 0 | 7 | 0 | 6 | 3 | 5 | 7 | 0 | 0 | 0 | 7 |
+| `native_function` | 48 | 48 | 48 | 0 | 47 | 0 | 39 | 37 | 32 | 31 | 0 | 0 | 0 | 48 |
+| `command` | 1,266 | 1,266 | 1,266 | 3 | 1,262 | 3 | 335 | 237 | 111 | 791 | 3 | 0 | 0 | 1,263 |
+| `property` | 395 | 395 | 395 | 0 | 395 | 0 | 122 | 130 | 107 | 280 | 0 | 0 | 0 | 395 |
+| `gameexe_key` | 380 | 380 | 380 | 0 | 380 | 0 | 170 | 89 | 29 | 171 | 0 | 0 | 0 | 370 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-03T11:41:41.995Z`
-- Total Mutants: **195** | Killed: **195** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-11T22:57:46.414Z`
+- Total Mutants: **242** | Killed: **242** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)
 
 | Priority | Entry ID | Kind | Surface | Calls (8 games) | Games | Modified in 1.1.141.3 | Stale |
 | ---: | --- | --- | --- | ---: | ---: | --- | --- |
+| 4885 | `cmd:84` | `command` | `sel_or_text` | 1,384,254 | 8 | yes | STALE |
+| 4576 | `cmd:14` | `command` | `r` | 423,216 | 8 | yes | STALE |
+| 4402 | `cmd:5` | `command` | `farcall` | 217,217 | 8 | yes | STALE |
+| 4352 | `cmd:18` | `command` | `p` | 179,425 | 8 | yes | STALE |
+| 4243 | `prop:83.0.-1.*` | `property` | `cur_call` | 117,821 | 8 | yes | STALE |
+| 4072 | `cmd:64.51` | `command` | `script` | 61,077 | 8 | yes | STALE |
+| 4072 | `cmd:64.48` | `command` | `script` | 61,077 | 8 | yes | STALE |
+| 4032 | `cmd:62` | `command` | `namae` | 93,260 | 7 | yes | STALE |
+| 3809 | `prop:83.2097152000` | `property` | `cur_call` | 22,256 | 8 | yes | STALE |
+| 3772 | `cmd:10` | `command` | `wait` | 19,319 | 8 | yes | STALE |
+| 3757 | `prop:31.-1.*` | `property` | `Z` | 18,260 | 8 | yes | STALE |
+| 3725 | `prop:83.1.-1.*` | `property` | `cur_call` | 16,152 | 8 | yes | STALE |
+| 3722 | `cmd:55` | `command` | `koekoe` | 15,937 | 8 | yes | STALE |
+| 3708 | `prop:83.2097152001` | `property` | `cur_call` | 15,141 | 8 | yes | STALE |
+| 3686 | `cmd:37.2.-1.*.41` | `command` | `stage.object` | 13,884 | 8 | yes | STALE |
+| 3676 | `cmd:44.-1.*.5` | `command` | `pcmch` | 13,357 | 8 | yes | STALE |
+| 3671 | `cmd:44.-1.*.0` | `command` | `pcmch` | 13,142 | 8 | yes | STALE |
+| 3555 | `cmd:42.0` | `command` | `bgm` | 8,407 | 8 | yes | STALE |
+| 3547 | `cmd:13` | `command` | `nl` | 14,524 | 7 | yes | STALE |
+| 3511 | `prop:83.2097152002` | `property` | `cur_call` | 7,093 | 8 | yes | STALE |
+| 3434 | `prop:83.2097152003` | `property` | `cur_call` | 5,269 | 8 | yes | STALE |
+| 3365 | `prop:38.2.-1.*.56` | `property` | `stage.object` | 4,042 | 8 | yes | STALE |
+| 3364 | `cmd:37.2.-1.*.49` | `command` | `stage.object` | 4,031 | 8 | yes | STALE |
+| 3339 | `cmd:42.4` | `command` | `bgm` | 3,666 | 8 | yes | STALE |
+| 3334 | `cmd:46.0` | `command` | `mouse` | 3,597 | 8 | yes | STALE |
 
 ## Tier C Cross-Version Semantic Verification Summary (8 Revisions)
 

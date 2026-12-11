@@ -343,9 +343,11 @@ test('frame-actions: unresolvable tick callbacks are skipped but the action surv
   assert.equal(state.frameActions.has('79'), true);
 });
 
-test('frame-actions: counter members incl. loop wrap, pause/resume, and check_active on an inactive slot (0x560090/0x5603bb)', () => {
+test('frame-actions: counter members incl. loop wrap, pause/resume, and check_active on an inactive slot (0x560090/0x5603bb)', (t) => {
   const state = makeState();
-  const now = performance.now();
+  const now = 2000;
+  // A real clock can cross the next integer tick between setup and the read.
+  t.mock.method(performance, 'now', () => now);
   // start_frame_loop (12): from=0,to=3,duration=10; elapsed 1096.7 truncates (0x5c9213 q, 0x5c9249 idiv wrap).
   state.frameActionCounters.set('79', {
     start: now - 1096.7,

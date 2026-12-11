@@ -5133,7 +5133,7 @@ test('disc-065..068: script koe_dont_stop (64.42..45), bgm same-loop idempotency
   assert.ok(player.sceneCounters.get(0).range, 'counter.set preserves frame_mode range');
 });
 
-test('pcmevent scheduling (#11): clip duration gated by named(11), signed gap (tick 0x607760)', async () => {
+test('pcmevent scheduling (#11): clip duration gated by named(11), signed gap (tick 0x607760)', async (t) => {
   const calls = [];
   const player = makeMockPlayer({
     audio: {
@@ -5147,7 +5147,12 @@ test('pcmevent scheduling (#11): clip duration gated by named(11), signed gap (t
     pcmEvents: new Map(),
     controller: new AbortController(),
   });
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Let each async playback schedule its next timer before advancing the clock.
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const advance = async (ms) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(ms);
+  };
   // No named(11): tick adds NO clip duration (cmovne gate at 0x60798f), so the
   // next clip fires after the 30 ms gap alone, not after 8000+30 ms.
   await player.command({
@@ -5157,7 +5162,8 @@ test('pcmevent scheduling (#11): clip duration gated by named(11), signed gap (t
     scene: 'main',
     line: 1,
   });
-  await sleep(350);
+  await advance(30);
+  await advance(30);
   player.stopPcmEvent(0, false);
   assert.ok(calls.length >= 3, `expected >=3 plays without duration gate, got ${calls.length}`);
   // With named(11)=1 (+0xb4 set): clip duration (8000 ms) is added to the gap.
@@ -5169,9 +5175,11 @@ test('pcmevent scheduling (#11): clip duration gated by named(11), signed gap (t
     scene: 'main',
     line: 2,
   });
-  await sleep(350);
+  await advance(350);
   player.stopPcmEvent(0, false);
   assert.equal(calls.length, 1, 'named(11) adds the 8000 ms clip duration to the gap');
+  t.mock.timers.reset();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Signed gap: sequence entry min=-500 max=-100 with gate on schedules at
   // 8000 + (-500..-100) ∈ [7500,7900), not at 8000 (old >=0 clamp).
   const delays = [];

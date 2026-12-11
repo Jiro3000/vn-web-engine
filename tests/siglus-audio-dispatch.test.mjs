@@ -306,9 +306,9 @@ test('audio-dispatch pcmevent: random entry layout [file, prob, min, max] (opens
   const {state} = makeState();
   await executeSiglusPcmeventCommand(state, 2, 2, cmd([3, ['a', 100, 30, 30]], []));
   const config = state.pcmEvents.get(2)?.config;
+  stopSiglusPcmEvent(state, 2, false);
   assert.equal(config.mode, 'random');
   assert.deepEqual(config.entries, [{file: 'a', minTime: 30, maxTime: 30, probability: 100}]);
-  stopSiglusPcmEvent(state, 2, false);
 });
 
 test('audio-dispatch pcmevent: start helpers reset prior slot without fade, cancel fades 100ms', async () => {

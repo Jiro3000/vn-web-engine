@@ -187,6 +187,13 @@ test('wipe-pipeline: proceduralWipe caches by truncated options and evicts past 
   );
 });
 
+test('wipe-pipeline: the display receives the full duration and initial elapsed time', async () => {
+  const state = makeState();
+  await runSiglusWipeCommand(state, 500, undefined, true, 2, FULL_RANGE, 0, 200);
+  const [[, duration, , , speedMode, startTime]] = state.display.calls.show;
+  assert.deepEqual({duration, speedMode, startTime}, {duration: 500, speedMode: 2, startTime: 200});
+});
+
 test('wipe-pipeline: runSiglusWipeCommand wait/non-wait lifecycle and own wipe override', async () => {
   // Wait path: awaits the run, then clears pendingWipe + key_wait_mode.
   const waited = makeState();

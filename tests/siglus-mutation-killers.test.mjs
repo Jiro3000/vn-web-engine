@@ -256,7 +256,7 @@ test('killers: keyboard SHORTCUT scan clamps to 256 entries (0x69a64a)', () => {
   assert.equal(keyboardShortcut(state), undefined, 'entry 256 is beyond the loader clamp');
 });
 
-test('killers: CGTABLE2 codeExistCnt clamps to 5 codes (0x68a008..0x68a215)', () => {
+test('killers: CGTABLE2 advances 60 bytes per record and clamps codeExistCnt to 5 (0x68a008..0x68a215)', () => {
   const bytes = new Uint8Array(32 + 120);
   bytes.set(Buffer.from('CGTABLE2', 'ascii'), 0);
   const view = new DataView(bytes.buffer);
@@ -270,6 +270,8 @@ test('killers: CGTABLE2 codeExistCnt clamps to 5 codes (0x68a008..0x68a215)', ()
   view.setInt32(32 + 60 + 32, 4, true);
   const parsed = parseCgTable(bytes);
   assert.deepEqual(parsed.entries[0].codes, [10, 20, 30, 40, 50]);
+  assert.deepEqual(parsed.entries[1], {name: 'EV_B', flagNo: 4, codes: []});
+  assert.equal(parsed.byName.get('ev_b'), 4);
 });
 
 test('killers: CGTABLE byName keeps first duplicate (insert skip at 0x68a6ca)', () => {

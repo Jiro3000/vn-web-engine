@@ -10,6 +10,8 @@
  * - Classifies every mutant strictly into:
  *     killed | surviving | equivalent | invalid | timed_out
  *
+ * Only a full run publishes the ledger input. Filtered runs still print and return their results.
+ *
  * Usage:
  *   node tools/siglus-mutate.mjs [--ids id1,id2] [--force] [--timeout-ms 20000]
  */
@@ -2349,6 +2351,7 @@ function prepareIsolatedWorkspace() {
   fs.symlinkSync(path.join(REPO_ROOT, 'node_modules'), path.join(workDir, 'node_modules'));
   fs.symlinkSync(path.join(REPO_ROOT, 'package.json'), path.join(workDir, 'package.json'));
   fs.symlinkSync(path.join(REPO_ROOT, 'src'), path.join(workDir, 'src'));
+  fs.symlinkSync(path.join(REPO_ROOT, 'tools'), path.join(workDir, 'tools'));
   return workDir;
 }
 
@@ -2530,8 +2533,10 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 20000} 
     summary: counts,
     results,
   };
-  fs.mkdirSync(path.dirname(REPORT_OUT_PATH), {recursive: true});
-  fs.writeFileSync(REPORT_OUT_PATH, JSON.stringify(report, null, 2) + '\n');
+  if (selected.length === MUTATION_CATALOG.length) {
+    fs.mkdirSync(path.dirname(REPORT_OUT_PATH), {recursive: true});
+    fs.writeFileSync(REPORT_OUT_PATH, JSON.stringify(report, null, 2) + '\n');
+  }
   console.log('\nMutation Summary:', JSON.stringify(counts));
   return report;
 }
