@@ -358,6 +358,41 @@ test('paintMessageFilter adds clamped RGB and applies config alpha (display dele
   assert.equal(canvas2.style.opacity, String(255 / 255));
 });
 
+test('message filters reuse RGB pixels across alpha changes and recover after context loss', () => {
+  const canvas = Object.assign(new EventTarget(), {style: {}, width: 1, height: 1});
+  const paints = [];
+  let reads = 0;
+  const context = {
+    clearRect() {},
+    drawImage(image) {
+      paints.push(image);
+    },
+    getImageData() {
+      reads++;
+      return {data: new Uint8ClampedArray(4)};
+    },
+    putImageData() {},
+  };
+  canvas.getContext = () => context;
+  const config = {filterConfigColor: true, filterConfigTr: true};
+  const color = [32, 16, 0, 255];
+  const paint = (image) => siglusPaintMessageFilter(config, canvas, {image}, color);
+  paint('a');
+  color[3] = 64;
+  paint('a');
+  assert.equal(canvas.style.opacity, String(64 / 255));
+  assert.equal(reads, 1);
+  color[0]++;
+  paint('a');
+  paint('b');
+  canvas.dispatchEvent(new Event('contextrestored'));
+  assert.equal(reads, 4);
+  config.filterConfigColor = false;
+  paint('b');
+  assert.equal(reads, 4);
+  assert.deepEqual(paints, ['a', 'a', 'b', 'b', 'b']);
+});
+
 test('updateWaitIcon selects PAGE_ICON_NO on page waits and clears its timer on hide (0x6a1210)', () => {
   const appended = [];
   const frame = {width: 10, height: 8, x: 0, y: 0, centerX: 0, centerY: 0, image: {}};
@@ -420,6 +455,41 @@ test('updateWaitIcon selects PAGE_ICON_NO on page waits and clears its timer on 
   assert.equal(fixed.style.left, '780px');
   assert.equal(fixed.style.top, '10px');
   siglusUpdateWaitIcon(state2, false);
+});
+
+test('repeating a message filter file preserves its layer until replacement or reset', async () => {
+  const mounted = new Set();
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    signal: new AbortController().signal,
+    windowIndex: 0,
+    messageFilterOverrides: new Map(),
+    files: new Map([
+      ['g00/day.g00', {}],
+      ['g00/night.g00', {}],
+    ]),
+    graphic: async (name) => ({image: name, x: 0, y: 0, centerX: 0, centerY: 0}),
+    node: ({image}) => ({
+      image,
+      style: {},
+      dataset: {},
+      remove() {
+        mounted.delete(this);
+      },
+    }),
+    message: {prepend: (layer) => mounted.add(layer)},
+    applyMessageFrame() {},
+  });
+  await display.setMessageFilterFile(0, 'day');
+  const [day] = mounted;
+  await display.setMessageFilterFile(0, 'day');
+  assert.equal([...mounted][0], day);
+  await display.setMessageFilterFile(0, 'night');
+  assert.deepEqual(
+    [...mounted].map((layer) => layer.image),
+    ['night'],
+  );
+  await display.setMessageFilterFile(0, '');
+  assert.equal(mounted.size, 0);
 });
 
 test('applyMessageFrame toggles layers and honours plain-receiver paint/mount seams', () => {

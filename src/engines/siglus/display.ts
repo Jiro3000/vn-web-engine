@@ -404,6 +404,37 @@ interface ObjectButtonView {
   paint?: (state: 'rest' | 'hit' | 'push') => Promise<void>;
 }
 
+// Only the wrapper of a static bitmap changes when a script moves, clips or
+// fades it. Never share canvases with buttons, movies or animated patterns.
+const staticBitmaps = new WeakMap<HTMLCanvasElement, ImageBitmap>();
+
+class LayerRedraw {
+  private readonly available = new Map<ImageBitmap, HTMLCanvasElement[]>();
+  private readonly moves: [HTMLElement, HTMLCanvasElement][] = [];
+
+  constructor(layer: Element | null | undefined) {
+    for (const canvas of layer?.querySelectorAll?.('canvas') ?? []) {
+      const bitmap = staticBitmaps.get(canvas);
+      if (!bitmap) continue;
+      const copies = this.available.get(bitmap);
+      if (copies) copies.push(canvas);
+      else this.available.set(bitmap, [canvas]);
+    }
+  }
+
+  take(bitmap: ImageBitmap, parent: HTMLElement): HTMLCanvasElement | undefined {
+    const canvas = this.available.get(bitmap)?.pop();
+    if (canvas) this.moves.push([parent, canvas]);
+    return canvas;
+  }
+
+  // Drawing can await assets or be superseded. Keep the old layer intact
+  // until the caller has checked its generation and can swap synchronously.
+  commit(): void {
+    for (const [parent, canvas] of this.moves) parent.append(canvas);
+  }
+}
+
 export class SiglusDisplay {
   private castAtlasWarm?: {
     literals: readonly string[];
@@ -1231,7 +1262,17 @@ export class SiglusDisplay {
     const container = front ? this.systemFrontLayer : this.systemLayer;
     const draw = {};
     this.systemLayerDraws.set(container, draw);
-    const next = await this.drawObjects(objects, button, true, front ? 'systemFront' : 'system');
+    const redraw =
+      duration > 0 && startTime < duration
+        ? undefined
+        : new LayerRedraw(container.firstElementChild);
+    const next = await this.drawObjects(
+      objects,
+      button,
+      true,
+      front ? 'systemFront' : 'system',
+      redraw,
+    );
     this.signal.throwIfAborted();
     if (this.systemLayerDraws.get(container) !== draw) return;
     if (duration > 0 && startTime < duration && typeof next.animate === 'function') {
@@ -1272,6 +1313,7 @@ export class SiglusDisplay {
     }
     this.preserveStageFocus(() => {
       for (const child of container.children) (child as HTMLElement).inert = true;
+      redraw?.commit();
       container.replaceChildren(next);
     });
     this.syncHoverAfterDomUpdate();
@@ -1486,6 +1528,7 @@ export class SiglusDisplay {
     dataKey: 'siglusWakuFilterOverride' | 'siglusWakuFrameOverride',
   ): Promise<void> {
     const prev = overrides.get(windowIndex);
+    if (prev?.layer && prev.file === file) return;
     prev?.layer?.remove();
     if (!file) {
       overrides.delete(windowIndex);
@@ -2253,10 +2296,12 @@ export class SiglusDisplay {
       // Update the incoming wipe layer in place so non-blocking (wait=0) wipes
       // keep running smoothly while front-stage objects animate.
       const rGen = ++this.refreshGeneration;
-      const next = await this.drawObjects(objects, button, false);
+      const redraw = new LayerRedraw(wipingLayer);
+      const next = await this.drawObjects(objects, button, false, 'stage', redraw);
       if (rGen !== this.refreshGeneration || !wipingLayer.isConnected) return;
       this.preserveStageFocus(() => {
         for (const child of wipingLayer.children) (child as HTMLElement).inert = true;
+        redraw.commit();
         wipingLayer.replaceChildren(...next.children);
       });
       this.objectLayer = wipingLayer;
@@ -2266,8 +2311,11 @@ export class SiglusDisplay {
     const layer = this.objectLayer;
     if (!layer?.isConnected) return;
     const generation = ++this.stageGeneration;
-    const next = await this.drawObjects(objects, button, false);
+    const redraw = new LayerRedraw(layer);
+    const next = await this.drawObjects(objects, button, false, 'stage', redraw);
     if (generation !== this.stageGeneration) return;
+    this.signal.throwIfAborted();
+    redraw.commit();
     await this.replaceLayer(next, 0);
     if (generation !== this.stageGeneration) return;
     this.objectLayer = next;
@@ -2353,12 +2401,13 @@ export class SiglusDisplay {
     button: (target: NonNullable<DrawObject['button']>) => void,
     animate = true,
     layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
+    redraw?: LayerRedraw,
   ): Promise<HTMLElement> {
     const list = Array.isArray(objects) ? objects : [...objects];
     await this.preloadObjectGraphics(list);
     const next = document.createElement('div');
     next.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    await this.appendObjects(next, list, button, animate, [], true, [0, 0], layerScope);
+    await this.appendObjects(next, list, button, animate, [], true, [0, 0], layerScope, redraw);
     return next;
   }
 
@@ -2401,6 +2450,7 @@ export class SiglusDisplay {
     isRootStage = false,
     parentOrigin: readonly [number, number] = [0, 0],
     layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
+    redraw?: LayerRedraw,
   ): Promise<void> {
     const tagStageSlot = (el: HTMLElement, object: DrawObject) => {
       if (!isRootStage || object.slotId === undefined) return;
@@ -2491,6 +2541,7 @@ export class SiglusDisplay {
             parentOpacity,
             parentOrigin,
             layerScope,
+            redraw,
           );
         continue;
       }
@@ -2510,6 +2561,7 @@ export class SiglusDisplay {
             parentOpacity,
             parentOrigin,
             layerScope,
+            redraw,
           );
         continue;
       }
@@ -2553,6 +2605,7 @@ export class SiglusDisplay {
               parentOpacity,
               parentOrigin,
               layerScope,
+              redraw,
             );
           continue;
         }
@@ -2567,6 +2620,7 @@ export class SiglusDisplay {
             parentOpacity,
             parentOrigin,
             layerScope,
+            redraw,
           );
           tagStageSlot(clip?.viewport ?? wrapper, object);
         } else {
@@ -2584,6 +2638,7 @@ export class SiglusDisplay {
             parentOpacity,
             parentOrigin,
             layerScope,
+            redraw,
           );
           tagStageSlot(clip?.viewport ?? wrapper, object);
         } else {
@@ -2614,6 +2669,7 @@ export class SiglusDisplay {
             parentOpacity,
             parentOrigin,
             layerScope,
+            redraw,
           );
           tagStageSlot(clip?.viewport ?? wrapper, object);
         } else {
@@ -2634,17 +2690,33 @@ export class SiglusDisplay {
         element.append(content);
       }
       let canvas: HTMLCanvasElement;
-      if ('image' in frame) canvas = this.node(frame, object.button !== undefined);
-      else {
+      let reused: HTMLCanvasElement | undefined;
+      if ('image' in frame) {
+        const bitmap =
+          !object.button &&
+          !object.patternCycle &&
+          !object.intEvents?.has('ch:90') &&
+          typeof ImageBitmap !== 'undefined' &&
+          frame.image instanceof ImageBitmap &&
+          frame.width === frame.image.width &&
+          frame.height === frame.image.height
+            ? frame.image
+            : undefined;
+        if (bitmap) reused = redraw?.take(bitmap, content);
+        canvas = reused ?? this.node(frame, object.button !== undefined);
+        if (bitmap && !reused) staticBitmaps.set(canvas, bitmap);
+      } else {
         canvas = document.createElement('canvas');
         canvas.width = frame.width;
         canvas.height = frame.height;
         canvas.style.position = 'absolute';
         object.movie!.connect(canvas);
       }
-      canvas.style.left = '0';
-      canvas.style.top = '0';
-      canvas.style.pointerEvents = 'none';
+      if (!reused) {
+        canvas.style.left = '0';
+        canvas.style.top = '0';
+        canvas.style.pointerEvents = 'none';
+      }
       const placement = computeObjectPlacement(object, frame);
       element.style.cssText = `position:absolute;left:${placement.placedX}px;top:${placement.placedY}px;width:${frame.width}px;height:${frame.height}px;border:0;padding:0;background:none;pointer-events:none`;
       this.applyObjectScale(element, object, [placement.pivotX, placement.pivotY]);
@@ -2666,7 +2738,7 @@ export class SiglusDisplay {
       if (object.blend === 3) blendTarget.style.mixBlendMode = 'multiply';
       if (object.blend === 4) blendTarget.style.mixBlendMode = 'screen';
       this.applyObjectPosition(element, object, placement.originX, placement.originY);
-      content.append(canvas);
+      if (!reused) content.append(canvas);
       if (object.patternCycle) {
         const {count, duration, started} = object.patternCycle;
         const elapsed = performance.now() - started;
@@ -2937,6 +3009,7 @@ export class SiglusDisplay {
           parentOpacity,
           parentOrigin,
           layerScope,
+          redraw,
         );
     }
   }
@@ -2979,6 +3052,7 @@ export class SiglusDisplay {
     parentOpacity: readonly string[],
     parentOrigin: readonly [number, number] = [0, 0],
     layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
+    redraw?: LayerRedraw,
   ): Promise<HTMLElement> {
     // Applying the group alpha to its leaves keeps blending in the stage's backdrop.
     const children = document.createElement('div');
@@ -3013,6 +3087,7 @@ export class SiglusDisplay {
       false,
       childOrigin,
       layerScope,
+      redraw,
     );
     return children;
   }

@@ -391,25 +391,59 @@ export function siglusUpdateWaitIcon(
   }
 }
 
+// Each filter owns its canvas. Alpha is a CSS property, so changing only
+// transparency need not read back and recolor the entire message window.
+interface FilterPixels {
+  image: CanvasImageSource;
+  red: number;
+  green: number;
+  blue: number;
+}
+
+const filterPixels = new WeakMap<HTMLCanvasElement, FilterPixels>();
+
+function drawFilterPixels(canvas: HTMLCanvasElement, pixels: FilterPixels): void {
+  const {red, green, blue} = pixels;
+  const context = canvas.getContext('2d')!;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(pixels.image, 0, 0);
+  if (red || green || blue) {
+    const image = context.getImageData(0, 0, canvas.width, canvas.height);
+    const data = image.data;
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = data[i]! + red;
+      data[i + 1] = data[i + 1]! + green;
+      data[i + 2] = data[i + 2]! + blue;
+    }
+    context.putImageData(image, 0, 0);
+  }
+}
+
 export function siglusPaintMessageFilter(
   config: WakuConfig,
   canvas: HTMLCanvasElement,
   frame: Graphic,
-  [red, green, blue, alpha]: readonly number[],
+  color: readonly number[],
 ): void {
-  const context = canvas.getContext('2d')!;
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(frame.image, 0, 0);
-  if (config.filterConfigColor && (red || green || blue)) {
-    const image = context.getImageData(0, 0, canvas.width, canvas.height);
-    for (let i = 0; i < image.data.length; i += 4) {
-      image.data[i] = image.data[i]! + red!;
-      image.data[i + 1] = image.data[i + 1]! + green!;
-      image.data[i + 2] = image.data[i + 2]! + blue!;
+  const [red = 0, green = 0, blue = 0] = config.filterConfigColor ? color : [];
+  const last = filterPixels.get(canvas);
+  if (
+    !last ||
+    last.image !== frame.image ||
+    last.red !== red ||
+    last.green !== green ||
+    last.blue !== blue
+  ) {
+    const pixels = {image: frame.image, red, green, blue};
+    drawFilterPixels(canvas, pixels);
+    filterPixels.set(canvas, pixels);
+    if (!last) {
+      canvas.addEventListener?.('contextrestored', () => {
+        drawFilterPixels(canvas, filterPixels.get(canvas)!);
+      });
     }
-    context.putImageData(image, 0, 0);
   }
-  canvas.style.opacity = config.filterConfigTr ? String(alpha! / 255) : '1';
+  canvas.style.opacity = config.filterConfigTr ? String(color[3]! / 255) : '1';
 }
 
 export function siglusApplyMessageFrame(state: SiglusDisplayMwndState, index: number): void {

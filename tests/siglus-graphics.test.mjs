@@ -256,6 +256,10 @@ function installRenderingDom(t) {
     }
     setAttribute() {}
     querySelectorAll(selector) {
+      if (selector === 'canvas')
+        return this.children.flatMap((child) =>
+          child instanceof Canvas ? [child] : child.querySelectorAll(selector),
+        );
       const property =
         selector === '[data-siglus-positioned]' ? 'siglusPositioned' : 'siglusDstClip';
       return this.children.flatMap((child) => [
@@ -341,6 +345,66 @@ function renderFixture(t, config = []) {
   const base = {name: 'control', frames: [frame('normal')], visible: true, pattern: 0, x: 5, y: 10};
   return {display, stage: document.createElement('div'), frame, base, Button};
 }
+
+test('stage refresh moves static bitmaps only on commit and keeps duplicate sprites separate', async (t) => {
+  const {display, base, frame} = renderFixture(t);
+  class Bitmap {
+    width = 20;
+    height = 20;
+  }
+  const original = globalThis.ImageBitmap;
+  globalThis.ImageBitmap = Bitmap;
+  t.after(() => {
+    if (original) globalThis.ImageBitmap = original;
+    else delete globalThis.ImageBitmap;
+  });
+  const sprite = {...base, frames: [frame(new Bitmap())]};
+  const group = {...base, name: '', frames: [], children: new Map([[1, sprite]])};
+  const button = {...sprite, button: {id: 4, group: 2}};
+  const objects = [sprite, group, button];
+  const initial = await display.drawObjects(objects, () => {});
+  initial.isConnected = true;
+  const [first, second, control] = initial.querySelectorAll('canvas');
+  Object.assign(display, {
+    objectLayer: initial,
+    stageGeneration: 0,
+    signal: new AbortController().signal,
+    async replaceLayer(layer) {
+      layer.isConnected = true;
+    },
+  });
+  const draw = display.drawObjects.bind(display);
+  const pending = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  display.drawObjects = async (...args) => {
+    const result = await draw(...args);
+    started.resolve(result);
+    await pending.promise;
+    return result;
+  };
+  const stale = display.refreshObjects(objects, () => {});
+  const discarded = await started.promise;
+  assert.deepEqual(
+    discarded.querySelectorAll('canvas').filter((c) => c === first || c === second),
+    [],
+  );
+  display.drawObjects = draw;
+  sprite.x = 42;
+  await display.refreshObjects(objects, () => {});
+  const next = display.objectLayer;
+  const [a, b, c] = next.querySelectorAll('canvas');
+  assert.ok((a === first && b === second) || (a === second && b === first));
+  assert.notEqual(a, b);
+  assert.notEqual(c, control);
+  assert.equal(next.children[0].style.left, '42px');
+  pending.resolve();
+  await stale;
+  assert.equal(display.objectLayer, next);
+  assert.equal(discarded.querySelectorAll('canvas').length, 1);
+  const changed = frame(new Bitmap());
+  await display.refreshObjects([{...sprite, frames: [changed]}], () => {});
+  assert.equal(display.objectLayer.querySelector('canvas').image, changed.image);
+});
 
 test('Siglus redraws reuse missing graphic cuts and can load replacement frames', async (t) => {
   const {display, base} = renderFixture(t);
