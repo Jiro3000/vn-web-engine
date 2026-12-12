@@ -1,4 +1,4 @@
-import {emptyDrawObject, type DrawObject} from './object-events.js';
+import {canPatchSprite, emptyDrawObject, type DrawObject} from './object-events.js';
 import {siglusEmoteRepX, siglusEmoteRepY} from './object-media-commands.js';
 import {siglusCgFlagCount, siglusMaskCnt, siglusNamaeKey} from './namae-cgtable.js';
 import {siglusEffectProperty, type SiglusScreenEffectState} from './screen-effects.js';
@@ -842,7 +842,7 @@ export function siglusProperty(
   if (property === 0) {
     if (value !== undefined && object.visible !== Boolean(value)) {
       object.visible = Boolean(value);
-      markObjectsDirtyOf(state, path);
+      markObjectsDirtyOf(state, path, canPatchSprite(object) ? object : undefined);
     }
     return Number(object.visible);
   }
@@ -876,7 +876,12 @@ export function siglusProperty(
   }
   if (property === 5) {
     // object.z (+0x408, 0x55969a)
-    if (value !== undefined) object.z = Number(value) | 0;
+    if (value !== undefined) {
+      const previous = object.z ?? 0;
+      object.z = Number(value) | 0;
+      if (address.parent?.childSortType === 1 && previous !== object.z)
+        markObjectsDirtyOf(state, path);
+    }
     return object.z ?? 0;
   }
   if (property === 8) {
@@ -992,7 +997,7 @@ export function siglusProperty(
       const next = Number(value) | 0;
       if (cur[property === 12 ? 0 : 1] !== next) {
         object.scale = property === 12 ? [next, cur[1]] : [cur[0], next];
-        markObjectsDirtyOf(state, path);
+        markObjectsDirtyOf(state, path, canPatchSprite(object) ? object : undefined);
       }
     }
     return (object.scale ?? [1000, 1000])[property === 12 ? 0 : 1];
@@ -1001,7 +1006,11 @@ export function siglusProperty(
     const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateY' : 'rotateZ';
     if (value !== undefined && object[rk] !== (Number(value) | 0)) {
       object[rk] = Number(value) | 0;
-      markObjectsDirtyOf(state, path);
+      markObjectsDirtyOf(
+        state,
+        path,
+        property === 17 && canPatchSprite(object) ? object : undefined,
+      );
     }
     return object[rk] ?? 0;
   }
@@ -1111,7 +1120,7 @@ export function siglusProperty(
       const hadEvent = axis !== 'z' && Boolean(object.offsetEvents?.[axis]?.delete(index));
       if ((offsets[index] ?? 0) !== next || hadEvent) {
         offsets[index] = next;
-        if (axis !== 'z') markObjectsDirtyOf(state, path, object);
+        if (axis !== 'z') markObjectsDirtyOf(state, path, hadEvent ? undefined : object);
       }
     }
     return offsets?.[index] ?? 0;
@@ -1161,7 +1170,13 @@ export function siglusProperty(
           : raw;
     if (object[field] !== next) {
       object[field] = next;
-      markObjectsDirtyOf(state, path, field === 'x' || field === 'y' ? object : undefined);
+      markObjectsDirtyOf(
+        state,
+        path,
+        field === 'x' || field === 'y' || (field === 'transparency' && canPatchSprite(object))
+          ? object
+          : undefined,
+      );
     }
   }
   return object[field] ?? (field === 'transparency' ? 255 : 0);

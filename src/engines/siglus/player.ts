@@ -3959,7 +3959,7 @@ export class SiglusPlayer {
       const moved = this.systemObjectMoves;
       this.systemObjectMoves = undefined;
       this.systemObjectsDirty = false;
-      if (!moved || !this.display.updateSystemObjectPositions(moved))
+      if (!moved || !(await this.display.updateSystemObjectPositions(moved)))
         await this.display.showSystemObjects(orderedObjects(this.systemObjects), (button) =>
           this.choose(button),
         );
@@ -3968,7 +3968,7 @@ export class SiglusPlayer {
       const moved = this.objectMoves;
       this.objectMoves = undefined;
       this.objectsDirty = false;
-      if (!moved || !this.display.updateStageObjectPositions(moved))
+      if (!moved || !(await this.display.updateStageObjectPositions(moved)))
         await this.display.refreshObjects(orderedObjects(this.objects[0]!, true), (button) =>
           this.choose(button),
         );

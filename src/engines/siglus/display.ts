@@ -34,6 +34,7 @@ import type {SiglusHoldEntry} from './joypad.js';
 import type {G00WorkerRequest, G00WorkerResponse} from './g00-worker.js';
 import {siglusFontShadow, type SiglusFontChoice} from './configuration.js';
 import {
+  canPatchSprite,
   compositeReverseSubtract,
   evalObjectIntEvent,
   objectGanElapsed,
@@ -611,14 +612,7 @@ export class SiglusDisplay {
   private readonly hitPaths = new WeakMap<Graphic, string>();
   private background?: HTMLElement;
   private objectLayer?: HTMLElement;
-  private positionTargets?: WeakMap<
-    HTMLElement,
-    {
-      object: DrawObject;
-      originX: number;
-      originY: number;
-    }
-  >;
+  private positionTargets?: SiglusDisplayObjectRenderState['positionTargets'];
   private stageGeneration = 0;
   private refreshGeneration = 0;
   private activeWipeLayer?: HTMLElement;
@@ -2321,12 +2315,15 @@ export class SiglusDisplay {
     this.objectLayer = next;
   }
 
-  updateStageObjectPositions(moved: ReadonlySet<DrawObject>): boolean {
+  updateStageObjectPositions(moved: ReadonlySet<DrawObject>): boolean | Promise<boolean> {
     if (this.wipe || this.castTransition) return false;
     return this.updateLayerObjectPositions(this.objectLayer, moved);
   }
 
-  updateSystemObjectPositions(moved: ReadonlySet<DrawObject>, front = false): boolean {
+  updateSystemObjectPositions(
+    moved: ReadonlySet<DrawObject>,
+    front = false,
+  ): boolean | Promise<boolean> {
     if (this.wipe) return false;
     const container = front ? this.systemFrontLayer : this.systemLayer;
     if (container.childElementCount !== 1) return false;
@@ -2339,12 +2336,20 @@ export class SiglusDisplay {
   private updateLayerObjectPositions(
     layer: HTMLElement | null | undefined,
     moved: ReadonlySet<DrawObject>,
-  ): boolean {
-    return siglusUpdateLayerObjectPositions(
+  ): boolean | Promise<boolean> {
+    const result = siglusUpdateLayerObjectPositions(
       this as unknown as SiglusDisplayObjectRenderState,
       layer,
       moved,
     );
+    if (result) {
+      for (const object of moved) {
+        if (!object.button && !object.children?.size) continue;
+        this.syncHoverAfterDomUpdate();
+        break;
+      }
+    }
+    return result;
   }
 
   private async preloadObjectGraphics(objects: Iterable<DrawObject>): Promise<void> {
@@ -2463,7 +2468,31 @@ export class SiglusDisplay {
       }
     };
     for (const object of objects) {
-      if (!object.visible) continue;
+      if (!object.visible) {
+        // Reserve the child's sorted position without decoding hidden cuts or
+        // allocating canvases until the script actually shows the sprite.
+        if (!isRootStage && canPatchSprite(object)) {
+          const slot = document.createElement('div');
+          slot.hidden = true;
+          slot.dataset.siglusPositioned = '';
+          const targets = (this.positionTargets ??= new WeakMap());
+          targets.set(slot, {
+            object,
+            originX: 0,
+            originY: 0,
+            mount: async () => {
+              if (!canPatchSprite(object)) return false;
+              const staging = document.createElement('div');
+              await this.appendObjects(staging, [object], () => {}, false, parentOpacity);
+              if (!slot.isConnected || !staging.firstElementChild) return false;
+              slot.replaceWith(staging.firstElementChild);
+              return true;
+            },
+          });
+          parent.append(slot);
+        }
+        continue;
+      }
       const clip = this.destinationClipLayer(object, parentOrigin);
       if (clip) parent.append(clip.viewport);
       const targetParent = clip?.content ?? parent;
@@ -3080,7 +3109,7 @@ export class SiglusDisplay {
     ];
     await this.appendObjects(
       children,
-      orderedObjects(object.children!, false, object.childSortType ?? 0),
+      orderedObjects(object.children!, false, object.childSortType ?? 0, canPatchSprite),
       button,
       animate,
       parentOpacity,

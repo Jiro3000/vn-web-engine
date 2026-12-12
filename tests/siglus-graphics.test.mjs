@@ -243,13 +243,28 @@ test('large G00 wipe masks preserve integer luminance, reversal, and odd band ta
 
 function installRenderingDom(t) {
   class Element extends EventTarget {
-    style = {};
+    style = {
+      setProperty(key, value) {
+        this[key] = value;
+      },
+    };
     dataset = {};
     children = [];
     animations = [];
     isConnected = false;
     append(child) {
+      child.parent = this;
+      child.isConnected = this.isConnected;
       this.children.push(child);
+    }
+    get firstElementChild() {
+      return this.children[0];
+    }
+    replaceWith(child) {
+      this.parent.children[this.parent.children.indexOf(this)] = child;
+      child.parent = this.parent;
+      child.isConnected = this.isConnected;
+      this.isConnected = false;
     }
     animate(keyframes) {
       this.animations.push(keyframes);
@@ -309,6 +324,7 @@ function installRenderingDom(t) {
     HTMLElement: Element,
     HTMLCanvasElement: Canvas,
     HTMLButtonElement: Button,
+    CSS: {registerProperty() {}},
     getComputedStyle: (element) => ({
       opacity: '1',
       mixBlendMode: 'normal',
@@ -945,6 +961,183 @@ test('late object masks cannot undo a clear or a restored mask slot', async (t) 
   restoring.resolve({image: canvas});
   await previousLoad;
   assert.deepEqual(display.saveObjectMasks(), [[6, {name: undefined, x: 5, y: 6}]]);
+});
+
+function stagePlayer(display, objects) {
+  return Object.assign(Object.create(SiglusPlayer.prototype), {
+    game: {config: new Map()},
+    display,
+    objects: [new Map(objects.entries()), new Map()],
+    releaseUnusedObjectMovies() {},
+  });
+}
+
+test('particle ticks preserve menu controls, lazy-load in draw order and compose group opacity', async (t) => {
+  const {display, stage, frame, base} = renderFixture(t);
+  const sprite = {...base, type: 2, visible: false, frames: [], center: [4, 5]};
+  const group = {
+    ...base,
+    pattern: -1,
+    transparency: 180,
+    children: new Map([
+      [1, base],
+      [0, sprite],
+    ]),
+  };
+  const button = {...base, button: {id: 2, group: 0}};
+  const player = stagePlayer(display, [group, button]);
+  let loads = 0;
+  display.objectGraphic = async () => {
+    loads++;
+    return frame('particle');
+  };
+  display.refreshObjects = () => assert.fail('particle tick rebuilt the stage');
+  display.syncHoverAfterDomUpdate = () => assert.fail('particles forced a hit test');
+  display.objectLayer = stage;
+  stage.isConnected = true;
+  await display.appendObjects(stage, [group, button], () => {}, false);
+  const [container, control] = stage.children;
+  const [slot, other] = container.children;
+  assert.equal(loads, 0);
+  assert.equal(slot.hidden, true);
+  const set = (prop, value) => player.property([38, 2, -1, 0, 93, -1, 0, prop], value);
+  set(0, 1);
+  await player.renderObjects();
+  const node = container.children[0];
+  const bitmap = node.children[0];
+  assert.equal(bitmap.image, 'particle');
+  assert.equal(container.children[1], other);
+  set(3, 36);
+  set(4, 78);
+  set(12, 2000);
+  set(13, 500);
+  set(17, 450);
+  set(27, 100);
+  await player.renderObjects();
+  assert.equal(node.style.left, '32px');
+  assert.equal(node.style.top, '73px');
+  assert.equal(node.style.scale, '2 0.5');
+  assert.equal(node.style.rotate, '45deg');
+  assert.equal(node.style.transformOrigin, '4px 5px');
+  assert.match(node.style.opacity, /var\(--siglus-group-opacity-0\)/);
+  assert.equal(node.style['--siglus-object-opacity'], String(100 / 255));
+  set(0, 0);
+  await player.renderObjects();
+  assert.equal(node.style.display, 'none');
+  set(0, 1);
+  set(17, 0);
+  await player.renderObjects();
+  assert.equal(node.style.display, '');
+  assert.equal(node.style.rotate, '');
+  assert.equal(container.children[0].children[0], bitmap);
+  assert.equal(stage.children[1], control);
+  assert.equal(loads, 1);
+  sprite.opacity = [0, 1000, 0, 0, 255];
+  set(27, 0);
+  assert.equal(player.objectMoves, undefined, 'an active fade requires a full draw');
+});
+
+test('overwriting a live offset cancels the old animation even at its target value', (t) => {
+  const {display, base} = renderFixture(t);
+  const object = {
+    ...base,
+    positionOffsets: {x: [10]},
+    offsetEvents: {
+      x: new Map([[0, {from: 0, to: 10, started: performance.now(), time: {duration: 1000}}]]),
+    },
+  };
+  const player = stagePlayer(display, [object]);
+  player.property([38, 2, -1, 0, 54, -1, 0], 10);
+  assert.equal(object.offsetEvents.x.size, 0);
+  assert.equal(player.objectsDirty, true);
+  assert.equal(player.objectMoves, undefined);
+});
+
+test('moving a button or its parent updates hover under a stationary pointer', async (t) => {
+  const {display, stage, base} = renderFixture(t);
+  const button = {...base, button: {id: 2, group: 0, seNo: 6}};
+  const group = {...base, pattern: -1, children: new Map([[0, button]])};
+  await display.appendObjects(stage, [group], () => {}, false);
+  const control = stage.children[0].children[0];
+  control.closest = (selector) => (selector === '[data-siglus-button]' ? control : null);
+  control.isConnected = stage.isConnected = true;
+  stage.contains = (target) => target === control;
+  stage.getBoundingClientRect = () => ({left: 0, top: 0, width: 200, height: 100});
+  stage.ownerDocument = {elementFromPoint: (x) => (x === group.x + button.x ? control : null)};
+  const sounds = [];
+  Object.assign(display, {
+    stage,
+    objectLayer: stage,
+    pointer: [10, 20],
+    onButtonSound: (...args) => sounds.push(args),
+  });
+  display.syncHoverAfterDomUpdate();
+  assert.equal(display.buttonState(0, false), 2);
+  button.x++;
+  assert.equal(display.updateStageObjectPositions(new Set([button])), true);
+  assert.equal(display.buttonState(0, false), -1);
+  group.x--;
+  assert.equal(display.updateStageObjectPositions(new Set([group])), true);
+  assert.equal(display.buttonState(0, false), 2);
+  assert.deepEqual(sounds, [
+    [6, 'hit'],
+    [6, 'hit'],
+  ]);
+});
+
+test('changing alpha testing updates a mounted button hit mask even when the stage is idle', async (t) => {
+  const {display, stage, base} = renderFixture(t);
+  const button = {...base, button: {id: 2, group: 0}};
+  button.frames[0].pixels.fill(0);
+  const player = stagePlayer(display, [button]);
+  display.refreshObjects = async (objects) => {
+    stage.children.length = 0;
+    await display.appendObjects(stage, objects, () => {}, false);
+  };
+  const setAlpha = (value) =>
+    player.objectCommand({path: [38, 2, -1, 0, 175], args: [value], named: []});
+  await display.refreshObjects([button]);
+  const original = stage.children[0].style.clipPath;
+  await setAlpha(1);
+  await player.renderObjects();
+  assert.equal(stage.children[0].style.clipPath, 'inset(100%)');
+  await setAlpha(7);
+  assert.equal(button.alphaTest, 7);
+  assert.equal(player.objectsDirty, false);
+  await setAlpha(0);
+  await player.renderObjects();
+  assert.equal(stage.children[0].style.clipPath, original);
+});
+
+test('z-sorted children reorder on both z writes and three-argument set_pos', async (t) => {
+  const {display, stage, base} = renderFixture(t);
+  const first = {...base, z: 1},
+    second = {...base, z: 2};
+  const group = {
+    ...base,
+    pattern: -1,
+    childSortType: 1,
+    children: new Map([
+      [0, first],
+      [1, second],
+    ]),
+  };
+  const player = stagePlayer(display, [group]);
+  stage.isConnected = true;
+  display.objectLayer = stage;
+  display.refreshObjects = async (objects) => {
+    stage.children.length = 0;
+    await display.appendObjects(stage, objects, () => {}, false);
+  };
+  const back = () => display.positionTargets.get(stage.children[0].children[0]).object;
+  await display.refreshObjects([group]);
+  assert.equal(back(), second);
+  player.property([38, 2, -1, 0, 93, -1, 0, 5], 3);
+  await player.renderObjects();
+  assert.equal(back(), first);
+  await player.objectCommand({path: [38, 2, -1, 0, 93, -1, 1, 48], args: [5, 10, 4], named: []});
+  await player.renderObjects();
+  assert.equal(back(), second);
 });
 
 test('disc-135: a stage rebuild uses the current hover for the highlight and retains sound deduplication', async (t) => {

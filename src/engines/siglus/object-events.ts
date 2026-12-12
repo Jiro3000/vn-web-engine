@@ -389,6 +389,31 @@ export interface SerializedDrawObject {
   movement?: {values: NonNullable<DrawObject['movement']>; elapsed: number};
 }
 
+// Script-driven particles change several properties per tick. Only patch
+// independent sprites whose styles are not also controlled by an animation.
+export function canPatchSprite(object: DrawObject): boolean {
+  return Boolean(
+    object.pattern >= 0 &&
+    (object.frames?.[object.pattern] || (object.type === 2 && object.name)) &&
+    !object.children &&
+    !object.button &&
+    !object.text &&
+    !object.movie &&
+    !object.gan &&
+    !object.weather &&
+    !object.patternCycle &&
+    object.mask === undefined &&
+    !object.clip?.[0] &&
+    !object.positionEvents &&
+    !object.offsetEvents &&
+    !object.scaleEvents &&
+    !object.movement &&
+    !object.horizontalMotion &&
+    !object.opacity &&
+    !object.intEvents?.size,
+  );
+}
+
 export function emptyDrawObject(): DrawObject {
   return {
     name: '',
@@ -662,10 +687,11 @@ export function orderedObjects(
   objects: ReadonlyMap<number, DrawObject>,
   assignSlotId = false,
   childSortType = 0,
+  includeHidden?: (object: DrawObject) => boolean,
 ): DrawObject[] {
   const visible: [number, DrawObject][] = [];
   objects.forEach((object, slot) => {
-    if (object.visible) visible.push([slot, object]);
+    if (object.visible || includeHidden?.(object)) visible.push([slot, object]);
   });
   return visible
     .sort(

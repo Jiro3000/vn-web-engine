@@ -2015,8 +2015,12 @@ export async function siglusObjectCommand(
   }
   // 1.1.141.3: setters 98 (0x55c49e, +0x348) and 175 (0x55c4c5, +0x368) store
   // the raw int argument; getters 119/176 push it back unnormalized.
-  else if (command === 175) siglusSetObjectButtonAlphaTest(object, args);
-  else if (command === 98) siglusSetObjectButtonPushKeep(object, args);
+  else if (command === 175) {
+    const previous = Boolean(object.alphaTest);
+    siglusSetObjectButtonAlphaTest(object, args);
+    // The alpha hit path is clipped into the button when it is mounted.
+    if (object.button && previous !== Boolean(object.alphaTest)) markObjectsDirtyOf(state, path);
+  } else if (command === 98) siglusSetObjectButtonPushKeep(object, args);
   else if (command === 166) object.childSortType = 0;
   else if (command === 167) object.childSortType = 1;
   else if (command === 161) {
@@ -2038,10 +2042,11 @@ export async function siglusObjectCommand(
     const nextY = n(1) | 0;
     const nextZ = args.length >= 3 ? n(2) | 0 : object.z;
     if (object.x !== nextX || object.y !== nextY || object.z !== nextZ) {
+      const reorder = parent?.childSortType === 1 && (object.z ?? 0) !== (nextZ ?? 0);
       object.x = nextX;
       object.y = nextY;
       object.z = nextZ;
-      markObjectsDirtyOf(state, path, object);
+      markObjectsDirtyOf(state, path, reorder ? undefined : object);
     }
   } else if (command === 49) {
     object.scale = [n(0) | 0, n(1) | 0];

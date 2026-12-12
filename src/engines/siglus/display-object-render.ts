@@ -53,8 +53,13 @@
  *   finishing sets mode -1 (0x5d3d70), loops take signed idiv
  *   remainders, and every result truncates via cvttsd2si (0x5d3de4).
  */
-import {computeColorMatrix} from './mwnd.js';
-import {evalObjectIntEvent, type DrawObject, type ObjectIntEvent} from './object-events.js';
+import {computeColorMatrix, computeObjectPlacement} from './mwnd.js';
+import {
+  canPatchSprite,
+  evalObjectIntEvent,
+  type DrawObject,
+  type ObjectIntEvent,
+} from './object-events.js';
 import {eventEasing} from './timing.js';
 import {
   siglusAppendColorMatrix,
@@ -77,6 +82,8 @@ export interface SiglusDisplayObjectRenderState {
       object: DrawObject;
       originX: number;
       originY: number;
+      opacityProperty?: string;
+      mount?: () => Promise<boolean>;
     }
   >;
   colorFilterSvg?: SVGSVGElement;
@@ -99,7 +106,7 @@ export function siglusUpdateLayerObjectPositions(
   state: SiglusDisplayObjectRenderState,
   layer: HTMLElement | null | undefined,
   moved: ReadonlySet<DrawObject>,
-): boolean {
+): boolean | Promise<boolean> {
   if (!layer?.isConnected || !state.positionTargets) return false;
   const now = performance.now();
   const axisEventActive = (ev?: NonNullable<DrawObject['positionEvents']>['x']): boolean => {
@@ -153,9 +160,26 @@ export function siglusUpdateLayerObjectPositions(
     unmatched.delete(target.object);
   }
   if (unmatched.size) return false;
-  for (const {element, object, originX, originY} of changes)
+  const mounts: Promise<boolean>[] = [];
+  for (const {element, object, originX, originY, opacityProperty, mount} of changes) {
+    if (mount) {
+      if (object.visible) mounts.push(mount());
+      continue;
+    }
     siglusApplyObjectPosition(state, element, object, originX, originY);
-  return true;
+    if (!canPatchSprite(object)) continue;
+    // Reuse the mounted bitmap. An unmounted sprite becoming visible was
+    // rejected above so it will be inserted in the correct draw order.
+    element.style.display = object.visible ? '' : 'none';
+    if (object.scale || object.rotateZ !== undefined) {
+      const {pivotX, pivotY} = computeObjectPlacement(object, object.frames[object.pattern]);
+      element.style.transformOrigin = `${pivotX}px ${pivotY}px`;
+      element.style.rotate = object.rotateZ ? `${object.rotateZ / 10}deg` : '';
+      if (object.scale) element.style.scale = spriteScale(object.scale);
+    }
+    siglusApplyObjectOpacity(state, element, object, false, opacityProperty ?? 'opacity');
+  }
+  return mounts.length ? Promise.all(mounts).then((results) => results.every(Boolean)) : true;
 }
 
 export function siglusApplyObjectClip(
@@ -253,6 +277,8 @@ export function siglusApplyLeafOpacity(
   let property = 'opacity';
   if (parentOpacity.length) {
     property = '--siglus-object-opacity';
+    const target = state.positionTargets?.get(element);
+    if (target) target.opacityProperty = property;
     siglusRegisterAnimatedNumber(property);
     const factor = [property, ...parentOpacity].map((name) => `var(${name})`).join(' * ');
     element.style.opacity = `calc(${factor})`;
@@ -513,6 +539,10 @@ export function siglusApplyObjectPosition(
   }
 }
 
+function spriteScale([x, y]: readonly [number, number]): string {
+  return `${x / 1000} ${y / 1000}`;
+}
+
 export function siglusApplyObjectScale(
   state: SiglusDisplayObjectRenderState,
   element: HTMLElement,
@@ -757,7 +787,7 @@ export function siglusApplyObjectScale(
   );
   if (!object.scale && !hasLoopScale) return;
   if (!object.scaleEvents && !hasLoopScale) {
-    element.style.scale = object.scale!.map((value) => value / 1000).join(' ');
+    element.style.scale = spriteScale(object.scale!);
     return;
   }
   const scaleBase = object.scale ?? ([1000, 1000] as const);
