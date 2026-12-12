@@ -736,8 +736,8 @@ test('Stateful interaction: counter start/pause/resume/stop and save/copy/swap i
     writeSlot: async (map, idx, data) => {
       map.set(idx, data);
     },
-    updateSlots: async (map, entries) => {
-      for (const [idx, data] of entries) {
+    updateSlots: async (entries) => {
+      for (const [map, idx, data] of entries) {
         if (data === undefined) map.delete(idx);
         else map.set(idx, data);
       }
@@ -7325,8 +7325,8 @@ test('Wave-6 Batch 2 (#154-#156): unified save/quick-save bounds, cgtable bounds
   player.writeSlot = async (map, idx, save) => {
     map.set(idx, save);
   };
-  player.updateSlots = async (map, entries) => {
-    for (const [idx, val] of entries) {
+  player.updateSlots = async (entries) => {
+    for (const [map, idx, val] of entries) {
       if (val === undefined) map.delete(idx);
       else map.set(idx, val);
     }

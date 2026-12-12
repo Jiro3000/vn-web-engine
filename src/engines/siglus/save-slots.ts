@@ -26,6 +26,8 @@ import type {SiglusHistoryEntry} from './text-layout.js';
  * stub on a state double, which is honored (see siglusLocalCaptureGraphic).
  */
 
+export type SiglusSlotChange<T> = [slots: Map<number, T>, index: number, save: T | undefined];
+
 export interface SiglusSlotSave {
   timestamp?: number;
   title?: string;
@@ -34,6 +36,7 @@ export interface SiglusSlotSave {
   appendName?: string;
   history?: SiglusHistoryEntry[];
   historyPoints?: [number, unknown][];
+  historyCurrentIndex?: number;
   historyNext?: boolean;
 }
 
@@ -70,6 +73,7 @@ export interface SiglusSaveSlotState<TSave = SiglusSlotSave, TPoint = unknown> {
   backlog?: SiglusHistoryEntry[];
   historyNext?: boolean;
   historyPoints?: WeakMap<SiglusHistoryEntry, TPoint>;
+  msgbackCurrentPoint?: TPoint;
   display?: SiglusSaveSlotDisplay;
   controller?: {signal: AbortSignal};
   objectMovies?: Set<SiglusOmvPlayback>;
@@ -294,17 +298,23 @@ export function siglusNewestSlot<TSave extends SiglusSlotSave>(
 export function siglusSaveHistorySlice<TPoint>(state: SiglusSaveSlotState<unknown, TPoint>): {
   history: SiglusHistoryEntry[];
   historyPoints: [number, TPoint][];
+  historyCurrentIndex: number;
 } {
   const backlog = state.backlog ?? [];
   const history = backlog.slice(
     Math.max(0, backlog.length - siglusSaveCount(state, 'MESSAGE_BACK_SAVE.CNT', 0, 10000)),
   );
   const historyPoints: [number, TPoint][] = [];
+  // A continuation pause can be ahead of every recorded backlog point.
+  // Preserve point identity across JSON and re-index it within the saved slice.
+  let historyCurrentIndex = -1;
   for (const [index, entry] of history.entries()) {
     const point = state.historyPoints?.get(entry);
-    if (point) historyPoints.push([index, point]);
+    if (point === undefined) continue;
+    historyPoints.push([index, point]);
+    if (point === state.msgbackCurrentPoint) historyCurrentIndex = index;
   }
-  return {history, historyPoints};
+  return {history, historyPoints, historyCurrentIndex};
 }
 
 export function siglusAttachHistoryToSave<TSave extends SiglusSlotSave, TPoint>(
@@ -313,10 +323,10 @@ export function siglusAttachHistoryToSave<TSave extends SiglusSlotSave, TPoint>(
 ): TSave & {
   history: SiglusHistoryEntry[];
   historyPoints: [number, TPoint][];
+  historyCurrentIndex: number;
   historyNext: boolean | undefined;
 } {
-  const {history, historyPoints} = siglusSaveHistorySlice(state);
-  return {...base, history, historyPoints, historyNext: state.historyNext || undefined};
+  return {...base, ...siglusSaveHistorySlice(state), historyNext: state.historyNext || undefined};
 }
 
 export function siglusCaptureFileKey(name: string | undefined): string | undefined {
@@ -336,6 +346,8 @@ export async function siglusDeserializeDrawObject<TSave, TPoint>(
   anchored = false,
 ): Promise<DrawObject> {
   const now = performance.now();
+  // Front-stage clocks run from now - elapsed. Only staged events retain
+  // a fixed elapsed value while waiting for the next wipe to start them.
   const sourceClipBounds = saved.sourceClip ?? saved.sourceClipBounds;
   const restoreAxisEvents = (
     savedEvents?: SerializedDrawObject['positionEvents'],
@@ -349,8 +361,7 @@ export async function siglusDeserializeDrawObject<TSave, TPoint>(
           from: ev.from,
           started: now - ev.elapsed,
           time: {...ev.time},
-          savedElapsed: ev.elapsed,
-          ...(anchored ? {anchored: true} : {}),
+          ...(anchored ? {anchored: true} : {savedElapsed: ev.elapsed}),
         };
     }
     return out.x || out.y ? out : undefined;
@@ -367,7 +378,11 @@ export async function siglusDeserializeDrawObject<TSave, TPoint>(
               from: event.from,
               ...(event.to !== undefined ? {to: event.to} : {}),
               started: now - event.elapsed,
-              time: {...event.time},
+              // Version 1 slots used JSON null for an infinite iteration count.
+              time:
+                event.loop || event.time.iterations === null
+                  ? {...event.time, iterations: Infinity}
+                  : {...event.time},
               ...(anchored ? {anchored: true} : {}),
             },
           ]),
@@ -389,8 +404,7 @@ export async function siglusDeserializeDrawObject<TSave, TPoint>(
               easing: ev.easing,
               started,
               endAt: ev.mode === 0 ? started + ev.duration + ev.delay : Infinity,
-              savedElapsed: ev.elapsed,
-              ...(anchored ? {anchored: true} : {}),
+              ...(anchored ? {anchored: true} : {savedElapsed: ev.elapsed}),
             },
           ] as [string, ObjectIntEvent];
         }),
@@ -467,8 +481,7 @@ export async function siglusDeserializeDrawObject<TSave, TPoint>(
           count: saved.patternCycle.count,
           duration: saved.patternCycle.duration,
           started: now - saved.patternCycle.elapsed,
-          savedElapsed: saved.patternCycle.elapsed,
-          ...(anchored ? {anchored: true} : {}),
+          ...(anchored ? {anchored: true} : {savedElapsed: saved.patternCycle.elapsed}),
         }
       : undefined,
     frameActionChannelCount: saved.frameActionChannelCount,
@@ -498,13 +511,12 @@ export async function siglusDeserializeDrawObject<TSave, TPoint>(
           delay: saved.horizontalMotion.delay,
           easing: saved.horizontalMotion.easing,
           started: now - saved.horizontalMotion.elapsed,
-          savedElapsed: saved.horizontalMotion.elapsed,
-          ...(anchored ? {anchored: true} : {}),
+          ...(anchored ? {anchored: true} : {savedElapsed: saved.horizontalMotion.elapsed}),
         }
       : undefined,
     movement: restoredMovement,
     movementStarted: saved.movement ? now - saved.movement.elapsed : undefined,
-    movementElapsed: saved.movement?.elapsed,
+    movementElapsed: anchored ? undefined : saved.movement?.elapsed,
   };
   if (saved.rect) {
     const {left, top, right, bottom, r, g, b, a} = saved.rect;

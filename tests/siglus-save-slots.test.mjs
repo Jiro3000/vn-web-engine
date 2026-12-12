@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {MemoryStore} from '../dist/platform/store.js';
+import {addSiglusHistory} from '../dist/engines/siglus/backlog-state.js';
 import {
   siglusAttachHistoryToSave,
   siglusCaptureFileKey,
@@ -456,4 +458,134 @@ test('save-slots: syscom 271 end_save overwrite-confirm gate (leaf 0x66c370, pro
   assert.equal(await sys(322, 0), 'qdir');
   assert.equal(await sys(323, 0), 'qname');
   assert.equal(await sys(322, 9), '', 'missing quick save returns empty append_dir');
+});
+
+test('slot swap commits both banks together or leaves both saves intact on failure', async () => {
+  const store = new MemoryStore();
+  const player = Object.assign(
+    Object.create(SiglusPlayer.prototype),
+    makeState([
+      ['SAVE.CNT', '1'],
+      ['QUICK_SAVE.CNT', '1'],
+      ['END_SAVE.CNT', '1'],
+    ]),
+    {saveStore: store},
+  );
+  const a = {version: 1, title: 'A'};
+  const b = {version: 1, title: 'B'};
+  await player.writeSlot(player.saves, 0, a);
+  await player.writeSlot(player.quickSaves, 0, b);
+  const swap = (member, ...args) => player.command({path: [63, member], args, named: []});
+  const original = await store.snapshot();
+  // Simulate an IndexedDB abort as soon as the second record is changed.
+  player.saveStore = {
+    update: (change) =>
+      store.update((records) => {
+        change(records);
+        if (new TextDecoder().decode(records.get('quick-saves:0')) !== JSON.stringify(b))
+          throw new Error('transaction aborted');
+      }),
+  };
+  await assert.rejects(swap(22, 0, 1), /transaction aborted/);
+  assert.deepEqual(await store.snapshot(), original);
+  assert.equal(player.saves.get(0), a);
+  assert.equal(player.quickSaves.get(0), b);
+  player.saveStore = store;
+  assert.equal(await swap(22, 0, 1), 1);
+  assert.equal(await swap(66, 0, 1), 1);
+  assert.equal(player.saves.get(0), b);
+  assert.equal(player.quickSaves.size, 0);
+  assert.equal(player.endSaves.get(0), a);
+  const final = await store.snapshot();
+  assert.equal(final.size, 2);
+  assert.deepEqual(final.get('end-saves:0'), original.get('saves:0'));
+  assert.deepEqual(final.get('saves:0'), original.get('quick-saves:0'));
+});
+
+test('slot reload preserves repeating and alternating motion after multiple cycles', async () => {
+  const state = makeState();
+  for (const direction of ['normal', 'alternate']) {
+    const time = {duration: 100, delay: 5, direction, iterations: Infinity};
+    const event = {from: -10, to: 30, started: 0, time};
+    const object = {...baseSaved(), offsetEvents: {x: new Map([[2, event]])}};
+    const saved = JSON.parse(JSON.stringify(serializeDrawObject(object, 350)));
+    const legacy = {
+      ...saved,
+      offsetEvents: {x: [[2, {...event, elapsed: 350, time: {...time, iterations: null}}]]},
+    };
+    for (const slot of [saved, legacy]) {
+      const restored = await siglusDeserializeDrawObject(state, slot, true);
+      const current = restored.offsetEvents.x.get(2);
+      assert.equal(current.time.iterations, Infinity);
+      assert.equal(current.time.direction, direction);
+      assert.equal(current.to, 30);
+      const next = serializeDrawObject(restored, current.started + 700);
+      assert.equal(next.offsetEvents.x[0][1].elapsed, 700);
+    }
+  }
+});
+
+test('front-stage animations advance after load and expired motion stays out of the next save', async () => {
+  const state = makeState();
+  const axis = {from: 10, elapsed: 20, time: {duration: 100, delay: 0}};
+  const child = {
+    ...baseSaved(),
+    positionEvents: {x: axis},
+    scaleEvents: {y: axis},
+    intEvents: [
+      ['ch:69', {mode: 0, from: 1, target: 5, duration: 100, delay: 0, easing: 0, elapsed: 20}],
+    ],
+    horizontalMotion: {from: 2, duration: 100, delay: 0, easing: 0, elapsed: 20},
+    movement: {values: [7, 100, 0, 0, 1], elapsed: 20},
+    patternCycle: {count: 4, duration: 100, elapsed: 20},
+  };
+  const restored = await siglusDeserializeDrawObject(
+    state,
+    {...baseSaved(), children: [[1, child]]},
+    true,
+  );
+  const started = restored.children.get(1).positionEvents.x.started;
+  const at = (elapsed) => serializeDrawObject(restored, started + elapsed).children[0][1];
+  const mid = at(60);
+  for (const event of [
+    mid.positionEvents.x,
+    mid.scaleEvents.y,
+    mid.intEvents[0][1],
+    mid.horizontalMotion,
+    mid.movement,
+    mid.patternCycle,
+  ])
+    assert.ok(Math.abs(event.elapsed - 60) < 1e-6, 'elapsed must include time since restore');
+  const done = at(200);
+  for (const field of [
+    'positionEvents',
+    'scaleEvents',
+    'intEvents',
+    'horizontalMotion',
+    'movement',
+  ])
+    assert.equal(done[field], undefined, field);
+  assert.ok(Math.abs(done.patternCycle.elapsed - 200) < 1e-6);
+  const staged = await siglusDeserializeDrawObject(state, child, false);
+  assert.equal(
+    serializeDrawObject(staged, staged.positionEvents.x.started + 200).positionEvents.x.elapsed,
+    20,
+  );
+});
+
+test('merged dialogue and voice replay cannot change a previously captured backlog', () => {
+  const row = (text) => ({name: 'A', text: [{text}], voices: [{id: text.length}]});
+  const first = row('first');
+  const point = {id: 2};
+  const state = makeState([['MESSAGE_BACK_SAVE.CNT', '2']], {backlog: [first]});
+  state.historyPoints.set(first, point);
+  const slot = siglusAttachHistoryToSave(state, {version: 1});
+  addSiglusHistory(state, row('second'), false, 2);
+  assert.deepEqual(slot.history, [row('first')]);
+  assert.deepEqual(
+    state.backlog[0].text.map((f) => f.text),
+    ['first', 'second'],
+  );
+  assert.deepEqual(state.backlog[0].voices, [{id: 5}, {id: 6}]);
+  assert.equal(state.historyPoints.get(state.backlog[0]), point);
 });

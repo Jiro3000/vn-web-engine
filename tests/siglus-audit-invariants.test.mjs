@@ -482,8 +482,8 @@ test('Siglus 1.1.141.3 EXCALL joypad fallback, MWND button count, return_sel, cu
     writeSlot: async (map, idx, data) => {
       map.set(idx, data);
     },
-    updateSlots: async (map, entries) => {
-      for (const [idx, data] of entries) {
+    updateSlots: async (entries) => {
+      for (const [map, idx, data] of entries) {
         if (data === undefined) map.delete(idx);
         else map.set(idx, data);
       }
@@ -2985,7 +2985,7 @@ test('selbtnPresentation and layoutSelbtnItems omit dispFlag=0 spacers while pre
   );
 });
 
-test('get_save_message strips newlines, frame actions and pointer callbacks round-trip (disc-124), and waitAtPage gates hover polling', async () => {
+function saveRoundTripPlayer() {
   const vm = {checkpoint: () => ({frames: []}), callScene: async () => {}};
   const buttonOffsets = new Map();
   const restoredStage = [];
@@ -3102,6 +3102,41 @@ test('get_save_message strips newlines, frame actions and pointer callbacks roun
     backButtonGroups: new Map(),
   });
 
+  return {player, buttonOffsets, restoredStage};
+}
+
+test('loading a mid-message checkpoint keeps the previous backlog entry reachable', async () => {
+  const {player} = saveRoundTripPlayer();
+  player.game.config.set('MESSAGE_BACK_SAVE.CNT', '1');
+  player.display.saveMessage = () => ({index: 0, name: '', text: [{text: 'line'}]});
+  player.tracePage = () => {};
+  player.waitAtPage = async () => {};
+  const row = {name: '', text: [{text: 'previous'}], voices: []};
+  const point = player.captureSave(true, false);
+  player.backlog.push(row);
+  player.historyPoints.set(row, point);
+  player.msgbackCurrentPoint = point;
+  const previous = player.attachHistoryToSave(point);
+  player.msgbackCurrentPoint = undefined;
+  const middle = {...player.captureSave(), messagePause: {readFlags: [], voices: []}};
+  const reload = (slot) => player.restoreSave(JSON.parse(JSON.stringify(slot)));
+  await reload(previous);
+  assert.equal(player.msgbackCurrentPoint, player.historyPoints.get(player.backlog[0]));
+  await reload(middle);
+  player.historyTarget = previous;
+  player.historyTargetPoint = player.historyPoints.get(player.backlog[0]);
+  let loaded;
+  player.loadSave = (save) => {
+    loaded = save;
+  };
+  await player.command({path: [63, 310], args: [0, 0, 0], named: []});
+  assert.ok(loaded === previous, 'the previous entry is a different page and must load');
+  await reload(player.captureSave(false, false));
+  assert.equal(player.msgbackCurrentPoint, undefined, 'empty history clears the previous page pin');
+});
+
+test('get_save_message strips newlines, frame actions and pointer callbacks round-trip (disc-124), and waitAtPage gates hover polling', async () => {
+  const {player, buttonOffsets, restoredStage} = saveRoundTripPlayer();
   // 1. syscom get_save_message / get_quick_save_message strip embedded newlines
   assert.equal(await player.command({path: [63, 129], args: [0], named: []}), '一行目二行目三行目');
   assert.equal(await player.command({path: [63, 130], args: [0], named: []}), 'クイックテキスト');

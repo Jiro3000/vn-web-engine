@@ -466,6 +466,7 @@ import {
   siglusUnifiedSlot,
   type SiglusSaveSlotState,
   type SiglusSlotSave,
+  type SiglusSlotChange,
 } from './save-slots.js';
 export {
   siglusAttachHistoryToSave,
@@ -625,6 +626,7 @@ interface PlayerSave {
   history?: SiglusHistoryEntry[];
   historyNext?: boolean;
   historyPoints?: [number, HistoryPoint][];
+  historyCurrentIndex?: number;
   worlds?: [number, SiglusWorldSave[]][];
   btnSelItems?: [number, {name: string; objects?: [number, SerializedDrawObject][]}[]][];
   messageFaces?: [number, [number, SerializedDrawObject][]][];
@@ -2665,7 +2667,7 @@ export class SiglusPlayer {
             timestamp: Date.now(),
             thumbnail: this.display.captureThumbnail(),
           };
-          await this.updateSlots(this.quickSaves, [[0, snapshot]]);
+          await this.updateSlots([[this.quickSaves, 0, snapshot]]);
           await this.playSystemSound(4);
         }
       } else if (type === 'qload') {
@@ -2812,6 +2814,7 @@ export class SiglusPlayer {
       history,
       historyNext: this.historyNext || undefined,
       historyPoints: history ? historyPoints : undefined,
+      historyCurrentIndex: savedHistory?.historyCurrentIndex,
       controls: {
         systemMenu: this.systemMenuEnabled,
         messageButtons: this.messageButtonsEnabled,
@@ -3077,7 +3080,7 @@ export class SiglusPlayer {
   }
 
   private writeSlot(slots: Map<number, PlayerSave>, slot: number, save: PlayerSave): Promise<void> {
-    return this.updateSlots(slots, [[slot, save]]);
+    return this.updateSlots([[slots, slot, save]]);
   }
 
   private captureFileKey(name: string): string | undefined {
@@ -3201,24 +3204,22 @@ export class SiglusPlayer {
     return 1;
   }
 
-  private async updateSlots(
-    slots: Map<number, PlayerSave>,
-    changes: [number, PlayerSave | undefined][],
-  ): Promise<void> {
-    const kind =
-      slots === this.saves ? 'saves:' : slots === this.quickSaves ? 'quick-saves:' : 'end-saves:';
+  private async updateSlots(changes: SiglusSlotChange<PlayerSave>[]): Promise<void> {
+    // One transaction even when a swap crosses regular, quick or end saves.
+    // Publish the in-memory changes only after both records commit.
     const encoder = new TextEncoder();
-    const stored = changes.map(
-      ([slot, save]) =>
-        [kind + slot, save ? encoder.encode(JSON.stringify(save)) : undefined] as const,
-    );
+    const stored = changes.map(([slots, slot, save]) => {
+      const kind =
+        slots === this.saves ? 'saves:' : slots === this.quickSaves ? 'quick-saves:' : 'end-saves:';
+      return [kind + slot, save ? encoder.encode(JSON.stringify(save)) : undefined] as const;
+    });
     await this.saveStore!.update((records) => {
       for (const [key, value] of stored) {
         if (value) records.set(key, value);
         else records.delete(key);
       }
     });
-    for (const [slot, save] of changes) {
+    for (const [slots, slot, save] of changes) {
       if (save) slots.set(slot, save);
       else slots.delete(slot);
     }
@@ -3281,15 +3282,19 @@ export class SiglusPlayer {
     const historyStart = Math.max(0, savedHistory.length - this.historyCapacity());
     this.backlog.splice(0, this.backlog.length, ...savedHistory.slice(historyStart));
     this.historyNext = save.historyNext ?? false;
-    let restoredCurrent: HistoryPoint | undefined;
+    // Legacy slots lack an index. Only an ordinary page pause could have
+    // been on the last saved row, never a continuation or a script save.
+    const currentIndex =
+      save.historyCurrentIndex ??
+      (save.messagePause || save.waitsForInput === false ? -1 : save.historyPoints?.at(-1)?.[0]);
+    this.msgbackCurrentPoint = undefined;
     for (const [index, point] of save.historyPoints ?? []) {
       const entry = this.backlog[index - historyStart];
       if (entry) {
         this.historyPoints.set(entry, point);
-        restoredCurrent = point;
+        if (index === currentIndex) this.msgbackCurrentPoint = point;
       }
     }
-    if (restoredCurrent) this.msgbackCurrentPoint = restoredCurrent;
     this.pageVoices = [...(save.messagePause?.voices ?? [])];
     this.voiceAutoWaitBypassWindow = undefined;
     this.pageReadFlags = [...(save.messagePause?.readFlags ?? [])];
@@ -3435,7 +3440,10 @@ export class SiglusPlayer {
                 await Promise.all(
                   item.objects.map(
                     async ([id, obj]) =>
-                      [id, await this.deserializeDrawObject(obj)] as [number, DrawObject],
+                      [id, await this.deserializeDrawObject(obj, page !== 37)] as [
+                        number,
+                        DrawObject,
+                      ],
                   ),
                 ),
               )
@@ -3561,7 +3569,8 @@ export class SiglusPlayer {
     this.messageObjects?.clear();
     for (const [window, savedObjects] of save.messageObjects ?? []) {
       const objs = new Map<number, DrawObject>();
-      for (const [id, obj] of savedObjects) objs.set(id, await this.deserializeDrawObject(obj));
+      for (const [id, obj] of savedObjects)
+        objs.set(id, await this.deserializeDrawObject(obj, true));
       this.messageObjects?.set(window, objs);
     }
     this.messageOpenAnimations?.clear();
@@ -3626,7 +3635,8 @@ export class SiglusPlayer {
     this.messageFaces.clear();
     for (const [window, savedFaces] of save.messageFaces ?? []) {
       const faces = new Map<number, DrawObject>();
-      for (const [id, face] of savedFaces) faces.set(id, await this.deserializeDrawObject(face));
+      for (const [id, face] of savedFaces)
+        faces.set(id, await this.deserializeDrawObject(face, true));
       this.messageFaces.set(window, faces);
     }
     const waitsForInput = save.waitsForInput ?? true;
@@ -4323,6 +4333,7 @@ export class SiglusPlayer {
         ...point,
         history: slicedHistory,
         historyPoints: slicedPoints,
+        historyCurrentIndex: slicedHistory.length - 1,
       };
       this.historyTargetPoint = point;
       try {

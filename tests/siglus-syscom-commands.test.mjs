@@ -197,8 +197,8 @@ function makeState(configEntries = [], extra = {}) {
     playTimeBase: 0n,
     persistOptions() {},
     writeSlot: async (slots, index, save) => slots.set(index, save),
-    updateSlots: async (slots, changes) => {
-      for (const [index, save] of changes) {
+    updateSlots: async (changes) => {
+      for (const [slots, index, save] of changes) {
         if (save) slots.set(index, save);
         else slots.delete(index);
       }

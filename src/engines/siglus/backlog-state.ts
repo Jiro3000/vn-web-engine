@@ -50,8 +50,15 @@ export function addSiglusHistory<TPoint>(
   if (!entry.text.length) return;
   const last = state.backlog.at(-1);
   if (!state.historyNext && !insertNl && last && last.name === entry.name) {
-    last.text = [...last.text, ...entry.text];
-    last.voices = [...last.voices, ...entry.voices];
+    // Slots and selection checkpoints share immutable rows with the live ring.
+    const merged = {
+      ...last,
+      text: [...last.text, ...entry.text],
+      voices: [...last.voices, ...entry.voices],
+    };
+    const point = state.historyPoints?.get(last);
+    if (point !== undefined) state.historyPoints.set(merged, point);
+    state.backlog[state.backlog.length - 1] = merged;
     return;
   }
   appendSiglusHistory(state, entry, capacity);

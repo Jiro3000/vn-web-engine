@@ -251,8 +251,8 @@ export const MUTATION_CATALOG = [
     area: 'player/msgbk',
     description: 'Drop the reserved backlog row from the save checkpoint',
     target:
-      'return {...base, history, historyPoints, historyNext: state.historyNext || undefined};',
-    replacement: 'return {...base, history, historyPoints};',
+      'return {...base, ...siglusSaveHistorySlice(state), historyNext: state.historyNext || undefined};',
+    replacement: 'return {...base, ...siglusSaveHistorySlice(state)};',
   },
   {
     id: 'player.savecount-ignore-max',

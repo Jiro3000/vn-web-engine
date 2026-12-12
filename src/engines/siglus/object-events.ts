@@ -351,6 +351,7 @@ export interface SerializedDrawObject {
         {
           from: number;
           to?: number;
+          loop?: true;
           elapsed: number;
           time: KeyframeAnimationOptions;
         },
@@ -492,7 +493,9 @@ export function serializeDrawObject(
           from: event.from,
           ...(event.to !== undefined ? {to: event.to} : {}),
           elapsed,
-          time: {...event.time},
+          // JSON encodes Infinity as null. Keep the loop flag outside WAAPI options.
+          ...(infinite ? {loop: true as const} : {}),
+          time: infinite ? {...event.time, iterations: undefined} : {...event.time},
         },
       ]);
     }

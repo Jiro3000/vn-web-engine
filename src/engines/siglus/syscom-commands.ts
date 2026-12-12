@@ -21,6 +21,7 @@ import {
   siglusUnifiedSlot,
   type SiglusSaveSlotState,
   type SiglusSlotSave,
+  type SiglusSlotChange,
 } from './save-slots.js';
 import {
   configIntPrefix,
@@ -282,10 +283,7 @@ export interface SiglusSyscomCommandsState {
     slot: number,
     save: SiglusSyscomSave,
   ) => Promise<void>;
-  updateSlots?: (
-    slots: Map<number, SiglusSyscomSave>,
-    changes: [number, SiglusSyscomSave | undefined][],
-  ) => Promise<void>;
+  updateSlots?: (changes: SiglusSlotChange<SiglusSyscomSave>[]) => Promise<void>;
   playSystemSound?: (id: number) => Promise<void>;
   loadSave?: (save: SiglusSyscomSave) => unknown;
   openHistory?: () => Promise<void>;
@@ -623,15 +621,14 @@ async function writeSlotOf(
 
 async function updateSlotsOf(
   state: SiglusSyscomCommandsState,
-  slots: Map<number, SiglusSyscomSave>,
-  changes: [number, SiglusSyscomSave | undefined][],
+  changes: SiglusSlotChange<SiglusSyscomSave>[],
 ): Promise<void> {
   if (typeof state.updateSlots === 'function') {
-    await state.updateSlots(slots, changes);
+    await state.updateSlots(changes);
     return;
   }
   const writeSlot = requireSlotWriter(state);
-  for (const [slot, save] of changes) {
+  for (const [slots, slot, save] of changes) {
     if (save) await writeSlot(slots, slot, save);
     else slots.delete(slot);
   }
@@ -1200,7 +1197,7 @@ export async function siglusSyscomCommand(
     if (!addr) return 0;
     const [slots, index] = addr;
     if (!slots.has(index)) return 0;
-    await updateSlotsOf(state, slots, [[index, undefined]]);
+    await updateSlotsOf(state, [[slots, index, undefined]]);
     return 1;
   }
   if (member === 22 || member === 66) {
@@ -1215,15 +1212,10 @@ export async function siglusSyscomCommand(
     const source = slots.get(first);
     const target = other.get(second);
     if (!source && !target) return 0;
-    if (slots === other) {
-      await updateSlotsOf(state, slots, [
-        [first, target],
-        [second, source],
-      ]);
-    } else {
-      await updateSlotsOf(state, slots, [[first, target]]);
-      await updateSlotsOf(state, other, [[second, source]]);
-    }
+    await updateSlotsOf(state, [
+      [slots, first, target],
+      [other, second, source],
+    ]);
     return 1;
   }
   if (member === 67 || member === 128) {
