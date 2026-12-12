@@ -269,8 +269,8 @@ export const MUTATION_CATALOG = [
     area: 'player/syscom',
     description:
       'Ignore OBJECT.nnn.SAVE=0 when deciding save serialization (bytes +0x22420/+0x22421, loops 0x600cc9/0x600d39)',
-    target: "return enabled('USE') && enabled('SAVE');",
-    replacement: "return enabled('USE');",
+    target: 'return !noUse.has(id) && !noSave.has(id);',
+    replacement: 'return !noUse.has(id);',
   },
   {
     id: 'player.unified-slot-ignore-total-bound',

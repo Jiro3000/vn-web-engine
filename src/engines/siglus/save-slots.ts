@@ -1,5 +1,6 @@
 import type {ByteSource} from '../../core/source.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
+import {parseObjectFlags} from './mwnd.js';
 import type {DrawObject, Graphic, ObjectIntEvent, SerializedDrawObject} from './object-events.js';
 import type {SiglusHistoryEntry} from './text-layout.js';
 
@@ -143,13 +144,8 @@ export function siglusObjectPersisted<TSave, TPoint>(
 ): boolean {
   const config = state.game?.config;
   if (!config) return true;
-  const enabled = (suffix: string): boolean => {
-    const raw = config.get(`OBJECT.${String(id).padStart(3, '0')}.${suffix}`);
-    if (raw === undefined) return true;
-    const val = siglusParseConfigInt32(raw);
-    return val === undefined ? true : val !== 0;
-  };
-  return enabled('USE') && enabled('SAVE');
+  const {noUse, noSave} = parseObjectFlags(config);
+  return !noUse.has(id) && !noSave.has(id);
 }
 
 /**

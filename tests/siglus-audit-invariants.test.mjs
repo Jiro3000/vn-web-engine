@@ -8,6 +8,7 @@ import {
   parseMwndAnimation,
   parseMwndColors,
   parseMwndLayout,
+  parseNoSaveObjectIds,
   parseSpaceHideObjectIds,
 } from '../dist/engines/siglus/mwnd.js';
 import {
@@ -939,9 +940,7 @@ test('stage object count returns the configured extent of the sparse page', asyn
   assert.equal(persisted(6), true, 'unconfigured objects persist');
 });
 
-test('Gameexe spaced-dot keys resolve to canonical keys (#45)', () => {
-  const text =
-    '#FLAG . CNT = 5000\r\n#MWND . 001 . MOJI_SIZE = 20\r\n#WAKU . 000 . FACE . 001 . POS = 500,80\r\n#GLOBAL_FLAG.CNT=4000\r\n';
+function literalGameexe(text) {
   const plain = Buffer.from(text, 'utf16le');
   const stream = [];
   for (let i = 0; i < plain.length; i += 8) stream.push(0xff, ...plain.subarray(i, i + 8));
@@ -956,12 +955,77 @@ test('Gameexe spaced-dot keys resolve to canonical keys (#45)', () => {
   const header = new Uint8Array(92);
   new DataView(header.buffer).setUint32(0, 92, true);
   const pack = new SiglusScenePack(header);
-  const cfg = pack.configuration(container);
+  return pack.configuration(container);
+}
+
+test('Gameexe spaced-dot keys resolve to canonical keys (#45)', () => {
+  const text =
+    '#FLAG . CNT = 5000\r\n#MWND . 001 . MOJI_SIZE = 20\r\n#WAKU . 000 . FACE . 001 . POS = 500,80\r\n#GLOBAL_FLAG.CNT=4000\r\n';
+  const cfg = literalGameexe(text);
   assert.equal(cfg.get('FLAG.CNT'), '5000');
   assert.equal(parseSiglusFlagCounts(cfg).flag, 5000);
   assert.equal(cfg.get('MWND.001.MOJI_SIZE'), '20');
   assert.equal(parseMwndLayout(cfg, 1).mojiSize, 20);
   assert.equal(cfg.get('GLOBAL_FLAG.CNT'), '4000');
+});
+
+test('Gameexe OBJECT flags apply ranges and single slots in file order (0x69e57b..0x69e71a)', () => {
+  const config = literalGameexe(
+    [
+      '#OBJECT.CNT=128',
+      '#OBJECT.000-127.USE=0',
+      '#OBJECT.10.USE=1',
+      '#OBJECT.000-127.USE=0',
+      '#OBJECT.127.USE=1',
+      '#OBJECT.000-127.SAVE=0',
+      '#OBJECT.127.SAVE=1',
+      '#OBJECT.000-127.SAVE=1',
+      '#OBJECT.126.SAVE=0',
+      '#OBJECT.126.USE=1',
+      '#OBJECT.35-38.SPACE_HIDE=1',
+      '#OBJECT.036.SPACE_HIDE=0',
+      '#OBJECT . 60 - 62 . SPACE_HIDE = -2tail',
+      '#OBJECT.61.SPACE_HIDE=4294967296',
+      '#OBJECT.62.SPACE_HIDE=invalid',
+      '#OBJECT.63-128.SPACE_HIDE=1',
+      '#OBJECT.70-65.SPACE_HIDE=1',
+      '#OBJECT.4294967297-4294967297.SPACE_HIDE=1',
+    ].join('\r\n'),
+  );
+  // The last repeated declaration wins even when an intervening slot was set.
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {game: {config}});
+  assert.equal(config.get('OBJECT.000-127.USE'), '0');
+  assert.equal(config.has('OBJECT.001.USE'), false, 'no synthetic keys in the raw map');
+  assert.deepEqual([...parseNoSaveObjectIds(config)], [126]);
+  assert.equal(player.objectPersisted(0), false);
+  assert.equal(player.objectPersisted(10), false);
+  assert.equal(player.objectPersisted(126), false);
+  assert.equal(player.objectPersisted(127), true);
+  assert.deepEqual(
+    [...parseSpaceHideObjectIds(config)].sort((a, b) => a - b),
+    [1, 35, 37, 38, 60, 62],
+  );
+});
+
+test('Gameexe OBJECT bounds and USE/SAVE gates cover each shipped slot count', () => {
+  for (const count of [128, 310, 400, 512]) {
+    const last = count - 1;
+    for (const field of ['USE', 'SAVE']) {
+      const config = literalGameexe(
+        [
+          '#OBJECT.CNT=' + count,
+          '#OBJECT.000-' + last + '.' + field + '=0',
+          '#OBJECT.001.' + field + '=1',
+        ].join('\r\n'),
+      );
+      const player = Object.assign(Object.create(SiglusPlayer.prototype), {game: {config}});
+      for (let i = 0; i < count; i++) assert.equal(player.objectPersisted(i), i === 1);
+    }
+  }
+  const config = literalGameexe(
+    '#OBJECT.255-256.SPACE_HIDE=1\r\n#OBJECT.CNT=1024\r\n#OBJECT.1023-1023.SPACE_HIDE=1\r\n#OBJECT.0-1024.SPACE_HIDE=1',
+  );
+  assert.deepEqual([...parseSpaceHideObjectIds(config)], [1023]);
 });
 
 test('immutable stage cels can use accelerated canvases and redraw after context restoration', () => {

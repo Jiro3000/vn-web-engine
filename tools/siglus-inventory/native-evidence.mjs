@@ -36,7 +36,9 @@ export function verifyNativeEvidence(entries, corpus, inventoryDir) {
   let functions = 0;
   for (const [id, refs] of groups) {
     const binary = corpus.binaries.find((b) => b.id === id);
-    const bytes = fs.readFileSync(binary.exePath);
+    const file = fs.readFileSync(binary.exePath);
+    assert.equal(sha256(file), binary.sha256, 'Unexpected container for ' + id);
+    const bytes = binary.embeddedPeOffset ? file.subarray(Number(binary.embeddedPeOffset)) : file;
     assert.equal(sha256(bytes), binary.analyzedSha256, 'Unexpected executable for ' + id);
     const image = PeImage.parse(bytes);
     const checkpoint = JSON.parse(

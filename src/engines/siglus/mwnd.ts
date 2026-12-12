@@ -665,34 +665,62 @@ export function parseButtonSe(config: ReadonlyMap<string, string>, seIndex?: num
   };
 }
 
-/**
- * Returns the set of stage object slot indices configured with `OBJECT.<n>.SPACE_HIDE = 1`,
- * which hide alongside the message window when the user toggles window visibility.
- */
-export function parseSpaceHideObjectIds(config: ReadonlyMap<string, string>): ReadonlySet<number> {
-  const ids = new Set<number>();
-  for (const [key, value] of config) {
-    const match = /^OBJECT\.(\d+)\.SPACE_HIDE$/.exec(key);
-    if (!match || parseNativeInt(value, 0) === 0) continue;
-    const index = wrapConfigIndex(match[1]!);
-    if (index >= 0) ids.add(index);
-  }
-  return ids;
+type ObjectEntries = readonly (readonly [string, string])[];
+interface ObjectFlags {
+  readonly noUse: ReadonlySet<number>;
+  readonly noSave: ReadonlySet<number>;
+  readonly spaceHide: ReadonlySet<number>;
 }
 
+// Only cache the original declaration stream. Callers may edit plain Maps.
+const objectFlags = new WeakMap<ObjectEntries, ObjectFlags>();
+
 /**
- * Returns the set of stage object slot indices configured with `OBJECT.<n>.SAVE = 0`,
- * which are transient overlays excluded from save snapshots.
+ * Anemoi 0x696b00 presets 256 slots and USE/SAVE/SPACE_HIDE = 1/1/0.
+ * The scalar and range loaders share the same bytes at +0x22420..22.
+ * Both range endpoints must pass 0x6a2fc0 before the inclusive loops at
+ * 0x69e640, 0x69e6a7 and 0x69e710 can write any slot.
  */
-export function parseNoSaveObjectIds(config: ReadonlyMap<string, string>): ReadonlySet<number> {
-  const ids = new Set<number>();
-  for (const [key, value] of config) {
-    const match = /^OBJECT\.(\d+)\.SAVE$/.exec(key);
-    if (!match || parseNativeInt(value, 1) !== 0) continue;
-    const index = wrapConfigIndex(match[1]!);
-    if (index >= 0) ids.add(index);
+export function parseObjectFlags(
+  config: ReadonlyMap<string, string> & {readonly objectEntries?: ObjectEntries},
+): ObjectFlags {
+  const entries = config.objectEntries;
+  const cached = entries && objectFlags.get(entries);
+  if (cached) return cached;
+
+  const flags = {noUse: new Set<number>(), noSave: new Set<number>(), spaceHide: new Set<number>()};
+  let count = 256;
+  for (const [key, raw] of entries ?? config) {
+    if (!key.startsWith('OBJECT.')) continue;
+    const value = parseNativeInt(raw, NaN);
+    if (Number.isNaN(value)) continue;
+    if (key === 'OBJECT.CNT') {
+      if (value >= 0 && value <= 1024) count = value;
+      continue;
+    }
+    const match = /^OBJECT\.([+-]?\d+)(?:\s*-\s*([+-]?\d+))?\.(USE|SAVE|SPACE_HIDE)$/.exec(key);
+    if (!match) continue;
+    const first = parseNativeInt(match[1], -1);
+    const last = parseNativeInt(match[2], first);
+    if (first < 0 || last < first || last >= count) continue;
+    const field = match[3];
+    const ids = field === 'USE' ? flags.noUse : field === 'SAVE' ? flags.noSave : flags.spaceHide;
+    const active = field === 'SPACE_HIDE' ? value !== 0 : value === 0;
+    for (let id = first; id <= last; id++) {
+      if (active) ids.add(id);
+      else ids.delete(id);
+    }
   }
-  return ids;
+  if (entries) objectFlags.set(entries, flags);
+  return flags;
+}
+
+export function parseSpaceHideObjectIds(config: ReadonlyMap<string, string>): ReadonlySet<number> {
+  return parseObjectFlags(config).spaceHide;
+}
+
+export function parseNoSaveObjectIds(config: ReadonlyMap<string, string>): ReadonlySet<number> {
+  return parseObjectFlags(config).noSave;
 }
 
 /**

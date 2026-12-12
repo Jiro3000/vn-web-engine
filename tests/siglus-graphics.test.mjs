@@ -4,6 +4,7 @@ import test from 'node:test';
 import {BlobSource} from '../dist/core/source.js';
 import {captureLayers} from '../dist/engines/siglus/capture.js';
 import {SiglusDisplay} from '../dist/engines/siglus/display.js';
+import {parseSpaceHideObjectIds} from '../dist/engines/siglus/mwnd.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import * as wipe from '../dist/engines/siglus/wipe.js';
 const {fanWipeMask, g00MaskValues} = wipe;
@@ -261,7 +262,11 @@ function installRenderingDom(t) {
           child instanceof Canvas ? [child] : child.querySelectorAll(selector),
         );
       const property =
-        selector === '[data-siglus-positioned]' ? 'siglusPositioned' : 'siglusDstClip';
+        selector === '[data-siglus-space-hide="1"]'
+          ? 'siglusSpaceHide'
+          : selector === '[data-siglus-positioned]'
+            ? 'siglusPositioned'
+            : 'siglusDstClip';
       return this.children.flatMap((child) => [
         ...(Object.hasOwn(child.dataset, property) ? [child] : []),
         ...child.querySelectorAll(selector),
@@ -345,6 +350,33 @@ function renderFixture(t, config = []) {
   const base = {name: 'control', frames: [frame('normal')], visible: true, pattern: 0, x: 5, y: 10};
   return {display, stage: document.createElement('div'), frame, base, Button};
 }
+
+test('OBJECT.SPACE_HIDE ranges follow the message window across draw, show and hide', async (t) => {
+  const {display, base} = renderFixture(t, [
+    ['OBJECT.35-38.SPACE_HIDE', '1'],
+    ['OBJECT.60-62.SPACE_HIDE', '1'],
+  ]);
+  Object.assign(display, {
+    spaceHideIds: parseSpaceHideObjectIds(display.config),
+    messageDisplayed: false,
+    message: {style: {}},
+    controls: {style: {}},
+  });
+  const slots = [34, 35, 36, 37, 38, 39, 59, 60, 61, 62, 63];
+  display.layers = await display.drawObjects(
+    slots.map((slotId) => ({...base, slotId})),
+    () => {},
+  );
+  const hidden = () =>
+    display.layers.children
+      .filter((el) => el.style.visibility === 'hidden')
+      .map((el) => Number(el.dataset.siglusObjectId));
+  assert.deepEqual(hidden(), [35, 36, 37, 38, 60, 61, 62]);
+  display.setMessageDisplayed(true);
+  assert.deepEqual(hidden(), []);
+  display.setMessageDisplayed(false);
+  assert.deepEqual(hidden(), [35, 36, 37, 38, 60, 61, 62]);
+});
 
 test('stage refresh moves static bitmaps only on commit and keeps duplicate sprites separate', async (t) => {
   const {display, base, frame} = renderFixture(t);

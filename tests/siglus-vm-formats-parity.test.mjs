@@ -276,7 +276,13 @@ test('mwnd config index digit runs wrap int32 and reject negatives (0x6be262, 0x
     [...spaceHide].sort((a, b) => a - b),
     [1, 3],
   );
-  const noSave = parseNoSaveObjectIds(new Map([['OBJECT.4294968296.SAVE', '0']]));
+  // The wrapped slot 1000 must also be below OBJECT.CNT (default 256).
+  const noSave = parseNoSaveObjectIds(
+    new Map([
+      ['OBJECT.CNT', '1024'],
+      ['OBJECT.4294968296.SAVE', '0'],
+    ]),
+  );
   assert.deepEqual([...noSave], [1000]);
   assert.deepEqual(
     listConfiguredWakuIndices(

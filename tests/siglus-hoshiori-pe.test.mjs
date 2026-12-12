@@ -94,7 +94,7 @@ test(
     const coverage = auditGameexeCoverage(config, GAME_DIR, {
       expectedScreenSize: '1920, 1080',
       expectedMwndCount: 4,
-      expectedSpaceHide: [58, 79, 120],
+      expectedSpaceHide: [35, 36, 37, 38, 58, 60, 61, 62, 79, 120],
     });
     assert.deepEqual(coverage.unclassified, []);
     // Includes 4 OBJECT.<lo>-<hi>.* range directives (USE, SAVE, SPACE_HIDE).

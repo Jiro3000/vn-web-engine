@@ -22,6 +22,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {SiglusScenePack} from '../dist/formats/siglus/scene-pack.js';
+import {parseSpaceHideObjectIds} from '../dist/engines/siglus/mwnd.js';
+import {siglusObjectPersisted} from '../dist/engines/siglus/save-slots.js';
 import {
   READ_FLAG_GLOBAL_ROOTS,
   READ_FLAG_MWND_MEMBERS,
@@ -837,10 +839,6 @@ const GAMEEXE_TEMPLATE_READERS = [
   },
   {re: /^ICON\.NNN\.(?:CNT|FILE|SPEED)$/, verify: ({mwnd}) => /ICON\.\$\{/.test(mwnd)},
   {
-    re: /^OBJECT\.(?:\d+(?:-\d+)?|NNN)\.(?:SAVE|USE)$/,
-    verify: ({player, saveSlots}) => /OBJECT\.\$\{/.test(player + (saveSlots ?? '')),
-  },
-  {
     re: /^JOYPAD\.MSGBK_(?:DPAD|LEFT_STICK)_CONTROL_MODE$/,
     verify: ({inputState}) => /JOYPAD\.MSGBK_\$\{/.test(inputState ?? ''),
   },
@@ -862,7 +860,6 @@ const GAMEEXE_TEMPLATE_READERS = [
     verify: ({mwnd}) => /OPEN' : 'CLOSE'\}_ANIME_/.test(mwnd),
   },
   {re: /^NAMAE$/, verify: ({player}) => /nameEntries/.test(player)},
-  {re: /^OBJECT\.NNN\.SAVE$/, verify: ({mwnd}) => /parseNoSaveObjectIds/.test(mwnd)},
   {
     re: /^SELBTN\.NNN\.(?:ALIGN|LINE_WIDTH|MOJI_HIT_FUCHI_COLOR|MOJI_HIT_SHADOW_COLOR)$/,
     verify: ({selbtn}) => /readSelbtnTemplate/.test(selbtn) && /LINE_WIDTH/.test(selbtn),
@@ -1519,6 +1516,25 @@ function auditGameexeDrops(gameexeUsage, sources) {
   for (const [schema, info] of [...gameexeUsage.entries()].sort()) {
     checkedGameexeKeys++;
     if (pbKeys.has(schema) || GAMEEXE_DYNAMIC_CNT_KEYS.has(schema)) continue;
+    // USE/SAVE are preset to 1. Probe with the opposite value so that a
+    // dropped range cannot pass just because it agrees with the shipped default.
+    const object = /^OBJECT\.(\d+)(?:-(\d+))?\.(USE|SAVE|SPACE_HIDE)$/.exec(info.sampleKey);
+    if (object) {
+      const first = Number(object[1]);
+      const last = Number(object[2] ?? object[1]);
+      const hide = object[3] === 'SPACE_HIDE';
+      const config = new Map([
+        ['OBJECT.CNT', '1024'],
+        [info.sampleKey, hide ? '1' : '0'],
+      ]);
+      const hidden = parseSpaceHideObjectIds(config);
+      const applied = (id) =>
+        hide ? hidden.has(id) : !siglusObjectPersisted({game: {config}}, id);
+      if (!applied(first) || !applied(last) || applied(first - 1) || applied(last + 1)) {
+        unreadGameexeKeys.push({schema, games: info.games.size, sample: info.sampleKey});
+      }
+      continue;
+    }
     const tmpl = GAMEEXE_TEMPLATE_READERS.find((r) => r.re.test(schema));
     if (tmpl && tmpl.verify(sources)) continue;
     const tokens = schema.split('.').filter((t) => t !== 'NNN');

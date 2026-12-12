@@ -111,7 +111,10 @@ export interface SiglusScene {
 }
 
 export class SiglusGameConfig extends Map<string, string> {
-  constructor(readonly nameEntries: readonly string[]) {
+  constructor(
+    readonly nameEntries: readonly string[],
+    readonly objectEntries?: readonly (readonly [string, string])[],
+  ) {
     super();
   }
 }
@@ -193,7 +196,8 @@ export class SiglusScenePack {
       xorCycle(payload, this.key);
     }
     const names: string[] = [];
-    const config = new SiglusGameConfig(names);
+    const objects: [string, string][] = [];
+    const config = new SiglusGameConfig(names, objects);
     const text = utf16.decode(unpackSiglusLz(payload)).replace(/^\uFEFF/, '');
     for (const match of text.matchAll(/^[ \t]*#([^\r\n=]+?)\s*=([^\r\n]*)/gm)) {
       // Native sscanf formats spell keys with spaces around dots
@@ -204,6 +208,9 @@ export class SiglusScenePack {
       const value = match[2]!.trim();
       // NAMAE is repeatable. Keep the original map lookup and preserve each declaration.
       if (/^NAMAE(?:\.\d+)?$/.test(key)) names.push(value);
+      // A repeated range can override a single slot in between. Map.set alone
+      // would leave the repeated key in its first insertion position.
+      if (key.startsWith('OBJECT.')) objects.push([key, value]);
       config.set(key, value);
     }
     return config;

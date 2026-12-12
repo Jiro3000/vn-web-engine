@@ -57,7 +57,7 @@ test('GinHaru Gameexe schema, message windows and buttons', {skip: !installed}, 
   auditGameexeCoverage(config, GAME_DIR, {
     expectedScreenSize: '1280, 720',
     expectedMwndCount: 4,
-    expectedSpaceHide: [58, 79, 120],
+    expectedSpaceHide: [35, 36, 37, 38, 58, 60, 61, 62, 79, 120],
   });
   assert.equal(config.get('SAVE.CNT'), '171');
   assert.equal(config.get('QUICK_SAVE.CNT'), '11');

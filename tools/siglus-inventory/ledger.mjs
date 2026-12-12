@@ -1891,10 +1891,23 @@ export function buildLedger({
   }
 
   // 5. Emit 100% of observed Gameexe.dat key schemas
-  const gxCross = anchorCrossStatus('parser.gameexe.core');
+  const coreParser = anchorCrossStatus('parser.gameexe.core');
+  const objectParser = anchorCrossStatus('parser.gameexe.extended');
   for (const [schema, gameSet] of [...gameexeCorpus.entries()].sort((a, b) =>
     a[0].localeCompare(b[0]),
   )) {
+    // OBJECT declarations are scanned by the extended loader (Anemoi 0x69d250).
+    const objectKey = schema.startsWith('OBJECT.');
+    const gxCross = objectKey ? objectParser : coreParser;
+    const tsLinks = [{file: 'src/engines/siglus/mwnd.ts'}];
+    if (objectKey) tsLinks.push({file: 'src/formats/siglus/scene-pack.ts'});
+    if (objectKey && schema.endsWith('.SPACE_HIDE')) {
+      tsLinks.push({file: 'src/engines/siglus/display.ts'});
+    } else {
+      tsLinks.push({file: 'src/engines/siglus/player.ts'});
+      if (objectKey && schema !== 'OBJECT.CNT')
+        tsLinks.push({file: 'src/engines/siglus/save-slots.ts'});
+    }
     const tokens = schema.split('.').filter((t) => t !== 'NNN');
     const last = tokens.at(-1);
     const first = tokens[0];
@@ -1913,7 +1926,7 @@ export function buildLedger({
       id: `gameexe:${schema}`,
       kind: 'gameexe_key',
       keySchema: schema,
-      anchorId: 'parser.gameexe.core',
+      anchorId: objectKey ? 'parser.gameexe.extended' : 'parser.gameexe.core',
       corpusUsage: {
         gameCount: gameSet.size,
         games: [...gameSet].sort(),
@@ -1923,7 +1936,7 @@ export function buildLedger({
         modifiedTransitions: gxCross.modifiedTransitions,
         modifiedInLatest: gxCross.modifiedInLatest,
       },
-      tsLinks: [{file: 'src/engines/siglus/mwnd.ts'}, {file: 'src/engines/siglus/player.ts'}],
+      tsLinks,
       dependencyFiles: [],
       testLinks,
       allowlistedNonRuntime: !inSource && allowlisted,
