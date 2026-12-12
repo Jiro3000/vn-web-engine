@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,9 +20,11 @@ import {
   checkLedger,
   evaluateStaleness,
   hashSourceRegion,
+  resolveAnchorForPath,
   resolveDispatchImplemented,
   scanScenePackPaths,
 } from '../tools/siglus-inventory/ledger.mjs';
+import {hashFunctionBody, verifyNativeEvidence} from '../tools/siglus-inventory/native-evidence.mjs';
 import {runSingleMutant} from '../tools/siglus-mutate.mjs';
 
 const H_A = 'a'.repeat(64);
@@ -460,8 +463,82 @@ test('Accurate dispatch-coverage resolver distinguishes implemented non-case han
   assert.equal(resolveDispatchImplemented('command', '63.121', sourceText).implemented, true);
   assert.equal(resolveDispatchImplemented('command', '38.2.-1.*.93.-1.*.38', sourceText).implemented, true);
   assert.equal(resolveDispatchImplemented('command', '83.1.-1.*.2', sourceText).implemented, true);
+  assert.equal(
+    resolveDispatchImplemented('command', '65.13.89', sourceText).handler,
+    'src/engines/siglus/player.ts#command',
+  );
+  assert.equal(resolveDispatchImplemented('command', '65.13.96', sourceText).implemented, false);
   // OS-only platform_boundary stubs and nonexistent opcodes MUST return implemented=false
   assert.equal(resolveDispatchImplemented('command', '46.10', sourceText).implemented, false);
   assert.equal(resolveDispatchImplemented('command', '92.7', sourceText).implemented, false);
   assert.equal(resolveDispatchImplemented('command', '39.99', sourceText).implemented, false);
+});
+
+test('Ledger links nested stages and global aliases to their actual owners', () => {
+  assert.equal(resolveAnchorForPath('49.-1.*.2.-1.*.38').anchor, 'dispatcher.object');
+  assert.equal(resolveAnchorForPath('65.1.6.-1.*.2').anchor, 'dispatcher.group');
+  assert.equal(resolveAnchorForPath('65.-1.*.1.2.-1.*.56').name, 'excall.stage.object');
+  assert.equal(resolveAnchorForPath('65.13.99').anchor, 'dispatcher.excall');
+  assert.equal(resolveAnchorForPath('151').name, 'pen_offset');
+  assert.equal(resolveAnchorForPath('79.2').anchor, 'runtime.frame_action');
+  assert.equal(resolveAnchorForPath('135.-1.*.1').anchor, 'dispatcher.mask');
+});
+
+test('Wrapper pins cannot hide unpinned handlers, dependencies or binary identities', () => {
+  const entry = {
+    tsLinks: [{file: 'wrapper.ts'}],
+    handlerLink: 'src/owner.ts#run',
+    dependencyFiles: ['shared.ts'],
+    nativeEvidence: [{binaryId: 'anemoi'}],
+    verifiedSnapshot: {sourceHashes: {'wrapper.ts': H_A}, binaryHashes: {}},
+  };
+  const pins = {'wrapper.ts': H_A, 'src/owner.ts': H_B, 'shared.ts': H_C};
+  const binaries = {anemoi: {analyzedSha256: H_D}};
+  const check = () => evaluateStaleness(entry, pins, binaries).staleReasons;
+  assert.deepEqual(check(), [
+    'unpinned-handler:src/owner.ts',
+    'unpinned-dependency:shared.ts',
+    'unpinned-binary:anemoi',
+  ]);
+  entry.verifiedSnapshot.sourceHashes['src/owner.ts'] = H_B;
+  entry.verifiedSnapshot.dependencyHashes = {'shared.ts': H_C};
+  entry.verifiedSnapshot.binaryHashes.anemoi = H_D;
+  assert.deepEqual(check(), []);
+  pins['src/owner.ts'] = H_A;
+  assert.match(check()[0], /^source-changed:src\/owner\.ts/);
+  delete entry.verifiedSnapshot;
+  assert.deepEqual(check(), ['missing-snapshot']);
+  assert.equal(evaluateStaleness({nativeEvidence: []}, {}, {}).stale, false);
+});
+
+test('Native evidence hashes only mapped function ranges and rejects incomplete bodies', () => {
+  const image = {
+    imageBase: 0x400000n,
+    bytes: Buffer.from([0, 1, 2, 3, 4, 5]),
+    fileOffset: (rva) => rva + 1,
+  };
+  const fn = {
+    va: '0x400000',
+    byteLength: 3,
+    bodyRanges: [
+      {start: '0x400000', end: '0x400001', byteLength: 2},
+      {start: '0x400004', end: '0x400004', byteLength: 1},
+    ],
+  };
+  const expected = createHash('sha256').update(Buffer.from([1, 2, 5])).digest('hex');
+  assert.equal(hashFunctionBody(image, fn), expected);
+  image.bytes[3] = 0;
+  assert.equal(hashFunctionBody(image, fn), expected);
+  image.bytes[5] = 0;
+  assert.notEqual(hashFunctionBody(image, fn), expected);
+  assert.throws(() => hashFunctionBody(image, {...fn, byteLength: 4}), /Incomplete function body/);
+  const records = [
+    {
+      entryId: 'test',
+      nativeEvidence: [{binaryId: 'anemoi'}],
+      verifiedSnapshot: {binaryHashes: {anemoi: H_B}},
+    },
+  ];
+  const corpus = {binaries: [{id: 'anemoi', analyzedSha256: H_A}]};
+  assert.throws(() => verifyNativeEvidence(records, corpus, ''), /Wrong binary pin/);
 });
