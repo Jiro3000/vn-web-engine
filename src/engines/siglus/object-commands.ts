@@ -742,7 +742,10 @@ export async function siglusObjectCommand(
       return 0;
     }
     const object = objectOf(state, stagePathOf(state, [...source]));
-    if (object) {
+    // Native 0x55ba3b runs init(1) on the target (0x55ba3f) BEFORE resolving
+    // the source (0x54fb90 at 0x55ba58), so a self-copy copies the just-reset
+    // empty object onto itself; the TS slot is dropped like the empty result.
+    if (object && object !== page.get(id!)) {
       const copy = copyObjectOf(state, object);
       pruneExpiredObjectEventsOf(state, copy, performance.now());
       page.set(id!, copy);
@@ -1304,6 +1307,10 @@ export async function siglusObjectCommand(
     const size = siglusResizeCount(n(0), 0x5d1745d, 'object.tr_rep');
     while (trs.length < size) trs.push(255);
     trs.length = size;
+    // Native resize (0x561640) destroys truncated elements incl. their eve
+    // structs, mirroring the tr_rep_eve resize (140) cleanup above.
+    for (const key of object.intEvents?.keys() ?? [])
+      if (key.startsWith('tr_rep:') && Number(key.slice(7)) >= size) object.intEvents?.delete(key);
     return 0;
   }
   if (command === 141 && path[index + 3] === 8) {
@@ -1683,6 +1690,12 @@ export async function siglusObjectCommand(
     if (axis !== 'z') {
       const events = object.offsetEvents?.[axis];
       for (const index of events?.keys() ?? []) if (index >= offsets.length) events?.delete(index);
+    } else {
+      // z_rep events live in intEvents; truncating the shared native vector
+      // (+0xb54) destroys their structs just like the x/y offsetEvents above.
+      for (const key of object.intEvents?.keys() ?? [])
+        if (key.startsWith('z_rep:') && Number(key.slice(6)) >= offsets.length)
+          object.intEvents?.delete(key);
     }
     return 0;
   }
@@ -1700,6 +1713,10 @@ export async function siglusObjectCommand(
     // object.z_rep_eve.resize(n) (0x55a375 -> 0x55dea0)
     const count = Math.max(0, n(0) | 0);
     (object.offsetEventCounts ??= {}).z = count;
+    // Native resize (0x561640 via 0x55dea0) destroys truncated elements;
+    // drop stale z_rep slot events like the x/y resize (112/113) does.
+    for (const key of object.intEvents?.keys() ?? [])
+      if (key.startsWith('z_rep:') && Number(key.slice(6)) >= count) object.intEvents?.delete(key);
     return 0;
   }
   if (command === 114 && path[index + 3] === -1 && path.length === index + 6) {

@@ -45,6 +45,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-mwnd-commands.test.mjs',
   'tests/siglus-system-commands.test.mjs',
   'tests/siglus-native-contracts.test.mjs',
+  'tests/siglus-contracts-object-core.test.mjs',
   'tests/siglus-syscom-commands.test.mjs',
   'tests/siglus-nwa.test.mjs',
   'tests/siglus-omv.test.mjs',
@@ -2525,6 +2526,279 @@ export const MUTATION_CATALOG = [
       '    element.style.clipPath = `inset(${Math.max(0, top)}px ${Math.max(0, width - right)}px ${Math.max(0, height - bottom)}px ${Math.max(0, left)}px)`;',
     replacement:
       '    element.style.clipPath = `inset(${Math.max(0, top)}px ${Math.max(0, right)}px ${Math.max(0, height - bottom)}px ${Math.max(0, left)}px)`;',
+  },
+  // --- objcore (06-contracts-object-core): stage.object core transforms/
+  // color/clip/init pinned in tests/siglus-contracts-object-core.test.mjs ---
+  {
+    id: 'objcore.init-param-tr-255',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'object.init_param (37 -> 0x5f5730) resets transparency to 255 at +0x7ac (0x5f61ef), not 0',
+    target: '  object.transparency = 255;',
+    replacement: '  object.transparency = 0;',
+  },
+  {
+    id: 'objcore.init-param-mask-minus1',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description: 'object.init_param resets mask to -1 at +0x9b8 (0x5f670d), not 0',
+    target: '  object.mask = -1;',
+    replacement: '  object.mask = 0;',
+  },
+  {
+    id: 'objcore.free-resource-type-zero',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description: 'object.free (36 -> 0x5f5100) clears type +0x1ac at 0x5f5120, not type 2',
+    target: '  object.type = 0;',
+    replacement: '  object.type = 2;',
+  },
+  {
+    id: 'objcore.free-text-size-12',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description: 'object.free resets moji size to 12 at 0x5f5131, not 0',
+    target: '    object.text.size = 12;',
+    replacement: '    object.text.size = 0;',
+  },
+  {
+    id: 'objcore.set-pos-z-preserved',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'set_pos 2-arg form (0x55972b edi=0) leaves z at +0x408 untouched, not zeroed',
+    target: 'const nextZ = args.length >= 3 ? n(2) | 0 : object.z;',
+    replacement: 'const nextZ = args.length >= 3 ? n(2) | 0 : 0;',
+  },
+  {
+    id: 'objcore.set-scale-z-conditional',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'set_scale 2-arg form (0x559a25) leaves scale_z at its prior value, not arg2 default 0',
+    target: 'if (args.length >= 3) object.scaleZ = n(2) | 0;',
+    replacement: 'object.scaleZ = n(2) | 0;',
+  },
+  {
+    id: 'objcore.set-rotate-z-conditional',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description: 'set_rotate 2-arg form (0x559b23) leaves rotate_z untouched, not zeroed',
+    target: 'if (args.length >= 3) object.rotateZ = n(2) | 0;',
+    replacement: 'object.rotateZ = n(2) | 0;',
+  },
+  {
+    id: 'objcore.set-center-z-conditional',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description: 'set_center 2-arg form (0x559829) leaves center_z untouched, not zeroed',
+    target: 'if (args.length >= 3) object.centerZ = n(2) | 0;',
+    replacement: 'object.centerZ = n(2) | 0;',
+  },
+  {
+    id: 'objcore.set-center-rep-z-conditional',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description: 'set_center_rep 2-arg form (0x559927) leaves center_rep_z untouched',
+    target: 'if (args.length >= 3) object.centerRepZ = n(2) | 0;',
+    replacement: 'object.centerRepZ = n(2) | 0;',
+  },
+  {
+    id: 'objcore.set-clip-bounds-order',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'set_clip (160 -> 0x559c8e) stores arg2..arg5 to +0x648/+0x674/+0x6a0/+0x6cc in order',
+    target: 'object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];',
+    replacement: 'object.clip = [Number(Boolean(n(0))), n(2) | 0, n(1) | 0, n(3) | 0, n(4) | 0];',
+  },
+  {
+    id: 'objcore.copy-self-reset',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'copy (41 -> 0x55ba3b) inits the target before resolving the source, so self-copy resets',
+    target: 'if (object && object !== page.get(id!)) {',
+    replacement: 'if (object) {',
+  },
+  {
+    id: 'objcore.tr-rep-resize-prunes-eve',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'tr_rep resize (141 -> 0x561640) destroys truncated slot eve structs at the boundary',
+    target:
+      "if (key.startsWith('tr_rep:') && Number(key.slice(7)) >= size) object.intEvents?.delete(key);",
+    replacement:
+      "if (key.startsWith('tr_rep:') && Number(key.slice(7)) > size) object.intEvents?.delete(key);",
+  },
+  {
+    id: 'objcore.z-rep-eve-resize-prunes-eve',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'z_rep_eve resize (114 via 0x55dea0) destroys truncated slot events at the boundary',
+    target:
+      "if (key.startsWith('z_rep:') && Number(key.slice(6)) >= count) object.intEvents?.delete(key);",
+    replacement:
+      "if (key.startsWith('z_rep:') && Number(key.slice(6)) > count) object.intEvents?.delete(key);",
+  },
+  {
+    id: 'objcore.z-rep-resize-prunes-eve',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'z_rep resize (110 via 0x55d9f0) truncates the shared +0xb54 vector incl. eve structs',
+    target:
+      "if (key.startsWith('z_rep:') && Number(key.slice(6)) >= offsets.length)",
+    replacement:
+      "if (key.startsWith('z_rep:') && Number(key.slice(6)) > offsets.length)",
+  },
+  {
+    id: 'objcore.dst-clip-eve-edge',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'dst_clip eve 105..108 read clip[edge+1] (lea +0x644..+0x6c8), not clip[edge]',
+    target: '      () => clip[edge + 1]!,',
+    replacement: '      () => clip[edge]!,',
+  },
+  {
+    id: 'objcore.scale-eve-from-default',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'scale_x eve (67 -> 0x55a478, value +0x53c) defaults its from-value to the 1000 init scale',
+    target: 'const previousScale = object.scale ?? ([1000, 1000] as const);',
+    replacement: 'const previousScale = object.scale ?? ([0, 0] as const);',
+  },
+  {
+    id: 'objcore.intevent-turn-mode-swap',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'intEvent loop (op1/8 -> 0x5d2100) is mode 1 and turn (op2/9 -> 0x5d2140) is mode 2',
+    target: 'mode: op === 1 || op === 8 ? 1 : 2,',
+    replacement: 'mode: op === 1 || op === 8 ? 2 : 1,',
+  },
+  {
+    id: 'objcore.intevent-set-explicit-from',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'intEvent set with arg5 stores it as the from-value (0x55db90 arg vector), not the base',
+    target: 'const from = args.length >= 5 ? n(4) | 0 : getVal();',
+    replacement: 'const from = getVal();',
+  },
+  {
+    id: 'objcore.all-eve-end-clears-events',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'all_eve.end (91.0 -> 0x5fff20) clears every intEvent channel, preserving base values',
+    target: '  object.opacityElapsed = undefined;\n  object.intEvents?.clear();\n}',
+    replacement: '  object.opacityElapsed = undefined;\n}',
+  },
+  {
+    id: 'objcore.patno-eve-from',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'object/core',
+    description:
+      'patno eve (90 -> 0x55a297, value +0x374) reads the current pattern as its from-value',
+    target: 'if (command === 90) return object.pattern;',
+    replacement: 'if (command === 90) return 0;',
+  },
+  {
+    id: 'objcore.blend-clamp-4',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'object/core',
+    description: 'blend setter 0x558d10 clamps to [0,4] (cmovg at 0x558d2f), not [0,255]',
+    target: '? Math.min(4, Math.max(0, raw))',
+    replacement: '? Math.min(255, Math.max(0, raw))',
+  },
+  {
+    id: 'objcore.tonecurve-default-minus1',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'object/core',
+    description: 'tonecurve_no getter defaults to -1 (0x5f671d), not 0',
+    target: 'return object.tonecurveNo ?? -1;',
+    replacement: 'return object.tonecurveNo ?? 0;',
+  },
+  {
+    id: 'objcore.mask-default-minus1',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'object/core',
+    description: 'mask getter defaults to -1 (0x5f670d), not 0',
+    target: 'return object.mask ?? -1;',
+    replacement: 'return object.mask ?? 0;',
+  },
+  {
+    id: 'objcore.color-rate-clamp-255',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'object/core',
+    description: 'color_rate setter 0x558c50 clamps to [0,255], not 128',
+    target:
+      '      const next = Math.min(255, Math.max(0, Number(value) | 0));\n      if ((cp.colorRate ?? 0) !== next) {',
+    replacement:
+      '      const next = Math.min(128, Math.max(0, Number(value) | 0));\n      if ((cp.colorRate ?? 0) !== next) {',
+  },
+  {
+    id: 'objcore.scale-prop-default-1000',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'object/core',
+    description:
+      'scale_x/scale_y property getters default to 1000 (0x5f5bd7), not 0',
+    target: 'return (object.scale ?? [1000, 1000])[property === 12 ? 0 : 1];',
+    replacement: 'return (object.scale ?? [0, 0])[property === 12 ? 0 : 1];',
+  },
+  {
+    id: 'objcore.tr-rep-prop-oob-zero',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'object/core',
+    description:
+      'tr_rep property OOB reads push 0 (bound leaf 0x561710), not the 255 slot default',
+    target: 'return idx >= 0 && idx < trs.length ? (trs[idx] ?? 255) : 0;',
+    replacement: 'return idx >= 0 && idx < trs.length ? (trs[idx] ?? 255) : 255;',
+  },
+  {
+    id: 'objcore.eval-mode0-expiry-boundary',
+    file: 'src/engines/siglus/object-events.ts',
+    area: 'object/core',
+    description:
+      'evalObjectIntEvent mode 0 expires at t == duration (0x5d3d40), not only past it',
+    target: 'if (ev.mode === 0 && t >= ev.duration) return undefined;',
+    replacement: 'if (ev.mode === 0 && t > ev.duration) return undefined;',
+  },
+  {
+    id: 'objcore.eval-ease-in-quadratic',
+    file: 'src/engines/siglus/object-events.ts',
+    area: 'object/core',
+    description:
+      'evalObjectIntEvent easing 1 is quadratic (0x5d3de4 path), not linear',
+    target:
+      'return siglusTruncateInt32((delta * t * t) / ev.duration / ev.duration + ev.from);',
+    replacement: 'return siglusTruncateInt32((delta * t) / ev.duration + ev.from);',
+  },
+  {
+    id: 'objcore.copy-int-events-deep',
+    file: 'src/engines/siglus/object-events.ts',
+    area: 'object/core',
+    description:
+      'copy (0x5f9b80) deep-copies intEvent structs; sharing them leaks target writes',
+    target:
+      'intEvents: object.intEvents && new Map([...object.intEvents].map(([k, v]) => [k, {...v}])),',
+    replacement:
+      'intEvents: object.intEvents && new Map([...object.intEvents].map(([k, v]) => [k, v])),',
+  },
+  {
+    id: 'objcore.prune-expiry-boundary',
+    file: 'src/engines/siglus/object-events.ts',
+    area: 'object/core',
+    description:
+      'pruneExpiredSiglusObjectEvents drops mode-0 events at elapsed == duration+delay',
+    target: 'if (elapsed >= ev.duration + ev.delay) object.intEvents.delete(key);',
+    replacement: 'if (elapsed > ev.duration + ev.delay) object.intEvents.delete(key);',
   },
 ];
 
