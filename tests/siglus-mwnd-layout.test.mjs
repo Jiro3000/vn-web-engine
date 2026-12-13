@@ -186,8 +186,8 @@ test('parseMwndLayout handles NAME_EXTEND_TYPE=1 margins and legacy FORTUNE×WOR
   assert.equal(fw.nameAlign, 0);
   assert.equal(fw.nameAnchorX, 362);
   assert.equal(fw.nameAnchorY, 60);
-  assert.equal(fw.textX, 362 + 32);
-  assert.equal(fw.textY, 124 + 32);
+  assert.equal(fw.textX, 362);
+  assert.equal(fw.textY, 124);
 });
 
 test('computeSpriteOffset and computeWakuButtonOrigin subtract G00 centerX/centerY across all 4 anchors', () => {
@@ -504,4 +504,19 @@ test('computeColorMatrix produces exact Siglus Direct3D affine color transforms'
   const inverted = computeColorMatrix({reverse: 255});
   const [ir, ig, ib] = evalRgb(inverted, [0.25, 0.5, 1]);
   assert.ok(Math.abs(ir - 0.75) < 1e-3 && Math.abs(ig - 0.5) < 1e-3 && Math.abs(ib) < 1e-3);
+});
+
+test('MWND fixed and extending windows select separate dialogue origins', () => {
+  const config = new Map([
+    ['MWND.000.MESSAGE_POS', '365, 128'],
+    ['MWND.000.MESSAGE_MARGIN', '31, 32, 33, 34'],
+  ]);
+  for (const [mode, x, y] of [
+    [0, 365, 128],
+    [1, 31, 32],
+  ]) {
+    config.set('MWND.000.EXTEND_TYPE', String(mode));
+    const layout = parseMwndLayout(config, 0);
+    assert.deepEqual([layout.textX, layout.textY], [x, y]);
+  }
 });

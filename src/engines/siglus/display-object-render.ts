@@ -63,6 +63,7 @@ import {
 import {eventEasing} from './timing.js';
 import {
   siglusAppendColorMatrix,
+  siglusApplyObjectMask,
   siglusColorFilterUrl,
   siglusReverseSubtractFilterUrl,
   siglusToneCurveFilterUrl,
@@ -76,6 +77,7 @@ export interface SiglusDisplayObjectRenderState {
   height: number;
   stage: {ownerDocument: Document; append(...nodes: unknown[]): void};
   signal?: AbortSignal;
+  objectMasks?: SiglusDisplayMaskState['objectMasks'];
   positionTargets?: WeakMap<
     HTMLElement,
     {
@@ -243,23 +245,29 @@ export function siglusDestinationClipLayer(
   object: DrawObject,
   [x, y]: readonly [number, number],
 ): {viewport: HTMLElement; content: HTMLElement} | undefined {
-  if (!object.clip?.[0]) return;
-  const [, left, top, right, bottom] = object.clip;
+  const mask = object.mask === undefined ? undefined : state.objectMasks?.get(object.mask);
+  if (!object.clip?.[0] && !mask?.url) return;
   // Native combines destination rectangles in stage coordinates before drawing the
   // transformed sprite. Keep the viewport outside the object's animated transform.
   const document = state.stage.ownerDocument;
   const viewport = document.createElement('div');
   viewport.dataset.siglusDstClip = '';
   viewport.style.cssText = `position:absolute;left:${-x}px;top:${-y}px;width:${state.width}px;height:${state.height}px;pointer-events:none`;
-  siglusApplyObjectClip(
-    state,
-    viewport,
-    object,
-    'dstClip',
-    [left, top, right, bottom],
-    state.width,
-    state.height,
-  );
+  // A scroll row owns its labels and number sprites. Mask the entire subtree once,
+  // outside the moving object's transform, so the viewport stays fixed on stage.
+  if (mask?.url) siglusApplyObjectMask(state, viewport, mask, 0, 0);
+  if (object.clip?.[0]) {
+    const [, left, top, right, bottom] = object.clip;
+    siglusApplyObjectClip(
+      state,
+      viewport,
+      object,
+      'dstClip',
+      [left, top, right, bottom],
+      state.width,
+      state.height,
+    );
+  }
   if (!x && !y) return {viewport, content: viewport};
   const content = document.createElement('div');
   content.style.cssText = `position:absolute;left:${x}px;top:${y}px;pointer-events:none`;
@@ -626,25 +634,14 @@ export function siglusApplyObjectScale(
       : undefined;
   const staticColorFilter = (cp: DrawObject['colorProps']): string => {
     if (!cp) return '';
-    const needsMatrix =
-      Boolean(cp.colorRate && cp.colorRate > 0) ||
-      Boolean(cp.bright && cp.bright > 0) ||
-      Boolean(cp.addR || cp.addG || cp.addB);
-    if (needsMatrix) {
-      const matrix = computeColorMatrix(cp);
-      return matrix
-        ? siglusColorFilterUrl(state as unknown as SiglusDisplayMaskState, matrix, (filter) =>
-            siglusAppendColorMatrix(filter, matrix),
-          )
-        : '';
-    }
-    const filters: string[] = [];
-    if (cp.mono && cp.mono > 0) filters.push(`grayscale(${Math.min(1, cp.mono / 255).toFixed(3)})`);
-    if (cp.reverse && cp.reverse > 0)
-      filters.push(`invert(${Math.min(1, cp.reverse / 255).toFixed(3)})`);
-    if (cp.dark && cp.dark > 0)
-      filters.push(`brightness(${Math.max(0, 1 - cp.dark / 255).toFixed(3)})`);
-    return filters.join(' ');
+    // Shader 0xa83fa0 samples the original RGB for mono and subtracts
+    // dark per channel. CSS grayscale and brightness use different math.
+    const matrix = computeColorMatrix(cp);
+    return matrix
+      ? siglusColorFilterUrl(state as unknown as SiglusDisplayMaskState, matrix, (filter) =>
+          siglusAppendColorMatrix(filter, matrix),
+        )
+      : '';
   };
   const colorChannelMap: ReadonlyArray<[string, keyof NonNullable<DrawObject['colorProps']>]> = [
     ['ch:73', 'mono'],
@@ -660,121 +657,73 @@ export function siglusApplyObjectScale(
     ['ch:89', 'colorB'],
   ];
   const activeColorEvents = colorChannelMap.flatMap(([ch, prop]) => {
-    const ev = activeEvent(ch);
+    const ev = object.intEvents?.get(ch);
+    if (ev && (ev.mode === 0 ? now >= ev.endAt : ev.duration === 0)) return [];
     return ev ? [[prop, ev] as const] : [];
   });
   if (activeColorEvents.length) {
     const baseCp = {...(object.colorProps ?? {})};
-    const needsAnimatedMatrix =
-      activeColorEvents.length > 1 ||
-      Boolean(toneFilter) ||
-      Boolean(subFilter) ||
-      Boolean(baseCp.colorRate && baseCp.colorRate > 0) ||
-      Boolean(baseCp.bright && baseCp.bright > 0) ||
-      Boolean(baseCp.addR || baseCp.addG || baseCp.addB) ||
-      activeColorEvents.some(
-        ([prop]) =>
-          prop === 'bright' ||
-          prop === 'colorRate' ||
-          prop === 'addR' ||
-          prop === 'addG' ||
-          prop === 'addB' ||
-          prop === 'colorR' ||
-          prop === 'colorG' ||
-          prop === 'colorB',
-      );
-    if (needsAnimatedMatrix) {
-      if (!state.colorFilterSvg) {
-        const svg = document.createElementNS(svgNamespace, 'svg');
-        svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
-        svg.append(document.createElementNS(svgNamespace, 'defs'));
-        state.stage.append(svg);
-        state.colorFilterSvg = svg;
-      }
-      const filterId = `siglus-cm-dyn-${(state.dynamicColorFilterId = (state.dynamicColorFilterId ?? 0) + 1)}`;
-      const filterEl = document.createElementNS(svgNamespace, 'filter');
-      filterEl.id = filterId;
-      filterEl.setAttribute('color-interpolation-filters', 'sRGB');
-      const matrixEl = document.createElementNS(svgNamespace, 'feColorMatrix');
-      matrixEl.setAttribute('type', 'matrix');
-      filterEl.append(matrixEl);
-      state.colorFilterSvg!.firstElementChild!.append(filterEl);
-      const dynUrl = `url(#${filterId})`;
-      element.style.filter = [dynUrl, toneFilter, subFilter].filter(Boolean).join(' ');
-      const identityMatrix = '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0';
-      const sample = (t: number): boolean => {
-        let running = false;
-        const cur = {...baseCp};
-        for (const [prop, ev] of activeColorEvents) {
-          const v = evalObjectIntEvent(ev, t);
-          if (v !== undefined) {
-            cur[prop] = v;
-            running = true;
-          }
+    if (!state.colorFilterSvg) {
+      const svg = document.createElementNS(svgNamespace, 'svg');
+      svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
+      svg.append(document.createElementNS(svgNamespace, 'defs'));
+      state.stage.append(svg);
+      state.colorFilterSvg = svg;
+    }
+    const filterId = `siglus-cm-dyn-${(state.dynamicColorFilterId = (state.dynamicColorFilterId ?? 0) + 1)}`;
+    const filterEl = document.createElementNS(svgNamespace, 'filter');
+    filterEl.id = filterId;
+    filterEl.setAttribute('color-interpolation-filters', 'sRGB');
+    const matrixEl = document.createElementNS(svgNamespace, 'feColorMatrix');
+    matrixEl.setAttribute('type', 'matrix');
+    filterEl.append(matrixEl);
+    state.colorFilterSvg!.firstElementChild!.append(filterEl);
+    const dynUrl = `url(#${filterId})`;
+    element.style.filter = [dynUrl, toneFilter, subFilter].filter(Boolean).join(' ');
+    const identityMatrix = '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0';
+    const sample = (t: number): boolean => {
+      let running = false;
+      const cur = {...baseCp};
+      for (const [prop, ev] of activeColorEvents) {
+        const v = evalObjectIntEvent(ev, t);
+        if (v !== undefined) {
+          cur[prop] = v;
+          running = true;
         }
-        matrixEl.setAttribute('values', computeColorMatrix(cur) ?? identityMatrix);
-        return running;
-      };
-      const stillRunning = sample(now);
-      if (!stillRunning) {
-        filterEl.remove();
-        element.style.filter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
-          .filter(Boolean)
-          .join(' ');
-      } else {
-        let mounted = false;
-        let unmountedTicks = 0;
-        const cleanup = () => filterEl.remove();
-        const tick = () => {
-          if (state.signal?.aborted) {
-            cleanup();
-            return;
-          }
-          if (element.isConnected) mounted = true;
-          else if (mounted || ++unmountedTicks > 8) {
-            cleanup();
-            return;
-          }
-          if (!sample(performance.now())) {
-            cleanup();
-            element.style.filter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
-              .filter(Boolean)
-              .join(' ');
-            return;
-          }
-          requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
       }
+      matrixEl.setAttribute('values', computeColorMatrix(cur) ?? identityMatrix);
+      return running;
+    };
+    const stillRunning = sample(now);
+    if (!stillRunning) {
+      filterEl.remove();
+      element.style.filter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
+        .filter(Boolean)
+        .join(' ');
     } else {
-      // Pure CSS-filter-only single color animation (dark / mono / reverse) via GPU-composited WAAPI.
-      // Emit all active filter functions in consistent order at both endpoints to avoid discrete 50% snaps.
-      const [prop, ev] = activeColorEvents[0]!;
-      const buildFilter = (val: number) => {
-        const cur = {...baseCp, [prop]: val};
-        const parts: string[] = [];
-        if (prop === 'mono' || (cur.mono && cur.mono > 0))
-          parts.push(`grayscale(${Math.max(0, Math.min(1, (cur.mono ?? 0) / 255)).toFixed(3)})`);
-        if (prop === 'reverse' || (cur.reverse && cur.reverse > 0))
-          parts.push(`invert(${Math.max(0, Math.min(1, (cur.reverse ?? 0) / 255)).toFixed(3)})`);
-        if (prop === 'dark' || (cur.dark && cur.dark > 0))
-          parts.push(`brightness(${Math.max(0, 1 - (cur.dark ?? 0) / 255).toFixed(3)})`);
-        return parts.join(' ') || 'none';
+      let mounted = false;
+      let unmountedTicks = 0;
+      const cleanup = () => filterEl.remove();
+      const tick = () => {
+        if (state.signal?.aborted) {
+          cleanup();
+          return;
+        }
+        if (element.isConnected) mounted = true;
+        else if (mounted || ++unmountedTicks > 8) {
+          cleanup();
+          return;
+        }
+        if (!sample(performance.now())) {
+          cleanup();
+          element.style.filter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
+            .filter(Boolean)
+            .join(' ');
+          return;
+        }
+        requestAnimationFrame(tick);
       };
-      const endFilter = buildFilter(ev.target);
-      element.style.filter = endFilter === 'none' ? '' : endFilter;
-      const anim = element.animate(
-        {filter: [buildFilter(ev.from), endFilter]},
-        {
-          duration: ev.duration,
-          delay: ev.delay,
-          easing: eventEasing(ev.easing),
-          fill: 'both',
-          iterations: ev.mode === 0 ? 1 : Infinity,
-          direction: ev.mode === 2 ? 'alternate' : 'normal',
-        },
-      );
-      anim.currentTime = Math.max(0, now - ev.started);
+      requestAnimationFrame(tick);
     }
   } else {
     const staticFilter = [staticColorFilter(object.colorProps), toneFilter, subFilter]

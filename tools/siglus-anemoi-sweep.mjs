@@ -7,18 +7,26 @@
  *   --story      Natural branch-exploring playthroughs from START_SCENE + exhaustive sweep of all 393 story/extra scenes
  *                (0xx_* and 1xx_*) with multi-branch choice exploration and real G00/asset dimension/existence checks.
  *   --sys        Exhaustive EXCALL + direct sweep of all system/UI/config/extra scenes (__sys_*, _*) with strict leak checks.
+ *   --reference-pages  Check the two PC reference pages at their input waits without rendering.
  *   --minigames  Focused sweep of all Hebi-Hebi Panic (___mng_hhp*), UMA Race (___mng_urace*), Koyomi minigames & BBS.
  *   --fuzz       Combinatorial save/load/rewind/multi-slot/mid-wipe/config-toggle/syscom-reset lifecycle fuzzer.
  *   --all        Run all phases (default if no phase flag is passed).
  *
  * Usage:
- *   node tools/siglus-anemoi-sweep.mjs [--all|--assets|--story|--sys|--minigames|--fuzz] [--g00-sample=N] [--json=path]
+ *   node tools/siglus-anemoi-sweep.mjs [--all|--assets|--story|--sys|--reference-pages|--minigames|--fuzz] [--g00-sample=N] [--json=path]
  */
 
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {siglusObjectGraphic} from '../dist/engines/siglus/display-graphics.js';
+import {
+  layoutSiglusCompositeLayers,
+  parseSiglusCompositeSpec,
+} from '../dist/engines/siglus/text-layout.js';
 import path from 'node:path';
+import {SiglusDisplay} from '../dist/engines/siglus/display.js';
 import {SiglusAudio, readSiglusBgmTable} from '../dist/engines/siglus/audio.js';
-import {parseNoSaveObjectIds} from '../dist/engines/siglus/mwnd.js';
+import {computeObjectPlacement, parseNoSaveObjectIds} from '../dist/engines/siglus/mwnd.js';
 import {openSiglusGame, SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {SiglusVm, parseSiglusFlagCounts} from '../dist/engines/siglus/vm.js';
 import {SiglusJoypad} from '../dist/engines/siglus/joypad.js';
@@ -46,9 +54,17 @@ const flagMinigames = argv.includes('--minigames');
 const flagExtra = argv.includes('--extra-scenes');
 const flagOps170 = argv.includes('--ops170');
 const flagFuzz = argv.includes('--fuzz');
+const flagReferences = argv.includes('--reference-pages');
 const flagAll =
   argv.includes('--all') ||
-  (!flagAssets && !flagStory && !flagSys && !flagMinigames && !flagExtra && !flagOps170 && !flagFuzz);
+  (!flagReferences &&
+    !flagAssets &&
+    !flagStory &&
+    !flagSys &&
+    !flagMinigames &&
+    !flagExtra &&
+    !flagOps170 &&
+    !flagFuzz);
 const VERBOSE = argv.includes('--verbose');
 const jsonOutArg = argv.find((a) => a.startsWith('--json='));
 const JSON_OUT = jsonOutArg ? jsonOutArg.split('=')[1] : null;
@@ -175,7 +191,13 @@ function collectGameFiles(dataDir) {
 function makeG00MetaCache(files) {
   const cache = new Map();
   const lookupSingle = async (raw) => {
-    const clean = String(raw ?? '').trim().replace(/\([^)]*\)$/, '').trim().replace(/^g00\//i, '').replace(/\.g00$/i, '').toLowerCase();
+    const clean = String(raw ?? '')
+      .trim()
+      .replace(/\([^)]*\)$/, '')
+      .trim()
+      .replace(/^g00\//i, '')
+      .replace(/\.g00$/i, '')
+      .toLowerCase();
     if (!clean) return null;
     if (cache.has(clean)) return cache.get(clean);
     const key = `g00/${clean}.g00`;
@@ -194,7 +216,13 @@ function makeG00MetaCache(files) {
       if (type === 2 && hdr.byteLength >= 9) {
         cutCount = Math.max(0, view.getInt32(5, true));
       }
-      const meta = {width: width || 1, height: height || 1, cutCount: Math.max(1, cutCount), type, exists: true};
+      const meta = {
+        width: width || 1,
+        height: height || 1,
+        cutCount: Math.max(1, cutCount),
+        type,
+        exists: true,
+      };
       cache.set(clean, meta);
       return meta;
     } catch {
@@ -207,7 +235,10 @@ function makeG00MetaCache(files) {
     const text = String(name ?? '');
     if (!text) return null;
     if (text.includes('|') || text.includes('(')) {
-      const parts = text.split('|').map((p) => p.trim()).filter(Boolean);
+      const parts = text
+        .split('|')
+        .map((p) => p.trim())
+        .filter(Boolean);
       let firstMeta = null;
       let anyMissing = false;
       for (const p of parts) {
@@ -272,7 +303,9 @@ async function runAssetPhase(files, absPaths, game) {
         const idx = await ovkIndex(src);
         for (const [id, entry] of idx) {
           if (entry.offset < 0 || entry.size < 0 || entry.offset + entry.size > src.size) {
-            throw new Error(`OVK entry ${id} out of bounds (${entry.offset}+${entry.size} > ${src.size})`);
+            throw new Error(
+              `OVK entry ${id} out of bounds (${entry.offset}+${entry.size} > ${src.size})`,
+            );
           }
         }
         report.ovk.entries += idx.size;
@@ -288,7 +321,8 @@ async function runAssetPhase(files, absPaths, game) {
         report.omv.total++;
         const prefix = await src.read(0, Math.min(src.size, 65536));
         const hdr = readOmvHeader(prefix, src.size);
-        if (hdr.width <= 0 || hdr.height <= 0) throw new Error(`invalid OMV dims ${hdr.width}x${hdr.height}`);
+        if (hdr.width <= 0 || hdr.height <= 0)
+          throw new Error(`invalid OMV dims ${hdr.width}x${hdr.height}`);
         const {index, stream} = await SiglusOmvIndex.open(src, hdr, prefix);
         if (!index || !stream || hdr.frames <= 0) throw new Error(`0 OMV frames`);
         report.omv.ok++;
@@ -407,7 +441,8 @@ function createHeadlessAudio(files, config, root, saveKey) {
   };
   realAudio.bgmName = () => bgm?.name ?? '';
   realAudio.bgmPlayPosition = () => 0;
-  realAudio.isLoopingBgm = (name) => Boolean(bgm && !bgm.ready && bgm.loop && bgm.name.toLowerCase() === String(name).toLowerCase());
+  realAudio.isLoopingBgm = (name) =>
+    Boolean(bgm && !bgm.ready && bgm.loop && bgm.name.toLowerCase() === String(name).toLowerCase());
   realAudio.pcmStart = (slot, resource, opts = {}) => {
     if (typeof resource === 'string' && !hasAsset(['wav', 'bgm'], resource)) {
       missingAudioAssets.add(`pcm:${resource}`);
@@ -415,7 +450,12 @@ function createHeadlessAudio(files, config, root, saveKey) {
     pcm.set(slot, {
       channel: slot,
       level: realAudio.channelLevel(`pcm:${slot}`),
-      source: {resource, loop: Boolean(opts.loop), volumeType: opts.volumeType, character: opts.character},
+      source: {
+        resource,
+        loop: Boolean(opts.loop),
+        volumeType: opts.volumeType,
+        character: opts.character,
+      },
       ready: Boolean(opts.ready),
     });
   };
@@ -569,7 +609,9 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
     setMessageFont() {},
     setScreenSettings() {},
     setMessageFilter() {},
-    setShortcutKeyDisabled() {},
+    disabledShortcutKeys: new Set(),
+    setShortcutKeyDisabled: SiglusDisplay.prototype.setShortcutKeyDisabled,
+    isShortcutKeyDisabled: SiglusDisplay.prototype.isShortcutKeyDisabled,
     setScenePaused() {},
     setSystemInput() {},
     setMessageDisplayed() {},
@@ -755,7 +797,8 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
     },
     async setObjectMask(slot, name) {
       if (name) {
-        if (!files.has(`g00/${String(name).toLowerCase()}.g00`)) missingGraphics.add(`mask:${name}`);
+        if (!files.has(`g00/${String(name).toLowerCase()}.g00`))
+          missingGraphics.add(`mask:${name}`);
         objectMasks.set(slot, {slot, name, x: 0, y: 0});
       } else {
         objectMasks.delete(slot);
@@ -820,13 +863,43 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
       return buildGraphic(name);
     },
     async savedThumbnail() {
-      return {image: null, width: 320, height: 180, x: 0, y: 0, centerX: 160, centerY: 90, name: 'thumb', cutCount: 1};
+      return {
+        image: null,
+        width: 320,
+        height: 180,
+        x: 0,
+        y: 0,
+        centerX: 160,
+        centerY: 90,
+        name: 'thumb',
+        cutCount: 1,
+      };
     },
     async capturedGraphic() {
-      return {image: null, width, height, x: 0, y: 0, centerX: width >> 1, centerY: height >> 1, name: 'capture', cutCount: 1};
+      return {
+        image: null,
+        width,
+        height,
+        x: 0,
+        y: 0,
+        centerX: width >> 1,
+        centerY: height >> 1,
+        name: 'capture',
+        cutCount: 1,
+      };
     },
     rectangle(w, h, r, g, b, a, x = 0, y = 0) {
-      return {image: null, width: w, height: h, x, y, centerX: 0, centerY: 0, rgba: [r, g, b, a], cutCount: 1};
+      return {
+        image: null,
+        width: w,
+        height: h,
+        x,
+        y,
+        centerX: 0,
+        centerY: 0,
+        rgba: [r, g, b, a],
+        cutCount: 1,
+      };
     },
     async capturePng() {
       return new Uint8Array([137, 80, 78, 71]);
@@ -882,7 +955,12 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
   });
 }
 
-function createHeadlessPlayer(game, files, getG00Meta, {observedCommands, observedProperties, observedGameexe}) {
+function createHeadlessPlayer(
+  game,
+  files,
+  getG00Meta,
+  {observedCommands, observedProperties, observedGameexe},
+) {
   const [width, height] = (game.config.get('SCREEN_SIZE') ?? '1920, 1080')
     .split(',')
     .map((v) => Number(v.trim()) || 0);
@@ -902,7 +980,13 @@ function createHeadlessPlayer(game, files, getG00Meta, {observedCommands, observ
     dispatchEvent: () => true,
   };
 
-  const display = createHeadlessDisplay(game.config, width || 1920, height || 1080, getG00Meta, files);
+  const display = createHeadlessDisplay(
+    game.config,
+    width || 1920,
+    height || 1080,
+    getG00Meta,
+    files,
+  );
   const audio = createHeadlessAudio(files, game.config, root, game.saveKey);
   const controller = new AbortController();
   const player = Object.create(SiglusPlayer.prototype);
@@ -1215,7 +1299,13 @@ function findButtonsInStage(player, group) {
   const scan = (m) => {
     if (!m) return;
     for (const obj of m.values()) {
-      if (obj.button && obj.button.group === group && obj.visible && !obj.disabled && !obj.clickDisable) {
+      if (
+        obj.button &&
+        obj.button.group === group &&
+        obj.visible &&
+        !obj.disabled &&
+        !obj.clickDisable
+      ) {
         buttons.push({id: obj.button.id, name: obj.name ?? '', obj});
       }
       if (obj.children) scan(obj.children);
@@ -1228,16 +1318,21 @@ function findButtonsInStage(player, group) {
 function checkExcallLeaks(player, before) {
   const leaks = [];
   if (player.excallAllocated) leaks.push('excallAllocated=true');
-  if (player.systemObjects && player.systemObjects.size > 0) leaks.push(`systemObjects=${player.systemObjects.size}`);
-  if (player.systemBackObjects && player.systemBackObjects.size > 0) leaks.push(`systemBackObjects=${player.systemBackObjects.size}`);
-  if (player.systemFrontObjects && player.systemFrontObjects.size > 0) leaks.push(`systemFrontObjects=${player.systemFrontObjects.size}`);
+  if (player.systemObjects && player.systemObjects.size > 0)
+    leaks.push(`systemObjects=${player.systemObjects.size}`);
+  if (player.systemBackObjects && player.systemBackObjects.size > 0)
+    leaks.push(`systemBackObjects=${player.systemBackObjects.size}`);
+  if (player.systemFrontObjects && player.systemFrontObjects.size > 0)
+    leaks.push(`systemFrontObjects=${player.systemFrontObjects.size}`);
   if (player.excallFlags.size > 0) leaks.push(`excallFlags=${player.excallFlags.size}`);
-  if (player.excallJoypadModeOverride !== -1) leaks.push(`excallJoypadModeOverride=${player.excallJoypadModeOverride}`);
+  if (player.excallJoypadModeOverride !== -1)
+    leaks.push(`excallJoypadModeOverride=${player.excallJoypadModeOverride}`);
   if (player.systemFont !== undefined) leaks.push('systemFont!=undefined');
   for (const g of player.activeGroups) if (g >= 100_000) leaks.push(`activeGroup=${g}`);
   for (const g of player.cancelGroups) if (g >= 100_000) leaks.push(`cancelGroup=${g}`);
   for (const k of player.groupProps.keys()) if (k.startsWith('65.')) leaks.push(`groupProp=${k}`);
-  for (const [, a] of player.frameActions) if (a.path?.[0] === 65 || a.modalFront) leaks.push('leakedFrameAction');
+  for (const [, a] of player.frameActions)
+    if (a.path?.[0] === 65 || a.modalFront) leaks.push('leakedFrameAction');
   const afterObjKeys = [...player.objects[0].keys()].sort((a, b) => a - b).join(',');
   if (afterObjKeys !== before.objKeys) leaks.push('mainObjectsMutated');
   if (player.stageEffects.size !== before.effects) leaks.push('stageEffectsMutated');
@@ -1245,19 +1340,26 @@ function checkExcallLeaks(player, before) {
   return leaks;
 }
 
-async function runSceneUnit(game, files, getG00Meta, shared, {
-  scene,
-  entry = 0,
-  isExcall = false,
-  choicePick = 0,
-  maxCommands = 25000,
-  maxPages = 400,
-  timeoutMs = 1500,
-  seedFlags = null,
-  scriptedInput = false,
-  preferButtonName = null,
-  verifySaveAtPage = 0,
-}) {
+async function runSceneUnit(
+  game,
+  files,
+  getG00Meta,
+  shared,
+  {
+    scene,
+    entry = 0,
+    isExcall = false,
+    choicePick = 0,
+    maxCommands = 25000,
+    maxPages = 400,
+    timeoutMs = 1500,
+    seedFlags = null,
+    scriptedInput = false,
+    preferButtonName = null,
+    verifySaveAtPage = 0,
+    onPageWait,
+  },
+) {
   const player = createHeadlessPlayer(game, files, getG00Meta, shared);
   await player.loadCgTable();
 
@@ -1389,6 +1491,7 @@ async function runSceneUnit(game, files, getG00Meta, shared, {
   };
   player.pageInput = async () => {
     pages++;
+    if (onPageWait) await onPageWait(player, pages);
     if (verifySaveAtPage > 0 && pages === verifySaveAtPage) {
       const origWait = player.waitAtPage;
       const origNow = performance.now.bind(performance);
@@ -1458,11 +1561,14 @@ async function runSceneUnit(game, files, getG00Meta, shared, {
     parseSiglusFlagCounts(game.config),
   );
 
-  // Seed story flags if requested
+  // Use the VM property path so configured list bounds apply before the first opcode.
   if (seedFlags?.vmFlags) {
+    const frame = player.vm.entry(scene, entry);
     for (const [bank, entries] of Object.entries(seedFlags.vmFlags)) {
       for (const [idx, val] of entries) {
-        player.vm.setFlag?.(Number(bank), idx, val);
+        const path = [Number(bank), -1, idx];
+        player.vm.property(frame, path, val);
+        assert.equal(player.vm.property(frame, path), val, 'Could not seed ' + path.join('.'));
       }
     }
   }
@@ -1566,7 +1672,13 @@ async function runLifecycleFuzzer(game, files, getG00Meta, shared) {
       {name: 'pcm_vol', set: 29, get: 31, vals: [-10, 0, 128, 255, 300], clamp: [0, 255]},
       {name: 'se_vol', set: 32, get: 34, vals: [-10, 0, 128, 255, 300], clamp: [0, 255]},
       {name: 'mov_vol', set: 263, get: 265, vals: [-10, 0, 128, 255, 300], clamp: [0, 255]},
-      {name: 'voice_speed_rate', set: 152, get: 163, vals: [50, 100, 200, 300, 500], clamp: [100, 300]},
+      {
+        name: 'voice_speed_rate',
+        set: 152,
+        get: 163,
+        vals: [50, 100, 200, 300, 500],
+        clamp: [100, 300],
+      },
     ];
     for (const probe of configProbes) {
       for (const v of probe.vals) {
@@ -1575,10 +1687,12 @@ async function runLifecycleFuzzer(game, files, getG00Meta, shared) {
         const got = await callSyscom(probe.get, []);
         if (probe.clamp) {
           const expected = Math.max(probe.clamp[0], Math.min(probe.clamp[1], v));
-          if (got !== expected) failures.push(`config ${probe.name}(${v}): expected ${expected}, got ${got}`);
+          if (got !== expected)
+            failures.push(`config ${probe.name}(${v}): expected ${expected}, got ${got}`);
         } else if (probe.validSet) {
           const expected = probe.validSet.includes(v) ? v : 0;
-          if (got !== expected) failures.push(`config ${probe.name}(${v}): expected ${expected}, got ${got}`);
+          if (got !== expected)
+            failures.push(`config ${probe.name}(${v}): expected ${expected}, got ${got}`);
         }
       }
     }
@@ -1593,9 +1707,27 @@ async function runLifecycleFuzzer(game, files, getG00Meta, shared) {
     await callSyscom(300, [0, 1]); // set_local_extra_switch_onoff
     await callSyscom(57, [0, 2]); // set_local_extra_mode_value
     // Inject live mask & stage effect intEvents before save/load
-    await origCommand({path: [135, -1, 0, 1], args: ['__mask10'], named: [], scene: '010_プロローグ0702', line: 0});
-    await origCommand({path: [135, -1, 0, 2, 0], args: [100, 500, 0, 0], named: [], scene: '010_プロローグ0702', line: 0});
-    await origCommand({path: [38, 4, -1, 0, 17, 0], args: [120, 500, 0, 0], named: [], scene: '010_プロローグ0702', line: 0});
+    await origCommand({
+      path: [135, -1, 0, 1],
+      args: ['__mask10'],
+      named: [],
+      scene: '010_プロローグ0702',
+      line: 0,
+    });
+    await origCommand({
+      path: [135, -1, 0, 2, 0],
+      args: [100, 500, 0, 0],
+      named: [],
+      scene: '010_プロローグ0702',
+      line: 0,
+    });
+    await origCommand({
+      path: [38, 4, -1, 0, 17, 0],
+      args: [120, 500, 0, 0],
+      named: [],
+      scene: '010_プロローグ0702',
+      line: 0,
+    });
 
     const origWait = player.waitAtPage;
     const origNow = performance.now.bind(performance);
@@ -1633,17 +1765,25 @@ async function runLifecycleFuzzer(game, files, getG00Meta, shared) {
         const sAfter1 = player.captureSave(false, true, 0);
         await player.restoreSave({...JSON.parse(JSON.stringify(sAfter1)), waitsForInput: true});
         const sAfter2 = player.captureSave(false, true, 0);
-        const diffs = deepDiff(normalizeSnapshotForDiff(sAfter1), normalizeSnapshotForDiff(sAfter2));
-        if (diffs.length > 0) failures.push(`${label} idempotency diff: ${diffs.slice(0, 4).join('; ')}`);
+        const diffs = deepDiff(
+          normalizeSnapshotForDiff(sAfter1),
+          normalizeSnapshotForDiff(sAfter2),
+        );
+        if (diffs.length > 0)
+          failures.push(`${label} idempotency diff: ${diffs.slice(0, 4).join('; ')}`);
         // Verify script flags survived normal/inner save round-trip
         if (label !== 'end-save' || saved === 1) {
           const nBefore = normalizeSnapshotForDiff(sBefore);
           const nAfter = normalizeSnapshotForDiff(sAfter1);
           if (nBefore.scriptBgmFade !== nAfter.scriptBgmFade) {
-            failures.push(`${label} scriptBgmFade drift: ${nBefore.scriptBgmFade} -> ${nAfter.scriptBgmFade}`);
+            failures.push(
+              `${label} scriptBgmFade drift: ${nBefore.scriptBgmFade} -> ${nAfter.scriptBgmFade}`,
+            );
           }
           if (nBefore.scriptMouseCursorHideOnoff !== nAfter.scriptMouseCursorHideOnoff) {
-            failures.push(`${label} scriptMouseCursorHideOnoff drift: ${nBefore.scriptMouseCursorHideOnoff} -> ${nAfter.scriptMouseCursorHideOnoff}`);
+            failures.push(
+              `${label} scriptMouseCursorHideOnoff drift: ${nBefore.scriptMouseCursorHideOnoff} -> ${nAfter.scriptMouseCursorHideOnoff}`,
+            );
           }
         }
       }
@@ -1654,12 +1794,15 @@ async function runLifecycleFuzzer(game, files, getG00Meta, shared) {
       await callSyscom(249, [0, 0, 0]);
       await callSyscom(180, [0, 'fuzz-slot-0']);
       await callSyscom(67, [0, 2]); // copy 0 -> 2
-      if ((await callSyscom(131, [2])) !== 'fuzz-slot-0') failures.push('copy(0->2) comment mismatch');
+      if ((await callSyscom(131, [2])) !== 'fuzz-slot-0')
+        failures.push('copy(0->2) comment mismatch');
       await callSyscom(249, [1, 0, 0]);
       await callSyscom(180, [1, 'fuzz-slot-1']);
       await callSyscom(22, [1, 2]); // swap 1 <-> 2
-      if ((await callSyscom(131, [1])) !== 'fuzz-slot-0') failures.push('swap(1<->2) slot 1 mismatch');
-      if ((await callSyscom(131, [2])) !== 'fuzz-slot-1') failures.push('swap(1<->2) slot 2 mismatch');
+      if ((await callSyscom(131, [1])) !== 'fuzz-slot-0')
+        failures.push('swap(1<->2) slot 1 mismatch');
+      if ((await callSyscom(131, [2])) !== 'fuzz-slot-1')
+        failures.push('swap(1<->2) slot 2 mismatch');
       await callSyscom(19, [2]); // delete 2
       if ((await callSyscom(69, [2])) !== 0) failures.push('delete(2) slot still exists');
 
@@ -1669,8 +1812,10 @@ async function runLifecycleFuzzer(game, files, getG00Meta, shared) {
       await callSyscom(214, [1]); // autoEnabled
       await callSyscom(221, [1]); // userMessageHidden
       await callSyscom(5, []); // init_syscom_flag
-      if ((await callSyscom(208, [])) !== 0) failures.push('syscom 5 failed to clear autoSkipEnabled');
-      if ((await callSyscom(222, [])) !== 0) failures.push('syscom 5 failed to clear userMessageHidden');
+      if ((await callSyscom(208, [])) !== 0)
+        failures.push('syscom 5 failed to clear autoSkipEnabled');
+      if ((await callSyscom(222, [])) !== 0)
+        failures.push('syscom 5 failed to clear userMessageHidden');
 
       // 5. Mid-EXCALL nested system call + return_to_menu (syscom 235) state cleanliness check
       checks++;
@@ -1689,11 +1834,18 @@ async function runLifecycleFuzzer(game, files, getG00Meta, shared) {
         }
       }
       if (player.autoEnabled) failures.push('syscom 235 (return_to_menu) leaked autoEnabled=true');
-      if (player.autoSkipEnabled) failures.push('syscom 235 (return_to_menu) leaked autoSkipEnabled=true');
-      if (player.scriptBgmFade) failures.push('syscom 235 (return_to_menu) leaked scriptBgmFade=true');
-      if (player.scriptFlag68) failures.push('syscom 235 (return_to_menu) leaked scriptFlag68=true');
-      if (player.stageEffects.size > 0) failures.push(`syscom 235 (return_to_menu) leaked stageEffects=${player.stageEffects.size}`);
-      if (player.maskEvents.size > 0) failures.push(`syscom 235 (return_to_menu) leaked maskEvents=${player.maskEvents.size}`);
+      if (player.autoSkipEnabled)
+        failures.push('syscom 235 (return_to_menu) leaked autoSkipEnabled=true');
+      if (player.scriptBgmFade)
+        failures.push('syscom 235 (return_to_menu) leaked scriptBgmFade=true');
+      if (player.scriptFlag68)
+        failures.push('syscom 235 (return_to_menu) leaked scriptFlag68=true');
+      if (player.stageEffects.size > 0)
+        failures.push(
+          `syscom 235 (return_to_menu) leaked stageEffects=${player.stageEffects.size}`,
+        );
+      if (player.maskEvents.size > 0)
+        failures.push(`syscom 235 (return_to_menu) leaked maskEvents=${player.maskEvents.size}`);
     } catch (err) {
       failures.push(`fuzz exception: ${err?.stack ?? JSON.stringify(err)}`);
     } finally {
@@ -1750,6 +1902,110 @@ async function runLifecycleFuzzer(game, files, getG00Meta, shared) {
 }
 
 // ---------------------------------------------------------------------------
+// Reference images and capture conditions are documented in docs/siglus/anemoi-native-parity.md.
+// Decode only the visible reference objects. Header-only sweep metadata assumes
+// a centered pivot, which would put Spica's face above the viewport.
+async function referencePlacement(files, object) {
+  const resources = new Map();
+  const state = {
+    files,
+    async resource(name) {
+      const file = files.get(`g00/${name.toLowerCase()}.g00`);
+      assert.ok(file, 'Missing reference graphic ' + name);
+      if (!resources.has(file)) resources.set(file, new G00Image(await file.read()));
+      return resources.get(file);
+    },
+    async graphic(name, pattern = 0) {
+      return (await this.resource(name)).frame(pattern);
+    },
+    async compositeGraphic(spec) {
+      const {layers, explicitDim} = parseSiglusCompositeSpec(spec);
+      const loaded = [];
+      for (const layer of layers) {
+        const frame = await siglusObjectGraphic(this, layer.name, layer.pattern, true);
+        assert.ok(frame);
+        loaded.push({...layer, frame});
+      }
+      const layout = layoutSiglusCompositeLayers(loaded, explicitDim);
+      return {
+        x: layout.baseX,
+        y: layout.baseY,
+        centerX: layout.baseCenterX,
+        centerY: layout.baseCenterY,
+      };
+    },
+  };
+  const frame = await siglusObjectGraphic(state, object.name, object.pattern ?? 0);
+  assert.ok(frame);
+  const {placedX, placedY} = computeObjectPlacement(object, frame);
+  return [placedX, placedY];
+}
+
+async function checkReferencePages(game, files, getG00Meta, shared) {
+  const references = [
+    {
+      scene: '010_プロローグ0709',
+      page: 50,
+      textIndex: 165,
+      objects: [
+        [1, 'bg006_09', 0, [-64, -36]],
+        [2, 'cg_rk05_0101', 1000, [0, 0]],
+      ],
+    },
+    {
+      scene: '020_スピカ0009',
+      entry: 10,
+      page: 14,
+      textIndex: 109,
+      seedFlags: {
+        vmFlags: {
+          25: [
+            [107, 1],
+            [108, 1],
+          ],
+        },
+      },
+      objects: [
+        [1, 'bg018_01', 0, [-64, -36]],
+        [3, 'bs2_sp2_base21(0, 0, 0) | bs2_sp2_face001(0, 0, 15)', 302, [-63, -484]],
+      ],
+    },
+  ];
+  for (const ref of references) {
+    let checked = false;
+    const result = await runSceneUnit(game, files, getG00Meta, shared, {
+      scene: ref.scene,
+      entry: ref.entry,
+      seedFlags: ref.seedFlags,
+      maxPages: ref.page,
+      maxCommands: 100000,
+      timeoutMs: 15000,
+      async onPageWait(player, page) {
+        if (page !== ref.page) return;
+        const message = player.display.saveMessage();
+        const strings = game.pack.scene(ref.scene).strings;
+        assert.ok(message.name === strings[ref.textIndex - 1], 'Unexpected speaker');
+        const text = message.text.map((t) => t.text).join('');
+        assert.ok(text.endsWith(strings[ref.textIndex]), 'Unexpected dialogue');
+        // The script can change pose between message dispatch and pageInput.
+        for (const [slot, name, layer, position] of ref.objects) {
+          const object = player.objects[0].get(slot);
+          assert.ok(object?.visible, 'Hidden reference object ' + slot);
+          assert.equal(object.name, name);
+          assert.equal(object.layer, layer);
+          assert.deepEqual(await referencePlacement(files, object), position);
+        }
+        checked = true;
+      },
+    });
+    assert.equal(result.runtimeError, null);
+    assert.ok(checked, ref.scene + ': ' + (result.runtimeError ?? result.stoppedReason));
+    console.log(`  Verified ${ref.scene} page ${ref.page} at input wait`);
+  }
+  return {checked: references.length};
+}
+
+// ---------------------------------------------------------------------------
 // MAIN
 // ---------------------------------------------------------------------------
 async function main() {
@@ -1779,6 +2035,10 @@ async function main() {
     phases: {},
   };
 
+  if (flagReferences || flagAll) {
+    summary.phases.referencePages = await checkReferencePages(game, files, getG00Meta, shared);
+  }
+
   // Phase A: Assets
   if (flagAll || flagAssets) {
     console.log('\n=== PHASE A: 100% Real Asset Validation (anemoi) ===');
@@ -1795,10 +2055,16 @@ async function main() {
     );
     for (const [k, bucket] of Object.entries(a)) {
       if (bucket?.failures?.length) {
-        console.log(`  [FAIL] ${k} failures (${bucket.failures.length}):`, bucket.failures.slice(0, 10));
+        console.log(
+          `  [FAIL] ${k} failures (${bucket.failures.length}):`,
+          bucket.failures.slice(0, 10),
+        );
       }
       if (bucket?.missing?.length) {
-        console.log(`  [WARN] ${k} missing (${bucket.missing.length}):`, bucket.missing.slice(0, 10));
+        console.log(
+          `  [WARN] ${k} missing (${bucket.missing.length}):`,
+          bucket.missing.slice(0, 10),
+        );
       }
     }
   }
@@ -1828,7 +2094,8 @@ async function main() {
       });
       totalCmds += r.cmds;
       totalPages += r.pages;
-      if (r.runtimeError) runtimeErrors.push({scene: `_start[b${pick}]`, err: r.runtimeError.split('\n')[0]});
+      if (r.runtimeError)
+        runtimeErrors.push({scene: `_start[b${pick}]`, err: r.runtimeError.split('\n')[0]});
       saveDiffs.push(...r.saveDiffFailures);
       nanErrors.push(...r.nanViolations);
     }
@@ -1865,7 +2132,8 @@ async function main() {
         });
         totalCmds += r2.cmds;
         totalPages += r2.pages;
-        if (r2.runtimeError) runtimeErrors.push({scene: `${sc}[b${alt}]`, err: r2.runtimeError.split('\n')[0]});
+        if (r2.runtimeError)
+          runtimeErrors.push({scene: `${sc}[b${alt}]`, err: r2.runtimeError.split('\n')[0]});
         nanErrors.push(...r2.nanViolations);
       }
     }
@@ -1884,7 +2152,8 @@ async function main() {
       `  Swept ${storyScenes.length} story scenes (+${multiBranchRuns} alt-choice passes) in ${Date.now() - t0}ms | cmds=${totalCmds} pages=${totalPages} | errs=${runtimeErrors.length} saveDiffs=${saveDiffs.length} NaNs=${nanErrors.length}`,
     );
     for (const e of runtimeErrors.slice(0, 15)) console.log(`  [ERR] ${e.scene}: ${e.err}`);
-    for (const d of saveDiffs.slice(0, 10)) console.log(`  [SAVEDIFF] ${d.scene}@p${d.page}: ${d.diffs.join('; ')}`);
+    for (const d of saveDiffs.slice(0, 10))
+      console.log(`  [SAVEDIFF] ${d.scene}@p${d.page}: ${d.diffs.join('; ')}`);
     for (const n of nanErrors.slice(0, 10)) console.log(`  [NaN] ${n}`);
   }
 
@@ -1938,7 +2207,8 @@ async function main() {
       `  Swept ${sysScenes.length} system/UI scenes in ${Date.now() - t0}ms | cmds=${totalCmds} | errs=${runtimeErrors.length} excallLeaks=${excallLeaks.length} NaNs=${nanErrors.length}`,
     );
     for (const e of runtimeErrors.slice(0, 15)) console.log(`  [ERR] ${e.scene}: ${e.err}`);
-    for (const l of excallLeaks.slice(0, 10)) console.log(`  [LEAK] ${l.scene}: ${l.leaks.join(', ')}`);
+    for (const l of excallLeaks.slice(0, 10))
+      console.log(`  [LEAK] ${l.scene}: ${l.leaks.join(', ')}`);
   }
 
   // Phase B3: Minigames Sweep
@@ -2067,7 +2337,9 @@ async function main() {
                 {
                   name: 'g',
                   type: 2,
-                  frames: [{image: null, width: 32, height: 32, x: 0, y: 0, centerX: 16, centerY: 16}],
+                  frames: [
+                    {image: null, width: 32, height: 32, x: 0, y: 0, centerX: 16, centerY: 16},
+                  ],
                   x: 0,
                   y: 0,
                   visible: true,

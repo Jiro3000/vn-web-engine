@@ -437,16 +437,16 @@ test('updateWaitIcon selects PAGE_ICON_NO on page waits and clears its timer on 
   siglusUpdateWaitIcon(state, true, true);
   assert.equal(appended.length, 1);
   assert.equal(appended[0].dataset.siglusWaitIcon, '7', 'page icon wins on page wait');
-  // Default text-relative anchor: left = 100+400-10, top = 50 + 2*(38+10) - 8.
-  assert.equal(appended[0].style.left, '490px');
-  assert.equal(appended[0].style.top, '138px');
+  // Type zero uses the configured top-left anchor.
+  assert.equal(appended[0].style.left, '0px');
+  assert.equal(appended[0].style.top, '0px');
   assert.ok(state.waitIconTimer !== undefined, 'multi-frame icon arms the cycle timer');
 
   siglusUpdateWaitIcon(state, false);
   assert.equal(state.waitIconElement, undefined, 'hide removes the icon element');
   assert.equal(state.waitIconTimer, undefined, 'hide clears the cycle timer');
 
-  const state2 = makeState({...baseConfig, iconPosType: 1, iconPos: [1, 20, 10]});
+  const state2 = makeState({...baseConfig, iconPosType: 0, iconPos: [1, 20, 10]});
   state2.message.append = (c) => appended.push(c);
   siglusUpdateWaitIcon(state2, true, false);
   const fixed = appended.at(-1);
@@ -455,6 +455,18 @@ test('updateWaitIcon selects PAGE_ICON_NO on page waits and clears its timer on 
   assert.equal(fixed.style.left, '780px');
   assert.equal(fixed.style.top, '10px');
   siglusUpdateWaitIcon(state2, false);
+  const pen = makeState({...baseConfig, iconPosType: 1, iconPos: [3, 250, 75]});
+  pen.textMode = 'native';
+  pen.nativeWaitPen = {x: 456, y: 128};
+  pen.message.append = (c) => appended.push(c);
+  siglusUpdateWaitIcon(pen, true, false);
+  assert.equal(appended.at(-1).style.left, '456px');
+  assert.equal(appended.at(-1).style.top, '128px');
+  siglusUpdateWaitIcon(pen, false);
+  pen.mwndLayout.vertical = true;
+  siglusUpdateWaitIcon(pen, true, false);
+  assert.equal(appended.at(-1).style.left, '446px');
+  siglusUpdateWaitIcon(pen, false);
 });
 
 test('repeating a message filter file preserves its layer until replacement or reset', async () => {
@@ -800,4 +812,45 @@ test('prototype delegates honour plain-object receivers (selectMessageWindow stu
     ['文'],
     'extracted draw runs on the plain receiver',
   );
+});
+
+test('wait icon follows the final scaled DOM line and expands after a transparent first cut', (t) => {
+  t.mock.timers.enable({apis: ['setInterval']});
+  const fragment = {text: 'AB'};
+  const boxes = [
+    {right: 170, bottom: 94, width: 100, height: 19},
+    {right: 108, bottom: 122, width: 38, height: 19},
+  ];
+  const node = {
+    isConnected: true,
+    ownerDocument: {createRange: () => ({selectNode() {}, getClientRects: () => boxes})},
+  };
+  const canvas = fakeCanvas();
+  canvas.width = canvas.height = 1;
+  const frame = {width: 1, height: 1, x: 0, y: 0, centerX: 0, centerY: 0, image: {}};
+  const state = bareState({
+    frameIndex: 0,
+    currentText: [fragment],
+    fragmentDomNodes: new WeakMap([[fragment, node]]),
+    messageTextSize: 38,
+    message: {
+      hidden: false,
+      offsetWidth: 800,
+      offsetHeight: 400,
+      getBoundingClientRect: () => ({width: 400, height: 200, left: 20, top: 30}),
+      append() {},
+    },
+    wakuAssets: new Map([[0, {config: {iconPosType: 1, iconPos: [3, 250, 75], pageIconNo: 0}}]]),
+    waitIcons: new Map([
+      [0, {config: {speed: 40}, frames: [frame, {...frame, width: 81, height: 41}]}],
+    ]),
+    node: () => canvas,
+  });
+  siglusUpdateWaitIcon(state, true);
+  assert.deepEqual([canvas.style.left, canvas.style.top], ['176px', '146px']);
+  t.mock.timers.tick(40);
+  assert.deepEqual([canvas.width, canvas.height], [81, 41]);
+  t.mock.timers.tick(40);
+  assert.deepEqual([canvas.width, canvas.height], [1, 1]);
+  siglusUpdateWaitIcon(state, false);
 });

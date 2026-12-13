@@ -32,6 +32,12 @@ class FakeSvg {
     this.id = '';
     this.firstChild = null;
   }
+  get firstElementChild() {
+    return this.firstChild;
+  }
+  remove() {
+    this.removed = true;
+  }
   setAttribute(key, value) {
     this.attributes[key] = value;
   }
@@ -257,21 +263,27 @@ test('applyObjectMask positions statically relative to the element origin', () =
   assert.equal(element.animations.length, 0);
 });
 
-test('applyObjectMask animates a single axis via WAAPI and samples dual axes via rAF', async (t) => {
-  installDom(t);
+function captureMaskFrames(t) {
   const rafCallbacks = [];
   const previousRaf = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
   Object.defineProperty(globalThis, 'requestAnimationFrame', {
     value: (callback) => rafCallbacks.push(callback),
     configurable: true,
   });
+  t.after(() => {
+    if (previousRaf) Object.defineProperty(globalThis, 'requestAnimationFrame', previousRaf);
+    else delete globalThis.requestAnimationFrame;
+  });
+  return rafCallbacks;
+}
+
+test('applyObjectMask supports WAAPI without a frame clock and samples dual axes with one', (t) => {
+  installDom(t);
   const realNow = performance.now;
   let fakeNow = 1000;
   performance.now = () => fakeNow;
   t.after(() => {
     performance.now = realNow;
-    if (previousRaf) Object.defineProperty(globalThis, 'requestAnimationFrame', previousRaf);
-    else delete globalThis.requestAnimationFrame;
   });
 
   const state = maskState();
@@ -302,6 +314,7 @@ test('applyObjectMask animates a single axis via WAAPI and samples dual axes via
   );
   assert.equal(loop.animations[0].options.iterations, Infinity);
 
+  const rafCallbacks = captureMaskFrames(t);
   // Dual-axis events take the sampled path (native eval truncates at 0x5d3de4).
   const dual = fakeElement();
   const yEvent = {
@@ -317,9 +330,136 @@ test('applyObjectMask animates a single axis via WAAPI and samples dual axes via
   siglusApplyObjectMask(state, dual, {url: 'data:mask', x: 0, y: 0, xEvent, yEvent}, 100, 50);
   assert.equal(dual.style.maskPosition, '-50px 100px');
   assert.equal(rafCallbacks.length, 1);
+  const signed = fakeElement();
+  siglusApplyObjectMask(
+    state,
+    signed,
+    {url: 'data:mask', x: 0, y: 5, xEvent: {...xEvent, mode: 1, duration: -1000, endAt: Infinity}},
+    0,
+    0,
+  );
+  assert.equal(signed.style.maskPosition, '-50px 5px');
+  assert.equal(signed.animations.length, 0);
   fakeNow = 2000; // both one-shot events finished: fall back to the static position.
   rafCallbacks[0]();
   assert.equal(dual.style.maskPosition, '-100px -50px');
+});
+
+test('Anemoi prologue mask ease-out truncates the absolute offset before viewport translation', (t) => {
+  installDom(t);
+  const frames = captureMaskFrames(t);
+  let now = 125.9;
+  t.mock.method(performance, 'now', () => now);
+  const xEvent = {
+    mode: 0,
+    from: 585,
+    target: 685,
+    duration: 500,
+    delay: 0,
+    easing: 2,
+    started: 0,
+    endAt: 500,
+  };
+  const element = fakeElement();
+  siglusApplyObjectMask(maskState(), element, {url: 'data:mask', x: 685, y: 0, xEvent}, 650, 0);
+  // At 125 ms, 628.75 truncates to 628 before subtracting 650.
+  assert.equal(element.style.maskPosition, '-22px 0px');
+  now = 250;
+  frames.shift()();
+  assert.equal(element.style.maskPosition, '10px 0px');
+  now = 500;
+  frames.shift()();
+  assert.equal(element.style.maskPosition, '35px 0px');
+  assert.equal(frames.length, 0);
+});
+
+test('mask turn uses a signed dword period even when the delay starts it mid-cycle', (t) => {
+  installDom(t);
+  t.mock.method(performance, 'now', () => 500);
+  captureMaskFrames(t);
+  const xEvent = {
+    mode: 2,
+    from: 10,
+    target: 110,
+    duration: 0x7fffffff,
+    delay: -0x40000000,
+    easing: 0,
+    started: 0,
+    endAt: Infinity,
+  };
+  const element = fakeElement();
+  siglusApplyObjectMask(maskState(), element, {url: 'data:mask', x: 77, y: 5, xEvent}, 2, 0);
+  // The signed period is -2. An even elapsed time lands at the start.
+  assert.equal(element.style.maskPosition, '8px 5px');
+  assert.equal(element.animations.length, 0);
+});
+
+test('unknown mask easing holds the start through the delay then exposes the base offset', (t) => {
+  installDom(t);
+  let now = 50;
+  const frames = captureMaskFrames(t);
+  t.mock.method(performance, 'now', () => now);
+  const yEvent = {
+    mode: 1,
+    from: 20,
+    target: 120,
+    duration: 100,
+    delay: 50,
+    easing: 5,
+    started: 0,
+    endAt: Infinity,
+  };
+  const element = fakeElement();
+  siglusApplyObjectMask(maskState(), element, {url: 'data:mask', x: 3, y: 77, yEvent}, 0, 2);
+  assert.equal(element.style.maskPosition, '3px 18px');
+  now++;
+  frames.shift()();
+  assert.equal(element.style.maskPosition, '3px 75px');
+  assert.equal(element.animations.length, 0);
+});
+
+test('object shading uses original luminance and subtractive dark in static and animated draws', (t) => {
+  installDom(t);
+  const frames = captureMaskFrames(t);
+  let now = 500;
+  t.mock.method(performance, 'now', () => now);
+  const state = maskState();
+  const draw = (object) => {
+    const el = fakeElement();
+    SiglusDisplay.prototype.applyObjectScale.call(state, el, object, [0, 0]);
+    const filter = state.colorFilterSvg?.firstChild.children.find(
+      (f) => el.style.filter === 'url(#' + f.id + ')',
+    );
+    assert.ok(filter, el.style.filter);
+    return filter;
+  };
+  const still = draw({colorProps: {mono: 128, dark: 96}});
+  assert.equal(still.firstChild.attributes.values, computeColorMatrix({mono: 128, dark: 96}));
+  const loop = draw({
+    colorProps: {dark: 0},
+    intEvents: new Map([
+      [
+        'ch:76',
+        {
+          mode: 1,
+          from: 0,
+          target: 255,
+          duration: 1000,
+          delay: 0,
+          easing: 0,
+          started: 0,
+          endAt: Infinity,
+        },
+      ],
+    ]),
+  });
+  assert.equal(loop.firstChild.attributes.values, computeColorMatrix({dark: 127}));
+  now = 1000;
+  frames.shift()();
+  assert.equal(loop.firstChild.attributes.values, '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0');
+  state.signal = AbortSignal.abort();
+  frames.shift()();
+  assert.equal(loop.removed, true);
 });
 
 test('colorFilterUrl caches by key and builds the hidden SVG defs once', (t) => {
@@ -506,4 +646,23 @@ test('computeColorMatrix matches the native HLSL stage composition (0xa83fa0/0xa
       );
     });
   }
+});
+
+test('a delayed zero-duration mask move holds its start offset until the deadline', () => {
+  const element = fakeElement();
+  const started = performance.now();
+  const xEvent = {
+    mode: 0,
+    from: 5,
+    target: 60,
+    duration: 0,
+    delay: 500,
+    easing: 0,
+    started,
+    endAt: started + 500,
+  };
+  siglusApplyObjectMask(maskState(), element, {url: 'mask', x: 60, y: 3, xEvent}, 0, 0);
+  assert.deepEqual(element.animations[0]?.keyframes.maskPosition, ['5px 3px', '60px 3px']);
+  assert.equal(element.animations[0].options.duration, 0);
+  assert.equal(element.animations[0].options.delay, 500);
 });

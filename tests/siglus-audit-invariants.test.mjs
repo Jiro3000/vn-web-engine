@@ -1,3 +1,4 @@
+import {createSiglusMouseKeyState} from '../dist/engines/siglus/input-state.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +18,11 @@ import {
   selbtnPresentation,
 } from '../dist/engines/siglus/selbtn.js';
 import {layoutObjectText} from '../dist/engines/siglus/object-text.js';
-import {measureSiglusFlick, siglusFlickScene} from '../dist/engines/siglus/flick.js';
+import {
+  SiglusFlickSampler,
+  measureSiglusFlick,
+  siglusFlickScene,
+} from '../dist/engines/siglus/flick.js';
 import {SiglusJoypad} from '../dist/engines/siglus/joypad.js';
 import {SiglusConfiguration} from '../dist/engines/siglus/configuration.js';
 import {
@@ -5086,14 +5091,14 @@ test('stage input, read-only object commands, no-op property writes, and system 
 });
 
 test('Pillar2 #65: flick mm/s uses per-axis device DPI (1.1.141.3 0x6c0770 GetDeviceCaps 88/90)', () => {
-  // At 96 DPI the magnitude is unchanged from the pixel-speed conversion.
+  const inch = 25.39999969303608; // double constant at 0xa86c00 scaled by 1000
   const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ~= ${b}`);
-  close(measureSiglusFlick(96, 0, 1000).millimetresPerSecond, 25.4);
-  close(measureSiglusFlick(0, 96, 1000).millimetresPerSecond, 25.4);
+  close(measureSiglusFlick(96, 0, 1000).millimetresPerSecond, inch);
+  close(measureSiglusFlick(0, 96, 1000).millimetresPerSecond, inch);
   // 144 DPI: 720px in 1s = 720*25.4/144 = 127 mm/s (below the 180 gate),
   // where the old fixed-96 conversion overstated it as 190.5 mm/s.
   const hiDpi = measureSiglusFlick(720, 0, 1000, 144, 144);
-  close(hiDpi.millimetresPerSecond, 127);
+  close(hiDpi.millimetresPerSecond, inch * 5);
   assert.equal(hiDpi.pixelsPerSecond, 720);
   assert.equal(
     siglusFlickScene(
@@ -5107,8 +5112,131 @@ test('Pillar2 #65: flick mm/s uses per-axis device DPI (1.1.141.3 0x6c0770 GetDe
     undefined,
   );
   // Anisotropic: only the Y axis is at 192 DPI.
-  close(measureSiglusFlick(0, 96, 1000, 96, 192).millimetresPerSecond, 12.7);
-  close(measureSiglusFlick(96, 0, 1000, 192, 96).millimetresPerSecond, 12.7);
+  close(measureSiglusFlick(0, 96, 1000, 96, 192).millimetresPerSecond, inch / 2);
+  close(measureSiglusFlick(96, 0, 1000, 192, 96).millimetresPerSecond, inch / 2);
   // Elapsed-0 semantics are preserved through the DPI path.
   assert.equal(measureSiglusFlick(50, 0, 0, 144, 144).millimetresPerSecond, Infinity);
+});
+
+test('page shortcut polling samples a fresh keyboard frame before scanning both banks', () => {
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    vkDown: new Set(),
+    vkPressed: new Set(),
+    vkReleased: new Set(),
+    vkSampledPressed: new Set(),
+    vkSampledReleased: new Set(),
+  });
+  const config = new Map([
+    ['SHORTCUT.CNT', '1'],
+    ['SHORTCUT.000.KEY', '65'],
+    ['SHORTCUT.000.COND', '1'],
+    ['SHORTCUT.000.SCENE', '"menu",0'],
+  ]);
+  const calls = [];
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {
+    display,
+    game: {config},
+    waitingForPage: true,
+    systemMenuEnabled: true,
+    sampleJoypad() {},
+    joypadShortcut: () => 'pad',
+    wait: (value) => calls.push([value, player.pendingSystemShortcut]),
+  });
+  display.recordKeyInput({keyCode: 65, type: 'keydown'});
+  display.recordKeyInput({keyCode: 65, type: 'keyup'});
+  player.pollPageShortcuts();
+  player.pollPageShortcuts();
+  assert.deepEqual(calls, [
+    [7, 'SHORTCUT.000.SCENE'],
+    [7, 'pad'],
+  ]);
+});
+
+test('mouse.next pairs each queued flick with its own release, and input.clear discards gestures', async () => {
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    buttonPointers: new Map(),
+    keys: [createSiglusMouseKeyState(), createSiglusMouseKeyState()],
+    wheelDelta: 0,
+    vkDown: new Set(),
+    vkPressed: new Set(),
+    vkReleased: new Set(),
+    vkSampledPressed: new Set(),
+    vkSampledReleased: new Set(),
+  });
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {display});
+  const command = (...path) => player.command({path, args: [], named: []});
+  const next = () => command(46, 8);
+  const flick = () => command(46, 7, 10);
+  for (const dx of [20, -30]) {
+    display.keys[0].pending.push(true, false);
+    display.recordReleaseGesture(0, measureSiglusFlick(dx, 0, 10));
+  }
+  for (const speed of [2000, 3000]) {
+    await next();
+    assert.equal(await flick(), 0);
+    await next();
+    assert.equal(await command(46, 7, 4), 1);
+    assert.equal(await flick(), 1);
+    assert.equal(await flick(), 1);
+    assert.equal(await command(46, 7, 14), speed);
+  }
+  await command(46, 4);
+  assert.equal(await flick(), 1, 'mouse.clear does not touch +0x30');
+  await next();
+  assert.equal(await flick(), 0);
+  assert.equal(await command(46, 7, 14), 3000, 'release data survives clear and next');
+  display.keys[0].pending.push(true, false);
+  display.recordReleaseGesture(0, measureSiglusFlick(50, 0, 10));
+  await command(86, 2);
+  await next();
+  await next();
+  assert.equal(await flick(), 0);
+});
+
+test('a cancelled Anemoi control cannot release into the next scene or leak a trailing click', async () => {
+  let resets = 0;
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    buttonPointers: new Map(),
+    keys: [createSiglusMouseKeyState(), createSiglusMouseKeyState()],
+    pressed: {id: 1, group: 2},
+    heldButton: {pointerId: 4},
+    onMouseReset: () => resets++,
+  });
+  display.clearMouseInput(true);
+  assert.equal(resets, 1);
+  assert.equal(display.heldButton, undefined);
+  assert.equal(display.pressed, undefined);
+  await Promise.resolve();
+  let stopped = 0;
+  const click = {
+    button: 0,
+    detail: 1,
+    isTrusted: true,
+    pointerId: 4,
+    preventDefault() {},
+    stopImmediatePropagation() {
+      stopped++;
+    },
+  };
+  display.guardPointerClick({...click, detail: 0});
+  display.guardPointerClick({...click, pointerId: 5});
+  assert.equal(stopped, 0);
+  display.guardPointerClick(click);
+  display.guardPointerClick(click);
+  assert.equal(stopped, 1);
+});
+
+test('Anemoi 0x6c0670/0x6c0770 reads the last two rotated positions across 32-bit tick wrap', () => {
+  const sampler = new SiglusFlickSampler();
+  sampler.sample(0, 0, 0xfffffffa);
+  sampler.sample(100, 100, 3);
+  assert.equal(sampler.release(), undefined);
+  sampler.sample(3, 4, 4);
+  sampler.sample(60, 10, 13);
+  assert.equal(sampler.release(2).pixelsPerSecond, 1000);
+  sampler.sample(3, 14, 14);
+  assert.equal(sampler.release().angle, 0);
+  assert.equal(sampler.release().pixelsPerSecond, 1000);
+  assert.equal(measureSiglusFlick(96, 192, 1000, 96, 192).angle, Math.PI / 4);
+  assert.equal(Math.trunc(measureSiglusFlick(480, 0, 1000).millimetresPerSecond), 126);
 });

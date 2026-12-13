@@ -1,3 +1,4 @@
+import type {measureSiglusFlick} from './flick.js';
 import {
   consumeSiglusHold,
   newSiglusHoldEntry,
@@ -9,11 +10,16 @@ import {
 /** Native 1.1.141.3 0x6c0710/0x6c0770/0x6c0c38 down_up_phase (+0x0c): 0=idle, 1=down seen, 2=down-then-up completed. */
 export type SiglusDownUpPhase = 0 | 1 | 2;
 
+export type SiglusFlickMeasurement = ReturnType<typeof measureSiglusFlick>;
+
 export interface SiglusMouseKeyState {
   down: boolean;
   edge?: boolean;
   downUpPhase?: SiglusDownUpPhase;
-  pending: boolean[];
+  // A measured release travels with its edge, even across multiple queued clicks.
+  pending: (boolean | SiglusFlickMeasurement)[];
+  flickActive?: boolean;
+  flick?: SiglusFlickMeasurement;
   hold: SiglusHoldEntry;
 }
 
@@ -48,6 +54,12 @@ export function clearSiglusMouseKeys(keys: readonly SiglusMouseKeyState[], reset
     key.edge = undefined;
     key.downUpPhase = 0;
     key.pending.length = 0;
+    // 0x6c0a10 leaves +0x30 and the doubles at +0x38/+0x40/+0x48
+    // untouched. A browser deactivation additionally drops this history.
+    if (reset) {
+      key.flickActive = false;
+      key.flick = undefined;
+    }
     const hold = key.hold;
     hold.accum = 0;
     hold.state = 0;
@@ -117,7 +129,12 @@ export function sampleSiglusMouseKeys(
   for (const key of keys) {
     // 0x6c0c38: completed on_down_up (phase=2) clears on the next frame; phase=1 persists while held.
     if (key.downUpPhase === 2) key.downUpPhase = 0;
-    const next = key.pending.shift();
+    const event = key.pending.shift();
+    const next = typeof event === 'object' ? false : event;
+    // 0x6c069c expires only the flag. 0x6c07a5 skips measurement
+    // entirely if fewer than two positions have rotated.
+    key.flickActive = typeof event === 'object' && event.millimetresPerSecond >= 180;
+    if (typeof event === 'object') key.flick = event;
     key.edge = next !== undefined && next !== key.down ? next : undefined;
     if (next !== undefined) {
       if (next && !key.down) {
@@ -198,6 +215,19 @@ export function readSiglusMouseButtonState(
   command: number,
 ): number | undefined {
   switch (command) {
+    // 0x553389–0x5533fb exposes the sampled release without consuming it.
+    case 0:
+      return Math.trunc((180 - ((key.flick?.angle ?? 0) / Math.fround(Math.PI)) * 180) * 10);
+    case 10:
+      return Number(key.flickActive ?? false);
+    case 14:
+    case 15: {
+      // cvttsd2si (0x6c08f4/0x6c08e1) returns INT32_MIN for overflow and NaN.
+      const value = Math.trunc(
+        (command === 14 ? key.flick?.pixelsPerSecond : key.flick?.millimetresPerSecond) ?? 0,
+      );
+      return value >= -2147483648 && value <= 2147483647 ? value : -2147483648;
+    }
     case 1: // on_down ([edx+0x04] == 1)
       return Number(key.edge === true);
     case 4: // on_up ([edx+0x08] == 1)

@@ -9,7 +9,11 @@ import {
 } from './object-events.js';
 import {isInSiglusWipeRange, type RealCounter} from './world-state.js';
 import {siglusPromoteStageEffectsOnWipe, type SiglusScreenEffectState} from './screen-effects.js';
-import {pruneDeadSiglusButtonGroups, type SiglusButtonGroupState} from './button-groups.js';
+import {
+  pruneDeadSiglusButtonGroups,
+  type SiglusButtonGroupState,
+  type SiglusPendingGroup,
+} from './button-groups.js';
 import {parseLayerOrders} from './mwnd.js';
 import {proceduralWipeMask, type CustomMaskWipe} from './wipe.js';
 import {configIntPrefix, type WipeRange} from './syscom-state.js';
@@ -92,7 +96,8 @@ export interface SiglusWipePipelineState {
   objectMoves?: Set<DrawObject>;
   activeGroups: Set<number>;
   cancelGroups: Set<number>;
-  backButtonGroups: Map<number, boolean>;
+  backButtonGroups: Map<number, SiglusPendingGroup>;
+  groupCancelSe?: Map<number, number>;
   decisions: Map<number, number>;
   lastGroupResults?: Map<number, number>;
   lastGroupActions?: Map<number, number>;
@@ -360,6 +365,8 @@ export function siglusPromoteWipeButtonGroups(state: SiglusWipePipelineState): v
     state.activeGroups.add(group);
     if (cancel) state.cancelGroups.add(group);
     else state.cancelGroups.delete(group);
+    if (typeof cancel === 'object') (state.groupCancelSe ??= new Map()).set(group, cancel.cancelSe);
+    else state.groupCancelSe?.delete(group);
     state.decisions.delete(group);
     state.lastGroupResults?.delete(group);
     state.lastGroupActions?.delete(group);

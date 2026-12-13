@@ -3,11 +3,15 @@ import type {DrawObject} from './display.js';
 
 export const EXCALL_GROUP_OFFSET = 100_000;
 
+// Older saves store only the cancel flag. Preserve that representation
+// unless start_cancel supplies an explicit sound (including sound zero).
+export type SiglusPendingGroup = boolean | {cancelSe: number};
+
 export interface SiglusButtonGroupState {
   activeGroups: Set<number>;
   cancelGroups: Set<number>;
   groupCancelSe?: Map<number, number>;
-  backButtonGroups?: Map<number, boolean>;
+  backButtonGroups?: Map<number, SiglusPendingGroup>;
   decisions: Map<number, number>;
   lastGroupResults?: Map<number, number>;
   lastGroupActions?: Map<number, number>;
@@ -65,6 +69,19 @@ export function decideSiglusButtonGroup(
   return true;
 }
 
+function initGroupProperties(state: SiglusButtonGroupState, prefix: string): void {
+  // 0x5d186f, 0x5d187f and 0x5d188c write just this receiver's
+  // order, layer and cancel priority. Another page may reuse its index.
+  for (const member of [8, 13, 14]) state.groupProps?.delete(`${prefix}.${member}`);
+}
+
+export function clearGroupPageProperties(state: SiglusButtonGroupState, page: string): void {
+  if (!state.groupProps) return;
+  const prefix = page + '.6.-1.';
+  for (const key of state.groupProps.keys())
+    if (key.startsWith(prefix)) state.groupProps.delete(key);
+}
+
 /**
  * Native 1.1.141.3 0x5668e0 (objbtngroup dispatcher) -> 0x5d1860 (init) / 0x5d1900 (start).
  * Returns `{value, syncActive}` so callers sync active groups with the display only when needed.
@@ -77,7 +94,33 @@ export function executeSiglusButtonGroupCommand(
   propKeyPrefix: string | undefined,
   readLiveButton: (group: number, pressed: boolean) => number,
 ): {value: Value | undefined; syncActive: boolean} {
-  const baseGroup = group >= EXCALL_GROUP_OFFSET ? group - EXCALL_GROUP_OFFSET : group;
+  // The back page shares the native dispatch table, but cannot receive
+  // a front-page hit or decision while waiting for a wipe.
+  if (propKeyPrefix?.startsWith('37.6.-1.')) {
+    const pending = (state.backButtonGroups ??= new Map());
+    switch (command) {
+      case 2:
+      case 10: {
+        const cancelSe = command === 10 && args.length ? Number(args[0]) | 0 : -1;
+        pending.set(group, cancelSe >= 0 ? {cancelSe} : command === 10);
+        state.groupProps?.delete(propKeyPrefix + '.14');
+        return {value: 0, syncActive: false};
+      }
+      case 4:
+      case 5:
+        pending.delete(group);
+        if (command === 4) initGroupProperties(state, propKeyPrefix);
+        return {value: 0, syncActive: false};
+      case 3:
+        return {value: -2, syncActive: false};
+      case 6:
+      case 7:
+        return {value: -1, syncActive: false};
+      case 15:
+      case 16:
+        return {value: 0, syncActive: false};
+    }
+  }
   switch (command) {
     case 2: // start (0x5668e0 -> 0x5d1900: clears cancel flag, cancel_priority, and resets decided=-2)
     case 10: // start_cancel (0x5668e0: sets cancel flag +0x143=1, cancel_se_no +0x130, decided=-2)
@@ -115,18 +158,7 @@ export function executeSiglusButtonGroupCommand(
         state.lastGroupActions?.delete(group);
         state.groupHitNos?.delete(group);
         state.groupPushedNos?.delete(group);
-        if (state.groupProps) {
-          for (const key of [...state.groupProps.keys()]) {
-            const isEx = group >= EXCALL_GROUP_OFFSET;
-            if (
-              isEx
-                ? key.startsWith('65.') && key.includes(`.6.-1.${baseGroup}.`)
-                : !key.startsWith('65.') && key.includes(`.6.-1.${baseGroup}.`)
-            ) {
-              state.groupProps.delete(key);
-            }
-          }
-        }
+        if (propKeyPrefix) initGroupProperties(state, propKeyPrefix);
       }
       return {value: 0, syncActive: true};
     case 6: // get_hit_no (+0x1cc sticky field read at 0x566a94)
@@ -166,6 +198,8 @@ export function resetSiglusButtonGroups(
   excall: boolean,
   readLiveButton: (group: number, pressed: boolean) => number,
 ): boolean {
+  // Alloc/free includes entries with only properties and no active button.
+  for (const page of excall ? ['65.1', '65.2'] : ['38']) clearGroupPageProperties(state, page);
   const groups = new Set<number>([
     ...state.activeGroups,
     ...state.cancelGroups,

@@ -13,8 +13,9 @@ import {
   type SiglusPcmCheckpoint,
 } from './audio.js';
 import {readCaptureBmpFlags} from './capture.js';
-import {measureSiglusFlick, siglusFlickScene} from './flick.js';
+import {SiglusFlickSampler, siglusFlickScene} from './flick.js';
 import {
+  clearGroupPageProperties,
   decideSiglusButtonGroup,
   executeSiglusButtonGroupCommand,
   pruneDeadSiglusButtonGroups,
@@ -23,6 +24,7 @@ import {
   stickySiglusGroupHitNo,
   stickySiglusGroupPushedNo,
   type SiglusButtonGroupState,
+  type SiglusPendingGroup,
 } from './button-groups.js';
 import {evalSiglusConfirmCancelInput, evalSiglusDirectionInput} from './input-state.js';
 import {SiglusJoypad} from './joypad.js';
@@ -111,6 +113,10 @@ export {
   type SiglusObjectCommandsDisplay,
   type SiglusObjectCommandsState,
 };
+import {
+  visitSiglusMovieObjects,
+  type SiglusObjectMediaCommandsState,
+} from './object-media-commands.js';
 export {
   siglusClearEmoteSlots,
   siglusClearObjectButtonCall,
@@ -667,7 +673,7 @@ interface PlayerSave {
     mouseCursorNo?: number;
     scriptFont?: ScriptFontOverride;
     scriptFlag30?: boolean;
-    backButtonGroups?: [number, boolean][];
+    backButtonGroups?: [number, SiglusPendingGroup][];
     systemSkipDisabled?: boolean;
     quakeStopped?: boolean;
     cgTableDisabled?: boolean;
@@ -889,12 +895,6 @@ export class SiglusPlayer {
   private systemMenuEnabled = true;
   private userMessageHidden = false;
   private inputSampled = false;
-  private readonly pointerFlicks = [undefined, undefined] as (
-    ReturnType<typeof measureSiglusFlick> | undefined
-  )[];
-  private readonly pointerFlickPending = [false, false];
-  private readonly pointerFlickActive = [false, false];
-
   private sampleJoypad(): void {
     const navigator = this.root.ownerDocument.defaultView?.navigator;
     let gamepad: Gamepad | undefined;
@@ -928,10 +928,6 @@ export class SiglusPlayer {
   private sampleInputNow(): void {
     this.display.sampleInput();
     this.sampleJoypad();
-    for (const button of [0, 1]) {
-      this.pointerFlickActive[button] = this.pointerFlickPending[button]!;
-      this.pointerFlickPending[button] = false;
-    }
   }
   private readonly filterDefaults: [number, number, number, number];
   private readonly filterColor: [number, number, number, number];
@@ -939,7 +935,7 @@ export class SiglusPlayer {
   private readonly activeGroups = new Set<number>();
   private readonly cancelGroups = new Set<number>();
   private readonly groupCancelSe = new Map<number, number>();
-  private readonly backButtonGroups = new Map<number, boolean>();
+  private readonly backButtonGroups = new Map<number, SiglusPendingGroup>();
   private readonly decisions = new Map<number, number>();
   private readonly lastGroupResults = new Map<number, number>();
   private readonly lastGroupActions = new Map<number, number>();
@@ -1059,6 +1055,13 @@ export class SiglusPlayer {
   private currentCastCostumes: (string | null)[] = [];
   private pendingBackground?: SiglusBackground;
   private stagedBackground?: SiglusBackground;
+
+  private get needsFrameTick(): boolean {
+    if (this.tickingFrameActions) return false;
+    if (this.frameActions?.size) return true;
+    for (const movie of this.objectMovies ?? []) if (movie.needsEndCheck) return true;
+    return false;
+  }
 
   private get skipping(): boolean {
     return siglusMessageSkipping(this as unknown as SiglusMwndFlowState);
@@ -1402,22 +1405,7 @@ export class SiglusPlayer {
     ) {
       const pollShortcuts = () => {
         if (this.controller.signal.aborted) return;
-        if (this.waitingForPage && this.wait && !this.systemCallActive && !this.historyOpen) {
-          this.sampleJoypad();
-          if (this.systemMenuEnabled && !this.userMessageHidden) {
-            // Pillar2 #905 (0x632ce0): the keyboard SHORTCUT bank is scanned
-            // before the joypad bank under the shared head gates. Neither
-            // bank is gated on joypad mode in the native dispatch (the
-            // joypad bank at 0x632e0a follows the keyboard bank in the same
-            // function); only the X_MENU_SCENE fallback inside
-            // joypadShortcut carries the 0x62f510 gate from 0x633fe2.
-            const shortcut = this.keyboardShortcut() ?? this.joypadShortcut();
-            if (shortcut) {
-              this.pendingSystemShortcut = shortcut;
-              this.wait(7);
-            }
-          }
-        }
+        this.pollPageShortcuts();
         requestAnimationFrame(pollShortcuts);
       };
       requestAnimationFrame(pollShortcuts);
@@ -1626,6 +1614,26 @@ export class SiglusPlayer {
     await this.runSystemScene(name, label?.split('"')[1] ?? Number(label ?? 0));
   }
 
+  private pollPageShortcuts(): void {
+    if (this.waitingForPage && this.wait && !this.systemCallActive && !this.historyOpen) {
+      if (this.game.config.has('SHORTCUT.CNT')) this.display.sampleKeyInput();
+      this.sampleJoypad();
+      if (this.systemMenuEnabled && !this.userMessageHidden) {
+        // Pillar2 #905 (0x632ce0): the keyboard SHORTCUT bank is scanned
+        // before the joypad bank under the shared head gates. Neither
+        // bank is gated on joypad mode in the native dispatch (the
+        // joypad bank at 0x632e0a follows the keyboard bank in the same
+        // function); only the X_MENU_SCENE fallback inside
+        // joypadShortcut carries the 0x62f510 gate from 0x633fe2.
+        const shortcut = this.keyboardShortcut() ?? this.joypadShortcut();
+        if (shortcut) {
+          this.pendingSystemShortcut = shortcut;
+          this.wait(7);
+        }
+      }
+    }
+  }
+
   private keyboardShortcut(): string | undefined {
     return siglusKeyboardShortcut(this as unknown as SiglusCursorShortcutState);
   }
@@ -1637,36 +1645,31 @@ export class SiglusPlayer {
   private installFlickInput(): void {
     const {stage} = this.display;
     const {signal} = this.controller;
-    type Sample = {x: number; y: number; time: number};
+    let sampler: SiglusFlickSampler | undefined;
     let pointerId: number | undefined;
     let buttonIndex: number | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
-    let previous: Sample | undefined;
-    let latest: Sample | undefined;
     let position: {x: number; y: number} | undefined;
-    let suppressClick = false;
     const stop = () => {
       clearInterval(timer);
       timer = undefined;
       pointerId = undefined;
       buttonIndex = undefined;
-      previous = undefined;
-      latest = undefined;
+      sampler = undefined;
       position = undefined;
     };
     const sample = () => {
       if (!position) return;
-      previous = latest;
-      latest = {...position, time: performance.now()};
+      sampler?.sample(position.x, position.y, performance.now());
     };
     stage.addEventListener(
       'pointerdown',
       (event) => {
         if (!event.isPrimary || (event.button !== 0 && event.button !== 2)) return;
         stop();
+        sampler = new SiglusFlickSampler();
         pointerId = event.pointerId;
         buttonIndex = event.button === 0 ? 0 : 1;
-        this.pointerFlicks[buttonIndex] = undefined;
         position = {x: event.clientX, y: event.clientY};
         sample();
         timer = setInterval(sample, 10);
@@ -1680,38 +1683,21 @@ export class SiglusPlayer {
       },
       {signal},
     );
+    this.display.onMouseReset = stop;
     stage.addEventListener('pointercancel', stop, {signal});
     stage.addEventListener('pointerleave', stop, {signal});
     stage.addEventListener(
       'pointerup',
       (event) => {
         if (event.pointerId !== pointerId || buttonIndex === undefined) return;
-        const origin = previous ?? latest;
-        // Native 0x6c0770 measures physical pointer deltas against screen DC DPI
-        // (LOGPIXELSX/Y). Browser clientX/Y are in 96-DPI CSS pixels, so scale
-        // both deltas and DPI by devicePixelRatio to match physical px/s and
-        // keep mm/s invariant across HiDPI/Retina displays.
-        const view = stage.ownerDocument.defaultView;
-        const ratio =
-          view && Number.isFinite(view.devicePixelRatio) && view.devicePixelRatio > 0
-            ? view.devicePixelRatio
-            : 1;
-        const measurement =
-          origin &&
-          measureSiglusFlick(
-            (event.clientX - origin.x) * ratio,
-            (event.clientY - origin.y) * ratio,
-            performance.now() - origin.time,
-            96 * ratio,
-            96 * ratio,
-          );
-        this.pointerFlicks[buttonIndex] = measurement;
-        this.pointerFlickPending[buttonIndex] = (measurement?.millimetresPerSecond ?? 0) >= 180;
+        const measurement = sampler?.release(stage.ownerDocument.defaultView?.devicePixelRatio);
+        if (measurement) this.display.recordReleaseGesture(buttonIndex, measurement);
         const scene =
           buttonIndex === 0 && measurement && siglusFlickScene(this.game.config, measurement);
         stop();
         if (
           !scene ||
+          this.display.pointerConsumed(event.pointerId) ||
           !this.waitingForPage ||
           !this.wait ||
           !this.systemMenuEnabled ||
@@ -1721,22 +1707,11 @@ export class SiglusPlayer {
           stage.ownerDocument.getSelection()?.isCollapsed === false
         )
           return;
-        suppressClick = true;
-        setTimeout(() => (suppressClick = false), 0);
+        this.display.consumePointer(event.pointerId);
         this.pendingSystemShortcut = scene;
         this.wait(7);
       },
       {signal},
-    );
-    stage.addEventListener(
-      'click',
-      (event) => {
-        if (!suppressClick) return;
-        suppressClick = false;
-        event.stopImmediatePropagation();
-        event.preventDefault();
-      },
-      {capture: true, signal},
     );
     signal.addEventListener('abort', stop, {once: true});
   }
@@ -2575,7 +2550,7 @@ export class SiglusPlayer {
         let deadline = !autoActive || waitingForVoice ? undefined : performance.now() + autoWaitMs;
         do {
           this.waitingForPage = false;
-          if (this.frameActions.size && !this.skipping) {
+          if (this.needsFrameTick && !this.skipping) {
             await this.tickFrameActions();
             await this.renderObjects();
           }
@@ -2599,19 +2574,25 @@ export class SiglusPlayer {
             deadline =
               performance.now() + siglusAutoModeVoiceWaitMs(this as unknown as SiglusMwndFlowState);
           }
-          // Give Read Skip a browser frame and keep its button between consecutive pages.
-          result =
-            readSkipping && showControls
-              ? await this.delay(16, true, false)
-              : await this.delay(
-                  waitingForVoice
-                    ? 100
-                    : deadline === undefined
-                      ? undefined
-                      : deadline - performance.now(),
-                  true,
-                );
-          if (result === 0 && waitingForVoice) result = 6;
+          // Idle dialogue can have live callbacks and non-looping movie
+          // children. A frame timeout refreshes the page without advancing it.
+          if (readSkipping && showControls) {
+            result = await this.delay(16, true, false);
+          } else {
+            const ticking = this.needsFrameTick && !this.skipping;
+            const remaining = waitingForVoice
+              ? 100
+              : deadline === undefined
+                ? undefined
+                : deadline - performance.now();
+            result = await this.delay(ticking ? Math.min(16, remaining ?? 16) : remaining, true);
+            if (
+              result === 0 &&
+              (waitingForVoice ||
+                (ticking && (deadline === undefined || performance.now() < deadline)))
+            )
+              result = 6;
+          }
         } while (result === 6);
       } finally {
         preload?.abort();
@@ -3565,7 +3546,6 @@ export class SiglusPlayer {
       }
       this.invalidateMainObjects();
     }
-    this.releaseUnusedObjectMovies?.();
     this.messageObjects?.clear();
     for (const [window, savedObjects] of save.messageObjects ?? []) {
       const objs = new Map<number, DrawObject>();
@@ -3639,6 +3619,8 @@ export class SiglusPlayer {
         faces.set(id, await this.deserializeDrawObject(face, true));
       this.messageFaces.set(window, faces);
     }
+    // The old message pages can keep decoders alive until both maps are replaced.
+    this.releaseUnusedObjectMovies?.();
     const waitsForInput = save.waitsForInput ?? true;
     if (waitsForInput) {
       const message = save.message;
@@ -4514,9 +4496,6 @@ export class SiglusPlayer {
     );
   }
 
-  // Native object-advance leaf 0x5fb290 movie tail (0x5fb9d6): at end of
-  // non-looping playback, auto_free objects are freed (0x5f5100) and
-  // others pause (+0x26b=1). Runs every frame tick regardless of waits.
   private effectiveMouseCursor(): number {
     return siglusEffectiveMouseCursor(this as unknown as SiglusCursorShortcutState);
   }
@@ -4529,32 +4508,46 @@ export class SiglusPlayer {
     siglusUpdateMouseCursor(this as unknown as SiglusCursorShortcutState);
   }
 
+  // Native object-advance leaf 0x5fb290 movie tail (0x5fb9d6): at end of
+  // non-looping playback, auto_free objects are freed (0x5f5100) and
+  // others pause (+0x26b=1). Runs every frame tick regardless of waits.
   private sweepEndedMovies(): void {
     this.updateMouseCursor();
     this.audio?.processPendingBgmResume?.();
-    const pages: Map<number, DrawObject>[] = [];
-    if (this.objects?.[0]) pages.push(this.objects[0]);
-    if (this.objects?.[1]) pages.push(this.objects[1]);
-    if (this.systemObjects) pages.push(this.systemObjects);
-    if (this.systemBackObjects) pages.push(this.systemBackObjects);
-    if (this.messageObjects) for (const p of this.messageObjects.values()) pages.push(p);
-    if (this.messageFaces) for (const p of this.messageFaces.values()) pages.push(p);
-    for (const page of pages) {
-      for (const [id, object] of [...page]) {
-        const movie = object.movie;
-        if (!movie || !object.movieMeta || object.movieMeta.loop) continue;
+    let removed = false;
+    visitSiglusMovieObjects(
+      this as unknown as SiglusObjectMediaCommandsState,
+      (object, page, id, owner) => {
+        const movie = object.movie!;
+        if (!object.movieMeta || object.movieMeta.loop) return;
         const duration = movie.duration | 0;
-        if (duration <= 0 || movie.rawTime < duration) continue;
-        if (object.movieMeta.autoFree) {
-          if (page.get(id) !== object) continue;
-          page.delete(id);
-          this.markObjectsDirty([38, 2, -1, id]);
-          this.releaseUnusedObjectMovies();
-        } else if (movie.playing) {
+        if (duration <= 0 || movie.rawTime < duration) return;
+        if (!object.movieMeta.autoFree) {
+          // playing already reports false once the last frame is reached.
           movie.pause();
+          return;
         }
-      }
-    }
+        page.delete(id);
+        removed = true;
+        switch (owner) {
+          case 'main':
+            this.invalidateMainObjects();
+            break;
+          case 'modal':
+            this.systemFrontObjectsDirty = true;
+            break;
+          case 'system':
+            this.markObjectsDirty([65, 1, 2, -1, id]);
+            break;
+          case 'message':
+            this.messageObjectsDirty = true;
+            break;
+          case 'back':
+            break;
+        }
+      },
+    );
+    if (removed) this.releaseUnusedObjectMovies();
   }
 
   private async tickFrameActions(): Promise<void> {
@@ -5347,6 +5340,7 @@ export class SiglusPlayer {
     ) {
       // 1.1.141.3 0x566580 lines 2258-2270: stage.objbtngroup.alloc(1)/free(2).
       if (root === 37) {
+        clearGroupPageProperties(this as unknown as SiglusButtonGroupState, '37');
         for (const group of [...this.backButtonGroups.keys()]) {
           if (group < 100_000) this.backButtonGroups.delete(group);
         }
@@ -5355,29 +5349,11 @@ export class SiglusPlayer {
       }
       return 0;
     }
-    if (root === 38 && member === 6 && path.length === 5 && path[2] === -1) {
-      const propKeyPrefix = `38.6.-1.${path[3]}`;
-      if (path[4] === 0 || path[4] === 1)
+    if ((root === 37 || root === 38) && member === 6 && path.length === 5 && path[2] === -1) {
+      const propKeyPrefix = `${root}.6.-1.${path[3]}`;
+      if (root === 38 && (path[4] === 0 || path[4] === 1))
         return this.selectGroup(path[3]!, path[4] === 1, args, propKeyPrefix);
       return this.groupCommand(path[3]!, path[4]!, args, propKeyPrefix);
-    }
-    if (root === 37 && member === 6 && path.length === 5 && path[2] === -1) {
-      // Both pages use 0x566580 and 0x5668e0. The back page has independent groups.
-      const group = path[3]!;
-      const operation = path[4];
-      if (operation === 2 || operation === 10) {
-        this.backButtonGroups.set(group, operation === 10);
-        this.groupProps?.delete(`37.6.-1.${group}.14`);
-        return 0;
-      }
-      if (operation === 4 || operation === 5) {
-        this.backButtonGroups.delete(group);
-        return 0;
-      }
-      if (operation === 3) return -2;
-      if (operation === 6 || operation === 7) return -1;
-      if (operation === 8 || operation === 13 || operation === 14)
-        return this.groupCommand(group, operation, args, `37.6.-1.${group}`);
     }
     if (root === 63) {
       const syscomResult = await siglusSyscomCommand(
@@ -6072,6 +6048,8 @@ export class SiglusPlayer {
           }
           this.maskEvents.delete(evKey);
           this.display.setObjectMaskEvent?.(slot, axis, undefined);
+          // A skipped wait leaves the old mask animation mounted until the next redraw.
+          if (rem > 0 && (skipped || this.skipping)) this.invalidateMainObjects();
           return op === 10 ? Number(Boolean(skipped)) : 0;
         }
         return 0;
@@ -6101,22 +6079,7 @@ export class SiglusPlayer {
     }
     if (root === 46 && (member === 6 || member === 7) && path.length === 3) {
       const button = member === 6 ? 1 : 0;
-      const operation = path[2];
-      // 0x553389–0x5533fb exposes the sampled release gesture without consuming it.
-      const flick = this.pointerFlicks?.[button];
-      if (operation === 10) return Number(this.pointerFlickActive?.[button] ?? false);
-      // 1.1.141.3 0x5533a5–0x5533ca: cvttsd2si((180.0 - (angle / float(pi)) * 180.0) * 10.0)
-      if (operation === 0)
-        return Math.trunc((180 - ((flick?.angle ?? 0) / Math.fround(Math.PI)) * 180) * 10);
-      // Native cvttsd2si (0x6c08f4/0x6c08e1 stored doubles read as ints):
-      // out-of-range/Inf/NaN velocities convert to INT32_MIN, not 0.
-      const cvttsd2si = (v: number): number => {
-        const t = Math.trunc(v);
-        return Number.isFinite(t) && t >= -2147483648 && t <= 2147483647 ? t : -2147483648;
-      };
-      if (operation === 14) return cvttsd2si(flick?.pixelsPerSecond ?? 0);
-      if (operation === 15) return cvttsd2si(flick?.millimetresPerSecond ?? 0);
-      return this.display.inputState(button, operation!);
+      return this.display.inputState(button, path[2]!);
     }
     if (root === 46 && member === 4) {
       // 1.1.141.3 0x552e20 case 4 -> 0x6c0a10: mouse.clear

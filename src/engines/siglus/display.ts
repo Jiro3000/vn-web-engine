@@ -1,3 +1,5 @@
+import {renderWeather} from './weather.js';
+import type {RangedEffect} from './screen-effects.js';
 import {type ByteSource} from '../../core/source.js';
 import {BrowserWindowDisplayHost} from '../../platform/browser-window-display.js';
 import {WorkerPool} from '../../platform/worker-pool.js';
@@ -29,6 +31,7 @@ import {
   type SiglusDownUpPhase,
   type SiglusKeyBankState,
   type SiglusMouseKeyState,
+  type SiglusFlickMeasurement,
 } from './input-state.js';
 import type {SiglusHoldEntry} from './joypad.js';
 import type {G00WorkerRequest, G00WorkerResponse} from './g00-worker.js';
@@ -454,8 +457,9 @@ export class SiglusDisplay {
   private readonly cast = document.createElement('div');
   private readonly effect = document.createElement('div');
   private readonly effectTint = document.createElement('div');
-  private screenEffectRaf?: number;
-  private screenEffectFilterEl?: SVGFilterElement;
+  private stopScreenEffect?: () => void;
+  private rangedEffects?: {effects: RangedEffect[]; message: (index: number) => [number, number]};
+  private stopRangedEffects?: (() => void)[];
   private readonly activeEffects = new Map<number, StageEffect>();
   private readonly pendingEffects = new Map<number, StageEffect | null>();
   private castTransition?: Promise<void>;
@@ -624,7 +628,7 @@ export class SiglusDisplay {
   private readonly systemLayerDraws = new WeakMap<HTMLElement, object>();
   private wipe?: Animation;
   private wipeAnimations: Animation[] = [];
-  private suppressNextStageClick = false;
+  onMouseReset?: () => void;
   private systemInput = false;
   // Native 0x552e20 mouse buttons: left/right only. Keyboard state lives in the vk* sets (0x6c0c00)
   // because 0x553230 reads the two surfaces independently.
@@ -684,7 +688,8 @@ export class SiglusDisplay {
   readonly windowDisplay: BrowserWindowDisplayHost;
   private readonly click: (event: MouseEvent) => void;
   private readonly pointerDown: (event: PointerEvent) => void;
-  private pressedDialoguePointer?: number;
+  private consumedPointer?: number;
+  private readonly buttonPointers = new Map<number, number>();
   private readonly key: (event: KeyboardEvent) => void;
 
   constructor(
@@ -778,10 +783,6 @@ export class SiglusDisplay {
     );
     this.windowDisplay.configure({width, height, fullscreen: false});
     this.click = () => {
-      if (this.suppressNextStageClick) {
-        this.suppressNextStageClick = false;
-        return;
-      }
       if (this.hasTextSelection()) return;
       this.advance();
     };
@@ -795,6 +796,7 @@ export class SiglusDisplay {
         if (this.systemInput && !(event.target as Element).closest('[data-siglus-button]')) {
           this.stage.setPointerCapture(event.pointerId);
         }
+        this.buttonPointers.set(event.button, event.pointerId);
         pushKey(event.button === 0 ? 0 : 1, true);
       }
       if (event.button !== 0) return;
@@ -818,7 +820,7 @@ export class SiglusDisplay {
         !target.closest('button, a, input, textarea, select, label, [contenteditable]') &&
         canAdvanceDialogueOnPress?.()
       ) {
-        this.pressedDialoguePointer = event.pointerId;
+        this.consumePointer(event.pointerId);
         this.advance();
       }
     };
@@ -871,29 +873,14 @@ export class SiglusDisplay {
     this.stage.addEventListener(
       'pointerdown',
       (event) => {
-        if (event.button === 0) this.pressedDialoguePointer = undefined;
+        if (event.button === 0) this.consumedPointer = undefined;
       },
       {capture: true, signal},
     );
-    // The physical press already advanced the script. Consume its trailing click
-    // before it can advance again or activate a control on the newly drawn page.
-    this.stage.addEventListener(
-      'click',
-      (event) => {
-        if (
-          !event.isTrusted ||
-          event.detail === 0 ||
-          event.button !== 0 ||
-          this.pressedDialoguePointer === undefined ||
-          ('pointerId' in event && event.pointerId !== this.pressedDialoguePointer)
-        )
-          return;
-        this.pressedDialoguePointer = undefined;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      },
-      {capture: true, signal},
-    );
+    this.stage.addEventListener('click', (event) => this.guardPointerClick(event), {
+      capture: true,
+      signal,
+    });
     this.stage.addEventListener('click', this.click);
     this.stage.addEventListener('pointerdown', this.pointerDown);
     this.stage.addEventListener('pointerenter', (event) => this.trackPointer(event));
@@ -905,12 +892,13 @@ export class SiglusDisplay {
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
       this.stage.addEventListener(type, (event) => {
-        if (type === 'pointerup' && (event.button === 0 || event.button === 2))
+        if (type === 'pointerup' && this.buttonPointers.get(event.button) === event.pointerId) {
+          this.buttonPointers.delete(event.button);
           pushKey(event.button === 0 ? 0 : 1, false);
+        }
         if (type === 'pointercancel') {
-          if (this.pressedDialoguePointer === event.pointerId)
-            this.pressedDialoguePointer = undefined;
-          this.clearInput(true);
+          if (this.consumedPointer === event.pointerId) this.consumedPointer = undefined;
+          this.clearMouseInput(true);
         }
         this.pressed = undefined;
         const held = this.heldButton;
@@ -924,26 +912,44 @@ export class SiglusDisplay {
               this.hovered?.id === held.target.id &&
               this.hovered?.group === held.target.group)
           ) {
-            if (held.pushKeep) {
-              this.suppressNextStageClick = true;
-              queueMicrotask(() => {
-                this.suppressNextStageClick = false;
-              });
-            }
+            this.consumePointer(event.pointerId);
             held.release();
           }
         }
       });
     const onWindowPointerEnd = (event: PointerEvent) => {
       if (this.stage.contains(event.target as Node | null)) return;
-      if (this.pressedDialoguePointer === event.pointerId) this.pressedDialoguePointer = undefined;
-      if (event.type === 'pointerup' && (event.button === 0 || event.button === 2))
-        pushKey(event.button === 0 ? 0 : 1, false);
+      if (event.type === 'pointercancel') {
+        if (
+          this.buttonPointers.get(0) === event.pointerId ||
+          this.buttonPointers.get(2) === event.pointerId
+        )
+          this.clearMouseInput(true);
+        return;
+      }
+      if (this.buttonPointers.get(event.button) !== event.pointerId) return;
+      this.buttonPointers.delete(event.button);
+      this.onMouseReset?.();
+      pushKey(event.button === 0 ? 0 : 1, false);
       this.pressed = undefined;
       if (this.heldButton?.pointerId === event.pointerId) this.heldButton = undefined;
     };
-    window.addEventListener('pointerup', onWindowPointerEnd, {signal});
-    window.addEventListener('pointercancel', onWindowPointerEnd, {signal});
+    const doc = this.stage.ownerDocument;
+    const view = doc.defaultView;
+    view?.addEventListener('pointerup', onWindowPointerEnd, {signal});
+    view?.addEventListener('pointercancel', onWindowPointerEnd, {signal});
+    const deactivate = () => {
+      skip(false);
+      this.clearInput(true);
+    };
+    view?.addEventListener('blur', deactivate, {signal});
+    doc.addEventListener(
+      'visibilitychange',
+      () => {
+        if (doc.hidden) deactivate();
+      },
+      {signal},
+    );
     this.stage.addEventListener('contextmenu', (event) => {
       if (!this.hasTextSelection() && cancel()) {
         event.preventDefault();
@@ -976,7 +982,8 @@ export class SiglusDisplay {
     // Layer replacement restores focus synchronously after the focused control is removed.
     queueMicrotask(() => {
       const doc = this.stage.ownerDocument;
-      if (doc.hasFocus() && this.stage.contains(doc.activeElement)) return;
+      if (this.signal?.aborted || (doc.hasFocus() && this.stage.contains(doc.activeElement)))
+        return;
       skip(false);
       this.clearInput(true);
     });
@@ -1143,9 +1150,47 @@ export class SiglusDisplay {
     }
   }
 
+  // A single physical gesture can produce a press, release and a later browser
+  // click. Keep ownership through that click, even across a scene change.
+  consumePointer(id: number): void {
+    this.consumedPointer = id;
+  }
+
+  pointerConsumed(id: number): boolean {
+    return this.consumedPointer === id;
+  }
+
+  private guardPointerClick(event: MouseEvent): void {
+    if (
+      !event.isTrusted ||
+      event.detail === 0 ||
+      event.button !== 0 ||
+      this.consumedPointer === undefined ||
+      ('pointerId' in event && event.pointerId !== this.consumedPointer)
+    )
+      return;
+    this.consumedPointer = undefined;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
+  recordReleaseGesture(button: number, measurement: SiglusFlickMeasurement): void {
+    const pending = this.keys[button]!.pending;
+    if (pending.at(-1) === false) pending[pending.length - 1] = measurement;
+  }
+
   // Native 1.1.141.3 0x6c0a10 (mouse.clear): clears mouse button/wheel edges
   // and zeroes the button hold accum/state/downFlag/timestamp fields.
   clearMouseInput(reset = false): void {
+    if (reset) {
+      const pointer = this.buttonPointers.get(0) ?? this.heldButton?.pointerId;
+      if (pointer !== undefined) this.consumePointer(pointer);
+      this.buttonPointers.clear();
+      this.heldButton = undefined;
+      this.pressed = undefined;
+      this.trackHoveredButton(null);
+      this.onMouseReset?.();
+    }
     clearSiglusMouseKeys(this.keys, reset);
     this.sampledWheel = 0;
     this.wheelDelta = 0;
@@ -1474,7 +1519,7 @@ export class SiglusDisplay {
           const iconCfg = parseIconConfig(this.config, iconId);
           if (iconCfg.file && this.files.has(`g00/${iconCfg.file.toLowerCase()}.g00`)) {
             const res = await this.resource(iconCfg.file);
-            const count = Math.max(1, Math.min(res.count, iconCfg.count, 64));
+            const count = Math.max(1, Math.min(res.count, iconCfg.count));
             const frames: Graphic[] = [];
             for (let cut = 0; cut < count; cut++)
               frames.push(await this.graphic(iconCfg.file, cut));
@@ -1694,6 +1739,7 @@ export class SiglusDisplay {
 
   selectMessageWindow(index: number): void {
     this.windowIndex = index;
+    this.refreshRangedEffects?.();
     const layout = parseMwndLayout(this.config, index);
     this.mwndLayout = layout;
     const place = (
@@ -2299,6 +2345,7 @@ export class SiglusDisplay {
         wipingLayer.replaceChildren(...next.children);
       });
       this.objectLayer = wipingLayer;
+      this.refreshRangedEffects?.();
       this.syncHoverAfterDomUpdate();
       return;
     }
@@ -2458,10 +2505,11 @@ export class SiglusDisplay {
     redraw?: LayerRedraw,
   ): Promise<void> {
     const tagStageSlot = (el: HTMLElement, object: DrawObject) => {
-      if (!isRootStage || object.slotId === undefined) return;
-      el.dataset.siglusObjectId = String(object.slotId);
+      if (!isRootStage) return;
       el.dataset.siglusDrawOrder = String(object.order ?? 0);
       el.dataset.siglusDrawLayer = String(object.layer ?? 0);
+      if (object.slotId === undefined) return;
+      el.dataset.siglusObjectId = String(object.slotId);
       if (this.spaceHideIds.has(object.slotId)) {
         el.dataset.siglusSpaceHide = '1';
         if (!this.messageDisplayed) el.style.visibility = 'hidden';
@@ -2559,6 +2607,15 @@ export class SiglusDisplay {
         this.applyObjectScale(text, object, [textPlacement.pivotX, textPlacement.pivotY]);
         this.applyObjectPosition(text, object, textPlacement.originX, textPlacement.originY);
         this.applyLeafOpacity(text, object, animate, parentOpacity);
+        if (object.sourceClipEnabled && object.sourceClipBounds)
+          this.applyObjectClip(
+            text,
+            object,
+            'sourceClip',
+            object.sourceClipBounds,
+            maxWidth,
+            this.height,
+          );
         tagStageSlot(clip?.viewport ?? text, object);
         targetParent.append(text);
         if (object.children)
@@ -2601,16 +2658,6 @@ export class SiglusDisplay {
             object.centerRep?.[0] ?? 0,
             object.centerRep?.[1] ?? 0,
           ]);
-          const ganMask = object.mask === undefined ? undefined : this.objectMasks.get(object.mask);
-          if (ganMask?.url) {
-            siglusApplyObjectMask(
-              this as unknown as SiglusDisplayMaskState,
-              ganLayer,
-              ganMask,
-              parentOrigin[0] + object.x,
-              parentOrigin[1] + object.y,
-            );
-          }
           const ganBlendTarget = clip && !object.children ? clip.viewport : ganLayer;
           if (object.blend === 1) ganBlendTarget.style.mixBlendMode = 'plus-lighter';
           if (object.blend === 2) {
@@ -2751,16 +2798,6 @@ export class SiglusDisplay {
       this.applyObjectScale(element, object, [placement.pivotX, placement.pivotY]);
       if (object.name) content.dataset.siglusObject = object.name;
       tagStageSlot(clip?.viewport ?? element, object);
-      const mask = object.mask === undefined ? undefined : this.objectMasks.get(object.mask);
-      if (mask?.url) {
-        siglusApplyObjectMask(
-          this as unknown as SiglusDisplayMaskState,
-          element,
-          mask,
-          parentOrigin[0] + placement.placedX,
-          parentOrigin[1] + placement.placedY,
-        );
-      }
       const blendTarget = clip && !object.children ? clip.viewport : element;
       if (object.blend === 1) blendTarget.style.mixBlendMode = 'plus-lighter';
       if (object.blend === 2) blendTarget.style.mixBlendMode = 'multiply';
@@ -3197,6 +3234,7 @@ export class SiglusDisplay {
       this.layers.append(next);
     });
     this.background = next;
+    if (duration > 0 && startTime < duration) this.refreshRangedEffects?.();
     if (duration > 0 && startTime < duration) {
       this.activeWipeLayer = next;
       try {
@@ -3232,6 +3270,7 @@ export class SiglusDisplay {
     this.preserveStageFocus(() => {
       for (const child of previous) child.remove();
     });
+    this.refreshRangedEffects?.();
     this.syncHoverAfterDomUpdate();
   }
 
@@ -3575,64 +3614,7 @@ export class SiglusDisplay {
   private async weatherLayer(object: DrawObject): Promise<HTMLElement | undefined> {
     const weather = object.weather;
     if (!weather || weather.mode === 0) return undefined;
-    const graphic = object.name ? await this.objectGraphic(object.name, 0) : undefined;
-    if (!graphic) return undefined;
-    const params = weather.params;
-    // Native 0x6055c0/0x605930 iterate the +0x210 count unclamped (signed
-    // count <= 0 spawns nothing); there is no 48-particle render cap
-    // (Pillar2 #322).
-    const count = Math.max(0, params[0] ?? 16);
-    const layer = document.createElement('div');
-    layer.dataset.siglusWeather = object.name;
-    layer.style.cssText = `position:absolute;left:0;top:0;width:${this.width}px;height:${this.height}px;pointer-events:none;overflow:hidden`;
-    const elapsed = Math.max(0, performance.now() - weather.started);
-    const speedX = weather.mode === 1 ? (params[1] ?? 0) : (params[5] ?? 0);
-    const speedY = weather.mode === 1 ? (params[2] ?? 120) : (params[7] ?? 60);
-    const upward = speedY < 0;
-    const baseDuration = Math.max(
-      1200,
-      Math.min(18000, Math.round(1200000 / Math.max(40, Math.hypot(speedX, speedY)))),
-    );
-    for (let i = 0; i < count; i++) {
-      // Deterministic pseudo-random spread per particle index (no layout thrash on re-render)
-      const h1 = ((i * 2654435761) >>> 0) / 4294967296;
-      const h2 = (((i + 17) * 2246822519) >>> 0) / 4294967296;
-      const startX = Math.round(h1 * this.width);
-      // Native mode 1 spawns uniformly in the screen rect (rand%w at
-      // 0x60597d, rand%h at 0x60598a), not at the entry edge (Pillar2 #322).
-      const startY = Math.round(h2 * this.height);
-      const dx =
-        weather.mode === 1
-          ? Math.round((speedX / Math.max(1, Math.abs(speedY) || 100)) * this.height)
-          : Math.round((h2 - 0.5) * 240);
-      const dy =
-        weather.mode === 1
-          ? (upward ? -1 : 1) * (this.height + graphic.height * 2)
-          : Math.round((h1 - 0.5) * 180);
-      const dur = Math.round(baseDuration * (0.7 + h2 * 0.6));
-      const node = this.node({...graphic, x: startX, y: startY});
-      node.style.pointerEvents = 'none';
-      const anim = node.animate(
-        [
-          {transform: 'translate(0px, 0px)', opacity: 0},
-          {
-            transform: `translate(${Math.round(dx * 0.15)}px, ${Math.round(dy * 0.15)}px)`,
-            opacity: 1,
-            offset: 0.15,
-          },
-          {
-            transform: `translate(${Math.round(dx * 0.85)}px, ${Math.round(dy * 0.85)}px)`,
-            opacity: 1,
-            offset: 0.85,
-          },
-          {transform: `translate(${dx}px, ${dy}px)`, opacity: 0},
-        ],
-        {duration: dur, iterations: Infinity},
-      );
-      anim.currentTime = (elapsed + Math.round(h1 * dur)) % dur;
-      layer.append(node);
-    }
-    return layer;
+    return renderWeather(this, object.name, weather, this.signal);
   }
 
   private async objectGanLayer(object: DrawObject): Promise<HTMLElement | undefined> {
@@ -4841,17 +4823,53 @@ export class SiglusDisplay {
     this.cancelMessageVisibilityAnimation();
   }
 
-  private clearScreenEffectAnimation(): void {
-    if (this.screenEffectRaf !== undefined) {
-      cancelAnimationFrame(this.screenEffectRaf);
-      this.screenEffectRaf = undefined;
+  setRangedEffects(effects: RangedEffect[], message: (index: number) => [number, number]): void {
+    this.rangedEffects = effects.length ? {effects, message} : undefined;
+    this.refreshRangedEffects();
+  }
+
+  refreshRangedEffects(): void {
+    for (const stop of this.stopRangedEffects ?? []) stop();
+    this.stopRangedEffects = undefined;
+    if (!this.rangedEffects) return;
+    const {effects, message} = this.rangedEffects;
+    const coords = message(this.messageWindow);
+    const roots = [...this.layers.querySelectorAll<HTMLElement>('[data-siglus-draw-order]')];
+    const stops: (() => void)[] = [];
+    this.stopRangedEffects = stops;
+    for (const {includes, value} of effects) {
+      const targets = roots.filter(({dataset: d}) =>
+        includes(Number(d.siglusDrawOrder), Number(d.siglusDrawLayer)),
+      );
+      if (includes(...coords)) targets.push(this.message, this.controls);
+      if (!targets.length) continue;
+      // Add to the sprite's own filter and position without replacing its animations.
+      let bindings: Animation[] = [];
+      let previousFilter: string | undefined, previousTranslate: string | undefined;
+      const stop = this.renderScreenEffect(value, (filter, translate) => {
+        if (filter === previousFilter && translate === previousTranslate) return;
+        previousFilter = filter;
+        previousTranslate = translate;
+        const frame: Keyframe = {};
+        if (filter) frame.filter = filter;
+        if (translate) frame.translate = translate;
+        if (!bindings.length)
+          bindings = targets.map((el) =>
+            el.animate([frame, frame], {duration: 0, fill: 'both', composite: 'add'}),
+          );
+        else
+          for (const animation of bindings)
+            (animation.effect as KeyframeEffect).setKeyframes([frame, frame]);
+      });
+      stops.push(() => {
+        stop();
+        for (const animation of bindings) animation.cancel();
+      });
     }
-    this.screenEffectFilterEl?.remove();
-    this.screenEffectFilterEl = undefined;
   }
 
   setScreenEffect(state: ScreenEffectState): void {
-    this.clearScreenEffectAnimation();
+    this.stopScreenEffect?.();
     this.effectTint.style.display = 'none';
     const target = (state.affectAll ? this.sceneLayers : this.stageContent) ?? this.sceneLayers;
     const other = target === this.sceneLayers ? this.stageContent : this.sceneLayers;
@@ -4859,30 +4877,50 @@ export class SiglusDisplay {
       other.style.filter = '';
       other.style.translate = '';
     }
-    const applyStatic = (cur: ScreenEffectState): void => {
-      const matrix = computeColorMatrix(cur);
-      target.style.filter = matrix
+    this.stopScreenEffect = this.renderScreenEffect(state, (filter, translate) => {
+      target.style.filter = filter;
+      target.style.translate = translate;
+    });
+  }
+
+  private renderScreenEffect(
+    state: ScreenEffectState,
+    apply: (filter: string, translate: string) => void,
+  ): () => void {
+    let raf: number | undefined;
+    let dynamic: SVGFilterElement | undefined;
+    const stop = () => {
+      if (raf !== undefined) cancelAnimationFrame(raf);
+      dynamic?.remove();
+    };
+    const staticFilter = () => {
+      const matrix = computeColorMatrix(state);
+      return matrix
         ? siglusColorFilterUrl(this as unknown as SiglusDisplayMaskState, matrix, (filter) =>
             siglusAppendColorMatrix(filter, matrix),
           )
         : '';
-      const x = Math.trunc(cur.x ?? 0);
-      const y = Math.trunc(cur.y ?? 0);
-      target.style.translate = x || y ? `${x}px ${y}px` : '';
     };
+    const translation = (cur: ScreenEffectState) => {
+      const x = Math.trunc(cur.x ?? 0),
+        y = Math.trunc(cur.y ?? 0);
+      return x || y ? `${x}px ${y}px` : '';
+    };
+    const applyStatic = () => apply(staticFilter(), translation(state));
     const events = state.events;
     if (!events || !events.size) {
-      applyStatic(state);
-      return;
+      applyStatic();
+      return stop;
     }
     const now = performance.now();
     const active: [number, ObjectIntEvent][] = [];
     for (const [prop, ev] of events) {
-      if (ev.duration > 0 && (ev.mode !== 0 || now < ev.endAt)) active.push([prop, ev]);
+      // A zero-duration one-shot still holds its start value during the delay.
+      if (ev.mode === 0 ? now < ev.endAt : ev.duration !== 0) active.push([prop, ev]);
     }
     if (!active.length) {
-      applyStatic(state);
-      return;
+      applyStatic();
+      return stop;
     }
     const propKeys: Readonly<Record<number, keyof ScreenEffectState>> = {
       0: 'x',
@@ -4919,16 +4957,9 @@ export class SiglusDisplay {
       matrixEl.setAttribute('type', 'matrix');
       filterEl.append(matrixEl);
       this.colorFilterSvg.firstElementChild!.append(filterEl);
-      this.screenEffectFilterEl = filterEl;
-      target.style.filter = `url(#${filterId})`;
-    } else {
-      const matrix = computeColorMatrix(state);
-      target.style.filter = matrix
-        ? siglusColorFilterUrl(this as unknown as SiglusDisplayMaskState, matrix, (filter) =>
-            siglusAppendColorMatrix(filter, matrix),
-          )
-        : '';
+      dynamic = filterEl;
     }
+    const filter = dynamic ? `url(#${dynamic.id})` : staticFilter();
     const sample = (t: number): boolean => {
       let running = false;
       const cur: ScreenEffectState = {...state};
@@ -4943,30 +4974,29 @@ export class SiglusDisplay {
         }
       }
       if (matrixEl) matrixEl.setAttribute('values', computeColorMatrix(cur) ?? identityMatrix);
-      const x = Math.trunc(cur.x ?? 0);
-      const y = Math.trunc(cur.y ?? 0);
-      target.style.translate = x || y ? `${x}px ${y}px` : '';
+      apply(filter, translation(cur));
       return running;
     };
     if (!sample(now)) {
-      this.clearScreenEffectAnimation();
-      applyStatic(state);
-      return;
+      stop();
+      applyStatic();
+      return stop;
     }
-    if (typeof requestAnimationFrame !== 'function') return;
+    if (typeof requestAnimationFrame !== 'function') return stop;
     const tick = () => {
       if (this.signal.aborted) {
-        this.clearScreenEffectAnimation();
+        stop();
         return;
       }
       if (!sample(performance.now())) {
-        this.clearScreenEffectAnimation();
-        applyStatic(state);
+        stop();
+        applyStatic();
         return;
       }
-      this.screenEffectRaf = requestAnimationFrame(tick);
+      raf = requestAnimationFrame(tick);
     };
-    this.screenEffectRaf = requestAnimationFrame(tick);
+    raf = requestAnimationFrame(tick);
+    return stop;
   }
 
   closeMessage(): void {
@@ -5307,7 +5337,9 @@ export class SiglusDisplay {
   }
 
   dispose(): void {
-    this.clearScreenEffectAnimation();
+    this.stopScreenEffect?.();
+    this.rangedEffects = undefined;
+    this.refreshRangedEffects();
     this.castAtlasWarm = undefined;
     this.sharedCastGraphics.clear();
     this.nextCastAtlasBytes.clear();

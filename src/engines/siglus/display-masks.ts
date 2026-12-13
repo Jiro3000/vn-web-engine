@@ -218,7 +218,7 @@ export function siglusSetObjectMaskEvent(
 }
 
 export function siglusApplyObjectMask(
-  state: SiglusDisplayMaskState,
+  state: Pick<SiglusDisplayMaskState, 'signal'>,
   element: HTMLElement,
   mask: {url?: string; x: number; y: number; xEvent?: ObjectIntEvent; yEvent?: ObjectIntEvent},
   baseOffsetX: number,
@@ -233,38 +233,49 @@ export function siglusApplyObjectMask(
   element.style.maskPosition = staticPos;
   const now = performance.now();
   const active = (ev?: ObjectIntEvent) =>
-    ev && ev.duration > 0 && (ev.mode !== 0 || now < ev.endAt) ? ev : undefined;
+    ev && (ev.mode === 0 ? now < ev.endAt : ev.duration !== 0) ? ev : undefined;
   const xEv = active(mask.xEvent);
   const yEv = active(mask.yEvent);
   if (!xEv && !yEv) return;
-  if ((xEv && !yEv) || (!xEv && yEv)) {
-    const ev = (xEv ?? yEv)!;
+  // 0x5d3de4/0x5d3e29/0x5d3e6b truncate the absolute offset before
+  // viewport translation. Use the same frame sampler for one and two axes.
+  // WAAPI can represent a delayed step exactly and provides a fallback
+  // for hosts with animation support but no frame clock.
+  const ev = xEv && yEv ? undefined : (xEv ?? yEv);
+  // WAAPI cannot express the wrapped turn period (0x5d3d97) or the
+  // return to the channel base after an unknown easing's delay (0x5d3e34).
+  if (
+    ev &&
+    (ev.duration === 0 || typeof requestAnimationFrame !== 'function') &&
+    ev.duration >= 0 &&
+    (ev.mode !== 2 || ev.duration <= 0x3fffffff) &&
+    (ev.easing === 0 || ev.easing === 1 || ev.easing === 2) &&
+    typeof element.animate === 'function'
+  ) {
     const fromX = (xEv ? xEv.from : mask.x) - baseOffsetX;
     const fromY = (yEv ? yEv.from : mask.y) - baseOffsetY;
     const toX = (xEv ? xEv.target : mask.x) - baseOffsetX;
     const toY = (yEv ? yEv.target : mask.y) - baseOffsetY;
-    if (typeof element.animate === 'function') {
-      const anim = element.animate(
-        {maskPosition: [`${fromX}px ${fromY}px`, `${toX}px ${toY}px`]},
-        {
-          duration: ev.duration,
-          delay: ev.delay,
-          easing: eventEasing(ev.easing),
-          fill: 'both',
-          iterations: ev.mode === 0 ? 1 : Infinity,
-          direction: ev.mode === 2 ? 'alternate' : 'normal',
-        },
-      );
-      anim.currentTime = Math.max(0, now - ev.started);
-    }
+    const anim = element.animate(
+      {maskPosition: [`${fromX}px ${fromY}px`, `${toX}px ${toY}px`]},
+      {
+        duration: ev.duration,
+        delay: ev.delay,
+        easing: eventEasing(ev.easing),
+        fill: 'both',
+        iterations: ev.mode === 0 ? 1 : Infinity,
+        direction: ev.mode === 2 ? 'alternate' : 'normal',
+      },
+    );
+    anim.currentTime = Math.max(0, now - ev.started);
     return;
   }
-  // Dual independent axis events: sample via rAF until finished or unmounted.
+  // Sample until finished or unmounted.
   const sample = (t: number): boolean => {
     const vx = xEv ? evalObjectIntEvent(xEv, t) : undefined;
     const vy = yEv ? evalObjectIntEvent(yEv, t) : undefined;
-    const cx = (vx !== undefined ? Math.trunc(vx) : mask.x) - baseOffsetX;
-    const cy = (vy !== undefined ? Math.trunc(vy) : mask.y) - baseOffsetY;
+    const cx = (vx ?? mask.x) - baseOffsetX;
+    const cy = (vy ?? mask.y) - baseOffsetY;
     element.style.maskPosition = `${cx}px ${cy}px`;
     return vx !== undefined || vy !== undefined;
   };

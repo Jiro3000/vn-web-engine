@@ -44,6 +44,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-mwnd-flow.test.mjs',
   'tests/siglus-mwnd-commands.test.mjs',
   'tests/siglus-system-commands.test.mjs',
+  'tests/siglus-native-contracts.test.mjs',
   'tests/siglus-syscom-commands.test.mjs',
   'tests/siglus-nwa.test.mjs',
   'tests/siglus-omv.test.mjs',
@@ -74,6 +75,55 @@ export const FAST_SIGLUS_TESTS = [
  * Each entry targets a unique exact substring in `file` (must match exactly once).
  */
 export const MUTATION_CATALOG = [
+  {
+    id: 'group.back-init',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'minigame-objbtngroup',
+    description: 'Leave the back stage properties intact on init at 0x5d1860',
+    target: 'if (command === 4) initGroupProperties(state, propKeyPrefix);',
+    replacement: 'if (false) initGroupProperties(state, propKeyPrefix);',
+  },
+  {
+    id: 'group.cancel-sound-zero',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'minigame-objbtngroup',
+    description: 'Lose sound zero when staging start_cancel before a wipe',
+    target: 'pending.set(group, cancelSe >= 0 ? {cancelSe} : command === 10);',
+    replacement: 'pending.set(group, cancelSe > 0 ? {cancelSe} : command === 10);',
+  },
+  {
+    id: 'math.inverse-pi-precision',
+    file: 'src/engines/siglus/math.ts',
+    area: 'math',
+    description:
+      'Round pi only after division instead of matching the widened constant at 0xa86d50',
+    target: 'Math.fround(180 / Math.fround(Math.PI))',
+    replacement: 'Math.fround(180 / Math.PI)',
+  },
+  {
+    id: 'flick.inch-precision',
+    file: 'src/engines/siglus/flick.ts',
+    area: 'input',
+    description: 'Replace the widened conversion at 0xa86c00 with an exact decimal',
+    target: 'Math.fround(0.0254)',
+    replacement: '0.0254',
+  },
+  {
+    id: 'flick.rotate-boundary',
+    file: 'src/engines/siglus/flick.ts',
+    area: 'input',
+    description: 'Reject exactly ten milliseconds at 0x6c06e1',
+    target: '((tick - this.latest.tick) | 0) < 10',
+    replacement: '((tick - this.latest.tick) | 0) <= 10',
+  },
+  {
+    id: 'flick.reset-history',
+    file: 'src/engines/siglus/input-state.ts',
+    area: 'input',
+    description: 'Erase measured velocity on mouse.clear despite the write set at 0x6c0a10',
+    target: 'if (reset) {\n      key.flickActive = false;',
+    replacement: 'if (true) {\n      key.flickActive = false;',
+  },
   // --- vm.ts ---
   {
     id: 'vm.div-by-zero-guard',
@@ -988,12 +1038,28 @@ export const MUTATION_CATALOG = [
     replacement: '      slot.events.set(channel, {\n        mode: 0,',
   },
   {
+    id: 'player.effect-begin-layer',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'player/effect',
+    description: 'Ignore the lower layer at the first draw order (0x61fe78)',
+    target: '    startLayer: props.get(33) ?? siglusEffectPropertyDefault(33),',
+    replacement: '    startLayer: siglusEffectPropertyDefault(33),',
+  },
+  {
+    id: 'player.effect-end-layer',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'player/effect',
+    description: 'Ignore the upper layer at the last draw order (0x61fe9e)',
+    target: '    endLayer: props.get(34) ?? siglusEffectPropertyDefault(34),',
+    replacement: '    endLayer: siglusEffectPropertyDefault(34),',
+  },
+  {
     id: 'player.effect-order-affect-all',
     file: 'src/engines/siglus/screen-effects.ts',
     area: 'player/effect',
     description:
       'stage.effect (38.4.*) with endOrder < mwndOrder must stay stage-scoped (affectAll=false) (disc-037)',
-    target: "      if (key.startsWith('70.') || endOrder >= mwndOrder) affectAll = true;",
+    target: "      if (key.startsWith('70.') || effectRange(props)(...coords)) affectAll = true;",
     replacement: '      affectAll = true;',
   },
   {

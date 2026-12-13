@@ -4,6 +4,9 @@ import path from 'node:path';
 import test from 'node:test';
 import {readSiglusBgmTable} from '../dist/engines/siglus/audio.js';
 import {mouseCursorHidden} from '../dist/engines/siglus/cursor-shortcuts.js';
+import {SiglusDisplay} from '../dist/engines/siglus/display.js';
+import {createSiglusMouseKeyState} from '../dist/engines/siglus/input-state.js';
+import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {siglusHistoryLayout} from '../dist/engines/siglus/display-ui.js';
 import {
   listConfiguredWakuIndices,
@@ -352,6 +355,7 @@ test(
     const mwnd0 = parseMwndLayout(config, 0);
     assert.deepEqual(mwnd0.windowPos, [45, 720]);
     assert.deepEqual(mwnd0.windowSize, [1875, 360]);
+    assert.deepEqual([mwnd0.textX, mwnd0.textY], [365, 128]);
     assert.equal(mwnd0.mojiSize, 38);
     assert.deepEqual([mwnd0.columns, mwnd0.rows], [32, 3]);
     assert.equal(mwnd0.novelMode, false);
@@ -525,3 +529,72 @@ test('anemoi audio/save/object counts through their consumers', {skip: !installe
     assert.equal(config.get(key), expected, key);
   }
 });
+
+test(
+  'anemoi page gestures dispatch once and cannot cross a mouse reset',
+  {skip: !installed},
+  (t) => {
+    const stage = Object.assign(new EventTarget(), {
+      ownerDocument: {getSelection: () => null},
+      closest: () => null,
+    });
+    const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+      stage,
+      buttonPointers: new Map(),
+      keys: [createSiglusMouseKeyState(), createSiglusMouseKeyState()],
+    });
+    const calls = [];
+    const player = Object.assign(Object.create(SiglusPlayer.prototype), {
+      display,
+      controller: new AbortController(),
+      game: {config: anemoiConfig()},
+      waitingForPage: true,
+      systemMenuEnabled: true,
+      wait: (value) => calls.push([value, player.pendingSystemShortcut]),
+    });
+    t.after(() => player.controller.abort());
+    let clock = 1000;
+    t.mock.method(performance, 'now', () => clock);
+    t.mock.timers.enable({apis: ['setInterval']});
+    player.installFlickInput();
+    const send = (type, pointerId, clientX, clientY) =>
+      stage.dispatchEvent(
+        Object.assign(new Event(type), {
+          pointerId,
+          clientX,
+          clientY,
+          isPrimary: true,
+          button: 0,
+        }),
+      );
+    for (const [id, [x, y]] of [
+      [0, -300],
+      [300, 0],
+      [0, 300],
+      [-300, 0],
+    ].entries()) {
+      send('pointerdown', id, 0, 0);
+      send('pointermove', id, x, y);
+      clock += 10;
+      t.mock.timers.tick(10);
+      send('pointerup', id, x, y);
+      assert.equal(display.pointerConsumed(id), true);
+    }
+    display.consumePointer(5);
+    send('pointerdown', 5, 0, 0);
+    send('pointermove', 5, 300, 0);
+    clock += 10;
+    t.mock.timers.tick(10);
+    send('pointerup', 5, 300, 0);
+    send('pointerdown', 6, 0, 0);
+    send('pointermove', 6, 300, 0);
+    clock += 10;
+    t.mock.timers.tick(10);
+    display.clearMouseInput(true);
+    send('pointerup', 6, 300, 0);
+    assert.deepEqual(
+      calls,
+      [0, 1, 2, 3].map((i) => [7, `FLICK_SCENE.00${i}.SCENE`]),
+    );
+  },
+);

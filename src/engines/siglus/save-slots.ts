@@ -544,9 +544,16 @@ export async function siglusDeserializeDrawObject<TSave, TPoint>(
     if (source) {
       const signal = state.controller?.signal ?? new AbortController().signal;
       const movie = await SiglusOmvPlayback.open(source, signal, saved.movieMeta.loop);
+      try {
+        // Older saves only recorded whether the movie was initially prepared.
+        if (saved.moviePlayback) await movie.restoreFrame(saved.moviePlayback.rawTime);
+        if (saved.moviePlayback?.playing ?? !saved.movieMeta.readyOnly) movie.play();
+      } catch (error) {
+        movie.close();
+        throw error;
+      }
       state.objectMovies?.add(movie);
       object.movie = movie;
-      if (!saved.movieMeta.readyOnly) movie.play();
     }
   } else if (saved.type === 11) {
     const frame = saved.name ? await siglusLocalCaptureGraphic(state, saved.name) : undefined;

@@ -365,6 +365,7 @@ export interface SerializedDrawObject {
   childCount?: number;
   children?: [number, SerializedDrawObject][];
   movieMeta?: DrawObject['movieMeta'];
+  moviePlayback?: {rawTime: number; playing: boolean};
   text?: DrawObject['text'];
   weather?: {mode: 0 | 1 | 2; params: Record<number, number>};
   gan?: ObjectGanCheckpoint;
@@ -474,15 +475,19 @@ export function evalObjectIntEvent(ev: ObjectIntEvent, now: number): number | un
   if (ev.mode === 1) {
     t = t % ev.duration;
   } else if (ev.mode === 2) {
-    t = t % (ev.duration * 2);
-    if (t > ev.duration) t = ev.duration * 2 - t;
+    // 0x5d3d97..0x5d3da7 doubles in 32 bits before signed IDIV and
+    // tests the sign of the wrapped difference before reflecting the phase.
+    const period = (ev.duration * 2) | 0;
+    if (period === 0) return ev.target; // Same safe fallback as a zero duration.
+    t %= period;
+    if (((t - ev.duration) | 0) > 0) t = (period - t) | 0;
   }
   const delta = (ev.target - ev.from) | 0;
   if (ev.easing === 0) return siglusTruncateInt32((delta * t) / ev.duration + ev.from);
   if (ev.easing === 1)
     return siglusTruncateInt32((delta * t * t) / ev.duration / ev.duration + ev.from);
   if (ev.easing === 2) {
-    const rem = t - ev.duration;
+    const rem = (t - ev.duration) | 0;
     return siglusTruncateInt32(ev.target - (delta * rem * rem) / ev.duration / ev.duration);
   }
   return undefined;
@@ -640,6 +645,9 @@ export function serializeDrawObject(
       ? [...object.children].map(([id, child]) => [id, serializeDrawObject(child, now)])
       : undefined,
     movieMeta: object.movieMeta ? {...object.movieMeta} : undefined,
+    moviePlayback: object.movie
+      ? {rawTime: object.movie.rawTime, playing: object.movie.playing}
+      : undefined,
     text: object.text ? {...object.text} : undefined,
     weather: object.weather
       ? {mode: object.weather.mode, params: {...object.weather.params}}

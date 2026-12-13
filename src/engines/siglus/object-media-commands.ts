@@ -80,6 +80,9 @@ export interface SiglusObjectMediaCommandsState {
   systemBackObjects?: Map<number, DrawObject>;
   systemFrontObjects?: Map<number, DrawObject>;
   objectMovies?: Set<SiglusOmvPlayback>;
+  messageObjects?: ReadonlyMap<number, Map<number, DrawObject>>;
+  messageFaces?: ReadonlyMap<number, Map<number, DrawObject>>;
+  btnSelItemsByPage?: ReadonlyMap<number, readonly {objects?: Map<number, DrawObject>}[]>;
   activeGroups?: ReadonlySet<number>;
   decisions?: ReadonlyMap<number, number>;
   mwndBtnTouchEnabled?: boolean;
@@ -154,22 +157,39 @@ function waitObjectMovieOf(
     : siglusWaitObjectMovie(state, movie, skippable);
 }
 
+type MoviePage = 'main' | 'back' | 'system' | 'modal' | 'message';
+
+// Lifetime and playback must agree on all object owners, including child
+// arrays (native 0x5fba6d recurses with the same two clock deltas).
+export function visitSiglusMovieObjects(
+  state: SiglusObjectMediaCommandsState,
+  visit: (object: DrawObject, page: Map<number, DrawObject>, id: number, owner: MoviePage) => void,
+): void {
+  function walk(page: Map<number, DrawObject> | undefined, owner: MoviePage) {
+    if (!page) return;
+    for (const [id, object] of page) {
+      if (object.movie) visit(object, page, id, owner);
+      if (object.children && page.get(id) === object) walk(object.children, owner);
+    }
+  }
+  walk(state.objects?.[0], 'main');
+  walk(state.objects?.[1], 'back');
+  walk(state.systemObjects, 'system');
+  walk(state.systemBackObjects, 'back');
+  walk(state.systemFrontObjects, 'modal');
+  for (const pages of [state.messageObjects, state.messageFaces]) {
+    if (pages) for (const page of pages.values()) walk(page, 'message');
+  }
+  if (state.btnSelItemsByPage)
+    for (const [root, items] of state.btnSelItemsByPage) {
+      for (const item of items) walk(item?.objects, root === 38 ? 'main' : 'back');
+    }
+}
+
 export function siglusReleaseUnusedObjectMovies(state: SiglusObjectMediaCommandsState): void {
   if (!state.objectMovies?.size) return;
   const used = new Set<SiglusOmvPlayback>();
-  const visit = (page?: ReadonlyMap<number, DrawObject>) => {
-    for (const object of page?.values() ?? []) {
-      if (object.movie) used.add(object.movie);
-      if (object.children) visit(object.children);
-    }
-  };
-  for (const page of [
-    ...(state.objects ?? []),
-    state.systemObjects,
-    state.systemBackObjects,
-    state.systemFrontObjects,
-  ])
-    visit(page);
+  visitSiglusMovieObjects(state, (object) => used.add(object.movie!));
   for (const movie of state.objectMovies) {
     if (used.has(movie)) continue;
     movie.close();
@@ -601,12 +621,14 @@ export function siglusSetObjectWeatherParams(
   if (object.type !== 4) return;
   const weather =
     object.weather ?? (object.weather = {mode: 0, params: {}, started: performance.now()});
+  // Both handlers initialize a fresh parameter block before reading named arguments.
+  weather.params = {};
   weather.mode = command === 130 ? 1 : 2;
   const maxNamedId = command === 130 ? 0xe : 0x13;
   const positional = args.length - named.length;
   for (let i = 0; i < named.length; i++) {
     const id = named[i]!;
-    if (id < 0 || id > maxNamedId) continue;
+    if (id < 0 || id > maxNamedId || (command === 131 && id === 6)) continue;
     weather.params[id] = argNumber(args, positional + i) | 0;
   }
   weather.started = performance.now();
@@ -649,7 +671,9 @@ export function siglusObjectMovieTime(object: DrawObject | undefined): number {
 /** object.set_movie_end_loop (171, 0x55c31b clears loop byte +0x110 at
  * 0x55c32b). */
 export function siglusEndObjectMovieLoop(object: DrawObject): void {
-  object.movie?.endLoop();
+  if (!object.movie) return;
+  object.movie.endLoop();
+  if (object.movieMeta) object.movieMeta.loop = false;
 }
 
 /** object.set_movie_auto_free (172, 0x55c337: `setne` +0x269 at

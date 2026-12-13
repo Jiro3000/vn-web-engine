@@ -1,3 +1,4 @@
+import {siglusPromoteWipeButtonGroups} from '../dist/engines/siglus/wipe-pipeline.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {SiglusAudio, siglusVolumeGain} from '../dist/engines/siglus/audio.js';
@@ -7065,33 +7066,34 @@ test('Batch 7 native parity & Stage 3 burn-down: FLAG/CALL_FLAG sizes & strlist/
 });
 
 test('mouse flick angle command uses native 0..1800 tenths-of-a-degree scale (1.1.141.3 0x5533a5)', async () => {
-  const player = makeMockPlayer({
-    pointerFlicks: [undefined, {angle: 0, pixelsPerSecond: 0, millimetresPerSecond: 0}],
-    pointerFlickActive: [false, false],
-  });
+  const player = makeMockPlayer();
+  const keys = (player.display.keys = [
+    {},
+    {flick: {angle: 0, pixelsPerSecond: 0, millimetresPerSecond: 0}},
+  ]);
   const op = (member, operation) =>
     player.command({path: [46, member, operation], args: [], named: []});
   // member 6 reads button slot 1 (right); member 7 reads button slot 0 (left).
   // trunc((180 - (angle / Math.fround(Math.PI)) * 180) * 10)
   assert.equal(await op(6, 0), 1800);
-  player.pointerFlicks[1] = {angle: Math.PI / 2, pixelsPerSecond: 0, millimetresPerSecond: 0};
+  keys[1].flick = {angle: Math.PI / 2, pixelsPerSecond: 0, millimetresPerSecond: 0};
   assert.equal(await op(6, 0), 900);
-  player.pointerFlicks[1] = {
+  keys[1].flick = {
     angle: Math.fround(Math.PI),
     pixelsPerSecond: 0,
     millimetresPerSecond: 0,
   };
   assert.equal(await op(6, 0), 0);
-  player.pointerFlicks[1] = {angle: -Math.PI / 2, pixelsPerSecond: 0, millimetresPerSecond: 0};
+  keys[1].flick = {angle: -Math.PI / 2, pixelsPerSecond: 0, millimetresPerSecond: 0};
   // Native divisor 0xa86d10 is float(pi) > Math.PI, so -Math.PI/2 truncates to 2699 while -float(pi)/2 gives 2700.
   assert.equal(await op(6, 0), 2699);
-  player.pointerFlicks[1] = {
+  keys[1].flick = {
     angle: -Math.fround(Math.PI) / 2,
     pixelsPerSecond: 0,
     millimetresPerSecond: 0,
   };
   assert.equal(await op(6, 0), 2700);
-  player.pointerFlicks[0] = {angle: 0, pixelsPerSecond: 0, millimetresPerSecond: 0};
+  keys[0].flick = {angle: 0, pixelsPerSecond: 0, millimetresPerSecond: 0};
   assert.equal(await op(7, 0), 1800);
 });
 
@@ -8109,7 +8111,9 @@ test('Wave-6 Batch 10 (#178-#180): mask/script/mouse int32 & skip wait_key, obje
   assert.equal(ev.delay, 10);
   player.skipAllowed = true;
   player.skip = true;
+  player.objectsDirty = false; // The animation has already been presented.
   assert.equal(await cmd([135, -1, 0, 2, 10]), 1); // wait_key returns 1 when skipped
+  assert.equal(player.objectsDirty, true, 'skipping a mounted animation redraws the final offset');
   assert.equal(player.maskEvents.has('0.x'), false);
   await cmd([64, 76], [42.8]);
   assert.equal(player.autoModeMojiCnt, 42);
@@ -9325,4 +9329,69 @@ test('Pillar1: MSGBK backlog defaults inherit MWND palette, place speaker in mes
   } finally {
     globalThis.document = origDoc;
   }
+});
+
+test('Anemoi objbtngroup start, init and free isolate the two stage receivers', async () => {
+  const player = makeMockPlayer();
+  const cmd = (page, member, ...args) =>
+    player.command({path: [page, 6, -1, 2, member], args, named: []});
+  for (const member of [8, 13, 14]) {
+    await cmd(37, member, 70 + member);
+    await cmd(38, member, 80 + member);
+  }
+  await cmd(38, 4);
+  for (const member of [8, 13, 14]) {
+    assert.equal(await cmd(37, member), 70 + member);
+    assert.equal(await cmd(38, member), 0);
+  }
+  await cmd(38, 10, 7);
+  await cmd(37, 2);
+  assert.equal(await cmd(37, 14), 0);
+  assert.equal(await cmd(37, 8), 78);
+  assert.equal(await cmd(37, 13), 83);
+  assert.equal(await cmd(37, 3), -2);
+  assert.equal(await cmd(37, 15), 0);
+  assert.equal(await cmd(37, 16), 0);
+  assert.equal(player.groupCancelSe.get(2), 7);
+  await cmd(37, 5);
+  assert.equal(await cmd(37, 8), 78);
+  await cmd(37, 4);
+  assert.equal(await cmd(37, 8), 0);
+  assert.equal(await cmd(37, 13), 0);
+  assert.equal(player.activeGroups.has(2), true);
+  await cmd(37, 8, 30);
+  await cmd(38, 8, 40);
+  await player.command({path: [37, 6, 2], args: [], named: []});
+  assert.equal(await cmd(37, 8), 0);
+  assert.equal(await cmd(38, 8), 40);
+  await cmd(37, 10, 0);
+  player.objects[0].set(1, {button: {group: 2, id: 1}});
+  siglusPromoteWipeButtonGroups(player);
+  assert.equal(player.groupCancelSe.get(2), 0);
+  assert.equal(player.cancelGroups.has(2), true);
+  await cmd(37, 2);
+  siglusPromoteWipeButtonGroups(player);
+  assert.equal(player.groupCancelSe.has(2), false);
+  assert.equal(player.cancelGroups.has(2), false);
+});
+
+test('idle dialogue updates frame actions without treating a frame timeout as page advance', async () => {
+  const waits = [];
+  let ticks = 0;
+  const player = makeMockPlayer({
+    frameActions: new Map([['caption', {}]]),
+    tickFrameActions: async () => {
+      if (++ticks === 3) player.frameActions.clear();
+    },
+    renderObjects: async () => {},
+    delay: async (ms) => {
+      waits.push(ms);
+      return waits.length >= 3 ? 1 : 0;
+    },
+    autoEnabled: false,
+    readSkipEnabled: false,
+  });
+  await player.waitAtPage();
+  assert.equal(ticks, 3);
+  assert.deepEqual(waits, [16, 16, undefined]);
 });

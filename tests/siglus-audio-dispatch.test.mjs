@@ -24,7 +24,8 @@ import {
   siglusVoicePlaybackRate as playerVoicePlaybackRate,
 } from '../dist/engines/siglus/player.js';
 
-if (!Object.getOwnPropertyDescriptor(globalThis, 'localStorage')) {
+// Node can expose a localStorage getter without a configured storage file.
+if (!globalThis.localStorage) {
   const store = new Map();
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,

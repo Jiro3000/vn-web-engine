@@ -115,6 +115,7 @@ export interface SiglusDisplayMwndState {
   wakuAssets?: Map<number, SiglusWakuAsset>;
   waitIcons?: Map<number, {config: IconConfig; frames: Graphic[]}>;
   waitIconElement?: HTMLCanvasElement;
+  nativeWaitPen?: {x: number; y: number};
   waitIconTimer?: ReturnType<typeof setInterval>;
   messageFilterOverrides?: Map<number, {file: string; layer?: HTMLCanvasElement; frame?: Graphic}>;
   messageFrameOverrides?: Map<number, {file: string; layer?: HTMLCanvasElement; frame?: Graphic}>;
@@ -335,6 +336,35 @@ function updateSlideOf(state: SiglusDisplayMwndState, overflow: number): number 
   return state.slideOffset;
 }
 
+// The last visible fragment can wrap. Use its final line box, undoing
+// the stage scale before positioning the icon in window coordinates.
+function waitPen(state: SiglusDisplayMwndState) {
+  const {x, y} = state.textMetrics;
+  if (state.textMode === 'native') return state.nativeWaitPen ?? {x, y};
+  const last = [...state.currentText].reverse().find((fragment) => fragment.text.length > 0);
+  const node = last && state.fragmentDomNodes?.get(last);
+  if (!node || !node.isConnected) return {x, y};
+  const range = node.ownerDocument!.createRange();
+  range.selectNode(node);
+  const boxes = range.getClientRects();
+  const rect = boxes[boxes.length - 1];
+  const windowRect = state.message.getBoundingClientRect();
+  if (!rect || !windowRect.width || !windowRect.height) return {x, y};
+  const sx = state.message.offsetWidth / windowRect.width;
+  const sy = state.message.offsetHeight / windowRect.height;
+  const right = (rect.right - windowRect.left) * sx;
+  const bottom = (rect.bottom - windowRect.top) * sy;
+  // Align the cross axis to the character cell, excluding font leading.
+  return {
+    x: Math.round(
+      right - (state.mwndLayout?.vertical ? (rect.width * sx - state.messageTextSize) / 2 : 0),
+    ),
+    y: Math.round(
+      bottom - (state.mwndLayout?.vertical ? 0 : (rect.height * sy + state.messageTextSize) / 2),
+    ),
+  };
+}
+
 export function siglusUpdateWaitIcon(
   state: SiglusDisplayMwndState,
   visible: boolean,
@@ -359,21 +389,22 @@ export function siglusUpdateWaitIcon(
   const [anchor, ix, iy] = asset.config.iconPos;
   const windowSize = state.mwndLayout?.windowSize ?? [state.width, state.height];
   const first = icon.frames[0]!;
-  // 1.1.141.3 0x6a1210: ICON_POS_TYPE 1 = fixed anchor relative to window, 0 = default/text-relative anchor.
-  const origin =
-    asset.config.iconPosType === 0 && anchor === 0 && ix === 0 && iy === 0
-      ? {
-          left: state.textMetrics.x + state.textMetrics.width - first.width,
-          top:
-            state.textMetrics.y +
-            state.textMetrics.rows * (state.messageTextSize + state.textMetrics.lineSpace) -
-            first.height,
-        }
-      : computeWakuButtonOrigin(anchor, [0, 0], windowSize, ix, iy, first);
+  // Anemoi 0x5ebdbb..0x5ebeee: type 0 uses the window corner,
+  // type 1 reads the text pen (+0xc/+0x10) even with ICON_POS set.
+  const pen = asset.config.iconPosType === 1 ? waitPen(state) : undefined;
   const canvas = nodeOf(state, first);
   canvas.dataset.siglusWaitIcon = String(chosenIconNo);
-  canvas.style.left = `${origin.left}px`;
-  canvas.style.top = `${origin.top}px`;
+  const position = (frame: Graphic) => {
+    const origin = pen
+      ? {
+          left: pen.x - (state.mwndLayout?.vertical ? frame.width : 0) + frame.x - frame.centerX,
+          top: pen.y + frame.y - frame.centerY,
+        }
+      : computeWakuButtonOrigin(anchor, [0, 0], windowSize, ix, iy, frame);
+    canvas.style.left = `${origin.left}px`;
+    canvas.style.top = `${origin.top}px`;
+  };
+  position(first);
   canvas.style.zIndex = '2';
   canvas.style.pointerEvents = 'none';
   state.message.append(canvas);
@@ -385,6 +416,11 @@ export function siglusUpdateWaitIcon(
       if (!canvas.isConnected) return;
       frameIndex = (frameIndex + 1) % icon.frames.length;
       const next = icon.frames[frameIndex]!;
+      // Empty G00 cuts decode to a 1x1 transparent frame. Later cuts
+      // must not be clipped to that initial backing store.
+      if (canvas.width !== next.width) canvas.width = next.width;
+      if (canvas.height !== next.height) canvas.height = next.height;
+      position(next);
       context.clearRect(0, 0, canvas.width, canvas.height);
       context.drawImage(next.image, 0, 0);
     }, icon.config.speed);
@@ -1031,6 +1067,13 @@ export function siglusDrawNativeMessage(
         }
       }
       inline += cell.width;
+    }
+    if (canvas === state.nativeText && index === lines.length - 1) {
+      const last = row.cells.at(-1);
+      state.nativeWaitPen = {
+        x: (vertical ? columnX + size : x + inline) + (last?.penShiftX ?? 0),
+        y: (vertical ? y + inline : rowY) + (last?.penShiftY ?? 0),
+      };
     }
   }
   if (state.slideTime !== undefined) context.restore();

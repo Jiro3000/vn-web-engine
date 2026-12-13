@@ -99,6 +99,11 @@ export class SiglusOmvPlayback {
     return !this.disposed && this.elapsed < this.info.duration;
   }
 
+  /** A non-looping clock needs its final tick even after active becomes false. */
+  get needsEndCheck(): boolean {
+    return !this.disposed && !this.loop && this.startedAt !== undefined;
+  }
+
   get playing(): boolean {
     return this.active && this.startedAt !== undefined;
   }
@@ -135,9 +140,10 @@ export class SiglusOmvPlayback {
       return;
     }
     this.releasePresented();
-    this.presented = 'bitmap' in frame
-      ? frame
-      : {index: frame.index, image: new ImageData(frame.pixels, this.width, this.height)};
+    this.presented =
+      'bitmap' in frame
+        ? frame
+        : {index: frame.index, image: new ImageData(frame.pixels, this.width, this.height)};
   }
 
   private releasePresented(): void {
@@ -152,7 +158,9 @@ export class SiglusOmvPlayback {
   }
 
   pause(): void {
-    this.pausedAt = this.elapsed;
+    // Freeze the channel clock (+0x15f8), including any final tick overshoot.
+    // Only frame selection clamps or wraps the time.
+    this.pausedAt = this.rawTime;
     this.startedAt = undefined;
   }
 
@@ -230,7 +238,10 @@ export class SiglusOmvPlayback {
         void this.decode(index).catch((error) => {
           if (!this.disposed) this.error = error;
         });
-      if (!this.error && (this.playing || this.pending || this.queue.length > 0 || painted !== index))
+      if (
+        !this.error &&
+        (this.playing || this.pending || this.queue.length > 0 || painted !== index)
+      )
         wake();
     };
     if (this.presented) paint(this.presented);

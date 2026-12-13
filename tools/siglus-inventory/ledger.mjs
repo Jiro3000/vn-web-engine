@@ -1268,6 +1268,7 @@ export function resolveAnchorForPath(pathStr) {
         'src/engines/siglus/object-text.ts',
         'src/engines/siglus/display-object-render.ts',
         'src/engines/siglus/display.ts',
+        ...(/\.-1\.\*\.(129|130|131)$/.test(pathStr) ? ['src/engines/siglus/weather.ts'] : []),
       ],
     };
   }

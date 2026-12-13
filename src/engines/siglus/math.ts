@@ -1,11 +1,11 @@
 /**
- * Native Siglus math helpers verified from SiglusEngine.exe (0x55a300).
- * - sin (0x55a556) / cos (0x55a59d): angle in tenths of a degree, float(pi/180) = 0x00b0fad4.
- * - tostr_zen (0x55a9f7 -> 0x6afd70): ASCII ' ' -> U+3000, 0x21..0x7e -> +0xfee0.
+ * Anemoi 1.1.141.3 math dispatcher 0x55eed0, jump table 0x55f714.
+ * 0x55f111 reads float32 at 0xa86b44. The inverse paths at 0x55f1d6
+ * and 0x55f305 read the widened float at 0xa86d50. Rounding pi before
+ * dividing matters at half-tenth boundaries.
  */
-
 const PI_OVER_180_F32 = Math.fround(Math.PI / 180);
-const RAD_TO_DEG_F32 = Math.fround(180 / Math.PI);
+const RAD_TO_DEG_F32 = Math.fround(180 / Math.fround(Math.PI));
 
 export function siglusTruncateInt32(value: number): number {
   const integer = Math.trunc(value);
@@ -20,7 +20,7 @@ function siglusRoundHalfAway(value: number): number {
 }
 
 function siglusScaledTrig(deg10: number, scale: number, trig: (radians: number) => number): number {
-  // 0x55f107 and 0x55f143 use mulss, divss and mulss before truncating.
+  // 0x55f106 and 0x55f143 use mulss, divss and mulss before truncating.
   const scaledRadians = Math.fround(Math.fround(deg10 | 0) * PI_OVER_180_F32);
   const radians = Math.fround(scaledRadians / 10);
   const scaled = Math.fround(Math.fround(trig(radians)) * Math.fround(scale | 0));

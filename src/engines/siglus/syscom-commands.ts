@@ -231,7 +231,7 @@ export interface SiglusSyscomCommandsState {
   activeGroups: Set<number>;
   cancelGroups: Set<number>;
   groupCancelSe: Map<number, number>;
-  backButtonGroups: Map<number, boolean>;
+  backButtonGroups: Map<number, import('./button-groups.js').SiglusPendingGroup>;
   decisions: Map<number, number>;
   lastGroupResults: Map<number, number>;
   groupHitNos: Map<number, number>;

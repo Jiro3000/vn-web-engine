@@ -249,8 +249,11 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
     number,
     number,
   ];
-  const textX = msgX + margin[0]!;
-  const textY = msgY + margin[1]!;
+  // Anemoi 1.1.141.3 tests EXTEND_TYPE at 0x5e83a4. Fixed windows
+  // read MESSAGE_POS (+0x148/+0x14c at 0x5e841d), extending windows
+  // use MESSAGE_MARGIN (+0x150 at 0x5e856a) instead.
+  const textX = extendType === 0 ? msgX : margin[0]!;
+  const textY = extendType === 0 ? msgY : margin[1]!;
   // 1.1.141.3 uses mode 1 for vertical flow (0x5df63b, 0x5df83c).
   const vertical = parseNativeInt(config.get('TATEYOKO_MODE'), 0) === 1;
   const inlineSize = columns * (mojiSize + spacing);

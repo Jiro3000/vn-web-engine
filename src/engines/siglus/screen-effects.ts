@@ -1,3 +1,5 @@
+import {parseLayerOrders} from './mwnd.js';
+import {isInSiglusWipeRange} from './world-state.js';
 import type {ObjectIntEvent, ScreenEffectState} from './object-events.js';
 import type {Argument, Value} from './vm.js';
 
@@ -21,7 +23,10 @@ export interface SiglusScreenEffectState {
   game?: {
     config?: ReadonlyMap<string, string>;
   };
+  mwndWindowOverrides?: ReadonlyMap<number, {order?: number; layer?: number}>;
   display?: {
+    messageWindow?: number;
+    setRangedEffects?(effects: RangedEffect[], message: (index: number) => [number, number]): void;
     setScreenEffect(state: ScreenEffectState): void;
   };
   delay?: (time: number, skippable?: boolean) => Promise<number>;
@@ -296,12 +301,56 @@ export async function siglusEffectCommand(
   return undefined;
 }
 
+export interface RangedEffect {
+  value: ScreenEffectState;
+  includes(order: number, layer: number): boolean;
+}
+
+// Anemoi 0x61fe60..0x61fead tests signed (order, layer) pairs per draw record.
+function effectRange(props: ReadonlyMap<number, number>) {
+  const range = {
+    startOrder: props.get(28) ?? 0,
+    startLayer: props.get(33) ?? siglusEffectPropertyDefault(33),
+    endOrder: props.get(29) ?? 0,
+    endLayer: props.get(34) ?? siglusEffectPropertyDefault(34),
+  };
+  return (order: number, layer: number) => isInSiglusWipeRange(order, layer, range);
+}
+
 export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
+  const display = state.display;
+  if (!display) return;
   const now = performance.now();
-  const mwndOrder = Number(state.game?.config?.get('MWND.ORDER') ?? 200) | 0;
-  const activeEvents = new Map<number, ObjectIntEvent>();
-  let affectAll = false;
-  const agg: ScreenEffectState = {
+  const mwndOrder = parseLayerOrders(state.game?.config ?? new Map()).mwndOrder;
+  const message = (index: number): [number, number] => {
+    const override = state.mwndWindowOverrides?.get(index);
+    return [override?.order ?? mwndOrder, override?.layer ?? 0];
+  };
+  const slots = [...(state.stageEffects ?? [])];
+  const coords = message(display.messageWindow ?? 0);
+  if (display.setRangedEffects) {
+    const effects: RangedEffect[] = [];
+    for (const entry of slots) {
+      if (!entry[0].startsWith('38.')) continue;
+      const value = aggregateEffects([entry], now, coords);
+      if (value) effects.push({value, includes: effectRange(entry[1].props)});
+    }
+    display.setRangedEffects(effects, message);
+    display.setScreenEffect(
+      aggregateEffects(
+        slots.filter(([key]) => key.startsWith('70.')),
+        now,
+        coords,
+      ) ?? emptyEffect(),
+    );
+    return;
+  }
+  // Single-target adapters can only show the combined preview.
+  display.setScreenEffect(aggregateEffects(slots, now, coords) ?? emptyEffect());
+}
+
+function emptyEffect(): ScreenEffectState {
+  return {
     x: 0,
     y: 0,
     z: 0,
@@ -316,8 +365,20 @@ export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
     addR: 0,
     addG: 0,
     addB: 0,
+    affectAll: false,
   };
-  for (const [key, {props, events}] of state.stageEffects ?? []) {
+}
+
+function aggregateEffects(
+  slots: [string, SiglusStageEffectSlot][],
+  now: number,
+  coords: [number, number],
+): ScreenEffectState | undefined {
+  let visible = false;
+  const activeEvents = new Map<number, ObjectIntEvent>();
+  let affectAll = false;
+  const agg = emptyEffect();
+  for (const [key, {props, events}] of slots) {
     // Only front (38.*) and screen (70.*) effects affect the visible stage.
     if (!key.startsWith('38.') && !key.startsWith('70.')) continue;
     let hasActive = false;
@@ -343,7 +404,11 @@ export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
     agg.reverse = Math.max(agg.reverse, reverse);
     agg.bright = Math.max(agg.bright, bright);
     agg.dark = Math.max(agg.dark, dark);
-    if (rate > agg.colorRate) {
+    // The stored rate is the destination. A fade to zero still needs
+    // its source tint, as does a loop whose underlying rate is zero.
+    const rateEvent = events.get(24);
+    const animatingRate = rateEvent && (rateEvent.mode !== 0 || now < rateEvent.endAt);
+    if (rate > agg.colorRate || (agg.colorRate === 0 && animatingRate)) {
       agg.colorRate = rate;
       agg.colorR = props.get(7) ?? 0;
       agg.colorG = props.get(8) ?? 0;
@@ -361,11 +426,11 @@ export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
       }
     }
     if (hasActive) {
-      const endOrder = props.get(29) ?? 0;
-      if (key.startsWith('70.') || endOrder >= mwndOrder) affectAll = true;
+      visible = true;
+      if (key.startsWith('70.') || effectRange(props)(...coords)) affectAll = true;
     }
   }
   agg.affectAll = affectAll;
   if (activeEvents.size) agg.events = activeEvents;
-  state.display?.setScreenEffect(agg);
+  return visible ? agg : undefined;
 }

@@ -18,15 +18,14 @@ export function measureSiglusFlick(
   // Native leaf 0x6c0770 divides by the signed elapsed f64 as-is: elapsed 0
   // yields +/-Infinity (scene fires), negative elapsed yields negative
   // velocities. No zero guard.
-  const pixelsPerSecond = (Math.hypot(dx, dy) * 1000) / milliseconds;
-  // Native 0x6c0770 converts per axis with the screen DC device DPI:
-  // GetDeviceCaps(88)=LOGPIXELSX for dx, GetDeviceCaps(90)=LOGPIXELSY for
-  // dy (0x6c07ce/0x6c07e1), then *0.0254*1000 per component at
-  // 0x6c081e-0x6c0844 before the hypot and /elapsed. Fixed 96 DPI here
-  // overstated mm/s on high-DPI displays (Pillar2 #65).
-  const millimetresPerSecond =
-    (Math.hypot((dx * 25.4) / dpiX, (dy * 25.4) / dpiY) * 1000) / milliseconds;
-  return {angle: Math.atan2(dx, dy), pixelsPerSecond, millimetresPerSecond};
+  // 0x6c081e..0x6c0885 uses a widened float32 inch conversion,
+  // stored as a double at 0xa86c00. Preserve the SSE operation order.
+  const metresPerInch = Math.fround(0.0254);
+  const x = (dx / dpiX) * metresPerInch * 1000;
+  const y = (dy / dpiY) * metresPerInch * 1000;
+  const millimetresPerSecond = (Math.sqrt(x * x + y * y) * 1000) / milliseconds;
+  const pixelsPerSecond = (Math.sqrt(dx * dx + dy * dy) * 1000) / milliseconds;
+  return {angle: Math.atan2(x, y), pixelsPerSecond, millimetresPerSecond};
 }
 
 /** Matches the configured angle regions and 180 mm/s threshold in 1.1.141.3. */
@@ -65,4 +64,33 @@ export function siglusFlickScene(
     if ((angle >= start && angle < end) !== outside) result = key;
   }
   return result;
+}
+
+/** 0x6c0670 rotates two positions at least ten signed tick milliseconds apart.
+ * 0x6c0770 reads the last completed pair, never the release coordinates.
+ */
+export class SiglusFlickSampler {
+  private previous?: {x: number; y: number; tick: number};
+  private latest?: {x: number; y: number; tick: number};
+
+  sample(x: number, y: number, now: number): void {
+    const tick = now >>> 0;
+    if (this.latest?.tick && ((tick - this.latest.tick) | 0) < 10) return;
+    this.previous = this.latest;
+    this.latest = {x, y, tick};
+  }
+
+  release(ratio = 1) {
+    const {previous, latest} = this;
+    if (!previous?.tick || !latest) return;
+    // Browser positions are CSS pixels. Scale deltas and DPI together.
+    const scale = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+    return measureSiglusFlick(
+      (latest.x - previous.x) * scale,
+      (latest.y - previous.y) * scale,
+      (latest.tick - previous.tick) | 0,
+      96 * scale,
+      96 * scale,
+    );
+  }
 }

@@ -1,3 +1,5 @@
+import {SiglusDisplay} from '../dist/engines/siglus/display.js';
+import {siglusProperty} from '../dist/engines/siglus/object-properties.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -331,4 +333,139 @@ test('screen-effects: plain receivers may stub applyScreenEffects as an own prop
   assert.equal(SiglusPlayer.prototype.effectProperty.call(plain, '70.0', 3, 90), 90);
   assert.equal(calls, 1, 'own applyScreenEffects stub honoured instead of display');
   assert.equal(plain.stageEffects.get('70.0').props.get(3), 90);
+});
+
+test('front effects select signed draw pairs inclusively, including after back promotion', () => {
+  let effects;
+  const state = {
+    stageEffects: new Map(),
+    display: {
+      setScreenEffect() {},
+      setRangedEffects(next) {
+        effects = next;
+      },
+    },
+  };
+  const set = (prop, value) => siglusProperty(state, [37, 4, -1, 3, prop], value);
+  set(0, 8);
+  set(28, -2);
+  set(29, 1);
+  set(33, 4);
+  set(34, -5);
+  assert.equal(effects.length, 0);
+  siglusPromoteStageEffectsOnWipe(state);
+  const inside = effects[0].includes;
+  assert.equal(inside(-3, 2147483647), false);
+  assert.equal(inside(-2, 3), false);
+  assert.equal(inside(-2, 4), true);
+  assert.equal(inside(-1, -2147483648), true);
+  assert.equal(inside(0, 2147483647), true);
+  assert.equal(inside(1, -5), true);
+  assert.equal(inside(1, -4), false);
+  assert.equal(inside(2, -2147483648), false);
+  siglusEffectProperty(state, '38.3', 28, 1);
+  for (const layer of [-5, 0, 4]) assert.equal(effects[0].includes(1, layer), false);
+  siglusEffectProperty(state, '38.3', 30);
+  assert.equal(effects.length, 0);
+});
+
+test('display binds independent additive front effects and rechecks window overrides and replacement sprites', async () => {
+  const {SiglusDisplay} = await import('../dist/engines/siglus/display.js');
+  const {siglusStageMwndCommand} = await import('../dist/engines/siglus/mwnd-commands.js');
+  function sprite(order, layer) {
+    const active = new Set();
+    return {
+      dataset: {siglusDrawOrder: String(order), siglusDrawLayer: String(layer)},
+      style: {translate: '1px 2px', filter: 'blur(1px)'},
+      active,
+      animate([frame], options) {
+        assert.equal(options.composite, 'add');
+        active.add(frame);
+        return {cancel: () => active.delete(frame)};
+      },
+    };
+  }
+  const first = sprite(200, 1),
+    second = sprite(200, 2),
+    outside = sprite(199, 1);
+  let roots = [first, second, outside];
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    windowIndex: 3,
+    layers: {querySelectorAll: () => roots},
+    message: sprite(),
+    controls: sprite(),
+    effectTint: {style: {}},
+    stageContent: {style: {}},
+    sceneLayers: {style: {}},
+    colorFilterUrl: () => 'url(#fixture)',
+  });
+  const state = {display, stageEffects: new Map()};
+  for (const [slot, layer] of [
+    [0, 1],
+    [1, 2],
+  ]) {
+    for (const [prop, v] of [
+      [28, 200],
+      [29, 200],
+      [33, layer],
+      [34, layer],
+      [0, 10 * layer],
+    ])
+      siglusProperty(state, [38, 4, -1, slot, prop], v);
+  }
+  siglusEffectProperty(state, '38.0', 3, 125);
+  siglusEffectProperty(state, '70.0', 1, -8);
+  assert.equal(display.sceneLayers.style.translate, '0px -8px');
+  assert.equal(display.stageContent.style.translate, '');
+  assert.deepEqual([...first.active], [{translate: '10px 0px', filter: 'url(#fixture)'}]);
+  assert.deepEqual([...second.active], [{translate: '20px 0px'}]);
+  assert.equal(outside.active.size, 0);
+  assert.equal(display.message.active.size, 0);
+  await siglusStageMwndCommand(state, {}, [38, 3, -1, 3, 10], [2]);
+  assert.deepEqual([...display.message.active], [{translate: '20px 0px'}]);
+  assert.equal(display.controls.active.size, 1);
+  await siglusStageMwndCommand(state, {}, [38, 3, -1, 3, 11], [201]);
+  assert.equal(display.message.active.size, 0);
+  roots = [sprite(200, 1)];
+  display.refreshRangedEffects();
+  assert.equal(first.active.size + second.active.size, 0);
+  assert.equal(roots[0].active.size, 1);
+  siglusEffectProperty(state, '38.0', 30);
+  assert.equal(roots[0].active.size, 0);
+  assert.deepEqual(first.style, {translate: '1px 2px', filter: 'blur(1px)'});
+});
+
+test('screen tint retains RGB while the rate fades to zero and while looping from a neutral base', async (t) => {
+  t.mock.method(performance, 'now', () => 0);
+  const {state, applied} = makeState();
+  for (const [prop, value] of [
+    [7, 224],
+    [8, 90],
+    [9, 50],
+    [10, 255],
+  ])
+    siglusEffectProperty(state, '70.0', prop, value);
+  await siglusEffectCommand(state, '70.0', [24, 0], [0, 500, 0, 0]);
+  for (const op of [0, 1]) {
+    if (op) await siglusEffectCommand(state, '70.0', [24, 1], [255, 0, 500, 0, 0]);
+    const effect = applied.at(-1);
+    assert.deepEqual([effect.colorR, effect.colorG, effect.colorB], [224, 90, 50]);
+    assert.equal(effect.colorRate, 0);
+  }
+});
+
+test('a delayed instantaneous screen move holds the starting coordinate until its deadline', async (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const {state, applied} = makeState();
+  await siglusEffectCommand(state, '70.0', [14, 0], [20, 0, 500, 0, 7]);
+  const positions = [];
+  const draw = () =>
+    SiglusDisplay.prototype.renderScreenEffect.call({}, applied.at(-1), (_, x) =>
+      positions.push(x),
+    );
+  draw();
+  now = 500;
+  draw();
+  assert.deepEqual(positions, ['7px 0px', '20px 0px']);
 });

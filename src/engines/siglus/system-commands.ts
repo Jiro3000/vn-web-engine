@@ -150,6 +150,8 @@ export interface SiglusSystemCommandsState {
   skip?: boolean;
   readSkipEnabled?: boolean;
   objectsDirty?: boolean;
+  readonly needsFrameTick?: boolean;
+  tickFrameActions?: () => Promise<void>;
   globalExtraSwitches?: Map<number, boolean>;
   pendingFrameWatchers?: Set<{
     readonly flag: number;
@@ -830,8 +832,26 @@ export async function siglusTimewaitCommand(
   command: SiglusCommand,
 ): Promise<number> {
   const {n} = argsOf(command);
-  if (state.objectsDirty && typeof state.renderObjects === 'function') await state.renderObjects();
   const ms = n(0) | 0;
+  // The VM waits on a deadline while native frame actions keep ticking.
+  // Run callbacks serially on the suspended VM, including the first frame
+  // before a newly created sprite is displayed. Nested waits must not reenter.
+  if (ms > 0 && state.needsFrameTick && !state.skipping && state.tickFrameActions && state.delay) {
+    const deadline = performance.now() + ms;
+    do {
+      await state.tickFrameActions();
+      await state.renderObjects?.();
+      const remaining = deadline - performance.now();
+      if (remaining <= 0 || state.skipping) return Number(skippable && state.skipping);
+      const result = await state.delay(
+        state.needsFrameTick ? Math.min(16, remaining) : remaining,
+        skippable,
+      );
+      if (skippable && result) return result;
+    } while (performance.now() < deadline);
+    return 0;
+  }
+  if (state.objectsDirty && typeof state.renderObjects === 'function') await state.renderObjects();
   if (!skippable) {
     if (!state.skipping && typeof state.delay === 'function') await state.delay(ms);
     return 0;

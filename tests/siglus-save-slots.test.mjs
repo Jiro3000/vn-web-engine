@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {SiglusOmvPlayback} from '../dist/video/siglus-omv-playback.js';
 import {MemoryStore} from '../dist/platform/store.js';
 import {addSiglusHistory} from '../dist/engines/siglus/backlog-state.js';
 import {
@@ -502,7 +503,8 @@ test('slot swap commits both banks together or leaves both saves intact on failu
   assert.deepEqual(final.get('saves:0'), original.get('quick-saves:0'));
 });
 
-test('slot reload preserves repeating and alternating motion after multiple cycles', async () => {
+test('slot reload preserves repeating and alternating motion after multiple cycles', async (t) => {
+  t.mock.method(performance, 'now', () => 1000);
   const state = makeState();
   for (const direction of ['normal', 'alternate']) {
     const time = {duration: 100, delay: 5, direction, iterations: Infinity};
@@ -588,4 +590,68 @@ test('merged dialogue and voice replay cannot change a previously captured backl
   );
   assert.deepEqual(state.backlog[0].voices, [{id: 5}, {id: 6}]);
   assert.equal(state.historyPoints.get(state.backlog[0]), point);
+});
+
+test('save-slots: nested movies restore their frame before resuming and retain a finished wind effect', async (t) => {
+  const state = makeState();
+  state.game.files.set('mov/ef_wind04.omv', {});
+  const calls = [];
+  t.mock.method(SiglusOmvPlayback, 'open', async () => ({
+    restoreFrame: async (time) => {
+      await Promise.resolve();
+      calls.push(time);
+    },
+    play: () => calls.push('play'),
+  }));
+  for (const [rawTime, playing, readyOnly] of [
+    [3013, false, false],
+    [1350, false, false],
+    [820, true, true],
+  ]) {
+    calls.length = 0;
+    const child = {
+      ...baseSaved(),
+      name: 'ef_wind04',
+      movieMeta: {loop: false, autoFree: false, readyOnly},
+      movie: {rawTime, playing},
+    };
+    const saved = JSON.parse(
+      JSON.stringify(serializeDrawObject({...baseSaved(), children: new Map([[0, child]])})),
+    );
+    const restored = await siglusDeserializeDrawObject(state, saved);
+    assert.ok(state.objectMovies.has(restored.children.get(0).movie));
+    assert.deepEqual(calls, playing ? [rawTime, 'play'] : [rawTime]);
+    calls.length = 0;
+    await siglusDeserializeDrawObject(state, {
+      ...baseSaved(),
+      name: child.name,
+      movieMeta: child.movieMeta,
+    });
+    assert.deepEqual(calls, readyOnly ? [] : ['play']);
+  }
+});
+
+test('save-slots: a failed movie frame restore releases the decoder', async (t) => {
+  const state = makeState();
+  state.game.files.set('mov/wind.omv', {});
+  let closed = false;
+  t.mock.method(SiglusOmvPlayback, 'open', async () => ({
+    restoreFrame: async () => {
+      throw new Error('decode failed');
+    },
+    close: () => {
+      closed = true;
+    },
+  }));
+  await assert.rejects(
+    siglusDeserializeDrawObject(state, {
+      ...baseSaved(),
+      name: 'wind',
+      movieMeta: {loop: false, readyOnly: true},
+      moviePlayback: {rawTime: 42, playing: false},
+    }),
+    /decode failed/,
+  );
+  assert.ok(closed);
+  assert.equal(state.objectMovies.size, 0);
 });

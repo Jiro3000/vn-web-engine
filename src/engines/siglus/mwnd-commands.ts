@@ -105,6 +105,7 @@ import {
  */
 
 export interface SiglusMwndCommandsDisplay {
+  refreshRangedEffects?(): void;
   messageWindow: number;
   stage?: {
     addEventListener(
@@ -429,6 +430,7 @@ export async function siglusStageMwndCommand(
       if (op === 10) next.layer = n(0) | 0;
       else next.order = n(0) | 0;
       overrides.set(idx, next);
+      if (display?.messageWindow === idx) display.refreshRangedEffects?.();
       return 0;
     }
     if (op === 65) {

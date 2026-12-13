@@ -2510,8 +2510,91 @@ test('Pillar2 #322: weather count is unclamped and mode-1 spawns in-screen (nati
   });
   assert.equal(layer.children.length, 100, 'count=100 renders 100 particles (no 48 cap)');
   for (const node of layer.children) {
-    const top = Number(/top:(-?[\d.]+)px/.exec(node.style.cssText)[1]);
+    const top = Number(/translate\([^,]+, (-?[\d.]+)px/.exec(node.style.transform)[1]);
     assert.ok(top >= 0 && top <= 600, `mode-1 spawn top ${top} inside the screen`);
+  }
+});
+
+test('weather carries time across fades, wraps signed drift, and cycles reversed cut ranges', async () => {
+  const {weatherParticle} = await import('../dist/engines/siglus/weather.js');
+  const weather = {mode: 1, params: {1: 1, 2: 4, 3: 2, 4: 300, 5: 1000, 6: -1000, 14: 1000}};
+  const sample = weatherParticle(weather, 800, 600, 42);
+  const first = sample(0);
+  assert.equal(first.opacity, 0);
+  // Find the first visible tick independently of the random wait.
+  let start = 0;
+  while (start < 3000 && sample(start + 4).opacity === 0) start++;
+  assert.ok(start < 3000);
+  const near = sample(start + 50);
+  assert.ok(near.x > first.x && near.y < first.y);
+  assert.equal(near.cut, 2);
+  assert.equal(sample(start + 150).cut, 3);
+  assert.equal(sample(start + 250).cut, 4);
+  assert.equal(sample(start + 300).cut, 2);
+  assert.equal(sample(start + 500).opacity, 127 / 255);
+  const steady = sample(start + 1000);
+  assert.equal(steady.opacity, 1);
+  assert.ok(steady.x >= 0 && steady.x <= 800 && steady.y >= 0 && steady.y <= 600);
+  const late = sample(30000);
+  assert.deepEqual(
+    late,
+    weatherParticle(weather, 800, 600, 42)(30000),
+    'redraw reproduces the current particle generation',
+  );
+});
+
+test('Spica snow selects the requested cut and uses independent drift scales and radial growth', async (t) => {
+  installRenderingDom(t);
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const cuts = [];
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    width: 1920,
+    height: 1080,
+    objectGraphic: async (name, cut) => {
+      cuts.push(cut);
+      return {width: 48, height: 48, x: 0, y: 0, centerX: 0, centerY: 0};
+    },
+  });
+  const layer = (mode, params) =>
+    display.weatherLayer({name: 'ef_snow', weather: {mode, params, started: 0}});
+  now = 4000;
+  const snow = await layer(1, {
+    0: 5,
+    1: 0,
+    2: 1,
+    5: 2500,
+    6: 5334,
+    7: 3000,
+    8: 15,
+    12: 750,
+    13: 750,
+  });
+  assert.deepEqual(cuts, [1]);
+  assert.equal(snow.children.length, 5);
+  for (const particle of snow.children) {
+    assert.match(particle.style.transform, /scale\(0.75, 0.75\)/);
+    assert.equal(particle.style.opacity, '1');
+  }
+  const radial = await layer(2, {
+    0: 6,
+    1: 0,
+    2: 2,
+    5: 6000,
+    7: 4000,
+    8: 10,
+    11: 960,
+    12: 540,
+    13: 60,
+    14: 350,
+    15: 650,
+    16: 10,
+  });
+  assert.deepEqual(cuts, [1, 2]);
+  assert.ok(radial.children.some((p) => Number(p.style.opacity) > 0));
+  for (const particle of radial.children) {
+    const scale = Number(/scale\(([^,]+)/.exec(particle.style.transform)[1]);
+    assert.ok(scale >= 0.35 && scale <= 0.65);
   }
 });
 
@@ -2576,4 +2659,44 @@ test('Pillar2 #1004: numbered loose .bmp/.png loads via the 0x68d160 stem probe'
     undefined,
     'missing numbered file -> no frame',
   );
+});
+
+test('a stage mask contains the moving row, its number and text, but not adjacent controls', async (t) => {
+  const {display, stage, base} = renderFixture(t);
+  display.stage = {ownerDocument: document};
+  display.fontFamily = () => 'sans-serif';
+  display.objectMasks = new Map([[2, {url: 'row-mask', x: 0, y: 12}]]);
+  const label = {...base, name: '', frames: [], text: {value: 'Record', size: 16}};
+  const row = {
+    ...base,
+    mask: 2,
+    children: new Map([
+      [0, base],
+      [1, label],
+    ]),
+  };
+  await display.appendObjects(stage, [row, base], () => {}, false, [], false, [10, -45]);
+  const [viewport, sibling] = stage.children;
+  assert.equal(viewport.style.maskImage, 'url("row-mask")');
+  assert.equal(viewport.style.maskPosition, '0px 12px');
+  assert.match(viewport.style.cssText, /left:-10px;top:45px/);
+  const [background, children] = viewport.firstElementChild.children;
+  assert.equal(background.dataset.siglusObject, 'control');
+  assert.equal(children.children[0].dataset.siglusObject, 'control');
+  assert.equal(children.children[1].dataset.siglusObjectText, '');
+  assert.equal(sibling.style.maskImage, undefined);
+});
+
+test('text sprites honor their own source crop independently of destination masks', async (t) => {
+  const {display, stage, base} = renderFixture(t);
+  display.fontFamily = () => 'sans-serif';
+  const text = {
+    ...base,
+    text: {value: 'ABC', size: 16},
+    sourceClipEnabled: true,
+    sourceClipBounds: [2, 3, 16, 18],
+  };
+  await display.appendObjects(stage, [text, {...text, sourceClipEnabled: false}], () => {}, false);
+  assert.equal(stage.children[0].style.clipPath, 'inset(3px 184px 82px 2px)');
+  assert.equal(stage.children[1].style.clipPath, undefined);
 });

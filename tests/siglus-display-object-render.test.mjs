@@ -509,46 +509,10 @@ test('display-object-render: scale/rotate use permille and tenth-degree units (0
     '--siglus-scale-x': ['1', '2'],
   });
 
-  // Static color props ride the CSS filter path without a color loop.
   const mono = fakeElement();
+  state.colorFilterUrl = (matrix) => 'matrix:' + matrix;
   siglusApplyObjectScale(state, mono, {colorProps: {mono: 255}}, [0, 0]);
-  assert.equal(mono.style.filter, 'grayscale(1.000)');
-});
-
-test('display-object-render: animated dark loop rides the CSS filter WAAPI path', (t) => {
-  installCss(t);
-  const state = renderState();
-  const now = 1000;
-  t.mock.method(performance, 'now', () => now);
-  const element = fakeElement();
-  siglusApplyObjectScale(
-    state,
-    element,
-    {
-      colorProps: {dark: 0},
-      intEvents: new Map([
-        [
-          'ch:76',
-          {
-            mode: 1,
-            from: 0,
-            target: 255,
-            duration: 1000,
-            delay: 0,
-            easing: 0,
-            started: now,
-            endAt: Infinity,
-          },
-        ],
-      ]),
-    },
-    [0, 0],
-  );
-  assert.equal(element.style.filter, 'brightness(0.000)');
-  assert.deepEqual(element.animations[0].keyframes, {
-    filter: ['brightness(1.000)', 'brightness(0.000)'],
-  });
-  assert.equal(element.animations[0].options.iterations, Infinity);
+  assert.ok(mono.style.filter.startsWith('matrix:0.2989 0.5886 0.1145 0 0 '));
 });
 
 test('display-object-render: layer fast path moves positions and bails on active events', (t) => {

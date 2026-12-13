@@ -1215,6 +1215,7 @@ function auditStateContracts(sources) {
     const inRender =
       (displayRenderOnly.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayGraphics ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.weather ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayObjectRender ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayMasks ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayQuake ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
@@ -1337,6 +1338,7 @@ function auditStateContracts(sources) {
         label === 'display.ts' &&
         (sources.displayMasks ||
           sources.displayGraphics ||
+          sources.weather ||
           sources.displayObjectRender ||
           sources.displayMwnd ||
           sources.displayUi)
@@ -1351,6 +1353,7 @@ function auditStateContracts(sources) {
         for (const extSrc of [
           sources.displayMasks,
           sources.displayGraphics,
+          sources.weather,
           sources.displayObjectRender,
           sources.displayMwnd,
           sources.displayUi,
@@ -1608,6 +1611,7 @@ const sources = {
   displayQuake: fs.readFileSync(path.join(SIGLUS_DIR, 'display-quake.ts'), 'utf8'),
   displayMasks: fs.readFileSync(path.join(SIGLUS_DIR, 'display-masks.ts'), 'utf8'),
   displayGraphics: fs.readFileSync(path.join(SIGLUS_DIR, 'display-graphics.ts'), 'utf8'),
+  weather: fs.readFileSync(path.join(SIGLUS_DIR, 'weather.ts'), 'utf8'),
   displayObjectRender: fs.readFileSync(path.join(SIGLUS_DIR, 'display-object-render.ts'), 'utf8'),
   displayMwnd: fs.readFileSync(path.join(SIGLUS_DIR, 'display-mwnd.ts'), 'utf8'),
   displayUi: fs.readFileSync(path.join(SIGLUS_DIR, 'display-ui.ts'), 'utf8'),

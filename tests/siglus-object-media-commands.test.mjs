@@ -429,7 +429,13 @@ test('weather params gate on type 4, cap named ids, and restart the clock (130/1
   assert.equal(object.weather.params[1], 7);
   assert.equal(object.weather.params[15], undefined, 'type_a ignores named ids > 0xe (0x55be42)');
   assert.ok(object.weather.started > 1, 'respawn via 0x6055c0 restarts the clock');
-  siglusSetObjectWeatherParams(object, 131, [15, 20], [15, 20]);
+  siglusSetObjectWeatherParams(object, 131, [15, 20, 123], [15, 20, 6]);
+  assert.equal(
+    object.weather.params[0],
+    undefined,
+    'omitted count resets on a new parameter block',
+  );
+  assert.equal(object.weather.params[6], undefined, 'type B has no second drift divisor');
   assert.equal(object.weather.mode, 2);
   assert.equal(object.weather.params[15], 15, 'type_b accepts named ids up to 0x13');
   assert.equal(object.weather.params[20], undefined);

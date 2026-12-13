@@ -681,3 +681,43 @@ test('plain-object .call() receivers work through SiglusPlayer prototype methods
     10,
   );
 });
+
+test('math inverse angles use the widened float at 0xa86d50 on both sides of zero', () => {
+  const {state} = makeState({});
+  assert.equal(math(state, 16, 170, 299), 346);
+  assert.equal(math(state, 17, 118, 309), 675);
+  assert.equal(math(state, 18, 612, 847), 358);
+  assert.equal(math(state, 18, -612, 847), -358);
+  assert.equal(math(state, 22, 0, 0, 847, -612), 3242);
+});
+
+test('timewait runs frame callbacks during the wait without extending its deadline or eating key skips', async (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const ticks = [],
+    renders = [];
+  const {state} = makeState({
+    needsFrameTick: true,
+    tickFrameActions: async () => {
+      ticks.push(now);
+      now += 3;
+    },
+    renderObjects: async () => renders.push(now),
+    delay: async (ms, key) => {
+      now += ms;
+      return key && now >= 20 ? 1 : 0;
+    },
+  });
+  assert.equal(await siglusTimewaitCommand(state, false, cmd([54], 100)), 0);
+  assert.ok(ticks.length >= 5);
+  assert.equal(ticks[0], 0);
+  assert.equal(renders.length, ticks.length);
+  assert.equal(now, 100);
+  now = 0;
+  assert.equal(await siglusTimewaitCommand(state, true, cmd([55], 500)), 1);
+  assert.ok(now < 50);
+  state.needsFrameTick = false;
+  const count = ticks.length;
+  await siglusTimewaitCommand(state, false, cmd([54], 50));
+  assert.equal(ticks.length, count);
+});

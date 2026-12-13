@@ -405,3 +405,70 @@ test('Pillar2 #328: Ogg assembler resyncs after a sequence gap (native 0x6f8f30)
   assert.deepEqual(resumed.map(text), ['xy']);
   assert.equal(assembler.pending, false);
 });
+
+test('nested wind movie freezes its raw counter on completion and end_loop enables cleanup', async (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const player = Object.create(SiglusPlayer.prototype);
+  const make = (loop, autoFree) => ({
+    movie: Object.assign(Object.create(SiglusOmvPlayback.prototype), {
+      info: {duration: 3000},
+      loop,
+      startedAt: 0,
+      connections: new Set(),
+    }),
+    movieMeta: {loop, autoFree, readyOnly: false},
+  });
+  const kept = make(false, false),
+    ended = make(true, true);
+  const children = new Map([
+    [0, kept],
+    [1, ended],
+  ]);
+  player.objects = [new Map([[92, {children}]]), new Map()];
+  const call = (id, op) =>
+    player.objectCommand({path: [38, 2, -1, 92, 93, -1, id, op], args: [], named: []});
+  now = 3500;
+  await call(1, 171);
+  assert.equal(ended.movieMeta.loop, false);
+  player.sweepEndedMovies();
+  const frozen = await call(0, 138);
+  assert.equal(frozen, 500, 'the final tick retains its raw overshoot');
+  assert.equal(kept.movie.needsEndCheck, false);
+  now = 6200;
+  player.sweepEndedMovies();
+  assert.equal(await call(0, 138), frozen);
+  assert.equal(children.get(0), kept);
+  assert.equal(children.has(1), false);
+  assert.ok(player.objectsDirty);
+});
+
+test('movie cleanup visits modal, system, message and selection pages and retains live references', () => {
+  const player = Object.create(SiglusPlayer.prototype);
+  const closed = [];
+  const create = (id, ended) => ({
+    movie: {duration: 100, rawTime: ended ? 100 : 50, close: () => closed.push(id)},
+    movieMeta: {loop: false, autoFree: true},
+  });
+  const page = (id) =>
+    new Map([
+      [1, create(id, true)],
+      [2, create(id + 'live', false)],
+    ]);
+  const pages = ['modal', 'system', 'message', 'face', 'item'].map(page);
+  player.objects = [new Map(), new Map()];
+  player.systemFrontObjects = pages[0];
+  player.systemObjects = pages[1];
+  player.messageObjects = new Map([[0, pages[2]]]);
+  player.messageFaces = new Map([[0, pages[3]]]);
+  player.btnSelItemsByPage = new Map([[38, [{objects: pages[4]}]]]);
+  player.objectMovies = new Set(pages.flatMap((p) => [...p.values()].map((o) => o.movie)));
+  player.releaseUnusedObjectMovies();
+  assert.deepEqual(closed, []);
+  player.sweepEndedMovies();
+  assert.deepEqual(closed.sort(), ['face', 'item', 'message', 'modal', 'system']);
+  assert.ok(
+    player.systemFrontObjectsDirty && player.systemObjectsDirty && player.messageObjectsDirty,
+  );
+  assert.ok(pages.every((p) => p.size === 1 && p.has(2)));
+});
