@@ -542,3 +542,95 @@ test('Native evidence hashes only mapped function ranges and rejects incomplete 
   const corpus = {binaries: [{id: 'anemoi', analyzedSha256: H_A}]};
   assert.throws(() => verifyNativeEvidence(records, corpus, ''), /Wrong binary pin/);
 });
+
+test('Slice 22 relink: dispatch resolver credits slices 17-21 extracted owners', () => {
+  const sourceText = {
+    'src/engines/siglus/player.ts': fs.readFileSync(
+      path.join(import.meta.dirname, '../src/engines/siglus/player.ts'),
+      'utf8',
+    ),
+    'src/engines/siglus/vm.ts': fs.readFileSync(
+      path.join(import.meta.dirname, '../src/engines/siglus/vm.ts'),
+      'utf8',
+    ),
+  };
+
+  // disp (6) renders through scene-runner.ts and savepoint (36) captures
+  // through save-restore.ts; player.ts keeps only delegating wrappers.
+  const disp = resolveDispatchImplemented('command', '6', sourceText);
+  assert.equal(disp.implemented, true);
+  assert.equal(disp.handler, 'src/engines/siglus/scene-runner.ts#siglusRenderObjects');
+  const savepoint = resolveDispatchImplemented('command', '36', sourceText);
+  assert.equal(savepoint.implemented, true);
+  assert.equal(savepoint.handler, 'src/engines/siglus/save-restore.ts#siglusCaptureSave');
+
+  const tsFiles = (p) => resolveAnchorForPath(p).ts;
+  assert.ok(tsFiles('6').includes('src/engines/siglus/scene-runner.ts'));
+  assert.ok(tsFiles('36').includes('src/engines/siglus/save-restore.ts'));
+  assert.ok(tsFiles('84').includes('src/engines/siglus/scene-runner.ts'));
+  assert.ok(tsFiles('41').includes('src/engines/siglus/display-stage.ts'));
+  const objectTs = tsFiles('37.2.-1.*.38');
+  assert.ok(objectTs.includes('src/engines/siglus/object-create-commands.ts'));
+  assert.ok(objectTs.includes('src/engines/siglus/object-event-commands.ts'));
+  assert.ok(objectTs.includes('src/engines/siglus/display-stage.ts'));
+  assert.ok(tsFiles('37.4.-1.*').includes('src/engines/siglus/display-stage.ts'));
+  const groupTs = tsFiles('38.6.-1.*.2');
+  assert.ok(groupTs.includes('src/engines/siglus/display-input.ts'));
+  assert.ok(groupTs.includes('src/engines/siglus/display-stage.ts'));
+});
+
+test('Slice 22 relink: contract-audit verify patterns match the extracted pcmch/end-game handlers', () => {
+  // Native 1.1.141.3: pcmch play scan `cmp eax, 0xb` at 0x5645b9 (table
+  // 0x564d94) and ready scan at 0x5648d9; syscom end_game case at 0x56a882
+  // calls leaf 0x66caa0. The audit must verify the handlers as they exist
+  // in audio-dispatch.ts/syscom-commands.ts, not stale pre-extraction text.
+  const repoRoot = path.resolve(import.meta.dirname, '..');
+  const auditText = fs.readFileSync(path.join(repoRoot, 'tools/siglus-contract-audit.mjs'), 'utf8');
+  const audioText = fs.readFileSync(
+    path.join(repoRoot, 'src/engines/siglus/audio-dispatch.ts'),
+    'utf8',
+  );
+  const syscomText = fs.readFileSync(
+    path.join(repoRoot, 'src/engines/siglus/syscom-commands.ts'),
+    'utf8',
+  );
+  assert.ok(auditText.includes('0x5645b9 play'));
+  assert.ok(auditText.includes('0x5648d9 ready'));
+  assert.ok(audioText.includes('0x5645b9 play / 0x5648d9 ready'));
+  for (const read of ['namedNumber(0)', 'namedNumber(6)', 'namedNumber(8)', 'namedNumber(11)']) {
+    assert.ok(audioText.includes(read), `pcmch handler must read ${read}`);
+  }
+  assert.ok(audioText.includes('namedValue(10)'));
+  assert.match(syscomText, /member === 242[\s\S]{0,1200}disposeOf\(state\)/);
+  assert.ok(auditText.includes('disposeOf\\(state\\)'));
+});
+
+test('Slice 22 relink: committed ledger is fresh against current evidence (Stale=0)', () => {
+  const res = checkLedger(undefined, {strictStale: true});
+  assert.equal(res.staleCount, 0, `stale entries: ${JSON.stringify(res.staleEntries.slice(0, 3))}`);
+  assert.deepEqual(res.errors, []);
+  assert.equal(res.valid, true);
+
+  // Relink preservation invariants: native binary pins still match the
+  // corpus analyzed hashes, and sourceReviewedAt never predates verifiedAt.
+  const repoRoot = path.resolve(import.meta.dirname, '..');
+  const corpus = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'tools/siglus-inventory/corpus.json'), 'utf8'),
+  );
+  const analyzed = new Map(corpus.binaries.map((b) => [b.id, b.analyzedSha256]));
+  const evidence = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'docs/siglus/verified-evidence.json'), 'utf8'),
+  );
+  assert.ok(evidence.records.length > 0);
+  for (const record of evidence.records) {
+    const snap = record.verifiedSnapshot;
+    assert.ok(snap.verifiedAt, `${record.entryId} must keep its original verifiedAt`);
+    assert.ok(
+      snap.sourceReviewedAt >= snap.verifiedAt,
+      `${record.entryId} sourceReviewedAt must not predate verifiedAt`,
+    );
+    for (const [binaryId, pin] of Object.entries(snap.binaryHashes ?? {})) {
+      assert.equal(pin, analyzed.get(binaryId), `${record.entryId} binary pin for ${binaryId}`);
+    }
+  }
+});

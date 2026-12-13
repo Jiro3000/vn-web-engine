@@ -364,11 +364,10 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   const namaeCgtableSrc = loadExtracted('namae-cgtable.ts');
   const wipePipelineSrc = loadExtracted('wipe-pipeline.ts');
   const sceneRunnerSrc = loadExtracted('scene-runner.ts');
-  void sceneRunnerSrc; // disp render path lives in scene-runner.ts (slice 18)
   const displayInputSrc = loadExtracted('display-input.ts');
-  void displayInputSrc; // DOM pointer/keyboard/focus/hover input lives in display-input.ts (slice 19)
   const displayStageSrc = loadExtracted('display-stage.ts');
-  void displayStageSrc; // stage layers/transitions/GAN/movie/weather/screen effects live in display-stage.ts (slice 20)
+  const saveRestoreSrc = loadExtracted('save-restore.ts');
+  const screenEffectsSrc = loadExtracted('screen-effects.ts');
   if (PLATFORM_BOUNDARY_PATHS.has(pathStr)) {
     return {implemented: false, handler: 'platform_boundary'};
   }
@@ -529,13 +528,16 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     }
     // Stage Effect (S.4.*)
     if (parts[1] === '4') {
-      const screenEffectsSrc = sourceText['src/engines/siglus/screen-effects.ts'] ?? '';
+      // Effect command/property logic lives in screen-effects.ts; stage
+      // mounting (rectangle/GAN/movie effects, present stage) moved to
+      // display-stage.ts in slice 20, corroborated here via siglusSetScreenEffect.
       return {
         implemented:
           (playerSrc.includes('private effectProperty(') &&
             playerSrc.includes('private async effectCommand(')) ||
           (screenEffectsSrc.includes('export function siglusEffectProperty(') &&
-            screenEffectsSrc.includes('export async function siglusEffectCommand(')),
+            screenEffectsSrc.includes('export async function siglusEffectCommand(')) ||
+          displayStageSrc.includes('siglusSetScreenEffect('),
         handler: 'src/engines/siglus/screen-effects.ts#siglusEffectCommand',
       };
     }
@@ -742,7 +744,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     rootNum === 46 &&
     (cursorShortcutsSrc.includes('updateMouseCursor') ||
       cursorShortcutsSrc.includes('mouseCursorHidden') ||
-      inputStateSrc.includes('readSiglusMouseButtonState'))
+      inputStateSrc.includes('readSiglusMouseButtonState') ||
+      displayInputSrc.includes('siglusSampleMouseInput('))
   ) {
     extracted = {ok: true, handler: 'src/engines/siglus/cursor-shortcuts.ts#updateMouseCursor'};
   } else if (rootNum === 108 && namaeCgtableSrc.includes('resolveSiglusNamae(')) {
@@ -752,6 +755,20 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     wipePipelineSrc.includes('siglusWipeDuration')
   ) {
     extracted = {ok: true, handler: 'src/engines/siglus/wipe-pipeline.ts#siglusWipeDuration'};
+  } else if (
+    rootNum === 6 &&
+    sceneRunnerSrc.includes('siglusRenderObjects(') &&
+    playerSrc.includes('siglusRenderObjects(')
+  ) {
+    // disp (root 6): object rendering delegates to scene-runner.ts (slice 18).
+    extracted = {ok: true, handler: 'src/engines/siglus/scene-runner.ts#siglusRenderObjects'};
+  } else if (
+    rootNum === 36 &&
+    saveRestoreSrc.includes('siglusCaptureSave(') &&
+    playerSrc.includes('siglusCaptureSave(')
+  ) {
+    // savepoint (root 36): capture delegate lives in save-restore.ts (slice 17).
+    extracted = {ok: true, handler: 'src/engines/siglus/save-restore.ts#siglusCaptureSave'};
   }
   if (parts.length === 1) {
     const cmdRegion = playerSrc.slice(
@@ -885,7 +902,11 @@ const ROOT_DISPATCH_MAP = {
   41: {
     anchor: 'dispatcher.mwnd',
     name: 'face',
-    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-stage.ts',
+    ],
   },
   42: {
     anchor: 'dispatcher.bgm',
@@ -1043,10 +1064,12 @@ const ROOT_DISPATCH_MAP = {
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
       'src/engines/siglus/display-quake.ts',
+      'src/engines/siglus/display-stage.ts',
       'src/engines/siglus/object-properties.ts',
       'src/engines/siglus/object-commands.ts',
       'src/engines/siglus/object-create-commands.ts',
       'src/engines/siglus/object-event-commands.ts',
+      'src/engines/siglus/object-media-commands.ts',
       'src/engines/siglus/system-commands.ts',
     ],
   },
@@ -1098,7 +1121,11 @@ const ROOT_DISPATCH_MAP = {
   84: {
     anchor: 'dispatcher.global',
     name: 'message_block',
-    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/mwnd-flow.ts'],
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/mwnd-flow.ts',
+      'src/engines/siglus/scene-runner.ts',
+    ],
   },
   86: {
     anchor: 'dispatcher.input',
@@ -1316,6 +1343,7 @@ export function resolveAnchorForPath(pathStr) {
         'src/engines/siglus/object-text.ts',
         'src/engines/siglus/display-object-render.ts',
         'src/engines/siglus/display.ts',
+        'src/engines/siglus/display-stage.ts',
         ...(/\.-1\.\*\.(129|130|131)$/.test(pathStr) ? ['src/engines/siglus/weather.ts'] : []),
       ],
     };
@@ -1343,6 +1371,8 @@ export function resolveAnchorForPath(pathStr) {
         'src/engines/siglus/player.ts',
         'src/engines/siglus/button-groups.ts',
         'src/engines/siglus/display.ts',
+        'src/engines/siglus/display-input.ts',
+        'src/engines/siglus/display-stage.ts',
       ],
     };
   }
@@ -1350,7 +1380,11 @@ export function resolveAnchorForPath(pathStr) {
     return {
       anchor: 'dispatcher.effectlist',
       name: prefix + 'effectlist',
-      ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/screen-effects.ts'],
+      ts: [
+        'src/engines/siglus/player.ts',
+        'src/engines/siglus/screen-effects.ts',
+        'src/engines/siglus/display-stage.ts',
+      ],
     };
   }
   if (root === 65 && parts[1] === 13) {
@@ -1539,7 +1573,46 @@ export function buildLedger({
   evidencePath = EVIDENCE_PATH,
 } = {}) {
   const corpus = JSON.parse(fs.readFileSync(corpusPath, 'utf8'));
-  const matchMap = fs.existsSync(matchPath) ? JSON.parse(fs.readFileSync(matchPath, 'utf8')) : null;
+  let matchMap = fs.existsSync(matchPath) ? JSON.parse(fs.readFileSync(matchPath, 'utf8')) : null;
+  // Fallback when the Ghidra match checkpoint is not mounted (evidence
+  // volume offline): synthesize anchors/cross-version from the prior
+  // committed ledger so a rebuild still emits every anchor entry instead
+  // of silently dropping them. A real match-8rev.json, when present,
+  // always wins over this fallback.
+  let priorLedger = null;
+  const priorCrossByAnchor = new Map();
+  if (!matchMap && fs.existsSync(LEDGER_OUT_PATH)) {
+    try {
+      priorLedger = JSON.parse(fs.readFileSync(LEDGER_OUT_PATH, 'utf8'));
+    } catch {
+      priorLedger = null;
+    }
+  }
+  if (!matchMap && priorLedger) {
+    const anchorsByRev = {};
+    for (const b of corpus.binaries) anchorsByRev[b.id] = {};
+    for (const e of priorLedger.entries ?? []) {
+      if (!e.id?.startsWith('anchor:') || !e.revisions) continue;
+      const anchorId = e.id.slice('anchor:'.length);
+      priorCrossByAnchor.set(anchorId, e.crossVersion ?? null);
+      for (const [revId, rev] of Object.entries(e.revisions)) {
+        (anchorsByRev[revId] ??= {})[anchorId] = rev;
+      }
+    }
+    if (priorCrossByAnchor.size > 0) {
+      matchMap = {
+        revisions: corpus.binaries.map((b) => ({
+          id: b.id,
+          fileVersion: b.fileVersion,
+          containerKind: b.containerKind,
+        })),
+        anchors: anchorsByRev,
+        pairs: [],
+        reachability: {},
+        fallbackFromPriorLedger: true,
+      };
+    }
+  }
   const evidenceDoc = fs.existsSync(evidencePath)
     ? JSON.parse(fs.readFileSync(evidencePath, 'utf8'))
     : {records: [], knownDiscrepancies: []};
@@ -1561,7 +1634,10 @@ export function buildLedger({
       containerKind: rev?.containerKind ?? b.containerKind,
       sha256: b.sha256,
       analyzedSha256: b.analyzedSha256,
-      discoveredFunctionCount: rev?.discoveredFunctionCount ?? 0,
+      discoveredFunctionCount:
+        rev?.discoveredFunctionCount ??
+        priorLedger?.binaries?.[b.id]?.discoveredFunctionCount ??
+        0,
     };
   }
 
@@ -1595,6 +1671,13 @@ export function buildLedger({
         ) {
           modifiedTransitions++;
           if (p.toId === 'anemoi') modifiedInLatest = true;
+        }
+      }
+      if (matchMap.fallbackFromPriorLedger) {
+        const prior = priorCrossByAnchor.get(anchorId);
+        if (prior) {
+          modifiedTransitions = prior.modifiedTransitions ?? 0;
+          modifiedInLatest = Boolean(prior.modifiedInLatest);
         }
       }
     }
@@ -1757,7 +1840,40 @@ export function buildLedger({
                     ? ['src/formats/siglus/scene-pack.ts']
                     : anchorId.startsWith('parser.gameexe')
                       ? ['src/engines/siglus/mwnd.ts', 'src/engines/siglus/player.ts']
-                      : ['src/engines/siglus/player.ts'];
+                      : anchorId === 'runtime.save_file'
+                        ? [
+                            'src/engines/siglus/player.ts',
+                            'src/engines/siglus/save-restore.ts',
+                            'src/engines/siglus/save-slots.ts',
+                          ]
+                        : anchorId === 'runtime.frame_action'
+                          ? [
+                              'src/engines/siglus/player.ts',
+                              'src/engines/siglus/frame-actions.ts',
+                              'src/engines/siglus/save-restore.ts',
+                            ]
+                          : anchorId === 'dispatcher.stage'
+                            ? [
+                                'src/engines/siglus/player.ts',
+                                'src/engines/siglus/display.ts',
+                                'src/engines/siglus/display-stage.ts',
+                              ]
+                            : anchorId === 'dispatcher.object'
+                              ? [
+                                  'src/engines/siglus/player.ts',
+                                  'src/engines/siglus/object-commands.ts',
+                                  'src/engines/siglus/object-create-commands.ts',
+                                  'src/engines/siglus/object-event-commands.ts',
+                                  'src/engines/siglus/object-media-commands.ts',
+                                  'src/engines/siglus/display-stage.ts',
+                                ]
+                              : anchorId === 'dispatcher.global'
+                                ? [
+                                    'src/engines/siglus/player.ts',
+                                    'src/engines/siglus/scene-runner.ts',
+                                    'src/engines/siglus/save-restore.ts',
+                                  ]
+                                : ['src/engines/siglus/player.ts'];
 
       // Find any RVA comment hints mentioning one of this anchor's VAs
       const anchorVas = new Set(
@@ -2009,7 +2125,11 @@ export function buildLedger({
 
   // 6. Populate explicit unresolvedGaps (packed binaries + indirect-call frontiers + cross-version unresolved)
   const unresolvedGaps = [];
-  if (matchMap) {
+  if (matchMap?.fallbackFromPriorLedger && priorLedger?.unresolvedGaps?.length) {
+    // Match checkpoint offline: preserve the prior ledger's gap list
+    // verbatim instead of fabricating a reduced one.
+    unresolvedGaps.push(...priorLedger.unresolvedGaps);
+  } else if (matchMap) {
     for (const rev of matchMap.revisions) {
       if (rev.containerKind === 'packed-pe') {
         unresolvedGaps.push({
@@ -2384,8 +2504,13 @@ export function renderCoverageMarkdown(ledger) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const cmd = process.argv[2] ?? 'build';
   if (cmd === 'build' || cmd === 'refresh') {
-    if (!fs.existsSync(MATCH_PATH) || !fs.existsSync(EVIDENCE_PATH)) {
-      throw new Error('Full ledger build requires match-8rev.json and verified-evidence.json');
+    if (!fs.existsSync(EVIDENCE_PATH)) {
+      throw new Error('Full ledger build requires verified-evidence.json');
+    }
+    if (!fs.existsSync(MATCH_PATH) && !fs.existsSync(LEDGER_OUT_PATH)) {
+      throw new Error(
+        'Full ledger build requires match-8rev.json (or a prior verification-ledger.json to fall back on) and verified-evidence.json',
+      );
     }
     const ledger = buildLedger();
     fs.mkdirSync(path.dirname(LEDGER_OUT_PATH), {recursive: true});

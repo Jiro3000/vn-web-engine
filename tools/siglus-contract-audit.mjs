@@ -202,14 +202,42 @@ const NAMED_ARG_CONTRACTS = {
   '44.-1.*.0': {
     name: 'pcmch.play',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
+    // Native 1.1.141.3 play scan at 0x5645b9: `cmp eax, 0xb; ja skip` then
+    // jump table 0x564d94 (ids 0..11). The extracted handler reads each id
+    // individually via namedNumber(id) (id 3 via volumeTypeFromNamed, id 7
+    // via lastNamedIndex, id 10 via namedValue) instead of an includes()
+    // guard, so verify the actual reads against the handler branch.
     verify: ({audioDispatch}) =>
-      /\[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11\]\.includes\(id\)/.test(audioDispatch),
+      /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(
+        audioDispatch,
+      ) &&
+      /0x5645b9 play \/ 0x5648d9 ready/.test(audioDispatch) &&
+      /namedNumber\(0\)/.test(audioDispatch) &&
+      /namedNumber\(6\)/.test(audioDispatch) &&
+      /namedNumber\(8\)/.test(audioDispatch) &&
+      /lastNamedIndex\(command\.named, 7\)/.test(audioDispatch) &&
+      /namedValue\(10\)/.test(audioDispatch) &&
+      /namedNumber\(11\)/.test(audioDispatch) &&
+      /volumeTypeFromNamed\(args, command\.named, positional\)/.test(audioDispatch),
   },
   '44.-1.*.11': {
     name: 'pcmch.ready',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
+    // Native 1.1.141.3 ready scan at 0x5648d9: `cmp eax, 0xb; ja skip` then
+    // jump table 0x564dc4 (ids 0..11); same shared play/ready branch and
+    // named reads in executeSiglusPcmchCommand as pcmch.play above.
     verify: ({audioDispatch}) =>
-      /\[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11\]\.includes\(id\)/.test(audioDispatch),
+      /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(
+        audioDispatch,
+      ) &&
+      /0x5645b9 play \/ 0x5648d9 ready/.test(audioDispatch) &&
+      /namedNumber\(0\)/.test(audioDispatch) &&
+      /namedNumber\(6\)/.test(audioDispatch) &&
+      /namedNumber\(8\)/.test(audioDispatch) &&
+      /lastNamedIndex\(command\.named, 7\)/.test(audioDispatch) &&
+      /namedValue\(10\)/.test(audioDispatch) &&
+      /namedNumber\(11\)/.test(audioDispatch) &&
+      /volumeTypeFromNamed\(args, command\.named, positional\)/.test(audioDispatch),
   },
   '52.-1.*.2': {
     name: 'pcmevent.start_random',
@@ -627,8 +655,12 @@ const OVERLOAD_CONTRACTS = {
   },
   63.242: {
     name: 'syscom.end_game',
+    // Native 1.1.141.3: case at 0x56a882 (al1 args at [esi+4], al0 pushes 0)
+    // calls leaf 0x66caa0 for both overloads; the extracted handler keeps
+    // confirm (arg0), SE.004 (arg2) and disposeOf ending within ~730 chars
+    // of the member check, so the audit window must cover the whole case.
     verify: ({player, syscomCommands}) =>
-      /member === 242[\s\S]{0,400}dispose/.test(syscomCommands ?? player),
+      /member === 242[\s\S]{0,1200}disposeOf\(state\)/.test(syscomCommands ?? player),
   },
   '65.-1.*.1.6.-1.*.10': {
     name: 'excall.objbtngroup.init',
@@ -1673,12 +1705,14 @@ const sources = {
   wipeWasmBinary: fs.readFileSync(path.join(SIGLUS_DIR, 'wipe-wasm-binary.ts'), 'utf8'),
 };
 
-// Slice 21: dispatcher patterns search router + create/event sub-modules
-// combined so branches moved out of object-commands.ts stay covered.
+// Slice 21: dispatcher patterns search router + create/event/media
+// sub-modules combined so branches moved out of object-commands.ts stay
+// covered (media appended last so router-relative windows are unchanged).
 sources.objectCommandsAll = [
   sources.objectCommands,
   sources.objectCreateCommands,
   sources.objectEventCommands,
+  sources.objectMediaCommands,
 ].join('\n');
 
 // Zero-blind-spot guard: every src/engines/siglus/*.ts module on disk must be
