@@ -97,20 +97,22 @@ function namedNumberAt(
 /**
  * Native 1.1.141.3 0x5645e5 (pcmch) / 0x5655af (pcmevent): each named(3)
  * occurrence stores val only when (val+1) unsigned <= 0x20 ([-1..31]);
- * out-of-range occurrences retain the previous value (default 2).
+ * out-of-range occurrences retain the previous value. The stored default
+ * is 2 (pcmch play 0x564551, ready 0x564892, pcmevent 0x56550e), so an
+ * absent named(3) also yields 2.
  */
 function volumeTypeFromNamed(
   args: readonly Argument[],
   named: readonly number[],
   positional: number,
-): number | undefined {
+): number {
   let result: number | undefined;
   for (let i = 0; i < named.length; i++) {
     if (named[i] !== 3) continue;
     const raw = Number(args[positional + i] ?? 0);
     result = raw >= -1 && raw <= 31 ? raw | 0 : (result ?? 2);
   }
-  return result;
+  return result ?? 2;
 }
 
 /** 1.1.141.3 0x659930: apply voiceSpeedRate (+0x158) when jitan switch matches current mode (switch[1] auto, switch[0] normal); otherwise 100 (1.0x). */
@@ -389,33 +391,35 @@ export async function executeSiglusBgmCommand(
   if (member === 0 || member === 1 || member === 16 || member === 17) {
     const ready = member === 16 || member === 17;
     // 1.1.141.3 0x563ce0: named arg 2 is wait_flag on bgm.play/play_oneshot.
-    if (command.named.every((id) => [0, 1, 3, 5, ...(ready ? [] : [2, 4, 6])].includes(id))) {
-      const name = String(named(0) ?? s(0));
-      const waitFlag = !ready && Boolean(named(2));
-      // 1.1.141.3 0x563ce0 lines 431-455: wait_flag=1 forces loop=false so playback finishes.
-      const loop = waitFlag ? false : Boolean(named(1) ?? (member === 0 || member === 16));
-      const start = Number(named(3) ?? -1);
-      // Old-track fade slot B (leaf 0x60dba0 arg4 -> branch-stop 0x612760
-      // at 0x60dc3f): member16 defaults B=100 (0x563fee) overwritten by
-      // positional arg1 (0x56400c) or named5 (0x564066); member17 is
-      // positional-only with B=arg2 / 0 (0x564103). A (fade-in) is arg1.
-      const fadeOut = Math.max(
-        0,
-        Number(
-          named(5) ?? (member === 16 ? (positional > 1 ? n(1) : 100) : positional > 2 ? n(2) : 0),
-        ),
-      );
-      if (ready) await state.audio.readyBgm(name, loop, fadeOut, start);
-      else {
-        const fadeIn = Math.max(0, Number(named(4) ?? (positional > 1 ? n(1) : 0)));
-        recordBgmListenedForState(state, name);
-        // 1.1.141.3 0x60dba0 lines 157-173: same track with both old and new loop=true is a no-op.
-        if (loop && state.audio.isLoopingBgm?.(name)) return 0;
-        state.audio.bgmStart(name, loop, fadeIn, fadeOut, Number(named(6) ?? 0), start);
-        if (waitFlag) return waitForAudio(state, 'bgm', false);
-      }
-      return 0;
+    // The native scans (0x563db8 play / 0x564035 ready) skip ids above the
+    // table bound (5) and keep playing, so unknown named ids are ignored
+    // here too; the leaf's delay/start-flag args are the literal 0 the
+    // dispatcher pushes at 0x563e33/0x563e35, never a named(6).
+    const name = String(named(0) ?? s(0));
+    const waitFlag = !ready && Boolean(named(2));
+    // 1.1.141.3 0x563ce0 lines 431-455: wait_flag=1 forces loop=false so playback finishes.
+    const loop = waitFlag ? false : Boolean(named(1) ?? (member === 0 || member === 16));
+    const start = Number(named(3) ?? -1);
+    // Old-track fade slot B (leaf 0x60dba0 arg4 -> branch-stop 0x612760
+    // at 0x60dc3f): member16 defaults B=100 (0x563fee) overwritten by
+    // positional arg1 (0x56400c) or named5 (0x564066); member17 is
+    // positional-only with B=arg2 / 0 (0x564103). A (fade-in) is arg1.
+    const fadeOut = Math.max(
+      0,
+      Number(
+        named(5) ?? (member === 16 ? (positional > 1 ? n(1) : 100) : positional > 2 ? n(2) : 0),
+      ),
+    );
+    if (ready) await state.audio.readyBgm(name, loop, fadeOut, start);
+    else {
+      const fadeIn = Math.max(0, Number(named(4) ?? (positional > 1 ? n(1) : 0)));
+      recordBgmListenedForState(state, name);
+      // 1.1.141.3 0x60dba0 lines 157-173: same track with both old and new loop=true is a no-op.
+      if (loop && state.audio.isLoopingBgm?.(name)) return 0;
+      state.audio.bgmStart(name, loop, fadeIn, fadeOut, 0, start);
+      if (waitFlag) return waitForAudio(state, 'bgm', false);
     }
+    return 0;
   }
   if (member === 9) return state.audio.channelLevel('bgm');
   if (member === 6 || member === 7 || member === 8) {
@@ -511,10 +515,9 @@ export async function executeSiglusPcmchCommand(
     );
     return 0;
   }
-  if (
-    (opcode === 0 || opcode === 2 || opcode === 11 || opcode === 16) &&
-    command.named.every((id) => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(id))
-  ) {
+  // Native scans bound named ids at 0xb (0x5645b9 play / 0x5648d9 ready) and
+  // skip larger ids, so unknown named ids are ignored rather than fatal.
+  if (opcode === 0 || opcode === 2 || opcode === 11 || opcode === 16) {
     const positional = args.length - command.named.length;
     const namedNumber = (id: number): number | undefined =>
       namedNumberAt(args, command.named, positional, id);

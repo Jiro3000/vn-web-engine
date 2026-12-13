@@ -50,6 +50,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-contracts-object-media.test.mjs',
   'tests/siglus-contracts-syscom-config.test.mjs',
   'tests/siglus-contracts-syscom-saves.test.mjs',
+  'tests/siglus-contracts-audio.test.mjs',
   'tests/siglus-syscom-commands.test.mjs',
   'tests/siglus-nwa.test.mjs',
   'tests/siglus-omv.test.mjs',
@@ -3833,6 +3834,239 @@ export const MUTATION_CATALOG = [
       'msgbk named(2) no_save_flag must drop the history-point transfer to the mutated row',
     target: '      if (point && !noSaveFlag) state.historyPoints.set(mutable, point);',
     replacement: '      if (point) state.historyPoints.set(mutable, point);',
+  },
+  // --- 11-contracts-audio: bgm/pcm/pcmch/pcmevent/koe/bgmtable pinned in
+  // tests/siglus-contracts-audio.test.mjs (0x563ce0/0x60dba0, 0x5644d0/0x60f820,
+  // 0x5652f0/0x607760, 0x60e7a0/0x659976, bgmtable case 0x5501e6) ---
+  {
+    id: 'aud.bgm-wait-flag-loop',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/bgm',
+    description:
+      'bgm wait_flag must force loop=false (leaf arg1=0 pushed at 0x563e42) even when named(1)=1',
+    target: 'const loop = waitFlag ? false : Boolean(named(1) ?? (member === 0 || member === 16));',
+    replacement: 'const loop = Boolean(named(1) ?? (member === 0 || member === 16));',
+  },
+  {
+    id: 'aud.named-last-wins',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/bgm',
+    description:
+      'Native named scans (0x563db1 bgm, 0x5645b5 pcmch, 0x5655a1 pcmevent) overwrite on every occurrence, so the last named value wins',
+    target: '  return named.lastIndexOf(id);',
+    replacement: '  return named.indexOf(id);',
+  },
+  {
+    id: 'aud.volumetype-upper-bound',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/pcmch',
+    description:
+      'volumeType accepts (val+1) unsigned <= 0x20, i.e. 31 is in range (lea/cmp 0x20/cmova at 0x5645e8)',
+    target: '    result = raw >= -1 && raw <= 31 ? raw | 0 : (result ?? 2);',
+    replacement: '    result = raw >= -1 && raw < 31 ? raw | 0 : (result ?? 2);',
+  },
+  {
+    id: 'aud.volumetype-default',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/pcmch',
+    description:
+      'Absent or all-invalid named(3) keeps the stored default 2 (0x564551/0x564892/0x56550e), not 5',
+    target: '  return result ?? 2;',
+    replacement: '  return result ?? 5;',
+  },
+  {
+    id: 'aud.bgm-resume-delay-clamp',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/bgm',
+    description:
+      'bgm.resume named(0) delay clamps negatives to 0 via cmovns at 0x5641c1',
+    target: '        delay = raw < 0 ? 0 : raw;',
+    replacement: '        delay = raw;',
+  },
+  {
+    id: 'aud.bgm-ready16-default-fade',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/bgm',
+    description:
+      'bgm.ready (16) old-track fade slot defaults to 100ms (mov ecx,0x64 at 0x563fee), not 0',
+    target: 'named(5) ?? (member === 16 ? (positional > 1 ? n(1) : 100) : positional > 2 ? n(2) : 0),',
+    replacement: 'named(5) ?? (member === 16 ? (positional > 1 ? n(1) : 0) : positional > 2 ? n(2) : 0),',
+  },
+  {
+    id: 'aud.bgm-ready17-fade-arg',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/bgm',
+    description:
+      'bgm.ready_oneshot (17) old-track fade is positional arg2 (push [+0x2d0] at 0x564103), not arg1',
+    target: 'named(5) ?? (member === 16 ? (positional > 1 ? n(1) : 100) : positional > 2 ? n(2) : 0),',
+    replacement: 'named(5) ?? (member === 16 ? (positional > 1 ? n(1) : 100) : positional > 2 ? n(1) : 0),',
+  },
+  {
+    id: 'aud.bgm-waitfade-key-skippable',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/bgm',
+    description:
+      'bgm.wait_fade_key (15) waits skippably on the fade remainder (pump args 1,1 at 0x56430c), unlike wait_fade (5)',
+    target: "return state.delay!(state.audio.fadeRemaining('bgm'), member === 15);",
+    replacement: "return state.delay!(state.audio.fadeRemaining('bgm'), false);",
+  },
+  {
+    id: 'aud.pcmch-pause-default-fade',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/pcmch',
+    description:
+      'pcmch.pause (10) with no positional fade defaults to 100ms like stop (0x5644d0 family)',
+    target: 'state.audio.pausePcm(channel, positionalCount >= 1 ? Math.max(0, n(0)) : 100);',
+    replacement: 'state.audio.pausePcm(channel, positionalCount >= 1 ? Math.max(0, n(0)) : 0);',
+  },
+  {
+    id: 'aud.pcmch-resume-delay',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/pcmch',
+    description:
+      'pcmch.resume (9) takes its delay from the last named(0) occurrence (scan at 0x564935)',
+    target: '      delayedIndex >= 0 ? n(positional + delayedIndex) : 0,',
+    replacement: '      0,',
+  },
+  {
+    id: 'aud.pcmch-resource-precedence',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/pcmch',
+    description:
+      'pcmch source precedence is file > bgm_name > koe_no > se_no (scan resolution at 0x56465e); koe must not beat bgm_name',
+    target:
+      '    const resource =\n      (typeof file === \'string\' && file ? file : undefined) ?? bgmName ?? voice ?? seFile;',
+    replacement:
+      '    const resource =\n      (typeof file === \'string\' && file ? file : undefined) ?? voice ?? bgmName ?? seFile;',
+  },
+  {
+    id: 'aud.pcmch-wait-flag',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/pcmch',
+    description:
+      'pcmch.play named(1) wait_flag must park on the channel after pcmStart (0x5644d0 play block)',
+    target: '      const waitFlag = !isReady && Boolean(namedNumber(1));',
+    replacement: '      const waitFlag = false;',
+  },
+  {
+    id: 'aud.pcmch-loop-opcode2',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/pcmch',
+    description:
+      'pcmch.play_loop (opcode 2) pushes loop=1 into leaf 0x60f820 (push 1 at 0x564780)',
+    target: '        loop: opcode === 2 || opcode === 16 || Boolean(namedNumber(0)),',
+    replacement: '        loop: opcode === 16 || Boolean(namedNumber(0)),',
+  },
+  {
+    id: 'aud.pcmevent-stop-fade-gate',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/pcmevent',
+    description:
+      'pcmevent.stop (op3) fades 100ms only when arg0 != 0 (cmp [eax+8],0 at 0x565369); no-arg form stays silent',
+    target: '    stopSiglusPcmEvent(state, slot, args.length > 0 ? Boolean(n(0)) : false);',
+    replacement: '    stopSiglusPcmEvent(state, slot, true);',
+  },
+  {
+    id: 'aud.pcmevent-fadesource-named12',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/pcmevent',
+    description:
+      'pcmevent bgmFadeSource is named(12) -> event +0xb2 (0x5655f5), not named(11)',
+    target: '      bgmFadeSource: Boolean(namedNumber(12)),',
+    replacement: '      bgmFadeSource: Boolean(namedNumber(11)),',
+  },
+  {
+    id: 'aud.pcmevent-clipduration-named11',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/pcmevent',
+    description:
+      'pcmevent addClipDuration is named(11) -> event +0xb4 gating the tick duration (cmovne 0x60798f), not named(12)',
+    target: '      addClipDuration: Boolean(namedNumber(11)),',
+    replacement: '      addClipDuration: Boolean(namedNumber(12)),',
+  },
+  {
+    id: 'aud.pcmevent-wait-mode',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/pcmevent',
+    description:
+      'pcmevent wait (op4/op6) parks only while the event mode is oneshot (0x565408 block); non-oneshot or finished events exit 0, not the abort code',
+    target: "      if (!active || active.config.mode !== 'oneshot') break;",
+    replacement: "      if (!active || active.config.mode !== 'oneshot') return 1;",
+  },
+  {
+    id: 'aud.exkoe-wait-default-88',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/koe',
+    description:
+      'exkoe_play_wait (88) defaults wait_flag on in the shared case 0x550a53 (byte [ebp-0x274]=1 preseed), like 89',
+    target: '      namedNumber(2) !== undefined ? Boolean(namedNumber(2)) : root === 88 || root === 89;',
+    replacement: '      namedNumber(2) !== undefined ? Boolean(namedNumber(2)) : root === 89;',
+  },
+  {
+    id: 'aud.exkoe-keywait-default-89',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/koe',
+    description:
+      'exkoe_play_wait_key (89) defaults key_wait_flag on (pump arg at 0x550b50); 87/88 stay keyless',
+    target: '    const keyWaitFlag = namedNumber(3) !== undefined ? Boolean(namedNumber(3)) : root === 89;',
+    replacement: '    const keyWaitFlag = namedNumber(3) !== undefined ? Boolean(namedNumber(3)) : false;',
+  },
+  {
+    id: 'aud.exkoe-skipping-gate',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/koe',
+    description:
+      'exkoe under skip is fully suppressed before any stop/play (gate branch returns at 0x550b3f path)',
+    target:
+      '    const playbackRate = Boolean(namedNumber(4)) ? state.voiceSpeedRate / 100 : 1;\n    if (state.skipping) return 0;',
+    replacement:
+      '    const playbackRate = Boolean(namedNumber(4)) ? state.voiceSpeedRate / 100 : 1;\n    if (false) return 0;',
+  },
+  {
+    id: 'aud.koe-voicemode-precedence',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/koe',
+    description:
+      'koe_mode==1 (gate cmp [ecx+0x15c],1 at 0x62f205) precedes the named(1) skip bypass at 0x659976',
+    target: '  if (state.voiceMode === 1 || (state.skipping && !(op === 9 && namedFlag(1)))) return 0;',
+    replacement: '  if (state.skipping && !(op === 9 && namedFlag(1))) return 0;',
+  },
+  {
+    id: 'aud.koe-op27-skippable',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/koe',
+    description:
+      'koe_play_wait_key (op27) waits skippably, unlike koe_play_wait (op26) at 0x55157c/0x55158b',
+    target: "  return waitForAudio(state, 'voice', op === 27);",
+    replacement: "  return waitForAudio(state, 'voice', false);",
+  },
+  {
+    id: 'aud.bgmtable-unknown-minus1',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/bgmtable',
+    description:
+      'bgmtable.check returns -1 when the Gameexe track lookup fails (cmp eax,-1 at 0x550252), not 0',
+    target: '    return state.audio.hasBgmTrack(key) ? Number(state.bgmListened.has(key)) : -1;',
+    replacement: '    return state.audio.hasBgmTrack(key) ? Number(state.bgmListened.has(key)) : 0;',
+  },
+  {
+    id: 'aud.bgmtable-setall-invert',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/bgmtable',
+    description:
+      'bgmtable.set_all (case 0x5501e6) stores setne(arg0) into every track listened flag, not its negation',
+    target: '    const listened = Boolean(n(0));',
+    replacement: '    const listened = !Boolean(n(0));',
+  },
+  {
+    id: 'aud.bgm-resume-wait',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'contracts-audio/bgm',
+    description:
+      'bgm.resume_wait (12) parks on the bgm channel after resuming (wait pump 0x60df90 at 0x56424c), not a bare success',
+    target:
+      "    state.audio.resumeBgm(positional ? Math.max(0, n(0)) : 0);\n    return waitForAudio(state, 'bgm', false);",
+    replacement: '    state.audio.resumeBgm(positional ? Math.max(0, n(0)) : 0);\n    return 0;',
   },
 ];
 
