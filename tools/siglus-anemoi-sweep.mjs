@@ -39,6 +39,11 @@ import {decodeOwp, ovkIndex} from '../dist/formats/siglus/sound.js';
 import {readSiglusToneCurves} from '../dist/formats/siglus/tonecurve.js';
 import {MemoryStore} from '../dist/platform/store.js';
 import {SiglusOmvPlayback} from '../dist/video/siglus-omv-playback.js';
+import {
+  createSweepFrameClock,
+  makeSweepDelay,
+  SWEEP_FRAME_SLICE_MS,
+} from './siglus-sweep-clock.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const PROFILE_PATH = path.join(REPO_ROOT, 'tools/siglus-profiles/anemoi.json');
@@ -1448,20 +1453,28 @@ async function runSceneUnit(
     pickActiveButton();
   };
 
-  player.delay = async () => {
-    advanceSyntheticInput();
+  // Virtual frame clock: a stubbed delay must also advance
+  // performance.now() by the slice it simulates, or deadline loops that
+  // tick frame actions per slice (timewait 54/55, native 0x54ffec/
+  // 0x550057) busy-spin inside one wall-clock window and burn the poll
+  // budget. See tools/siglus-sweep-clock.mjs. Installed around the run
+  // below and restored in its finally; the 600-tick cap is unchanged.
+  const frameClock = createSweepFrameClock();
+  const pollTickLimit = () => {
     if (pollTicks > 600) {
       stoppedReason = 'maxPollTicks';
       player.controller.abort(new Error('SWEEP_LIMIT'));
     }
-    return 0;
   };
-  player.nextInput = async () => {
+  player.delay = makeSweepDelay(frameClock, () => {
     advanceSyntheticInput();
-    if (pollTicks > 600) {
-      stoppedReason = 'maxPollTicks';
-      player.controller.abort(new Error('SWEEP_LIMIT'));
-    }
+    pollTickLimit();
+  });
+  player.nextInput = async () => {
+    // nextInput yields one frame slice in the real player (16 ms).
+    frameClock.advance(SWEEP_FRAME_SLICE_MS);
+    advanceSyntheticInput();
+    pollTickLimit();
   };
   player.waitAudio = async () => 0;
   player.waitObjectMovie = async () => 0;
@@ -1491,6 +1504,13 @@ async function runSceneUnit(
   };
   player.pageInput = async () => {
     pages++;
+    // The poll cap guards against scenes stuck polling without making
+    // progress, so reaching a page wait resets the consecutive-poll
+    // budget. Legitimate cinematic waits between pages (e.g. Spica's
+    // cumulative 3.2s + 1s + 3s timewaits, ~450 frame slices) must not
+    // be mistaken for a stuck loop; a wait that never reaches a page
+    // still aborts at the unchanged 600-poll cap.
+    pollTicks = 0;
     if (onPageWait) await onPageWait(player, pages);
     if (verifySaveAtPage > 0 && pages === verifySaveAtPage) {
       const origWait = player.waitAtPage;
@@ -1585,6 +1605,7 @@ async function runSceneUnit(
     player.controller.abort(new Error('SWEEP_LIMIT'));
   }, timeoutMs);
 
+  frameClock.install();
   try {
     if (isExcall) {
       const origCallScene = player.vm.callScene.bind(player.vm);
@@ -1610,6 +1631,7 @@ async function runSceneUnit(
     }
   } finally {
     clearTimeout(timer);
+    frameClock.restore();
   }
 
   if (isExcall) excallLeaks = checkExcallLeaks(player, beforeExcall);

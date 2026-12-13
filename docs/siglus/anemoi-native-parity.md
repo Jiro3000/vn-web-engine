@@ -77,6 +77,16 @@ without acknowledging the page. Callbacks run serially, and waits inside a
 callback cannot reenter the callback pass. In `060_六花0826` lines 606–628
 this drives the scale and opacity changes on the eight children of object 90.
 
+The headless sweep driver must preserve that cadence when it stubs the
+frame-slice wait: returning immediately without advancing
+`performance.now()` makes deadline loops busy-spin frame callbacks inside
+one wall-clock window. `tools/siglus-sweep-clock.mjs` advances a virtual
+clock by each simulated slice (115 ticks for the 1833 ms wait in
+`__lib_bs` line 1429, native descriptor at `0x54ffec`/`0x550057`), and the
+sweep's 600-poll budget counts consecutive polls without a page wait, so
+cumulative cinematic waits between pages are not mistaken for a stuck
+scene. `tests/siglus-reference-pages.test.mjs` pins both behaviours.
+
 The 1.1.141.3 object tick at `0x5fb290` advances the raw movie counter at
 `+0x15f8` until paused. At completion it tests auto-free at `+0x269` and
 either frees the object or sets the pause flag at `+0x26b`. The recursive
