@@ -69,6 +69,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-screen-effects.test.mjs',
   'tests/siglus-vm-formats-parity.test.mjs',
   'tests/siglus-wipe-pipeline.test.mjs',
+  'tests/siglus-dom-input-parity.test.mjs',
   'tests/siglus-mutation-killers.test.mjs',
 ];
 
@@ -1010,6 +1011,68 @@ export const MUTATION_CATALOG = [
     this.clearMouseInput(reset);
     if (reset) this.clearKeyInput(reset);
   }`,
+  },
+  {
+    id: 'display.consumed-pointer-per-pointer',
+    file: 'src/engines/siglus/display.ts',
+    area: 'dom-input',
+    description:
+      'A consumed trailing click belongs to one pointerId; clearing all consumption loses the other in-flight press (DOM parity hazard 5)',
+    target: '      pointers.delete(pointerId);',
+    replacement: '      pointers.clear();',
+  },
+  {
+    id: 'display.held-release-left-only',
+    file: 'src/engines/siglus/display.ts',
+    area: 'dom-input',
+    description:
+      'heldButton is armed only by a left-button pointerdown; a right release sharing the mouse pointerId must not decide it (DOM parity hazard 1)',
+    target: `        // heldButton is only ever armed by a left-button content pointerdown.
+        if (event.button !== 0) return;`,
+    replacement: `        // heldButton is only ever armed by a left-button content pointerdown.
+        if (false) return;`,
+  },
+  {
+    id: 'display.track-pointer-rebuild-hit',
+    file: 'src/engines/siglus/display.ts',
+    area: 'dom-input',
+    description:
+      'After a layer rebuild the release targets the common ancestor; skipping the pointerup re-hit-test loses the replacement hover (DOM parity hazard 1)',
+    target: `(event.type === 'pointerup' && !target?.closest?.('[data-siglus-button]'))`,
+    replacement: 'false',
+  },
+  {
+    id: 'display.cancel-tracked-pointer-only',
+    file: 'src/engines/siglus/display.ts',
+    area: 'dom-input',
+    description:
+      'Only a pointercancel for a tracked pointer resets held mouse input; an unrelated touch cancel must not drop the mouse press (DOM parity hazard 3)',
+    target: `          if (
+            !wasLeftPointer &&
+            this.buttonPointers.get(2) !== event.pointerId &&
+            this.heldButton?.pointerId !== event.pointerId
+          )
+            return;`,
+    replacement: '          if (false) return;',
+  },
+  {
+    id: 'weather.particle-canvas-pointer-events',
+    file: 'src/engines/siglus/weather.ts',
+    area: 'dom-input',
+    description:
+      'Particle canvases must explicitly opt out of hit testing so snow overlays never intercept title/menu buttons (DOM parity hazard 4)',
+    target: `            canvas.style.pointerEvents = 'none';`,
+    replacement: `            canvas.style.pointerEvents = 'auto';`,
+  },
+  {
+    id: 'weather.particle-node-pointer-events',
+    file: 'src/engines/siglus/weather.ts',
+    area: 'dom-input',
+    description:
+      'Particle nodes must explicitly opt out of hit testing so weather overlays never intercept title/menu buttons (DOM parity hazard 4)',
+    target: `    node.style.cssText =
+      'position:absolute;left:0px;top:0px;transform-origin:0 0;pointer-events:none';`,
+    replacement: `    node.style.cssText = 'position:absolute;left:0px;top:0px;transform-origin:0 0';`,
   },
   {
     id: 'player.objbtngroup-start-resets-cancel',

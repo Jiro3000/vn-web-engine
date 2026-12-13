@@ -175,7 +175,8 @@ export async function renderWeather(
   const particles = Array.from({length: count}, (_, i) => {
     const sample = weatherParticle(weather, width, height, seed ^ Math.imul(i + 1, 0x9e3779b1));
     const node = document.createElement('div');
-    node.style.cssText = 'position:absolute;left:0px;top:0px;transform-origin:0 0';
+    node.style.cssText =
+      'position:absolute;left:0px;top:0px;transform-origin:0 0;pointer-events:none';
     layer.append(node);
     let previous: Graphic | undefined;
     const copies: HTMLCanvasElement[] = [];
@@ -209,6 +210,7 @@ export async function renderWeather(
           let canvas = copies[used++];
           if (!canvas) {
             canvas = siglusNode({...frame, x: left, y: top});
+            canvas.style.pointerEvents = 'none';
             copies.push(canvas);
             node.append(canvas);
           }

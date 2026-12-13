@@ -688,7 +688,7 @@ export class SiglusDisplay {
   readonly windowDisplay: BrowserWindowDisplayHost;
   private readonly click: (event: MouseEvent) => void;
   private readonly pointerDown: (event: PointerEvent) => void;
-  private consumedPointer?: number;
+  private consumedPointers = new Set<number>();
   private readonly buttonPointers = new Map<number, number>();
   private readonly key: (event: KeyboardEvent) => void;
 
@@ -873,7 +873,9 @@ export class SiglusDisplay {
     this.stage.addEventListener(
       'pointerdown',
       (event) => {
-        if (event.button === 0) this.consumedPointer = undefined;
+        // Drop only this pointer's stale consumption (pointerIds are reused);
+        // another in-flight press keeps its trailing-click ownership.
+        if (event.button === 0) this.consumedPointers.delete(event.pointerId);
       },
       {capture: true, signal},
     );
@@ -892,15 +894,28 @@ export class SiglusDisplay {
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
       this.stage.addEventListener(type, (event) => {
+        const wasLeftPointer = this.buttonPointers.get(0) === event.pointerId;
         if (type === 'pointerup' && this.buttonPointers.get(event.button) === event.pointerId) {
           this.buttonPointers.delete(event.button);
           pushKey(event.button === 0 ? 0 : 1, false);
         }
         if (type === 'pointercancel') {
-          if (this.consumedPointer === event.pointerId) this.consumedPointer = undefined;
+          this.consumedPointers.delete(event.pointerId);
+          // Only a cancel for a tracked pointer resets held input; an unrelated
+          // touch cancel must not drop the other pointer's press.
+          if (
+            !wasLeftPointer &&
+            this.buttonPointers.get(2) !== event.pointerId &&
+            this.heldButton?.pointerId !== event.pointerId
+          )
+            return;
           this.clearMouseInput(true);
+          return;
         }
-        this.pressed = undefined;
+        // heldButton is only ever armed by a left-button content pointerdown.
+        if (event.button !== 0) return;
+        if (wasLeftPointer || this.heldButton?.pointerId === event.pointerId)
+          this.pressed = undefined;
         const held = this.heldButton;
         if (held?.pointerId !== event.pointerId) return;
         this.heldButton = undefined;
@@ -931,8 +946,11 @@ export class SiglusDisplay {
       this.buttonPointers.delete(event.button);
       this.onMouseReset?.();
       pushKey(event.button === 0 ? 0 : 1, false);
-      this.pressed = undefined;
-      if (this.heldButton?.pointerId === event.pointerId) this.heldButton = undefined;
+      // A right-button release outside the stage shares the mouse pointerId but
+      // must not clear the left button's pressed/held state.
+      if (event.button === 0) this.pressed = undefined;
+      if (event.button === 0 && this.heldButton?.pointerId === event.pointerId)
+        this.heldButton = undefined;
     };
     const doc = this.stage.ownerDocument;
     const view = doc.defaultView;
@@ -1012,9 +1030,17 @@ export class SiglusDisplay {
       Math.trunc(((event.clientY - bounds.top) * this.height) / bounds.height),
     ];
     let target = event.target as Element | null;
-    if (target === this.stage) {
-      const hit = this.stage.ownerDocument.elementFromPoint(event.clientX, event.clientY);
-      target = hit && this.stage.contains(hit) ? hit : null;
+    // A layer rebuild between pointerdown and pointerup retargets the release to
+    // the common ancestor instead of the replacement control. Re-hit-test on
+    // release (and whenever the target vanished) so hover follows the new node.
+    if (
+      target === this.stage ||
+      !target?.isConnected ||
+      (event.type === 'pointerup' && !target?.closest?.('[data-siglus-button]'))
+    ) {
+      const hit = this.stage.ownerDocument.elementFromPoint?.(event.clientX, event.clientY);
+      if (hit && this.stage.contains(hit)) target = hit;
+      else if (target === this.stage || !target?.isConnected) target = null;
     }
     this.trackHoveredButton(target);
   }
@@ -1153,23 +1179,24 @@ export class SiglusDisplay {
   // A single physical gesture can produce a press, release and a later browser
   // click. Keep ownership through that click, even across a scene change.
   consumePointer(id: number): void {
-    this.consumedPointer = id;
+    (this.consumedPointers ??= new Set()).add(id);
   }
 
   pointerConsumed(id: number): boolean {
-    return this.consumedPointer === id;
+    return this.consumedPointers?.has(id) ?? false;
   }
 
   private guardPointerClick(event: MouseEvent): void {
-    if (
-      !event.isTrusted ||
-      event.detail === 0 ||
-      event.button !== 0 ||
-      this.consumedPointer === undefined ||
-      ('pointerId' in event && event.pointerId !== this.consumedPointer)
-    )
-      return;
-    this.consumedPointer = undefined;
+    if (!event.isTrusted || event.detail === 0 || event.button !== 0) return;
+    const pointers = this.consumedPointers;
+    if (!pointers?.size) return;
+    if ('pointerId' in event) {
+      const pointerId = (event as {pointerId?: unknown}).pointerId;
+      if (typeof pointerId !== 'number' || !pointers.has(pointerId)) return;
+      pointers.delete(pointerId);
+    } else {
+      pointers.clear();
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
   }
