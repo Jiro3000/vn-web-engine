@@ -64,6 +64,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-object-media-commands.test.mjs',
   'tests/siglus-object-properties.test.mjs',
   'tests/siglus-save-slots.test.mjs',
+  'tests/siglus-save-equivalence.test.mjs',
   'tests/siglus-screen-effects.test.mjs',
   'tests/siglus-vm-formats-parity.test.mjs',
   'tests/siglus-wipe-pipeline.test.mjs',
@@ -379,6 +380,41 @@ export const MUTATION_CATALOG = [
     description: 'Restart a restored frame action at time zero',
     target: 'started: restoreNow - elapsed, modalFront: false',
     replacement: 'started: restoreNow - elapsed * 0, modalFront: false',
+  },
+  {
+    id: 'save.axis-infinite-loop-flag',
+    file: 'src/engines/siglus/object-events.ts',
+    area: 'player/save-equivalence',
+    description:
+      'Serialize infinite axis iterations as Infinity (JSON null) instead of the loop flag the native block copy at 0x5f67e0 preserves',
+    target: '{from: ev.from, elapsed, loop: true as const, time: {...ev.time, iterations: undefined}}',
+    replacement: '{from: ev.from, elapsed, time: {...ev.time}}',
+  },
+  {
+    id: 'save.opacity-restored-clock',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/save-equivalence',
+    description:
+      'Restore anchored opacity without a running clock, losing the transparency event start copied at 0x5f6936',
+    target: 'opacityStarted: anchored && saved.opacity ? now - saved.opacity.elapsed : undefined,',
+    replacement: 'opacityStarted: undefined,',
+  },
+  {
+    id: 'save.gan-restored-clock',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/save-equivalence',
+    description: 'Restore anchored gan without resuming its elapsed clock at the restore instant',
+    target: '{...saved.gan, started: anchored ? now : undefined}',
+    replacement: '{...saved.gan}',
+  },
+  {
+    id: 'save.world-int-event-endat',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/save-equivalence',
+    description:
+      'Give perpetual restored world intEvents a finite endAt; native 0x5d3d40 expires only mode 0',
+    target: 'ev.mode === 0 ? started + Math.max(0, ev.duration + ev.delay) : Infinity,',
+    replacement: 'started + Math.max(0, ev.duration + ev.delay),',
   },
   {
     id: 'player.dirty-guard-visible',

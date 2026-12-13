@@ -1810,6 +1810,110 @@ async function runLifecycleFuzzer(game, files, getG00Meta, shared) {
         }
       }
 
+      // 2b. Deep mid-animation equivalence at the frozen clock (exact
+      // elapsed, unlike normalizeSnapshotForDiff above): seed a front
+      // object with live infinite/opacity/offset clocks, a story frame
+      // action with a paused counter, and a perpetual world intEvent, then
+      // require captureSave -> JSON -> restoreSave -> captureSave equality.
+      // Mirrors tests/siglus-save-equivalence.test.mjs against the real
+      // corpus player; messageFaces are excluded because the restored page
+      // wait consumes them (pageInput face lifecycle).
+      checks++;
+      {
+        const deepNow = performance.now();
+        player.objects[0].set(424242, {
+          type: 1,
+          name: 'bg.bmp',
+          frames: [],
+          x: 1,
+          y: 2,
+          visible: true,
+          layer: 0,
+          order: 0,
+          pattern: 0,
+          transparency: 255,
+          positionEvents: {
+            x: {
+              from: 10,
+              started: deepNow - 30,
+              time: {duration: 100, delay: 0, iterations: Infinity},
+            },
+          },
+          opacity: [100, 200, 10, 0, 0],
+          opacityStarted: deepNow - 50,
+          offsetEvents: {
+            x: new Map([
+              [1, {from: 0, to: 50, started: deepNow - 20, time: {duration: 100, delay: 0}}],
+            ]),
+          },
+        });
+        player.frameActions.set('37.424242.0', {
+          path: [37, 424242, 0],
+          scene: '010_プロローグ0702',
+          command: '__lib_bs',
+          args: [],
+          endTime: 1000,
+          realTime: false,
+          started: deepNow - 200,
+          modalFront: false,
+        });
+        player.frameActionCounters.set('37.424242.0', {
+          start: deepNow - 150,
+          from: 5,
+          pausedAt: deepNow - 100,
+        });
+        player.worldsByPage ??= new Map();
+        player.worldsByPage.set(5, [
+          {
+            values: [0, 0, -1000, 0, 0, 0, 0, 1, 0],
+            extra234: 0,
+            extra238: 0,
+            flags: [false, false, false, false],
+            view240: 0,
+            view244: 0,
+            view24c: 0,
+            extraBc: 0,
+            extraC4: 0,
+            extra114: 0,
+            extra11c: 0,
+            id0: 0,
+            intEvents: new Map([
+              [
+                'fuzz-perpetual',
+                {
+                  mode: 1,
+                  from: 0,
+                  target: 10,
+                  duration: 100,
+                  delay: 0,
+                  easing: 0,
+                  started: deepNow - 250,
+                  endAt: Infinity,
+                },
+              ],
+            ]),
+          },
+        ]);
+        const deepBefore = JSON.parse(JSON.stringify(player.captureSave(true, true, 0)));
+        await player.restoreSave(deepBefore);
+        const deepAfter = JSON.parse(JSON.stringify(player.captureSave(true, true, 0)));
+        delete deepBefore.messageFaces;
+        delete deepAfter.messageFaces;
+        const deepDiffs = deepDiff(deepBefore, deepAfter);
+        if (deepDiffs.length > 0)
+          failures.push(`deep-equivalence diff: ${deepDiffs.slice(0, 4).join('; ')}`);
+        const restoredObj = player.objects[0].get(424242);
+        if (restoredObj?.positionEvents?.x?.time?.iterations !== Infinity)
+          failures.push('deep-equivalence: infinite position iterations lost after restore');
+        const restoredWorld = player.worldsByPage.get(5)?.[0]?.intEvents?.get('fuzz-perpetual');
+        if (!restoredWorld) failures.push('deep-equivalence: perpetual world intEvent lost');
+        else if (restoredWorld.endAt !== Infinity)
+          failures.push(`deep-equivalence: perpetual world endAt=${restoredWorld.endAt}`);
+        const restoredCounter = player.frameActionCounters.get('37.424242.0');
+        if (!restoredCounter || restoredCounter.pausedAt !== deepNow - 100)
+          failures.push('deep-equivalence: paused frame-action counter drifted');
+      }
+
       // 3. Quick-save/load & multi-slot copy/swap/delete
       checks++;
       player.savePoint = player.captureSave(true, true, 0);

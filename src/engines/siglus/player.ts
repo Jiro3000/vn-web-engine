@@ -3401,7 +3401,10 @@ export class SiglusPlayer {
                   delay: ev.delay,
                   easing: ev.easing,
                   started,
-                  endAt: started + Math.max(0, ev.duration + ev.delay),
+                  // Native 0x5d3d40 expires only mode 0 (latch -1 at 0x5d3d70);
+                  // perpetual world events get the same Infinity deadline as
+                  // object intEvents and mask events on restore.
+                  endAt: ev.mode === 0 ? started + Math.max(0, ev.duration + ev.delay) : Infinity,
                 },
               ] as [string, ObjectIntEvent];
             }),

@@ -300,7 +300,7 @@ export interface SerializedDrawObject {
   scale?: [number, number];
   scaleZ?: number;
   scaleEvents?: Partial<
-    Record<'x' | 'y', {from: number; elapsed: number; time: KeyframeAnimationOptions}>
+    Record<'x' | 'y', {from: number; elapsed: number; loop?: true; time: KeyframeAnimationOptions}>
   >;
   rotateX?: number;
   rotateY?: number;
@@ -339,7 +339,7 @@ export interface SerializedDrawObject {
   emote?: DrawObject['emote'];
   rect?: DrawObject['rect'];
   positionEvents?: Partial<
-    Record<'x' | 'y', {from: number; elapsed: number; time: KeyframeAnimationOptions}>
+    Record<'x' | 'y', {from: number; elapsed: number; loop?: true; time: KeyframeAnimationOptions}>
   >;
   positionOffsets?: DrawObject['positionOffsets'];
   offsetEventCounts?: DrawObject['offsetEventCounts'];
@@ -542,7 +542,13 @@ export function serializeDrawObject(
       const infinite = ev.time.iterations === Infinity;
       if (!infinite && elapsed + 1e-6 >= Number(ev.time.duration ?? 0) + Number(ev.time.delay ?? 0))
         continue;
-      out[axis] = {from: ev.from, elapsed, time: {...ev.time}};
+      // JSON encodes Infinity as null. Keep the loop flag outside WAAPI
+      // options, mirroring offsetEvents above: the native per-object save
+      // leaf 0x5f67e0 copies whole event blocks (loop/clock fields intact),
+      // and the evaluator at 0x5d3d40 never expires perpetual events.
+      out[axis] = infinite
+        ? {from: ev.from, elapsed, loop: true as const, time: {...ev.time, iterations: undefined}}
+        : {from: ev.from, elapsed, time: {...ev.time}};
     }
     return out.x || out.y ? out : undefined;
   };
@@ -807,9 +813,12 @@ export function reanchorSiglusObjectEvents(
   now: number,
 ): void {
   if (
-    object.opacityStarted !== undefined &&
+    (object.opacityStarted !== undefined ||
+      (object.opacityElapsed !== undefined && object.opacity)) &&
     (!object.opacity || !anchors.anchoredOpacities?.has(object.opacity))
   ) {
+    // A staged (unanchored) restore carries only opacityElapsed; like the
+    // axis events below it starts fresh when the wipe promotes the object.
     object.opacityStarted = now;
     object.opacityElapsed = undefined;
     if (object.opacity) (anchors.anchoredOpacities ??= new WeakSet()).add(object.opacity);

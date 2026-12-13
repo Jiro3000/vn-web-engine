@@ -360,7 +360,11 @@ export async function siglusDeserializeDrawObject<TSave, TPoint>(
         out[axis] = {
           from: ev.from,
           started: now - ev.elapsed,
-          time: {...ev.time},
+          // Version 1 slots used JSON null for an infinite iteration count.
+          time:
+            ev.loop || ev.time.iterations === null
+              ? {...ev.time, iterations: Infinity}
+              : {...ev.time},
           ...(anchored ? {anchored: true} : {savedElapsed: ev.elapsed}),
         };
     }
@@ -432,7 +436,13 @@ export async function siglusDeserializeDrawObject<TSave, TPoint>(
     world: saved.world,
     transparency: saved.transparency,
     opacity: restoredOpacity,
-    opacityElapsed: saved.opacity?.elapsed,
+    // Anchored (front-stage) clocks run from now - elapsed, mirroring
+    // movementStarted below; staged events keep a frozen elapsed until the
+    // next wipe reanchors them. The native save leaf 0x5f67e0 copies the
+    // 20-byte transparency event block at object +0x1bc verbatim (0x5f6936),
+    // so the clock must survive the JSON round trip on both pages.
+    opacityStarted: anchored && saved.opacity ? now - saved.opacity.elapsed : undefined,
+    opacityElapsed: anchored ? undefined : saved.opacity?.elapsed,
     trOffsets: saved.trOffsets?.slice(),
     flags: saved.flags?.slice(),
     pattern: saved.pattern,
@@ -493,7 +503,7 @@ export async function siglusDeserializeDrawObject<TSave, TPoint>(
     weather: saved.weather
       ? {mode: saved.weather.mode, params: {...saved.weather.params}, started: now}
       : undefined,
-    gan: saved.gan ? {...saved.gan} : undefined,
+    gan: saved.gan ? {...saved.gan, started: anchored ? now : undefined} : undefined,
     number: saved.number ? {...saved.number} : undefined,
     clip: saved.clip ? [...saved.clip] : undefined,
     sourceClipEnabled: saved.sourceClip ? true : saved.sourceClipEnabled,
