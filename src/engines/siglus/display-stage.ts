@@ -465,9 +465,12 @@ export async function siglusReplaceLayer(
         animation.currentTime = startTime;
         state.wipe = animation;
         onWipeMounted?.();
+        const stop = () => animation.cancel();
+        state.signal?.addEventListener('abort', stop, {once: true});
         try {
           await animation.finished;
         } finally {
+          state.signal?.removeEventListener('abort', stop);
           if (state.wipe === animation) state.wipe = undefined;
           if (!hadBg) next.style.removeProperty('background-color');
         }

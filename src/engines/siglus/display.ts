@@ -843,8 +843,8 @@ export class SiglusDisplay {
     }
     this.text.classList.add(domTextClasses.multiline);
     this.message.classList.add('game-glyph-slots');
-    const unsubscribeStyle = subscribeDomTextStyle(() => this.styleMessageText());
-    signal.addEventListener('abort', unsubscribeStyle, {once: true});
+    this.unsubscribeDomTextStyle = subscribeDomTextStyle(() => this.styleMessageText());
+    signal.addEventListener('abort', this.unsubscribeDomTextStyle, {once: true});
     this.portrait.style.cssText = 'position:absolute;overflow:hidden';
     this.cast.style.cssText = 'position:absolute;inset:0;pointer-events:none';
     this.effect.style.cssText = 'position:absolute;inset:0;pointer-events:none;isolation:isolate';
@@ -1140,9 +1140,14 @@ export class SiglusDisplay {
         const primary = animations[0]!;
         this.wipe = primary;
         this.wipeAnimations = animations;
+        const stop = () => {
+          for (const animation of animations) animation.cancel();
+        };
+        this.signal.addEventListener('abort', stop, {once: true});
         try {
           await Promise.all(animations.map((a) => a.finished));
         } finally {
+          this.signal.removeEventListener('abort', stop);
           if (this.wipe === primary) {
             this.wipe = undefined;
             this.wipeAnimations = [];
@@ -1733,6 +1738,7 @@ export class SiglusDisplay {
   }
   private readonly loadedFonts: FontFace[] = [];
   private readonly fontNames = new Map<string, string>();
+  private unsubscribeDomTextStyle?: () => void;
   readonly fontChoices: SiglusFontChoice[] = [];
 
   private tableColor(index: number): string | undefined {
@@ -4499,6 +4505,7 @@ export class SiglusDisplay {
 
   dispose(): void {
     this.stopScreenEffect?.();
+    this.stopScreenEffect = undefined;
     this.rangedEffects = undefined;
     this.refreshRangedEffects();
     this.castAtlasWarm = undefined;
@@ -4506,11 +4513,30 @@ export class SiglusDisplay {
     this.nextCastAtlasBytes.clear();
     this.castActorDirections?.clear();
     this.g00Worker?.terminate();
+    this.g00Worker = undefined;
     this.systemLayerDraws.delete(this.systemLayer);
     this.systemLayerDraws.delete(this.systemFrontLayer);
     this.objectMaskRestoreGeneration++;
     this.pendingObjectMasks.clear();
     this.updateWaitIcon(false);
+    this.finishWipe();
+    for (const animation of this.wipeAnimations ?? [])
+      if (animation.playState !== 'finished') animation.cancel();
+    this.wipeAnimations = [];
+    this.wipe = undefined;
+    this.activeWipeLayer = undefined;
+    this.resolvePendingWipeMount?.();
+    this.pendingWipeMount = undefined;
+    this.resolvePendingWipeMount = undefined;
+    this.cancelMessageVisibilityAnimation();
+    for (const entries of this.frameActionsByWaku?.values() ?? [])
+      for (const entry of entries) {
+        entry.motion?.cancel();
+        entry.motion = undefined;
+      }
+    this.clearPreloadedMovie();
+    this.edits?.clear();
+    this.editLayer?.replaceChildren();
     this.colorFilterSvg?.remove();
     this.colorFilterSvg = undefined;
     this.colorFilterCache.clear();
@@ -4525,6 +4551,7 @@ export class SiglusDisplay {
     this.compositeCache.clear();
     this.compositeCacheBytes = 0;
     this.inFlightComposites.clear();
+    this.numberGraphicCache.clear();
     this.maskUrlCache.clear();
     this.maskWipeCache.clear();
     this.fanMaskUrls.clear();
@@ -4539,6 +4566,14 @@ export class SiglusDisplay {
     this.stage.removeEventListener('keydown', this.key);
     this.stage.removeEventListener('keyup', this.key);
     for (const font of this.loadedFonts) document.fonts.delete(font);
+    this.loadedFonts.length = 0;
+    this.fontNames?.clear();
+    if (this.unsubscribeDomTextStyle) {
+      const unsubscribe = this.unsubscribeDomTextStyle;
+      this.unsubscribeDomTextStyle = undefined;
+      unsubscribe();
+      this.signal?.removeEventListener?.('abort', unsubscribe);
+    }
     this.stage.remove();
   }
 }

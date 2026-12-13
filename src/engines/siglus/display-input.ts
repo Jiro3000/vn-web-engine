@@ -555,71 +555,91 @@ export function siglusWireDisplayInput(
     },
     {capture: true, signal},
   );
-  state.stage.addEventListener('click', click);
-  state.stage.addEventListener('pointerdown', pointerDown);
-  state.stage.addEventListener('pointerenter', (event) => {
-    const track = methodOf(state, 'trackPointer');
-    if (track) track.call(state, event);
-    else siglusTrackPointer(state, event);
-  });
-  state.stage.addEventListener('pointermove', (event) => {
-    const track = methodOf(state, 'trackPointer');
-    if (track) track.call(state, event);
-    else siglusTrackPointer(state, event);
-  });
-  state.stage.addEventListener('pointerdown', (event) => {
-    const track = methodOf(state, 'trackPointer');
-    if (track) track.call(state, event);
-    else siglusTrackPointer(state, event);
-  });
-  state.stage.addEventListener('pointerleave', () => {
-    state.pointer = [-1, -1];
-    trackHovered(state, null);
-  });
+  state.stage.addEventListener('click', click, {signal});
+  state.stage.addEventListener('pointerdown', pointerDown, {signal});
+  state.stage.addEventListener(
+    'pointerenter',
+    (event) => {
+      const track = methodOf(state, 'trackPointer');
+      if (track) track.call(state, event);
+      else siglusTrackPointer(state, event);
+    },
+    {signal},
+  );
+  state.stage.addEventListener(
+    'pointermove',
+    (event) => {
+      const track = methodOf(state, 'trackPointer');
+      if (track) track.call(state, event);
+      else siglusTrackPointer(state, event);
+    },
+    {signal},
+  );
+  state.stage.addEventListener(
+    'pointerdown',
+    (event) => {
+      const track = methodOf(state, 'trackPointer');
+      if (track) track.call(state, event);
+      else siglusTrackPointer(state, event);
+    },
+    {signal},
+  );
+  state.stage.addEventListener(
+    'pointerleave',
+    () => {
+      state.pointer = [-1, -1];
+      trackHovered(state, null);
+    },
+    {signal},
+  );
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
-    state.stage.addEventListener(type, (event) => {
-      const wasLeftPointer = state.buttonPointers.get(0) === event.pointerId;
-      if (type === 'pointerup' && state.buttonPointers.get(event.button) === event.pointerId) {
-        state.buttonPointers.delete(event.button);
-        pushKey(event.button === 0 ? 0 : 1, false);
-      }
-      if (type === 'pointercancel') {
-        state.consumedPointers?.delete(event.pointerId);
-        // Only a cancel for a tracked pointer resets held input; an unrelated
-        // touch cancel must not drop the other pointer's press.
-        if (
-          !wasLeftPointer &&
-          state.buttonPointers.get(2) !== event.pointerId &&
-          state.heldButton?.pointerId !== event.pointerId
-        )
-          return;
-        const clearMouse = methodOf(state, 'clearMouseInput');
-        if (clearMouse) clearMouse.call(state, true);
-        else siglusClearMouseInput(state, true);
-        return;
-      }
-      // heldButton is only ever armed by a left-button content pointerdown.
-      if (event.button !== 0) return;
-      if (wasLeftPointer || state.heldButton?.pointerId === event.pointerId)
-        state.pressed = undefined;
-      const held = state.heldButton;
-      if (held?.pointerId !== event.pointerId) return;
-      state.heldButton = undefined;
-      if (type === 'pointerup') {
-        const track = methodOf(state, 'trackPointer');
-        if (track) track.call(state, event);
-        else siglusTrackPointer(state, event);
-        if (
-          held.pushKeep ||
-          (!held.element.isConnected &&
-            state.hovered?.id === held.target.id &&
-            state.hovered?.group === held.target.group)
-        ) {
-          consumeOf(state, event.pointerId);
-          held.release();
+    state.stage.addEventListener(
+      type,
+      (event) => {
+        const wasLeftPointer = state.buttonPointers.get(0) === event.pointerId;
+        if (type === 'pointerup' && state.buttonPointers.get(event.button) === event.pointerId) {
+          state.buttonPointers.delete(event.button);
+          pushKey(event.button === 0 ? 0 : 1, false);
         }
-      }
-    });
+        if (type === 'pointercancel') {
+          state.consumedPointers?.delete(event.pointerId);
+          // Only a cancel for a tracked pointer resets held input; an unrelated
+          // touch cancel must not drop the other pointer's press.
+          if (
+            !wasLeftPointer &&
+            state.buttonPointers.get(2) !== event.pointerId &&
+            state.heldButton?.pointerId !== event.pointerId
+          )
+            return;
+          const clearMouse = methodOf(state, 'clearMouseInput');
+          if (clearMouse) clearMouse.call(state, true);
+          else siglusClearMouseInput(state, true);
+          return;
+        }
+        // heldButton is only ever armed by a left-button content pointerdown.
+        if (event.button !== 0) return;
+        if (wasLeftPointer || state.heldButton?.pointerId === event.pointerId)
+          state.pressed = undefined;
+        const held = state.heldButton;
+        if (held?.pointerId !== event.pointerId) return;
+        state.heldButton = undefined;
+        if (type === 'pointerup') {
+          const track = methodOf(state, 'trackPointer');
+          if (track) track.call(state, event);
+          else siglusTrackPointer(state, event);
+          if (
+            held.pushKeep ||
+            (!held.element.isConnected &&
+              state.hovered?.id === held.target.id &&
+              state.hovered?.group === held.target.group)
+          ) {
+            consumeOf(state, event.pointerId);
+            held.release();
+          }
+        }
+      },
+      {signal},
+    );
   const onWindowPointerEnd = (event: PointerEvent) => {
     if (state.stage.contains(event.target as Node | null)) return;
     if (event.type === 'pointercancel') {
@@ -661,13 +681,17 @@ export function siglusWireDisplayInput(
     },
     {signal},
   );
-  state.stage.addEventListener('contextmenu', (event) => {
-    if (!hasSelectionOf(state) && cancel()) {
-      event.preventDefault();
-      return;
-    }
-    if (state.systemInput) event.preventDefault();
-  });
+  state.stage.addEventListener(
+    'contextmenu',
+    (event) => {
+      if (!hasSelectionOf(state) && cancel()) {
+        event.preventDefault();
+        return;
+      }
+      if (state.systemInput) event.preventDefault();
+    },
+    {signal},
+  );
   state.stage.addEventListener(
     'wheel',
     (event) => {
@@ -680,15 +704,19 @@ export function siglusWireDisplayInput(
       // and negative on wheel-up (prev page / scroll up), matching DOM deltaY sign.
       state.wheelDelta += Math.sign(event.deltaY);
     },
-    {passive: false},
+    {passive: false, signal},
   );
-  state.stage.addEventListener('keydown', key);
-  state.stage.addEventListener('keyup', key);
-  state.stage.addEventListener('focusout', (event) => {
-    const focusOut = methodOf(state, 'handleStageFocusOut');
-    if (focusOut) focusOut.call(state, event, skip);
-    else siglusHandleStageFocusOut(state, event, skip);
-  });
+  state.stage.addEventListener('keydown', key, {signal});
+  state.stage.addEventListener('keyup', key, {signal});
+  state.stage.addEventListener(
+    'focusout',
+    (event) => {
+      const focusOut = methodOf(state, 'handleStageFocusOut');
+      if (focusOut) focusOut.call(state, event, skip);
+      else siglusHandleStageFocusOut(state, event, skip);
+    },
+    {signal},
+  );
   state.stage.focus({preventScroll: true});
   return {click, pointerDown, key};
 }

@@ -93,6 +93,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-ssr-phase3.test.mjs',
   'tests/siglus-reference-pages.test.mjs',
   'tests/siglus-high-call-coverage.test.mjs',
+  'tests/siglus-memory-lifecycle.test.mjs',
 ];
 
 /**
