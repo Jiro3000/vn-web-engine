@@ -220,23 +220,20 @@ function collectGameFiles(dataDir) {
   return {files, absPaths};
 }
 
-// Fast real G00 metadata cache (reads header + cut count, splitting composite "a(x,y,p) | b(x,y,p)" specs)
+// Fast real G00 metadata cache (reads header + cut count, splitting composite "a(x,y,p) | b(x,y,p)" specs).
+// Resolution mirrors siglusObjectGraphic in src/engines/siglus/display-graphics.ts:
+// split file `<name>___<pad3(pattern)>`, embedded cut `<base>___<digits>` when
+// the literal file is absent, loose root .bmp/.png for pattern 0, pattern
+// bounds for ordinary objects, and clamped (never bounds-missing) composite
+// layers. Missing assets still return null — this never fakes existence.
 function makeG00MetaCache(files) {
   const cache = new Map();
-  const lookupSingle = async (raw) => {
-    const clean = String(raw ?? '')
-      .trim()
-      .replace(/\([^)]*\)$/, '')
-      .trim()
-      .replace(/^g00\//i, '')
-      .replace(/\.g00$/i, '')
-      .toLowerCase();
-    if (!clean) return null;
-    if (cache.has(clean)) return cache.get(clean);
-    const key = `g00/${clean}.g00`;
-    const src = files.get(key) ?? files.get(`${clean}.g00`);
+  const readMeta = async (target) => {
+    if (cache.has(target)) return cache.get(target);
+    const key = `g00/${target}.g00`;
+    const src = files.get(key) ?? files.get(`${target}.g00`);
     if (!src) {
-      cache.set(clean, null);
+      cache.set(target, null);
       return null;
     }
     try {
@@ -256,15 +253,61 @@ function makeG00MetaCache(files) {
         type,
         exists: true,
       };
-      cache.set(clean, meta);
+      cache.set(target, meta);
       return meta;
     } catch {
       const meta = {width: 128, height: 128, cutCount: 1, type: -1, exists: true, parseError: true};
-      cache.set(clean, meta);
+      cache.set(target, meta);
       return meta;
     }
   };
-  return async (name) => {
+  const lookupSingle = async (raw, pattern = 0, compositeLayer = false) => {
+    let clean = String(raw ?? '')
+      .trim()
+      .replace(/\([^)]*\)$/, '')
+      .trim()
+      .replace(/^g00\//i, '')
+      .replace(/\.g00$/i, '')
+      .toLowerCase();
+    if (!clean) return null;
+    pattern = Math.trunc(pattern) || 0;
+    if (pattern < 0 && !compositeLayer) return null;
+    let target = clean;
+    let effectivePattern = pattern;
+    const split = `${clean}___${String(pattern).padStart(3, '0')}`;
+    if (pattern >= 0 && files.has(`g00/${split}.g00`)) {
+      target = split;
+      effectivePattern = 0;
+    } else if (!files.has(`g00/${clean}.g00`)) {
+      const cut = /^(.*?)___(\d+)$/.exec(clean);
+      if (cut) {
+        target = cut[1];
+        effectivePattern = Number(cut[2]);
+      }
+    }
+    // Loose root .bmp/.png (native 0x636220): pattern 0 only, never shadows a g00.
+    if (
+      effectivePattern === 0 &&
+      /\.(bmp|png)$/i.test(target) &&
+      !files.has(`g00/${target}.g00`) &&
+      files.has(target)
+    ) {
+      return {width: 1, height: 1, cutCount: 1, type: -1, exists: true, loose: true};
+    }
+    const meta = await readMeta(target);
+    if (!meta) return null;
+    // Ordinary objects reject out-of-range cuts; composite layers clamp
+    // (display-graphics.ts, native 1.1.102.1 clamp) so bounds never miss.
+    if (!compositeLayer && (effectivePattern < 0 || effectivePattern >= meta.cutCount)) return null;
+    return meta;
+  };
+  const compositeLayerPattern = (part) => {
+    const match = /\(([^)]*)\)\s*$/.exec(part.trim());
+    if (!match) return 0;
+    const nums = match[1].split(',').map((v) => Number(v.trim()));
+    return nums.length >= 3 && Number.isFinite(nums[2]) ? Math.trunc(nums[2]) : 0;
+  };
+  return async (name, pattern = 0, compositeLayer = false) => {
     const text = String(name ?? '');
     if (!text) return null;
     if (text.includes('|') || text.includes('(')) {
@@ -280,14 +323,14 @@ function makeG00MetaCache(files) {
         // in display-graphics.ts): it names no file and must not make the
         // whole composite count as missing.
         if (/^\(\d+(?:\.\d+)?,\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?)?\)$/.test(p)) continue;
-        const m = await lookupSingle(p);
+        const m = await lookupSingle(p, compositeLayerPattern(p), true);
         if (!m) anyMissing = true;
         else if (!firstMeta) firstMeta = m;
       }
       if (anyMissing) return null;
       return firstMeta;
     }
-    return lookupSingle(text);
+    return lookupSingle(text, pattern, compositeLayer);
   };
 }
 
@@ -585,8 +628,8 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
     keyDownQueue: [],
   };
 
-  const buildGraphic = async (name) => {
-    const meta = await getG00Meta(name);
+  const buildGraphic = async (name, pattern = 0, compositeLayer = false) => {
+    const meta = await getG00Meta(name, pattern, compositeLayer);
     if (!meta && name && typeof name === 'string') {
       missingGraphics.add(name);
     }
@@ -907,11 +950,11 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
     clearG00Buffers() {
       g00Buffers.clear();
     },
-    async graphic(name) {
-      return buildGraphic(name);
+    async graphic(name, pattern = 0) {
+      return buildGraphic(name, pattern);
     },
-    async objectGraphic(name) {
-      return buildGraphic(name);
+    async objectGraphic(name, pattern = 0) {
+      return buildGraphic(name, pattern);
     },
     async numberGraphic(name) {
       return buildGraphic(name);

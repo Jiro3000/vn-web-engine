@@ -66,6 +66,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-audio-dispatch.test.mjs',
   'tests/siglus-cursor-shortcuts.test.mjs',
   'tests/siglus-display-graphics.test.mjs',
+  'tests/siglus-minigame-graphics.test.mjs',
   'tests/siglus-display-input.test.mjs',
   'tests/siglus-display-masks.test.mjs',
   'tests/siglus-display-mwnd.test.mjs',

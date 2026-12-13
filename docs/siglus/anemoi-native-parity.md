@@ -402,10 +402,53 @@ establish placement. Neither check requires stored screenshots.
 ## Unresolved graphics references
 
 The 55-scene minigame sweep (`--minigames`, 0 errors, 0 NaNs) reports 297
-unresolved scene/graphic pairs.
-These are lookup results, not a count of distinct missing files or confirmed
-gameplay bugs. Start with `makeG00MetaCache` and `createHeadlessDisplay` in
-`tools/siglus-anemoi-sweep.mjs`. Compare each requested pattern against
-`siglusObjectGraphic` in `display-graphics.ts`, including split cuts and
-composite layers. Check whether a normal entry path initializes resource
-names differently from direct scene entry before changing runtime fallbacks.
+unresolved scene/graphic pairs. These are lookup results, not a count of
+distinct missing files. Breakdown by requested name:
+
+- 294 pairs request disabled-minigame assets: 198 `__mng_ur_*`, 63
+  `__mng_hp_*`, 21 `_mng_ur_*`, 7 `_mng_df_*`, 2 masks
+  (`mask:__mng_ur_library_scroll_mask`,
+  `mask:__mng_ur_paddock_practice_mask`), 2 `urace_library_new_mark`, and
+  1 `sample_test` (both from `___mng_urace_grp_test`).
+- 3 pairs from `102_小詠play05ミニゲーム` request the composite portrait
+  `bs0_1_base01(0, 0, 0) | bs0_1_face1(0, 0, 18)` (and the `base03`/cut 14
+  and cut 1 variants).
+
+No runtime lookup bug explains either group:
+
+- The retail install ships 3,489 files in `g00/`; none contains `mng`,
+  `rewards`, `levelup`, or a matching stem for any of the 294 names, under
+  any tested prefix variant. The `___mng_hhp*` and `___mng_urace*` scenes
+  are disabled in this build: `_bbs` registers requests 1301/1302 only
+  after `$$hhp_enable`/`$$urace_enable` checks, and both local functions
+  return the literal 0 (see
+  `docs/investigations/anemoi-minigames-2026-12-12/report.md`). Forced
+  direct entry is diagnostic coverage only.
+- Native missing-asset semantics return an empty album: the loader at
+  `0x636220` (reached from the G00 resource loader with `call 0x636220`
+  at `0x637c99`) calls its lookup at `0x63633f`, tests the result byte at
+  `0x636347`, and on failure zeroes the album pointers at
+  `0x6363a0`/`0x6363a6`. `siglusObjectGraphic` reproduces this
+  (`undefined` result, `siglusGraphicCutCount` 0); see
+  `tests/siglus-minigame-graphics.test.mjs`.
+- The `bs0_` composites are a sweep entry artifact, not a runtime
+  fallback case. The story caller `050_小詠play05` (line 457) initializes
+  the variables the portrait name is built from; the sweep's
+  `runSceneUnit` creates a fresh player and enters the scene directly, so
+  those variables hold their zero defaults and the built name is
+  `bs0_1_*`, which matches no shipped file (`bs1_`/`bs2_`/`bs3_` prefixes
+  exist). A normally booted player renders the portrait. Native object
+  loading has no size-prefix substitution, so inventing a `bs2_` fallback
+  in `siglusObjectGraphic` would diverge from native behavior; the
+  medium-size fallback in `siglusShowCast` is a separate path.
+
+The sweep harness itself diverged from `siglusObjectGraphic` and is now
+aligned, without synthesizing assets: `makeG00MetaCache` in
+`tools/siglus-anemoi-sweep.mjs` resolves split files
+(`<name>___<pad3(pattern)>`), embedded cuts (`<base>___<digits>` when the
+literal file is absent), loose root `.bmp`/`.png` files at pattern 0, and
+ordinary pattern bounds, while composite layers clamp out-of-range cuts
+instead of failing. `createHeadlessDisplay` forwards the requested
+pattern to the meta cache. None of the 297 names resolves under these
+rules, so the count is unchanged and now means exactly what the runtime
+would report.
