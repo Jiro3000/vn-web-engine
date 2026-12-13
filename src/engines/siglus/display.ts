@@ -8,9 +8,6 @@ import {
   getDomTextStyle,
   subscribeDomTextStyle,
 } from '../../text/dom-text-style.js';
-import {readSfntFontMetadata} from '../../formats/sfnt.js';
-import {readBrowserLocalFontMetadata} from '../../text/browser-local-fonts.js';
-import {enumerateGdiFontFamiliesW} from '../../text/gdi-font-families.js';
 import {G00Image} from '../../formats/siglus/g00.js';
 import {readSiglusToneCurves, type SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
@@ -92,17 +89,14 @@ import {
   computeAlignedNameLeft,
   computeSpriteOffset,
   listConfiguredWakuIndices,
-  parseButtonActionStates,
   parseDefaultMwndNo,
   parseEmojiTable,
   parseIconConfig,
   parseLayerOrders,
-  parseMwndColors,
   parseMwndLayout,
   parseSpaceHideObjectIds,
   parseWakuConfig,
   type ButtonActionSet,
-  type ButtonActionState,
   type EmojiSpec,
   type IconConfig,
   type MwndAnimation,
@@ -534,16 +528,30 @@ export {
   type SiglusObjectButtonView,
 };
 
-export type WipeSpec = FanWipe | CustomMaskWipe;
+import {
+  siglusAppendRun,
+  siglusCastAtlasNames,
+  siglusPreloadCastFaces,
+  siglusPrepareFonts,
+  siglusPrepareFrameActions,
+  siglusRememberCastAtlasBytes,
+  siglusSelectMessageWindow,
+  siglusWarmSceneCastAtlases,
+  type SiglusDisplayMessageFlowState,
+} from './display-message-flow.js';
+export {
+  siglusAppendRun,
+  siglusCastAtlasNames,
+  siglusPreloadCastFaces,
+  siglusPrepareFonts,
+  siglusPrepareFrameActions,
+  siglusRememberCastAtlasBytes,
+  siglusSelectMessageWindow,
+  siglusWarmSceneCastAtlases,
+  type SiglusDisplayMessageFlowState,
+};
 
-const CAST_ATLAS_WARM_FILES = 16;
-const CAST_ATLAS_WARM_BYTES = 24 * 1024 * 1024;
-const CAST_ATLAS_VARIANT_FILES = 8;
-const CAST_ATLAS_VARIANT_BYTES = 8 * 1024 * 1024;
-const CAST_ATLAS_WARM_STEP = 48;
-const NEXT_CAST_ATLAS_BYTES = 20 * 1024 * 1024;
-const compactCastCode = /^(bs[123]_)?([a-z][a-z0-9]\d\d_\d\d)(?:_act_)?$/i;
-const castDirections = [2, 6, 1, 4, 3, 5, 7, 8, 9];
+export type WipeSpec = FanWipe | CustomMaskWipe;
 
 type StageEffect = SiglusStageEffect;
 
@@ -1171,69 +1179,7 @@ export class SiglusDisplay {
   }
 
   private async prepareFonts(): Promise<void> {
-    const sources: ByteSource[] = [];
-    for (const [key, value] of this.config) {
-      if (!/^FONT_FILE\.\d+\.NAME$/.test(key)) continue;
-      const name = value.split('"')[1]?.toLowerCase();
-      const file = name ? this.files.get(`dat/${name}`) : undefined;
-      if (file) sources.push(file);
-    }
-    const load = async (file: ByteSource, index: number) => {
-      const bytes = await file.read(0, file.size, this.signal);
-      const [metadata] = await readSfntFontMetadata({
-        size: bytes.length,
-        async read(offset, length) {
-          return bytes.subarray(offset, offset + length);
-        },
-      });
-      const family = 'SiglusGame' + index;
-      const fontBytes =
-        bytes.buffer instanceof ArrayBuffer
-          ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-          : bytes.slice();
-      const font = await new FontFace(family, fontBytes).load();
-      return {family, font, names: metadata?.names ?? []};
-    };
-    // Overlap file reads and browser font validation while preserving configured order.
-    const firstIndex = this.loadedFonts.length;
-    for (let i = 0; i < sources.length; i += 2) {
-      const batch = await Promise.all(
-        sources.slice(i, i + 2).map((file, j) => load(file, firstIndex + i + j)),
-      );
-      this.signal.throwIfAborted();
-      for (const {family, font, names} of batch) {
-        document.fonts.add(font);
-        this.loadedFonts.push(font);
-        for (const entry of names)
-          if ((entry.id === 1 || entry.id === 16) && entry.unicode)
-            this.fontNames.set(entry.unicode.toLowerCase(), family);
-        const familyName =
-          names.find(({id, unicode}) => id === 16 && unicode) ??
-          names.find(({id, unicode}) => id === 1 && unicode);
-        if (familyName?.unicode) {
-          const context = this.nativeText.getContext('2d')!;
-          context.font = `16px ${family}`;
-          const proportional =
-            context.measureText('iiii').width !== context.measureText('WWWW').width;
-          this.fontChoices.push({name: familyName.unicode, family, proportional});
-        }
-      }
-    }
-    // Native 1.1.141.3 0x6beb80 enumerates installed families via
-    // EnumFontFamiliesExW (callback 0x6bee60 rejects '@' faces), dedups by
-    // name, sorts, and keeps only SHIFTJIS (0x80) entries for the final list
-    // — system fonts are registered alongside bundled FONT_FILE fonts, so
-    // member 285 check_font_name also finds unbundled installed names
-    // (Pillar2 #348). BrowserLocalFontMetadata is [] where the Local Font
-    // Access API is unavailable or denied.
-    try {
-      mergeSiglusSystemFontChoices(
-        this.fontChoices,
-        enumerateGdiFontFamiliesW(await readBrowserLocalFontMetadata(), true),
-      );
-    } catch {
-      // No local-font enumeration available; bundled choices remain.
-    }
+    return siglusPrepareFonts(this as unknown as SiglusDisplayMessageFlowState);
   }
 
   private async prepareWakuLayers(): Promise<void> {
@@ -1498,85 +1444,7 @@ export class SiglusDisplay {
   }
 
   selectMessageWindow(index: number): void {
-    this.windowIndex = index;
-    this.refreshRangedEffects?.();
-    const layout = parseMwndLayout(this.config, index);
-    this.mwndLayout = layout;
-    const place = (
-      element: HTMLElement,
-      position: readonly number[],
-      size: readonly number[],
-    ): void => {
-      const [x, y] = position;
-      const [w, h] = size;
-      Object.assign(element.style, {
-        left: `${x}px`,
-        top: `${y}px`,
-        width: `${w}px`,
-        height: `${h}px`,
-      });
-    };
-    place(this.message, layout.windowPos, layout.windowSize);
-    this.defaultTextSize = layout.mojiSize;
-    this.textMetrics = {
-      x: layout.textX,
-      y: layout.textY,
-      width: layout.vertical ? layout.textHeight : layout.textWidth,
-      rows: layout.rows,
-      spacing: layout.mojiSpace[0],
-      lineSpace: layout.mojiSpace[1],
-      rubySize: layout.rubySize,
-      rubySpace: layout.rubySpace,
-    };
-    this.mwndPenOffset = {x: this.textMetrics.x, y: this.textMetrics.y};
-    this.nativeText.width = layout.windowSize[0];
-    // A separate speaker name and ruby can extend above the window's origin.
-    const nameTop = layout.nameDispMode === 2 ? 0 : layout.nameAnchorY;
-    this.nativeTextTop = Math.min(0, nameTop, layout.textY - layout.rubySize - layout.rubySpace);
-    this.nativeText.style.top = `${this.nativeTextTop}px`;
-    this.nativeText.height = layout.windowSize[1] - this.nativeTextTop;
-    place(this.text, [layout.textX, layout.textY], [layout.textWidth, layout.textHeight]);
-    this.text.style.writingMode = layout.vertical ? 'vertical-rl' : '';
-    this.text.style.lineBreak = 'strict';
-    this.text.style.letterSpacing = `${layout.mojiSpace[0]}px`;
-    this.text.dataset.siglusDialogue = '';
-    this.speaker.dataset.siglusSpeaker = '';
-    Object.assign(this.speaker.style, {
-      left: `${layout.nameAnchorX}px`,
-      top: `${layout.nameAnchorY}px`,
-      width: 'auto',
-      height: 'auto',
-      letterSpacing: `${layout.nameMojiSpace[0]}px`,
-      transform:
-        layout.nameAlign === 1
-          ? 'translateX(-50%)'
-          : layout.nameAlign === 2
-            ? 'translateX(-100%)'
-            : '',
-    });
-    this.speakerMetrics = {
-      x: layout.nameAnchorX,
-      y: layout.nameAnchorY,
-      align: layout.nameAlign,
-      spacing: layout.nameMojiSpace[0],
-      size: layout.nameMojiSize,
-    };
-    this.applyMessageFrame(layout.wakuNo);
-    const mwColors = parseMwndColors(this.config, index);
-    this.messageColors = {
-      text: this.tableColor(mwColors.mojiColor) ?? 'white',
-      shadow: this.tableColor(mwColors.shadowColor) ?? 'black',
-      fuchi: this.tableColor(mwColors.fuchiColor) ?? 'black',
-      nameText: this.tableColor(mwColors.nameMojiColor) ?? 'white',
-      nameShadow: this.tableColor(mwColors.nameShadowColor) ?? 'black',
-      nameFuchi: this.tableColor(mwColors.nameFuchiColor) ?? 'black',
-    };
-    this.text.style.color = this.messageColors.text;
-    this.speaker.style.color = this.messageColors.nameText;
-    this.mountNameplate(layout.nameWakuNo);
-    this.updateSpeakerVisibility();
-    this.positionMessageButtons();
-    this.setTextSize();
+    siglusSelectMessageWindow(this as unknown as SiglusDisplayMessageFlowState, index);
   }
 
   get messageWindowLayout(): MwndLayout | undefined {
@@ -2768,184 +2636,28 @@ export class SiglusDisplay {
   }
 
   private castAtlasNames(code: string, direction = 4) {
-    const codeParts = /^(bs[123]_)?([a-z][a-z0-9]\d)(\d)_\d\d$/i.exec(code.toLowerCase());
-    if (!codeParts) return;
-    const [, size = 'bs2_', actor, arm] = codeParts;
-    const actorPrefix = size + actor;
-    const exists = (name: string) => this.files.has(`g00/${name}.g00`);
-    const base = [`${actorPrefix}_basex${arm}`, `${actorPrefix}_base${direction}${arm}`].find(
-      exists,
-    );
-    const face = [
-      `${actorPrefix}_face${direction}${arm}1`,
-      `${actorPrefix}_face${direction}x1`,
-      `${actorPrefix}_facex${arm}1`,
-      `${actorPrefix}_face001`,
-    ].find(exists);
-    return {base, face, actorPrefix, arm};
+    return siglusCastAtlasNames(this as unknown as SiglusDisplayMessageFlowState, code, direction);
   }
 
-  async preloadCastFaces(codes: readonly string[], signal = this.signal): Promise<void> {
-    const groups = codes.flatMap((code) => {
-      const match = compactCastCode.exec(code.toLowerCase());
-      if (!match) return [];
-      const [, explicitSize, literal] = match;
-      const previous =
-        this.castActorDirections?.get(literal!.slice(0, 3)) ??
-        this.castActorDirections?.get(literal!.slice(0, 2));
-      const direction = previous?.direction ?? 4;
-      const primarySize = explicitSize ?? previous?.prefix ?? 'bs2_';
-      const prefixes = explicitSize
-        ? [explicitSize]
-        : [...new Set([primarySize, 'bs2_', 'bs1_', 'bs3_'])];
-      const sizes = prefixes.map((prefix) => this.castAtlasNames(prefix + literal, direction)!);
-      return [
-        {primary: sizes[0]!, sizes, directions: [...new Set([direction, ...castDirections])]},
-      ];
-    });
-    const names = new Set([
-      ...groups.map(({primary}) => primary.base),
-      ...groups.map(({primary}) => primary.face),
-      ...groups.map(({primary}) => `${primary.actorPrefix}_face001`),
-      // A direction changes more often than the sprite size. Give each actor's
-      // current size an early read before spending the budget on other sizes.
-      ...Array.from({length: 4}, (_, i) =>
-        groups.flatMap(({primary, directions}) => {
-          const {actorPrefix, arm} = primary;
-          const dir = directions[i];
-          const directionalFace = [
-            `${actorPrefix}_face${dir}${arm}1`,
-            `${actorPrefix}_face${dir}x1`,
-          ].find((name) => this.files.has(`g00/${name}.g00`));
-          return [`${actorPrefix}_base${dir}${arm}`, directionalFace];
-        }),
-      ).flat(),
-      ...groups.flatMap(({sizes}) =>
-        sizes.slice(1).map(({actorPrefix}) => `${actorPrefix}_face001`),
-      ),
-      ...Array.from({length: castDirections.length}, (_, i) =>
-        groups.flatMap(({sizes, directions}) =>
-          sizes.map(({actorPrefix, arm}) => `${actorPrefix}_base${directions[i]}${arm}`),
-        ),
-      ).flat(),
-    ]);
-    // Only the actual draw decodes the chosen cut. The forecast stages compressed
-    // data so an unused guess cannot allocate another large decoded atlas or bitmap.
-    const limit = Math.min(12, groups.length * 6);
-    const pending: Promise<Uint8Array>[] = [];
-    for (const name of names) {
-      if (signal.aborted || pending.length === limit) break;
-      if (!name) continue;
-      const path = `g00/${name}.g00`;
-      const file = this.files.get(path);
-      if (
-        !file ||
-        file.size > NEXT_CAST_ATLAS_BYTES ||
-        this.media.has(path) ||
-        this.castAtlasWarm?.bytes.has(file)
-      )
-        continue;
-      const cache = this.nextCastAtlasBytes;
-      let bytes = cache.get(file);
-      if (!bytes) {
-        bytes = file.read(0, file.size, this.signal);
-        const read = bytes;
-        void read.catch(() => {
-          if (cache.get(file) === read) cache.delete(file);
-        });
-      }
-      this.rememberCastAtlasBytes(file, bytes);
-      pending.push(bytes);
-      if (pending.length % 2 === 0) await Promise.allSettled(pending.slice(-2));
-    }
-    await Promise.allSettled(pending);
+  async preloadCastFaces(codes: readonly string[], signal?: AbortSignal): Promise<void> {
+    return siglusPreloadCastFaces(
+      this as unknown as SiglusDisplayMessageFlowState,
+      codes,
+      signal,
+    );
   }
 
   private rememberCastAtlasBytes(file: ByteSource, bytes: Promise<Uint8Array>): void {
-    const cache = this.nextCastAtlasBytes;
-    cache.delete(file);
-    let total = file.size;
-    for (const stored of cache.keys()) total += stored.size;
-    while (total > NEXT_CAST_ATLAS_BYTES) {
-      const oldest = cache.keys().next().value!;
-      cache.delete(oldest);
-      total -= oldest.size;
-    }
-    cache.set(file, bytes);
+    siglusRememberCastAtlasBytes(this as unknown as SiglusDisplayMessageFlowState, file, bytes);
   }
 
   warmSceneCastAtlases(literals: readonly string[], index = 0, canWarm?: () => boolean): void {
-    if (canWarm && !canWarm()) return;
-    const anchor = Math.floor(index / CAST_ATLAS_WARM_STEP) * CAST_ATLAS_WARM_STEP;
-    const previous = this.castAtlasWarm;
-    if (previous?.literals === literals && anchor <= previous.anchor) return;
-    if (index > 0 && !compactCastCode.test(literals[index]!)) return;
-    const scene = {literals, anchor, bytes: new Map<ByteSource, Promise<Uint8Array>>()};
-    const files = new Map<ByteSource, string>();
-    const variants = new Set<string>();
-    let size = 0;
-    const end =
-      index === 0 ? literals.length : Math.min(literals.length, index + 4 * CAST_ATLAS_WARM_STEP);
-    for (let i = index; i < end && files.size < CAST_ATLAS_WARM_FILES; i++) {
-      const match = compactCastCode.exec(literals[i]!);
-      if (!match) continue;
-      const [, prefix, code] = match;
-      for (const atlasSize of prefix ? [prefix] : ['bs2_', 'bs1_', 'bs3_']) {
-        const atlas = this.castAtlasNames(atlasSize + code);
-        if (atlas && variants.size < CAST_ATLAS_VARIANT_FILES * 8) {
-          // The script can compose a directional body with a shared expression atlas.
-          // Reserve a separate read budget so variants cannot crowd out other actors.
-          for (const direction of [4, 2, 1, 6, 3, 5, 7, 8, 9]) {
-            variants.add(`${atlas.actorPrefix}_base${direction}${atlas.arm}`);
-          }
-          variants.add(`${atlas.actorPrefix}_face001`);
-        }
-        for (const name of [atlas?.base, atlas?.face]) {
-          if (!name || files.size >= CAST_ATLAS_WARM_FILES) continue;
-          const path = `g00/${name}.g00`;
-          const file = this.files.get(path);
-          if (!file || files.has(file) || size + file.size > CAST_ATLAS_WARM_BYTES) continue;
-          files.set(file, path);
-          size += file.size;
-        }
-      }
-    }
-    let variantSize = 0;
-    let variantCount = 0;
-    for (const name of variants) {
-      if (variantCount >= CAST_ATLAS_VARIANT_FILES) break;
-      const path = `g00/${name}.g00`;
-      const file = this.files.get(path);
-      if (!file || files.has(file) || variantSize + file.size > CAST_ATLAS_VARIANT_BYTES) continue;
-      files.set(file, path);
-      variantSize += file.size;
-      variantCount++;
-    }
-    if (!files.size) return;
-    for (const file of files.keys()) {
-      const bytes = previous?.bytes.get(file);
-      if (bytes) scene.bytes.set(file, bytes);
-    }
-    this.castAtlasWarm = scene;
-    const warm = async () => {
-      for (const [file, path] of files) {
-        if (this.castAtlasWarm !== scene || this.signal.aborted) break;
-        if (canWarm && !canWarm()) {
-          scene.anchor = -1;
-          break;
-        }
-        if (this.media.has(path)) continue;
-        try {
-          const bytes = scene.bytes.get(file) ?? file.read(0, file.size, this.signal);
-          scene.bytes.set(file, bytes);
-          await bytes;
-        } catch {
-          scene.bytes.delete(file);
-        }
-      }
-    };
-    // Retain overlap as the script moves forward, with one disk read at a time.
-    this.castAtlasWarmJob = Promise.resolve(this.castAtlasWarmJob).then(warm);
+    siglusWarmSceneCastAtlases(
+      this as unknown as SiglusDisplayMessageFlowState,
+      literals,
+      index,
+      canWarm,
+    );
   }
 
   private spriteFace(prefix: string, actor: string, pose: string, expression: string) {
@@ -3045,240 +2757,8 @@ export class SiglusDisplay {
     this.messageTextColors = new Map(colors);
   }
 
-  appendRun(value: string, color = this.messageTextColors.get(this.windowIndex) ?? -1) {
-    {
-      // Empty appends never carry a reading (native empty-target gate
-      // 0x5ef301, Pillar2 #170); the pending ruby survives to the next
-      // non-empty run.
-      const rubyText = value ? this.ruby || undefined : undefined;
-      const initialSegments = splitSiglusEmojiTokens(value);
-      if (initialSegments.some((segment) => segment.emoji)) {
-        // Emoji tokens (0x65b390) become image glyphs, not literal text;
-        // reveal steps count each token once (player.print tokenizes too).
-        const colorCss = color >= 0 ? this.tableColor(color) : undefined;
-        // Emoji tokenization is layout-level (0x5ee5f8 in 0x5ee4b0): ruby
-        // base runs tokenize identically; the reading attaches to the
-        // first segment and renders once above the run.
-        let rubyAttached = false;
-        let container: HTMLElement = this.text;
-        let annotationEl: HTMLElement | undefined;
-        if (rubyText) {
-          const rubyEl = document.createElement('ruby');
-          rubyEl.style.cssText = 'position:relative;display:inline-block;white-space:nowrap';
-          if (colorCss) rubyEl.style.color = colorCss;
-          annotationEl = document.createElement('rt');
-          annotationEl.style.cssText = this.mwndLayout?.vertical
-            ? 'position:absolute;top:50%;left:calc(50% + var(--siglus-ruby-offset));transform:translateY(-50%);line-height:1;user-select:none'
-            : 'position:absolute;bottom:calc(50% + var(--siglus-ruby-offset));left:50%;transform:translateX(-50%);line-height:1;user-select:none';
-          annotationEl.textContent = rubyText;
-          container = rubyEl;
-          this.text.append(rubyEl);
-          this.ruby = '';
-        }
-        type SegmentHandle = {
-          fragment: SiglusTextFragment;
-          node?: Text;
-          span?: HTMLElement;
-          emoji?: {index: number; flag: number};
-        };
-        const handles: SegmentHandle[] = [];
-        const appendSegment = (segment: SiglusEmojiSegment): SegmentHandle => {
-          if (segment.emoji) {
-            const spec = this.emojiTable?.get(segment.emoji.index);
-            const fragment: SiglusTextFragment = {
-              text: segment.text,
-              penShift: this.currentPenShift(),
-              emoji: {index: segment.emoji.index, flag: segment.emoji.flag, size: spec?.size ?? 0},
-            };
-            if (color >= 0) fragment.color = color;
-            if (rubyText && !rubyAttached) {
-              fragment.ruby = rubyText;
-              rubyAttached = true;
-            }
-            const span = document.createElement('span');
-            if (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0)) {
-              span.style.position = 'relative';
-              span.style.left = `${fragment.penShift.x}px`;
-              span.style.top = `${fragment.penShift.y}px`;
-            }
-            span.dataset.siglusEmoji = String(segment.emoji.index);
-            span.dataset.emojiFlag = String(segment.emoji.flag);
-            span.style.display = 'inline-block';
-            if (spec && spec.size > 0) span.style.width = `${spec.size}px`;
-            this.currentText.push(fragment);
-            (this.fragmentDomNodes ??= new WeakMap()).set(fragment, span);
-            container.append(span);
-            const handle: SegmentHandle = {fragment, span, emoji: segment.emoji};
-            if (spec?.file) {
-              const frames = (this.emojiFrames ??= new Map());
-              this.objectGraphic(spec.file, 0)
-                .then((frame) => {
-                  if (!frame) return;
-                  frames.set(segment.emoji!.index, frame);
-                  try {
-                    span.append(this.node(frame));
-                  } catch {
-                    // Keep the empty span; the cell still advances.
-                  }
-                  this.paintMessageText();
-                })
-                .catch(() => {});
-            }
-            return handle;
-          }
-          const fragment: SiglusTextFragment = {
-            text: segment.text,
-            size: this.messageTextSize,
-            penShift: this.currentPenShift(),
-          };
-          if (color >= 0) fragment.color = color;
-          if (rubyText && !rubyAttached) {
-            fragment.ruby = rubyText;
-            rubyAttached = true;
-          }
-          const node = document.createTextNode(segment.text);
-          (this.fragmentDomNodes ??= new WeakMap()).set(fragment, node);
-          this.currentText.push(fragment);
-          if (
-            colorCss ||
-            fragment.size !== this.defaultTextSize ||
-            (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))
-          ) {
-            const span = document.createElement('span');
-            if (colorCss) span.style.color = colorCss;
-            if (fragment.size !== this.defaultTextSize) span.style.fontSize = `${fragment.size}px`;
-            if (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0)) {
-              span.style.position = 'relative';
-              span.style.left = `${fragment.penShift!.x}px`;
-              span.style.top = `${fragment.penShift!.y}px`;
-            }
-            span.append(node);
-            container.append(span);
-          } else container.append(node);
-          return {fragment, node};
-        };
-        const blank = (handle: SegmentHandle) => {
-          handle.fragment.text = '';
-          handle.fragment.ruby = undefined;
-          handle.fragment.emoji = undefined;
-          if (handle.node) handle.node.data = '';
-          if (handle.span) handle.span.style.display = 'none';
-        };
-        for (const segment of initialSegments) handles.push(appendSegment(segment));
-        if (annotationEl) container.append(annotationEl);
-        const wasHidden = this.message.hidden;
-        this.message.hidden = false;
-        if (wasHidden) {
-          const openAnime = this.pendingOpenAnimation;
-          this.pendingOpenAnimation = undefined;
-          if (openAnime) this.playMessageOpenAnimation(openAnime);
-        } else {
-          this.pendingOpenAnimation = undefined;
-        }
-        if (this.currentFace) this.root.dataset.sprite = this.currentFace;
-        this.paintMessageText();
-        return {
-          ruby: Boolean(rubyText),
-          reveal: (visible: string) => {
-            if (annotationEl) annotationEl.textContent = visible ? rubyText! : '';
-            const visSegs = splitSiglusEmojiTokens(visible);
-            visSegs.forEach((seg, idx) => {
-              const handle = handles[idx];
-              const matches =
-                handle &&
-                (handle.emoji
-                  ? seg.emoji?.index === handle.emoji.index && seg.emoji?.flag === handle.emoji.flag
-                  : !seg.emoji);
-              if (!matches) {
-                for (let k = idx; k < handles.length; k++) blank(handles[k]!);
-                handles.length = idx;
-                for (let k = idx; k < visSegs.length; k++) handles.push(appendSegment(visSegs[k]!));
-                return;
-              }
-              handle.fragment.text = seg.text;
-              if (handle.node) handle.node.data = seg.text;
-              if (handle.span) handle.span.style.display = '';
-            });
-            for (let k = visSegs.length; k < handles.length; k++) blank(handles[k]!);
-            this.paintMessageText();
-          },
-        };
-      }
-    }
-    const fragment: SiglusTextFragment = {
-      text: value,
-      ruby: this.ruby || undefined,
-      size: this.messageTextSize,
-      penShift: this.currentPenShift(),
-    };
-    if (color >= 0) fragment.color = color;
-    const colorCss = color >= 0 ? this.tableColor(color) : undefined;
-    const node = document.createTextNode(value);
-    let annotation: HTMLElement | undefined;
-    (this.fragmentDomNodes ??= new WeakMap()).set(fragment, node);
-    this.currentText.push(fragment);
-    if (fragment.ruby) {
-      const ruby = document.createElement('ruby');
-      // Place the reading outside its base without increasing the line box.
-      ruby.style.cssText = 'position:relative;display:inline-block;white-space:nowrap';
-      if (colorCss) ruby.style.color = colorCss;
-      annotation = document.createElement('rt');
-      annotation.style.cssText = this.mwndLayout?.vertical
-        ? 'position:absolute;top:50%;left:calc(50% + var(--siglus-ruby-offset));transform:translateY(-50%);line-height:1;user-select:none'
-        : 'position:absolute;bottom:calc(50% + var(--siglus-ruby-offset));left:50%;transform:translateX(-50%);line-height:1;user-select:none';
-      annotation.style.fontSize = 'var(--siglus-ruby-size)';
-      annotation.textContent = value ? fragment.ruby : '';
-      if (
-        fragment.size !== this.defaultTextSize ||
-        (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))
-      ) {
-        const baseSpan = document.createElement('span');
-        if (fragment.size !== this.defaultTextSize) baseSpan.style.fontSize = `${fragment.size}px`;
-        if (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0)) {
-          baseSpan.style.position = 'relative';
-          baseSpan.style.left = `${fragment.penShift!.x}px`;
-          baseSpan.style.top = `${fragment.penShift!.y}px`;
-        }
-        baseSpan.append(node);
-        ruby.append(baseSpan, annotation);
-      } else ruby.append(node, annotation);
-      this.text.append(ruby);
-      this.ruby = '';
-    } else if (
-      colorCss ||
-      fragment.size !== this.defaultTextSize ||
-      (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0))
-    ) {
-      const span = document.createElement('span');
-      if (colorCss) span.style.color = colorCss;
-      if (fragment.size !== this.defaultTextSize) span.style.fontSize = `${fragment.size}px`;
-      if (fragment.penShift && (fragment.penShift.x !== 0 || fragment.penShift.y !== 0)) {
-        span.style.position = 'relative';
-        span.style.left = `${fragment.penShift!.x}px`;
-        span.style.top = `${fragment.penShift!.y}px`;
-      }
-      span.append(node);
-      this.text.append(span);
-    } else this.text.append(node);
-    const wasHidden = this.message.hidden;
-    this.message.hidden = false;
-    if (wasHidden) {
-      const openAnime = this.pendingOpenAnimation;
-      this.pendingOpenAnimation = undefined;
-      if (openAnime) this.playMessageOpenAnimation(openAnime);
-    } else {
-      this.pendingOpenAnimation = undefined;
-    }
-    if (this.currentFace) this.root.dataset.sprite = this.currentFace;
-    this.paintMessageText();
-    return {
-      ruby: Boolean(fragment.ruby),
-      reveal: (visible: string) => {
-        fragment.text = node.data = visible;
-        if (annotation) annotation.textContent = visible ? fragment.ruby! : '';
-        this.paintMessageText();
-      },
-    };
+  appendRun(value: string, color?: number) {
+    return siglusAppendRun(this as unknown as SiglusDisplayMessageFlowState, value, color);
   }
 
   get hasPendingRuby(): boolean {
@@ -3543,210 +3023,7 @@ export class SiglusDisplay {
   }
 
   private async prepareFrameActions(wakuIndex = 0): Promise<void> {
-    if (this.frameActionsByWaku.has(wakuIndex)) return;
-    const labels: Readonly<Record<string, string>> = {
-      save: 'Save',
-      load: 'Load',
-      qsave: 'Quick save',
-      qload: 'Quick load',
-      return_sel: 'Return to selection',
-      global_switch: 'Message frame lock',
-      auto_mode: 'Auto',
-      read_skip: 'Read Skip',
-      config: 'Configuration',
-      none: 'Message frame action',
-      msg_log: 'Message history',
-      close_mwnd: 'Hide message',
-      koe_play: 'Replay voice',
-    };
-    const wakuTag = String(wakuIndex).padStart(3, '0');
-    const patternRe = new RegExp(`^WAKU\\.${wakuTag}\\.BTN\\.(\\d+)\\.TYPE$`);
-    const buttonConfigs: {id: number; key: string; value: string}[] = [];
-    for (const [key, value] of this.config) {
-      const match = patternRe.exec(key);
-      if (!match) continue;
-      buttonConfigs.push({id: Number(match[1]), key, value});
-    }
-    // Ascending BTN id order keeps decorative BTN.000 (_mw00_frame) behind interactive BTN.001..018.
-    buttonConfigs.sort((a, b) => a.id - b.id);
-    const entries: NonNullable<ReturnType<SiglusDisplay['frameActionsByWaku']['get']>> = [];
-    for (const {id, key, value} of buttonConfigs) {
-      const [, type, parameters] = value.split('"');
-      if (!type || !Object.hasOwn(labels, type)) continue;
-      const prefix = key.slice(0, -4);
-      const call = this.config.get(prefix + 'CALL');
-      const decorative = type === 'none' && !call;
-      const [, argument, expected] = parameters?.split(',') ?? [];
-      const slot = type === 'global_switch' ? Number(argument) : undefined;
-      const state = type === 'global_switch' ? expected : argument;
-      const action: SiglusFrameAction = {
-        id,
-        type,
-        slot,
-        state: state === undefined ? undefined : Number(state),
-        sound: Number(this.config.get(prefix + 'SE') ?? -1),
-        call: call ? prefix + 'CALL' : undefined,
-      };
-      const file = this.config.get(prefix + 'FILE')?.split('"')[1];
-      const [anchor, x, y] = (this.config.get(prefix + 'POS') ?? '').split(',').map(Number);
-      if (
-        !file ||
-        anchor === undefined ||
-        anchor < 0 ||
-        anchor > 3 ||
-        x === undefined ||
-        y === undefined ||
-        !this.files.has(`g00/${file.toLowerCase()}.g00`)
-      )
-        continue;
-      const baseCut = Number(this.config.get(prefix + 'CUT_NO') ?? 0);
-      const actionIdRaw = this.config.get(prefix + 'ACTION');
-      const actionStates = parseButtonActionStates(
-        this.config,
-        actionIdRaw !== undefined ? Number(actionIdRaw) : undefined,
-      );
-      const resource = await this.resource(file);
-      const cutCount = Math.max(1, Math.min(resource.count, 32));
-      const frames: Graphic[] = [];
-      for (let cut = 0; cut < cutCount; cut++) {
-        frames.push(await this.graphic(file, cut));
-      }
-      const primaryFrame = frames[Math.min(Math.max(0, baseCut), frames.length - 1)]!;
-      const canvas = this.node(primaryFrame, true);
-      canvas.style.left = '0';
-      canvas.style.top = '0';
-      canvas.style.pointerEvents = 'none';
-      let paintedGraphic = primaryFrame;
-      let paintedState: ButtonActionState | undefined;
-      const applyState = (spec: ButtonActionState, patno: number) => {
-        const cutIndex = Math.max(0, Math.min(frames.length - 1, baseCut + patno + spec.cutOffset));
-        const graphic = frames[cutIndex] ?? primaryFrame;
-        if (graphic !== paintedGraphic) {
-          const context = canvas.getContext('2d')!;
-          context.clearRect(0, 0, canvas.width, canvas.height);
-          context.drawImage(graphic.image, 0, 0);
-          paintedGraphic = graphic;
-        }
-        if (spec === paintedState) return;
-        paintedState = spec;
-        canvas.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
-        canvas.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
-        const brightness = 1 + spec.bright / 255 - spec.dark / 255;
-        canvas.style.filter =
-          Math.abs(brightness - 1) > 0.005
-            ? `brightness(${Math.max(0, brightness).toFixed(3)})`
-            : '';
-      };
-
-      let element: HTMLElement;
-      let button: HTMLButtonElement | undefined;
-      if (decorative) {
-        const decor = document.createElement('div');
-        decor.dataset.siglusFrameDecor = '';
-        decor.dataset.siglusBtnId = String(id);
-        decor.style.cssText = `position:absolute;width:${primaryFrame.width}px;height:${primaryFrame.height}px;pointer-events:none`;
-        decor.append(canvas);
-        element = decor;
-      } else {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.dataset.siglusAction = type;
-        button.dataset.siglusBtnId = String(id);
-        const commandName = call?.split('"')[3];
-        const label =
-          commandName === '$sys_returnmenu_btn'
-            ? 'Return to title'
-            : commandName === '$sys_gameend_btn'
-              ? 'Exit game'
-              : type === 'global_switch'
-                ? `${labels[type]} ${slot}`
-                : labels[type]!;
-        button.setAttribute('aria-label', label);
-        if (slot !== undefined) button.dataset.siglusSwitch = String(slot);
-        if (type === 'auto_mode' || type === 'read_skip' || type === 'global_switch')
-          button.setAttribute('aria-pressed', String(action.state === 1));
-        button.style.cssText = `position:absolute;width:${primaryFrame.width}px;height:${primaryFrame.height}px;border:0;padding:0;background:none;pointer-events:auto`;
-        button.append(canvas);
-        element = button;
-      }
-
-      const entry: NonNullable<ReturnType<SiglusDisplay['frameActionsByWaku']['get']>>[number] = {
-        action,
-        decorative,
-        element,
-        button,
-        canvas,
-        frames,
-        baseCut,
-        actionStates,
-        anchor,
-        posX: x,
-        posY: y,
-        frameOrigin: {
-          x: primaryFrame.x,
-          y: primaryFrame.y,
-          centerX: primaryFrame.centerX,
-          centerY: primaryFrame.centerY,
-        },
-        pointerState: 'normal',
-        refresh: () => {
-          const state = this.messageButtonStates.get(`${this.windowIndex}.${id}`);
-          const patno = state?.patno ?? 0;
-          element.hidden =
-            state?.visible === false ||
-            (!decorative && this.frameActionStateResolver?.(action) === 'hidden');
-          if (element.hidden) return;
-          if (decorative) {
-            applyState(actionStates.normal, patno);
-            return;
-          }
-          const spec = button!.disabled
-            ? actionStates.disable
-            : entry.pointerState === 'push'
-              ? actionStates.push
-              : entry.pointerState === 'hit'
-                ? actionStates.hit
-                : actionStates.normal;
-          applyState(spec, patno);
-        },
-      };
-
-      if (button) {
-        const hoverKey = `waku:${wakuIndex}:${action.id}`;
-        button.dataset.siglusWakuButton = `${wakuIndex}:${action.id}`;
-        button.dataset.siglusHoverKey = hoverKey;
-        button.addEventListener('pointerenter', () => {
-          entry.pointerState = 'hit';
-          entry.refresh();
-          if (!button.disabled) this.enterButtonHover(hoverKey, action.sound);
-        });
-        button.addEventListener('pointerleave', () => {
-          this.leaveButtonHover(hoverKey, button);
-          if (button.isConnected && !button.closest('[inert]')) {
-            entry.pointerState = 'normal';
-            entry.refresh();
-          }
-        });
-        button.addEventListener('pointerdown', (event) => {
-          entry.pointerState = 'push';
-          entry.refresh();
-          if (event.button === 0 && !button.disabled && action.sound >= 0) {
-            this.onButtonSound?.(action.sound, 'push');
-          }
-        });
-        button.addEventListener('pointerup', () => {
-          entry.pointerState = 'hit';
-          entry.refresh();
-        });
-        button.addEventListener('click', (event) => {
-          event.stopPropagation();
-          this.stage.focus({preventScroll: true});
-          this.activateFrameAction?.(action);
-        });
-      }
-      entries.push(entry);
-    }
-    this.frameActionsByWaku.set(wakuIndex, entries);
+    return siglusPrepareFrameActions(this as unknown as SiglusDisplayMessageFlowState, wakuIndex);
   }
 
   async showHistory(

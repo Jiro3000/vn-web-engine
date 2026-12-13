@@ -71,6 +71,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-display-masks.test.mjs',
   'tests/siglus-display-mwnd.test.mjs',
   'tests/siglus-display-compositor.test.mjs',
+  'tests/siglus-display-message-flow.test.mjs',
   'tests/siglus-display-object-render.test.mjs',
   'tests/siglus-display-quake.test.mjs',
   'tests/siglus-display-stage.test.mjs',
@@ -330,6 +331,48 @@ export const MUTATION_CATALOG = [
       '  await appendObjectsOf(state, next, list, button, animate, [], true, [0, 0], layerScope, redraw);',
     replacement:
       '  await appendObjectsOf(state, next, list, button, animate, [], false, [0, 0], layerScope, redraw);',
+  },
+  {
+    id: 'display.message-flow-reveal-node',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'display/message-flow',
+    description: 'appendRun reveal must rewrite the live text node, not only the fragment',
+    target: 'fragment.text = node.data = visible;',
+    replacement: 'fragment.text = visible;',
+  },
+  {
+    id: 'display.message-flow-native-top',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'display/message-flow',
+    description: 'selectMessageWindow must extend the native canvas above the window (min, not max)',
+    target:
+      'state.nativeTextTop = Math.min(0, nameTop, layout.textY - layout.rubySize - layout.rubySpace);',
+    replacement:
+      'state.nativeTextTop = Math.max(0, nameTop, layout.textY - layout.rubySize - layout.rubySpace);',
+  },
+  {
+    id: 'display.message-flow-warm-anchor',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'display/message-flow',
+    description: 'warmSceneCastAtlases must dedup a repeat warm at the same 48-step anchor',
+    target: 'if (previous?.literals === literals && anchor <= previous.anchor) return;',
+    replacement: 'if (previous?.literals === literals && anchor < previous.anchor) return;',
+  },
+  {
+    id: 'display.message-flow-preload-abort',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'display/message-flow',
+    description: 'preloadCastFaces must stop staging reads once its signal aborts',
+    target: 'if ((signal ?? state.signal)?.aborted || pending.length === limit) break;',
+    replacement: 'if (pending.length === limit) break;',
+  },
+  {
+    id: 'display.message-flow-decorative-call',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'display/message-flow',
+    description: 'A WAKU none button carrying a CALL must stay interactive, not decorative',
+    target: "const decorative = type === 'none' && !call;",
+    replacement: "const decorative = type === 'none';",
   },
   {
     id: 'display.object-hover-after-rebuild',

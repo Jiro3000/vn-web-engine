@@ -369,6 +369,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   const displayStageSrc = loadExtracted('display-stage.ts');
   const displayCompositorSrc = loadExtracted('display-compositor.ts');
   void displayCompositorSrc;
+  const displayMessageFlowSrc = loadExtracted('display-message-flow.ts');
+  void displayMessageFlowSrc;
   const saveRestoreSrc = loadExtracted('save-restore.ts');
   const playerBootstrapSrc = loadExtracted('player-bootstrap.ts');
   const screenEffectsSrc = loadExtracted('screen-effects.ts');
@@ -994,7 +996,11 @@ const ROOT_DISPATCH_MAP = {
   47: {
     anchor: 'dispatcher.mwnd',
     name: 'mwnd_47',
-    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-message-flow.ts',
+    ],
   },
   48: {
     anchor: 'dispatcher.koe',
@@ -1072,6 +1078,7 @@ const ROOT_DISPATCH_MAP = {
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
       'src/engines/siglus/display-mwnd.ts',
+      'src/engines/siglus/display-message-flow.ts',
     ],
   },
   63: {
@@ -1167,6 +1174,7 @@ const ROOT_DISPATCH_MAP = {
       'src/engines/siglus/player.ts',
       'src/engines/siglus/mwnd-flow.ts',
       'src/engines/siglus/scene-runner.ts',
+      'src/engines/siglus/display-message-flow.ts',
     ],
   },
   86: {
@@ -1343,6 +1351,7 @@ const ROOT_DISPATCH_MAP = {
       'src/engines/siglus/mwnd-commands.ts',
       'src/engines/siglus/display.ts',
       'src/engines/siglus/display-mwnd.ts',
+      'src/engines/siglus/display-message-flow.ts',
     ],
   },
   152: {
@@ -1401,6 +1410,7 @@ export function resolveAnchorForPath(pathStr) {
         'src/engines/siglus/mwnd.ts',
         'src/engines/siglus/display.ts',
         'src/engines/siglus/display-mwnd.ts',
+        'src/engines/siglus/display-message-flow.ts',
         'src/engines/siglus/text-layout.ts',
       ],
     };
@@ -2497,6 +2507,7 @@ export function buildLedger({
                                 'src/engines/siglus/player.ts',
                                 'src/engines/siglus/display.ts',
                                 'src/engines/siglus/display-stage.ts',
+                                'src/engines/siglus/display-message-flow.ts',
                               ]
                             : anchorId === 'dispatcher.object'
                               ? [
