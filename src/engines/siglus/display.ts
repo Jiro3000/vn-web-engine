@@ -1,4 +1,3 @@
-import {renderWeather} from './weather.js';
 import type {RangedEffect} from './screen-effects.js';
 import {type ByteSource} from '../../core/source.js';
 import {BrowserWindowDisplayHost} from '../../platform/browser-window-display.js';
@@ -12,7 +11,6 @@ import {
 import {readSfntFontMetadata} from '../../formats/sfnt.js';
 import {readBrowserLocalFontMetadata} from '../../text/browser-local-fonts.js';
 import {enumerateGdiFontFamiliesW} from '../../text/gdi-font-families.js';
-import {readGan} from '../../formats/siglus/gan.js';
 import {G00Image} from '../../formats/siglus/g00.js';
 import {readSiglusToneCurves, type SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
@@ -35,7 +33,6 @@ import {
   canPatchSprite,
   compositeReverseSubtract,
   evalObjectIntEvent,
-  objectGanElapsed,
   orderedObjects,
   serializeDrawObject,
   type BackgroundPan,
@@ -94,7 +91,6 @@ export {
 };
 import {
   computeAlignedNameLeft,
-  computeColorMatrix,
   computeObjectPlacement,
   computeSpriteOffset,
   listConfiguredWakuIndices,
@@ -120,13 +116,7 @@ import {
 import {layoutObjectText} from './object-text.js';
 import type {SelbtnCall, SelbtnTemplate} from './selbtn.js';
 import {eventEasing} from './timing.js';
-import {
-  fanWipeMask,
-  g00MaskValues,
-  wipeProgress16,
-  type CustomMaskWipe,
-  type FanWipe,
-} from './wipe.js';
+import {g00MaskValues, type CustomMaskWipe, type FanWipe} from './wipe.js';
 import {
   siglusAnimateQuake,
   siglusDizzy,
@@ -430,10 +420,87 @@ export {
   type SiglusHistoryLayout,
 };
 
+import {
+  siglusAnimateFanWipe,
+  siglusApplyStageEffectChanges,
+  siglusBackgroundLayer,
+  siglusClearPreloadedMovie,
+  siglusClearStageEffects,
+  siglusCopyStageLayer,
+  siglusFadeStageEffects,
+  siglusFinishCastTransition,
+  siglusFinishWipe,
+  siglusGanAnimation,
+  siglusLoadMovie,
+  siglusLoadStageEffects,
+  siglusObjectGanLayer,
+  siglusOpenMovie,
+  siglusPlaceStageRectangles,
+  siglusPreloadMovie,
+  siglusPresentStage,
+  siglusRemoveStageEffect,
+  siglusRenderScreenEffect,
+  siglusReplaceLayer,
+  siglusRetireStageEffects,
+  siglusSaveGans,
+  siglusSaveMovieEffects,
+  siglusSaveRectangleEffects,
+  siglusSetBackground,
+  siglusSetScreenEffect,
+  siglusShowCast,
+  siglusStageGan,
+  siglusStageMovieEffect,
+  siglusStageRectangleEffect,
+  siglusWeatherLayer,
+  type SiglusDisplayStageState,
+  type SiglusGanLayer,
+  type SiglusMovieEffectLayer,
+  type SiglusRectangleEffect,
+  type SiglusStageEffect,
+  type SiglusStageWipeSpec,
+} from './display-stage.js';
+export {
+  siglusAnimateFanWipe,
+  siglusApplyStageEffectChanges,
+  siglusBackgroundLayer,
+  siglusClearPreloadedMovie,
+  siglusClearStageEffects,
+  siglusCopyStageLayer,
+  siglusFadeStageEffects,
+  siglusFinishCastTransition,
+  siglusFinishWipe,
+  siglusGanAnimation,
+  siglusLoadMovie,
+  siglusLoadStageEffects,
+  siglusObjectGanLayer,
+  siglusOpenMovie,
+  siglusPlaceStageRectangles,
+  siglusPreloadMovie,
+  siglusPresentStage,
+  siglusRemoveStageEffect,
+  siglusRenderScreenEffect,
+  siglusReplaceLayer,
+  siglusRetireStageEffects,
+  siglusSaveGans,
+  siglusSaveMovieEffects,
+  siglusSaveRectangleEffects,
+  siglusSetBackground,
+  siglusSetScreenEffect,
+  siglusShowCast,
+  siglusStageGan,
+  siglusStageMovieEffect,
+  siglusStageRectangleEffect,
+  siglusWeatherLayer,
+  type SiglusDisplayStageState,
+  type SiglusGanLayer,
+  type SiglusMovieEffectLayer,
+  type SiglusRectangleEffect,
+  type SiglusStageEffect,
+  type SiglusStageWipeSpec,
+};
+
 export type WipeSpec = FanWipe | CustomMaskWipe;
 
-const svgNamespace = 'http://www.w3.org/2000/svg';
-let nextWipeMaskId = 0;
 const CAST_ATLAS_WARM_FILES = 16;
 const CAST_ATLAS_WARM_BYTES = 24 * 1024 * 1024;
 const CAST_ATLAS_VARIANT_FILES = 8;
@@ -443,18 +510,7 @@ const NEXT_CAST_ATLAS_BYTES = 20 * 1024 * 1024;
 const compactCastCode = /^(bs[123]_)?([a-z][a-z0-9]\d\d_\d\d)(?:_act_)?$/i;
 const castDirections = [2, 6, 1, 4, 3, 5, 7, 8, 9];
 
-type GanLayer = {
-  checkpoint: SiglusGanCheckpoint;
-  layer: HTMLElement;
-  animations: Animation[];
-};
-type MovieEffectLayer = {
-  checkpoint: SiglusMovieEffectCheckpoint;
-  layer: HTMLElement;
-  movie: SiglusOmvPlayback;
-};
-type RectangleEffect = {geometry: SiglusRectangleEffectCheckpoint};
-type StageEffect = GanLayer | MovieEffectLayer | RectangleEffect;
+type StageEffect = SiglusStageEffect;
 
 interface ObjectButtonView {
   seNo?: number;
@@ -2952,19 +3008,7 @@ export class SiglusDisplay {
   }
 
   finishWipe(): boolean {
-    let finished = false;
-    if (this.wipeAnimations.length) {
-      for (const anim of this.wipeAnimations) {
-        if (anim.playState === 'running') {
-          anim.finish();
-          finished = true;
-        }
-      }
-      if (finished) return true;
-    }
-    if (this.wipe?.playState !== 'running') return false;
-    this.wipe.finish();
-    return true;
+    return siglusFinishWipe(this as unknown as SiglusDisplayStageState);
   }
 
   private async replaceLayer(
@@ -2975,52 +3019,15 @@ export class SiglusDisplay {
     startTime = 0,
     onWipeMounted?: () => void,
   ): Promise<void> {
-    this.signal.throwIfAborted();
-    this.finishWipe();
-    const previous = [...this.layers.children];
-    this.preserveStageFocus(() => {
-      for (const child of previous) (child as HTMLElement).inert = true;
-      this.layers.append(next);
-    });
-    this.background = next;
-    if (duration > 0 && startTime < duration) this.refreshRangedEffects?.();
-    if (duration > 0 && startTime < duration) {
-      this.activeWipeLayer = next;
-      try {
-        if (fan) {
-          onWipeMounted?.();
-          await this.animateFanWipe(next, duration, fan, speedMode, startTime);
-        } else {
-          // Composite an opaque backdrop behind the incoming stage during crossfade so
-          // fading to black or removing sprites smoothly blends instead of popping at t=duration.
-          const hadBg = next.style.backgroundColor;
-          next.style.backgroundColor = hadBg || 'black';
-          next.style.isolation = 'isolate';
-          const animation = next.animate(
-            {opacity: [0, 1]},
-            {duration, easing: eventEasing(speedMode), fill: 'backwards'},
-          );
-          animation.currentTime = startTime;
-          this.wipe = animation;
-          onWipeMounted?.();
-          try {
-            await animation.finished;
-          } finally {
-            if (this.wipe === animation) this.wipe = undefined;
-            if (!hadBg) next.style.removeProperty('background-color');
-          }
-        }
-      } finally {
-        if (this.activeWipeLayer === next) this.activeWipeLayer = undefined;
-      }
-    } else {
-      onWipeMounted?.();
-    }
-    this.preserveStageFocus(() => {
-      for (const child of previous) child.remove();
-    });
-    this.refreshRangedEffects?.();
-    this.syncHoverAfterDomUpdate();
+    return siglusReplaceLayer(
+      this as unknown as SiglusDisplayStageState,
+      next,
+      duration,
+      fan,
+      speedMode,
+      startTime,
+      onWipeMounted,
+    );
   }
 
   private async animateFanWipe(
@@ -3030,86 +3037,14 @@ export class SiglusDisplay {
     speedMode = 0,
     startTime = 0,
   ): Promise<void> {
-    const {width, height} = this;
-    // Softness changes the transfer function. The fan raster depends only on
-    // the direction and quadrant for this fixed-size stage.
-    const fanKey = 'values' in fan ? undefined : fan.quadrant * 2 + Number(fan.reverse);
-    let maskHref =
-      fanKey === undefined ? this.wipeMaskUrlCache.get(fan) : this.fanMaskUrls.get(fanKey);
-    if (!maskHref) {
-      const maskWidth = 'values' in fan ? fan.width : width;
-      const maskHeight = 'values' in fan ? fan.height : height;
-      const values = 'values' in fan ? fan.values : fanWipeMask(width, height, fan);
-      const canvas = document.createElement('canvas');
-      canvas.width = maskWidth;
-      canvas.height = maskHeight;
-      const context = canvas.getContext('2d')!;
-      const pixels = context.createImageData(maskWidth, maskHeight);
-      for (let index = 0; index < values.length; index++) {
-        pixels.data[index * 4 + 3] = values[index]!;
-      }
-      context.putImageData(pixels, 0, 0);
-      maskHref = canvas.toDataURL();
-      if (fanKey === undefined) this.wipeMaskUrlCache.set(fan, maskHref);
-      else this.fanMaskUrls.set(fanKey, maskHref);
-    }
-    const svg = document.createElementNS(svgNamespace, 'svg');
-    svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
-    const mask = document.createElementNS(svgNamespace, 'mask');
-    const filter = document.createElementNS(svgNamespace, 'filter');
-    const image = document.createElementNS(svgNamespace, 'image');
-    const transfer = document.createElementNS(svgNamespace, 'feComponentTransfer');
-    const alpha = document.createElementNS(svgNamespace, 'feFuncA');
-    mask.id = 'siglus-wipe-mask-' + nextWipeMaskId++;
-    filter.id = mask.id + '-filter';
-    mask.setAttribute('maskUnits', 'userSpaceOnUse');
-    mask.setAttribute('mask-type', 'alpha');
-    filter.setAttribute('filterUnits', 'userSpaceOnUse');
-    for (const node of [mask, filter, image]) {
-      node.setAttribute('x', '0');
-      node.setAttribute('y', '0');
-      node.setAttribute('width', String(width));
-      node.setAttribute('height', String(height));
-    }
-    alpha.setAttribute('type', 'linear');
-    // The embedded tex2_mask preshader derives the coefficient and offset
-    // from the softness and 16.16 time progress.
-    const slope = 255 - 254 * fan.softness;
-    alpha.setAttribute('slope', String(slope));
-    image.setAttribute('preserveAspectRatio', 'none');
-    image.setAttribute('href', maskHref);
-    image.setAttribute('filter', `url(#${filter.id})`);
-    transfer.append(alpha);
-    filter.append(transfer);
-    mask.append(image);
-    svg.append(filter, mask);
-    this.stage.append(svg);
-    const hadBg = layer.style.backgroundColor;
-    layer.style.backgroundColor = hadBg || 'black';
-    layer.style.maskImage = `url(#${mask.id})`;
-    const animation = layer.animate([], {duration, fill: 'both'});
-    animation.currentTime = startTime;
-    this.wipe = animation;
-    const stop = () => animation.cancel();
-    this.signal.addEventListener('abort', stop, {once: true});
-    let frame = 0;
-    const render = () => {
-      const time = Number(animation.currentTime ?? 0);
-      const progress = wipeProgress16(time, duration, speedMode) / 65536;
-      alpha.setAttribute('intercept', String((slope + 1) * progress - slope));
-      frame = requestAnimationFrame(render);
-    };
-    render();
-    try {
-      await animation.finished;
-    } finally {
-      cancelAnimationFrame(frame);
-      this.signal.removeEventListener('abort', stop);
-      layer.style.removeProperty('mask-image');
-      if (!hadBg) layer.style.removeProperty('background-color');
-      svg.remove();
-      if (this.wipe === animation) this.wipe = undefined;
-    }
+    return siglusAnimateFanWipe(
+      this as unknown as SiglusDisplayStageState,
+      layer,
+      duration,
+      fan,
+      speedMode,
+      startTime,
+    );
   }
 
   async setBackground(
@@ -3119,47 +3054,21 @@ export class SiglusDisplay {
     clearCast = false,
     coversScene = false,
   ): Promise<void> {
-    const generation = ++this.stageGeneration;
-    await this.finishCastTransition();
-    if (generation !== this.stageGeneration) return;
-    const next = await this.backgroundLayer({name, pan}, duration);
-    if (generation !== this.stageGeneration) return;
-    if (coversScene) next.dataset.siglusSceneCover = '';
-    if (this.pendingEffects.size) {
-      const cast = clearCast ? [] : [...this.copyStageLayer(this.cast).children];
-      await this.presentStage(next, cast, duration);
-    } else {
-      this.placeStageRectangles(next);
-      await this.replaceLayer(next, duration);
-    }
-    if (generation !== this.stageGeneration) return;
-    this.root.dataset.background = name;
-    this.root.dataset.phase = 'scene';
+    return siglusSetBackground(
+      this as unknown as SiglusDisplayStageState,
+      name,
+      duration,
+      pan,
+      clearCast,
+      coversScene,
+    );
   }
 
   private async backgroundLayer(
-    {name, pan}: SiglusBackground,
+    background: SiglusBackground,
     duration: number,
   ): Promise<HTMLElement> {
-    const graphic = await this.graphic(name);
-    const next = document.createElement('div');
-    next.style.cssText = 'position:absolute;inset:0';
-    const layer = this.node(graphic);
-    layer.style.width = `${this.width}px`;
-    layer.style.height = `${this.height}px`;
-    layer.style.left = '0';
-    layer.style.top = '0';
-    next.append(layer);
-    if (pan)
-      layer.animate(
-        {
-          transform: [pan.from, pan.to].map(
-            ([x, y], i) => `translate(${x}px,${y}px) scale(${(pan.scale?.[i] ?? 150) / 100})`,
-          ),
-        },
-        {duration: pan.time, fill: 'both', delay: duration},
-      );
-    return next;
+    return siglusBackgroundLayer(this as unknown as SiglusDisplayStageState, background, duration);
   }
 
   async showCast(
@@ -3168,83 +3077,13 @@ export class SiglusDisplay {
     publish = false,
     backdrop?: SiglusBackground,
   ): Promise<void> {
-    await this.finishCastTransition();
-    const characters = await Promise.all(
-      sprites.map(async ({name, costume, position, drawOrder}, index) => {
-        const match = /^(bs\d_)?([a-z][a-z0-9])(\d\d)(\d\d)/i.exec(name);
-        if (!match) throw new Error(`Invalid Siglus sprite ${name}`);
-        const [, prefix = 'bs2_', actor, pose, expression] = match;
-        const [x, y] = position ?? [
-          (this.width * (index + 1)) / (sprites.length + 1),
-          Math.round(this.height * 0.32),
-        ];
-        const bodyCode = `${actor}${costume}${pose}01`;
-        const requested = prefix + bodyCode;
-        const medium = 'bs2_' + bodyCode;
-        const useMedium =
-          !this.files.has(`g00/${requested.toLowerCase()}.g00`) &&
-          this.files.has(`g00/${medium.toLowerCase()}.g00`);
-        const bodyName = useMedium ? medium : requested;
-        const body = await this.graphic(bodyName);
-        const face = await this.spriteFace(useMedium ? 'bs2_' : prefix, actor!, pose!, expression!);
-        const layer = document.createElement('div');
-        layer.dataset.siglusCastBody = bodyName;
-        if (drawOrder) layer.dataset.siglusCastLayer = String(drawOrder[0]);
-        layer.style.cssText = `position:absolute;left:${x}px;top:${y}px`;
-        for (const graphic of [body, face])
-          layer.append(this.node({...graphic, x: -graphic.centerX, y: -graphic.centerY}));
-        return {layer, drawOrder: drawOrder ?? [0, index]};
-      }),
-    ).then((layers) =>
-      layers
-        .sort((a, b) => a.drawOrder[0]! - b.drawOrder[0]! || a.drawOrder[1]! - b.drawOrder[1]!)
-        .map(({layer}) => layer),
+    return siglusShowCast(
+      this as unknown as SiglusDisplayStageState,
+      sprites,
+      duration,
+      publish,
+      backdrop,
     );
-    this.signal.throwIfAborted();
-    if (publish && this.pendingEffects.size) {
-      const next = backdrop
-        ? await this.backgroundLayer(backdrop, duration)
-        : this.background
-          ? this.copyStageLayer(this.background)
-          : document.createElement('div');
-      const transition = this.presentStage(next, characters, duration);
-      this.castTransition = transition;
-      void transition
-        .catch((error) => {
-          if (!this.signal.aborted) console.error(error);
-        })
-        .finally(() => {
-          if (this.castTransition === transition) this.castTransition = undefined;
-        });
-      if (backdrop) this.root.dataset.background = backdrop.name;
-    } else if (duration > 0 && this.cast.childElementCount > 0) {
-      const outgoing = document.createElement('div');
-      outgoing.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-      outgoing.append(...this.cast.children);
-      const incoming = document.createElement('div');
-      incoming.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-      incoming.append(...characters);
-      this.cast.replaceChildren(outgoing, incoming);
-      const outAnim = outgoing.animate({opacity: [1, 0]}, {duration, fill: 'forwards'});
-      const inAnim = characters.length
-        ? incoming.animate({opacity: [0, 1]}, {duration})
-        : undefined;
-      void Promise.all([outAnim.finished, inAnim?.finished].filter(Boolean)).then(
-        () => {
-          if (outgoing.parentElement === this.cast) outgoing.remove();
-          if (incoming.parentElement === this.cast) {
-            this.cast.replaceChildren(...incoming.children);
-          }
-        },
-        () => {
-          if (outgoing.parentElement === this.cast) outgoing.remove();
-        },
-      );
-    } else {
-      this.cast.replaceChildren(...characters);
-      if (duration > 0 && characters.length) this.cast.animate({opacity: [0, 1]}, {duration});
-    }
-    this.root.dataset.cast = sprites.map(({name}) => name).join(',');
   }
 
   setTextSize(size?: number): void {
@@ -3361,166 +3200,15 @@ export class SiglusDisplay {
   }
 
   private async weatherLayer(object: DrawObject): Promise<HTMLElement | undefined> {
-    const weather = object.weather;
-    if (!weather || weather.mode === 0) return undefined;
-    return renderWeather(this, object.name, weather, this.signal);
+    return siglusWeatherLayer(this as unknown as SiglusDisplayStageState, object);
   }
 
   private async objectGanLayer(object: DrawObject): Promise<HTMLElement | undefined> {
-    const gan = object.gan;
-    if (!gan || gan.sequence === undefined) return undefined;
-    const ganKey = `gan/${gan.file.toLowerCase()}.gan`;
-    const source = this.files.get(ganKey);
-    if (!source) return undefined;
-    const sequences = readGan(await source.read(0, source.size, this.signal));
-    const frames = sequences[gan.sequence];
-    if (!frames?.length) return undefined;
-    const duration = frames.reduce((sum, f) => sum + f.duration, 0) | 0;
-    const graphicName = object.name || gan.file;
-    if (duration <= 0) {
-      // Native tick 0x69243c: total <= 0 (signed jle) still selects and
-      // draws frame 0 statically instead of showing nothing.
-      const frame = frames[0]!;
-      if (frame.pattern < 0) return undefined;
-      const graphic = await this.objectGraphic(graphicName, frame.pattern);
-      if (!graphic) return undefined;
-      const staticLayer = document.createElement('div');
-      staticLayer.dataset.siglusGan = gan.file;
-      staticLayer.style.cssText = `position:absolute;left:${object.x}px;top:${object.y}px;pointer-events:none`;
-      const objCenterX = object.center?.[0] ?? 0;
-      const objCenterY = object.center?.[1] ?? 0;
-      const staticNode = this.node({
-        ...graphic,
-        x: frame.x + graphic.x - graphic.centerX - objCenterX,
-        y: frame.y + graphic.y - graphic.centerY - objCenterY,
-      });
-      staticNode.style.opacity = String(frame.alpha / 255);
-      staticLayer.append(staticNode);
-      return staticLayer;
-    }
-    const loop = Boolean(gan.loop);
-    const layer = document.createElement('div');
-    layer.dataset.siglusGan = gan.file;
-    layer.style.cssText = `position:absolute;left:${object.x}px;top:${object.y}px;pointer-events:none`;
-    const patterns = new Map<number, Graphic | undefined>();
-    const animations: Animation[] = [];
-    let elapsed = 0;
-    for (const [index, frame] of frames.entries()) {
-      const start = elapsed === 0 && index === 0 ? 0 : Math.min(duration, elapsed + 1);
-      elapsed += frame.duration;
-      const end = Math.min(duration, elapsed + 1);
-      if (frame.pattern < 0 || (end <= start && (loop || index + 1 < frames.length))) continue;
-      if (!patterns.has(frame.pattern))
-        patterns.set(frame.pattern, await this.objectGraphic(graphicName, frame.pattern));
-      const graphic = patterns.get(frame.pattern);
-      if (!graphic) continue;
-      const objCenterX = object.center?.[0] ?? 0;
-      const objCenterY = object.center?.[1] ?? 0;
-      const node = this.node({
-        ...graphic,
-        x: frame.x + graphic.x - graphic.centerX - objCenterX,
-        y: frame.y + graphic.y - graphic.centerY - objCenterY,
-      });
-      node.style.opacity = '0';
-      const keyframes: Keyframe[] = [{opacity: start ? 0 : frame.alpha / 255, offset: 0}];
-      const offset = (time: number) => (time < duration ? (time - 0.001) / duration : 1);
-      if (start > 0 && start < duration)
-        keyframes.push({opacity: frame.alpha / 255, offset: offset(start)});
-      keyframes.push({
-        opacity: !loop && index + 1 === frames.length ? frame.alpha / 255 : 0,
-        offset: !loop && index + 1 === frames.length ? 1 : offset(end),
-      });
-      animations.push(
-        node.animate(
-          keyframes.map((k) => ({...k, easing: 'steps(1, end)'})),
-          {
-            duration,
-            iterations: loop ? Infinity : 1,
-            fill: 'both',
-          },
-        ),
-      );
-      layer.append(node);
-    }
-    const now = performance.now();
-    gan.started ??= now;
-    const position = objectGanElapsed(gan, now);
-    const phase = loop ? position % duration : Math.min(duration, position);
-    for (const animation of animations) animation.currentTime = phase;
-    return layer;
+    return siglusObjectGanLayer(this as unknown as SiglusDisplayStageState, object);
   }
 
-  private async ganAnimation(checkpoint: SiglusGanCheckpoint): Promise<GanLayer> {
-    const {name, sequence, loop, x, y} = checkpoint;
-    const source = this.files.get(`gan/${name.toLowerCase()}.gan`);
-    if (!source) throw new Error(`Missing Siglus GAN ${name}`);
-    const frames = readGan(await source.read(0, source.size, this.signal))[sequence];
-    if (!frames?.length) throw new Error(`Invalid Siglus GAN sequence ${sequence}`);
-    const duration = frames.reduce((time, frame) => time + frame.duration, 0) | 0;
-    if (duration <= 0) {
-      // Native tick 0x69243c: total <= 0 still draws frame 0 statically.
-      const frame = frames[0]!;
-      const staticLayer = document.createElement('div');
-      staticLayer.dataset.siglusGan = name;
-      staticLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-      if (frame.pattern >= 0) {
-        const graphic = await this.objectGraphic(name, frame.pattern);
-        if (graphic) {
-          const staticNode = this.node({
-            ...graphic,
-            x: x + frame.x + graphic.x - graphic.centerX,
-            y: y + frame.y + graphic.y - graphic.centerY,
-          });
-          staticNode.dataset.siglusGanPattern = String(frame.pattern);
-          staticNode.style.opacity = String(frame.alpha / 255);
-          staticLayer.append(staticNode);
-        }
-      }
-      return {checkpoint, layer: staticLayer, animations: []};
-    }
-    const layer = document.createElement('div');
-    layer.dataset.siglusGan = name;
-    layer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    const patterns = new Map<number, Graphic | undefined>();
-    const animations: Animation[] = [];
-    let elapsed = 0;
-    for (const [index, frame] of frames.entries()) {
-      // The native lookup selects the first cumulative end >= its integer clock.
-      // Looping reduces that clock modulo the total before looking up the frame.
-      const start = elapsed === 0 && index === 0 ? 0 : Math.min(duration, elapsed + 1);
-      elapsed += frame.duration;
-      const end = Math.min(duration, elapsed + 1);
-      if (frame.pattern < 0 || (end <= start && (loop || index + 1 < frames.length))) continue;
-      if (!patterns.has(frame.pattern))
-        patterns.set(frame.pattern, await this.objectGraphic(name, frame.pattern));
-      const graphic = patterns.get(frame.pattern);
-      if (!graphic) continue;
-      const node = this.node({
-        ...graphic,
-        x: x + frame.x + graphic.x - graphic.centerX,
-        y: y + frame.y + graphic.y - graphic.centerY,
-      });
-      node.dataset.siglusGanPattern = String(frame.pattern);
-      node.style.opacity = '0';
-      const keyframes: Keyframe[] = [{opacity: start ? 0 : frame.alpha / 255, offset: 0}];
-      // Keep an exact integer sample on the new side of a boundary even
-      // when the browser computes iteration progress just below the keyframe.
-      const offset = (time: number) => (time < duration ? (time - 0.001) / duration : 1);
-      if (start > 0 && start < duration)
-        keyframes.push({opacity: frame.alpha / 255, offset: offset(start)});
-      keyframes.push({
-        opacity: !loop && index + 1 === frames.length ? frame.alpha / 255 : 0,
-        offset: !loop && index + 1 === frames.length ? 1 : offset(end),
-      });
-      animations.push(
-        node.animate(
-          keyframes.map((keyframe) => ({...keyframe, easing: 'steps(1, end)'})),
-          {duration, iterations: loop ? Infinity : 1, fill: 'both'},
-        ),
-      );
-      layer.append(node);
-    }
-    return {checkpoint, layer, animations};
+  private async ganAnimation(checkpoint: SiglusGanCheckpoint): Promise<SiglusGanLayer> {
+    return siglusGanAnimation(this as unknown as SiglusDisplayStageState, checkpoint);
   }
 
   get hasStageEffectChanges(): boolean {
@@ -3528,112 +3216,39 @@ export class SiglusDisplay {
   }
 
   async stageGan(checkpoint: SiglusGanCheckpoint): Promise<void> {
-    const slot = checkpoint.slot ?? 200;
-    const gan = await this.ganAnimation(checkpoint);
-    this.signal.throwIfAborted();
-    const previous = this.pendingEffects.get(slot);
-    if (previous) this.removeStageEffect(previous);
-    this.pendingEffects.set(slot, gan);
-    const now = document.timeline.currentTime as number;
-    for (const animation of gan.animations) {
-      animation.startTime = now;
-      animation.currentTime = checkpoint.elapsed;
-    }
+    return siglusStageGan(this as unknown as SiglusDisplayStageState, checkpoint);
   }
 
   private async loadMovie(name: string, loop: boolean): Promise<SiglusOmvPlayback> {
-    this.signal.throwIfAborted();
-    const basename = 'mov/' + name.toLowerCase();
-    // Native OMV resolver 0x61db90 tries only '<name>.omv' (probed
-    // non-directory at 0x61def7); no extensionless candidate exists
-    // (Pillar2 #186).
-    const source = this.files.get(basename + '.omv');
-    if (!source) throw new Error('Missing Siglus OMV ' + name);
-    return SiglusOmvPlayback.open(source, this.signal, loop);
+    return siglusLoadMovie(this as unknown as SiglusDisplayStageState, name, loop);
   }
 
   async preloadMovie(name: string, loop: boolean): Promise<void> {
-    if (this.preloadedMovie) return;
-    const entry = {name: name.toLowerCase(), loop, pending: this.loadMovie(name, loop)};
-    this.preloadedMovie = entry;
-    try {
-      await entry.pending;
-    } catch (error) {
-      if (this.preloadedMovie === entry) this.preloadedMovie = undefined;
-      throw error;
-    }
+    return siglusPreloadMovie(this as unknown as SiglusDisplayStageState, name, loop);
   }
 
   clearPreloadedMovie(): void {
-    const entry = this.preloadedMovie;
-    this.preloadedMovie = undefined;
-    if (entry)
-      void entry.pending.then(
-        (movie) => movie.close(),
-        () => {},
-      );
+    siglusClearPreloadedMovie(this as unknown as SiglusDisplayStageState);
   }
 
   async openMovie(name: string, loop: boolean): Promise<SiglusOmvPlayback> {
-    const entry = this.preloadedMovie;
-    if (entry?.name === name.toLowerCase() && entry.loop === loop) {
-      this.preloadedMovie = undefined;
-      try {
-        return await entry.pending;
-      } catch {
-        // Retry a failed speculative read on demand.
-      }
-    }
-    return this.loadMovie(name, loop);
+    return siglusOpenMovie(this as unknown as SiglusDisplayStageState, name, loop);
   }
 
   async stageMovieEffect(checkpoint: SiglusMovieEffectCheckpoint): Promise<void> {
-    const movie = await this.openMovie(checkpoint.name, checkpoint.loop);
-    const layer = document.createElement('div');
-    layer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    // All stage effects are above the cast, and offset layer numbers preserve their order.
-    layer.style.zIndex = String(Math.max(0, checkpoint.layer));
-    const canvas = document.createElement('canvas');
-    canvas.dataset.siglusMovieEffect = checkpoint.name;
-    canvas.dataset.siglusMovieEffectSlot = String(checkpoint.slot);
-    canvas.width = movie.width;
-    canvas.height = movie.height;
-    canvas.style.cssText =
-      `width:${(movie.width * checkpoint.scale[0]) / 1000}px;` +
-      `height:${(movie.height * checkpoint.scale[1]) / 1000}px;display:block`;
-    layer.append(canvas);
-    try {
-      await movie.restoreFrame(checkpoint.elapsed);
-      this.signal.throwIfAborted();
-      movie.connect(canvas);
-      movie.play();
-    } catch (error) {
-      movie.close();
-      throw error;
-    }
-    const previous = this.pendingEffects.get(checkpoint.slot);
-    if (previous) this.removeStageEffect(previous);
-    this.pendingEffects.set(checkpoint.slot, {checkpoint, layer, movie});
+    return siglusStageMovieEffect(this as unknown as SiglusDisplayStageState, checkpoint);
   }
 
   stageRectangleEffect(checkpoint: SiglusRectangleEffectCheckpoint): void {
-    const previous = this.pendingEffects.get(checkpoint.slot);
-    if (previous) this.removeStageEffect(previous);
-    this.pendingEffects.set(checkpoint.slot, {geometry: checkpoint});
+    siglusStageRectangleEffect(this as unknown as SiglusDisplayStageState, checkpoint);
   }
 
   fadeStageEffects(): void {
-    this.endLayerEffects();
-    for (const [slot, effect] of this.activeEffects) {
-      if (!('geometry' in effect) && !this.pendingEffects.has(slot))
-        this.pendingEffects.set(slot, null);
-    }
+    siglusFadeStageEffects(this as unknown as SiglusDisplayStageState);
   }
 
   retireStageEffects(first: number, count: number): void {
-    for (const slot of this.activeEffects.keys())
-      if (slot >= first && slot < first + count && !this.pendingEffects.has(slot))
-        this.pendingEffects.set(slot, null);
+    siglusRetireStageEffects(this as unknown as SiglusDisplayStageState, first, count);
   }
 
   async loadStageEffects(
@@ -3641,12 +3256,12 @@ export class SiglusDisplay {
     movies: readonly SiglusMovieEffectCheckpoint[],
     rectangles: readonly SiglusRectangleEffectCheckpoint[],
   ): Promise<void> {
-    for (const checkpoint of gans) await this.stageGan(checkpoint);
-    for (const checkpoint of movies) await this.stageMovieEffect(checkpoint);
-    for (const checkpoint of rectangles) this.stageRectangleEffect(checkpoint);
-    this.applyStageEffectChanges(this.effect);
-    if (this.background) this.placeStageRectangles(this.background);
-    for (const {slot, retire} of rectangles) if (retire) this.retireStageEffects(slot, 1);
+    return siglusLoadStageEffects(
+      this as unknown as SiglusDisplayStageState,
+      gans,
+      movies,
+      rectangles,
+    );
   }
 
   get sceneCovered(): boolean {
@@ -3654,102 +3269,39 @@ export class SiglusDisplay {
   }
 
   saveRectangleEffects(): SiglusRectangleEffectCheckpoint[] | undefined {
-    const effects = [...this.activeEffects.values()].filter((effect) => 'geometry' in effect);
-    if (!effects.length) return;
-    return effects.map(({geometry}) => ({
-      ...geometry,
-      retire: this.pendingEffects.get(geometry.slot) === null || undefined,
-    }));
+    return siglusSaveRectangleEffects(this as unknown as SiglusDisplayStageState);
   }
 
   saveMovieEffects(): SiglusMovieEffectCheckpoint[] | undefined {
-    const movies = [...this.activeEffects.values()].flatMap((effect) =>
-      'movie' in effect ? [{...effect.checkpoint, elapsed: effect.movie.elapsed}] : [],
-    );
-    return movies.length ? movies : undefined;
+    return siglusSaveMovieEffects(this as unknown as SiglusDisplayStageState);
   }
 
   saveGans(): SiglusGanCheckpoint[] | undefined {
-    if (!this.activeEffects.size) return;
-    const gans = [...this.activeEffects.values()].filter((effect) => 'animations' in effect);
-    if (!gans.length) return;
-    return gans.map(({checkpoint, animations}) => {
-      const animation = animations[0];
-      const time = Math.max(0, Math.floor(Number(animation?.currentTime ?? 0)));
-      const duration = Number(animation?.effect?.getTiming().duration ?? 0);
-      const elapsed = duration && checkpoint.loop ? time % duration : time;
-      return {...checkpoint, elapsed};
-    });
+    return siglusSaveGans(this as unknown as SiglusDisplayStageState);
   }
 
   private applyStageEffectChanges(incoming: HTMLElement, outgoing?: HTMLElement): void {
-    for (const [slot, next] of this.pendingEffects) {
-      const previous = this.activeEffects.get(slot);
-      if (previous) {
-        if (outgoing && 'layer' in previous) outgoing.append(previous.layer);
-        else this.removeStageEffect(previous);
-        this.activeEffects.delete(slot);
-      }
-      if (next) {
-        if ('layer' in next) incoming.append(next.layer);
-        this.activeEffects.set(slot, next);
-      }
-    }
-    this.pendingEffects.clear();
+    siglusApplyStageEffectChanges(this as unknown as SiglusDisplayStageState, incoming, outgoing);
   }
 
   private removeStageEffect(effect: StageEffect): void {
-    if ('movie' in effect) effect.movie.close();
-    else if ('animations' in effect) for (const animation of effect.animations) animation.cancel();
-    if ('layer' in effect) effect.layer.remove();
+    siglusRemoveStageEffect(this as unknown as SiglusDisplayStageState, effect);
   }
 
   private clearStageEffects(): void {
-    for (const gan of this.activeEffects.values()) this.removeStageEffect(gan);
-    for (const gan of this.pendingEffects.values()) if (gan) this.removeStageEffect(gan);
-    this.activeEffects.clear();
-    this.pendingEffects.clear();
-    for (const group of this.layers.querySelectorAll('[data-siglus-stage-rects]')) group.remove();
+    siglusClearStageEffects(this as unknown as SiglusDisplayStageState);
   }
 
   private placeStageRectangles(page: HTMLElement, cast?: HTMLElement): void {
-    for (const old of page.querySelectorAll(':scope > [data-siglus-stage-rects]')) old.remove();
-    const effects = [...this.activeEffects.values()]
-      .filter((effect) => 'geometry' in effect)
-      .sort((a, b) => a.geometry.layer - b.geometry.layer || a.geometry.slot - b.geometry.slot);
-    const groups = document.createDocumentFragment();
-    for (const {geometry} of effects) {
-      const group = document.createElement('div');
-      group.dataset.siglusStageRects = String(geometry.slot);
-      group.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-      const [r, g, b, a] = geometry.rgba;
-      for (const [x, y, width, height] of geometry.rectangles) {
-        const rect = document.createElement('div');
-        rect.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
-        rect.style.backgroundColor = `rgba(${r}, ${g}, ${b}, ${a / 255})`;
-        group.append(rect);
-      }
-      groups.append(group);
-    }
-    if (page.hasAttribute('data-siglus-scene-cover')) page.prepend(groups);
-    else page.insertBefore(groups, cast ?? null);
+    siglusPlaceStageRectangles(this as unknown as SiglusDisplayStageState, page, cast);
   }
 
   private copyStageLayer(layer: HTMLElement): HTMLElement {
-    const copy = layer.cloneNode(true) as HTMLElement;
-    const originals = layer.querySelectorAll('canvas');
-    for (const [index, canvas] of [...copy.querySelectorAll('canvas')].entries()) {
-      const original = originals[index]!;
-      canvas.getContext('2d')!.drawImage(original, 0, 0);
-      canvas.style.transform = getComputedStyle(original).transform;
-    }
-    return copy;
+    return siglusCopyStageLayer(this as unknown as SiglusDisplayStageState, layer);
   }
 
   private async finishCastTransition(): Promise<void> {
-    if (!this.castTransition) return;
-    this.finishWipe();
-    await this.castTransition;
+    return siglusFinishCastTransition(this as unknown as SiglusDisplayStageState);
   }
 
   private async presentStage(
@@ -3760,38 +3312,15 @@ export class SiglusDisplay {
     speedMode = 0,
     startTime = 0,
   ): Promise<void> {
-    const previous = this.background;
-    const retired = [...this.pendingEffects.keys()].flatMap(
-      (slot) => this.activeEffects.get(slot) ?? [],
+    return siglusPresentStage(
+      this as unknown as SiglusDisplayStageState,
+      next,
+      characters,
+      duration,
+      fan,
+      speedMode,
+      startTime,
     );
-    next.style.position = 'absolute';
-    next.style.inset = '0';
-    next.style.backgroundColor = 'black';
-    next.style.pointerEvents ||= 'none';
-    if (previous && duration > 0) {
-      previous.style.isolation = 'isolate';
-      previous.append(this.cast);
-    }
-    // Keep the effect's internal layer order local to the scene page during the wipe.
-    next.style.isolation = 'isolate';
-    const cast = document.createElement('div');
-    cast.style.cssText = this.cast.style.cssText;
-    cast.append(...characters);
-    next.append(cast);
-    this.applyStageEffectChanges(next, duration > 0 ? previous : undefined);
-    this.placeStageRectangles(next, cast);
-    try {
-      await this.replaceLayer(next, duration, fan, speedMode, startTime);
-    } finally {
-      for (const gan of retired) this.removeStageEffect(gan);
-      this.cast.replaceChildren(...cast.children);
-      if (this.cast.parentElement !== this.stageContent) this.layers.after(this.cast);
-      this.cast.inert = false;
-      cast.remove();
-      for (const effect of this.activeEffects.values())
-        if ('layer' in effect && effect.layer.parentElement === next)
-          this.effect.append(effect.layer);
-    }
   }
 
   private shakeAnimation?: Animation;
@@ -4621,136 +4150,14 @@ export class SiglusDisplay {
   }
 
   setScreenEffect(state: ScreenEffectState): void {
-    this.stopScreenEffect?.();
-    this.effectTint.style.display = 'none';
-    const target = (state.affectAll ? this.sceneLayers : this.stageContent) ?? this.sceneLayers;
-    const other = target === this.sceneLayers ? this.stageContent : this.sceneLayers;
-    if (other && other !== target) {
-      other.style.filter = '';
-      other.style.translate = '';
-    }
-    this.stopScreenEffect = this.renderScreenEffect(state, (filter, translate) => {
-      target.style.filter = filter;
-      target.style.translate = translate;
-    });
+    siglusSetScreenEffect(this as unknown as SiglusDisplayStageState, state);
   }
 
   private renderScreenEffect(
     state: ScreenEffectState,
     apply: (filter: string, translate: string) => void,
   ): () => void {
-    let raf: number | undefined;
-    let dynamic: SVGFilterElement | undefined;
-    const stop = () => {
-      if (raf !== undefined) cancelAnimationFrame(raf);
-      dynamic?.remove();
-    };
-    const staticFilter = () => {
-      const matrix = computeColorMatrix(state);
-      return matrix
-        ? siglusColorFilterUrl(this as unknown as SiglusDisplayMaskState, matrix, (filter) =>
-            siglusAppendColorMatrix(filter, matrix),
-          )
-        : '';
-    };
-    const translation = (cur: ScreenEffectState) => {
-      const x = Math.trunc(cur.x ?? 0),
-        y = Math.trunc(cur.y ?? 0);
-      return x || y ? `${x}px ${y}px` : '';
-    };
-    const applyStatic = () => apply(staticFilter(), translation(state));
-    const events = state.events;
-    if (!events || !events.size) {
-      applyStatic();
-      return stop;
-    }
-    const now = performance.now();
-    const active: [number, ObjectIntEvent][] = [];
-    for (const [prop, ev] of events) {
-      // A zero-duration one-shot still holds its start value during the delay.
-      if (ev.mode === 0 ? now < ev.endAt : ev.duration !== 0) active.push([prop, ev]);
-    }
-    if (!active.length) {
-      applyStatic();
-      return stop;
-    }
-    const propKeys: Readonly<Record<number, keyof ScreenEffectState>> = {
-      0: 'x',
-      1: 'y',
-      2: 'z',
-      3: 'mono',
-      4: 'reverse',
-      5: 'bright',
-      6: 'dark',
-      7: 'colorR',
-      8: 'colorG',
-      9: 'colorB',
-      10: 'colorRate',
-      11: 'addR',
-      12: 'addG',
-      13: 'addB',
-    };
-    const hasColorEvent = active.some(([prop]) => prop >= 3 && prop <= 13);
-    let matrixEl: SVGFEColorMatrixElement | undefined;
-    const identityMatrix = '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0';
-    if (hasColorEvent && typeof document !== 'undefined') {
-      if (!this.colorFilterSvg) {
-        const svg = document.createElementNS(svgNamespace, 'svg');
-        svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
-        svg.append(document.createElementNS(svgNamespace, 'defs'));
-        this.stage.append(svg);
-        this.colorFilterSvg = svg;
-      }
-      const filterId = `siglus-screen-fx-${++this.dynamicColorFilterId}`;
-      const filterEl = document.createElementNS(svgNamespace, 'filter');
-      filterEl.id = filterId;
-      filterEl.setAttribute('color-interpolation-filters', 'sRGB');
-      matrixEl = document.createElementNS(svgNamespace, 'feColorMatrix');
-      matrixEl.setAttribute('type', 'matrix');
-      filterEl.append(matrixEl);
-      this.colorFilterSvg.firstElementChild!.append(filterEl);
-      dynamic = filterEl;
-    }
-    const filter = dynamic ? `url(#${dynamic.id})` : staticFilter();
-    const sample = (t: number): boolean => {
-      let running = false;
-      const cur: ScreenEffectState = {...state};
-      for (const [prop, ev] of active) {
-        const v = evalObjectIntEvent(ev, t);
-        if (v !== undefined) {
-          running = true;
-          // Native temp bytes are the low byte of the int32 current
-          // (0x61fd9c `movzx byte` in 0x61fcf0), so out-of-range animated
-          // values wrap instead of clamping to [0, 255].
-          const clamped = prop >= 3 && prop <= 13 ? Math.trunc(v) & 0xff : Math.trunc(v);
-          const key = propKeys[prop];
-          if (key) (cur as unknown as Record<string, number>)[key] = clamped;
-        }
-      }
-      if (matrixEl) matrixEl.setAttribute('values', computeColorMatrix(cur) ?? identityMatrix);
-      apply(filter, translation(cur));
-      return running;
-    };
-    if (!sample(now)) {
-      stop();
-      applyStatic();
-      return stop;
-    }
-    if (typeof requestAnimationFrame !== 'function') return stop;
-    const tick = () => {
-      if (this.signal.aborted) {
-        stop();
-        return;
-      }
-      if (!sample(performance.now())) {
-        stop();
-        applyStatic();
-        return;
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return stop;
+    return siglusRenderScreenEffect(this as unknown as SiglusDisplayStageState, state, apply);
   }
 
   closeMessage(): void {

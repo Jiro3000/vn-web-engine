@@ -71,6 +71,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-display-mwnd.test.mjs',
   'tests/siglus-display-object-render.test.mjs',
   'tests/siglus-display-quake.test.mjs',
+  'tests/siglus-display-stage.test.mjs',
   'tests/siglus-display-ui.test.mjs',
   'tests/siglus-object-commands.test.mjs',
   'tests/siglus-object-media-commands.test.mjs',
@@ -2652,6 +2653,110 @@ export const MUTATION_CATALOG = [
       'A flick measurement must pair only with a trailing queued release, never a press',
     target: '  if (pending.at(-1) === false) pending[pending.length - 1] = measurement;',
     replacement: '  if (pending.at(-1) === true) pending[pending.length - 1] = measurement;',
+  },
+  {
+    id: 'display-stage.weather-mode-zero',
+    file: 'src/engines/siglus/display-stage.ts',
+    area: 'display/stage',
+    description: 'Weather objects with mode 0 must mount no weather layer',
+    target: '  if (!weather || weather.mode === 0) return undefined;',
+    replacement: '  if (!weather || weather.mode === 999) return undefined;',
+  },
+  {
+    id: 'display-stage.gan-object-zero-duration',
+    file: 'src/engines/siglus/display-stage.ts',
+    area: 'display/stage',
+    description:
+      'Object GAN with total <= 0 must still draw frame 0 statically (signed jle at 0x692440)',
+    target:
+      '  if (duration <= 0) {\n    // Native tick 0x69243c: total <= 0 (signed jle) still selects and',
+    replacement:
+      '  if (duration < 0) {\n    // Native tick 0x69243c: total <= 0 (signed jle) still selects and',
+  },
+  {
+    id: 'display-stage.gan-default-slot-200',
+    file: 'src/engines/siglus/display-stage.ts',
+    area: 'display/stage',
+    description: 'A staged GAN without an explicit slot must use slot 200',
+    target: '  const slot = checkpoint.slot ?? 200;',
+    replacement: '  const slot = checkpoint.slot ?? 201;',
+  },
+  {
+    id: 'display-stage.fade-geometry-exemption',
+    file: 'src/engines/siglus/display-stage.ts',
+    area: 'display/stage',
+    description: 'fadeStageEffects must not retire rectangle (geometry) effects',
+    target:
+      "    if (!('geometry' in effect) && !pendingOf(state).has(slot)) pendingOf(state).set(slot, null);",
+    replacement: '    if (!pendingOf(state).has(slot)) pendingOf(state).set(slot, null);',
+  },
+  {
+    id: 'display-stage.retire-end-exclusive',
+    file: 'src/engines/siglus/display-stage.ts',
+    area: 'display/stage',
+    description: 'retireStageEffects range end (first+count) is exclusive',
+    target: '    if (slot >= first && slot < first + count && !pendingOf(state).has(slot))',
+    replacement: '    if (slot >= first && slot <= first + count && !pendingOf(state).has(slot))',
+  },
+  {
+    id: 'display-stage.save-gan-loop-modulo',
+    file: 'src/engines/siglus/display-stage.ts',
+    area: 'display/stage',
+    description: 'Saved looping GAN elapsed must wrap modulo the animation duration',
+    target: '    const elapsed = duration && checkpoint.loop ? time % duration : time;',
+    replacement: '    const elapsed = duration && checkpoint.loop ? time : time;',
+  },
+  {
+    id: 'display-stage.save-rect-retire-flag',
+    file: 'src/engines/siglus/display-stage.ts',
+    area: 'display/stage',
+    description: 'Saved rectangle effects must carry retire=true while retirement is pending',
+    target: '    retire: pendingOf(state).get(geometry.slot) === null || undefined,',
+    replacement: '    retire: undefined,',
+  },
+  {
+    id: 'display-stage.load-movie-omv-only',
+    file: 'src/engines/siglus/display-stage.ts',
+    area: 'display/stage',
+    description:
+      'OMV resolver 0x61db90 tries only <name>.omv, never the extensionless name',
+    target: "  const source = state.files.get(basename + '.omv');",
+    replacement: '  const source = state.files.get(basename);',
+  },
+  {
+    id: 'display-stage.preload-movie-dedup',
+    file: 'src/engines/siglus/display-stage.ts',
+    area: 'display/stage',
+    description: 'A second preloadMovie call must not replace the pending speculative load',
+    target: '  if (state.preloadedMovie) return;',
+    replacement: '  if (false) return;',
+  },
+  {
+    id: 'display-stage.screen-effect-affectall-target',
+    file: 'src/engines/siglus/display-stage.ts',
+    area: 'display/stage',
+    description:
+      'Screen effects with affectAll must target sceneLayers, otherwise stageContent (signed routing at 0x61fe60)',
+    target: '    (effectState.affectAll ? state.sceneLayers : state.stageContent) ?? state.sceneLayers;',
+    replacement: '    (effectState.affectAll ? state.stageContent : state.sceneLayers) ?? state.sceneLayers;',
+  },
+  {
+    id: 'display-stage.render-color-byte-wrap',
+    file: 'src/engines/siglus/display-stage.ts',
+    area: 'display/stage',
+    description:
+      'Animated screen color values keep only the low byte (movzx at 0x61fd9c), wrapping instead of clamping',
+    target: '        const clamped = prop >= 3 && prop <= 13 ? Math.trunc(v) & 0xff : Math.trunc(v);',
+    replacement: '        const clamped = prop >= 3 && prop <= 13 ? Math.trunc(v) : Math.trunc(v);',
+  },
+  {
+    id: 'display-stage.apply-outgoing-retention',
+    file: 'src/engines/siglus/display-stage.ts',
+    area: 'display/stage',
+    description:
+      'During a timed wipe the retired effect layer moves to the outgoing page instead of being removed',
+    target: "      if (outgoing && 'layer' in previous) outgoing.append(previous.layer);",
+    replacement: "      if (false) outgoing.append(previous.layer);",
   },
   {
     id: 'cursor.effective-bound-exclusive',

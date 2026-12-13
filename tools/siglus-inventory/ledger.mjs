@@ -354,6 +354,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   void sceneRunnerSrc; // disp render path lives in scene-runner.ts (slice 18)
   const displayInputSrc = loadExtracted('display-input.ts');
   void displayInputSrc; // DOM pointer/keyboard/focus/hover input lives in display-input.ts (slice 19)
+  const displayStageSrc = loadExtracted('display-stage.ts');
+  void displayStageSrc; // stage layers/transitions/GAN/movie/weather/screen effects live in display-stage.ts (slice 20)
   if (PLATFORM_BOUNDARY_PATHS.has(pathStr)) {
     return {implemented: false, handler: 'platform_boundary'};
   }
@@ -831,6 +833,7 @@ const ROOT_DISPATCH_MAP = {
     ts: [
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-stage.ts',
       'src/engines/siglus/display-quake.ts',
     ],
   },
@@ -840,6 +843,7 @@ const ROOT_DISPATCH_MAP = {
     ts: [
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-stage.ts',
       'src/engines/siglus/display-quake.ts',
     ],
   },
@@ -928,7 +932,11 @@ const ROOT_DISPATCH_MAP = {
   49: {
     anchor: 'dispatcher.stage',
     name: 'next',
-    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-stage.ts',
+    ],
   },
   50: {
     anchor: 'dispatcher.global',
@@ -1029,6 +1037,7 @@ const ROOT_DISPATCH_MAP = {
     ts: [
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-stage.ts',
       'src/engines/siglus/display-quake.ts',
       'src/engines/siglus/screen-effects.ts',
     ],
@@ -1036,7 +1045,11 @@ const ROOT_DISPATCH_MAP = {
   73: {
     anchor: 'dispatcher.stage',
     name: 'stage_73',
-    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/display.ts'],
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-stage.ts',
+    ],
   },
   78: {
     anchor: 'dispatcher.cgtable',
