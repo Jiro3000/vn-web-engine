@@ -14,7 +14,10 @@ export interface MovieFrameRenderer {
   dispose(): void;
 }
 
-/** Use the GPU renderer when WebGL is available, with Canvas 2D as a fallback. */
+/** Use the GPU renderer when WebGL is available, with Canvas 2D as a fallback.
+ * A canvas keeps the first context mode it creates, so once a WebGL context
+ * exists a 2D fallback on the same canvas is impossible; a YuvRenderer
+ * construction failure releases its partial GL objects and rethrows. */
 export function createYuvRenderer(canvas: HTMLCanvasElement): MovieFrameRenderer {
   const gl = canvas.getContext('webgl', glOptions);
   if (gl) return new YuvRenderer(canvas, gl);
@@ -25,6 +28,7 @@ export function createYuvRenderer(canvas: HTMLCanvasElement): MovieFrameRenderer
 
 class CanvasYuvRenderer implements MovieFrameRenderer {
   private image?: ImageData;
+  private disposed = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -33,6 +37,7 @@ class CanvasYuvRenderer implements MovieFrameRenderer {
   ) {}
 
   draw(frame: YuvFrame): void {
+    if (this.disposed) throw new Error('Movie renderer is disposed');
     const {width, height} = frame;
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
@@ -52,6 +57,7 @@ class CanvasYuvRenderer implements MovieFrameRenderer {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.image = undefined;
     this.converter = undefined;
   }
@@ -64,6 +70,7 @@ export class YuvRenderer implements MovieFrameRenderer {
   private readonly buffer: WebGLBuffer;
   private readonly textures: WebGLTexture[] = [];
   private readonly scale: WebGLUniformLocation;
+  private disposed = false;
   constructor(
     readonly canvas: HTMLCanvasElement,
     gl: WebGLRenderingContext | null = canvas.getContext('webgl', glOptions),
@@ -75,8 +82,11 @@ export class YuvRenderer implements MovieFrameRenderer {
       if (!s) throw new Error('Cannot allocate shader');
       gl!.shaderSource(s, source);
       gl!.compileShader(s);
-      if (!gl!.getShaderParameter(s, gl!.COMPILE_STATUS))
-        throw new Error(`Video shader: ${gl!.getShaderInfoLog(s)}`);
+      if (!gl!.getShaderParameter(s, gl!.COMPILE_STATUS)) {
+        const log = gl!.getShaderInfoLog(s);
+        gl!.deleteShader(s);
+        throw new Error(`Video shader: ${log}`);
+      }
       return s;
     }
     const vs = shader(
@@ -88,18 +98,27 @@ export class YuvRenderer implements MovieFrameRenderer {
       'precision mediump float; varying vec2 uv; uniform sampler2D planeY; uniform sampler2D planeCb; uniform sampler2D planeCr; void main(){ float y=(texture2D(planeY,uv).r-16./255.)*(255./219.); float cb=(texture2D(planeCb,uv).r-128./255.)*(255./224.); float cr=(texture2D(planeCr,uv).r-128./255.)*(255./224.); gl_FragColor=vec4(y+1.402*cr,y-.344136*cb-.714136*cr,y+1.772*cb,1.); }',
     );
     const program = gl.createProgram();
-    if (!program) throw new Error('Cannot allocate video program');
+    if (!program) {
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      throw new Error('Cannot allocate video program');
+    }
     this.program = program;
     gl.attachShader(program, vs);
     gl.attachShader(program, fs);
     gl.linkProgram(program);
     gl.deleteShader(vs);
     gl.deleteShader(fs);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      gl.deleteProgram(program);
       throw new Error('Cannot link video shader');
+    }
     gl.useProgram(program);
     const buffer = gl.createBuffer();
-    if (!buffer) throw new Error('Cannot allocate video geometry');
+    if (!buffer) {
+      gl.deleteProgram(program);
+      throw new Error('Cannot allocate video geometry');
+    }
     this.buffer = buffer;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -107,11 +126,21 @@ export class YuvRenderer implements MovieFrameRenderer {
     gl.enableVertexAttribArray(pos);
     gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
     const scale = gl.getUniformLocation(program, 'scale');
-    if (!scale) throw new Error('Missing video uniform');
+    if (!scale) {
+      gl.deleteBuffer(buffer);
+      gl.deleteProgram(program);
+      throw new Error('Missing video uniform');
+    }
     this.scale = scale;
     for (const [i, name] of ['planeY', 'planeCb', 'planeCr'].entries()) {
       const tex = gl.createTexture();
-      if (!tex) throw new Error('Cannot allocate video texture');
+      if (!tex) {
+        for (const created of this.textures) gl.deleteTexture(created);
+        this.textures.length = 0;
+        gl.deleteBuffer(buffer);
+        gl.deleteProgram(program);
+        throw new Error('Cannot allocate video texture');
+      }
       this.textures.push(tex);
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -124,6 +153,7 @@ export class YuvRenderer implements MovieFrameRenderer {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   }
   draw(frame: YuvFrame): void {
+    if (this.disposed) throw new Error('Movie renderer is disposed');
     const gl = this.gl;
     if (gl.isContextLost()) throw new Error('Video graphics context was lost; reopen this movie');
     if (this.canvas.width !== frame.width || this.canvas.height !== frame.height) {
@@ -150,6 +180,8 @@ export class YuvRenderer implements MovieFrameRenderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     for (const tex of this.textures) this.gl.deleteTexture(tex);
     this.gl.deleteBuffer(this.buffer);
     this.gl.deleteProgram(this.program);

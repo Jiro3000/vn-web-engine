@@ -12,6 +12,7 @@ export class BrowserStreamMoviePlayer {
   private cancel: (() => void) | null = null;
   private delivery: Promise<void> = Promise.resolve();
   private previous: YuvFrame | undefined;
+  private started = false;
   private closed = false;
   private finished = false;
   private failure: unknown;
@@ -23,7 +24,12 @@ export class BrowserStreamMoviePlayer {
     private readonly document: Document,
   ) {
     this.voice = new StreamMovieVoice(context, source);
-    this.activation = new BrowserAudioContextHost(context, document);
+    try {
+      this.activation = new BrowserAudioContextHost(context, document);
+    } catch (error) {
+      this.voice.dispose();
+      throw error;
+    }
   }
 
   static async open(
@@ -53,8 +59,12 @@ export class BrowserStreamMoviePlayer {
         });
       }
     } catch (error) {
-      if (player) await player.closeAndJoin();
-      else await context.close();
+      try {
+        if (player) await player.closeAndJoin();
+        else await context.close();
+      } catch {
+        // Preserve the open failure; cleanup errors must not mask it.
+      }
       throw error;
     }
   }
@@ -84,6 +94,8 @@ export class BrowserStreamMoviePlayer {
    * display; a hidden document has none and is polled every 16 ms. */
   start(receive: (frame: YuvFrame) => void | Promise<void>): void {
     if (this.closed) throw new Error('Movie player is closed');
+    if (this.started || this.finished) throw new Error('Movie player already started');
+    this.started = true;
     this.voice.pause(false);
     void this.activation.resume().catch(() => {}); // Host activation controls retain suspended playback.
     const next = (): void => {

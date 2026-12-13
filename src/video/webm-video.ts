@@ -34,6 +34,7 @@ export class WebmVideo {
   readonly codec: number;
   private readonly frames: readonly WebmFrame[];
   private next = 0;
+  private closed = false;
   /** The time of the last packet read (`nestegg_packet_tstamp`), in nanoseconds. */
   lastTime = 0;
   private decoder: BrowserVideoDecoder | null;
@@ -67,8 +68,16 @@ export class WebmVideo {
 
   /** The next shown frame, or null at the end of the stream. */
   async read(): Promise<WebmVideoFrame | null> {
-    if (this.decoder) {
-      const decoded = await this.decoder.read();
+    if (this.closed) return null;
+    const decoder = this.decoder;
+    if (decoder) {
+      const decoded = await decoder.read();
+      if (this.decoder !== decoder) {
+        // Closed while reading: release any decoded picture instead of
+        // handing it to a caller that has already ended the stream.
+        if (decoded && decoded !== 'failed') decoded.picture.close();
+        return null;
+      }
       if (decoded !== 'failed') {
         if (decoded) this.lastTime = this.frames[decoded.index]!.time;
         else if (this.frames.length) this.lastTime = this.frames[this.frames.length - 1]!.time;
@@ -76,8 +85,8 @@ export class WebmVideo {
         return decoded ? {time: this.lastTime, picture: decoded.picture} : null;
       }
       // A decoder error leaves the rest of the stream without pictures.
-      this.next = this.decoder.fed;
-      this.decoder.close();
+      this.next = decoder.fed;
+      decoder.close();
       this.decoder = null;
     }
     while (this.next < this.frames.length) {
@@ -89,6 +98,7 @@ export class WebmVideo {
   }
 
   close(): void {
+    this.closed = true;
     this.decoder?.close();
     this.decoder = null;
   }
@@ -254,6 +264,7 @@ const PLANAR: Readonly<Record<string, readonly [YuvLayout, boolean]>> = {
 class Picture implements WebmPicture {
   readonly width: number;
   readonly height: number;
+  private closed = false;
   constructor(private readonly frame: VideoFrame) {
     this.width = frame.visibleRect?.width ?? frame.codedWidth;
     this.height = frame.visibleRect?.height ?? frame.codedHeight;
@@ -308,6 +319,8 @@ class Picture implements WebmPicture {
   }
 
   close(): void {
+    if (this.closed) return;
+    this.closed = true;
     this.frame.close();
   }
 }

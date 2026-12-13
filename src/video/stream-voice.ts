@@ -60,7 +60,12 @@ export class StreamMovieVoice {
   ) {
     this.gain = context.createGain();
     this.gain.connect(context.destination);
-    this.open();
+    try {
+      this.open();
+    } catch (error) {
+      this.gain.disconnect();
+      throw error;
+    }
   }
   get metadata(): MovieInfo | undefined {
     return this.info;
@@ -191,9 +196,13 @@ export class StreamMovieVoice {
   }
   private schedule(): void {
     if (!this.playing) return;
+    // Trim against the live audio-clock position, not the frozen start
+    // offset: a chunk decoded late must drop its already-elapsed head
+    // instead of playing stale audio behind the picture.
+    const position = this.position();
     for (const chunk of this.audio) {
       if (chunk.node) continue;
-      const trim = Math.max(0, this.offset - chunk.at);
+      const trim = Math.max(0, position - chunk.at);
       if (trim >= chunk.buffer.duration) continue;
       const node = this.context.createBufferSource();
       node.buffer = chunk.buffer;
@@ -252,7 +261,7 @@ export class StreamMovieVoice {
       const chunk = this.audio.shift()!;
       chunk.node?.disconnect();
     }
-    if (this.done && this.looping && info && this.frames.length < 8) {
+    if (this.done && this.looping && info && info.duration > 0 && this.frames.length < 8) {
       this.cycle += info.duration;
       this.open();
     }
@@ -310,7 +319,7 @@ export class StreamMovieVoice {
     this.tick();
     const duration = this.info?.duration ?? 0,
       p = this.position();
-    const ended = this.done && !this.looping && duration > 0 && p >= this.cycle + duration;
+    const ended = this.done && !this.looping && p >= this.cycle + duration;
     return {
       status: ended ? 6 : this.info ? 5 : 2,
       positionMs: Math.floor(
