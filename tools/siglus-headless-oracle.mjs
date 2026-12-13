@@ -29,7 +29,10 @@ import {SiglusVm, parseSiglusFlagCounts} from '../dist/engines/siglus/vm.js';
 import {MemoryStore} from '../dist/platform/store.js';
 import {SiglusOmvPlayback} from '../dist/video/siglus-omv-playback.js';
 
-// Zero-decode headless OMV stub (never renders video frames; preserves lifecycle & state)
+// Zero-decode headless OMV stub (never renders video frames; preserves lifecycle & state).
+// Keep the full SiglusOmvPlayback surface: stageMovieEffect awaits
+// restoreFrame/connect, sweepEndedMovies reads duration/rawTime/needsEndCheck,
+// and save checkpoints read rawTime/playing.
 SiglusOmvPlayback.open = async (_source, _signal, loop = false) => ({
   loop: Boolean(loop),
   width: 128,
@@ -37,19 +40,42 @@ SiglusOmvPlayback.open = async (_source, _signal, loop = false) => ({
   duration: 1000,
   elapsed: 0,
   playing: false,
-  ended: !loop,
+  _started: false,
+  presentedFrame: -1,
+  get ended() {
+    return !this.loop && this.elapsed >= this.duration;
+  },
+  get rawTime() {
+    return this.elapsed;
+  },
+  get active() {
+    return this.elapsed < this.duration;
+  },
+  get needsEndCheck() {
+    return !this.loop && this._started;
+  },
   play() {
     this.playing = true;
+    this._started = true;
   },
   pause() {
     this.playing = false;
   },
   close() {
     this.playing = false;
+    this._started = false;
   },
   seek(ms) {
     this.elapsed = ms;
   },
+  async restoreFrame(ms) {
+    this.seek(ms);
+  },
+  endLoop() {
+    this.loop = false;
+    this.seek(this.elapsed);
+  },
+  connect() {},
   currentFrame() {
     return null;
   },

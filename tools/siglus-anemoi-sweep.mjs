@@ -76,7 +76,12 @@ const JSON_OUT = jsonOutArg ? jsonOutArg.split('=')[1] : null;
 const g00LimitArg = argv.find((a) => a.startsWith('--g00-limit='));
 const G00_LIMIT = g00LimitArg ? Number(g00LimitArg.split('=')[1]) : Infinity;
 
-// Deterministic headless OMV stub preserving real OMV header dimensions when available
+// Deterministic headless OMV stub preserving real OMV header dimensions when available.
+// The stub must expose the full SiglusOmvPlayback surface the engine calls:
+// stageMovieEffect awaits restoreFrame (display.ts, checkpoint.elapsed) and
+// connect(), sweepEndedMovies reads duration/rawTime/needsEndCheck, and save
+// checkpoints read rawTime/playing. A missing restoreFrame crashed
+// 020_スピカ0827 and 072_子育て編0000 in the 538-scene sweep.
 SiglusOmvPlayback.open = async (_source, _signal, loop = false) => ({
   loop: Boolean(loop),
   width: 1920,
@@ -84,19 +89,42 @@ SiglusOmvPlayback.open = async (_source, _signal, loop = false) => ({
   duration: 1000,
   elapsed: 0,
   playing: false,
-  ended: !loop,
+  _started: false,
+  presentedFrame: -1,
+  get ended() {
+    return !this.loop && this.elapsed >= this.duration;
+  },
+  get rawTime() {
+    return this.elapsed;
+  },
+  get active() {
+    return this.elapsed < this.duration;
+  },
+  get needsEndCheck() {
+    return !this.loop && this._started;
+  },
   play() {
     this.playing = true;
+    this._started = true;
   },
   pause() {
     this.playing = false;
   },
   close() {
     this.playing = false;
+    this._started = false;
   },
   seek(ms) {
     this.elapsed = ms;
   },
+  async restoreFrame(ms) {
+    this.seek(ms);
+  },
+  endLoop() {
+    this.loop = false;
+    this.seek(this.elapsed);
+  },
+  connect() {},
   currentFrame() {
     return null;
   },
@@ -530,6 +558,8 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
   let textColor = -1;
   let sceneCovered = false;
   let screenEffects = [];
+  let rangedEffects = [];
+  let rangedMessage = undefined;
   const objectMasks = new Map();
   const messageFilterFiles = new Map();
   const messageFrameFiles = new Map();
@@ -577,6 +607,12 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
     _input: syntheticInput,
     _unknownProxyCalls: unknownProxyCalls,
     _missingGraphics: missingGraphics,
+    get _rangedEffects() {
+      return rangedEffects;
+    },
+    get _rangedMessage() {
+      return rangedMessage;
+    },
     get messageWindow() {
       return windowIndex;
     },
@@ -623,6 +659,14 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
     setScreenEffect() {},
     setScreenEffects(effects) {
       screenEffects = effects;
+    },
+    // Real SiglusDisplay.setRangedEffects (display.ts) receives the front
+    // ranged effects plus the message-coordinate resolver from
+    // siglusApplyScreenEffects (screen-effects.ts). Without this method the
+    // sweep proxy recorded it as an unknown display call.
+    setRangedEffects(effects, message) {
+      rangedEffects = effects;
+      rangedMessage = message;
     },
     selectMessageWindow(idx) {
       windowIndex = idx | 0;
@@ -1339,7 +1383,8 @@ function checkExcallLeaks(player, before) {
   for (const [, a] of player.frameActions)
     if (a.path?.[0] === 65 || a.modalFront) leaks.push('leakedFrameAction');
   const afterObjKeys = [...player.objects[0].keys()].sort((a, b) => a - b).join(',');
-  if (afterObjKeys !== before.objKeys) leaks.push('mainObjectsMutated');
+  if (afterObjKeys !== before.objKeys)
+    leaks.push(`mainObjectsMutated(before=[${before.objKeys}] after=[${afterObjKeys}])`);
   if (player.stageEffects.size !== before.effects) leaks.push('stageEffectsMutated');
   if (player.maskEvents.size !== before.masks) leaks.push('maskEventsMutated');
   return leaks;
@@ -1545,6 +1590,11 @@ async function runSceneUnit(
     {
       command: async (cmd) => {
         cmds++;
+        if (process.env.SWEEP_DEBUG_SCENE && cmd.scene === process.env.SWEEP_DEBUG_SCENE) {
+          console.log(
+            `  [dbg ${cmd.scene}:${cmd.line}] path=${cmd.path.join('.')} excall=${player.excallAllocated} sysDepth=${player.systemCallDepth} mainFA=${player.mainFrameActionDepth} modalFront=${player.systemFrontObjects?.size} mainObjs=${player.objects[0].size}`,
+          );
+        }
         if (cmd.scene) shared.scenesVisited.add(cmd.scene);
         if (cmd.path.length > 0 && cmd.path[0] >= 0 && cmd.path[0] < 0x10000) {
           shared.observedCommands.add(player.normalizePathKey(cmd.path));
@@ -1562,6 +1612,11 @@ async function runSceneUnit(
         return origCommand(cmd);
       },
       property: (p, value) => {
+        if (process.env.SWEEP_DEBUG_SCENE && p[0] >= 0 && p[0] < 0x10000) {
+          console.log(
+            `  [dbg-prop] path=${p.join('.')} value=${JSON.stringify(value)} excall=${player.excallAllocated} sysDepth=${player.systemCallDepth} mainFA=${player.mainFrameActionDepth} modalFront=${player.systemFrontObjects?.size} mainObjs=${player.objects[0].size} sysObjs=${player.systemObjects?.size}`,
+          );
+        }
         if (p.length > 0 && p[0] >= 0 && p[0] < 0x10000) {
           shared.observedProperties.add(player.normalizePathKey(p));
         }
@@ -1613,7 +1668,7 @@ async function runSceneUnit(
       player.vm.callScene = async (s, e = 0, p = []) => {
         if (first) {
           first = false;
-          return player.vm.run(s, typeof e === 'number' ? e : 0);
+          return player.vm.run(s, e);
         }
         return origCallScene(s, e, p);
       };
@@ -2306,8 +2361,38 @@ async function main() {
 
     for (const sc of sysScenes) {
       const isExcall = sc.startsWith('__sys_') && sc !== '__sys_menu';
+      // __sys_dialog's real entry is the MSGBK.LOAD_CALL label
+      // ("$$call_backlog_jump_dialog" in anemoi Gameexe.dat), not entry 0.
+      // Even at the label, a bare entry leaves front objects 400+ behind:
+      // the real backlog-jump caller (player.ts callSystemScene) supplies
+      // historyTarget and a checkpoint restore after YES that replaces the
+      // stage, which this harness does not emulate. That residual
+      // mainObjectsMutated is a harness-context artifact, not a leak in
+      // the shipped backlog-jump flow.
+      const loadCall = (game.config.get('MSGBK.LOAD_CALL') ?? '')
+        .split(',')
+        .map((part) => part.trim().split('"')[1] ?? '');
+      let entry = 0;
+      if (loadCall[0] === sc && loadCall[1]) {
+        // Resolve the exported label to its numeric entry index (vm.run only
+        // takes numeric entries; vm.callScene resolves labels itself).
+        const script = game.pack.scene(sc);
+        const exported = game.pack.commandNames.findIndex(
+          (name, i) =>
+            name === loadCall[1] && game.pack.sceneNames[game.pack.commandScenes[i * 2]] === sc,
+        );
+        const offset =
+          exported >= 0
+            ? game.pack.commandScenes[exported * 2 + 1]
+            : script.commandNames
+              ? script.commands[script.commandNames.indexOf(loadCall[1])]
+              : undefined;
+        const idx = offset !== undefined ? script.entries.indexOf(offset) : -1;
+        if (idx >= 0) entry = idx;
+      }
       const r = await runSceneUnit(game, files, getG00Meta, shared, {
         scene: sc,
+        entry,
         isExcall,
         maxCommands: 8000,
         maxPages: 40,
@@ -2317,7 +2402,14 @@ async function main() {
       });
       totalCmds += r.cmds;
       if (r.runtimeError) runtimeErrors.push({scene: sc, err: r.runtimeError.split('\n')[0]});
-      if (r.excallLeaks.length) excallLeaks.push({scene: sc, leaks: r.excallLeaks});
+      if (r.excallLeaks.length)
+        excallLeaks.push({
+          scene: sc,
+          leaks: r.excallLeaks,
+          stoppedReason: r.stoppedReason,
+          cmds: r.cmds,
+          pages: r.pages,
+        });
       nanErrors.push(...r.nanViolations);
     }
 
@@ -2700,6 +2792,8 @@ async function main() {
     totalScenes: game.pack.sceneNames.length,
     uniqueCommands: shared.observedCommands.size,
     uniqueProperties: shared.observedProperties.size,
+    observedCommands: [...shared.observedCommands].sort(),
+    observedProperties: [...shared.observedProperties].sort(),
     unhandledCommands: [...shared.unhandledCommands.entries()],
     unhandledProperties: [...shared.unhandledProperties.entries()],
     unknownDisplayMethods: [...shared.unknownDisplayMethods],
