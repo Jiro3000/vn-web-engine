@@ -87,6 +87,10 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-dom-input-parity.test.mjs',
   'tests/siglus-mutation-killers.test.mjs',
   'tests/siglus-cross-version-contracts.test.mjs',
+  'tests/siglus-ssr-phase1.test.mjs',
+  'tests/siglus-ssr-phase2.test.mjs',
+  'tests/siglus-ssr-phase3.test.mjs',
+  'tests/siglus-reference-pages.test.mjs',
 ];
 
 /**
@@ -289,19 +293,19 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.object-hover-after-rebuild',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-input.ts',
     area: 'display/objbutton',
     description: 'Leave the old hover state in place after replacing the stage DOM',
     target:
-      'this.trackHoveredButton(target && this.stage.contains(target) ? target : null);\n  }\n\n  buttonState(',
-    replacement: 'void target;\n  }\n\n  buttonState(',
+      '  trackHovered(state, target && state.stage.contains(target) ? target : null);\n}\n\nexport function siglusTrackHoveredButton(',
+    replacement: '  void target;\n}\n\nexport function siglusTrackHoveredButton(',
   },
   {
     id: 'display.object-hover-retain-highlight',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-input.ts',
     area: 'display/objbutton',
     description: 'Leave a live stage button painted as hovered after losing the hit',
-    target: "void this.objectButtonViews?.get(previous)?.paint?.('rest');",
+    target: "void state.objectButtonViews?.get(previous)?.paint?.('rest');",
     replacement: 'void previous;',
   },
   {
@@ -571,23 +575,23 @@ export const MUTATION_CATALOG = [
   // --- display.ts ---
   {
     id: 'display.wheel-sign',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-input.ts',
     area: 'display',
     description: 'Invert mouse.wheel delta sign (+Math.sign -> -Math.sign)',
-    target: 'this.wheelDelta += Math.sign(event.deltaY);',
-    replacement: 'this.wheelDelta -= Math.sign(event.deltaY);',
+    target: 'state.wheelDelta += Math.sign(event.deltaY);',
+    replacement: 'state.wheelDelta -= Math.sign(event.deltaY);',
   },
   {
     id: 'display.hover-se-dedup',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-input.ts',
     area: 'display',
     description: 'Drop hover SE deduplication guard in enterButtonHover',
-    target: 'if (this.hoveredControlKey === key) return;',
-    replacement: 'if (false && this.hoveredControlKey === key) return;',
+    target: 'if (state.hoveredControlKey === key) return;',
+    replacement: 'if (false && state.hoveredControlKey === key) return;',
   },
   {
     id: 'display.leave-hover-inert-guard',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-input.ts',
     area: 'display',
     description: 'Drop detached/inert node guard in leaveButtonHover',
     target: "if (!element.isConnected || element.closest('[inert]')) return;",
@@ -1015,42 +1019,40 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.clear-input-clears-keys',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-input.ts',
     area: 'minigame-input',
     description:
       'input.clear() (0x6c0e20) must clear keyboard edges via clearKeyInput() as well as mouse edges (disc-026)',
-    target: `  clearInput(reset = false): void {
-    this.clearMouseInput(reset);
-    this.clearKeyInput(reset);
-  }`,
-    replacement: `  clearInput(reset = false): void {
-    this.clearMouseInput(reset);
-    if (reset) this.clearKeyInput(reset);
-  }`,
+    target: `  const key = methodOf(state, 'clearKeyInput');
+  if (key) key.call(state, reset);
+  else siglusClearKeyInput(state, reset);`,
+    replacement: `  const key = methodOf(state, 'clearKeyInput');
+  if (reset && key) key.call(state, reset);
+  else if (reset) siglusClearKeyInput(state, reset);`,
   },
   {
     id: 'display.consumed-pointer-per-pointer',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-input.ts',
     area: 'dom-input',
     description:
       'A consumed trailing click belongs to one pointerId; clearing all consumption loses the other in-flight press (DOM parity hazard 5)',
-    target: '      pointers.delete(pointerId);',
-    replacement: '      pointers.clear();',
+    target: '    pointers.delete(pointerId);',
+    replacement: '    pointers.clear();',
   },
   {
     id: 'display.held-release-left-only',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-input.ts',
     area: 'dom-input',
     description:
       'heldButton is armed only by a left-button pointerdown; a right release sharing the mouse pointerId must not decide it (DOM parity hazard 1)',
-    target: `        // heldButton is only ever armed by a left-button content pointerdown.
-        if (event.button !== 0) return;`,
-    replacement: `        // heldButton is only ever armed by a left-button content pointerdown.
-        if (false) return;`,
+    target: `      // heldButton is only ever armed by a left-button content pointerdown.
+      if (event.button !== 0) return;`,
+    replacement: `      // heldButton is only ever armed by a left-button content pointerdown.
+      if (false) return;`,
   },
   {
     id: 'display.track-pointer-rebuild-hit',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-input.ts',
     area: 'dom-input',
     description:
       'After a layer rebuild the release targets the common ancestor; skipping the pointerup re-hit-test loses the replacement hover (DOM parity hazard 1)',
@@ -1059,17 +1061,17 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.cancel-tracked-pointer-only',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-input.ts',
     area: 'dom-input',
     description:
       'Only a pointercancel for a tracked pointer resets held mouse input; an unrelated touch cancel must not drop the mouse press (DOM parity hazard 3)',
-    target: `          if (
-            !wasLeftPointer &&
-            this.buttonPointers.get(2) !== event.pointerId &&
-            this.heldButton?.pointerId !== event.pointerId
-          )
-            return;`,
-    replacement: '          if (false) return;',
+    target: `        if (
+          !wasLeftPointer &&
+          state.buttonPointers.get(2) !== event.pointerId &&
+          state.heldButton?.pointerId !== event.pointerId
+        )
+          return;`,
+    replacement: '        if (false) return;',
   },
   {
     id: 'weather.particle-canvas-pointer-events',
@@ -1530,9 +1532,9 @@ export const MUTATION_CATALOG = [
     description:
       'evalObjectIntEvent must return undefined on unknown easing != 0,1,2 (disc-058, 0x5d3d40)',
     target:
-      '  if (ev.easing === 2) {\n    const rem = t - ev.duration;\n    return siglusTruncateInt32(ev.target - (delta * rem * rem) / ev.duration / ev.duration);\n  }\n  return undefined;',
+      '  if (ev.easing === 2) {\n    const rem = (t - ev.duration) | 0;\n    return siglusTruncateInt32(ev.target - (delta * rem * rem) / ev.duration / ev.duration);\n  }\n  return undefined;',
     replacement:
-      '  if (ev.easing === 2) {\n    const rem = t - ev.duration;\n    return siglusTruncateInt32(ev.target - (delta * rem * rem) / ev.duration / ev.duration);\n  }\n  return ev.target;',
+      '  if (ev.easing === 2) {\n    const rem = (t - ev.duration) | 0;\n    return siglusTruncateInt32(ev.target - (delta * rem * rem) / ev.duration / ev.duration);\n  }\n  return ev.target;',
   },
   {
     id: 'player.intevent-loop-preserves-base',
@@ -1630,8 +1632,8 @@ export const MUTATION_CATALOG = [
     area: 'player/audio',
     description: 'bgm.play with wait_flag=1 must force loop=false (disc-062, 0x563ce0)',
     target:
-      '      const loop = waitFlag ? false : Boolean(named(1) ?? (member === 0 || member === 16));',
-    replacement: '      const loop = Boolean(named(1) ?? (member === 0 || member === 16));',
+      'const loop = waitFlag ? false : Boolean(named(1) ?? (member === 0 || member === 16));',
+    replacement: 'const loop = Boolean(named(1) ?? (member === 0 || member === 16));',
   },
   {
     id: 'player.script-75-flag-only',
@@ -1698,8 +1700,8 @@ export const MUTATION_CATALOG = [
     area: 'player/world',
     description:
       'stage.world_list alloc (member 8 elem 1) must push the old count (0x566771..0x566782)',
-    target: '        worlds.push(freshWorld());\n        return index;',
-    replacement: '        worlds.push(freshWorld());\n        return index + 1;',
+    target: '        worlds.push(world);\n        return index;',
+    replacement: '        worlds.push(world);\n        return index + 1;',
   },
   {
     id: 'player.koe-dont-stop-script-flags',
@@ -5217,12 +5219,12 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'fxcomp.display-clamp-not-wrap',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-stage.ts',
     area: 'display/screen',
     description: 'Clamp animated color currents to [0,255] instead of the movzx low byte (0x61fd9c)',
-    target: '          const clamped = prop >= 3 && prop <= 13 ? Math.trunc(v) & 0xff : Math.trunc(v);',
+    target: '        const clamped = prop >= 3 && prop <= 13 ? Math.trunc(v) & 0xff : Math.trunc(v);',
     replacement:
-      '          const clamped =\n            prop >= 3 && prop <= 13 ? Math.max(0, Math.min(255, Math.trunc(v))) : Math.trunc(v);',
+      '        const clamped =\n          prop >= 3 && prop <= 13 ? Math.max(0, Math.min(255, Math.trunc(v))) : Math.trunc(v);',
   },
   {
     id: 'fxcomp.matrix-dark-sign',
