@@ -386,7 +386,12 @@ export function siglusLoadObjectGan(object: DrawObject, args: readonly Argument[
 }
 
 /** object.start_gan (0x1000001, 0x55c994 -> 0x6923b0): (sequence, loop);
- * the sequence is stored as a dword at +0x28 (0x6923b6). */
+ * the sequence is stored as a dword at +0x28 (0x6923b6). The dispatcher
+ * branches on the overload id in argstruct+0 (edi at 0x55c994): overload 0
+ * reads sequence=slot0/loop=slot1, overload 1 also reads real=slot2, and
+ * overload >=2 (the no-arg form) skips both reads with eax=0/loop byte
+ * preset to 1 at 0x55c996. The TS VM discards the overload word, so the
+ * no-arg shape is recovered from args.length below. */
 export function siglusStartObjectGan(object: DrawObject, args: readonly Argument[]): void {
   object.gan = {
     file: object.gan?.file || object.name,
@@ -394,6 +399,7 @@ export function siglusStartObjectGan(object: DrawObject, args: readonly Argument
     loop: Boolean(argNumber(args, 1)),
     started: performance.now(),
   };
+  if (args.length === 0) object.gan.loop = true;
 }
 
 // --- Emote ----------------------------------------------------------------
