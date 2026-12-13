@@ -468,7 +468,7 @@ test('Accurate dispatch-coverage resolver distinguishes implemented non-case han
   assert.equal(resolveDispatchImplemented('command', '83.1.-1.*.2', sourceText).implemented, true);
   assert.equal(
     resolveDispatchImplemented('command', '65.13.89', sourceText).handler,
-    'src/engines/siglus/player.ts#command',
+    'src/engines/siglus/command-router.ts#siglusDispatchCommand',
   );
   assert.equal(resolveDispatchImplemented('command', '65.13.96', sourceText).implemented, false);
   // OS-only platform_boundary stubs and nonexistent opcodes MUST return implemented=false

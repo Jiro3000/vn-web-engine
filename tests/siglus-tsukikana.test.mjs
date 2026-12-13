@@ -29,15 +29,18 @@ test('Tsukikana engine fixes: global 115, cgtable 78.*, pcmevent 52.* oneshot/lo
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
   const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
 
+  // Global dispatch moved to command-router.ts in slice 08 (player.ts keeps the delegate)
+  const commandRouterSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'command-router.ts'), 'utf8');
+
   // 1. Native 0x54f140 / 0x650bd0: global 115 (0x73) triggers pageInput(true)
-  assert.match(playerSrc, /case 115:[\s\S]{0,200}await this\.pageInput\(true\)/);
+  assert.match(commandRouterSrc, /case 115:[\s\S]{0,200}await state\.pageInput\(true\)/);
 
   // 2. Native 0x559a80: cgtable root 78 full command surface (1, 2, 3, 4, 5, 6, 7, 8, 9)
-  assert.match(playerSrc, /if \(root === 78\)/);
-  assert.match(playerSrc, /if \(member === 1\)/);
-  assert.match(playerSrc, /if \(member === 3\)/);
-  assert.match(playerSrc, /if \(member === 4\) return this\.cgEntryFlags\?\.length \?\? 0;/);
-  assert.match(playerSrc, /if \(member === 9\)/);
+  assert.match(commandRouterSrc, /if \(root === 78\)/);
+  assert.match(commandRouterSrc, /if \(member === 1\)/);
+  assert.match(commandRouterSrc, /if \(member === 3\)/);
+  assert.match(commandRouterSrc, /if \(member === 4\) return state\.cgEntryFlags\?\.length \?\? 0;/);
+  assert.match(commandRouterSrc, /if \(member === 9\)/);
 
   // 3. Native 0x55fe50: pcmevent[slot] modes 0 (oneshot), 1 (loop), 4/6 (wait), 5 (check)
   assert.match(playerSrc, /private startPcmEventSequence\(/);

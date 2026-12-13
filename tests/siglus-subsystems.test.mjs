@@ -564,7 +564,7 @@ test('consolidation: contract-audit and inventory ledger inspect every extracted
   expectHandler('command', '70.25.-1.*.0', 'display-quake.ts#siglusStartQuake');
   expectHandler('command', '53.-1.*.1', 'frame-actions.ts#siglusFrameActionKey');
   expectHandler('command', '86.0.1', 'input-state.ts#evalSiglusConfirmCancelInput');
-  expectHandler('command', '62', 'player.ts#command');
+  expectHandler('command', '62', 'command-router.ts#siglusDispatchCommand');
   expectHandler('command', '108', 'namae-cgtable.ts#resolveSiglusNamae');
   expectHandler('command', '54', 'system-commands.ts#siglusTimewaitCommand');
   expectHandler('command', '55', 'system-commands.ts#siglusTimewaitCommand');

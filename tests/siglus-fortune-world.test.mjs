@@ -126,7 +126,9 @@ test('player.ts & display.ts implement cgtable (78.2), OBJECT.<n>.SAVE=0, _sound
   assert.match(namaeCgtableSrc, /parseCgTable/);
   assert.match(playerSrc, /loadSiglusCgTable\(/);
   assert.match(playerSrc, /localStorage\.getItem\(game\.saveKey \+ ':cgtable'\)/);
-  assert.match(playerSrc, /if \(root === 78\)/);
+  // cgtable root-78 dispatch moved to command-router.ts in slice 08
+  const commandRouterSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'command-router.ts'), 'utf8');
+  assert.match(commandRouterSrc, /if \(root === 78\)/);
   assert.match(playerSrc, /parseNoSaveObjectIds\(config\)/);
   // OBJECT.<n>.SAVE=0 filter moved to save-restore.ts in slice 17 (player.ts keeps the parsed set)
   const saveRestoreSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'save-restore.ts'), 'utf8');
@@ -135,11 +137,11 @@ test('player.ts & display.ts implement cgtable (78.2), OBJECT.<n>.SAVE=0, _sound
     'case 69: // global.koe_check',
     'case 85: // global.koe_wait',
     'case 99: // global.koe_wait_key',
-    'case 87:\n        case 88:\n        case 89: {',
-    "if (member === 8 || member === 10) return this.waitAudio('se', member === 10);",
-    "if (member === 11) return this.audio.channelState('se');",
+    'case 87:\n      case 88:\n      case 89: {',
+    "if (member === 8 || member === 10) return state.waitAudio('se', member === 10);",
+    "if (member === 11) return state.audio.channelState('se');",
   ]) {
-    assert.ok(playerSrc.includes(needle), `player.ts missing expected handler: ${needle}`);
+    assert.ok(commandRouterSrc.includes(needle), `command-router.ts missing expected handler: ${needle}`);
   }
   const audioDispatchSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'audio-dispatch.ts'), 'utf8');
   assert.ok(

@@ -369,6 +369,7 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   const displayStageSrc = loadExtracted('display-stage.ts');
   const saveRestoreSrc = loadExtracted('save-restore.ts');
   const screenEffectsSrc = loadExtracted('screen-effects.ts');
+  const commandRouterSrc = loadExtracted('command-router.ts');
   if (PLATFORM_BOUNDARY_PATHS.has(pathStr)) {
     return {implemented: false, handler: 'platform_boundary'};
   }
@@ -419,10 +420,14 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     const last = Number(parts.at(-1));
     if (rootNum === 32 && parts[1] === '3' && last === 8) {
       return {
-        implemented: playerSrc.includes(
-          'if (root === 32 && member === 3 && path.length === 3 && path[2] === 8)',
-        ),
-        handler: 'src/engines/siglus/player.ts#command',
+        implemented:
+          playerSrc.includes(
+            'if (root === 32 && member === 3 && path.length === 3 && path[2] === 8)',
+          ) ||
+          commandRouterSrc.includes(
+            'if (root === 32 && member === 3 && path.length === 3 && path[2] === 8)',
+          ),
+        handler: 'src/engines/siglus/command-router.ts#siglusDispatchCommand',
       };
     }
     if ((rootNum === 34 || rootNum === 35) && parts[1] === '-1') {
@@ -436,8 +441,12 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       ([1, 3, 8, 9, 10].includes(last) ||
         (rootNum === 31 &&
           last === 10 &&
-          playerSrc.includes('if (root === 31 && member === 10)')) ||
-        (rootNum === 32 && last === 10 && playerSrc.includes('if (root === 32 && member === 10)')));
+          (playerSrc.includes('if (root === 31 && member === 10)') ||
+            commandRouterSrc.includes('if (root === 31 && member === 10)'))) ||
+        (rootNum === 32 &&
+          last === 10 &&
+          (playerSrc.includes('if (root === 32 && member === 10)') ||
+            commandRouterSrc.includes('if (root === 32 && member === 10)'))));
     return {implemented: ok, handler: 'src/engines/siglus/vm.ts#execute'};
   }
 
@@ -567,9 +576,9 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     const mathBody =
       mathStart >= 0
         ? systemCommandsSrc.slice(mathStart, mathEnd > mathStart ? mathEnd : undefined)
-        : playerSrc.slice(
-            playerSrc.indexOf('if (root === 39 && member === 0)'),
-            playerSrc.indexOf('if (root === 42) {'),
+        : commandRouterSrc.slice(
+            commandRouterSrc.indexOf('if (root === 39) {'),
+            commandRouterSrc.indexOf('if (root === 42) {'),
           );
     return {
       implemented: new RegExp(`member === ${m}\\b`).test(mathBody),
@@ -590,9 +599,9 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       '\n' +
       playerSrc.slice(0, headerEnd > 0 ? headerEnd : 5000) +
       '\n' +
-      playerSrc.slice(
-        playerSrc.indexOf('if (root === 63) {'),
-        playerSrc.indexOf('if (root === 64 && (member === 0'),
+      commandRouterSrc.slice(
+        commandRouterSrc.indexOf('if (root === 63) {'),
+        commandRouterSrc.indexOf('if (root === 64) {'),
       );
     const menuStarts = [
       ...sysBody.matchAll(
@@ -623,18 +632,20 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   }
 
   // EXCALL.script has a separate font and joypad override table (0x54d42c).
+  // The dispatch slice lives in command-router.ts (slice 08); player.ts
+  // keeps only the thin SiglusPlayer.prototype.command delegate.
   if (rootNum === 65 && parts[1] === '13') {
-    const start = playerSrc.indexOf('if (member === 13 && path.length === 3)');
-    const end = playerSrc.indexOf('member === 7 &&', start);
+    const start = commandRouterSrc.indexOf('if (member === 13 && path.length === 3)');
+    const end = commandRouterSrc.indexOf('member === 7 &&', start);
     const op = Number(parts[2]);
-    const body = playerSrc.slice(start, end);
+    const body = commandRouterSrc.slice(start, end);
     return {
       implemented:
         start >= 0 &&
         end > start &&
         parts.length === 3 &&
         new RegExp(`\\b(?:case ${op}:|operation === ${op}\\b)`).test(body),
-      handler: 'src/engines/siglus/player.ts#command',
+      handler: 'src/engines/siglus/command-router.ts#siglusDispatchCommand',
     };
   }
   if (rootNum === 64) {
@@ -647,9 +658,9 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       '\n' +
       playerSrc.slice(0, headerEnd > 0 ? headerEnd : 5000) +
       '\n' +
-      playerSrc.slice(
-        playerSrc.indexOf('if (root === 64) {'),
-        playerSrc.indexOf('if (root === 97) {'),
+      commandRouterSrc.slice(
+        commandRouterSrc.indexOf('if (root === 64) {'),
+        commandRouterSrc.indexOf('if (root === 97) {'),
       );
     const ok =
       new RegExp(`\\b${m}\\b`).test(scriptBody) || (m >= 60 && m <= 65) || (m >= 83 && m <= 95);
@@ -666,11 +677,12 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
           ? parts[1] === '7' &&
             (playerSrc.includes('page === 65 && list === 7') ||
               objectPropertiesSrc.includes('page === 65 && list === 7'))
-          : playerSrc.includes('if (root === 65) {'),
+          : playerSrc.includes('if (root === 65) {') ||
+            commandRouterSrc.includes('if (root === 65) {'),
       handler:
         kind === 'property' && parts[1] === '7'
           ? 'src/engines/siglus/object-properties.ts#siglusProperty'
-          : 'src/engines/siglus/player.ts#command',
+          : 'src/engines/siglus/command-router.ts#siglusDispatchCommand',
     };
   }
 
@@ -712,7 +724,7 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   if (
     systemHandler &&
     systemCommandsSrc.includes('function ' + systemHandler + '(') &&
-    playerSrc.includes(systemHandler + '(')
+    (playerSrc.includes(systemHandler + '(') || commandRouterSrc.includes(systemHandler + '('))
   ) {
     extracted = {ok: true, handler: 'src/engines/siglus/system-commands.ts#' + systemHandler};
   } else if (audioDispatchFns[rootNum] && audioDispatchSrc.includes(audioDispatchFns[rootNum])) {
@@ -772,9 +784,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     extracted = {ok: true, handler: 'src/engines/siglus/save-restore.ts#siglusCaptureSave'};
   }
   if (parts.length === 1) {
-    const cmdRegion = playerSrc.slice(
-      playerSrc.indexOf('private async command('),
-      playerSrc.indexOf('private async playSystemSound('),
+    const cmdRegion = commandRouterSrc.slice(
+      commandRouterSrc.indexOf('export async function siglusDispatchCommand('),
     );
     const ok =
       new RegExp(`\\b(?:root === ${rootNum}|case ${rootNum}:)`).test(cmdRegion) ||
@@ -782,12 +793,14 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       (extracted?.ok ?? false);
     return {
       implemented: ok,
-      handler: extracted ? extracted.handler : 'src/engines/siglus/player.ts#command',
+      handler: extracted
+        ? extracted.handler
+        : 'src/engines/siglus/command-router.ts#siglusDispatchCommand',
     };
   }
   const hasRoot =
     new RegExp(`\\b(?:root === ${rootNum}|page === ${rootNum}|path\\[0\\] === ${rootNum})\\b`).test(
-      playerSrc,
+      playerSrc + '\n' + commandRouterSrc,
     ) ||
     (extracted?.ok ?? false);
   return {
@@ -1392,7 +1405,7 @@ export function resolveAnchorForPath(pathStr) {
     return {
       anchor: 'dispatcher.excall',
       name: 'excall.script',
-      ts: ['src/engines/siglus/player.ts'],
+      ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/command-router.ts'],
     };
   }
   return (

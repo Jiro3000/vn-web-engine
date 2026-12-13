@@ -2461,7 +2461,10 @@ test('Audit C: player.ts/save-restore.ts persists bgmtable, pcmEvents, namaeValu
   assert.match(playerSrc, /localStorage\.getItem\(game\.saveKey \+ ':bgmtable'\)/);
   assert.match(playerSrc, /recordBgmListened\(/);
   assert.match(saveRestoreSrc, /setMessageFilterFile\(/);
-  assert.match(playerSrc, /setObjectMaskOffset\(/);
+  // Mask intevent dispatch (incl. setObjectMaskOffset) moved to
+  // command-router.ts in slice 08; player.ts keeps the delegate.
+  const commandRouterSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'command-router.ts'), 'utf8');
+  assert.match(commandRouterSrc, /setObjectMaskOffset\(/);
   assert.match(saveRestoreSrc, /saveObjectMasks\(/);
   assert.match(saveRestoreSrc, /restoreObjectMasks\(/);
   assert.match(objectMediaCommandsSrc, /object\.buttonState = 'select'/);
@@ -2588,7 +2591,8 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
   );
   assert.match(wipePipelineSrc, /const frontPath = \[38, \.\.\.action\.path\.slice\(1\)\]/);
   // 2. Mask x_eve/y_eve intevents & unreached commands (object.free, bgm.wait, auto_mode, msg_back, owari)
-  assert.match(playerSrc, /root === 135 &&[\s\S]*path\[3\] === 2 \|\| path\[3\] === 3/);
+  const commandRouterSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'command-router.ts'), 'utf8');
+  assert.match(commandRouterSrc, /root === 135 &&[\s\S]*path\[3\] === 2 \|\| path\[3\] === 3/);
   assert.match(objectCommandsSrc, /if \(command === 35\)/);
   assert.match(objectCommandsSrc, /if \(command === 36\)/);
   const audioDispatchSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'audio-dispatch.ts'), 'utf8');
@@ -2612,7 +2616,7 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
   // 4. input.next yields a frame even outside system scenes & keys record outside systemInput
   //    (DOM wiring body moved to display-input.ts in slice 19; display.ts keeps delegates)
   const displayInputSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display-input.ts'), 'utf8');
-  assert.match(playerSrc, /await this\.nextInput\(true\)/);
+  assert.match(commandRouterSrc, /await state\.nextInput\(true\)/);
   assert.match(displayInputSrc, /const pushKey = \(index: number, down: boolean\): void =>/);
   // 5. Zero-dimension drawImage guards
   assert.match(displaySrc, /if \(graphic\.width > 0 && graphic\.height > 0\)/);
@@ -2657,15 +2661,17 @@ test('Native G_excall / excall_flag / G_syscom xref sweep invariants in player.t
     /if \(member === 235\)[\s\S]*?await releaseSystemObjectsOf\(state\);/,
   );
   // 5. Native 0x56aba0 / 0x6a7e50 / 0x6a7ff0: wipe_end (33) and mask_wipe_all (50) handled
-  assert.match(playerSrc, /case 33:[\s\S]*?this\.display\.finishWipe\(\);/);
-  assert.match(playerSrc, /case 50:[\s\S]*?case 51:/);
+  // (global dispatch moved to command-router.ts in slice 08)
+  const commandRouterSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'command-router.ts'), 'utf8');
+  assert.match(commandRouterSrc, /case 33:[\s\S]*?state\.display\.finishWipe\(\);/);
+  assert.match(commandRouterSrc, /case 50:[\s\S]*?case 51:/);
   // 6. Native 1.1.141.3 0x54d24e (0x54d42c): excall.script font overrides (0x57..0x5f = 87..95)
   assert.match(
-    playerSrc,
+    commandRouterSrc,
     /case 88:\s*return font\.name \?\? '';\s*case 89:\s*font\.name = undefined;\s*return 0;/,
   );
-  assert.match(playerSrc, /case 92:\s*return font\.bold \?\? -1;/);
-  assert.match(playerSrc, /case 95:\s*return font\.shadow \?\? -1;/);
+  assert.match(commandRouterSrc, /case 92:\s*return font\.bold \?\? -1;/);
+  assert.match(commandRouterSrc, /case 95:\s*return font\.shadow \?\? -1;/);
   // 7. Native 0x625960 / 0x624dd0 / 0x6614b0 / 0x6615a0: cancel skip & auto on right-click, hide, backlog
   // (waitAtPage body moved to scene-runner.ts in slice 18; player.ts keeps the delegate)
   const sceneRunnerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'scene-runner.ts'), 'utf8');
@@ -2676,7 +2682,7 @@ test('Native G_excall / excall_flag / G_syscom xref sweep invariants in player.t
   // 8. Native 0x623b80: VK_SPACE (0x20) toggles hide_mwnd without advancing dialogue
   assert.match(playerSrc, /0x623b80[\s\S]{0,600}this\.setUserMessageHidden\(true\)/);
   // 9. Native 0x54f140 / 0x650bd0 (global 115), 0x559a80 (cgtable 78.*), 0x55fe50 (pcmevent 52.* oneshot/loop)
-  assert.match(playerSrc, /case 115:[\s\S]{0,200}await this\.pageInput\(true\)/);
+  assert.match(commandRouterSrc, /case 115:[\s\S]{0,200}await state\.pageInput\(true\)/);
   assert.match(playerSrc, /private startPcmEventSequence\(/);
 });
 

@@ -80,6 +80,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-object-properties.test.mjs',
   'tests/siglus-save-slots.test.mjs',
   'tests/siglus-save-restore-module.test.mjs',
+  'tests/siglus-command-router.test.mjs',
   'tests/siglus-scene-runner.test.mjs',
   'tests/siglus-save-equivalence.test.mjs',
   'tests/siglus-screen-effects.test.mjs',
@@ -119,17 +120,17 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'sweep.root60-returns-value',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'sweep-globals',
     description: 'Root 60 at 0x551e30 is a bare success return; returning -1 breaks the no-op',
     target:
-      'case 60: // Native 1.1.141.3 dispatches directly to the success return at 0x551e30.\n          return 0;',
+      "case 60: // Native 1.1.141.3 dispatches directly to the success return at 0x551e30.\n        return 0;",
     replacement:
-      'case 60: // Native 1.1.141.3 dispatches directly to the success return at 0x551e30.\n          return -1;',
+      "case 60: // Native 1.1.141.3 dispatches directly to the success return at 0x551e30.\n        return -1;",
   },
   {
     id: 'sweep.color-default-minus-one',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'sweep-globals',
     description: 'Root 17 with no arg stores -1 at mwnd +0xfc (0x554d7a), not 0',
     target: 'const color = args.length ? n(0) : -1;',
@@ -137,7 +138,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'sweep.key-bound-off-by-one',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'sweep-input',
     description: 'Key dispatcher rejects vk>0xff unsigned at 0x55302d; admitting 256 samples it',
     target: 'if (key < 0 || key >= 256) return 0;',
@@ -427,7 +428,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.default-fan-mask-resolution',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'player/wipe',
     description: 'Use a low-resolution mask when the script omits the fan options',
     target: 'if (wipeType === 60) {',
@@ -736,7 +737,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.database-check-item-member',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'player/database',
     description: 'Reintroduce off-by-one member ID (3 -> 2) for database.check_item_no',
     target: 'if (path[3] === 3) return Number(db.hasRow(n(0)));',
@@ -1157,12 +1158,12 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.quake-compass-bounds',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'player/screen',
     description:
       'quake dir_idx outside [0..7] must yield [0, 0] rather than wrapping (disc-033, 0x60a3a0)',
-    target: '            dirIdx >= 0 && dirIdx <= 7 ? directions[dirIdx]! : [0, 0];',
-    replacement: '            directions[dirIdx & 7]!;',
+    target: "          dirIdx >= 0 && dirIdx <= 7 ? directions[dirIdx]! : [0, 0];",
+    replacement: "          directions[dirIdx & 7]!;",
   },
   {
     id: 'display.quake-zoom-formula',
@@ -1183,11 +1184,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.wipe-default-500ms',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'player/global',
     description: 'global.wipe (7/23) omitted duration must default to 500ms (disc-034, 0x56e0d0)',
-    target: '          const duration = wipeType === 1 ? 0 : Number(parameter(1) ?? 500);',
-    replacement: '          const duration = wipeType === 1 ? 0 : Number(parameter(1) ?? 0);',
+    target: "        const duration = wipeType === 1 ? 0 : Number(parameter(1) ?? 500);",
+    replacement: "        const duration = wipeType === 1 ? 0 : Number(parameter(1) ?? 0);",
   },
   {
     id: 'player.local-extra-switch-default',
@@ -1210,12 +1211,12 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.mask-wipe-named-time',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'player/wipe',
     description:
       'mask_wipe (50/51) must honor named arg 1 (time) over positional default (disc-036, 0x56e0d0)',
-    target: '          const rawTime = Number(named(1) ?? (positional >= 3 ? args[2] : 500));',
-    replacement: '          const rawTime = Number(positional >= 3 ? args[2] : 500);',
+    target: "        const rawTime = Number(named(1) ?? (positional >= 3 ? args[2] : 500));",
+    replacement: "        const rawTime = Number(positional >= 3 ? args[2] : 500);",
   },
   {
     id: 'player.effect-event-loop-turn',
@@ -1253,12 +1254,12 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.quake-start-all-order',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'player/screen',
     description:
       'screen.quake start_all (ops 4..7) and endOrder >= mwndOrder must set shakeAll=true (disc-038, 0x54ea00)',
-    target: '        const shakeAll = endOrder >= mwndOrder || beginOrder < 0;',
-    replacement: '        const shakeAll = false;',
+    target: "      const shakeAll = endOrder >= mwndOrder || beginOrder < 0;",
+    replacement: "      const shakeAll = false;",
   },
   {
     id: 'display.composite-revsub-clamp',
@@ -1291,22 +1292,22 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.mask-eve-wait-mode0',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'player/mask',
     description:
       'mask.x_eve/y_eve wait (op 4/10) must only delay on one-shot mode===0 events (disc-041/069)',
-    target: '        const ev = this.maskEvents.get(evKey);\n        if (ev && ev.mode === 0) {',
-    replacement: '        const ev = this.maskEvents.get(evKey);\n        if (ev) {',
+    target: "      const ev = state.maskEvents.get(evKey);\n      if (ev && ev.mode === 0) {",
+    replacement: "      const ev = state.maskEvents.get(evKey);\n      if (ev) {",
   },
   {
     id: 'player.mask-eve-loop-mode',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'player/mask',
     description:
       'mask.x_eve/y_eve loop/turn (op 1/2/8/9) must record mode 1/2 rather than mode 0 (disc-041)',
     target:
-      '          const ev: ObjectIntEvent = {\n            mode: op === 1 || op === 8 ? 1 : 2,',
-    replacement: '          const ev: ObjectIntEvent = {\n            mode: 0,',
+      "        const ev: ObjectIntEvent = {\n          mode: op === 1 || op === 8 ? 1 : 2,",
+    replacement: "        const ev: ObjectIntEvent = {\n          mode: 0,",
   },
   {
     id: 'player.object-click-disable-dirty',
@@ -1330,13 +1331,13 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.capture-to-file-dimensions',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'player/capture',
     description:
       'global.capture_to_file (144) must honor named(3)=width and named(4)=height (disc-044, 0x54fc20)',
     target:
-      '          const width = Math.max(0, namedNum(3, 0));\n          const height = Math.max(0, namedNum(4, 0));',
-    replacement: '          const width = 0;\n          const height = 0;',
+      "        const width = Math.max(0, namedNum(3, 0));\n        const height = Math.max(0, namedNum(4, 0));",
+    replacement: "        const width = 0;\n        const height = 0;",
   },
   {
     id: 'player.wipe-start-time-phase',
@@ -1875,11 +1876,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.g-init-clears-gallery',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'player/intlist',
     description: 'G.init (32.10) must clear galleryFlags (disc-090, 0x560c70)',
-    target: '    if (root === 32 && member === 10) {',
-    replacement: '    if (false && root === 32 && member === 10) {',
+    target: "  if (root === 32 && member === 10) {",
+    replacement: "  if (false && root === 32 && member === 10) {",
   },
   {
     id: 'player.math-limit-swap-bounds',
@@ -1919,12 +1920,12 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.keylist-bounds-256',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'player/input',
     description:
       'keylist (24.-1.key) must reject key >= 256 without querying virtualKeyState (disc-094, 0x552ff0)',
-    target: '        if (key < 0 || key >= 256) return 0;',
-    replacement: '        if (false && (key < 0 || key >= 256)) return 0;',
+    target: "      if (key < 0 || key >= 256) return 0;",
+    replacement: "      if (false && (key < 0 || key >= 256)) return 0;",
   },
   {
     id: 'player.frame-action-end-counter',
@@ -2005,14 +2006,14 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.wipe60-negative-softness',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/command-router.ts',
     area: 'player/wipe',
     description:
       'wipe mode 60 must use wipeSoftness() so negative softness maps to 0 (disc-102, 0x61c210)',
     target:
-      '              // 1.1.141.3 0x61c210: negative softness maps to 0 (sharp edge), not 1.\n              softness: wipeSoftness(softness),',
+      "            // 1.1.141.3 0x61c210: negative softness maps to 0 (sharp edge), not 1.\n            softness: wipeSoftness(softness),",
     replacement:
-      '              // 1.1.141.3 0x61c210: negative softness maps to 0 (sharp edge), not 1.\n              softness: softness < 0 || softness >= 8 ? 1 : 1 - 2 ** -softness,',
+      "            // 1.1.141.3 0x61c210: negative softness maps to 0 (sharp edge), not 1.\n            softness: softness < 0 || softness >= 8 ? 1 : 1 - 2 ** -softness,",
   },
   {
     id: 'player.qsave-requires-quick-save-cnt',

@@ -128,24 +128,26 @@ const NAMED_ARG_CONTRACTS = {
   7: {
     name: 'global.wipe',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
-    verify: ({player}) =>
-      /case 7:\s*case 23:[\s\S]{0,3000}named\(9\)[\s\S]{0,1500}named\(11\)/.test(player),
+    verify: ({commandRouter}) =>
+      /case 7:\s*case 23:[\s\S]{0,3000}named\(9\)[\s\S]{0,1500}named\(11\)/.test(commandRouter),
   },
   23: {
     name: 'global.wipe_all',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
-    verify: ({player}) =>
-      /case 7:\s*case 23:[\s\S]{0,3000}named\(9\)[\s\S]{0,1500}named\(11\)/.test(player),
+    verify: ({commandRouter}) =>
+      /case 7:\s*case 23:[\s\S]{0,3000}named\(9\)[\s\S]{0,1500}named\(11\)/.test(commandRouter),
   },
   50: {
     name: 'global.mask_wipe_all',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
-    verify: ({player}) => /case 50:[\s\S]{0,3000}named\(9\)[\s\S]{0,1500}named\(11\)/.test(player),
+    verify: ({commandRouter}) =>
+      /case 50:[\s\S]{0,3000}named\(9\)[\s\S]{0,1500}named\(11\)/.test(commandRouter),
   },
   51: {
     name: 'global.mask_wipe',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
-    verify: ({player}) => /case 50:[\s\S]{0,3000}named\(9\)[\s\S]{0,1500}named\(11\)/.test(player),
+    verify: ({commandRouter}) =>
+      /case 50:[\s\S]{0,3000}named\(9\)[\s\S]{0,1500}named\(11\)/.test(commandRouter),
   },
   76: {
     name: 'global.selbtn',
@@ -164,23 +166,24 @@ const NAMED_ARG_CONTRACTS = {
   103: {
     name: 'global.wait_wipe',
     handledIds: new Set([0]),
-    verify: ({player}) => /case 103:[\s\S]{0,600}command\.named\.indexOf\(0\)/.test(player),
+    verify: ({commandRouter}) =>
+      /case 103:[\s\S]{0,600}command\.named\.indexOf\(0\)/.test(commandRouter),
   },
   144: {
     name: 'global.capture_to_file',
     handledIds: new Set([0, 1, 2, 3, 4]),
-    verify: ({player}) =>
-      /case 144:[\s\S]{0,900}namedNum\(3,[\s\S]{0,200}namedNum\(4,/.test(player),
+    verify: ({commandRouter}) =>
+      /case 144:[\s\S]{0,900}namedNum\(3,[\s\S]{0,200}namedNum\(4,/.test(commandRouter),
   },
   145.3: {
     name: 'msgbk.add_msg',
     handledIds: new Set([0, 1, 2]),
     // Handler extracted to backlog-state.ts (native 0x555b20 -> 0x555860):
-    // player.ts keeps the `root === 145` delegation; named 0 (scene) and
+    // command-router.ts keeps the `root === 145` delegation; named 0 (scene) and
     // named 2 (no-save) drive hasValidScene/noSaveFlag there. Named 1
     // (line_no) is accepted in the handled-id set as before extraction.
-    verify: ({player, backlogState}) =>
-      /if \(root === 145\)[\s\S]{0,600}executeSiglusMsgbkCommand/.test(player) &&
+    verify: ({commandRouter, backlogState}) =>
+      /if \(root === 145\)[\s\S]{0,600}executeSiglusMsgbkCommand/.test(commandRouter) &&
       /named\.indexOf\(0\)[\s\S]{0,400}named\.indexOf\(2\)/.test(backlogState ?? ''),
   },
   '42.0': {
@@ -423,32 +426,33 @@ const STRING_RETURN_CONTRACTS = {
   },
   '65.13.88': {
     name: 'excall.script.get_font_name',
-    verify: ({player}) => /case 88:[\s\S]{0,80}font\.name/.test(player),
+    verify: ({commandRouter}) => /case 88:[\s\S]{0,80}font\.name/.test(commandRouter),
   },
   '97.-1.*.3': {
     name: 'editbox.get_text',
-    verify: ({player, systemCommands}) =>
-      /siglusEditboxCommand/.test(player) && /editBox\(/.test(systemCommands ?? ''),
+    verify: ({commandRouter, systemCommands}) =>
+      /siglusEditboxCommand/.test(commandRouter) && /editBox\(/.test(systemCommands ?? ''),
   },
   '105.-1.*.1': {
     name: 'database.get_str',
-    verify: ({player, namaeCgtable}) =>
-      /root === 105[\s\S]{0,900}getStr/.test(player) ||
+    verify: ({commandRouter, namaeCgtable}) =>
+      /root === 105[\s\S]{0,900}getStr/.test(commandRouter) ||
       /siglusDatabaseCnt|loadSiglusDatabase/.test(namaeCgtable ?? ''),
   },
   '125.10': {
     name: 'cgtable.get_name_by_flag_no',
-    verify: ({player, namaeCgtable}) =>
-      /member === 10[\s\S]{0,120}cgNameByFlag/.test(player) ||
+    verify: ({commandRouter, namaeCgtable}) =>
+      /member === 10[\s\S]{0,120}cgNameByFlag/.test(commandRouter) ||
       /cgNameByFlag/.test(namaeCgtable ?? ''),
   },
   131: {
     name: 'global.get_scene_name',
-    verify: ({player}) => /case 131:[\s\S]{0,120}command\.scene/.test(player),
+    verify: ({commandRouter}) => /case 131:[\s\S]{0,120}command\.scene/.test(commandRouter),
   },
   162: {
     name: 'global.get_last_sel_msg',
-    verify: ({player}) => /case 162:[\s\S]{0,80}lastSelectionMessage/.test(player),
+    verify: ({commandRouter}) =>
+      /case 162:[\s\S]{0,80}lastSelectionMessage/.test(commandRouter),
   },
   'object:62': {
     name: 'object.get_file_name',
@@ -474,28 +478,35 @@ const STRING_RETURN_CONTRACTS = {
 const OVERLOAD_CONTRACTS = {
   4: {name: 'global.jump', verify: ({vm}) => /path\[0\] === 4/.test(vm)},
   5: {name: 'global.farcall', verify: ({vm}) => /callScene|path\[0\] === 5|farcall/i.test(vm)},
-  7: {name: 'global.wipe', verify: ({player}) => /case 7:\s*case 23:/.test(player)},
-  12: {name: 'global.sel', verify: ({player}) => /case 12:/.test(player)},
+  7: {name: 'global.wipe', verify: ({commandRouter}) => /case 7:\s*case 23:/.test(commandRouter)},
+  12: {name: 'global.sel', verify: ({commandRouter}) => /case 12:/.test(commandRouter)},
   16: {
     name: 'global.size',
-    verify: ({player}) => /case 16:[\s\S]{0,120}args\.length \? n\(0\) : undefined/.test(player),
+    verify: ({commandRouter}) =>
+      /case 16:[\s\S]{0,120}args\.length \? n\(0\) : undefined/.test(commandRouter),
   },
   17: {
     name: 'global.color',
-    verify: ({player}) => /case 17:[\s\S]{0,160}args\.length \? n\(0\) : -1/.test(player),
+    verify: ({commandRouter}) =>
+      /case 17:[\s\S]{0,160}args\.length \? n\(0\) : -1/.test(commandRouter),
   },
   18: {
     name: 'global.koe',
-    verify: ({player}) => /case 18:[\s\S]{0,160}executeSiglusMessageVoice\(/.test(player),
+    verify: ({commandRouter}) =>
+      /case 18:[\s\S]{0,160}executeSiglusMessageVoice\(/.test(commandRouter),
   },
-  23: {name: 'global.wipe_all', verify: ({player}) => /case 7:\s*case 23:/.test(player)},
+  23: {
+    name: 'global.wipe_all',
+    verify: ({commandRouter}) => /case 7:\s*case 23:/.test(commandRouter),
+  },
   39.1: {
     name: 'math.tostr',
     verify: ({player, systemCommands}) => /siglusTostrPad/.test(systemCommands ?? player),
   },
   41: {
     name: 'global.face',
-    verify: ({player}) => /case 41:[\s\S]{0,120}typeof args\[0\] === 'number'/.test(player),
+    verify: ({commandRouter}) =>
+      /case 41:[\s\S]{0,120}typeof args\[0\] === 'number'/.test(commandRouter),
   },
   '42.0': {
     name: 'bgm.play',
@@ -608,29 +619,37 @@ const OVERLOAD_CONTRACTS = {
   },
   45.1: {
     name: 'se.set_volume',
-    verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player),
+    verify: ({commandRouter}) =>
+      /member === 1 \|\| member === 2 \|\| member === 3/.test(commandRouter),
   },
   45.2: {
     name: 'se.set_volume_max',
-    verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player),
+    verify: ({commandRouter}) =>
+      /member === 1 \|\| member === 2 \|\| member === 3/.test(commandRouter),
   },
   45.3: {
     name: 'se.set_volume_min',
-    verify: ({player}) => /member === 1 \|\| member === 2 \|\| member === 3/.test(player),
+    verify: ({commandRouter}) =>
+      /member === 1 \|\| member === 2 \|\| member === 3/.test(commandRouter),
   },
   45.7: {
     name: 'se.stop',
-    verify: ({player}) =>
-      /member === 7[\s\S]{0,400}sePositional >= 1 \? Math\.max\(0, n\(0\)\) : 100/.test(player),
+    verify: ({commandRouter}) =>
+      /member === 7[\s\S]{0,400}sePositional >= 1 \? Math\.max\(0, n\(0\)\) : 100/.test(
+        commandRouter,
+      ),
   },
-  50: {name: 'global.mask_wipe_all', verify: ({player}) => /case 50:/.test(player)},
-  51: {name: 'global.mask_wipe', verify: ({player}) => /case 51:/.test(player)},
+  50: {name: 'global.mask_wipe_all', verify: ({commandRouter}) => /case 50:/.test(commandRouter)},
+  51: {name: 'global.mask_wipe', verify: ({commandRouter}) => /case 51:/.test(commandRouter)},
   '52.-1.*.0': {
     name: 'pcmevent.start_oneshot',
     verify: ({audioDispatch}) =>
       /hasChannel = positional > 0 && typeof args\[0\] === 'number'/.test(audioDispatch),
   },
-  61: {name: 'global.ruby', verify: ({player}) => /case 61:[\s\S]{0,180}annotate/.test(player)},
+  61: {
+    name: 'global.ruby',
+    verify: ({commandRouter}) => /case 61:[\s\S]{0,180}annotate/.test(commandRouter),
+  },
   63.11: {
     name: 'syscom.set_read_skip',
     verify: ({player, syscomCommands}) =>
@@ -673,26 +692,26 @@ const OVERLOAD_CONTRACTS = {
   },
   '70.25.-1.*.0': {
     name: 'screen.quake.start',
-    verify: ({player, displayQuake}) =>
-      /quakeCommand|startQuake|root === 70 && member === 25/.test(player) ||
+    verify: ({commandRouter, displayQuake}) =>
+      /quakeCommand|startQuake|root === 70 && member === 25/.test(commandRouter ?? '') ||
       /siglusStartQuake|siglusStartZoomQuake/.test(displayQuake ?? ''),
   },
   '70.25.-1.*.1': {
     name: 'screen.quake.start_wait',
-    verify: ({player, displayQuake}) =>
-      /quakeCommand|startQuake|root === 70 && member === 25/.test(player) ||
+    verify: ({commandRouter, displayQuake}) =>
+      /quakeCommand|startQuake|root === 70 && member === 25/.test(commandRouter ?? '') ||
       /siglusStartQuake|siglusStartZoomQuake/.test(displayQuake ?? ''),
   },
   '70.25.-1.*.4': {
     name: 'screen.quake.start_all',
-    verify: ({player, displayQuake}) =>
-      /quakeCommand|startQuake|root === 70 && member === 25/.test(player) ||
+    verify: ({commandRouter, displayQuake}) =>
+      /quakeCommand|startQuake|root === 70 && member === 25/.test(commandRouter ?? '') ||
       /siglusStartQuake|siglusStartZoomQuake/.test(displayQuake ?? ''),
   },
   '70.25.-1.*.8': {
     name: 'screen.quake.end',
-    verify: ({player, displayQuake}) =>
-      /operation === 8[\s\S]{0,80}endShake/.test(player) ||
+    verify: ({commandRouter, displayQuake}) =>
+      /operation === 8[\s\S]{0,80}endShake/.test(commandRouter ?? '') ||
       /siglusEndShake/.test(displayQuake ?? ''),
   },
   76: {name: 'global.selbtn', verify: ({selbtn}) => /parseSelbtnArgs/.test(selbtn)},
@@ -717,17 +736,23 @@ const OVERLOAD_CONTRACTS = {
         audioDispatch,
       ),
   },
-  90: {name: 'global.koe_play_wait', verify: ({player}) => /case 90:/.test(player)},
-  91: {name: 'global.koe_play_wait_key', verify: ({player}) => /case 91:/.test(player)},
-  92.11: {name: 'input.key.wait', verify: ({player}) => /root === 92/.test(player)},
-  114: {name: 'global.insert_msgbk_img', verify: ({player}) => /case 114:/.test(player)},
+  90: {name: 'global.koe_play_wait', verify: ({commandRouter}) => /case 90:/.test(commandRouter)},
+  91: {
+    name: 'global.koe_play_wait_key',
+    verify: ({commandRouter}) => /case 91:/.test(commandRouter),
+  },
+  92.11: {name: 'input.key.wait', verify: ({commandRouter}) => /root === 92/.test(commandRouter)},
+  114: {
+    name: 'global.insert_msgbk_img',
+    verify: ({commandRouter}) => /case 114:/.test(commandRouter),
+  },
   151: {
     name: 'global.rep_pos',
     // Native 1.1.141.3 0x551504 -> shared tail 0x5513a6 -> 0x553e80 member 84:
-    // player.ts case 151 now dispatches display.setMwndPenOffset /
+    // command-router.ts case 151 dispatches display.setMwndPenOffset /
     // resetMwndPenOffset (the pen-offset handler, not CSS repPosition).
-    verify: ({player}) =>
-      /case 151:[\s\S]{0,1200}(setMwndPenOffset|resetMwndPenOffset)/.test(player),
+    verify: ({commandRouter}) =>
+      /case 151:[\s\S]{0,1200}(setMwndPenOffset|resetMwndPenOffset)/.test(commandRouter),
   },
   152: {
     name: 'global.koe_set_volume',
@@ -1253,7 +1278,8 @@ function auditStateContracts(sources) {
       ((sources.objectEventCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.objectMediaCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.screenEffects ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
-      ((sources.wipePipeline ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
+      ((sources.wipePipeline ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.commandRouter ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     const inRender =
       (displayRenderOnly.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayGraphics ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
@@ -1355,7 +1381,7 @@ function auditStateContracts(sources) {
         // save-restore.ts / scene-runner.ts / backlog-state.ts / button-groups.ts / cursor-shortcuts.ts /
         // frame-actions.ts / namae-cgtable.ts / screen-effects.ts /
         // wipe-pipeline.ts / object-events.ts / input-state.ts /
-        // world-state.ts appear there as state.<field>.
+        // world-state.ts / command-router.ts appear there as state.<field>.
         for (const extSrc of [
           sources.mwndFlow,
           sources.mwndCommands,
@@ -1381,6 +1407,7 @@ function auditStateContracts(sources) {
           sources.objectEvents,
           sources.inputState,
           sources.worldState,
+          sources.commandRouter,
         ]) {
           if (!extSrc) continue;
           for (const m of extSrc.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
@@ -1657,6 +1684,7 @@ const sources = {
   syscomCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'syscom-commands.ts'), 'utf8'),
   systemCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'system-commands.ts'), 'utf8'),
   mwndCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-commands.ts'), 'utf8'),
+  commandRouter: fs.readFileSync(path.join(SIGLUS_DIR, 'command-router.ts'), 'utf8'),
   inputState: fs.readFileSync(path.join(SIGLUS_DIR, 'input-state.ts'), 'utf8'),
   buttonGroups: fs.readFileSync(path.join(SIGLUS_DIR, 'button-groups.ts'), 'utf8'),
   worldState: fs.readFileSync(path.join(SIGLUS_DIR, 'world-state.ts'), 'utf8'),
