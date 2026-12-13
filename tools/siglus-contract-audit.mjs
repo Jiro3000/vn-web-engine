@@ -254,16 +254,18 @@ const NAMED_ARG_CONTRACTS = {
   63.314: {
     name: 'syscom.create_capture_buffer',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7]),
-    verify: ({player, syscomCommands}) =>
+    verify: ({player, syscomCommands, playerBootstrap}) =>
       /captureFileCommand\(member, args, command\.named/.test(player) ||
-      /captureFileCommandOf\(state, member, args, command\.named/.test(syscomCommands ?? ''),
+      /captureFileCommandOf\(state, member, args, command\.named/.test(syscomCommands ?? '') ||
+      /siglusCaptureFileCommand\(\s*state, member, args, named/.test(playerBootstrap ?? ''),
   },
   63.315: {
     name: 'syscom.save_capture_buffer_to_file',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7]),
-    verify: ({player, syscomCommands}) =>
+    verify: ({player, syscomCommands, playerBootstrap}) =>
       /captureFileCommand\(member, args, command\.named/.test(player) ||
-      /captureFileCommandOf\(state, member, args, command\.named/.test(syscomCommands ?? ''),
+      /captureFileCommandOf\(state, member, args, command\.named/.test(syscomCommands ?? '') ||
+      /siglusCaptureFileCommand\(\s*state, member, args, named/.test(playerBootstrap ?? ''),
   },
   'object:120': {
     name: 'object.create_movie',
@@ -1279,7 +1281,8 @@ function auditStateContracts(sources) {
       ((sources.objectMediaCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.screenEffects ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.wipePipeline ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
-      ((sources.commandRouter ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
+      ((sources.commandRouter ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.playerBootstrap ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     const inRender =
       (displayRenderOnly.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayGraphics ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
@@ -1381,8 +1384,10 @@ function auditStateContracts(sources) {
         // save-restore.ts / scene-runner.ts / backlog-state.ts / button-groups.ts / cursor-shortcuts.ts /
         // frame-actions.ts / namae-cgtable.ts / screen-effects.ts /
         // wipe-pipeline.ts / object-events.ts / input-state.ts /
-        // world-state.ts / command-router.ts appear there as state.<field>.
+        // world-state.ts / command-router.ts / player-bootstrap.ts appear
+        // there as state.<field>.
         for (const extSrc of [
+          sources.playerBootstrap,
           sources.mwndFlow,
           sources.mwndCommands,
           sources.objectProperties,
@@ -1694,6 +1699,7 @@ const sources = {
   saveSlots: fs.readFileSync(path.join(SIGLUS_DIR, 'save-slots.ts'), 'utf8'),
   saveRestore: fs.readFileSync(path.join(SIGLUS_DIR, 'save-restore.ts'), 'utf8'),
   sceneRunner: fs.readFileSync(path.join(SIGLUS_DIR, 'scene-runner.ts'), 'utf8'),
+  playerBootstrap: fs.readFileSync(path.join(SIGLUS_DIR, 'player-bootstrap.ts'), 'utf8'),
   mwnd: fs.readFileSync(MWND_PATH, 'utf8'),
   mwndFlow: fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8'),
   selbtn: fs.readFileSync(SELBTN_PATH, 'utf8'),

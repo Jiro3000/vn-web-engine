@@ -1,9 +1,7 @@
 import {IndexedDbStore} from '../../platform/store.js';
 import type {WindowsMessageBoxHost} from '../../platform/windows-message-box.js';
 import {scheduleFrameDeadline} from '../../core/frame-deadline.js';
-import {BlobSource, type ByteSource} from '../../core/source.js';
 import {SiglusDbs} from '../../formats/siglus/dbs.js';
-import {SiglusScenePack} from '../../formats/siglus/scene-pack.js';
 import {BrowserFullscreenMoviePlayer} from '../../video/fullscreen-movie.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
 import {
@@ -12,8 +10,6 @@ import {
   type SiglusBgmCheckpoint,
   type SiglusPcmCheckpoint,
 } from './audio.js';
-import {readCaptureBmpFlags} from './capture.js';
-import {SiglusFlickSampler, siglusFlickScene} from './flick.js';
 import {
   clearGroupPageProperties,
   decideSiglusButtonGroup,
@@ -362,7 +358,6 @@ import {
   isSyscomReturnSelAvailable,
   isSyscomSaveAvailable,
   messageFrameWatchers,
-  parseSelectIniEntry,
   playbackLimits,
   playbackSwitches,
   readSyscomMenuFlags,
@@ -628,47 +623,26 @@ export {
   type SiglusMwndWindowOverride,
 };
 
-export interface SiglusGame {
-  files: ReadonlyMap<string, ByteSource>;
-  pack: SiglusScenePack;
-  config: ReadonlyMap<string, string> & {readonly nameEntries?: readonly string[]};
-  title: string;
-  gameId?: string;
-  saveKey: string;
-  appendDir?: string;
-  appendName?: string;
-}
-
-export async function openSiglusGame(
-  files: ReadonlyMap<string, ByteSource>,
-  options?: {appendDir?: string; appendName?: string},
-): Promise<SiglusGame> {
-  const scenes = files.get('scene.pck');
-  const configuration = files.get('gameexe.dat');
-  if (!scenes || !configuration) throw new Error('Choose the Siglus game folder.');
-  const selectSource = files.get('select.ini');
-  const [sceneBytes, configBytes, selectBytes] = await Promise.all([
-    scenes.read(0, scenes.size),
-    configuration.read(0, configuration.size),
-    selectSource?.read(0, selectSource.size),
-  ]);
-  const pack = new SiglusScenePack(sceneBytes);
-  const config = pack.configuration(configBytes);
-  const title = config.get('GAMENAME')?.split('"')[1]?.normalize('NFKC') ?? 'SiglusEngine';
-  const gameId = config.get('GAMEID')?.split('"')[1];
-  const selectEntry = selectBytes && parseSelectIniEntry(selectBytes, options?.appendDir);
-  const appendDir = options?.appendDir ?? selectEntry?.appendDir;
-  const appendName = options?.appendName ?? selectEntry?.appendName;
-  const hashBytes =
-    sceneBytes.buffer instanceof ArrayBuffer
-      ? new Uint8Array(sceneBytes.buffer, sceneBytes.byteOffset, sceneBytes.byteLength)
-      : sceneBytes.slice();
-  const hash = await crypto.subtle.digest('SHA-256', hashBytes);
-  const saveKey =
-    'siglus:' +
-    Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
-  return {files, pack, config, title, gameId, saveKey, appendDir, appendName};
-}
+import {
+  openSiglusGame,
+  siglusCaptureFileCommand,
+  siglusInstallFlickInput,
+  siglusOpenHistory,
+  siglusRevealRun,
+  siglusSampleInputNow,
+  type SiglusGame,
+  type SiglusPlayerBootstrapState,
+} from './player-bootstrap.js';
+export {
+  openSiglusGame,
+  siglusCaptureFileCommand,
+  siglusInstallFlickInput,
+  siglusOpenHistory,
+  siglusRevealRun,
+  siglusSampleInputNow,
+  type SiglusGame,
+  type SiglusPlayerBootstrapState,
+};
 
 export class SiglusPlayer {
   private readonly controller = new AbortController();
@@ -839,8 +813,7 @@ export class SiglusPlayer {
   }
 
   private sampleInputNow(): void {
-    this.display.sampleInput();
-    this.sampleJoypad();
+    siglusSampleInputNow(this as unknown as SiglusPlayerBootstrapState);
   }
   private readonly filterDefaults: [number, number, number, number];
   private readonly filterColor: [number, number, number, number];
@@ -1566,77 +1539,7 @@ export class SiglusPlayer {
   }
 
   private installFlickInput(): void {
-    const {stage} = this.display;
-    const {signal} = this.controller;
-    let sampler: SiglusFlickSampler | undefined;
-    let pointerId: number | undefined;
-    let buttonIndex: number | undefined;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    let position: {x: number; y: number} | undefined;
-    const stop = () => {
-      clearInterval(timer);
-      timer = undefined;
-      pointerId = undefined;
-      buttonIndex = undefined;
-      sampler = undefined;
-      position = undefined;
-    };
-    const sample = () => {
-      if (!position) return;
-      sampler?.sample(position.x, position.y, performance.now());
-    };
-    stage.addEventListener(
-      'pointerdown',
-      (event) => {
-        if (!event.isPrimary || (event.button !== 0 && event.button !== 2)) return;
-        stop();
-        sampler = new SiglusFlickSampler();
-        pointerId = event.pointerId;
-        buttonIndex = event.button === 0 ? 0 : 1;
-        position = {x: event.clientX, y: event.clientY};
-        sample();
-        timer = setInterval(sample, 10);
-      },
-      {signal},
-    );
-    stage.addEventListener(
-      'pointermove',
-      (event) => {
-        if (event.pointerId === pointerId) position = {x: event.clientX, y: event.clientY};
-      },
-      {signal},
-    );
-    this.display.onMouseReset = stop;
-    stage.addEventListener('pointercancel', stop, {signal});
-    stage.addEventListener('pointerleave', stop, {signal});
-    stage.addEventListener(
-      'pointerup',
-      (event) => {
-        if (event.pointerId !== pointerId || buttonIndex === undefined) return;
-        const measurement = sampler?.release(stage.ownerDocument.defaultView?.devicePixelRatio);
-        if (measurement) this.display.recordReleaseGesture(buttonIndex, measurement);
-        const scene =
-          buttonIndex === 0 && measurement && siglusFlickScene(this.game.config, measurement);
-        stop();
-        if (
-          !scene ||
-          this.display.pointerConsumed(event.pointerId) ||
-          !this.waitingForPage ||
-          !this.wait ||
-          !this.systemMenuEnabled ||
-          this.systemCallActive ||
-          this.userMessageHidden ||
-          (event.target as Element).closest('button, input, textarea') ||
-          stage.ownerDocument.getSelection()?.isCollapsed === false
-        )
-          return;
-        this.display.consumePointer(event.pointerId);
-        this.pendingSystemShortcut = scene;
-        this.wait(7);
-      },
-      {signal},
-    );
-    signal.addEventListener('abort', stop, {once: true});
+    siglusInstallFlickInput(this as unknown as SiglusPlayerBootstrapState);
   }
 
   private async runSystemScene(
@@ -1978,75 +1881,13 @@ export class SiglusPlayer {
     speed: number,
     asyncMode: boolean,
   ): Promise<void> {
-    const first = characters.length > 0 && !this.display.hasPendingRuby ? characters[0]! : '';
-    const run = this.display.appendRun(first);
-    const started = performance.now();
-    let visible = first && !run.ruby ? 1 : 0;
-    const trackMessageFrame = !asyncMode && this.messageButtonsEnabled;
-    this.printing = true;
-    try {
-      this.showMessageControls(false, false);
-      if (trackMessageFrame) this.queueMessageFrameInput();
-      while (visible < characters.length) {
-        if (trackMessageFrame && (this.pendingFrameWatchers.size || this.messagePointerChanged))
-          await this.refreshMessageFrame();
-        if (this.skipping || this.revealWholePage) {
-          this.revealWholePage = true;
-          run.reveal(value);
-          return;
-        }
-        const next = run.ruby ? characters.length : visible + 1;
-        const remaining = siglusRevealRemainingMs(
-          run.ruby ? 1 : visible,
-          speed,
-          performance.now() - started,
-        );
-        if (asyncMode) {
-          const skipped = await new Promise<boolean>((resolve, reject) => {
-            const signal = this.controller.signal;
-            if (signal.aborted) {
-              reject(signal.reason);
-              return;
-            }
-            let cancelTimer: (() => void) | undefined;
-            const done = (instant: boolean): void => {
-              cancelTimer?.();
-              signal.removeEventListener('abort', onAbort);
-              if (this.finishAsyncReveal === wake) this.finishAsyncReveal = undefined;
-              resolve(instant);
-            };
-            const wake = (): void => done(true);
-            const onAbort = (): void => {
-              cancelTimer?.();
-              if (this.finishAsyncReveal === wake) this.finishAsyncReveal = undefined;
-              reject(signal.reason);
-            };
-            signal.addEventListener('abort', onAbort, {once: true});
-            this.finishAsyncReveal = wake;
-            cancelTimer = scheduleFrameDeadline(remaining, () => done(false));
-          });
-          if (skipped) {
-            this.revealWholePage = true;
-            run.reveal(value);
-            return;
-          }
-        } else if (await this.delay(remaining, true)) {
-          this.revealWholePage = true;
-          run.reveal(value);
-          return;
-        }
-        visible = Math.min(
-          characters.length,
-          Math.max(
-            next,
-            siglusRevealVisibleCount(performance.now() - started, speed, characters.length),
-          ),
-        );
-        run.reveal(visible === characters.length ? value : characters.slice(0, visible).join(''));
-      }
-    } finally {
-      this.printing = false;
-    }
+    return siglusRevealRun(
+      this as unknown as SiglusPlayerBootstrapState,
+      value,
+      characters,
+      speed,
+      asyncMode,
+    );
   }
 
   private revealMessage(): void {
@@ -2318,89 +2159,12 @@ export class SiglusPlayer {
     args: Argument[],
     named: readonly number[],
   ): Promise<number> {
-    const options = new Map(
-      named.map((id, index) => [id, args[args.length - named.length + index]]),
+    return siglusCaptureFileCommand(
+      this as unknown as SiglusPlayerBootstrapState,
+      member,
+      args,
+      named,
     );
-    const format = String(args[1] ?? '').toLowerCase();
-    if (format !== 'bmp' && format !== 'png') return 0;
-    const bmp = format === 'bmp';
-    const withDialog = Boolean(options.get(0));
-    const caption = String(options.get(1) ?? '');
-    const reference = options.get(2);
-    const start = Number(options.get(3) ?? 0) | 0;
-    const offset = Math.max(0, start);
-    const requested = Number(options.get(4) ?? 0) | 0;
-    // Native 1.1.141.3 0x56d510->0x66ce20 / 0x56d6a0->0x66d950 (0x66de1c..0x66de7f):
-    // requested <= 0 skips; otherwise clamp [max(0,start), min(start+requested, listSize)).
-    let limit = Infinity;
-    if (Array.isArray(reference) && reference.length > 0) {
-      const refPath =
-        typeof this.stagePath === 'function' ? this.stagePath([...reference]) : reference;
-      if (refPath.length === 2 && refPath[0] === 65 && refPath[1] === 7) {
-        limit = typeof this.excallFlagCount === 'function' ? this.excallFlagCount() : 1000;
-      } else {
-        const vmSize = (
-          this.vm as {intListSize?: (p: readonly number[]) => number | undefined}
-        )?.intListSize?.(refPath);
-        if (vmSize !== undefined) {
-          limit = vmSize;
-        } else if (refPath.length === 1 && refPath[0]! >= 25 && refPath[0]! <= 30) {
-          limit =
-            typeof this.defaultFlagCount === 'function' ? this.defaultFlagCount('FLAG.CNT') : 1000;
-        } else if (refPath.length === 1 && (refPath[0] === 31 || refPath[0] === 32)) {
-          limit =
-            typeof this.defaultFlagCount === 'function'
-              ? this.defaultFlagCount('GLOBAL_FLAG.CNT')
-              : 1000;
-        } else if (refPath.length === 2 && refPath[0] === 83 && refPath[1] === 0) {
-          const parsed = configIntPrefix(this.game?.config?.get('CALL_FLAG.CNT'), 50);
-          limit = parsed >= 0 && parsed <= 256 ? parsed : 50;
-        }
-      }
-    }
-    const count = requested <= 0 ? 0 : Math.max(0, Math.min(start + requested, limit) - offset);
-    const name = String(args[0] || 'siglus-capture');
-    const filename = name.toLowerCase().endsWith('.' + format) ? name : name + '.' + format;
-    const key = this.captureFileKey(filename);
-    if (member === 315) {
-      // 1.1.102.1 0x636440 reads the integer trailer from a BMP into the referenced list.
-      if (!bmp || !Array.isArray(reference) || !count) return 0;
-      let source: ByteSource | undefined;
-      if (withDialog) {
-        const file = await this.configuration.pickCaptureBmp(caption);
-        this.display.stage.focus({preventScroll: true});
-        if (file) source = new BlobSource(file, 0);
-      } else if (key) {
-        const stored = (await this.saveStore?.snapshot())?.get(key);
-        source = stored
-          ? new BlobSource(new Blob([new Uint8Array(stored)]), 0)
-          : this.game.files.get(filename.replaceAll('\\', '/').toLowerCase());
-      }
-      if (!source) return 0;
-      const flags = await readCaptureBmpFlags(source, count, this.controller.signal);
-      if (!flags.length) return 0;
-      this.vm.writeIntList(reference as readonly number[], offset, flags);
-      return 1;
-    }
-    const png = this.captureBuffer;
-    if (!png || (!bmp && count)) return 0;
-    const flags =
-      bmp && Array.isArray(reference) && count
-        ? this.vm.readIntList(reference as readonly number[], offset, count)
-        : [];
-    const bytes = bmp ? await this.display.captureBmp(png, flags) : png;
-    if (withDialog) {
-      const basename = filename.split(/[\\/]/).at(-1) || 'siglus-capture.' + format;
-      const file = new File([new Uint8Array(bytes)], basename, {type: 'image/' + format});
-      const exported = await this.configuration.shareCapture(png, undefined, file, caption);
-      this.display.stage.focus({preventScroll: true});
-      return Number(exported);
-    }
-    if (!key || !this.saveStore) return 0;
-    await this.saveStore.update((records) => {
-      records.set(key, bytes);
-    });
-    return 1;
   }
 
   private async updateSlots(changes: SiglusSlotChange<PlayerSave>[]): Promise<void> {
@@ -2845,63 +2609,7 @@ export class SiglusPlayer {
   }
 
   private async openHistory(): Promise<void> {
-    // Native 1.1.102.1 0x6348d4 tests the script's history access flag when opening the log.
-    if (this.scriptMsgBackDisabled || !this.backlog.length) return;
-    this.readSkipEnabled = false;
-    this.autoEnabled = false;
-    let focus: SiglusHistoryEntry | undefined;
-    for (;;) {
-      this.display.setScenePaused(true);
-      const savedCursor = this.display.stage.style.cursor;
-      // Native 0x621ec0: mouse cursor is always visible while backlog is open.
-      this.display.stage.style.cursor = '';
-      let selected: SiglusHistoryEntry | undefined;
-      try {
-        this.historyOpen = true;
-        selected = await this.display.showHistory(
-          this.backlog,
-          (entry, sound) => {
-            void (async () => {
-              if (sound !== undefined) await this.playButtonSound(sound, 'decide');
-              if (entry) await this.replayHistoryVoice(entry);
-            })().catch((error) => {
-              if (!this.controller.signal.aborted) console.error(error);
-            });
-          },
-          (entry) => this.loadAvailable() && this.historyPoints.has(entry),
-          focus,
-        );
-      } finally {
-        this.historyOpen = false;
-        this.replayGeneration++;
-        this.audio.stop('history-voice');
-        this.display.stage.style.cursor = savedCursor;
-        this.display.setScenePaused(this.timeStopped);
-      }
-      if (!selected) return;
-      const point = this.historyPoints.get(selected);
-      if (!point) return;
-      focus = selected;
-      const slicedHistory = this.backlog.slice(0, this.backlog.indexOf(selected) + 1);
-      const slicedPoints: [number, HistoryPoint][] = [];
-      for (const [index, entry] of slicedHistory.entries()) {
-        const entryPoint = this.historyPoints.get(entry);
-        if (entryPoint) slicedPoints.push([index, entryPoint]);
-      }
-      this.historyTarget = {
-        ...point,
-        history: slicedHistory,
-        historyPoints: slicedPoints,
-        historyCurrentIndex: slicedHistory.length - 1,
-      };
-      this.historyTargetPoint = point;
-      try {
-        await this.callSystemScene('MSGBK.LOAD_CALL');
-      } finally {
-        this.historyTarget = undefined;
-        this.historyTargetPoint = undefined;
-      }
-    }
+    return siglusOpenHistory(this as unknown as SiglusPlayerBootstrapState);
   }
 
   private recordBgmListened(name: string): void {

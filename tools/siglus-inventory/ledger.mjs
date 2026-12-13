@@ -368,6 +368,7 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   const displayInputSrc = loadExtracted('display-input.ts');
   const displayStageSrc = loadExtracted('display-stage.ts');
   const saveRestoreSrc = loadExtracted('save-restore.ts');
+  const playerBootstrapSrc = loadExtracted('player-bootstrap.ts');
   const screenEffectsSrc = loadExtracted('screen-effects.ts');
   const commandRouterSrc = loadExtracted('command-router.ts');
   if (PLATFORM_BOUNDARY_PATHS.has(pathStr)) {
@@ -782,6 +783,25 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   ) {
     // savepoint (root 36): capture delegate lives in save-restore.ts (slice 17).
     extracted = {ok: true, handler: 'src/engines/siglus/save-restore.ts#siglusCaptureSave'};
+  } else if (
+    rootNum === 63 &&
+    parts[1] === '192' &&
+    playerBootstrapSrc.includes('siglusOpenHistory(') &&
+    playerSrc.includes('siglusOpenHistory(')
+  ) {
+    // syscom msg_log (63.192): backlog opening lives in player-bootstrap.ts (slice 09).
+    extracted = {ok: true, handler: 'src/engines/siglus/player-bootstrap.ts#siglusOpenHistory'};
+  } else if (
+    rootNum === 63 &&
+    (parts[1] === '314' || parts[1] === '315') &&
+    playerBootstrapSrc.includes('siglusCaptureFileCommand(') &&
+    playerSrc.includes('siglusCaptureFileCommand(')
+  ) {
+    // syscom capture file (63.314/315): delegates live in player-bootstrap.ts (slice 09).
+    extracted = {
+      ok: true,
+      handler: 'src/engines/siglus/player-bootstrap.ts#siglusCaptureFileCommand',
+    };
   }
   if (parts.length === 1) {
     const cmdRegion = commandRouterSrc.slice(
@@ -1054,6 +1074,7 @@ const ROOT_DISPATCH_MAP = {
     name: 'syscom',
     ts: [
       'src/engines/siglus/player.ts',
+      'src/engines/siglus/player-bootstrap.ts',
       'src/engines/siglus/syscom-commands.ts',
       'src/engines/siglus/syscom-state.ts',
       'src/engines/siglus/configuration.ts',
