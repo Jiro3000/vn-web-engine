@@ -53,6 +53,11 @@ import type {SiglusFontSettings, SiglusMoviePlayer, SiglusScreenSettings} from '
 import type {PlaybackSettings, SystemOption} from './syscom-state.js';
 import type {RealCounter, SiglusWorld, SiglusWorldSave} from './world-state.js';
 import type {Argument, SiglusVm, SiglusCheckpoint, Value} from './vm.js';
+import {
+  siglusRestoreCastCostumes as siglusRestoreCastCostumesLeaf,
+  type SiglusSceneRunnerState,
+} from './scene-runner.js';
+export {siglusRestoreCastCostumes} from './scene-runner.js';
 
 /**
  * Gallery-flag persistence leaf (object-properties.ts): writes the
@@ -533,7 +538,8 @@ async function restoreCastCostumesOf(
   save: PlayerSave,
 ): Promise<void> {
   if (hasFunction(state, 'restoreCastCostumes')) await state.restoreCastCostumes!(save);
-  else await siglusRestoreCastCostumes(state, save);
+  else
+    await siglusRestoreCastCostumesLeaf(state as unknown as SiglusSceneRunnerState, save);
 }
 
 export function siglusStartPlayTime(state: SiglusSaveRestoreState): number {
@@ -1418,18 +1424,3 @@ export async function siglusRestoreSave(
   state.pendingText = Boolean(save.messagePause);
 }
 
-export async function siglusRestoreCastCostumes(
-  state: SiglusSaveRestoreState,
-  save: PlayerSave,
-): Promise<void> {
-  const dressId = state.game.pack.propertyNames.indexOf('$cha_dress');
-  if (dressId < 0 || save.stage.some(([key]) => key.startsWith('$cha_dress.'))) return;
-  // Older saves kept costume globals in the VM and did not run the costume initializer.
-  await state.runOriginalCommand?.('$bs_dress_init');
-  const prefix = (0x7f000000 | dressId) + '.';
-  for (const [key, value] of save.vm.globals) {
-    if (key.startsWith(prefix)) {
-      state.stageProperties.set('$cha_dress.' + key.slice(prefix.length), value);
-    }
-  }
-}

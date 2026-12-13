@@ -2659,9 +2659,11 @@ test('Native G_excall / excall_flag / G_syscom xref sweep invariants in player.t
   assert.match(playerSrc, /case 92:\s*return font\.bold \?\? -1;/);
   assert.match(playerSrc, /case 95:\s*return font\.shadow \?\? -1;/);
   // 7. Native 0x625960 / 0x624dd0 / 0x6614b0 / 0x6615a0: cancel skip & auto on right-click, hide, backlog
+  // (waitAtPage body moved to scene-runner.ts in slice 18; player.ts keeps the delegate)
+  const sceneRunnerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'scene-runner.ts'), 'utf8');
   assert.match(
-    playerSrc,
-    /if \(result === 3\) \{\s*this\.readSkipEnabled = this\.autoEnabled = false;/,
+    sceneRunnerSrc,
+    /if \(result === 3\) \{\s*state\.readSkipEnabled = state\.autoEnabled = false;/,
   );
   // 8. Native 0x623b80: VK_SPACE (0x20) toggles hide_mwnd without advancing dialogue
   assert.match(playerSrc, /0x623b80[\s\S]{0,600}this\.setUserMessageHidden\(true\)/);
@@ -2868,18 +2870,20 @@ test('G00 Type 2 skips 24-byte outer atlas crop table (0x6de310/0x6de430)', () =
 
 test('Native 0x650980/0x650bd0 pageInput waits without pendingText (smartphone LIME) and 0x661af0/cf0/c20/e70 play save/load SE', () => {
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
+  // (pageInput body moved to scene-runner.ts in slice 18; player.ts keeps the delegate)
+  const sceneRunnerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'scene-runner.ts'), 'utf8');
   // 1. pageInput must NOT early-return on !this.pendingText, must flush objectsDirty, and honor autoModeMojiCnt
   assert.doesNotMatch(
-    playerSrc,
-    /private async pageInput\([^)]*\): Promise<void> \{\s*if \(!this\.pendingText\) return;/,
+    sceneRunnerSrc,
+    /export async function siglusPageInput\([\s\S]*?\): Promise<void> \{\s*if \(!state\.pendingText\) return;/,
   );
   assert.match(
-    playerSrc,
-    /private async pageInput\([\s\S]{0,350}if \(this\.objectsDirty\) await this\.renderObjects\(\);/,
+    sceneRunnerSrc,
+    /export async function siglusPageInput\([\s\S]{0,420}if \(state\.objectsDirty\) await renderObjectsOf\(state\);/,
   );
   const mwndFlowSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8');
   assert.match(mwndFlowSrc, /return cnt > 0 \? cnt : \(state\.pageCharacters \?\? 0\);/);
-  assert.match(playerSrc, /siglusAutoModeWaitMs\(this as unknown as SiglusMwndFlowState\)/);
+  assert.match(sceneRunnerSrc, /siglusAutoModeWaitMs\(state as unknown as SiglusMwndFlowState\)/);
   // 2. Restore playback before playing the pending load confirmation.
   // (restoreSave body lives in save-restore.ts since slice 17)
   const saveRestoreSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'save-restore.ts'), 'utf8');
@@ -3249,14 +3253,16 @@ test('get_save_message strips newlines, frame actions and pointer callbacks roun
 
   // 3. waitAtPage only queues message-frame hover input when showControls is true (source + behavior)
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
+  // (waitAtPage body moved to scene-runner.ts in slice 18; player.ts keeps the delegate)
+  const sceneRunnerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'scene-runner.ts'), 'utf8');
   const mwndFlowSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8');
   assert.match(
     mwndFlowSrc,
     /Boolean\(state\.messageButtonsEnabled\) && \(!skippingNow\(state\) \|\| readSkipping\)/,
   );
   assert.match(
-    playerSrc,
-    /const showControls = siglusPageControlsShown\(\s*this as unknown as SiglusMwndFlowState,\s*readSkipping,\s*\);\s*if \(showControls\) \{\s*this\.queueMessageFrameInput\(\);/,
+    sceneRunnerSrc,
+    /const showControls = siglusPageControlsShown\(\s*state as unknown as SiglusMwndFlowState,\s*readSkipping,\s*\);\s*if \(showControls\) \{\s*queueMessageFrameInputOf\(state\);/,
   );
 
   // 4. Sidebar exposes DomTextStyle unconditionally and display.ts guards 0px baseline measurement

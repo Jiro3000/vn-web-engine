@@ -350,6 +350,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   const inputStateSrc = loadExtracted('input-state.ts');
   const namaeCgtableSrc = loadExtracted('namae-cgtable.ts');
   const wipePipelineSrc = loadExtracted('wipe-pipeline.ts');
+  const sceneRunnerSrc = loadExtracted('scene-runner.ts');
+  void sceneRunnerSrc; // disp render path lives in scene-runner.ts (slice 18)
   if (PLATFORM_BOUNDARY_PATHS.has(pathStr)) {
     return {implemented: false, handler: 'platform_boundary'};
   }
@@ -762,7 +764,11 @@ const ROOT_DISPATCH_MAP = {
   3: {anchor: 'dispatcher.global', name: 'return', ts: ['src/engines/siglus/player.ts']},
   4: {anchor: 'dispatcher.global', name: 'jump', ts: ['src/engines/siglus/player.ts']},
   5: {anchor: 'dispatcher.global', name: 'farcall', ts: ['src/engines/siglus/player.ts']},
-  6: {anchor: 'dispatcher.global', name: 'disp', ts: ['src/engines/siglus/player.ts']},
+  6: {
+    anchor: 'dispatcher.global',
+    name: 'disp',
+    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/scene-runner.ts'],
+  },
   10: {anchor: 'dispatcher.global', name: 'wait', ts: ['src/engines/siglus/player.ts']},
   13: {anchor: 'dispatcher.global', name: 'pp', ts: ['src/engines/siglus/player.ts']},
   14: {anchor: 'dispatcher.global', name: 'r', ts: ['src/engines/siglus/player.ts']},

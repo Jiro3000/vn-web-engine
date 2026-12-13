@@ -1209,6 +1209,7 @@ function auditStateContracts(sources) {
       (sources.player.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.saveSlots ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.saveRestore ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.sceneRunner ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.objectProperties ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.objectCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.objectMediaCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
@@ -1309,7 +1310,7 @@ function auditStateContracts(sources) {
         // mwnd-commands.ts / object-properties.ts / object-commands.ts /
         // object-media-commands.ts / syscom-commands.ts /
         // system-commands.ts / audio-dispatch.ts / save-slots.ts /
-        // save-restore.ts / backlog-state.ts / button-groups.ts / cursor-shortcuts.ts /
+        // save-restore.ts / scene-runner.ts / backlog-state.ts / button-groups.ts / cursor-shortcuts.ts /
         // frame-actions.ts / namae-cgtable.ts / screen-effects.ts /
         // wipe-pipeline.ts / object-events.ts / input-state.ts /
         // world-state.ts appear there as state.<field>.
@@ -1324,6 +1325,7 @@ function auditStateContracts(sources) {
           sources.audioDispatch,
           sources.saveSlots,
           sources.saveRestore,
+          sources.sceneRunner,
           sources.backlogState,
           sources.buttonGroups,
           sources.syscomState,
@@ -1612,6 +1614,7 @@ const sources = {
   audioDispatch: fs.readFileSync(path.join(SIGLUS_DIR, 'audio-dispatch.ts'), 'utf8'),
   saveSlots: fs.readFileSync(path.join(SIGLUS_DIR, 'save-slots.ts'), 'utf8'),
   saveRestore: fs.readFileSync(path.join(SIGLUS_DIR, 'save-restore.ts'), 'utf8'),
+  sceneRunner: fs.readFileSync(path.join(SIGLUS_DIR, 'scene-runner.ts'), 'utf8'),
   mwnd: fs.readFileSync(MWND_PATH, 'utf8'),
   mwndFlow: fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8'),
   selbtn: fs.readFileSync(SELBTN_PATH, 'utf8'),

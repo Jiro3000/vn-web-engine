@@ -90,7 +90,6 @@ import {
   siglusFreeObjectResource,
   siglusInitObjectParam,
   siglusObjectCommand,
-  siglusReleaseUnusedObjectMovies,
   siglusResolveFont,
   siglusRunObjectIntEvent,
   siglusStoryFont,
@@ -104,7 +103,6 @@ export {
   siglusFreeObjectResource,
   siglusInitObjectParam,
   siglusObjectCommand,
-  siglusReleaseUnusedObjectMovies,
   siglusResolveFont,
   siglusRunObjectIntEvent,
   siglusStoryFont,
@@ -356,9 +354,7 @@ import {
   SCREEN_EVENT_TO_EFFECT,
   SCREEN_PROP_TO_EFFECT,
   configIntPrefix,
-  fadeTimes,
   formatNumberedStem,
-  isEmptyStageSlot,
   isSyscomHideMwndAvailable,
   isSyscomLoadAvailable,
   isSyscomMsgBackAvailable,
@@ -374,7 +370,6 @@ import {
   resolveSiglusMovieSource,
   siglusInitDefaults,
   siglusResizeCount,
-  spriteActor,
   systemOptions,
   type PlaybackSettings,
   type ScriptFontOverride,
@@ -498,7 +493,6 @@ import {
   siglusPersistGalleryFlags,
   siglusPersistOptions,
   siglusPersistPlayTime,
-  siglusRestoreCastCostumes,
   siglusRestoreSave,
   siglusScheduleReadFlagsFlush,
   siglusStartPlayTime,
@@ -517,7 +511,6 @@ export {
   siglusPersistGalleryFlags,
   siglusPersistOptions,
   siglusPersistPlayTime,
-  siglusRestoreCastCostumes,
   siglusRestoreSave,
   siglusScheduleReadFlagsFlush,
   siglusStartPlayTime,
@@ -527,6 +520,48 @@ export {
   type HistoryPoint,
   type PlayerSave,
   type SiglusSaveRestoreState,
+};
+import {
+  siglusBackground,
+  siglusCallSystemScene,
+  siglusCast,
+  siglusCastPlacements,
+  siglusFade,
+  siglusPageInput,
+  siglusPreloadNextLine,
+  siglusPreloadSharedCastAtPage,
+  siglusQueueMessageFrameInput,
+  siglusRefreshMessageFrame,
+  siglusReleaseUnusedObjectMovies,
+  siglusRenderMessageObjects,
+  siglusRenderObjects,
+  siglusResetStageForMenu,
+  siglusRestoreCastCostumes,
+  siglusRunSystemScene,
+  siglusSpriteCostume,
+  siglusWaitAtPage,
+  type SiglusSceneRunnerState,
+} from './scene-runner.js';
+export {
+  siglusBackground,
+  siglusCallSystemScene,
+  siglusCast,
+  siglusCastPlacements,
+  siglusFade,
+  siglusPageInput,
+  siglusPreloadNextLine,
+  siglusPreloadSharedCastAtPage,
+  siglusQueueMessageFrameInput,
+  siglusRefreshMessageFrame,
+  siglusReleaseUnusedObjectMovies,
+  siglusRenderMessageObjects,
+  siglusRenderObjects,
+  siglusResetStageForMenu,
+  siglusRestoreCastCostumes,
+  siglusRunSystemScene,
+  siglusSpriteCostume,
+  siglusWaitAtPage,
+  type SiglusSceneRunnerState,
 };
 import {
   clearSiglusMessageWaitState,
@@ -1497,10 +1532,7 @@ export class SiglusPlayer {
   }
 
   private async callSystemScene(key: string): Promise<void> {
-    const [scene, label] = this.game.config.get(key)?.split(',') ?? [];
-    const name = scene?.split('"')[1];
-    if (!name) throw new Error(`Missing Siglus ${key}`);
-    await this.runSystemScene(name, label?.split('"')[1] ?? Number(label ?? 0));
+    return siglusCallSystemScene(this as unknown as SiglusSceneRunnerState, key);
   }
 
   private pollPageShortcuts(): void {
@@ -1610,52 +1642,7 @@ export class SiglusPlayer {
     entry: number | string,
     parameters: Argument[] = [],
   ): Promise<void> {
-    const outermost = this.systemCallDepth === 0;
-    const previous = [
-      this.timeStopped,
-      this.systemSkipDisabled,
-      this.messageHidden,
-      this.quakeStopped,
-    ] as const;
-    const savedCursor = outermost ? this.display.stage.style.cursor : undefined;
-    this.systemCallDepth++;
-    if (outermost) {
-      this.systemFrontObjects = new Map();
-      this.inputSampled = false;
-      this.display.setSystemInput(true);
-      // Native 0x621ec0: mouse cursor is always visible while EXCALL is active.
-      this.display.stage.style.cursor = '';
-    }
-    try {
-      await this.vm.callScene(scene, entry, parameters);
-    } finally {
-      this.systemCallDepth--;
-      if (outermost) {
-        this.systemFrontObjects = undefined;
-        this.systemFrontObjectsDirty = false;
-        this.display.clearSystemFrontObjects();
-        for (const [key, action] of [...this.frameActions])
-          if (action.modalFront) {
-            this.frameActions.delete(key);
-            this.frameActionCounters.delete(key);
-          }
-        await this.releaseSystemObjects();
-        this.display.clearEdits();
-        this.display.setSystemInput(false);
-        this.display.stage.style.cursor = savedCursor ?? '';
-      }
-      [this.timeStopped, this.systemSkipDisabled, this.messageHidden, this.quakeStopped] = previous;
-      this.display.setScenePaused(this.timeStopped);
-      this.display.setMessageDisplayed(!this.messageHidden && !this.userMessageHidden);
-    }
-    if (outermost) {
-      const selected = this.selectedSave;
-      this.selectedSave = undefined;
-      if (selected) this.loadSave(selected);
-      if (this.objectsDirty && !this.timeStopped) await this.renderObjects();
-    } else if (this.selectedSave) {
-      this.vm.returnFromHostScene();
-    }
+    return siglusRunSystemScene(this as unknown as SiglusSceneRunnerState, scene, entry, parameters);
   }
 
   private systemOption(option: SystemOption): boolean {
@@ -1881,85 +1868,7 @@ export class SiglusPlayer {
   }
 
   private async pageInput(continuesMessage = false): Promise<void> {
-    // 0x67d6b7 disarms skip_trigger (+0x378); 0x650980/0x650bd0 always pause for key wait.
-    this.skipTriggerArmed = false;
-    if (this.asyncReveal) await this.finishRevealWithPreload(this.asyncReveal, 'async');
-    if (this.objectsDirty) await this.renderObjects();
-    const messageWindow = this.display.messageWindow;
-    const hadPendingText = this.pendingText;
-    this.revealWholePage = false;
-    this.pageAlreadyRead =
-      this.pageReadFlags.length > 0 &&
-      this.pageReadFlags.every(({scene, flag}) => this.readFlags.get(scene)?.has(flag));
-    if (siglusShouldDisableReadSkip(this.pageAlreadyRead, this.skipUnread))
-      this.readSkipEnabled = false;
-    if (hadPendingText) this.display.finishMessageSlide();
-    if (continuesMessage) {
-      // Mid-box continuation pause advances past the previous backlog checkpoint
-      // (Pillar2 #407: msgbackCurrentPoint must not remain pinned to the earlier page).
-      this.msgbackCurrentPoint = undefined;
-      this.root.dataset.page = String(++this.pages);
-      this.tracePage();
-      if (!this.skipping && this.syscomMenuFlags('SAVE')[1] && !this.scriptAutoSavePointDisabled) {
-        this.savePoint = {
-          ...this.captureSave(),
-          messagePause: {readFlags: [...this.pageReadFlags], voices: this.pageVoices},
-        };
-      }
-      if (!this.keyWaitDisabled) await this.waitAtPage();
-      this.autoModeMojiCnt = 0;
-      return;
-    }
-    let changed = false;
-    for (const {scene, flag} of this.pageReadFlags) {
-      let flags = this.readFlags.get(scene);
-      if (!flags) this.readFlags.set(scene, (flags = new Set()));
-      if (flags.has(flag)) continue;
-      flags.add(flag);
-      changed = true;
-    }
-    if (changed) this.scheduleReadFlagsFlush();
-    this.pageReadFlags = [];
-    const history =
-      hadPendingText && !this.scriptHistoryRecordingDisabled
-        ? {...this.display.saveMessage(), voices: this.pageVoices}
-        : undefined;
-    if (history) this.addHistory(history);
-    const makeSavePoint = this.syscomMenuFlags('SAVE')[1] && !this.scriptAutoSavePointDisabled;
-    const needHistoryPoint = makeSavePoint && this.syscomMenuFlags('LOAD')[1];
-    const needSavePoint = makeSavePoint && !this.skipping;
-    const baseSnapshot =
-      needHistoryPoint || needSavePoint ? this.captureSave(true, false) : undefined;
-    if (needHistoryPoint && baseSnapshot) {
-      this.msgbackCurrentPoint = baseSnapshot;
-      const targetEntry = this.backlog.at(-1);
-      if (targetEntry && !this.historyPoints.has(targetEntry)) {
-        this.historyPoints.set(targetEntry, baseSnapshot);
-      }
-    }
-    this.pageVoices = [];
-    this.root.dataset.page = String(++this.pages);
-    this.tracePage();
-    if (needSavePoint && baseSnapshot) {
-      this.savePoint = this.attachHistoryToSave(baseSnapshot);
-      if (this.trace) this.recordSaveHistory(baseSnapshot);
-    }
-    // 1.1.141.3 0x65c105 / 0x67d650: 64.51 (async_msg_mode_once) only makes text reveal
-    // non-blocking (0x65a79e); key-wait still runs unless 64.49 (+0x499) disabled it.
-    if (!this.keyWaitDisabled) {
-      await this.waitAtPage();
-    }
-    clearSiglusMessageWaitState(this as unknown as SiglusMwndFlowState, messageWindow);
-    // 1.1.141.3 0x55424e lines 304-309: stop voice (100ms fade, 0x612760) unless script_koe_dont_stop_on (+0x379),
-    // or when script_koe_dont_stop_off (+0x37a) overrides config KOE_DONT_STOP_ONOFF (+0x199).
-    if (shouldStopSiglusVoiceOnClear(this as unknown as SiglusMwndFlowState)) {
-      this.replayGeneration++;
-      this.audio.stop('voice', 100);
-      this.audio.stop('history-voice');
-    }
-    // The next page can set its face before its first name or text command.
-    this.messageFaces.delete(messageWindow);
-    this.pendingText = false;
+    return siglusPageInput(this as unknown as SiglusSceneRunnerState, continuesMessage);
   }
 
   private clearMessageWaitState(window: number): void {
@@ -2218,25 +2127,11 @@ export class SiglusPlayer {
   }
 
   private queueMessageFrameInput(): void {
-    this.messagePointerChanged = Boolean(this.messagePointerAction);
-    for (const watcher of messageFrameWatchers)
-      if (
-        this.system.get(watcher.flag) === 0 &&
-        this.game.pack.commandNames.includes(watcher.command)
-      )
-        this.pendingFrameWatchers.add(watcher);
+    siglusQueueMessageFrameInput(this as unknown as SiglusSceneRunnerState);
   }
 
   private async refreshMessageFrame(): Promise<void> {
-    const queued = [...this.pendingFrameWatchers];
-    this.pendingFrameWatchers.clear();
-    for (const {command} of queued) await this.runOriginalCommand(command);
-    if (this.messagePointerChanged && this.messagePointerAction) {
-      this.messagePointerChanged = false;
-      const {channel, scene, command} = this.messagePointerAction;
-      await this.vm.callScene(scene, command, [[53, -1, channel]]);
-    }
-    if (queued.length) await this.renderMessageObjects();
+    return siglusRefreshMessageFrame(this as unknown as SiglusSceneRunnerState);
   }
 
   private async runOriginalCommand(command: string, parameters: Argument[] = []): Promise<void> {
@@ -2291,233 +2186,17 @@ export class SiglusPlayer {
     signal: AbortSignal,
     assets: readonly SiglusLineAsset[] = this.vm.peekNextLineAssets?.() ?? [],
   ): Promise<void> {
-    const audio: SiglusLineAsset[] = [];
-    const visuals: SiglusLineAsset[] = [];
-    const cast: string[] = [];
-    for (const asset of assets) {
-      switch (asset.kind) {
-        case 'voice':
-        case 'music':
-        case 'sound':
-          audio.push(asset);
-          break;
-        case 'cast':
-          cast.push(asset.name);
-          break;
-        default:
-          visuals.push(asset);
-      }
-    }
-    // One job per lane bounds speculative work while a slow read or decoder in
-    // one lane can overlap the other lane's I/O and decoding.
-    const preload = async (assets: readonly SiglusLineAsset[]) => {
-      for (const asset of assets) {
-        if (signal.aborted || this.skipping || this.systemCallActive) break;
-        try {
-          switch (asset.kind) {
-            case 'voice':
-              if (this.voiceMode !== 1) await this.audio.prefetchVoice(asset.id);
-              break;
-            case 'graphic':
-              await this.display.preloadGraphic(asset.name, asset.pattern);
-              break;
-            case 'background':
-              if (!asset.name.includes('none') && !isEmptyStageSlot(asset.name))
-                await this.display.graphic(this.backgroundName(asset.name));
-              break;
-            case 'portrait':
-              await this.display.preloadPortrait(asset.name);
-              break;
-            case 'movie':
-              await this.display.preloadMovie(asset.name, asset.loop);
-              break;
-            case 'music':
-            case 'sound':
-              await this.audio.prefetchSound(asset.name, asset.kind === 'music');
-              break;
-          }
-        } catch {
-          // Speculation leaves errors and retries to the real command.
-        }
-      }
-    };
-    await Promise.all([
-      preload(visuals),
-      preload(audio),
-      cast.length && this.display.preloadCastFaces(cast, signal).catch(() => {}),
-    ]);
+    return siglusPreloadNextLine(this as unknown as SiglusSceneRunnerState, signal, assets);
   }
 
   private sharedCastPreloadStarted = false;
 
   private preloadSharedCastAtPage(): void {
-    if (this.sharedCastPreloadStarted) return;
-    this.sharedCastPreloadStarted = true;
-    // The library's shared graphics do not need to appear in the calling scene.
-    const pack = this.game?.pack;
-    const library = pack?.sceneNames.find((name) => name.toLowerCase() === '__lib_bs');
-    if (library && pack) {
-      void Promise.resolve()
-        .then(() => this.display.preloadSharedCastGraphics(pack.scene(library).strings))
-        .catch(() => {});
-    }
+    siglusPreloadSharedCastAtPage(this as unknown as SiglusSceneRunnerState);
   }
 
   private async waitAtPage(): Promise<void> {
-    this.display.clearPreloadedMovie?.();
-    if (!this.systemCallActive) this.pruneDeadButtonGroups(true);
-    for (;;) {
-      const readSkipping = siglusReadSkipping(this as unknown as SiglusMwndFlowState);
-      const showControls = siglusPageControlsShown(
-        this as unknown as SiglusMwndFlowState,
-        readSkipping,
-      );
-      if (showControls) {
-        this.queueMessageFrameInput();
-      }
-      this.showMessageControls(true, readSkipping);
-      let result = 1;
-      let preload: AbortController | undefined;
-      try {
-        const autoActive =
-          siglusAutoModeEnabled(this as unknown as SiglusMwndFlowState) && !this.userMessageHidden;
-        // 1.1.141.3 0x62f130 / 0x62f160: script auto mode overrides apply only while 64.0 (+0x355) is active.
-        const autoWaitMs = autoActive
-          ? siglusAutoModeWaitMs(this as unknown as SiglusMwndFlowState)
-          : 0;
-        let waitingForVoice =
-          autoActive &&
-          this.voiceAutoWaitBypassWindow !== this.display.messageWindow &&
-          this.audio?.channelState?.('voice') === 1;
-        let deadline = !autoActive || waitingForVoice ? undefined : performance.now() + autoWaitMs;
-        do {
-          this.waitingForPage = false;
-          if (this.needsFrameTick && !this.skipping) {
-            await this.tickFrameActions();
-            await this.renderObjects();
-          }
-          while (this.pendingFrameWatchers.size || this.messagePointerChanged)
-            await this.refreshMessageFrame();
-          this.waitingForPage = true;
-          if (this.requestedFrameAction) {
-            result = 1;
-            break;
-          }
-          if (!preload && !this.systemCallActive && !this.skipping && this.vm) {
-            this.preloadSharedCastAtPage();
-            preload = this.queueLinePreload();
-          }
-          // 1.1.141.3 0x67daa1..0x67daf2: auto mode waits for active voice playback to end
-          // before starting the minimum wait timer.
-          if (waitingForVoice && this.audio.channelState('voice') !== 1) {
-            waitingForVoice = false;
-            // 1.1.141.3 0x67daec: the voice-end timer uses the raw configured
-            // minimum (+0x148), not the script-aware 0x62f160 getter.
-            deadline =
-              performance.now() + siglusAutoModeVoiceWaitMs(this as unknown as SiglusMwndFlowState);
-          }
-          // Idle dialogue can have live callbacks and non-looping movie
-          // children. A frame timeout refreshes the page without advancing it.
-          if (readSkipping && showControls) {
-            result = await this.delay(16, true, false);
-          } else {
-            const ticking = this.needsFrameTick && !this.skipping;
-            const remaining = waitingForVoice
-              ? 100
-              : deadline === undefined
-                ? undefined
-                : deadline - performance.now();
-            result = await this.delay(ticking ? Math.min(16, remaining ?? 16) : remaining, true);
-            if (
-              result === 0 &&
-              (waitingForVoice ||
-                (ticking && (deadline === undefined || performance.now() < deadline)))
-            )
-              result = 6;
-          }
-        } while (result === 6);
-      } finally {
-        preload?.abort();
-        this.waitingForPage = false;
-        if (this.requestedFrameAction || result === 3 || result === 5 || result === 7) {
-          this.display.pageControls();
-        } else if (!readSkipping || result !== 0) {
-          this.showMessageControls(false, readSkipping);
-        }
-      }
-      const menu = this.requestedFrameAction;
-      this.requestedFrameAction = undefined;
-      if (result === 5) {
-        await this.openHistory();
-        continue;
-      }
-      if (result === 4) continue;
-      if (result === 7) {
-        const shortcut = this.pendingSystemShortcut;
-        this.pendingSystemShortcut = undefined;
-        this.readSkipEnabled = this.autoEnabled = false;
-        if (shortcut) await this.callSystemScene(shortcut);
-        continue;
-      }
-      if (result === 3) {
-        this.readSkipEnabled = this.autoEnabled = false;
-        await this.callSystemScene('CANCEL_SCENE');
-        continue;
-      }
-      if (!menu) return;
-      const {type, sound, call} = menu;
-      await this.playButtonSound(sound, 'decide');
-      if (call) await this.callSystemScene(call);
-      else if (type === 'msg_log') await this.openHistory();
-      else if (type === 'close_mwnd') this.setUserMessageHidden(true);
-      else if (type === 'koe_play') {
-        if (this.lastKoeNo >= 0) {
-          const rate = this.voiceSpeedSwitches[2] ? this.voiceSpeedRate / 100 : 1;
-          this.audio.voiceStart(
-            this.lastKoeNo,
-            'voice',
-            this.lastKoeChar >= 0 ? this.lastKoeChar : undefined,
-            undefined,
-            rate,
-          );
-        }
-      } else if (type === 'save') await this.callSystemScene('SAVE_SCENE');
-      else if (type === 'load') await this.callSystemScene('LOAD_SCENE');
-      else if (type === 'qsave') {
-        if (this.saveAvailable() && this.saveStore) {
-          const snapshot: PlayerSave = {
-            ...this.attachHistoryToSave(this.savePoint!),
-            timestamp: Date.now(),
-            thumbnail: this.display.captureThumbnail(),
-          };
-          await this.updateSlots([[this.quickSaves, 0, snapshot]]);
-          await this.playSystemSound(4);
-        }
-      } else if (type === 'qload') {
-        if (this.loadAvailable()) {
-          const slot = this.newestSlot(
-            this.quickSaves,
-            0,
-            Infinity,
-            this.saveCount('SAVE.CNT', 10, 10000),
-          );
-          const target = slot >= 0 ? this.quickSaves.get(slot) : undefined;
-          if (target) {
-            this.pendingLoadSound = true;
-            this.loadSave(target);
-          }
-        }
-      } else if (type === 'config') await this.callSystemScene('CONFIG_SCENE');
-      else if (type === 'auto_mode') this.autoEnabled = !this.autoEnabled;
-      else if (type === 'read_skip') this.readSkipEnabled = !this.readSkipEnabled;
-      else if (type === 'return_sel') {
-        const target = this.selectionSaves.pop();
-        if (target) {
-          await this.playSystemSound(7);
-          this.loadSave(target);
-        }
-      }
-    }
+    return siglusWaitAtPage(this as unknown as SiglusSceneRunnerState);
   }
 
   private attachHistoryToSave(base: PlayerSave): PlayerSave {
@@ -2971,89 +2650,19 @@ export class SiglusPlayer {
   }
 
   private resetStageForMenu(): void {
-    // Perfect Edition 0x65f5eb -> 0x6321a0 resets both native stage object lists
-    // before the menu script builds the next page.
-    this.display.clearPreloadedMovie?.();
-    this.display.finishWipe();
-    this.display.clearEdits?.();
-    this.clearStageObjectPages();
-    if (this.stageEffects?.size) {
-      this.stageEffects.clear();
-      this.applyScreenEffects();
-    }
-    this.maskEvents?.clear();
-    this.worldsByPage?.clear();
-    this.btnSelItemsByPage?.clear();
-    void this.display.restoreObjectMasks?.([]);
-    this.display.endEffect?.();
-    this.messageObjects?.clear();
-    this.messageFaces?.clear();
-    this.voiceAutoWaitBypassWindow = undefined;
-    this.messageOpenAnimations?.clear();
-    this.messageCloseAnimations?.clear();
-    this.mwndWindowOverrides?.clear();
-    if (this.selectionSaves) this.selectionSaves.length = 0;
-    this.stagedSelectionSave = undefined;
-    this.timeStopped = false;
-    this.systemSkipDisabled = false;
-    this.userMessageHidden = false;
-    this.messageHidden = false;
-    this.quakeStopped = false;
-    this.display.setScenePaused?.(false);
-    this.display.setMessageDisplayed?.(true);
-    if (this.display.stage?.style) this.display.stage.style.cursor = '';
-    this.dayStage = false;
-    for (const [key, action] of this.frameActions) {
-      if (action.path[0] === 37 || action.path[0] === 38) {
-        this.frameActions.delete(key);
-        this.frameActionCounters.delete(key);
-      }
-    }
-    this.releaseUnusedObjectMovies();
+    siglusResetStageForMenu(this as unknown as SiglusSceneRunnerState);
   }
 
   private async renderObjects(): Promise<void> {
-    await this.renderMessageObjects();
-    if (this.systemFrontObjectsDirty && this.systemFrontObjects) {
-      this.systemFrontObjectsDirty = false;
-      await this.display.showSystemObjects(
-        orderedObjects(this.systemFrontObjects),
-        (button) => this.choose(button),
-        true,
-      );
-    }
-    if (this.systemObjectsDirty && this.systemObjects) {
-      const moved = this.systemObjectMoves;
-      this.systemObjectMoves = undefined;
-      this.systemObjectsDirty = false;
-      if (!moved || !(await this.display.updateSystemObjectPositions(moved)))
-        await this.display.showSystemObjects(orderedObjects(this.systemObjects), (button) =>
-          this.choose(button),
-        );
-    }
-    if (this.objectsDirty && !this.timeStopped) {
-      const moved = this.objectMoves;
-      this.objectMoves = undefined;
-      this.objectsDirty = false;
-      if (!moved || !(await this.display.updateStageObjectPositions(moved)))
-        await this.display.refreshObjects(orderedObjects(this.objects[0]!, true), (button) =>
-          this.choose(button),
-        );
-    }
-    this.releaseUnusedObjectMovies();
+    return siglusRenderObjects(this as unknown as SiglusSceneRunnerState);
   }
 
   private releaseUnusedObjectMovies(): void {
-    siglusReleaseUnusedObjectMovies(this as unknown as SiglusObjectCommandsState);
+    siglusReleaseUnusedObjectMovies(this as unknown as SiglusSceneRunnerState);
   }
 
   private async renderMessageObjects(): Promise<void> {
-    if (!this.messageObjectsDirty) return;
-    this.messageObjectsDirty = false;
-    const objects = this.messageObjects.get(this.display.messageWindow);
-    await this.display.showMessageObjects(objects ? orderedObjects(objects) : []);
-    const faces = this.messageFaces.get(this.display.messageWindow);
-    await this.display.showMessageFaces(faces?.size ? orderedObjects(faces) : []);
+    return siglusRenderMessageObjects(this as unknown as SiglusSceneRunnerState);
   }
 
   private copyObjects(objects: Map<number, DrawObject>): Map<number, DrawObject> {
@@ -3091,24 +2700,7 @@ export class SiglusPlayer {
   }
 
   private async fade(name: string, transition: number): Promise<void> {
-    this.clearDayObjects();
-    this.clearMainButtonGroups();
-    this.pendingText = false;
-    this.display.closeMessage();
-    this.display.fadeStageEffects();
-    this.stageProperties.set('$bg_name.-1.0', 'none');
-    this.stageProperties.set('$bg_set_ready', 0);
-    this.stageProperties.set('$bs_name.-1.0', 'none');
-    this.pendingBackground = undefined;
-    this.stagedBackground = undefined;
-    await this.display.setBackground(
-      name,
-      this.wipeDuration(fadeTimes[transition] ?? 0),
-      undefined,
-      true,
-      true,
-    );
-    await this.cast([], -1);
+    return siglusFade(this as unknown as SiglusSceneRunnerState, name, transition);
   }
 
   private async background(
@@ -3117,26 +2709,11 @@ export class SiglusPlayer {
     pan?: SiglusBackground['pan'],
     clearCast = false,
   ): Promise<void> {
-    this.clearDayObjects();
-    this.clearMainButtonGroups();
-    this.pendingText = false;
-    this.display.closeMessage();
-    this.stageProperties.set('$bg_name.-1.0', name);
-    this.stageProperties.set('$bg_name_prev.-1.0', name);
-    this.stagedBackground = undefined;
-    const resolvedName = this.backgroundName(name);
-    this.recordCgSeen(name);
-    this.recordCgSeen(resolvedName);
-    await this.display.setBackground(
-      resolvedName,
-      this.wipeDuration(fadeTimes[fade] ?? 0),
-      pan,
-      clearCast,
-    );
+    return siglusBackground(this as unknown as SiglusSceneRunnerState, name, fade, pan, clearCast);
   }
 
   private async restoreCastCostumes(save: PlayerSave): Promise<void> {
-    return siglusRestoreCastCostumes(this as unknown as SiglusSaveRestoreState, save);
+    return siglusRestoreCastCostumes(this as unknown as SiglusSceneRunnerState, save);
   }
 
   private async cast(
@@ -3145,95 +2722,17 @@ export class SiglusPlayer {
     costumes?: readonly (string | null)[],
     publish = false,
   ): Promise<void> {
-    const resolved = names.map((name) =>
-      /^[a-z][a-z0-9]$/i.test(name)
-        ? (this.currentCast.find((previous) => spriteActor(previous) === name) ?? 'none')
-        : name,
-    );
-    this.currentCast = resolved;
-    this.currentCastCostumes = resolved.map(() => null);
-    const placements = resolved.some((name) => !isEmptyStageSlot(name))
-      ? await this.castPlacements(resolved)
-      : undefined;
-    const sprites = [];
-    for (const [slot, name] of resolved.entries()) {
-      if (isEmptyStageSlot(name)) continue;
-      const costume = costumes?.[slot] ?? (await this.spriteCostume(name, slot, 0));
-      this.currentCastCostumes[slot] = costume;
-      sprites.push({name, costume, ...placements?.[slot]});
-    }
-    const backdrop = publish ? this.stagedBackground : undefined;
-    if (backdrop) this.recordCgSeen(backdrop.name);
-    await this.display.showCast(
-      sprites,
-      this.wipeDuration(fadeTimes[fade] ?? 0),
-      publish,
-      backdrop,
-    );
-    if (publish) this.stagedBackground = undefined;
+    return siglusCast(this as unknown as SiglusSceneRunnerState, names, fade, costumes, publish);
   }
 
   private async castPlacements(
     names: readonly string[],
   ): Promise<SiglusCastPlacement[] | undefined> {
-    const exportIndex = this.game.pack.commandNames.indexOf('$bs_disp_in');
-    const scene = this.game.pack.sceneNames[this.game.pack.commandScenes[exportIndex * 2]!];
-    if (!this.castAnchors.size || !scene) return;
-    const commands = this.game.pack.scene(scene).commandNames;
-    const formation = '$$bs_wipe_ready01';
-    if (!commands.includes(formation)) return;
-    const identifyCast = ['$$bs_far_decide', '$$bs_repeat_decide'];
-    const hasLayerCommands = identifyCast.every((command) => commands.includes(command));
-    for (let slot = 0; slot < 6; slot++) {
-      const name = names[slot] || 'none';
-      this.stageProperties.set('$bs_exist_decide.-1.' + slot, isEmptyStageSlot(name) ? 0 : -1);
-      this.stageProperties.set('$bs_size_info.-1.' + slot, /^bs([123])_/.exec(name)?.[1] ?? '2');
-    }
-    if (hasLayerCommands) {
-      // Loading and face-only updates can supply a resolved cast independently
-      // of the scenario's pending slot names.
-      const previous = new Map<string, Value | undefined>();
-      for (let slot = 0; slot < 6; slot++) {
-        const key = '$bs_name.-1.' + slot;
-        previous.set(key, this.stageProperties.get(key));
-        this.stageProperties.set(key, names[slot] || 'none');
-      }
-      try {
-        for (const command of identifyCast) await this.vm.callScene(scene, command);
-      } finally {
-        for (const [key, name] of previous) {
-          if (name === undefined) this.stageProperties.delete(key);
-          else this.stageProperties.set(key, name);
-        }
-      }
-    }
-    await this.vm.callScene(scene, formation);
-    return names.map((_, slot) => {
-      const objectId = Number(this.stageProperties.get('$bs_cha_num.-1.' + slot) ?? 0);
-      const layer = this.stageProperties.get('$chara_layer_next.-1.' + objectId);
-      return {
-        position: [
-          Number(this.stageProperties.get('$bs_posx_next.-1.' + slot) ?? 0),
-          Number(this.stageProperties.get('$bs_posy_next.-1.' + slot) ?? 0),
-        ],
-        drawOrder:
-          hasLayerCommands && objectId && layer !== undefined
-            ? [Number(layer), objectId]
-            : undefined,
-      };
-    });
+    return siglusCastPlacements(this as unknown as SiglusSceneRunnerState, names);
   }
 
   private async spriteCostume(name: string, slot: number, portrait: number): Promise<string> {
-    this.stageProperties.set('$bs_name_info.-1.' + slot, spriteActor(name));
-    const index = this.game.pack.commandNames.indexOf('$dress_control');
-    const scene =
-      index >= 0 ? this.game.pack.sceneNames[this.game.pack.commandScenes[index * 2]!] : undefined;
-    const arity = scene ? this.vm.commandArity(scene, '$dress_control') : undefined;
-    const all: Argument[] = [slot, portrait];
-    const params = arity !== undefined && arity < all.length ? all.slice(0, arity) : all;
-    await this.runOriginalCommand('$dress_control', params);
-    return String(this.stageProperties.get('$bs_dress_info.-1.' + slot) || '01');
+    return siglusSpriteCostume(this as unknown as SiglusSceneRunnerState, name, slot, portrait);
   }
 
   private movieAttenuation(): number {

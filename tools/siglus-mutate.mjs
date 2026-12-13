@@ -76,6 +76,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-object-properties.test.mjs',
   'tests/siglus-save-slots.test.mjs',
   'tests/siglus-save-restore-module.test.mjs',
+  'tests/siglus-scene-runner.test.mjs',
   'tests/siglus-save-equivalence.test.mjs',
   'tests/siglus-screen-effects.test.mjs',
   'tests/siglus-vm-formats-parity.test.mjs',
@@ -2509,6 +2510,66 @@ export const MUTATION_CATALOG = [
     target:
       'return BigInt.asIntN(64, state.playTimeBase + BigInt(Math.trunc(performance.now()) - startedAt));',
     replacement: 'return state.playTimeBase + BigInt(Math.trunc(performance.now()) - startedAt);',
+  },
+  {
+    id: 'scene-runner.call-system-scene-missing-throw',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'player/scene-runner',
+    description:
+      'Silently return when a system-scene config key is missing instead of throwing Missing Siglus',
+    target: "  if (!name) throw new Error(`Missing Siglus ${key}`);",
+    replacement: '  if (!name) return;',
+  },
+  {
+    id: 'scene-runner.pageinput-skip-trigger-disarm',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'player/scene-runner',
+    description:
+      'Keep skip_trigger armed across pageInput (native leaf disarms +0x378 at 0x67d6b7)',
+    target: '  state.skipTriggerArmed = false;',
+    replacement: '  state.skipTriggerArmed = state.skipTriggerArmed;',
+  },
+  {
+    id: 'scene-runner.wait-page-shortcut-wake',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'player/scene-runner',
+    description: 'Drop the pending shortcut system-scene call on a result-7 page wake',
+    target: '      if (shortcut) await callSystemSceneOf(state, shortcut);',
+    replacement: '      if (shortcut) await Promise.resolve();',
+  },
+  {
+    id: 'scene-runner.cast-shortname-resolve',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'player/scene-runner',
+    description:
+      'Keep an unresolved two-letter cast code as-is instead of resolving it to none',
+    target: "(state.currentCast.find((previous) => spriteActor(previous) === name) ?? 'none')",
+    replacement: "(state.currentCast.find((previous) => spriteActor(previous) === name) ?? name)",
+  },
+  {
+    id: 'scene-runner.render-objects-time-stopped-gate',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'player/scene-runner',
+    description:
+      'Refresh main stage objects while time is stopped instead of leaving them dirty',
+    target: '  if (state.objectsDirty && !state.timeStopped) {',
+    replacement: '  if (state.objectsDirty) {',
+  },
+  {
+    id: 'scene-runner.sprite-costume-default-01',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'player/scene-runner',
+    description: 'Default a missing $bs_dress_info costume to 99 instead of 01',
+    target: "return String(state.stageProperties.get('$bs_dress_info.-1.' + slot) || '01');",
+    replacement: "return String(state.stageProperties.get('$bs_dress_info.-1.' + slot) || '99');",
+  },
+  {
+    id: 'scene-runner.preload-shared-cast-once-gate',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'player/scene-runner',
+    description: 'Re-preload shared __lib_bs cast graphics on every page instead of once',
+    target: '  if (state.sharedCastPreloadStarted) return;',
+    replacement: '  if (false) return;',
   },
   {
     id: 'cursor.effective-bound-exclusive',

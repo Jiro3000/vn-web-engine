@@ -372,3 +372,38 @@ test('Anemoi WAKU ICON_POS_TYPE selects a fixed anchor or the text pen', {skip: 
   assert.equal(u32(0x5ebee3) & 0xffffff, 0x0c738b);
   assert.equal(u32(0x5ebee6) & 0xffffff, 0x107b8b);
 });
+
+test(
+  'Anemoi page-input disarm, auto-mode getters, voice-end wait and message-clear gates match the lifted PE',
+  {skip: optional},
+  () => {
+    const {u32} = openAnemoi();
+    // Page-input leaf 0x67d6b4: mov byte ptr [eax+0x378],0 at 0x67d6b7
+    // disarms skip_trigger (disp32 at 0x67d6b9) before the key wait.
+    assert.equal(u32(0x67d6b9), 0x378);
+    // Script-aware auto getters: char-wait leaf 0x62f130 gates on +0x355
+    // (cmp disp32 at 0x62f137), prefers the +0x358 override (0x62f140) and
+    // falls back to configured +0x144 (0x62f14f); min-wait leaf 0x62f160
+    // mirrors it with +0x35c (0x62f170) and +0x148 (0x62f17f).
+    assert.equal(u32(0x62f137), 0x355);
+    assert.equal(u32(0x62f140), 0x358);
+    assert.equal(u32(0x62f14f), 0x144);
+    assert.equal(u32(0x62f167), 0x355);
+    assert.equal(u32(0x62f170), 0x35c);
+    assert.equal(u32(0x62f17f), 0x148);
+    // Auto-mode page wait: voice channel state test cmp eax,1 at 0x67dab2,
+    // then the voice-end timer compares against the raw configured minimum
+    // [eax+0x148] at 0x67daec (disp32 at 0x67daee).
+    assert.equal(u32(0x67dab2) & 0xffffff, 0x01f883);
+    assert.equal(u32(0x67daee), 0x148);
+    // Message-clear segment 0x55424e: cmp [ecx+0x376],0 at 0x554276 gates
+    // clearing the async word at +0x375 (store disp32 at 0x554289); the
+    // voice-stop gate compares +0x379 (0x55429d), +0x37a (0x5542a6) and
+    // config +0x199 (0x5542b4).
+    assert.equal(u32(0x554278), 0x376);
+    assert.equal(u32(0x554289), 0x375);
+    assert.equal(u32(0x55429d), 0x379);
+    assert.equal(u32(0x5542a6), 0x37a);
+    assert.equal(u32(0x5542b4), 0x199);
+  },
+);
