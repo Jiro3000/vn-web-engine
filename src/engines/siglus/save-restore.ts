@@ -1,0 +1,1435 @@
+import {IndexedDbStore} from '../../platform/store.js';
+import type {SiglusAudio, SiglusBgmCheckpoint, SiglusPcmCheckpoint} from './audio.js';
+import {
+  siglusPersistGalleryFlags as siglusPersistGalleryFlagsLeaf,
+  siglusInvalidateMainObjects,
+  type SiglusObjectPropertiesState,
+} from './object-properties.js';
+import type {SiglusDisplay} from './display.js';
+import {parseLoadWipeConfig} from './mwnd.js';
+import {
+  orderedObjects,
+  serializeDrawObject,
+  type DrawObject,
+  type ObjectIntEvent,
+  type SerializedDrawObject,
+  type SiglusBackground,
+  type SiglusGanCheckpoint,
+  type SiglusMovieEffectCheckpoint,
+  type SiglusRectangleEffectCheckpoint,
+} from './object-events.js';
+import {
+  siglusDeserializeDrawObject,
+  siglusObjectPersisted,
+  siglusSaveHistorySlice,
+  type SiglusSaveSlotState,
+  type SiglusSlotChange,
+} from './save-slots.js';
+import {
+  captureSiglusFrameActions,
+  type ActiveFrameAction,
+  type SavedFrameAction,
+  type SiglusFrameActionState,
+} from './frame-actions.js';
+import {siglusHistoryCapacity} from './backlog-state.js';
+import {
+  siglusApplyScreenEffects,
+  type SiglusScreenEffectState,
+  type SiglusStageEffectSlot,
+} from './screen-effects.js';
+import {siglusWipeDuration, type SiglusWipePipelineState} from './wipe-pipeline.js';
+import {
+  readSyscomMenuFlags,
+  type ScriptFontOverride,
+  type SyscomMenu,
+  type SyscomMenuFlags,
+  type SyscomMenus,
+} from './syscom-state.js';
+import type {SiglusHistoryEntry} from './text-layout.js';
+import type {SiglusPendingGroup} from './button-groups.js';
+import type {SiglusJoypad} from './joypad.js';
+import type {SiglusPcmEventOptions, SiglusPcmEventRecord} from './audio-dispatch.js';
+import type {SiglusFontSettings, SiglusMoviePlayer, SiglusScreenSettings} from './configuration.js';
+import type {PlaybackSettings, SystemOption} from './syscom-state.js';
+import type {RealCounter, SiglusWorld, SiglusWorldSave} from './world-state.js';
+import type {Argument, SiglusVm, SiglusCheckpoint, Value} from './vm.js';
+
+/**
+ * Gallery-flag persistence leaf (object-properties.ts): writes the
+ * ':gallery' localStorage record from the galleryFlags map.
+ */
+export function siglusPersistGalleryFlags(state: SiglusSaveRestoreState): void {
+  siglusPersistGalleryFlagsLeaf(state as unknown as SiglusObjectPropertiesState);
+}
+
+/**
+ * Save/restore checkpoint capture, restore, slot persistence and the
+ * localStorage-backed play-time/options/read-flag persistence, extracted
+ * from player.ts.
+ *
+ * Native counterparts in SiglusEngine 1.1.141.3 (anemoi, sha256
+ * 778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28):
+ * the snapshot recorder history gate at 0x65a905 (cmp [edi+0x14840],0 at
+ * 0x65a905 / jle 0x65a90c skips history when MESSAGE_BACK_SAVE.CNT <= 0);
+ * the unified save-slot getter leaf 0x660cf0 (js 0x660d57, total =
+ * +0x14834++0x14830++0x1482c at 0x660d62..0x660d6e, jle 0x660d76); the
+ * syscom save leaf 0x66bc70 (confirm-arg test dl 0x66bcc3, dialog-flag
+ * byte +0x19b cmp 0x66bcd0, MessageBoxW leaf 0x61ab30 call 0x66bd11,
+ * IDNO cmp eax,7 at 0x66bd16 aborting the write) and load leaf 0x66be60
+ * (js 0x66be70, total cmp/jle 0x66be8d..0x66be8f, exists leaf 0x6b24c0
+ * call 0x66bea1, prompt text cfg+0x1476c via 0x61ab30 at 0x66bec8, IDNO
+ * cmp at 0x66becd); game load/reset reinitializes EXCALL and modal
+ * state (0x6321f0 -> 0x5bb740, as recorded in the restore body below).
+ * The IndexedDB slot store and the localStorage keys (':options',
+ * ':play-time', ':read', ':gallery') are the browser adaptations of
+ * the native save/system files; no native VA exists for those keys.
+ *
+ * All functions take the player state directly (plain-object `.call()`
+ * compatible): they read/write fields on `state` and invoke SiglusPlayer
+ * helper methods through `state` when present (prototype delegates or
+ * own-property test stubs), falling back to the extracted leaves in
+ * frame-actions.ts / save-slots.ts / backlog-state.ts / syscom-state.ts /
+ * wipe-pipeline.ts / object-properties.ts / screen-effects.ts for bare
+ * plain-object receivers.
+ */
+
+export type HistoryPoint = Omit<PlayerSave, 'history' | 'historyPoints'>;
+
+export interface PlayerSave {
+  version: 1;
+  vm: SiglusCheckpoint;
+  stage: [string, Value][];
+  message: ReturnType<SiglusDisplay['saveMessage']>;
+  background?: string;
+  bgm?: string;
+  bgmPlayback?: SiglusBgmCheckpoint;
+  bgmLevel?: number;
+  pcmPlayback?: SiglusPcmCheckpoint[];
+  voiceLevel?: number;
+  seLevel?: number;
+  cast: string[];
+  castCostumes?: (string | null)[];
+  gan?: SiglusGanCheckpoint;
+  gans?: SiglusGanCheckpoint[];
+  movieEffects?: SiglusMovieEffectCheckpoint[];
+  rectangleEffects?: SiglusRectangleEffectCheckpoint[];
+  sceneCovered?: boolean;
+  speed: number;
+  timestamp?: number;
+  title?: string;
+  comment?: string;
+  thumbnail?: string;
+  customValues?: number[];
+  waitsForInput?: boolean;
+  messagePause?: {
+    readFlags: {scene: string; flag: number}[];
+    voices: SiglusHistoryEntry['voices'];
+  };
+  history?: SiglusHistoryEntry[];
+  historyNext?: boolean;
+  historyPoints?: [number, HistoryPoint][];
+  historyCurrentIndex?: number;
+  worlds?: [number, SiglusWorldSave[]][];
+  btnSelItems?: [number, {name: string; objects?: [number, SerializedDrawObject][]}[]][];
+  messageFaces?: [number, [number, SerializedDrawObject][]][];
+  messageObjects?: [number, [number, SerializedDrawObject][]][];
+  messageOpenAnimations?: [number, {type?: number; time?: number}][];
+  messageCloseAnimations?: [number, {type?: number; time?: number}][];
+  controls?: {
+    systemMenu: boolean;
+    messageButtons: boolean;
+    returnMenu?: [enabled: boolean, visible: boolean];
+    disabledButtons: number[];
+    save?: boolean;
+    load?: boolean;
+    selectionReturnFlags?: [boolean, boolean];
+    controlSkip: boolean;
+    skipUnread?: boolean;
+    messageAnimationsOff?: boolean;
+    localExtraSwitches?: [number, number][];
+    localExtraSwitchEnable?: [number, number][];
+    localExtraSwitchExist?: [number, number][];
+    localExtraModeValues?: [number, number][];
+    localExtraModeEnable?: [number, number][];
+    localExtraModeExist?: [number, number][];
+    msgBackEnabled?: boolean;
+    scriptMsgBackDisabled?: boolean;
+    scriptHistoryRecordingDisabled?: boolean;
+    scriptAutoSavePointDisabled?: boolean;
+    shortcutDisabled?: boolean;
+    syscomMenus?: SyscomMenus;
+    hideMwndEnabled?: boolean;
+    scriptHideMwndDisabled?: boolean;
+    mwndBtnTouchEnabled?: boolean;
+    endMsgByKeyDisabled?: boolean;
+    scriptMessageNowait?: boolean;
+    messageSpeedOverride?: number;
+    joypadModeOverride?: number;
+    scriptFlag96?: boolean;
+    mouseCursorNo?: number;
+    scriptFont?: ScriptFontOverride;
+    scriptFlag30?: boolean;
+    backButtonGroups?: [number, SiglusPendingGroup][];
+    systemSkipDisabled?: boolean;
+    quakeStopped?: boolean;
+    cgTableDisabled?: boolean;
+    scriptKoeDontStopOn?: boolean;
+    scriptKoeDontStopOff?: boolean;
+    scriptBgmFade?: boolean;
+    scriptMsgBackDispOff?: boolean;
+    scriptFlag68?: boolean;
+    scriptFlag69?: boolean;
+    scriptFlag70?: boolean;
+    scriptMouseCursorHideOnoff?: number;
+    scriptMouseCursorHideTime?: number;
+    scriptMouseCursorForceHidden?: boolean;
+    lastKoeNo?: number;
+    lastKoeChar?: number;
+  };
+  mwndWindowOverrides?: [
+    number,
+    {
+      pos?: [number, number];
+      size?: [number, number];
+      mojiCnt?: [number, number];
+      layer?: number;
+      order?: number;
+    },
+  ][];
+  stageObjects?: [[number, SerializedDrawObject][], [number, SerializedDrawObject][]];
+  frameActions?: SavedFrameAction[];
+  stageEffects?: [string, [number, number][]][];
+  stageEffectEvents?: [
+    string,
+    [
+      number,
+      {
+        mode: 0 | 1 | 2;
+        from: number;
+        target: number;
+        duration: number;
+        delay: number;
+        easing: number;
+        elapsed: number;
+      },
+    ][],
+  ][];
+  maskEvents?: [
+    string,
+    {
+      mode: 0 | 1 | 2;
+      from: number;
+      target: number;
+      duration: number;
+      delay: number;
+      easing: number;
+      elapsed: number;
+    },
+  ][];
+  excallFlags?: [number, number][];
+  pcmEvents?: [
+    number,
+    {
+      mode?: 'oneshot' | 'loop' | 'random';
+      pcmchNo: number;
+      entries: {file: string; minTime: number; maxTime: number; probability: number}[];
+      options: {
+        volumeType?: number;
+        bgmFadeTarget?: boolean;
+        bgmFadeSource?: boolean;
+        addClipDuration?: boolean;
+        character?: number;
+      };
+    },
+  ][];
+  namaeValues?: [number, string][];
+  namaeIds?: [string, number][];
+  messageFilterFiles?: [number, string][];
+  messageFrameFiles?: [number, string][];
+  messageButtonOffsets?: [string, number[]][];
+  objectMasks?: [number, {name?: string; x: number; y: number}][];
+  messagePointerAction?: {channel: number; scene: string; command: string};
+  appendDir?: string;
+  appendName?: string;
+}
+
+export interface SiglusSaveRestoreState {
+  game: {
+    config: ReadonlyMap<string, string>;
+    saveKey: string;
+    appendDir?: string;
+    appendName?: string;
+    pack: {propertyNames: readonly string[]};
+  };
+  root: {dataset: {background?: string; loaded?: string; page?: string}};
+  controller: {signal: AbortSignal};
+  display: SiglusDisplay;
+  audio: SiglusAudio;
+  vm: SiglusVm;
+  objects: [Map<number, DrawObject>, Map<number, DrawObject>];
+  messageObjects: Map<number, Map<number, DrawObject>>;
+  messageFaces: Map<number, Map<number, DrawObject>>;
+  messageButtonOffsets: Map<string, number[]>;
+  messageOpenAnimations: Map<number, {type?: number; time?: number}>;
+  messageCloseAnimations: Map<number, {type?: number; time?: number}>;
+  mwndWindowOverrides: Map<
+    number,
+    {
+      pos?: [number, number];
+      size?: [number, number];
+      mojiCnt?: [number, number];
+      layer?: number;
+      order?: number;
+    }
+  >;
+  stageEffects: Map<string, SiglusStageEffectSlot>;
+  maskEvents: Map<string, ObjectIntEvent>;
+  selectionSaves: PlayerSave[];
+  stagedSelectionSave?: PlayerSave;
+  excallFlags: Map<number, number>;
+  excallFlagSize?: number;
+  pageReadFlags: {scene: string; flag: number}[];
+  pageVoices: SiglusHistoryEntry['voices'];
+  readFlags: Map<string, Set<number>>;
+  readFlagsDirty: boolean;
+  readFlagsTimer?: ReturnType<typeof setTimeout>;
+  saves: Map<number, PlayerSave>;
+  quickSaves: Map<number, PlayerSave>;
+  endSaves: Map<number, PlayerSave>;
+  saveStore?: IndexedDbStore;
+  savePoint?: PlayerSave;
+  saveTitle: string;
+  stageProperties: Map<string, Value>;
+  sceneCounters: Map<number, RealCounter>;
+  worldsByPage?: Map<number, SiglusWorld[]>;
+  btnSelItemsByPage?: Map<number, {name: string; objects?: Map<number, DrawObject>}[]>;
+  currentCast: string[];
+  currentCastCostumes: (string | null)[];
+  noSaveObjectIds: ReadonlySet<number>;
+  backlog: SiglusHistoryEntry[];
+  historyNext: boolean;
+  historyPoints: WeakMap<SiglusHistoryEntry, HistoryPoint>;
+  msgbackCurrentPoint?: HistoryPoint;
+  activeGroups: Set<number>;
+  cancelGroups: Set<number>;
+  groupCancelSe?: Map<number, number>;
+  decisions: Map<number, number>;
+  lastGroupResults?: Map<number, number>;
+  lastGroupActions?: Map<number, number>;
+  groupHitNos?: Map<number, number>;
+  groupPushedNos?: Map<number, number>;
+  pendingButtonCalls: {scene: string; command: string}[];
+  frameActions: Map<string, ActiveFrameAction>;
+  frameActionCounters: Map<string, RealCounter>;
+  pcmEvents: Map<number, SiglusPcmEventRecord>;
+  namaeValues: Map<number, string>;
+  namaeIds: Map<string, number>;
+  messageFilterFiles: Map<number, string>;
+  messageFrameFiles: Map<number, string>;
+  messagePointerAction?: {channel: number; scene: string; command: string};
+  messagePointerChanged: boolean;
+  systemMenuEnabled: boolean;
+  messageButtonsEnabled: boolean;
+  disabledMessageButtons: Set<number>;
+  skip: boolean;
+  skipAllowed: boolean;
+  skipUnreadOverride?: boolean;
+  readSkipEnabled: boolean;
+  autoSkipEnabled: boolean;
+  autoEnabled: boolean;
+  joypadModeOverride: number;
+  backButtonGroups: Map<number, SiglusPendingGroup>;
+  lastKoeNo: number;
+  lastKoeChar: number;
+  quakeStopped: boolean;
+  systemSkipDisabled: boolean;
+  cgTableDisabled: boolean;
+  scriptKoeDontStopOn: boolean;
+  scriptKoeDontStopOff: boolean;
+  scriptBgmFade: boolean;
+  scriptMsgBackDispOff: boolean;
+  scriptFlag96: boolean;
+  scriptFlag30: boolean;
+  scriptFlag68: boolean;
+  scriptFlag69: boolean;
+  scriptFlag70: boolean;
+  scriptMouseCursorHideOnoff: number;
+  scriptMouseCursorHideTime: number;
+  scriptMouseCursorForceHidden: boolean;
+  mouseCursorNo: number;
+  scriptFont?: ScriptFontOverride;
+  scriptMessageAnimationsDisabled: boolean;
+  scriptMsgBackDisabled: boolean;
+  scriptHistoryRecordingDisabled: boolean;
+  scriptAutoSavePointDisabled: boolean;
+  shortcutDisabled: boolean;
+  scriptHideMwndDisabled: boolean;
+  mwndBtnTouchEnabled: boolean;
+  endMsgByKeyDisabled: boolean;
+  scriptMessageNowait: boolean;
+  syscomMenus?: SyscomMenus;
+  localExtraSwitches: Map<number, number>;
+  localExtraSwitchEnable: Map<number, number>;
+  localExtraSwitchExist: Map<number, number>;
+  localExtraModeValues: Map<number, number>;
+  localExtraModeEnable: Map<number, number>;
+  localExtraModeExist: Map<number, number>;
+  skipTriggerArmed: boolean;
+  skipTriggerFired: boolean;
+  msgAsyncMode: boolean;
+  msgAsyncModeOnce: boolean;
+  scriptAutoMode: boolean;
+  scriptAutoModeMojiWait: number;
+  scriptAutoModeMinWait: number;
+  scriptMwndOpenAnimeForce: boolean;
+  keyWaitDisabled: boolean;
+  voiceAutoWaitBypassWindow?: number;
+  pageAlreadyRead: boolean;
+  pageCharacters: number;
+  revealWholePage: boolean;
+  messageObjectsDirty: boolean;
+  objectsDirty: boolean;
+  objectMoves?: Set<DrawObject>;
+  pendingText: boolean;
+  pendingLoadSound: boolean;
+  pendingLoadWipe: boolean;
+  pendingWipe?: Promise<void>;
+  pendingBackground?: SiglusBackground;
+  stagedBackground?: SiglusBackground;
+  timeStopped: boolean;
+  userMessageHidden: boolean;
+  messageHidden: boolean;
+  speed: number;
+  pages: number;
+  playTimeBase: bigint;
+  playTimeStartedAt?: number;
+  options: Map<SystemOption, boolean>;
+  globalExtraSwitches: Map<number, boolean>;
+  messageFont: SiglusFontSettings;
+  screenSettings: SiglusScreenSettings;
+  moviePlayer: SiglusMoviePlayer;
+  playback: PlaybackSettings;
+  joypad: SiglusJoypad;
+  filterColor: [number, number, number, number];
+  voiceSpeedSwitches: [boolean, boolean, boolean];
+  voiceSpeedRate: number;
+  galleryFlags?: Map<number, number>;
+  // Optional SiglusPlayer helper overrides (prototype delegates or
+  // own-property plain-object stubs). When absent, the leaves named in
+  // the module header provide the fallback behavior.
+  releaseSystemObjects?: () => Promise<void>;
+  clearDayObjects?: () => void;
+  beginDayObjects?: () => void;
+  applyMessageFont?: () => void;
+  deserializeDrawObject?: (saved: SerializedDrawObject, anchored?: boolean) => Promise<DrawObject>;
+  captureFrameActions?: (now: number) => SavedFrameAction[] | undefined;
+  objectPersisted?: (id: number) => boolean;
+  historyCapacity?: () => number;
+  syscomMenuFlags?: (menu: SyscomMenu) => SyscomMenuFlags;
+  wipeDuration?: (ms: number) => number;
+  invalidateMainObjects?: () => void;
+  applyScreenEffects?: () => void;
+  playSystemSound?: (id: number) => Promise<void>;
+  spriteCostume?: (name: string, slot: number, portrait: number) => Promise<string>;
+  cast?: (names: string[], fade: number, costumes?: readonly (string | null)[]) => Promise<void>;
+  startPcmEventSequence?: (
+    slot: number,
+    pcmchNo: number,
+    entries: readonly {file: string; minTime: number; maxTime: number; probability: number}[],
+    options: SiglusPcmEventOptions,
+    loop: boolean,
+  ) => void;
+  startPcmEventRandom?: (
+    slot: number,
+    pcmchNo: number,
+    entries: readonly {file: string; minTime: number; maxTime: number; probability: number}[],
+    options: SiglusPcmEventOptions,
+  ) => void;
+  renderObjects?: () => Promise<void>;
+  renderMessageObjects?: () => Promise<void>;
+  waitAtPage?: () => Promise<void>;
+  tracePage?: () => void;
+  choose?: (target: NonNullable<DrawObject['button']>) => void;
+  restoreCastCostumes?: (save: PlayerSave) => Promise<void>;
+  restoreSave?: (save: PlayerSave) => Promise<void>;
+  updateSlots?: (changes: SiglusSlotChange<PlayerSave>[]) => Promise<void>;
+  startPlayTime?: () => number;
+  totalPlayTime?: () => bigint;
+  releaseUnusedObjectMovies?: () => void;
+  runOriginalCommand?: (command: string, parameters?: Argument[]) => Promise<void>;
+}
+
+function hasFunction(state: SiglusSaveRestoreState, key: string): boolean {
+  return typeof (state as unknown as Record<string, unknown>)[key] === 'function';
+}
+
+function startPlayTimeOf(state: SiglusSaveRestoreState): number {
+  return hasFunction(state, 'startPlayTime') ? state.startPlayTime!() : siglusStartPlayTime(state);
+}
+
+function totalPlayTimeOf(state: SiglusSaveRestoreState): bigint {
+  return hasFunction(state, 'totalPlayTime') ? state.totalPlayTime!() : siglusTotalPlayTime(state);
+}
+
+function captureFrameActionsOf(
+  state: SiglusSaveRestoreState,
+  now: number,
+): SavedFrameAction[] | undefined {
+  return hasFunction(state, 'captureFrameActions')
+    ? state.captureFrameActions!(now)
+    : captureSiglusFrameActions(state as unknown as SiglusFrameActionState, now);
+}
+
+function objectPersistedOf(state: SiglusSaveRestoreState, id: number): boolean {
+  return hasFunction(state, 'objectPersisted')
+    ? state.objectPersisted!(id)
+    : siglusObjectPersisted(state as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>, id);
+}
+
+function deserializeDrawObjectOf(
+  state: SiglusSaveRestoreState,
+  saved: SerializedDrawObject,
+  anchored = false,
+): Promise<DrawObject> {
+  return hasFunction(state, 'deserializeDrawObject')
+    ? state.deserializeDrawObject!(saved, anchored)
+    : siglusDeserializeDrawObject(
+        state as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>,
+        saved,
+        anchored,
+      );
+}
+
+function historyCapacityOf(state: SiglusSaveRestoreState): number {
+  return hasFunction(state, 'historyCapacity')
+    ? state.historyCapacity!()
+    : siglusHistoryCapacity(state.game.config);
+}
+
+function syscomMenuFlagsOf(state: SiglusSaveRestoreState, menu: SyscomMenu): SyscomMenuFlags {
+  return hasFunction(state, 'syscomMenuFlags')
+    ? state.syscomMenuFlags!(menu)
+    : readSyscomMenuFlags((state.syscomMenus ??= {}), state.game.config, menu);
+}
+
+function wipeDurationOf(state: SiglusSaveRestoreState, ms: number): number {
+  return hasFunction(state, 'wipeDuration')
+    ? state.wipeDuration!(ms)
+    : siglusWipeDuration(state as unknown as SiglusWipePipelineState, ms);
+}
+
+function invalidateMainObjectsOf(state: SiglusSaveRestoreState): void {
+  if (hasFunction(state, 'invalidateMainObjects')) state.invalidateMainObjects!();
+  else siglusInvalidateMainObjects(state as unknown as SiglusObjectPropertiesState);
+}
+
+function applyScreenEffectsOf(state: SiglusSaveRestoreState): void {
+  if (hasFunction(state, 'applyScreenEffects')) state.applyScreenEffects!();
+  else siglusApplyScreenEffects(state as unknown as SiglusScreenEffectState);
+}
+
+async function restoreCastCostumesOf(
+  state: SiglusSaveRestoreState,
+  save: PlayerSave,
+): Promise<void> {
+  if (hasFunction(state, 'restoreCastCostumes')) await state.restoreCastCostumes!(save);
+  else await siglusRestoreCastCostumes(state, save);
+}
+
+export function siglusStartPlayTime(state: SiglusSaveRestoreState): number {
+  if (state.playTimeStartedAt === undefined) {
+    const stored = globalThis.localStorage?.getItem(state.game.saveKey + ':play-time');
+    state.playTimeBase =
+      stored && /^-?\d{1,19}$/.test(stored) ? BigInt.asIntN(64, BigInt(stored)) : 0n;
+    state.playTimeStartedAt = Math.trunc(performance.now());
+  }
+  return state.playTimeStartedAt;
+}
+
+export function siglusTotalPlayTime(state: SiglusSaveRestoreState): bigint {
+  const startedAt = startPlayTimeOf(state);
+  return BigInt.asIntN(64, state.playTimeBase + BigInt(Math.trunc(performance.now()) - startedAt));
+}
+
+export function siglusPersistPlayTime(state: SiglusSaveRestoreState): void {
+  if (state.playTimeStartedAt === undefined) return;
+  try {
+    globalThis.localStorage?.setItem(
+      state.game.saveKey + ':play-time',
+      totalPlayTimeOf(state).toString(),
+    );
+  } catch (error) {
+    console.warn('Could not save Siglus play time', error);
+  }
+}
+
+export function siglusPersistOptions(state: SiglusSaveRestoreState): void {
+  localStorage.setItem(
+    state.game.saveKey + ':options',
+    JSON.stringify({
+      ...Object.fromEntries(state.options),
+      globalExtraSwitches: Object.fromEntries(state.globalExtraSwitches),
+      font: state.messageFont.name,
+      fontBold: state.messageFont.bold,
+      fontShadow: state.messageFont.shadow,
+      fontShowProportional: state.messageFont.showProportional,
+      fullscreen: state.screenSettings.fullscreen,
+      screen: state.screenSettings,
+      moviePlayer: state.moviePlayer,
+      playback: state.playback,
+      joypad: state.joypad.settings,
+      filter: state.filterColor,
+      voiceSpeedSwitches: state.voiceSpeedSwitches,
+      voiceSpeedRate: state.voiceSpeedRate,
+    }),
+  );
+}
+
+export function siglusScheduleReadFlagsFlush(state: SiglusSaveRestoreState): void {
+  state.readFlagsDirty = true;
+  if (state.readFlagsTimer !== undefined) return;
+  state.readFlagsTimer = setTimeout(() => {
+    state.readFlagsTimer = undefined;
+    siglusFlushReadFlags(state);
+  }, 1500);
+}
+
+export function siglusFlushReadFlags(state: SiglusSaveRestoreState): void {
+  if (state.readFlagsTimer !== undefined) {
+    clearTimeout(state.readFlagsTimer);
+    state.readFlagsTimer = undefined;
+  }
+  if (!state.readFlagsDirty) return;
+  state.readFlagsDirty = false;
+  localStorage.setItem(
+    state.game.saveKey + ':read',
+    JSON.stringify(Array.from(state.readFlags, ([scene, flags]) => [scene, [...flags]])),
+  );
+}
+
+export function siglusCaptureSave(
+  state: SiglusSaveRestoreState,
+  waitsForInput = true,
+  includeHistory = true,
+  commandResult = 0,
+): PlayerSave {
+  const now = performance.now();
+  const {background} = state.root.dataset;
+  const bgmPlayback = state.audio.bgmCheckpoint();
+  const savedHistory = includeHistory
+    ? siglusSaveHistorySlice(state as unknown as SiglusSaveSlotState<PlayerSave, HistoryPoint>)
+    : undefined;
+  const history = savedHistory?.history;
+  const historyPoints: [number, HistoryPoint][] = savedHistory?.historyPoints ?? [];
+  return {
+    version: 1,
+    vm: state.vm.checkpoint(commandResult),
+    stage: [...state.stageProperties],
+    message: state.display.saveMessage(),
+    worlds: state.worldsByPage?.size
+      ? [...state.worldsByPage].map(
+          ([page, worlds]) =>
+            [
+              page,
+              worlds.map((w) => ({
+                values: [...w.values],
+                extra234: w.extra234,
+                extra238: w.extra238,
+                flags: [...w.flags],
+                view240: w.view240,
+                view244: w.view244,
+                view24c: w.view24c,
+                extraBc: w.extraBc,
+                extraC4: w.extraC4,
+                extra114: w.extra114,
+                extra11c: w.extra11c,
+                id0: w.id0,
+                intEvents: (() => {
+                  const out: NonNullable<SiglusWorldSave['intEvents']> = [];
+                  for (const [k, ev] of w.intEvents) {
+                    const elapsed = ev.savedElapsed ?? Math.max(0, now - ev.started);
+                    if (ev.mode === 0 && elapsed + 1e-6 >= ev.duration + ev.delay) continue;
+                    out.push([
+                      k,
+                      {
+                        mode: ev.mode,
+                        from: ev.from,
+                        target: ev.target,
+                        duration: ev.duration,
+                        delay: ev.delay,
+                        easing: ev.easing,
+                        elapsed,
+                      },
+                    ]);
+                  }
+                  return out.length ? out : undefined;
+                })(),
+              })),
+            ] as [number, SiglusWorldSave[]],
+        )
+      : undefined,
+    btnSelItems: state.btnSelItemsByPage?.size
+      ? [...state.btnSelItemsByPage].map(
+          ([page, items]) =>
+            [
+              page,
+              items.map((item) => ({
+                name: item.name,
+                objects: item.objects?.size
+                  ? [...item.objects].map(
+                      ([id, obj]) =>
+                        [id, serializeDrawObject(obj, now)] as [number, SerializedDrawObject],
+                    )
+                  : undefined,
+              })),
+            ] as [number, {name: string; objects?: [number, SerializedDrawObject][]}[]],
+        )
+      : undefined,
+    messageFaces: state.messageFaces?.size
+      ? [...state.messageFaces].map(([window, faces]) => [
+          window,
+          [...faces].map(([id, face]) => [id, serializeDrawObject(face, now)]),
+        ])
+      : undefined,
+    messageObjects: state.messageObjects?.size
+      ? [...state.messageObjects].map(([window, objects]) => [
+          window,
+          [...objects].map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
+        ])
+      : undefined,
+    messageOpenAnimations: state.messageOpenAnimations?.size
+      ? [...state.messageOpenAnimations].map(([k, v]) => [k, {...v}])
+      : undefined,
+    messageCloseAnimations: state.messageCloseAnimations?.size
+      ? [...state.messageCloseAnimations].map(([k, v]) => [k, {...v}])
+      : undefined,
+    background,
+    bgm: bgmPlayback?.name,
+    bgmPlayback,
+    bgmLevel: state.audio.channelLevel('bgm'),
+    pcmPlayback: state.audio.pcmCheckpoint(),
+    voiceLevel: state.audio.channelLevel('voice'),
+    seLevel: state.audio.channelLevel('se'),
+    cast: [...state.currentCast],
+    castCostumes: [...state.currentCastCostumes],
+    gans: state.display.saveGans(),
+    movieEffects: state.display.saveMovieEffects(),
+    rectangleEffects: state.display.saveRectangleEffects(),
+    sceneCovered: state.display.sceneCovered || undefined,
+    speed: state.speed === -1 ? 0 : state.speed,
+    title: state.saveTitle,
+    waitsForInput,
+    history,
+    historyNext: state.historyNext || undefined,
+    historyPoints: history ? historyPoints : undefined,
+    historyCurrentIndex: savedHistory?.historyCurrentIndex,
+    controls: {
+      systemMenu: state.systemMenuEnabled,
+      messageButtons: state.messageButtonsEnabled,
+      disabledButtons: [...state.disabledMessageButtons],
+      controlSkip: state.skipAllowed,
+      skipUnread: state.skipUnreadOverride,
+      messageAnimationsOff: state.scriptMessageAnimationsDisabled || undefined,
+      localExtraSwitches: state.localExtraSwitches.size ? [...state.localExtraSwitches] : undefined,
+      localExtraSwitchEnable: state.localExtraSwitchEnable.size
+        ? [...state.localExtraSwitchEnable]
+        : undefined,
+      localExtraSwitchExist: state.localExtraSwitchExist.size
+        ? [...state.localExtraSwitchExist]
+        : undefined,
+      localExtraModeValues: state.localExtraModeValues.size
+        ? [...state.localExtraModeValues]
+        : undefined,
+      localExtraModeEnable: state.localExtraModeEnable.size
+        ? [...state.localExtraModeEnable]
+        : undefined,
+      localExtraModeExist: state.localExtraModeExist.size
+        ? [...state.localExtraModeExist]
+        : undefined,
+      scriptMsgBackDisabled: state.scriptMsgBackDisabled || undefined,
+      scriptHistoryRecordingDisabled: state.scriptHistoryRecordingDisabled || undefined,
+      scriptAutoSavePointDisabled: state.scriptAutoSavePointDisabled || undefined,
+      shortcutDisabled: state.shortcutDisabled || undefined,
+      syscomMenus: state.syscomMenus && {...state.syscomMenus},
+      scriptHideMwndDisabled: state.scriptHideMwndDisabled || undefined,
+      mwndBtnTouchEnabled: state.mwndBtnTouchEnabled,
+      endMsgByKeyDisabled: state.endMsgByKeyDisabled || undefined,
+      scriptMessageNowait: state.scriptMessageNowait || undefined,
+      joypadModeOverride: state.joypadModeOverride === -1 ? undefined : state.joypadModeOverride,
+      scriptFlag96: state.scriptFlag96 || undefined,
+      mouseCursorNo: state.mouseCursorNo || undefined,
+      scriptFont: state.scriptFont && {...state.scriptFont},
+      scriptFlag30: state.scriptFlag30 || undefined,
+      backButtonGroups: state.backButtonGroups.size ? [...state.backButtonGroups] : undefined,
+      messageSpeedOverride: state.speed !== -1 ? state.speed : undefined,
+      systemSkipDisabled: state.systemSkipDisabled || undefined,
+      quakeStopped: state.quakeStopped || undefined,
+      cgTableDisabled: state.cgTableDisabled || undefined,
+      scriptKoeDontStopOn: state.scriptKoeDontStopOn || undefined,
+      scriptKoeDontStopOff: state.scriptKoeDontStopOff || undefined,
+      scriptBgmFade: state.scriptBgmFade || undefined,
+      scriptMsgBackDispOff: state.scriptMsgBackDispOff || undefined,
+      scriptFlag68: state.scriptFlag68 || undefined,
+      scriptFlag69: state.scriptFlag69 || undefined,
+      scriptFlag70: state.scriptFlag70 || undefined,
+      scriptMouseCursorHideOnoff:
+        state.scriptMouseCursorHideOnoff === -1 ? undefined : state.scriptMouseCursorHideOnoff,
+      scriptMouseCursorHideTime:
+        state.scriptMouseCursorHideTime === -1 ? undefined : state.scriptMouseCursorHideTime,
+      scriptMouseCursorForceHidden: state.scriptMouseCursorForceHidden || undefined,
+      lastKoeNo: state.lastKoeNo >= 0 ? state.lastKoeNo : undefined,
+      lastKoeChar: state.lastKoeNo >= 0 ? state.lastKoeChar : undefined,
+    },
+    mwndWindowOverrides: state.mwndWindowOverrides?.size
+      ? [...state.mwndWindowOverrides].map(([k, v]) => [
+          k,
+          {
+            ...(v.pos ? {pos: [v.pos[0], v.pos[1]] as [number, number]} : {}),
+            ...(v.size ? {size: [v.size[0], v.size[1]] as [number, number]} : {}),
+            ...(v.mojiCnt ? {mojiCnt: [v.mojiCnt[0], v.mojiCnt[1]] as [number, number]} : {}),
+            ...(v.layer !== undefined ? {layer: v.layer} : {}),
+            ...(v.order !== undefined ? {order: v.order} : {}),
+          },
+        ])
+      : undefined,
+    stageObjects:
+      state.objects[0]!.size || state.objects[1]!.size
+        ? [
+            [...state.objects[0]!]
+              .filter(([id]) => !state.noSaveObjectIds.has(id) && objectPersistedOf(state, id))
+              .map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
+            [...state.objects[1]!]
+              .filter(([id]) => !state.noSaveObjectIds.has(id) && objectPersistedOf(state, id))
+              .map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
+          ]
+        : undefined,
+    frameActions: captureFrameActionsOf(state, now),
+    stageEffects: state.stageEffects.size
+      ? [...state.stageEffects].map(([k, v]) => [k, [...v.props]])
+      : undefined,
+    stageEffectEvents: (() => {
+      const out: NonNullable<PlayerSave['stageEffectEvents']> = [];
+      for (const [k, v] of state.stageEffects) {
+        const evs: NonNullable<PlayerSave['stageEffectEvents']>[number][1] = [];
+        for (const [prop, ev] of v.events) {
+          const elapsed = Math.max(0, now - ev.started);
+          if (ev.mode === 0 && elapsed + 1e-6 >= ev.duration + ev.delay) continue;
+          evs.push([
+            prop,
+            {
+              mode: ev.mode,
+              from: ev.from,
+              target: ev.target,
+              duration: ev.duration,
+              delay: ev.delay,
+              easing: ev.easing,
+              elapsed,
+            },
+          ]);
+        }
+        if (evs.length) out.push([k, evs]);
+      }
+      return out.length ? out : undefined;
+    })(),
+    maskEvents: (() => {
+      const out: NonNullable<PlayerSave['maskEvents']> = [];
+      for (const [k, ev] of state.maskEvents) {
+        const elapsed = Math.max(0, now - ev.started);
+        if (ev.mode === 0 && elapsed + 1e-6 >= ev.duration + ev.delay) continue;
+        out.push([
+          k,
+          {
+            mode: ev.mode,
+            from: ev.from,
+            target: ev.target,
+            duration: ev.duration,
+            delay: ev.delay,
+            easing: ev.easing,
+            elapsed,
+          },
+        ]);
+      }
+      return out.length ? out : undefined;
+    })(),
+    excallFlags: state.excallFlags.size ? [...state.excallFlags] : undefined,
+    pcmEvents: state.pcmEvents.size
+      ? [...state.pcmEvents].map(([slot, ev]) => [
+          slot,
+          {
+            mode: ev.config.mode,
+            pcmchNo: ev.config.pcmchNo,
+            entries: ev.config.entries.map((e) => ({...e})),
+            options: {...ev.config.options},
+          },
+        ])
+      : undefined,
+    namaeValues: state.namaeValues.size ? [...state.namaeValues] : undefined,
+    namaeIds: state.namaeIds.size ? [...state.namaeIds] : undefined,
+    messageFilterFiles: state.messageFilterFiles.size ? [...state.messageFilterFiles] : undefined,
+    messageFrameFiles: state.messageFrameFiles.size ? [...state.messageFrameFiles] : undefined,
+    messageButtonOffsets: state.messageButtonOffsets.size
+      ? [...state.messageButtonOffsets].map(([k, v]) => [k, v.slice()])
+      : undefined,
+    objectMasks: (() => {
+      const masks = state.display.saveObjectMasks();
+      return masks.length ? masks : undefined;
+    })(),
+    messagePointerAction: state.messagePointerAction ? {...state.messagePointerAction} : undefined,
+    appendDir: state.game.appendDir,
+    appendName: state.game.appendName,
+  };
+}
+
+export async function siglusOpenSaveStore(state: SiglusSaveRestoreState): Promise<void> {
+  const store = await IndexedDbStore.open([state.game.saveKey, 'slots']);
+  if (state.controller.signal.aborted) {
+    store.close();
+    state.controller.signal.throwIfAborted();
+  }
+  state.saveStore = store;
+  const {saveKey} = state.game;
+  const regular = localStorage.getItem(saveKey + ':saves');
+  const quick = localStorage.getItem(saveKey + ':quick-saves');
+  const legacy = localStorage.getItem(saveKey + ':slot');
+  const encoder = new TextEncoder();
+  if (regular !== null || quick !== null || legacy !== null) {
+    await store.update((records) => {
+      if (records.has('migrated')) return;
+      for (const [prefix, stored] of [
+        ['saves', regular],
+        ['quick-saves', quick],
+      ] as const) {
+        const slots: [number, PlayerSave][] = stored
+          ? JSON.parse(stored)
+          : prefix === 'saves' && regular === null && legacy
+            ? [[0, JSON.parse(legacy)]]
+            : [];
+        for (const [index, save] of slots)
+          if (save.version === 1)
+            records.set(prefix + ':' + index, encoder.encode(JSON.stringify(save)));
+      }
+      records.set('migrated', new Uint8Array());
+    });
+    for (const suffix of [':saves', ':quick-saves', ':slot'])
+      localStorage.removeItem(saveKey + suffix);
+  }
+  const decoder = new TextDecoder();
+  for (const [key, value] of await store.snapshot()) {
+    const match = /^(saves|quick-saves|end-saves):(\d+)$/.exec(key);
+    if (!match) continue;
+    const save: PlayerSave = JSON.parse(decoder.decode(value));
+    if (save.version === 1) {
+      const target =
+        match[1] === 'saves'
+          ? state.saves
+          : match[1] === 'quick-saves'
+            ? state.quickSaves
+            : state.endSaves;
+      target.set(Number(match[2]), save);
+    }
+  }
+}
+
+export function siglusWriteSlot(
+  state: SiglusSaveRestoreState,
+  slots: Map<number, PlayerSave>,
+  slot: number,
+  save: PlayerSave,
+): Promise<void> {
+  const changes: SiglusSlotChange<PlayerSave>[] = [[slots, slot, save]];
+  return hasFunction(state, 'updateSlots')
+    ? state.updateSlots!(changes)
+    : siglusUpdateSlots(state, changes);
+}
+
+export async function siglusUpdateSlots(
+  state: SiglusSaveRestoreState,
+  changes: SiglusSlotChange<PlayerSave>[],
+): Promise<void> {
+  // One transaction even when a swap crosses regular, quick or end saves.
+  // Publish the in-memory changes only after both records commit.
+  const encoder = new TextEncoder();
+  const stored = changes.map(([slots, slot, save]) => {
+    const kind =
+      slots === state.saves ? 'saves:' : slots === state.quickSaves ? 'quick-saves:' : 'end-saves:';
+    return [kind + slot, save ? encoder.encode(JSON.stringify(save)) : undefined] as const;
+  });
+  await state.saveStore!.update((records) => {
+    for (const [key, value] of stored) {
+      if (value) records.set(key, value);
+      else records.delete(key);
+    }
+  });
+  for (const [slots, slot, save] of changes) {
+    if (save) slots.set(slot, save);
+    else slots.delete(slot);
+  }
+}
+
+export function siglusLoadSave(state: SiglusSaveRestoreState, save: PlayerSave): never {
+  const restore = hasFunction(state, 'restoreSave')
+    ? () => state.restoreSave!(save)
+    : () => siglusRestoreSave(state, save);
+  return state.vm.requestLoad(save.vm, restore);
+}
+
+export async function siglusRestoreSave(
+  state: SiglusSaveRestoreState,
+  save: PlayerSave,
+): Promise<void> {
+  state.display.clearPreloadedMovie?.();
+  state.skip = false;
+  state.readSkipEnabled = false;
+  state.autoSkipEnabled = false;
+  state.autoEnabled = false;
+  // Native 0x6321f0 -> 0x5bb740: game load/reset reinitializes G_excall and modal state.
+  await state.releaseSystemObjects?.();
+  state.display.clearEdits?.();
+  if (state.selectionSaves) state.selectionSaves.length = 0;
+  state.stagedSelectionSave = undefined;
+  state.activeGroups.clear();
+  state.cancelGroups.clear();
+  state.groupCancelSe?.clear();
+  state.decisions.clear();
+  state.lastGroupResults?.clear();
+  state.lastGroupActions?.clear();
+  state.groupHitNos?.clear();
+  state.groupPushedNos?.clear();
+  state.display.syncObjectButtonGroups(state.activeGroups);
+  state.timeStopped = false;
+  state.userMessageHidden = false;
+  state.messageHidden = false;
+  state.systemSkipDisabled = save.controls?.systemSkipDisabled ?? false;
+  state.quakeStopped = save.controls?.quakeStopped ?? false;
+  state.display.setScenePaused(false);
+  state.display.setMessageDisplayed(true);
+  state.display.stage.style.cursor = '';
+  state.savePoint = save;
+  state.sceneCounters.clear();
+  state.clearDayObjects?.();
+  if (save.vm.frames.at(-1)?.scene === '__sys_day_change') state.beginDayObjects?.();
+  const savedHistory = save.history ?? [];
+  const historyStart = Math.max(0, savedHistory.length - historyCapacityOf(state));
+  state.backlog.splice(0, state.backlog.length, ...savedHistory.slice(historyStart));
+  state.historyNext = save.historyNext ?? false;
+  // Legacy slots lack an index. Only an ordinary page pause could have
+  // been on the last saved row, never a continuation or a script save.
+  const currentIndex =
+    save.historyCurrentIndex ??
+    (save.messagePause || save.waitsForInput === false ? -1 : save.historyPoints?.at(-1)?.[0]);
+  state.msgbackCurrentPoint = undefined;
+  for (const [index, point] of save.historyPoints ?? []) {
+    const entry = state.backlog[index - historyStart];
+    if (entry) {
+      state.historyPoints.set(entry, point);
+      if (index === currentIndex) state.msgbackCurrentPoint = point;
+    }
+  }
+  state.pageVoices = [...(save.messagePause?.voices ?? [])];
+  state.voiceAutoWaitBypassWindow = undefined;
+  state.pageReadFlags = [...(save.messagePause?.readFlags ?? [])];
+  state.revealWholePage = false;
+  state.systemMenuEnabled = save.controls?.systemMenu ?? true;
+  state.messageButtonsEnabled = save.controls?.messageButtons ?? true;
+  state.disabledMessageButtons.clear();
+  for (const id of save.controls?.disabledButtons ?? []) state.disabledMessageButtons.add(id);
+  state.skipAllowed = save.controls?.controlSkip ?? true;
+  state.skipUnreadOverride = save.controls?.skipUnread;
+  state.joypadModeOverride = save.controls?.joypadModeOverride ?? -1;
+  state.scriptFlag96 = save.controls?.scriptFlag96 ?? false;
+  state.mouseCursorNo = save.controls?.mouseCursorNo ?? 0;
+  if (state.scriptFont || save.controls?.scriptFont) {
+    state.scriptFont = save.controls?.scriptFont && {...save.controls.scriptFont};
+    state.applyMessageFont?.();
+  }
+  state.backButtonGroups.clear();
+  for (const [group, cancel] of save.controls?.backButtonGroups ?? [])
+    state.backButtonGroups.set(group, cancel);
+  state.scriptMessageAnimationsDisabled = save.controls?.messageAnimationsOff ?? false;
+  state.scriptMsgBackDisabled = save.controls?.scriptMsgBackDisabled ?? false;
+  state.scriptHistoryRecordingDisabled = save.controls?.scriptHistoryRecordingDisabled ?? false;
+  state.scriptAutoSavePointDisabled = save.controls?.scriptAutoSavePointDisabled ?? false;
+  state.shortcutDisabled = save.controls?.shortcutDisabled ?? false;
+  state.syscomMenus = save.controls?.syscomMenus && {...save.controls.syscomMenus};
+  for (const [menu, legacy] of [
+    ['HIDE_MWND', save.controls?.hideMwndEnabled],
+    ['MSG_BACK', save.controls?.msgBackEnabled],
+    ['SAVE', save.controls?.save],
+    ['LOAD', save.controls?.load],
+  ] as const) {
+    if (!state.syscomMenus?.[menu] && legacy !== undefined) {
+      const [exists] = syscomMenuFlagsOf(state, menu);
+      state.syscomMenus = {...state.syscomMenus, [menu]: [exists, legacy]};
+    }
+  }
+  if (!state.syscomMenus?.RETURN_SEL && save.controls?.selectionReturnFlags) {
+    const [enabled, exists] = save.controls.selectionReturnFlags;
+    state.syscomMenus = {...state.syscomMenus, RETURN_SEL: [exists, enabled]};
+  }
+  if (!state.syscomMenus?.RETURN_MENU && save.controls?.returnMenu) {
+    const [enabled, visible] = save.controls.returnMenu;
+    state.syscomMenus = {...state.syscomMenus, RETURN_MENU: [visible, enabled]};
+  }
+  state.lastKoeNo = save.controls?.lastKoeNo ?? -1;
+  state.lastKoeChar = save.controls?.lastKoeChar ?? -1;
+  state.scriptHideMwndDisabled = save.controls?.scriptHideMwndDisabled ?? false;
+  state.mwndBtnTouchEnabled = save.controls?.mwndBtnTouchEnabled ?? true;
+  state.endMsgByKeyDisabled = save.controls?.endMsgByKeyDisabled ?? false;
+  state.scriptMessageNowait = save.controls?.scriptMessageNowait ?? false;
+  state.cgTableDisabled = save.controls?.cgTableDisabled ?? false;
+  state.scriptKoeDontStopOn = save.controls?.scriptKoeDontStopOn ?? false;
+  state.scriptKoeDontStopOff = save.controls?.scriptKoeDontStopOff ?? false;
+  state.scriptBgmFade = save.controls?.scriptBgmFade ?? false;
+  state.audio.setScriptBgmFade?.(state.scriptBgmFade);
+  state.scriptMsgBackDispOff = save.controls?.scriptMsgBackDispOff ?? false;
+  state.scriptFlag30 = save.controls?.scriptFlag30 ?? false;
+  state.scriptFlag68 = save.controls?.scriptFlag68 ?? false;
+  state.scriptFlag69 = save.controls?.scriptFlag69 ?? false;
+  state.scriptFlag70 = save.controls?.scriptFlag70 ?? false;
+  state.scriptMouseCursorHideOnoff = save.controls?.scriptMouseCursorHideOnoff ?? -1;
+  state.scriptMouseCursorHideTime = save.controls?.scriptMouseCursorHideTime ?? -1;
+  state.scriptMouseCursorForceHidden = save.controls?.scriptMouseCursorForceHidden ?? false;
+  state.mwndWindowOverrides?.clear();
+  for (const [win, ov] of save.mwndWindowOverrides ?? []) {
+    state.mwndWindowOverrides?.set(win, {
+      ...(ov.pos ? {pos: [ov.pos[0], ov.pos[1]] as [number, number]} : {}),
+      ...(ov.size ? {size: [ov.size[0], ov.size[1]] as [number, number]} : {}),
+      ...(ov.mojiCnt ? {mojiCnt: [ov.mojiCnt[0], ov.mojiCnt[1]] as [number, number]} : {}),
+      ...(ov.layer !== undefined ? {layer: ov.layer} : {}),
+      ...(ov.order !== undefined ? {order: ov.order} : {}),
+    });
+  }
+  state.skipTriggerArmed = false;
+  state.skipTriggerFired = false;
+  state.msgAsyncMode = false;
+  state.msgAsyncModeOnce = false;
+  state.scriptAutoMode = false;
+  state.scriptAutoModeMojiWait = -1;
+  state.scriptAutoModeMinWait = -1;
+  state.scriptMwndOpenAnimeForce = false;
+  state.keyWaitDisabled = false;
+  state.localExtraSwitches.clear();
+  for (const [index, value] of save.controls?.localExtraSwitches ?? [])
+    state.localExtraSwitches.set(index, value);
+  state.localExtraSwitchEnable.clear();
+  for (const [index, value] of save.controls?.localExtraSwitchEnable ?? [])
+    state.localExtraSwitchEnable.set(index, value);
+  state.localExtraSwitchExist.clear();
+  for (const [index, value] of save.controls?.localExtraSwitchExist ?? [])
+    state.localExtraSwitchExist.set(index, value);
+  state.localExtraModeValues.clear();
+  for (const [index, value] of save.controls?.localExtraModeValues ?? [])
+    state.localExtraModeValues.set(index, value);
+  state.localExtraModeEnable.clear();
+  for (const [index, value] of save.controls?.localExtraModeEnable ?? [])
+    state.localExtraModeEnable.set(index, value);
+  state.localExtraModeExist.clear();
+  for (const [index, value] of save.controls?.localExtraModeExist ?? [])
+    state.localExtraModeExist.set(index, value);
+  state.excallFlags.clear();
+  state.excallFlagSize = undefined;
+  for (const [slot, val] of save.excallFlags ?? []) state.excallFlags.set(slot, val);
+  (state.worldsByPage ??= new Map()).clear();
+  for (const [page, worlds] of save.worlds ?? []) {
+    const restored: SiglusWorld[] = [];
+    for (const w of worlds) {
+      restored.push({
+        ...w,
+        values: [...w.values],
+        flags: [...w.flags],
+        intEvents: new Map(
+          (w.intEvents ?? []).map(([k, ev]) => {
+            const started = performance.now() - ev.elapsed;
+            return [
+              k,
+              {
+                mode: ev.mode,
+                from: ev.from,
+                target: ev.target,
+                duration: ev.duration,
+                delay: ev.delay,
+                easing: ev.easing,
+                started,
+                // Native 0x5d3d40 expires only mode 0 (latch -1 at 0x5d3d70);
+                // perpetual world events get the same Infinity deadline as
+                // object intEvents and mask events on restore.
+                endAt: ev.mode === 0 ? started + Math.max(0, ev.duration + ev.delay) : Infinity,
+              },
+            ] as [string, ObjectIntEvent];
+          }),
+        ),
+      });
+    }
+    state.worldsByPage.set(page, restored);
+  }
+  (state.btnSelItemsByPage ??= new Map()).clear();
+  for (const [page, items] of save.btnSelItems ?? []) {
+    const restored: {name: string; objects?: Map<number, DrawObject>}[] = [];
+    for (const item of items) {
+      restored.push({
+        name: item.name,
+        objects: item.objects
+          ? new Map(
+              await Promise.all(
+                item.objects.map(
+                  async ([id, obj]) =>
+                    [id, await deserializeDrawObjectOf(state, obj, page !== 37)] as [
+                      number,
+                      DrawObject,
+                    ],
+                ),
+              ),
+            )
+          : undefined,
+      });
+    }
+    state.btnSelItemsByPage.set(page, restored);
+  }
+  state.namaeValues.clear();
+  for (const [slot, val] of save.namaeValues ?? []) state.namaeValues.set(slot, val);
+  if (save.namaeIds) {
+    state.namaeIds.clear();
+    for (const [key, id] of save.namaeIds) state.namaeIds.set(key, id);
+  }
+  state.messageFilterFiles.clear();
+  state.display.clearMessageFilterFiles();
+  for (const [mwIdx, file] of save.messageFilterFiles ?? []) {
+    state.messageFilterFiles.set(mwIdx, file);
+    await state.display.setMessageFilterFile(mwIdx, file);
+  }
+  state.messageFrameFiles.clear();
+  state.display.clearMessageFrameFiles();
+  for (const [mwIdx, file] of save.messageFrameFiles ?? []) {
+    state.messageFrameFiles.set(mwIdx, file);
+    await state.display.setMessageFrameFile(mwIdx, file);
+  }
+  const savedOffsets = new Map(save.messageButtonOffsets);
+  const offsetKeys = new Set([...state.messageButtonOffsets.keys(), ...savedOffsets.keys()]);
+  state.messageButtonOffsets.clear();
+  for (const key of offsetKeys) {
+    const offsets = savedOffsets.get(key);
+    if (offsets) state.messageButtonOffsets.set(key, offsets.slice());
+    const [mwStr, btnStr, axisStr] = key.split('.');
+    const axis = Number(axisStr) === 54 ? 'x' : 'y';
+    state.display.offsetMessageButton(
+      Number(mwStr),
+      Number(btnStr),
+      axis,
+      offsets?.reduce((sum, v) => sum + v, 0) ?? 0,
+      undefined,
+      'rep',
+    );
+  }
+  await state.display.restoreObjectMasks(save.objectMasks);
+  for (const active of state.pcmEvents.values()) active.cancel();
+  state.pcmEvents.clear();
+  const restoreNow = performance.now();
+  state.frameActions.clear();
+  state.frameActionCounters.clear();
+  for (const {elapsed, counter, ...action} of save.frameActions ?? []) {
+    const key = action.path.join('.');
+    state.frameActions.set(key, {...action, started: restoreNow - elapsed, modalFront: false});
+    if (counter) {
+      state.frameActionCounters.set(key, {
+        ...counter,
+        start: restoreNow + counter.start,
+        pausedAt: counter.pausedAt === undefined ? undefined : restoreNow + counter.pausedAt,
+        range: counter.range && {...counter.range},
+      });
+    }
+  }
+  state.pendingButtonCalls.length = 0;
+  state.messagePointerAction = save.messagePointerAction
+    ? {...save.messagePointerAction}
+    : undefined;
+  state.messagePointerChanged = false;
+  state.maskEvents.clear();
+  for (const [key, savedEv] of save.maskEvents ?? []) {
+    const started = restoreNow - savedEv.elapsed;
+    const ev: ObjectIntEvent = {
+      mode: savedEv.mode,
+      from: savedEv.from,
+      target: savedEv.target,
+      duration: savedEv.duration,
+      delay: savedEv.delay,
+      easing: savedEv.easing,
+      started,
+      endAt: savedEv.mode === 0 ? started + savedEv.duration + savedEv.delay : Infinity,
+    };
+    state.maskEvents.set(key, ev);
+    const dot = key.lastIndexOf('.');
+    const slot = Number(key.slice(0, dot));
+    const axis = key.slice(dot + 1) as 'x' | 'y';
+    if (Number.isInteger(slot) && (axis === 'x' || axis === 'y')) {
+      state.display.setObjectMaskEvent?.(slot, axis, ev);
+    }
+  }
+  state.stageEffects.clear();
+  const savedEffectEvents = new Map(save.stageEffectEvents ?? []);
+  for (const [key, entries] of save.stageEffects ?? []) {
+    const props = new Map(entries);
+    const events = new Map<number, ObjectIntEvent>();
+    for (const [prop, savedEv] of savedEffectEvents.get(key) ?? []) {
+      const started = restoreNow - savedEv.elapsed;
+      events.set(prop, {
+        mode: savedEv.mode,
+        from: savedEv.from,
+        target: savedEv.target,
+        duration: savedEv.duration,
+        delay: savedEv.delay,
+        easing: savedEv.easing,
+        started,
+        endAt: savedEv.mode === 0 ? started + savedEv.duration + savedEv.delay : Infinity,
+      });
+    }
+    state.stageEffects.set(key, {props, events});
+  }
+  applyScreenEffectsOf(state);
+  state.display.finishWipe();
+  state.pendingWipe = undefined;
+  state.objects[0]!.clear();
+  state.objects[1]!.clear();
+  if (save.stageObjects) {
+    for (const [id, savedObj] of save.stageObjects[0]) {
+      state.objects[0]!.set(id, await deserializeDrawObjectOf(state, savedObj, true));
+    }
+    for (const [id, savedObj] of save.stageObjects[1]) {
+      state.objects[1]!.set(id, await deserializeDrawObjectOf(state, savedObj, false));
+    }
+    invalidateMainObjectsOf(state);
+  }
+  state.messageObjects?.clear();
+  for (const [window, savedObjects] of save.messageObjects ?? []) {
+    const objs = new Map<number, DrawObject>();
+    for (const [id, obj] of savedObjects)
+      objs.set(id, await deserializeDrawObjectOf(state, obj, true));
+    state.messageObjects?.set(window, objs);
+  }
+  state.messageOpenAnimations?.clear();
+  for (const [window, cfg] of save.messageOpenAnimations ?? []) {
+    state.messageOpenAnimations?.set(window, {...cfg});
+  }
+  state.messageCloseAnimations?.clear();
+  for (const [window, cfg] of save.messageCloseAnimations ?? []) {
+    state.messageCloseAnimations?.set(window, {...cfg});
+  }
+  state.audio.resetPlayback();
+  if (state.pendingLoadSound) {
+    state.pendingLoadSound = false;
+    void state.playSystemSound?.(5);
+  }
+  state.display.endEffect();
+  state.stageProperties.clear();
+  for (const [key, value] of save.stage) state.stageProperties.set(key, value);
+  await restoreCastCostumesOf(state, save);
+  state.pendingBackground = undefined;
+  state.stagedBackground = undefined;
+  const loadWipeDuration = state.pendingLoadWipe
+    ? wipeDurationOf(state, parseLoadWipeConfig(state.game.config).time)
+    : 0;
+  state.pendingLoadWipe = false;
+  if (save.background) {
+    await state.display.setBackground(
+      save.background,
+      loadWipeDuration,
+      undefined,
+      false,
+      save.sceneCovered,
+    );
+  } else {
+    // A checkpoint can have an empty object page, even if the current scene does not.
+    await state.display.show(orderedObjects(state.objects[0]!, true), loadWipeDuration, (button) =>
+      state.choose?.(button),
+    );
+    state.objectsDirty = false;
+    state.objectMoves = undefined;
+  }
+  await state.cast?.(save.cast, -1, save.castCostumes);
+  await state.display.loadStageEffects(
+    save.gans ?? (save.gan ? [save.gan] : []),
+    save.movieEffects ?? [],
+    save.rectangleEffects ?? [],
+  );
+  const music = save.bgmPlayback ?? (save.bgm ? {name: save.bgm, loop: true} : undefined);
+  await state.audio.restoreBgm(music, save.bgmLevel);
+  state.audio.setChannelLevel('voice', save.voiceLevel ?? 255, 0);
+  state.audio.setChannelLevel('se', save.seLevel ?? 255, 0);
+  await state.audio.restorePcm(save.pcmPlayback ?? []);
+  for (const [slot, ev] of save.pcmEvents ?? []) {
+    if (ev.mode === 'oneshot' || ev.mode === 'loop') {
+      state.startPcmEventSequence?.(slot, ev.pcmchNo, ev.entries, ev.options, ev.mode === 'loop');
+    } else {
+      state.startPcmEventRandom?.(slot, ev.pcmchNo, ev.entries, ev.options);
+    }
+  }
+  state.speed = save.controls?.messageSpeedOverride ?? (save.speed || -1);
+  state.saveTitle = save.title ?? '';
+  state.messageFaces.clear();
+  for (const [window, savedFaces] of save.messageFaces ?? []) {
+    const faces = new Map<number, DrawObject>();
+    for (const [id, face] of savedFaces)
+      faces.set(id, await deserializeDrawObjectOf(state, face, true));
+    state.messageFaces.set(window, faces);
+  }
+  // The old message pages can keep decoders alive until both maps are replaced.
+  state.releaseUnusedObjectMovies?.();
+  const waitsForInput = save.waitsForInput ?? true;
+  if (waitsForInput) {
+    const message = save.message;
+    const faceCostume = message.face
+      ? (message.faceCostume ?? (await state.spriteCostume?.(message.face, 0, 1)))
+      : undefined;
+    await state.display.loadMessage({...message, faceCostume});
+    const faces = state.messageFaces.get(message.index);
+    if (faces?.size) await state.display.showMessageFaces(orderedObjects(faces));
+    state.pageCharacters = save.message.text.reduce(
+      (count, {text}) => count + Array.from(text.replaceAll('\n', '')).length,
+      0,
+    );
+    state.pageAlreadyRead =
+      !save.messagePause ||
+      state.pageReadFlags.every(({scene, flag}) => state.readFlags.get(scene)?.has(flag));
+  } else {
+    state.display.closeMessage();
+    state.display.restoreMessageTextColors(save.message.textColors);
+    state.display.repPosition(...(save.message.position ?? [0, 0]));
+    state.display.setMessageSlide(save.message.slideTime);
+  }
+  state.pendingText = waitsForInput;
+  state.messageObjectsDirty = true;
+  const loadAfter = state.game.config.get('LOAD_AFTER_CALL');
+  if (loadAfter) {
+    const [, scene, entry] = loadAfter.split('"');
+    if (scene) {
+      const label = entry?.replace(/^\s*,\s*/, '').trim();
+      await state.vm.callScene(scene, Number(label || 0));
+    }
+  }
+  await state.renderObjects?.();
+  await state.renderMessageObjects?.();
+  state.savePoint = {...save, vm: state.vm.checkpoint()};
+  state.root.dataset.loaded = 'true';
+  if (waitsForInput) {
+    state.root.dataset.page = String(++state.pages);
+    state.tracePage?.();
+    await state.waitAtPage?.();
+    if (!save.messagePause) state.messageFaces.delete(save.message.index);
+  }
+  state.pendingText = Boolean(save.messagePause);
+}
+
+export async function siglusRestoreCastCostumes(
+  state: SiglusSaveRestoreState,
+  save: PlayerSave,
+): Promise<void> {
+  const dressId = state.game.pack.propertyNames.indexOf('$cha_dress');
+  if (dressId < 0 || save.stage.some(([key]) => key.startsWith('$cha_dress.'))) return;
+  // Older saves kept costume globals in the VM and did not run the costume initializer.
+  await state.runOriginalCommand?.('$bs_dress_init');
+  const prefix = (0x7f000000 | dressId) + '.';
+  for (const [key, value] of save.vm.globals) {
+    if (key.startsWith(prefix)) {
+      state.stageProperties.set('$cha_dress.' + key.slice(prefix.length), value);
+    }
+  }
+}

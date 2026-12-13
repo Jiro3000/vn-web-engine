@@ -2449,18 +2449,21 @@ test('Audit B: serializeDrawObject deep-copies all fields cleanly including butt
   assert.equal(ordered[0].slotId, 47);
 });
 
-test('Audit C: player.ts persists bgmtable, pcmEvents, namaeValues, messageFilterFiles, messageButtonOffsets, objectMasks, and mask offsets', () => {
+test('Audit C: player.ts/save-restore.ts persists bgmtable, pcmEvents, namaeValues, messageFilterFiles, messageButtonOffsets, objectMasks, and mask offsets', () => {
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
+  // captureSave/restoreSave moved to save-restore.ts in slice 17; the
+  // filter/mask save calls and the PlayerSave keys live there now.
+  const saveRestoreSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'save-restore.ts'), 'utf8');
   const objectMediaCommandsSrc = fs.readFileSync(
     path.join(SIGLUS_DIR, 'object-media-commands.ts'),
     'utf8',
   );
   assert.match(playerSrc, /localStorage\.getItem\(game\.saveKey \+ ':bgmtable'\)/);
   assert.match(playerSrc, /recordBgmListened\(/);
-  assert.match(playerSrc, /setMessageFilterFile\(/);
+  assert.match(saveRestoreSrc, /setMessageFilterFile\(/);
   assert.match(playerSrc, /setObjectMaskOffset\(/);
-  assert.match(playerSrc, /saveObjectMasks\(/);
-  assert.match(playerSrc, /restoreObjectMasks\(/);
+  assert.match(saveRestoreSrc, /saveObjectMasks\(/);
+  assert.match(saveRestoreSrc, /restoreObjectMasks\(/);
   assert.match(objectMediaCommandsSrc, /object\.buttonState = 'select'/);
   for (const saveKey of [
     'pcmEvents:',
@@ -2469,7 +2472,10 @@ test('Audit C: player.ts persists bgmtable, pcmEvents, namaeValues, messageFilte
     'messageButtonOffsets:',
     'objectMasks:',
   ]) {
-    assert.ok(playerSrc.includes(saveKey), `captureSave/PlayerSave must include ${saveKey}`);
+    assert.ok(
+      saveRestoreSrc.includes(saveKey),
+      `captureSave/PlayerSave must include ${saveKey}`,
+    );
   }
 });
 
@@ -2627,9 +2633,15 @@ test('Native G_excall / excall_flag / G_syscom xref sweep invariants in player.t
     /if \(action\.path\[0\] === 65\) await this\.runFrameActionEnd\(key, action\);/,
   );
   // 4. Native 0x6321f0 -> 0x5bb740: restoreSave and return_to_menu (63.235) reinit EXCALL & modal state
+  // (restoreSave body moved to save-restore.ts in slice 17; player.ts keeps the delegate)
+  const saveRestoreSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'save-restore.ts'), 'utf8');
+  assert.match(
+    saveRestoreSrc,
+    /export async function siglusRestoreSave\(\s*state: SiglusSaveRestoreState,\s*save: PlayerSave,[\s\S]*?await state\.releaseSystemObjects\?\.\(\);/,
+  );
   assert.match(
     playerSrc,
-    /private async restoreSave\(save: PlayerSave\)[\s\S]*?await this\.releaseSystemObjects\(\);/,
+    /private async restoreSave\(save: PlayerSave\): Promise<void> \{\s*return siglusRestoreSave\(this as unknown as SiglusSaveRestoreState, save\);/,
   );
   const syscomCommandsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'syscom-commands.ts'), 'utf8');
   assert.match(
@@ -2869,7 +2881,12 @@ test('Native 0x650980/0x650bd0 pageInput waits without pendingText (smartphone L
   assert.match(mwndFlowSrc, /return cnt > 0 \? cnt : \(state\.pageCharacters \?\? 0\);/);
   assert.match(playerSrc, /siglusAutoModeWaitMs\(this as unknown as SiglusMwndFlowState\)/);
   // 2. Restore playback before playing the pending load confirmation.
-  assert.match(playerSrc, /this\.audio\.resetPlayback\(\);\s*if \(this\.pendingLoadSound\)/);
+  // (restoreSave body lives in save-restore.ts since slice 17)
+  const saveRestoreSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'save-restore.ts'), 'utf8');
+  assert.match(
+    saveRestoreSrc,
+    /state\.audio\.resetPlayback\(\);\s*if \(state\.pendingLoadSound\)/,
+  );
 });
 
 test('Native 0x52ff18 object int-event dispatch separates dstClip 105..108 from color/center/pattern events', async () => {

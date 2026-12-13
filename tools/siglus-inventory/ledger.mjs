@@ -811,7 +811,11 @@ const ROOT_DISPATCH_MAP = {
   36: {
     anchor: 'dispatcher.global',
     name: 'savepoint',
-    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/save-slots.ts'],
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/save-slots.ts',
+      'src/engines/siglus/save-restore.ts',
+    ],
   },
   37: {
     anchor: 'dispatcher.stage',

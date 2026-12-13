@@ -75,6 +75,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-object-media-commands.test.mjs',
   'tests/siglus-object-properties.test.mjs',
   'tests/siglus-save-slots.test.mjs',
+  'tests/siglus-save-restore-module.test.mjs',
   'tests/siglus-save-equivalence.test.mjs',
   'tests/siglus-screen-effects.test.mjs',
   'tests/siglus-vm-formats-parity.test.mjs',
@@ -456,7 +457,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.frame-action-restore-clock',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/save-restore.ts',
     area: 'player/frame_action',
     description: 'Restart a restored frame action at time zero',
     target: 'started: restoreNow - elapsed, modalFront: false',
@@ -490,7 +491,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'save.world-int-event-endat',
-    file: 'src/engines/siglus/player.ts',
+    file: 'src/engines/siglus/save-restore.ts',
     area: 'player/save-equivalence',
     description:
       'Give perpetual restored world intEvents a finite endAt; native 0x5d3d40 expires only mode 0',
@@ -2461,6 +2462,53 @@ export const MUTATION_CATALOG = [
     target:
       "  const history = backlog.slice(\n    Math.max(0, backlog.length - siglusSaveCount(state, 'MESSAGE_BACK_SAVE.CNT', 0, 10000)),\n  );",
     replacement: '  const history = backlog.slice(0);',
+  },
+  {
+    id: 'save-restore.capture-history-points-gate',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-restore',
+    description:
+      'Keep historyPoints when captureSave excludes history (recorder gate 0x65a905 skips history entirely)',
+    target: 'historyPoints: history ? historyPoints : undefined,',
+    replacement: 'historyPoints,',
+  },
+  {
+    id: 'save-restore.restore-speed-override',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-restore',
+    description:
+      'Ignore the saved message-speed override on restore and fall back to the raw speed field',
+    target: 'state.speed = save.controls?.messageSpeedOverride ?? (save.speed || -1);',
+    replacement: 'state.speed = save.speed || -1;',
+  },
+  {
+    id: 'save-restore.readflags-flush-debounce',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-restore',
+    description: 'Flush read flags immediately instead of after the 1500 ms debounce window',
+    target:
+      '  state.readFlagsTimer = setTimeout(() => {\n    state.readFlagsTimer = undefined;\n    siglusFlushReadFlags(state);\n  }, 1500);',
+    replacement:
+      '  state.readFlagsTimer = setTimeout(() => {\n    state.readFlagsTimer = undefined;\n    siglusFlushReadFlags(state);\n  }, 0);',
+  },
+  {
+    id: 'save-restore.update-slots-end-kind',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-restore',
+    description:
+      'Store end-save records under the ordinary saves: key prefix (unified getter leaf 0x660cf0 end range)',
+    target: "slots === state.quickSaves ? 'quick-saves:' : 'end-saves:'",
+    replacement: "slots === state.quickSaves ? 'quick-saves:' : 'saves:'",
+  },
+  {
+    id: 'save-restore.playtime-int64-wrap',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-restore',
+    description:
+      'Drop the int64 wrap on total play time so overflow past INT64_MAX stops wrapping to negative',
+    target:
+      'return BigInt.asIntN(64, state.playTimeBase + BigInt(Math.trunc(performance.now()) - startedAt));',
+    replacement: 'return state.playTimeBase + BigInt(Math.trunc(performance.now()) - startedAt);',
   },
   {
     id: 'cursor.effective-bound-exclusive',

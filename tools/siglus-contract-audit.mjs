@@ -848,7 +848,8 @@ const GAMEEXE_TEMPLATE_READERS = [
   },
   {
     re: /^MESSAGE_BACK_SAVE\.INTERVAL$/,
-    verify: ({player, saveSlots}) => /MESSAGE_BACK_SAVE/.test(player + (saveSlots ?? '')),
+    verify: ({player, saveSlots, saveRestore}) =>
+      /MESSAGE_BACK_SAVE/.test(player + (saveSlots ?? '') + (saveRestore ?? '')),
   },
   {
     re: /^MSGBK_ITEM\.(?:CLOSE_BTN|KOE_BTN|LOAD_BTN|MSG_DOWN_BTN|MSG_UP_BTN|SLIDER)\.(?:FILE|POS|SE)$/,
@@ -1207,6 +1208,7 @@ function auditStateContracts(sources) {
     const inPlayer =
       (sources.player.match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.saveSlots ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.saveRestore ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.objectProperties ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.objectCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.objectMediaCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
@@ -1226,16 +1228,21 @@ function auditStateContracts(sources) {
     }
   }
 
-  // Check captureSave() keys vs restoreSave() reads
-  const capStart = sources.player.indexOf('private captureSave(');
-  const capRet = sources.player.indexOf('return {', capStart);
-  const capEnd = sources.player.indexOf('\n  }\n', capRet);
-  const capBody = sources.player.slice(capRet + 8, capEnd);
+  // Check captureSave() keys vs restoreSave() reads. The bodies live in
+  // save-restore.ts (slice 17); player.ts keeps thin delegates.
+  const capSrc = sources.saveRestore ?? sources.player;
+  const capStart = capSrc.includes('siglusCaptureSave(')
+    ? capSrc.indexOf('siglusCaptureSave(')
+    : capSrc.indexOf('private captureSave(');
+  const capRet = capSrc.indexOf('return {', capStart);
+  let capEnd = capSrc.indexOf('\n}\n', capRet);
+  if (capEnd < 0) capEnd = capSrc.indexOf('\n  }\n', capRet);
+  const capBody = capSrc.slice(capRet + 8, capEnd);
   const captureKeys = [];
   let depth = 0;
   for (const line of capBody.split('\n')) {
     if (depth === 0) {
-      const m = line.match(/^\s{6}(\w+)(?::|,|$)/);
+      const m = line.match(/^\s{4,6}(\w+)(?::|,|$)/);
       if (m) captureKeys.push(m[1]);
     }
     for (const ch of line) {
@@ -1243,9 +1250,12 @@ function auditStateContracts(sources) {
       else if (ch === '}' || ch === ']' || ch === ')') depth--;
     }
   }
-  const restStart = sources.player.indexOf('private async restoreSave(');
-  const restEnd = sources.player.indexOf('\n  }\n', restStart);
-  const restBody = sources.player.slice(restStart, restEnd);
+  const restStart = capSrc.includes('export async function siglusRestoreSave(')
+    ? capSrc.indexOf('export async function siglusRestoreSave(')
+    : capSrc.indexOf('private async restoreSave(');
+  let restEnd = capSrc.indexOf('\n}\n', restStart);
+  if (restEnd < 0) restEnd = capSrc.indexOf('\n  }\n', restStart);
+  const restBody = capSrc.slice(restStart, restEnd);
   const SAVE_META_KEYS = new Set([
     'version',
     'vm',
@@ -1299,7 +1309,7 @@ function auditStateContracts(sources) {
         // mwnd-commands.ts / object-properties.ts / object-commands.ts /
         // object-media-commands.ts / syscom-commands.ts /
         // system-commands.ts / audio-dispatch.ts / save-slots.ts /
-        // backlog-state.ts / button-groups.ts / cursor-shortcuts.ts /
+        // save-restore.ts / backlog-state.ts / button-groups.ts / cursor-shortcuts.ts /
         // frame-actions.ts / namae-cgtable.ts / screen-effects.ts /
         // wipe-pipeline.ts / object-events.ts / input-state.ts /
         // world-state.ts appear there as state.<field>.
@@ -1313,6 +1323,7 @@ function auditStateContracts(sources) {
           sources.systemCommands,
           sources.audioDispatch,
           sources.saveSlots,
+          sources.saveRestore,
           sources.backlogState,
           sources.buttonGroups,
           sources.syscomState,
@@ -1600,6 +1611,7 @@ const sources = {
   audio: fs.readFileSync(AUDIO_PATH, 'utf8'),
   audioDispatch: fs.readFileSync(path.join(SIGLUS_DIR, 'audio-dispatch.ts'), 'utf8'),
   saveSlots: fs.readFileSync(path.join(SIGLUS_DIR, 'save-slots.ts'), 'utf8'),
+  saveRestore: fs.readFileSync(path.join(SIGLUS_DIR, 'save-restore.ts'), 'utf8'),
   mwnd: fs.readFileSync(MWND_PATH, 'utf8'),
   mwndFlow: fs.readFileSync(path.join(SIGLUS_DIR, 'mwnd-flow.ts'), 'utf8'),
   selbtn: fs.readFileSync(SELBTN_PATH, 'utf8'),

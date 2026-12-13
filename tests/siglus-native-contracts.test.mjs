@@ -332,6 +332,37 @@ test(
   },
 );
 
+test(
+  'Anemoi save-slot getter bounds, history gate and save/load IDNO checks match the lifted PE',
+  {skip: optional},
+  () => {
+    const {u32} = openAnemoi();
+    // Unified getter leaf 0x660cf0: test edx,edx at 0x660d55, js rel32 at
+    // 0x660d57, total = END(+0x14834) + QUICK(+0x14830) + SAVE(+0x1482c) at
+    // 0x660d62..0x660d6e, cmp ecx,edx at 0x660d74 + jle at 0x660d76.
+    assert.equal(u32(0x660d55) & 0xffff, 0xd285);
+    assert.equal(u32(0x660d57) & 0xffff, 0x880f);
+    assert.equal(u32(0x660d64), 0x14834);
+    assert.equal(u32(0x660d6a), 0x14830);
+    assert.equal(u32(0x660d70), 0x1482c);
+    assert.equal(u32(0x660d74) & 0xffff, 0xca3b);
+    assert.equal(u32(0x660d76) & 0xffff, 0x8e0f);
+    // Load leaf 0x66be60 recomputes the same total (0x66be7b..0x66be87)
+    // before the unified bounds check.
+    assert.equal(u32(0x66be7d), 0x14834);
+    assert.equal(u32(0x66be83), 0x14830);
+    assert.equal(u32(0x66be89), 0x1482c);
+    // Snapshot recorder history gate 0x65a905: cmp [edi+0x14840],0 (the
+    // MESSAGE_BACK_SAVE.CNT field) with jle skipping history at 0x65a90c.
+    assert.equal(u32(0x65a907), 0x14840);
+    assert.equal(u32(0x65a90c) & 0xffff, 0x8e0f);
+    // Save leaf 0x66bc70 (cmp eax,7 at 0x66bd16) and load leaf 0x66be60
+    // (cmp eax,7 at 0x66becd) abort on MessageBoxW IDNO (7).
+    assert.equal(u32(0x66bd16) & 0xffffff, 0x07f883);
+    assert.equal(u32(0x66becd) & 0xffffff, 0x07f883);
+  },
+);
+
 test('Anemoi WAKU ICON_POS_TYPE selects a fixed anchor or the text pen', {skip: optional}, () => {
   const {operand, u32} = openAnemoi();
   operand(0x5ebdbe, 0x2447c);
