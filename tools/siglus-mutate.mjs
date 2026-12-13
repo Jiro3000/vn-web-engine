@@ -81,6 +81,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-wipe-pipeline.test.mjs',
   'tests/siglus-dom-input-parity.test.mjs',
   'tests/siglus-mutation-killers.test.mjs',
+  'tests/siglus-cross-version-contracts.test.mjs',
 ];
 
 /**
@@ -4933,6 +4934,19 @@ export const MUTATION_CATALOG = [
     description: 'Add darkness instead of subtracting it in stage A (color - g_C0.w at 0xa83fa0)',
     target: '    let bias = (1 - mono) * rev + bright - dark;',
     replacement: '    let bias = (1 - mono) * rev + bright + dark;',
+  },
+  // --- cross-version contracts (16-contracts-cross-version): shared syscom
+  // clamps verified in all 7 unpacked PEs (inline test/cmovg up to
+  // 1.1.137.0, leaf 0x54ef90 in 1.1.141.3) and pinned at runtime in
+  // tests/siglus-cross-version-contracts.test.mjs ---
+  {
+    id: 'xver.message-speed-lower-bound',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'set_message_speed (46) clamps [0..100] in every revision (inline mov eax,100/cmovg pre-1.1.141.3, push 100 leaf 0x54ef90 in 1.1.141.3); dropping the lower bound keeps negatives',
+    target: '        ? Math.max(0, Math.min(playbackLimits.messageSpeed, n(0)))',
+    replacement: '        ? Math.min(playbackLimits.messageSpeed, n(0))',
   },
 ];
 
