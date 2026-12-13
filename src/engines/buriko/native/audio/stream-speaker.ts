@@ -155,7 +155,9 @@ export class BurikoStreamSpeaker extends BurikoStaticSpeaker {
     if (!state.playing && (value | 0) === 0) {
       await buffer.command({
         kind: 'seek',
-        byteOffset: this.savedCursor - (this.savedCursor % this.blockCount),
+        // Resume at the start of the block containing the saved cursor so the
+        // refill worker replays that whole block frame-aligned.
+        byteOffset: this.savedCursor - (this.savedCursor % (this.blockBytes || 1)),
       });
       await buffer.command({kind: 'play', loop: true});
     }

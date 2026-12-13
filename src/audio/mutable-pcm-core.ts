@@ -127,6 +127,10 @@ export class PcmBufferRenderCore {
           command.byteOffset >= this.bytes.length
         )
           throw new RangeError('Browser PCM seek exceeds buffer');
+        // The play head addresses whole PCM frames; an unaligned byte offset
+        // would shift every later sample across frame boundaries.
+        if (command.byteOffset % this.frameBytes !== 0)
+          throw new RangeError('Browser PCM seek must align to a PCM frame');
         this.cursor = command.byteOffset;
         this.phase = 0;
         break;

@@ -104,8 +104,14 @@ export class BrowserSpeakerBuffer {
     };
   }
   async dispose(): Promise<void> {
+    if (this.disposed) return;
+    // Post the dispose command before latching the flag so command() still
+    // accepts it; concurrent or repeated dispose calls then settle as no-ops
+    // instead of disconnecting the node under the first caller.
+    const done = this.command({kind: 'dispose'});
+    this.disposed = true;
     try {
-      await this.command({kind: 'dispose'});
+      await done;
     } finally {
       this.disposed = true;
       this.node.disconnect();

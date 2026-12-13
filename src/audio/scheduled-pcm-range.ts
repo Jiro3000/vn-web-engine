@@ -17,6 +17,8 @@ export class ScheduledPcmRange extends EventTarget {
   private scheduledFrames = 0;
   private scheduleEnded = false;
   private ended = false;
+  private started = false;
+  private firstBufferSent = false;
 
   constructor(
     private readonly context: AudioContext,
@@ -34,6 +36,10 @@ export class ScheduledPcmRange extends EventTarget {
   }
 
   start(): void {
+    // A second fill loop would interleave reads on the shared cursor and
+    // schedule overlapping chunks on the same timeline.
+    if (this.started || this.ended) return;
+    this.started = true;
     void this.fill();
   }
 
@@ -101,7 +107,12 @@ export class ScheduledPcmRange extends EventTarget {
           };
           node.start(at + skip / rate, skip / rate);
           if (Number.isFinite(this.stopAt)) node.stop(this.stopAt);
-          if (this.scheduledFrames === 0) this.firstBuffer(buffer);
+          // The first audible buffer, even when leading chunks were dropped
+          // for arriving after their timeline slot.
+          if (!this.firstBufferSent) {
+            this.firstBufferSent = true;
+            this.firstBuffer(buffer);
+          }
         }
         this.scheduledFrames += count;
       }
@@ -120,13 +131,19 @@ export class ScheduledPcmRange extends EventTarget {
     const channels = this.input.channels;
     const tail = Math.min(count, this.endFrame - this.cursor);
     const first = await this.input.read(this.cursor, tail, signal);
+    if (first.length !== tail * channels) throw new Error('Short PCM range read');
     this.cursor += tail;
     if (tail === count) return first;
 
     const loop = this.loopFrame!;
     const rest = count - tail;
     const length = this.endFrame - loop;
+    if (length <= 0) throw new Error('Invalid PCM loop range');
     const repeat = await this.input.read(loop, Math.min(rest, length), signal);
+    // A short repeat would otherwise tile silence (or, at zero length, never
+    // advance the fill loop) instead of failing the stream.
+    if (repeat.length !== Math.min(rest, length) * channels)
+      throw new Error('Short PCM range read');
     const pcm = new Int16Array(count * channels);
     const offset = tail * channels;
     pcm.set(first);

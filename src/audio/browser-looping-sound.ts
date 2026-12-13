@@ -19,6 +19,21 @@ export class BrowserLoopingSoundDevice {
   constructor(readonly context: AudioContext) {}
   createSoundBuffer(format: LoopingSoundFormat): BrowserLoopingSoundBuffer {
     if (![8, 16, 24].includes(format.bitsPerSample)) throw new RangeError('Unsupported PCM width');
+    // Mirror the render core's format contract synchronously so an invalid
+    // format never leaves a half-created buffer tracked by the device.
+    if (
+      !Number.isInteger(format.channels) ||
+      format.channels < 1 ||
+      format.channels > 8 ||
+      !Number.isInteger(format.sampleRate) ||
+      format.sampleRate <= 0 ||
+      format.sampleRate > 0xffffffff ||
+      !Number.isInteger(format.byteLength) ||
+      format.byteLength <= 0 ||
+      format.byteLength > 0xffffffff ||
+      format.byteLength % (format.channels * (format.bitsPerSample >>> 3)) !== 0
+    )
+      throw new RangeError('Unsupported PCM format');
     const buffer = new BrowserLoopingSoundBuffer(this.context, format);
     this.buffers.add(buffer);
     return buffer;
@@ -28,8 +43,13 @@ export class BrowserLoopingSoundDevice {
     // while collecting cursor acknowledgements for the same host frame together.
     const results = await Promise.allSettled(
       Array.from(this.buffers, async (buffer) => {
-        await buffer.flush();
-        if (buffer.released) this.buffers.delete(buffer);
+        try {
+          await buffer.flush();
+        } finally {
+          // A released buffer is untracked even when its dispose settled
+          // with a failure, so later flushes do not replay its rejection.
+          if (buffer.released) this.buffers.delete(buffer);
+        }
       }),
     );
     for (const result of results) if (result.status === 'rejected') throw result.reason;

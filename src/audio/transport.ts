@@ -109,8 +109,13 @@ export class BrowserAudioTransport implements AudioTransport {
       pause(paused) {
         if (disposed) return;
         if (paused) {
-          offset = position();
-          detach();
+          // Keep the fractional sample position; position() floors for
+          // reporting, but folding only whole samples here would drift the
+          // resume point backwards by up to one sample on every pause.
+          if (node) {
+            offset += Math.max(0, (context.currentTime - started) * sampleRate);
+            detach();
+          }
           return;
         }
         if (node || finished) return;
@@ -131,8 +136,9 @@ export class BrowserAudioTransport implements AudioTransport {
         started = context.currentTime;
         next.start(
           0,
-          (loop && offset >= end ? start + ((offset - start) % (end - start)) : offset) /
-            sampleRate,
+          (loop && offset >= end
+            ? start + ((offset - start) % (end - start))
+            : Math.min(Math.max(offset, 0), sampleCount)) / sampleRate,
         );
       },
       volume(value) {
