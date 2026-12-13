@@ -128,7 +128,9 @@ test('player.ts & display.ts implement cgtable (78.2), OBJECT.<n>.SAVE=0, _sound
   assert.match(playerSrc, /localStorage\.getItem\(game\.saveKey \+ ':cgtable'\)/);
   assert.match(playerSrc, /if \(root === 78\)/);
   assert.match(playerSrc, /parseNoSaveObjectIds\(config\)/);
-  assert.match(playerSrc, /!this\.noSaveObjectIds\.has\(id\)/);
+  // OBJECT.<n>.SAVE=0 filter moved to save-restore.ts in slice 17 (player.ts keeps the parsed set)
+  const saveRestoreSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'save-restore.ts'), 'utf8');
+  assert.match(saveRestoreSrc, /!state\.noSaveObjectIds\.has\(id\)/);
   for (const needle of [
     'case 69: // global.koe_check',
     'case 85: // global.koe_wait',

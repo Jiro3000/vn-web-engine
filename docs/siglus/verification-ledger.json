@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-13T12:07:31.531Z",
+  "generatedAt": "2026-12-13T13:08:39.479Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -207,7 +207,7 @@
       "statically_verified": 2096,
       "unit_tested": 709,
       "interaction_tested": 496,
-      "mutation_tested": 284,
+      "mutation_tested": 285,
       "browser_verified": 1279,
       "total": 2096,
       "stale": 0
@@ -226,7 +226,7 @@
         "statically_verified": 7,
         "unit_tested": 6,
         "interaction_tested": 3,
-        "mutation_tested": 5,
+        "mutation_tested": 6,
         "browser_verified": 7
       },
       "native_function": {
@@ -1152,7 +1152,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",

@@ -12,12 +12,24 @@ cases routed to the wrong operation.
 1.1.141.3 executable before reading its PE sections. The binary is never
 executed. The tests cover the following bounded contracts.
 
-| Surface              | Binary evidence                                                                                            | Runtime checks                                                                                  |
-| -------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Math                 | 24 targets at `0x55f714`, constants referenced by `0x55f1d6`, `0x55f305` and `0x55eea9`                    | One fixture per member and 36,864 inverse-angle comparisons using the PE constants              |
-| Object button groups | 17 targets at `0x566bc8`, including shared fallback targets, and reset stores in `0x5d1860` and `0x5d1900` | Independent front/back state, start versus init, cancel sound across a wipe                     |
-| Flicks               | Widened inch conversion at `0xa86c00`, sample rotation at `0x6c0670` and release at `0x6c0770`             | Per-axis DPI, 32-bit tick wrap, threshold boundaries and clear versus reset                     |
-| Stage effects        | 35 targets at `0x54e84c`, layer defaults at `0x609968` and signed comparisons at `0x61fe60..0x61fea0`      | Inclusive endpoints, inverted ranges, wipe promotion, independent sprites and message overrides |
+| Surface                 | Binary evidence                                                                                                                                                                                                                                                                                                                                       | Runtime checks                                                                                                                                                                 |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Math                    | 24 targets at `0x55f714`, constants referenced by `0x55f1d6`, `0x55f305` and `0x55eea9`                                                                                                                                                                                                                                                               | One fixture per member and 36,864 inverse-angle comparisons using the PE constants                                                                                             |
+| Object button groups    | 17 targets at `0x566bc8`, including shared fallback targets, and reset stores in `0x5d1860` and `0x5d1900`                                                                                                                                                                                                                                            | Independent front/back state, start versus init, cancel sound across a wipe                                                                                                    |
+| Flicks                  | Widened inch conversion at `0xa86c00`, sample rotation at `0x6c0670` and release at `0x6c0770`                                                                                                                                                                                                                                                        | Per-axis DPI, 32-bit tick wrap, threshold boundaries and clear versus reset                                                                                                    |
+| Stage effects           | 35 targets at `0x54e84c`, layer defaults at `0x609968` and signed comparisons at `0x61fe60..0x61fea0`                                                                                                                                                                                                                                                 | Inclusive endpoints, inverted ranges, wipe promotion, independent sprites and message overrides                                                                                |
+| Object core             | Dispatcher `0x5593a0`, table `0x55ca08` (`cmp [ecx],0xc1` at `0x559468`, `jmp [4*edx+0x55ca08]` at `0x559476`)                                                                                                                                                                                                                                        | Transforms, scale/rotate/center arity, color and clip clamps on `0x558ad0..0x558d10`, init/init_param/copy per receiver                                                        |
+| Object media            | Same object table, GAN detour `0x559456..0x55c994`; movie child call at `0x5fba6d`                                                                                                                                                                                                                                                                    | Button, GAN (`0x1000000`/`0x1000001`), movie, text/number, emote and weather members interleaved front/back                                                                    |
+| Syscom config           | Dispatcher `0x569f60`, table `0x56db3c` (`cmp eax,0x154` at `0x569f9c`, `jmp` at `0x569fa7`); clamp leaf `0x54ef90`                                                                                                                                                                                                                                   | Playback/voice/volume/font clamps, `koe_mode` {0,1,2} at `0x56c7fd`, local/global extra switches, system extra values 330/331                                                  |
+| Syscom saves            | Same syscom table; unified getter `0x65cf60`, exist `0x65d000`                                                                                                                                                                                                                                                                                        | Save/quick/end/inner slots, newest, comments, custom values, `SYSCOMMENU.*` availability 194..262, return/end commands                                                         |
+| Mwnd / selbtn / msgbk   | Mwnd element dispatcher `0x553e80`, table `0x555520` (92 entries, 81 targets); selbtn case `0x5517c0`, layout leaf `0x5c1d10`; msgbk chain `0x555b20`, helper `0x555860`                                                                                                                                                                              | Open/close/wait forms, layout and animation getters, selbtn named args, backlog insert/clear and named-arg gates                                                               |
+| Audio roots             | Global dispatcher `0x54fc20`, table `0x551e5c`: bgm `0x5504cb`→`0x563ce0`, pcm `0x55057e`, pcmch `0x5505fe`→`0x5644d0`, pcmevent `0x5506cd`→`0x5652f0`, bgmtable `0x55017c`; voice leaf `0x659930`, exkoe `0x550a53`→`0x60e7a0`                                                                                                                       | Named-arg tables, `volumeType` clamps, wait/fade forms, chrkoe/bgmtable members and voice-rate helpers                                                                         |
+| Global/script/system    | Script root 64 at `0x5631d0`; system root 92 at `0x5692e0` (calendar `0x569322`); world `0x56e560`/reset `0x617ad0`; counter `0x560090`/get `0x5c91e0`; mask `0x5502dc`→`0x561d60`→`0x560a20`; database `0x55fb30`; cgtable `0x55f780`; namae resolve `0x5ce060`                                                                                      | Script flags, calendar/msgbox, wipe routing, counter frame arithmetic, cgtable/database bounds and namae keys                                                                  |
+| EXCALL / input / joypad | EXCALL `0x54cf80`, stage `0x566580`; mouse `0x552e20`, key `0x552ff0`, unified receiver `0x553230`, aggregate matcher `0x645280`; joypad resolvers `0x62f450`/`0x62f4b0`, mode gate `0x62f510`; cursor updater `0x68cd60`                                                                                                                             | EXCALL/stage isolation, mouse/key edge matrices, hold peek/consume, confirm/cancel and direction aggregates, cursor hide precedence                                            |
+| VM and formats          | VM leaves `0x67f335`, `0x67f660` (tables `0x67f95c`/`0x67f9ac`), `0x67f9f0`, gosub `0x67fd50`, return `0x67fea0..0x68005f`; intlist `0x55d3d0`; string cases `0x55e284..0x55e88e`; loaders G00 `0x6f1150`/`0x6f1420`, NWA `0x734320`, OMV `0x6f67f0`, DBS `0x5b98b0`, CGTABLE `0x689b30`, GAN `0x6924ec`, tone curve `0x6b30f0`, Scene.pck `0x6a3ecc` | Opcode arithmetic/shift/return typing, intlist bit views, string leaves, and each binary format loader's signed-count and stride gates                                         |
+| Effect composition      | Compose leaf `0x637ef0` (magic `0x80808081` at `0x63809e`, tint weight `0xfe01` at `0x638193`/`0x6381a2`, saturating add at `0x638276`); ranged applier `0x61fcf0`; shaders `0xa83fa0`/`0xa840c0`                                                                                                                                                     | Overlapping front slots fold by screen-blend/weighted/saturating arithmetic in slot order; EXCALL slots join only while allocated (gate `0x620370`); per-window message coords |
+| Cross-version           | Same syscom shapes in 1.1.80.8 (`0x65030f`, inline `mov eax,100` at `0x65032b`), 1.1.134.0, 1.1.137.0 and 1.1.141.3 (`set_message_speed` `0x56cb52`, `push 100` at `0x56cb57`)                                                                                                                                                                        | Dispatcher bounds recorded per revision; clamp magnitudes and the `koe_mode` gate are identical where the handler is inline or a leaf call                                     |
+| Save serializer         | Save loop `0x600ca0` → serializer `0x5f67e0` at `0x600ce8`; load loop `0x600d10` → loader `0x5f8900` at `0x600d58`; frame-action save `0x5d0130`, load `0x5d0250`                                                                                                                                                                                     | Event blocks, loop flags and story frame-action clocks survive a save/load round trip verbatim                                                                                 |
 
 ## Mask animation
 
@@ -101,12 +113,171 @@ movie, including children. Loading decodes the saved frame before playback
 resumes. A completed wind clip therefore stays on its last frame. Older
 saves lack these fields and use the original ready-only flag at frame zero.
 
+## Expanded PE contract suites
+
+Each suite below checks the Anemoi SHA-256 (`778e27f4…406d28`, 1.1.141.3) before
+any `PeImage` read, pins jump-table entries and leaf operands in the binary, then
+drives the public script path with authored fixtures interleaved across two
+receivers. No suite executes the binary.
+
+- `tests/siglus-contracts-object-core.test.mjs` pins the object table at
+  `0x55ca08`: 2-arg forms preserve `z` while 3-arg forms set it (center case at
+  `0x559829`, center_rep at `0x559927`), color setters clamp through
+  `0x558ad0..0x558ce0` while the matching `*_eve` channels store raw values, clip
+  use normalizes with `setne` at `0x559c9c`, and init/init_param/copy touch only
+  their own receiver slot.
+- `tests/siglus-contracts-object-media.test.mjs` pins button members
+  42/26/60/61/95–98/118–119/175–176/188–191, GAN load/start through the signed
+  `0x1000000`/`0x1000001` detour, movie pause/resume/seek/auto-free leaves, and
+  the recursive child advance at `0x5fba6d` with identical clock deltas.
+- `tests/siglus-contracts-syscom-config.test.mjs` pins every clamp immediate
+  reached through leaf `0x54ef90`: message speed 100 (`push 100` at `0x56cb57`),
+  auto character wait 500 (`0x56cbfb`), auto minimum wait 5000 (`0x56cc45`),
+  `koe_mode` outside {0,1,2} reset at `0x56c807`/`0x56c80c`, voice speed
+  [100,300], and the six volume kinds. Out-of-range `sound_onoff` channels are
+  no-ops whose getters return 255/true, matching `audio.ts`.
+- `tests/siglus-contracts-syscom-saves.test.mjs` pins the unified slot space
+  SAVE [0,2), QUICK [2,4), END [4,5) over getter `0x65cf60` and exist `0x65d000`,
+  the overwrite-confirm gate at `0x66bcc3`, and the separate
+  `SYSCOMMENU.*` exist/enable byte pairs behind syscom 194..262.
+- `tests/siglus-contracts-mwnd-selbtn.test.mjs` pins all 92 stage.mwnd table
+  entries (81 distinct targets, members -5..86), the `open_nowait`/`close_nowait`
+  non-awaiting forms, selbtn named args 1..4 (capture, scene, int, int at
+  `0x551936..0x551962`), and msgbk named args 0..2 (scene, line, no_save) through
+  helper `0x555860`. The `0x55be20` address cited in older notes is the weather
+  named-arg initializer inside the global dispatcher, not the mask path.
+- `tests/siglus-contracts-audio.test.mjs` pins each audio root case in table
+  `0x551e5c` and its named-arg table: bgm `0x564498`/`0x5644b0`, pcmch scan
+  bounds `0x564d94`/`0x564dc4` for the `volumeType` clamp, pcmevent table
+  `0x565cb8` with tick `0x607760`, and the bgmtable `set_all` compare at
+  `0x5501e6`. Duplicate named ids are last-wins and unknown ids are ignored.
+- `tests/siglus-contracts-global-script.test.mjs` pins script root 64 flag
+  offsets, system calendar field order at `0x569322`, world reset leaf
+  `0x617ad0` (index stored at `+0xa0`), counter get leaf `0x5c91e0`
+  (duration ≤ 0, loop wrap, clamp), mask dispatch `0x560a20`, database bounds at
+  `0x55fb30`, and cgtable counting through builder `0x68a4d0`.
+- `tests/siglus-contracts-excall-input.test.mjs` pins EXCALL member chain
+  `0x54cf80` (alloc `0x5cb5f0`, free `0x5cb710`, allocated byte `+0x868`,
+  script-op table `0x54d42c`): the `[65,-1,0|1,…]` forms recurse with the front
+  or EXCALL receiver and never share groups, flags or joypad mode. Mouse/key
+  entries share stride `0x60`; hold peek `0x6c0910`, keylist next `0x6c0c00`, and
+  autorepeat suppression follow the `lParam` bit `0x40000000` test in handler
+  `0x6c0cd0`.
+- `tests/siglus-contracts-vm-formats.test.mjs` pins VM shift counts masked to
+  5 bits (`shl`/`sar`/`shr …,cl` at `0x67f7ce`), signed division truncation
+  toward zero, gosub argument binding at `0x67fd50` into separate int/string
+  slots, and `CD_RETURN` type coercion at `0x67fea0`. Format fixtures pin
+  signed counts before any allocation: G00 Type-2 count, GAN alpha/frame
+  defaults, tone-curve adjustment clamp at `0x6b319e`, and the Scene.pck raw
+  gate at `0x6a40f3`.
+- `tests/siglus-contracts-effects-composition.test.mjs` replaces the earlier
+  open question about overlapping effects: front slots fold in slot order with
+  the truncating `/255` magic at `0x63809d`, a later tint slot carries the
+  larger share (weight `0xfe01` = 255×255), adds saturate at `0x638276` rather
+  than taking the max, mono 100+100 screen-blends to 161 (byte at `0x6380b1`),
+  and intevent currents above 255 wrap to the low byte (`+0x13c` read at
+  `0x61fd9c`). The screen applier `0x61fee0` gates on order only; the ranged
+  applier `0x61fcf0` gates on order then layer at the endpoint orders.
+
+## Cross-version contracts
+
+`tests/siglus-cross-version-contracts.test.mjs` applies the same SHA-256 rule
+to the seven unpacked revisions in `tools/siglus-inventory/corpus.json`:
+`hoshiori-rikka` 1.1.80.8, `ginharu` 1.1.102.1, `tsukikana` and `ssr` 1.1.134.0,
+`hoshiori-pe` and `fortune-world` 1.1.137.0, and `anemoi` 1.1.141.3. The packed
+`angel-beats` 1.1.80.7 binary exposes no static engine code and stays an
+explicit blocker; no matches are fabricated for it.
+
+Dispatcher bounds grow monotonically with zero case-ID renumbering (global
+149→151→152→155 unique targets, object 173→173→181→182→188, syscom 324→330→332→341,
+script 82→86→95→97→100, mwnd 79→81, system 14→17→18). The two 1.1.137.0 builds are
+byte-identical across all 55 structural anchors despite different containers
+(`direct-pe` vs `sdwrap-embedded-pe`). Where an older build inlines a clamp
+(`mov eax,100` at `0x65032b`, `cmovg` at `0x650332` in 1.1.80.8) instead of
+calling leaf `0x54ef90`, the suite pins the immediate and branch rather than the
+call, so the runtime keeps one semantic per member across revisions. Syscom
+330/331 are pinned at `0x569351`/`0x569381` in 1.1.134.0 and `0x56d9a5`/`0x56d9d6`
+in 1.1.141.3.
+
+## Extracted modules
+
+Large receivers keep their public surface and delegate to extracted modules;
+the original file re-exports every previously exported symbol, and extracted
+functions accept a plain-object state passed directly (`this as unknown as …State`
+through `.call()`), so existing prototype-`.call()` callers are unchanged.
+
+| Module                      | Former owner         | Contents                                                                            |
+| --------------------------- | -------------------- | ----------------------------------------------------------------------------------- |
+| `save-restore.ts`           | `player.ts`          | capture/restore serialization, save-point state and persistence coordination        |
+| `scene-runner.ts`           | `player.ts`          | scene/page lifecycle, cast and background helpers                                   |
+| `display-input.ts`          | `display.ts`         | DOM pointer, keyboard, focus, blur, hover and captured-press handling               |
+| `display-stage.ts`          | `display.ts`         | stage layers, transitions, GAN/movie/weather mounting and screen-effect application |
+| `object-create-commands.ts` | `object-commands.ts` | create/clone/free slot allocation                                                   |
+| `object-event-commands.ts`  | `object-commands.ts` | intEvent/offsetEvent/`all_eve`/frame-action timed event commands                    |
+| `object-media-commands.ts`  | (already separate)   | button, GAN, movie, text, number and weather members                                |
+| `object-properties.ts`      | (already separate)   | property reads/writes over the same receivers                                       |
+
+`tools/siglus-contract-audit.mjs`, `tools/siglus-inventory/ledger.mjs` and
+`tools/siglus-mutate.mjs` name the extracted files as the mutant and audit
+targets, so a relocated handler is still killed by its mutant and still mapped
+in the ledger. Module-level suites
+`tests/siglus-save-restore-module.test.mjs`,
+`tests/siglus-scene-runner.test.mjs`, `tests/siglus-display-input.test.mjs`,
+`tests/siglus-display-stage.test.mjs` and
+`tests/siglus-object-event-commands.test.mjs` drive the extracted functions
+through plain-object receivers interleaved front/back.
+
+## Fuzzing, sweeps and DOM checks
+
+All of these checks are non-visual: they count decisions, page events and
+observable state; none renders a frame or displays a game asset.
+
+- **Save/reload equivalence.** `tests/siglus-save-equivalence.test.mjs` freezes
+  the clock, then requires `captureSave()` → JSON round trip → `restoreSave()`
+  to reproduce draw objects, stage effects, mask events, backlog and movie
+  state exactly. Native ground truth: per-object serializer `0x5f67e0` copies
+  whole event blocks verbatim (transparency block at `+0x1bc`, copied at
+  `0x5f6936`), loops wrap through the signed remainder at `0x5d3d9b` and never
+  expire, and story frame actions restore verbatim through `0x5d0250` while
+  EXCALL/modal frame actions stay outside the saved story slot.
+- **Lifecycle fuzzer.** `node tools/siglus-anemoi-sweep.mjs --fuzz` runs the
+  combinatorial save/load/rewind/multi-slot/mid-wipe/config-toggle/`syscom`-reset
+  sequence inside a live headless playthrough and asserts slot comments, unified
+  getters and restored event clocks at each step.
+- **All-scene sweep.** `--story --sys --minigames --extra-scenes` covers all
+  538 anemoi scenes; `tests/siglus-anemoi-scene-sweep.test.mjs` pins the ops
+  that coverage reached only superficially, including global roots 60/115/17
+  (table entries `0x551e30`, `0x5514f5`, `0x551522`), mwnd ops 8/`0x36` (cases
+  `0x554d43`, `0x55481a`) and system 15 (unix time, case `0x569656`).
+- **Multi-game equivalence.** `tests/siglus-multigame-equivalence.test.mjs`
+  (helper `tests/helpers/siglus-headless-boot.mjs`) boots every mounted corpus
+  game from its Gameexe `START_SCENE` or pack-order entry, reaches a bounded
+  dialogue budget with zero crashes and zero non-finite geometry, and verifies
+  exact save round trips at pages 10, 25, 50 and 60 at a frozen clock.
+- **DOM input parity.** `tests/siglus-dom-input-parity.test.mjs` drives the real
+  `SiglusDisplay` listeners with a fake DOM: captured-button release after a
+  layer rebuild, blur/hidden-document/real focus loss versus synchronous focus
+  restoration, pointer drag and flick across a page transition, particle
+  overlays over title controls, and exact decision/advance counts per physical
+  press. The extracted `display-input.ts` helpers are the system under test.
+
+The mutation catalog in `tools/siglus-mutate.mjs` holds 577 mutants; the full
+sweep report in `docs/siglus/mutation-report.json` records 577 killed, 0
+surviving, 0 equivalent, 0 invalid and 0 timed out. The ledger counts ledger
+entries, not mutants: 285 of 2096 entries are `mutation_tested`, 709 are
+`unit_tested` and 496 are `interaction_tested`, with `stale` 0. Regenerate both
+with the ledger commands in the verification block below; a targeted mutant run
+(`--force --ids …`) is not a full sweep and its report must be restored
+afterwards.
+
 ## Verification limits
 
 The angle comparisons share JavaScript transcendental functions with the
 runtime. They check conversion, clamping and rounding against the disassembly.
-They cannot establish bit equality with the native math library. The VM,
-renderer, fonts, codecs and timing under browser load need independent checks.
+They cannot establish bit equality with the native math library. The VM opcode,
+format-loader and effect-composition contracts above pin their integer
+semantics against the PE; the renderer, fonts, codecs and timing under browser
+load still need independent checks.
 A source hash update in the ledger records a reviewed mapping to current
 code. It does not establish a new native observation or a browser pass.
 
@@ -125,7 +296,7 @@ Siglus scripts have independent mouse, keyboard and combined sampling commands.
 Keep those boundaries intact. Sampling every device on each browser redraw
 can consume a transition before the script reads it.
 
-- `display.ts` owns browser presses and their trailing clicks. A press used
+- `display-input.ts` (re-exported through `display.ts`) owns browser presses and their trailing clicks. A press used
   to advance dialogue, a captured control release or a dispatched flick
   consumes the matching click. Keyboard activation remains independent.
   Window blur, a hidden document and actual stage focus loss reset held
@@ -145,11 +316,16 @@ can consume a transition before the script reads it.
 After building, run the following from the repository root.
 
 ```sh
-node --test tests/siglus-{native-contracts,anemoi-gameexe,audit-invariants,stateful-interactions,system-commands,cursor-shortcuts}.test.mjs
-node tools/siglus-mutate.mjs --force --ids math.inverse-pi-precision,flick.inch-precision,flick.rotate-boundary,flick.reset-history,group.back-init,group.cancel-sound-zero,player.objbtngroup-start-resets-cancel
+npm run build
+node --test tests/siglus-native-contracts.test.mjs tests/siglus-subsystems.test.mjs tests/siglus-audit-invariants.test.mjs tests/siglus-stateful-interactions.test.mjs tests/tooling-siglus-inventory.test.mjs
+node --test tests/siglus-{contracts-object-core,contracts-object-media,contracts-syscom-config,contracts-syscom-saves,contracts-mwnd-selbtn,contracts-audio,contracts-global-script,contracts-excall-input,contracts-vm-formats,contracts-effects-composition,cross-version-contracts,dom-input-parity,save-equivalence,anemoi-scene-sweep,multigame-equivalence,mutation-killers,anemoi}.test.mjs
+node tools/siglus-contract-audit.mjs --strict
+node tools/siglus-inventory/ledger.mjs build
+node tools/siglus-inventory/ledger.mjs report
 node tools/siglus-inventory/ledger.mjs check --strict-stale
-node tools/siglus-anemoi-sweep.mjs --reference-pages
-node tools/siglus-anemoi-sweep.mjs --minigames
+node tools/siglus-anemoi-sweep.mjs --reference-pages --minigames --fuzz
+node tools/siglus-mutate.mjs --force --ids math.inverse-pi-precision,flick.inch-precision,flick.rotate-boundary,flick.reset-history,group.back-init,group.cancel-sound-zero,player.objbtngroup-start-resets-cancel
+git checkout -- docs/siglus/mutation-report.json
 ```
 
 Set `SIGLUS_ANEMOI_EXE` to an explicit path to require the PE checks on a
@@ -168,9 +344,11 @@ global. The display uses additive Web Animations so an effect can be removed
 without resetting a sprite's transform or filter.
 
 `tests/siglus-screen-effects.test.mjs` checks bindings with synthetic elements.
-The message and controls currently share one order and layer. Separate message
-parts, EXCALL stages, overlapping color matrix composition and frame timing
-still need independent native comparisons. An isolated Chrome run with the Anemoi profile exercised a temporary
+`tests/siglus-contracts-effects-composition.test.mjs` pins the overlapping
+composition arithmetic (leaf `0x637ef0`), the EXCALL allocation gate at
+`0x62036b`, and per-window message coordinate overrides against the PE. The
+message and controls currently share one order and layer in the web DOM, and
+browser frame timing still needs independent native comparisons. An isolated Chrome run with the Anemoi profile exercised a temporary
 front slot with both endpoints at (0, 0) and mono set to 255. At
 `__sys_menu:81` the landscape turned gray while the characters retained
 color. Clearing the slot restored the landscape color. At
@@ -223,7 +401,8 @@ establish placement. Neither check requires stored screenshots.
 
 ## Unresolved graphics references
 
-The 55-scene minigame sweep reports 285 unresolved scene/graphic pairs.
+The 55-scene minigame sweep (`--minigames`, 0 errors, 0 NaNs) reports 297
+unresolved scene/graphic pairs.
 These are lookup results, not a count of distinct missing files or confirmed
 gameplay bugs. Start with `makeG00MetaCache` and `createHeadlessDisplay` in
 `tools/siglus-anemoi-sweep.mjs`. Compare each requested pattern against
