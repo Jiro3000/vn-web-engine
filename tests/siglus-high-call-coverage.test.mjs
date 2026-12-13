@@ -557,7 +557,10 @@ test('cmd:37.2.-1.*.75.0 bright_eve.set stores unclamped values with signed dela
   assert.equal(ev.mode, 0, 'set form mode 0 ([edi+0x8]=0)');
   assert.equal(ev.from, 40, 'base defaults to the current bright value');
   assert.deepEqual([ev.target, ev.duration, ev.delay, ev.easing], [200, 300, -50, 2]);
-  assert.equal(ev.endAt - ev.started, 250, 'signed delay folds into the end time');
+  assert.ok(
+    Math.abs(ev.endAt - ev.started - 250) < 1e-6,
+    'signed delay folds into the end time',
+  );
   assert.equal(ev.anchored, true, 'front stage events are anchored');
   // No [0,255] clamp on events (the clamp setters only apply to direct
   // property writes such as prop 23 above).
