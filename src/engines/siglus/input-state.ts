@@ -104,11 +104,15 @@ export function recordSiglusKeyEvent(bank: SiglusKeyBankState, event: KeyboardEv
   if (vk > 0 && vk < 256) {
     const phases = (bank.vkDownUpPhase ??= new Map());
     if (event.type === 'keydown') {
-      if (!bank.vkDown.has(vk)) {
-        bank.vkPressed.add(vk);
+      // Native key-down handler 0x6c0cd0 tests lParam bit 0x40000000 (previous
+      // state / autorepeat) at 0x6c0cd9 and exits before the 0x6c0710 leaf.
+      if (!event.repeat) {
+        if (!bank.vkDown.has(vk)) bank.vkPressed.add(vk);
+        // 0x6c0710 sets down_up_phase 0->1 whenever it is 0, even when the
+        // entry was already marked down (keylist.clear kept +0x00 down).
         if ((phases.get(vk) ?? 0) === 0) phases.set(vk, 1);
+        bank.vkDown.add(vk);
       }
-      bank.vkDown.add(vk);
     } else {
       bank.vkDown.delete(vk);
       bank.vkReleased.add(vk);
@@ -135,9 +139,14 @@ export function sampleSiglusMouseKeys(
     // entirely if fewer than two positions have rotated.
     key.flickActive = typeof event === 'object' && event.millimetresPerSecond >= 180;
     if (typeof event === 'object') key.flick = event;
-    key.edge = next !== undefined && next !== key.down ? next : undefined;
+    // 0x6c0770 sets the on_up flag (+0x08) on every up leaf, even a stray
+    // release with no preceding down; 0x6c0710 sets on_down only on a change.
+    key.edge =
+      next === undefined ? undefined : next !== key.down || next === false ? next : undefined;
     if (next !== undefined) {
-      if (next && !key.down) {
+      // 0x6c0710 sets down_up_phase 0->1 whenever it is 0, regardless of the
+      // previous down flag (a re-press after mouse.clear kept +0x00 down).
+      if (next) {
         if ((key.downUpPhase ?? 0) === 0) key.downUpPhase = 1;
       } else if (!next && key.down) {
         if (key.downUpPhase === 1) key.downUpPhase = 2;
@@ -188,6 +197,11 @@ export function readSiglusVirtualKeyState(
   command: number,
 ): number {
   switch (command) {
+    // Unified receiver 0x5533a5 reads the entry angle double at +0x38 for
+    // every bank; key entries only ever store atan2(0,0)=0 (their position
+    // fields are never set), so op 0 is (180-0)*10 = 1800 like the joypad.
+    case 0:
+      return 1800;
     case 1: // on_down ([edx+0x04] == 1)
       return Number(bank.vkSampledPressed.has(vk));
     case 4: // on_up ([edx+0x08] == 1)
