@@ -275,6 +275,11 @@ function makeG00MetaCache(files) {
       let firstMeta = null;
       let anyMissing = false;
       for (const p of parts) {
+        // Composite specs may lead with a bare size tuple such as
+        // "(1024,1024)|bs_yz20_07B(512,300)|..." (see siglusObjectGraphic
+        // in display-graphics.ts): it names no file and must not make the
+        // whole composite count as missing.
+        if (/^\(\d+(?:\.\d+)?,\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?)?\)$/.test(p)) continue;
         const m = await lookupSingle(p);
         if (!m) anyMissing = true;
         else if (!firstMeta) firstMeta = m;
