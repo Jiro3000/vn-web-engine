@@ -2573,7 +2573,13 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
   const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
   const frameActionsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'frame-actions.ts'), 'utf8');
   const wipePipelineSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'wipe-pipeline.ts'), 'utf8');
-  const objectCommandsSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'object-commands.ts'), 'utf8');
+  const objectCommandsSrc = [
+    'object-commands.ts',
+    'object-create-commands.ts',
+    'object-event-commands.ts',
+  ]
+    .map((f) => fs.readFileSync(path.join(SIGLUS_DIR, f), 'utf8'))
+    .join('\n');
 
   // 1. Object-owned frame_action passes (faPath, ownerPath, ...args) & promotes 37->38 on wipe
   assert.match(

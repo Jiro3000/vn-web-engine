@@ -74,6 +74,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-display-stage.test.mjs',
   'tests/siglus-display-ui.test.mjs',
   'tests/siglus-object-commands.test.mjs',
+  'tests/siglus-object-event-commands.test.mjs',
   'tests/siglus-object-media-commands.test.mjs',
   'tests/siglus-object-properties.test.mjs',
   'tests/siglus-save-slots.test.mjs',
@@ -811,7 +812,7 @@ export const MUTATION_CATALOG = [
   // --- Phase 5 Batch 4: dispatcher.object (0x5593a0) ---
   {
     id: 'player.object-create-string-disp',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'player/object',
     description: 'Revert 1-arg create_string (39) visible default from false back to true',
     target:
@@ -848,7 +849,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.object-init-param-world',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'player/object',
     description: 'Reset world to 0 instead of native -1 in object.init_param (37)',
     target: '  object.layer = 0;\n  object.world = -1;',
@@ -1115,7 +1116,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.object-162-163-flags',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'minigame-object',
     description:
       'object.162/163 (0x55c61f) must clear renderFlags on 163 and set bit 0 from named arg 0 (disc-030)',
@@ -1124,7 +1125,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.rep-eve-turn-alternate',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'minigame-object',
     description:
       'x_rep_eve/y_rep_eve turn (op 2/9) must use alternate direction (disc-031, 0x55db90)',
@@ -1535,7 +1536,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.intevent-loop-preserves-base',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'player/intevent',
     description:
       'intEvent.loop/turn (op 1/2) must not overwrite base_value with target (disc-058, 0x5d2100/0x5d2140)',
@@ -1546,7 +1547,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.intevent-end-preserves-base',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'player/intevent',
     description:
       'intEvent.end (op 3) must not overwrite base_value with ev.target (disc-058, 0x55db90)',
@@ -1557,7 +1558,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.intevent-wait-keeps-loop',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'player/intevent',
     description:
       'intEvent.wait (op 4) must only delete mode===0 events, preserving active loop/turn (disc-058)',
@@ -1568,7 +1569,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.object-init-param-clears-flags-gan',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'player/object',
     description:
       'object.init_param (37) must clear flags, gan, and frameActions (disc-059, 0x5f5730)',
@@ -2062,7 +2063,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.object-init-param-render-flags',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'player/object',
     description: 'object.init_param (37) must reset renderFlags (+0x9d8) (disc-106, 0x5f5730)',
     target: '  object.renderFlags = undefined;',
@@ -2070,7 +2071,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.object-create-clears-frame-actions',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'player/object',
     description:
       'object.create_string (39) must clear stale frameActions on the slot (disc-106, 0x5f5010)',
@@ -2088,7 +2089,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.object-clip-use-normalize',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'player/object',
     description: 'object.set_clip (160) must normalize clip_use to 0 | 1 (disc-107, 0x559c8e)',
     target: '    object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];',
@@ -2096,7 +2097,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.object-create-empty-name',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'player/object',
     description:
       'object.create (38) with empty filename must delete slot without throwing (disc-108, 0x55ac12)',
@@ -2240,7 +2241,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'player.intevent-wait-clears-dom-anim',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'player/intevent',
     description:
       'siglusRunObjectIntEvent wait (4/10) must clear positionEvents/scaleEvents/horizontalMotion (disc-113, 0x677bc0)',
@@ -2837,7 +2838,7 @@ export const MUTATION_CATALOG = [
   // color/clip/init pinned in tests/siglus-contracts-object-core.test.mjs ---
   {
     id: 'objcore.init-param-tr-255',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'object/core',
     description:
       'object.init_param (37 -> 0x5f5730) resets transparency to 255 at +0x7ac (0x5f61ef), not 0',
@@ -2846,7 +2847,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.init-param-mask-minus1',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'object/core',
     description: 'object.init_param resets mask to -1 at +0x9b8 (0x5f670d), not 0',
     target: '  object.mask = -1;',
@@ -2854,7 +2855,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.free-resource-type-zero',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'object/core',
     description: 'object.free (36 -> 0x5f5100) clears type +0x1ac at 0x5f5120, not type 2',
     target: '  object.type = 0;',
@@ -2862,7 +2863,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.free-text-size-12',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'object/core',
     description: 'object.free resets moji size to 12 at 0x5f5131, not 0',
     target: '    object.text.size = 12;',
@@ -2870,7 +2871,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.set-pos-z-preserved',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'object/core',
     description:
       'set_pos 2-arg form (0x55972b edi=0) leaves z at +0x408 untouched, not zeroed',
@@ -2879,7 +2880,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.set-scale-z-conditional',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'object/core',
     description:
       'set_scale 2-arg form (0x559a25) leaves scale_z at its prior value, not arg2 default 0',
@@ -2888,7 +2889,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.set-rotate-z-conditional',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'object/core',
     description: 'set_rotate 2-arg form (0x559b23) leaves rotate_z untouched, not zeroed',
     target: 'if (args.length >= 3) object.rotateZ = n(2) | 0;',
@@ -2896,7 +2897,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.set-center-z-conditional',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'object/core',
     description: 'set_center 2-arg form (0x559829) leaves center_z untouched, not zeroed',
     target: 'if (args.length >= 3) object.centerZ = n(2) | 0;',
@@ -2904,7 +2905,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.set-center-rep-z-conditional',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'object/core',
     description: 'set_center_rep 2-arg form (0x559927) leaves center_rep_z untouched',
     target: 'if (args.length >= 3) object.centerRepZ = n(2) | 0;',
@@ -2912,7 +2913,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.set-clip-bounds-order',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'object/core',
     description:
       'set_clip (160 -> 0x559c8e) stores arg2..arg5 to +0x648/+0x674/+0x6a0/+0x6cc in order',
@@ -2921,7 +2922,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.copy-self-reset',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-create-commands.ts',
     area: 'object/core',
     description:
       'copy (41 -> 0x55ba3b) inits the target before resolving the source, so self-copy resets',
@@ -2941,7 +2942,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.z-rep-eve-resize-prunes-eve',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'object/core',
     description:
       'z_rep_eve resize (114 via 0x55dea0) destroys truncated slot events at the boundary',
@@ -2952,7 +2953,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.z-rep-resize-prunes-eve',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'object/core',
     description:
       'z_rep resize (110 via 0x55d9f0) truncates the shared +0xb54 vector incl. eve structs',
@@ -2963,7 +2964,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.dst-clip-eve-edge',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'object/core',
     description:
       'dst_clip eve 105..108 read clip[edge+1] (lea +0x644..+0x6c8), not clip[edge]',
@@ -2972,7 +2973,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.scale-eve-from-default',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'object/core',
     description:
       'scale_x eve (67 -> 0x55a478, value +0x53c) defaults its from-value to the 1000 init scale',
@@ -2981,7 +2982,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.intevent-turn-mode-swap',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'object/core',
     description:
       'intEvent loop (op1/8 -> 0x5d2100) is mode 1 and turn (op2/9 -> 0x5d2140) is mode 2',
@@ -2990,7 +2991,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.intevent-set-explicit-from',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'object/core',
     description:
       'intEvent set with arg5 stores it as the from-value (0x55db90 arg vector), not the base',
@@ -2999,7 +3000,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.all-eve-end-clears-events',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'object/core',
     description:
       'all_eve.end (91.0 -> 0x5fff20) clears every intEvent channel, preserving base values',
@@ -3008,7 +3009,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'objcore.patno-eve-from',
-    file: 'src/engines/siglus/object-commands.ts',
+    file: 'src/engines/siglus/object-event-commands.ts',
     area: 'object/core',
     description:
       'patno eve (90 -> 0x55a297, value +0x374) reads the current pattern as its from-value',
@@ -5243,6 +5244,54 @@ export const MUTATION_CATALOG = [
       'set_message_speed (46) clamps [0..100] in every revision (inline mov eax,100/cmovg pre-1.1.141.3, push 100 leaf 0x54ef90 in 1.1.141.3); dropping the lower bound keeps negatives',
     target: '        ? Math.max(0, Math.min(playbackLimits.messageSpeed, n(0)))',
     replacement: '        ? Math.min(playbackLimits.messageSpeed, n(0))',
+  },
+  // --- objsplit (21): object-commands.ts router delegation to
+  // object-create-commands.ts / object-event-commands.ts, pinned in
+  // tests/siglus-object-event-commands.test.mjs ---
+  {
+    id: 'objsplit.event-unhandled-sentinel',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'object/core',
+    description:
+      'siglusObjectIntEventCommand must return the UNHANDLED sentinel on fallthrough so the router continues to pixel/change_file/final setters',
+    target:
+      '  return SIGLUS_OBJECT_EVENT_UNHANDLED;\n}\n\nexport async function siglusObjectFrameActionCommand(',
+    replacement: '  return 0;\n}\n\nexport async function siglusObjectFrameActionCommand(',
+  },
+  {
+    id: 'objsplit.alleve-check-running',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'object/core',
+    description: 'all_eve.check (91.2 -> 0x600170) must report 1 while a one-shot event still has time remaining',
+    target: '      if (op === 2) return Number(maxRem > 0);',
+    replacement: '      if (op === 2) return 0;',
+  },
+  {
+    id: 'objsplit.alleve-wait-skipping',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'object/core',
+    description: 'all_eve.wait (91.1) must not call delay while skipping',
+    target: '      if (maxRem > 0 && !state.skipping) await state.delay(maxRem, false);',
+    replacement: '      if (maxRem > 0) await state.delay(maxRem, false);',
+  },
+  {
+    id: 'objsplit.create-unhandled-sentinel',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'object/core',
+    description:
+      'siglusObjectCreateCommand must return the UNHANDLED sentinel on fallthrough so non-create commands reach materialization/media branches',
+    target:
+      '  return SIGLUS_OBJECT_CREATE_UNHANDLED;\n}\n\nexport function siglusObjectCenterCommand(',
+    replacement: '  return 0;\n}\n\nexport function siglusObjectCenterCommand(',
+  },
+  {
+    id: 'objsplit.transform-unhandled-sentinel',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'object/core',
+    description:
+      'siglusObjectTransformCommand must return the UNHANDLED sentinel for non-transform commands so the final setter chain (104/60/42/...) still runs',
+    target: '  } else return SIGLUS_OBJECT_CREATE_UNHANDLED;',
+    replacement: '  } else return 0;',
   },
 ];
 

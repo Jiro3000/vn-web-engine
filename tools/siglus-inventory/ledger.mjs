@@ -323,6 +323,19 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/object-media-commands.ts'))
       ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/object-media-commands.ts'), 'utf8')
       : '');
+  const objectCreateCommandsSrc =
+    sourceText['src/engines/siglus/object-create-commands.ts'] ??
+    (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/object-create-commands.ts'))
+      ? fs.readFileSync(
+          path.join(REPO_ROOT, 'src/engines/siglus/object-create-commands.ts'),
+          'utf8',
+        )
+      : '');
+  const objectEventCommandsSrc =
+    sourceText['src/engines/siglus/object-event-commands.ts'] ??
+    (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/object-event-commands.ts'))
+      ? fs.readFileSync(path.join(REPO_ROOT, 'src/engines/siglus/object-event-commands.ts'), 'utf8')
+      : '');
   const mwndCommandsSrc =
     sourceText['src/engines/siglus/mwnd-commands.ts'] ??
     (fs.existsSync(path.join(REPO_ROOT, 'src/engines/siglus/mwnd-commands.ts'))
@@ -463,16 +476,20 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
           (head >= 150 && head <= 153 && propBody.includes('property >= 150 && property <= 153'));
         return {implemented: ok, handler: 'src/engines/siglus/object-properties.ts#siglusProperty'};
       }
-      // siglusObjectCommand() lives in object-commands.ts (media leaves in
-      // object-media-commands.ts); player.ts keeps a thin
-      // `private async objectCommand(` delegating wrapper.
+      // siglusObjectCommand() lives in object-commands.ts (create leaves in
+      // object-create-commands.ts, intEvent/all_eve leaves in
+      // object-event-commands.ts, media leaves in object-media-commands.ts);
+      // player.ts keeps a thin `private async objectCommand(` delegating
+      // wrapper. The router is the last function in its file, so slice to
+      // EOF and append the extracted sub-module texts.
       const objStart = objectCommandsSrc.indexOf('export async function siglusObjectCommand(');
       const objBody =
         objStart >= 0
-          ? objectCommandsSrc.slice(
-              objStart,
-              objectCommandsSrc.indexOf('export async function siglusRunObjectIntEvent(', objStart),
-            ) +
+          ? objectCommandsSrc.slice(objStart) +
+            '\n' +
+            objectCreateCommandsSrc +
+            '\n' +
+            objectEventCommandsSrc +
             '\n' +
             objectMediaCommandsSrc
           : playerSrc.slice(
@@ -1028,6 +1045,8 @@ const ROOT_DISPATCH_MAP = {
       'src/engines/siglus/display-quake.ts',
       'src/engines/siglus/object-properties.ts',
       'src/engines/siglus/object-commands.ts',
+      'src/engines/siglus/object-create-commands.ts',
+      'src/engines/siglus/object-event-commands.ts',
       'src/engines/siglus/system-commands.ts',
     ],
   },
@@ -1289,6 +1308,8 @@ export function resolveAnchorForPath(pathStr) {
       ts: [
         'src/engines/siglus/player.ts',
         'src/engines/siglus/object-commands.ts',
+        'src/engines/siglus/object-create-commands.ts',
+        'src/engines/siglus/object-event-commands.ts',
         'src/engines/siglus/object-media-commands.ts',
         'src/engines/siglus/object-properties.ts',
         'src/engines/siglus/object-events.ts',

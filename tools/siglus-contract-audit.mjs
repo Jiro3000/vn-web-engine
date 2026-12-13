@@ -237,18 +237,18 @@ const NAMED_ARG_CONTRACTS = {
   'object:120': {
     name: 'object.create_movie',
     handledIds: new Set([0, 1, 2]),
-    verify: ({player, objectCommands}) =>
-      /autoFreeIdx = named\.indexOf\(0\)/.test(objectCommands ?? player) &&
-      /realTimeIdx = named\.indexOf\(1\)/.test(objectCommands ?? player) &&
-      /readyIdx = named\.indexOf\(2\)/.test(objectCommands ?? player),
+    verify: ({player, objectCommands, objectCommandsAll}) =>
+      /autoFreeIdx = named\.indexOf\(0\)/.test(objectCommandsAll ?? objectCommands ?? player) &&
+      /realTimeIdx = named\.indexOf\(1\)/.test(objectCommandsAll ?? objectCommands ?? player) &&
+      /readyIdx = named\.indexOf\(2\)/.test(objectCommandsAll ?? objectCommands ?? player),
   },
   'object:121': {
     name: 'object.create_movie_loop',
     handledIds: new Set([0, 1, 2]),
-    verify: ({player, objectCommands}) =>
-      /autoFreeIdx = named\.indexOf\(0\)/.test(objectCommands ?? player) &&
-      /realTimeIdx = named\.indexOf\(1\)/.test(objectCommands ?? player) &&
-      /readyIdx = named\.indexOf\(2\)/.test(objectCommands ?? player),
+    verify: ({player, objectCommands, objectCommandsAll}) =>
+      /autoFreeIdx = named\.indexOf\(0\)/.test(objectCommandsAll ?? objectCommands ?? player) &&
+      /realTimeIdx = named\.indexOf\(1\)/.test(objectCommandsAll ?? objectCommands ?? player) &&
+      /readyIdx = named\.indexOf\(2\)/.test(objectCommandsAll ?? objectCommands ?? player),
   },
   'object:130': {
     name: 'object.set_weather_param_type_a',
@@ -267,37 +267,37 @@ const NAMED_ARG_CONTRACTS = {
   'object:51.0': {
     name: 'object.x_eve.set',
     handledIds: new Set([0]),
-    // Extracted to object-commands.ts: the 51/64 op=0|7 set path guards the
+    // Extracted to object-event-commands.ts (via object-commands.ts): the 51/64 op=0|7 set path guards the
     // optional named-0 from-override before reading args[4].
-    verify: ({objectCommands}) =>
+    verify: ({objectCommands, objectCommandsAll}) =>
       /command === 51 \|\| command === 64[\s\S]{0,500}named\.length === 0 \|\| named\[0\] === 0/.test(
-        objectCommands ?? '',
+        objectCommandsAll ?? objectCommands ?? '',
       ),
   },
   'object:64.0': {
     name: 'object.y_eve.set',
     handledIds: new Set([0]),
-    verify: ({objectCommands}) =>
+    verify: ({objectCommands, objectCommandsAll}) =>
       /command === 51 \|\| command === 64[\s\S]{0,500}named\.length === 0 \|\| named\[0\] === 0/.test(
-        objectCommands ?? '',
+        objectCommandsAll ?? objectCommands ?? '',
       ),
   },
   'object:72.0': {
     name: 'object.tr_eve.set',
     handledIds: new Set([0]),
-    verify: ({objectCommands}) =>
+    verify: ({objectCommands, objectCommandsAll}) =>
       /command === 72 && path\.length === index \+ 4[\s\S]{0,500}named\.length === 0 \|\| named\[0\] === 0/.test(
-        objectCommands ?? '',
+        objectCommandsAll ?? objectCommands ?? '',
       ),
   },
   'object:113.-1.*.0': {
     name: 'object.x_rep_eve[].set',
     handledIds: new Set([0]),
-    // Extracted to object-commands.ts: the 112/113 op=0|7 set path reads the
+    // Extracted to object-event-commands.ts (via object-commands.ts): the 112/113 op=0|7 set path reads the
     // optional fifth (named-0) from-override via args.length >= 5 ? n(4).
-    verify: ({objectCommands}) =>
+    verify: ({objectCommands, objectCommandsAll}) =>
       /command === 112 \|\| command === 113[\s\S]{0,9000}args\.length >= 5 \? n\(4\)/.test(
-        objectCommands ?? '',
+        objectCommandsAll ?? objectCommands ?? '',
       ),
   },
 };
@@ -424,8 +424,10 @@ const STRING_RETURN_CONTRACTS = {
   },
   'object:62': {
     name: 'object.get_file_name',
-    verify: ({player, objectCommands}) =>
-      /command === 62[\s\S]{0,60}object\?\.name \?\? ''/.test(objectCommands ?? player),
+    verify: ({player, objectCommands, objectCommandsAll}) =>
+      /command === 62[\s\S]{0,60}object\?\.name \?\? ''/.test(
+        objectCommandsAll ?? objectCommands ?? player,
+      ),
   },
   'object:135': {
     name: 'object.get_string',
@@ -718,46 +720,49 @@ const OVERLOAD_CONTRACTS = {
   },
   'object:38': {
     name: 'object.create',
-    verify: ({player, objectCommands}) => /command === 38/.test(objectCommands ?? player),
+    verify: ({player, objectCommands, objectCommandsAll}) =>
+      /command === 38/.test(objectCommandsAll ?? objectCommands ?? player),
   },
   'object:39': {
     name: 'object.create_string',
-    verify: ({player, objectCommands}) => /command === 39/.test(objectCommands ?? player),
+    verify: ({player, objectCommands, objectCommandsAll}) =>
+      /command === 39/.test(objectCommandsAll ?? objectCommands ?? player),
   },
   'object:40': {
     name: 'object.create_rect',
-    verify: ({player, objectCommands}) => /command === 40/.test(objectCommands ?? player),
+    verify: ({player, objectCommands, objectCommandsAll}) =>
+      /command === 40/.test(objectCommandsAll ?? objectCommands ?? player),
   },
   'object:101': {
     name: 'object.get_pixel_color_r',
-    verify: ({player, objectCommands}) =>
-      /command >= 100 && command <= 103/.test(objectCommands ?? player),
+    verify: ({player, objectCommands, objectCommandsAll}) =>
+      /command >= 100 && command <= 103/.test(objectCommandsAll ?? objectCommands ?? player),
   },
   'object:102': {
     name: 'object.get_pixel_color_g',
-    verify: ({player, objectCommands}) =>
-      /command >= 100 && command <= 103/.test(objectCommands ?? player),
+    verify: ({player, objectCommands, objectCommandsAll}) =>
+      /command >= 100 && command <= 103/.test(objectCommandsAll ?? objectCommands ?? player),
   },
   'object:103': {
     name: 'object.get_pixel_color_b',
-    verify: ({player, objectCommands}) =>
-      /command >= 100 && command <= 103/.test(objectCommands ?? player),
+    verify: ({player, objectCommands, objectCommandsAll}) =>
+      /command >= 100 && command <= 103/.test(objectCommandsAll ?? objectCommands ?? player),
   },
   'object:104': {
     name: 'object.set_string_param',
-    verify: ({player, objectCommands, objectMediaCommands}) =>
-      /command === 104 && object\.text/.test(objectCommands ?? player) &&
+    verify: ({player, objectCommands, objectCommandsAll, objectMediaCommands}) =>
+      /command === 104 && object\.text/.test(objectCommandsAll ?? objectCommands ?? player) &&
       /args\.length >= 8/.test(objectMediaCommands ?? ''),
   },
   'object:120': {
     name: 'object.create_movie',
-    verify: ({player, objectCommands}) =>
-      /command === 120 \|\| command === 121/.test(objectCommands ?? player),
+    verify: ({player, objectCommands, objectCommandsAll}) =>
+      /command === 120 \|\| command === 121/.test(objectCommandsAll ?? objectCommands ?? player),
   },
   'object:121': {
     name: 'object.create_movie_loop',
-    verify: ({player, objectCommands}) =>
-      /command === 120 \|\| command === 121/.test(objectCommands ?? player),
+    verify: ({player, objectCommands, objectCommandsAll}) =>
+      /command === 120 \|\| command === 121/.test(objectCommandsAll ?? objectCommands ?? player),
   },
 };
 
@@ -1212,6 +1217,8 @@ function auditStateContracts(sources) {
       ((sources.sceneRunner ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.objectProperties ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.objectCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.objectCreateCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.objectEventCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.objectMediaCommands ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.screenEffects ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.wipePipeline ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
@@ -1310,6 +1317,7 @@ function auditStateContracts(sources) {
       if (label === 'player.ts') {
         // Reads/writes of player fields extracted to mwnd-flow.ts /
         // mwnd-commands.ts / object-properties.ts / object-commands.ts /
+        // object-create-commands.ts / object-event-commands.ts /
         // object-media-commands.ts / syscom-commands.ts /
         // system-commands.ts / audio-dispatch.ts / save-slots.ts /
         // save-restore.ts / scene-runner.ts / backlog-state.ts / button-groups.ts / cursor-shortcuts.ts /
@@ -1321,6 +1329,8 @@ function auditStateContracts(sources) {
           sources.mwndCommands,
           sources.objectProperties,
           sources.objectCommands,
+          sources.objectCreateCommands,
+          sources.objectEventCommands,
           sources.objectMediaCommands,
           sources.syscomCommands,
           sources.systemCommands,
@@ -1631,6 +1641,8 @@ const sources = {
   flick: fs.readFileSync(path.join(SIGLUS_DIR, 'flick.ts'), 'utf8'),
   namaeCgtable: fs.readFileSync(path.join(SIGLUS_DIR, 'namae-cgtable.ts'), 'utf8'),
   objectCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'object-commands.ts'), 'utf8'),
+  objectCreateCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'object-create-commands.ts'), 'utf8'),
+  objectEventCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'object-event-commands.ts'), 'utf8'),
   objectMediaCommands: fs.readFileSync(path.join(SIGLUS_DIR, 'object-media-commands.ts'), 'utf8'),
   displayQuake: fs.readFileSync(path.join(SIGLUS_DIR, 'display-quake.ts'), 'utf8'),
   displayMasks: fs.readFileSync(path.join(SIGLUS_DIR, 'display-masks.ts'), 'utf8'),
@@ -1660,6 +1672,14 @@ const sources = {
   wipeWasm: fs.readFileSync(path.join(SIGLUS_DIR, 'wipe-wasm.ts'), 'utf8'),
   wipeWasmBinary: fs.readFileSync(path.join(SIGLUS_DIR, 'wipe-wasm-binary.ts'), 'utf8'),
 };
+
+// Slice 21: dispatcher patterns search router + create/event sub-modules
+// combined so branches moved out of object-commands.ts stay covered.
+sources.objectCommandsAll = [
+  sources.objectCommands,
+  sources.objectCreateCommands,
+  sources.objectEventCommands,
+].join('\n');
 
 // Zero-blind-spot guard: every src/engines/siglus/*.ts module on disk must be
 // loaded above. A newly extracted module that is not added here fails loudly
