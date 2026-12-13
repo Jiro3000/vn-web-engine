@@ -134,6 +134,14 @@ play.onclick = () => {
   // 0x61ab30, Pillar2 #58); the browser host substitutes window.confirm.
   active.saveOverwriteConfirm = () =>
     surface.ownerDocument.defaultView?.confirm('Overwrite the existing save data?') ?? true;
+  // Native syscom load-family / return confirmations (MessageBoxW leaf
+  // 0x61ab30: load 0x1476c, return_sel 0x147fc, return_menu 0x147e4).
+  active.loadConfirm = () =>
+    surface.ownerDocument.defaultView?.confirm('Load the selected save data?') ?? true;
+  active.returnSelConfirm = () =>
+    surface.ownerDocument.defaultView?.confirm('Return to the selection screen?') ?? true;
+  active.returnMenuConfirm = () =>
+    surface.ownerDocument.defaultView?.confirm('Return to the title screen?') ?? true;
   // Native global.message_box (MessageBoxW leaf 0x61aae0, Pillar2 #246).
   active.messageBox = new BrowserWindowsMessageBoxHost(el('display'), () =>
     el('siglus-surface').focus(),

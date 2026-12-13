@@ -250,6 +250,17 @@ export interface SiglusSyscomCommandsState {
   sceneCounters: Map<number, unknown>;
   saveOverwriteConfirm?: (slot: number) => boolean | Promise<boolean>;
   endGameConfirm?: () => boolean | Promise<boolean>;
+  /**
+   * Host MessageBox hooks for the load-family confirm prompts (native leaf
+   * 0x61ab30): load/quick_load/end_load/inner_load share cfg+0x1476c gated
+   * by the confirm arg and the +0x19b dialog flag; return_sel (0x66c8f0,
+   * cfg+0x147fc) and return_menu (0x66c9a0, cfg+0x147e4) prompt on arg0
+   * with no +0x19b gate. IDNO (7) cancels before any wipe/SE/load queue.
+   * Undefined (headless) proceeds, equivalent to IDYES.
+   */
+  loadConfirm?: () => boolean | Promise<boolean>;
+  returnSelConfirm?: () => boolean | Promise<boolean>;
+  returnMenuConfirm?: () => boolean | Promise<boolean>;
   saveCount?: (key: string, preset: number, max: number, min?: number) => number;
   syscomMenuFlags?: (menu: SyscomMenu) => SyscomMenuFlags;
   msgBackAvailable?: () => boolean;
@@ -1245,7 +1256,10 @@ export async function siglusSyscomCommand(
     return 1;
   }
   if (member === 249 || member === 18) {
-    if (!syscomMenuFlagsOf(state, 'SAVE')[1] || !state.savePoint) return 0;
+    // Native leaves 0x66bc70/0x66bf30 read no SYSCOMMENU bytes: only the
+    // snapshot stack ([0xae1aac]+0x98 vs +0x9c, 0x66bcb5/0x66bf87) gates the
+    // write. Menu availability is the separate check op (255 / leaf 0x66bad0).
+    if (!state.savePoint) return 0;
     // Native 0x56ad88 -> 0x66bc70 (save) & 0x56adf1 -> 0x66bf30 (quick_save,
     // adds SAVE.CNT at 0x66bf7f) both check 0 <= abs < total in 0x660cf0.
     const addr = member === 249 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));
@@ -1275,10 +1289,21 @@ export async function siglusSyscomCommand(
   }
   if (member === 256 || member === 20) {
     const save = member === 256 ? slot : quick;
-    if (save && syscomMenuFlagsOf(state, 'LOAD')[1]) {
-      // Native tnm_syscom_load (0x66be60) & tnm_syscom_quick_load (0x66c150):
-      // args[2] (se_flag) plays SE.005; args[3] (wipe_flag) queues LOAD.WIPE
-      // (0x66beea / 0x66c1e9).
+    if (save) {
+      // Native tnm_syscom_load (0x66be60) & tnm_syscom_quick_load (0x66c150)
+      // read no SYSCOMMENU bytes; after the unified exist check (0x6b24c0)
+      // arg1 prompts cfg+0x1476c via 0x61ab30 when set with the +0x19b
+      // dialog flag (0x66beb3/0x66c1b2), and IDNO (7) cancels before the
+      // wipe queue, SE.005, and the load queue. args[2] (se_flag) plays
+      // SE.005 ([ebp+8] at 0x66bf04/0x66c203); args[3] (wipe_flag) queues
+      // LOAD.WIPE ([ebp+0xc] at 0x66beea / 0x66c1e9).
+      if (
+        n(1) &&
+        state.dialogConfirmEnabled &&
+        state.loadConfirm &&
+        !(await state.loadConfirm())
+      )
+        return 0;
       state.pendingLoadSound = Boolean(n(2));
       state.pendingLoadWipe = args.length >= 4 && Boolean(n(3));
       if (state.systemCallActive) {
@@ -1384,9 +1409,14 @@ export async function siglusSyscomCommand(
   }
   if (member === 228) {
     // Native tnm_syscom_return_to_sel (0x56a705 -> 0x66c8f0):
-    // arg0=warning_flag, arg1=se_flag (SE.007 @ 0x66c94f), arg2=wipe_flag (LOAD.WIPE @ 0x66c92a).
-    const target = state.selectionSaves.pop();
+    // arg0=warning_flag prompts cfg+0x147fc via 0x61ab30 with no +0x19b
+    // gate (test cl at 0x66c8fa); IDNO (7, cmp 0x66c90f) cancels before the
+    // wipe queue and SE.007, leaving the selection stack untouched.
+    // arg1=se_flag (SE.007 @ 0x66c94f), arg2=wipe_flag (LOAD.WIPE @ 0x66c92a).
+    const target = state.selectionSaves.at(-1);
     if (!target) return 0;
+    if (n(0) && state.returnSelConfirm && !(await state.returnSelConfirm())) return 0;
+    state.selectionSaves.pop();
     state.pendingLoadWipe = args.length >= 3 && Boolean(n(2));
     if (n(1)) await playSystemSoundOf(state, 7);
     if (state.systemCallActive) {
@@ -1625,8 +1655,14 @@ export async function siglusSyscomCommand(
   if (member === 269) {
     const endCount = saveCountOf(state, 'END_SAVE.CNT', 0, 1);
     const endSave = endCount > 0 ? state.endSaves.get(0) : undefined;
-    if (!endSave || !syscomMenuFlagsOf(state, 'LOAD')[1]) return 0;
-    // Native tnm_syscom_end_load (0x66c480): arg1=se_flag (0x66c529), arg2=wipe_flag (0x66c50f).
+    if (!endSave) return 0;
+    // Native tnm_syscom_end_load (0x66c480) reads no SYSCOMMENU bytes: arg0
+    // prompts cfg+0x1476c via 0x61ab30 with the +0x19b gate (bl=cl at
+    // 0x66c4d1, cmp byte +0x19b at 0x66c4da); IDNO (7, cmp 0x66c4f4) cancels
+    // before the wipe queue and SE.005. arg1=se_flag (bh=dl, 0x66c529),
+    // arg2=wipe_flag ([ebp+8] at 0x66c50f).
+    if (n(0) && state.dialogConfirmEnabled && state.loadConfirm && !(await state.loadConfirm()))
+      return 0;
     state.pendingLoadSound = Boolean(n(1));
     state.pendingLoadWipe = args.length >= 3 && Boolean(n(2));
     if (state.systemCallActive) {
@@ -1636,13 +1672,24 @@ export async function siglusSyscomCommand(
     return 0;
   }
   if (member === 270) {
-    const endCount = saveCountOf(state, 'END_SAVE.CNT', 0, 1);
-    const index = n(0) | 0;
-    return Number(index >= 0 && index < endCount && state.endSaves.has(index));
+    // Native 0x56be0b: abs = arg0 + QUICK_SAVE.CNT (+0x14830) + SAVE.CNT
+    // (+0x1482c, added at 0x56b7b0) through the unified exist leaf 0x65d000
+    // (signed js fail at 0x65d003, total jle fail at 0x65d01e), so arg0=-1
+    // probes the last quick slot and arg0=0 fails when END_SAVE.CNT=0.
+    const addr = unifiedSlot(
+      (saveCountOf(state, 'SAVE.CNT', 10, 10000) +
+        saveCountOf(state, 'QUICK_SAVE.CNT', 3, 10000) +
+        (n(0) | 0)) |
+        0,
+    );
+    return Number(Boolean(addr && addr[0].has(addr[1])));
   }
   if (member === 271) {
     const endCount = saveCountOf(state, 'END_SAVE.CNT', 0, 1);
-    if (endCount <= 0 || !syscomMenuFlagsOf(state, 'SAVE')[1] || !state.savePoint) return 0;
+    // Native end_save leaf 0x66c370 reads no SYSCOMMENU bytes: the snapshot
+    // stack ([0xae1aac]+0x98 vs +0x9c at 0x66c3b4) and the unified end index
+    // SAVE+QUICK bounds inside 0x660cf0 gate the write.
+    if (endCount <= 0 || !state.savePoint) return 0;
     // Native end_save leaf 0x66c370: arg0 is the overwrite-confirm flag
     // (EDX at 0x56ae6b); with the +0x19b dialog flag and an existing
     // end-save file it prompts via 0x61ab30 and IDNO (7, cmp at
@@ -1670,8 +1717,19 @@ export async function siglusSyscomCommand(
       return 1;
     }
     if (member === 273) {
-      if (!save || !syscomMenuFlagsOf(state, 'LOAD')[1]) return 0;
-      // Native tnm_syscom_inner_load (0x66c560): arg2=se_flag, arg3=wipe_flag (0x66c5ec).
+      if (!save) return 0;
+      // Native tnm_syscom_inner_load (0x66c560) reads no SYSCOMMENU bytes:
+      // arg1 prompts cfg+0x1476c via 0x61ab30 with the +0x19b gate
+      // (test dl at 0x66c5ac, cmp byte +0x19b at 0x66c5b5); IDNO (7,
+      // cmp 0x66c5cf) returns 0 before the wipe queue and SE.005.
+      // arg2=se_flag ([ebp+8] at 0x66c606), arg3=wipe_flag ([ebp+0xc] at 0x66c5ec).
+      if (
+        n(1) &&
+        state.dialogConfirmEnabled &&
+        state.loadConfirm &&
+        !(await state.loadConfirm())
+      )
+        return 0;
       state.pendingLoadSound = Boolean(n(2));
       state.pendingLoadWipe = args.length >= 4 && Boolean(n(3));
       if (state.systemCallActive) {
@@ -1694,14 +1752,29 @@ export async function siglusSyscomCommand(
   }
   if (member === 242) {
     // Native 0x56a882 -> leaf 0x66caa0: arg0 prompts (0x61ab30, IDNO=7
-    // cancels at 0x66cad7); arg2 plays SE.004 (0x66cb02) before ending.
+    // cancels at 0x66cad7); arg2 plays SE.004 (0x66cb02); then, when the
+    // snapshot stack is nonempty (cmp at 0x66cb12), leaf 0x66c230 (cl=1)
+    // writes the end slot at unified SAVE+QUICK (ecx at 0x66c29f, bounds
+    // inside 0x660cf0) before ending.
     if (n(0) && state.endGameConfirm && !(await state.endGameConfirm())) return 0;
     if (n(2)) await playSystemSoundOf(state, 4);
+    if (
+      state.savePoint &&
+      saveCountOf(state, 'END_SAVE.CNT', 0, 1) > 0 &&
+      typeof state.writeSlot === 'function'
+    )
+      await writeSlotOf(state, state.endSaves, 0, {...state.savePoint, timestamp: Date.now()});
     void disposeOf(state);
     return 0;
   }
   if (member === 235) {
-    // 1.1.102.1 plays SE.006 for Return to Title (0x63579d).
+    // Native tnm_syscom_return_to_menu (0x56a7a2 -> 0x66c9a0): arg0 prompts
+    // cfg+0x147e4 via 0x61ab30 with no +0x19b gate (test cl at 0x66c9ce);
+    // IDNO (7, cmp 0x66c9e3) cancels before the wipe queue, SE.006, and the
+    // title transition. arg1=se_flag (SE.006 @ 0x66ca64); arg2=wipe_flag
+    // queues LOAD.WIPE ([ebp+8] at 0x66ca3f).
+    if (n(0) && state.returnMenuConfirm && !(await state.returnMenuConfirm())) return 0;
+    state.pendingLoadWipe = args.length >= 3 && Boolean(n(2));
     if (n(1)) await playSystemSoundOf(state, 6);
     for (const active of state.pcmEvents.values()) active.cancel();
     state.pcmEvents.clear();

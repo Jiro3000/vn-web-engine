@@ -997,6 +997,19 @@ export class SiglusPlayer {
    */
   endGameConfirm?: () => boolean | Promise<boolean>;
   /**
+   * Host MessageBox hooks for syscom load-family confirm prompts. Native
+   * leaves 0x66be60 (load), 0x66c150 (quick_load), 0x66c480 (end_load) and
+   * 0x66c560 (inner_load) show cfg+0x1476c via 0x61ab30 when the confirm
+   * arg and the +0x19b dialog flag are set; IDNO (7) cancels before any
+   * wipe/SE/load queue. return_sel (0x66c8f0, cfg+0x147fc) and
+   * return_to_menu (0x66c9a0, cfg+0x147e4) prompt on arg0 with no +0x19b
+   * gate. Undefined (headless/host without a dialog) proceeds, equivalent
+   * to IDYES. The browser runtime wires window.confirm here.
+   */
+  loadConfirm?: () => boolean | Promise<boolean>;
+  returnSelConfirm?: () => boolean | Promise<boolean>;
+  returnMenuConfirm?: () => boolean | Promise<boolean>;
+  /**
    * Host MessageBox hook for global.message_box. Native 0x61aae0 shows
    * MessageBoxW (caption = window-title wstring at [0xae1abc]+0x1c) and the
    * caller at 0x5692e0 normalizes the raw ID (IDOK/IDYES→0, IDCANCEL→1,

@@ -48,6 +48,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-contracts-object-core.test.mjs',
   'tests/siglus-contracts-object-media.test.mjs',
   'tests/siglus-contracts-syscom-config.test.mjs',
+  'tests/siglus-contracts-syscom-saves.test.mjs',
   'tests/siglus-syscom-commands.test.mjs',
   'tests/siglus-nwa.test.mjs',
   'tests/siglus-omv.test.mjs',
@@ -3289,6 +3290,260 @@ export const MUTATION_CATALOG = [
       'CONFIG.FONT.SHADOW loader-validates unsigned 0..3 else preset 2 (stored at 0x69b182 region)',
     target: '    fontShadow: shadowValue >= 0 && shadowValue <= 3 ? shadowValue : 2,',
     replacement: '    fontShadow: shadowValue >= 0 && shadowValue <= 9 ? shadowValue : 2,',
+  },
+  // --- syscomsaves (09-contracts-syscom-saves): root-63 save/load/quick/
+  // inner/end slot addressing over the unified space, title/comment/
+  // append/custom-value getters, newest scans, SYSCOMMENU availability,
+  // and the 228/235/242 return/end confirms pinned in
+  // tests/siglus-contracts-syscom-saves.test.mjs (dispatcher 0x569f60,
+  // getter 0x65cf60, exist 0x65d000, leaves 0x66bc70..0x66caa0) ---
+  {
+    id: 'syscomsaves.unified-total-excludes-end',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/syscom',
+    description:
+      'Unified total is SAVE+QUICK+END (getter 0x65cf83..0x65cf8f c000 counts all three fields); dropping END makes the end slot unreachable',
+    target: "const total = saveCnt + quickCnt + siglusSaveCount(state, 'END_SAVE.CNT', 0, 1);",
+    replacement: 'const total = saveCnt + quickCnt;',
+  },
+  {
+    id: 'syscomsaves.unified-bound-inclusive',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/syscom',
+    description:
+      'Unified getter fails when total <= abs (jle at 0x65cf97 / 0x660d76); an inclusive bound admits abs == total',
+    target: '  const abs = absRaw | 0;\n  if (abs < 0 || abs >= total) return undefined;',
+    replacement: '  const abs = absRaw | 0;\n  if (abs < 0 || abs > total) return undefined;',
+  },
+  {
+    id: 'syscomsaves.quick-offset-quick-count',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/syscom',
+    description:
+      'Quick forms add SAVE.CNT (+0x1482c) before the unified check (0x66bf7f, 0x56b7b0), not QUICK_SAVE.CNT',
+    target:
+      "return siglusUnifiedSlot(state, ((rel | 0) + siglusSaveCount(state, 'SAVE.CNT', 10, 10000)) | 0);",
+    replacement:
+      "return siglusUnifiedSlot(state, ((rel | 0) + siglusSaveCount(state, 'QUICK_SAVE.CNT', 3, 10000)) | 0);",
+  },
+  {
+    id: 'syscomsaves.newest-tie-strict',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/syscom',
+    description:
+      'Compare leaf 0x65c760 accepts on greater-or-equal (exact tie keeps the later slot); strict > keeps the earlier slot',
+    target: '(timestamp === bestTimestamp && title >= bestTitle)',
+    replacement: '(timestamp === bestTimestamp && title > bestTitle)',
+  },
+  {
+    id: 'syscomsaves.newest-save-bound-total',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/syscom',
+    description:
+      'Overall save scan 0x6b2630 bounds by SAVE.CNT only (cmp +0x1482c at 0x6b2666); bounding by the unified total admits quick-range strays',
+    target:
+      "const bound = base === 0 ? saveCnt : saveCnt + siglusSaveCount(state, 'QUICK_SAVE.CNT', 3, 10000);",
+    replacement:
+      "const bound = base === 0 ? saveCnt + siglusSaveCount(state, 'QUICK_SAVE.CNT', 3, 10000) : saveCnt + siglusSaveCount(state, 'QUICK_SAVE.CNT', 3, 10000);",
+  },
+  {
+    id: 'syscomsaves.parse-int32-no-wrap',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/syscom',
+    description:
+      '%d leaf 0x6be110 accumulates and sign-applies in int32 (imul wrap at 0x6be262): 4294967296 parses to 0 and passes validation',
+    target: '  return Math.imul(acc, sign);',
+    replacement: '  return acc * sign;',
+  },
+  {
+    id: 'syscomsaves.count-max-exclusive',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/syscom',
+    description:
+      'Validator 0x6a2d80 accepts min <= val <= max inclusive (push 0x64 for INNER_SAVE.CNT admits 100); exclusive max retains the preset',
+    target: '  return val >= min && val <= max ? val : preset;',
+    replacement: '  return val >= min && val < max ? val : preset;',
+  },
+  {
+    id: 'syscomsaves.ranged-quick-found-accepts',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/syscom',
+    description:
+      'Ranged quick 0x65d130 skips found slots (getter success jne at 0x65d1d8) and returns the last missing; accepting found slots returns the last slot',
+    target: '      if (addr && addr[0].get(addr[1])) continue;\n      newest = slot;',
+    replacement: '      newest = slot;',
+  },
+  {
+    id: 'syscomsaves.save-menu-gate-restored',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Save leaves 0x66bc70/0x66bf30 read no SYSCOMMENU bytes (snapshot stack only); gating on SAVE enable blocks native writes',
+    target:
+      "    if (!state.savePoint) return 0;\n    // Native 0x56ad88 -> 0x66bc70 (save) & 0x56adf1 -> 0x66bf30 (quick_save,",
+    replacement:
+      "    if (!syscomMenuFlagsOf(state, 'SAVE')[1] || !state.savePoint) return 0;\n    // Native 0x56ad88 -> 0x66bc70 (save) & 0x56adf1 -> 0x66bf30 (quick_save,",
+  },
+  {
+    id: 'syscomsaves.load-se-wipe-swap',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Load 256: arg2 is the SE.005 flag ([ebp+8] at 0x66bf04) and arg3 the LOAD.WIPE flag ([ebp+0xc] at 0x66beea); swapping them misroutes both',
+    target:
+      '      state.pendingLoadSound = Boolean(n(2));\n      state.pendingLoadWipe = args.length >= 4 && Boolean(n(3));\n      if (state.systemCallActive) {\n        state.selectedSave = save;\n        state.vm.returnFromHostScene();\n      } else loadSaveOf(state, save);\n    }\n    return 0;\n  }\n  for (const [index, [set, reset, get]]',
+    replacement:
+      '      state.pendingLoadSound = Boolean(n(3));\n      state.pendingLoadWipe = args.length >= 4 && Boolean(n(2));\n      if (state.systemCallActive) {\n        state.selectedSave = save;\n        state.vm.returnFromHostScene();\n      } else loadSaveOf(state, save);\n    }\n    return 0;\n  }\n  for (const [index, [set, reset, get]]',
+  },
+  {
+    id: 'syscomsaves.load-confirm-dropped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Load leaf 0x66be60 prompts cfg+0x1476c when arg1 and +0x19b are set (0x66beb3); IDNO cancels before wipe/SE/load queue',
+    target:
+      '      // LOAD.WIPE ([ebp+0xc] at 0x66beea / 0x66c1e9).\n      if (\n        n(1) &&\n        state.dialogConfirmEnabled &&\n        state.loadConfirm &&\n        !(await state.loadConfirm())\n      )\n        return 0;',
+    replacement: '      // LOAD.WIPE ([ebp+0xc] at 0x66beea / 0x66c1e9).\n      if (false)\n        return 0;',
+  },
+  {
+    id: 'syscomsaves.quick-save-uses-unified',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Quick_save adds SAVE.CNT (0x66bf7f) before the unified save leaf; using the raw index writes the ordinary map',
+    target: '    const addr = member === 249 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));',
+    replacement: '    const addr = unifiedSlot(n(0));',
+  },
+  {
+    id: 'syscomsaves.end-exist-direct-map',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'End_exist 270 probes abs = arg0 + QUICK + SAVE through exist leaf 0x65d000 (0x56be0b); a direct end-map lookup breaks arg0=-1',
+    target: '    return Number(Boolean(addr && addr[0].has(addr[1])));',
+    replacement: '    return Number(state.endSaves.has(n(0) | 0));',
+  },
+  {
+    id: 'syscomsaves.end-save-wrong-map',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'End_save leaf 0x66c370 writes the unified end index SAVE+QUICK via 0x66c230; writing the ordinary map loses the end slot',
+    target:
+      '    await writeSlotOf(state, state.endSaves, 0, {...state.savePoint, timestamp: Date.now()});\n    if (n(1)) await playSystemSoundOf(state, 4);',
+    replacement:
+      '    await writeSlotOf(state, state.saves, 0, {...state.savePoint, timestamp: Date.now()});\n    if (n(1)) await playSystemSoundOf(state, 4);',
+  },
+  {
+    id: 'syscomsaves.inner-bound-inclusive',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Inner vector size check fails when size <= idx (jle at 0x56aede/0x56b064); an inclusive bound writes past INNER_SAVE.CNT',
+    target: '    const valid = index >= 0 && index < count;',
+    replacement: '    const valid = index >= 0 && index <= count;',
+  },
+  {
+    id: 'syscomsaves.title-quick-receiver',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Title 179 reads the quick receiver (+SAVE.CNT at 0x56b9fa) and 78 the unified getter; swapping receivers cross-reads the maps',
+    target:
+      "  if (member === 78 || member === 179) return (member === 78 ? slot : quick)?.title ?? '';",
+    replacement:
+      "  if (member === 78 || member === 179) return (member === 78 ? quick : slot)?.title ?? '';",
+  },
+  {
+    id: 'syscomsaves.append-dir-wrong-receiver',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Append_dir 320 reads the save record +0x28 (0x56b721); reading the quick record returns the wrong receiver field',
+    target:
+      "  if (member === 320) return slot ? (slot.appendDir ?? state.game.appendDir ?? '') : '';",
+    replacement:
+      "  if (member === 320) return slot ? (quick?.appendDir ?? state.game.appendDir ?? '') : '';",
+  },
+  {
+    id: 'syscomsaves.save-count-68-preset',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Member 68 reads SAVE.CNT preset 10 (store imm at 0x696318, field +0x1482c at 0x56b157); a preset of 3 misreports absent keys',
+    target: "  if (member === 68) return saveCountOf(state, 'SAVE.CNT', 10, 10000);",
+    replacement: "  if (member === 68) return saveCountOf(state, 'SAVE.CNT', 3, 10000);",
+  },
+  {
+    id: 'syscomsaves.newest-quick-base-zero',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Overall quick 170 offsets by SAVE.CNT with QUICK_SAVE.CNT steps (0x6b2725/0x6b2716); base 0 bounds by SAVE.CNT and misses high rel slots',
+    target: "      member === 79 ? 0 : saveCountOf(state, 'SAVE.CNT', 10, 10000),",
+    replacement: '      member === 79 ? 0 : 0,',
+  },
+  {
+    id: 'syscomsaves.return-menu-wipe-arg',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Return_to_menu arg2 queues LOAD.WIPE ([ebp+8] at 0x66ca3f); reading arg1 (the SE.006 flag) misroutes the wipe',
+    target:
+      '    state.pendingLoadWipe = args.length >= 3 && Boolean(n(2));\n    if (n(1)) await playSystemSoundOf(state, 6);',
+    replacement:
+      '    state.pendingLoadWipe = args.length >= 3 && Boolean(n(1));\n    if (n(1)) await playSystemSoundOf(state, 6);',
+  },
+  {
+    id: 'syscomsaves.return-sel-confirm-dropped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Return_sel leaf 0x66c8f0 prompts cfg+0x147fc on arg0 (test cl 0x66c8fa); IDNO cancels before pop, wipe queue, and SE.007',
+    target:
+      '    if (n(0) && state.returnSelConfirm && !(await state.returnSelConfirm())) return 0;',
+    replacement: '    if (false) return 0;',
+  },
+  {
+    id: 'syscomsaves.return-menu-confirm-dropped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Return_to_menu leaf 0x66c9a0 prompts cfg+0x147e4 on arg0 (test cl 0x66c9ce); IDNO cancels before the title transition',
+    target:
+      '    if (n(0) && state.returnMenuConfirm && !(await state.returnMenuConfirm())) return 0;',
+    replacement: '    if (false) return 0;',
+  },
+  {
+    id: 'syscomsaves.endgame-end-save-dropped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'End_game leaf 0x66caa0 writes the end save via 0x66c230 when the snapshot stack is nonempty (cmp 0x66cb12); dropping it loses the end slot',
+    target:
+      "    if (\n      state.savePoint &&\n      saveCountOf(state, 'END_SAVE.CNT', 0, 1) > 0 &&\n      typeof state.writeSlot === 'function'\n    )\n      await writeSlotOf(state, state.endSaves, 0, {...state.savePoint, timestamp: Date.now()});",
+    replacement:
+      "    if (false)\n      await writeSlotOf(state, state.endSaves, 0, {...state.savePoint, timestamp: Date.now()});",
+  },
+  {
+    id: 'syscomsaves.inner-load-confirm-dropped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'Inner_load leaf 0x66c560 prompts cfg+0x1476c when arg1 and +0x19b are set (0x66c5b5); IDNO returns 0 before the load queue',
+    target:
+      '      // arg2=se_flag ([ebp+8] at 0x66c606), arg3=wipe_flag ([ebp+0xc] at 0x66c5ec).\n      if (\n        n(1) &&\n        state.dialogConfirmEnabled &&\n        state.loadConfirm &&\n        !(await state.loadConfirm())\n      )\n        return 0;',
+    replacement: '      // arg2=se_flag ([ebp+8] at 0x66c606), arg3=wipe_flag ([ebp+0xc] at 0x66c5ec).\n      if (false)\n        return 0;',
+  },
+  {
+    id: 'syscomsaves.end-load-confirm-dropped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'End_load leaf 0x66c480 prompts cfg+0x1476c on arg0 with the +0x19b gate (0x66c4da); IDNO cancels before wipe queue and SE.005',
+    target:
+      '    if (n(0) && state.dialogConfirmEnabled && state.loadConfirm && !(await state.loadConfirm()))\n      return 0;',
+    replacement: '    if (false)\n      return 0;',
   },
 ];
 
