@@ -3,24 +3,32 @@ import type {RecordStore} from '../../src/platform/store.js';
 import type {SaveFilesAdapter} from '../player/save-files.js';
 export const yurisSaveAdapter = writable<SaveFilesAdapter>(adapter(null));
 function adapter(store: RecordStore | null): SaveFilesAdapter {
+  const unavailable = store ? null : 'Open a game folder to manage saves.';
+  // Callers normally check `unavailable` first; a direct call reports it instead of
+  // dereferencing a missing store.
+  const requireStore = (): RecordStore => {
+    if (!store) throw new Error(unavailable!);
+    return store;
+  };
   return {
     accept: '.dat,.sav',
-    unavailable: store ? null : 'Open a game folder to manage saves.',
+    unavailable,
     emptyLabel: 'No browser saves yet',
     async list() {
-      return [...(await store!.snapshot()).keys()]
+      return [...(await requireStore().snapshot()).keys()]
         .filter((k) => k.startsWith('file:'))
         .map((k) => ({id: k, label: k.slice(6)}));
     },
     async read(id) {
-      const bytes = (await store!.snapshot()).get(id);
+      const bytes = (await requireStore().snapshot()).get(id);
       if (!bytes) throw new Error('Save file not found');
       return {name: id.slice(id.lastIndexOf('/') + 1), bytes};
     },
     async import(name, bytes) {
-      if (/[\\/]/.test(name) || name === '..') throw new Error('Invalid save name');
+      if (!name || /[\\/]/.test(name) || name === '.' || name === '..')
+        throw new Error('Invalid save name');
       const id = 'file:/' + name.toLowerCase();
-      await store!.update((r) => {
+      await requireStore().update((r) => {
         r.set(id, bytes.slice());
       });
       return {id, message: `${name} imported.`};

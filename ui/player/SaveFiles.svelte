@@ -32,7 +32,14 @@
 
   async function refresh(target = adapter, prefer?: string | null): Promise<void> {
     const current = ++revision;
-    const found = target.unavailable === null ? await target.list() : [];
+    let found: readonly SaveFileEntry[];
+    try {
+      found = target.unavailable === null ? await target.list() : [];
+    } catch (error) {
+      // A superseded refresh must not clobber the newer list or its message.
+      if (current !== revision) return;
+      throw error;
+    }
     if (current !== revision) return;
     entries = found;
     if (prefer) selection = prefer;

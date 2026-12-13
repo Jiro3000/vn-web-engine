@@ -14,7 +14,8 @@ export function rememberLastPlayed(player: PlayerId, title: string): void {
 /** The title a player last opened, or null when none is recorded. */
 export function lastPlayed(player: PlayerId): string | null {
   try {
-    return localStorage.getItem(key(player));
+    // An empty recording names no title, so it reads back as none recorded.
+    return localStorage.getItem(key(player)) || null;
   } catch {
     return null;
   }

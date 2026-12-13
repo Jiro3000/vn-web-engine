@@ -3,8 +3,18 @@ import {writable} from 'svelte/store';
 /** Page controls observe runtime ownership without reaching into either game engine. */
 export const playerRuntimeState = writable({running: false, busy: false, saveBusy: false});
 
-export function setRuntimeState(state: {running?: boolean; busy?: boolean}): void {
-  playerRuntimeState.update((current) => ({...current, ...state}));
+export function setRuntimeState(state: {
+  running?: boolean;
+  busy?: boolean;
+  saveBusy?: boolean;
+}): void {
+  // An explicit undefined means "leave unchanged"; spreading it would corrupt the field.
+  playerRuntimeState.update((current) => ({
+    ...current,
+    ...(state.running !== undefined ? {running: state.running} : {}),
+    ...(state.busy !== undefined ? {busy: state.busy} : {}),
+    ...(state.saveBusy !== undefined ? {saveBusy: state.saveBusy} : {}),
+  }));
 }
 
 export function setSaveBusy(saveBusy: boolean): void {

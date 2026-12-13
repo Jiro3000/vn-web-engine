@@ -30,16 +30,22 @@ export function refreshAudioControls(): void {
   });
 }
 
+/**
+ * Contexts are tracked for the module's lifetime, not only while a store
+ * subscriber exists, so a resume handler always reaches every registered
+ * context. The store subscription below only controls publishing.
+ */
+subscribeBrowserAudioContexts((hosts) => {
+  contexts = hosts;
+  refreshAudioControls();
+});
+
 export const audioControls = readable<AudioControlsState>(
   {available: false, needsResume: false, status: '', failure: ''},
   (set) => {
     publish = set;
-    const unsubscribe = subscribeBrowserAudioContexts((hosts) => {
-      contexts = hosts;
-      refreshAudioControls();
-    });
+    refreshAudioControls();
     return () => {
-      unsubscribe();
       publish = undefined;
     };
   },

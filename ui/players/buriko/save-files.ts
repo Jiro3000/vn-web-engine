@@ -16,18 +16,25 @@ export function burikoSaveFiles(game: BurikoSavedGame | null, runtime: boolean):
   const transfer = game
     ? new BurikoSaveTransfer((area) => IndexedDbStore.open([...game.namespace, area]))
     : null;
+  const unavailable = transfer
+    ? null
+    : runtime
+      ? 'Choose a game installation to access its saves.'
+      : 'Choose a BGI installation first.';
+  // Callers normally check `unavailable` first; a direct call reports it instead of
+  // dereferencing a missing transfer.
+  const requireTransfer = (): BurikoSaveTransfer => {
+    if (!transfer) throw new Error(unavailable!);
+    return transfer;
+  };
   const find = async (id: string | null): Promise<BurikoSaveEntry | undefined> =>
-    id === null ? undefined : (await transfer!.list()).find((entry) => key(entry) === id);
+    id === null ? undefined : (await requireTransfer().list()).find((entry) => key(entry) === id);
   return {
     accept: '.gdb,.cad,.sud',
-    unavailable: transfer
-      ? null
-      : runtime
-        ? 'Choose a game installation to access its saves.'
-        : 'Choose a BGI installation first.',
+    unavailable,
     emptyLabel: 'No browser saves yet',
     async list() {
-      return (await transfer!.list()).map((entry) => ({
+      return (await requireTransfer().list()).map((entry) => ({
         id: key(entry),
         label: `${entry.name} · ${place(entry)}`,
       }));
@@ -35,14 +42,14 @@ export function burikoSaveFiles(game: BurikoSavedGame | null, runtime: boolean):
     async read(id) {
       const entry = await find(id);
       if (!entry) throw new Error('Select a save file.');
-      return {name: entry.name, bytes: await transfer!.read(entry)};
+      return {name: entry.name, bytes: await requireTransfer().read(entry)};
     },
     async import(name, bytes, selected) {
       // An import named like the selected file replaces it; others find their own place.
       const chosen = await find(selected);
       const destination =
         chosen && burikoRegistryFold(chosen.name) === burikoRegistryFold(name) ? chosen : undefined;
-      const entry = await transfer!.import(name, bytes, destination);
+      const entry = await requireTransfer().import(name, bytes, destination);
       const area = entry.kind === 'user-data' ? 'UserData' : entry.area;
       return {id: key(entry), message: `${entry.name} imported into browser ${area} data.`};
     },
