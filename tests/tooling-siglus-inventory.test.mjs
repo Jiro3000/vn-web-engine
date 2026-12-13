@@ -19,13 +19,16 @@ import {
 import {
   checkLedger,
   evaluateStaleness,
+  extractKilledMutantPaths,
+  extractTestEvidencePaths,
   hashSourceRegion,
   resolveAnchorForPath,
   resolveDispatchImplemented,
   scanScenePackPaths,
+  testEvidenceMatchesPath,
 } from '../tools/siglus-inventory/ledger.mjs';
 import {hashFunctionBody, verifyNativeEvidence} from '../tools/siglus-inventory/native-evidence.mjs';
-import {runSingleMutant} from '../tools/siglus-mutate.mjs';
+import {MUTATION_CATALOG, runSingleMutant} from '../tools/siglus-mutate.mjs';
 
 const H_A = 'a'.repeat(64);
 const H_B = 'b'.repeat(64);
@@ -633,4 +636,120 @@ test('Slice 22 relink: committed ledger is fresh against current evidence (Stale
       assert.equal(pin, analyzed.get(binaryId), `${record.entryId} binary pin for ${binaryId}`);
     }
   }
+});
+
+test('Phase 3 accurate attribution: concrete test paths credit only entries actually exercised', () => {
+  const evidenceOf = (text) => extractTestEvidencePaths(text);
+  const repoRoot = path.resolve(import.meta.dirname, '..');
+  const readTest = (name) => fs.readFileSync(path.join(repoRoot, 'tests', name), 'utf8');
+
+  // Bracket path with a concrete array index matches the wildcard ledger entry.
+  const bracket = evidenceOf('siglusProperty(state, [37, 2, -1, 5, 145], 1);');
+  assert.ok(bracket.has('37.2.-1.5.145'));
+  assert.equal(testEvidenceMatchesPath('37.2.-1.5.145', '37.2.-1.*.145'), true);
+  assert.equal(testEvidenceMatchesPath('37.2.-1.5.145', '37.2.-1.*.23'), false);
+
+  // Dispatcher handler called with a literal member (chrkoe subset only).
+  const chrkoe = evidenceOf(
+    'executeSiglusChrkoeCommand(state, 187, [2]); executeSiglusChrkoeCommand(state, 999, []);',
+  );
+  assert.ok(chrkoe.has('63.187'));
+  assert.equal(chrkoe.has('63.999'), false);
+
+  // File-local helper template instantiated with a literal tail array.
+  const helper = evidenceOf(
+    'const FRONT = 38;\n' +
+      'const cmd = (tail, ...args) => siglusObjectCommand(state, {path: [FRONT, 2, -1, 1, ...tail], args, named: []});\n' +
+      'cmd([93, -1, 0, 24]);\n',
+  );
+  assert.ok(helper.has('38.2.-1.1.93.-1.0.24'), [...helper].join(','));
+
+  // Loop-bound members (flat list and destructured rows) reach the handler.
+  const loopList = evidenceOf(
+    'const cmd = (state, member, ...args) => siglusSyscomCommand(state, member, {path: [63, member], args, named: []});\n' +
+      'for (const member of [46, 51]) { await cmd(state, member, 1); }\n',
+  );
+  assert.ok(loopList.has('63.46') && loopList.has('63.51'), [...loopList].join(','));
+  const loopRows = evidenceOf(
+    'const cmd = (state, member, ...args) => siglusSyscomCommand(state, member, {path: [63, member], args, named: []});\n' +
+      "for (const [kind, set, get] of [['BGM', 21, 42], ['KOE', 26, 43]]) { await cmd(state, set, 300); await cmd(state, get, 0); }\n",
+  );
+  for (const p of ['63.21', '63.26', '63.42', '63.43']) assert.ok(loopRows.has(p), p);
+
+  // Dotted paths in quoted test titles and explicit cmd: ledger ids.
+  const dotted = evidenceOf(
+    "test('bgm 42.10 pause defaults to 100ms', () => {});\n// cmd:65.-1.*.1.2.-1.*.55 stage object order\n",
+  );
+  assert.ok(dotted.has('42.10'));
+  assert.ok(dotted.has('65.-1.*.1.2.-1.*.55'));
+
+  // Negative cases: unresolved variables, handler import without a call,
+  // and single-int argument arrays must earn no credit.
+  assert.equal(evidenceOf('siglusProperty(state, [root, 2, -1, id, property], v);').size, 0);
+  assert.equal(
+    [...evidenceOf("import {siglusSyscomCommand} from 'x.js'; const f = siglusSyscomCommand;")].some(
+      (p) => p.startsWith('63.'),
+    ),
+    false,
+  );
+  assert.equal(evidenceOf('const a = [1]; foo([2]);').has('1'), false);
+
+  // Real suites named in the coverage audit: the high-call file exercises
+  // syscom 63.187/63.242 and the stage-object mask property; the syscom
+  // contracts file exercises member 46 through its cmd() helper loops.
+  const highCall = evidenceOf(readTest('siglus-high-call-coverage.test.mjs'));
+  assert.ok(highCall.has('63.187'), '63.187');
+  assert.ok([...highCall].some((p) => testEvidenceMatchesPath(p, '37.2.-1.*.145')));
+  const syscomConfig = evidenceOf(readTest('siglus-contracts-syscom-config.test.mjs'));
+  assert.ok(syscomConfig.has('63.46'), '63.46');
+
+  // Killed mutants credit the paths in their description/killedBy text;
+  // surviving mutants credit nothing, and catalog dispatch guards credit
+  // their enclosing handler's root only when the mutant was killed.
+  const byPath = extractKilledMutantPaths(
+    [
+      {
+        id: 'm.killed-dotted',
+        status: 'killed',
+        description: 'bgm 42.10 pause defaults',
+        killedBy: '✖ bgm 42.10 pause defaults (0.814792ms)',
+      },
+      {
+        id: 'm.surviving',
+        status: 'surviving',
+        description: 'script 64.52 stores cursor',
+        killedBy: '✖ script 64.52 stores (1ms)',
+      },
+      {id: 'm.killed-catalog', status: 'killed', description: 'end game', killedBy: ''},
+      {id: 'm.notkilled-catalog', status: 'surviving', description: '', killedBy: ''},
+    ],
+    [
+      {
+        id: 'm.killed-catalog',
+        file: 'src/engines/siglus/syscom-commands.ts',
+        target: 'if (member === 242) { endGame(); }',
+      },
+      {
+        id: 'm.notkilled-catalog',
+        file: 'src/engines/siglus/syscom-commands.ts',
+        target: 'if (member === 242) { endGame(); }',
+      },
+    ],
+    {
+      'src/engines/siglus/syscom-commands.ts':
+        'export async function siglusSyscomCommand(state, member, command) { if (member === 242) { endGame(); } }',
+    },
+  );
+  assert.deepEqual([...(byPath.get('42.10') ?? [])], ['m.killed-dotted']);
+  assert.equal(byPath.has('64.52'), false);
+  assert.deepEqual([...(byPath.get('63.242') ?? [])], ['m.killed-catalog']);
+  assert.equal(byPath.has('0.814792'), false);
+
+  // Real mutation report: dotted killedBy paths land on ledger entries.
+  const report = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'docs/siglus/mutation-report.json'), 'utf8'),
+  );
+  const realByPath = extractKilledMutantPaths(report.results, [], {});
+  assert.ok(realByPath.get('42.10')?.has('sweep.bgm-pause-default-fade'));
+  assert.ok(MUTATION_CATALOG.length > 0);
 });

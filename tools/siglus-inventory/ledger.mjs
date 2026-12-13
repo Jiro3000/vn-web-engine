@@ -24,6 +24,7 @@ import {
   READ_FLAG_MWND_MEMBERS,
 } from '../../tests/helpers/siglus-game-suite.mjs';
 import {LEDGER_SCHEMA, VERIFICATION_METRIC_KEYS, validateVerificationLedger} from './schema.mjs';
+import {MUTATION_CATALOG} from '../siglus-mutate.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const CORPUS_PATH = path.join(import.meta.dirname, 'corpus.json');
@@ -1460,6 +1461,538 @@ function scanSiglusWorkspace() {
 }
 
 /**
+ * Honest static test-evidence extraction.
+ *
+ * A test file earns a `unit_tested` link for a command/property path only
+ * when the path is concretely constructed or named at an executable call
+ * site in that file. The recognised, sound signals are:
+ *   1. a flat bracket path array whose segments resolve to literals
+ *      (file-local `const FRONT = 38`-style bindings and for-of loop
+ *      variables bound to literal lists/rows included);
+ *   2. a known dispatcher handler called with a literal (or bound) member
+ *      argument, mapped through that handler's documented root;
+ *   3. a file-local helper defined in terms of a handler path template
+ *      (e.g. `const cmd = (tail) => siglusObjectCommand(state,
+ *      {path: [37, 2, -1, 1, ...tail], ...})`), instantiated at a call
+ *      site with literal/bound arguments -- the most recent preceding
+ *      definition wins, mirroring sequential shadowing;
+ *   4. a dotted path inside a quoted string (test title, assert message)
+ *      or behind an explicit `cmd:`/`prop:` ledger-id prefix.
+ * Importing a handler module, mentioning a handler name, or leaving a
+ * path segment as an unresolved variable earns nothing. Ledger `*`
+ * segments are array-index wildcards: a concrete index at that position
+ * (from any tier above) matches the `*` entry, and vice versa.
+ */
+const INT_TOKEN_RE = /^-?\d+$/;
+const IDENT_TOKEN_RE = /^[A-Za-z_$][\w$]*$/;
+const DOTTED_PATH_RE_SRC = '\\d+(?:\\.-1|\\.\\d+|\\.\\*){1,20}';
+
+function splitTopLevelCommas(text) {
+  const parts = [];
+  let depth = 0;
+  let cur = '';
+  let quote = null;
+  let escaped = false;
+  for (const ch of text) {
+    if (quote) {
+      cur += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      cur += ch;
+      continue;
+    }
+    if (ch === '[' || ch === '(' || ch === '{') depth++;
+    else if (ch === ']' || ch === ')' || ch === '}') depth--;
+    else if (ch === ',' && depth === 0) {
+      parts.push(cur.trim());
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  if (cur.trim() || parts.length) parts.push(cur.trim());
+  return parts;
+}
+
+function findMatchingClose(text, openIdx, openCh, closeCh) {
+  let depth = 0;
+  let quote = null;
+  let escaped = false;
+  for (let i = openIdx; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === openCh) depth++;
+    else if (ch === closeCh) {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** Classify a bracket-array inner text as flat ints or as rows of tokens. */
+function classifyArrayLiteral(inner) {
+  const elements = splitTopLevelCommas(inner).filter((e) => e.length > 0);
+  if (!elements.length) return null;
+  if (elements.every((e) => e.startsWith('[') && e.endsWith(']'))) {
+    return {rows: elements.map((e) => splitTopLevelCommas(e.slice(1, -1)))};
+  }
+  if (elements.every((e) => INT_TOKEN_RE.test(e))) return {values: elements};
+  return null;
+}
+
+function collectLiteralBindings(text) {
+  const scalars = []; // {name, pos, values: string[]}
+  const intArrays = []; // {name, pos, values: string[]}
+  const rowArrays = []; // {name, pos, rows: string[][]}
+  const pushRows = (names, pos, rows) => {
+    names.forEach((name, i) => {
+      const values = rows.map((r) => r[i]).filter((v) => v !== undefined && INT_TOKEN_RE.test(v));
+      if (values.length) scalars.push({name, pos, values});
+    });
+  };
+
+  for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(-?\d+)(?![\d.])/g)) {
+    scalars.push({name: m[1], pos: m.index, values: [m[2]]});
+  }
+  for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\[/g)) {
+    const open = m.index + m[0].length - 1;
+    const close = findMatchingClose(text, open, '[', ']');
+    if (close < 0) continue;
+    const classified = classifyArrayLiteral(text.slice(open + 1, close));
+    if (!classified) continue;
+    if (classified.values) intArrays.push({name: m[1], pos: m.index, values: classified.values});
+    else rowArrays.push({name: m[1], pos: m.index, rows: classified.rows});
+  }
+  // Single-row destructuring: const [a, b] = [1, 2];
+  for (const m of text.matchAll(/\b(?:const|let|var)\s*\[\s*([^\]]+)\]\s*=\s*\[/g)) {
+    const open = m.index + m[0].length - 1;
+    const close = findMatchingClose(text, open, '[', ']');
+    if (close < 0) continue;
+    const classified = classifyArrayLiteral(text.slice(open + 1, close));
+    if (classified?.values) {
+      pushRows(
+        m[1].split(',').map((s) => s.trim()).filter(Boolean),
+        m.index,
+        [classified.values],
+      );
+    }
+  }
+  // For-of loops over literal lists/rows, or over a const array defined above.
+  const forRe = /\bfor\s*\(\s*(?:const|let|var)\s+(\[[^\]]+\]|[A-Za-z_$][\w$]*)\s+of\s+/g;
+  for (const m of text.matchAll(forRe)) {
+    const srcPos = m.index + m[0].length;
+    let classified = null;
+    if (text[srcPos] === '[') {
+      const close = findMatchingClose(text, srcPos, '[', ']');
+      if (close < 0) continue;
+      classified = classifyArrayLiteral(text.slice(srcPos + 1, close));
+    } else {
+      const idm = /^[A-Za-z_$][\w$]*/.exec(text.slice(srcPos));
+      if (!idm) continue;
+      const arr =
+        intArrays.filter((a) => a.name === idm[0] && a.pos < m.index).at(-1) ??
+        rowArrays.filter((a) => a.name === idm[0] && a.pos < m.index).at(-1);
+      if (!arr) continue;
+      classified = arr.values ? {values: arr.values} : {rows: arr.rows};
+    }
+    if (!classified) continue;
+    const target = m[1].trim();
+    if (target.startsWith('[')) {
+      const names = target.slice(1, -1).split(',').map((s) => s.trim()).filter(Boolean);
+      if (classified.rows) pushRows(names, m.index, classified.rows);
+      else if (classified.values.length === 1 && names.length === 1)
+        scalars.push({name: names[0], pos: m.index, values: classified.values});
+    } else if (classified.values) {
+      scalars.push({name: target, pos: m.index, values: classified.values});
+    }
+  }
+  return {scalars, intArrays, rowArrays};
+}
+
+function nearestBinding(list, name, pos) {
+  let best = null;
+  for (const b of list) {
+    if (b.name === name && b.pos < pos && (!best || b.pos > best.pos)) best = b;
+  }
+  return best;
+}
+
+function resolveScalarValues(bindings, name, pos) {
+  const b = nearestBinding(bindings.scalars, name, pos);
+  return b ? [...new Set(b.values)] : null;
+}
+
+function resolveArrayValues(bindings, name, pos) {
+  const b = nearestBinding(bindings.intArrays, name, pos);
+  return b ? [...b.values] : null;
+}
+
+/**
+ * Expand token alternatives (each token contributes string[] alternatives,
+ * where a spread token's alternative is a whole token list) into flat
+ * concrete token lists. Returns [] when any token is unresolvable.
+ */
+function expandTokenAlternatives(alternativesPerToken, cap = 64) {
+  let combos = [[]];
+  for (const alternatives of alternativesPerToken) {
+    if (!alternatives) return [];
+    const next = [];
+    for (const combo of combos) {
+      for (const alt of alternatives) {
+        next.push([...combo, ...alt]);
+        if (next.length > cap) return next;
+      }
+    }
+    combos = next;
+    if (!combos.length) return [];
+  }
+  return combos;
+}
+
+/** Options for one path-array token outside helper substitution. */
+function directTokenAlternatives(token, pos, bindings) {
+  const t = token.trim();
+  if (INT_TOKEN_RE.test(t)) return [[t]];
+  if (t.startsWith('...')) {
+    const name = t.slice(3).trim();
+    if (!IDENT_TOKEN_RE.test(name)) return null;
+    const values = resolveArrayValues(bindings, name, pos);
+    return values ? [values] : null;
+  }
+  if (IDENT_TOKEN_RE.test(t)) {
+    const values = resolveScalarValues(bindings, t, pos);
+    return values ? values.map((v) => [v]) : null;
+  }
+  return null;
+}
+
+function parseFlatArrayArg(raw, pos, bindings) {
+  // Returns string[][] alternatives for `[...]` args, or null.
+  const t = raw.trim();
+  if (!t.startsWith('[') || !t.endsWith(']')) return null;
+  const inner = t.slice(1, -1).trim();
+  if (!inner) return [[]];
+  const tokens = splitTopLevelCommas(inner);
+  if (tokens.some((tok) => tok.includes('[') || tok.includes('{') || tok.includes('('))) return null;
+  return expandTokenAlternatives(tokens.map((tok) => directTokenAlternatives(tok, pos, bindings)));
+}
+
+function resolveCallArgAlternatives(raw, pos, bindings) {
+  // -> {kind:'scalar', options:string[]} | {kind:'array', alternatives:string[][]} | null
+  const t = raw.trim();
+  if (INT_TOKEN_RE.test(t)) return {kind: 'scalar', options: [t]};
+  if (t.startsWith('[')) {
+    const alternatives = parseFlatArrayArg(t, pos, bindings);
+    return alternatives ? {kind: 'array', alternatives} : null;
+  }
+  if (IDENT_TOKEN_RE.test(t)) {
+    const scalars = resolveScalarValues(bindings, t, pos);
+    if (scalars) return {kind: 'scalar', options: scalars};
+    const arr = resolveArrayValues(bindings, t, pos);
+    if (arr) return {kind: 'array', alternatives: [arr]};
+    return null;
+  }
+  return null;
+}
+
+/** Dispatcher handlers whose member argument determines a ledger root. */
+const HANDLER_MEMBER_PATH = {
+  siglusSyscomCommand: {argIndex: 1, path: (m) => `63.${m}`},
+  siglusScriptCommand: {argIndex: 1, path: (m) => `64.${m}`},
+  siglusSystemCommand: {argIndex: 1, path: (m) => `92.${m}`},
+  siglusMathCommand: {argIndex: 1, path: (m) => `39.${m}`},
+  executeSiglusBgmCommand: {argIndex: 1, path: (m) => `42.${m}`},
+  executeSiglusPcmCommand: {argIndex: 1, path: (m) => `43.${m}`},
+  executeSiglusBgmtableCommand: {argIndex: 1, path: (m) => `123.${m}`},
+  executeSiglusMsgbkCommand: {argIndex: 1, path: (m) => `145.${m}`},
+  executeSiglusPcmchCommand: {argIndex: 2, path: (m) => `44.-1.*.${m}`},
+  executeSiglusPcmeventCommand: {argIndex: 2, path: (m) => `52.-1.*.${m}`},
+  // chrkoe is a syscom sub-dispatcher handling exactly these members.
+  executeSiglusChrkoeCommand: {
+    argIndex: 1,
+    path: (m) => ([143, 144, 186, 187].includes(Number(m)) ? `63.${m}` : null),
+  },
+  executeSiglusKoeCommand: {argIndex: 1, path: (m) => `${m}`},
+};
+
+function parseHelperParams(rawParams) {
+  return splitTopLevelCommas(rawParams)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => {
+      const rest = p.startsWith('...');
+      const body = rest ? p.slice(3).trim() : p;
+      const eq = body.indexOf('=');
+      const name = (eq >= 0 ? body.slice(0, eq) : body).trim();
+      const fallback = eq >= 0 ? body.slice(eq + 1).trim() : null;
+      return {name, rest, fallback};
+    })
+    .filter((p) => IDENT_TOKEN_RE.test(p.name));
+}
+
+function findCallArgs(text, openParenIdx) {
+  const close = findMatchingClose(text, openParenIdx, '(', ')');
+  if (close < 0) return null;
+  const inner = text.slice(openParenIdx + 1, close);
+  return {args: inner.trim() ? splitTopLevelCommas(inner) : [], end: close};
+}
+
+function collectHelperTemplates(text) {
+  const templates = [];
+  const consider = (name, paramsRaw, pos, bodyStart) => {
+    const slice = text.slice(bodyStart, bodyStart + 1200);
+    if (!slice.includes('path') && !Object.keys(HANDLER_MEMBER_PATH).includes(name)) {
+      // Still allow siglusProperty/siglusObjectCommand style bodies.
+      if (!/siglusProperty\(|siglusObjectCommand\(|siglusStageMwndCommand\(|Command\(\s*state/.test(slice)) return;
+    }
+    const params = parseHelperParams(paramsRaw);
+    const paramNames = new Set(params.map((p) => p.name));
+    // Preferred: an explicit `path: [...]` array.
+    let tokens = null;
+    const pathMatch = /\bpath\s*:\s*\[/.exec(slice);
+    if (pathMatch) {
+      const open = pathMatch.index + pathMatch[0].length - 1;
+      const close = findMatchingClose(slice, open, '[', ']');
+      if (close > open) tokens = splitTopLevelCommas(slice.slice(open + 1, close));
+    }
+    if (!tokens) {
+      // Bare `path`/`{path}` delegation: the path itself is a parameter.
+      const bare = /\bpath\s*(?=[,}])/.exec(slice.slice(0, 400));
+      if (bare && paramNames.has('path')) {
+        templates.push({name, params, pos, tokens: null, barePathParam: 'path'});
+        return;
+      }
+      // Fallback: first flat bracket array mentioning a parameter.
+      for (const bm of slice.matchAll(/\[([^\[\]]{1,200})\]/g)) {
+        const cand = splitTopLevelCommas(bm[1]);
+        const mentions = cand.some((tok) => {
+          const t = tok.trim().replace(/^\.\.\./, '');
+          return paramNames.has(t);
+        });
+        if (mentions) {
+          tokens = cand;
+          break;
+        }
+        if (bm.index > 400) break;
+      }
+    }
+    if (tokens && tokens.length) templates.push({name, params, pos, tokens, barePathParam: null});
+  };
+  for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(([^()]*)\)\s*=>/g)) {
+    consider(m[1], m[2], m.index, m.index + m[0].length);
+  }
+  for (const m of text.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)\s*\(([^()]*)\)\s*\{/g)) {
+    consider(m[1], m[2], m.index, m.index + m[0].length);
+  }
+  return templates.sort((a, b) => a.pos - b.pos);
+}
+
+function helperCallPaths(template, args, pos, bindings) {
+  const byParam = new Map();
+  template.params.forEach((param, i) => {
+    let resolved = null;
+    if (i < args.length) resolved = resolveCallArgAlternatives(args[i], pos, bindings);
+    if (!resolved && param.fallback) resolved = resolveCallArgAlternatives(param.fallback, pos, bindings);
+    byParam.set(param.name, resolved);
+  });
+  if (template.barePathParam) {
+    const resolved = byParam.get(template.barePathParam);
+    return resolved?.kind === 'array' ? resolved.alternatives : [];
+  }
+  const alternativesPerToken = template.tokens.map((raw) => {
+    const t = raw.trim();
+    if (INT_TOKEN_RE.test(t)) return [[t]];
+    const spread = t.startsWith('...');
+    const name = spread ? t.slice(3).trim() : t;
+    if (!IDENT_TOKEN_RE.test(name)) return null;
+    if (byParam.has(name)) {
+      const resolved = byParam.get(name);
+      if (!resolved) return null;
+      if (spread) return resolved.kind === 'array' ? resolved.alternatives : null;
+      return resolved.kind === 'scalar' ? resolved.options.map((o) => [o]) : null;
+    }
+    if (spread) {
+      const values = resolveArrayValues(bindings, name, pos);
+      return values ? [values] : null;
+    }
+    const values = resolveScalarValues(bindings, name, pos);
+    return values ? values.map((v) => [v]) : null;
+  });
+  return expandTokenAlternatives(alternativesPerToken);
+}
+
+/**
+ * Extract every ledger path concretely exercised by one test file's text.
+ * Returns a Set of dotted paths (segments are integers; dotted-literal
+ * tiers may also contribute literal `*` segments).
+ */
+export function extractTestEvidencePaths(text) {
+  const paths = new Set();
+  const bindings = collectLiteralBindings(text);
+  const addTokens = (tokens) => {
+    if (tokens.length && tokens.every((t) => INT_TOKEN_RE.test(t) || t === '*')) {
+      paths.add(tokens.join('.'));
+    }
+  };
+
+  // Tier 4a: explicit cmd:/prop: ledger ids anywhere (comments included).
+  for (const m of text.matchAll(new RegExp(`\\b(?:cmd|prop):(${DOTTED_PATH_RE_SRC})`, 'g'))) {
+    paths.add(m[1]);
+  }
+  // Tier 4b: dotted paths inside quoted strings (test titles, messages).
+  for (const m of text.matchAll(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g)) {
+    for (const d of m[0].matchAll(new RegExp(DOTTED_PATH_RE_SRC, 'g'))) paths.add(d[0]);
+  }
+
+  // Tier 1a: explicit `path: [...]` arrays (any length, incl. single roots).
+  for (const m of text.matchAll(/\bpath\s*:\s*\[([^\[\]]{1,200})\]/g)) {
+    const tokens = splitTopLevelCommas(m[1]);
+    if (!tokens.length || tokens.length > 20) continue;
+    if (tokens.some((t) => !INT_TOKEN_RE.test(t) && !IDENT_TOKEN_RE.test(t) && !/^\.\.\.[A-Za-z_$][\w$]*$/.test(t))) continue;
+    for (const combo of expandTokenAlternatives(
+      tokens.map((t) => directTokenAlternatives(t, m.index, bindings)),
+    )) {
+      addTokens(combo);
+    }
+  }
+
+  // Tier 1: flat bracket path arrays with resolvable segments. Single-int
+  // arrays are skipped here (they are overwhelmingly ordinary argument
+  // lists, not paths); tier 1a/helper/handler tiers cover single roots.
+  for (const m of text.matchAll(/\[([^\[\]]{1,200})\]/g)) {
+    const tokens = splitTopLevelCommas(m[1]);
+    if (tokens.length < 2 || tokens.length > 20) continue;
+    if (tokens.some((t) => !INT_TOKEN_RE.test(t) && !IDENT_TOKEN_RE.test(t) && !/^\.\.\.[A-Za-z_$][\w$]*$/.test(t))) continue;
+    for (const combo of expandTokenAlternatives(
+      tokens.map((t) => directTokenAlternatives(t, m.index, bindings)),
+    )) {
+      addTokens(combo);
+    }
+  }
+
+  // Tier 2: dispatcher handlers called with a literal/bound member.
+  for (const [handler, spec] of Object.entries(HANDLER_MEMBER_PATH)) {
+    for (const m of text.matchAll(new RegExp(`\\b${handler}\\s*\\(`, 'g'))) {
+      const open = m.index + m[0].length - 1;
+      const call = findCallArgs(text, open);
+      if (!call || spec.argIndex >= call.args.length) continue;
+      const resolved = resolveCallArgAlternatives(call.args[spec.argIndex], m.index, bindings);
+      if (resolved?.kind !== 'scalar') continue;
+      for (const option of resolved.options) {
+        const p = spec.path(option);
+        if (p) paths.add(p);
+      }
+    }
+  }
+
+  // Tier 3: file-local helper templates instantiated at call sites.
+  const templates = collectHelperTemplates(text);
+  const templatesByName = new Map();
+  for (const t of templates) {
+    const arr = templatesByName.get(t.name) ?? [];
+    arr.push(t);
+    templatesByName.set(t.name, arr);
+  }
+  for (const [name, defs] of templatesByName) {
+    for (const m of text.matchAll(new RegExp(`\\b${name}\\s*\\(`, 'g'))) {
+      const template = [...defs].reverse().find((d) => d.pos < m.index);
+      if (!template) continue;
+      if (/function\s+$/.test(text.slice(Math.max(0, m.index - 12), m.index))) continue;
+      const open = m.index + m[0].length - 1;
+      const call = findCallArgs(text, open);
+      if (!call) continue;
+      for (const combo of helperCallPaths(template, call.args, m.index, bindings)) addTokens(combo);
+    }
+  }
+  return paths;
+}
+
+/** True when a concrete/pattern evidence path matches a ledger entry path. */
+export function testEvidenceMatchesPath(evidencePath, entryPath) {
+  const e = evidencePath.split('.');
+  const p = entryPath.split('.');
+  if (e.length !== p.length) return false;
+  return e.every((seg, i) => seg === p[i] || seg === '*' || p[i] === '*');
+}
+
+const MUTANT_HANDLER_PATH = {
+  siglusSyscomCommand: {re: /\bmember === (\d+)/g, path: (m) => `63.${m}`},
+  siglusScriptCommand: {re: /\bmember === (\d+)/g, path: (m) => `64.${m}`},
+  siglusSystemCommand: {re: /\bmember === (\d+)/g, path: (m) => `92.${m}`},
+  siglusMathCommand: {re: /\bmember === (\d+)/g, path: (m) => `39.${m}`},
+  executeSiglusBgmCommand: {re: /\bmember === (\d+)/g, path: (m) => `42.${m}`},
+  executeSiglusPcmCommand: {re: /\bmember === (\d+)/g, path: (m) => `43.${m}`},
+  executeSiglusBgmtableCommand: {re: /\bmember === (\d+)/g, path: (m) => `123.${m}`},
+  executeSiglusMsgbkCommand: {re: /\bmember === (\d+)/g, path: (m) => `145.${m}`},
+  executeSiglusPcmchCommand: {re: /\bopcode === (\d+)/g, path: (m) => `44.-1.*.${m}`},
+  executeSiglusPcmeventCommand: {re: /\bop === (\d+)/g, path: (m) => `52.-1.*.${m}`},
+  executeSiglusKoeCommand: {re: /\broot === (\d+)/g, path: (m) => `${m}`},
+  executeSiglusChrkoeCommand: {
+    re: /\bmember === (\d+)/g,
+    path: (m) => ([143, 144, 186, 187].includes(Number(m)) ? `63.${m}` : null),
+  },
+};
+
+/**
+ * Map killed mutants to the ledger paths they actually exercise.
+ * Sound signals only: an explicit dotted path in the mutant's
+ * description/killedBy test name, or (via the mutation catalog) a
+ * dispatch guard (`member === N` etc.) inside the mutated snippet whose
+ * enclosing exported handler has an unambiguous root. Mutants whose
+ * target cannot be located in current source credit nothing here.
+ */
+export function extractKilledMutantPaths(
+  mutationResults = [],
+  catalog = [],
+  sourceTextByFile = {},
+) {
+  const byPath = new Map();
+  const add = (pathStr, id) => {
+    if (!pathStr) return;
+    const set = byPath.get(pathStr) ?? new Set();
+    set.add(id);
+    byPath.set(pathStr, set);
+  };
+  const killedIds = new Set();
+  for (const r of mutationResults) {
+    if (r.status !== 'killed') continue;
+    killedIds.add(r.id);
+    for (const txt of [r.description ?? '', r.killedBy ?? '']) {
+      // killedBy test names end with a duration like "(0.814792ms)".
+      const cleaned = txt.replace(/\s*\(\d+(?:\.\d+)?ms\)\s*$/, '');
+      for (const m of cleaned.matchAll(new RegExp(DOTTED_PATH_RE_SRC, 'g'))) add(m[0], r.id);
+    }
+  }
+  for (const mut of catalog) {
+    if (!killedIds.has(mut.id)) continue;
+    const src = sourceTextByFile[mut.file];
+    if (!src || !mut.target) continue;
+    const idx = src.indexOf(mut.target);
+    if (idx < 0) continue;
+    const fns = [...src.slice(0, idx).matchAll(/export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/g)];
+    const spec = MUTANT_HANDLER_PATH[fns.at(-1)?.[1]];
+    if (!spec) continue;
+    for (const m of mut.target.matchAll(spec.re)) add(spec.path(m[1]), mut.id);
+  }
+  return byPath;
+}
+
+/**
  * Hash a delimited slice of source text between startMarker and endMarker
  * (inclusive) so region-scoped staleness checks only invalidate entries whose
  * actual handler region changed.
@@ -1699,9 +2232,11 @@ export function buildLedger({
   const killedMutantsByArea = new Map();
   const killedMutantsByFile = new Map();
   const killedMutantIds = new Set();
+  let mutationResults = [];
   if (fs.existsSync(MUTATION_REPORT_PATH)) {
     const mutDoc = JSON.parse(fs.readFileSync(MUTATION_REPORT_PATH, 'utf8'));
-    for (const m of mutDoc.results ?? []) {
+    mutationResults = mutDoc.results ?? [];
+    for (const m of mutationResults) {
       if (m.status !== 'killed') continue;
       killedMutantIds.add(m.id);
       if (m.area) {
@@ -1758,6 +2293,67 @@ export function buildLedger({
     return false;
   };
 
+  // Killed mutants credited to the exact ledger paths they exercise
+  // (dotted description/killedBy paths + catalog dispatch guards).
+  const killedMutantPathsByPath = extractKilledMutantPaths(
+    mutationResults,
+    MUTATION_CATALOG,
+    sourceText,
+  );
+
+  // Per-file concrete test evidence, indexed for command/property lookup.
+  const testEvidenceByFile = new Map();
+  const evidenceConcrete = new Map();
+  const evidenceWildcards = [];
+  for (const tf of testFiles) {
+    const evidence = extractTestEvidencePaths(testContents[tf]);
+    testEvidenceByFile.set(tf, evidence);
+    for (const p of evidence) {
+      if (p.includes('*')) {
+        evidenceWildcards.push({path: p, file: tf});
+      } else {
+        const set = evidenceConcrete.get(p) ?? new Set();
+        set.add(tf);
+        evidenceConcrete.set(p, set);
+      }
+    }
+  }
+  const concreteEvidence = [...evidenceConcrete.entries()].map(([p, files]) => ({
+    segments: p.split('.'),
+    files,
+  }));
+  const commandTestLinksCache = new Map();
+  const findTestsForCommandPath = (pathStr) => {
+    const cached = commandTestLinksCache.get(pathStr);
+    if (cached) return [...cached];
+    const files = new Set(evidenceConcrete.get(pathStr) ?? []);
+    if (pathStr.includes('*')) {
+      const entrySegs = pathStr.split('.');
+      for (const ev of concreteEvidence) {
+        if (
+          ev.segments.length === entrySegs.length &&
+          ev.segments.every((s, i) => s === entrySegs[i] || entrySegs[i] === '*')
+        ) {
+          for (const f of ev.files) files.add(f);
+        }
+      }
+    }
+    for (const w of evidenceWildcards) {
+      if (testEvidenceMatchesPath(w.path, pathStr)) files.add(w.file);
+    }
+    const sorted = [...files].sort();
+    commandTestLinksCache.set(pathStr, sorted);
+    return [...sorted];
+  };
+  const interactionEvidence =
+    testEvidenceByFile.get('tests/siglus-stateful-interactions.test.mjs') ?? new Set();
+  const hasInteractionEvidence = (pathStr) => {
+    for (const p of interactionEvidence) {
+      if (testEvidenceMatchesPath(p, pathStr)) return true;
+    }
+    return false;
+  };
+
   const findTestsForSurface = (keywords, pathStr = null) => {
     const hits = [];
     for (const tf of testFiles) {
@@ -1793,6 +2389,9 @@ export function buildLedger({
       entry.testLinks = [...new Set([...entry.testLinks, ...ev.extraTestLinks])];
     }
     if (Array.isArray(ev.mutants) && ev.mutants.some((id) => killedMutantIds.has(id))) {
+      entry.status.mutation_tested = true;
+    }
+    if (entry.path && killedMutantPathsByPath.has(entry.path)) {
       entry.status.mutation_tested = true;
     }
     const {stale, staleReasons} = evaluateStaleness(entry, sourcePins, binaries, sourceText);
@@ -1964,8 +2563,8 @@ export function buildLedger({
     const route = resolveAnchorForPath(pathStr);
     const cross = anchorCrossStatus(route.anchor);
     const dispatch = resolveDispatchImplemented('command', pathStr, sourceText);
-    const testLinks = findTestsForSurface([], pathStr);
-    const interactionHit = hasInteractionSuite && interactionText.includes(pathStr);
+    const testLinks = findTestsForCommandPath(pathStr);
+    const interactionHit = hasInteractionSuite && hasInteractionEvidence(pathStr);
     const browserHit = Boolean(browserObserved?.commands?.[pathStr]?.length);
 
     const entry = {
@@ -2013,8 +2612,8 @@ export function buildLedger({
     const route = resolveAnchorForPath(pathStr);
     const cross = anchorCrossStatus(route.anchor);
     const dispatch = resolveDispatchImplemented('property', pathStr, sourceText);
-    const testLinks = findTestsForSurface([], pathStr);
-    const interactionHit = hasInteractionSuite && interactionText.includes(pathStr);
+    const testLinks = findTestsForCommandPath(pathStr);
+    const interactionHit = hasInteractionSuite && hasInteractionEvidence(pathStr);
     const browserHit = Boolean(browserObserved?.properties?.[pathStr]?.length);
 
     const entry = {
