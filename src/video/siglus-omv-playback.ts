@@ -180,15 +180,33 @@ export class SiglusOmvPlayback {
 
   private frameIndex(): number {
     // Native 0x6f78f0 gates time <= 0 to frame 0 (test/jg at 6f78fd-6f7903)
-    // before the count-1 upper clamp (Pillar2 #1038).
-    if (this.elapsed <= 0) return 0;
-    return Math.min(
-      Math.floor(this.elapsed / this.info.frameTime),
-      Math.round(this.info.duration / this.info.frameTime) - 1,
-    );
+    // before the count-1 upper clamp (Pillar2 #1038). Its per-frame search
+    // returns the first frame whose end time is >= the time (cmp/jle at
+    // 0x6f79a0 against entry +0x1c), so a time exactly on a boundary still
+    // belongs to the earlier frame; the uniform-frameTime form of that
+    // search is ceil(time / frameTime) - 1. The native clock is whole
+    // milliseconds (dword +0x15f8), so the float elapsed is truncated first.
+    const elapsed = this.elapsed;
+    if (!(elapsed > 0)) return 0;
+    const {duration, frameTime} = this.info;
+    if (!(frameTime > 0) || !(duration > 0)) return 0;
+    const frames = Math.round(duration / frameTime);
+    if (frames < 1) return 0;
+    const index = Math.ceil(Math.trunc(elapsed) / frameTime) - 1;
+    return Math.min(Math.max(0, index), frames - 1);
   }
 
   endLoop(): void {
+    // Native set_movie_end_loop (jt[171] at 0x55c31b) only clears the loop
+    // byte +0x110 (0x55c32b); it never rewrites the raw clock +0x15f8. The
+    // TS loop wrap is derived in `elapsed` instead of stored by the native
+    // render wrap at 0x6034fa, so converting a looping movie to its current
+    // cycle position (seek to the wrapped elapsed) preserves the native
+    // invariant that a looping raw clock stays within one duration and the
+    // movie then ends at that cycle's end. A movie that is not looping
+    // keeps its raw overshoot, which get_movie_time (0x55c2cb idiv
+    // remainder) still reads.
+    if (!this.loop) return;
     const elapsed = this.elapsed;
     this.loop = false;
     this.seek(elapsed);

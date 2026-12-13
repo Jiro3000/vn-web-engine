@@ -108,18 +108,26 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
     if (generation !== this.generation) return true;
     const abort = (this.abort = new AbortController());
     if (isAsf(signature)) {
+      let opened: BrowserStreamMoviePlayer | undefined;
       try {
         const player = await BrowserStreamMoviePlayer.open(
           await workerSourceOf(source),
           this.options.document,
           abort.signal,
         );
+        opened = player;
         if (generation !== this.generation) {
           void player.closeAndJoin();
           return true;
         }
         this.software(request, player);
       } catch (error) {
+        // software() owns cleanup once its stream is assigned; a failure
+        // before that point (canvas setup) leaves the opened player without
+        // an owner whose close() would join it, so join it here. A stream
+        // still assigned at this point belongs to this player only when
+        // software() did not already clean it up.
+        if (opened && this.stream?.player !== opened) void opened.closeAndJoin();
         if (generation === this.generation && !abort.signal.aborted)
           this.options.unsupported(request.path, describe(error));
       }
@@ -143,7 +151,16 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
       this.options.unsupported(request.path, video.error?.message || 'decode error');
       finish();
     });
-    container.append(video);
+    try {
+      container.append(video);
+    } catch (error) {
+      // The object URL is already registered on this player; a failed
+      // attach must not leave it for a later close() that may never come
+      // on the non-blocking start path.
+      URL.revokeObjectURL(this.url);
+      this.url = '';
+      throw error;
+    }
     this.video = video;
     playBrowserMediaWithActivation(video, {document, signal: abort.signal}).catch(
       (error: unknown) => {
@@ -177,13 +194,25 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
       frames: 0,
     };
     this.stream = stream;
-    player.volume(gain(request.attenuation));
-    player.start((frame) => {
-      if (this.stream !== stream) return;
-      stream.renderer ??= createYuvRenderer(canvas);
-      stream.renderer.draw(frame);
-      stream.frames++;
-    });
+    try {
+      player.volume(gain(request.attenuation));
+      player.start((frame) => {
+        if (this.stream !== stream) return;
+        stream.renderer ??= createYuvRenderer(canvas);
+        stream.renderer.draw(frame);
+        stream.frames++;
+      });
+    } catch (error) {
+      // Detach the stream first so its timer and frame callback stop, then
+      // release what was set up and let play() report and join the player.
+      // Calling close() here would advance the generation and suppress that
+      // report.
+      clearInterval(stream.timer);
+      if (this.stream === stream) this.stream = null;
+      stream.renderer?.dispose();
+      canvas.remove();
+      throw error;
+    }
   }
   close(): void {
     this.generation++;
