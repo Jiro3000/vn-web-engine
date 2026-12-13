@@ -494,9 +494,11 @@ export function siglusEmoteRepY(object: DrawObject, value?: unknown): number {
 
 // --- Object text ----------------------------------------------------------
 
-/** object.set_string (99, 0x55bae7 -> assigns +0xd9c at 0x55bb69). */
+/** object.set_string (99, 0x55bae7 -> assigns +0xd9c at 0x55bb69; the
+ * type-3 gate at 0x55bb03 no-ops preserved text blocks on freed objects). */
 export function siglusSetObjectString(object: DrawObject, args: readonly Argument[]): void {
-  if (object.text) object.text.value = String(args[0] ?? '');
+  if (object.text && (object.type === undefined || object.type === 3))
+    object.text.value = String(args[0] ?? '');
 }
 
 /** object.get_string (135, 0x55bb82 reads +0xd9c). */
@@ -517,7 +519,9 @@ export function siglusSetObjectStringParam(
   object: DrawObject,
   args: readonly Argument[],
 ): void {
-  if (!object.text) return;
+  // Native gate at 0x55bc28 (`cmp [esi+0x1ac],3 / jne` success): legacy
+  // records without a type keep the text-presence behavior above.
+  if (!object.text || (object.type !== undefined && object.type !== 3)) return;
   const n = (i: number) => argNumber(args, i);
   const defaults = parseMwndColors(state.game?.config ?? new Map(), -1);
   object.text.size = n(0) | 0;
