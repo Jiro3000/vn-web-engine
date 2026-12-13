@@ -152,11 +152,15 @@ function firstPageBytes(bytes: Uint8Array, boundary: number): Uint8Array {
   if (!Number.isSafeInteger(boundary) || boundary < 1)
     throw Error('Invalid Vorbis first-page search boundary');
   for (let offset = 0; offset < Math.min(boundary, bytes.length); offset++) {
+    // A capture candidate needs the stream version too (native libogg checks
+    // the version byte at 0x6f915d in SiglusEngine.exe): a versioned page is
+    // garbage to pageseek, not a hard sync failure.
     if (
       bytes[offset] !== 0x4f ||
       bytes[offset + 1] !== 0x67 ||
       bytes[offset + 2] !== 0x67 ||
-      bytes[offset + 3] !== 0x53
+      bytes[offset + 3] !== 0x53 ||
+      bytes[offset + 4] !== 0
     )
       continue;
     if (offset + OGG_PAGE_HEADER_SIZE > bytes.length) fail('Incomplete Ogg sync header');
@@ -218,8 +222,8 @@ async function primeVorbis(packets: readonly Uint8Array[]): Promise<PrimedVorbis
     new URL('../vendor/ogg-vorbis.js', import.meta.url).href
   ) as Promise<DecoderModule>);
   const decoder = new library.VorbisPacketDecoder();
-  await decoder.ready;
   try {
+    await decoder.ready;
     decoder.sendSetupHeader(identification);
     // libvorbis receives an empty comment packet internally; comments do not affect PCM.
     decoder.sendSetupHeader(packets[2]!);
@@ -339,6 +343,17 @@ export class VorbisChunkDecoder {
     private readonly callbacks: VorbisStreamCallbacks,
     private readonly packetsPerBatch = 8,
   ) {
+    if (
+      !Number.isSafeInteger(firstFrames) ||
+      firstFrames < 0 ||
+      !Number.isSafeInteger(chunkFrames) ||
+      chunkFrames < 0 ||
+      !Number.isSafeInteger(packetsPerBatch) ||
+      packetsPerBatch < 1 ||
+      typeof callbacks?.onChunk !== 'function' ||
+      (callbacks.onOpen !== undefined && typeof callbacks.onOpen !== 'function')
+    )
+      throw Error('Invalid Vorbis chunk decoder configuration');
     this.target = firstFrames;
   }
   /** The EOS granule once the last page was read: frames past it are encoder overlap. */
@@ -356,11 +371,12 @@ export class VorbisChunkDecoder {
     if (!this.opened) {
       this.headers.push(...packets.splice(0, 3 - this.headers.length));
       if (this.headers.length < 3) return;
-      this.opened = await primeVorbis(this.headers);
+      const opened = await primeVorbis(this.headers);
       if (this.freed) {
-        this.opened.decoder.free();
+        opened.decoder.free();
         throw Error('Vorbis chunk decoder was freed');
       }
+      this.opened = opened;
       this.callbacks.onOpen?.({
         sampleRate: this.opened.sampleRate,
         channels: this.opened.channels,
@@ -368,6 +384,9 @@ export class VorbisChunkDecoder {
       });
     }
     for (let index = 0; index < packets.length; index += this.packetsPerBatch) {
+      // A callback (onOpen/onChunk) may free this decoder reentrantly; never
+      // hand packets to a freed packet decoder.
+      if (this.freed) throw Error('Vorbis chunk decoder was freed');
       const result = decodeBatch(this.opened, packets.slice(index, index + this.packetsPerBatch));
       this.samplesDecoded += result.samplesDecoded;
       if (result.samplesDecoded !== 0) {
@@ -379,7 +398,8 @@ export class VorbisChunkDecoder {
   }
   finish(): VorbisStreamSummary {
     if (!this.ended) throw Error('Vorbis chunk decoder input has not ended');
-    const opened = this.opened!;
+    if (!this.opened) throw Error('Vorbis chunk decoder headers have not been decoded');
+    const opened = this.opened;
     this.flush();
     const finalGranule = this.reader.finalGranule;
     return {

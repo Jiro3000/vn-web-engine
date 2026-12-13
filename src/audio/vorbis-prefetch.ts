@@ -26,17 +26,38 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
  * decoded. The oldest unclaimed decode is cancelled past the limit.
  */
 export function prefetchOggPcm16(bytes: Uint8Array): void {
-  if (typeof Worker === 'undefined' || entries.some((e) => sameBytes(e.bytes, bytes))) return;
-  const opus = readOggOpus(bytes);
-  if (opus && (opus.links !== 1 || opus.channels === 0 || opus.frames < 0)) return;
-  entries.push({
-    bytes,
-    opus: !!opus,
-    pcm: opus
-      ? Promise.resolve(openOpusPcm16(bytes, opus))
-      : openVorbisPcm16(bytes).catch(() => null),
-  });
-  while (entries.length > LIMIT) void entries.shift()!.pcm.then((pcm) => pcm?.close?.());
+  if (typeof Worker === 'undefined') return;
+  // Speculative work never throws into the player's read-ahead path: a
+  // corrupt header or a failed allocation simply leaves a null decode.
+  try {
+    if (entries.some((e) => sameBytes(e.bytes, bytes))) return;
+    const opus = readOggOpus(bytes);
+    if (opus && (opus.links !== 1 || opus.channels === 0 || opus.frames < 0)) return;
+    let pcm: Promise<VorbisPcm16 | null>;
+    try {
+      pcm = opus
+        ? Promise.resolve(openOpusPcm16(bytes, opus))
+        : openVorbisPcm16(bytes).catch(() => null);
+    } catch {
+      pcm = Promise.resolve(null);
+    }
+    entries.push({bytes, opus: !!opus, pcm});
+  } catch {
+    return;
+  }
+  while (entries.length > LIMIT) {
+    const evicted = entries.shift()!;
+    void evicted.pcm.then(
+      (pcm) => {
+        try {
+          pcm?.close?.();
+        } catch {
+          // An evicted speculative decode is already abandoned.
+        }
+      },
+      () => {},
+    );
+  }
 }
 
 function take(bytes: Uint8Array, opus: boolean): Promise<VorbisPcm16 | null> | undefined {

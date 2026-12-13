@@ -45,21 +45,37 @@ export function opusPacketSamples(packet: Uint8Array): number {
 }
 
 /**
- * Reads the OpusHead, the link count and the PCM length the way opusfile does: the first
- * link's start is the granule of its first audio page less the samples of the packets that end
- * on it (`op_find_initial_pcm_offset`, at least 0), and the total is the final granule less
- * that start and the pre-skip. Returns null when the file has no Opus stream.
+ * Reads the OpusHead, the link count and the PCM length the way opusfile does: each
+ * link's start is the granule of its first audio page less the samples of the audio
+ * packets that end on or before it (`op_find_initial_pcm_offset`, at least 0), and
+ * `op_pcm_total(of, -1)` sums every link's final granule less its start and pre-skip.
+ * Packets are boundaries, not pages: OpusTags (or OpusHead) may share a page with the
+ * audio packets that follow it. Returns null when the file has no Opus stream, and
+ * frames -1 when any link has no audio granule.
  */
 export function readOggOpus(bytes: Uint8Array): OggOpusInfo | null {
+  if (!(bytes instanceof Uint8Array)) return null;
   let serial = -1;
   let channels = 0;
   let preSkip = 0;
   let links = 0;
   let headers = 0;
+  // Per-link state, reset at every OpusHead.
+  let linkPreSkip = 0;
   let start: bigint | null = null;
   let last = -1n;
+  let sawAudio = false;
+  let inLink = false;
   let pending = 0;
   let packet: number[] = [];
+  let total = 0n;
+  let invalid = false;
+  const finishLink = (): void => {
+    if (!inLink) return;
+    inLink = false;
+    if (start === null || last < 0n) invalid = true;
+    else total += last - start - BigInt(linkPreSkip);
+  };
   for (let offset = 0; offset < bytes.length;) {
     if (!isOggPageStart(bytes, offset)) {
       offset++;
@@ -76,42 +92,49 @@ export function readOggOpus(bytes: Uint8Array): OggOpusInfo | null {
         (body[8]! & 0xf0) === 0;
       if (!head) continue;
       if (serial !== -1 && links > 0 && headers < 2) continue;
+      finishLink();
       links++;
+      linkPreSkip = body[10]! | (body[11]! << 8);
       if (links === 1) {
         channels = body[9]!;
-        preSkip = body[10]! | (body[11]! << 8);
+        preSkip = linkPreSkip;
       }
       serial = page.serial;
-      headers = 1;
+      headers = 0;
+      start = null;
+      last = -1n;
+      sawAudio = false;
+      pending = 0;
       packet = [];
-      continue;
+      inLink = true;
+      // Fall through: packets after OpusHead may share this page.
     }
     if (page.serial !== serial) continue;
-    if (headers < 2) {
-      // OpusTags ends on the first page whose last segment is shorter than 255 bytes.
-      if (page.lacing.length > 0 && page.lacing[page.lacing.length - 1]! < 255) headers = 2;
-      continue;
-    }
-    if (links === 1 && start === null) {
-      let p = 0;
-      for (const length of page.lacing) {
-        for (let i = 0; i < length; i++) packet.push(body[p + i]!);
-        p += length;
-        if (length < 255) {
-          pending += opusPacketSamples(Uint8Array.from(packet));
-          packet = [];
+    let p = 0;
+    for (const length of page.lacing) {
+      const counting = headers >= 2 && start === null;
+      if (counting) for (let i = 0; i < length; i++) packet.push(body[p + i]!);
+      p += length;
+      if (length < 255) {
+        if (headers < 2) headers++;
+        else {
+          sawAudio = true;
+          if (counting) pending += opusPacketSamples(Uint8Array.from(packet));
         }
+        packet = [];
       }
-      if (page.granule >= 0n) {
+    }
+    if (page.granule >= 0n) {
+      last = page.granule;
+      if (sawAudio && start === null && headers >= 2) {
         start = page.granule - BigInt(pending);
         if (start < 0n) start = 0n;
       }
     }
-    if (page.granule >= 0n) last = page.granule;
   }
   if (links === 0) return null;
-  const frames = start === null || last < 0n ? -1 : Number(last - start) - preSkip;
-  return {links, channels, preSkip, frames};
+  finishLink();
+  return {links, channels, preSkip, frames: invalid ? -1 : Number(total)};
 }
 
 let decoder: OfflineAudioContext | null = null;
@@ -255,8 +278,22 @@ function decodeOpusStream(
  * stays silent at its full length.
  */
 export function openOpusPcm16(bytes: Uint8Array, info: OggOpusInfo): VorbisPcm16 {
+  if (
+    !(bytes instanceof Uint8Array) ||
+    !info ||
+    !Number.isSafeInteger(info.frames) ||
+    !Number.isSafeInteger(info.channels) ||
+    info.channels < 0 ||
+    info.channels > 255 ||
+    !Number.isSafeInteger(info.preSkip) ||
+    info.preSkip < 0
+  )
+    throw Error('Invalid Opus PCM info');
   const frames = Math.max(0, info.frames);
   const channels = Math.max(1, info.channels);
+  // The same bound openVorbisPcm16 applies: a corrupt granule must not drive
+  // a multi-gigabyte silence allocation before any decoder runs.
+  if (frames * channels * 2 > 128 * 1024 * 1024) throw Error('Opus PCM exceeds allocation limit');
   const pcm = new Uint8Array(frames * channels * 2);
   const context = opusDecoder();
   const packets = context && frames > 0 ? opusPackets(bytes) : null;
@@ -284,9 +321,11 @@ export function openOpusPcm16(bytes: Uint8Array, info: OggOpusInfo): VorbisPcm16
     changed = next();
   };
   const wait = async (end: number): Promise<boolean> => {
-    while (written < end && !finished) await changed;
-    // A file the browser cannot decode plays as silence of its native length.
-    return true;
+    while (written < end && !finished && !closed) await changed;
+    // A finished file the browser cannot decode plays as silence of its
+    // native length (written is raised to frames); a closed or short one
+    // reports the frames it actually holds.
+    return written >= end;
   };
   const whole = async () => {
     try {
@@ -331,7 +370,7 @@ export function openOpusPcm16(bytes: Uint8Array, info: OggOpusInfo): VorbisPcm16
       await whole();
     }
     finished = true;
-    written = frames;
+    if (!closed) written = frames;
     wake();
   })();
   return {
@@ -339,9 +378,10 @@ export function openOpusPcm16(bytes: Uint8Array, info: OggOpusInfo): VorbisPcm16
     frames,
     sampleRate: OPUS_SAMPLE_RATE,
     channels,
-    waitForFrames: (end) => (finished || written >= end ? undefined : wait(end)),
+    waitForFrames: (end) => (written >= end ? undefined : wait(end)),
     close: () => {
       closed = true;
+      wake();
     },
   };
 }

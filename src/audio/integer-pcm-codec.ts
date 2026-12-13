@@ -13,7 +13,11 @@ export interface IntegerPcmRequest {
 export type IntegerPcmResponse = {readonly clip: PcmClip} | {readonly error: string};
 
 /** Convert actual interleaved integer bytes, without resampling or padding. */
-export function integerPcmClip({format, bytes}: IntegerPcmRequest): PcmClip {
+export function integerPcmClip(request: IntegerPcmRequest): PcmClip {
+  const format = request?.format,
+    bytes = request?.bytes;
+  if (!format || typeof format !== 'object' || !(bytes instanceof Uint8Array))
+    throw Error('Unsupported integer PCM format');
   const {sampleRate, channels, bitsPerSample} = format;
   if (
     !Number.isInteger(sampleRate) ||
