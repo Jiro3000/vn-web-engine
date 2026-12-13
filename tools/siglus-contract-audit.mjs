@@ -1293,6 +1293,7 @@ function auditStateContracts(sources) {
       ((sources.displayUi ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayInput ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayStage ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayCompositor ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayMwnd ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     if (inPlayer > 0 && inRender === 0) {
       unrenderedFields.push({field: f, playerRefs: inPlayer});
@@ -1432,7 +1433,8 @@ function auditStateContracts(sources) {
           sources.displayMwnd ||
           sources.displayUi ||
           sources.displayInput ||
-          sources.displayStage)
+          sources.displayStage ||
+          sources.displayCompositor)
       ) {
         // Mask/filter fields extracted to display-masks.ts, G00
         // graphics fields extracted to display-graphics.ts, object
@@ -1444,6 +1446,10 @@ function auditStateContracts(sources) {
         // display-input.ts (slice 19), and stage layer/transition/
         // GAN/movie/weather/screen-effect fields extracted to
         // display-stage.ts (slice 20) appear there as state.<field>.
+        // Object compositing (appendObjects/drawObjects/show/
+        // showSystemObjects and SiglusLayerRedraw.commit) extracted
+        // to display-compositor.ts (slice 10) appears there as
+        // state.<field> likewise.
         for (const extSrc of [
           sources.displayMasks,
           sources.displayGraphics,
@@ -1453,6 +1459,7 @@ function auditStateContracts(sources) {
           sources.displayUi,
           sources.displayInput,
           sources.displayStage,
+          sources.displayCompositor,
           sources.displayQuake,
         ].filter(Boolean)) {
           for (const m of extSrc.matchAll(new RegExp(`\\.${f}\\b`, 'g'))) {
@@ -1719,6 +1726,7 @@ const sources = {
   displayUi: fs.readFileSync(path.join(SIGLUS_DIR, 'display-ui.ts'), 'utf8'),
   displayInput: fs.readFileSync(path.join(SIGLUS_DIR, 'display-input.ts'), 'utf8'),
   displayStage: fs.readFileSync(path.join(SIGLUS_DIR, 'display-stage.ts'), 'utf8'),
+  displayCompositor: fs.readFileSync(path.join(SIGLUS_DIR, 'display-compositor.ts'), 'utf8'),
   // Modules extracted in slices 01-20 that predate the sources map above;
   // loaded so no extracted handler is a contract-audit blind spot.
   capture: fs.readFileSync(path.join(SIGLUS_DIR, 'capture.ts'), 'utf8'),

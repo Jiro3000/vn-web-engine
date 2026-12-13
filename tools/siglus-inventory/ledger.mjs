@@ -367,6 +367,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   const sceneRunnerSrc = loadExtracted('scene-runner.ts');
   const displayInputSrc = loadExtracted('display-input.ts');
   const displayStageSrc = loadExtracted('display-stage.ts');
+  const displayCompositorSrc = loadExtracted('display-compositor.ts');
+  void displayCompositorSrc;
   const saveRestoreSrc = loadExtracted('save-restore.ts');
   const playerBootstrapSrc = loadExtracted('player-bootstrap.ts');
   const screenEffectsSrc = loadExtracted('screen-effects.ts');
@@ -901,6 +903,7 @@ const ROOT_DISPATCH_MAP = {
     ts: [
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-compositor.ts',
       'src/engines/siglus/display-stage.ts',
       'src/engines/siglus/display-quake.ts',
     ],
@@ -911,6 +914,7 @@ const ROOT_DISPATCH_MAP = {
     ts: [
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-compositor.ts',
       'src/engines/siglus/display-stage.ts',
       'src/engines/siglus/display-quake.ts',
     ],
@@ -1007,6 +1011,7 @@ const ROOT_DISPATCH_MAP = {
     ts: [
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-compositor.ts',
       'src/engines/siglus/display-stage.ts',
     ],
   },
@@ -1098,6 +1103,7 @@ const ROOT_DISPATCH_MAP = {
     ts: [
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-compositor.ts',
       'src/engines/siglus/display-quake.ts',
       'src/engines/siglus/display-stage.ts',
       'src/engines/siglus/object-properties.ts',
@@ -1125,6 +1131,7 @@ const ROOT_DISPATCH_MAP = {
     ts: [
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-compositor.ts',
       'src/engines/siglus/display-stage.ts',
     ],
   },

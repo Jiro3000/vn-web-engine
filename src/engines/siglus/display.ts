@@ -30,7 +30,6 @@ import type {SiglusHoldEntry} from './joypad.js';
 import type {G00WorkerRequest, G00WorkerResponse} from './g00-worker.js';
 import {siglusFontShadow, type SiglusFontChoice} from './configuration.js';
 import {
-  canPatchSprite,
   compositeReverseSubtract,
   evalObjectIntEvent,
   orderedObjects,
@@ -91,7 +90,6 @@ export {
 };
 import {
   computeAlignedNameLeft,
-  computeObjectPlacement,
   computeSpriteOffset,
   listConfiguredWakuIndices,
   parseButtonActionStates,
@@ -113,7 +111,6 @@ import {
   type SiglusLayerOrders,
   type WakuConfig,
 } from './mwnd.js';
-import {layoutObjectText} from './object-text.js';
 import type {SelbtnCall, SelbtnTemplate} from './selbtn.js';
 import {eventEasing} from './timing.js';
 import {g00MaskValues, type CustomMaskWipe, type FanWipe} from './wipe.js';
@@ -499,6 +496,44 @@ export {
   type SiglusStageWipeSpec,
 };
 
+import {
+  LayerRedraw,
+  SiglusLayerRedraw,
+  appendChildren,
+  appendObjects,
+  drawObjects,
+  preloadObjectGraphics,
+  show,
+  showSystemObjects,
+  siglusAppendChildren,
+  siglusAppendObjects,
+  siglusDrawObjects,
+  siglusPreloadObjectGraphics,
+  siglusShow,
+  siglusShowSystemObjects,
+  type SiglusDisplayCompositorState,
+  type SiglusObjectButtonView,
+} from './display-compositor.js';
+export {
+  LayerRedraw,
+  SiglusLayerRedraw,
+  appendChildren,
+  appendObjects,
+  drawObjects,
+  preloadObjectGraphics,
+  show,
+  showSystemObjects,
+  siglusAppendChildren,
+  siglusAppendObjects,
+  siglusDrawObjects,
+  siglusPreloadObjectGraphics,
+  siglusShow,
+  siglusShowSystemObjects,
+  type ObjectButtonView,
+  type SiglusDisplayCompositorState,
+  type SiglusObjectButtonView,
+};
+
 export type WipeSpec = FanWipe | CustomMaskWipe;
 
 const CAST_ATLAS_WARM_FILES = 16;
@@ -515,37 +550,6 @@ type StageEffect = SiglusStageEffect;
 interface ObjectButtonView {
   seNo?: number;
   paint?: (state: 'rest' | 'hit' | 'push') => Promise<void>;
-}
-
-// Only the wrapper of a static bitmap changes when a script moves, clips or
-// fades it. Never share canvases with buttons, movies or animated patterns.
-const staticBitmaps = new WeakMap<HTMLCanvasElement, ImageBitmap>();
-
-class LayerRedraw {
-  private readonly available = new Map<ImageBitmap, HTMLCanvasElement[]>();
-  private readonly moves: [HTMLElement, HTMLCanvasElement][] = [];
-
-  constructor(layer: Element | null | undefined) {
-    for (const canvas of layer?.querySelectorAll?.('canvas') ?? []) {
-      const bitmap = staticBitmaps.get(canvas);
-      if (!bitmap) continue;
-      const copies = this.available.get(bitmap);
-      if (copies) copies.push(canvas);
-      else this.available.set(bitmap, [canvas]);
-    }
-  }
-
-  take(bitmap: ImageBitmap, parent: HTMLElement): HTMLCanvasElement | undefined {
-    const canvas = this.available.get(bitmap)?.pop();
-    if (canvas) this.moves.push([parent, canvas]);
-    return canvas;
-  }
-
-  // Drawing can await assets or be superseded. Keep the old layer intact
-  // until the caller has checked its generation and can swap synchronously.
-  commit(): void {
-    for (const [parent, canvas] of this.moves) parent.append(canvas);
-  }
 }
 
 export class SiglusDisplay {
@@ -1103,69 +1107,15 @@ export class SiglusDisplay {
     speedMode = 0,
     startTime = 0,
   ): Promise<void> {
-    const container = front ? this.systemFrontLayer : this.systemLayer;
-    const draw = {};
-    this.systemLayerDraws.set(container, draw);
-    const redraw =
-      duration > 0 && startTime < duration
-        ? undefined
-        : new LayerRedraw(container.firstElementChild);
-    const next = await this.drawObjects(
+    return siglusShowSystemObjects(
+      this as unknown as SiglusDisplayCompositorState,
       objects,
       button,
-      true,
-      front ? 'systemFront' : 'system',
-      redraw,
+      front,
+      duration,
+      speedMode,
+      startTime,
     );
-    this.signal.throwIfAborted();
-    if (this.systemLayerDraws.get(container) !== draw) return;
-    if (duration > 0 && startTime < duration && typeof next.animate === 'function') {
-      const easing = eventEasing(speedMode);
-      const previous = [...container.children] as HTMLElement[];
-      this.preserveStageFocus(() => {
-        for (const child of previous) child.inert = true;
-        if (next.childElementCount > 0) container.append(next);
-      });
-      const animations: Animation[] = [];
-      if (next.childElementCount > 0) {
-        animations.push(next.animate({opacity: [0, 1]}, {duration, easing, fill: 'backwards'}));
-      }
-      if (previous.length > 0) {
-        for (const child of previous) {
-          animations.push(child.animate({opacity: [1, 0]}, {duration, easing, fill: 'forwards'}));
-        }
-      }
-      if (animations.length > 0) {
-        for (const animation of animations) animation.currentTime = startTime;
-        const primary = animations[0]!;
-        this.wipe = primary;
-        this.wipeAnimations = animations;
-        const stop = () => {
-          for (const animation of animations) animation.cancel();
-        };
-        this.signal.addEventListener('abort', stop, {once: true});
-        try {
-          await Promise.all(animations.map((a) => a.finished));
-        } finally {
-          this.signal.removeEventListener('abort', stop);
-          if (this.wipe === primary) {
-            this.wipe = undefined;
-            this.wipeAnimations = [];
-          }
-        }
-      }
-      this.preserveStageFocus(() => {
-        for (const child of previous) child.remove();
-      });
-      this.syncHoverAfterDomUpdate();
-      return;
-    }
-    this.preserveStageFocus(() => {
-      for (const child of container.children) (child as HTMLElement).inert = true;
-      redraw?.commit();
-      container.replaceChildren(next);
-    });
-    this.syncHoverAfterDomUpdate();
   }
 
   editBox(
@@ -2080,58 +2030,15 @@ export class SiglusDisplay {
     speedMode = 0,
     startTime = 0,
   ): Promise<void> {
-    const generation = ++this.stageGeneration;
-    let releaseMount: (() => void) | undefined;
-    if (duration > 0 && startTime < duration) {
-      this.resolvePendingWipeMount?.();
-      const mountPromise = new Promise<void>((resolve) => {
-        releaseMount = () => {
-          if (this.pendingWipeMount === mountPromise) {
-            this.pendingWipeMount = undefined;
-            this.resolvePendingWipeMount = undefined;
-          }
-          resolve();
-        };
-      });
-      this.pendingWipeMount = mountPromise;
-      this.resolvePendingWipeMount = releaseMount;
-    }
-    try {
-      await this.finishCastTransition();
-      if (generation !== this.stageGeneration) return;
-      const next = await this.drawObjects(objects, button);
-      if (generation !== this.stageGeneration) return;
-      const title = next.querySelector('[aria-label="New Game"]');
-      if (title) this.clearStageEffects();
-      if (this.pendingEffects.size) {
-        releaseMount?.();
-        await this.presentStage(next, [], duration, fan, speedMode, startTime);
-      } else {
-        this.placeStageRectangles(next);
-        if (fan && duration > 0) this.layers.append(this.cast);
-        try {
-          await this.replaceLayer(next, duration, fan, speedMode, startTime, releaseMount);
-        } finally {
-          if (
-            fan &&
-            duration > 0 &&
-            this.cast.parentElement !== this.stageContent &&
-            (generation === this.stageGeneration || this.cast.parentElement !== this.layers)
-          ) {
-            this.cast.inert = false;
-            this.layers.after(this.cast);
-          }
-        }
-      }
-      if (generation !== this.stageGeneration) return;
-      this.objectLayer = next;
-      this.cast.replaceChildren();
-      delete this.root.dataset.cast;
-      delete this.root.dataset.background;
-      this.root.dataset.phase = title ? 'title' : 'scene';
-    } finally {
-      releaseMount?.();
-    }
+    return siglusShow(
+      this as unknown as SiglusDisplayCompositorState,
+      objects,
+      duration,
+      button,
+      fan,
+      speedMode,
+      startTime,
+    );
   }
 
   async refreshObjects(
@@ -2211,52 +2118,10 @@ export class SiglusDisplay {
   }
 
   private async preloadObjectGraphics(objects: Iterable<DrawObject>): Promise<void> {
-    const jobs: Promise<unknown>[] = [];
-    const now = performance.now();
-    const queueFrame = (object: DrawObject, pattern: number) => {
-      const frames = object.frames;
-      // An explicit undefined is a resolved missing cut. A sparse slot still needs lookup.
-      if (pattern in frames) return;
-      jobs.push(
-        this.objectGraphic(object.name, pattern)
-          .then((graphic) => {
-            frames[pattern] = graphic;
-          })
-          .catch(() => {}),
-      );
-    };
-    const visit = (list: Iterable<DrawObject>) => {
-      for (const object of list) {
-        if (!object.visible) continue;
-        if (
-          !object.text &&
-          !(object.weather && object.weather.mode > 0) &&
-          object.gan?.sequence === undefined &&
-          !object.movie &&
-          object.name &&
-          object.type !== 11 &&
-          object.pattern >= 0
-        ) {
-          queueFrame(object, object.pattern);
-          const patEv = object.intEvents?.get('ch:90');
-          if (
-            patEv &&
-            patEv.duration > 0 &&
-            patEv.from !== patEv.target &&
-            (patEv.mode !== 0 || now < patEv.endAt)
-          ) {
-            const lo = Math.max(0, Math.min(patEv.from, patEv.target));
-            const hi = Math.min(lo + 64, Math.max(patEv.from, patEv.target));
-            for (let p = lo; p <= hi; p++) {
-              if (p !== object.pattern) queueFrame(object, p);
-            }
-          }
-        }
-        if (object.children) visit(object.children.values());
-      }
-    };
-    visit(objects);
-    if (jobs.length) await Promise.all(jobs);
+    return siglusPreloadObjectGraphics(
+      this as unknown as SiglusDisplayCompositorState,
+      objects,
+    );
   }
 
   private async drawObjects(
@@ -2264,14 +2129,16 @@ export class SiglusDisplay {
     button: (target: NonNullable<DrawObject['button']>) => void,
     animate = true,
     layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
-    redraw?: LayerRedraw,
+    redraw?: SiglusLayerRedraw,
   ): Promise<HTMLElement> {
-    const list = Array.isArray(objects) ? objects : [...objects];
-    await this.preloadObjectGraphics(list);
-    const next = document.createElement('div');
-    next.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    await this.appendObjects(next, list, button, animate, [], true, [0, 0], layerScope, redraw);
-    return next;
+    return siglusDrawObjects(
+      this as unknown as SiglusDisplayCompositorState,
+      objects,
+      button,
+      animate,
+      layerScope,
+      redraw,
+    );
   }
 
   private applyObjectClip(
@@ -2313,582 +2180,20 @@ export class SiglusDisplay {
     isRootStage = false,
     parentOrigin: readonly [number, number] = [0, 0],
     layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
-    redraw?: LayerRedraw,
+    redraw?: SiglusLayerRedraw,
   ): Promise<void> {
-    const tagStageSlot = (el: HTMLElement, object: DrawObject) => {
-      if (!isRootStage) return;
-      el.dataset.siglusDrawOrder = String(object.order ?? 0);
-      el.dataset.siglusDrawLayer = String(object.layer ?? 0);
-      if (object.slotId === undefined) return;
-      el.dataset.siglusObjectId = String(object.slotId);
-      if (this.spaceHideIds.has(object.slotId)) {
-        el.dataset.siglusSpaceHide = '1';
-        if (!this.messageDisplayed) el.style.visibility = 'hidden';
-      }
-    };
-    for (const object of objects) {
-      if (!object.visible) {
-        // Reserve the child's sorted position without decoding hidden cuts or
-        // allocating canvases until the script actually shows the sprite.
-        if (!isRootStage && canPatchSprite(object)) {
-          const slot = document.createElement('div');
-          slot.hidden = true;
-          slot.dataset.siglusPositioned = '';
-          const targets = (this.positionTargets ??= new WeakMap());
-          targets.set(slot, {
-            object,
-            originX: 0,
-            originY: 0,
-            mount: async () => {
-              if (!canPatchSprite(object)) return false;
-              const staging = document.createElement('div');
-              await this.appendObjects(staging, [object], () => {}, false, parentOpacity);
-              if (!slot.isConnected || !staging.firstElementChild) return false;
-              slot.replaceWith(staging.firstElementChild);
-              return true;
-            },
-          });
-          parent.append(slot);
-        }
-        continue;
-      }
-      const clip = this.destinationClipLayer(object, parentOrigin);
-      if (clip) parent.append(clip.viewport);
-      const targetParent = clip?.content ?? parent;
-      if (object.text) {
-        const text = document.createElement('div');
-        const {
-          value,
-          font,
-          size,
-          bold,
-          shadow,
-          spaceX,
-          maxChars,
-          color,
-          shadowColor,
-          outlineColor,
-          shadowMode,
-        } = object.text;
-        const fillCss = color !== undefined ? (this.tableColor(color) ?? 'white') : 'white';
-        const textPlacement = computeObjectPlacement(object);
-        const maxWidth =
-          maxChars && maxChars > 0 ? Math.max(size, maxChars * (size + (spaceX ?? 0))) : this.width;
-        text.style.cssText = `position:absolute;left:${textPlacement.placedX}px;top:${textPlacement.placedY}px;width:${maxWidth}px;height:${this.height}px;font-size:${size}px;color:${fillCss};white-space:pre;pointer-events:none`;
-        text.dataset.siglusObjectText = '';
-        text.style.fontFamily = this.fontFamily(font);
-        text.style.fontWeight = bold ? 'bold' : 'normal';
-        if (spaceX) text.style.letterSpacing = `${spaceX}px`;
-        for (const run of layoutObjectText(value, object.text)) {
-          const span = document.createElement('span');
-          span.textContent = run.text;
-          span.style.cssText = `position:absolute;left:${run.x}px;top:${run.y}px;font-size:${run.size}px;line-height:1`;
-          if (run.color !== color) span.style.color = this.tableColor(run.color ?? -1) ?? fillCss;
-          text.append(span);
-        }
-        const shadowCss =
-          shadowColor !== undefined && shadowColor >= 0
-            ? (this.tableColor(shadowColor) ?? 'black')
-            : 'black';
-        const outlineCss =
-          outlineColor !== undefined && outlineColor >= 0
-            ? (this.tableColor(outlineColor) ?? 'black')
-            : 'black';
-        // Native 1.1.141.3 C_elm_object string sprite builder (0x604e89..0x60514a):
-        // shadowMode == -1 inherits system font shadow ([config+0x194] = this.messageShadow);
-        // modes 1 & 3 draw drop shadow (0x604ea5), modes 2 & 3 draw outline/fuchi (0x605120).
-        const resolvedShadowMode =
-          shadowMode === -1
-            ? this.messageShadow
-            : shadowMode !== undefined
-              ? shadowMode
-              : outlineColor !== undefined && outlineColor >= 0
-                ? 2
-                : shadow
-                  ? 1
-                  : 0;
-        const outlineShadow = `1px 0 0 ${outlineCss},-1px 0 0 ${outlineCss},0 1px 0 ${outlineCss},0 -1px 0 ${outlineCss}`;
-        if (resolvedShadowMode === 3) {
-          text.style.textShadow = `${outlineShadow},1px 1px 2px ${shadowCss}`;
-        } else if (resolvedShadowMode === 2) {
-          text.style.textShadow = outlineShadow;
-        } else if (resolvedShadowMode === 1) {
-          text.style.textShadow = `1px 1px 2px ${shadowCss}`;
-        }
-        this.applyObjectScale(text, object, [textPlacement.pivotX, textPlacement.pivotY]);
-        this.applyObjectPosition(text, object, textPlacement.originX, textPlacement.originY);
-        this.applyLeafOpacity(text, object, animate, parentOpacity);
-        if (object.sourceClipEnabled && object.sourceClipBounds)
-          this.applyObjectClip(
-            text,
-            object,
-            'sourceClip',
-            object.sourceClipBounds,
-            maxWidth,
-            this.height,
-          );
-        tagStageSlot(clip?.viewport ?? text, object);
-        targetParent.append(text);
-        if (object.children)
-          await this.appendChildren(
-            targetParent,
-            object,
-            button,
-            animate,
-            parentOpacity,
-            parentOrigin,
-            layerScope,
-            redraw,
-          );
-        continue;
-      }
-      if (object.weather && object.weather.mode > 0) {
-        const layer = await this.weatherLayer(object);
-        if (layer) {
-          this.applyLeafOpacity(layer, object, animate, parentOpacity);
-          tagStageSlot(clip?.viewport ?? layer, object);
-          targetParent.append(layer);
-        }
-        if (object.children)
-          await this.appendChildren(
-            targetParent,
-            object,
-            button,
-            animate,
-            parentOpacity,
-            parentOrigin,
-            layerScope,
-            redraw,
-          );
-        continue;
-      }
-      if (object.gan?.sequence !== undefined) {
-        const ganLayer = await this.objectGanLayer(object);
-        if (ganLayer) {
-          this.applyObjectScale(ganLayer, object, [
-            object.centerRep?.[0] ?? 0,
-            object.centerRep?.[1] ?? 0,
-          ]);
-          const ganBlendTarget = clip && !object.children ? clip.viewport : ganLayer;
-          if (object.blend === 1) ganBlendTarget.style.mixBlendMode = 'plus-lighter';
-          if (object.blend === 2) {
-            ganBlendTarget.style.mixBlendMode = 'multiply';
-            ganLayer.style.filter = siglusReverseSubtractFilterUrl(
-              this as unknown as SiglusDisplayMaskState,
-            );
-          }
-          if (object.blend === 3) ganBlendTarget.style.mixBlendMode = 'multiply';
-          if (object.blend === 4) ganBlendTarget.style.mixBlendMode = 'screen';
-          this.applyObjectPosition(ganLayer, object);
-          this.applyLeafOpacity(ganLayer, object, animate, parentOpacity);
-          tagStageSlot(clip?.viewport ?? ganLayer, object);
-          targetParent.append(ganLayer);
-          if (object.children)
-            await this.appendChildren(
-              targetParent,
-              object,
-              button,
-              animate,
-              parentOpacity,
-              parentOrigin,
-              layerScope,
-              redraw,
-            );
-          continue;
-        }
-      }
-      if (!object.movie && !object.name && !object.frames.length) {
-        if (object.children) {
-          const wrapper = await this.appendChildren(
-            targetParent,
-            object,
-            button,
-            animate,
-            parentOpacity,
-            parentOrigin,
-            layerScope,
-            redraw,
-          );
-          tagStageSlot(clip?.viewport ?? wrapper, object);
-        } else {
-          clip?.viewport.remove();
-        }
-        continue;
-      }
-      if (object.pattern < 0) {
-        if (object.children) {
-          const wrapper = await this.appendChildren(
-            targetParent,
-            object,
-            button,
-            animate,
-            parentOpacity,
-            parentOrigin,
-            layerScope,
-            redraw,
-          );
-          tagStageSlot(clip?.viewport ?? wrapper, object);
-        } else {
-          clip?.viewport.remove();
-        }
-        continue;
-      }
-      const frame = object.movie
-        ? {
-            width: object.movie.width,
-            height: object.movie.height,
-            x: 0,
-            y: 0,
-            centerX: 0,
-            centerY: 0,
-            contentBounds: undefined,
-          }
-        : object.type === 11 || object.pattern in object.frames
-          ? object.frames[object.pattern]
-          : (object.frames[object.pattern] = await this.objectGraphic(object.name, object.pattern));
-      if (!frame) {
-        if (object.children) {
-          const wrapper = await this.appendChildren(
-            targetParent,
-            object,
-            button,
-            animate,
-            parentOpacity,
-            parentOrigin,
-            layerScope,
-            redraw,
-          );
-          tagStageSlot(clip?.viewport ?? wrapper, object);
-        } else {
-          clip?.viewport.remove();
-        }
-        continue;
-      }
-      const sourceBounds = object.sourceClipEnabled ? object.sourceClipBounds : undefined;
-      const content =
-        object.button === undefined
-          ? document.createElement('div')
-          : document.createElement('button');
-      // The outer crop applies to every pattern and intersects the button's alpha hit path.
-      const element = sourceBounds && object.button ? document.createElement('div') : content;
-      if (element !== content) {
-        content.style.cssText =
-          'position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;pointer-events:none';
-        element.append(content);
-      }
-      let canvas: HTMLCanvasElement;
-      let reused: HTMLCanvasElement | undefined;
-      if ('image' in frame) {
-        const bitmap =
-          !object.button &&
-          !object.patternCycle &&
-          !object.intEvents?.has('ch:90') &&
-          typeof ImageBitmap !== 'undefined' &&
-          frame.image instanceof ImageBitmap &&
-          frame.width === frame.image.width &&
-          frame.height === frame.image.height
-            ? frame.image
-            : undefined;
-        if (bitmap) reused = redraw?.take(bitmap, content);
-        canvas = reused ?? this.node(frame, object.button !== undefined);
-        if (bitmap && !reused) staticBitmaps.set(canvas, bitmap);
-      } else {
-        canvas = document.createElement('canvas');
-        canvas.width = frame.width;
-        canvas.height = frame.height;
-        canvas.style.position = 'absolute';
-        object.movie!.connect(canvas);
-      }
-      if (!reused) {
-        canvas.style.left = '0';
-        canvas.style.top = '0';
-        canvas.style.pointerEvents = 'none';
-      }
-      const placement = computeObjectPlacement(object, frame);
-      element.style.cssText = `position:absolute;left:${placement.placedX}px;top:${placement.placedY}px;width:${frame.width}px;height:${frame.height}px;border:0;padding:0;background:none;pointer-events:none`;
-      this.applyObjectScale(element, object, [placement.pivotX, placement.pivotY]);
-      if (object.name) content.dataset.siglusObject = object.name;
-      tagStageSlot(clip?.viewport ?? element, object);
-      const blendTarget = clip && !object.children ? clip.viewport : element;
-      if (object.blend === 1) blendTarget.style.mixBlendMode = 'plus-lighter';
-      if (object.blend === 2) blendTarget.style.mixBlendMode = 'multiply';
-      if (object.blend === 3) blendTarget.style.mixBlendMode = 'multiply';
-      if (object.blend === 4) blendTarget.style.mixBlendMode = 'screen';
-      this.applyObjectPosition(element, object, placement.originX, placement.originY);
-      if (!reused) content.append(canvas);
-      if (object.patternCycle) {
-        const {count, duration, started} = object.patternCycle;
-        const elapsed = performance.now() - started;
-        if (object.pattern < 0 || object.pattern >= count) canvas.style.opacity = '0';
-        for (let index = 0; index < count; index++) {
-          const graphic =
-            index in object.frames
-              ? object.frames[index]
-              : (object.frames[index] = await this.objectGraphic(object.name, index));
-          if (!graphic) continue;
-          const image = index === object.pattern ? canvas : this.node(graphic);
-          if (image !== canvas) content.append(image);
-          image.style.left = `${graphic.x - graphic.centerX - (frame.x - frame.centerX)}px`;
-          image.style.top = `${graphic.y - graphic.centerY - (frame.y - frame.centerY)}px`;
-          image.style.opacity = '0';
-          const animation = image.animate(
-            [
-              {opacity: 1, easing: 'steps(1, jump-end)'},
-              {opacity: 0, offset: 1 / count},
-              {opacity: 0},
-            ],
-            {duration, delay: (index * duration) / count, iterations: Infinity},
-          );
-          animation.currentTime = elapsed + duration;
-        }
-      } else if (!object.movie && object.name && object.intEvents?.has('ch:90')) {
-        const patEv = object.intEvents.get('ch:90')!;
-        const now = performance.now();
-        if (
-          patEv.duration > 0 &&
-          patEv.from !== patEv.target &&
-          (patEv.mode !== 0 || now < patEv.endAt)
-        ) {
-          const step = patEv.target >= patEv.from ? 1 : -1;
-          const seq: number[] = [];
-          for (let p = patEv.from; seq.length < 64; p += step) {
-            if (p >= 0) seq.push(p);
-            if (p === patEv.target) break;
-          }
-          if (patEv.mode === 2 && seq.length > 2) {
-            for (let i = seq.length - 2; i >= 1; i--) seq.push(seq[i]!);
-          }
-          const totalDur = patEv.mode === 2 ? patEv.duration * 2 : patEv.duration;
-          const count = seq.length;
-          if (count > 1 && totalDur > 0) {
-            const elapsed = Math.max(0, now - patEv.started);
-            const seen = new Map<number, HTMLCanvasElement>();
-            for (const p of seq) {
-              if (seen.has(p)) continue;
-              const g =
-                p in object.frames
-                  ? object.frames[p]
-                  : await this.objectGraphic(object.name, p)
-                      .then((graphic) => (object.frames[p] = graphic))
-                      .catch(() => undefined);
-              if (!g) continue;
-              const img = p === object.pattern ? canvas : this.node(g);
-              if (img !== canvas) {
-                img.style.left = `${g.x - g.centerX - (frame.x - frame.centerX)}px`;
-                img.style.top = `${g.y - g.centerY - (frame.y - frame.centerY)}px`;
-                img.style.pointerEvents = 'none';
-                content.append(img);
-              }
-              seen.set(p, img);
-            }
-            if (seen.size > 0 && !seen.has(object.pattern)) canvas.style.opacity = '0';
-            for (const [pat, img] of seen) {
-              const frames: Keyframe[] = [];
-              for (let idx = 0; idx < count; idx++) {
-                frames.push({
-                  offset: idx / count,
-                  opacity: seq[idx] === pat ? 1 : 0,
-                  easing: 'steps(1, end)',
-                });
-              }
-              frames.push({offset: 1, opacity: seq[count - 1] === pat ? 1 : 0});
-              const animation = img.animate(frames, {
-                duration: totalDur,
-                delay: patEv.delay,
-                iterations: patEv.mode === 0 ? 1 : Infinity,
-                fill: 'both',
-              });
-              animation.currentTime = elapsed;
-            }
-          }
-        }
-      }
-      targetParent.append(element);
-      if (sourceBounds)
-        this.applyObjectClip(
-          element,
-          object,
-          'sourceClip',
-          sourceBounds,
-          frame.width,
-          frame.height,
-        );
-      if (content instanceof HTMLButtonElement) {
-        const target = object.buttonCall
-          ? {...object.button!, buttonCall: object.buttonCall}
-          : object.button!;
-        if ('image' in frame) content.style.clipPath = this.buttonHitPath(frame, canvas, object);
-        const role = object.name.split('_').at(-1);
-        const supported =
-          !object.name.startsWith('__sys_title_btn_') ||
-          role === 'start' ||
-          role === 'prol' ||
-          role === 'exit' ||
-          role === 'load' ||
-          role === 'music' ||
-          role === 'config';
-        const clickDisabled = Boolean(object.clickDisable);
-        content.disabled = !supported || Boolean(object.disabled) || clickDisabled;
-        content.style.pointerEvents = supported && !clickDisabled ? 'auto' : 'none';
-        content.style.cursor = 'pointer';
-        content.setAttribute(
-          'aria-label',
-          role === 'start'
-            ? 'New Game'
-            : role === 'prol'
-              ? 'Prologue'
-              : role === 'load'
-                ? 'Load Game'
-                : role === 'exit'
-                  ? 'Exit'
-                  : role === 'music'
-                    ? 'Music'
-                    : role === 'config'
-                      ? 'Configuration'
-                      : object.name,
-        );
-        content.dataset.siglusButton = String(target.id);
-        content.dataset.siglusGroup = String(target.group);
-        const hoverKey = `obj:${layerScope}:${target.group}:${target.id}`;
-        content.dataset.siglusHoverKey = hoverKey;
-        content.inert = this.objectButtonGroups?.has(target.group) === false;
-        if (object.buttonState) content.dataset.siglusButtonState = object.buttonState;
-        const view: ObjectButtonView = {seNo: target.seNo};
-        this.objectButtonViews.set(content, view);
-        content.addEventListener('pointerenter', () => {
-          if (content.isConnected && !content.closest('[inert]')) this.trackHoveredButton(content);
-        });
-        content.addEventListener('pointerleave', () => {
-          if (
-            content.isConnected &&
-            !content.closest('[inert]') &&
-            this.hoveredObjectButton === content
-          )
-            this.trackHoveredButton(null);
-        });
-        if (
-          target.actionNo !== undefined &&
-          target.actionNo >= 0 &&
-          object.name &&
-          'image' in frame
-        ) {
-          const actionStates = parseButtonActionStates(this.config, target.actionNo);
-          const changesGraphic = ({cutOffset, dx, dy, alpha, bright, dark}: ButtonActionState) =>
-            cutOffset !== 0 || dx !== 0 || dy !== 0 || alpha !== 255 || bright !== 0 || dark !== 0;
-          if (Object.values(actionStates).some(changesGraphic)) {
-            let paintGen = 0;
-            const applyBtnState = async (spec: ButtonActionState): Promise<void> => {
-              const gen = ++paintGen;
-              const cut = Math.max(0, object.pattern + spec.cutOffset);
-              let graphic = object.frames[cut];
-              if (!graphic) {
-                graphic = await this.objectGraphic(object.name, cut).catch(() => undefined);
-                if (graphic) object.frames[cut] = graphic;
-              }
-              if (gen !== paintGen) return;
-              graphic ??= frame;
-              const ctx = canvas.getContext('2d');
-              ctx?.clearRect(0, 0, canvas.width, canvas.height);
-              if (graphic.width > 0 && graphic.height > 0) ctx?.drawImage(graphic.image, 0, 0);
-              canvas.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
-              canvas.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
-              const br = 1 + spec.bright / 255 - spec.dark / 255;
-              canvas.style.filter =
-                Math.abs(br - 1) > 0.005 ? `brightness(${Math.max(0, br).toFixed(3)})` : '';
-            };
-            const restingState = () =>
-              content.disabled
-                ? actionStates.disable
-                : object.buttonState === 'select'
-                  ? actionStates.select
-                  : actionStates.normal;
-            // disc-136: anemoi 1.1.141.3 0x6027f7 checks the selected state
-            // before consulting the pointer's hit or push state.
-            view.paint = (state) =>
-              applyBtnState(
-                state === 'rest' || object.buttonState === 'select'
-                  ? restingState()
-                  : actionStates[state],
-              );
-            const initial = restingState();
-            if (changesGraphic(initial)) await applyBtnState(initial);
-          }
-        }
-        content.addEventListener('pointerup', () => {
-          if (!content.disabled)
-            void view.paint?.(this.hoveredObjectButton === content ? 'hit' : 'rest');
-        });
-        content.addEventListener('click', (event) => {
-          event.stopPropagation();
-          this.stage.focus({preventScroll: true});
-          if (!object.pushKeep || event.detail === 0) button(target);
-        });
-        content.addEventListener('pointerdown', (event) => {
-          if (event.button !== 0 || content.disabled || content.closest('[inert]')) return;
-          if (target.seNo !== undefined && target.seNo >= 0)
-            this.onButtonSound?.(target.seNo, 'push');
-          this.pressed = target;
-          void view.paint?.('push');
-          this.heldButton = {
-            pointerId: event.pointerId,
-            pushKeep: object.pushKeep ?? 0,
-            element: content,
-            target,
-            release: () => button(target),
-          };
-          if (object.pushKeep) {
-            this.stage.setPointerCapture(event.pointerId);
-          }
-        });
-      }
-      if (object.horizontalMotion) {
-        const {from, duration, delay, easing, started} = object.horizontalMotion;
-        const elapsed = Math.max(0, performance.now() - started);
-        if (duration >= 0 && elapsed < duration + delay) {
-          const animation = element.animate(
-            [
-              {translate: `${from - object.x}px 0px`, composite: 'add'},
-              {translate: '0px 0px', composite: 'add'},
-            ],
-            {duration, delay, easing: eventEasing(easing), fill: 'both'},
-          );
-          animation.currentTime = elapsed;
-        }
-      }
-      this.applyLeafOpacity(element, object, animate, parentOpacity);
-      if (object.movement) {
-        const [target, time, delay, mode, start] = object.movement;
-        const elapsed =
-          object.movementStarted === undefined
-            ? 0
-            : Math.max(0, performance.now() - object.movementStarted);
-        if (
-          (animate || object.movementStarted !== undefined) &&
-          time >= 0 &&
-          elapsed < time + delay
-        ) {
-          const animation = element.animate(
-            [
-              {translate: `0px ${start}px`, composite: 'add'},
-              {translate: `0px ${target}px`, composite: 'add'},
-            ],
-            {duration: time, delay, easing: eventEasing(mode), fill: 'both'},
-          );
-          animation.currentTime = elapsed;
-        }
-      }
-      if (object.children)
-        await this.appendChildren(
-          targetParent,
-          object,
-          button,
-          animate,
-          parentOpacity,
-          parentOrigin,
-          layerScope,
-          redraw,
-        );
-    }
+    return siglusAppendObjects(
+      this as unknown as SiglusDisplayCompositorState,
+      parent,
+      objects,
+      button,
+      animate,
+      parentOpacity,
+      isRootStage,
+      parentOrigin,
+      layerScope,
+      redraw,
+    );
   }
 
   private applyLeafOpacity(
@@ -2929,44 +2234,19 @@ export class SiglusDisplay {
     parentOpacity: readonly string[],
     parentOrigin: readonly [number, number] = [0, 0],
     layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
-    redraw?: LayerRedraw,
+    redraw?: SiglusLayerRedraw,
   ): Promise<HTMLElement> {
-    // Applying the group alpha to its leaves keeps blending in the stage's backdrop.
-    const children = document.createElement('div');
-    children.style.cssText = 'position:absolute;pointer-events:none';
-    this.applyObjectPosition(children, object);
-    const childPivot: [number, number] = [object.centerRep?.[0] ?? 0, object.centerRep?.[1] ?? 0];
-    this.applyObjectScale(children, object, childPivot);
-    if (
-      (object.transparency ?? 255) !== 255 ||
-      object.opacity ||
-      object.trOffsets?.length ||
-      object.intEvents?.has('ch:72')
-    ) {
-      const property = '--siglus-group-opacity-' + parentOpacity.length;
-      siglusRegisterAnimatedNumber(property);
-      this.applyObjectOpacity(children, object, animate, property);
-      parentOpacity = [...parentOpacity, property];
-    }
-    parent.append(children);
-    const childOffsetX = object.positionOffsets?.x?.reduce((sum, value) => sum + value, 0) ?? 0;
-    const childOffsetY = object.positionOffsets?.y?.reduce((sum, value) => sum + value, 0) ?? 0;
-    const childOrigin: readonly [number, number] = [
-      parentOrigin[0] + object.x + childOffsetX,
-      parentOrigin[1] + object.y + childOffsetY,
-    ];
-    await this.appendObjects(
-      children,
-      orderedObjects(object.children!, false, object.childSortType ?? 0, canPatchSprite),
+    return siglusAppendChildren(
+      this as unknown as SiglusDisplayCompositorState,
+      parent,
+      object,
       button,
       animate,
       parentOpacity,
-      false,
-      childOrigin,
+      parentOrigin,
       layerScope,
       redraw,
     );
-    return children;
   }
 
   private applyObjectPosition(

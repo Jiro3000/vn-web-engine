@@ -1,0 +1,1506 @@
+/**
+ * Object compositing for the stage/system layers, extracted from
+ * display.ts (Phase 4 slice 10): appendObjects/appendChildren build
+ * the DOM subtree for a DrawObject page, drawObjects/preloadObjectGraphics
+ * prepare it, show/showSystemObjects publish it, and SiglusLayerRedraw
+ * (commit) reuses static bitmaps across redraws. SiglusDisplay keeps
+ * thin delegates with the original method names and passes
+ * `this as unknown as SiglusDisplayCompositorState`, so plain-object
+ * `.call()` receivers (prototype delegates and bare-object test stubs
+ * alike) keep working: cross-method calls inside these leaves dispatch
+ * through the receiver when it carries the method (own-property stub
+ * or prototype delegate) and fall back to the extracted leaf for bare
+ * plain-object states. Compositor-internal recursion
+ * (appendObjects <-> appendChildren, drawObjects -> appendObjects)
+ * honours own-property stubs only, so prototype delegates cannot
+ * recurse into themselves.
+ *
+ * Native reference: anemoi SiglusEngine.exe 1.1.141.3 (sha256
+ * 778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28),
+ * verified with `/usr/bin/objdump -d --x86-asm-syntax=intel`:
+ * - Object compose tick 0x5fe5b0 snapshots the evaluated channels the
+ *   DOM builders below consume (position/center/scale/rotate/clips);
+ *   the string-sprite builder 0x604e89..0x60514a resolves shadowMode
+ *   -1 to the system font shadow, modes 1 & 3 to a drop shadow
+ *   (0x604ea5) and modes 2 & 3 to the outline (0x605120).
+ * - Stage transition 0x616060 loops objects, cast and stage effects
+ *   in order before the wipe wait, matching show() publishing the
+ *   drawn page through presentStage/replaceLayer.
+ * - Button selected state is checked before pointer hit/push at
+ *   0x6027f7 (disc-136).
+ * SiglusLayerRedraw.commit() has no native counterpart: it is the
+ * browser-only static-bitmap reuse deferred swap (the old layer stays
+ * intact until the caller checks its generation and swaps
+ * synchronously), preserving the pre-extraction behaviour verbatim.
+ */
+import {computeObjectPlacement, parseButtonActionStates, type ButtonActionState} from './mwnd.js';
+import {canPatchSprite, orderedObjects, type DrawObject, type Graphic} from './object-events.js';
+import {layoutObjectText} from './object-text.js';
+import {eventEasing} from './timing.js';
+import {siglusReverseSubtractFilterUrl, type SiglusDisplayMaskState} from './display-masks.js';
+import {
+  siglusNode,
+  siglusObjectGraphic,
+  type SiglusDisplayGraphicsState,
+} from './display-graphics.js';
+import {
+  siglusApplyLeafOpacity,
+  siglusApplyObjectClip,
+  siglusApplyObjectOpacity,
+  siglusApplyObjectPosition,
+  siglusApplyObjectScale,
+  siglusDestinationClipLayer,
+  siglusRegisterAnimatedNumber,
+  type SiglusDisplayObjectRenderState,
+} from './display-object-render.js';
+import {
+  siglusDisplayButtonHitPath,
+  siglusPreserveStageFocus,
+  siglusSyncHoverAfterDomUpdate,
+  siglusTrackHoveredButton,
+  type SiglusDisplayInputState,
+} from './display-input.js';
+import {
+  siglusClearStageEffects,
+  siglusFinishCastTransition,
+  siglusObjectGanLayer,
+  siglusPlaceStageRectangles,
+  siglusPresentStage,
+  siglusReplaceLayer,
+  siglusWeatherLayer,
+  type SiglusDisplayStageState,
+  type SiglusStageWipeSpec,
+} from './display-stage.js';
+
+export interface SiglusObjectButtonView {
+  seNo?: number;
+  paint?: (state: 'rest' | 'hit' | 'push') => Promise<void>;
+}
+// Backwards-compatible short name for the pre-extraction private type.
+export type ObjectButtonView = SiglusObjectButtonView;
+
+export interface SiglusDisplayCompositorState {
+  width: number;
+  height: number;
+  stage: HTMLElement;
+  layers: HTMLElement;
+  cast: HTMLElement;
+  stageContent: HTMLElement;
+  systemLayer: HTMLElement;
+  systemFrontLayer: HTMLElement;
+  root: {dataset: Record<string, string | undefined>};
+  signal?: AbortSignal;
+  config?: ReadonlyMap<string, string>;
+  spaceHideIds?: ReadonlySet<number>;
+  messageDisplayed?: boolean;
+  messageShadow?: number;
+  fontNames?: ReadonlyMap<string, string>;
+  loadedFonts?: ReadonlyArray<{family: string}>;
+  positionTargets?: SiglusDisplayObjectRenderState['positionTargets'];
+  objectButtonGroups?: ReadonlySet<number>;
+  objectButtonViews?: WeakMap<HTMLButtonElement, SiglusObjectButtonView>;
+  hoveredObjectButton?: HTMLButtonElement | null;
+  pressed?: {id: number; group: number};
+  heldButton?: {
+    pointerId: number;
+    pushKeep: number;
+    element: HTMLButtonElement;
+    target: {id: number; group: number};
+    release: () => void;
+  };
+  onButtonSound?: (seNo: number, kind: 'hit' | 'push' | 'decide') => void;
+  objectLayer?: HTMLElement;
+  stageGeneration: number;
+  pendingWipeMount?: Promise<void>;
+  resolvePendingWipeMount?: () => void;
+  pendingEffects?: {size: number};
+  systemLayerDraws?: WeakMap<HTMLElement, object>;
+  wipe?: Animation;
+  wipeAnimations?: Animation[];
+  // Optional receiver methods carried by SiglusDisplay (prototype
+  // delegates) or by plain-object test receivers (own-property stubs).
+  // Cross-method dispatch below prefers them so `.call()` receivers
+  // keep working.
+  tableColor?(index: number): string | undefined;
+  fontFamily?(name?: string): string;
+  objectGraphic?(
+    name: string,
+    pattern: number,
+    compositeLayer?: boolean,
+  ): Promise<Graphic | undefined>;
+  node?(graphic: Graphic, readFrequently?: boolean): HTMLCanvasElement;
+  buttonHitPath?(frame: Graphic, canvas: HTMLCanvasElement, object: DrawObject): string;
+  weatherLayer?(object: DrawObject): Promise<HTMLElement | undefined>;
+  objectGanLayer?(object: DrawObject): Promise<HTMLElement | undefined>;
+  applyObjectClip(
+    element: HTMLElement,
+    object: DrawObject,
+    key: 'dstClip' | 'sourceClip',
+    bounds: readonly [number, number, number, number],
+    width: number,
+    height: number,
+  ): void;
+  destinationClipLayer(
+    object: DrawObject,
+    origin: readonly [number, number],
+  ): {viewport: HTMLElement; content: HTMLElement} | undefined;
+  applyObjectPosition(
+    element: HTMLElement,
+    object: DrawObject,
+    originX?: number,
+    originY?: number,
+  ): void;
+  applyObjectScale(
+    element: HTMLElement,
+    object: DrawObject,
+    origin: readonly [number, number],
+  ): void;
+  applyLeafOpacity(
+    element: HTMLElement,
+    object: DrawObject,
+    animate: boolean,
+    parentOpacity: readonly string[],
+  ): void;
+  applyObjectOpacity(
+    element: HTMLElement,
+    object: DrawObject,
+    animate: boolean,
+    property: string,
+  ): void;
+  trackHoveredButton?(target: Element | null): void;
+  preserveStageFocus?(mutate: () => void): void;
+  syncHoverAfterDomUpdate?(): void;
+  finishCastTransition?(): Promise<void>;
+  clearStageEffects?(): void;
+  presentStage?(
+    next: HTMLElement,
+    characters: readonly Element[],
+    duration: number,
+    fan?: SiglusStageWipeSpec,
+    speedMode?: number,
+    startTime?: number,
+  ): Promise<void>;
+  placeStageRectangles?(page: HTMLElement, cast?: HTMLElement): void;
+  replaceLayer?(
+    next: HTMLElement,
+    duration: number,
+    fan?: SiglusStageWipeSpec,
+    speedMode?: number,
+    startTime?: number,
+    onWipeMounted?: () => void,
+  ): Promise<void>;
+  // Compositor-internal seams: honoured when present as own
+  // properties on the receiver (bare-object stubs), never through the
+  // SiglusDisplay prototype delegates, which would recurse.
+  drawObjects?(...args: any[]): Promise<HTMLElement>;
+  preloadObjectGraphics?(...args: any[]): Promise<void>;
+  appendObjects?(...args: any[]): Promise<void>;
+  appendChildren?(...args: any[]): Promise<HTMLElement>;
+}
+
+type StateMethod = (...args: any[]) => any;
+
+function methodOf(state: SiglusDisplayCompositorState, name: string): StateMethod | undefined {
+  const fn = (state as unknown as Record<string, unknown>)[name];
+  return typeof fn === 'function' ? (fn as StateMethod) : undefined;
+}
+
+function ownMethodOf(state: SiglusDisplayCompositorState, name: string): StateMethod | undefined {
+  if (!Object.prototype.hasOwnProperty.call(state, name)) return undefined;
+  return methodOf(state, name);
+}
+
+function configOf(state: SiglusDisplayCompositorState): ReadonlyMap<string, string> {
+  return state.config ?? new Map();
+}
+
+function signalOf(state: SiglusDisplayCompositorState): AbortSignal {
+  return state.signal ?? new AbortController().signal;
+}
+
+function systemLayerDrawsOf(state: SiglusDisplayCompositorState): WeakMap<HTMLElement, object> {
+  state.systemLayerDraws ??= new WeakMap();
+  return state.systemLayerDraws;
+}
+
+function tableColorOf(state: SiglusDisplayCompositorState, index: number): string | undefined {
+  const method = methodOf(state, 'tableColor');
+  if (method) return method.call(state, index);
+  if (index < 0) return undefined;
+  const config = configOf(state);
+  const raw =
+    config.get(`COLOR_TABLE.${String(index).padStart(3, '0')}`) ??
+    config.get(`COLOR_TABLE.${index}`);
+  if (!raw) return undefined;
+  const m = raw.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+  return m ? `rgb(${m[1]},${m[2]},${m[3]})` : undefined;
+}
+
+function fontFamilyOf(state: SiglusDisplayCompositorState, name?: string): string {
+  const method = methodOf(state, 'fontFamily');
+  if (method) return method.call(state, name);
+  const family = name && state.fontNames?.get(name.toLowerCase());
+  return family ? family + ', sans-serif' : (state.loadedFonts?.[0]?.family ?? 'sans-serif');
+}
+
+function objectGraphicOf(
+  state: SiglusDisplayCompositorState,
+  name: string,
+  pattern: number,
+  compositeLayer = false,
+): Promise<Graphic | undefined> {
+  const method = methodOf(state, 'objectGraphic');
+  return method
+    ? method.call(state, name, pattern, compositeLayer)
+    : siglusObjectGraphic(
+        state as unknown as SiglusDisplayGraphicsState,
+        name,
+        pattern,
+        compositeLayer,
+      );
+}
+
+function nodeOf(
+  state: SiglusDisplayCompositorState,
+  graphic: Graphic,
+  readFrequently = false,
+): HTMLCanvasElement {
+  const method = methodOf(state, 'node');
+  return method ? method.call(state, graphic, readFrequently) : siglusNode(graphic, readFrequently);
+}
+
+function buttonHitPathOf(
+  state: SiglusDisplayCompositorState,
+  frame: Graphic,
+  canvas: HTMLCanvasElement,
+  object: DrawObject,
+): string {
+  const method = methodOf(state, 'buttonHitPath');
+  return method
+    ? method.call(state, frame, canvas, object)
+    : siglusDisplayButtonHitPath(
+        state as unknown as SiglusDisplayInputState,
+        frame,
+        canvas,
+        object,
+      );
+}
+
+function weatherLayerOf(
+  state: SiglusDisplayCompositorState,
+  object: DrawObject,
+): Promise<HTMLElement | undefined> {
+  const method = methodOf(state, 'weatherLayer');
+  return method
+    ? method.call(state, object)
+    : siglusWeatherLayer(state as unknown as SiglusDisplayStageState, object);
+}
+
+function objectGanLayerOf(
+  state: SiglusDisplayCompositorState,
+  object: DrawObject,
+): Promise<HTMLElement | undefined> {
+  const method = methodOf(state, 'objectGanLayer');
+  return method
+    ? method.call(state, object)
+    : siglusObjectGanLayer(state as unknown as SiglusDisplayStageState, object);
+}
+
+function applyObjectClipOf(
+  state: SiglusDisplayCompositorState,
+  element: HTMLElement,
+  object: DrawObject,
+  key: 'dstClip' | 'sourceClip',
+  bounds: readonly [number, number, number, number],
+  width: number,
+  height: number,
+): void {
+  const method = methodOf(state, 'applyObjectClip');
+  if (method) method.call(state, element, object, key, bounds, width, height);
+  else
+    siglusApplyObjectClip(
+      state as unknown as SiglusDisplayObjectRenderState,
+      element,
+      object,
+      key,
+      bounds,
+      width,
+      height,
+    );
+}
+
+function destinationClipLayerOf(
+  state: SiglusDisplayCompositorState,
+  object: DrawObject,
+  origin: readonly [number, number],
+): {viewport: HTMLElement; content: HTMLElement} | undefined {
+  const method = methodOf(state, 'destinationClipLayer');
+  return method
+    ? method.call(state, object, origin)
+    : siglusDestinationClipLayer(
+        state as unknown as SiglusDisplayObjectRenderState,
+        object,
+        origin,
+      );
+}
+
+function applyObjectPositionOf(
+  state: SiglusDisplayCompositorState,
+  element: HTMLElement,
+  object: DrawObject,
+  originX = 0,
+  originY = 0,
+): void {
+  const method = methodOf(state, 'applyObjectPosition');
+  if (method) method.call(state, element, object, originX, originY);
+  else
+    siglusApplyObjectPosition(
+      state as unknown as SiglusDisplayObjectRenderState,
+      element,
+      object,
+      originX,
+      originY,
+    );
+}
+
+function applyObjectScaleOf(
+  state: SiglusDisplayCompositorState,
+  element: HTMLElement,
+  object: DrawObject,
+  origin: readonly [number, number],
+): void {
+  const method = methodOf(state, 'applyObjectScale');
+  if (method) method.call(state, element, object, origin);
+  else
+    siglusApplyObjectScale(
+      state as unknown as SiglusDisplayObjectRenderState,
+      element,
+      object,
+      origin,
+    );
+}
+
+function applyLeafOpacityOf(
+  state: SiglusDisplayCompositorState,
+  element: HTMLElement,
+  object: DrawObject,
+  animate: boolean,
+  parentOpacity: readonly string[],
+): void {
+  const method = methodOf(state, 'applyLeafOpacity');
+  if (method) method.call(state, element, object, animate, parentOpacity);
+  else
+    siglusApplyLeafOpacity(
+      state as unknown as SiglusDisplayObjectRenderState,
+      element,
+      object,
+      animate,
+      parentOpacity,
+    );
+}
+
+function applyObjectOpacityOf(
+  state: SiglusDisplayCompositorState,
+  element: HTMLElement,
+  object: DrawObject,
+  animate: boolean,
+  property: string,
+): void {
+  const method = methodOf(state, 'applyObjectOpacity');
+  if (method) method.call(state, element, object, animate, property);
+  else
+    siglusApplyObjectOpacity(
+      state as unknown as SiglusDisplayObjectRenderState,
+      element,
+      object,
+      animate,
+      property,
+    );
+}
+
+function trackHoveredButtonOf(state: SiglusDisplayCompositorState, target: Element | null): void {
+  const method = methodOf(state, 'trackHoveredButton');
+  if (method) method.call(state, target);
+  else siglusTrackHoveredButton(state as unknown as SiglusDisplayInputState, target);
+}
+
+function preserveFocusOf(state: SiglusDisplayCompositorState, mutate: () => void): void {
+  const method = methodOf(state, 'preserveStageFocus');
+  if (method) method.call(state, mutate);
+  else siglusPreserveStageFocus(state as unknown as SiglusDisplayInputState, mutate);
+}
+
+function syncHoverOf(state: SiglusDisplayCompositorState): void {
+  const method = methodOf(state, 'syncHoverAfterDomUpdate');
+  if (method) method.call(state);
+  else siglusSyncHoverAfterDomUpdate(state as unknown as SiglusDisplayInputState);
+}
+
+function finishCastTransitionOf(state: SiglusDisplayCompositorState): Promise<void> {
+  const method = methodOf(state, 'finishCastTransition');
+  return method
+    ? method.call(state)
+    : siglusFinishCastTransition(state as unknown as SiglusDisplayStageState);
+}
+
+function clearStageEffectsOf(state: SiglusDisplayCompositorState): void {
+  const method = methodOf(state, 'clearStageEffects');
+  if (method) method.call(state);
+  else siglusClearStageEffects(state as unknown as SiglusDisplayStageState);
+}
+
+function presentStageOf(
+  state: SiglusDisplayCompositorState,
+  next: HTMLElement,
+  characters: readonly Element[],
+  duration: number,
+  fan?: SiglusStageWipeSpec,
+  speedMode = 0,
+  startTime = 0,
+): Promise<void> {
+  const method = methodOf(state, 'presentStage');
+  return method
+    ? method.call(state, next, characters, duration, fan, speedMode, startTime)
+    : siglusPresentStage(
+        state as unknown as SiglusDisplayStageState,
+        next,
+        characters,
+        duration,
+        fan,
+        speedMode,
+        startTime,
+      );
+}
+
+function placeStageRectanglesOf(
+  state: SiglusDisplayCompositorState,
+  page: HTMLElement,
+  cast?: HTMLElement,
+): void {
+  const method = methodOf(state, 'placeStageRectangles');
+  if (method) method.call(state, page, cast);
+  else siglusPlaceStageRectangles(state as unknown as SiglusDisplayStageState, page, cast);
+}
+
+function replaceLayerOf(
+  state: SiglusDisplayCompositorState,
+  next: HTMLElement,
+  duration: number,
+  fan?: SiglusStageWipeSpec,
+  speedMode = 0,
+  startTime = 0,
+  onWipeMounted?: () => void,
+): Promise<void> {
+  const method = methodOf(state, 'replaceLayer');
+  return method
+    ? method.call(state, next, duration, fan, speedMode, startTime, onWipeMounted)
+    : siglusReplaceLayer(
+        state as unknown as SiglusDisplayStageState,
+        next,
+        duration,
+        fan,
+        speedMode,
+        startTime,
+        onWipeMounted,
+      );
+}
+
+function drawObjectsOf(
+  state: SiglusDisplayCompositorState,
+  objects: Iterable<DrawObject>,
+  button: (target: NonNullable<DrawObject['button']>) => void,
+  animate?: boolean,
+  layerScope?: 'stage' | 'system' | 'systemFront',
+  redraw?: SiglusLayerRedraw,
+): Promise<HTMLElement> {
+  const method = ownMethodOf(state, 'drawObjects');
+  return method
+    ? method.call(state, objects, button, animate, layerScope, redraw)
+    : siglusDrawObjects(state, objects, button, animate, layerScope, redraw);
+}
+
+function preloadObjectGraphicsOf(
+  state: SiglusDisplayCompositorState,
+  objects: Iterable<DrawObject>,
+): Promise<void> {
+  const method = ownMethodOf(state, 'preloadObjectGraphics');
+  return method ? method.call(state, objects) : siglusPreloadObjectGraphics(state, objects);
+}
+
+function appendObjectsOf(
+  state: SiglusDisplayCompositorState,
+  parent: HTMLElement,
+  objects: Iterable<DrawObject>,
+  button: (target: NonNullable<DrawObject['button']>) => void,
+  animate: boolean,
+  parentOpacity?: readonly string[],
+  isRootStage?: boolean,
+  parentOrigin?: readonly [number, number],
+  layerScope?: 'stage' | 'system' | 'systemFront',
+  redraw?: SiglusLayerRedraw,
+): Promise<void> {
+  const method = ownMethodOf(state, 'appendObjects');
+  return method
+    ? method.call(
+        state,
+        parent,
+        objects,
+        button,
+        animate,
+        parentOpacity,
+        isRootStage,
+        parentOrigin,
+        layerScope,
+        redraw,
+      )
+    : siglusAppendObjects(
+        state,
+        parent,
+        objects,
+        button,
+        animate,
+        parentOpacity,
+        isRootStage,
+        parentOrigin,
+        layerScope,
+        redraw,
+      );
+}
+
+function appendChildrenOf(
+  state: SiglusDisplayCompositorState,
+  parent: HTMLElement,
+  object: DrawObject,
+  button: (target: NonNullable<DrawObject['button']>) => void,
+  animate: boolean,
+  parentOpacity: readonly string[],
+  parentOrigin?: readonly [number, number],
+  layerScope?: 'stage' | 'system' | 'systemFront',
+  redraw?: SiglusLayerRedraw,
+): Promise<HTMLElement> {
+  const method = ownMethodOf(state, 'appendChildren');
+  return method
+    ? method.call(
+        state,
+        parent,
+        object,
+        button,
+        animate,
+        parentOpacity,
+        parentOrigin,
+        layerScope,
+        redraw,
+      )
+    : siglusAppendChildren(
+        state,
+        parent,
+        object,
+        button,
+        animate,
+        parentOpacity,
+        parentOrigin,
+        layerScope,
+        redraw,
+      );
+}
+
+// Only the wrapper of a static bitmap changes when a script moves, clips or
+// fades it. Never share canvases with buttons, movies or animated patterns.
+const staticBitmaps = new WeakMap<HTMLCanvasElement, ImageBitmap>();
+
+export class SiglusLayerRedraw {
+  private readonly available = new Map<ImageBitmap, HTMLCanvasElement[]>();
+  private readonly moves: [HTMLElement, HTMLCanvasElement][] = [];
+
+  constructor(layer: Element | null | undefined) {
+    for (const canvas of layer?.querySelectorAll?.('canvas') ?? []) {
+      const bitmap = staticBitmaps.get(canvas);
+      if (!bitmap) continue;
+      const copies = this.available.get(bitmap);
+      if (copies) copies.push(canvas);
+      else this.available.set(bitmap, [canvas]);
+    }
+  }
+
+  take(bitmap: ImageBitmap, parent: HTMLElement): HTMLCanvasElement | undefined {
+    const canvas = this.available.get(bitmap)?.pop();
+    if (canvas) this.moves.push([parent, canvas]);
+    return canvas;
+  }
+
+  // Drawing can await assets or be superseded. Keep the old layer intact
+  // until the caller has checked its generation and can swap synchronously.
+  commit(): void {
+    for (const [parent, canvas] of this.moves) parent.append(canvas);
+  }
+}
+
+// Backwards-compatible short name for the pre-extraction private class.
+export const LayerRedraw = SiglusLayerRedraw;
+
+export async function siglusShowSystemObjects(
+  state: SiglusDisplayCompositorState,
+  objects: Iterable<DrawObject>,
+  button: (target: NonNullable<DrawObject['button']>) => void,
+  front = false,
+  duration = 0,
+  speedMode = 0,
+  startTime = 0,
+): Promise<void> {
+  const container = front ? state.systemFrontLayer : state.systemLayer;
+  const draw = {};
+  systemLayerDrawsOf(state).set(container, draw);
+  const redraw =
+    duration > 0 && startTime < duration
+      ? undefined
+      : new SiglusLayerRedraw(container.firstElementChild);
+  const next = await drawObjectsOf(
+    state,
+    objects,
+    button,
+    true,
+    front ? 'systemFront' : 'system',
+    redraw,
+  );
+  signalOf(state).throwIfAborted();
+  if (systemLayerDrawsOf(state).get(container) !== draw) return;
+  if (duration > 0 && startTime < duration && typeof next.animate === 'function') {
+    const easing = eventEasing(speedMode);
+    const previous = [...container.children] as HTMLElement[];
+    preserveFocusOf(state, () => {
+      for (const child of previous) child.inert = true;
+      if (next.childElementCount > 0) container.append(next);
+    });
+    const animations: Animation[] = [];
+    if (next.childElementCount > 0) {
+      animations.push(next.animate({opacity: [0, 1]}, {duration, easing, fill: 'backwards'}));
+    }
+    if (previous.length > 0) {
+      for (const child of previous) {
+        animations.push(child.animate({opacity: [1, 0]}, {duration, easing, fill: 'forwards'}));
+      }
+    }
+    if (animations.length > 0) {
+      for (const animation of animations) animation.currentTime = startTime;
+      const primary = animations[0]!;
+      state.wipe = primary;
+      state.wipeAnimations = animations;
+      const stop = () => {
+        for (const animation of animations) animation.cancel();
+      };
+      signalOf(state).addEventListener('abort', stop, {once: true});
+      try {
+        await Promise.all(animations.map((a) => a.finished));
+      } finally {
+        signalOf(state).removeEventListener('abort', stop);
+        if (state.wipe === primary) {
+          state.wipe = undefined;
+          state.wipeAnimations = [];
+        }
+      }
+    }
+    preserveFocusOf(state, () => {
+      for (const child of previous) child.remove();
+    });
+    syncHoverOf(state);
+    return;
+  }
+  preserveFocusOf(state, () => {
+    for (const child of container.children) (child as HTMLElement).inert = true;
+    redraw?.commit();
+    container.replaceChildren(next);
+  });
+  syncHoverOf(state);
+}
+
+export async function siglusShow(
+  state: SiglusDisplayCompositorState,
+  objects: Iterable<DrawObject>,
+  duration: number,
+  button: (target: NonNullable<DrawObject['button']>) => void,
+  fan?: SiglusStageWipeSpec,
+  speedMode = 0,
+  startTime = 0,
+): Promise<void> {
+  const generation = ++state.stageGeneration;
+  let releaseMount: (() => void) | undefined;
+  if (duration > 0 && startTime < duration) {
+    state.resolvePendingWipeMount?.();
+    const mountPromise = new Promise<void>((resolve) => {
+      releaseMount = () => {
+        if (state.pendingWipeMount === mountPromise) {
+          state.pendingWipeMount = undefined;
+          state.resolvePendingWipeMount = undefined;
+        }
+        resolve();
+      };
+    });
+    state.pendingWipeMount = mountPromise;
+    state.resolvePendingWipeMount = releaseMount;
+  }
+  try {
+    await finishCastTransitionOf(state);
+    if (generation !== state.stageGeneration) return;
+    const next = await drawObjectsOf(state, objects, button);
+    if (generation !== state.stageGeneration) return;
+    const title = next.querySelector('[aria-label="New Game"]');
+    if (title) clearStageEffectsOf(state);
+    if (state.pendingEffects?.size) {
+      releaseMount?.();
+      await presentStageOf(state, next, [], duration, fan, speedMode, startTime);
+    } else {
+      placeStageRectanglesOf(state, next);
+      if (fan && duration > 0) state.layers.append(state.cast);
+      try {
+        await replaceLayerOf(state, next, duration, fan, speedMode, startTime, releaseMount);
+      } finally {
+        if (
+          fan &&
+          duration > 0 &&
+          state.cast.parentElement !== state.stageContent &&
+          (generation === state.stageGeneration || state.cast.parentElement !== state.layers)
+        ) {
+          state.cast.inert = false;
+          state.layers.after(state.cast);
+        }
+      }
+    }
+    if (generation !== state.stageGeneration) return;
+    state.objectLayer = next;
+    state.cast.replaceChildren();
+    delete state.root.dataset.cast;
+    delete state.root.dataset.background;
+    state.root.dataset.phase = title ? 'title' : 'scene';
+  } finally {
+    releaseMount?.();
+  }
+}
+
+export async function siglusPreloadObjectGraphics(
+  state: SiglusDisplayCompositorState,
+  objects: Iterable<DrawObject>,
+): Promise<void> {
+  const jobs: Promise<unknown>[] = [];
+  const now = performance.now();
+  const queueFrame = (object: DrawObject, pattern: number) => {
+    const frames = object.frames;
+    // An explicit undefined is a resolved missing cut. A sparse slot still needs lookup.
+    if (pattern in frames) return;
+    jobs.push(
+      objectGraphicOf(state, object.name, pattern)
+        .then((graphic) => {
+          frames[pattern] = graphic;
+        })
+        .catch(() => {}),
+    );
+  };
+  const visit = (list: Iterable<DrawObject>) => {
+    for (const object of list) {
+      if (!object.visible) continue;
+      if (
+        !object.text &&
+        !(object.weather && object.weather.mode > 0) &&
+        object.gan?.sequence === undefined &&
+        !object.movie &&
+        object.name &&
+        object.type !== 11 &&
+        object.pattern >= 0
+      ) {
+        queueFrame(object, object.pattern);
+        const patEv = object.intEvents?.get('ch:90');
+        if (
+          patEv &&
+          patEv.duration > 0 &&
+          patEv.from !== patEv.target &&
+          (patEv.mode !== 0 || now < patEv.endAt)
+        ) {
+          const lo = Math.max(0, Math.min(patEv.from, patEv.target));
+          const hi = Math.min(lo + 64, Math.max(patEv.from, patEv.target));
+          for (let p = lo; p <= hi; p++) {
+            if (p !== object.pattern) queueFrame(object, p);
+          }
+        }
+      }
+      if (object.children) visit(object.children.values());
+    }
+  };
+  visit(objects);
+  if (jobs.length) await Promise.all(jobs);
+}
+
+export async function siglusDrawObjects(
+  state: SiglusDisplayCompositorState,
+  objects: Iterable<DrawObject>,
+  button: (target: NonNullable<DrawObject['button']>) => void,
+  animate = true,
+  layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
+  redraw?: SiglusLayerRedraw,
+): Promise<HTMLElement> {
+  const list = Array.isArray(objects) ? objects : [...objects];
+  await preloadObjectGraphicsOf(state, list);
+  const next = document.createElement('div');
+  next.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+  await appendObjectsOf(state, next, list, button, animate, [], true, [0, 0], layerScope, redraw);
+  return next;
+}
+
+export async function siglusAppendObjects(
+  state: SiglusDisplayCompositorState,
+  parent: HTMLElement,
+  objects: Iterable<DrawObject>,
+  button: (target: NonNullable<DrawObject['button']>) => void,
+  animate: boolean,
+  parentOpacity: readonly string[] = [],
+  isRootStage = false,
+  parentOrigin: readonly [number, number] = [0, 0],
+  layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
+  redraw?: SiglusLayerRedraw,
+): Promise<void> {
+  const tagStageSlot = (el: HTMLElement, object: DrawObject) => {
+    if (!isRootStage) return;
+    el.dataset.siglusDrawOrder = String(object.order ?? 0);
+    el.dataset.siglusDrawLayer = String(object.layer ?? 0);
+    if (object.slotId === undefined) return;
+    el.dataset.siglusObjectId = String(object.slotId);
+    if (state.spaceHideIds?.has(object.slotId)) {
+      el.dataset.siglusSpaceHide = '1';
+      if (!state.messageDisplayed) el.style.visibility = 'hidden';
+    }
+  };
+  for (const object of objects) {
+    if (!object.visible) {
+      // Reserve the child's sorted position without decoding hidden cuts or
+      // allocating canvases until the script actually shows the sprite.
+      if (!isRootStage && canPatchSprite(object)) {
+        const slot = document.createElement('div');
+        slot.hidden = true;
+        slot.dataset.siglusPositioned = '';
+        const targets = (state.positionTargets ??= new WeakMap());
+        targets.set(slot, {
+          object,
+          originX: 0,
+          originY: 0,
+          mount: async () => {
+            if (!canPatchSprite(object)) return false;
+            const staging = document.createElement('div');
+            await appendObjectsOf(state, staging, [object], () => {}, false, parentOpacity);
+            if (!slot.isConnected || !staging.firstElementChild) return false;
+            slot.replaceWith(staging.firstElementChild);
+            return true;
+          },
+        });
+        parent.append(slot);
+      }
+      continue;
+    }
+    const clip = destinationClipLayerOf(state, object, parentOrigin);
+    if (clip) parent.append(clip.viewport);
+    const targetParent = clip?.content ?? parent;
+    if (object.text) {
+      const text = document.createElement('div');
+      const {
+        value,
+        font,
+        size,
+        bold,
+        shadow,
+        spaceX,
+        maxChars,
+        color,
+        shadowColor,
+        outlineColor,
+        shadowMode,
+      } = object.text;
+      const fillCss = color !== undefined ? (tableColorOf(state, color) ?? 'white') : 'white';
+      const textPlacement = computeObjectPlacement(object);
+      const maxWidth =
+        maxChars && maxChars > 0 ? Math.max(size, maxChars * (size + (spaceX ?? 0))) : state.width;
+      text.style.cssText = `position:absolute;left:${textPlacement.placedX}px;top:${textPlacement.placedY}px;width:${maxWidth}px;height:${state.height}px;font-size:${size}px;color:${fillCss};white-space:pre;pointer-events:none`;
+      text.dataset.siglusObjectText = '';
+      text.style.fontFamily = fontFamilyOf(state, font);
+      text.style.fontWeight = bold ? 'bold' : 'normal';
+      if (spaceX) text.style.letterSpacing = `${spaceX}px`;
+      for (const run of layoutObjectText(value, object.text)) {
+        const span = document.createElement('span');
+        span.textContent = run.text;
+        span.style.cssText = `position:absolute;left:${run.x}px;top:${run.y}px;font-size:${run.size}px;line-height:1`;
+        if (run.color !== color) span.style.color = tableColorOf(state, run.color ?? -1) ?? fillCss;
+        text.append(span);
+      }
+      const shadowCss =
+        shadowColor !== undefined && shadowColor >= 0
+          ? (tableColorOf(state, shadowColor) ?? 'black')
+          : 'black';
+      const outlineCss =
+        outlineColor !== undefined && outlineColor >= 0
+          ? (tableColorOf(state, outlineColor) ?? 'black')
+          : 'black';
+      // Native 1.1.141.3 C_elm_object string sprite builder (0x604e89..0x60514a):
+      // shadowMode == -1 inherits system font shadow ([config+0x194] = state.messageShadow);
+      // modes 1 & 3 draw drop shadow (0x604ea5), modes 2 & 3 draw outline/fuchi (0x605120).
+      const resolvedShadowMode =
+        shadowMode === -1
+          ? state.messageShadow
+          : shadowMode !== undefined
+            ? shadowMode
+            : outlineColor !== undefined && outlineColor >= 0
+              ? 2
+              : shadow
+                ? 1
+                : 0;
+      const outlineShadow = `1px 0 0 ${outlineCss},-1px 0 0 ${outlineCss},0 1px 0 ${outlineCss},0 -1px 0 ${outlineCss}`;
+      if (resolvedShadowMode === 3) {
+        text.style.textShadow = `${outlineShadow},1px 1px 2px ${shadowCss}`;
+      } else if (resolvedShadowMode === 2) {
+        text.style.textShadow = outlineShadow;
+      } else if (resolvedShadowMode === 1) {
+        text.style.textShadow = `1px 1px 2px ${shadowCss}`;
+      }
+      applyObjectScaleOf(state, text, object, [textPlacement.pivotX, textPlacement.pivotY]);
+      applyObjectPositionOf(state, text, object, textPlacement.originX, textPlacement.originY);
+      applyLeafOpacityOf(state, text, object, animate, parentOpacity);
+      if (object.sourceClipEnabled && object.sourceClipBounds)
+        applyObjectClipOf(
+          state,
+          text,
+          object,
+          'sourceClip',
+          object.sourceClipBounds,
+          maxWidth,
+          state.height,
+        );
+      tagStageSlot(clip?.viewport ?? text, object);
+      targetParent.append(text);
+      if (object.children)
+        await appendChildrenOf(
+          state,
+          targetParent,
+          object,
+          button,
+          animate,
+          parentOpacity,
+          parentOrigin,
+          layerScope,
+          redraw,
+        );
+      continue;
+    }
+    if (object.weather && object.weather.mode > 0) {
+      const layer = await weatherLayerOf(state, object);
+      if (layer) {
+        applyLeafOpacityOf(state, layer, object, animate, parentOpacity);
+        tagStageSlot(clip?.viewport ?? layer, object);
+        targetParent.append(layer);
+      }
+      if (object.children)
+        await appendChildrenOf(
+          state,
+          targetParent,
+          object,
+          button,
+          animate,
+          parentOpacity,
+          parentOrigin,
+          layerScope,
+          redraw,
+        );
+      continue;
+    }
+    if (object.gan?.sequence !== undefined) {
+      const ganLayer = await objectGanLayerOf(state, object);
+      if (ganLayer) {
+        applyObjectScaleOf(state, ganLayer, object, [
+          object.centerRep?.[0] ?? 0,
+          object.centerRep?.[1] ?? 0,
+        ]);
+        const ganBlendTarget = clip && !object.children ? clip.viewport : ganLayer;
+        if (object.blend === 1) ganBlendTarget.style.mixBlendMode = 'plus-lighter';
+        if (object.blend === 2) {
+          ganBlendTarget.style.mixBlendMode = 'multiply';
+          ganLayer.style.filter = siglusReverseSubtractFilterUrl(
+            state as unknown as SiglusDisplayMaskState,
+          );
+        }
+        if (object.blend === 3) ganBlendTarget.style.mixBlendMode = 'multiply';
+        if (object.blend === 4) ganBlendTarget.style.mixBlendMode = 'screen';
+        applyObjectPositionOf(state, ganLayer, object);
+        applyLeafOpacityOf(state, ganLayer, object, animate, parentOpacity);
+        tagStageSlot(clip?.viewport ?? ganLayer, object);
+        targetParent.append(ganLayer);
+        if (object.children)
+          await appendChildrenOf(
+            state,
+            targetParent,
+            object,
+            button,
+            animate,
+            parentOpacity,
+            parentOrigin,
+            layerScope,
+            redraw,
+          );
+        continue;
+      }
+    }
+    if (!object.movie && !object.name && !object.frames.length) {
+      if (object.children) {
+        const wrapper = await appendChildrenOf(
+          state,
+          targetParent,
+          object,
+          button,
+          animate,
+          parentOpacity,
+          parentOrigin,
+          layerScope,
+          redraw,
+        );
+        tagStageSlot(clip?.viewport ?? wrapper, object);
+      } else {
+        clip?.viewport.remove();
+      }
+      continue;
+    }
+    if (object.pattern < 0) {
+      if (object.children) {
+        const wrapper = await appendChildrenOf(
+          state,
+          targetParent,
+          object,
+          button,
+          animate,
+          parentOpacity,
+          parentOrigin,
+          layerScope,
+          redraw,
+        );
+        tagStageSlot(clip?.viewport ?? wrapper, object);
+      } else {
+        clip?.viewport.remove();
+      }
+      continue;
+    }
+    const frame = object.movie
+      ? {
+          width: object.movie.width,
+          height: object.movie.height,
+          x: 0,
+          y: 0,
+          centerX: 0,
+          centerY: 0,
+          contentBounds: undefined,
+        }
+      : object.type === 11 || object.pattern in object.frames
+        ? object.frames[object.pattern]
+        : (object.frames[object.pattern] = await objectGraphicOf(
+            state,
+            object.name,
+            object.pattern,
+          ));
+    if (!frame) {
+      if (object.children) {
+        const wrapper = await appendChildrenOf(
+          state,
+          targetParent,
+          object,
+          button,
+          animate,
+          parentOpacity,
+          parentOrigin,
+          layerScope,
+          redraw,
+        );
+        tagStageSlot(clip?.viewport ?? wrapper, object);
+      } else {
+        clip?.viewport.remove();
+      }
+      continue;
+    }
+    const sourceBounds = object.sourceClipEnabled ? object.sourceClipBounds : undefined;
+    const content =
+      object.button === undefined
+        ? document.createElement('div')
+        : document.createElement('button');
+    // The outer crop applies to every pattern and intersects the button's alpha hit path.
+    const element = sourceBounds && object.button ? document.createElement('div') : content;
+    if (element !== content) {
+      content.style.cssText =
+        'position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;pointer-events:none';
+      element.append(content);
+    }
+    let canvas: HTMLCanvasElement;
+    let reused: HTMLCanvasElement | undefined;
+    if ('image' in frame) {
+      const bitmap =
+        !object.button &&
+        !object.patternCycle &&
+        !object.intEvents?.has('ch:90') &&
+        typeof ImageBitmap !== 'undefined' &&
+        frame.image instanceof ImageBitmap &&
+        frame.width === frame.image.width &&
+        frame.height === frame.image.height
+          ? frame.image
+          : undefined;
+      if (bitmap) reused = redraw?.take(bitmap, content);
+      canvas = reused ?? nodeOf(state, frame, object.button !== undefined);
+      if (bitmap && !reused) staticBitmaps.set(canvas, bitmap);
+    } else {
+      canvas = document.createElement('canvas');
+      canvas.width = frame.width;
+      canvas.height = frame.height;
+      canvas.style.position = 'absolute';
+      object.movie!.connect(canvas);
+    }
+    if (!reused) {
+      canvas.style.left = '0';
+      canvas.style.top = '0';
+      canvas.style.pointerEvents = 'none';
+    }
+    const placement = computeObjectPlacement(object, frame);
+    element.style.cssText = `position:absolute;left:${placement.placedX}px;top:${placement.placedY}px;width:${frame.width}px;height:${frame.height}px;border:0;padding:0;background:none;pointer-events:none`;
+    applyObjectScaleOf(state, element, object, [placement.pivotX, placement.pivotY]);
+    if (object.name) content.dataset.siglusObject = object.name;
+    tagStageSlot(clip?.viewport ?? element, object);
+    const blendTarget = clip && !object.children ? clip.viewport : element;
+    if (object.blend === 1) blendTarget.style.mixBlendMode = 'plus-lighter';
+    if (object.blend === 2) blendTarget.style.mixBlendMode = 'multiply';
+    if (object.blend === 3) blendTarget.style.mixBlendMode = 'multiply';
+    if (object.blend === 4) blendTarget.style.mixBlendMode = 'screen';
+    applyObjectPositionOf(state, element, object, placement.originX, placement.originY);
+    if (!reused) content.append(canvas);
+    if (object.patternCycle) {
+      const {count, duration, started} = object.patternCycle;
+      const elapsed = performance.now() - started;
+      if (object.pattern < 0 || object.pattern >= count) canvas.style.opacity = '0';
+      for (let index = 0; index < count; index++) {
+        const graphic =
+          index in object.frames
+            ? object.frames[index]
+            : (object.frames[index] = await objectGraphicOf(state, object.name, index));
+        if (!graphic) continue;
+        const image = index === object.pattern ? canvas : nodeOf(state, graphic);
+        if (image !== canvas) content.append(image);
+        image.style.left = `${graphic.x - graphic.centerX - (frame.x - frame.centerX)}px`;
+        image.style.top = `${graphic.y - graphic.centerY - (frame.y - frame.centerY)}px`;
+        image.style.opacity = '0';
+        const animation = image.animate(
+          [
+            {opacity: 1, easing: 'steps(1, jump-end)'},
+            {opacity: 0, offset: 1 / count},
+            {opacity: 0},
+          ],
+          {duration, delay: (index * duration) / count, iterations: Infinity},
+        );
+        animation.currentTime = elapsed + duration;
+      }
+    } else if (!object.movie && object.name && object.intEvents?.has('ch:90')) {
+      const patEv = object.intEvents.get('ch:90')!;
+      const now = performance.now();
+      if (
+        patEv.duration > 0 &&
+        patEv.from !== patEv.target &&
+        (patEv.mode !== 0 || now < patEv.endAt)
+      ) {
+        const step = patEv.target >= patEv.from ? 1 : -1;
+        const seq: number[] = [];
+        for (let p = patEv.from; seq.length < 64; p += step) {
+          if (p >= 0) seq.push(p);
+          if (p === patEv.target) break;
+        }
+        if (patEv.mode === 2 && seq.length > 2) {
+          for (let i = seq.length - 2; i >= 1; i--) seq.push(seq[i]!);
+        }
+        const totalDur = patEv.mode === 2 ? patEv.duration * 2 : patEv.duration;
+        const count = seq.length;
+        if (count > 1 && totalDur > 0) {
+          const elapsed = Math.max(0, now - patEv.started);
+          const seen = new Map<number, HTMLCanvasElement>();
+          for (const p of seq) {
+            if (seen.has(p)) continue;
+            const g =
+              p in object.frames
+                ? object.frames[p]
+                : await objectGraphicOf(state, object.name, p)
+                    .then((graphic) => (object.frames[p] = graphic))
+                    .catch(() => undefined);
+            if (!g) continue;
+            const img = p === object.pattern ? canvas : nodeOf(state, g);
+            if (img !== canvas) {
+              img.style.left = `${g.x - g.centerX - (frame.x - frame.centerX)}px`;
+              img.style.top = `${g.y - g.centerY - (frame.y - frame.centerY)}px`;
+              img.style.pointerEvents = 'none';
+              content.append(img);
+            }
+            seen.set(p, img);
+          }
+          if (seen.size > 0 && !seen.has(object.pattern)) canvas.style.opacity = '0';
+          for (const [pat, img] of seen) {
+            const frames: Keyframe[] = [];
+            for (let idx = 0; idx < count; idx++) {
+              frames.push({
+                offset: idx / count,
+                opacity: seq[idx] === pat ? 1 : 0,
+                easing: 'steps(1, end)',
+              });
+            }
+            frames.push({offset: 1, opacity: seq[count - 1] === pat ? 1 : 0});
+            const animation = img.animate(frames, {
+              duration: totalDur,
+              delay: patEv.delay,
+              iterations: patEv.mode === 0 ? 1 : Infinity,
+              fill: 'both',
+            });
+            animation.currentTime = elapsed;
+          }
+        }
+      }
+    }
+    targetParent.append(element);
+    if (sourceBounds)
+      applyObjectClipOf(
+        state,
+        element,
+        object,
+        'sourceClip',
+        sourceBounds,
+        frame.width,
+        frame.height,
+      );
+    if (content instanceof HTMLButtonElement) {
+      const target = object.buttonCall
+        ? {...object.button!, buttonCall: object.buttonCall}
+        : object.button!;
+      if ('image' in frame) content.style.clipPath = buttonHitPathOf(state, frame, canvas, object);
+      const role = object.name.split('_').at(-1);
+      const supported =
+        !object.name.startsWith('__sys_title_btn_') ||
+        role === 'start' ||
+        role === 'prol' ||
+        role === 'exit' ||
+        role === 'load' ||
+        role === 'music' ||
+        role === 'config';
+      const clickDisabled = Boolean(object.clickDisable);
+      content.disabled = !supported || Boolean(object.disabled) || clickDisabled;
+      content.style.pointerEvents = supported && !clickDisabled ? 'auto' : 'none';
+      content.style.cursor = 'pointer';
+      content.setAttribute(
+        'aria-label',
+        role === 'start'
+          ? 'New Game'
+          : role === 'prol'
+            ? 'Prologue'
+            : role === 'load'
+              ? 'Load Game'
+              : role === 'exit'
+                ? 'Exit'
+                : role === 'music'
+                  ? 'Music'
+                  : role === 'config'
+                    ? 'Configuration'
+                    : object.name,
+      );
+      content.dataset.siglusButton = String(target.id);
+      content.dataset.siglusGroup = String(target.group);
+      const hoverKey = `obj:${layerScope}:${target.group}:${target.id}`;
+      content.dataset.siglusHoverKey = hoverKey;
+      content.inert = state.objectButtonGroups?.has(target.group) === false;
+      if (object.buttonState) content.dataset.siglusButtonState = object.buttonState;
+      const view: ObjectButtonView = {seNo: target.seNo};
+      state.objectButtonViews?.set(content, view);
+      content.addEventListener('pointerenter', () => {
+        if (content.isConnected && !content.closest('[inert]'))
+          trackHoveredButtonOf(state, content);
+      });
+      content.addEventListener('pointerleave', () => {
+        if (
+          content.isConnected &&
+          !content.closest('[inert]') &&
+          state.hoveredObjectButton === content
+        )
+          trackHoveredButtonOf(state, null);
+      });
+      if (
+        target.actionNo !== undefined &&
+        target.actionNo >= 0 &&
+        object.name &&
+        'image' in frame
+      ) {
+        const actionStates = parseButtonActionStates(configOf(state), target.actionNo);
+        const changesGraphic = ({cutOffset, dx, dy, alpha, bright, dark}: ButtonActionState) =>
+          cutOffset !== 0 || dx !== 0 || dy !== 0 || alpha !== 255 || bright !== 0 || dark !== 0;
+        if (Object.values(actionStates).some(changesGraphic)) {
+          let paintGen = 0;
+          const applyBtnState = async (spec: ButtonActionState): Promise<void> => {
+            const gen = ++paintGen;
+            const cut = Math.max(0, object.pattern + spec.cutOffset);
+            let graphic = object.frames[cut];
+            if (!graphic) {
+              graphic = await objectGraphicOf(state, object.name, cut).catch(() => undefined);
+              if (graphic) object.frames[cut] = graphic;
+            }
+            if (gen !== paintGen) return;
+            graphic ??= frame;
+            const ctx = canvas.getContext('2d');
+            ctx?.clearRect(0, 0, canvas.width, canvas.height);
+            if (graphic.width > 0 && graphic.height > 0) ctx?.drawImage(graphic.image, 0, 0);
+            canvas.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
+            canvas.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
+            const br = 1 + spec.bright / 255 - spec.dark / 255;
+            canvas.style.filter =
+              Math.abs(br - 1) > 0.005 ? `brightness(${Math.max(0, br).toFixed(3)})` : '';
+          };
+          const restingState = () =>
+            content.disabled
+              ? actionStates.disable
+              : object.buttonState === 'select'
+                ? actionStates.select
+                : actionStates.normal;
+          // disc-136: anemoi 1.1.141.3 0x6027f7 checks the selected state
+          // before consulting the pointer's hit or push state.
+          view.paint = (state) =>
+            applyBtnState(
+              state === 'rest' || object.buttonState === 'select'
+                ? restingState()
+                : actionStates[state],
+            );
+          const initial = restingState();
+          if (changesGraphic(initial)) await applyBtnState(initial);
+        }
+      }
+      content.addEventListener('pointerup', () => {
+        if (!content.disabled)
+          void view.paint?.(state.hoveredObjectButton === content ? 'hit' : 'rest');
+      });
+      content.addEventListener('click', (event) => {
+        event.stopPropagation();
+        state.stage?.focus({preventScroll: true});
+        if (!object.pushKeep || event.detail === 0) button(target);
+      });
+      content.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || content.disabled || content.closest('[inert]')) return;
+        if (target.seNo !== undefined && target.seNo >= 0)
+          state.onButtonSound?.(target.seNo, 'push');
+        state.pressed = target;
+        void view.paint?.('push');
+        state.heldButton = {
+          pointerId: event.pointerId,
+          pushKeep: object.pushKeep ?? 0,
+          element: content,
+          target,
+          release: () => button(target),
+        };
+        if (object.pushKeep) {
+          state.stage?.setPointerCapture(event.pointerId);
+        }
+      });
+    }
+    if (object.horizontalMotion) {
+      const {from, duration, delay, easing, started} = object.horizontalMotion;
+      const elapsed = Math.max(0, performance.now() - started);
+      if (duration >= 0 && elapsed < duration + delay) {
+        const animation = element.animate(
+          [
+            {translate: `${from - object.x}px 0px`, composite: 'add'},
+            {translate: '0px 0px', composite: 'add'},
+          ],
+          {duration, delay, easing: eventEasing(easing), fill: 'both'},
+        );
+        animation.currentTime = elapsed;
+      }
+    }
+    applyLeafOpacityOf(state, element, object, animate, parentOpacity);
+    if (object.movement) {
+      const [target, time, delay, mode, start] = object.movement;
+      const elapsed =
+        object.movementStarted === undefined
+          ? 0
+          : Math.max(0, performance.now() - object.movementStarted);
+      if (
+        (animate || object.movementStarted !== undefined) &&
+        time >= 0 &&
+        elapsed < time + delay
+      ) {
+        const animation = element.animate(
+          [
+            {translate: `0px ${start}px`, composite: 'add'},
+            {translate: `0px ${target}px`, composite: 'add'},
+          ],
+          {duration: time, delay, easing: eventEasing(mode), fill: 'both'},
+        );
+        animation.currentTime = elapsed;
+      }
+    }
+    if (object.children)
+      await appendChildrenOf(
+        state,
+        targetParent,
+        object,
+        button,
+        animate,
+        parentOpacity,
+        parentOrigin,
+        layerScope,
+        redraw,
+      );
+  }
+}
+
+export async function siglusAppendChildren(
+  state: SiglusDisplayCompositorState,
+  parent: HTMLElement,
+  object: DrawObject,
+  button: (target: NonNullable<DrawObject['button']>) => void,
+  animate: boolean,
+  parentOpacity: readonly string[],
+  parentOrigin: readonly [number, number] = [0, 0],
+  layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
+  redraw?: SiglusLayerRedraw,
+): Promise<HTMLElement> {
+  // Applying the group alpha to its leaves keeps blending in the stage's backdrop.
+  const children = document.createElement('div');
+  children.style.cssText = 'position:absolute;pointer-events:none';
+  applyObjectPositionOf(state, children, object);
+  const childPivot: [number, number] = [object.centerRep?.[0] ?? 0, object.centerRep?.[1] ?? 0];
+  applyObjectScaleOf(state, children, object, childPivot);
+  if (
+    (object.transparency ?? 255) !== 255 ||
+    object.opacity ||
+    object.trOffsets?.length ||
+    object.intEvents?.has('ch:72')
+  ) {
+    const property = '--siglus-group-opacity-' + parentOpacity.length;
+    siglusRegisterAnimatedNumber(property);
+    applyObjectOpacityOf(state, children, object, animate, property);
+    parentOpacity = [...parentOpacity, property];
+  }
+  parent.append(children);
+  const childOffsetX = object.positionOffsets?.x?.reduce((sum, value) => sum + value, 0) ?? 0;
+  const childOffsetY = object.positionOffsets?.y?.reduce((sum, value) => sum + value, 0) ?? 0;
+  const childOrigin: readonly [number, number] = [
+    parentOrigin[0] + object.x + childOffsetX,
+    parentOrigin[1] + object.y + childOffsetY,
+  ];
+  await appendObjectsOf(
+    state,
+    children,
+    orderedObjects(object.children!, false, object.childSortType ?? 0, canPatchSprite),
+    button,
+    animate,
+    parentOpacity,
+    false,
+    childOrigin,
+    layerScope,
+    redraw,
+  );
+  return children;
+}
+
+// Short-name aliases matching the original SiglusDisplay method names,
+// mirroring the alias block in display-stage.ts (slice 20).
+export const show = siglusShow;
+export const showSystemObjects = siglusShowSystemObjects;
+export const preloadObjectGraphics = siglusPreloadObjectGraphics;
+export const drawObjects = siglusDrawObjects;
+export const appendObjects = siglusAppendObjects;
+export const appendChildren = siglusAppendChildren;

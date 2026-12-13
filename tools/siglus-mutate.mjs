@@ -70,6 +70,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-display-input.test.mjs',
   'tests/siglus-display-masks.test.mjs',
   'tests/siglus-display-mwnd.test.mjs',
+  'tests/siglus-display-compositor.test.mjs',
   'tests/siglus-display-object-render.test.mjs',
   'tests/siglus-display-quake.test.mjs',
   'tests/siglus-display-stage.test.mjs',
@@ -288,13 +289,47 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display.selected-button-hover-precedence',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-compositor.ts',
     area: 'display/objbutton',
     description: 'Draw the hovered graphic over a script-selected stage button',
     target:
-      "state === 'rest' || object.buttonState === 'select'\n                  ? restingState()\n                  : actionStates[state]",
+      "state === 'rest' || object.buttonState === 'select'\n                ? restingState()\n                : actionStates[state]",
     replacement:
-      "state === 'rest'\n                  ? restingState()\n                  : actionStates[state]",
+      "state === 'rest'\n                ? restingState()\n                : actionStates[state]",
+  },
+  {
+    id: 'display.compositor-layer-redraw-commit',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'display/compositor',
+    description: 'SiglusLayerRedraw.commit must move reused static bitmaps to their new parents',
+    target: '    for (const [parent, canvas] of this.moves) parent.append(canvas);',
+    replacement: '    void this.moves;',
+  },
+  {
+    id: 'display.compositor-system-stale-draw-guard',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'display/compositor',
+    description: 'showSystemObjects must discard a superseded pending draw generation',
+    target: '  if (systemLayerDrawsOf(state).get(container) !== draw) return;',
+    replacement: '  void draw;',
+  },
+  {
+    id: 'display.compositor-preload-hidden-skip',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'display/compositor',
+    description: 'preloadObjectGraphics must not decode cuts for invisible objects',
+    target: '      if (!object.visible) continue;',
+    replacement: '      if (false) continue;',
+  },
+  {
+    id: 'display.compositor-draw-root-stage-flag',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'display/compositor',
+    description: 'drawObjects must tag root stage slots (draw order/layer/object id)',
+    target:
+      '  await appendObjectsOf(state, next, list, button, animate, [], true, [0, 0], layerScope, redraw);',
+    replacement:
+      '  await appendObjectsOf(state, next, list, button, animate, [], false, [0, 0], layerScope, redraw);',
   },
   {
     id: 'display.object-hover-after-rebuild',

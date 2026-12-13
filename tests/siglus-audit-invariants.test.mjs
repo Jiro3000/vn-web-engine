@@ -2618,8 +2618,13 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
   const displayInputSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display-input.ts'), 'utf8');
   assert.match(commandRouterSrc, /await state\.nextInput\(true\)/);
   assert.match(displayInputSrc, /const pushKey = \(index: number, down: boolean\): void =>/);
-  // 5. Zero-dimension drawImage guards
-  assert.match(displaySrc, /if \(graphic\.width > 0 && graphic\.height > 0\)/);
+  // 5. Zero-dimension drawImage guards (button-state paint body moved to
+  // display-compositor.ts in slice 10; display.ts keeps the delegates)
+  const displayCompositorSrc = fs.readFileSync(
+    path.join(SIGLUS_DIR, 'display-compositor.ts'),
+    'utf8',
+  );
+  assert.match(displayCompositorSrc, /if \(graphic\.width > 0 && graphic\.height > 0\)/);
   // 6. Native 0x6a7cd0 EXCALL wipe isolation: wiping while excallAllocated only updates systemLayer
   assert.match(
     wipePipelineSrc,
@@ -2875,9 +2880,13 @@ test('G00 Type 2 skips 24-byte outer atlas crop table (0x6de310/0x6de430)', () =
   }
 
   // Verify object.text outlines honor their configured shadow mode (0..3, -1 inherits system shadow).
-  const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
+  // (appendObjects body moved to display-compositor.ts in slice 10)
+  const displayCompositorSrc = fs.readFileSync(
+    path.join(SIGLUS_DIR, 'display-compositor.ts'),
+    'utf8',
+  );
   assert.match(
-    displaySrc,
+    displayCompositorSrc,
     /resolvedShadowMode === 3[\s\S]*resolvedShadowMode === 2[\s\S]*resolvedShadowMode === 1/,
   );
 });
