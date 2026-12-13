@@ -35,7 +35,6 @@ import {
   messageFrameWatchers,
   playbackLimits,
   readSyscomMenuFlags,
-  resolveSiglusKoeModeDefault,
   soundLevels,
   soundSwitches,
   syscomMenuFirstMember,
@@ -66,9 +65,13 @@ import type {Argument, SiglusCommand, SiglusVm, Value} from './vm.js';
  *   leaf 0x54ef90 (signed clamp: val<min=>min, val>max=>max): message speed
  *   46 [0..100] at 0x56cb52, auto char wait 51 [0..500] at 0x56cbf5, auto
  *   min wait 54 [0..5000] at 0x56cc3f, voice duck 94 [0..255] at 0x56c757,
- *   volumes [0..255], voice speed 152 [100..300] at 0x56caf8. Resets copy
- *   raw Gameexe cfg fields (e.g. 47 at 0x56cb75, 162 at 0x56cb21).
- * - Koe mode 148 at 0x56c7fd keeps {0,1,2} else stores 0; voice-speed
+ *   volumes [0..255], voice speed 152 [100..300] at 0x56caf8. Resets 52/55
+ *   jmp into the set tails (0x56cc27->0x56cbfb, 0x56cc71->0x56cc45) so they
+ *   clamp too; resets 47/95/162 copy raw cfg fields (0x56cb75, 0x56c797,
+ *   0x56cb21). Fullscreen set 4 (0x56c1f6) acts only on arg 0/1.
+ * - Koe mode 148 at 0x56c7fd keeps {0,1,2} else stores 0; init 149 at
+ *   0x56c823 copies cfg+0xf858 raw (preset 0 at 0x695874, never re-stored or
+ *   parsed in 1.1.141.3). Voice-speed
  *   switches 153..161 at 0x56ca17..0x56caf3 are plain bool bytes.
  * - Font cases 283..308/326 at 0x56d327..0x56d47c copy cfg name/bold/
  *   shadow fields; 285 (0x56d389) exact-searches the registered font list.
@@ -924,8 +927,17 @@ export async function siglusSyscomCommand(
     return 0;
   }
   if (member === 4 || member === 99) {
-    state.screenSettings.fullscreen =
-      member === 4 ? Boolean(n(0)) : state.defaultScreenSettings.fullscreen;
+    if (member === 4) {
+      // 1.1.141.3 0x56c1f6: arg 0 -> windowed leaf 0x6241e0, arg 1 -> fullscreen
+      // leaf 0x6242e0, any other value jumps straight to the success tail
+      // 0x56db0f (no state change, no apply). Boolean(n(0)) wrongly mapped
+      // out-of-range args such as 2 or -1 to fullscreen.
+      const arg = n(0) | 0;
+      if (arg !== 0 && arg !== 1) return 0;
+      state.screenSettings.fullscreen = arg === 1;
+    } else {
+      state.screenSettings.fullscreen = state.defaultScreenSettings.fullscreen;
+    }
     state.screenSettings.fullscreenLayout = windowDisplayOf(state).fullscreenLayout;
     applyScreenSettingsOf(state);
     persistOptionsOf(state);
@@ -1502,10 +1514,17 @@ export async function siglusSyscomCommand(
   }
   if (member === 222) return Number(state.userMessageHidden);
   if (member === 148 || member === 149) {
-    // 1.1.141.3 0x56c7fd: set_koe_mode clamps any value outside {0, 1, 2} to 0.
-    // 1.1.141.3 0x56c823: init_koe_mode resets to G_gameexe_config+0xf858 (CONFIG.KOE_MODE).
-    const mode = member === 148 ? n(0) | 0 : resolveSiglusKoeModeDefault(state.game?.config);
-    state.voiceMode = mode === 0 || mode === 1 || mode === 2 ? mode : 0;
+    // 1.1.141.3 0x56c7fd: set_koe_mode keeps {0, 1, 2}, anything else stores 0.
+    // 1.1.141.3 0x56c823: init_koe_mode copies cfg+0xf858 RAW (no {0,1,2}
+    // re-clamp). That field is preset 0 at 0x695874 and never stored again
+    // in 1.1.141.3 (the binary contains no KOE_MODE key string), so a real
+    // Gameexe always inits to 0; plain states read the map key as the field.
+    if (member === 149) {
+      state.voiceMode = configIntPrefix(state.game?.config?.get('CONFIG.KOE_MODE'), 0);
+    } else {
+      const mode = n(0) | 0;
+      state.voiceMode = mode === 0 || mode === 1 || mode === 2 ? mode : 0;
+    }
     return 0;
   }
   if (member === 150) return state.voiceMode;
@@ -1557,22 +1576,35 @@ export async function siglusSyscomCommand(
   if (member === 53) return state.playback.autoCharacterWait;
   if (member === 56) return state.playback.autoMinimumWait;
   if (member === 51 || member === 52) {
+    // Native reset 52 (0x56cc1b) loads cfg+0xf840 then jmps into the set tail
+    // at 0x56cbfb, so the Gameexe value passes through the same [0..500]
+    // clamp leaf 0x54ef90 as an explicit set (unlike message-speed reset 47
+    // at 0x56cb75, which copies cfg+0xf838 raw).
     setPlaybackOptionOf(
       state,
       'autoCharacterWait',
-      member === 51
-        ? Math.max(0, Math.min(playbackLimits.autoCharacterWait, n(0)))
-        : state.playbackDefaults.autoCharacterWait,
+      Math.max(
+        0,
+        Math.min(
+          playbackLimits.autoCharacterWait,
+          member === 51 ? n(0) : state.playbackDefaults.autoCharacterWait,
+        ),
+      ),
     );
     return 0;
   }
   if (member === 54 || member === 55) {
+    // Native reset 55 (0x56cc65) likewise jmps to 0x56cc45: clamp [0..5000].
     setPlaybackOptionOf(
       state,
       'autoMinimumWait',
-      member === 54
-        ? Math.max(0, Math.min(playbackLimits.autoMinimumWait, n(0)))
-        : state.playbackDefaults.autoMinimumWait,
+      Math.max(
+        0,
+        Math.min(
+          playbackLimits.autoMinimumWait,
+          member === 54 ? n(0) : state.playbackDefaults.autoMinimumWait,
+        ),
+      ),
     );
     return 0;
   }

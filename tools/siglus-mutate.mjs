@@ -47,6 +47,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-native-contracts.test.mjs',
   'tests/siglus-contracts-object-core.test.mjs',
   'tests/siglus-contracts-object-media.test.mjs',
+  'tests/siglus-contracts-syscom-config.test.mjs',
   'tests/siglus-syscom-commands.test.mjs',
   'tests/siglus-nwa.test.mjs',
   'tests/siglus-omv.test.mjs',
@@ -3003,6 +3004,291 @@ export const MUTATION_CATALOG = [
     description: 'Repeated line-head openers deepen hanging indent (0x5ee9aa chain)',
     target: '} else if (state.indentMoji === code) {\n      state.indentCnt++;',
     replacement: '} else if (state.indentMoji === code) {\n      state.indentCnt--;',
+  },
+  // --- syscomcfg (08-contracts-syscom-config): root-63 config/playback/
+  // volume/sound_onoff/voice/koe_mode/jitan/font/screen/cursor-hide/
+  // dialog-confirm/extra switches pinned in
+  // tests/siglus-contracts-syscom-config.test.mjs (dispatcher 0x569f60,
+  // jump table 0x56db3c, clamp leaf 0x54ef90) ---
+  {
+    id: 'syscomcfg.fullscreen-arg-gate',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'set_fullscreen (4 -> 0x56c1f6) acts only on arg 0/1; other args hit the success tail with no state change',
+    target: '      if (arg !== 0 && arg !== 1) return 0;',
+    replacement: '      if (false) return 0;',
+  },
+  {
+    id: 'syscomcfg.auto-char-reset-raw',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'init_auto_char_wait (52 -> 0x56cc1b) jmps into the set tail at 0x56cbfb, so the cfg value clamps [0..500]',
+    target:
+      '      Math.max(\n        0,\n        Math.min(\n          playbackLimits.autoCharacterWait,\n          member === 51 ? n(0) : state.playbackDefaults.autoCharacterWait,\n        ),\n      ),',
+    replacement:
+      '      member === 51\n        ? Math.max(0, Math.min(playbackLimits.autoCharacterWait, n(0)))\n        : state.playbackDefaults.autoCharacterWait,',
+  },
+  {
+    id: 'syscomcfg.auto-min-reset-raw',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'init_auto_min_wait (55 -> 0x56cc65) jmps into the set tail at 0x56cc45, so the cfg value clamps [0..5000]',
+    target:
+      '      Math.max(\n        0,\n        Math.min(\n          playbackLimits.autoMinimumWait,\n          member === 54 ? n(0) : state.playbackDefaults.autoMinimumWait,\n        ),\n      ),',
+    replacement:
+      '      member === 54\n        ? Math.max(0, Math.min(playbackLimits.autoMinimumWait, n(0)))\n        : state.playbackDefaults.autoMinimumWait,',
+  },
+  {
+    id: 'syscomcfg.msg-speed-reset-clamp',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'init_message_speed (47 -> 0x56cb75) copies cfg+0xf838 RAW, unlike the clamped set (46)',
+    target: '        : state.playbackDefaults.messageSpeed,',
+    replacement:
+      '        : Math.max(0, Math.min(playbackLimits.messageSpeed, state.playbackDefaults.messageSpeed)),',
+  },
+  {
+    id: 'syscomcfg.duck-reset-clamp',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'init_voice_duck_level (95 -> 0x56c797) copies cfg+0xf7d8 RAW, unlike the clamped set (94)',
+    target: '        : state.playbackDefaults.voiceDuckLevel,',
+    replacement: '        : Math.max(0, Math.min(255, state.playbackDefaults.voiceDuckLevel)),',
+  },
+  {
+    id: 'syscomcfg.koe-init-raw-copy',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'init_koe_mode (149 -> 0x56c823) copies cfg+0xf858 raw with no {0,1,2} re-clamp (field preset 0 at 0x695874)',
+    target: "state.voiceMode = configIntPrefix(state.game?.config?.get('CONFIG.KOE_MODE'), 0);",
+    replacement: 'state.voiceMode = 0;',
+  },
+  {
+    id: 'syscomcfg.voice-speed-clamp-max',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'set_voice_speed (152 -> 0x56caf8) clamps [100..300] via leaf 0x54ef90 (ecx=0x64, push 0x12c)',
+    target: 'Math.max(100, Math.min(300, n(0) | 0))',
+    replacement: 'Math.max(100, Math.min(500, n(0) | 0))',
+  },
+  {
+    id: 'syscomcfg.voice-speed-reset-preset',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'init_voice_speed (162 -> 0x56cb21) copies cfg+0xf854 preset 100 (0x69586a), not 300',
+    target: '    state.voiceSpeedRate = member === 152 ? Math.max(100, Math.min(300, n(0) | 0)) : 100;',
+    replacement:
+      '    state.voiceSpeedRate = member === 152 ? Math.max(100, Math.min(300, n(0) | 0)) : 300;',
+  },
+  {
+    id: 'syscomcfg.jitan-reset-clears',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'init_voice_speed_switch (154/157/160 -> 0x56ca31..) copies cfg preset byte 0 (+0xf850..52), clearing the switch',
+    target: '    state.voiceSpeedSwitches[index] = op === 0 ? Boolean(n(0)) : false;',
+    replacement: '    state.voiceSpeedSwitches[index] = op === 0 ? Boolean(n(0)) : true;',
+  },
+  {
+    id: 'syscomcfg.volume-reset-forward',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'init volume levels (40/24/27/30/33/264 -> 0x56c47e..) forward undefined so audio restores the cfg dword',
+    target: '      state.audio.setLevel(kind, member === set ? n(0) : undefined);',
+    replacement: '      state.audio.setLevel(kind, member === set ? n(0) : 0);',
+  },
+  {
+    id: 'syscomcfg.sound-switch-reset-forward',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'init sound onoff (101..105/267 -> 0x56c52f..) forwards undefined so audio restores the cfg byte',
+    target: '      state.audio.setEnabled(kind, member === reset ? undefined : Boolean(n(0)));',
+    replacement: '      state.audio.setEnabled(kind, member === reset ? false : Boolean(n(0)));',
+  },
+  {
+    id: 'syscomcfg.sound-onoff-init-true',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'init_sound_onoff (281 -> 0x56c5d1) writes byte 1 at +0xed+ch, not 0',
+    target: '    state.audio.setSoundEnabled(n(0), member === 280 ? Boolean(n(1)) : true);',
+    replacement: '    state.audio.setSoundEnabled(n(0), member === 280 ? Boolean(n(1)) : false);',
+  },
+  {
+    id: 'syscomcfg.font-bold-setne',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description: 'set_font_bold (296 -> 0x56d3eb) stores setne(arg), so 5 reads back 1',
+    target: '    state.messageFont.bold = Boolean(n(0));',
+    replacement: '    state.messageFont.bold = n(0) === 1;',
+  },
+  {
+    id: 'syscomcfg.font-shadow-raw',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'set_font_shadow (297 -> 0x56d43a) stores the raw dword at +0x138, negatives included',
+    target: '    state.messageFont.shadow = n(0) | 0;',
+    replacement: '    state.messageFont.shadow = Math.max(0, n(0) | 0);',
+  },
+  {
+    id: 'syscomcfg.font-search-exact',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'check_font_name (285 -> 0x56d389) exact-searches the registered font list (leaf 0x53df10), case-sensitive',
+    target: 'font.name === s(0)',
+    replacement: 'font.name.toLowerCase() === s(0).toLowerCase()',
+  },
+  {
+    id: 'syscomcfg.dialog-init-preset',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'init_dialog_confirm (108 -> 0x56d08d) copies cfg byte +0x145f4 whose preset word is 1 (0x696189)',
+    target: '    state.dialogConfirmEnabled = member === 80 ? Boolean(n(0)) : true;',
+    replacement: '    state.dialogConfirmEnabled = member === 80 ? Boolean(n(0)) : false;',
+  },
+  {
+    id: 'syscomcfg.cursor-hide-time-trunc',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'set_mouse_cursor_hide_time (317 -> 0x56ccd8) stores the int32 dword at +0x150 (truncation)',
+    target: '    state.mouseCursorHideTime = member === 317 ? n(0) | 0 : undefined;',
+    replacement: '    state.mouseCursorHideTime = member === 317 ? n(0) : undefined;',
+  },
+  {
+    id: 'syscomcfg.local-switch-default-field',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'get_local_extra_switch (301 -> leaf 0x66cbe0) falls back to field 2 default_onoff of SYSCOMMENU.LOCAL_EXTRA_SWITCH.%03d',
+    target: '      return state.localExtraSwitches.get(idx) ?? cfgField(2);',
+    replacement: '      return state.localExtraSwitches.get(idx) ?? cfgField(1);',
+  },
+  {
+    id: 'syscomcfg.local-switch-set-bound',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'set_local_extra_switch (300 -> 0x56a461) bounds idx unsigned <=3 (cmp 3, ja success)',
+    target:
+      '      if (idx >= 0 && idx <= 3) state.localExtraSwitches.set(idx, Number(Boolean(n(1))));',
+    replacement:
+      '      if (idx >= 0 && idx <= 4) state.localExtraSwitches.set(idx, Number(Boolean(n(1))));',
+  },
+  {
+    id: 'syscomcfg.local-mode-value-raw',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'set_local_extra_mode (23 -> 0x56a564) stores the raw dword at +0x34+8*idx, not a boolean',
+    target: '      if (idx >= 0 && idx <= 3) state.localExtraModeValues.set(idx, n(1) | 0);',
+    replacement:
+      '      if (idx >= 0 && idx <= 3) state.localExtraModeValues.set(idx, Number(Boolean(n(1))));',
+  },
+  {
+    id: 'syscomcfg.local-mode-default-field',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'get_local_extra_mode (57 -> 0x56a587) falls back to field 2 default_value of SYSCOMMENU.LOCAL_EXTRA_MODE.%03d',
+    target: '      return state.localExtraModeValues.get(idx) ?? cfgField(2);',
+    replacement: '      return state.localExtraModeValues.get(idx) ?? cfgField(0);',
+  },
+  {
+    id: 'syscomcfg.global-switch-get-bound',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'get_global_extra_switch (17 -> 0x56cf96) bounds slot signed < vector size 4 (preset CNT at 0x695b04) else 0',
+    target:
+      '      return Number(slot >= 0 && slot <= 3 ? globalExtraSwitchOf(state, slot) : false);',
+    replacement:
+      '      return Number(slot >= 0 && slot <= 4 ? globalExtraSwitchOf(state, slot) : false);',
+  },
+  {
+    id: 'syscomcfg.global-mode-set-raw',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'set_global_extra_mode (164 -> 0x56cfba) stores the raw dword in the +0x188 vector, not a boolean',
+    target: '      if (member === 164) map.set(idx, n(1) | 0);',
+    replacement: '      if (member === 164) map.set(idx, Number(Boolean(n(1))));',
+  },
+  {
+    id: 'syscomcfg.object-disp-set-setne',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'set_object_disp_flag (189 -> 0x56ce7b) stores setne(arg) byte in the +0x170 vector',
+    target: '      if (member === 189) map.set(idx, Number(Boolean(n(1))));',
+    replacement: '      if (member === 189) map.set(idx, n(1) | 0);',
+  },
+  {
+    id: 'syscomcfg.system-extra-count-max',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'SYSTEM.EXTRA_INT_VALUE.CNT loader-validates [0..256] inclusive (0x69a3ea push 0x100, leaf 0x6a2d80); 256 admits idx 255',
+    target: '  return cnt >= 0 && cnt <= 256 ? cnt : 0;',
+    replacement: '  return cnt >= 0 && cnt < 256 ? cnt : 0;',
+  },
+  {
+    id: 'syscomcfg.init5-clears-local-mode',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'player/syscom',
+    description:
+      'init_syscom_flag (5 -> leaf 0x66b460) restores local extra mode state from cfg, clearing runtime values',
+    target: '    state.localExtraModeValues?.clear();',
+    replacement: '    void 0;',
+  },
+  {
+    id: 'syscomcfg.state-auto-char-limit',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'player/syscom',
+    description:
+      'playbackLimits.autoCharacterWait is the native clamp 500 (push 0x1f4 at 0x56cbfb, leaf 0x54ef90)',
+    target: '  messageSpeed: 100,\n  autoCharacterWait: 500,\n  autoMinimumWait: 5000,',
+    replacement: '  messageSpeed: 100,\n  autoCharacterWait: 1000,\n  autoMinimumWait: 5000,',
+  },
+  {
+    id: 'syscomcfg.state-duck-limit',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'player/syscom',
+    description:
+      'playbackLimits.voiceDuckLevel is the native clamp 255 (push 0xff at 0x56c75c, leaf 0x54ef90)',
+    target: '  autoMinimumWait: 5000,\n  voiceDuckLevel: 255,',
+    replacement: '  autoMinimumWait: 5000,\n  voiceDuckLevel: 100,',
+  },
+  {
+    id: 'syscomcfg.state-init-autochar-preset',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'player/syscom',
+    description:
+      'siglusInitDefaults autoCharacterWait preset is 70 (cfg+0xf840 preset at 0x695835 remapped to runtime defaults)',
+    target: '      autoCharacterWait: 70,',
+    replacement: '      autoCharacterWait: 700,',
+  },
+  {
+    id: 'syscomcfg.state-init-shadow-range',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'player/syscom',
+    description:
+      'CONFIG.FONT.SHADOW loader-validates unsigned 0..3 else preset 2 (stored at 0x69b182 region)',
+    target: '    fontShadow: shadowValue >= 0 && shadowValue <= 3 ? shadowValue : 2,',
+    replacement: '    fontShadow: shadowValue >= 0 && shadowValue <= 9 ? shadowValue : 2,',
   },
 ];
 
