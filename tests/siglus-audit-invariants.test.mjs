@@ -2604,8 +2604,10 @@ test('Full-route crawl regressions: frame_action owner ref, mask intevents, skip
     /return siglusMessageSkipping\(this as unknown as SiglusMwndFlowState\);/,
   );
   // 4. input.next yields a frame even outside system scenes & keys record outside systemInput
+  //    (DOM wiring body moved to display-input.ts in slice 19; display.ts keeps delegates)
+  const displayInputSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display-input.ts'), 'utf8');
   assert.match(playerSrc, /await this\.nextInput\(true\)/);
-  assert.match(displaySrc, /const pushKey = \(index: number, down: boolean\): void =>/);
+  assert.match(displayInputSrc, /const pushKey = \(index: number, down: boolean\): void =>/);
   // 5. Zero-dimension drawImage guards
   assert.match(displaySrc, /if \(graphic\.width > 0 && graphic\.height > 0\)/);
   // 6. Native 0x6a7cd0 EXCALL wipe isolation: wiping while excallAllocated only updates systemLayer

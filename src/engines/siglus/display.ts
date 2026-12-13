@@ -18,16 +18,11 @@ import {readSiglusToneCurves, type SiglusToneCurve} from '../../formats/siglus/t
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
 import {captureLayers} from './capture.js';
 import {
-  clearSiglusKeyBank,
-  clearSiglusMouseKeys,
   consumeSiglusKeyHold,
   consumeSiglusMouseHold,
   createSiglusMouseKeyState,
   readSiglusMouseButtonState,
   readSiglusVirtualKeyState,
-  recordSiglusKeyEvent,
-  sampleSiglusKeyBank,
-  sampleSiglusMouseKeys,
   type SiglusDownUpPhase,
   type SiglusKeyBankState,
   type SiglusMouseKeyState,
@@ -356,6 +351,64 @@ import {
   type SiglusEditBoxEntry,
   type SiglusHistoryLayout,
 } from './display-ui.js';
+import {
+  siglusButtonState,
+  siglusClearInput,
+  siglusClearKeyInput,
+  siglusClearMouseInput,
+  siglusConsumePointer,
+  siglusDisplayButtonHitPath,
+  siglusEnterButtonHover,
+  siglusGuardPointerClick,
+  siglusHandleStageFocusOut,
+  siglusHasTextSelection,
+  siglusLeaveButtonHover,
+  siglusMovePointer,
+  siglusPointerConsumed,
+  siglusPreserveStageFocus,
+  siglusRecordKeyInput,
+  siglusRecordReleaseGesture,
+  siglusSampleInput,
+  siglusSampleKeyInput,
+  siglusSampleMouseInput,
+  siglusSyncHoverAfterDomUpdate,
+  siglusSyncObjectButtonGroups,
+  siglusTrackHoveredButton,
+  siglusTrackPointer,
+  siglusWireDisplayInput,
+  type SiglusDisplayInputState,
+  type SiglusDisplayInputWiring,
+  type SiglusDisplayObjectButtonView,
+} from './display-input.js';
+export {
+  siglusButtonState,
+  siglusClearInput,
+  siglusClearKeyInput,
+  siglusClearMouseInput,
+  siglusConsumePointer,
+  siglusDisplayButtonHitPath,
+  siglusEnterButtonHover,
+  siglusGuardPointerClick,
+  siglusHandleStageFocusOut,
+  siglusHasTextSelection,
+  siglusLeaveButtonHover,
+  siglusMovePointer,
+  siglusPointerConsumed,
+  siglusPreserveStageFocus,
+  siglusRecordKeyInput,
+  siglusRecordReleaseGesture,
+  siglusSampleInput,
+  siglusSampleKeyInput,
+  siglusSampleMouseInput,
+  siglusSyncHoverAfterDomUpdate,
+  siglusSyncObjectButtonGroups,
+  siglusTrackHoveredButton,
+  siglusTrackPointer,
+  siglusWireDisplayInput,
+  type SiglusDisplayInputState,
+  type SiglusDisplayInputWiring,
+  type SiglusDisplayObjectButtonView,
+};
 export {
   siglusClearEditBoxInputs,
   siglusClearEdits,
@@ -782,365 +835,61 @@ export class SiglusDisplay {
       false,
     );
     this.windowDisplay.configure({width, height, fullscreen: false});
-    this.click = () => {
-      if (this.hasTextSelection()) return;
-      this.advance();
-    };
-    const pushKey = (index: number, down: boolean): void => {
-      const pending = this.keys[index]!.pending;
-      if (pending.length >= 8) pending.shift();
-      pending.push(down);
-    };
-    this.pointerDown = (event) => {
-      if (event.button === 0 || event.button === 2) {
-        if (this.systemInput && !(event.target as Element).closest('[data-siglus-button]')) {
-          this.stage.setPointerCapture(event.pointerId);
-        }
-        this.buttonPointers.set(event.button, event.pointerId);
-        pushKey(event.button === 0 ? 0 : 1, true);
-      }
-      if (event.button !== 0) return;
-      if (this.hasTextSelection()) {
-        this.stage.ownerDocument.getSelection()?.removeAllRanges();
-        return;
-      }
-      const target = event.target as Element | null;
-      if (
-        event.isTrusted &&
-        event.isPrimary &&
-        event.pointerType === 'mouse' &&
-        !event.defaultPrevented &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.metaKey &&
-        !event.shiftKey &&
-        !this.systemInput &&
-        target &&
-        !this.message.contains(target) &&
-        !target.closest('button, a, input, textarea, select, label, [contenteditable]') &&
-        canAdvanceDialogueOnPress?.()
-      ) {
-        this.consumePointer(event.pointerId);
-        this.advance();
-      }
-    };
-    this.key = (event) => {
-      const vk = this.recordKeyInput(event);
-      if (vk < 0) return;
-      if (this.disabledShortcutKeys.has(vk)) {
-        event.preventDefault();
-        return;
-      }
-      if (
-        event.key === ' ' &&
-        event.type === 'keydown' &&
-        event.target === this.stage &&
-        !event.repeat &&
-        !this.systemInput &&
-        toggleHideMessage?.()
-      ) {
-        event.preventDefault();
-        return;
-      }
-      const keyIndex =
-        event.key === 'Escape' ? 1 : event.key === 'Enter' || event.key === ' ' ? 0 : -1;
-      if (
-        event.key === 'Escape' &&
-        event.type === 'keydown' &&
-        event.target === this.stage &&
-        !event.repeat &&
-        cancel()
-      ) {
-        event.preventDefault();
-        return;
-      }
-      if (this.systemInput && event.target === this.stage && keyIndex !== -1) {
-        event.preventDefault();
-        return;
-      }
-      if (event.key === 'Control') skip(event.type === 'keydown' && !this.hasTextSelection());
-      if (
-        event.type === 'keydown' &&
-        (event.key === 'Enter' || event.key === ' ') &&
-        event.target === this.stage &&
-        !event.repeat
-      ) {
-        event.preventDefault();
-        this.advance();
-      }
-    };
-    this.stage.tabIndex = 0;
-    this.stage.addEventListener(
-      'pointerdown',
-      (event) => {
-        // Drop only this pointer's stale consumption (pointerIds are reused);
-        // another in-flight press keeps its trailing-click ownership.
-        if (event.button === 0) this.consumedPointers.delete(event.pointerId);
-      },
-      {capture: true, signal},
-    );
-    this.stage.addEventListener('click', (event) => this.guardPointerClick(event), {
-      capture: true,
+    const wired = siglusWireDisplayInput(this as unknown as SiglusDisplayInputState, {
       signal,
+      advance,
+      skip,
+      cancel,
+      toggleHideMessage,
+      canAdvanceDialogueOnPress,
     });
-    this.stage.addEventListener('click', this.click);
-    this.stage.addEventListener('pointerdown', this.pointerDown);
-    this.stage.addEventListener('pointerenter', (event) => this.trackPointer(event));
-    this.stage.addEventListener('pointermove', (event) => this.trackPointer(event));
-    this.stage.addEventListener('pointerdown', (event) => this.trackPointer(event));
-    this.stage.addEventListener('pointerleave', () => {
-      this.pointer = [-1, -1];
-      this.trackHoveredButton(null);
-    });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
-      this.stage.addEventListener(type, (event) => {
-        const wasLeftPointer = this.buttonPointers.get(0) === event.pointerId;
-        if (type === 'pointerup' && this.buttonPointers.get(event.button) === event.pointerId) {
-          this.buttonPointers.delete(event.button);
-          pushKey(event.button === 0 ? 0 : 1, false);
-        }
-        if (type === 'pointercancel') {
-          this.consumedPointers.delete(event.pointerId);
-          // Only a cancel for a tracked pointer resets held input; an unrelated
-          // touch cancel must not drop the other pointer's press.
-          if (
-            !wasLeftPointer &&
-            this.buttonPointers.get(2) !== event.pointerId &&
-            this.heldButton?.pointerId !== event.pointerId
-          )
-            return;
-          this.clearMouseInput(true);
-          return;
-        }
-        // heldButton is only ever armed by a left-button content pointerdown.
-        if (event.button !== 0) return;
-        if (wasLeftPointer || this.heldButton?.pointerId === event.pointerId)
-          this.pressed = undefined;
-        const held = this.heldButton;
-        if (held?.pointerId !== event.pointerId) return;
-        this.heldButton = undefined;
-        if (type === 'pointerup') {
-          this.trackPointer(event);
-          if (
-            held.pushKeep ||
-            (!held.element.isConnected &&
-              this.hovered?.id === held.target.id &&
-              this.hovered?.group === held.target.group)
-          ) {
-            this.consumePointer(event.pointerId);
-            held.release();
-          }
-        }
-      });
-    const onWindowPointerEnd = (event: PointerEvent) => {
-      if (this.stage.contains(event.target as Node | null)) return;
-      if (event.type === 'pointercancel') {
-        if (
-          this.buttonPointers.get(0) === event.pointerId ||
-          this.buttonPointers.get(2) === event.pointerId
-        )
-          this.clearMouseInput(true);
-        return;
-      }
-      if (this.buttonPointers.get(event.button) !== event.pointerId) return;
-      this.buttonPointers.delete(event.button);
-      this.onMouseReset?.();
-      pushKey(event.button === 0 ? 0 : 1, false);
-      // A right-button release outside the stage shares the mouse pointerId but
-      // must not clear the left button's pressed/held state.
-      if (event.button === 0) this.pressed = undefined;
-      if (event.button === 0 && this.heldButton?.pointerId === event.pointerId)
-        this.heldButton = undefined;
-    };
-    const doc = this.stage.ownerDocument;
-    const view = doc.defaultView;
-    view?.addEventListener('pointerup', onWindowPointerEnd, {signal});
-    view?.addEventListener('pointercancel', onWindowPointerEnd, {signal});
-    const deactivate = () => {
-      skip(false);
-      this.clearInput(true);
-    };
-    view?.addEventListener('blur', deactivate, {signal});
-    doc.addEventListener(
-      'visibilitychange',
-      () => {
-        if (doc.hidden) deactivate();
-      },
-      {signal},
-    );
-    this.stage.addEventListener('contextmenu', (event) => {
-      if (!this.hasTextSelection() && cancel()) {
-        event.preventDefault();
-        return;
-      }
-      if (this.systemInput) event.preventDefault();
-    });
-    this.stage.addEventListener(
-      'wheel',
-      (event) => {
-        if (!event.deltaY) return;
-        // Native 0x6c0f70 accumulates mouse.wheel (46.5) unconditionally for any script polling
-        // input (including minigames outside modal/objbtngroup contexts); preventDefault during
-        // active UI/button capture.
-        if (this.systemInput || this.objectButtonGroups?.size) event.preventDefault();
-        // Native Siglus mouse.wheel (46.5) is positive on wheel-down (next page / scroll down)
-        // and negative on wheel-up (prev page / scroll up), matching DOM deltaY sign.
-        this.wheelDelta += Math.sign(event.deltaY);
-      },
-      {passive: false},
-    );
-    this.stage.addEventListener('keydown', this.key);
-    this.stage.addEventListener('keyup', this.key);
-    this.stage.addEventListener('focusout', (event) => this.handleStageFocusOut(event, skip));
-    this.stage.focus({preventScroll: true});
+    this.click = wired.click;
+    this.pointerDown = wired.pointerDown;
+    this.key = wired.key;
   }
 
   private handleStageFocusOut(event: FocusEvent, skip: (active: boolean) => void): void {
-    if (this.stage.contains(event.relatedTarget as Node | null)) return;
-    // Layer replacement restores focus synchronously after the focused control is removed.
-    queueMicrotask(() => {
-      const doc = this.stage.ownerDocument;
-      if (this.signal?.aborted || (doc.hasFocus() && this.stage.contains(doc.activeElement)))
-        return;
-      skip(false);
-      this.clearInput(true);
-    });
+    siglusHandleStageFocusOut(this as unknown as SiglusDisplayInputState, event, skip);
   }
 
   private preserveStageFocus(mutate: () => void): void {
-    const doc = this.stage.ownerDocument;
-    const hadFocus = this.stage.contains(doc.activeElement);
-    mutate();
-    if (hadFocus && !this.stage.contains(doc.activeElement)) {
-      this.stage.focus({preventScroll: true});
-    }
+    siglusPreserveStageFocus(this as unknown as SiglusDisplayInputState, mutate);
   }
 
   private hasTextSelection(): boolean {
-    const selection = this.stage.ownerDocument.getSelection();
-    return Boolean(
-      selection && !selection.isCollapsed && this.message.contains(selection.anchorNode),
-    );
+    return siglusHasTextSelection(this as unknown as SiglusDisplayInputState);
   }
 
   private trackPointer(event: PointerEvent): void {
-    const bounds = this.stage.getBoundingClientRect();
-    this.pointer = [
-      Math.trunc(((event.clientX - bounds.left) * this.width) / bounds.width),
-      Math.trunc(((event.clientY - bounds.top) * this.height) / bounds.height),
-    ];
-    let target = event.target as Element | null;
-    // A layer rebuild between pointerdown and pointerup retargets the release to
-    // the common ancestor instead of the replacement control. Re-hit-test on
-    // release (and whenever the target vanished) so hover follows the new node.
-    if (
-      target === this.stage ||
-      !target?.isConnected ||
-      (event.type === 'pointerup' && !target?.closest?.('[data-siglus-button]'))
-    ) {
-      const hit = this.stage.ownerDocument.elementFromPoint?.(event.clientX, event.clientY);
-      if (hit && this.stage.contains(hit)) target = hit;
-      else if (target === this.stage || !target?.isConnected) target = null;
-    }
-    this.trackHoveredButton(target);
+    siglusTrackPointer(this as unknown as SiglusDisplayInputState, event);
   }
 
   movePointer(x: number, y: number): void {
-    const bounds = this.stage.getBoundingClientRect();
-    this.pointer = [x | 0, y | 0];
-    const target = this.stage.ownerDocument.elementFromPoint(
-      bounds.left + (x * bounds.width) / this.width,
-      bounds.top + (y * bounds.height) / this.height,
-    );
-    this.trackHoveredButton(target && this.stage.contains(target) ? target : null);
+    siglusMovePointer(this as unknown as SiglusDisplayInputState, x, y);
   }
 
   private trackHoveredButton(target: Element | null): void {
-    const button = target?.closest<HTMLButtonElement>('[data-siglus-button]');
-    const activeButton =
-      button && !button.disabled && !button.closest('[inert]') ? button : undefined;
-    this.hovered = activeButton
-      ? {
-          id: Number(activeButton.dataset.siglusButton),
-          group: Number(activeButton.dataset.siglusGroup),
-        }
-      : undefined;
-    const wakuButton = activeButton
-      ? undefined
-      : target?.closest<HTMLButtonElement>('[data-siglus-waku-button]');
-    const activeWaku =
-      wakuButton && !wakuButton.disabled && !wakuButton.closest('[inert]') ? wakuButton : undefined;
-    const controlKey = activeButton?.dataset.siglusHoverKey ?? activeWaku?.dataset.siglusHoverKey;
-    if (
-      !controlKey ||
-      (this.hoveredControlKey !== undefined && this.hoveredControlKey !== controlKey)
-    ) {
-      this.hoveredControlKey = undefined;
-    }
-
-    // disc-135: anemoi 1.1.141.3 0x689020 and 0x6027f7..0x60286d read
-    // the current hit/push state on draw. Re-hit-test a mounted page before highlighting it.
-    const previous = this.hoveredObjectButton;
-    const view = activeButton && this.objectButtonViews?.get(activeButton);
-    this.hoveredObjectButton = activeButton;
-    if (previous !== activeButton) {
-      if (previous?.isConnected) {
-        void this.objectButtonViews?.get(previous)?.paint?.('rest');
-      }
-      if (this.hovered) {
-        const pressed =
-          this.pressed?.group === this.hovered.group && this.pressed?.id === this.hovered.id;
-        void view?.paint?.(pressed ? 'push' : 'hit');
-      }
-    }
-    if (controlKey && view) this.enterButtonHover(controlKey, view.seNo);
+    siglusTrackHoveredButton(this as unknown as SiglusDisplayInputState, target);
   }
 
   private enterButtonHover(key: string, seNo: number | undefined): void {
-    if (this.hoveredControlKey === key) return;
-    this.hoveredControlKey = key;
-    if (seNo !== undefined && seNo >= 0) this.onButtonSound?.(seNo, 'hit');
+    siglusEnterButtonHover(this as unknown as SiglusDisplayInputState, key, seNo);
   }
 
   private leaveButtonHover(key: string, element: HTMLElement): void {
-    // Layer rebuilds mark the outgoing layer inert and detach old <button> nodes;
-    // ignore synthetic leave events from replaced nodes so stationary hover stays active.
-    if (!element.isConnected || element.closest('[inert]')) return;
-    if (this.hoveredControlKey === key) this.hoveredControlKey = undefined;
+    siglusLeaveButtonHover(this as unknown as SiglusDisplayInputState, key, element);
   }
 
   private syncHoverAfterDomUpdate(): void {
-    if (!this.pointer || !this.stage) return;
-    const [x, y] = this.pointer;
-    if (x < 0 || y < 0) {
-      this.trackHoveredButton(null);
-      return;
-    }
-    const bounds = this.stage.getBoundingClientRect();
-    if (bounds.width <= 0 || bounds.height <= 0) return;
-    const target = this.stage.ownerDocument.elementFromPoint(
-      bounds.left + (x * bounds.width) / this.width,
-      bounds.top + (y * bounds.height) / this.height,
-    );
-    this.trackHoveredButton(target && this.stage.contains(target) ? target : null);
+    siglusSyncHoverAfterDomUpdate(this as unknown as SiglusDisplayInputState);
   }
 
   buttonState(group: number, pressed: boolean): number {
-    const button = pressed ? this.pressed : this.hovered;
-    return button?.group === group ? button.id : -1;
+    return siglusButtonState(this as unknown as SiglusDisplayInputState, group, pressed);
   }
 
   syncObjectButtonGroups(groups: ReadonlySet<number>): void {
-    this.objectButtonGroups = groups;
-    for (const control of this.stage.querySelectorAll<HTMLButtonElement>(
-      'button[data-siglus-group]',
-    ))
-      control.inert = !groups.has(Number(control.dataset.siglusGroup));
-    if (this.hovered && !groups.has(this.hovered.group)) {
-      this.hovered = undefined;
-      if (this.hoveredControlKey?.startsWith('obj:')) this.hoveredControlKey = undefined;
-    }
-    this.syncHoverAfterDomUpdate?.();
+    siglusSyncObjectButtonGroups(this as unknown as SiglusDisplayInputState, groups);
   }
 
   pointerPosition(axis: number): number {
@@ -1179,61 +928,37 @@ export class SiglusDisplay {
   // A single physical gesture can produce a press, release and a later browser
   // click. Keep ownership through that click, even across a scene change.
   consumePointer(id: number): void {
-    (this.consumedPointers ??= new Set()).add(id);
+    siglusConsumePointer(this as unknown as SiglusDisplayInputState, id);
   }
 
   pointerConsumed(id: number): boolean {
-    return this.consumedPointers?.has(id) ?? false;
+    return siglusPointerConsumed(this as unknown as SiglusDisplayInputState, id);
   }
 
   private guardPointerClick(event: MouseEvent): void {
-    if (!event.isTrusted || event.detail === 0 || event.button !== 0) return;
-    const pointers = this.consumedPointers;
-    if (!pointers?.size) return;
-    if ('pointerId' in event) {
-      const pointerId = (event as {pointerId?: unknown}).pointerId;
-      if (typeof pointerId !== 'number' || !pointers.has(pointerId)) return;
-      pointers.delete(pointerId);
-    } else {
-      pointers.clear();
-    }
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    siglusGuardPointerClick(this as unknown as SiglusDisplayInputState, event);
   }
 
   recordReleaseGesture(button: number, measurement: SiglusFlickMeasurement): void {
-    const pending = this.keys[button]!.pending;
-    if (pending.at(-1) === false) pending[pending.length - 1] = measurement;
+    siglusRecordReleaseGesture(this as unknown as SiglusDisplayInputState, button, measurement);
   }
 
   // Native 1.1.141.3 0x6c0a10 (mouse.clear): clears mouse button/wheel edges
   // and zeroes the button hold accum/state/downFlag/timestamp fields.
   clearMouseInput(reset = false): void {
-    if (reset) {
-      const pointer = this.buttonPointers.get(0) ?? this.heldButton?.pointerId;
-      if (pointer !== undefined) this.consumePointer(pointer);
-      this.buttonPointers.clear();
-      this.heldButton = undefined;
-      this.pressed = undefined;
-      this.trackHoveredButton(null);
-      this.onMouseReset?.();
-    }
-    clearSiglusMouseKeys(this.keys, reset);
-    this.sampledWheel = 0;
-    this.wheelDelta = 0;
+    siglusClearMouseInput(this as unknown as SiglusDisplayInputState, reset);
   }
 
   // Native 1.1.141.3 0x6c0ba0 (keylist.clear): clears all 256 keyboard
   // pending & sampled edges and zeroes every entry's hold fields
   // (accum/state/downFlag and rotate timestamps, Pillar2 #119).
   clearKeyInput(reset = false): void {
-    clearSiglusKeyBank(this as unknown as SiglusKeyBankState, reset);
+    siglusClearKeyInput(this as unknown as SiglusDisplayInputState, reset);
   }
 
   // Native 1.1.141.3 0x6c0e20 (input.clear): calls mouse.clear (0x6c0a10) + keylist.clear (0x6c0ba0).
   clearInput(reset = false): void {
-    this.clearMouseInput(reset);
-    this.clearKeyInput(reset);
+    siglusClearInput(this as unknown as SiglusDisplayInputState, reset);
   }
 
   /**
@@ -1241,7 +966,7 @@ export class SiglusDisplay {
    * Recording a key never changes the mouse button state read by 0x553230.
    */
   recordKeyInput(event: KeyboardEvent): number {
-    return recordSiglusKeyEvent(this as unknown as SiglusKeyBankState, event);
+    return siglusRecordKeyInput(this as unknown as SiglusDisplayInputState, event);
   }
 
   // Native 1.1.141.3 0x553230 (key[vk]): reads current-frame sampled edges non-destructively
@@ -1268,21 +993,18 @@ export class SiglusDisplay {
 
   // Native 1.1.141.3 0x6c0b60 (mouse.next): advances mouse button edges and wheel delta.
   sampleMouseInput(): void {
-    sampleSiglusMouseKeys(this.keys, performance.now());
-    this.sampledWheel = this.wheelDelta;
-    this.wheelDelta = 0;
+    siglusSampleMouseInput(this as unknown as SiglusDisplayInputState);
   }
 
   // Native 1.1.141.3 0x6c0c00 + 0x6c0f70 (keylist.next): clears previous frame's sampled edges
   // and promotes pending press/release edges into the current frame.
   sampleKeyInput(): void {
-    sampleSiglusKeyBank(this as unknown as SiglusKeyBankState, performance.now());
+    siglusSampleKeyInput(this as unknown as SiglusDisplayInputState);
   }
 
   // Native 1.1.141.3 0x6c0f70 (input.next): advances mouse + keyboard frame state together.
   sampleInput(): void {
-    this.sampleMouseInput();
-    this.sampleKeyInput();
+    siglusSampleInput(this as unknown as SiglusDisplayInputState);
   }
 
   /** Native 1.1.141.3 0x552e20/0x553230: mouse button state (0=left, 1=right), independent of keys. */
@@ -2199,8 +1921,8 @@ export class SiglusDisplay {
   }
 
   private buttonHitPath(frame: Graphic, canvas: HTMLCanvasElement, object: DrawObject): string {
-    return siglusButtonHitPath(
-      this as unknown as SiglusDisplayGraphicsState,
+    return siglusDisplayButtonHitPath(
+      this as unknown as SiglusDisplayInputState,
       frame,
       canvas,
       object,

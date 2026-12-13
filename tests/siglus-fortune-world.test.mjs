@@ -116,9 +116,11 @@ test('player.ts & display.ts implement cgtable (78.2), OBJECT.<n>.SAVE=0, _sound
   const playerSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'player.ts'), 'utf8');
   const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
   assert.match(displaySrc, /private preserveStageFocus\(/);
+  // focus-out body moved to display-input.ts in slice 19 (display.ts keeps the delegate)
+  const displayInputSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display-input.ts'), 'utf8');
   assert.match(
-    displaySrc,
-    /if \(this\.stage\.contains\(event\.relatedTarget as Node \| null\)\) return;/,
+    displayInputSrc,
+    /if \(state\.stage\.contains\(event\.relatedTarget as Node \| null\)\) return;/,
   );
   const namaeCgtableSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'namae-cgtable.ts'), 'utf8');
   assert.match(namaeCgtableSrc, /parseCgTable/);

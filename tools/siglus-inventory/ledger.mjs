@@ -352,6 +352,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   const wipePipelineSrc = loadExtracted('wipe-pipeline.ts');
   const sceneRunnerSrc = loadExtracted('scene-runner.ts');
   void sceneRunnerSrc; // disp render path lives in scene-runner.ts (slice 18)
+  const displayInputSrc = loadExtracted('display-input.ts');
+  void displayInputSrc; // DOM pointer/keyboard/focus/hover input lives in display-input.ts (slice 19)
   if (PLATFORM_BOUNDARY_PATHS.has(pathStr)) {
     return {implemented: false, handler: 'platform_boundary'};
   }
@@ -902,6 +904,7 @@ const ROOT_DISPATCH_MAP = {
     ts: [
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-input.ts',
       'src/engines/siglus/cursor-shortcuts.ts',
       'src/engines/siglus/input-state.ts',
       'src/engines/siglus/joypad.ts',
@@ -1071,6 +1074,7 @@ const ROOT_DISPATCH_MAP = {
     ts: [
       'src/engines/siglus/player.ts',
       'src/engines/siglus/display.ts',
+      'src/engines/siglus/display-input.ts',
       'src/engines/siglus/input-state.ts',
       'src/engines/siglus/cursor-shortcuts.ts',
     ],

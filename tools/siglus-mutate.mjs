@@ -66,6 +66,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-audio-dispatch.test.mjs',
   'tests/siglus-cursor-shortcuts.test.mjs',
   'tests/siglus-display-graphics.test.mjs',
+  'tests/siglus-display-input.test.mjs',
   'tests/siglus-display-masks.test.mjs',
   'tests/siglus-display-mwnd.test.mjs',
   'tests/siglus-display-object-render.test.mjs',
@@ -2570,6 +2571,87 @@ export const MUTATION_CATALOG = [
     description: 'Re-preload shared __lib_bs cast graphics on every page instead of once',
     target: '  if (state.sharedCastPreloadStarted) return;',
     replacement: '  if (false) return;',
+  },
+  {
+    id: 'display-input.focusout-internal-move',
+    file: 'src/engines/siglus/display-input.ts',
+    area: 'display/input',
+    description:
+      'Focus moving inside the stage must not reset held input (relatedTarget containment gate)',
+    target: '  if (state.stage.contains(event.relatedTarget as Node | null)) return;',
+    replacement: '  if (false) return;',
+  },
+  {
+    id: 'display-input.hover-key-change-clear',
+    file: 'src/engines/siglus/display-input.ts',
+    area: 'display/input',
+    description:
+      'Moving hover to a different control must clear the previous hover key before re-entering',
+    target:
+      '    (state.hoveredControlKey !== undefined && state.hoveredControlKey !== controlKey)',
+    replacement:
+      '    (false && state.hoveredControlKey !== undefined && state.hoveredControlKey !== controlKey)',
+  },
+  {
+    id: 'display-input.enter-hover-dedup',
+    file: 'src/engines/siglus/display-input.ts',
+    area: 'display/input',
+    description: 'Re-entering the same hover key must not replay the hit sound',
+    target: '  if (state.hoveredControlKey === key) return;',
+    replacement: '  if (false) return;',
+  },
+  {
+    id: 'display-input.button-state-miss-minus1',
+    file: 'src/engines/siglus/display-input.ts',
+    area: 'display/input',
+    description: 'buttonState for a group with no hovered/pressed button must be -1, not 0',
+    target: '  return button?.group === group ? button.id : -1;',
+    replacement: '  return button?.group === group ? button.id : 0;',
+  },
+  {
+    id: 'display-input.group-inert-inverted',
+    file: 'src/engines/siglus/display-input.ts',
+    area: 'display/input',
+    description:
+      'syncObjectButtonGroups must inert controls outside the active groups, not inside them',
+    target: '    control.inert = !groups.has(Number(control.dataset.siglusGroup));',
+    replacement: '    control.inert = groups.has(Number(control.dataset.siglusGroup));',
+  },
+  {
+    id: 'display-input.clear-mouse-consume-trailing',
+    file: 'src/engines/siglus/display-input.ts',
+    area: 'display/input',
+    description:
+      'Browser mouse reset must consume the tracked pointer so its trailing click cannot advance',
+    target: '    if (pointer !== undefined) consumeOf(state, pointer);',
+    replacement: '    if (false) consumeOf(state, pointer);',
+  },
+  {
+    id: 'display-input.sample-wheel-zero',
+    file: 'src/engines/siglus/display-input.ts',
+    area: 'display/input',
+    description:
+      'mouse.next (0x6c0b60) must sample the accumulated wheel delta before zeroing it',
+    target: '  state.sampledWheel = state.wheelDelta;',
+    replacement: '  state.sampledWheel = 0;',
+  },
+  {
+    id: 'display-input.guard-detail-zero',
+    file: 'src/engines/siglus/display-input.ts',
+    area: 'display/input',
+    description:
+      'Trailing-click guard must leave detail-0 (keyboard/programmatic) clicks alone',
+    target: '  if (!event.isTrusted || event.detail === 0 || event.button !== 0) return;',
+    replacement: '  if (!event.isTrusted || event.button !== 0) return;',
+  },
+  {
+    id: 'display-input.release-gesture-pairing',
+    file: 'src/engines/siglus/display-input.ts',
+    area: 'display/input',
+    description:
+      'A flick measurement must pair only with a trailing queued release, never a press',
+    target: '  if (pending.at(-1) === false) pending[pending.length - 1] = measurement;',
+    replacement: '  if (pending.at(-1) === true) pending[pending.length - 1] = measurement;',
   },
   {
     id: 'cursor.effective-bound-exclusive',

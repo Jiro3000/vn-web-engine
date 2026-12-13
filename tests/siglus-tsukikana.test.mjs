@@ -49,8 +49,10 @@ test('Tsukikana engine fixes: global 115, cgtable 78.*, pcmevent 52.* oneshot/lo
   assert.match(audioDispatchSrc, /if \(op === 5\)/);
 
   // 4. Native 0x623b80: VK_SPACE (0x20) toggles hide_mwnd without advancing dialogue
+  //    (key-handler body moved to display-input.ts in slice 19; constructor param stays in display.ts)
+  const displayInputSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display-input.ts'), 'utf8');
   assert.match(displaySrc, /toggleHideMessage\?: \(\) => boolean/);
-  assert.match(displaySrc, /event\.key === ' ' &&[\s\S]{0,180}toggleHideMessage\?\.\(\)/);
+  assert.match(displayInputSrc, /event\.key === ' ' &&[\s\S]{0,180}toggleHideMessage\?\.\(\)/);
   assert.match(playerSrc, /0x623b80[\s\S]{0,600}this\.setUserMessageHidden\(true\)/);
 
   // 5. Backlog slider track must be appended BEFORE MSG_UP_BTN / MSG_DOWN_BTN so down arrow is hit-testable
