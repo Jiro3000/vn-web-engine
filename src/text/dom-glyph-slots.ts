@@ -565,7 +565,10 @@ export class DomGlyphSlots {
       for (const g of slot.glyphs) {
         if (newlines) offset = Math.min(node.length, offset + g.line - previousLine);
         previousLine = g.line;
-        const length = g.alpha > 0 ? (g.text?.length ?? 0) : Array.from(g.text ?? '').length,
+        const length =
+          g.alpha > 0 && (!g.clip || (g.clip.width > 0 && g.clip.height > 0))
+            ? (g.text?.length ?? 0)
+            : Array.from(g.text ?? '').length,
           end = Math.min(node.length, offset + length);
         if (inked(g) && end > offset) {
           const range = document.createRange(),

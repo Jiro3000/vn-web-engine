@@ -45,10 +45,14 @@ export function publishTextHookLine(
   clipboard: TextHookClipboard | undefined = globalThis.navigator?.clipboard,
 ): boolean {
   if (mode === 'off' || !line.text || !clipboard) return false;
-  clipboard
-    .writeText(mode === 'unvoiced' && line.voiced ? stopSpeechSignal : line.text)
-    .catch(() => {
-      /* An unfocused page or a denied permission loses this line, not the next one. */
-    });
+  try {
+    clipboard
+      .writeText(mode === 'unvoiced' && line.voiced ? stopSpeechSignal : line.text)
+      .catch(() => {
+        /* An unfocused page or a denied permission loses this line, not the next one. */
+      });
+  } catch {
+    /* A clipboard that throws synchronously loses this line the same way. */
+  }
   return true;
 }

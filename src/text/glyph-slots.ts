@@ -101,16 +101,19 @@ export function slotText(slot: GlyphSlot): SlotText | undefined {
     firstLine = Math.min(firstLine, g.line);
   }
   if (!(right > left && bottom > top && size > 0)) return;
-  const visible = all.filter(
-    (g) => g.alpha > 0 && (!g.clip || (g.clip.width > 0 && g.clip.height > 0)),
-  );
+  const shown = (g: TextGlyph) =>
+    g.alpha > 0 && (!g.clip || (g.clip.width > 0 && g.clip.height > 0));
+  const visible = all.filter(shown);
   if (!visible.length) return;
   const lines = Array.from({length: lastLine - firstLine + 1}, () => ''),
     lastVisible = all.lastIndexOf(visible.at(-1)!);
   for (let i = 0; i <= lastVisible; i++) {
     const g = all[i]!;
-    lines[g.line - firstLine] +=
-      (g.alpha > 0 ? g.text : ' '.repeat(Array.from(g.text ?? '').length)) ?? '';
+    // A fully clipped glyph is unrevealed like an alpha-0 one: it keeps its
+    // width as spaces instead of leaking its text before it is shown.
+    lines[g.line - firstLine] += shown(g)
+      ? (g.text ?? '')
+      : ' '.repeat(Array.from(g.text ?? '').length);
   }
   const shadows = visible[0]!.shadows ?? [],
     outline = visible[0]!.outline,

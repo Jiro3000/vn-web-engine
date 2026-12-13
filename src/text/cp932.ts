@@ -36,7 +36,8 @@ export function isCp932LeadByte(byte: number): boolean {
  * by the end of the input decodes on its own.
  */
 export function decodeCp932Code(code: number): number {
-  return cp932Decode()[code]!;
+  // Codes are WORDs: mask stray high bits instead of indexing past the table.
+  return cp932Decode()[code & 0xffff]!;
 }
 
 export function decodeCp932(bytes: Uint8Array): string {
@@ -53,7 +54,7 @@ export function decodeCp932(bytes: Uint8Array): string {
 
 /** The single-byte or double-byte code of one UTF-16 unit, best fit included. */
 export function encodeCp932Unit(unit: number): number {
-  return cp932Encode()[unit]!;
+  return cp932Encode()[unit & 0xffff]!;
 }
 
 /** WideCharToMultiByte(932) with best fit; characters without a code become `?`. */

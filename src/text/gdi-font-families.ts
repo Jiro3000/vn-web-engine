@@ -45,10 +45,12 @@ export function supportsGdiCharset(data: SfntFontMetadata, charset: number): boo
  */
 export function gdiFamilyName(data: SfntFontMetadata, fallback: string, japanese: boolean): string {
   const family = data.names.filter((name) => name.id === 1 && name.platform === 3);
+  // An empty name record is no name: it must not mask the next candidate or
+  // drop the face from enumeration.
   return (
-    (japanese ? family.find((name) => name.language === 0x411)?.unicode : undefined) ??
-    family.find((name) => name.language === 0x409)?.unicode ??
-    family[0]?.unicode ??
+    (japanese ? family.find((name) => name.language === 0x411)?.unicode : undefined) ||
+    family.find((name) => name.language === 0x409)?.unicode ||
+    family[0]?.unicode ||
     fallback
   );
 }
