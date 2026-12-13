@@ -4861,7 +4861,10 @@ export class SiglusDisplay {
     if (!this.rangedEffects) return;
     const {effects, message} = this.rangedEffects;
     const coords = message(this.messageWindow);
-    const roots = [...this.layers.querySelectorAll<HTMLElement>('[data-siglus-draw-order]')];
+    // Plain-object .call() receivers (test mocks) may lack the layers root;
+    // real displays always provide it. EXCALL slots reaching such a mock
+    // must not crash the wipe that promoted them.
+    const roots = [...(this.layers?.querySelectorAll<HTMLElement>('[data-siglus-draw-order]') ?? [])];
     const stops: (() => void)[] = [];
     this.stopRangedEffects = stops;
     for (const {includes, value} of effects) {
@@ -4994,8 +4997,10 @@ export class SiglusDisplay {
         const v = evalObjectIntEvent(ev, t);
         if (v !== undefined) {
           running = true;
-          const clamped =
-            prop >= 3 && prop <= 13 ? Math.max(0, Math.min(255, Math.trunc(v))) : Math.trunc(v);
+          // Native temp bytes are the low byte of the int32 current
+          // (0x61fd9c `movzx byte` in 0x61fcf0), so out-of-range animated
+          // values wrap instead of clamping to [0, 255].
+          const clamped = prop >= 3 && prop <= 13 ? Math.trunc(v) & 0xff : Math.trunc(v);
           const key = propKeys[prop];
           if (key) (cur as unknown as Record<string, number>)[key] = clamped;
         }

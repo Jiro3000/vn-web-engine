@@ -198,7 +198,7 @@ test('screen-effects: check (op5, 0x55de3c) - loop_type != -1 semantics for anch
   );
 });
 
-test('screen-effects: apply aggregates front+screen slots (sum xyz, max mono/bright/dark/add, max-rate color) and ignores back', async () => {
+test('screen-effects: apply aggregates front+screen slots (sum xyz, native 0x637ef0 screen-blend/weighted-tint fold) and ignores back', async () => {
   const {state, applied} = makeState();
   siglusEffectProperty(state, '37.0', 3, 255); // back mono must not leak in
   siglusEffectProperty(state, '38.0', 0, 10); // x
@@ -218,11 +218,13 @@ test('screen-effects: apply aggregates front+screen slots (sum xyz, max mono/bri
   assert.equal(agg.mono, 100, 'back-stage mono (37.*) is ignored');
   assert.equal(agg.bright, 50);
   assert.equal(agg.dark, 30);
-  assert.equal(agg.colorRate, 200);
+  // Native 0x637ef0: rates screen-blend (100,200) -> 255-floor(155*55/255)=222;
+  // tint folds with idiv weights wSrc=230/wDst=25 for the second slot.
+  assert.equal(agg.colorRate, 222);
   assert.deepEqual(
     [agg.colorR, agg.colorG, agg.colorB],
-    [0, 10, 20],
-    'color group follows max rate slot',
+    [25, 9, 18],
+    'color group folds rate-weighted (0x63818b..0x638232)',
   );
   assert.equal(agg.affectAll, true, 'screen (70.*) effect covers message window');
   // end_order (29) >= MWND.ORDER also raises affectAll for front effects.

@@ -19,6 +19,11 @@ export interface SiglusStageEffectSlot {
 
 export interface SiglusScreenEffectState {
   stageEffects: Map<string, SiglusStageEffectSlot>;
+  // Native EXCALL draw pass runs only while [0xae1a54]+0x868 is set (gate at
+  // 0x62036b, set by alloc at 0x5cb6e9); SiglusPlayer carries the same flag.
+  // Only an explicit false suppresses 65.1.* slots so plain-object receivers
+  // without the field keep the combined-preview behaviour.
+  excallAllocated?: boolean;
   skipping?: boolean;
   game?: {
     config?: ReadonlyMap<string, string>;
@@ -317,6 +322,66 @@ function effectRange(props: ReadonlyMap<number, number>) {
   return (order: number, layer: number) => isInSiglusWipeRange(order, layer, range);
 }
 
+/**
+ * Native 1.1.141.3 byte composition in compose leaf 0x637ef0, called once
+ * per (effect slot, matching draw record) from 0x61fcf0 (ranged, gate at
+ * 0x61fe60..0x61fea2) and 0x61fee0 (screen, order gate at 0x61fff2..0x62001d)
+ * into the record's effect struct at +0x04. Temp bytes come from the
+ * channel currents (+0x18 dwords) via `movzx byte` in 0x61fcf0
+ * (0x61fd9c..0x61fe37), so animated/bases values wrap to the low byte.
+ * All /255 work uses the 0x80808081 magic, which is truncating division
+ * (floor for the non-negative byte products here), not rounded division.
+ */
+
+/** Low byte of a channel current (0x61fd9c `movzx eax, byte [edi+0x13c]`). */
+export function siglusEffectColorByte(value: number): number {
+  return (value | 0) & 0xff;
+}
+
+/**
+ * Screen blend for mono/reverse/bright/dark (+0x79..+0x7c) and color_rate
+ * (+0x80): `255 - ((255-a)*(255-b))/255` truncating, at 0x6380b1..0x63826b.
+ */
+export function siglusScreenBlendEffectByte(a: number, b: number): number {
+  const x = siglusEffectColorByte(a);
+  const y = siglusEffectColorByte(b);
+  return 255 - Math.trunc(((255 - x) * (255 - y)) / 255);
+}
+
+/**
+ * Saturating add for add_r/g/b (+0x81..+0x83): `min(255, a+b)` unsigned
+ * `cmova` clamp at 0x638276..0x6382b4.
+ */
+export function siglusSaturatingAddEffectByte(a: number, b: number): number {
+  return Math.min(255, siglusEffectColorByte(a) + siglusEffectColorByte(b));
+}
+
+/**
+ * Tint weight for color_r/g/b (+0x7d..+0x7f) at 0x63818b..0x6381a8:
+ * wSrc = trunc(srcRate*65025 / (65025-(255-srcRate)*(255-dstRate))) via
+ * signed idiv; caller guarantees srcRate+dstRate > 0 so the denominator
+ * 65025-(255-src)(255-dst) is positive. Returns [wSrc, 255-wSrc].
+ */
+export function siglusEffectTintWeights(srcRate: number, dstRate: number): [number, number] {
+  const s = siglusEffectColorByte(srcRate);
+  const d = siglusEffectColorByte(dstRate);
+  const denom = 65025 - (255 - s) * (255 - d);
+  const wSrc = Math.trunc((s * 65025) / denom);
+  return [wSrc, 255 - wSrc];
+}
+
+/** Compose one tint channel: trunc((src*wSrc + dst*wDst)/255) at 0x6381af..0x638232. */
+export function siglusComposeEffectTintChannel(
+  src: number,
+  dst: number,
+  wSrc: number,
+  wDst: number,
+): number {
+  return Math.trunc(
+    (siglusEffectColorByte(src) * wSrc + siglusEffectColorByte(dst) * wDst) / 255,
+  );
+}
+
 export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
   const display = state.display;
   if (!display) return;
@@ -328,10 +393,19 @@ export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
   };
   const slots = [...(state.stageEffects ?? [])];
   const coords = message(display.messageWindow ?? 0);
+  // Native caller 0x620040 runs a main pass (stage front effects at the
+  // [0xae1a40]+0xa4 vector, 0x61fcf0 at 0x6201ce/0x620275) and then, only
+  // while EXCALL is allocated ([0xae1a54]+0x868, gate at 0x62036b), an
+  // EXCALL pass applying 65.1.* front slots the same way (0x6204d7). The
+  // web display shares one DOM layer tree, so EXCALL slots join the ranged
+  // list under their own (order, layer) ranges instead of a second list.
+  const excallAllowed = state.excallAllocated !== false;
+  const isFrontSlot = (key: string) =>
+    key.startsWith('38.') || (excallAllowed && key.startsWith('65.1.'));
   if (display.setRangedEffects) {
     const effects: RangedEffect[] = [];
     for (const entry of slots) {
-      if (!entry[0].startsWith('38.')) continue;
+      if (!isFrontSlot(entry[0])) continue;
       const value = aggregateEffects([entry], now, coords);
       if (value) effects.push({value, includes: effectRange(entry[1].props)});
     }
@@ -346,7 +420,13 @@ export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
     return;
   }
   // Single-target adapters can only show the combined preview.
-  display.setScreenEffect(aggregateEffects(slots, now, coords) ?? emptyEffect());
+  display.setScreenEffect(
+    aggregateEffects(
+      slots.filter(([key]) => isFrontSlot(key) || key.startsWith('70.')),
+      now,
+      coords,
+    ) ?? emptyEffect(),
+  );
 }
 
 function emptyEffect(): ScreenEffectState {
@@ -378,9 +458,16 @@ function aggregateEffects(
   const activeEvents = new Map<number, ObjectIntEvent>();
   let affectAll = false;
   const agg = emptyEffect();
+  // Native composition (0x637ef0) seeds each record struct at identity
+  // (mono/reverse/bright/dark/rate/adds 0, tint weights from rates) and
+  // folds every matching slot in vector order: screen-blend bytes,
+  // rate-weighted tint, saturating adds. x/y/z currents are full int32
+  // floats in the temp (0x61fda3 cvtdq2ps), so translations simply add
+  // for the identity scale/rotation stage temps.
   for (const [key, {props, events}] of slots) {
-    // Only front (38.*) and screen (70.*) effects affect the visible stage.
-    if (!key.startsWith('38.') && !key.startsWith('70.')) continue;
+    // Only front (38.*), EXCALL front (65.1.*) and screen (70.*) effects
+    // affect the visible stage.
+    if (!key.startsWith('38.') && !key.startsWith('65.1.') && !key.startsWith('70.')) continue;
     let hasActive = false;
     const x = props.get(0) ?? 0;
     const y = props.get(1) ?? 0;
@@ -400,23 +487,35 @@ function aggregateEffects(
     const addG = props.get(12) ?? 0;
     const addB = props.get(13) ?? 0;
     if (mono || reverse || bright || dark || rate || addR || addG || addB) hasActive = true;
-    agg.mono = Math.max(agg.mono, mono);
-    agg.reverse = Math.max(agg.reverse, reverse);
-    agg.bright = Math.max(agg.bright, bright);
-    agg.dark = Math.max(agg.dark, dark);
-    // The stored rate is the destination. A fade to zero still needs
-    // its source tint, as does a loop whose underlying rate is zero.
+    agg.mono = siglusScreenBlendEffectByte(agg.mono, mono);
+    agg.reverse = siglusScreenBlendEffectByte(agg.reverse, reverse);
+    agg.bright = siglusScreenBlendEffectByte(agg.bright, bright);
+    agg.dark = siglusScreenBlendEffectByte(agg.dark, dark);
+    // Rate/tint fold (0x638170..0x638232). The stored rate is the
+    // destination, but natively the temp rate byte is the per-frame
+    // current: a slot whose base rate is 0 while its rate event animates
+    // still contributes its tint once the display samples the event, so
+    // retain its RGB while the composed rate is still zero. With a
+    // positive base rate the idiv weights fold the tint exactly.
     const rateEvent = events.get(24);
     const animatingRate = rateEvent && (rateEvent.mode !== 0 || now < rateEvent.endAt);
-    if (rate > agg.colorRate || (agg.colorRate === 0 && animatingRate)) {
-      agg.colorRate = rate;
-      agg.colorR = props.get(7) ?? 0;
-      agg.colorG = props.get(8) ?? 0;
-      agg.colorB = props.get(9) ?? 0;
+    const rateByte = siglusEffectColorByte(rate);
+    if (rateByte !== 0 || animatingRate) {
+      if (agg.colorRate === 0 && rateByte === 0) {
+        agg.colorR = siglusEffectColorByte(props.get(7) ?? 0);
+        agg.colorG = siglusEffectColorByte(props.get(8) ?? 0);
+        agg.colorB = siglusEffectColorByte(props.get(9) ?? 0);
+      } else if (rateByte !== 0) {
+        const [wSrc, wDst] = siglusEffectTintWeights(rateByte, agg.colorRate);
+        agg.colorR = siglusComposeEffectTintChannel(props.get(7) ?? 0, agg.colorR, wSrc, wDst);
+        agg.colorG = siglusComposeEffectTintChannel(props.get(8) ?? 0, agg.colorG, wSrc, wDst);
+        agg.colorB = siglusComposeEffectTintChannel(props.get(9) ?? 0, agg.colorB, wSrc, wDst);
+        agg.colorRate = siglusScreenBlendEffectByte(agg.colorRate, rateByte);
+      }
     }
-    agg.addR = Math.max(agg.addR, addR);
-    agg.addG = Math.max(agg.addG, addG);
-    agg.addB = Math.max(agg.addB, addB);
+    agg.addR = siglusSaturatingAddEffectByte(agg.addR, addR);
+    agg.addG = siglusSaturatingAddEffectByte(agg.addG, addG);
+    agg.addB = siglusSaturatingAddEffectByte(agg.addB, addB);
     for (const [channel, ev] of events) {
       if (ev.mode === 0 && now >= ev.endAt) continue;
       const prop = channel - 14;
