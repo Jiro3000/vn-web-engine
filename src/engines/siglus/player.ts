@@ -5977,7 +5977,11 @@ export class SiglusPlayer {
       this.invalidateMainObjects();
       return 0;
     }
-    // global.mask[].x_eve (2) / y_eve (3) intevent commands (0x55be20 -> 0x5590e0 -> 0x5d3d40)
+    // global.mask[].x_eve (2) / y_eve (3) intevent commands: global case
+    // 135 at 0x5502dc -> lookup 0x561d60 -> mask dispatcher 0x560a20
+    // (cmp 2 -> chan +0xb8 at 0x560b71, cmp 3 -> chan +0xe4 at 0x560b8e)
+    // -> intevent leaf 0x55db90 -> evaluator 0x5d3d40. Not 0x55be20,
+    // which is the weather named-arg local init (45000 at 0x55be28).
     if (root === 135 && member === -1 && path.length === 5 && (path[3] === 2 || path[3] === 3)) {
       const slot = path[2]!;
       if (slot < 0 || slot >= this.maskCnt()) return 0;

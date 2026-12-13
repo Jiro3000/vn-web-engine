@@ -57,7 +57,10 @@ export interface SiglusWorldSave {
 export function freshSiglusWorld(): SiglusWorld {
   return {
     values: [0, 0, -1000, 0, 0, 0, 0, 1, 0],
-    extra234: 0,
+    // Reset leaf 0x617ad0 stores 450 at +0x234 (0x617eb8: imm 0x1c2) and
+    // -1000 at +0x114/+0x11c (0x617be8/0x617bfc: imm 0xfffffc18); the alloc
+    // grow path (0x618682) runs that leaf on the new element.
+    extra234: 450,
     extra238: 0,
     flags: [false, false, false, false],
     view240: 0,
@@ -65,26 +68,30 @@ export function freshSiglusWorld(): SiglusWorld {
     view24c: 0,
     extraBc: 0,
     extraC4: 0,
-    extra114: 0,
-    extra11c: 0,
+    extra114: -1000,
+    extra11c: -1000,
     id0: 0,
     intEvents: new Map(),
   };
 }
 
-/** Native reset leaf 0x617ad0: raw fields zeroed except member2 (-1000) and member7 (1); intEvents cleared. */
+/**
+ * Native reset leaf 0x617ad0: stores the fresh channel defaults
+ * (values[2] -1000 at +0x104/0x617bb6, values[7] 1 at +0x1e0/0x617de6),
+ * 450 at +0x234 (0x617eb8), -1000 at +0x114/+0x11c, and -1 at +0x248
+ * (no TS field). It does not store +0xa0 (id0, set to the element index
+ * by the alloc grow at 0x61867c), +0x23c, or +0x240/+0x244/+0x24c, so a
+ * reset retains id0 and the view240/244/24c fields. intEvents cleared.
+ */
 export function resetSiglusWorld(world: SiglusWorld): void {
   world.values = [0, 0, -1000, 0, 0, 0, 0, 1, 0];
-  world.extra234 = 0;
+  world.extra234 = 450;
   world.extra238 = 0;
   world.flags = [false, false, false, false];
-  world.view240 = 0;
-  world.view244 = 0;
-  world.view24c = 0;
   world.extraBc = 0;
   world.extraC4 = 0;
-  world.extra114 = 0;
-  world.extra11c = 0;
+  world.extra114 = -1000;
+  world.extra11c = -1000;
   world.intEvents.clear();
 }
 

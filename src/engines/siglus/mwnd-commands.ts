@@ -705,8 +705,12 @@ export function siglusWorldCommand(
     if (path.length === 3) {
       if (path[2] === 1) {
         // Native 0x566771..0x566782: pushes old count (0-based index of new world).
+        // The alloc grow stores that index at +0xa0 (0x61867c) before the
+        // reset leaf 0x617ad0 (0x618682), so sub 14 reads back the index.
         const index = worlds.length;
-        worlds.push(freshWorld());
+        const world = freshWorld();
+        world.id0 = index;
+        worlds.push(world);
         return index;
       }
       if (path[2] === 2) {

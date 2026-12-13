@@ -509,7 +509,7 @@ test('world spherical subs, triples, scalars and flags (0x56e92c/0x56ea47)', () 
   assert.deepEqual(world.values.slice(3, 6), [0, 200, 300]);
   assert.equal(wcmd([-1, 0, 12], 1, 2, 3), 0);
   assert.deepEqual(world.values.slice(6, 9), [1, 2, 3]);
-  assert.equal(wcmd([-1, 0, 13]), 0);
+  assert.equal(wcmd([-1, 0, 13]), 450, 'fresh +0x234 is 450 from reset leaf 0x617ad0 (0x617eb8)');
   assert.equal(wcmd([-1, 0, 13], 77), 0);
   assert.equal(wcmd([-1, 0, 13]), 77);
   assert.equal(wcmd([-1, 0, 14]), 0, 'sub 14 reads id0 (+0xa0)');

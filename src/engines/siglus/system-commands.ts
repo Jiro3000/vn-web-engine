@@ -372,7 +372,9 @@ export function siglusScriptCommand(
   if (member !== undefined && member >= 83 && member <= 86) {
     // 0x563251..0x5632c8: get/set skip_disable (+0x350) and ctrl_disable (+0x351).
     if (member === 83) return Number(state.systemSkipDisabled);
-    if (member === 84) return Number(!state.skipAllowed);
+    // 0x5632c1 returns the +0x351 byte itself; skipAllowed is its inverse
+    // (player inits it true, so a bare state reads the native 0 default).
+    if (member === 84) return Number(state.skipAllowed === false);
     if (member === 85) state.systemSkipDisabled = Boolean(n(0));
     if (member === 86) state.skipAllowed = !Boolean(n(0));
     return 0;

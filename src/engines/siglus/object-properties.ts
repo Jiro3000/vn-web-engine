@@ -611,7 +611,10 @@ export function siglusProperty(
     }
     return 0;
   }
-  // global.mask[].x (4) / .y (5) (0x55be20)
+  // global.mask[].x (4) / .y (5): global case 135 at 0x5502dc -> lookup
+  // 0x561d60 -> mask dispatcher 0x560a20 (cmp 4 at 0x560afa -> +0xbc,
+  // cmp 5 at 0x560b2f -> +0xe8). Not 0x55be20, which is the weather
+  // named-arg local init (45000 at 0x55be28) inside the weather setter.
   if (page === 135 && list === -1 && path.length === 4 && (path[3] === 4 || path[3] === 5)) {
     const slot = path[2]!;
     if (slot < 0 || slot >= maskCntOf(state)) return 0;
