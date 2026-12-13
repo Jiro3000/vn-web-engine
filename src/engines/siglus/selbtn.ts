@@ -174,16 +174,24 @@ export function readSelbtnTemplate(
     textHitShadowColor,
     textHitFuchiColor,
     btnAction,
-    openAnime: [Math.max(0, openAnime[0] | 0), Math.max(0, openAnime[1] | 0)],
-    closeAnime: [Math.max(0, closeAnime[0] | 0), Math.max(0, closeAnime[1] | 0)],
-    decideAnime: [Math.max(0, decideAnime[0] | 0), Math.max(0, decideAnime[1] | 0)],
+    // 1.1.141.3 parser stores the raw %d pairs gated only on sscanf success
+    // (stores at 0x69f1d3/0x69f1dd, 0x69f221/0x69f22b, 0x69f273/0x69f27d);
+    // consumers gate on type/time > 0 themselves.
+    openAnime: [openAnime[0] | 0, openAnime[1] | 0],
+    closeAnime: [closeAnime[0] | 0, closeAnime[1] | 0],
+    decideAnime: [decideAnime[0] | 0, decideAnime[1] | 0],
   };
 }
 
 /**
- * Native 0x5b0d60 C_elm_selbtn::set_pos exact layout calculation:
+ * Native 1.1.141.3 layout leaf 0x5c1d10 (C_elm_selbtn::set_pos; the VA
+ * 0x5b0d60 cited for older revisions is the string-init push operand
+ * inside the initializer at 0x5b0070 in this build):
  * Nonzero flags reserve a position, including hidden spacers. Wraps at maxYCount > 0;
  * aligns total bounding box by alignX/alignY (0=left/top, 1=-trunc(total/2), 2=-total).
+ * Cursor/max/total arithmetic is signed 32-bit (adds at 0x5c1d96/0x5c1da2,
+ * column stride at 0x5c1de0, totalbox at 0x5c1e1d..0x5c1e29, neg at
+ * 0x5c1e82/0x5c1ea5), so extreme REP_POS/LINE_WIDTH values wrap like x86.
  */
 export function layoutSelbtnItems(
   items: readonly SelbtnItem[],
@@ -202,8 +210,8 @@ export function layoutSelbtnItems(
   let maxY = 0;
   for (const item of positioned) {
     raw.push({item, x, y});
-    x += template.repX;
-    y += template.repY;
+    x = (x + template.repX) | 0;
+    y = (y + template.repY) | 0;
     if (x > maxX) maxX = x;
     if (y > maxY) maxY = y;
     rowInCol++;
@@ -211,20 +219,28 @@ export function layoutSelbtnItems(
       rowInCol = 0;
       // Native 1.1.141.3 0x5c1dc7..0x5c1df6: multi-column X-stride adds SELBTN.nnn.LINE_WIDTH (+0x150),
       // not word-wrap width. There is no native X_REP key (no format string).
-      colBaseX += template.lineWidth;
+      colBaseX = (colBaseX + template.lineWidth) | 0;
       x = colBaseX;
       y = 0;
     }
   }
-  const totalWidth = itemWidth - template.repX + maxX;
-  const totalHeight = itemHeight - template.repY + maxY;
+  const totalWidth = (itemWidth - template.repX + maxX) | 0;
+  const totalHeight = (itemHeight - template.repY + maxY) | 0;
   const offsetX =
-    template.alignX === 1 ? -Math.trunc(totalWidth / 2) : template.alignX === 2 ? -totalWidth : 0;
+    template.alignX === 1
+      ? (-Math.trunc(totalWidth / 2)) | 0
+      : template.alignX === 2
+        ? (-totalWidth) | 0
+        : 0;
   const offsetY =
-    template.alignY === 1 ? -Math.trunc(totalHeight / 2) : template.alignY === 2 ? -totalHeight : 0;
+    template.alignY === 1
+      ? (-Math.trunc(totalHeight / 2)) | 0
+      : template.alignY === 2
+        ? (-totalHeight) | 0
+        : 0;
   return raw.map(({item, x: px, y: py}) => ({
     item,
-    x: template.baseX + offsetX + px,
-    y: template.baseY + offsetY + py,
+    x: (template.baseX + offsetX + px) | 0,
+    y: (template.baseY + offsetY + py) | 0,
   }));
 }

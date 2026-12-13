@@ -524,9 +524,12 @@ export async function siglusStageMwndCommand(
     }
     if (op === 78 || op === 79) {
       // 78=set_waku_file (0x553f8c -> 0x5f3f50), 79=init_waku_file (0x553f7c -> 0x5f3e50)
+      // Native set stores the argument string verbatim (empty stays empty
+      // and get_waku_file at 0x553fb6 reads it back); only init reloads the
+      // Gameexe file, modeled here by dropping the override.
       const file = op === 78 ? s(0) : '';
       const files = (state.messageFrameFiles ??= new Map());
-      if (file) files.set(idx, file);
+      if (op === 78) files.set(idx, file);
       else files.delete(idx);
       await display?.setMessageFrameFile(idx, file);
       return 0;
@@ -542,9 +545,11 @@ export async function siglusStageMwndCommand(
     }
     if (op === 81 || op === 82) {
       // 81=set_filter_file (0x553fe9 -> 0x5f42d0), 82=init_filter_file (0x553fd9 -> 0x5f41d0)
+      // Set stores the argument verbatim (see set_waku_file above); only
+      // init drops the override back to the Gameexe filter file.
       const file = op === 81 ? s(0) : '';
       const files = (state.messageFilterFiles ??= new Map());
-      if (file) files.set(idx, file);
+      if (op === 81) files.set(idx, file);
       else files.delete(idx);
       await display?.setMessageFilterFile(idx, file);
       return 0;

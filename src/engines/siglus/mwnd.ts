@@ -863,8 +863,12 @@ export function parseMwndAnimation(
   const configTime = parseNativeInt(config.get(prefix + 'TIME'), 0);
   const type = override?.type ?? (Number.isFinite(configType) ? configType : 0);
   const time = override?.time ?? (Number.isFinite(configTime) ? configTime : 0);
+  // 1.1.141.3 config parser stores the raw %d pair gated only on sscanf
+  // success (stores at 0x6a2a2a/0x6a2a68/0x6a2aa6/0x6a2ae1, `test al,al` at
+  // 0x6a2a16/0x6a2a54/0x6a2a92/0x6a2acd) with no >=0 clamp; animation
+  // consumers gate on type/time > 0 themselves.
   return {
-    type: Math.max(0, type | 0),
-    time: Math.max(0, time | 0),
+    type: type | 0,
+    time: time | 0,
   };
 }

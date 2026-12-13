@@ -43,6 +43,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-mwnd-layout.test.mjs',
   'tests/siglus-mwnd-flow.test.mjs',
   'tests/siglus-mwnd-commands.test.mjs',
+  'tests/siglus-contracts-mwnd-selbtn.test.mjs',
   'tests/siglus-system-commands.test.mjs',
   'tests/siglus-native-contracts.test.mjs',
   'tests/siglus-contracts-object-core.test.mjs',
@@ -3544,6 +3545,294 @@ export const MUTATION_CATALOG = [
     target:
       '    if (n(0) && state.dialogConfirmEnabled && state.loadConfirm && !(await state.loadConfirm()))\n      return 0;',
     replacement: '    if (false)\n      return 0;',
+  },
+  // --- 10-contracts-mwnd-selbtn: stage.mwnd/selbtn/msgbk/mwnd-flow pinned
+  // in tests/siglus-contracts-mwnd-selbtn.test.mjs (0x553e80/0x5c1d10/0x555b20) ---
+  {
+    id: 'mwnd.open-wait-skips-join',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'player/mwnd',
+    description:
+      'stage.mwnd open (1)/open_wait (15) must join the animation wait (0x554036/0x554095 -> 0x681370); open_nowait (16) must not',
+    target: '        if (op !== 16) await opening;',
+    replacement: '        if (false) await opening;',
+  },
+  {
+    id: 'mwnd.close-nowait-animates',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'player/mwnd',
+    description:
+      'stage.mwnd close_nowait (22) must close immediately, never via the close anime (0x554fe8)',
+    target: '      if (op === 2 || op === 13) {',
+    replacement: '      if (op === 2 || op === 13 || op === 22) {',
+  },
+  {
+    id: 'mwnd.clear-nonactive-touches-text',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'player/mwnd',
+    description:
+      'stage.mwnd clear (3) on a non-active window must not clear active text/voices (0x55424e)',
+    target:
+      '      if (idx === display?.messageWindow) {\n        display?.clearText();\n        state.pageVoices = [];\n        state.pendingText = false;\n      }',
+    replacement:
+      '      display?.clearText();\n      state.pageVoices = [];\n      state.pendingText = false;',
+  },
+  {
+    id: 'mwnd.pen-offset-arg-order',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'player/mwnd',
+    description:
+      'stage.mwnd pen offset (84) setter arg order is (x, y) pushed arg1-then-arg0 (0x554c9b/0x554ca1)',
+    target:
+      '        else if (args.length === 2) display?.setMwndPenOffset(n(0) | 0, n(1) | 0);',
+    replacement:
+      '        else if (args.length === 2) display?.setMwndPenOffset(n(1) | 0, n(0) | 0);',
+  },
+  {
+    id: 'mwnd.layer-tuple-forms-swap',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'player/mwnd',
+    description:
+      'stage.mwnd layer tuple (86): () clears only flag +0x1a7, valued forms store the tuple (0x554dd8)',
+    target:
+      '        if (args.length === 0) display?.clearMwndLayerTupleFlag();\n        else if (args.length <= 4) display?.setMwndLayerTuple([n(0), n(1), n(2), n(3)]);',
+    replacement:
+      '        if (args.length === 0) display?.setMwndLayerTuple([n(0), n(1), n(2), n(3)]);\n        else if (args.length <= 4) display?.clearMwndLayerTupleFlag();',
+  },
+  {
+    id: 'mwnd.layer-order-defaults-swap',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'player/mwnd',
+    description:
+      'stage.mwnd layer (10) defaults to field +0x128 preset 0 while order (11) defaults to MWND.ORDER (0x5550c6/0x5550f4)',
+    target:
+      "        if (op === 10) return cur?.layer ?? 0;\n        return cur?.order ?? Number(configOf(state).get('MWND.ORDER') ?? 200) | 0;",
+    replacement:
+      "        if (op === 10) return cur?.order ?? Number(configOf(state).get('MWND.ORDER') ?? 200) | 0;\n        return cur?.layer ?? 0;",
+  },
+  {
+    id: 'mwnd.window-pos-reset-clears-size',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'player/mwnd',
+    description:
+      'stage.mwnd window_pos reset (66) must restore only pos fields, leaving the size override (0x55518e)',
+    target: '      if (op === 66) {\n        if (ov) delete ov.pos;\n        return 0;\n      }',
+    replacement: '      if (op === 66) {\n        if (ov) delete ov.size;\n        return 0;\n      }',
+  },
+  {
+    id: 'mwnd.waku-set-empty-fallback',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'player/mwnd',
+    description:
+      'stage.mwnd set_waku_file (78) stores the argument verbatim; empty must not fall back to Gameexe (0x553f8c)',
+    target: '      if (op === 78) files.set(idx, file);\n      else files.delete(idx);',
+    replacement: '      if (file) files.set(idx, file);\n      else files.delete(idx);',
+  },
+  {
+    id: 'mwnd.button-pos-axis-swap',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'player/mwnd',
+    description:
+      'MWND button position events: sub 51 is x and sub 64 is y via the object receiver (0x555122)',
+    target: "    const axis = path[7] === 51 ? 'x' : 'y';",
+    replacement: "    const axis = path[7] === 51 ? 'y' : 'x';",
+  },
+  {
+    id: 'mwnd.button-delay-clamped',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'player/mwnd',
+    description:
+      'MWND button position-event delay is stored raw signed, never clamped at 0 (0x55db90 op0)',
+    target: '        delay: n(2) | 0,',
+    replacement: '        delay: Math.max(0, n(2) | 0),',
+  },
+  {
+    id: 'mwndflow.auto-char-wait-negative-script',
+    file: 'src/engines/siglus/mwnd-flow.ts',
+    area: 'player/mwnd',
+    description:
+      'Auto char wait: script override -1 falls back to config (jns at 0x62f146 in leaf 0x62f130)',
+    target: '  if (state.scriptAutoMode && (state.scriptAutoModeMojiWait ?? -1) >= 0)',
+    replacement: '  if (state.scriptAutoMode && (state.scriptAutoModeMojiWait ?? -1) >= -1)',
+  },
+  {
+    id: 'mwndflow.auto-min-wait-zero-fallback',
+    file: 'src/engines/siglus/mwnd-flow.ts',
+    area: 'player/mwnd',
+    description:
+      'Auto minimum wait: script override 0 wins over config (jns at 0x62f176 in leaf 0x62f160)',
+    target: '  if (state.scriptAutoMode && (state.scriptAutoModeMinWait ?? -1) >= 0)',
+    replacement: '  if (state.scriptAutoMode && (state.scriptAutoModeMinWait ?? -1) > 0)',
+  },
+  {
+    id: 'mwndflow.auto-voice-wait-script-min',
+    file: 'src/engines/siglus/mwnd-flow.ts',
+    area: 'player/mwnd',
+    description:
+      'Voice-end auto timer must use the raw configured minimum +0x148, not the script-aware getter (0x67daec)',
+    target:
+      'export function siglusAutoModeVoiceWaitMs(state: SiglusMwndFlowState): number {\n  return state.playback?.autoMinimumWait ?? 0;\n}',
+    replacement:
+      'export function siglusAutoModeVoiceWaitMs(state: SiglusMwndFlowState): number {\n  return siglusAutoMinimumWait(state);\n}',
+  },
+  {
+    id: 'mwndflow.clear-async-once-always',
+    file: 'src/engines/siglus/mwnd-flow.ts',
+    area: 'player/mwnd',
+    description:
+      'Message clear clears the async word at +0x375 only when the once flag +0x376 is set (0x554276/0x554286)',
+    target:
+      '  if (state.msgAsyncModeOnce) {\n    state.msgAsyncMode = false;\n    state.msgAsyncModeOnce = false;\n  }',
+    replacement: '  state.msgAsyncMode = false;\n  state.msgAsyncModeOnce = false;',
+  },
+  {
+    id: 'mwndflow.force-open-applies-to-close',
+    file: 'src/engines/siglus/mwnd-flow.ts',
+    area: 'player/mwnd',
+    description:
+      'scriptMwndOpenAnimeForce forces only the open animation, never the close animation',
+    target: "  const forceOpen = kind === 'open' && state.scriptMwndOpenAnimeForce;",
+    replacement: '  const forceOpen = state.scriptMwndOpenAnimeForce;',
+  },
+  {
+    id: 'mwndflow.reveal-count-no-first-glyph',
+    file: 'src/engines/siglus/mwnd-flow.ts',
+    area: 'player/mwnd',
+    description: 'Reveal shows the first glyph immediately: visible count is 1 + floor(elapsed/speed)',
+    target: '  return Math.min(totalCharacters, 1 + Math.floor(elapsedMs / speed));',
+    replacement: '  return Math.min(totalCharacters, Math.floor(elapsedMs / speed));',
+  },
+  {
+    id: 'mwndflow.auto-wait-no-int32-wrap',
+    file: 'src/engines/siglus/mwnd-flow.ts',
+    area: 'player/mwnd',
+    description:
+      'Auto wait imul/lea pair wraps signed 32-bit (0x67db23/0x67db26); dropping the wrap breaks absurd counts',
+    target:
+      '    (Math.imul(siglusAutoCharacterWait(state), siglusAutoModeChars(state)) +\n      siglusAutoMinimumWait(state)) |\n    0',
+    replacement:
+      '    Math.imul(siglusAutoCharacterWait(state), siglusAutoModeChars(state)) +\n      siglusAutoMinimumWait(state)',
+  },
+  {
+    id: 'mwnd.novel-mode-inverted',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'mwnd',
+    description:
+      'MWND.nnn.NOVEL_MODE nonzero enables novel mode (raw %d store at 0x6a200a, field +0xa32868)',
+    target: "  const novelMode = parseNativeInt(config.get(prefix + 'NOVEL_MODE'), 0) !== 0;",
+    replacement: "  const novelMode = parseNativeInt(config.get(prefix + 'NOVEL_MODE'), 0) === 0;",
+  },
+  {
+    id: 'mwnd.anime-config-clamped',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'mwnd',
+    description:
+      'MWND anime config parser stores raw %d pairs with no >=0 clamp (stores at 0x6a2a2a/0x6a2a68)',
+    target: '  return {\n    type: type | 0,\n    time: time | 0,\n  };',
+    replacement: '  return {\n    type: Math.max(0, type | 0),\n    time: Math.max(0, time | 0),\n  };',
+  },
+  {
+    id: 'mwnd.moji-cnt-defaults-swapped',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'mwnd',
+    description: 'MOJI_CNT preset pair is (32, 3) = (columns, rows) in the parser at 0x6a21b5',
+    target:
+      "  const [columns, rows] = parseNumbers(config, prefix + 'MOJI_CNT', [32, 3]) as [number, number];",
+    replacement:
+      "  const [columns, rows] = parseNumbers(config, prefix + 'MOJI_CNT', [3, 32]) as [number, number];",
+  },
+  {
+    id: 'mwnd.extend-type-origin-swapped',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'mwnd',
+    description:
+      'EXTEND_TYPE 0 reads MESSAGE_POS while nonzero types read MESSAGE_MARGIN (0x5e83a4 branch)',
+    target:
+      '  const textX = extendType === 0 ? msgX : margin[0]!;\n  const textY = extendType === 0 ? msgY : margin[1]!;',
+    replacement:
+      '  const textX = extendType === 0 ? margin[0]! : msgX;\n  const textY = extendType === 0 ? margin[1]! : msgY;',
+  },
+  {
+    id: 'mwnd.filter-config-color-default-off',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'mwnd',
+    description: 'WAKU FILTER_CONFIG_COLOR/FILTER_CONFIG_TR preset to 1 when the key is absent',
+    target:
+      "    filterConfigColor: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_COLOR'), 1) !== 0,",
+    replacement:
+      "    filterConfigColor: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_COLOR'), 0) !== 0,",
+  },
+  {
+    id: 'selbtn.anime-clamped',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'selbtn',
+    description:
+      'SELBTN OPEN_ANIME parser stores the raw %d pair with no >=0 clamp (stores at 0x69f1d3/0x69f1dd)',
+    target: '    openAnime: [openAnime[0] | 0, openAnime[1] | 0],',
+    replacement: '    openAnime: [Math.max(0, openAnime[0] | 0), Math.max(0, openAnime[1] | 0)],',
+  },
+  {
+    id: 'selbtn.layout-cursor-unwrapped',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'selbtn',
+    description:
+      'Selbtn layout cursor adds REP_POS in signed 32-bit (0x5c1d96); unwrapped sums break extreme strides',
+    target: '    x = (x + template.repX) | 0;',
+    replacement: '    x = x + template.repX;',
+  },
+  {
+    id: 'selbtn.args-nonstring-becomes-item',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'selbtn',
+    description:
+      'Selbtn positional parser skips non-string entries outside the disp/color slots (loop at 0x551850)',
+    target: "    if (typeof entry !== 'string') continue;",
+    replacement: '    // mutated: non-string entries fall through to item creation',
+  },
+  {
+    id: 'selbtn.template-mozi-size-default',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'selbtn',
+    description:
+      'SELBTN MOJI_SIZE quad preset is 25; a short value fails the gated parse and keeps it (0xa7767c, 0x69eedf)',
+    target: "  const fontSize = parseNumbers(config, prefix + 'MOJI_SIZE', [25, 0, 0, 0])[0]!;",
+    replacement: "  const fontSize = parseNumbers(config, prefix + 'MOJI_SIZE', [36, 0, 0, 0])[0]!;",
+  },
+  {
+    id: 'msgbk.add-koe-negative-id-accepted',
+    file: 'src/engines/siglus/backlog-state.ts',
+    area: 'player/msgbk',
+    description:
+      'msgbk add_koe (145.4) js-guards negative ids before touching the entry (0x680da3 in leaf 0x680d90)',
+    target: '      if (id >= 0) ensureLast().voices.push({id, character});',
+    replacement: '      ensureLast().voices.push({id, character});',
+  },
+  {
+    id: 'msgbk.add-msg-empty-creates-entry',
+    file: 'src/engines/siglus/backlog-state.ts',
+    area: 'player/msgbk',
+    description:
+      'msgbk add_msg (145.3) skips entry creation for an empty string (length cmp at 0x65a85d)',
+    target: '    if (hasValidScene() && s(0)) ensureLast().text.push({text: s(0)});',
+    replacement: '    if (hasValidScene()) ensureLast().text.push({text: s(0)});',
+  },
+  {
+    id: 'msgbk.scene-lookup-case-sensitive',
+    file: 'src/engines/siglus/backlog-state.ts',
+    area: 'player/msgbk',
+    description:
+      'msgbk named(0) scene lookup must match scene-table entries case-insensitively (helper 0x555860 lookup 0x6a5140)',
+    target: '    return sceneNames.some((name) => name.toLowerCase() === lower);',
+    replacement: '    return sceneNames.some((name) => name === namedScene);',
+  },
+  {
+    id: 'msgbk.nosave-point-transfer-always',
+    file: 'src/engines/siglus/backlog-state.ts',
+    area: 'player/msgbk',
+    description:
+      'msgbk named(2) no_save_flag must drop the history-point transfer to the mutated row',
+    target: '      if (point && !noSaveFlag) state.historyPoints.set(mutable, point);',
+    replacement: '      if (point) state.historyPoints.set(mutable, point);',
   },
 ];
 
