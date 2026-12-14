@@ -1,0 +1,398 @@
+{
+  "complete": true,
+  "verification": {
+    "summaryComplete": true,
+    "summaryConsoleExceptions": 0,
+    "reportGameUnchanged": true
+  },
+  "game": {
+    "name": "anemoi",
+    "unchanged": true,
+    "before": {
+      "entries": 13290,
+      "sha256": "674528b77984c9e32931b9b72897cefa22309180710d03d93162a751c71bf3ab"
+    },
+    "after": {
+      "entries": 13290,
+      "sha256": "674528b77984c9e32931b9b72897cefa22309180710d03d93162a751c71bf3ab"
+    }
+  },
+  "mode": "webgl2",
+  "route": "1",
+  "benchmark": "tools/benchmark-siglus-ssr.mjs",
+  "titleProfile": "tools/siglus-profiles/anemoi.json",
+  "runOutputDir": "targetgame/siglus-bench-p5/after-webgl2",
+  "rendererWorkEnabled": true,
+  "revision": "bea948b-dirty",
+  "clickLimit": {
+    "clicks": 200,
+    "readMs": 20,
+    "intervalMs": 0,
+    "holdMs": 0,
+    "textMode": "dom"
+  },
+  "loading": {
+    "folderReadyMs": 3085.543792,
+    "playToTitleStartMs": 10195.863083,
+    "titleStartToFirstPageMs": 131018.048292,
+    "playToFirstPageMs": 141213.95587499999
+  },
+  "storyWallMs": 122810.5,
+  "clicksPerSecond": 1.63,
+  "wallSeconds": 122.743,
+  "counts": {
+    "totalResponses": 186,
+    "dialogueClicks": 185,
+    "ordinaryClicks": 145,
+    "transitionClicks": 40
+  },
+  "domSummary": {
+    "clicks": 200,
+    "withText": 200,
+    "changed": 185
+  },
+  "decisionsCount": 0,
+  "checkpointComparison": {
+    "count": 200,
+    "identical": true,
+    "target": 1.5,
+    "meetsTarget": false
+  },
+  "end": {
+    "pages": 187,
+    "readyCount": 187
+  },
+  "inputIntervals": {
+    "n": 200,
+    "total": 122681.13,
+    "mean": 613.406,
+    "gt16": 200,
+    "gt16_67": 200,
+    "gt33_33": 139,
+    "gt50": 74,
+    "gt100": 57,
+    "p50": 34.388,
+    "p95": 2483.797,
+    "p99": 5001.479,
+    "p999": 15317.868,
+    "max": 15317.868,
+    "top10": 5208.454
+  },
+  "clickToCommit": {
+    "n": 145,
+    "total": 722.3,
+    "mean": 4.981,
+    "gt16": 14,
+    "gt16_67": 14,
+    "gt33_33": 6,
+    "gt50": 2,
+    "gt100": 0,
+    "p50": 1.8,
+    "p95": 23.7,
+    "p99": 57.1,
+    "p999": 64.5,
+    "max": 64.5,
+    "top10": 37.72
+  },
+  "clickToRenderOpportunity": {
+    "n": 145,
+    "total": 2676.1,
+    "mean": 18.456,
+    "gt16": 68,
+    "gt16_67": 44,
+    "gt33_33": 13,
+    "gt50": 4,
+    "gt100": 0,
+    "p50": 16,
+    "p95": 35.6,
+    "p99": 65.8,
+    "p999": 66.5,
+    "max": 66.5,
+    "top10": 46.04
+  },
+  "clickToFirstDialogueChange": {
+    "n": 145,
+    "total": 2632.4,
+    "mean": 18.154,
+    "gt16": 52,
+    "gt16_67": 39,
+    "gt33_33": 12,
+    "gt50": 4,
+    "gt100": 0,
+    "p50": 15.6,
+    "p95": 35.2,
+    "p99": 65.3,
+    "p999": 66.2,
+    "max": 66.2,
+    "top10": 45.65
+  },
+  "framesToFirstDialogueChange": {
+    "n": 145,
+    "total": 165,
+    "mean": 1.138,
+    "gt16": 0,
+    "gt16_67": 0,
+    "gt33_33": 0,
+    "gt50": 0,
+    "gt100": 0,
+    "p50": 1,
+    "p95": 2,
+    "p99": 4,
+    "p999": 4,
+    "max": 4,
+    "top10": 2.6
+  },
+  "allClicksWork": {
+    "n": 185,
+    "total": 5126.5,
+    "mean": 27.711,
+    "gt16": 45,
+    "gt16_67": 45,
+    "gt33_33": 33,
+    "gt50": 28,
+    "gt100": 19,
+    "p50": 2.1,
+    "p95": 165.2,
+    "p99": 322.2,
+    "p999": 411.7,
+    "max": 411.7,
+    "top10": 235.42
+  },
+  "rafFrames": {
+    "n": 7367,
+    "total": 122811.7,
+    "mean": 16.671,
+    "gt16": 7367,
+    "gt16_67": 4561,
+    "gt33_33": 0,
+    "gt50": 0,
+    "gt100": 0,
+    "p50": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "p999": 16.8,
+    "max": 33.3,
+    "top10": 20.1
+  },
+  "fpsAtFrameTimePercentiles": {
+    "p50": 59.88,
+    "p95": 59.88,
+    "p99": 59.52
+  },
+  "rendererWork": {
+    "frames": 7364,
+    "budgetMs": 15,
+    "budgetPercentile": 99,
+    "rendererWorkP50Ms": 2.014,
+    "rendererWorkP95Ms": 5.205,
+    "rendererWorkP99Ms": 9.797,
+    "rendererWorkP999Ms": 17.652,
+    "rendererWorkMaxMs": 51.523,
+    "rendererWorkAtOrOverBudget": 17,
+    "frameIntervalP95Ms": 18.622,
+    "frameIntervalP99Ms": 19.862,
+    "passed": true
+  },
+  "transitionGaps": {
+    "n": 7116,
+    "total": 118629.2,
+    "mean": 16.671,
+    "gt16": 7116,
+    "gt16_67": 4414,
+    "gt33_33": 0,
+    "gt50": 0,
+    "gt100": 0,
+    "p50": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "p999": 16.8,
+    "max": 33.3,
+    "top10": 20.1
+  },
+  "animationGaps": {
+    "n": 7190,
+    "total": 119861.8,
+    "mean": 16.671,
+    "gt16": 7190,
+    "gt16_67": 4450,
+    "gt33_33": 0,
+    "gt50": 0,
+    "gt100": 0,
+    "p50": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "p999": 16.8,
+    "max": 33.3,
+    "top10": 20.1
+  },
+  "wipeGaps": {
+    "n": 4408,
+    "total": 73496,
+    "mean": 16.673,
+    "gt16": 4408,
+    "gt16_67": 2719,
+    "gt33_33": 0,
+    "gt50": 0,
+    "gt100": 0,
+    "p50": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "p999": 16.8,
+    "max": 33.3,
+    "top10": 20.1
+  },
+  "mainThreadLongTasks": {
+    "n": 1,
+    "total": 50,
+    "mean": 50,
+    "gt16": 1,
+    "gt16_67": 1,
+    "gt33_33": 1,
+    "gt50": 0,
+    "gt100": 0,
+    "p50": 50,
+    "p95": 50,
+    "p99": 50,
+    "p999": 50,
+    "max": 50,
+    "top10": 50
+  },
+  "phaseTotals": {
+    "g00Decode": {
+      "totalMs": 880.4,
+      "count": 289
+    },
+    "composite": {
+      "totalMs": 857.1,
+      "count": 25
+    },
+    "drawObjects": {
+      "totalMs": 132,
+      "count": 101
+    },
+    "refreshObjects": {
+      "totalMs": 25.5,
+      "count": 8
+    },
+    "displayText": {
+      "totalMs": 4.1,
+      "count": 501
+    },
+    "audioVoice": {
+      "totalMs": 606.8,
+      "count": 30
+    },
+    "audioBgmSe": {
+      "totalMs": 3001.9,
+      "count": 26
+    },
+    "saveCapture": {
+      "totalMs": 29.4,
+      "count": 186
+    },
+    "localStorage": {
+      "totalMs": 1,
+      "count": 45
+    }
+  },
+  "g00": {
+    "needed": 289,
+    "cached": 156,
+    "mediaCached": 288,
+    "hitRate": 53.98,
+    "mediaHitRate": 99.65,
+    "decodeMs": {
+      "n": 289,
+      "total": 880.4,
+      "mean": 3.046,
+      "gt16": 16,
+      "gt16_67": 16,
+      "gt33_33": 0,
+      "gt50": 0,
+      "gt100": 0,
+      "p50": 0,
+      "p95": 17.5,
+      "p99": 22.4,
+      "p999": 23.6,
+      "max": 23.6,
+      "top10": 21.09
+    }
+  },
+  "audio": {
+    "voiceStarts": 30,
+    "bgmStarts": 5,
+    "seStarts": 21,
+    "voiceDecodeMs": {
+      "n": 30,
+      "total": 606.8,
+      "mean": 20.227,
+      "gt16": 8,
+      "gt16_67": 8,
+      "gt33_33": 4,
+      "gt50": 4,
+      "gt100": 1,
+      "p50": 10,
+      "p95": 98.3,
+      "p99": 120.4,
+      "p999": 120.4,
+      "max": 120.4,
+      "top10": 47.06
+    }
+  },
+  "compositor": {
+    "mode": "auto",
+    "resolvedMode": "webgl2",
+    "presented": true,
+    "presentCount": 17392,
+    "presentFailures": 0,
+    "lastNow": 267629.89999997616,
+    "compositor": {
+      "frames": 17392,
+      "quadsSubmitted": 579784,
+      "quadsDrawn": 579784,
+      "batches": 305438,
+      "flushes": 305438,
+      "flushByReason": {
+        "texture": 267401,
+        "blend": 0,
+        "clip": 0,
+        "shader": 20777,
+        "target": 0,
+        "mvp": 0,
+        "capacity": 0,
+        "manual": 0,
+        "end": 17260
+      },
+      "fboCreated": 0,
+      "fboAcquired": 0,
+      "fboReleased": 0,
+      "fboInUse": 0,
+      "fboPooled": 0
+    },
+    "textureCache": {
+      "entries": 31,
+      "bytes": 265982056,
+      "maxBytes": 268435456,
+      "maxEntries": null,
+      "hits": 578211,
+      "misses": 95,
+      "creates": 96,
+      "updates": 0,
+      "evictions": 65
+    }
+  },
+  "peakJsHeapMiB": 502.12,
+  "console": {
+    "exceptions": 0,
+    "warningsAndErrors": 0
+  },
+  "gameUnchanged": true,
+  "viewport": [1280, 713, 1],
+  "notes": [
+    "Purely numeric telemetry and DOM text hashes only; no screenshots and no dialogue/game text are included.",
+    "Mode is the production default (auto) resolved to webgl2 in headless Chromium; summary.compositor records resolvedMode, present counts, compositor flush/FBO counters, and texture-cache counters for this run.",
+    "Per-response worst lists, renderer slow-frame details, scene names, and sprite names from the raw run output are omitted from this compact summary.",
+    "Raw run artifacts (summary.json, browser-report.json, responses.json, frame-samples.json) remain in the ignored run output directory for apples-to-apples comparison with tools/compare-siglus-benchmarks.mjs.",
+    "checkpointComparison records the comparator result against targetgame/siglus-bench-p5/baseline-dom: all dialogue checkpoints identical; the 1.5x speedup target was not met (see docs/siglus/compositor-benchmark-comparison.md)."
+  ]
+}

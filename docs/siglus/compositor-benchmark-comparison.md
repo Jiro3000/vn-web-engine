@@ -1,9 +1,9 @@
-# Siglus compositor benchmark comparison (DOM baseline)
+# Siglus compositor benchmark comparison (DOM baseline vs WebGL2 after)
 
 This document records the DOM/CSS/SVG/WAAPI baseline numbers for the Siglus
-compositor in two complementary harnesses, so a later renderer stage can be
-compared apples-to-apples against the same workloads and the same real-game
-route:
+compositor in two complementary harnesses, and the Phase 5 WebGL2 after
+numbers for the exact same workloads and the exact same real-game route, so
+the upgraded renderer can be compared apples-to-apples against the baseline:
 
 1. the synthetic compositor microbenchmark (`tools/benchmark-siglus-compositor.mjs`),
    which rebuilds deterministic generated scenes through the current DOM
@@ -22,7 +22,10 @@ recorded in this document or in the committed JSON summaries.
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `docs/siglus/benchmarks/compositor-baseline-dom.json`            | Synthetic DOM baseline: six workloads, per-workload latency samples, allocations, parity checks, and native evidence VAs.                                                  |
 | `docs/siglus/benchmarks/anemoi-baseline-dom.json`                | Compact real-game DOM baseline: metrics only (click latencies, cadence, renderer work, phase totals, G00/audio stats, console counts, game fingerprint).                   |
+| `docs/siglus/benchmarks/compositor-after-webgl2.json`            | Synthetic WebGL2 after: same six workloads through frame-clock evaluation + `SiglusWebGl2Compositor`, GL allocations (quads/batches/flushes/FBO/texture cache), parity, native VAs. |
+| `docs/siglus/benchmarks/anemoi-after-webgl2.json`                | Compact real-game WebGL2 after: same metric shape as the DOM baseline plus resolved compositor mode/present/FBO/texture counters and the checkpoint-comparison verdict.         |
 | `targetgame/siglus-bench-p5/baseline-dom/` (local, ignored)      | Raw real-game run output: `summary.json`, `browser-report.json`, `responses.json`, `frame-samples.json`. This is the input `tools/compare-siglus-benchmarks.mjs` consumes. |
+| `targetgame/siglus-bench-p5/after-webgl2/` (local, ignored)      | Raw real-game WebGL2 run output in the same shape; the comparator's candidate input.                                                                                          |
 | `tests/siglus-compositor-benchmark.test.mjs`                     | Unit checks for the synthetic workloads/fixtures and validators for both committed baseline documents.                                                                     |
 | `docs/siglus/compositor-benchmark-comparison.md` (this document) | Human-readable baseline tables and the Stage 3 comparison protocol.                                                                                                        |
 
@@ -41,6 +44,22 @@ node tools/benchmark-siglus-compositor.mjs --mode=dom \
 node tools/benchmark-siglus-ssr.mjs targetgame/siglus-bench-p5/baseline-dom \
   --title-profile tools/siglus-profiles/anemoi.json \
   --renderer-work --clicks 200 --read-ms 20 --site site
+
+# Phase 5 after: same synthetic workloads on the WebGL2 compositor
+node tools/benchmark-siglus-compositor.mjs --mode=webgl2 \
+  --out=docs/siglus/benchmarks/compositor-after-webgl2.json
+
+# Phase 5 after: same real-game route (production default auto mode resolves
+# to webgl2 in headless Chromium; the summary records resolvedMode and the
+# compositor/texture-cache counters)
+node tools/benchmark-siglus-ssr.mjs targetgame/siglus-bench-p5/after-webgl2 \
+  --title-profile tools/siglus-profiles/anemoi.json \
+  --renderer-work --clicks 200 --read-ms 20 --site site
+
+# Checkpoint parity + per-percentile speedups against the DOM baseline
+node tools/compare-siglus-benchmarks.mjs \
+  targetgame/siglus-bench-p5/baseline-dom \
+  targetgame/siglus-bench-p5/after-webgl2
 ```
 
 The synthetic baseline was recorded with 60 timed frames per workload after 3
@@ -49,6 +68,19 @@ warmup frames on a 1280x720 stage (recorded browser product
 `4abfc9e` with the benchmark tool's default headless Chrome, a 1280x800 window
 (reported viewport `[1280, 713, 1]`), muted audio, and `--renderer-work`
 frame-budget tracing enabled (15 ms budget at the 99th percentile).
+
+The WebGL2 after numbers below use the identical frame counts (60 + 3 warmup,
+1280x720 synthetic stage) and the identical real-game schedule (200 clicks,
+20 ms read pause, route `1`, renderer-work tracing). The synthetic WebGL2 run
+reports GL version `WebGL 2.0 (OpenGL ES 3.0 Chromium)` with the generic
+headless renderer string `WebKit WebGL` (ANGLE software GL in headless
+Chromium; no physical GPU name is exposed, so treat absolute GL milliseconds
+as a software-rasterizer data point, not a discrete-GPU claim). The DOM
+harness was re-run to a scratch file for verification before the WebGL2 run:
+workload means matched the committed baseline within 0.16 ms (largest drift:
+`blend-modes` 1.118 ms baseline vs 1.277 ms verify) and allocations were
+identical, except `weather-60-child-hierarchy` elements/frame (139.85 vs
+139.75) moving with the particle wrap phase.
 
 ## Native evidence
 
@@ -202,6 +234,267 @@ Peak sampled JS heap was 499.84 MiB. Loading timings for the run: folder ready
 includes the title presentation and the profile's automatic startup inputs, so
 it must only be compared against a run using the same profile and inputs.
 
+## Synthetic WebGL2 after (same six workloads)
+
+Each timed step evaluates the same DrawObject specs and the same per-frame
+motion through the frame clock (`evaluateSiglusSceneFrame` at the native
+compose tick `0x5fe5b0`) and submits the scene to `SiglusWebGl2Compositor`
+(`renderScene`: batch flush + `drawElements` into the 1280x720 canvas, clear
+colour `[35, 35, 46, 255]`). Graphic/mask/tonecurve textures resolve through
+`SiglusTextureCache` with the production `uploadGraphic` key shape
+(`graphic:<name>:<pattern>:<w>x<h>`, cache lookup before upload). The cycling
+stage-effect preset feeds a synthetic `70.1` screen-effect slot (props 0..13),
+folded by the `0x637ef0` screen-blend path; per-object colour/tonecurve go
+through the same shader uniforms as the pixel-parity probe
+(`tools/probe-siglus-webgl2.mjs`). GPU completion is asynchronous, exactly as
+DOM paint is asynchronous after the forced layout flush in DOM mode — compare
+CPU submission cost with CPU submission cost.
+
+| Workload                        | Sprites/objects | Mean ms | p50 ms | p95 ms | p99 ms | Max ms | Derived fps | Mean speedup vs DOM baseline |
+| ------------------------------- | --------------- | ------- | ------ | ------ | ------ | ------ | ----------- | ---------------------------- |
+| `transformed-sprites-24`        | 24 / 24         | 1.207   | 1.2    | 1.9    | 2      | 2      | 828.729     | 1.266x                       |
+| `stage-effects-color-tonecurve` | 8 / 8           | 1.085   | 1      | 1.8    | 1.9    | 1.9    | 921.659     | 1.154x                       |
+| `blend-modes`                   | 10 / 10         | 0.91    | 0.9    | 1.3    | 1.4    | 1.4    | 1098.901    | 1.229x                       |
+| `nested-clips-masks`            | 4 / 5           | 0.895   | 0.9    | 1.1    | 1.2    | 1.2    | 1117.318    | 2.955x                       |
+| `weather-60-child-hierarchy`    | 5 / 5           | 1.48    | 1.5    | 1.9    | 2      | 2      | 675.676     | 1.861x                       |
+| `rapid-page-updates`            | 12 / 4          | 0.18    | 0.2    | 0.3    | 0.4    | 0.4    | 5555.556    | 1.511x                       |
+
+GL allocations per measured frame (deltas of the compositor/texture-cache
+counters; texture entries/bytes are cumulative cache occupancy at workload
+end because one cache serves all six workloads in a single page run):
+
+| Workload                        | Quads/frame | Batches/frame | Flushes/frame (measured by reason) | Texture creates/updates/hits per frame | FBO acquires/frame | Texture entries | Texture bytes (occupancy) | Parity (first measured frame)                         |
+| ------------------------------- | ----------- | ------------- | ---------------------------------- | -------------------------------------- | ------------------ | --------------- | ------------------------- | ----------------------------------------------------- |
+| `transformed-sprites-24`        | 24          | 24            | texture 1380, end 60               | 0 / 0 / 24                             | 0                  | 24              | 2213316                   | pass; 24 resolved, 24 drawn                           |
+| `stage-effects-color-tonecurve` | 8           | 8             | texture 420, end 60                | 0 / 0 / 11                             | 0                  | 29              | 2704196                   | pass; 8 resolved, 3 tonecurve quads, screen effect on |
+| `blend-modes`                   | 10          | 10            | texture 540, end 60                | 0 / 0 / 10                             | 0                  | 29              | 2704196                   | pass; all of NORMAL/ADD/REVSUBTRACT/MULTIPLY/SCREEN   |
+| `nested-clips-masks`            | 5           | 5             | texture 120, target 120, end 60    | 0 / 0 / 6                              | 1                  | 31              | 3770276                   | pass; 4 resolved, 5 drawn, 2 masked, 1 FBO group      |
+| `weather-60-child-hierarchy`    | 86.067      | 5             | texture 240, end 60                | 0 / 0 / 64                             | 0                  | 33              | 3907188                   | pass; 60 particles resolved, 82 drawn on first frame  |
+| `rapid-page-updates`            | 4           | 4             | texture 180, end 60                | 0 / 0 / 4                              | 0                  | 42              | 4728676                   | pass; 4 resolved, 4 drawn                             |
+
+Reading the GL counters:
+
+- One batch per quad is the norm, not a pathology: every sprite is a
+  distinct texture, and the compositor flushes on texture change
+  (`flushByReason.texture` dominates). Weather particles share one cut
+  texture, so 86.07 quads/frame collapse into 5 batches/frame (60 particles
+  plus wrapped copies, positions moving between frames).
+- FBO switches are minimal and pooled: only `nested-clips-masks` opens a
+  dst-clip group, exactly 1 acquire/frame (2 `target` flushes: enter/exit),
+  and the single pooled FBO created in warmup is reused for all 63 frames
+  (`fboCreatedMeasured` 0). No excessive FBO churn was observed.
+- Texture uploads are zero per measured frame in every workload: static
+  synthetic textures are created during warmup and cache-hit afterwards.
+  Before the fix described below, `stage-effects-color-tonecurve` issued
+  3 tonecurve LUT re-uploads per measured frame (one per tonecurve quad);
+  after the fix `textureUpdatesPerFrame` is 0 everywhere (see Hotspot fix).
+- Blend parity is reported in native mode names (the evaluated quad blend
+  index 0..4), where DOM mode reports CSS `mix-blend-mode` values. Both
+  observe all five modes; the shader/blend math itself is covered
+  pixel-exactly by `tools/probe-siglus-webgl2.mjs` (Slice 11), not by this
+  timing harness.
+- Known fidelity limit of the synthetic GL path: the frame clock does not
+  fold a transformed parent's scale/rotation into child corners, and the
+  production present path (`display-webgl.ts`) skips children below
+  transformed parents entirely. This harness draws evaluated children at
+  frame-clock positions, so `nested-clips-masks` GL timing is compositor-core
+  cost for the same quad count, not a pixel-parity claim for those children.
+  Likewise the screen-effect preset's x/y translation rides in the slot but
+  the compositor scene path folds only colour bytes (DOM mode applied it as
+  a CSS translate on the wrapper).
+
+## Real-game WebGL2 after
+
+Run configuration is unchanged (200 issued dialogue clicks, 20 ms read pause,
+route `1`, renderer-work tracing), but the build now contains the WebGL2
+integration and the page runs in production default `auto` mode. The SSR
+summary records the compositor state directly (`compositor` field, captured
+at export): `mode` `auto`, `resolvedMode` `webgl2`, `presented` `true`,
+`presentCount` 17392, `presentFailures` 0. That is direct evidence the GL
+present path drew this run — synthetic-probe context creation alone would
+not prove the production presenter engaged.
+
+Compositor/texture counters over the whole run (GL/texture-cache fields of
+`docs/siglus/benchmarks/anemoi-after-webgl2.json`):
+
+| Counter | Value |
+| ------- | ----- |
+| Presents (frames) | 17392 |
+| Quads submitted / drawn | 579784 / 579784 |
+| Batches / flushes | 305438 / 305438 (texture 267401, shader 20777, end 17260) |
+| FBO created / acquired / released | 0 / 0 / 0 (no dst-clip group opened on this route segment) |
+| Texture cache creates / updates / hits / misses / evictions | 96 / 0 / 578211 / 95 / 65 |
+| Texture cache entries / bytes at end | 31 / 265982056 (99.1% of the 268435456-byte budget) |
+
+### Verification
+
+| Check                                     | Value                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| `summary.complete`                        | `true`                                                             |
+| `summary.console.exceptions`              | `0` (warnings and errors also `0`)                                 |
+| `report.game.unchanged`                   | `true` (13290 entries before and after)                            |
+| Game fingerprint SHA-256 (before = after) | `674528b77984c9e32931b9b72897cefa22309180710d03d93162a751c71bf3ab` |
+| DOM checkpoints                           | 200 clicks, 200 with text, 185 changed dialogue hashes             |
+| Comparator checkpoints                    | 200 compared, all identical (page, scene/line, flat DOM text hash) |
+| Decisions (choices)                       | 0                                                                  |
+| End state                                 | 187 pages, 187 ready waits                                         |
+
+`node tools/compare-siglus-benchmarks.mjs targetgame/siglus-bench-p5/baseline-dom targetgame/siglus-bench-p5/after-webgl2`
+passes its checkpoint gate (it throws before reporting metrics on any
+checkpoint, fingerprint, viewport, route, click-limit, or choice drift) and
+then reports per-percentile speedups against its 1.5x target. **The 1.5x
+target is not met** (comparator exit code 1; `meetsTarget: false`): every
+required cadence metric sits at exactly 1.000x because both runs are pinned
+to the 16.7 ms vsync grid, and click-latency percentiles move by fractions of
+a millisecond around that grid. Checkpoint identity — the correctness gate —
+holds exactly.
+
+### Click latency (DOM baseline vs WebGL2 after)
+
+| Metric                         | Run | n   | Mean ms | p50 ms | p95 ms | p99 ms | p999 ms | Max ms |
+| ------------------------------ | --- | --- | ------- | ------ | ------ | ------ | ------- | ------ |
+| `clickToCommit` (ordinary)     | DOM | 145 | 4.486   | 1.1    | 24.8   | 57.8   | 73.3    | 73.3   |
+|                                | GL  | 145 | 4.981   | 1.8    | 23.7   | 57.1   | 64.5    | 64.5   |
+| `clickToFirstDialogueChange`   | DOM | 145 | 18.291  | 16.0   | 34.3   | 65.8   | 75      | 75     |
+|                                | GL  | 145 | 18.154  | 15.6   | 35.2   | 65.3   | 66.2    | 66.2   |
+| `clickToRenderOpportunity`     | DOM | 145 | 18.337  | 16.0   | 34.4   | 65.9   | 75      | 75     |
+|                                | GL  | 145 | 18.456  | 16.0   | 35.6   | 65.8   | 66.5    | 66.5   |
+| `framesToFirstDialogueChange`  | DOM | 145 | 1.131   | 1      | 2      | 4      | 4       | 4      |
+|                                | GL  | 145 | 1.138   | 1      | 2      | 4      | 4       | 4      |
+| `allClicksWork` (all dialogue) | DOM | 185 | 27.163  | 1.4    | 161.0  | 313.0  | 402.4   | 402.4  |
+|                                | GL  | 185 | 27.711  | 2.1    | 165.2  | 322.2  | 411.7   | 411.7  |
+
+Response counts are identical (186 total, 185 dialogue, 145 ordinary,
+40 transition). Story wall time was 122810.5 ms (1.63 clicks/s) versus
+120774.1 ms (1.66 clicks/s) for DOM — within run-to-run variance for a
+schedule dominated by the reading pause and intentional transition waits.
+Median issued-click interval: 34.388 ms (GL) vs 34.133 ms (DOM).
+
+### Frame cadence and renderer work
+
+| Metric           | Run | n    | Mean ms | p50 ms | p95 ms | p99 ms | Max ms |
+| ---------------- | --- | ---- | ------- | ------ | ------ | ------ | ------ |
+| `rafFrames`      | DOM | 7246 | 16.668  | 16.7   | 16.7   | 16.8   | 33.4   |
+|                  | GL  | 7367 | 16.671  | 16.7   | 16.7   | 16.8   | 33.3   |
+| `transitionGaps` | DOM | 7006 | 16.668  | 16.7   | 16.7   | 16.8   | 33.4   |
+|                  | GL  | 7116 | 16.671  | 16.7   | 16.7   | 16.8   | 33.3   |
+| `animationGaps`  | DOM | 7068 | 16.668  | 16.7   | 16.7   | 16.8   | 33.4   |
+|                  | GL  | 7190 | 16.671  | 16.7   | 16.7   | 16.8   | 33.3   |
+| `wipeGaps`       | DOM | 4302 | 16.670  | 16.7   | 16.7   | 16.8   | 33.4   |
+|                  | GL  | 4408 | 16.673  | 16.7   | 16.7   | 16.8   | 33.3   |
+
+Frame-time percentiles convert to identical fps in both runs (59.88 at
+p50/p95, 59.52 at p99). No GL rAF gap exceeded 33.33 ms (DOM had 1 of 7246);
+the comparator's missed-refresh rate still doubles in relative terms
+(0.138 → 0.271 per 1000 cadence samples, i.e. roughly 1 → 2 missed refreshes
+in ~7300 frames) because it counts rounded 2-frame gaps the raw
+`gt33_33` counter (thresholded at 33.33 ms exactly) does not. Absolute
+impact: negligible; relative-to-a-near-zero-baseline: 2x. Both statements
+are recorded here so neither hides the other.
+
+Renderer-work tracing (15 ms budget, 99th-percentile gate):
+
+| Run | Frames | p50 ms | p95 ms | p99 ms | p99.9 ms | Max ms | Frames >= budget | Gate |
+| --- | ------ | ------ | ------ | ------ | ------ | ------ | ---------------- | ---- |
+| DOM | 7242   | 1.254  | 4.963  | 7.672  | 18.878   | 47.709 | 15               | passed |
+| GL  | 7364   | 2.014  | 5.205  | 9.797  | 17.652   | 51.523 | 17               | passed |
+
+The median frame does ~0.76 ms more main-thread work and the p99 ~2.1 ms
+more under WebGL2, while p99.9 improves slightly. The gate still passes
+with headroom (9.797 ms < 15 ms budget). Loading segments are unchanged
+within noise: folder ready 3085.544 ms (GL) vs 3151.561 ms (DOM);
+play-to-first-page 141213.956 ms vs 141089.355 ms.
+
+### Phase totals, G00, audio, and memory
+
+| Phase            | DOM total ms (count) | GL total ms (count) |
+| ---------------- | -------------------- | ------------------- |
+| `g00Decode`      | 895.0 (289)          | 880.4 (289)         |
+| `composite`      | 873.5 (25)           | 857.1 (25)          |
+| `drawObjects`    | 133.0 (101)          | 132.0 (101)         |
+| `refreshObjects` | 17.9 (8)             | 25.5 (8)            |
+| `displayText`    | 3.8 (501)            | 4.1 (501)           |
+| `audioVoice`     | 513.8 (30)           | 606.8 (30)          |
+| `audioBgmSe`     | 2842.4 (26)          | 3001.9 (26)         |
+| `saveCapture`    | 30.0 (186)           | 29.4 (186)          |
+| `localStorage`   | 1.8 (42)             | 1.0 (45)            |
+
+G00 handling is identical in structure (289 needed, 156 frame-cache hits
+53.98%, 288 media-cache hits 99.65%); decode mean 3.046 ms (GL) vs 3.097 ms
+(DOM), p95 17.5 vs 18.4 ms. Audio starts are identical (30 voice, 5 BGM,
+21 SE); voice decode mean 20.227 ms (GL) vs 17.127 ms (DOM) is run-to-run
+decode variance on a path WebGL2 does not touch — recorded, not attributed.
+Peak sampled JS heap: 502.12 MiB (GL) vs 499.84 MiB (DOM).
+
+## What improved, what regressed, and the hotspot fix
+
+Improved (synthetic, compositor-core vs DOM leaves on identical workloads):
+
+- Every synthetic workload's mean step latency improves: 1.15x–2.96x
+  (largest: `nested-clips-masks` 2.955x and `weather-60-child-hierarchy`
+  1.861x, the two workloads where DOM pays for SVG filters, clip viewports
+  and per-particle DOM nodes). Derived throughput rises accordingly
+  (e.g. nested clips 378.072 → 1117.318 fps-equivalent).
+- Allocations collapse from per-frame DOM/canvas rebuilds (15–139.85
+  elements, up to 73.85 canvases/frame) to counter deltas on a persistent
+  canvas: zero texture creates/updates per measured frame, one pooled FBO
+  reused for the only clip group, weather particles batched 86 quads → 5
+  batches.
+- Real-game correctness is unchanged: 200/200 dialogue checkpoints
+  identical, zero console exceptions, game fingerprint unchanged, cadence
+  pinned at 59.88 fps median in both runs, renderer-work gate passed in
+  both runs.
+
+Regressed or flat (recorded, not spun):
+
+- Synthetic tail percentiles: `stage-effects-color-tonecurve` p95 goes
+  1.6 → 1.8 ms and p99 1.8 → 1.9 ms vs the DOM baseline (mean still
+  improves 1.252 → 1.085 ms; against the same-day DOM verify rerun
+  1.12 ms mean / 1.5 ms p95 the mean speedup is only 1.032x). `blend-modes`
+  p99 goes 1.3 → 1.4 ms. `transformed-sprites-24` p95 is unchanged at
+  1.9 ms. At 60 samples these tails are a handful of frames; treat them as
+  noise-level, but they are not improvements.
+- Real-game renderer-work median/p99 regress (1.254 → 2.014 ms p50,
+  7.672 → 9.797 ms p99) even though the synthetic core is faster. Cause is
+  structural, not a shader hotspot: the production integration is additive
+  — the DOM page is still built every page change (`drawObjects` phase
+  identical at ~132 ms total) and the GL presenter additionally evaluates
+  and draws the whole scene on every present (17392 presents, including
+  the rAF re-present loop), hiding the DOM canvases it drew. The synthetic
+  harness measures the GL core alone; the real game pays for both paths.
+  Removing the duplicated DOM sprite build when GL presents is an
+  integration redesign beyond this benchmark slice and is the obvious next
+  optimisation target if the renderer-work median matters.
+- Real-game click-latency medians shift by sub-millisecond amounts around
+  the vsync grid (`clickToCommit` p50 1.1 → 1.8 ms, `allClicksWork` p50
+  1.4 → 2.1 ms; p95/p99/p999 mixed within ±3%). The comparator's 1.5x
+  target is unreachable on cadence metrics that are already at the vsync
+  ceiling (speedup exactly 1.000x), and its exit code 1 records that miss —
+  not a checkpoint failure. Do not read exit 1 as a regression by itself;
+  read the per-metric table above.
+- Texture cache occupancy ends at 99.1% of the 256 MiB budget with 65
+  evictions over the run (96 creates). Per-lookup hit rate stays extreme
+  (578211 hits vs 95 misses), so eviction churn is a capacity note for
+  long sessions with many large backgrounds, not a per-frame cost on this
+  route segment. No FBO switches occur at all on this segment (0 acquires).
+
+Hotspot fix applied before the recorded runs: the first WebGL2 smoke run
+showed `SiglusTextureCache.uploadToneCurve` re-uploading the 256x1 LUT via
+`texSubImage2D` on every resolver call — 3 updates/frame in
+`stage-effects-color-tonecurve` (one per tonecurve quad per frame), and the
+production `toneForQuad` resolver calls it per quad per present. The cache
+now memoises the last LUT bytes per tonecurve key and skips the upload when
+the bytes are identical (a changed curve still refreshes in place; memo
+entries are dropped with their texture on eviction/remove/dispose/context
+loss, and generic in-place uploads invalidate the memo). After the fix:
+synthetic `textureUpdatesPerFrame` 0 in all six workloads, real-game
+texture-cache `updates` 0 over 17392 presents. Covered by
+`uploadToneCurve skips the texSubImage upload for a byte-identical LUT` in
+`tests/siglus-webgl-texture-cache.test.mjs` (plus the pre-existing
+refresh-on-change test). No other hotspot justified a change: FBO acquires
+are 1/frame pooled in the synthetic clip workload and 0 in the real run,
+and texture flushes are the inherent one-batch-per-texture draw order.
+
 ## Stage 3 comparison protocol
 
 Compare like with like, within each harness. Do not compare the synthetic
@@ -222,9 +515,11 @@ including intentional waits).
    loading, click-latency, cadence, and renderer-work metrics (exit code 1 if
    any required metric misses the target).
 3. Synthetic: validate the candidate JSON with `validateCompositorBaseline`
-   (via `tests/siglus-compositor-benchmark.test.mjs`) and diff each workload's
+   (DOM) or `validateCompositorWebGl2` (WebGL2) via
+   `tests/siglus-compositor-benchmark.test.mjs`, and diff each workload's
    latency summary and allocation counts against
-   `docs/siglus/benchmarks/compositor-baseline-dom.json`.
+   `docs/siglus/benchmarks/compositor-baseline-dom.json` (DOM) or
+   `docs/siglus/benchmarks/compositor-after-webgl2.json` (WebGL2).
 4. Record the candidate revision, browser, viewport, and both result sets in
    the stage report. A renderer change is an improvement only if the real-run
    comparator's required metrics meet the target without breaking checkpoint
@@ -244,3 +539,11 @@ including intentional waits).
 - Transition clicks dominate wall time through intentional waits; `workMs`
   (`allClicksWork`) already excludes those waits, and its p95 of 161 ms marks
   the scene-transition pages a stage renderer must attack first.
+- The WebGL2 synthetic core is faster on every workload mean (1.15x–2.96x)
+  with far smaller allocations, but the production integration currently
+  pays for DOM page building plus GL presenting, so real-game renderer-work
+  medians rise (~0.8 ms/frame) while click latency and cadence stay pinned
+  to the vsync grid with identical dialogue checkpoints. Judge the
+  compositor core by the synthetic tables; judge the integrated player by
+  the checkpoint-identical real run and its still-passing 15 ms renderer-work
+  gate (p99 9.797 ms).

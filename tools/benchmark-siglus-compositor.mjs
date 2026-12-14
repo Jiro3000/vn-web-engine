@@ -1,20 +1,33 @@
 #!/usr/bin/env node
 /**
- * Synthetic Siglus compositor microbenchmark (DOM/CSS/SVG/WAAPI baseline).
+ * Synthetic Siglus compositor microbenchmark (DOM baseline + WebGL2 upgraded
+ * compositor, same six workloads in both modes).
  *
  * Modeled on tools/benchmark-buriko-webgl.mjs and tools/probe-d3d9-webgl2.mjs:
  * the measurement runs through tools/lib/synthetic-browser-probe.mjs in an
  * isolated headless Chromium profile and draws ONLY generated geometric /
  * colour test patterns. Zero game assets, zero screenshots, zero game URLs.
  *
- * Each frame step rebuilds a page through the current Siglus DOM display
- * implementation (dist/engines/siglus/display-compositor.js
+ * DOM mode (`--mode=dom`): each frame step rebuilds a page through the
+ * Siglus DOM display implementation (dist/engines/siglus/display-compositor.js
  * `siglusDrawObjects` plus its display-object-render / display-masks /
  * display-stage leaves), swaps it into a synthetic stage element, and forces
  * a style/layout flush. The timed region is that synchronous rebuild+swap+
  * flush; summaries report p50/p95/p99/mean frame-step latency, throughput
  * derived from mean step latency, and DOM/canvas allocations of the built
  * page (elements, canvases, canvas bytes, SVG filters, WAAPI animations).
+ *
+ * WebGL2 mode (`--mode=webgl2`): the same DrawObject specs and the same
+ * per-frame motion are evaluated by the frame clock
+ * (`webgl/frame-clock.js` `evaluateSiglusSceneFrame`, native compose tick
+ * 0x5fe5b0) and drawn by `SiglusWebGl2Compositor.renderScene` into a 1280x720
+ * canvas with graphic/mask/tonecurve textures resolved through
+ * `SiglusTextureCache` (the classes the production presenter in
+ * display-webgl.ts wraps). The timed region is evaluate+render submission
+ * (batch flush + drawElements); GPU completion stays asynchronous, exactly
+ * as DOM paint stays asynchronous after the forced layout flush. Allocations
+ * report GL counters instead: quads/batches/flushes per frame, flush reasons,
+ * FBO acquires, and texture-cache creates/updates/hits.
  *
  * Six repeatable workloads, all built from deterministic seeded specs
  * (see buildCompositorWorkloads, pure and unit-tested):
@@ -64,6 +77,8 @@
  *   node tools/benchmark-siglus-compositor.mjs --mode=dom \
  *     --out=docs/siglus/benchmarks/compositor-baseline-dom.json [--frames 60]
  *     [--warmup 3] [--browser path] [--smoke] [--iterations N]
+ *   node tools/benchmark-siglus-compositor.mjs --mode=webgl2 \
+ *     --out=docs/siglus/benchmarks/compositor-after-webgl2.json
  * Build dist first (`npm run build:runtime`). An existing --out file is
  * replaced only because the caller named it explicitly (the probe helper
  * itself still refuses to pre-create an existing --output).
@@ -76,8 +91,9 @@ import {
   runSyntheticBrowserProbe,
 } from './lib/synthetic-browser-probe.mjs';
 
-export const COMPOSITOR_MODES = ['dom', 'canvas', 'webgl'];
+export const COMPOSITOR_MODES = ['dom', 'canvas', 'webgl', 'webgl2'];
 export const BASELINE_MODE = 'dom';
+export const WEBGL2_MODE = 'webgl2';
 export const STAGE = {width: 1280, height: 720};
 
 /** Native evidence VAs (see header comment; 1.1.141.3). */
@@ -171,8 +187,9 @@ export function summarizeLatency(samples) {
 export function formatCompositorBenchUsage() {
   return [
     'Usage: node tools/benchmark-siglus-compositor.mjs --mode=dom --out=docs/siglus/benchmarks/compositor-baseline-dom.json [--frames 60] [--warmup 3] [--browser path] [--output path] [--iterations N] [--smoke]',
-    'Runs six synthetic Siglus compositor workloads (generated patterns only, no game assets or screenshots) through the DOM/CSS/SVG/WAAPI display leaves in headless Chromium and reports frame-step latency percentiles, throughput, and DOM/canvas allocations.',
-    'Modes: dom (current implementation, baseline). canvas/webgl are reserved names for later GPU slices and currently error.',
+    'WebGL2 mode: node tools/benchmark-siglus-compositor.mjs --mode=webgl2 --out=docs/siglus/benchmarks/compositor-after-webgl2.json',
+    'Runs six synthetic Siglus compositor workloads (generated patterns only, no game assets or screenshots) in headless Chromium and reports frame-step latency percentiles and throughput; dom reports DOM/canvas allocations, webgl2 reports GL quads/batches/flushes/FBO/texture-cache counters for the same workloads.',
+    'Modes: dom (DOM/CSS/SVG/WAAPI baseline). webgl2 (SiglusWebGl2Compositor via frame-clock evaluation). canvas/webgl are reserved names and currently error.',
     'Build dist first with npm run build:runtime. --smoke uses 12 measured frames and 1 warmup per workload unless --frames/--warmup are given.',
   ].join('\n');
 }
@@ -616,10 +633,10 @@ export const EXPECTED_WORKLOAD_IDS = [
  * values are only required to be finite and correctly ordered, never exact
  * (real wall-clock numbers vary under load).
  */
-export function validateCompositorBaseline(doc) {
+function validateCompositorDoc(doc, {mode, blendExpected, glAllocations}) {
   const errors = [];
   if (!doc || typeof doc !== 'object') return {valid: false, errors: ['baseline is not an object']};
-  if (doc.mode !== BASELINE_MODE) errors.push(`mode must be ${BASELINE_MODE}, got ${doc.mode}`);
+  if (doc.mode !== mode) errors.push(`mode must be ${mode}, got ${doc.mode}`);
   if (doc.available !== true) errors.push('available must be true');
   const workloads = doc.workloads;
   if (!Array.isArray(workloads)) {
@@ -650,8 +667,20 @@ export function validateCompositorBaseline(doc) {
     if (!Number.isSafeInteger(latency.n) || latency.n < 1)
       errors.push(`${label}: latency.n must be a positive integer`);
     const alloc = workload?.allocations;
-    if (!alloc || !(alloc.elementsPerFrame > 0) || !(alloc.canvasesPerFrame > 0))
+    if (glAllocations) {
+      if (
+        !alloc ||
+        !(alloc.quadsPerFrame > 0) ||
+        !(alloc.batchesPerFrame > 0) ||
+        !Number.isFinite(alloc.textureCreatesPerFrame) ||
+        !Number.isFinite(alloc.textureUpdatesPerFrame)
+      )
+        errors.push(
+          `${label}: allocations must report positive quads/batches and finite texture counters per frame`,
+        );
+    } else if (!alloc || !(alloc.elementsPerFrame > 0) || !(alloc.canvasesPerFrame > 0)) {
       errors.push(`${label}: allocations must report positive elements/canvases per frame`);
+    }
     if (!workload?.parity || workload.parity.pass !== true)
       errors.push(`${label}: parity.pass must be true`);
   }
@@ -662,10 +691,31 @@ export function validateCompositorBaseline(doc) {
   const blends = byId.get('blend-modes');
   if (blends) {
     const observed = blends.parity?.blendModesObserved ?? [];
-    for (const expected of ['plus-lighter', 'multiply', 'screen'])
+    for (const expected of blendExpected)
       if (!observed.includes(expected)) errors.push(`blend-modes: parity must observe ${expected}`);
   }
   return {valid: errors.length === 0, errors};
+}
+
+/** DOM baseline validator (unchanged contract from Slice 01). */
+export function validateCompositorBaseline(doc) {
+  return validateCompositorDoc(doc, {
+    mode: BASELINE_MODE,
+    blendExpected: ['plus-lighter', 'multiply', 'screen'],
+    glAllocations: false,
+  });
+}
+
+/**
+ * WebGL2 counterpart: same workloads/latency contract, but blend parity is
+ * reported in native mode names and allocations are GL counters.
+ */
+export function validateCompositorWebGl2(doc) {
+  return validateCompositorDoc(doc, {
+    mode: WEBGL2_MODE,
+    blendExpected: ['NORMAL', 'ADD', 'REVSUBTRACT', 'MULTIPLY', 'SCREEN'],
+    glAllocations: true,
+  });
 }
 
 /**
@@ -679,6 +729,14 @@ async function pageMain(fixture, options) {
   const compositor = await import('/runtime/engines/siglus/display-compositor.js');
   const mwnd = await import('/runtime/engines/siglus/mwnd.js');
   const masksMod = await import('/runtime/engines/siglus/display-masks.js');
+  const isWebGl2 = fixture.mode === 'webgl2';
+  const frameClockMod = isWebGl2
+    ? await import('/runtime/engines/siglus/webgl/frame-clock.js')
+    : null;
+  const composerGlMod = isWebGl2 ? await import('/runtime/engines/siglus/webgl/composer.js') : null;
+  const texCacheMod = isWebGl2
+    ? await import('/runtime/engines/siglus/webgl/texture-cache.js')
+    : null;
 
   const pct = (values, q) => {
     const sorted = [...values].filter(Number.isFinite).sort((a, b) => a - b);
@@ -964,6 +1022,103 @@ async function pageMain(fixture, options) {
       addB: effect.addB,
     });
 
+  // --- WebGL2 setup (same generated canvases; production presenter attrs) ----
+  let glSetup = null;
+  if (isWebGl2) {
+    const glCanvas = document.createElement('canvas');
+    glCanvas.width = fixture.stage.width;
+    glCanvas.height = fixture.stage.height;
+    glCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+    stageEl.insertBefore(glCanvas, pageEl);
+    const gl = glCanvas.getContext('webgl2', {
+      alpha: true,
+      antialias: true,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: true,
+      powerPreference: 'high-performance',
+    });
+    if (!gl) {
+      return {
+        available: false,
+        mode: 'webgl2',
+        stage: fixture.stage,
+        framesPerWorkload: fixture.frames,
+        warmupFrames: fixture.warmup,
+        workloads: [],
+        parity: {pass: false, workloads: [], reference: 'WebGL2 unavailable'},
+        nativeEvidence: fixture.nativeEvidence,
+        notes: ['WebGL2 context unavailable in this headless Chromium.'],
+      };
+    }
+    const textureCache = new texCacheMod.SiglusTextureCache(gl, {contextTarget: glCanvas});
+    const glCompositor = new composerGlMod.SiglusWebGl2Compositor(gl, {
+      contextTarget: glCanvas,
+      textureCache,
+    });
+    glSetup = {
+      canvas: glCanvas,
+      gl,
+      textureCache,
+      compositor: glCompositor,
+      renderer: String(gl.getParameter(gl.RENDERER) ?? ''),
+      vendor: String(gl.getParameter(gl.VENDOR) ?? ''),
+      version: String(gl.getParameter(gl.VERSION) ?? ''),
+    };
+  }
+
+  const glGraphicIndex = (objects) => {
+    const byName = new Map();
+    const visit = (object) => {
+      if (object.name && !object.text && !object.movie) {
+        let cuts = byName.get(object.name);
+        if (!cuts) byName.set(object.name, (cuts = new Map()));
+        (object.frames ?? []).forEach((graphic, pattern) => {
+          if (graphic?.image && !cuts.has(pattern)) cuts.set(pattern, graphic);
+        });
+      }
+      for (const child of object.children?.values() ?? []) visit(child);
+    };
+    for (const object of objects) visit(object);
+    return byName;
+  };
+
+  const glTextureFor = (cache, key, kind, source) => {
+    const cached = cache.get(key);
+    if (cached) return cached;
+    return cache.upload(key, kind, source);
+  };
+
+  const glStageEffects = (effect) => {
+    if (!effect) return undefined;
+    const props = new Map();
+    const put = (index, value) => {
+      if (value !== undefined) props.set(index, value);
+    };
+    put(0, effect.x);
+    put(1, effect.y);
+    put(2, effect.z);
+    put(3, effect.mono);
+    put(4, effect.reverse);
+    put(5, effect.bright);
+    put(6, effect.dark);
+    put(7, effect.colorR);
+    put(8, effect.colorG);
+    put(9, effect.colorB);
+    put(10, effect.colorRate);
+    put(11, effect.addR);
+    put(12, effect.addG);
+    put(13, effect.addB);
+    return new Map([['70.1', {props, events: new Map()}]]);
+  };
+
+  const glWalkQuads = (quads, visit) => {
+    for (const quad of quads) {
+      visit(quad);
+      glWalkQuads(quad.children ?? [], visit);
+    }
+  };
+
   const results = [];
   let previousHolder = null;
   const retireHolder = () => {
@@ -984,50 +1139,246 @@ async function pageMain(fixture, options) {
     const samples = [];
     const allocations = [];
     let parity = null;
+    const objectMap = new Map(objects.map((o, i) => [o.slotId ?? i, o]));
+    const graphicIndex = isWebGl2 ? glGraphicIndex(objects) : null;
+    const glFlushMeasured = {
+      texture: 0,
+      blend: 0,
+      clip: 0,
+      shader: 0,
+      target: 0,
+      mvp: 0,
+      capacity: 0,
+      manual: 0,
+      end: 0,
+    };
+    let glStartStats = isWebGl2 ? glSetup.compositor.stats : null;
+    let glStartCache = isWebGl2 ? glSetup.textureCache.stats : null;
     const totalFrames = fixture.warmup + fixture.frames;
     for (let frame = 0; frame < totalFrames; frame++) {
       const measured = frame >= fixture.warmup;
       const heapBefore = performance.memory?.usedJSHeapSize ?? null;
       const started = performance.now();
       const stageEffect = applyFrameMotion(pairs, frame, workload);
-      const next = await compositor.siglusDrawObjects(state, objects, () => {}, true);
-      let holder = next;
-      if (stageEffect) {
-        holder = document.createElement('div');
-        holder.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-        holder.append(next);
-        const matrix = stageEffectMatrix(stageEffect);
-        if (matrix) {
-          const url = masksMod.siglusColorFilterUrl(state, matrix, (filter) =>
-            masksMod.siglusAppendColorMatrix(filter, matrix),
-          );
-          holder.style.filter = url;
+      let holder = null;
+      let glFrameInfo = null;
+      if (isWebGl2) {
+        const cache = glSetup.textureCache;
+        let resolved = 0;
+        let weatherResolved = 0;
+        let toneResolved = 0;
+        let maskResolved = 0;
+        const scene = frameClockMod.evaluateSiglusSceneFrame(objectMap, started, {
+          width: fixture.stage.width,
+          height: fixture.stage.height,
+          masks: state.objectMasks,
+          stageEffects: glStageEffects(stageEffect),
+        });
+        const beforeStats = glSetup.compositor.stats;
+        const beforeCache = cache.stats;
+        glSetup.compositor.renderScene(
+          scene,
+          {
+            textureForQuad: (quad) => {
+              const graphic = graphicIndex.get(quad.name)?.get(quad.pattern);
+              if (!graphic || !graphic.width || !graphic.height) return undefined;
+              const key = `graphic:${quad.name.length}:${quad.name}:${quad.pattern}:${graphic.width}x${graphic.height}`;
+              const handle = glTextureFor(cache, key, 'graphic', graphic.image);
+              if (handle) resolved += 1;
+              return handle;
+            },
+            maskForQuad: (quad) => {
+              if (!quad.mask) return undefined;
+              const handle = glTextureFor(cache, `mask:${quad.mask.slot}`, 'mask', maskCanvas);
+              if (handle) maskResolved += 1;
+              return {
+                texture: handle.texture,
+                width: handle.width,
+                height: handle.height,
+                x: quad.mask.x,
+                y: quad.mask.y,
+              };
+            },
+            toneForQuad: (quad) => {
+              if (quad.tonecurveNo === undefined || quad.tonecurveNo < 0) return undefined;
+              const curve = state.toneCurves.get(quad.tonecurveNo);
+              if (!curve) return undefined;
+              const handle = cache.uploadToneCurve(quad.tonecurveNo, curve);
+              toneResolved += 1;
+              return {...handle, monochrome: curve.monochrome ?? 0};
+            },
+            weatherTextureForCut: (quad, cut) => {
+              const graphic = graphicIndex.get(quad.name)?.get(cut);
+              if (!graphic || !graphic.width || !graphic.height) return undefined;
+              const key = `graphic:${quad.name.length}:${quad.name}:${cut}:${graphic.width}x${graphic.height}`;
+              const handle = glTextureFor(cache, key, 'graphic', graphic.image);
+              if (!handle) return undefined;
+              weatherResolved += 1;
+              return {
+                texture: handle.texture,
+                width: graphic.width,
+                height: graphic.height,
+                x: graphic.x ?? 0,
+                y: graphic.y ?? 0,
+                centerX: graphic.centerX ?? 0,
+                centerY: graphic.centerY ?? 0,
+              };
+            },
+          },
+          {width: fixture.stage.width, height: fixture.stage.height, clearColor: [35, 35, 46, 255]},
+        );
+        const afterStats = glSetup.compositor.stats;
+        const afterCache = cache.stats;
+        const blendByValue = new Map((fixture.blendModes ?? []).map((b) => [b.value, b.name]));
+        let weatherParticles = 0;
+        let maskedQuads = 0;
+        let clippedGroups = 0;
+        let sourceClippedQuads = 0;
+        let toneQuads = 0;
+        const blendModesObserved = new Set();
+        glWalkQuads(scene.quads, (quad) => {
+          weatherParticles += quad.weather?.particles?.length ?? 0;
+          if (quad.mask) maskedQuads += 1;
+          if (quad.clip?.enabled) {
+            if ((quad.children?.length ?? 0) > 0) clippedGroups += 1;
+          }
+          if (quad.sourceClip?.enabled) sourceClippedQuads += 1;
+          if (quad.tonecurveNo !== undefined && quad.tonecurveNo >= 0) toneQuads += 1;
+          if (quad.blend !== undefined)
+            blendModesObserved.add(blendByValue.get(quad.blend) ?? String(quad.blend));
+        });
+        glFrameInfo = {
+          scene,
+          resolved,
+          weatherResolved,
+          toneResolved,
+          maskResolved,
+          weatherParticles,
+          maskedQuads,
+          clippedGroups,
+          sourceClippedQuads,
+          toneQuads,
+          blendModesObserved: [...blendModesObserved].sort(),
+          quadsDrawnDelta: afterStats.quadsDrawn - beforeStats.quadsDrawn,
+          fboAcquiredDelta: afterStats.fboAcquired - beforeStats.fboAcquired,
+          statsDelta: {
+            quads: afterStats.quadsDrawn - beforeStats.quadsDrawn,
+            batches: afterStats.batches - beforeStats.batches,
+            flushes: afterStats.flushes - beforeStats.flushes,
+            textureCreates: afterCache.creates - beforeCache.creates,
+            textureUpdates: afterCache.updates - beforeCache.updates,
+            textureHits: afterCache.hits - beforeCache.hits,
+            textureMisses: afterCache.misses - beforeCache.misses,
+            fboAcquired: afterStats.fboAcquired - beforeStats.fboAcquired,
+            fboCreated: afterStats.fboCreated - beforeStats.fboCreated,
+          },
+          flushByReasonDelta: Object.fromEntries(
+            Object.keys(glFlushMeasured).map((reason) => [
+              reason,
+              (afterStats.flushByReason[reason] ?? 0) - (beforeStats.flushByReason[reason] ?? 0),
+            ]),
+          ),
+        };
+      } else {
+        const next = await compositor.siglusDrawObjects(state, objects, () => {}, true);
+        holder = next;
+        if (stageEffect) {
+          holder = document.createElement('div');
+          holder.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+          holder.append(next);
+          const matrix = stageEffectMatrix(stageEffect);
+          if (matrix) {
+            const url = masksMod.siglusColorFilterUrl(state, matrix, (filter) =>
+              masksMod.siglusAppendColorMatrix(filter, matrix),
+            );
+            holder.style.filter = url;
+          }
+          if (stageEffect.x || stageEffect.y)
+            holder.style.translate = `${stageEffect.x ?? 0}px ${stageEffect.y ?? 0}px`;
         }
-        if (stageEffect.x || stageEffect.y)
-          holder.style.translate = `${stageEffect.x ?? 0}px ${stageEffect.y ?? 0}px`;
+        retireHolder();
+        pageEl.replaceChildren(holder);
+        previousHolder = holder;
+        void pageEl.offsetHeight;
       }
-      retireHolder();
-      pageEl.replaceChildren(holder);
-      previousHolder = holder;
-      void pageEl.offsetHeight;
       const elapsed = performance.now() - started;
       if (measured) {
         samples.push(elapsed);
-        const canvases = [...holder.querySelectorAll('canvas')];
-        allocations.push({
-          elements: holder.querySelectorAll('*').length,
-          canvases: canvases.length,
-          canvasBytes: canvases.reduce((sum, c) => sum + c.width * c.height * 4, 0),
-          svgFilters: state.colorFilterSvg?.querySelectorAll('filter').length ?? 0,
-          animations: document
-            .getAnimations()
-            .filter((a) => a.effect?.target && holder.contains(a.effect.target)).length,
-          heapDeltaBytes:
-            heapBefore !== null && performance.memory
-              ? performance.memory.usedJSHeapSize - heapBefore
-              : null,
-        });
-        if (parity === null) parity = inspectParity(workload, holder);
+        if (isWebGl2) {
+          for (const reason of Object.keys(glFlushMeasured))
+            glFlushMeasured[reason] += glFrameInfo.flushByReasonDelta[reason] ?? 0;
+          allocations.push({
+            ...glFrameInfo.statsDelta,
+            elements: 1,
+            canvases: 1,
+            canvasBytes: fixture.stage.width * fixture.stage.height * 4,
+            svgFilters: 0,
+            animations: 0,
+            heapDeltaBytes:
+              heapBefore !== null && performance.memory
+                ? performance.memory.usedJSHeapSize - heapBefore
+                : null,
+          });
+          if (parity === null) {
+            const info = glFrameInfo;
+            const checks = {
+              'transformed-sprites-24': info.resolved >= 24 && info.quadsDrawnDelta >= 24,
+              'stage-effects-color-tonecurve':
+                info.resolved >= 8 && info.toneResolved >= 1 && !!info.scene.effect,
+              'blend-modes':
+                info.resolved >= 10 &&
+                ['NORMAL', 'ADD', 'REVSUBTRACT', 'MULTIPLY', 'SCREEN'].every((m) =>
+                  info.blendModesObserved.includes(m),
+                ),
+              'nested-clips-masks':
+                info.fboAcquiredDelta >= 1 &&
+                info.maskedQuads >= 1 &&
+                info.maskResolved >= 1 &&
+                info.clippedGroups >= 1 &&
+                info.sourceClippedQuads >= 1 &&
+                info.resolved >= 4,
+              'weather-60-child-hierarchy':
+                info.weatherParticles === 60 && info.weatherResolved >= 60 && info.resolved >= 4,
+              'rapid-page-updates': info.resolved >= 4 && info.quadsDrawnDelta >= 4,
+            };
+            parity = {
+              pass: checks[workload.id] ?? false,
+              canvases: 1,
+              elements: 1,
+              blendModesObserved: info.blendModesObserved,
+              dstClipViewports: info.clippedGroups,
+              maskedViewports: info.maskedQuads,
+              weatherParticles: info.weatherParticles,
+              svgFilters: 0,
+              resolvedQuads: info.resolved,
+              weatherResolved: info.weatherResolved,
+              toneQuads: info.toneQuads,
+              toneResolved: info.toneResolved,
+              maskResolved: info.maskResolved,
+              sourceClippedQuads: info.sourceClippedQuads,
+              clippedGroups: info.clippedGroups,
+              fboAcquired: info.fboAcquiredDelta,
+              quadsDrawn: info.quadsDrawnDelta,
+              stageEffectPresent: !!info.scene.effect,
+            };
+          }
+        } else {
+          const canvases = [...holder.querySelectorAll('canvas')];
+          allocations.push({
+            elements: holder.querySelectorAll('*').length,
+            canvases: canvases.length,
+            canvasBytes: canvases.reduce((sum, c) => sum + c.width * c.height * 4, 0),
+            svgFilters: state.colorFilterSvg?.querySelectorAll('filter').length ?? 0,
+            animations: document
+              .getAnimations()
+              .filter((a) => a.effect?.target && holder.contains(a.effect.target)).length,
+            heapDeltaBytes:
+              heapBefore !== null && performance.memory
+                ? performance.memory.usedJSHeapSize - heapBefore
+                : null,
+          });
+          if (parity === null) parity = inspectParity(workload, holder);
+        }
       }
       if (workload.yieldMode === 'raf') await new Promise((r) => requestAnimationFrame(r));
       else await Promise.resolve();
@@ -1041,28 +1392,70 @@ async function pageMain(fixture, options) {
             (allocations.reduce((s, a) => s + (a[key] ?? 0), 0) / allocations.length).toFixed(3),
           )
         : 0;
+    const glEndStats = isWebGl2 ? glSetup.compositor.stats : null;
+    const glEndCache = isWebGl2 ? glSetup.textureCache.stats : null;
     const result = {
       id: workload.id,
       name: workload.name,
       description: workload.description,
-      mode: 'dom',
+      mode: fixture.mode,
       spriteCount: countSprites(workload.objects),
       objectCount: countSpecs(workload.objects),
       yieldMode: workload.yieldMode,
       latency: summarize(samples),
       samplesMs: samples.map((v) => Number(v.toFixed(3))),
-      allocations: {
-        elementsPerFrame: meanAlloc('elements'),
-        canvasesPerFrame: meanAlloc('canvases'),
-        canvasBytesPerFrame: meanAlloc('canvasBytes'),
-        svgFilters: allocations.at(-1)?.svgFilters ?? 0,
-        animationsPerFrame: meanAlloc('animations'),
-        heapDeltaBytesLast:
-          allocations
-            .map((a) => a.heapDeltaBytes)
-            .filter((v) => v !== null)
-            .at(-1) ?? null,
-      },
+      allocations: isWebGl2
+        ? {
+            quadsPerFrame: meanAlloc('quads'),
+            batchesPerFrame: meanAlloc('batches'),
+            flushesPerFrame: meanAlloc('flushes'),
+            flushByReasonMeasured: {...glFlushMeasured},
+            textureCreatesPerFrame: meanAlloc('textureCreates'),
+            textureUpdatesPerFrame: meanAlloc('textureUpdates'),
+            textureHitsPerFrame: meanAlloc('textureHits'),
+            textureMissesPerFrame: meanAlloc('textureMisses'),
+            textureEntries: glEndCache?.entries ?? 0,
+            textureBytes: glEndCache?.bytes ?? 0,
+            fboAcquiredPerFrame: meanAlloc('fboAcquired'),
+            fboCreatedMeasured: allocations.reduce((s, a) => s + (a.fboCreated ?? 0), 0),
+            elementsPerFrame: meanAlloc('elements'),
+            canvasesPerFrame: meanAlloc('canvases'),
+            canvasBytesPerFrame: meanAlloc('canvasBytes'),
+            svgFilters: 0,
+            animationsPerFrame: 0,
+            heapDeltaBytesLast:
+              allocations
+                .map((a) => a.heapDeltaBytes)
+                .filter((v) => v !== null)
+                .at(-1) ?? null,
+          }
+        : {
+            elementsPerFrame: meanAlloc('elements'),
+            canvasesPerFrame: meanAlloc('canvases'),
+            canvasBytesPerFrame: meanAlloc('canvasBytes'),
+            svgFilters: allocations.at(-1)?.svgFilters ?? 0,
+            animationsPerFrame: meanAlloc('animations'),
+            heapDeltaBytesLast:
+              allocations
+                .map((a) => a.heapDeltaBytes)
+                .filter((v) => v !== null)
+                .at(-1) ?? null,
+          },
+      ...(isWebGl2
+        ? {
+            gl: {
+              compositor: glEndStats,
+              textureCache: glEndCache,
+              workloadStatsDelta: {
+                frames: (glEndStats?.frames ?? 0) - (glStartStats?.frames ?? 0),
+                quadsDrawn: (glEndStats?.quadsDrawn ?? 0) - (glStartStats?.quadsDrawn ?? 0),
+                batches: (glEndStats?.batches ?? 0) - (glStartStats?.batches ?? 0),
+                fboAcquired: (glEndStats?.fboAcquired ?? 0) - (glStartStats?.fboAcquired ?? 0),
+                fboCreated: (glEndStats?.fboCreated ?? 0) - (glStartStats?.fboCreated ?? 0),
+              },
+            },
+          }
+        : {}),
       parity,
     };
     results.push(result);
@@ -1072,12 +1465,36 @@ async function pageMain(fixture, options) {
     });
   }
 
+  if (glSetup) {
+    try {
+      glSetup.compositor.dispose();
+    } catch {}
+    try {
+      glSetup.textureCache.dispose();
+    } catch {}
+  }
   const parityPass = results.every((r) => r.parity?.pass);
+  const domNotes = [
+    'Frame-step latency times synchronous page rebuild (siglusDrawObjects), stage swap, and a forced layout flush; rAF yields between samples are untimed (rapid-page-updates yields only a microtask).',
+    'Allocations are counted on the built page after the timed flush: elements, canvases and their backing bytes, cumulative cached SVG filters, live WAAPI animations, and last-step JS heap delta when performance.memory is exposed.',
+    'Stage-effect workload aggregates one cycling preset through computeColorMatrix (shader 0xa83fa0/0xa840c0 math) on a wrapper, matching the static path of siglusRenderScreenEffect; per-object color/tonecurve go through the real SVG filter leaves.',
+    'Weather workload uses the real renderWeather tick (rAF-driven particle transforms) inside the timed rebuild; particle motion continues between steps.',
+  ];
+  const glNotes = [
+    'Frame-step latency times frame-clock evaluation (evaluateSiglusSceneFrame at the step timestamp) plus SiglusWebGl2Compositor.renderScene submission (batch flush + drawElements) into the 1280x720 canvas; GPU completion stays asynchronous, as DOM paint does after the forced layout flush in dom mode.',
+    'Allocations are GL counter deltas per measured frame: quads drawn, batches, flushes by reason (measured frames only), FBO acquires/creates, and SiglusTextureCache creates/updates/hits/misses. workloadStatsDelta in each result spans warmup+measured frames.',
+    'Stage-effect workload feeds the cycling preset as a synthetic 70.1 screen-effect slot (props 0..13 as in screen-effects.ts) folded by the compositor screen-effect path (0x637ef0); the preset x/y translation is carried in the slot but the compositor scene path folds only colour bytes (see display-webgl notes).',
+    'Texture resolvers mirror display-webgl.ts uploadGraphic (cache.get first, upload on miss, key graphic:<name>:<pattern>:<w>x<h>); mask and tonecurve resolvers use the compositor maskForQuad/toneForQuad seams with the same generated mask canvas and tonecurve builder as dom mode.',
+    'Frame-clock does not fold a transformed parent scale/rotation into child corners; the synthetic GL path draws evaluated children at frame-clock positions, whereas production display-webgl present skips children below transformed parents. Nested-clips GL timing is therefore compositor-core cost, not a pixel-parity claim for those children.',
+  ];
   return {
     available: true,
     adapter: {
       userAgent: navigator.userAgent,
       viewport: [innerWidth, innerHeight, devicePixelRatio],
+      ...(isWebGl2
+        ? {glRenderer: glSetup.renderer, glVendor: glSetup.vendor, glVersion: glSetup.version}
+        : {}),
     },
     mode: fixture.mode,
     stage: fixture.stage,
@@ -1087,18 +1504,15 @@ async function pageMain(fixture, options) {
     parity: {
       pass: parityPass,
       workloads: results.map((r) => r.id),
-      reference:
-        'dist Siglus DOM leaves (siglusDrawObjects, display-object-render, display-masks, display-stage weather) driven by deterministic synthetic DrawObject specs and generated canvas patterns',
+      reference: isWebGl2
+        ? 'dist Siglus WebGL2 compositor (evaluateSiglusSceneFrame + SiglusWebGl2Compositor.renderScene + SiglusTextureCache) driven by the same deterministic synthetic DrawObject specs and generated canvas patterns as dom mode'
+        : 'dist Siglus DOM leaves (siglusDrawObjects, display-object-render, display-masks, display-stage weather) driven by deterministic synthetic DrawObject specs and generated canvas patterns',
     },
     nativeEvidence: fixture.nativeEvidence,
     notes: [
       'No assets, game URL, screenshots, or forced software renderer. Sprite and mask canvases are generated geometric/colour patterns in-page.',
-      'Frame-step latency times synchronous page rebuild (siglusDrawObjects), stage swap, and a forced layout flush; rAF yields between samples are untimed (rapid-page-updates yields only a microtask).',
       'Throughput is derived from mean step latency (1/mean), not from vsync cadence discovery.',
-      'Allocations are counted on the built page after the timed flush: elements, canvases and their backing bytes, cumulative cached SVG filters, live WAAPI animations, and last-step JS heap delta when performance.memory is exposed.',
-      'Stage-effect workload aggregates one cycling preset through computeColorMatrix (shader 0xa83fa0/0xa840c0 math) on a wrapper, matching the static path of siglusRenderScreenEffect; per-object color/tonecurve go through the real SVG filter leaves.',
-      'Weather workload uses the real renderWeather tick (rAF-driven particle transforms) inside the timed rebuild; particle motion continues between steps.',
-      'This is a DOM compositor baseline only; canvas/WebGL modes are reserved names and not measured here.',
+      ...(isWebGl2 ? glNotes : domNotes),
     ],
   };
 }
@@ -1127,9 +1541,9 @@ if (isMainModule()) {
   } else {
     try {
       const options = parseCompositorBenchOptions(args);
-      if (options.mode !== BASELINE_MODE)
+      if (options.mode !== BASELINE_MODE && options.mode !== WEBGL2_MODE)
         throw new Error(
-          `--mode=${options.mode} is not implemented yet; the Phase 5 baseline mode is --mode=dom`,
+          `--mode=${options.mode} is not implemented yet; implemented modes are --mode=dom and --mode=webgl2`,
         );
       const fixture = buildCompositorFixture(options);
       await replaceNamedOutput(options.output);
@@ -1149,12 +1563,23 @@ if (isMainModule()) {
         console.log(
           `${workload.id}: p50=${workload.latency?.p50Ms}ms p95=${workload.latency?.p95Ms}ms ` +
             `p99=${workload.latency?.p99Ms}ms mean=${workload.latency?.meanMs}ms ` +
-            `fps=${workload.latency?.framesPerSecond} elements=${workload.allocations?.elementsPerFrame} ` +
-            `canvases=${workload.allocations?.canvasesPerFrame}`,
+            `fps=${workload.latency?.framesPerSecond} ` +
+            (workload.allocations?.quadsPerFrame !== undefined
+              ? `quads=${workload.allocations.quadsPerFrame} batches=${workload.allocations.batchesPerFrame} ` +
+                `texCreates=${workload.allocations.textureCreatesPerFrame} texUpdates=${workload.allocations.textureUpdatesPerFrame}`
+              : `elements=${workload.allocations?.elementsPerFrame} canvases=${workload.allocations?.canvasesPerFrame}`),
         );
       }
       if (result.parity?.pass !== true) {
         console.error('Compositor parity checks failed; see parity in the output JSON.');
+        process.exitCode = 1;
+      }
+      const validation =
+        options.mode === WEBGL2_MODE
+          ? validateCompositorWebGl2(result)
+          : validateCompositorBaseline(result);
+      if (!validation.valid) {
+        console.error(`Compositor result validation failed: ${validation.errors.join('; ')}`);
         process.exitCode = 1;
       }
     } catch (error) {

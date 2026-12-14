@@ -138,7 +138,7 @@
     "src/engines/siglus/webgl/frame-clock.ts": "b65b7324f9cacf7e4c7159503dce9eb1acae3df65ebec46d160f1ac2abd3aaa3",
     "src/engines/siglus/webgl/hit-test.ts": "f0fc3fe56d84ddbf38c43b1e7ee1554f38213172894f24e3aace7eeb8330df72",
     "src/engines/siglus/webgl/shaders.ts": "ade00576ef9f652505d86dedd21e6da56505da448edfc74298b2d6f811c81324",
-    "src/engines/siglus/webgl/texture-cache.ts": "b301532f3a820e22c59c3f4feccaecb11e595f8c4896180bb1bca0ca741171b1",
+    "src/engines/siglus/webgl/texture-cache.ts": "328ed1a5ec992dbaa475b81e73cd337b0251a4e42cf827705a3e9dcf58e71552",
     "src/engines/siglus/webgl/transforms.ts": "bfac2ff2800d911aee76229c85ad0bfb03216f16bed5bb487273d789dd13443b",
     "src/engines/siglus/webgl/types.ts": "7913e49e6511787e0fcd8722bb07d4afb47ea49eef392804f3cc8865588dbef3",
     "src/engines/siglus/webgl/wipes.ts": "e5c0f48008a349d1bb5acbd5853bcb92f9fc593dc05dbaa601f5f6f26d5d1941",
@@ -6354,7 +6354,7 @@
           "src/engines/siglus/webgl/composer.ts": "78b5b76eb6d32615ff884112b6deec67c64981885b26586fbc78189ca7610248",
           "src/engines/siglus/webgl/frame-clock.ts": "b65b7324f9cacf7e4c7159503dce9eb1acae3df65ebec46d160f1ac2abd3aaa3",
           "src/engines/siglus/webgl/shaders.ts": "ade00576ef9f652505d86dedd21e6da56505da448edfc74298b2d6f811c81324",
-          "src/engines/siglus/webgl/texture-cache.ts": "b301532f3a820e22c59c3f4feccaecb11e595f8c4896180bb1bca0ca741171b1"
+          "src/engines/siglus/webgl/texture-cache.ts": "328ed1a5ec992dbaa475b81e73cd337b0251a4e42cf827705a3e9dcf58e71552"
         },
         "sourceRegions": [
           {
@@ -8399,7 +8399,7 @@
           "src/engines/siglus/webgl/composer.ts": "78b5b76eb6d32615ff884112b6deec67c64981885b26586fbc78189ca7610248",
           "src/engines/siglus/webgl/frame-clock.ts": "b65b7324f9cacf7e4c7159503dce9eb1acae3df65ebec46d160f1ac2abd3aaa3",
           "src/engines/siglus/webgl/shaders.ts": "ade00576ef9f652505d86dedd21e6da56505da448edfc74298b2d6f811c81324",
-          "src/engines/siglus/webgl/texture-cache.ts": "b301532f3a820e22c59c3f4feccaecb11e595f8c4896180bb1bca0ca741171b1"
+          "src/engines/siglus/webgl/texture-cache.ts": "328ed1a5ec992dbaa475b81e73cd337b0251a4e42cf827705a3e9dcf58e71552"
         },
         "dependencyHashes": {
           "src/engines/siglus/object-properties.ts": "06ad73745a862ba94c4bc0e87085a17af8cfedbbae0b184e05e906178f7bdd66",

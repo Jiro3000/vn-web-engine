@@ -188,6 +188,9 @@ export class SiglusTextureCache {
   private readonly contextTarget?: SiglusContextEventTarget;
   /** LRU-first iteration order; hits re-insert at the MRU end. */
   private readonly entries = new Map<string, SiglusTextureHandle>();
+  /** Last LUT bytes uploaded per tonecurve key (1 KiB each), for the
+   * byte-identical skip in `uploadToneCurve`. Cleared with entries. */
+  private readonly toneLutBytes = new Map<string, Uint8Array>();
   private readonly pinned = new Set<string>();
   private bytes = 0;
   private hits = 0;
@@ -294,6 +297,9 @@ export class SiglusTextureCache {
       existing.width === resolved.width &&
       existing.height === resolved.height
     ) {
+      // A generic in-place update invalidates any tonecurve memo for the
+      // key (uploadToneCurve re-stamps it after its own upload below).
+      this.toneLutBytes.delete(key);
       this.hits++;
       this.gl.bindTexture(this.gl.TEXTURE_2D, existing.texture);
       this.prepareUpload();
@@ -340,12 +346,28 @@ export class SiglusTextureCache {
     if (!Number.isInteger(toneCurveNo) || toneCurveNo < 0) {
       throw new TypeError('Siglus tonecurve number must be a non-negative integer');
     }
+    const key = siglusToneCurveTextureKey(toneCurveNo);
     const data = siglusToneCurveLutBytes(curve);
-    return this.upload(siglusToneCurveTextureKey(toneCurveNo), 'toneCurve', {
-      width: 256,
-      height: 1,
-      data,
-    });
+    // Presenters resolve the tonecurve per quad per frame; a byte-identical
+    // LUT is already on the GPU, so skip the redundant texSubImage2D (the
+    // measured WebGL2 synthetic stage-effects workload issued 3 such uploads
+    // per frame for one static curve). A changed curve still refreshes in
+    // place through upload() below.
+    const existing = this.entries.get(key);
+    const previous = this.toneLutBytes.get(key);
+    if (
+      existing &&
+      previous &&
+      previous.length === data.length &&
+      previous.every((value, index) => value === data[index])
+    ) {
+      this.hits++;
+      this.touch(key);
+      return existing;
+    }
+    const handle = this.upload(key, 'toneCurve', {width: 256, height: 1, data});
+    this.toneLutBytes.set(key, new Uint8Array(data));
+    return handle;
   }
 
   /**
@@ -382,6 +404,7 @@ export class SiglusTextureCache {
   invalidateAll(): void {
     this.entries.clear();
     this.pinned.clear();
+    this.toneLutBytes.clear();
     this.bytes = 0;
     this.lost = true;
   }
@@ -407,6 +430,7 @@ export class SiglusTextureCache {
     const handles = [...this.entries.values()];
     this.entries.clear();
     this.pinned.clear();
+    this.toneLutBytes.clear();
     this.bytes = 0;
     if (!this.lost && !this.glLost()) {
       for (const handle of handles) this.gl.deleteTexture(handle.texture);
@@ -532,6 +556,7 @@ export class SiglusTextureCache {
     if (handle === undefined) return;
     this.entries.delete(key);
     this.pinned.delete(key);
+    this.toneLutBytes.delete(key);
     this.bytes -= handle.bytes;
     if (deleteTexture && !this.lost && !this.glLost()) {
       this.gl.deleteTexture(handle.texture);

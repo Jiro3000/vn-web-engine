@@ -731,6 +731,13 @@ function installSiglusBenchmark(targetTextMode, profileG00Io) {
               pages: player.pages ?? 0,
               readyCount,
             },
+            compositor: (() => {
+              try {
+                return display.compositorStats?.() ?? null;
+              } catch {
+                return null;
+              }
+            })(),
           };
         },
       };
@@ -1256,6 +1263,7 @@ try {
       seStarts: exported.audio.seStarts,
       voiceDecodeMs: stats(exported.audio.voiceDecodeMs),
     },
+    compositor: exported.compositor ?? null,
     peakJsHeapMiB: exported.memory.length
       ? Number((Math.max(...exported.memory.map((m) => m[1])) / (1024 * 1024)).toFixed(2))
       : null,

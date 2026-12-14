@@ -7565,8 +7565,8 @@ export const MUTATION_CATALOG = [
     file: "src/engines/siglus/webgl/texture-cache.ts",
     area: "webgl-texture-cache",
     description: "uploadToneCurve stores under tone-curve:<toneCurveNo> verbatim",
-    target: "return this.upload(siglusToneCurveTextureKey(toneCurveNo), 'toneCurve', {",
-    replacement: "return this.upload(siglusToneCurveTextureKey(toneCurveNo + 1), 'toneCurve', {",
+    target: "const key = siglusToneCurveTextureKey(toneCurveNo);",
+    replacement: "const key = siglusToneCurveTextureKey(toneCurveNo + 1);",
   },
   {
     id: "webgl.texcache-handle-bytes-rgba",

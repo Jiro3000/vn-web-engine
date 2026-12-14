@@ -570,6 +570,27 @@ test('uploadToneCurve creates a 256x1 NEAREST LUT and refreshes it in place', ()
   assertZeroLeak(gl);
 });
 
+test('uploadToneCurve skips the texSubImage upload for a byte-identical LUT', () => {
+  const {gl, cache} = makeCache();
+  const handle = cache.uploadToneCurve(7, toneCurve('identity'));
+  const uploadsAfterCreate = gl.uploads.length;
+  const hitsAfterCreate = cache.stats.hits;
+  // Presenters resolve the curve per quad per frame: same bytes must not
+  // re-upload, but must still count as a cache hit on the same texture.
+  const again = cache.uploadToneCurve(7, toneCurve('identity'));
+  assert.equal(again.texture, handle.texture);
+  assert.equal(gl.uploads.length, uploadsAfterCreate);
+  assert.equal(cache.stats.updates, 0);
+  assert.equal(cache.stats.hits, hitsAfterCreate + 1);
+  // A changed curve for the same slot still refreshes in place.
+  const changed = cache.uploadToneCurve(7, toneCurve('inverted'));
+  assert.equal(changed.texture, handle.texture);
+  assert.equal(gl.uploads.at(-1).type, 'texSub');
+  assert.equal(cache.stats.updates, 1);
+  cache.dispose();
+  assertZeroLeak(gl);
+});
+
 // --- Validation --------------------------------------------------------------
 
 test('validation rejects bad options, keys, sizes and short data without GL allocation', () => {

@@ -16,6 +16,7 @@ import {
   percentile,
   summarizeLatency,
   validateCompositorBaseline,
+  validateCompositorWebGl2,
 } from '../tools/benchmark-siglus-compositor.mjs';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
@@ -70,6 +71,25 @@ test('compositor bench options reject bad mode, frames, warmup, and flag conflic
     /only one of --out and --output/,
   );
   assert.throws(() => parseCompositorBenchOptions(['--bogus']), /Unknown or incomplete argument/);
+});
+
+test('compositor bench options accept webgl2 mode and fixture carries it through', () => {
+  const parsed = parseCompositorBenchOptions([
+    '--mode=webgl2',
+    '--out=docs/siglus/benchmarks/compositor-after-webgl2.json',
+  ]);
+  assert.equal(parsed.mode, 'webgl2');
+  assert.equal(parsed.output, 'docs/siglus/benchmarks/compositor-after-webgl2.json');
+  assert.equal(parsed.frames, 60);
+  assert.equal(parsed.warmup, 3);
+  const fixture = buildCompositorFixture({mode: parsed.mode, frames: parsed.frames});
+  assert.equal(fixture.mode, 'webgl2');
+  assert.deepEqual(
+    fixture.workloads.map((w) => w.id),
+    EXPECTED_WORKLOAD_IDS,
+  );
+  // dom stays the parser default, so the Slice 01 baseline command is unchanged.
+  assert.equal(parseCompositorBenchOptions([]).mode, 'dom');
 });
 
 test('latency summaries use frozen samples with nearest-rank percentiles (no wall clock)', () => {
@@ -270,6 +290,13 @@ test('pageMain is a self-contained stringifiable probe function', () => {
   assert.ok(source.includes('/runtime/engines/siglus/display-compositor.js'));
   assert.ok(source.includes('siglusDrawObjects'));
   assert.ok(source.includes('computeColorMatrix') || source.includes('mwnd.js'));
+  // WebGL2 mode evaluates the same specs through the frame clock into the
+  // production compositor; neither path may reference module-scope builders.
+  assert.ok(source.includes("fixture.mode === 'webgl2'"));
+  assert.ok(source.includes('/runtime/engines/siglus/webgl/frame-clock.js'));
+  assert.ok(source.includes('/runtime/engines/siglus/webgl/composer.js'));
+  assert.ok(source.includes('evaluateSiglusSceneFrame'));
+  assert.ok(source.includes('renderScene'));
   // The probe embeds this function text into the page; module-scope helpers
   // must not be referenced (the in-page summarizer is a local duplicate).
   assert.ok(!source.includes('buildCompositorWorkloads('));
@@ -382,6 +409,89 @@ test('committed DOM baseline document exists and satisfies the validator', () =>
   assert.ok(doc.workloads.every((w) => w.latency.n >= 1 && w.samplesMs?.length === w.latency.n));
 });
 
+function syntheticWebGl2() {
+  return {
+    available: true,
+    mode: 'webgl2',
+    workloads: EXPECTED_WORKLOAD_IDS.map((id) => ({
+      id,
+      spriteCount: id === 'transformed-sprites-24' ? 24 : 4,
+      latency: {n: 12, meanMs: 2, p50Ms: 1, p95Ms: 3, p99Ms: 4, framesPerSecond: 500},
+      allocations: {
+        quadsPerFrame: 8,
+        batchesPerFrame: 8,
+        flushesPerFrame: 8,
+        textureCreatesPerFrame: 0,
+        textureUpdatesPerFrame: 0,
+      },
+      parity: {
+        pass: true,
+        blendModesObserved: ['NORMAL', 'ADD', 'REVSUBTRACT', 'MULTIPLY', 'SCREEN'],
+      },
+    })),
+  };
+}
+
+test('webgl2 validator accepts a well-formed document and rejects corruptions', () => {
+  assert.deepEqual(validateCompositorWebGl2(syntheticWebGl2()), {valid: true, errors: []});
+  // The DOM validator must still reject a webgl2 document (mode contract).
+  assert.equal(validateCompositorBaseline(syntheticWebGl2()).valid, false);
+
+  const mutations = [
+    [(d) => (d.mode = 'dom'), /mode must be webgl2/],
+    [(d) => (d.available = false), /available must be true/],
+    [
+      (d) => {
+        d.workloads[0].allocations.quadsPerFrame = 0;
+      },
+      /allocations must report positive quads\/batches/,
+    ],
+    [
+      (d) => {
+        d.workloads[2].parity.blendModesObserved = ['NORMAL', 'ADD'];
+      },
+      /must observe REVSUBTRACT/,
+    ],
+    [(d) => (d.workloads[4].parity.pass = false), /parity\.pass must be true/],
+  ];
+  for (const [mutate, pattern] of mutations) {
+    const doc = syntheticWebGl2();
+    mutate(doc);
+    const result = validateCompositorWebGl2(doc);
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => pattern.test(e)),
+      `${pattern} in ${result.errors.join('; ')}`,
+    );
+  }
+});
+
+test('committed WebGL2 synthetic document exists, validates, and uploads no textures per measured frame', () => {
+  const afterPath = path.join(repoRoot, 'docs/siglus/benchmarks/compositor-after-webgl2.json');
+  assert.ok(fs.existsSync(afterPath), 'webgl2 synthetic JSON must be committed');
+  const doc = JSON.parse(fs.readFileSync(afterPath, 'utf8'));
+  const result = validateCompositorWebGl2(doc);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.valid, true);
+  assert.equal(doc.mode, 'webgl2');
+  assert.equal(doc.available, true);
+  assert.equal(doc.parity?.pass, true);
+  assert.ok(doc.adapter?.glVersion?.includes('WebGL 2.0'), 'adapter must record a WebGL2 context');
+  for (const workload of doc.workloads) {
+    assert.ok(workload.samplesMs?.length === workload.latency.n);
+    // Structural, not wall-clock: static synthetic textures are created in
+    // warmup and cache-hit afterwards; the tonecurve LUT must not re-upload.
+    assert.equal(workload.allocations.textureUpdatesPerFrame, 0, `${workload.id} tex updates`);
+    assert.ok(workload.allocations.quadsPerFrame > 0, `${workload.id} quads`);
+    assert.ok(workload.gl?.compositor, `${workload.id} must carry compositor stats`);
+    assert.equal(
+      workload.gl.workloadStatsDelta.frames,
+      doc.warmupFrames + doc.framesPerWorkload,
+      `${workload.id} compositor frames must cover warmup+measured`,
+    );
+  }
+});
+
 // Percentile-ordering only: never assert exact real wall-clock durations.
 function assertLatencyOrdered(stats, label) {
   assert.ok(stats && typeof stats === 'object', `${label} latency summary must exist`);
@@ -449,6 +559,69 @@ test('committed anemoi DOM baseline is complete, exception-free, and leaves the 
   assert.ok(doc.g00.decodeMs && doc.audio.voiceDecodeMs);
 });
 
+test('committed anemoi WebGL2 after-document is complete, checkpoint-identical, and resolves to webgl2', () => {
+  const afterPath = path.join(repoRoot, 'docs/siglus/benchmarks/anemoi-after-webgl2.json');
+  assert.ok(fs.existsSync(afterPath), 'anemoi webgl2 JSON must be committed');
+  const doc = JSON.parse(fs.readFileSync(afterPath, 'utf8'));
+
+  assert.equal(doc.complete, true);
+  assert.equal(doc.console?.exceptions, 0);
+  assert.equal(doc.game?.unchanged, true);
+  assert.equal(doc.gameUnchanged, true);
+  assert.deepEqual(doc.verification, {
+    summaryComplete: true,
+    summaryConsoleExceptions: 0,
+    reportGameUnchanged: true,
+  });
+  assert.equal(doc.game.before.sha256, doc.game.after.sha256);
+  assert.equal(doc.game.before.entries, doc.game.after.entries);
+
+  // Same input schedule as the DOM baseline (comparator refuses drift).
+  assert.equal(doc.mode, 'webgl2');
+  assert.equal(doc.clickLimit.clicks, 200);
+  assert.equal(doc.clickLimit.readMs, 20);
+  assert.equal(doc.clickLimit.textMode, 'dom');
+  assert.equal(doc.rendererWorkEnabled, true);
+  assert.equal(doc.rendererWork?.passed, true);
+  assert.equal(doc.rendererWork?.budgetMs, 15);
+  assert.equal(doc.domSummary.clicks, doc.clickLimit.clicks);
+  assert.equal(doc.counts.totalResponses, doc.counts.dialogueClicks + 1);
+  assert.equal(doc.decisionsCount, 0);
+  assert.deepEqual(doc.checkpointComparison, {
+    count: 200,
+    identical: true,
+    target: 1.5,
+    meetsTarget: false,
+  });
+
+  // Production present path must have engaged: auto resolved to webgl2 with
+  // presents and zero failures, and no redundant texture re-uploads.
+  assert.equal(doc.compositor?.resolvedMode, 'webgl2');
+  assert.equal(doc.compositor?.presented, true);
+  assert.ok(doc.compositor?.presentCount > 0);
+  assert.equal(doc.compositor?.presentFailures, 0);
+  assert.ok(doc.compositor?.compositor?.quadsDrawn > 0);
+  assert.equal(doc.compositor?.textureCache?.updates, 0);
+  assert.ok(!('worstResponses' in doc), 'compact after summary must omit worstResponses');
+  assert.ok(!('decisions' in doc), 'compact after summary stores only decisionsCount');
+
+  for (const key of [
+    'clickToCommit',
+    'clickToFirstDialogueChange',
+    'clickToRenderOpportunity',
+    'allClicksWork',
+    'rafFrames',
+    'transitionGaps',
+    'animationGaps',
+    'wipeGaps',
+  ]) {
+    assertLatencyOrdered(doc[key], key);
+  }
+  assert.ok(doc.clickToFirstDialogueChange.n <= doc.allClicksWork.n);
+  assert.ok(doc.phaseTotals.g00Decode.count >= 1);
+  assert.ok(doc.g00.decodeMs && doc.audio.voiceDecodeMs);
+});
+
 test('compositor comparison document records both baselines for Stage 3', () => {
   const docPath = path.join(repoRoot, 'docs/siglus/compositor-benchmark-comparison.md');
   assert.ok(fs.existsSync(docPath), 'compositor benchmark comparison document must exist');
@@ -494,4 +667,37 @@ test('compositor comparison document records both baselines for Stage 3', () => 
   assert.ok(text.includes(String(anemoi.clickToFirstDialogueChange.p99)));
   assert.ok(text.includes('renderer-work'));
   assert.ok(text.includes(String(anemoi.rendererWork.rendererWorkP99Ms)));
+});
+
+test('comparison document records the WebGL2 after numbers next to the DOM baseline', () => {
+  const docPath = path.join(repoRoot, 'docs/siglus/compositor-benchmark-comparison.md');
+  const text = fs.readFileSync(docPath, 'utf8');
+  const syntheticAfter = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'docs/siglus/benchmarks/compositor-after-webgl2.json'), 'utf8'),
+  );
+  const anemoiAfter = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'docs/siglus/benchmarks/anemoi-after-webgl2.json'), 'utf8'),
+  );
+
+  assert.ok(text.includes('--mode=webgl2'));
+  assert.ok(text.includes('compositor-after-webgl2.json'));
+  assert.ok(text.includes('anemoi-after-webgl2.json'));
+  assert.ok(text.includes('after-webgl2'));
+  for (const workload of syntheticAfter.workloads) {
+    assert.ok(text.includes(workload.id), `comparison doc must list ${workload.id}`);
+    assert.ok(
+      text.includes(String(workload.latency.meanMs)),
+      `comparison doc must record webgl2 ${workload.id} mean latency`,
+    );
+    assert.ok(
+      text.includes(String(workload.latency.p95Ms)),
+      `comparison doc must record webgl2 ${workload.id} p95 latency`,
+    );
+  }
+  assert.ok(text.includes(String(anemoiAfter.clickToFirstDialogueChange.p95)));
+  assert.ok(text.includes(String(anemoiAfter.clickToFirstDialogueChange.p99)));
+  assert.ok(text.includes(String(anemoiAfter.rendererWork.rendererWorkP99Ms)));
+  assert.ok(text.includes('resolvedMode'), 'comparison doc must record resolved compositor mode');
+  assert.ok(text.includes('webgl2'), 'comparison doc must name the webgl2 mode');
+  assert.ok(!text.includes('Page.captureScreenshot'), 'comparison doc must not instruct screenshots');
 });
