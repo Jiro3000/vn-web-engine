@@ -52,6 +52,7 @@ import {
 import {
   parseButtonActionStates,
   parseMwndColors,
+  parseNativeInt,
   parseMwndLayout,
   type ButtonActionState,
   type EmojiSpec,
@@ -970,7 +971,9 @@ export async function siglusPrepareFrameActions(
       type,
       slot,
       state: actionState === undefined ? undefined : Number(actionState),
-      sound: Number(state.config.get(prefix + 'SE') ?? -1),
+      // Gameexe %d fields (SE/ACTION below): the native %d leaf parses a
+      // digit prefix with int32 wrap; Number() would yield NaN for '1abc'.
+      sound: parseNativeInt(state.config.get(prefix + 'SE'), -1),
       call: call ? prefix + 'CALL' : undefined,
     };
     const file = state.config.get(prefix + 'FILE')?.split('"')[1];
@@ -989,7 +992,7 @@ export async function siglusPrepareFrameActions(
     const actionIdRaw = state.config.get(prefix + 'ACTION');
     const actionStates = parseButtonActionStates(
       state.config,
-      actionIdRaw !== undefined ? Number(actionIdRaw) : undefined,
+      actionIdRaw !== undefined ? parseNativeInt(actionIdRaw, -1) : undefined,
     );
     const resource = await resourceOf(state, file);
     const cutCount = Math.max(1, Math.min(resource.count, 32));

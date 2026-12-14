@@ -1199,7 +1199,9 @@ export async function siglusDispatchCommand(
     // Native handler 0x54d9f7: signed gate `CNT <= idx` exits silently
     // (0x54da10); CNT defaults to 16 (ctor preset 0x697d57), %d-parsed
     // (prefix grammar, int32 wrap) and validator-clamped to [0,256].
-    const cntMatch = /^\s*([+-]?)(\d+)/.exec(state.game.config.get('SHAKE.CNT') ?? '');
+    // The %d leaf (0x6be110) skips only ASCII whitespace, so NBSP/BOM
+    // must not introduce a count (preset 16 retained).
+    const cntMatch = /^[ \t\n\v\f\r]*([+-]?)(\d+)/.exec(state.game.config.get('SHAKE.CNT') ?? '');
     let shakeCnt = 16;
     if (cntMatch) {
       let parsed = 0;
@@ -1210,7 +1212,7 @@ export async function siglusDispatchCommand(
     if (idx >= shakeCnt) return 0;
     const raw = state.game.config.get(`SHAKE.${String(idx).padStart(3, '0')}`) ?? '';
     const steps: [number, number, number][] = [];
-    for (const m of raw.matchAll(/\(\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/g)) {
+    for (const m of raw.matchAll(/\([ \t\n\v\f\r]*(-?\d+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(-?\d+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(-?\d+)[ \t\n\v\f\r]*\)/g)) {
       steps.push([Number(m[1]), Number(m[2]), Number(m[3])]);
     }
     if (steps.length && !state.skipping && !state.quakeStopped) {
