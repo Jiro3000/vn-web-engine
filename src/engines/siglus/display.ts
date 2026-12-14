@@ -529,6 +529,59 @@ export {
 };
 
 import {
+  createSiglusWebGlPresenter,
+  resolveSiglusCompositorMode,
+  siglusCaptureWebGlCanvas,
+  siglusCompositorOverride,
+  siglusCompositorOverrideFromValue,
+  siglusDisposeWebGlCompositor,
+  siglusInitWebGlCompositor,
+  siglusPresentWebGlScene,
+  siglusRenderWebGlScene,
+  siglusStopWebGlFrameLoop,
+  siglusWebGlCompositorStats,
+  SIGLUS_WEBGL_BACKGROUND_NAME,
+  type SiglusCompositorEnv,
+  type SiglusCompositorMode,
+  type SiglusCompositorResolution,
+  type SiglusDisplayCompositorOptions,
+  type SiglusDisplayCompositorStats,
+  type SiglusDisplayWebGlState,
+  type SiglusPresentWebGlOptions,
+  type SiglusResolvedCompositorMode,
+  type SiglusWebGlPresenter,
+} from './display-webgl.js';
+export {
+  createSiglusWebGlPresenter,
+  resolveSiglusCompositorMode,
+  siglusCaptureWebGlCanvas,
+  siglusCompositorOverride,
+  siglusCompositorOverrideFromValue,
+  siglusDisposeWebGlCompositor,
+  siglusInitWebGlCompositor,
+  siglusPresentWebGlScene,
+  siglusRenderWebGlScene,
+  siglusStopWebGlFrameLoop,
+  siglusWebGlCompositorStats,
+  SIGLUS_WEBGL_BACKGROUND_NAME,
+  type SiglusCompositorEnv,
+  type SiglusCompositorMode,
+  type SiglusCompositorResolution,
+  type SiglusDisplayCompositorOptions,
+  type SiglusDisplayCompositorStats,
+  type SiglusDisplayWebGlState,
+  type SiglusPresentWebGlOptions,
+  type SiglusResolvedCompositorMode,
+  type SiglusWebGlPresenter,
+};
+import type {SiglusTextureCache} from './webgl/texture-cache.js';
+import type {
+  SiglusComposerSceneResolvers,
+  SiglusWebGl2Compositor,
+} from './webgl/composer.js';
+import type {SiglusRenderScene} from './webgl/types.js';
+
+import {
   siglusAppendRun,
   siglusCastAtlasNames,
   siglusPreloadCastFaces,
@@ -749,6 +802,22 @@ export class SiglusDisplay {
   private readonly systemLayerDraws = new WeakMap<HTMLElement, object>();
   private wipe?: Animation;
   private wipeAnimations: Animation[] = [];
+  private compositorModeValue: SiglusCompositorMode = 'auto';
+  private resolvedCompositorModeValue: SiglusResolvedCompositorMode = 'dom';
+  private compositorFallbackReason?: string;
+  private webglCanvas?: HTMLCanvasElement;
+  private webglPresenter?: SiglusWebGlPresenter | null;
+  private webglBackground?: {name: string; graphic: Graphic};
+  private webglObjects?: readonly DrawObject[];
+  private webglPresented = false;
+  private webglPresentCount = 0;
+  private webglPresentFailures = 0;
+  private webglLastNow?: number;
+  private webglFrameHandle?: number;
+  private webglDisposed = false;
+  private webglNow?: () => number;
+  private webglRequestAnimationFrame?: (callback: (time: number) => void) => number;
+  private webglCancelAnimationFrame?: (handle: number) => void;
   onMouseReset?: () => void;
   private systemInput = false;
   // Native 0x552e20 mouse buttons: left/right only. Keyboard state lives in the vk* sets (0x6c0c00)
@@ -827,6 +896,7 @@ export class SiglusDisplay {
     private readonly onButtonSound?: (seNo: number, kind: 'hit' | 'push' | 'decide') => void,
     toggleHideMessage?: () => boolean,
     canAdvanceDialogueOnPress?: () => boolean,
+    compositorOptions?: SiglusDisplayCompositorOptions,
   ) {
     this.spaceHideIds = parseSpaceHideObjectIds(config);
     this.layerOrders = parseLayerOrders(config);
@@ -871,6 +941,15 @@ export class SiglusDisplay {
     this.sceneLayers.dataset.siglusSceneLayers = '';
     this.stageContent.style.cssText = 'position:absolute;inset:0;pointer-events:none';
     this.stageContent.dataset.siglusStageContent = '';
+    try {
+      siglusInitWebGlCompositor(
+        this as unknown as SiglusDisplayWebGlState,
+        compositorOptions,
+      );
+    } catch {
+      this.resolvedCompositorModeValue = 'dom';
+      this.compositorFallbackReason = 'webgl2 init failed; falling back to dom';
+    }
     this.stageContent.append(this.layers, this.cast, this.effect);
     this.sceneLayers.append(
       this.stageContent,
@@ -914,6 +993,61 @@ export class SiglusDisplay {
     this.click = wired.click;
     this.pointerDown = wired.pointerDown;
     this.key = wired.key;
+  }
+
+  /** Effective requested compositor mode (URL/global override applied). */
+  get compositorMode(): SiglusCompositorMode {
+    return this.compositorModeValue;
+  }
+
+  /** Mode actually in use: `'webgl2'` only while a presenter is live. */
+  get resolvedCompositorMode(): SiglusResolvedCompositorMode {
+    return this.resolvedCompositorModeValue;
+  }
+
+  /** WebGL2 canvas behind the DOM layers, when one was created. */
+  get webGlCanvas(): HTMLCanvasElement | undefined {
+    return this.webglCanvas;
+  }
+
+  get webGlCompositor(): SiglusWebGl2Compositor | undefined {
+    return this.webglPresenter?.compositor;
+  }
+
+  get webGlTextureCache(): SiglusTextureCache | undefined {
+    return this.webglPresenter?.textureCache;
+  }
+
+  compositorStats(): SiglusDisplayCompositorStats {
+    return siglusWebGlCompositorStats(this as unknown as SiglusDisplayWebGlState);
+  }
+
+  /**
+   * Draw `objects` (plus the current background) through the WebGL2
+   * compositor. Returns false in DOM mode or on GL failure, with the
+   * DOM page left fully visible.
+   */
+  presentWebGlScene(
+    objects: Iterable<DrawObject>,
+    options?: SiglusPresentWebGlOptions,
+  ): boolean {
+    return siglusPresentWebGlScene(
+      this as unknown as SiglusDisplayWebGlState,
+      objects,
+      options,
+    );
+  }
+
+  /** Render a pre-evaluated frame-clock snapshot through the presenter. */
+  renderWebGlScene(
+    scene: SiglusRenderScene,
+    resolvers: SiglusComposerSceneResolvers,
+  ): boolean {
+    return siglusRenderWebGlScene(
+      this as unknown as SiglusDisplayWebGlState,
+      scene,
+      resolvers,
+    );
   }
 
   private handleStageFocusOut(event: FocusEvent, skip: (active: boolean) => void): void {
@@ -1704,6 +1838,12 @@ export class SiglusDisplay {
     y = 0,
     limit?: readonly [number, number],
   ): HTMLCanvasElement | undefined {
+    if (!limit && x === 0 && y === 0 && this.webglPresenter) {
+      const glCanvas = siglusCaptureWebGlCanvas(
+        this as unknown as SiglusDisplayWebGlState,
+      );
+      if (glCanvas) return glCanvas;
+    }
     const bounds = this.stage.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
     let substitute: Parameters<typeof captureLayers>[4];
@@ -1898,15 +2038,19 @@ export class SiglusDisplay {
     speedMode = 0,
     startTime = 0,
   ): Promise<void> {
-    return siglusShow(
+    const list = Array.isArray(objects) ? objects : [...objects];
+    await siglusShow(
       this as unknown as SiglusDisplayCompositorState,
-      objects,
+      list,
       duration,
       button,
       fan,
       speedMode,
       startTime,
     );
+    if (this.webglPresenter) {
+      siglusPresentWebGlScene(this as unknown as SiglusDisplayWebGlState, list);
+    }
   }
 
   async refreshObjects(
@@ -1914,6 +2058,7 @@ export class SiglusDisplay {
     button: (target: NonNullable<DrawObject['button']>) => void,
   ): Promise<void> {
     if (this.pendingWipeMount) await this.pendingWipeMount;
+    const list = Array.isArray(objects) ? objects : [...objects];
     const wipingLayer =
       this.wipe?.playState === 'running' && this.activeWipeLayer?.isConnected
         ? this.activeWipeLayer
@@ -1923,7 +2068,7 @@ export class SiglusDisplay {
       // keep running smoothly while front-stage objects animate.
       const rGen = ++this.refreshGeneration;
       const redraw = new LayerRedraw(wipingLayer);
-      const next = await this.drawObjects(objects, button, false, 'stage', redraw);
+      const next = await this.drawObjects(list, button, false, 'stage', redraw);
       if (rGen !== this.refreshGeneration || !wipingLayer.isConnected) return;
       this.preserveStageFocus(() => {
         for (const child of wipingLayer.children) (child as HTMLElement).inert = true;
@@ -1933,19 +2078,25 @@ export class SiglusDisplay {
       this.objectLayer = wipingLayer;
       this.refreshRangedEffects?.();
       this.syncHoverAfterDomUpdate();
+      if (this.webglPresenter) {
+        siglusPresentWebGlScene(this as unknown as SiglusDisplayWebGlState, list);
+      }
       return;
     }
     const layer = this.objectLayer;
     if (!layer?.isConnected) return;
     const generation = ++this.stageGeneration;
     const redraw = new LayerRedraw(layer);
-    const next = await this.drawObjects(objects, button, false, 'stage', redraw);
+    const next = await this.drawObjects(list, button, false, 'stage', redraw);
     if (generation !== this.stageGeneration) return;
     this.signal.throwIfAborted();
     redraw.commit();
     await this.replaceLayer(next, 0);
     if (generation !== this.stageGeneration) return;
     this.objectLayer = next;
+    if (this.webglPresenter) {
+      siglusPresentWebGlScene(this as unknown as SiglusDisplayWebGlState, list);
+    }
   }
 
   updateStageObjectPositions(moved: ReadonlySet<DrawObject>): boolean | Promise<boolean> {
@@ -2162,7 +2313,11 @@ export class SiglusDisplay {
   }
 
   finishWipe(): boolean {
-    return siglusFinishWipe(this as unknown as SiglusDisplayStageState);
+    const finished = siglusFinishWipe(this as unknown as SiglusDisplayStageState);
+    if (this.webglPresenter && this.webglObjects) {
+      siglusPresentWebGlScene(this as unknown as SiglusDisplayWebGlState, this.webglObjects);
+    }
+    return finished;
   }
 
   private async replaceLayer(
@@ -2208,13 +2363,24 @@ export class SiglusDisplay {
     clearCast = false,
     coversScene = false,
   ): Promise<void> {
-    return siglusSetBackground(
+    await siglusSetBackground(
       this as unknown as SiglusDisplayStageState,
       name,
       duration,
       pan,
       clearCast,
       coversScene,
+    );
+    if (!this.webglPresenter) return;
+    try {
+      const graphic = await this.graphic(name, 0);
+      this.webglBackground = {name, graphic};
+    } catch {
+      this.webglBackground = undefined;
+    }
+    siglusPresentWebGlScene(
+      this as unknown as SiglusDisplayWebGlState,
+      this.webglObjects ?? [],
     );
   }
 
@@ -3061,6 +3227,7 @@ export class SiglusDisplay {
   }
 
   dispose(): void {
+    siglusDisposeWebGlCompositor(this as unknown as SiglusDisplayWebGlState);
     this.stopScreenEffect?.();
     this.stopScreenEffect = undefined;
     this.rangedEffects = undefined;

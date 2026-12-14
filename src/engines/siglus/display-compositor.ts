@@ -110,6 +110,8 @@ export interface SiglusDisplayCompositorState {
   };
   onButtonSound?: (seNo: number, kind: 'hit' | 'push' | 'decide') => void;
   objectLayer?: HTMLElement;
+  /** Live WebGL2 presenter (display-webgl.ts), when GL is active. */
+  webglPresenter?: unknown;
   stageGeneration: number;
   pendingWipeMount?: Promise<void>;
   resolvePendingWipeMount?: () => void;
@@ -987,6 +989,9 @@ export async function siglusAppendObjects(
     }
     if (object.weather && object.weather.mode > 0) {
       const layer = await weatherLayerOf(state, object);
+      if (layer && state.webglPresenter && object.name) {
+        layer.dataset.siglusWebglSprite = object.name;
+      }
       if (layer) {
         applyLeafOpacityOf(state, layer, object, animate, parentOpacity);
         tagStageSlot(clip?.viewport ?? layer, object);
@@ -1155,6 +1160,20 @@ export async function siglusAppendObjects(
       canvas.style.left = '0';
       canvas.style.top = '0';
       canvas.style.pointerEvents = 'none';
+    }
+    // Plain sprite canvases the WebGL2 presenter drew are hidden by
+    // display-webgl.ts; buttons, movies, text, GAN, pattern-cycle and
+    // ch:90 step sequences stay DOM-owned (see display-webgl.ts).
+    if (
+      state.webglPresenter &&
+      object.button === undefined &&
+      !object.movie &&
+      'image' in frame &&
+      !object.patternCycle &&
+      !object.intEvents?.has('ch:90') &&
+      object.name
+    ) {
+      canvas.dataset.siglusWebglSprite = object.name;
     }
     const placement = computeObjectPlacement(object, frame);
     element.style.cssText = `position:absolute;left:${placement.placedX}px;top:${placement.placedY}px;width:${frame.width}px;height:${frame.height}px;border:0;padding:0;background:none;pointer-events:none`;

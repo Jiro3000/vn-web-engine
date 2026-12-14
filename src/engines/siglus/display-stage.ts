@@ -129,6 +129,8 @@ export interface SiglusDisplayStageState {
   wipeMaskUrlCache?: WeakMap<SiglusStageWipeSpec, string>;
   fanMaskUrls?: Map<number, string>;
   stopScreenEffect?: () => void;
+  /** Live WebGL2 presenter (display-webgl.ts), when GL is active. */
+  webglPresenter?: unknown;
   colorFilterSvg?: SVGSVGElement;
   dynamicColorFilterId?: number;
   // Optional delegate methods carried by SiglusDisplay (prototype) or
@@ -615,6 +617,8 @@ export async function siglusBackgroundLayer(
   const next = document.createElement('div');
   next.style.cssText = 'position:absolute;inset:0';
   const layer = nodeOf(state, graphic);
+  // Hidden by display-webgl.ts once the GL background quad has drawn.
+  if (state.webglPresenter) layer.dataset.siglusWebglBackground = '';
   layer.style.width = `${state.width}px`;
   layer.style.height = `${state.height}px`;
   layer.style.left = '0';

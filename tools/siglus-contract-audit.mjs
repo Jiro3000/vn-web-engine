@@ -1311,6 +1311,7 @@ function auditStateContracts(sources) {
       ((sources.displayInput ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayStage ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayCompositor ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayWebgl ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayMessageFlow ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayMwnd ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     if (inPlayer > 0 && inRender === 0) {
@@ -1453,6 +1454,7 @@ function auditStateContracts(sources) {
           sources.displayInput ||
           sources.displayStage ||
           sources.displayCompositor ||
+          sources.displayWebgl ||
           sources.displayMessageFlow)
       ) {
         // Mask/filter fields extracted to display-masks.ts, G00
@@ -1482,6 +1484,7 @@ function auditStateContracts(sources) {
           sources.displayInput,
           sources.displayStage,
           sources.displayCompositor,
+          sources.displayWebgl,
           sources.displayMessageFlow,
           sources.displayQuake,
         ].filter(Boolean)) {
@@ -1750,6 +1753,7 @@ const sources = {
   displayInput: fs.readFileSync(path.join(SIGLUS_DIR, 'display-input.ts'), 'utf8'),
   displayStage: fs.readFileSync(path.join(SIGLUS_DIR, 'display-stage.ts'), 'utf8'),
   displayCompositor: fs.readFileSync(path.join(SIGLUS_DIR, 'display-compositor.ts'), 'utf8'),
+  displayWebgl: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl.ts'), 'utf8'),
   displayMessageFlow: fs.readFileSync(path.join(SIGLUS_DIR, 'display-message-flow.ts'), 'utf8'),
   // Modules extracted in slices 01-20 that predate the sources map above;
   // loaded so no extracted handler is a contract-audit blind spot.

@@ -368,6 +368,12 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   const displayInputSrc = loadExtracted('display-input.ts');
   const displayStageSrc = loadExtracted('display-stage.ts');
   const displayCompositorSrc = loadExtracted('display-compositor.ts');
+  // display-webgl.ts (Phase 5 slice 09) has no dispatch root of its own:
+  // the WebGL2 presenter is reached through SiglusDisplay.show /
+  // refreshObjects / setBackground delegates in display.ts, so stage
+  // rendering stays credited to display.ts + display-compositor.ts
+  // while the presenter module itself is loaded here (zero blind spots).
+  const displayWebglSrc = loadExtracted('display-webgl.ts');
   // display-message-flow.ts (slice 11) has no dispatch root of its own:
   // appendRun/prepareFrameActions/selectMessageWindow/prepareFonts are
   // display-internal leaves reached via scene-runner/display methods, so
@@ -803,7 +809,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     rootNum === 6 &&
     sceneRunnerSrc.includes('siglusRenderObjects(') &&
     playerSrc.includes('siglusRenderObjects(') &&
-    displayCompositorSrc.includes('export async function siglusShow(')
+    (displayCompositorSrc.includes('export async function siglusShow(') ||
+      displayWebglSrc.includes('export function siglusPresentWebGlScene('))
   ) {
     // disp (root 6): object rendering delegates to scene-runner.ts, whose
     // display.show/showSystemObjects leaves live in display-compositor.ts

@@ -300,7 +300,11 @@ export {
   type SiglusPcmEventRecord,
 };
 import {splitSiglusEmojiTokens, type SiglusHistoryEntry} from './text-layout.js';
-import {SiglusDisplay, type WipeSpec} from './display.js';
+import {
+  SiglusDisplay,
+  type SiglusDisplayCompositorOptions,
+  type WipeSpec,
+} from './display.js';
 import {wipeSoftness} from './wipe.js';
 import {
   runSiglusWipeCommand,
@@ -984,6 +988,7 @@ export class SiglusPlayer {
     private readonly game: SiglusGame,
     windowOptions: ConstructorParameters<typeof SiglusDisplay>[7],
     private readonly trace?: (tag: SiglusTag) => void,
+    compositorOptions?: SiglusDisplayCompositorOptions,
   ) {
     const {files, config} = game;
     const observe = (
@@ -1227,6 +1232,7 @@ export class SiglusPlayer {
           !this.messageHidden &&
           !this.systemCallActive,
         ),
+      compositorOptions,
     );
     this.display.stage.addEventListener(
       'wheel',
