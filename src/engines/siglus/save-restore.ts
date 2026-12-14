@@ -399,6 +399,9 @@ export interface SiglusSaveRestoreState {
   pendingLoadSound: boolean;
   pendingLoadWipe: boolean;
   pendingWipe?: Promise<void>;
+  wipeKeyWaitMode?: number;
+  systemCallDepth?: number;
+  tickingFrameActions?: boolean;
   pendingBackground?: SiglusBackground;
   stagedBackground?: SiglusBackground;
   timeStopped: boolean;
@@ -1293,6 +1296,18 @@ export async function siglusRestoreSave(
   applyScreenEffectsOf(state);
   state.display.finishWipe();
   state.pendingWipe = undefined;
+  // A load replaces the running frames, so the pre-load wipe/system/tick
+  // nesting must not leak into the restored story: the orphaned wipe run
+  // only resets wipeKeyWaitMode while it is still the pending run
+  // (wipe-pipeline.ts), which the clear above defeats, and the native
+  // wait_wipe leaf 0x6b3800 (mode test 0x6b386b / cmp 1 0x6b3874 / config
+  // byte [cfg+0x196] 0x6b3883) reads -1 as "fall through to the config
+  // skip-wipe byte". The system-call depth and frame-action tick guard
+  // are likewise re-initialized with the EXCALL/modal state on load
+  // (0x6321f0 -> 0x5bb740), alongside the skip/async resets above.
+  state.wipeKeyWaitMode = -1;
+  state.systemCallDepth = 0;
+  state.tickingFrameActions = false;
   state.objects[0]!.clear();
   state.objects[1]!.clear();
   if (save.stageObjects) {

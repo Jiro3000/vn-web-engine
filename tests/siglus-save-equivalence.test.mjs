@@ -1220,6 +1220,30 @@ test('save-equivalence: continuation snapshot (messagePause) preserves faces and
   assert.deepEqual(diffPaths(s1, s2), [], 'continuation restore is fully idempotent');
 });
 
+test('save-equivalence: restore clears leaked wipe/system/tick nesting from the pre-load instant', async (t) => {
+  freezeNow(t);
+  stubMovies(t);
+  const {player} = makeSavePlayer();
+  const s1 = json(player.captureSave(false, true, 0));
+  // Mid-wipe (key-wait mode 1, native wait_wipe 0x6b3800), mid-EXCALL
+  // (system-call depth 2) and mid-frame-action-tick state at capture time:
+  // a load replaces the running frames (native reinit 0x6321f0 ->
+  // 0x5bb740), and the orphaned background wipe run can no longer reset
+  // wipeKeyWaitMode itself because restore cleared pendingWipe.
+  player.wipeKeyWaitMode = 1;
+  player.systemCallDepth = 2;
+  player.tickingFrameActions = true;
+  player.pendingWipe = Promise.resolve();
+  player.options = new Map();
+  player.pendingLoadWipe = true;
+  await player.restoreSave(s1);
+  assert.equal(player.wipeKeyWaitMode, -1, 'wipe key-wait mode falls back to the config byte');
+  assert.equal(player.systemCallDepth, 0, 'system-call nesting cleared on load');
+  assert.equal(player.tickingFrameActions, false, 'frame-action tick guard cleared on load');
+  assert.equal(player.pendingWipe, undefined, 'mid-wipe pending run finished on load');
+  assert.equal(player.pendingLoadWipe, false, 'load wipe consumed by the restore');
+});
+
 test('save-equivalence: waitsForInput=false restore closes the message and keeps faces', async (t) => {
   freezeNow(t);
   stubMovies(t);

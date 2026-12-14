@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-14T02:00:22.661Z",
+  "generatedAt": "2026-12-14T02:59:06.156Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -116,7 +116,7 @@
     "src/engines/siglus/object-text.ts": "ce89070ce9cfc4d53abdc0635f42272c235367ead664790ece478a79b479050a",
     "src/engines/siglus/player-bootstrap.ts": "f377e9cec805dddf5caba80cfce30b54d705bcbb6c88748d22660aca6dbd1cd5",
     "src/engines/siglus/player.ts": "d668a13fa19887aaa4f326b9dc4792998ae86d29c8848da0aa446b7710294647",
-    "src/engines/siglus/save-restore.ts": "b7821adfd5a319dc50a650f8e4b75a227fd9d67e6b1794ee1ca5b21935f03fce",
+    "src/engines/siglus/save-restore.ts": "b9cbcca7abac8dcce473d6207725fe55c31377e4b959cdce1f962973810a1a48",
     "src/engines/siglus/save-slots.ts": "9a56e1955f0737ac176b26b63f5048515af27fd420f17b01abe95bc4ccf3355f",
     "src/engines/siglus/scene-runner.ts": "57777f7266567581a94ad09cdd0736dfad04ce919f75b8e3d723fc6f54aa4889",
     "src/engines/siglus/screen-effects.ts": "10a07a98814bfce9c587246e070fa652caf89100c0b3e5a922d64bbf55b5405e",
@@ -986,6 +986,7 @@
         "tests/siglus-hoshiori-pe.test.mjs",
         "tests/siglus-hoshiori-rikka.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
+        "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-omv.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-slots.test.mjs",
@@ -2125,6 +2126,7 @@
         "tests/siglus-label-call.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
         "tests/siglus-minigame-graphics.test.mjs",
+        "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-mwnd-flow.test.mjs",
@@ -2611,6 +2613,7 @@
         "tests/siglus-display-ui.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-high-call-batch1.test.mjs",
+        "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-omv.test.mjs",
@@ -3248,6 +3251,7 @@
         "tests/siglus-high-call-batch3.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
+        "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
@@ -3508,7 +3512,7 @@
           "src/engines/siglus/player.ts": "d668a13fa19887aaa4f326b9dc4792998ae86d29c8848da0aa446b7710294647",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
           "src/engines/siglus/scene-runner.ts": "57777f7266567581a94ad09cdd0736dfad04ce919f75b8e3d723fc6f54aa4889",
-          "src/engines/siglus/save-restore.ts": "b7821adfd5a319dc50a650f8e4b75a227fd9d67e6b1794ee1ca5b21935f03fce",
+          "src/engines/siglus/save-restore.ts": "b9cbcca7abac8dcce473d6207725fe55c31377e4b959cdce1f962973810a1a48",
           "src/engines/siglus/command-router.ts": "fffb046feb4b58c583a27e2b7744c91bfc1ad32afb5d39dba703594c561743ac"
         },
         "dependencyHashes": {
@@ -3632,6 +3636,7 @@
         "tests/siglus-high-call-batch3.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
+        "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-native-contracts.test.mjs",
         "tests/siglus-object-commands.test.mjs",
         "tests/siglus-object-media-commands.test.mjs",
@@ -5487,6 +5492,7 @@
         "tests/siglus-hoshiori-pe.test.mjs",
         "tests/siglus-hoshiori-rikka.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
+        "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-namae-cgtable.test.mjs",
@@ -6549,6 +6555,7 @@
         "tests/siglus-ginharu.test.mjs",
         "tests/siglus-hoshiori-rikka.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
+        "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-nwa.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -7755,6 +7762,7 @@
         "tests/siglus-graphics.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
         "tests/siglus-minigame-graphics.test.mjs",
+        "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-mwnd-flow.test.mjs",
@@ -8161,6 +8169,7 @@
         "tests/siglus-high-call-coverage.test.mjs",
         "tests/siglus-label-call.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
+        "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-mwnd-flow.test.mjs",
         "tests/siglus-native-contracts.test.mjs",
@@ -10001,7 +10010,7 @@
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
         },
         "sourceHashes": {
-          "src/engines/siglus/save-restore.ts": "b7821adfd5a319dc50a650f8e4b75a227fd9d67e6b1794ee1ca5b21935f03fce",
+          "src/engines/siglus/save-restore.ts": "b9cbcca7abac8dcce473d6207725fe55c31377e4b959cdce1f962973810a1a48",
           "src/engines/siglus/player.ts": "d668a13fa19887aaa4f326b9dc4792998ae86d29c8848da0aa446b7710294647",
           "src/engines/siglus/command-router.ts": "fffb046feb4b58c583a27e2b7744c91bfc1ad32afb5d39dba703594c561743ac"
         }
@@ -18344,7 +18353,7 @@
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
         },
         "sourceHashes": {
-          "src/engines/siglus/save-restore.ts": "b7821adfd5a319dc50a650f8e4b75a227fd9d67e6b1794ee1ca5b21935f03fce",
+          "src/engines/siglus/save-restore.ts": "b9cbcca7abac8dcce473d6207725fe55c31377e4b959cdce1f962973810a1a48",
           "src/engines/siglus/player.ts": "d668a13fa19887aaa4f326b9dc4792998ae86d29c8848da0aa446b7710294647",
           "src/engines/siglus/command-router.ts": "fffb046feb4b58c583a27e2b7744c91bfc1ad32afb5d39dba703594c561743ac"
         }
@@ -228492,7 +228501,8 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
-        "tests/siglus-anemoi-gameexe.test.mjs"
+        "tests/siglus-anemoi-gameexe.test.mjs",
+        "tests/siglus-multigame-equivalence.test.mjs"
       ],
       "allowlistedNonRuntime": false,
       "nativeEvidence": [
@@ -229687,6 +229697,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-native-contracts.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
@@ -233423,6 +233434,7 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-memory-lifecycle.test.mjs",
+        "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-subsystems.test.mjs"
@@ -243203,6 +243215,7 @@
         "tests/siglus-hoshiori-pe.test.mjs",
         "tests/siglus-hoshiori-rikka.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
+        "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-native-contracts.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",

@@ -9,7 +9,9 @@
  *   --sys        Exhaustive EXCALL + direct sweep of all system/UI/config/extra scenes (__sys_*, _*) with strict leak checks.
  *   --reference-pages  Check the two PC reference pages at their input waits without rendering.
  *   --minigames  Focused sweep of all Hebi-Hebi Panic (___mng_hhp*), UMA Race (___mng_urace*), Koyomi minigames & BBS.
- *   --fuzz       Combinatorial save/load/rewind/multi-slot/mid-wipe/config-toggle/syscom-reset lifecycle fuzzer.
+ *   --fuzz       Combinatorial save/load/rewind/multi-slot/mid-choice/mid-EXCALL/mid-wipe/mid-movie/mid-backlog
+ *                config-toggle/syscom-reset lifecycle fuzzer (anemoi; the per-title matrix is in
+ *                tests/siglus-multigame-equivalence.test.mjs).
  *   --all        Run all phases (default if no phase flag is passed).
  *
  * Usage:
@@ -2015,6 +2017,237 @@ async function runLifecycleFuzzer(game, files, getG00Meta, shared) {
         const restoredCounter = player.frameActionCounters.get('37.424242.0');
         if (!restoredCounter || restoredCounter.pausedAt !== deepNow - 100)
           failures.push('deep-equivalence: paused frame-action counter drifted');
+      }
+
+      // 2c. Mid-choice / mid-EXCALL / mid-wipe / mid-movie / mid-backlog
+      // save->JSON->load round-trips at the frozen clock (native
+      // serializer 0x5f67e0 / loader 0x5f8900, frame-action pair
+      // 0x5d0130/0x5d0250, history gate 0x65a905, load reinit
+      // 0x6321f0 -> 0x5bb740, wait_wipe leaf 0x6b3800). The same
+      // injection runs per-title in
+      // tests/siglus-multigame-equivalence.test.mjs; here the title is
+      // anemoi (MESSAGE_BACK_SAVE.CNT=256, MSGBK.HISTORY_CNT=512).
+      checks++;
+      {
+        const midScene = player.vm.frames.at(-1)?.scene?.name ?? '010_プロローグ0702';
+        const realMov = [...files.keys()].filter((k) => /^mov\/[^/]+\.omv$/.test(k)).sort()[0];
+        const movName = realMov ? realMov.slice(4, -4) : null;
+        let resolveWipe;
+        const wipeRun = new Promise((resolve) => {
+          resolveWipe = resolve;
+        });
+        const origBacklog = player.backlog;
+        const origMsgbackPoint = player.msgbackCurrentPoint;
+        // Mid-choice.
+        player.activeGroups.add(9101);
+        player.activeGroups.add(9102);
+        player.cancelGroups.add(9101);
+        player.decisions.set(9102, 5);
+        player.groupCancelSe?.set(9101, 3);
+        player.lastGroupResults?.set(9102, 1);
+        player.groupHitNos?.set(9101, 2);
+        player.pendingButtonCalls.push({scene: midScene, command: 'fuzzcb'});
+        const selSave = JSON.parse(JSON.stringify(player.captureSave(false, true, 0)));
+        player.selectionSaves.push(selSave);
+        player.stagedSelectionSave = selSave;
+        player.backButtonGroups.set(9103, true);
+        // Mid-EXCALL + story frame actions.
+        player.excallAllocated = true;
+        player.systemCallDepth = 1;
+        player.excallFlags.set(3, 1);
+        player.excallFlags.set(7, 0);
+        player.systemObjects = new Map([
+          [
+            1,
+            {
+              type: 1,
+              name: 'sysbtn',
+              frames: [],
+              visible: true,
+              layer: 0,
+              order: 0,
+              button: {id: 1, group: 100001},
+            },
+          ],
+        ]);
+        player.frameActions.set('65.0', {
+          path: [65, 0],
+          scene: midScene,
+          command: 'fuzzcb_missing_xyz',
+          args: [],
+          endTime: 10,
+          realTime: true,
+          started: performance.now() - 10,
+          modalFront: false,
+        });
+        player.frameActions.set('modal:1', {
+          path: [38, 0],
+          scene: midScene,
+          command: 'fuzzcb_missing_xyz',
+          args: [],
+          endTime: 5,
+          realTime: false,
+          started: performance.now() - 10,
+          modalFront: true,
+        });
+        player.frameActions.set('37.424242.0', {
+          path: [37, 424242, 0],
+          scene: midScene,
+          command: 'fuzzcb_missing_xyz',
+          args: [1, 'x'],
+          endTime: 1000,
+          realTime: false,
+          started: performance.now() - 200,
+          modalFront: false,
+        });
+        player.frameActionCounters.set('37.424242.0', {
+          start: performance.now() - 150,
+          from: 5,
+          range: {to: 100, duration: 1000, loop: true},
+        });
+        // Mid-wipe + tick guard.
+        player.pendingWipe = wipeRun;
+        player.pendingLoadWipe = true;
+        player.wipeKeyWaitMode = 1;
+        player.pendingBackground = {name: 'pending-bg'};
+        player.stagedBackground = {name: 'staged-bg'};
+        player.tickingFrameActions = true;
+        // Mid-movie on a real mov/ stem.
+        if (movName) {
+          player.objects[0].set(424242, {
+            type: 1,
+            name: movName,
+            frames: [],
+            x: 1,
+            y: 2,
+            visible: true,
+            layer: 0,
+            order: 0,
+            pattern: 0,
+            transparency: 255,
+            movieMeta: {loop: false, autoFree: false, readyOnly: false},
+            movie: {rawTime: 820, playing: true},
+            children: new Map([
+              [
+                0,
+                {
+                  type: 1,
+                  name: movName,
+                  frames: [],
+                  visible: true,
+                  layer: 0,
+                  order: 0,
+                  pattern: 0,
+                  transparency: 255,
+                  movieMeta: {loop: true, autoFree: true, readyOnly: true},
+                  movie: {rawTime: 3013, playing: false},
+                },
+              ],
+            ]),
+          });
+        }
+        // Mid-backlog past MESSAGE_BACK_SAVE.CNT (256 for anemoi).
+        const injectedEntries = [];
+        for (let i = 0; i < 259; i++)
+          injectedEntries.push({name: 'F', text: [{text: `fuzz-${i}`}], voices: []});
+        player.backlog = injectedEntries;
+        const ptMid = {id: 'pt-mid-fuzz'};
+        player.historyPoints.set(injectedEntries[129], ptMid);
+        player.historyPoints.set(injectedEntries[258], {id: 'pt-last-fuzz'});
+        player.msgbackCurrentPoint = ptMid;
+        player.historyNext = true;
+
+        const s0 = JSON.parse(JSON.stringify(player.captureSave(false, true, 0)));
+        if (player.backlog[0]) player.backlog[0].text[0].text = 'mutated-after-capture';
+        player.objects[0].delete(424242);
+        player.activeGroups.add(7777);
+        await player.restoreSave({...s0, waitsForInput: false});
+        const midChecks = [
+          ['choice activeGroups leaked', player.activeGroups.size === 0],
+          ['choice decisions leaked', player.decisions.size === 0],
+          ['choice groupCancelSe leaked', (player.groupCancelSe?.size ?? 0) === 0],
+          ['pendingButtonCalls leaked', player.pendingButtonCalls.length === 0],
+          ['selectionSaves leaked', player.selectionSaves.length === 0],
+          ['stagedSelectionSave leaked', player.stagedSelectionSave === undefined],
+          ['backButtonGroups lost', player.backButtonGroups.get(9103) === true],
+          ['excallAllocated leaked', player.excallAllocated === false],
+          ['systemCallDepth leaked', player.systemCallDepth === 0],
+          ['systemObjects leaked', player.systemObjects === undefined],
+          ['tickingFrameActions leaked', player.tickingFrameActions === false],
+          ['excallFlags lost', player.excallFlags.get(3) === 1 && player.excallFlags.get(7) === 0],
+          ['story frame action lost', player.frameActions.has('37.424242.0')],
+          ['EXCALL frame action leaked', !player.frameActions.has('65.0')],
+          ['modal frame action leaked', !player.frameActions.has('modal:1')],
+          ['pendingWipe leaked', player.pendingWipe === undefined],
+          ['pendingLoadWipe leaked', player.pendingLoadWipe === false],
+          ['wipeKeyWaitMode leaked', player.wipeKeyWaitMode === -1],
+          ['pendingBackground leaked', player.pendingBackground === undefined],
+          ['stagedBackground leaked', player.stagedBackground === undefined],
+          ['backlog slice wrong', player.backlog.length === 256],
+          [
+            'backlog head wrong',
+            player.backlog[0]?.text?.[0]?.text === 'fuzz-3' &&
+              player.backlog.at(-1)?.text?.[0]?.text === 'fuzz-258',
+          ],
+          ['backlog current point lost', player.msgbackCurrentPoint?.id === 'pt-mid-fuzz'],
+          ['historyNext lost', player.historyNext === true],
+        ];
+        for (const [label, ok] of midChecks) if (!ok) failures.push(`mid-state: ${label}`);
+        const s0Paths = (s0.frameActions ?? []).map((a) => a.path.join('.'));
+        if (!s0Paths.includes('37.424242.0') || s0Paths.includes('65.0'))
+          failures.push(`mid-state: capture frame actions wrong (${s0Paths.join(',')})`);
+        if (movName) {
+          const top = s0.stageObjects?.[0]?.find(([id]) => id === 424242)?.[1];
+          if (top?.moviePlayback?.rawTime !== 820 || top?.moviePlayback?.playing !== true)
+            failures.push(`mid-state: top movie playback not captured (${movName})`);
+          const child = top?.children?.find(([id]) => id === 0)?.[1];
+          if (child?.moviePlayback?.rawTime !== 3013 || child?.moviePlayback?.playing !== false)
+            failures.push('mid-state: child movie playback not captured');
+          if ((player.objectMovies?.size ?? 0) < 2)
+            failures.push('mid-state: restored object movies missing');
+        }
+        const sA = JSON.parse(JSON.stringify(player.captureSave(false, true, 0)));
+        await player.restoreSave({...sA, waitsForInput: false});
+        const sB = JSON.parse(JSON.stringify(player.captureSave(false, true, 0)));
+        const midDiffs = deepDiff(normalizeSnapshotForDiff(sA), normalizeSnapshotForDiff(sB));
+        if (midDiffs.length > 0)
+          failures.push(`mid-state idempotency diff: ${midDiffs.slice(0, 4).join('; ')}`);
+        // Seeded iteration: randomized nesting resets identically.
+        let seedState = 0x5eed;
+        const rnd = () => {
+          seedState = (seedState + 0x6d2b79f5) | 0;
+          let t = Math.imul(seedState ^ (seedState >>> 15), 1 | seedState);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        const seededGroup = 20000 + Math.floor(rnd() * 1000);
+        player.activeGroups.add(seededGroup);
+        player.decisions.set(seededGroup, Math.floor(rnd() * 9));
+        player.systemCallDepth = 1 + Math.floor(rnd() * 3);
+        player.wipeKeyWaitMode = rnd() < 0.5 ? 0 : 1;
+        player.tickingFrameActions = true;
+        player.excallFlags.set(11, Math.floor(rnd() * 100));
+        const sC = JSON.parse(JSON.stringify(player.captureSave(false, true, 0)));
+        await player.restoreSave({...sC, waitsForInput: false});
+        if (player.systemCallDepth !== 0) failures.push('mid-state seeded: depth leaked');
+        if (player.wipeKeyWaitMode !== -1) failures.push('mid-state seeded: wipe mode leaked');
+        if (player.tickingFrameActions !== false) failures.push('mid-state seeded: tick leaked');
+        if (player.activeGroups.size !== 0 || player.decisions.size !== 0)
+          failures.push('mid-state seeded: choice leaked');
+        const sD = JSON.parse(JSON.stringify(player.captureSave(false, true, 0)));
+        await player.restoreSave({...sD, waitsForInput: false});
+        const sE = JSON.parse(JSON.stringify(player.captureSave(false, true, 0)));
+        const seededDiffs = deepDiff(normalizeSnapshotForDiff(sD), normalizeSnapshotForDiff(sE));
+        if (seededDiffs.length > 0)
+          failures.push(`mid-state seeded diff: ${seededDiffs.slice(0, 4).join('; ')}`);
+        resolveWipe();
+        // Clean injected live artifacts (incl. the 2b object) so later
+        // sections start from story state.
+        player.objects[0].delete(424242);
+        player.frameActions.delete('37.424242.0');
+        player.frameActionCounters.delete('37.424242.0');
+        player.backlog = origBacklog;
+        player.msgbackCurrentPoint = origMsgbackPoint;
       }
 
       // 3. Quick-save/load & multi-slot copy/swap/delete

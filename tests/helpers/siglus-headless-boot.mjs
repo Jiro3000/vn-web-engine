@@ -1228,6 +1228,7 @@ export async function bootHeadlessGame(
     choicePick = 0,
     verifySaveAtPages = new Set([10, 25, 50]),
     maxPollTicks = 600,
+    onPageWait = null,
   } = {},
 ) {
   const shared = {
@@ -1365,6 +1366,7 @@ export async function bootHeadlessGame(
     checkForNaNs(player.stageEffects, `stageEffects@page${pages}`, nanViolations);
     checkForNaNs(player.messageObjects, `messageObjects@page${pages}`, nanViolations);
     checkForNaNs(player.messageFaces, `messageFaces@page${pages}`, nanViolations);
+    if (onPageWait) await onPageWait(player, pages);
     if (verifySaveAtPages.has(pages)) {
       const origWait = player.waitAtPage;
       const origNow = performance.now;
