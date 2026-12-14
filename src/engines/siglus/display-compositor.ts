@@ -28,6 +28,12 @@
  *   drawn page through presentStage/replaceLayer.
  * - Button selected state is checked before pointer hit/push at
  *   0x6027f7 (disc-136).
+ * - Hybrid DOM/GL z-order (display-webgl.ts): at the stage root the
+ *   builders partition the scene with `partitionSiglusHybridZOrder`
+ *   (native draw order, comparator 0x6143c0) and paint real canvases
+ *   for GL-eligible sprites at/above the lowest DOM-owned object,
+ *   because those sprites would otherwise hide behind a background
+ *   DOM movie/button/text layer.
  * SiglusLayerRedraw.commit() has no native counterpart: it is the
  * browser-only static-bitmap reuse deferred swap (the old layer stays
  * intact until the caller checks its generation and swaps
@@ -77,6 +83,8 @@ import {
   type SiglusStageWipeSpec,
 } from './display-stage.js';
 import {
+  partitionSiglusHybridZOrder,
+  siglusIsGlOwnedForHybridBarrier,
   siglusIsWebGlOwnedSprite,
   siglusObjectIsTransformedParent,
   siglusRegisterWebGlSkippedGraphic,
@@ -569,6 +577,7 @@ function appendObjectsOf(
   layerScope?: 'stage' | 'system' | 'systemFront',
   redraw?: SiglusLayerRedraw,
   underTransformedParent?: boolean,
+  hybridFallback?: ReadonlySet<DrawObject>,
 ): Promise<void> {
   const method = ownMethodOf(state, 'appendObjects');
   return method
@@ -584,6 +593,7 @@ function appendObjectsOf(
         layerScope,
         redraw,
         underTransformedParent,
+        hybridFallback,
       )
     : siglusAppendObjects(
         state,
@@ -597,6 +607,7 @@ function appendObjectsOf(
         layerScope,
         redraw,
         underTransformedParent,
+        hybridFallback,
       );
 }
 
@@ -611,6 +622,7 @@ function appendChildrenOf(
   layerScope?: 'stage' | 'system' | 'systemFront',
   redraw?: SiglusLayerRedraw,
   underTransformedParent?: boolean,
+  hybridFallback?: ReadonlySet<DrawObject>,
 ): Promise<HTMLElement> {
   const method = ownMethodOf(state, 'appendChildren');
   return method
@@ -625,6 +637,7 @@ function appendChildrenOf(
         layerScope,
         redraw,
         underTransformedParent,
+        hybridFallback,
       )
     : siglusAppendChildren(
         state,
@@ -637,6 +650,7 @@ function appendChildrenOf(
         layerScope,
         redraw,
         underTransformedParent,
+        hybridFallback,
       );
 }
 
@@ -892,7 +906,27 @@ export async function siglusAppendObjects(
   layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
   redraw?: SiglusLayerRedraw,
   underTransformedParent = false,
+  hybridFallback?: ReadonlySet<DrawObject>,
 ): Promise<void> {
+  // Hybrid z-order barrier (display-webgl.ts): at the stage root,
+  // partition the whole scene once. GL-eligible sprites at or above
+  // the lowest visible DOM-owned object must paint real DOM
+  // canvases here — the presenter withholds their GL quads, and
+  // DOM layers always composite above the GL canvas, so skipping
+  // their paint would invert the native order. Nested appends reuse
+  // this set (threaded as `hybridFallbackSet`); plain-object stubs
+  // that call the leaf directly without a root compute no barrier
+  // and keep the legacy predicate-only skip.
+  let stageObjects: DrawObject[] | undefined;
+  let hybridFallbackSet = hybridFallback;
+  if (isRootStage && layerScope === 'stage' && siglusWebGlDomSkipLive(state)) {
+    stageObjects = [...objects];
+    hybridFallbackSet = new Set(
+      partitionSiglusHybridZOrder(stageObjects, (object) =>
+        siglusIsGlOwnedForHybridBarrier(state, object, object.frames?.[object.pattern]),
+      ).glAtOrAboveBarrier,
+    );
+  }
   const tagStageSlot = (el: HTMLElement, object: DrawObject) => {
     if (!isRootStage) return;
     el.dataset.siglusDrawOrder = String(object.order ?? 0);
@@ -904,7 +938,7 @@ export async function siglusAppendObjects(
       if (!state.messageDisplayed) el.style.visibility = 'hidden';
     }
   };
-  for (const object of objects) {
+  for (const object of stageObjects ?? objects) {
     if (!object.visible) {
       // Reserve the child's sorted position without decoding hidden cuts or
       // allocating canvases until the script actually shows the sprite.
@@ -939,6 +973,7 @@ export async function siglusAppendObjects(
               'stage',
               undefined,
               true,
+              hybridFallbackSet,
             );
             if (!slot.isConnected || !staging.firstElementChild) return false;
             slot.replaceWith(staging.firstElementChild);
@@ -1039,6 +1074,7 @@ export async function siglusAppendObjects(
           layerScope,
           redraw,
           underTransformedParent,
+          hybridFallbackSet,
         );
       continue;
     }
@@ -1064,6 +1100,7 @@ export async function siglusAppendObjects(
           layerScope,
           redraw,
           underTransformedParent,
+          hybridFallbackSet,
         );
       continue;
     }
@@ -1125,6 +1162,7 @@ export async function siglusAppendObjects(
           layerScope,
           redraw,
           underTransformedParent,
+          hybridFallbackSet,
         );
         tagStageSlot(clip?.viewport ?? wrapper, object);
       } else {
@@ -1145,6 +1183,7 @@ export async function siglusAppendObjects(
           layerScope,
           redraw,
           underTransformedParent,
+          hybridFallbackSet,
         );
         tagStageSlot(clip?.viewport ?? wrapper, object);
       } else {
@@ -1182,6 +1221,7 @@ export async function siglusAppendObjects(
           layerScope,
           redraw,
           underTransformedParent,
+          hybridFallbackSet,
         );
         tagStageSlot(clip?.viewport ?? wrapper, object);
       } else {
@@ -1217,6 +1257,11 @@ export async function siglusAppendObjects(
     const webglOwned =
       layerScope === 'stage' &&
       siglusWebGlDomSkipLive(state) &&
+      // Hybrid barrier: sprites at/above the lowest DOM-owned stage
+      // object paint real DOM canvases (the presenter withholds
+      // their GL quads), even though the predicate alone would
+      // skip them for a GL canvas behind the DOM layers.
+      !hybridFallbackSet?.has(object) &&
       siglusIsWebGlOwnedSprite(
         object,
         frame as Graphic,
@@ -1560,6 +1605,7 @@ export async function siglusAppendObjects(
         layerScope,
         redraw,
         underTransformedParent,
+        hybridFallbackSet,
       );
   }
 }
@@ -1575,6 +1621,7 @@ export async function siglusAppendChildren(
   layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
   redraw?: SiglusLayerRedraw,
   underTransformedParent = false,
+  hybridFallback?: ReadonlySet<DrawObject>,
 ): Promise<HTMLElement> {
   // Children of a scaled/rotated parent are WebGL-owned like any
   // plain sprite: the frame clock folds this wrapper's transform
@@ -1618,6 +1665,7 @@ export async function siglusAppendChildren(
     layerScope,
     redraw,
     childUnderTransformedParent,
+    hybridFallback,
   );
   return children;
 }

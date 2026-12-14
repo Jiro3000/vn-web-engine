@@ -139,7 +139,14 @@ function insetBounds(clip: string, width: number, height: number): number[] | un
   ];
 }
 
-/** Render the displayed game layers in stage coordinates before reducing the thumbnail. */
+/**
+ * Render the displayed game layers in stage coordinates before
+ * reducing the thumbnail. When `base` is given (the WebGL2 snapshot
+ * canvas), it is drawn across the stage rect first and the DOM
+ * layers composite over it — hybrid captures then match the screen
+ * in both pure-GL and mixed DOM/GL scenes; without it the surface
+ * starts opaque black, as before.
+ */
 export function captureLayers(
   width: number,
   height: number,
@@ -149,6 +156,7 @@ export function captureLayers(
   offsetX = 0,
   offsetY = 0,
   include?: (element: HTMLElement) => boolean,
+  base?: HTMLCanvasElement,
 ): HTMLCanvasElement {
   const left = bounds.left - (offsetX * bounds.width) / width;
   const top = bounds.top - (offsetY * bounds.height) / height;
@@ -168,8 +176,12 @@ export function captureLayers(
     return context;
   };
   const result = createSurface();
-  result.fillStyle = 'black';
-  result.fillRect(left, top, bounds.width, bounds.height);
+  if (base && base.width > 0 && base.height > 0) {
+    result.drawImage(base, left, top, bounds.width, bounds.height);
+  } else {
+    result.fillStyle = 'black';
+    result.fillRect(left, top, bounds.width, bounds.height);
+  }
 
   const draw = (context: CanvasRenderingContext2D, element: HTMLElement, inherited: Axes): void => {
     if (include && !include(element)) return;

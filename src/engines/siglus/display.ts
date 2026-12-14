@@ -538,7 +538,9 @@ import {
   siglusDisposeWebGlCompositor,
   siglusEnsureWipePresenter,
   siglusFinishWebGlWipe,
+  partitionSiglusHybridZOrder,
   siglusInitWebGlCompositor,
+  siglusIsGlOwnedForHybridBarrier,
   siglusIsWebGlOwnedSprite,
   siglusMarkWebGlQuakesDirty,
   siglusMarkWebGlStageEffectsDirty,
@@ -550,10 +552,12 @@ import {
   siglusResolveWebGlLiveStageEffects,
   siglusRestoreSkippedWebGlDom,
   siglusSceneNeedsContinuousFrames,
+  siglusStageObjectHasVisualContent,
   siglusStartWebGlWipe,
   siglusStopWebGlFrameLoop,
   siglusWebGlCompositorStats,
   siglusWebGlDomSkipLive,
+  siglusWebGlSurfaceLive,
   siglusWebGlLiveQuakeUniforms,
   siglusWebGlWipeActive,
   siglusWebGlWipeSourceForStageSpec,
@@ -565,6 +569,8 @@ import {
   type SiglusDisplayCompositorOptions,
   type SiglusDisplayCompositorStats,
   type SiglusDisplayWebGlState,
+  type SiglusHybridZOrderEntry,
+  type SiglusHybridZOrderPartition,
   type SiglusLiveWebGlWipe,
   type SiglusPresentWebGlOptions,
   type SiglusResolvedCompositorMode,
@@ -584,7 +590,9 @@ export {
   siglusDisposeWebGlCompositor,
   siglusEnsureWipePresenter,
   siglusFinishWebGlWipe,
+  partitionSiglusHybridZOrder,
   siglusInitWebGlCompositor,
+  siglusIsGlOwnedForHybridBarrier,
   siglusIsWebGlOwnedSprite,
   siglusMarkWebGlQuakesDirty,
   siglusMarkWebGlStageEffectsDirty,
@@ -596,10 +604,12 @@ export {
   siglusResolveWebGlLiveStageEffects,
   siglusRestoreSkippedWebGlDom,
   siglusSceneNeedsContinuousFrames,
+  siglusStageObjectHasVisualContent,
   siglusStartWebGlWipe,
   siglusStopWebGlFrameLoop,
   siglusWebGlCompositorStats,
   siglusWebGlDomSkipLive,
+  siglusWebGlSurfaceLive,
   siglusWebGlLiveQuakeUniforms,
   siglusWebGlWipeActive,
   siglusWebGlWipeSourceForStageSpec,
@@ -611,6 +621,8 @@ export {
   type SiglusDisplayCompositorOptions,
   type SiglusDisplayCompositorStats,
   type SiglusDisplayWebGlState,
+  type SiglusHybridZOrderEntry,
+  type SiglusHybridZOrderPartition,
   type SiglusLiveWebGlWipe,
   type SiglusPresentWebGlOptions,
   type SiglusResolvedCompositorMode,
@@ -2079,10 +2091,49 @@ export class SiglusDisplay {
     y = 0,
     limit?: readonly [number, number],
   ): HTMLCanvasElement | undefined {
-    if (!limit && x === 0 && y === 0 && this.webglPresenter) {
-      const glCanvas = siglusCaptureWebGlCanvas(
-        this as unknown as SiglusDisplayWebGlState,
-      );
+    const webglState = this as unknown as SiglusDisplayWebGlState;
+    const stageLayers = [this.layers, this.cast, this.effect, this.message, this.controls].filter(
+      (layer) =>
+        !!layer &&
+        (layer.parentElement === this.sceneLayers || layer.parentElement === this.stageContent),
+    );
+    // True when any capture layer subtree carries a visible painted
+    // element (canvas, button, video/image, DOM text object) above
+    // the GL canvas. GL-owned sprites appear here only as hidden
+    // placeholders, so a pure-GL scene takes the plain snapshot
+    // fast path below; hybrid scenes composite instead of dropping
+    // these overlays from PNG/BMP/thumbnail captures.
+    const hasVisibleDomOverlay = (roots: readonly HTMLElement[]): boolean => {
+      const visit = (element: HTMLElement, inheritedVisible: boolean): boolean => {
+        const style = element.style;
+        const visible =
+          inheritedVisible &&
+          !element.hidden &&
+          style?.display !== 'none' &&
+          style?.visibility !== 'hidden' &&
+          style?.opacity !== '0';
+        if (!visible) return false;
+        const tag = element.tagName;
+        if (
+          (tag === 'CANVAS' &&
+            (element as HTMLCanvasElement).width > 0 &&
+            (element as HTMLCanvasElement).height > 0) ||
+          tag === 'BUTTON' ||
+          tag === 'VIDEO' ||
+          tag === 'IMG' ||
+          (element.dataset !== undefined && 'siglusObjectText' in element.dataset)
+        )
+          return true;
+        for (const child of element.children ?? []) {
+          if (visit(child as HTMLElement, visible)) return true;
+        }
+        return false;
+      };
+      return roots.some((root) => visit(root, true));
+    };
+    const glSurfaceLive = siglusWebGlSurfaceLive(webglState);
+    if (glSurfaceLive && !limit && x === 0 && y === 0 && !hasVisibleDomOverlay(stageLayers)) {
+      const glCanvas = siglusCaptureWebGlCanvas(webglState);
       if (glCanvas) return glCanvas;
     }
     const bounds = this.stage.getBoundingClientRect();
@@ -2110,10 +2161,6 @@ export class SiglusDisplay {
         ),
       };
     }
-    const layers = [this.layers, this.cast, this.effect, this.message, this.controls].filter(
-      (layer) =>
-        layer.parentElement === this.sceneLayers || layer.parentElement === this.stageContent,
-    );
     const include =
       limit &&
       ((element: HTMLElement) => {
@@ -2126,7 +2173,13 @@ export class SiglusDisplay {
         const layer = Number(element.dataset.siglusDrawLayer ?? 0);
         return order < limit[0] || (order === limit[0] && layer <= limit[1]);
       });
-    return captureLayers(this.width, this.height, bounds, layers, substitute, x, y, include);
+    // Composite capture: the GL framebuffer snapshot goes beneath
+    // the visible DOM layers (honoring `limit` for the GL objects
+    // too, via the filtered re-render in siglusCaptureWebGlCanvas).
+    // Without a live GL surface the DOM layers carry every sprite
+    // paint themselves and captureLayers keeps its black backing.
+    const glBase = glSurfaceLive ? siglusCaptureWebGlCanvas(webglState, undefined, limit) : undefined;
+    return captureLayers(this.width, this.height, bounds, stageLayers, substitute, x, y, include, glBase);
   }
 
   async capturePng(

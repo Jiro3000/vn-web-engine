@@ -98,6 +98,25 @@
  *   A legacy DOM `wipe` animation (or injected stub) on the state,
  *   an unsupported wipe source, or any capture failure falls back
  *   to the DOM/WAAPI wipe untouched.
+ * - Hybrid DOM/GL z-order barrier: the GL canvas is inserted below
+ *   every DOM layer, so a DOM-owned stage object (movie, DOM text,
+ *   DOM button, pattern cycle, unresolved GAN/mask, ...) would
+ *   otherwise paint over every GL sprite regardless of native draw
+ *   order. `partitionSiglusHybridZOrder` walks the stage in native
+ *   draw order (order, layer, slot — comparator 0x6143c0, mirrored
+ *   by `orderedObjects` in object-events.ts and `sortedEntries` in
+ *   webgl/frame-clock.ts) and finds the first visible DOM-owned
+ *   object: GL-owned sprites strictly below that barrier keep
+ *   drawing in the GL canvas behind the DOM stage, while sprites
+ *   at or above it cleanly fall back to DOM (the presenter withholds
+ *   their texture, the DOM builders paint their canvases), so a
+ *   background movie/button can never cover a foreground character.
+ *   The capture writer 0x66ce20 composites one top-down frame;
+ *   `siglusCaptureWebGlCanvas` with a `limit` re-renders only the
+ *   objects at or below the limit (then restores the live frame),
+ *   and `SiglusDisplay.captureStage` draws that GL snapshot beneath
+ *   the visible DOM layers so PNG/BMP/thumbnail captures match the
+ *   screen in hybrid scenes.
  *
  * Dirty-driven frame loop: the native compose tick (0x5fe5b0) is
  * state-driven — a settled stage composes identically at any later
@@ -399,6 +418,248 @@ export function siglusObjectIsTransformedParent(object: DrawObject): boolean {
   );
 }
 
+/**
+ * True when a visible stage object can paint something on its own
+ * (as opposed to an empty grouping wrapper that only carries
+ * children). Used to decide whether a non-GL-owned object is a real
+ * DOM layer that must act as a hybrid z-order barrier: invisible
+ * objects and empty wrappers never paint, so they never block GL
+ * sprites behind them.
+ */
+export function siglusStageObjectHasVisualContent(
+  object: DrawObject | null | undefined,
+): boolean {
+  if (!object || object.visible === false) return false;
+  if (object.movie || object.text || object.button !== undefined) return true;
+  if (object.patternCycle || object.intEvents?.has('ch:90')) return true;
+  if ((object.weather?.mode ?? 0) > 0) return true;
+  if (object.gan?.file || object.gan?.sequence !== undefined) return true;
+  if (object.number || object.rect) return true;
+  if (object.name && (object.frames?.length ?? 0) > 0) return true;
+  return false;
+}
+
+/**
+ * Structural GL-ownership fallback used when
+ * {@link partitionSiglusHybridZOrder} is called without a classifier:
+ * plain named sprites count as GL-owned; movies, DOM text, buttons,
+ * pattern cycles, `ch:90` step sequences, GAN objects and masked
+ * sprites count as DOM-owned. Live callers pass the exact
+ * {@link siglusIsWebGlOwnedSprite} predicate (with frame/tone/mask/
+ * GAN availability) through {@link siglusIsGlOwnedForHybridBarrier}
+ * instead.
+ */
+function defaultHybridIsGlOwned(object: DrawObject): boolean {
+  return !(
+    object.movie ||
+    object.text ||
+    object.button !== undefined ||
+    object.patternCycle ||
+    object.intEvents?.has('ch:90') ||
+    object.gan?.file ||
+    object.gan?.sequence !== undefined ||
+    object.mask !== undefined
+  );
+}
+
+/**
+ * Barrier-aware ownership classifier shared by the GL presenter and
+ * the DOM compositor: true when the object may draw in the WebGL2
+ * canvas (the exact {@link siglusIsWebGlOwnedSprite} predicate with
+ * live tone/mask/GAN availability), or when the object paints
+ * nothing on its own (an empty wrapper — neither GL nor a barrier).
+ * A visible object with visual content that the predicate rejects
+ * (movie, DOM text, button, pattern cycle, unresolved GAN/mask,
+ * missing tone curve, ...) returns false and is DOM-owned.
+ */
+export function siglusIsGlOwnedForHybridBarrier(
+  state: (SiglusWebGlLiveAssetState & {
+    readonly toneCurves?: ReadonlyMap<number, unknown>;
+  }) | null | undefined,
+  object: DrawObject,
+  frame?: Graphic | null,
+): boolean {
+  const toneAvailable =
+    object.tonecurveNo === undefined || object.tonecurveNo < 0
+      ? true
+      : state?.toneCurves?.has(object.tonecurveNo) === true;
+  if (
+    siglusIsWebGlOwnedSprite(object, frame, false, toneAvailable, siglusWebGlLiveAssetsFor(state, object))
+  )
+    return true;
+  return !siglusStageObjectHasVisualContent(object);
+}
+
+/** One visible stage object placed in native draw order. */
+export interface SiglusHybridZOrderEntry {
+  readonly object: DrawObject;
+  /** Slot id (map key, `slotId`, or input position) — the final tie-break. */
+  readonly slotId: number;
+  readonly order: number;
+  readonly layer: number;
+  /** Nesting depth: 0 for stage roots, +1 per ancestor level. */
+  readonly depth: number;
+  readonly glOwned: boolean;
+}
+
+/**
+ * Deterministic hybrid DOM/GL z-order partition (see the file-level
+ * barrier note). `glBelowBarrier` sprites are safe in the GL canvas
+ * behind the DOM stage; `glAtOrAboveBarrier` sprites must fall back
+ * to DOM (or an overlay pass) so no DOM layer ever covers them.
+ */
+export interface SiglusHybridZOrderPartition {
+  /** Visible objects flattened in native draw order (parents before children). */
+  readonly ordered: readonly DrawObject[];
+  readonly entries: readonly SiglusHybridZOrderEntry[];
+  /** `(order, layer)` of the lowest visible DOM-owned object, when one exists. */
+  readonly barrier?: readonly [number, number];
+  /** Index of the barrier object in `ordered`, or -1 when there is no barrier. */
+  readonly barrierIndex: number;
+  readonly hasBarrier: boolean;
+  readonly glOwned: readonly DrawObject[];
+  readonly domOwned: readonly DrawObject[];
+  readonly glBelowBarrier: readonly DrawObject[];
+  readonly glAtOrAboveBarrier: readonly DrawObject[];
+}
+
+interface HybridSibling {
+  readonly slot: number;
+  readonly object: DrawObject;
+}
+
+function hybridSiblings(
+  objects: Iterable<DrawObject> | ReadonlyMap<number, DrawObject> | null | undefined,
+): HybridSibling[] {
+  if (!objects) return [];
+  const out: HybridSibling[] = [];
+  if (Array.isArray(objects)) {
+    objects.forEach((object, index) => {
+      if (object) out.push({slot: object.slotId ?? index, object});
+    });
+    return out;
+  }
+  if (objects instanceof Map) {
+    objects.forEach((object, slot) => {
+      if (object) out.push({slot: typeof slot === 'number' ? slot : (object.slotId ?? out.length), object});
+    });
+    return out;
+  }
+  if (typeof objects[Symbol.iterator] === 'function') {
+    let index = 0;
+    for (const object of objects as Iterable<DrawObject>) {
+      if (object) out.push({slot: object.slotId ?? index, object});
+      index++;
+    }
+    return out;
+  }
+  const maybeMap = objects as unknown as {
+    forEach?: (callback: (object: DrawObject, slot: number) => void) => void;
+  };
+  if (typeof maybeMap.forEach === 'function') {
+    maybeMap.forEach((object, slot) => {
+      if (object) out.push({slot: typeof slot === 'number' ? slot : (object.slotId ?? out.length), object});
+    });
+  }
+  return out;
+}
+
+/**
+ * Partition stage objects into GL-safe and DOM-fallback sets around
+ * the lowest visible DOM-owned object.
+ *
+ * Objects are walked in native draw order — siblings sorted by
+ * `(order, layer, slot)` (comparator 0x6143c0; children of a
+ * `childSortType === 1` parent sort by descending z first, exactly
+ * like `orderedObjects`) — flattened depth-first so a subtree stays
+ * contiguous. Only visible objects participate (an invisible parent
+ * hides its whole subtree, matching the DOM builders). The barrier
+ * is the first DOM-owned object in that sequence; a GL-owned sprite
+ * draws in the GL canvas only when it is strictly below the barrier
+ * both in sequence position and in `(order, layer)` tuple — every
+ * other GL-owned sprite is reported in `glAtOrAboveBarrier` for DOM
+ * fallback. The tuple arm keeps same-`(order, layer)` sprites
+ * conservative (DOM paints above the GL canvas, so an earlier-slot
+ * tie is only safe by position, never by tuple), and the sequence
+ * arm keeps nested subtrees behind a lower DOM root safe.
+ *
+ * `isGlOwned` decides GL vs DOM ownership per object; omit it for
+ * the structural fallback (see `defaultHybridIsGlOwned`). Inputs may
+ * be an array/iterable of stage objects or a slot-keyed map (the
+ * children shape). The result is frozen; inputs are never mutated.
+ */
+export function partitionSiglusHybridZOrder(
+  objects: Iterable<DrawObject> | ReadonlyMap<number, DrawObject> | null | undefined,
+  isGlOwned?: (object: DrawObject) => boolean,
+): SiglusHybridZOrderPartition {
+  const owned = isGlOwned ?? defaultHybridIsGlOwned;
+  const entries: SiglusHybridZOrderEntry[] = [];
+  const visit = (siblings: HybridSibling[], depth: number, childSortType: number): void => {
+    const sorted = siblings
+      .filter((sibling) => sibling.object.visible !== false)
+      .sort(
+        (a, b) =>
+          (childSortType === 1 ? (b.object.z ?? 0) - (a.object.z ?? 0) : 0) ||
+          (a.object.order ?? 0) - (b.object.order ?? 0) ||
+          (a.object.layer ?? 0) - (b.object.layer ?? 0) ||
+          a.slot - b.slot,
+      );
+    for (const {slot, object} of sorted) {
+      entries.push(
+        Object.freeze({
+          object,
+          slotId: slot,
+          order: object.order ?? 0,
+          layer: object.layer ?? 0,
+          depth,
+          glOwned: Boolean(owned(object)),
+        }),
+      );
+      if (object.children?.size) {
+        visit(hybridSiblings(object.children), depth + 1, object.childSortType ?? 0);
+      }
+    }
+  };
+  visit(hybridSiblings(objects), 0, 0);
+  const barrierIndex = entries.findIndex((entry) => !entry.glOwned);
+  const barrierEntry = barrierIndex >= 0 ? entries[barrierIndex]! : undefined;
+  const barrier: readonly [number, number] | undefined = barrierEntry
+    ? Object.freeze([barrierEntry.order, barrierEntry.layer] as const)
+    : undefined;
+  const glOwned: DrawObject[] = [];
+  const domOwned: DrawObject[] = [];
+  const glBelowBarrier: DrawObject[] = [];
+  const glAtOrAboveBarrier: DrawObject[] = [];
+  entries.forEach((entry, index) => {
+    if (!entry.glOwned) {
+      domOwned.push(entry.object);
+      return;
+    }
+    glOwned.push(entry.object);
+    if (!barrierEntry) {
+      glBelowBarrier.push(entry.object);
+      return;
+    }
+    const tupleCmp =
+      entry.order !== barrierEntry.order
+        ? entry.order - barrierEntry.order
+        : entry.layer - barrierEntry.layer;
+    if (index < barrierIndex && tupleCmp < 0) glBelowBarrier.push(entry.object);
+    else glAtOrAboveBarrier.push(entry.object);
+  });
+  return Object.freeze({
+    ordered: Object.freeze(entries.map((entry) => entry.object)),
+    entries: Object.freeze(entries),
+    ...(barrier ? {barrier} : {}),
+    barrierIndex,
+    hasBarrier: barrierIndex >= 0,
+    glOwned: Object.freeze(glOwned),
+    domOwned: Object.freeze(domOwned),
+    glBelowBarrier: Object.freeze(glBelowBarrier),
+    glAtOrAboveBarrier: Object.freeze(glAtOrAboveBarrier),
+  });
+}
+
 export interface SiglusDisplayWebGlState {
   width: number;
   height: number;
@@ -444,6 +705,14 @@ export interface SiglusDisplayWebGlState {
   webglDomSkippedCount?: number;
   /** Count of skipped DOM paints restored after a GL failure/wipe. */
   webglDomRestoredCount?: number;
+  /**
+   * `(order, layer)` of the lowest visible DOM-owned stage object in
+   * the last presented scene (the hybrid z-order barrier), when the
+   * scene has one. GL sprites at or above it fell back to DOM.
+   */
+  webglHybridBarrier?: readonly [number, number];
+  /** Visual GL-eligible sprites held back from GL by the hybrid barrier. */
+  webglHybridFallbackCount?: number;
   /**
    * Optional host rebuild hook invoked after a failed present, once
    * the skipped placeholder paints have been restored synchronously.
@@ -571,6 +840,10 @@ export interface SiglusDisplayCompositorStats {
   readonly restoredDomSprites?: number;
   /** True while the last present failed and DOM owns the stage. */
   readonly failed?: boolean;
+  /** Hybrid barrier `(order, layer)` of the last presented scene, when present. */
+  readonly hybridBarrier?: readonly [number, number];
+  /** GL-eligible sprites that fell back to DOM at/above the hybrid barrier. */
+  readonly hybridDomFallbackSprites?: number;
   /** True while a live GPU wipe session is compositing on canvas. */
   readonly wipeActive?: boolean;
   /** Live GPU wipes started on this state. */
@@ -1501,6 +1774,8 @@ export function siglusDisposeWebGlCompositor(state: SiglusDisplayWebGlState): vo
   // awaiting show()/setBackground() suspended on a dead presenter.
   settleSiglusWebGlWipe(state, 'disposed', false);
   state.webglPresented = false;
+  state.webglHybridBarrier = undefined;
+  state.webglHybridFallbackCount = 0;
   state.webglScreenEffect = undefined;
   state.webglRangedEffects = undefined;
   syncWebGlDomVisibility(state, new Set());
@@ -2588,8 +2863,11 @@ interface SiglusWebGlSceneRenderResult {
  * compositor target (`framebuffer` null = the canvas, otherwise a
  * wipe-presenter stage FBO). Shared by the steady present and by the
  * live-wipe page captures; touches no presenter bookkeeping beyond
- * texture-cache uploads, so captures never perturb visibility or the
- * frame loop.
+ * texture-cache uploads and the hybrid-barrier snapshot, so captures
+ * never perturb visibility or the frame loop. GL-eligible sprites
+ * at or above the hybrid DOM barrier are withheld here (their DOM
+ * canvases/placeholders stay the visible surface), exactly like
+ * sprites the ownership predicate rejects.
  */
 function renderWebGlSceneInternal(
   state: SiglusDisplayWebGlState,
@@ -2604,6 +2882,33 @@ function renderWebGlSceneInternal(
   list.forEach((object, position) => {
     objectMap.set(object.slotId ?? position, object);
   });
+  // Hybrid z-order barrier: the GL canvas sits behind every DOM
+  // layer, so GL-eligible sprites at or above the lowest visible
+  // DOM-owned stage object must not draw here — they fall back to
+  // their DOM canvases (painted by the DOM builders, or restored
+  // into skipped placeholders by the visibility sync when their
+  // name is absent from `drawn`). Sprites strictly below the
+  // barrier draw in GL behind the DOM stage, which is exactly
+  // their native position.
+  const hybridPartition = partitionSiglusHybridZOrder(list, (object) =>
+    siglusIsGlOwnedForHybridBarrier(
+      state,
+      object,
+      object.frames?.[object.pattern] ?? index.byName.get(object.name)?.get(object.pattern),
+    ),
+  );
+  const hybridFallbackObjects = new Set(hybridPartition.glAtOrAboveBarrier);
+  state.webglHybridBarrier = hybridPartition.barrier;
+  state.webglHybridFallbackCount = hybridPartition.glAtOrAboveBarrier.filter((object) =>
+    siglusStageObjectHasVisualContent(object),
+  ).length;
+  const aboveHybridBarrier = (quad: SiglusRenderQuad): boolean => {
+    const barrier = hybridPartition.barrier;
+    if (!barrier) return false;
+    const order = quad.order ?? 0;
+    const layer = quad.layer ?? 0;
+    return order > barrier[0] || (order === barrier[0] && layer >= barrier[1]);
+  };
   // Live stage/screen effects: raw slots (or synthesized aggregates)
   // fold into per-quad `effect` and the scene screen effect at this
   // one timestamp (gate 0x61fe60, compose 0x637ef0); predicate-only
@@ -2678,6 +2983,12 @@ function renderWebGlSceneInternal(
       )
     )
       return undefined;
+    // Hybrid barrier: a GL-eligible sprite at/above the lowest
+    // DOM-owned stage object stays DOM-owned (its canvas paints
+    // above the GL canvas in native order); the tuple arm also
+    // catches same-name instances the entry lookup resolved to a
+    // below-barrier contributor.
+    if (hybridFallbackObjects.has(entry.object) || aboveHybridBarrier(quad)) return undefined;
     const graphic = entry.graphic;
     const handle = uploadGraphic(state, presenter, quad.name, quad.pattern, graphic);
     if (handle) drawn.add(quad.name);
@@ -2712,6 +3023,11 @@ function renderWebGlSceneInternal(
           ? true
           : state.toneCurves?.has(entry.object.tonecurveNo) === true,
       )
+    )
+      return undefined;
+    if (
+      (entry !== undefined && hybridFallbackObjects.has(entry.object)) ||
+      aboveHybridBarrier(quad)
     )
       return undefined;
     const handle = uploadGraphic(state, presenter, quad.name, cut, graphic);
@@ -2925,17 +3241,74 @@ export function siglusRenderWebGlScene(
 }
 
 /**
- * Top-down snapshot canvas of the last presented GL frame, or
- * undefined when DOM capture should be used instead. Never throws.
+ * True while the GL canvas is the visible stage surface: a frame
+ * was presented, the presenter is live and not in its failed
+ * fallback, no DOM wipe owns the transition, and no quake entry
+ * without GPU parameters is shaking the DOM layers instead (the
+ * visibility sync hides the canvas in exactly those states and
+ * restores the DOM sprite paints, so a capture must then read the
+ * DOM page, never the stale GL framebuffer).
+ */
+export function siglusWebGlSurfaceLive(state: SiglusDisplayWebGlState): boolean {
+  if (!state.webglPresenter || !state.webglPresented || state.webglDisposed) return false;
+  if (state.webglFailed) return false;
+  if (state.wipe !== undefined) return false;
+  try {
+    return !siglusResolveWebGlLiveQuakes(state, nowOf(state)).hasUnsupportedQuake;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Top-down snapshot canvas of the presented GL frame, or undefined
+ * when DOM capture should be used instead (no live GL surface —
+ * see {@link siglusWebGlSurfaceLive}). Never throws.
+ *
+ * With `limit` `[order, layer]`, only stage objects at or below the
+ * limit are rendered for the snapshot: the filtered scene draws to
+ * the canvas, is captured (capture writer 0x66ce20 order), and the
+ * full live scene is immediately re-rendered so the visible stage
+ * never changes. When every presented object is within the limit
+ * (or a GPU wipe composite is on screen, where the wipe frame
+ * itself is the capture), the plain framebuffer snapshot is used.
  */
 export function siglusCaptureWebGlCanvas(
   state: SiglusDisplayWebGlState,
   canvas?: HTMLCanvasElement,
+  limit?: readonly [number, number],
 ): HTMLCanvasElement | undefined {
+  if (!siglusWebGlSurfaceLive(state)) return undefined;
   const presenter = state.webglPresenter;
-  if (!presenter || !state.webglPresented || state.webglDisposed) return undefined;
+  if (!presenter) return undefined;
   try {
     const target = canvas ?? document.createElement('canvas');
+    const objects = state.webglObjects;
+    if (limit && !state.webglWipe && objects?.length) {
+      const filtered = objects.filter((object) => {
+        const order = object.order ?? 0;
+        const layer = object.layer ?? 0;
+        return order < limit[0] || (order === limit[0] && layer <= limit[1]);
+      });
+      if (filtered.length !== objects.length) {
+        const now = nowOf(state);
+        try {
+          renderWebGlSceneInternal(state, presenter, filtered, state.webglBackground, now, null);
+          presenter.compositor.captureCanvas(target);
+        } finally {
+          try {
+            renderWebGlSceneInternal(state, presenter, objects, state.webglBackground, now, null);
+          } catch (error) {
+            state.webglPresented = false;
+            state.webglFailed = true;
+            state.webglPresentFailures = (state.webglPresentFailures ?? 0) + 1;
+            state.compositorFallbackReason = `webgl2 present failed: ${errorMessage(error)}`;
+            syncWebGlDomVisibility(state, new Set());
+          }
+        }
+        return target;
+      }
+    }
     presenter.compositor.captureCanvas(target);
     return target;
   } catch {
@@ -2962,6 +3335,8 @@ export function siglusWebGlCompositorStats(
     skippedDomSprites: state.webglDomSkippedCount ?? 0,
     restoredDomSprites: state.webglDomRestoredCount ?? 0,
     ...(state.webglFailed ? {failed: true} : {}),
+    ...(state.webglHybridBarrier ? {hybridBarrier: state.webglHybridBarrier} : {}),
+    hybridDomFallbackSprites: state.webglHybridFallbackCount ?? 0,
     wipeActive: !!state.webglWipe,
     wipeCount: state.webglWipeCount ?? 0,
     ...(presenter?.wipePresenter ? {wipe: presenter.wipePresenter.stats} : {}),
@@ -2976,6 +3351,8 @@ export const sceneNeedsContinuousFrames = siglusSceneNeedsContinuousFrames;
 export const presentWebGlScene = siglusPresentWebGlScene;
 export const renderWebGlScene = siglusRenderWebGlScene;
 export const captureWebGlCanvas = siglusCaptureWebGlCanvas;
+export const webGlSurfaceLive = siglusWebGlSurfaceLive;
+export const hybridZOrderPartition = partitionSiglusHybridZOrder;
 export const initWebGlCompositor = siglusInitWebGlCompositor;
 export const disposeWebGlCompositor = siglusDisposeWebGlCompositor;
 export const isWebGlOwnedSprite = siglusIsWebGlOwnedSprite;
