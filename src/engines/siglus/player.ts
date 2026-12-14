@@ -1234,6 +1234,12 @@ export class SiglusPlayer {
         ),
       compositorOptions,
     );
+    // Live WebGL2 stage-effect inputs: the display presenter evaluates
+    // this same slot map (mutated in place) at every present; the
+    // EXCALL flag/message coords are re-synced by every
+    // `siglusApplyScreenEffects` notification afterwards.
+    this.display.stageEffects = this.stageEffects;
+    this.display.excallAllocated = this.excallAllocated;
     this.display.stage.addEventListener(
       'wheel',
       (event) => {

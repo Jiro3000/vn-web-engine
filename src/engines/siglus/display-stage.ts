@@ -135,6 +135,15 @@ export interface SiglusDisplayStageState {
   stopScreenEffect?: () => void;
   /** Live WebGL2 presenter (display-webgl.ts), when GL is active. */
   webglPresenter?: unknown;
+  webglCanvas?: HTMLElement;
+  /** DOM overlay roots a GL-live screen filter routes to (see siglusSetScreenEffect). */
+  message?: HTMLElement;
+  controls?: HTMLElement;
+  systemLayer?: HTMLElement;
+  systemFrontLayer?: HTMLElement;
+  editLayer?: HTMLElement;
+  /** True while the last screen filter was routed per-layer for GL (see siglusSetScreenEffect). */
+  webglScreenRouting?: boolean;
   /** WebGL2 liveness for DOM-skip gating (display-webgl.ts state). */
   webglDisposed?: boolean;
   /** True after a failed present until one succeeds (DOM owns stage). */
@@ -1257,17 +1266,71 @@ export function siglusSetScreenEffect(
 ): void {
   state.stopScreenEffect?.();
   state.effectTint.style.display = 'none';
+  const render = (targets: readonly HTMLElement[]) =>
+    renderScreenOf(state, effectState, (filter, translate) => {
+      for (const element of targets) {
+        element.style.filter = filter;
+        element.style.translate = translate;
+      }
+    });
+  // The containers are always cleared first (legacy routing). The
+  // per-layer/message candidates are cleared only when GL routing was
+  // or is in play, so a live<->dead GL transition can never stack a
+  // container filter on top of a per-layer one — while independent
+  // layer filters (e.g. sepia) keep their DOM-mode behaviour.
+  const glLive = siglusWebGlDomSkipLive(state);
+  const clearElements = (elements: readonly (HTMLElement | undefined)[]) => {
+    for (const element of new Set(elements)) {
+      if (!element?.style) continue;
+      element.style.filter = '';
+      element.style.translate = '';
+    }
+  };
+  clearElements([state.sceneLayers, state.stageContent]);
+  if (glLive || state.webglScreenRouting) {
+    clearElements([
+      state.layers,
+      state.cast,
+      state.effect,
+      state.message,
+      state.controls,
+      state.systemFrontLayer,
+      state.systemLayer,
+      state.editLayer,
+      state.webglCanvas,
+    ]);
+  }
+  state.webglScreenRouting = glLive;
+  if (glLive) {
+    // The GL canvas is a child of stageContent and receives the screen
+    // effect in its shader (frame-clock scene.effect -> composer), so a
+    // container filter would apply the same bytes twice to GL pixels.
+    // Route the DOM filter to the stage layers beside the canvas
+    // (layers/cast/effect: DOM-owned sprites, cast, GAN/movie layers)
+    // instead, and — only when affectAll covers the message window —
+    // to the DOM overlays that have no GL equivalent.
+    const targets = [state.layers, state.cast, state.effect].filter(
+      (element): element is HTMLElement => !!element,
+    );
+    if (effectState.affectAll) {
+      for (const element of [
+        state.message,
+        state.controls,
+        state.systemFrontLayer,
+        state.systemLayer,
+        state.editLayer,
+      ]) {
+        if (element) targets.push(element);
+      }
+    }
+    state.stopScreenEffect = targets.length
+      ? render(targets)
+      : render([(state.stageContent ?? state.sceneLayers) as HTMLElement]);
+    return;
+  }
   const target =
     (effectState.affectAll ? state.sceneLayers : state.stageContent) ?? state.sceneLayers;
-  const other = target === state.sceneLayers ? state.stageContent : state.sceneLayers;
-  if (other && other !== target) {
-    other.style.filter = '';
-    other.style.translate = '';
-  }
-  state.stopScreenEffect = renderScreenOf(state, effectState, (filter, translate) => {
-    target.style.filter = filter;
-    target.style.translate = translate;
-  });
+  state.stopScreenEffect = render([target]);
 }
 
 export function siglusRenderScreenEffect(

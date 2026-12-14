@@ -1,4 +1,4 @@
-import type {RangedEffect} from './screen-effects.js';
+import type {RangedEffect, SiglusStageEffectSlot} from './screen-effects.js';
 import {type ByteSource} from '../../core/source.js';
 import {BrowserWindowDisplayHost} from '../../platform/browser-window-display.js';
 import {WorkerPool} from '../../platform/worker-pool.js';
@@ -537,10 +537,12 @@ import {
   siglusDisposeWebGlCompositor,
   siglusInitWebGlCompositor,
   siglusIsWebGlOwnedSprite,
+  siglusMarkWebGlStageEffectsDirty,
   siglusObjectIsTransformedParent,
   siglusPresentWebGlScene,
   siglusRegisterWebGlSkippedGraphic,
   siglusRenderWebGlScene,
+  siglusResolveWebGlLiveStageEffects,
   siglusRestoreSkippedWebGlDom,
   siglusSceneNeedsContinuousFrames,
   siglusStopWebGlFrameLoop,
@@ -556,6 +558,7 @@ import {
   type SiglusDisplayWebGlState,
   type SiglusPresentWebGlOptions,
   type SiglusResolvedCompositorMode,
+  type SiglusWebGlLiveStageEffects,
   type SiglusWebGlPresenter,
   type SiglusWebGlSkipGateState,
 } from './display-webgl.js';
@@ -568,10 +571,12 @@ export {
   siglusDisposeWebGlCompositor,
   siglusInitWebGlCompositor,
   siglusIsWebGlOwnedSprite,
+  siglusMarkWebGlStageEffectsDirty,
   siglusObjectIsTransformedParent,
   siglusPresentWebGlScene,
   siglusRegisterWebGlSkippedGraphic,
   siglusRenderWebGlScene,
+  siglusResolveWebGlLiveStageEffects,
   siglusRestoreSkippedWebGlDom,
   siglusSceneNeedsContinuousFrames,
   siglusStopWebGlFrameLoop,
@@ -587,6 +592,7 @@ export {
   type SiglusDisplayWebGlState,
   type SiglusPresentWebGlOptions,
   type SiglusResolvedCompositorMode,
+  type SiglusWebGlLiveStageEffects,
   type SiglusWebGlPresenter,
   type SiglusWebGlSkipGateState,
 };
@@ -878,6 +884,19 @@ export class SiglusDisplay {
   private webglNow?: () => number;
   private webglRequestAnimationFrame?: (callback: (time: number) => void) => number;
   private webglCancelAnimationFrame?: (handle: number) => void;
+  /**
+   * Live WebGL2 stage-effect inputs (display-webgl.ts state shape):
+   * the player's slot map is synced by reference from
+   * `siglusApplyScreenEffects`, alongside the EXCALL allocation flag
+   * and message-window coords; the resolved aggregates below are the
+   * fallback when no slot map was synced.
+   */
+  stageEffects?: ReadonlyMap<string, SiglusStageEffectSlot>;
+  excallAllocated?: boolean;
+  messageOrderLayer?: readonly [number, number];
+  private webglScreenEffect?: ScreenEffectState;
+  private webglRangedEffects?: readonly RangedEffect[];
+  private webglMessageOrderLayerOf?: (index: number) => [number, number];
   private readonly webglHitPixels = new WeakMap<Graphic, Uint8ClampedArray>();
   /** WebGL2 exact-picking seam consumed by display-input.ts. */
   webglHitTest = (x: number, y: number): Element | null | undefined =>
@@ -3221,13 +3240,24 @@ export class SiglusDisplay {
 
   setRangedEffects(effects: RangedEffect[], message: (index: number) => [number, number]): void {
     this.rangedEffects = effects.length ? {effects, message} : undefined;
+    // Resolved aggregates for the WebGL2 presenter (display-webgl.ts):
+    // a present synthesizes frame-clock slots from these when no live
+    // slot map is synced, and predicate-only entries ride into
+    // `compositor.renderScene` as ranged effects (gate 0x61fe60).
+    this.webglRangedEffects = effects;
+    this.webglMessageOrderLayerOf = message;
     this.refreshRangedEffects();
   }
 
   refreshRangedEffects(): void {
     for (const stop of this.stopRangedEffects ?? []) stop();
     this.stopRangedEffects = undefined;
-    if (!this.rangedEffects) return;
+    if (!this.rangedEffects) {
+      // Clearing the ranged set is a stage change too: re-present GL
+      // without the old folds (no-op without a live presenter).
+      siglusMarkWebGlStageEffectsDirty(this as unknown as SiglusDisplayWebGlState);
+      return;
+    }
     const {effects, message} = this.rangedEffects;
     const coords = message(this.messageWindow);
     // Plain-object .call() receivers (test mocks) may lack the layers root;
@@ -3265,10 +3295,21 @@ export class SiglusDisplay {
         for (const animation of bindings) animation.cancel();
       });
     }
+    // The DOM bindings above keep DOM-owned roots (and the message
+    // window, when the coords are in range) filtered; GL-owned quads
+    // fold the same effects in-shader instead, so re-present now and
+    // let animated effect events keep the frame loop ticking.
+    this.messageOrderLayer = coords;
+    siglusMarkWebGlStageEffectsDirty(this as unknown as SiglusDisplayWebGlState);
   }
 
   setScreenEffect(state: ScreenEffectState): void {
+    // Store the resolved 70.* aggregate for the GL presenter, apply the
+    // DOM filter with GL-aware routing (never on the GL canvas itself,
+    // which receives the effect in-shader), then re-present.
+    this.webglScreenEffect = {...state};
     siglusSetScreenEffect(this as unknown as SiglusDisplayStageState, state);
+    siglusMarkWebGlStageEffectsDirty(this as unknown as SiglusDisplayWebGlState);
   }
 
   private renderScreenEffect(

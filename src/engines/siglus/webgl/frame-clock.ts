@@ -1105,6 +1105,8 @@ function evalObjectLocal(
       name: object.name,
       ...(object.type !== undefined ? {type: object.type} : {}),
       ...(context.slotId !== undefined ? {slotId: context.slotId} : {}),
+      ...(object.order !== undefined ? {order: object.order} : {}),
+      ...(object.layer !== undefined ? {layer: object.layer} : {}),
       visible: object.visible,
       pattern,
       x,

@@ -204,6 +204,13 @@ export interface SiglusRenderQuad {
   readonly name: string;
   readonly type?: number;
   readonly slotId?: number;
+  /**
+   * Native draw-record order/layer (+0x120/+0x124, read by the ranged
+   * stage-effect gate at 0x61fe68/0x61fe78), carried so a presenter can
+   * gate `SiglusComposerRangedEffect` entries per quad after evaluation.
+   */
+  readonly order?: number;
+  readonly layer?: number;
   readonly visible: boolean;
   readonly pattern: number;
   readonly x: number;

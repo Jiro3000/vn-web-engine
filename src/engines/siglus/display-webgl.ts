@@ -35,6 +35,17 @@
  * - Capture writer 0x66ce20 writes a top-down 32-bit BMP, matching
  *   the compositor's `snapshotPixels` row flip used by
  *   `captureCanvas` here.
+ * - Live screen/stage effects: `siglusPresentWebGlScene` resolves the
+ *   synced slot map (or the last `setScreenEffect`/`setRangedEffects`
+ *   aggregates) into the frame-clock evaluation, so 70.* screen bytes,
+ *   38.* and 65.1.* ranged folds (EXCALL gate 0x62036b on
+ *   [0xae1a54]+0x868) and effect x/y offsets render in the shader;
+ *   predicate-only ranged entries are handed to
+ *   `compositor.renderScene` as `SiglusComposerRangedEffect`s. Effect
+ *   setters mark the presenter dirty and re-present (see
+ *   `siglusMarkWebGlStageEffectsDirty`), and the DOM screen filter is
+ *   routed around the GL canvas while GL is live so the same effect
+ *   never applies twice to GL pixels (display-stage.ts).
  *
  * Dirty-driven frame loop: the native compose tick (0x5fe5b0) is
  * state-driven — a settled stage composes identically at any later
@@ -60,12 +71,24 @@
  * loop alive versus settled idle (no rAF scheduled).
  */
 import type {SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
-import type {DrawObject, Graphic, ObjectIntEvent} from './object-events.js';
-import type {SiglusStageEffectSlot} from './screen-effects.js';
+import {
+  evalObjectIntEvent,
+  type DrawObject,
+  type Graphic,
+  type ObjectIntEvent,
+  type ScreenEffectState,
+} from './object-events.js';
+import {
+  siglusEffectColorByte,
+  type RangedEffect,
+  type SiglusStageEffectSlot,
+} from './screen-effects.js';
+import type {WipeRange} from './syscom-state.js';
 import {evaluateSiglusQuakeFrame, evaluateSiglusSceneFrame} from './webgl/frame-clock.js';
 import {siglusWipeStateAt} from './webgl/wipes.js';
 import {
   SiglusWebGl2Compositor,
+  type SiglusComposerRangedEffect,
   type SiglusComposerStats,
   type SiglusComposerTextureRef,
 } from './webgl/composer.js';
@@ -274,6 +297,28 @@ export interface SiglusDisplayWebGlState {
   toneCurves?: ReadonlyMap<number, SiglusToneCurve>;
   /** Live stage-effect slots, when the host state carries them (predicate input). */
   stageEffects?: ReadonlyMap<string, SiglusStageEffectSlot>;
+  /**
+   * Native EXCALL allocation flag ([0xae1a54]+0x868, gate 0x62036b):
+   * only an explicit `false` suppresses 65.1.* front slots. Synced from
+   * the player by `siglusApplyScreenEffects` (screen-effects.ts).
+   */
+  excallAllocated?: boolean;
+  /** (order, layer) of the active message window, for effect `affectAll`. */
+  messageOrderLayer?: readonly [number, number];
+  /** Active message-window index when the host state exposes it. */
+  messageWindow?: number;
+  /** Layer orders when the host state exposes them (`orders.mwndOrder`). */
+  orders?: {mwndOrder: number};
+  /**
+   * Last resolved screen (70.*) aggregate fed to `setScreenEffect`, and
+   * the last ranged effects fed to `setRangedEffects`/`refreshRangedEffects`.
+   * The presenter synthesizes frame-clock slots from these when no live
+   * slot map is synced on the state, and re-presents on updates.
+   */
+  webglScreenEffect?: ScreenEffectState;
+  webglRangedEffects?: readonly RangedEffect[];
+  /** Message-window coords resolver captured by `setRangedEffects`. */
+  webglMessageOrderLayerOf?: (index: number) => [number, number];
   /** Live mask sources keyed by slot, when the host state carries them. */
   masks?: ReadonlyMap<number, SiglusMaskSource>;
 }
@@ -290,6 +335,8 @@ export interface SiglusContinuousFrameContext {
   readonly wipe?: unknown;
   readonly quakes?: SiglusDisplayWebGlState['quakes'];
   readonly stageEffects?: ReadonlyMap<string, SiglusStageEffectSlot>;
+  /** Resolved screen/ranged effect intEvents (aggregates carry slot events). */
+  readonly effectEvents?: Iterable<ObjectIntEvent>;
   readonly masks?: ReadonlyMap<number, SiglusMaskSource>;
 }
 
@@ -682,6 +729,9 @@ function contextNeedsContinuousFrames(context: SiglusContinuousFrameContext, now
       if (siglusIntEventNeedsContinuousFrames(event, now)) return true;
     }
   }
+  for (const event of context.effectEvents ?? []) {
+    if (siglusIntEventNeedsContinuousFrames(event, now)) return true;
+  }
   for (const source of context.masks?.values() ?? []) {
     if (
       (source.xEvent && siglusIntEventNeedsContinuousFrames(source.xEvent, now)) ||
@@ -979,6 +1029,8 @@ export function siglusDisposeWebGlCompositor(state: SiglusDisplayWebGlState): vo
   }
   siglusStopWebGlFrameLoop(state);
   state.webglPresented = false;
+  state.webglScreenEffect = undefined;
+  state.webglRangedEffects = undefined;
   syncWebGlDomVisibility(state, new Set());
   try {
     state.webglPresenter?.dispose();
@@ -1288,6 +1340,217 @@ function startWebGlFrameLoop(state: SiglusDisplayWebGlState): void {
   }
 }
 
+// --- Live stage/screen effects (70.* / 38.* / 65.1.*) -----------------------
+//
+// Native composition: the ranged gate at 0x61fe60..0x61fea0 tests each
+// draw record's (order, layer) (+0x120/+0x124) against a front slot's
+// begin/end pair (+0x308/+0x30c/+0x310/+0x314) with signed jl/jg and
+// inclusive endpoints; in-range records fold through compose leaf
+// 0x637ef0 (call at 0x61fead) — screen-blend mono/reverse/bright/dark
+// (0x6380b1..), rate-weighted tint via signed idiv (0x6381a6, skipped
+// when both rates are zero at the je on 0x638185), saturating adds
+// (cmova at 0x63827b), and the x/y position fold. The screen pass
+// (caller 0x620040, screen records via 0x61fee0) applies 70.* slots to
+// every record, then the EXCALL pass applies 65.1.* front slots only
+// while [0xae1a54]+0x868 is set (gate 0x62036b, set by alloc 0x5cb6e9).
+// The frame clock implements exactly that fold per quad; this resolver
+// feeds it the live slots and hands the composer only the resolved
+// ranged entries the frame clock could not range-gate (predicate-only
+// effects), so every slot applies exactly once.
+
+const EFFECT_PROP_KEYS = [
+  'x',
+  'y',
+  'z',
+  'mono',
+  'reverse',
+  'bright',
+  'dark',
+  'colorR',
+  'colorG',
+  'colorB',
+  'colorRate',
+  'addR',
+  'addG',
+  'addB',
+] as const satisfies readonly (keyof ScreenEffectState)[];
+
+const FULL_WIPE_RANGE: WipeRange = {
+  startOrder: -2147483648,
+  startLayer: -2147483648,
+  endOrder: 2147483647,
+  endLayer: 2147483647,
+};
+
+function screenEffectHasContent(value: ScreenEffectState): boolean {
+  if (value.events && value.events.size > 0) return true;
+  return EFFECT_PROP_KEYS.some((key) => ((value[key] as number | undefined) ?? 0) !== 0);
+}
+
+/** Synthesize one frame-clock slot from a resolved aggregate effect. */
+function slotFromScreenEffect(
+  value: ScreenEffectState,
+  range?: WipeRange,
+): SiglusStageEffectSlot {
+  const props = new Map<number, number>();
+  const events = new Map<number, ObjectIntEvent>();
+  EFFECT_PROP_KEYS.forEach((key, prop) => {
+    const current = value[key] as number | undefined;
+    if (typeof current === 'number' && current !== 0) props.set(prop, current);
+  });
+  if (range) {
+    props.set(28, range.startOrder);
+    props.set(29, range.endOrder);
+    props.set(33, range.startLayer);
+    props.set(34, range.endLayer);
+  }
+  for (const [prop, event] of value.events ?? []) {
+    if (prop >= 0 && prop <= 13) events.set(prop + 14, event);
+  }
+  return {props, events};
+}
+
+/** Aggregate effect fields with every live intEvent current folded in at `now`. */
+function evaluatedScreenEffect(value: ScreenEffectState, now: number): ScreenEffectState {
+  const current: ScreenEffectState = {
+    x: value.x ?? 0,
+    y: value.y ?? 0,
+    z: value.z ?? 0,
+    mono: value.mono ?? 0,
+    reverse: value.reverse ?? 0,
+    bright: value.bright ?? 0,
+    dark: value.dark ?? 0,
+    colorR: value.colorR ?? 0,
+    colorG: value.colorG ?? 0,
+    colorB: value.colorB ?? 0,
+    colorRate: value.colorRate ?? 0,
+    addR: value.addR ?? 0,
+    addG: value.addG ?? 0,
+    addB: value.addB ?? 0,
+    affectAll: value.affectAll,
+  };
+  for (const [prop, event] of value.events ?? []) {
+    const key = EFFECT_PROP_KEYS[prop];
+    if (!key) continue;
+    const evaluated = evalObjectIntEvent(event, now);
+    if (evaluated === undefined) continue;
+    // Native temp bytes are the low byte of the int32 current
+    // (`movzx byte` at 0x61fd9c in caller 0x61fcf0).
+    (current as unknown as Record<string, number>)[key] =
+      prop >= 3 ? siglusEffectColorByte(evaluated) : Math.trunc(evaluated);
+  }
+  return current;
+}
+
+function liveMessageOrderLayer(
+  state: SiglusDisplayWebGlState,
+): readonly [number, number] | undefined {
+  if (state.messageOrderLayer) return state.messageOrderLayer;
+  const windowIndex = state.messageWindow;
+  if (state.webglMessageOrderLayerOf && typeof windowIndex === 'number') {
+    try {
+      return state.webglMessageOrderLayerOf(windowIndex);
+    } catch {
+      return undefined;
+    }
+  }
+  const mwndOrder = state.orders?.mwndOrder;
+  return typeof mwndOrder === 'number' ? [mwndOrder, 0] : undefined;
+}
+
+/** Resolved live-effect inputs for one present at `now`. */
+export interface SiglusWebGlLiveStageEffects {
+  readonly slots?: ReadonlyMap<string, SiglusStageEffectSlot>;
+  /** Predicate-only ranged entries for `compositor.renderScene` (gate 0x61fe60). */
+  readonly rangedEffects?: readonly SiglusComposerRangedEffect[];
+  /** Every resolved effect intEvent, for the continuous-frame predicate. */
+  readonly events: readonly ObjectIntEvent[];
+  readonly messageOrderLayer?: readonly [number, number];
+}
+
+/**
+ * Resolve the live stage/screen effects for a present: the synced slot
+ * map when the host carries one (the player syncs its own map by
+ * reference in `siglusApplyScreenEffects`), otherwise slots synthesized
+ * from the last `setScreenEffect`/`setRangedEffects` aggregates —
+ * screen (70.*) as one `70.0` slot, range-carrying ranged effects as
+ * `38.<i>` slots, and predicate-only ranged effects as composer entries
+ * evaluated at `now`. Each effect applies exactly once: frame-clock
+ * slots fold into `quad.effect`/`scene.effect`, composer entries fold
+ * afterwards per quad.
+ */
+export function siglusResolveWebGlLiveStageEffects(
+  state: SiglusDisplayWebGlState,
+  now: number,
+): SiglusWebGlLiveStageEffects {
+  const events: ObjectIntEvent[] = [];
+  const collect = (value: ScreenEffectState | undefined): void => {
+    for (const event of value?.events?.values() ?? []) events.push(event);
+  };
+  collect(state.webglScreenEffect);
+  for (const ranged of state.webglRangedEffects ?? []) collect(ranged.value);
+  const messageOrderLayer = liveMessageOrderLayer(state);
+  const coords = messageOrderLayer ? {messageOrderLayer} : {};
+  if (state.stageEffects) return {slots: state.stageEffects, events, ...coords};
+  const slots = new Map<string, SiglusStageEffectSlot>();
+  const rangedEffects: SiglusComposerRangedEffect[] = [];
+  const screen = state.webglScreenEffect;
+  if (screen && screenEffectHasContent(screen))
+    slots.set('70.0', slotFromScreenEffect(screen));
+  (state.webglRangedEffects ?? []).forEach((ranged, index) => {
+    if (!screenEffectHasContent(ranged.value)) return;
+    if (ranged.range) {
+      slots.set(`38.${index}`, slotFromScreenEffect(ranged.value, ranged.range));
+      return;
+    }
+    const current = evaluatedScreenEffect(ranged.value, now);
+    rangedEffects.push({
+      range: FULL_WIPE_RANGE,
+      bytes: {
+        mono: current.mono,
+        reverse: current.reverse,
+        bright: current.bright,
+        dark: current.dark,
+        colorR: current.colorR,
+        colorG: current.colorG,
+        colorB: current.colorB,
+        colorRate: current.colorRate,
+        addR: current.addR,
+        addG: current.addG,
+        addB: current.addB,
+      },
+      includes: (order, layer) => ranged.includes(order, layer),
+      offset: [current.x ?? 0, current.y ?? 0],
+    });
+  });
+  return {
+    ...(slots.size ? {slots} : {}),
+    ...(rangedEffects.length ? {rangedEffects} : {}),
+    events,
+    ...coords,
+  };
+}
+
+/**
+ * Mark the WebGL2 stage dirty after a screen/ranged effect change and
+ * re-present the last presented objects immediately. The present
+ * re-evaluates the continuous-frame predicate with the live effect
+ * events, so animated effect channels keep rAF ticks scheduled (and a
+ * settled effect presents once and stops). No-op without a live,
+ * non-failed presenter or without presented objects; never throws.
+ */
+export function siglusMarkWebGlStageEffectsDirty(state: SiglusDisplayWebGlState): boolean {
+  if (!state || typeof state !== 'object') return false;
+  if (!state.webglPresenter || state.webglDisposed || state.webglFailed) return false;
+  const objects = state.webglObjects;
+  if (!objects) return false;
+  try {
+    return siglusPresentWebGlScene(state, objects);
+  } catch {
+    return false;
+  }
+}
+
 export interface SiglusPresentWebGlOptions {
   readonly now?: number;
   readonly background?: {name: string; graphic: Graphic};
@@ -1315,9 +1578,20 @@ export function siglusPresentWebGlScene(
     list.forEach((object, position) => {
       objectMap.set(object.slotId ?? position, object);
     });
+    // Live stage/screen effects: raw slots (or synthesized aggregates)
+    // fold into per-quad `effect` and the scene screen effect at this
+    // one timestamp (gate 0x61fe60, compose 0x637ef0); predicate-only
+    // resolved ranged effects ride into the compositor below.
+    const liveEffects = siglusResolveWebGlLiveStageEffects(state, now);
     const scene = evaluateSiglusSceneFrame(objectMap, now, {
       width: state.width,
       height: state.height,
+      ...(liveEffects.slots ? {stageEffects: liveEffects.slots} : {}),
+      ...(state.excallAllocated !== undefined ? {excallAllocated: state.excallAllocated} : {}),
+      ...(liveEffects.messageOrderLayer
+        ? {messageOrderLayer: liveEffects.messageOrderLayer}
+        : {}),
+      ...(state.masks ? {masks: state.masks} : {}),
     });
     const drawn = new Set<string>();
     const toneForQuad = (quad: SiglusRenderQuad) => {
@@ -1388,11 +1662,17 @@ export function siglusPresentWebGlScene(
     const fullScene: SiglusRenderScene = background
       ? {...scene, quads: [backgroundQuad(state, background.graphic), ...scene.quads]}
       : scene;
-    presenter.compositor.renderScene(fullScene, {
-      textureForQuad,
-      toneForQuad,
-      weatherTextureForCut,
-    });
+    presenter.compositor.renderScene(
+      fullScene,
+      {
+        textureForQuad,
+        toneForQuad,
+        weatherTextureForCut,
+      },
+      {
+        ...(liveEffects.rangedEffects?.length ? {rangedEffects: liveEffects.rangedEffects} : {}),
+      },
+    );
     state.webglPresented = true;
     state.webglObjects = list;
     if (background) state.webglBackground = background;
@@ -1411,7 +1691,8 @@ export function siglusPresentWebGlScene(
       siglusSceneNeedsContinuousFrames(list, scene, now, {
         wipe: state.wipe,
         quakes: state.quakes,
-        stageEffects: state.stageEffects,
+        stageEffects: liveEffects.slots ?? state.stageEffects,
+        effectEvents: liveEffects.events,
         masks: state.masks,
       })
     ) {
@@ -1538,3 +1819,5 @@ export const disposeWebGlCompositor = siglusDisposeWebGlCompositor;
 export const isWebGlOwnedSprite = siglusIsWebGlOwnedSprite;
 export const webGlDomSkipLive = siglusWebGlDomSkipLive;
 export const restoreSkippedWebGlDom = siglusRestoreSkippedWebGlDom;
+export const markWebGlStageEffectsDirty = siglusMarkWebGlStageEffectsDirty;
+export const resolveWebGlLiveStageEffects = siglusResolveWebGlLiveStageEffects;

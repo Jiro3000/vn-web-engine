@@ -1,5 +1,6 @@
 import {parseLayerOrders} from './mwnd.js';
 import {isInSiglusWipeRange} from './world-state.js';
+import type {WipeRange} from './syscom-state.js';
 import type {ObjectIntEvent, ScreenEffectState} from './object-events.js';
 import type {Argument, Value} from './vm.js';
 
@@ -33,6 +34,13 @@ export interface SiglusScreenEffectState {
     messageWindow?: number;
     setRangedEffects?(effects: RangedEffect[], message: (index: number) => [number, number]): void;
     setScreenEffect(state: ScreenEffectState): void;
+    // Live WebGL2 presenter inputs (display-webgl.ts): the same slot map
+    // reference the player mutates, so a present always evaluates the
+    // current native currents (gate 0x61fe60, compose 0x637ef0) instead
+    // of a stale aggregate snapshot.
+    stageEffects?: ReadonlyMap<string, SiglusStageEffectSlot>;
+    excallAllocated?: boolean;
+    messageOrderLayer?: readonly [number, number];
   };
   delay?: (time: number, skippable?: boolean) => Promise<number>;
   // Optional SiglusPlayer helper override for plain-object .call() receivers
@@ -309,16 +317,27 @@ export async function siglusEffectCommand(
 export interface RangedEffect {
   value: ScreenEffectState;
   includes(order: number, layer: number): boolean;
+  /**
+   * Numeric (order, layer) range behind `includes` (native +0x308/+0x30c/
+   * +0x310/+0x314, gate 0x61fe60..0x61fea0). Optional for callers that only
+   * supply the predicate; the WebGL2 presenter's composer path gates by
+   * predicate when no range is present.
+   */
+  range?: WipeRange;
 }
 
 // Anemoi 0x61fe60..0x61fead tests signed (order, layer) pairs per draw record.
-function effectRange(props: ReadonlyMap<number, number>) {
-  const range = {
+function effectRangeOf(props: ReadonlyMap<number, number>): WipeRange {
+  return {
     startOrder: props.get(28) ?? 0,
     startLayer: props.get(33) ?? siglusEffectPropertyDefault(33),
     endOrder: props.get(29) ?? 0,
     endLayer: props.get(34) ?? siglusEffectPropertyDefault(34),
   };
+}
+
+function effectRange(props: ReadonlyMap<number, number>) {
+  const range = effectRangeOf(props);
   return (order: number, layer: number) => isInSiglusWipeRange(order, layer, range);
 }
 
@@ -402,12 +421,24 @@ export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
   const excallAllowed = state.excallAllocated !== false;
   const isFrontSlot = (key: string) =>
     key.startsWith('38.') || (excallAllowed && key.startsWith('65.1.'));
+  // Sync the live presenter inputs before the DOM aggregates below: the
+  // slot map is the player's own (mutated in place), the EXCALL gate is
+  // the native allocated flag ([0xae1a54]+0x868, gate 0x62036b), and the
+  // message coords drive `affectAll` for both DOM and GL paths.
+  display.stageEffects = state.stageEffects;
+  display.excallAllocated = state.excallAllocated;
+  display.messageOrderLayer = coords;
   if (display.setRangedEffects) {
     const effects: RangedEffect[] = [];
     for (const entry of slots) {
       if (!isFrontSlot(entry[0])) continue;
       const value = aggregateEffects([entry], now, coords);
-      if (value) effects.push({value, includes: effectRange(entry[1].props)});
+      if (value)
+        effects.push({
+          value,
+          includes: effectRange(entry[1].props),
+          range: effectRangeOf(entry[1].props),
+        });
     }
     display.setRangedEffects(effects, message);
     display.setScreenEffect(

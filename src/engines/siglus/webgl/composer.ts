@@ -157,10 +157,19 @@ export interface SiglusComposerClip {
   readonly bottom: number;
 }
 
-/** One order/layer-ranged stage effect folded over a quad (gate 0x61fe60). */
+/**
+ * One order/layer-ranged stage effect folded over a quad (gate 0x61fe60).
+ * `range` is the numeric native range (+0x308/+0x30c/+0x310/+0x314);
+ * `includes`, when present, replaces the numeric test (resolved
+ * display-level effects that carry only a predicate). `offset` is the
+ * effect x/y translation the compose leaf 0x637ef0 adds to the record
+ * position (identity scale/rotation temps), applied to quad corners.
+ */
 export interface SiglusComposerRangedEffect {
   readonly range: WipeRange;
   readonly bytes: SiglusShaderEffectBytes;
+  readonly includes?: (order: number, layer: number) => boolean;
+  readonly offset?: readonly [number, number];
 }
 
 export type SiglusComposerPoint = readonly [number, number];
@@ -316,8 +325,28 @@ export function siglusComposerEffectInRange(
   range: WipeRange,
   order: number,
   layer: number,
+  includes?: (order: number, layer: number) => boolean,
 ): boolean {
+  if (includes) return includes(order, layer);
   return isInSiglusWipeRange(order, layer, range);
+}
+
+/** Sum of the x/y offsets of every ranged effect covering (order, layer). */
+export function siglusComposerRangedOffset(
+  rangedEffects: readonly SiglusComposerRangedEffect[] | undefined,
+  order: number,
+  layer: number,
+): readonly [number, number] {
+  let x = 0;
+  let y = 0;
+  for (const ranged of rangedEffects ?? []) {
+    if (!ranged.offset) continue;
+    if (siglusComposerEffectInRange(ranged.range, order, layer, ranged.includes)) {
+      x += ranged.offset[0];
+      y += ranged.offset[1];
+    }
+  }
+  return [x, y];
 }
 
 /** Intersect two stage clips (0x6382c9..0x6382f7: max left/top, min right/bottom); null = unbounded. */
@@ -396,7 +425,8 @@ export function siglusComposerResolveColor(input: {
   const order = input.order ?? 0;
   const layer = input.layer ?? 0;
   for (const ranged of input.rangedEffects ?? []) {
-    if (siglusComposerEffectInRange(ranged.range, order, layer)) overlays.push(ranged.bytes);
+    if (siglusComposerEffectInRange(ranged.range, order, layer, ranged.includes))
+      overlays.push(ranged.bytes);
   }
   for (const overlay of overlays) {
     // Zero-filled bytes are the fold identity (screen-blend and
@@ -755,6 +785,19 @@ export class SiglusWebGl2Compositor {
       ...(item.layer !== undefined ? {layer: item.layer} : {}),
     });
     const constants = siglusShaderConstants(resolved.bytes);
+    // Native compose 0x637ef0 also translates the record by the effect
+    // x/y currents; ranged offsets fold into the corners here.
+    const rangedOffset = siglusComposerRangedOffset(
+      item.rangedEffects,
+      item.order ?? 0,
+      item.layer ?? 0,
+    );
+    const shiftedCorners: readonly SiglusComposerPoint[] =
+      rangedOffset[0] || rangedOffset[1]
+        ? corners.map(
+            (point) => [point[0] + rangedOffset[0]!, point[1] + rangedOffset[1]!] as const,
+          )
+        : corners;
 
     let maskTexture: WebGLTexture | null = null;
     let maskScale: readonly [number, number] = [1, 1];
@@ -827,7 +870,7 @@ export class SiglusWebGl2Compositor {
     this.batchState = state;
     let at = this.vertexCount;
     for (let corner = 0; corner < VERTICES_PER_QUAD; corner++) {
-      const point = corners[corner]!;
+      const point = shiftedCorners[corner]!;
       const uv = uvs[corner]!;
       this.vertices[at++] = point[0];
       this.vertices[at++] = point[1];
@@ -983,6 +1026,14 @@ export class SiglusWebGl2Compositor {
    * arithmetic; a clipped quad with children becomes an FBO group.
    * On any error the frame and groups are unwound without leaking
    * pool entries.
+   *
+   * `options.rangedEffects` carries resolved order/layer-ranged stage
+   * effects (gate 0x61fe60) that gate per quad on the quad's
+   * `order`/`layer` (record +0x120/+0x124) after the per-quad and
+   * screen folds. Callers whose frame-clock snapshot already folded
+   * the front slots into `quad.effect` must not also pass those slots
+   * here (that would apply them twice); the live presenter passes only
+   * predicate-resolved entries the frame clock could not range-gate.
    */
   renderScene(
     scene: SiglusRenderScene,
@@ -991,6 +1042,7 @@ export class SiglusWebGl2Compositor {
       readonly width?: number;
       readonly height?: number;
       readonly screenEffect?: boolean;
+      readonly rangedEffects?: readonly SiglusComposerRangedEffect[];
       readonly clearColor?: readonly [number, number, number, number];
     } = {},
   ): void {
@@ -1011,11 +1063,14 @@ export class SiglusWebGl2Compositor {
       options.screenEffect === false || !scene.effect
         ? undefined
         : siglusComposerEffectBytes(scene.effect);
+    const screenOffset: readonly [number, number] =
+      options.screenEffect === false || !scene.effect ? [0, 0] : [scene.effect.x, scene.effect.y];
     try {
       this.beginFrame(width, height, {
         ...(options.clearColor ? {clearColor: options.clearColor} : {}),
       });
-      for (const quad of scene.quads) this.drawSceneQuad(quad, resolvers, screenBytes);
+      for (const quad of scene.quads)
+        this.drawSceneQuad(quad, resolvers, screenBytes, screenOffset, options.rangedEffects);
       this.endFrame();
     } catch (error) {
       this.forceCloseFrame();
@@ -1157,6 +1212,8 @@ export class SiglusWebGl2Compositor {
     quad: SiglusRenderQuad,
     resolvers: SiglusComposerSceneResolvers,
     screenBytes: SiglusShaderEffectBytes | undefined,
+    screenOffset: readonly [number, number] = [0, 0],
+    sceneRangedEffects?: readonly SiglusComposerRangedEffect[],
   ): void {
     if (!quad.visible) return;
     const clip: SiglusComposerClip | null = quad.clip?.enabled
@@ -1171,9 +1228,16 @@ export class SiglusWebGl2Compositor {
     const grouped = clip !== null && quad.children.length > 0;
     if (grouped) this.beginDstClipGroup(clip);
     try {
-      this.drawSceneSprite(quad, resolvers, screenBytes, grouped ? null : clip);
+      this.drawSceneSprite(
+        quad,
+        resolvers,
+        screenBytes,
+        grouped ? null : clip,
+        screenOffset,
+        sceneRangedEffects,
+      );
       for (const child of quad.children) {
-        this.drawSceneQuad(child, resolvers, screenBytes);
+        this.drawSceneQuad(child, resolvers, screenBytes, screenOffset, sceneRangedEffects);
       }
     } finally {
       if (grouped) this.endDstClipGroup();
@@ -1185,17 +1249,25 @@ export class SiglusWebGl2Compositor {
     resolvers: SiglusComposerSceneResolvers,
     screenBytes: SiglusShaderEffectBytes | undefined,
     dstClip: SiglusComposerClip | null,
+    screenOffset: readonly [number, number] = [0, 0],
+    sceneRangedEffects?: readonly SiglusComposerRangedEffect[],
   ): void {
     const effectBytes = quad.effect ? siglusComposerEffectBytes(quad.effect) : undefined;
-    const overlays: Partial<SiglusShaderEffectBytes>[] = [];
-    if (effectBytes) overlays.push(effectBytes);
-    if (screenBytes) overlays.push(screenBytes);
     // Fold overlays through the same resolver the raw API uses, by
     // chaining them as ranged effects covering every (order, layer).
-    const rangedEffects = overlays.map((bytes) => ({
-      range: FULL_RANGE,
-      bytes: bytes as SiglusShaderEffectBytes,
-    }));
+    // Their x/y currents ride along as offsets (compose 0x637ef0
+    // position fold); scene ranged effects gate on this quad's
+    // order/layer afterwards, in slot order.
+    const rangedEffects: SiglusComposerRangedEffect[] = [];
+    if (effectBytes && quad.effect)
+      rangedEffects.push({
+        range: FULL_RANGE,
+        bytes: effectBytes,
+        offset: [quad.effect.x, quad.effect.y],
+      });
+    if (screenBytes)
+      rangedEffects.push({range: FULL_RANGE, bytes: screenBytes, offset: screenOffset});
+    if (sceneRangedEffects) rangedEffects.push(...sceneRangedEffects);
     const base = {
       color: quad.color ? {...quad.color} : undefined,
       alphaByte: quad.alphaByte,
@@ -1204,6 +1276,8 @@ export class SiglusWebGl2Compositor {
     const shared = {
       ...(quad.blend !== undefined ? {blend: quad.blend} : {}),
       ...(dstClip ? {dstClip} : {}),
+      order: quad.order ?? 0,
+      layer: quad.layer ?? 0,
     };
     const mask = quad.mask ? resolvers.maskForQuad?.(quad) : undefined;
     const tone =
