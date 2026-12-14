@@ -417,6 +417,11 @@ function globalExtraSwitchOf(state: SiglusSyscomCommandsState, slot: number): bo
 }
 
 function systemOptionOf(state: SiglusSyscomCommandsState, option: SystemOption): boolean {
+  // 1.1.141.3: PLAY_SILENT_SOUND is the runtime byte [0xae1a30]+0xe loaded from
+  // system.ini (#DS.PLAY_SILENT_SOUND, 0x65f9e9/0x65fa1d), not a Gameexe
+  // CONFIG option: the Gameexe PLAY_SILENT_SOUND . ONOFF branch (0x69b58f)
+  // parses without storing, and syscom 257 (0x56d302) resets it to 0.
+  if (option === 'PLAY_SILENT_SOUND_ONOFF') return state.options?.get(option) ?? false;
   if (typeof state.systemOption === 'function') return state.systemOption(option);
   // 1.1.141.3 loader stores setne(%d) for every CONFIG.*.ONOFF byte (e.g.
   // KOE_DONT_STOP at 0x69b54b), so any nonzero %d value is on.
@@ -799,7 +804,8 @@ export async function siglusSyscomCommand(
       return 0;
     }
   }
-  if (member === 329) return Number(state.historyOpen);
+  // 1.1.141.3 0x56a6eb reads byte [0xae1a90]+0x168 with cmp/setne (1 for any nonzero).
+  if (member === 329) return Number(Boolean(state.historyOpen));
   // Native 0x62f510 tests the input mode in the current context.
   if (member === 333) return Number(joypadModeActiveOf(state));
   if (member === 334) {
@@ -1316,8 +1322,12 @@ export async function siglusSyscomCommand(
   for (const [index, [set, reset, get]] of filterCommands.entries()) {
     if (member === get) return state.filterColor[index]!;
     if (member === set || member === reset) {
+      // 0x56cd1f/0x56cd45/0x56cd6b/0x56cd91 pass the raw int32 arg through
+      // clamp leaf 0x54ef90 [0..255] and store the low byte.
       const value =
-        member === set ? Math.max(0, Math.min(255, n(0))) : state.filterDefaults[index]!;
+        member === set
+          ? Math.max(0, Math.min(255, n(0) | 0))
+          : state.filterDefaults[index]!;
       if (value !== state.filterColor[index]) {
         state.filterColor[index] = value;
         state.display.setMessageFilter(state.filterColor);
@@ -1329,7 +1339,16 @@ export async function siglusSyscomCommand(
   for (const [option, set, reset, get] of systemOptions) {
     if (member === get) return Number(systemOptionOf(state, option));
     if (member === set || member === reset) {
-      setSystemOptionOf(state, option, member === set ? Boolean(n(0)) : undefined);
+      // 0x56d2eb setne(arg), 0x56d310 get; reset 0x56d302 forces byte 0
+      // for PLAY_SILENT_SOUND, while resets 111/114/117/120/123/126 copy
+      // their Gameexe CONFIG.*.ONOFF bytes (e.g. 0x56d0dc/0x56d12b).
+      const resetValue: boolean | undefined =
+        option === 'PLAY_SILENT_SOUND_ONOFF' ? false : undefined;
+      setSystemOptionOf(
+        state,
+        option,
+        member === set ? Boolean(n(0)) : resetValue,
+      );
       return 0;
     }
   }
@@ -1539,7 +1558,11 @@ export async function siglusSyscomCommand(
     );
   }
   if (member === 221) {
-    setUserMessageHiddenOf(state, Boolean(n(0)));
+    // 1.1.141.3 0x56a3c5 writes byte [0xae19e0]+0x2 = setne(arg) directly:
+    // no HIDE_MWND gate, no read-skip/auto clear, no page wait/advance.
+    const hidden = Boolean(n(0));
+    state.userMessageHidden = hidden;
+    state.display?.setMessageDisplayed(!hidden && !state.messageHidden);
     return 0;
   }
   if (member === 222) return Number(state.userMessageHidden);
