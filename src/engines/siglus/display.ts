@@ -538,17 +538,20 @@ import {
   siglusDisposeWebGlCompositor,
   siglusInitWebGlCompositor,
   siglusIsWebGlOwnedSprite,
+  siglusMarkWebGlQuakesDirty,
   siglusMarkWebGlStageEffectsDirty,
   siglusObjectIsTransformedParent,
   siglusPresentWebGlScene,
   siglusRegisterWebGlSkippedGraphic,
   siglusRenderWebGlScene,
+  siglusResolveWebGlLiveQuakes,
   siglusResolveWebGlLiveStageEffects,
   siglusRestoreSkippedWebGlDom,
   siglusSceneNeedsContinuousFrames,
   siglusStopWebGlFrameLoop,
   siglusWebGlCompositorStats,
   siglusWebGlDomSkipLive,
+  siglusWebGlLiveQuakeUniforms,
   SIGLUS_WEBGL_BACKGROUND_NAME,
   type SiglusCompositorEnv,
   type SiglusCompositorMode,
@@ -559,6 +562,7 @@ import {
   type SiglusDisplayWebGlState,
   type SiglusPresentWebGlOptions,
   type SiglusResolvedCompositorMode,
+  type SiglusWebGlLiveQuakes,
   type SiglusWebGlLiveStageEffects,
   type SiglusWebGlPresenter,
   type SiglusWebGlSkipGateState,
@@ -572,17 +576,20 @@ export {
   siglusDisposeWebGlCompositor,
   siglusInitWebGlCompositor,
   siglusIsWebGlOwnedSprite,
+  siglusMarkWebGlQuakesDirty,
   siglusMarkWebGlStageEffectsDirty,
   siglusObjectIsTransformedParent,
   siglusPresentWebGlScene,
   siglusRegisterWebGlSkippedGraphic,
   siglusRenderWebGlScene,
+  siglusResolveWebGlLiveQuakes,
   siglusResolveWebGlLiveStageEffects,
   siglusRestoreSkippedWebGlDom,
   siglusSceneNeedsContinuousFrames,
   siglusStopWebGlFrameLoop,
   siglusWebGlCompositorStats,
   siglusWebGlDomSkipLive,
+  siglusWebGlLiveQuakeUniforms,
   SIGLUS_WEBGL_BACKGROUND_NAME,
   type SiglusCompositorEnv,
   type SiglusCompositorMode,
@@ -593,6 +600,7 @@ export {
   type SiglusDisplayWebGlState,
   type SiglusPresentWebGlOptions,
   type SiglusResolvedCompositorMode,
+  type SiglusWebGlLiveQuakes,
   type SiglusWebGlLiveStageEffects,
   type SiglusWebGlPresenter,
   type SiglusWebGlSkipGateState,
@@ -2882,6 +2890,9 @@ export class SiglusDisplay {
       container,
       ending,
     );
+    // A custom displacement has no GPU spec: the dirty present
+    // resolves it as unsupported and falls back to the DOM surface.
+    siglusMarkWebGlQuakesDirty(this as unknown as SiglusDisplayWebGlState);
   }
 
   startQuake(
@@ -2895,7 +2906,7 @@ export class SiglusDisplay {
     shakeAll = false,
     container = 'screen',
   ): number {
-    return siglusStartQuake(
+    const duration = siglusStartQuake(
       this as unknown as SiglusDisplayQuakeState,
       slot,
       period,
@@ -2907,6 +2918,10 @@ export class SiglusDisplay {
       shakeAll,
       container,
     );
+    // Re-present immediately: the spec-carrying entry shakes in the
+    // shader from this frame and starts the 60 Hz dirty loop.
+    siglusMarkWebGlQuakesDirty(this as unknown as SiglusDisplayWebGlState);
+    return duration;
   }
 
   startZoomQuake(
@@ -2920,7 +2935,7 @@ export class SiglusDisplay {
     shakeAll = false,
     container = 'screen',
   ): number {
-    return siglusStartZoomQuake(
+    const duration = siglusStartZoomQuake(
       this as unknown as SiglusDisplayQuakeState,
       slot,
       period,
@@ -2932,11 +2947,19 @@ export class SiglusDisplay {
       shakeAll,
       container,
     );
+    siglusMarkWebGlQuakesDirty(this as unknown as SiglusDisplayWebGlState);
+    return duration;
   }
 
   /** Plays a `SHAKE.NNN` step pattern `(dx, dy, ms)` via the stage quake channel. */
   startShakeSteps(slot: number, steps: readonly (readonly [number, number, number])[]): number {
-    return siglusStartShakeSteps(this as unknown as SiglusDisplayQuakeState, slot, steps);
+    const duration = siglusStartShakeSteps(
+      this as unknown as SiglusDisplayQuakeState,
+      slot,
+      steps,
+    );
+    siglusMarkWebGlQuakesDirty(this as unknown as SiglusDisplayWebGlState);
+    return duration;
   }
 
   isQuakeActive(slot: number, container = 'screen'): boolean {
@@ -2954,6 +2977,9 @@ export class SiglusDisplay {
 
   endShake(slot: number, duration: number, container = 'screen'): void {
     siglusEndShake(this as unknown as SiglusDisplayQuakeState, slot, duration, container);
+    // An ending fade re-presents with its end spec; a zero-duration
+    // end (cancel) presents the settled identity frame and stops.
+    siglusMarkWebGlQuakesDirty(this as unknown as SiglusDisplayWebGlState);
   }
 
   shake(strength: number): void {

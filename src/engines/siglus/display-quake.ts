@@ -22,6 +22,8 @@
  *   double math, truncated toward zero via cvttsd2si.
  */
 
+import type {SiglusFrameQuakeSpec} from './webgl/types.js';
+
 /** Minimal animation-target shape shared by sceneLayers / stageContent / layers. */
 export interface SiglusQuakeTarget {
   style: {transformOrigin?: string; filter?: string};
@@ -52,6 +54,29 @@ export interface SiglusQuakeEntry {
   endBaseElapsed?: number;
   /** Original finite total in ms (Infinity for infinite quakes). */
   totalDuration?: number;
+  /**
+   * Frame-clock spec capturing the native quake struct fields (calc
+   * 0x60a3a0: type/period/cycles/decay/power/dir/centre) plus the
+   * anchored `started` timestamp in the presenter's clock domain, so
+   * `siglusPresentWebGlScene` can evaluate the exact same waveform in
+   * the shader. Absent on legacy/custom entries (generic
+   * `siglusAnimateQuake` displacement closures, hand-built stubs):
+   * those quakes have no GPU parameters and the presenter falls back
+   * to hiding the GL canvas behind the DOM animation.
+   */
+  frameSpec?: SiglusFrameQuakeSpec;
+  /**
+   * True for full-screen quakes (`shakeAll` starts and SHAKE steps):
+   * natively they shake the whole scene including the message
+   * window, so while GL is live the DOM transform is retargeted to
+   * the DOM overlays (stage layers + message window) instead of an
+   * ancestor of the GL canvas.
+   */
+  shakeAll?: boolean;
+  /** DOM targets receiving the mirrored overlay animation while GL is live. */
+  overlayTargets?: SiglusQuakeTarget[];
+  /** Animations running on `overlayTargets` (cancelled/paused with the primary). */
+  overlayAnimations?: Animation[];
 }
 
 export interface SiglusDisplayQuakeState {
@@ -65,6 +90,21 @@ export interface SiglusDisplayQuakeState {
   /** Display-private stage-effect cleanup, supplied by SiglusDisplay (or an
    * own-property stub on plain-object receivers). */
   clearStageEffects?: () => void;
+  /**
+   * Live WebGL2 presenter state (display-webgl.ts shape, read
+   * structurally): while a presenter is live the GL canvas already
+   * shakes in the shader, so the DOM animation is retargeted away
+   * from `stageContent`/`sceneLayers` (ancestors of the canvas)
+   * onto `layers` (DOM-owned stage sprites) and, for full-screen
+   * quakes, the `message` overlay — never double-shaking GL pixels.
+   */
+  webglPresenter?: unknown;
+  webglDisposed?: boolean;
+  webglFailed?: boolean;
+  /** Presenter clock (injected in tests); anchors `frameSpec.started`. */
+  webglNow?: () => number;
+  /** Message-window element shaken by full-screen quakes while GL is live. */
+  message?: SiglusQuakeTarget;
 }
 
 function quakeMap(state: SiglusDisplayQuakeState): Map<string, SiglusQuakeEntry> {
@@ -74,6 +114,95 @@ function quakeMap(state: SiglusDisplayQuakeState): Map<string, SiglusQuakeEntry>
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
+}
+
+/**
+ * Frame-clock timestamp for a new quake spec: the presenter's
+ * injected clock when the host carries one (SiglusDisplay's
+ * `webglNow`, so specs and presents share one domain), else the
+ * performance timeline the WAAPI DOM animations run on.
+ */
+function quakeNow(state: SiglusDisplayQuakeState): number {
+  const injected = state.webglNow?.();
+  if (typeof injected === 'number' && Number.isFinite(injected)) return injected;
+  const scope = globalThis as {performance?: {now(): number}};
+  const value = scope.performance?.now?.() ?? Date.now();
+  return Number.isFinite(value) ? value : Date.now();
+}
+
+/** True while the WebGL2 presenter owns the stage pixels (not failed/disposed). */
+function webGlQuakeLive(state: SiglusDisplayQuakeState): boolean {
+  return !!state.webglPresenter && !state.webglDisposed && !state.webglFailed;
+}
+
+/**
+ * DOM animation targets for one quake. Without a live presenter this
+ * is the legacy single target (`sceneLayers` for full-screen quakes,
+ * `stageContent` otherwise). With GL live, the canvas (a child of
+ * `stageContent`, itself inside `sceneLayers`) already shakes via
+ * the frame-clock corner fold, so animating either ancestor would
+ * apply the same displacement twice to GL pixels: the DOM animation
+ * instead retargets to `layers` (the DOM-owned stage sprites that
+ * sit in the layers element beside the canvas) and, for
+ * full-screen quakes, additionally to the message-window overlay,
+ * which has no GL equivalent.
+ */
+function quakeDomTargets(
+  state: SiglusDisplayQuakeState,
+  shakeAll: boolean,
+  legacyTarget: SiglusQuakeTarget,
+): {target: SiglusQuakeTarget; overlayTargets: SiglusQuakeTarget[]} {
+  if (!webGlQuakeLive(state) || !state.layers || state.layers === legacyTarget) {
+    return {target: legacyTarget, overlayTargets: []};
+  }
+  if (shakeAll && state.message && state.message !== state.layers) {
+    return {target: state.layers, overlayTargets: [state.message]};
+  }
+  return {target: state.layers, overlayTargets: []};
+}
+
+/** Cancel a quake entry's primary and overlay animations exactly once each. */
+function cancelQuakeEntryAnimations(entry: SiglusQuakeEntry | undefined): void {
+  if (!entry) return;
+  try {
+    entry.animation?.cancel();
+  } catch {
+    // A host cancel that throws must not break quake replacement.
+  }
+  for (const animation of entry.overlayAnimations ?? []) {
+    try {
+      animation?.cancel();
+    } catch {
+      // Best-effort, mirroring the primary cancel above.
+    }
+  }
+}
+
+/** Pause every animation of a freshly created ending entry (paused-state parity). */
+function pauseQuakeEntryAnimations(entry: SiglusQuakeEntry | undefined): void {
+  if (!entry) return;
+  entry.animation.pause?.();
+  for (const animation of entry.overlayAnimations ?? []) animation.pause?.();
+}
+
+/**
+ * Run `keyframes` on the primary target plus every overlay target,
+ * returning the primary animation and the overlay animations so an
+ * ending fade can cancel/pause the whole set together.
+ */
+function animateQuakeTargets(
+  target: SiglusQuakeTarget,
+  overlayTargets: readonly SiglusQuakeTarget[] | undefined,
+  keyframes: Parameters<SiglusQuakeTarget['animate']>[0],
+  options: KeyframeAnimationOptions,
+): {animation: Animation; overlayAnimations?: Animation[]} {
+  const animation = target.animate(keyframes, options);
+  const overlays = (overlayTargets ?? []).filter((candidate) => candidate && candidate !== target);
+  if (!overlays.length) return {animation};
+  return {
+    animation,
+    overlayAnimations: overlays.map((candidate) => candidate.animate(keyframes, options)),
+  };
 }
 
 /**
@@ -237,6 +366,15 @@ export interface SiglusAnimateQuakeOptions {
   baseElapsed?: number;
   totalDuration?: number;
   kind?: SiglusQuakeEntry['kind'];
+  /**
+   * Frame-clock spec for the entry (ending fades carry the original
+   * waveform spec plus end fields). Without one the entry is a
+   * custom displacement with no GPU parameters (DOM fallback).
+   */
+  frameSpec?: SiglusFrameQuakeSpec;
+  /** Mirrored DOM overlay targets while GL is live (see `quakeDomTargets`). */
+  overlayTargets?: readonly SiglusQuakeTarget[];
+  shakeAll?: boolean;
 }
 
 export function siglusAnimateQuake(
@@ -259,7 +397,12 @@ export function siglusAnimateQuake(
     return {offset, translate: `${x}px ${y}px`, easing: 'steps(1, end)'};
   });
   const target = options?.target ?? state.sceneLayers;
-  const animation = target.animate(keyframes, {duration, composite: 'add'});
+  const {animation, overlayAnimations} = animateQuakeTargets(
+    target,
+    options?.overlayTargets,
+    keyframes,
+    {duration, composite: 'add'},
+  );
   quakeMap(state).set(key, {
     animation,
     duration,
@@ -269,6 +412,12 @@ export function siglusAnimateQuake(
     target,
     kind: options?.kind ?? 'vec',
     totalDuration: options?.totalDuration ?? duration,
+    ...(options?.frameSpec ? {frameSpec: options.frameSpec} : {}),
+    ...(options?.shakeAll ? {shakeAll: true} : {}),
+    ...(options?.overlayTargets?.length
+      ? {overlayTargets: [...options.overlayTargets]}
+      : {}),
+    ...(overlayAnimations?.length ? {overlayAnimations} : {}),
     ...(ending ? {ending, endBaseElapsed: options?.baseElapsed ?? 0} : {}),
   });
   animation.onfinish = () => {
@@ -290,7 +439,7 @@ export function siglusStartQuake(
 ): number {
   const key = `${container}:${slot}`;
   const quakes = quakeMap(state);
-  quakes.get(key)?.animation.cancel();
+  cancelQuakeEntryAnimations(quakes.get(key));
   quakes.delete(key);
   const p = period | 0;
   const cy = cycles | 0;
@@ -308,8 +457,9 @@ export function siglusStartQuake(
     const [x, y] = displacement(Math.round(duration * offset));
     return {offset, translate: `${x}px ${y}px`, easing: 'steps(1, end)'};
   });
-  const target = (shakeAll ? state.sceneLayers : state.stageContent) ?? state.sceneLayers;
-  const animation = target.animate(keyframes, {
+  const legacyTarget = (shakeAll ? state.sceneLayers : state.stageContent) ?? state.sceneLayers;
+  const {target, overlayTargets} = quakeDomTargets(state, shakeAll, legacyTarget);
+  const {animation, overlayAnimations} = animateQuakeTargets(target, overlayTargets, keyframes, {
     duration,
     iterations: infinite ? Infinity : 1,
     composite: 'add',
@@ -323,6 +473,19 @@ export function siglusStartQuake(
     target,
     kind: 'vec',
     totalDuration: infinite ? Infinity : Math.imul((cy + dc) | 0, p),
+    frameSpec: {
+      started: quakeNow(state),
+      type: centered ? 1 : 0,
+      centered,
+      period: p,
+      cycles: cy,
+      decayCycles: dc,
+      power: power | 0,
+      direction: [direction[0] ?? 0, direction[1] ?? 0],
+    },
+    ...(shakeAll ? {shakeAll: true} : {}),
+    ...(overlayTargets.length ? {overlayTargets} : {}),
+    ...(overlayAnimations?.length ? {overlayAnimations} : {}),
   });
   animation.onfinish = () => {
     if (quakes.get(key)?.animation === animation) quakes.delete(key);
@@ -344,7 +507,7 @@ export function siglusStartZoomQuake(
 ): number {
   const key = `${container}:${slot}`;
   const quakes = quakeMap(state);
-  quakes.get(key)?.animation.cancel();
+  cancelQuakeEntryAnimations(quakes.get(key));
   quakes.delete(key);
   const p = period | 0;
   const cy = cycles | 0;
@@ -355,8 +518,11 @@ export function siglusStartZoomQuake(
   if (p <= 0 || duration <= 0) return 0;
   const originX = state.width / 2 + (centerX | 0);
   const originY = state.height / 2 + (centerY | 0);
-  const target = (shakeAll ? state.sceneLayers : state.stageContent) ?? state.sceneLayers;
-  target.style.transformOrigin = `${originX}px ${originY}px`;
+  const legacyTarget = (shakeAll ? state.sceneLayers : state.stageContent) ?? state.sceneLayers;
+  const {target, overlayTargets} = quakeDomTargets(state, shakeAll, legacyTarget);
+  const origin = `${originX}px ${originY}px`;
+  target.style.transformOrigin = origin;
+  for (const overlay of overlayTargets) overlay.style.transformOrigin = origin;
   const zoomPermille = siglusZoomQuakePermille(p, cy, dc, power | 0);
   const samples = Math.min(duration, 1000);
   const keyframes = Array.from({length: samples + 1}, (_, index) => {
@@ -364,7 +530,7 @@ export function siglusStartZoomQuake(
     const permille = zoomPermille(Math.round(duration * offset));
     return {offset, transform: `scale(${(permille / 1000).toFixed(4)})`};
   });
-  const animation = target.animate(keyframes, {
+  const {animation, overlayAnimations} = animateQuakeTargets(target, overlayTargets, keyframes, {
     duration,
     iterations: infinite ? Infinity : 1,
   });
@@ -378,6 +544,19 @@ export function siglusStartZoomQuake(
     kind: 'zoom',
     zoomPermille,
     totalDuration: infinite ? Infinity : Math.imul((cy + dc) | 0, p),
+    frameSpec: {
+      started: quakeNow(state),
+      type: 2,
+      period: p,
+      cycles: cy,
+      decayCycles: dc,
+      power: power | 0,
+      centerX: centerX | 0,
+      centerY: centerY | 0,
+    },
+    ...(shakeAll ? {shakeAll: true} : {}),
+    ...(overlayTargets.length ? {overlayTargets} : {}),
+    ...(overlayAnimations?.length ? {overlayAnimations} : {}),
   });
   animation.onfinish = () => {
     if (quakes.get(key)?.animation === animation) quakes.delete(key);
@@ -393,7 +572,7 @@ export function siglusStartShakeSteps(
 ): number {
   const key = `screen:${slot}`;
   const quakes = quakeMap(state);
-  quakes.get(key)?.animation.cancel();
+  cancelQuakeEntryAnimations(quakes.get(key));
   quakes.delete(key);
   const duration = steps.reduce((sum, [, , ms]) => sum + Math.max(0, ms), 0);
   if (duration <= 0) return 0;
@@ -409,8 +588,15 @@ export function siglusStartShakeSteps(
     elapsed += ms;
   }
   keyframes.push({offset: 1, translate: '0px 0px', easing: 'steps(1, end)'});
-  const target = state.sceneLayers;
-  const animation = target.animate(keyframes, {duration, iterations: 1, composite: 'add'});
+  // SHAKE steps are full-screen (shakeAll): with GL live they shake
+  // the DOM layers + message overlay in the DOM and the GL quads in
+  // the shader, never the canvas ancestors.
+  const {target, overlayTargets} = quakeDomTargets(state, true, state.sceneLayers);
+  const {animation, overlayAnimations} = animateQuakeTargets(target, overlayTargets, keyframes, {
+    duration,
+    iterations: 1,
+    composite: 'add',
+  });
   quakes.set(key, {
     animation,
     duration,
@@ -420,6 +606,18 @@ export function siglusStartShakeSteps(
     target,
     kind: 'steps',
     totalDuration: duration,
+    frameSpec: {
+      started: quakeNow(state),
+      type: 'steps',
+      period: 0,
+      cycles: 0,
+      decayCycles: 0,
+      power: 0,
+      steps: steps.map(([dx, dy, ms]) => [dx, dy, ms] as const),
+    },
+    shakeAll: true,
+    ...(overlayTargets.length ? {overlayTargets} : {}),
+    ...(overlayAnimations?.length ? {overlayAnimations} : {}),
   });
   animation.onfinish = () => {
     if (quakes.get(key)?.animation === animation) quakes.delete(key);
@@ -474,6 +672,11 @@ function siglusAnimateZoomQuakeEnding(
   container: string,
   target: SiglusQuakeTarget,
   totalDuration: number,
+  options?: {
+    frameSpec?: SiglusFrameQuakeSpec;
+    overlayTargets?: readonly SiglusQuakeTarget[];
+    shakeAll?: boolean;
+  },
 ): void {
   const key = `${container}:${slot}`;
   const samples = Math.min(duration, 1000);
@@ -485,7 +688,12 @@ function siglusAnimateZoomQuakeEnding(
     const permille = Math.trunc((zoomPermille(baseElapsed + time) - 1000) * factor) + 1000;
     return {offset, transform: `scale(${(permille / 1000).toFixed(4)})`};
   });
-  const animation = target.animate(keyframes, {duration, iterations: 1});
+  const {animation, overlayAnimations} = animateQuakeTargets(
+    target,
+    options?.overlayTargets,
+    keyframes,
+    {duration, iterations: 1},
+  );
   quakeMap(state).set(key, {
     animation,
     duration,
@@ -498,6 +706,10 @@ function siglusAnimateZoomQuakeEnding(
     zoomPermille,
     endBaseElapsed: baseElapsed,
     totalDuration,
+    ...(options?.frameSpec ? {frameSpec: options.frameSpec} : {}),
+    ...(options?.shakeAll ? {shakeAll: true} : {}),
+    ...(options?.overlayTargets?.length ? {overlayTargets: [...options.overlayTargets]} : {}),
+    ...(overlayAnimations?.length ? {overlayAnimations} : {}),
   });
   animation.onfinish = () => {
     if (quakeMap(state).get(key)?.animation === animation) quakeMap(state).delete(key);
@@ -526,28 +738,45 @@ export function siglusEndShake(
     // next calc pass (end_elapsed - end_duration >= 0 at 0x60a9b3..0x60a9b7).
     const endDuration = duration | 0;
     const paused = animation.playState === 'paused';
-    animation.cancel();
+    cancelQuakeEntryAnimations(quake);
     quakes.delete(key);
     if (endDuration <= 0) return;
     const naturalRemaining = totalDuration === Infinity ? Infinity : totalDuration - rawElapsed;
     const remaining = Math.min(naturalRemaining, endDuration);
     if (!(remaining > 0)) return;
-    const target = quake.target ?? state.sceneLayers;
+    // Ending fade continues on the original target (native outputs
+    // are per-struct). While GL is live that target is recomputed
+    // through the same retargeting as a fresh start, so a quake
+    // started before the presenter recovered still never animates
+    // an ancestor of the GL canvas.
+    const shakeAll = quake.shakeAll ?? (quake.kind === 'steps');
+    const legacyTarget = quake.target ?? state.sceneLayers;
+    const {target, overlayTargets} = webGlQuakeLive(state)
+      ? quakeDomTargets(state, shakeAll, legacyTarget)
+      : {
+          target: legacyTarget,
+          overlayTargets: quake.overlayTargets ?? [],
+        };
+    // GPU ending spec (end leaf 0x60a2a0): the original waveform
+    // keeps running from `endBaseElapsed` while the end clock
+    // scales the output by 1 - endElapsed/endDuration.
+    const frameSpec: SiglusFrameQuakeSpec | undefined = quake.frameSpec
+      ? {
+          ...quake.frameSpec,
+          endDuration,
+          endStarted: quakeNow(state),
+          endBaseElapsed: rawElapsed,
+        }
+      : undefined;
     if (quake.kind === 'zoom' && quake.zoomPermille) {
       // Native ending stage applies to zoom too (0x60ab2a..0x60ab49); the
       // previous TS code dropped zoom quakes with no fade at all.
-      siglusAnimateZoomQuakeEnding(
-        state,
-        slot,
-        remaining,
-        quake.zoomPermille,
-        rawElapsed,
-        endDuration,
-        container,
-        target,
-        totalDuration,
-      );
-      if (paused) quakes.get(key)?.animation.pause?.();
+      siglusAnimateZoomQuakeEnding(state, slot, remaining, quake.zoomPermille, rawElapsed, endDuration, container, target, totalDuration, {
+        frameSpec,
+        overlayTargets,
+        shakeAll,
+      });
+      if (paused) pauseQuakeEntryAnimations(quakes.get(key));
       return;
     }
     if (!quake.hasDisplacement) return;
@@ -565,9 +794,18 @@ export function siglusEndShake(
       },
       container,
       true,
-      {target, rawDisplacement, baseElapsed: rawElapsed, totalDuration, kind: quake.kind ?? 'vec'},
+      {
+        target,
+        rawDisplacement,
+        baseElapsed: rawElapsed,
+        totalDuration,
+        kind: quake.kind ?? 'vec',
+        frameSpec,
+        overlayTargets,
+        shakeAll,
+      },
     );
-    if (paused) quakes.get(key)?.animation.pause?.();
+    if (paused) pauseQuakeEntryAnimations(quakes.get(key));
     return;
   }
   const animation = state.shakeAnimation;
