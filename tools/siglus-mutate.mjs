@@ -1138,10 +1138,10 @@ export const MUTATION_CATALOG = [
     area: 'dom-input',
     description:
       'heldButton is armed only by a left-button pointerdown; a right release sharing the mouse pointerId must not decide it (DOM parity hazard 1)',
-    target: `      // heldButton is only ever armed by a left-button content pointerdown.
-      if (event.button !== 0) return;`,
-    replacement: `      // heldButton is only ever armed by a left-button content pointerdown.
-      if (false) return;`,
+    target: `        // heldButton is only ever armed by a left-button content pointerdown.
+        if (event.button !== 0) return;`,
+    replacement: `        // heldButton is only ever armed by a left-button content pointerdown.
+        if (false) return;`,
   },
   {
     id: 'display.track-pointer-rebuild-hit',
@@ -1158,13 +1158,13 @@ export const MUTATION_CATALOG = [
     area: 'dom-input',
     description:
       'Only a pointercancel for a tracked pointer resets held mouse input; an unrelated touch cancel must not drop the mouse press (DOM parity hazard 3)',
-    target: `        if (
-          !wasLeftPointer &&
-          state.buttonPointers.get(2) !== event.pointerId &&
-          state.heldButton?.pointerId !== event.pointerId
-        )
-          return;`,
-    replacement: '        if (false) return;',
+    target: `          if (
+            !wasLeftPointer &&
+            state.buttonPointers.get(2) !== event.pointerId &&
+            state.heldButton?.pointerId !== event.pointerId
+          )
+            return;`,
+    replacement: '          if (false) return;',
   },
   {
     id: 'weather.particle-canvas-pointer-events',
