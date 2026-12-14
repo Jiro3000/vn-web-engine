@@ -554,7 +554,7 @@ test('DrawObject pick follows position animation and rotation at a frozen now', 
   assert.ok(hit, 'rotated centre hits');
 });
 
-test('children of transformed parents are skipped like the presenter (opt-out restores)', () => {
+test('children of transformed parents pick at folded corners (explicit skip restores)', () => {
   const child = makeObject({name: 'kid', button: {id: 9, group: 0}});
   const parent = makeObject({
     name: 'parent',
@@ -564,14 +564,19 @@ test('children of transformed parents are skipped like the presenter (opt-out re
   });
   const resolve = (o, q) => siglusHitButtonInfoForObject(o, q);
   assert.equal(
-    siglusHitTestDrawObjects(50, 25, [parent], 1000, resolve),
-    null,
-    'presenter does not draw the child, so it cannot pick',
+    siglusHitTestDrawObjects(50, 25, [parent], 1000, resolve)?.button.id,
+    9,
+    'presenter draws the folded child, so it picks by default',
   );
   assert.equal(
-    siglusHitTestDrawObjects(50, 25, [parent], 1000, resolve, {skipTransformedChildren: false})
-      ?.button.id,
+    siglusHitTestDrawObjects(150, 25, [parent], 1000, resolve)?.button.id,
     9,
+    'point past the untransformed width hits inside the scaled child',
+  );
+  assert.equal(
+    siglusHitTestDrawObjects(50, 25, [parent], 1000, resolve, {skipTransformedChildren: true}),
+    null,
+    'explicit skipTransformedChildren restores the legacy skip',
   );
 });
 

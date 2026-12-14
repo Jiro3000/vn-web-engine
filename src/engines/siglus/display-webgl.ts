@@ -132,9 +132,13 @@ export interface SiglusWebGlPresenter {
  * pass cannot draw exactly like the DOM path (buttons, movies, text,
  * pattern cycles and `ch:90` step sequences that stay on DOM WAAPI,
  * GAN playback, masked sprites, tone curves with no uploaded LUT,
- * sprites below a scaled/rotated parent whose transform the frame
- * clock does not fold into child corners, missing/zero-size frames)
- * returns false and stays DOM-owned.
+ * missing/zero-size frames) returns false and stays DOM-owned.
+ * Sprites below a scaled/rotated parent ARE eligible: the frame
+ * clock folds the full ancestor chain (compose-B leaf 0x638350
+ * called from draw preparation at 0x5fc875) into every child quad's
+ * corners, so GL draws the whole hierarchy at the native stage
+ * positions. The `underTransformedParent` parameter is retained
+ * for call-site compatibility and no longer gates ownership.
  *
  * `frame` is the object's resolved graphic for the pattern being
  * drawn; a movie's synthesized frame (no `image`) is never eligible.
@@ -146,12 +150,14 @@ export interface SiglusWebGlPresenter {
 export function siglusIsWebGlOwnedSprite(
   object: DrawObject | null | undefined,
   frame: Graphic | null | undefined,
-  underTransformedParent = false,
+  // Retained for call-site compatibility: ancestor transforms are
+  // folded into child corners by the frame clock, so a transformed
+  // parent no longer makes a sprite DOM-owned.
+  _underTransformedParent = false,
   toneCurveAvailable?: boolean,
 ): boolean {
   if (!object || !frame) return false;
   if (object.visible === false) return false;
-  if (underTransformedParent) return false;
   if (!object.name) return false;
   if (object.text) return false;
   if (object.movie) return false;
@@ -189,10 +195,12 @@ export function siglusWebGlDomSkipLive(state: SiglusWebGlSkipGateState | null | 
 }
 
 /**
- * True when `object` transforms its children (non-identity scale or
- * any rotation): the frame clock folds an object's own transform
- * into its corners but not a parent's transform into child corners,
- * so descendants of such a parent must stay DOM-owned.
+ * True when `object` carries a non-identity own scale or rotation
+ * (base fields only). Informational since ancestor folding landed:
+ * the frame clock composes this transform into every descendant's
+ * corners (compose-B leaf 0x638350), so descendants of such a
+ * parent are WebGL-owned like any other plain sprite. Retained
+ * for callers that reason about the hierarchy shape.
  */
 export function siglusObjectIsTransformedParent(object: DrawObject): boolean {
   const [scaleX, scaleY] = object.scale ?? [1000, 1000];
@@ -982,14 +990,13 @@ export function siglusDisposeWebGlCompositor(state: SiglusDisplayWebGlState): vo
 
 interface GraphicIndex {
   readonly byName: Map<string, Map<number, Graphic>>;
-  /** Names below a scaled/rotated parent: frame-clock does not fold
-   * parent transforms into child corners, so GL must not draw them. */
-  readonly skip: ReadonlySet<string>;
   /**
    * First object contributing each (name, pattern) cut, with its
    * transformed-ancestor flag: the texture gate evaluates the shared
    * `siglusIsWebGlOwnedSprite` predicate on it so GL draws exactly
-   * the sprites the DOM compositor skips.
+   * the sprites the DOM compositor skips. There is no name skip set
+   * any more: the frame clock folds ancestor transforms into child
+   * corners, so children below transformed parents draw in GL.
    */
   readonly entries: ReadonlyMap<
     string,
@@ -1003,7 +1010,6 @@ function graphicEntryKey(name: string, pattern: number): string {
 
 function buildGraphicIndex(objects: readonly DrawObject[]): GraphicIndex {
   const byName = new Map<string, Map<number, Graphic>>();
-  const skip = new Set<string>();
   const entries = new Map<
     string,
     {object: DrawObject; graphic: Graphic; underTransformedParent: boolean}
@@ -1011,7 +1017,6 @@ function buildGraphicIndex(objects: readonly DrawObject[]): GraphicIndex {
   const visit = (object: DrawObject, underTransformedParent: boolean): void => {
     const transformed = underTransformedParent || siglusObjectIsTransformedParent(object);
     if (object.name && !object.text && !object.movie) {
-      if (transformed && underTransformedParent) skip.add(object.name);
       let cuts = byName.get(object.name);
       if (!cuts) byName.set(object.name, (cuts = new Map()));
       object.frames?.forEach((graphic, pattern) => {
@@ -1025,7 +1030,7 @@ function buildGraphicIndex(objects: readonly DrawObject[]): GraphicIndex {
     for (const child of object.children?.values() ?? []) visit(child, transformed);
   };
   for (const object of objects) visit(object, false);
-  return {byName, skip, entries};
+  return {byName, entries};
 }
 
 function textureKey(name: string, pattern: number, graphic: Graphic): string {
@@ -1329,7 +1334,7 @@ export function siglusPresentWebGlScene(
         if (handle) drawn.add(SIGLUS_WEBGL_BACKGROUND_NAME);
         return handle;
       }
-      if (quad.gan || quad.mask || index.skip.has(quad.name)) return undefined;
+      if (quad.gan || quad.mask) return undefined;
       const entry = index.entries.get(graphicEntryKey(quad.name, quad.pattern));
       if (!entry) return undefined;
       // The shared predicate decides GL ownership here exactly as the

@@ -52,6 +52,32 @@
  * - Placement/pivot math (pos + reps + frame.xy - frame.center -
  *   center, pivot += centerRep) reuses `computeObjectPlacement`, the
  *   recovered 0x6f1865..0x6f1921 / 0x62a170 formulas.
+ * - Child propagation: the tick first folds the parent-record ints
+ *   at +0x12b0 into the snapshot (`mov ecx,[esi+0x12b0]` at 0x5feb70,
+ *   z int `add` at 0x5feb80, x `addss` at 0x5feb90, y `addss` at
+ *   0x5febb0, transparency byte `movzx` at 0x5febb8). The draw
+ *   preparation then calls the tick (`call 0x5fe5b0` at 0x5fc858) and,
+ *   when a parent record is passed down, the snapshot-record compose
+ *   leaf (`call 0x638350` at 0x5fc875 with the child snapshot in ecx
+ *   and the parent snapshot in edx). That leaf scales the child
+ *   position about the parent centreRep field (+0x2c: `subss` at
+ *   0x6383ab, `mulss` by parent scale at 0x6383b0, `addss` back at
+ *   0x6383b5), rotates the scaled offset by the parent Z rotation
+ *   only (cosf call 0x562ed0 at 0x638405, sinf call 0x562ef0 at
+ *   0x638422, `x' = cos·dx − sin·dy` via `subss` at 0x63843a), adds
+ *   the parent position (+0x14 `addss` at 0x63849a), multiplies all
+ *   three scales (`mulss` at 0x6384bd..) and adds all three rotations
+ *   (`addss` at 0x6384ea..), multiplies transparency trunc-by-255
+ *   (`mov ecx,[ebx+0x78]` at 0x638575, `sar` 7 chain), and intersects
+ *   destination clips (parent-enabled gate `cmp [ebx+0x50],0` at
+ *   0x638517, max/min edges at 0x638523..0x638554). The child
+ *   centreRep is folded into pos/centre afterwards (0x5fc8e2..
+ *   0x5fc979) and the sprite copy repeats it (pos += centreRep at
+ *   0x638824..0x63882e, pivot = centre + centreRep at 0x638851..).
+ *   The evaluator below folds each ancestor exactly once per level
+ *   in that B-record domain, so `x/y/z`, scale, rotation,
+ *   transparency and clip on every quad are the fully composed
+ *   stage values and the corners are baked from the totals.
  *
  * Deliberate divergences from the DOM/WAAPI render paths, all in favor
  * of the native integer tick: WAAPI-carried axis events are evaluated
@@ -95,6 +121,96 @@ import type {
   SiglusRenderQuake,
   SiglusRenderScene,
 } from './types.js';
+
+/** Native virtual addresses verified in anemoi SiglusEngine.exe 1.1.141.3. */
+export const SIGLUS_FRAME_CLOCK_VA = {
+  /** Compose tick 0x5fe5b0: channel currents → float snapshot fields. */
+  composeTick: 0x5fe5b0,
+  /** `divss` by 1000.0 ([0xa86e1c]) for scale permille at 0x5fe6f8. */
+  scaleDiv1000: 0x5fe6f8,
+  /** `divss` by 10.0 / `mulss` deg2rad for rotations at 0x5fe745. */
+  rotateDiv10Deg2Rad: 0x5fe745,
+  /** Transparency trunc-by-255 chain `sar` 7 at 0x5feb5a. */
+  transparencyTruncSar7: 0x5feb5a,
+  /** Tick parent-record fold head: `mov ecx,[esi+0x12b0]` at 0x5feb70. */
+  tickParentFold: 0x5feb70,
+  /** Draw-prep call of the compose tick at 0x5fc858. */
+  drawPrepTickCall: 0x5fc858,
+  /** Draw-prep call of snapshot-record compose B at 0x5fc875. */
+  drawPrepComposeCall: 0x5fc875,
+  /** Snapshot-record compose leaf B (centreRep pivot, +0x2c field). */
+  composeRecordB: 0x638350,
+  /** `mulss` by parent scaleX in compose B at 0x6383b0. */
+  composeScaleX: 0x6383b0,
+  /** cosf call (0x562ed0) for parent Z rotation in compose B at 0x638405. */
+  composeCosZ: 0x638405,
+  /** sinf call (0x562ef0) for parent Z rotation in compose B at 0x638422. */
+  composeSinZ: 0x638422,
+  /** `subss` forming `cos·dx − sin·dy` in compose B at 0x63843a. */
+  composeRotateSub: 0x63843a,
+  /** `addss` of parent position x in compose B at 0x63849a. */
+  composeAddParentPosX: 0x63849a,
+  /** Scale multiply head in compose B at 0x6384bd. */
+  composeScaleMul: 0x6384bd,
+  /** Rotation add head in compose B at 0x6384ea. */
+  composeRotateAdd: 0x6384ea,
+  /** Destination-clip parent-enabled gate in compose B at 0x638517. */
+  composeClipGate: 0x638517,
+  /** Transparency multiply head in compose B at 0x638575. */
+  composeTransparencyMul: 0x638575,
+  /** Draw-record compose leaf A (shifted layout, same formula). */
+  composeRecordA: 0x637ef0,
+  /** Sprite copy pos += centreRep at 0x638824. */
+  spriteCopyPosCentreRep: 0x638824,
+  /** Sprite copy pivot = centre + centreRep at 0x638851. */
+  spriteCopyPivotCentreRep: 0x638851,
+  /** Point helper `pos + R·S·(point − pivot)` at 0x703e30. */
+  transformPoint: 0x703e30,
+} as const;
+
+/**
+ * Fully folded ancestor record passed from a parent quad to its
+ * children, in the native snapshot-record B domain of the compose
+ * leaf at 0x638350: `pos` is the folded position float triple,
+ * `centreRep` is the parent's own centreRep triple (the +0x2c pivot
+ * field the leaf scales about; folds never rewrite it), scale and
+ * rotation are the ancestor totals (permille / tenths), and
+ * transparency/clip are the folded values.
+ */
+interface SiglusFoldedAncestor {
+  readonly pos: readonly [number, number, number];
+  readonly centreRep: readonly [number, number, number];
+  readonly scalePermille: readonly [number, number, number];
+  readonly rotateTenths: readonly [number, number, number];
+  readonly transparency: number;
+  readonly clip?: SiglusRenderClip;
+}
+
+/** Native trunc-by-255 multiply (imul + `sar` 7 chain at 0x5feb5a). */
+function trunc255Multiply(a: number, b: number): number {
+  return Math.trunc(Math.imul(a | 0, b | 0) / 255);
+}
+
+/**
+ * Destination-clip intersection in the compose-B order (0x638517):
+ * a disabled parent leaves the child clip untouched, an enabled
+ * parent with a disabled child copies the parent edges, and two
+ * enabled clips intersect (max left/top, min right/bottom).
+ */
+function foldDestinationClip(
+  parentClip: SiglusRenderClip | undefined,
+  ownClip: SiglusRenderClip,
+): SiglusRenderClip {
+  if (!parentClip?.enabled) return ownClip;
+  if (!ownClip.enabled) return {...parentClip};
+  return {
+    enabled: true,
+    left: Math.max(parentClip.left, ownClip.left),
+    top: Math.max(parentClip.top, ownClip.top),
+    right: Math.min(parentClip.right, ownClip.right),
+    bottom: Math.min(parentClip.bottom, ownClip.bottom),
+  };
+}
 
 function assertFrameTimestamp(now: number): void {
   if (!Number.isFinite(now)) {
@@ -765,12 +881,19 @@ function evalQuadEffect(
   return entries.length ? composeSiglusRenderEffect(entries, now, affectAll) : undefined;
 }
 
-/** One object evaluated once, without recursing into children. */
+/**
+ * One object evaluated once, without recursing into children.
+ * `ancestor` is the folded parent record from the compose-B fold
+ * (0x638350, called at 0x5fc875 in draw preparation); when it is
+ * absent a caller-supplied `context.parentOrigin` keeps the legacy
+ * translation-only behaviour for standalone child evaluations.
+ */
 function evalObjectLocal(
   object: DrawObject,
   now: number,
   context: SiglusFrameClockContext,
-): Omit<SiglusRenderQuad, 'children'> {
+  ancestor?: SiglusFoldedAncestor,
+): {quad: Omit<SiglusRenderQuad, 'children'>; fold: SiglusFoldedAncestor} {
   const events: Record<string, number> = {};
   for (const [key, event] of object.intEvents ?? []) {
     const value = evalIntEvent(event, now);
@@ -780,21 +903,24 @@ function evalObjectLocal(
   const posY = evalPositionAxis(object, 'y', now);
   const offsetsX = evalOffsetAxis(object, 'x', now);
   const offsetsY = evalOffsetAxis(object, 'y', now);
-  const parentOrigin = context.parentOrigin ?? [0, 0];
-  const x = parentOrigin[0]! + posX.value + offsetsX.sum;
   const movementOffset = evalMovementOffset(object, now);
-  const y = parentOrigin[1]! + posY.value + offsetsY.sum + movementOffset;
-  const z = channelValue(object, 'ch:65', object.z ?? 0, now) + evalZRepSum(object, now);
+  // Own snapshot-record B position (tick 0x5fe5b0 stores at +0x12f4):
+  // evaluated position plus every rep sum, before any ancestor fold.
+  const ownPos: readonly [number, number, number] = [
+    posX.value + offsetsX.sum,
+    posY.value + offsetsY.sum + movementOffset,
+    channelValue(object, 'ch:65', object.z ?? 0, now) + evalZRepSum(object, now),
+  ];
 
   const scaleBase = object.scale ?? ([1000, 1000] as const);
-  const scale: [number, number] = [
+  const ownScale: [number, number] = [
     evalScaleAxis(object, 'x', [scaleBase[0], scaleBase[1]], now),
     evalScaleAxis(object, 'y', [scaleBase[0], scaleBase[1]], now),
   ];
-  const scaleZ = channelValue(object, 'ch:66', object.scaleZ ?? 1000, now);
-  const rotateX = channelValue(object, 'ch:69', object.rotateX ?? 0, now);
-  const rotateY = channelValue(object, 'ch:70', object.rotateY ?? 0, now);
-  const rotateZ = channelValue(object, 'ch:71', object.rotateZ ?? 0, now);
+  const ownScaleZ = channelValue(object, 'ch:66', object.scaleZ ?? 1000, now);
+  const ownRotateX = channelValue(object, 'ch:69', object.rotateX ?? 0, now);
+  const ownRotateY = channelValue(object, 'ch:70', object.rotateY ?? 0, now);
+  const ownRotateZ = channelValue(object, 'ch:71', object.rotateZ ?? 0, now);
   const center: [number, number] = [
     channelValue(object, 'ch:77', object.center?.[0] ?? 0, now),
     channelValue(object, 'ch:78', object.center?.[1] ?? 0, now),
@@ -820,16 +946,85 @@ function evalObjectLocal(
     colorB: channelValue(object, 'ch:89', object.colorProps?.colorB ?? 0, now),
   };
 
-  const transparency = evalTransparency(object, now);
-  const alphaByte = transparency & 0xff;
-
-  const clip = evalClipEdges(
+  const ownTransparency = evalTransparency(object, now);
+  const ownClip = evalClipEdges(
     object,
     'dstClip',
     [object.clip?.[1] ?? 0, object.clip?.[2] ?? 0, object.clip?.[3] ?? 0, object.clip?.[4] ?? 0],
     Boolean(object.clip?.[0]),
     now,
   );
+
+  // Ancestor folding in the snapshot-record B domain (compose leaf
+  // 0x638350): scale the own position about the parent centreRep
+  // pivot field (+0x2c), rotate by the parent total Z rotation only,
+  // add the folded parent position, multiply scales, add rotations,
+  // multiply transparency trunc-by-255, and intersect dst clips.
+  let foldedPos: readonly [number, number, number] = ownPos;
+  let foldedScalePermille: readonly [number, number, number] = [
+    ownScale[0]!,
+    ownScale[1]!,
+    ownScaleZ,
+  ];
+  let foldedRotateTenths: readonly [number, number, number] = [ownRotateX, ownRotateY, ownRotateZ];
+  let transparency = ownTransparency;
+  let clip = ownClip;
+  if (ancestor) {
+    const parentScale = [
+      ancestor.scalePermille[0]! / 1000,
+      ancestor.scalePermille[1]! / 1000,
+      ancestor.scalePermille[2]! / 1000,
+    ] as const;
+    const pivot = ancestor.centreRep;
+    const scaled: readonly [number, number, number] = [
+      pivot[0]! + (ownPos[0]! - pivot[0]!) * parentScale[0]!,
+      pivot[1]! + (ownPos[1]! - pivot[1]!) * parentScale[1]!,
+      pivot[2]! + (ownPos[2]! - pivot[2]!) * parentScale[2]!,
+    ];
+    const radiansZ = (ancestor.rotateTenths[2]! / 10) * (Math.PI / 180);
+    const cosZ = Math.cos(radiansZ);
+    const sinZ = Math.sin(radiansZ);
+    const dx = scaled[0]! - pivot[0]!;
+    const dy = scaled[1]! - pivot[1]!;
+    foldedPos = [
+      pivot[0]! + cosZ * dx - sinZ * dy + ancestor.pos[0]!,
+      pivot[1]! + sinZ * dx + cosZ * dy + ancestor.pos[1]!,
+      scaled[2]! + ancestor.pos[2]!,
+    ];
+    foldedScalePermille = [
+      (ownScale[0]! * ancestor.scalePermille[0]!) / 1000,
+      (ownScale[1]! * ancestor.scalePermille[1]!) / 1000,
+      (ownScaleZ * ancestor.scalePermille[2]!) / 1000,
+    ];
+    foldedRotateTenths = [
+      ownRotateX + ancestor.rotateTenths[0]!,
+      ownRotateY + ancestor.rotateTenths[1]!,
+      ownRotateZ + ancestor.rotateTenths[2]!,
+    ];
+    transparency = trunc255Multiply(ownTransparency, ancestor.transparency);
+    clip = foldDestinationClip(ancestor.clip, ownClip);
+  } else if (context.parentOrigin) {
+    // Standalone child evaluation with a caller-supplied origin:
+    // translation only, exactly as before ancestor folding landed.
+    foldedPos = [
+      context.parentOrigin[0]! + ownPos[0]!,
+      context.parentOrigin[1]! + ownPos[1]!,
+      ownPos[2]!,
+    ];
+  }
+  const [x, y, z] = foldedPos;
+  const scale: [number, number] = [foldedScalePermille[0]!, foldedScalePermille[1]!];
+  const scaleZ = foldedScalePermille[2]!;
+  const [rotateX, rotateY, rotateZ] = foldedRotateTenths;
+  const alphaByte = transparency & 0xff;
+  const fold: SiglusFoldedAncestor = {
+    pos: foldedPos,
+    centreRep: [centerRep[0]!, centerRep[1]!, centerRepZ],
+    scalePermille: foldedScalePermille,
+    rotateTenths: foldedRotateTenths,
+    transparency,
+    ...(clip.enabled ? {clip} : {}),
+  };
   const sourceClip = evalClipEdges(
     object,
     'sourceClip',
@@ -888,15 +1083,13 @@ function evalObjectLocal(
     ? quadGeometry({
         object,
         frame,
-        posX: parentOrigin[0]! + posX.value,
-        posY: parentOrigin[1]! + posY.value,
-        offsetsX: offsetsX.effective,
-        offsetsY: offsetsY.effective,
-        movementOffset,
+        foldedPos,
         ganFrame,
         center,
         centerRep,
         scale,
+        rotateX,
+        rotateY,
         rotateZ,
         sourceClip,
         quake,
@@ -907,45 +1100,48 @@ function evalObjectLocal(
 
   const colorMatrix = parseColorMatrix(color);
   return {
-    name: object.name,
-    ...(object.type !== undefined ? {type: object.type} : {}),
-    ...(context.slotId !== undefined ? {slotId: context.slotId} : {}),
-    visible: object.visible,
-    pattern,
-    x,
-    y,
-    z,
-    offsetX: offsetsX.sum,
-    offsetY: offsetsY.sum,
-    horizontalOffset: posX.horizontalOffset,
-    movementOffset,
-    scale,
-    scaleZ,
-    rotateX,
-    rotateY,
-    rotateZ,
-    center,
-    centerZ,
-    centerRep,
-    centerRepZ,
-    transparency,
-    alphaByte,
-    alpha: alphaByte / 255,
-    color,
-    ...(colorMatrix ? {colorMatrix} : {}),
-    ...(object.blend !== undefined ? {blend: object.blend} : {}),
-    ...(object.tonecurveNo !== undefined ? {tonecurveNo: object.tonecurveNo} : {}),
-    ...(mask ? {mask} : {}),
-    clip,
-    sourceClip,
-    ...(object.rect ? {rect: {...object.rect}} : {}),
-    ...(gan ? {gan} : {}),
-    ...(weather ? {weather} : {}),
-    ...(patternCycle ? {patternCycle} : {}),
-    ...(effect ? {effect} : {}),
-    quake,
-    ...(geometry ?? {}),
-    events,
+    fold,
+    quad: {
+      name: object.name,
+      ...(object.type !== undefined ? {type: object.type} : {}),
+      ...(context.slotId !== undefined ? {slotId: context.slotId} : {}),
+      visible: object.visible,
+      pattern,
+      x,
+      y,
+      z,
+      offsetX: offsetsX.sum,
+      offsetY: offsetsY.sum,
+      horizontalOffset: posX.horizontalOffset,
+      movementOffset,
+      scale,
+      scaleZ,
+      rotateX,
+      rotateY,
+      rotateZ,
+      center,
+      centerZ,
+      centerRep,
+      centerRepZ,
+      transparency,
+      alphaByte,
+      alpha: alphaByte / 255,
+      color,
+      ...(colorMatrix ? {colorMatrix} : {}),
+      ...(object.blend !== undefined ? {blend: object.blend} : {}),
+      ...(object.tonecurveNo !== undefined ? {tonecurveNo: object.tonecurveNo} : {}),
+      ...(mask ? {mask} : {}),
+      clip,
+      sourceClip,
+      ...(object.rect ? {rect: {...object.rect}} : {}),
+      ...(gan ? {gan} : {}),
+      ...(weather ? {weather} : {}),
+      ...(patternCycle ? {patternCycle} : {}),
+      ...(effect ? {effect} : {}),
+      quake,
+      ...(geometry ?? {}),
+      events,
+    },
   };
 }
 
@@ -964,15 +1160,16 @@ function evalMovementOffset(object: DrawObject, now: number): number {
 function quadGeometry(input: {
   object: DrawObject;
   frame: NonNullable<DrawObject['frames'][number]>;
-  posX: number;
-  posY: number;
-  offsetsX: readonly number[];
-  offsetsY: readonly number[];
-  movementOffset: number;
+  /** Folded snapshot position (own reps/movement plus ancestor fold). */
+  foldedPos: readonly [number, number, number];
   ganFrame?: GanFrame;
   center: readonly [number, number];
   centerRep: readonly [number, number];
+  /** Folded total scale permille (ancestor products included). */
   scale: readonly [number, number];
+  /** Folded total rotations in tenths of a degree. */
+  rotateX: number;
+  rotateY: number;
   rotateZ: number;
   sourceClip: SiglusRenderClip;
   quake: SiglusRenderQuake;
@@ -988,33 +1185,41 @@ function quadGeometry(input: {
   uvs: readonly (readonly [number, number])[];
 } {
   const {frame} = input;
+  // foldedPos already carries the horizontal-motion interpolation,
+  // every rep sum, the movement translateY and the ancestor fold,
+  // so placement adds only the frame/centre offsets (no rep channels
+  // are re-added here).
   const placement = computeObjectPlacement(
     {
-      // posX already carries the horizontal-motion interpolation.
-      x: input.posX,
-      y: input.posY,
+      x: input.foldedPos[0]!,
+      y: input.foldedPos[1]!,
       center: input.center,
       centerRep: input.centerRep,
-      positionOffsets: {x: input.offsetsX, y: input.offsetsY},
     },
     frame,
   );
-  // posX already carries the horizontal-motion interpolation, so no
-  // extra horizontal term is added here; movement is the additive
-  // translateY and GAN frames offset their graphic by frame.x/y.
+  // GAN frames offset their graphic by frame.x/y.
   const placedX = placement.placedX + (input.ganFrame?.x ?? 0);
-  const placedY = placement.placedY + input.movementOffset + (input.ganFrame?.y ?? 0);
+  const placedY = placement.placedY + (input.ganFrame?.y ?? 0);
   const pivotX = placement.pivotX;
   const pivotY = placement.pivotY;
   const stagePivotX = placedX + pivotX;
   const stagePivotY = placedY + pivotY;
   const scaleX = input.scale[0]! / 1000;
   const scaleY = input.scale[1]! / 1000;
-  // Screen-space clockwise rotation (y down), matching CSS rotate for
-  // the flat quad; rotateX/rotateY stay carried fields for the 3D path.
-  const radians = (input.rotateZ / 10) * (Math.PI / 180);
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
+  // Point-helper order (0x703e30): scale about the pivot, then
+  // RotationYawPitchRoll with roll = total rotateZ first, then
+  // pitch = total rotateX, then yaw = total rotateY (row vectors).
+  // Flat corners have z = 0 and the helper hardcodes sz = 1, so
+  // scaleZ/pivotZ never enter the stage x/y corners. Screen-space
+  // Z rotation is clockwise because stage Y points down.
+  const toRad = (tenths: number): number => (tenths / 10) * (Math.PI / 180);
+  const cosZ = Math.cos(toRad(input.rotateZ));
+  const sinZ = Math.sin(toRad(input.rotateZ));
+  const cosX = Math.cos(toRad(input.rotateX));
+  const sinX = Math.sin(toRad(input.rotateX));
+  const cosY = Math.cos(toRad(input.rotateY));
+  const sinY = Math.sin(toRad(input.rotateY));
   const local: readonly (readonly [number, number])[] = [
     [0, 0],
     [frame.width, 0],
@@ -1032,8 +1237,15 @@ function quadGeometry(input: {
   const toStage = (px: number, py: number): [number, number] => {
     const vx = (px - pivotX) * scaleX;
     const vy = (py - pivotY) * scaleY;
-    let sx = stagePivotX + vx * cos - vy * sin;
-    let sy = stagePivotY + vx * sin + vy * cos;
+    // Rz (roll), then Rx (pitch), then Ry (yaw); z starts at 0 and
+    // the pitched z feeds only the yawed x, exactly as in the
+    // siglusRotationYawPitchRollMatrix product in transforms.ts.
+    const rolledX = vx * cosZ - vy * sinZ;
+    const rolledY = vx * sinZ + vy * cosZ;
+    const pitchedY = rolledY * cosX;
+    const pitchedZ = rolledY * sinX;
+    let sx = stagePivotX + rolledX * cosY + pitchedZ * sinY;
+    let sy = stagePivotY + pitchedY;
     if (input.quake.zoomPermille !== 1000) {
       const zoom = input.quake.zoomPermille / 1000;
       sx = zoomX + (sx - zoomX) * zoom;
@@ -1086,12 +1298,14 @@ function sortedEntries(
 
 /**
  * Evaluate one live stage object and its subtree at the single
- * timestamp `now`. Children are evaluated recursively at the same
- * `now` with the parent's evaluated position accumulated as their
- * origin (parent scale/rotation transforms are not folded into child
- * corners; the DOM nesting handles those, and the snapshot keeps the
- * rotation/scale fields for the compositor to apply). The result is
- * deeply frozen and shares no references with the live object graph.
+ * timestamp `now`, folding every ancestor into each descendant
+ * exactly like the native draw preparation (tick at 0x5fc858, then
+ * compose-B at 0x5fc875 per level): child positions are scaled
+ * about the parent centreRep pivot and rotated by the parent total
+ * Z rotation, scales multiply, rotations add, transparency
+ * truncates by 255 per level, and destination clips intersect.
+ * The result is deeply frozen and shares no references with the
+ * live object graph.
  */
 export function evaluateSiglusObjectFrame(
   object: DrawObject,
@@ -1102,14 +1316,19 @@ export function evaluateSiglusObjectFrame(
   if (!object || typeof object !== 'object') {
     throw new TypeError('Siglus frame clock requires a DrawObject');
   }
-  const local = evalObjectLocal(object, now, context);
+  return evaluateObjectSubtree(object, now, context, undefined);
+}
+
+function evaluateObjectSubtree(
+  object: DrawObject,
+  now: number,
+  context: SiglusFrameClockContext,
+  ancestor: SiglusFoldedAncestor | undefined,
+): SiglusRenderQuad {
+  const {quad: local, fold} = evalObjectLocal(object, now, context, ancestor);
   const children = object.children?.size
     ? sortedEntries(object.children, false).map(([slotId, child]) =>
-        evaluateSiglusObjectFrame(child, now, {
-          ...context,
-          slotId,
-          parentOrigin: [local.x, local.y],
-        }),
+        evaluateObjectSubtree(child, now, {...context, slotId, parentOrigin: undefined}, fold),
       )
     : [];
   return deepFreeze({...local, children});

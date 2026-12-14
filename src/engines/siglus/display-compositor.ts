@@ -908,9 +908,13 @@ export async function siglusAppendObjects(
           mount: async () => {
             if (!canPatchSprite(object)) return false;
             const staging = document.createElement('div');
-            // The patch mount loses the ancestor chain, so it must
-            // never skip the DOM paint for GL (treated as under a
-            // transformed parent): a painted canvas is the safe side.
+            // The patch mount loses the ancestor chain in staging;
+            // the mounted element is inserted into the in-place slot
+            // inside the wrapper hierarchy, and the position-patch
+            // caller re-presents GL right after the mount promise
+            // resolves, so a GL placeholder here is drawn by the
+            // presenter (which evaluates the full live hierarchy)
+            // and restored to a painted canvas on any GL failure.
             await appendObjectsOf(
               state,
               staging,
@@ -1545,9 +1549,10 @@ export async function siglusAppendChildren(
   redraw?: SiglusLayerRedraw,
   underTransformedParent = false,
 ): Promise<HTMLElement> {
-  // Children of a scaled/rotated parent stay DOM-owned: the frame
-  // clock does not fold this wrapper's transform into child corners
-  // (see siglusIsWebGlOwnedSprite / siglusObjectIsTransformedParent).
+  // Children of a scaled/rotated parent are WebGL-owned like any
+  // plain sprite: the frame clock folds this wrapper's transform
+  // into child corners (compose-B leaf 0x638350), so the flag below
+  // is now informational only (see siglusIsWebGlOwnedSprite).
   const childUnderTransformedParent =
     underTransformedParent || siglusObjectIsTransformedParent(object);
   // Applying the group alpha to its leaves keeps blending in the stage's backdrop.

@@ -642,8 +642,8 @@ test('siglusIsWebGlOwnedSprite: shared export and eligibility matrix', () => {
   assert.equal(siglusIsWebGlOwnedSprite(plain(), graphic, false), true);
   assert.equal(
     siglusIsWebGlOwnedSprite(plain(), graphic, true),
-    false,
-    'under a transformed parent stays DOM-owned',
+    true,
+    'under a transformed parent is GL-owned (frame clock folds ancestors)',
   );
   assert.equal(
     siglusIsWebGlOwnedSprite(makeSprite('hero', graphic, {scale: [500, 500]}), graphic),
@@ -911,7 +911,7 @@ test('webgl2 show(): pattern-cycle sprite keeps its DOM canvases', async (t) => 
   assert.equal(markedSprites(display).length, 0, 'pattern-cycle canvases are not GL-marked');
 });
 
-test('webgl2 show(): child below a transformed parent keeps its DOM canvas', async (t) => {
+test('webgl2 show(): child below a transformed parent is GL-owned with folded corners', async (t) => {
   const harness = installFakeDom({glAvailable: true});
   t.after(() => harness.restore());
   const display = makeWebGlDisplay(t, harness, 6000);
@@ -925,12 +925,23 @@ test('webgl2 show(): child below a transformed parent keeps its DOM canvas', asy
   await display.show([parent], 0, () => {});
 
   const sprites = markedSprites(display);
-  assert.equal(sprites.length, 1, 'only the transformed parent itself is GL-owned');
-  assert.equal(sprites[0].dataset.siglusWebglSprite, 'parent');
+  assert.equal(sprites.length, 2, 'parent and child are both GL-owned');
+  assert.deepEqual(
+    sprites.map((sprite) => sprite.dataset.siglusWebglSprite).sort(),
+    ['kid', 'parent'],
+    'both hierarchy sprites carry the GL placeholder marker',
+  );
+  assert.ok(
+    sprites.some((sprite) => sprite.dataset.siglusWebglSprite === 'parent'),
+    'the transformed parent itself remains GL-owned',
+  );
+  assert.ok(
+    sprites.some((sprite) => sprite.dataset.siglusWebglSprite === 'kid'),
+    'the child below the scaled parent is GL-owned (folded, not DOM-painted)',
+  );
   const canvases = findCanvases(display.objectLayer);
-  assert.equal(canvases.length, 1, 'the child keeps a painted DOM canvas');
-  assert.equal(canvases[0].dataset.siglusWebglSprite, undefined);
-  assert.equal(harness.drawImageCalls - drawsBefore, 1, 'exactly the child paint draws in 2D');
+  assert.equal(canvases.length, 0, 'no DOM sprite canvas is painted for the folded child');
+  assert.equal(harness.drawImageCalls - drawsBefore, 0, 'no 2D paint for parent or child');
 });
 
 // --- Background DOM skip (bare stage state) -----------------------------------------

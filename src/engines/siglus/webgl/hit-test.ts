@@ -58,10 +58,12 @@
  *   tick 0x5fe5b0 (scale permille `/1000.0` at 0x5fe6f8, rotations
  *   `/10.0` then deg2rad at 0x5fe745), the sprite copy 0x638800, the
  *   record compose leaves 0x637ef0/0x638350 (child scaled about the
- *   parent pivot, rotated by parent Z), the point helper 0x703e30
- *   (`pos + R·S·(point − pivot)`) and the world-matrix builder
- *   0x70fd5d — all mirrored by `transforms.ts` and baked into the
- *   quad corners by `frame-clock.ts`. Clip intersection follows
+ *   parent centreRep pivot field +0x2c, rotated by parent Z;
+ *   draw-prep caller tick at 0x5fc858 then compose at 0x5fc875),
+ *   the point helper 0x703e30 (`pos + R·S·(point − pivot)`) and the
+ *   world-matrix builder 0x70fd5d — all mirrored by `transforms.ts`
+ *   and baked into the quad corners by `frame-clock.ts`, ancestor
+ *   totals included. Clip intersection follows
  *   max-of-left/top, min-of-right/bottom (0x6382c6..0x6382fa, as
  *   recorded in `webgl/types.ts`).
  * - SELBTN items are hit-tested only for disp flag 1 (drawn for
@@ -205,10 +207,12 @@ export interface SiglusHitTestOptions {
   /** Frame-clock context forwarded by the DrawObject picker. */
   readonly context?: SiglusFrameClockContext;
   /**
-   * Skip candidates under a scaled/rotated ancestor. The display
-   * presenter does not draw those children (frame-clock does not fold
-   * parent transforms into child corners), so they must not pick
-   * either. The DrawObject picker defaults this to true.
+   * Skip candidates under a scaled/rotated ancestor. The frame
+   * clock now folds ancestor transforms into child corners
+   * (compose-B leaf 0x638350) and the presenter draws those
+   * children, so pickers match the rendered corners by default.
+   * The DrawObject picker defaults this to false; pass true only
+   * to reproduce the pre-folding skip behaviour.
    */
   readonly skipTransformedChildren?: boolean;
 }
@@ -628,7 +632,7 @@ export function siglusHitTestDrawObjects(
     const quad = evaluateSiglusObjectFrame(object, now, {...context, slotId});
     visit(quad, object, undefined, false);
   }
-  const skipTransformed = options.skipTransformedChildren ?? true;
+  const skipTransformed = options.skipTransformedChildren ?? false;
   for (let i = evaluated.length - 1; i >= 0; i--) {
     const {quad, object, clip, underTransformed} = evaluated[i]!;
     if (underTransformed && skipTransformed) continue;

@@ -40,7 +40,17 @@
  *   `x' = cos·dx − sin·dy`, `y' = sin·dx + cos·dy`), add the parent
  *   position, multiply all three scale components and add all three
  *   rotation components (0x63803c..0x638091 / 0x6384bd..0x638512).
- *   The child pivot itself is not transformed.
+ *   The child pivot itself is not transformed. The B-domain pivot
+ *   field is the parent centreRep triple (+0x2c, `subss` at
+ *   0x6383ab), while the A-domain pivot is centre + centreRep
+ *   (+0x24, built by the sprite copy at 0x638851); the draw
+ *   preparation sequences tick then compose per level (`call
+ *   0x5fe5b0` at 0x5fc858, `call 0x638350` at 0x5fc875 with the
+ *   child snapshot in ecx and the parent snapshot in edx), after
+ *   the tick's own parent-record fold (`mov ecx,[esi+0x12b0]` at
+ *   0x5feb70). Transparency multiplies trunc-by-255 (B dword at
+ *   +0x78, `mov ecx,[ebx+0x78]` at 0x638575) and destination clips
+ *   intersect (parent-enabled gate at 0x638517).
  * - The point helper 0x703e30 builds `Scaling(sx, sy, 1)`
  *   (MatrixScaling thunk 0x402ae4, fallback body 0x402aea storing the
  *   diagonal at +0/+0x14/+0x28/+0x3c), multiplies identity × scaling
@@ -152,6 +162,12 @@ export const SIGLUS_TRANSFORM_VA = {
   vec3Transform: 0x401f37,
   /** D3DXVec3Normalize thunk 0x4014fc. */
   vec3Normalize: 0x4014fc,
+  /** Draw-prep tick call site (`call 0x5fe5b0` at 0x5fc858). */
+  drawPrepTickCall: 0x5fc858,
+  /** Draw-prep compose-B call site (`call 0x638350` at 0x5fc875). */
+  drawPrepComposeCall: 0x5fc875,
+  /** Tick parent-record fold head (`mov ecx,[esi+0x12b0]` at 0x5feb70). */
+  tickParentFold: 0x5feb70,
 } as const;
 
 /** Native scalar constants used by the builders below. */
@@ -806,16 +822,32 @@ export function siglusObjectTransformSpecFromDrawObject(
   });
 }
 
+/** Destination clip edges carried by a compose record (stage space). */
+export interface SiglusTransformRecordClip {
+  readonly enabled: boolean;
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 /**
  * Native record-compose values (snapshot float domain, radians).
  * `pos`/`pivot` are stage-space points, `scale` unit floats,
- * `rotate` radians about (X, Y, Z).
+ * `rotate` radians about (X, Y, Z). In the B domain (compose leaf
+ * 0x638350) `pivot` is the centreRep triple; in the A domain
+ * (0x637ef0) it is centre + centreRep. `transparency` and `clip`
+ * are optional so plain geometric records stay unchanged; when
+ * both sides carry them, composition folds them trunc-by-255 and
+ * by intersection respectively (0x638575 / 0x638517).
  */
 export interface SiglusTransformRecordValues {
   readonly pos: SiglusVec3;
   readonly pivot: SiglusVec3;
   readonly scale: SiglusVec3;
   readonly rotate: SiglusVec3;
+  readonly transparency?: number;
+  readonly clip?: SiglusTransformRecordClip;
 }
 
 /**
@@ -824,7 +856,10 @@ export interface SiglusTransformRecordValues {
  * the parent pivot, rotated by the parent Z rotation, then offset
  * by the parent position; child scales multiply component-wise and
  * child rotations add component-wise; the child pivot is unchanged.
- * Returns a fresh record; inputs are not mutated.
+ * When both records carry transparency/clip they fold too
+ * (trunc-by-255 at 0x638575, clip intersection at 0x638517 with the
+ * disabled-child copies-parent-edges rule at 0x638556). Returns a
+ * fresh record; inputs are not mutated.
  */
 export function siglusComposeTransformRecord(
   parent: SiglusTransformRecordValues,
@@ -847,6 +882,22 @@ export function siglusComposeTransformRecord(
   const sin = Math.sin(parent.rotate[2]!);
   const dx = scaled[0]! - parent.pivot[0]!;
   const dy = scaled[1]! - parent.pivot[1]!;
+  const transparency =
+    parent.transparency !== undefined && child.transparency !== undefined
+      ? Math.trunc(Math.imul(child.transparency | 0, parent.transparency | 0) / 255)
+      : child.transparency;
+  let clip = child.clip;
+  if (parent.clip?.enabled) {
+    clip = child.clip?.enabled
+      ? {
+          enabled: true,
+          left: Math.max(parent.clip.left, child.clip.left),
+          top: Math.max(parent.clip.top, child.clip.top),
+          right: Math.min(parent.clip.right, child.clip.right),
+          bottom: Math.min(parent.clip.bottom, child.clip.bottom),
+        }
+      : {...parent.clip};
+  }
   return {
     pos: [
       parent.pivot[0]! + cos * dx - sin * dy + parent.pos[0]!,
@@ -864,6 +915,132 @@ export function siglusComposeTransformRecord(
       child.rotate[1]! + parent.rotate[1]!,
       child.rotate[2]! + parent.rotate[2]!,
     ],
+    ...(transparency !== undefined ? {transparency} : {}),
+    ...(clip !== undefined ? {clip} : {}),
+  };
+}
+
+/**
+ * Snapshot-record B values for one transform spec, mirroring the
+ * compose-tick stores at 0x5fe5b0: position floats with every rep
+ * channel summed (+0x12f4, addss loops at 0x5fe922/0x5fe9d0/
+ * 0x5fea90), pivot = centreRep triple (+0x130c), scale permille
+ * /1000.0 (`divss` at 0x5fe6f8), rotations tenths /10.0 then
+ * deg2rad (0x5fe745). An explicit `placed` override is honoured
+ * for x/y/z exactly like `siglusObjectPlacement`.
+ */
+export function siglusTransformRecordFromSpec(
+  spec: SiglusObjectTransformSpec,
+  transparency?: number,
+): SiglusTransformRecordValues {
+  const repSum = (values: readonly number[] | undefined): number =>
+    (values ?? []).reduce((sum, value) => sum + value, 0);
+  const scale = spec.scale ?? [1000, 1000];
+  assertFiniteNumber(scale[0]!, 'scale x');
+  assertFiniteNumber(scale[1]!, 'scale y');
+  if (transparency !== undefined) assertFiniteNumber(transparency, 'transparency');
+  return {
+    pos: [
+      finiteOr(
+        spec.placed?.[0],
+        finiteOr(spec.x, 0, 'x') + repSum(spec.positionOffsets?.x),
+        'pos x',
+      ),
+      finiteOr(
+        spec.placed?.[1],
+        finiteOr(spec.y, 0, 'y') + repSum(spec.positionOffsets?.y),
+        'pos y',
+      ),
+      finiteOr(
+        spec.placed?.[2],
+        finiteOr(spec.z, 0, 'z') + repSum(spec.positionOffsets?.z),
+        'pos z',
+      ),
+    ],
+    pivot: [
+      finiteOr(spec.centerRep?.[0], 0, 'centerRep x'),
+      finiteOr(spec.centerRep?.[1], 0, 'centerRep y'),
+      finiteOr(spec.centerRepZ, 0, 'centerRepZ'),
+    ],
+    scale: [
+      siglusScalePermilleToFloat(scale[0]!),
+      siglusScalePermilleToFloat(scale[1]!),
+      siglusScalePermilleToFloat(finiteOr(spec.scaleZ, 1000, 'scaleZ')),
+    ],
+    rotate: [
+      siglusRotateTenthsToRad(finiteOr(spec.rotateX, 0, 'rotateX')),
+      siglusRotateTenthsToRad(finiteOr(spec.rotateY, 0, 'rotateY')),
+      siglusRotateTenthsToRad(finiteOr(spec.rotateZ, 0, 'rotateZ')),
+    ],
+    ...(transparency !== undefined ? {transparency} : {}),
+  };
+}
+
+/**
+ * Fold a root→leaf chain of B-domain records level by level
+ * (grandparent → parent → child), each step the compose-B leaf at
+ * 0x638350 as called from draw preparation at 0x5fc875. The result
+ * is the leaf record with every ancestor's position fold, scale
+ * product, rotation sum, transparency product and clip
+ * intersection applied. A single-record chain returns a fresh copy.
+ */
+export function siglusFoldTransformRecordChain(
+  records: readonly SiglusTransformRecordValues[],
+): SiglusTransformRecordValues {
+  if (!records?.length) {
+    throw new TypeError('Siglus transform chain needs at least one record');
+  }
+  const [first, ...rest] = records;
+  let folded: SiglusTransformRecordValues = {
+    pos: [first!.pos[0]!, first!.pos[1]!, first!.pos[2]!],
+    pivot: [first!.pivot[0]!, first!.pivot[1]!, first!.pivot[2]!],
+    scale: [first!.scale[0]!, first!.scale[1]!, first!.scale[2]!],
+    rotate: [first!.rotate[0]!, first!.rotate[1]!, first!.rotate[2]!],
+    ...(first!.transparency !== undefined ? {transparency: first!.transparency} : {}),
+    ...(first!.clip !== undefined ? {clip: {...first!.clip}} : {}),
+  };
+  for (const record of rest) folded = siglusComposeTransformRecord(folded, record);
+  return folded;
+}
+
+/**
+ * Folded leaf spec for a root→leaf spec chain: the leaf's own
+ * centre/centreRep/frame/size fields with `x/y/z` replaced by the
+ * chain-folded B position, `scale`/`scaleZ` by the permille totals
+ * and rotations by the tenth totals (inverse of the tick's f32
+ * conversions, so values round-trip within float32 tolerance).
+ * Rep offsets and placed/pivot overrides are dropped because the
+ * folded position already includes them; feed the result to
+ * `siglusObjectLocalMatrix` for the composed stage matrix.
+ */
+export function siglusFoldedTransformSpecFromChain(
+  specs: readonly SiglusObjectTransformSpec[],
+): SiglusObjectTransformSpec {
+  if (!specs?.length) {
+    throw new TypeError('Siglus transform chain needs at least one spec');
+  }
+  const folded = siglusFoldTransformRecordChain(
+    specs.map((spec) => siglusTransformRecordFromSpec(spec)),
+  );
+  const leaf = specs[specs.length - 1]!;
+  const toTenths = (radians: number): number =>
+    (radians / SIGLUS_TRANSFORM_CONSTANTS.deg2RadF32) * SIGLUS_TRANSFORM_CONSTANTS.tenthsDivisor;
+  return {
+    x: folded.pos[0]!,
+    y: folded.pos[1]!,
+    z: folded.pos[2]!,
+    scale: [folded.scale[0]! * 1000, folded.scale[1]! * 1000],
+    scaleZ: folded.scale[2]! * 1000,
+    rotateX: toTenths(folded.rotate[0]!),
+    rotateY: toTenths(folded.rotate[1]!),
+    rotateZ: toTenths(folded.rotate[2]!),
+    ...(leaf.center !== undefined ? {center: leaf.center} : {}),
+    ...(leaf.centerZ !== undefined ? {centerZ: leaf.centerZ} : {}),
+    ...(leaf.centerRep !== undefined ? {centerRep: leaf.centerRep} : {}),
+    ...(leaf.centerRepZ !== undefined ? {centerRepZ: leaf.centerRepZ} : {}),
+    ...(leaf.frame !== undefined ? {frame: leaf.frame} : {}),
+    ...(leaf.width !== undefined ? {width: leaf.width} : {}),
+    ...(leaf.height !== undefined ? {height: leaf.height} : {}),
   };
 }
 
