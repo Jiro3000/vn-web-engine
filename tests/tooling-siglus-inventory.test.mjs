@@ -638,6 +638,202 @@ test('Slice 22 relink: committed ledger is fresh against current evidence (Stale
   }
 });
 
+test('Slice 18 relink: contract-audit and ledger load every Siglus .ts module (zero blind spots)', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..');
+  const auditText = fs.readFileSync(path.join(repoRoot, 'tools/siglus-contract-audit.mjs'), 'utf8');
+  const ledgerText = fs.readFileSync(
+    path.join(repoRoot, 'tools/siglus-inventory/ledger.mjs'),
+    'utf8',
+  );
+  const siglusDir = path.join(repoRoot, 'src/engines/siglus');
+  const modules = fs
+    .readdirSync(siglusDir)
+    .filter((n) => n.endsWith('.ts'))
+    .sort();
+  assert.ok(modules.length >= 50, `expected the full Siglus module set, got ${modules.length}`);
+  for (const file of modules) {
+    // The audit guard requires an explicit quoted load entry per module;
+    // the ledger pin scan (scanSiglusWorkspace) is dynamic, but the
+    // dispatch/anchor maps must name the slice 08-11 extractees explicitly.
+    assert.ok(auditText.includes(`'${file}'`), `contract-audit must explicitly load ${file}`);
+    assert.ok(ledgerText.includes(file), `ledger must name ${file}`);
+  }
+  assert.ok(auditText.includes('zero-blind-spot') || auditText.includes('Zero-blind-spot'));
+  assert.ok(auditText.includes('blind spot: src/engines/siglus/${f} has no explicit load entry'));
+  // Slice 08-11 modules are all present in the loaded set.
+  for (const file of [
+    'command-router.ts',
+    'player-bootstrap.ts',
+    'display-compositor.ts',
+    'display-message-flow.ts',
+  ]) {
+    assert.ok(modules.includes(file), `${file} must exist on disk`);
+  }
+});
+
+test('Slice 18 relink: dispatch resolver credits slices 08-09 extracted owners', () => {
+  const sourceText = {
+    'src/engines/siglus/player.ts': fs.readFileSync(
+      path.join(import.meta.dirname, '../src/engines/siglus/player.ts'),
+      'utf8',
+    ),
+    'src/engines/siglus/vm.ts': fs.readFileSync(
+      path.join(import.meta.dirname, '../src/engines/siglus/vm.ts'),
+      'utf8',
+    ),
+  };
+
+  // Slice 09: syscom msg_log/capture leaves live in player-bootstrap.ts,
+  // reached through syscom-commands.ts delegates. Credit must come from
+  // the root-63 branch (the section-8 fallthrough is unreachable).
+  const msgLog = resolveDispatchImplemented('command', '63.192', sourceText);
+  assert.equal(msgLog.implemented, true);
+  assert.equal(msgLog.handler, 'src/engines/siglus/player-bootstrap.ts#siglusOpenHistory');
+  for (const member of ['63.314', '63.315']) {
+    const capture = resolveDispatchImplemented('command', member, sourceText);
+    assert.equal(capture.implemented, true, member);
+    assert.equal(
+      capture.handler,
+      'src/engines/siglus/player-bootstrap.ts#siglusCaptureFileCommand',
+      member,
+    );
+  }
+
+  // Slice 08: multi-token paths whose branches live in the extracted
+  // router must credit command-router.ts, not the delegating
+  // SiglusPlayer.prototype.command in player.ts.
+  for (const p of [
+    '40.-1.*.1',
+    '45.7',
+    '105.-1.*.1',
+    '135.-1.*.1',
+    '78.9',
+    '24.0',
+    '188.0.-1.*.1',
+    '70.31.-1.*.7',
+  ]) {
+    const resolved = resolveDispatchImplemented('command', p, sourceText);
+    assert.equal(resolved.implemented, true, p);
+    assert.equal(
+      resolved.handler,
+      'src/engines/siglus/command-router.ts#siglusDispatchCommand',
+      p,
+    );
+  }
+
+  // Direct bootstrap capture calls earn syscom 314/315 test evidence,
+  // and only for the two members the leaf actually handles.
+  const captureEvidence = extractTestEvidencePaths(
+    'siglusCaptureFileCommand(state, 314, []); siglusCaptureFileCommand(state, 315, []);' +
+      ' siglusCaptureFileCommand(state, 999, []);',
+  );
+  assert.ok(captureEvidence.has('63.314'));
+  assert.ok(captureEvidence.has('63.315'));
+  assert.equal(captureEvidence.has('63.999'), false);
+});
+
+test('Slice 18 relink: tsLinks credit slices 10-11 display leaves (compositor & message-flow)', () => {
+  const tsFilesOf = (p) => resolveAnchorForPath(p).ts;
+
+  // disp renders through scene-runner into the compositor's show leaves.
+  assert.ok(tsFilesOf('6').includes('src/engines/siglus/display-compositor.ts'));
+  // Stage-object rendering (appendObjects/drawObjects/show) is compositor work.
+  assert.ok(tsFilesOf('37.2.-1.*.38').includes('src/engines/siglus/display-compositor.ts'));
+  assert.ok(tsFilesOf('65.-1.*.2.-1.*.38').includes('src/engines/siglus/display-compositor.ts'));
+  // Message-flow leaves stay credited for message-block/mwnd paths.
+  assert.ok(tsFilesOf('84').includes('src/engines/siglus/display-message-flow.ts'));
+  assert.ok(tsFilesOf('38.3.-1.*.30').includes('src/engines/siglus/display-message-flow.ts'));
+
+  // Committed anchor entries carry the slice 08-11 dispatch/render files.
+  const repoRoot = path.resolve(import.meta.dirname, '..');
+  const ledger = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'docs/siglus/verification-ledger.json'), 'utf8'),
+  );
+  const byId = new Map(ledger.entries.map((e) => [e.id, e]));
+  const anchorTs = (id) => byId.get(id).tsLinks.map((l) => l.file);
+  assert.ok(anchorTs('anchor:dispatcher.global').includes('src/engines/siglus/command-router.ts'));
+  assert.ok(anchorTs('anchor:dispatcher.stage').includes('src/engines/siglus/command-router.ts'));
+  assert.ok(
+    anchorTs('anchor:dispatcher.stage').includes('src/engines/siglus/display-compositor.ts'),
+  );
+  assert.ok(
+    anchorTs('anchor:dispatcher.stage').includes('src/engines/siglus/display-message-flow.ts'),
+  );
+  assert.ok(anchorTs('anchor:dispatcher.object').includes('src/engines/siglus/command-router.ts'));
+  assert.ok(
+    anchorTs('anchor:dispatcher.object').includes('src/engines/siglus/display-compositor.ts'),
+  );
+  // No committed entry may still credit the delegating player.ts wrapper
+  // as its dispatch handler: slice 08 moved every command branch out.
+  for (const entry of ledger.entries) {
+    assert.notEqual(
+      entry.handlerLink,
+      'src/engines/siglus/player.ts',
+      `${entry.id} still credits the player.ts wrapper`,
+    );
+  }
+});
+
+test('Slice 18 relink: contract-audit FONT_FILE verify matches the extracted prepareFonts reader', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..');
+  const auditText = fs.readFileSync(path.join(repoRoot, 'tools/siglus-contract-audit.mjs'), 'utf8');
+  const flowText = fs.readFileSync(
+    path.join(repoRoot, 'src/engines/siglus/display-message-flow.ts'),
+    'utf8',
+  );
+  // Native 1.1.141.3 siglusPrepareFonts enumerates FONT_FILE at 0x6beb80
+  // (registration 0x6bee6c); the extracted reader tests config keys with
+  // the escaped regex literal, so the audit pattern must match that text.
+  assert.ok(flowText.includes('export async function siglusPrepareFonts('));
+  assert.ok(flowText.includes('FONT_FILE\\.'));
+  assert.ok(auditText.includes('siglusPrepareFonts'));
+  assert.ok(auditText.includes('FONT_FILE\\\\\\.'), 'audit must match the escaped FONT_FILE regex');
+});
+
+test('Slice 18 relink: evidence pins slice 08-11 readers while preserving verifiedAt and binary pins', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..');
+  const evidence = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'docs/siglus/verified-evidence.json'), 'utf8'),
+  );
+  const corpus = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'tools/siglus-inventory/corpus.json'), 'utf8'),
+  );
+  const analyzed = new Map(corpus.binaries.map((b) => [b.id, b.analyzedSha256]));
+  const byId = new Map(evidence.records.map((r) => [r.entryId, r]));
+  const pinnedIn = (id, bucket, file) =>
+    Object.prototype.hasOwnProperty.call(byId.get(id).verifiedSnapshot[bucket] ?? {}, file);
+
+  const expectations = [
+    ['gameexe:FONT_FILE.NNN.NAME', 'dependencyHashes', 'src/engines/siglus/display-message-flow.ts'],
+    ['gameexe:COLOR_TABLE.NNN', 'dependencyHashes', 'src/engines/siglus/display-compositor.ts'],
+    ['gameexe:COLOR_TABLE.NNN', 'dependencyHashes', 'src/engines/siglus/display-message-flow.ts'],
+    ['gameexe:WAKU.NNN.BTN.NNN.FILE', 'dependencyHashes', 'src/engines/siglus/display-message-flow.ts'],
+    ['gameexe:GAMENAME', 'dependencyHashes', 'src/engines/siglus/player-bootstrap.ts'],
+    ['gameexe:TWITTER.OVERLAP_IMAGE', 'dependencyHashes', 'src/engines/siglus/command-router.ts'],
+    ['gameexe:SHAKE.NNN', 'dependencyHashes', 'src/engines/siglus/command-router.ts'],
+    ['cmd:6', 'dependencyHashes', 'src/engines/siglus/display-compositor.ts'],
+    ['cmd:37.2.-1.*.38', 'dependencyHashes', 'src/engines/siglus/display-compositor.ts'],
+    ['anchor:dispatcher.stage', 'sourceHashes', 'src/engines/siglus/display-compositor.ts'],
+    ['anchor:dispatcher.object', 'sourceHashes', 'src/engines/siglus/command-router.ts'],
+    ['anchor:dispatcher.object', 'sourceHashes', 'src/engines/siglus/display-compositor.ts'],
+  ];
+  for (const [id, bucket, file] of expectations) {
+    assert.ok(byId.has(id), `${id} must have an evidence record`);
+    assert.ok(pinnedIn(id, bucket, file), `${id} must pin ${file} in ${bucket}`);
+    // Relink preservation: original native-review date and binary pin are
+    // untouched; only sourceReviewedAt moved to the relink date.
+    const snap = byId.get(id).verifiedSnapshot;
+    assert.equal(snap.verifiedAt, '2026-12-02', `${id} verifiedAt must be preserved`);
+    assert.equal(snap.sourceReviewedAt, '2026-12-14', `${id} sourceReviewedAt must be relinked`);
+    assert.equal(snap.binaryHashes.anemoi, analyzed.get('anemoi'), `${id} binary pin`);
+  }
+
+  // The relinked committed ledger is still fresh end to end.
+  const res = checkLedger(undefined, {strictStale: true});
+  assert.equal(res.staleCount, 0, `stale entries: ${JSON.stringify(res.staleEntries.slice(0, 3))}`);
+  assert.equal(res.valid, true);
+});
+
 test('Phase 3 accurate attribution: concrete test paths credit only entries actually exercised', () => {
   const evidenceOf = (text) => extractTestEvidencePaths(text);
   const repoRoot = path.resolve(import.meta.dirname, '..');

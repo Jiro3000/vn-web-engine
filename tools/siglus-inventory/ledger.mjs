@@ -368,9 +368,13 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   const displayInputSrc = loadExtracted('display-input.ts');
   const displayStageSrc = loadExtracted('display-stage.ts');
   const displayCompositorSrc = loadExtracted('display-compositor.ts');
-  void displayCompositorSrc;
-  const displayMessageFlowSrc = loadExtracted('display-message-flow.ts');
-  void displayMessageFlowSrc;
+  // display-message-flow.ts (slice 11) has no dispatch root of its own:
+  // appendRun/prepareFrameActions/selectMessageWindow/prepareFonts are
+  // display-internal leaves reached via scene-runner/display methods, so
+  // they are credited through tsLinks (ROOT_DISPATCH_MAP roots 47/62/84/
+  // 151, stage-mwnd anchor paths, FONT_FILE/WAKU gameexe entries) rather
+  // than handlerLink. Loading it here only for a void reference would be
+  // a blind spot masquerading as coverage.
   const saveRestoreSrc = loadExtracted('save-restore.ts');
   const playerBootstrapSrc = loadExtracted('player-bootstrap.ts');
   const screenEffectsSrc = loadExtracted('screen-effects.ts');
@@ -628,11 +632,33 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     const isChrkoe =
       (m === 143 || m === 144 || m === 186 || m === 187) &&
       audioDispatchSrc.includes('executeSiglusChrkoeCommand');
+    // Slice 09 leaf extractions reached through syscom-commands.ts
+    // delegates (openHistoryOf/captureFileCommandOf -> SiglusPlayer
+    // methods -> player-bootstrap.ts): msg_log 192 opens the backlog via
+    // siglusOpenHistory (native 1.1.102.1 0x6348d4 history-access gate),
+    // and capture-buffer/file 314/315 via siglusCaptureFileCommand
+    // (native 1.1.141.3 0x56d510/0x56d6a0). Credit the leaf owner here,
+    // in the root-63 branch that actually returns, not in unreachable
+    // section-8 fallthrough.
+    const bootstrapHandler =
+      m === 192 &&
+      playerBootstrapSrc.includes('siglusOpenHistory(') &&
+      playerSrc.includes('siglusOpenHistory(') &&
+      syscomCommandsSrc.includes('openHistoryOf(')
+        ? 'src/engines/siglus/player-bootstrap.ts#siglusOpenHistory'
+        : (m === 314 || m === 315) &&
+            playerBootstrapSrc.includes('siglusCaptureFileCommand(') &&
+            playerSrc.includes('siglusCaptureFileCommand(') &&
+            syscomCommandsSrc.includes('captureFileCommandOf(')
+          ? 'src/engines/siglus/player-bootstrap.ts#siglusCaptureFileCommand'
+          : null;
     return {
-      implemented: inTable || isChrkoe,
-      handler: isChrkoe
-        ? 'src/engines/siglus/audio-dispatch.ts#executeSiglusChrkoeCommand'
-        : 'src/engines/siglus/syscom-commands.ts#siglusSyscomCommand',
+      implemented: inTable || isChrkoe || bootstrapHandler !== null,
+      handler: bootstrapHandler
+        ? bootstrapHandler
+        : isChrkoe
+          ? 'src/engines/siglus/audio-dispatch.ts#executeSiglusChrkoeCommand'
+          : 'src/engines/siglus/syscom-commands.ts#siglusSyscomCommand',
     };
   }
 
@@ -776,9 +802,14 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   } else if (
     rootNum === 6 &&
     sceneRunnerSrc.includes('siglusRenderObjects(') &&
-    playerSrc.includes('siglusRenderObjects(')
+    playerSrc.includes('siglusRenderObjects(') &&
+    displayCompositorSrc.includes('export async function siglusShow(')
   ) {
-    // disp (root 6): object rendering delegates to scene-runner.ts (slice 18).
+    // disp (root 6): object rendering delegates to scene-runner.ts, whose
+    // display.show/showSystemObjects leaves live in display-compositor.ts
+    // (slice 10; siglusShow/siglusShowSystemObjects). The handler credited
+    // here is the dispatch leaf (scene-runner); the compositor is credited
+    // in tsLinks (ROOT_DISPATCH_MAP root 6 / stage-object anchor paths).
     extracted = {ok: true, handler: 'src/engines/siglus/scene-runner.ts#siglusRenderObjects'};
   } else if (
     rootNum === 36 &&
@@ -787,26 +818,10 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   ) {
     // savepoint (root 36): capture delegate lives in save-restore.ts (slice 17).
     extracted = {ok: true, handler: 'src/engines/siglus/save-restore.ts#siglusCaptureSave'};
-  } else if (
-    rootNum === 63 &&
-    parts[1] === '192' &&
-    playerBootstrapSrc.includes('siglusOpenHistory(') &&
-    playerSrc.includes('siglusOpenHistory(')
-  ) {
-    // syscom msg_log (63.192): backlog opening lives in player-bootstrap.ts (slice 09).
-    extracted = {ok: true, handler: 'src/engines/siglus/player-bootstrap.ts#siglusOpenHistory'};
-  } else if (
-    rootNum === 63 &&
-    (parts[1] === '314' || parts[1] === '315') &&
-    playerBootstrapSrc.includes('siglusCaptureFileCommand(') &&
-    playerSrc.includes('siglusCaptureFileCommand(')
-  ) {
-    // syscom capture file (63.314/315): delegates live in player-bootstrap.ts (slice 09).
-    extracted = {
-      ok: true,
-      handler: 'src/engines/siglus/player-bootstrap.ts#siglusCaptureFileCommand',
-    };
   }
+  // NOTE: syscom 63.192/314/315 leaf credit lives in the root-63 branch
+  // above (player-bootstrap.ts, slice 09); it cannot be reached here
+  // because that branch returns first.
   if (parts.length === 1) {
     const cmdRegion = commandRouterSrc.slice(
       commandRouterSrc.indexOf('export async function siglusDispatchCommand('),
@@ -827,9 +842,23 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       playerSrc + '\n' + commandRouterSrc,
     ) ||
     (extracted?.ok ?? false);
+  // Slice 08 moved the whole command() router into command-router.ts;
+  // player.ts keeps only the thin SiglusPlayer.prototype.command delegate
+  // (`return siglusDispatchCommand(this as unknown as ...)`), so a
+  // multi-token path whose branch lives in the router must credit the
+  // router, not the delegating wrapper. Display-internal leaves with no
+  // dispatch root (display-compositor.ts slice 10, display-message-flow.ts
+  // slice 11) are credited via tsLinks instead of handlerLink.
+  const routerHasRoot = new RegExp(
+    `\\b(?:root === ${rootNum}|\\(root === ${rootNum}|case ${rootNum}:)`,
+  ).test(commandRouterSrc.slice(commandRouterSrc.indexOf('export async function siglusDispatchCommand(')));
   return {
     implemented: hasRoot,
-    handler: extracted ? extracted.handler : 'src/engines/siglus/player.ts',
+    handler: extracted
+      ? extracted.handler
+      : routerHasRoot
+        ? 'src/engines/siglus/command-router.ts#siglusDispatchCommand'
+        : 'src/engines/siglus/player.ts',
   };
 }
 
@@ -843,7 +872,13 @@ const ROOT_DISPATCH_MAP = {
   6: {
     anchor: 'dispatcher.global',
     name: 'disp',
-    ts: ['src/engines/siglus/player.ts', 'src/engines/siglus/scene-runner.ts'],
+    ts: [
+      'src/engines/siglus/player.ts',
+      'src/engines/siglus/scene-runner.ts',
+      // siglusRenderObjects renders via display.show/showSystemObjects,
+      // whose leaves live in display-compositor.ts (slice 10).
+      'src/engines/siglus/display-compositor.ts',
+    ],
   },
   10: {anchor: 'dispatcher.global', name: 'wait', ts: ['src/engines/siglus/player.ts']},
   13: {anchor: 'dispatcher.global', name: 'pp', ts: ['src/engines/siglus/player.ts']},
@@ -1395,6 +1430,10 @@ export function resolveAnchorForPath(pathStr) {
         'src/engines/siglus/display-object-render.ts',
         'src/engines/siglus/display.ts',
         'src/engines/siglus/display-stage.ts',
+        // Stage objects are composited by siglusAppendObjects/
+        // siglusDrawObjects/siglusShow in display-compositor.ts (slice 10),
+        // reached via display.ts delegates from display-stage mounting.
+        'src/engines/siglus/display-compositor.ts',
         ...(/\.-1\.\*\.(129|130|131)$/.test(pathStr) ? ['src/engines/siglus/weather.ts'] : []),
       ],
     };
@@ -1777,6 +1816,12 @@ const HANDLER_MEMBER_PATH = {
   executeSiglusChrkoeCommand: {
     argIndex: 1,
     path: (m) => ([143, 144, 186, 187].includes(Number(m)) ? `63.${m}` : null),
+  },
+  // Slice 09: capture-buffer/file leaf in player-bootstrap.ts, reached as
+  // syscom 314/315 through syscom-commands.ts captureFileCommandOf.
+  siglusCaptureFileCommand: {
+    argIndex: 1,
+    path: (m) => ([314, 315].includes(Number(m)) ? `63.${m}` : null),
   },
   executeSiglusKoeCommand: {argIndex: 1, path: (m) => `${m}`},
 };
@@ -2505,22 +2550,29 @@ export function buildLedger({
                           : anchorId === 'dispatcher.stage'
                             ? [
                                 'src/engines/siglus/player.ts',
+                                // Global/stage dispatch entry (slice 08).
+                                'src/engines/siglus/command-router.ts',
                                 'src/engines/siglus/display.ts',
                                 'src/engines/siglus/display-stage.ts',
+                                // Object compositing leaf (slice 10).
+                                'src/engines/siglus/display-compositor.ts',
                                 'src/engines/siglus/display-message-flow.ts',
                               ]
                             : anchorId === 'dispatcher.object'
                               ? [
                                   'src/engines/siglus/player.ts',
+                                  'src/engines/siglus/command-router.ts',
                                   'src/engines/siglus/object-commands.ts',
                                   'src/engines/siglus/object-create-commands.ts',
                                   'src/engines/siglus/object-event-commands.ts',
                                   'src/engines/siglus/object-media-commands.ts',
                                   'src/engines/siglus/display-stage.ts',
+                                  'src/engines/siglus/display-compositor.ts',
                                 ]
                               : anchorId === 'dispatcher.global'
                                 ? [
                                     'src/engines/siglus/player.ts',
+                                    'src/engines/siglus/command-router.ts',
                                     'src/engines/siglus/scene-runner.ts',
                                     'src/engines/siglus/save-restore.ts',
                                   ]
@@ -2723,6 +2775,39 @@ export function buildLedger({
       tsLinks.push({file: 'src/engines/siglus/player.ts'});
       if (objectKey && schema !== 'OBJECT.CNT')
         tsLinks.push({file: 'src/engines/siglus/save-slots.ts'});
+    }
+    // Slice 08-11 reader relinks: keys whose actual readers moved into the
+    // extracted modules must pin those files in tsLinks (and, via
+    // verified-evidence snapshots, in source/dependency hashes) or a reader
+    // edit would never stale the entry. Readers verified by literal search:
+    // command-router.ts (TWITTER.OVERLAP_IMAGE, SHAKE.*, MWND.ORDER),
+    // player-bootstrap.ts (GAMENAME/GAMEID in openSiglusGame, CALL_FLAG.CNT
+    // in siglusCaptureFileCommand), display-compositor.ts +
+    // display-message-flow.ts (COLOR_TABLE helpers), display-message-flow.ts
+    // (FONT_FILE enumeration in siglusPrepareFonts, WAKU BTN frame actions
+    // in siglusPrepareFrameActions).
+    const SLICE08_11_GAMEEXE_READERS = {
+      'TWITTER.OVERLAP_IMAGE': ['src/engines/siglus/command-router.ts'],
+      'SHAKE.CNT': ['src/engines/siglus/command-router.ts'],
+      'SHAKE.NNN': ['src/engines/siglus/command-router.ts'],
+      'MWND.ORDER': ['src/engines/siglus/command-router.ts'],
+      GAMENAME: ['src/engines/siglus/player-bootstrap.ts'],
+      GAMEID: ['src/engines/siglus/player-bootstrap.ts'],
+      'CALL_FLAG.CNT': ['src/engines/siglus/player-bootstrap.ts'],
+      'COLOR_TABLE.NNN': [
+        'src/engines/siglus/display-compositor.ts',
+        'src/engines/siglus/display-message-flow.ts',
+      ],
+      'FONT_FILE.NNN.NAME': ['src/engines/siglus/display-message-flow.ts'],
+      'FONT_FILE.CNT': ['src/engines/siglus/display-message-flow.ts'],
+    };
+    const sliceReaders =
+      SLICE08_11_GAMEEXE_READERS[schema] ??
+      (/^WAKU\.NNN\.BTN\.NNN\.(?:ACTION|CALL|CUT_NO|FILE|POS|SE|TYPE)$/.test(schema)
+        ? ['src/engines/siglus/display-message-flow.ts']
+        : []);
+    for (const f of sliceReaders) {
+      if (!tsLinks.some((l) => l.file === f)) tsLinks.push({file: f});
     }
     const tokens = schema.split('.').filter((t) => t !== 'NNN');
     const last = tokens.at(-1);

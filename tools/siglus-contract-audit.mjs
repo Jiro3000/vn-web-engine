@@ -254,10 +254,16 @@ const NAMED_ARG_CONTRACTS = {
   63.314: {
     name: 'syscom.create_capture_buffer',
     handledIds: new Set([0, 1, 2, 3, 4, 5, 6, 7]),
+    // Leaf extracted to player-bootstrap.ts in slice 09 (native 1.1.141.3
+    // 0x56d510 bmp / 0x56d6a0 png): siglusCaptureFileCommand(state, member,
+    // args, named) with typed parameters, reached via syscom-commands.ts
+    // captureFileCommandOf -> SiglusPlayer.captureFileCommand delegate.
     verify: ({player, syscomCommands, playerBootstrap}) =>
       /captureFileCommand\(member, args, command\.named/.test(player) ||
       /captureFileCommandOf\(state, member, args, command\.named/.test(syscomCommands ?? '') ||
-      /siglusCaptureFileCommand\(\s*state, member, args, named/.test(playerBootstrap ?? ''),
+      /export async function siglusCaptureFileCommand\(\s*state: SiglusPlayerBootstrapState,\s*member: number,\s*args: Argument\[\],\s*named:/.test(
+        playerBootstrap ?? '',
+      ),
   },
   63.315: {
     name: 'syscom.save_capture_buffer_to_file',
@@ -265,7 +271,9 @@ const NAMED_ARG_CONTRACTS = {
     verify: ({player, syscomCommands, playerBootstrap}) =>
       /captureFileCommand\(member, args, command\.named/.test(player) ||
       /captureFileCommandOf\(state, member, args, command\.named/.test(syscomCommands ?? '') ||
-      /siglusCaptureFileCommand\(\s*state, member, args, named/.test(playerBootstrap ?? ''),
+      /export async function siglusCaptureFileCommand\(\s*state: SiglusPlayerBootstrapState,\s*member: number,\s*args: Argument\[\],\s*named:/.test(
+        playerBootstrap ?? '',
+      ),
   },
   'object:120': {
     name: 'object.create_movie',
@@ -899,8 +907,15 @@ const GAMEEXE_TEMPLATE_READERS = [
   },
   {
     re: /^FONT_FILE\.NNN\.NAME$/,
+    // Extracted to display-message-flow.ts in slice 11: siglusPrepareFonts
+    // (native 1.1.141.3 0x6beb80 font enumeration, FONT_FILE registration
+    // at 0x6bee6c) iterates state.config with the escaped regex literal
+    // /^FONT_FILE\.\d+\.NAME$/, so the pattern must match the escaped
+    // source text, not a bare `FONT_FILE.` substring.
     verify: ({display, displayMessageFlow}) =>
-      /FONT_FILE\./.test(displayMessageFlow ?? '') || /FONT_FILE/.test(display),
+      (/siglusPrepareFonts/.test(displayMessageFlow ?? '') &&
+        /FONT_FILE\\\.\\d\+\\\.NAME/.test(displayMessageFlow ?? '')) ||
+      /FONT_FILE\\\.\\d\+\\\.NAME/.test(display),
   },
   {re: /^ICON\.NNN\.(?:CNT|FILE|SPEED)$/, verify: ({mwnd}) => /ICON\.\$\{/.test(mwnd)},
   {
@@ -1768,13 +1783,22 @@ sources.objectCommandsAll = [
 
 // Zero-blind-spot guard: every src/engines/siglus/*.ts module on disk must be
 // loaded above. A newly extracted module that is not added here fails loudly
-// instead of silently escaping the named/overload/state/Gameexe audits.
+// instead of silently escaping the named/overload/state/Gameexe audits. The
+// filename-mention check complements the content check: a module whose text
+// happens to duplicate another loaded module still needs its own explicit
+// load entry naming the file.
 {
   const loaded = new Set(Object.values(sources));
+  const auditText = fs.readFileSync(new URL(import.meta.url), 'utf8');
   for (const f of fs
     .readdirSync(SIGLUS_DIR)
     .filter((n) => n.endsWith('.ts'))
     .sort()) {
+    if (!auditText.includes(`'${f}'`)) {
+      throw new Error(
+        `siglus-contract-audit blind spot: src/engines/siglus/${f} has no explicit load entry`,
+      );
+    }
     if (!loaded.has(fs.readFileSync(path.join(SIGLUS_DIR, f), 'utf8'))) {
       throw new Error(
         `siglus-contract-audit blind spot: src/engines/siglus/${f} is not loaded into sources`,
