@@ -374,6 +374,30 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   // rendering stays credited to display.ts + display-compositor.ts
   // while the presenter module itself is loaded here (zero blind spots).
   const displayWebglSrc = loadExtracted('display-webgl.ts');
+  // WebGL2 presenter subtree (Phase 5 slice 12): display-webgl.ts reaches
+  // the stage through webgl/composer.ts (batched GL compositor) fed by
+  // webgl/frame-clock.ts snapshots, with shaders/texture-cache/transforms
+  // as its GL leaves, webgl/wipes.ts for transitions and webgl/hit-test.ts
+  // for GL picking (display.ts imports). No dispatch root of their own:
+  // the presenter-presence check at the root-6 branch below corroborates
+  // the display-webgl credit instead of crediting a handler here.
+  const webglComposerSrc = loadExtracted('webgl/composer.ts');
+  const webglFrameClockSrc = loadExtracted('webgl/frame-clock.ts');
+  const webglHitTestSrc = loadExtracted('webgl/hit-test.ts');
+  const webglShadersSrc = loadExtracted('webgl/shaders.ts');
+  const webglTextureCacheSrc = loadExtracted('webgl/texture-cache.ts');
+  const webglTransformsSrc = loadExtracted('webgl/transforms.ts');
+  const webglTypesSrc = loadExtracted('webgl/types.ts');
+  const webglWipesSrc = loadExtracted('webgl/wipes.ts');
+  const webglPresenterSeen =
+    webglComposerSrc.includes('SiglusWebGl2Compositor') &&
+    webglFrameClockSrc.includes('evaluateSiglusSceneFrame') &&
+    webglHitTestSrc.includes('siglusHitTestDrawObjects') &&
+    webglShadersSrc.includes('SIGLUS_FRAGMENT_SHADER_SOURCE') &&
+    webglTextureCacheSrc.includes('SiglusTextureCache') &&
+    webglTransformsSrc.includes('siglusObjectMvpMatrix') &&
+    webglTypesSrc.includes('SiglusRenderQuad') &&
+    webglWipesSrc.includes('SiglusWebGl2WipePresenter');
   // display-message-flow.ts (slice 11) has no dispatch root of its own:
   // appendRun/prepareFrameActions/selectMessageWindow/prepareFonts are
   // display-internal leaves reached via scene-runner/display methods, so
@@ -810,7 +834,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     sceneRunnerSrc.includes('siglusRenderObjects(') &&
     playerSrc.includes('siglusRenderObjects(') &&
     (displayCompositorSrc.includes('export async function siglusShow(') ||
-      displayWebglSrc.includes('export function siglusPresentWebGlScene('))
+      displayWebglSrc.includes('export function siglusPresentWebGlScene(') ||
+      webglPresenterSeen)
   ) {
     // disp (root 6): object rendering delegates to scene-runner.ts, whose
     // display.show/showSystemObjects leaves live in display-compositor.ts
@@ -1543,6 +1568,10 @@ function scanSiglusWorkspace() {
   // (installation-markers.ts platform detection, wipe-wasm-binary.ts
   // generated embedded wasm bytes) so staleness checks never miss a file.
   collectDir(SIGLUS_ENGINE_DIR, 'src/engines/siglus');
+  // Slice 12: pin the WebGL2 presenter subtree dynamically so staleness
+  // invalidation covers webgl/*.ts exactly like the top-level modules.
+  const webglDir = path.join(SIGLUS_ENGINE_DIR, 'webgl');
+  if (fs.existsSync(webglDir)) collectDir(webglDir, 'src/engines/siglus/webgl');
   collectDir(SIGLUS_FORMAT_DIR, 'src/formats/siglus');
 
   const testFiles = fs
@@ -3062,7 +3091,11 @@ export function checkLedger(ledgerPath = LEDGER_OUT_PATH, {strictStale = false} 
   // Zero-blind-spot check: every Siglus TS module on disk must be pinned.
   // An extracted module missing from sourcePins would escape staleness
   // invalidation entirely (the ledger would never notice it changed).
-  for (const absDir of [SIGLUS_ENGINE_DIR, SIGLUS_FORMAT_DIR]) {
+  for (const absDir of [
+    SIGLUS_ENGINE_DIR,
+    path.join(SIGLUS_ENGINE_DIR, 'webgl'),
+    SIGLUS_FORMAT_DIR,
+  ]) {
     if (!fs.existsSync(absDir)) continue;
     for (const name of fs.readdirSync(absDir).sort()) {
       if (name.startsWith('._') || !name.endsWith('.ts')) continue;

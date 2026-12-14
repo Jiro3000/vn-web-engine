@@ -1754,6 +1754,17 @@ const sources = {
   displayStage: fs.readFileSync(path.join(SIGLUS_DIR, 'display-stage.ts'), 'utf8'),
   displayCompositor: fs.readFileSync(path.join(SIGLUS_DIR, 'display-compositor.ts'), 'utf8'),
   displayWebgl: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl.ts'), 'utf8'),
+  // WebGL2 presenter modules (Phase 5 slice 12): loaded so their shader,
+  // blend, transform and wipe contracts are audited alongside the DOM
+  // display leaves instead of escaping as a blind spot.
+  webglComposer: fs.readFileSync(path.join(SIGLUS_DIR, 'webgl/composer.ts'), 'utf8'),
+  webglFrameClock: fs.readFileSync(path.join(SIGLUS_DIR, 'webgl/frame-clock.ts'), 'utf8'),
+  webglHitTest: fs.readFileSync(path.join(SIGLUS_DIR, 'webgl/hit-test.ts'), 'utf8'),
+  webglShaders: fs.readFileSync(path.join(SIGLUS_DIR, 'webgl/shaders.ts'), 'utf8'),
+  webglTextureCache: fs.readFileSync(path.join(SIGLUS_DIR, 'webgl/texture-cache.ts'), 'utf8'),
+  webglTransforms: fs.readFileSync(path.join(SIGLUS_DIR, 'webgl/transforms.ts'), 'utf8'),
+  webglTypes: fs.readFileSync(path.join(SIGLUS_DIR, 'webgl/types.ts'), 'utf8'),
+  webglWipes: fs.readFileSync(path.join(SIGLUS_DIR, 'webgl/wipes.ts'), 'utf8'),
   displayMessageFlow: fs.readFileSync(path.join(SIGLUS_DIR, 'display-message-flow.ts'), 'utf8'),
   // Modules extracted in slices 01-20 that predate the sources map above;
   // loaded so no extracted handler is a contract-audit blind spot.
@@ -1806,6 +1817,25 @@ sources.objectCommandsAll = [
     if (!loaded.has(fs.readFileSync(path.join(SIGLUS_DIR, f), 'utf8'))) {
       throw new Error(
         `siglus-contract-audit blind spot: src/engines/siglus/${f} is not loaded into sources`,
+      );
+    }
+  }
+  // Slice 12: the WebGL2 presenter subtree gets the same zero-blind-spot
+  // guard — every src/engines/siglus/webgl/*.ts module must be loaded
+  // above with an explicit quoted path entry.
+  const webglDir = path.join(SIGLUS_DIR, 'webgl');
+  for (const f of fs
+    .readdirSync(webglDir)
+    .filter((n) => n.endsWith('.ts'))
+    .sort()) {
+    if (!auditText.includes(`'webgl/${f}'`)) {
+      throw new Error(
+        `siglus-contract-audit blind spot: src/engines/siglus/webgl/${f} has no explicit load entry`,
+      );
+    }
+    if (!loaded.has(fs.readFileSync(path.join(webglDir, f), 'utf8'))) {
+      throw new Error(
+        `siglus-contract-audit blind spot: src/engines/siglus/webgl/${f} is not loaded into sources`,
       );
     }
   }

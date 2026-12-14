@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-14T10:05:16.322Z",
+  "generatedAt": "2026-12-14T10:34:02.247Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -134,6 +134,14 @@
     "src/engines/siglus/wipe-wasm.ts": "7de3e06f4fc9caebbb0fc41f0ffb13986c750aafbbbdbca01ca5b8711800158a",
     "src/engines/siglus/wipe.ts": "ed5f439e1bba4c2eb3ba27c4752b8952ca034e0a17d30a9c20f2f5b4ccaa0f6a",
     "src/engines/siglus/world-state.ts": "77d915881403f0cc4a043fa20358e14ce88ba78a9fb3c6a63a8c6d7cf7ab9d4b",
+    "src/engines/siglus/webgl/composer.ts": "78b5b76eb6d32615ff884112b6deec67c64981885b26586fbc78189ca7610248",
+    "src/engines/siglus/webgl/frame-clock.ts": "b65b7324f9cacf7e4c7159503dce9eb1acae3df65ebec46d160f1ac2abd3aaa3",
+    "src/engines/siglus/webgl/hit-test.ts": "f0fc3fe56d84ddbf38c43b1e7ee1554f38213172894f24e3aace7eeb8330df72",
+    "src/engines/siglus/webgl/shaders.ts": "ade00576ef9f652505d86dedd21e6da56505da448edfc74298b2d6f811c81324",
+    "src/engines/siglus/webgl/texture-cache.ts": "b301532f3a820e22c59c3f4feccaecb11e595f8c4896180bb1bca0ca741171b1",
+    "src/engines/siglus/webgl/transforms.ts": "bfac2ff2800d911aee76229c85ad0bfb03216f16bed5bb487273d789dd13443b",
+    "src/engines/siglus/webgl/types.ts": "7913e49e6511787e0fcd8722bb07d4afb47ea49eef392804f3cc8865588dbef3",
+    "src/engines/siglus/webgl/wipes.ts": "e5c0f48008a349d1bb5acbd5853bcb92f9fc593dc05dbaa601f5f6f26d5d1941",
     "src/formats/siglus/cgtable.ts": "dee9fccd2fdaf96a016b4e0266809025bb07dcc5552f2e1f9605b17c04ee7938",
     "src/formats/siglus/compression.ts": "4f4c71b405b046c724d0c0dec03a726265d0d1cea34a52edfd492739c259e2e9",
     "src/formats/siglus/dbs.ts": "a29f71cd60c1adf1c418d6700c9f94d9f348f6b97c13434ed58a08c1fe656d9b",
@@ -2990,6 +2998,7 @@
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-webgl-composer.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-wipe-pipeline.test.mjs"
       ],
@@ -3674,6 +3683,7 @@
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
         "tests/siglus-webgl-hit-test.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",
         "tests/siglus-wipe-pipeline.test.mjs"
       ],
@@ -4413,6 +4423,7 @@
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
         "tests/siglus-webgl-hit-test.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-texture-cache.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",
         "tests/siglus-webgl-wipes.test.mjs",
@@ -4971,6 +4982,7 @@
         "tests/siglus-vm-formats-parity.test.mjs",
         "tests/siglus-webgl-composer.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-texture-cache.test.mjs",
         "tests/siglus-webgl-wipes.test.mjs",
@@ -5562,6 +5574,7 @@
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
         "tests/siglus-webgl-hit-test.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-texture-cache.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",
@@ -6337,7 +6350,11 @@
           "src/engines/siglus/object-event-commands.ts": "7e209f4785b031ebec4bd935577bd5cab6228efea8d562f07267e35d21177656",
           "src/engines/siglus/display-stage.ts": "b1490d0295bd87d4bf277719a4d45e01ab71cd9e7caa12785dcc0daaaae96cd1",
           "src/engines/siglus/display-compositor.ts": "cdd6d515763cd7a71cbf891cdb4b7281fd149b2de1fbe99e5749f3cfeba0fcbc",
-          "src/engines/siglus/command-router.ts": "b408a3ecf6cb4b34ad350bd5364c7fcd57f96f45e54d4b03ecdddbfdd48a1efb"
+          "src/engines/siglus/command-router.ts": "b408a3ecf6cb4b34ad350bd5364c7fcd57f96f45e54d4b03ecdddbfdd48a1efb",
+          "src/engines/siglus/webgl/composer.ts": "78b5b76eb6d32615ff884112b6deec67c64981885b26586fbc78189ca7610248",
+          "src/engines/siglus/webgl/frame-clock.ts": "b65b7324f9cacf7e4c7159503dce9eb1acae3df65ebec46d160f1ac2abd3aaa3",
+          "src/engines/siglus/webgl/shaders.ts": "ade00576ef9f652505d86dedd21e6da56505da448edfc74298b2d6f811c81324",
+          "src/engines/siglus/webgl/texture-cache.ts": "b301532f3a820e22c59c3f4feccaecb11e595f8c4896180bb1bca0ca741171b1"
         },
         "sourceRegions": [
           {
@@ -7330,6 +7347,7 @@
         "tests/siglus-webgl-composer.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
         "tests/siglus-webgl-hit-test.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-wipes.test.mjs"
       ],
       "commentHints": [
@@ -7659,6 +7677,7 @@
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
         "tests/siglus-webgl-hit-test.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",
         "tests/siglus-webgl-wipes.test.mjs"
@@ -7863,6 +7882,7 @@
         "tests/siglus-system-commands.test.mjs",
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-hit-test.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs"
       ],
       "commentHints": [
@@ -8092,6 +8112,7 @@
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
         "tests/siglus-webgl-hit-test.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-texture-cache.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",
@@ -8374,7 +8395,11 @@
           "src/engines/siglus/display-stage.ts": "b1490d0295bd87d4bf277719a4d45e01ab71cd9e7caa12785dcc0daaaae96cd1",
           "src/engines/siglus/command-router.ts": "b408a3ecf6cb4b34ad350bd5364c7fcd57f96f45e54d4b03ecdddbfdd48a1efb",
           "src/engines/siglus/display-message-flow.ts": "a587bf0c6cffc04f3422c02fc1a197e69fa6ae7edc23e29fb01a375c6f8cbd65",
-          "src/engines/siglus/display-compositor.ts": "cdd6d515763cd7a71cbf891cdb4b7281fd149b2de1fbe99e5749f3cfeba0fcbc"
+          "src/engines/siglus/display-compositor.ts": "cdd6d515763cd7a71cbf891cdb4b7281fd149b2de1fbe99e5749f3cfeba0fcbc",
+          "src/engines/siglus/webgl/composer.ts": "78b5b76eb6d32615ff884112b6deec67c64981885b26586fbc78189ca7610248",
+          "src/engines/siglus/webgl/frame-clock.ts": "b65b7324f9cacf7e4c7159503dce9eb1acae3df65ebec46d160f1ac2abd3aaa3",
+          "src/engines/siglus/webgl/shaders.ts": "ade00576ef9f652505d86dedd21e6da56505da448edfc74298b2d6f811c81324",
+          "src/engines/siglus/webgl/texture-cache.ts": "b301532f3a820e22c59c3f4feccaecb11e595f8c4896180bb1bca0ca741171b1"
         },
         "dependencyHashes": {
           "src/engines/siglus/object-properties.ts": "06ad73745a862ba94c4bc0e87085a17af8cfedbbae0b184e05e906178f7bdd66",
@@ -8559,6 +8584,7 @@
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
         "tests/siglus-webgl-hit-test.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-texture-cache.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",
@@ -9146,6 +9172,13 @@
           "va": "0x56e560",
           "versionHint": null,
           "text": "// Stage worlds (member 8 -> receiver 0x56e560; also excall.back/front via 0x54d195..0x54d1f7 -> 0x566580):"
+        },
+        {
+          "file": "src/engines/siglus/webgl/transforms.ts",
+          "line": 894,
+          "va": "0x56e560",
+          "versionHint": null,
+          "text": "* dispatcher 0x56e560 props 0..8). `custom` is the mode flag"
         }
       ],
       "nativeEvidence": [
@@ -15635,7 +15668,8 @@
           "src/engines/siglus/object-text.ts": "ce89070ce9cfc4d53abdc0635f42272c235367ead664790ece478a79b479050a",
           "src/engines/siglus/display-object-render.ts": "1d48d01aeeda7272632b4d990b72e0752a05a992491cddadb28308579177d718",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/display-compositor.ts": "cdd6d515763cd7a71cbf891cdb4b7281fd149b2de1fbe99e5749f3cfeba0fcbc"
+          "src/engines/siglus/display-compositor.ts": "cdd6d515763cd7a71cbf891cdb4b7281fd149b2de1fbe99e5749f3cfeba0fcbc",
+          "src/engines/siglus/webgl/composer.ts": "78b5b76eb6d32615ff884112b6deec67c64981885b26586fbc78189ca7610248"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -15892,7 +15926,9 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/display-compositor.ts": "cdd6d515763cd7a71cbf891cdb4b7281fd149b2de1fbe99e5749f3cfeba0fcbc"
+          "src/engines/siglus/display-compositor.ts": "cdd6d515763cd7a71cbf891cdb4b7281fd149b2de1fbe99e5749f3cfeba0fcbc",
+          "src/engines/siglus/webgl/composer.ts": "78b5b76eb6d32615ff884112b6deec67c64981885b26586fbc78189ca7610248",
+          "src/engines/siglus/webgl/frame-clock.ts": "b65b7324f9cacf7e4c7159503dce9eb1acae3df65ebec46d160f1ac2abd3aaa3"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -40289,6 +40325,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-audit-invariants.test.mjs"
       ],
       "nativeEvidence": [
