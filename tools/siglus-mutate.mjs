@@ -87,6 +87,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-player-bootstrap.test.mjs',
   'tests/siglus-save-equivalence.test.mjs',
   'tests/siglus-screen-effects.test.mjs',
+  'tests/siglus-webgl-frame-clock.test.mjs',
   'tests/siglus-vm-formats-parity.test.mjs',
   'tests/siglus-wipe-pipeline.test.mjs',
   'tests/siglus-dom-input-parity.test.mjs',
