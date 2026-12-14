@@ -968,6 +968,10 @@ export class SiglusWebGl2WipePresenter {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, surface.framebuffer);
     gl.viewport(0, 0, pair.width, pair.height);
+    // A clipped composer flush on the shared context may have left
+    // the scissor test enabled; the capture clear must cover the
+    // whole stage-sized target.
+    gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     this.capturePair = pair;
@@ -1144,6 +1148,9 @@ export class SiglusWebGl2WipePresenter {
     gl.bindFramebuffer(gl.FRAMEBUFFER, target?.framebuffer ?? null);
     gl.viewport(0, 0, target?.width ?? input.width, target?.height ?? input.height);
     gl.disable(gl.BLEND);
+    // The fullscreen present must not be clipped by scissor state a
+    // clipped composer flush left on the shared context.
+    gl.disable(gl.SCISSOR_TEST);
     gl.useProgram(this.program!);
     gl.bindVertexArray(this.vao);
     // Texture units: 0 front, 1 back, 2 mask (white fallback when unused).

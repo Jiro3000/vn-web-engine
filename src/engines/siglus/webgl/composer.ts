@@ -659,6 +659,10 @@ export class SiglusWebGl2Compositor {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
     if (options.clear !== false) {
+      // A clipped flush from the previous frame may have left the
+      // scissor test enabled; the frame clear must cover the whole
+      // framebuffer regardless of leftover clip state.
+      gl.disable(gl.SCISSOR_TEST);
       const [r, g, b, a] = options.clearColor ?? [0, 0, 0, 255];
       gl.clearColor(r / 255, g / 255, b / 255, a / 255);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -940,6 +944,9 @@ export class SiglusWebGl2Compositor {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, entry.framebuffer);
     gl.viewport(0, 0, this.frame.width, this.frame.height);
+    // The just-flushed batch may have left its scissor enabled; the
+    // group FBO clear must cover the whole stage-sized target.
+    gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
   }

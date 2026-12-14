@@ -834,6 +834,25 @@ test('flush reasons: texture, blend, shader and clip each split the batch exactl
   }
 });
 
+test('frame clear is not clipped by leftover scissor state from a clipped flush', () => {
+  const {gl, comp} = makeComposer();
+  const a = texRef(gl);
+  comp.beginFrame(100, 50);
+  comp.drawQuad({
+    texture: a,
+    corners: corners(0, 0, 10, 10),
+    dstClip: {left: 10, top: 10, right: 60, bottom: 40},
+  });
+  comp.endFrame();
+  assert.equal(gl.scissorEnabled, true, 'clipped flush leaves scissor enabled');
+  comp.beginFrame(100, 50);
+  assert.equal(gl.scissorEnabled, false, 'beginFrame disables leftover scissor before clear');
+  comp.endFrame();
+  comp.dispose();
+  deleteCallerTextures(gl, a);
+  assertComposerZeroLeak(gl);
+});
+
 test('capacity flush splits at maxQuadsPerBatch', () => {
   const {gl, comp} = makeComposer({maxQuadsPerBatch: 2});
   const a = texRef(gl);

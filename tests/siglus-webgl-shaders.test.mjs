@@ -22,6 +22,15 @@ import {
   siglusShadePixel,
   siglusToneCurveIndex,
 } from '../dist/engines/siglus/webgl/shaders.js';
+import {SIGLUS_COMPOSER_VA} from '../dist/engines/siglus/webgl/composer.js';
+import {SIGLUS_WIPE_VA} from '../dist/engines/siglus/webgl/wipes.js';
+import {
+  SIGLUS_WEBGL_PROBE_CATEGORIES,
+  SIGLUS_WEBGL_PROBE_VA,
+  buildSiglusWebGlProbeFixture,
+  createSeededRandom,
+  pageMain as siglusWebGlProbePageMain,
+} from '../tools/probe-siglus-webgl2.mjs';
 
 /**
  * WebGL shader tests: PE pins for the native HLSL strings, constant
@@ -437,4 +446,80 @@ test('blend oracle: straight-alpha GL equations for all five modes', () => {
   assert.equal(siglusFloatToByte(0.5), 128);
   assert.equal(siglusFloatToByte(-1), 0);
   assert.equal(siglusFloatToByte(2), 255);
+});
+
+test('synthetic WebGL2 probe fixture: deterministic generated patterns only', () => {
+  const fixture = buildSiglusWebGlProbeFixture();
+  assert.deepEqual(fixture, buildSiglusWebGlProbeFixture(), 'fixture build is deterministic');
+  assert.deepEqual(fixture.stage, {width: 64, height: 48});
+  for (const [name, width, height] of [
+    ['sprite', 32, 24],
+    ['front', 32, 24],
+    ['back', 32, 24],
+    ['mask', 16, 12],
+  ]) {
+    assert.equal(fixture[name].width, width, `${name} width`);
+    assert.equal(fixture[name].height, height, `${name} height`);
+    assert.equal(fixture[name].data.length, width * height * 4, `${name} data length`);
+    assert.ok(
+      fixture[name].data.every((b) => Number.isInteger(b) && b >= 0 && b <= 255),
+      `${name} bytes are all in 0..255`,
+    );
+  }
+  // Hand-picked edge texels lead the sprite pattern (alpha 0/1/255 edges
+  // and the canonical [200,100,50] oracle colours).
+  assert.deepEqual(fixture.sprite.data.slice(0, 32), fixture.handpickedTexels.flat());
+  assert.deepEqual(fixture.handpickedTexels[0], [200, 100, 50, 255]);
+  assert.deepEqual(fixture.handpickedTexels[2], [0, 0, 0, 0]);
+  assert.equal(fixture.wipeMask.values.length, 32 * 24);
+  assert.ok(fixture.wipeMask.values.every((b) => b >= 0 && b <= 255));
+  for (const curve of Object.values(fixture.toneCurves)) {
+    assert.equal(curve.channels.length, 3);
+    for (const channelTable of curve.channels) assert.equal(channelTable.length, 256);
+  }
+  assert.deepEqual(fixture.toneCurves.identity.channels[0].slice(0, 4), [0, 1, 2, 3]);
+  assert.deepEqual(fixture.toneCurves.inverted.channels[0].slice(0, 4), [255, 254, 253, 252]);
+  assert.equal(fixture.toneCurves.gamma.monochrome, 0.35);
+  // The seeded generator is a pure function of its seed.
+  const a = createSeededRandom(0x516c75);
+  const b = createSeededRandom(0x516c75);
+  assert.deepEqual([a(), a(), a()], [b(), b(), b()]);
+});
+
+test('WebGL2 probe VA pins match the dist shader/composer/wipe exports', () => {
+  assert.equal(SIGLUS_WEBGL_PROBE_VA.stageA, SIGLUS_SHADER_SOURCE_VA.mrbd);
+  assert.equal(SIGLUS_WEBGL_PROBE_VA.stageA, 0xa83fa0);
+  assert.equal(SIGLUS_WEBGL_PROBE_VA.stageB, SIGLUS_SHADER_SOURCE_VA.rgb);
+  assert.equal(SIGLUS_WEBGL_PROBE_VA.stageB, 0xa840c0);
+  assert.equal(SIGLUS_WEBGL_PROBE_VA.effectCompose, SIGLUS_COMPOSER_VA.effectCompose);
+  assert.equal(SIGLUS_WEBGL_PROBE_VA.effectCompose, 0x637ef0);
+  assert.equal(SIGLUS_WEBGL_PROBE_VA.blendSetter, SIGLUS_COMPOSER_VA.blendSetter);
+  assert.equal(SIGLUS_WEBGL_PROBE_VA.blendSetter, 0x70e010);
+  assert.equal(SIGLUS_WEBGL_PROBE_VA.softnessTable, SIGLUS_WIPE_VA.softnessTable);
+  assert.equal(SIGLUS_WEBGL_PROBE_VA.softnessTable, 0x61c210);
+  assert.equal(SIGLUS_WEBGL_PROBE_VA.softnessTableSecond, SIGLUS_WIPE_VA.softnessTableSecond);
+});
+
+test('WebGL2 probe covers every required category and stays synthetic', () => {
+  assert.deepEqual([...SIGLUS_WEBGL_PROBE_CATEGORIES], [
+    'shader-compile-link',
+    'stage-color-0xa83fa0',
+    'blend-modes',
+    'stage-effects-0x637ef0',
+    'tonecurve-lut',
+    'mask-clip',
+    'transform-3d-rotate-scale-center',
+    'wipe-softness-0x61c210',
+    'straight-alpha-no-premultiply',
+  ]);
+  assert.equal(typeof siglusWebGlProbePageMain, 'function');
+  const source = fs.readFileSync(
+    new URL('../tools/probe-siglus-webgl2.mjs', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes('runSyntheticBrowserProbe'), 'probe uses the synthetic harness');
+  assert.ok(source.includes('UNPACK_PREMULTIPLY_ALPHA_WEBGL'), 'probe uploads straight alpha');
+  for (const forbidden of ['captureScreenshot', 'toDataURL', 'Page.capture', 'screenshot()']) {
+    assert.equal(source.includes(forbidden), false, `probe must not contain ${forbidden}`);
+  }
 });

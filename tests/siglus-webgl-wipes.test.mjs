@@ -463,6 +463,7 @@ const GL_CONSTANTS = {
   FRAMEBUFFER_COMPLETE: 0x8d40,
   COLOR_BUFFER_BIT: 0x4000,
   BLEND: 0x0be2,
+  SCISSOR_TEST: 0x0c11,
   UNPACK_PREMULTIPLY_ALPHA_WEBGL: 0x9241,
   UNPACK_FLIP_Y_WEBGL: 0x9240,
   UNPACK_ALIGNMENT: 0x0cf5,
@@ -501,6 +502,7 @@ class MockGl {
     this.framebuffer = null;
     this.viewportRect = null;
     this.blendEnabled = true;
+    this.scissorEnabled = false;
     this.uniforms = new Map();
     this.attribs = new Map();
   }
@@ -707,6 +709,7 @@ class MockGl {
   }
   disable(cap) {
     if (cap === this.BLEND) this.blendEnabled = false;
+    else if (cap === this.SCISSOR_TEST) this.scissorEnabled = false;
     else throw new Error(`strict mock: unexpected disable ${cap}`);
   }
   clearColor(r, g, b, a) {
