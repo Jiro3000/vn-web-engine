@@ -471,6 +471,8 @@ interface FrameState {
   readonly width: number;
   readonly height: number;
   readonly ortho: Float32Array;
+  /** Enclosing render target (null = the canvas default framebuffer). */
+  readonly framebuffer: WebGLFramebuffer | null;
 }
 
 function assertFinite(value: number, name: string): void {
@@ -678,6 +680,12 @@ export class SiglusWebGl2Compositor {
     options: {
       readonly clearColor?: readonly [number, number, number, number];
       readonly clear?: boolean;
+      /**
+       * Enclosing render target (default null = canvas). Live GPU
+       * wipes render each stage page into a wipe-presenter FBO here
+       * (front/back pages of the native stage swap 0x616060).
+       */
+      readonly framebuffer?: WebGLFramebuffer | null;
     } = {},
   ): void {
     this.assertUsable();
@@ -686,7 +694,7 @@ export class SiglusWebGl2Compositor {
       throw new TypeError('Siglus compositor frame size must be positive integers');
     }
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, options.framebuffer ?? null);
     gl.viewport(0, 0, width, height);
     if (options.clear !== false) {
       // A clipped flush from the previous frame may have left the
@@ -717,7 +725,7 @@ export class SiglusWebGl2Compositor {
       0,
       1,
     ]);
-    this.frame = {width, height, ortho};
+    this.frame = {width, height, ortho, framebuffer: options.framebuffer ?? null};
     this.groups.length = 0;
     this.currentClip = null;
     this.frames++;
@@ -1044,6 +1052,8 @@ export class SiglusWebGl2Compositor {
       readonly screenEffect?: boolean;
       readonly rangedEffects?: readonly SiglusComposerRangedEffect[];
       readonly clearColor?: readonly [number, number, number, number];
+      /** Enclosing render target (default null = canvas); see beginFrame. */
+      readonly framebuffer?: WebGLFramebuffer | null;
     } = {},
   ): void {
     this.assertUsable();
@@ -1068,6 +1078,7 @@ export class SiglusWebGl2Compositor {
     try {
       this.beginFrame(width, height, {
         ...(options.clearColor ? {clearColor: options.clearColor} : {}),
+        ...(options.framebuffer !== undefined ? {framebuffer: options.framebuffer} : {}),
       });
       for (const quad of scene.quads)
         this.drawSceneQuad(quad, resolvers, screenBytes, screenOffset, options.rangedEffects);
@@ -1523,7 +1534,7 @@ export class SiglusWebGl2Compositor {
 
   private currentTarget(): WebGLFramebuffer | null {
     const group = this.groups[this.groups.length - 1];
-    return group ? group.entry.framebuffer : null;
+    return group ? group.entry.framebuffer : (this.frame?.framebuffer ?? null);
   }
 
   private lastFrameWidth(): number {

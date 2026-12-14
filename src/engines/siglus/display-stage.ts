@@ -85,8 +85,14 @@ import {
 } from './display-input.js';
 import {siglusEndLayerEffects, type SiglusDisplayQuakeState} from './display-quake.js';
 import {
+  siglusFinishWebGlWipe,
   siglusRegisterWebGlSkippedGraphic,
+  siglusStartWebGlWipe,
   siglusWebGlDomSkipLive,
+  siglusWebGlWipeSourceForStageSpec,
+  type SiglusDisplayWebGlState,
+  type SiglusLiveWebGlWipe,
+  type SiglusWebGlWipeRequest,
 } from './display-webgl.js';
 
 export type SiglusStageWipeSpec = FanWipe | CustomMaskWipe;
@@ -137,6 +143,13 @@ export interface SiglusDisplayStageState {
   /** Live WebGL2 presenter (display-webgl.ts), when GL is active. */
   webglPresenter?: unknown;
   webglCanvas?: HTMLElement;
+  /**
+   * Pending live-GPU-wipe request stashed by SiglusDisplay.show /
+   * setBackground and consumed by siglusReplaceLayer below; the
+   * active session (display-webgl.ts) while a GPU wipe composites.
+   */
+  webglWipeRequest?: SiglusWebGlWipeRequest;
+  webglWipe?: SiglusLiveWebGlWipe;
   /**
    * Loaded GAN frame tables keyed by `siglusGanSequenceKey(file,
    * sequence)`; `siglusObjectGanLayer` caches each sequence it reads
@@ -442,6 +455,9 @@ function renderScreenOf(
 }
 
 export function siglusFinishWipe(state: SiglusDisplayStageState): boolean {
+  // A live GPU wipe settles instantly on the incoming page first;
+  // DOM animations remain the fallback for DOM-owned transitions.
+  if (siglusFinishWebGlWipe(state as unknown as SiglusDisplayWebGlState)) return true;
   state.wipeAnimations ??= [];
   let finished = false;
   if (state.wipeAnimations.length) {
@@ -476,7 +492,51 @@ export async function siglusReplaceLayer(
   });
   state.background = next;
   if (duration > 0 && startTime < duration) refreshRangedOf(state);
-  if (duration > 0 && startTime < duration) {
+  // Live GPU wipe: when the display stashed its incoming GL objects
+  // (SiglusDisplay.show/setBackground), the transition composites on
+  // the WebGL2 canvas instead of a DOM/WAAPI wipe — outgoing and
+  // incoming pages were captured into the wipe presenter's FBO pair
+  // (native front/back swap 0x616060) and the rAF loop drives
+  // progress (leaf 0x630f6c..0x630ff4) while this promise waits.
+  // The outgoing DOM page leaves immediately (its pixels live on in
+  // the back FBO); the incoming DOM page mounts underneath the GL
+  // canvas. Any unsupported request falls through to the DOM wipe.
+  const wipeRequest = state.webglWipeRequest;
+  const wipeSource = wipeRequest ? siglusWebGlWipeSourceForStageSpec(fan) : undefined;
+  const gpuWipe =
+    duration > 0 && startTime < duration && wipeRequest && wipeSource
+      ? siglusStartWebGlWipe(state as unknown as SiglusDisplayWebGlState, {
+          objects: wipeRequest.objects,
+          ...(wipeRequest.background ? {background: wipeRequest.background} : {}),
+          duration,
+          source: wipeSource,
+          speedMode,
+          startTime,
+          ...(state.signal ? {signal: state.signal} : {}),
+        })
+      : undefined;
+  if (
+    wipeRequest &&
+    duration > 0 &&
+    startTime < duration &&
+    state.webglWipeRequest === wipeRequest
+  ) {
+    // Consumed by this transition (started above or DOM fallback):
+    // a later replaceLayer in the same command must not re-read it.
+    state.webglWipeRequest = undefined;
+  }
+  if (gpuWipe) {
+    state.activeWipeLayer = next;
+    try {
+      preserveFocusOf(state, () => {
+        for (const child of previous) child.remove();
+      });
+      onWipeMounted?.();
+      await gpuWipe;
+    } finally {
+      if (state.activeWipeLayer === next) state.activeWipeLayer = undefined;
+    }
+  } else if (duration > 0 && startTime < duration) {
     state.activeWipeLayer = next;
     try {
       if (fan) {

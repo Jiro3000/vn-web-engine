@@ -783,7 +783,6 @@ const GL_TEXTURE_MAG_FILTER = 0x2800;
 const GL_TEXTURE_WRAP_S = 0x2802;
 const GL_TEXTURE_WRAP_T = 0x2803;
 const GL_RGBA8 = 0x8058;
-const GL_FRAMEBUFFER_COMPLETE = 0x8d40;
 
 function assertTextureRef(ref: SiglusWipeTextureRef, name: string): void {
   if (
@@ -1357,7 +1356,7 @@ export class SiglusWebGl2WipePresenter {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
       const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      if (status !== GL_FRAMEBUFFER_COMPLETE) {
+      if (status !== gl.FRAMEBUFFER_COMPLETE) {
         gl.deleteFramebuffer(framebuffer);
         gl.deleteTexture(texture);
         throw new Error(`Siglus wipe FBO is incomplete (status 0x${status.toString(16)})`);

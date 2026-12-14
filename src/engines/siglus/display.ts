@@ -536,6 +536,8 @@ import {
   siglusCompositorOverride,
   siglusCompositorOverrideFromValue,
   siglusDisposeWebGlCompositor,
+  siglusEnsureWipePresenter,
+  siglusFinishWebGlWipe,
   siglusInitWebGlCompositor,
   siglusIsWebGlOwnedSprite,
   siglusMarkWebGlQuakesDirty,
@@ -548,10 +550,13 @@ import {
   siglusResolveWebGlLiveStageEffects,
   siglusRestoreSkippedWebGlDom,
   siglusSceneNeedsContinuousFrames,
+  siglusStartWebGlWipe,
   siglusStopWebGlFrameLoop,
   siglusWebGlCompositorStats,
   siglusWebGlDomSkipLive,
   siglusWebGlLiveQuakeUniforms,
+  siglusWebGlWipeActive,
+  siglusWebGlWipeSourceForStageSpec,
   SIGLUS_WEBGL_BACKGROUND_NAME,
   type SiglusCompositorEnv,
   type SiglusCompositorMode,
@@ -560,12 +565,15 @@ import {
   type SiglusDisplayCompositorOptions,
   type SiglusDisplayCompositorStats,
   type SiglusDisplayWebGlState,
+  type SiglusLiveWebGlWipe,
   type SiglusPresentWebGlOptions,
   type SiglusResolvedCompositorMode,
   type SiglusWebGlLiveQuakes,
   type SiglusWebGlLiveStageEffects,
   type SiglusWebGlPresenter,
   type SiglusWebGlSkipGateState,
+  type SiglusWebGlWipeRequest,
+  type SiglusWebGlWipeSettleReason,
 } from './display-webgl.js';
 export {
   createSiglusWebGlPresenter,
@@ -574,6 +582,8 @@ export {
   siglusCompositorOverride,
   siglusCompositorOverrideFromValue,
   siglusDisposeWebGlCompositor,
+  siglusEnsureWipePresenter,
+  siglusFinishWebGlWipe,
   siglusInitWebGlCompositor,
   siglusIsWebGlOwnedSprite,
   siglusMarkWebGlQuakesDirty,
@@ -586,10 +596,13 @@ export {
   siglusResolveWebGlLiveStageEffects,
   siglusRestoreSkippedWebGlDom,
   siglusSceneNeedsContinuousFrames,
+  siglusStartWebGlWipe,
   siglusStopWebGlFrameLoop,
   siglusWebGlCompositorStats,
   siglusWebGlDomSkipLive,
   siglusWebGlLiveQuakeUniforms,
+  siglusWebGlWipeActive,
+  siglusWebGlWipeSourceForStageSpec,
   SIGLUS_WEBGL_BACKGROUND_NAME,
   type SiglusCompositorEnv,
   type SiglusCompositorMode,
@@ -598,14 +611,18 @@ export {
   type SiglusDisplayCompositorOptions,
   type SiglusDisplayCompositorStats,
   type SiglusDisplayWebGlState,
+  type SiglusLiveWebGlWipe,
   type SiglusPresentWebGlOptions,
   type SiglusResolvedCompositorMode,
   type SiglusWebGlLiveQuakes,
   type SiglusWebGlLiveStageEffects,
   type SiglusWebGlPresenter,
   type SiglusWebGlSkipGateState,
+  type SiglusWebGlWipeRequest,
+  type SiglusWebGlWipeSettleReason,
 };
 import type {SiglusTextureCache} from './webgl/texture-cache.js';
+import type {SiglusWebGl2WipePresenter} from './webgl/wipes.js';
 import type {
   SiglusComposerSceneResolvers,
   SiglusWebGl2Compositor,
@@ -888,6 +905,8 @@ export class SiglusDisplay {
   private compositorFallbackReason?: string;
   private webglCanvas?: HTMLCanvasElement;
   private webglPresenter?: SiglusWebGlPresenter | null;
+  private webglWipe?: SiglusLiveWebGlWipe;
+  private webglWipeRequest?: SiglusWebGlWipeRequest;
   private webglBackground?: {name: string; graphic: Graphic};
   private webglObjects?: readonly DrawObject[];
   private webglPresented = false;
@@ -1123,6 +1142,15 @@ export class SiglusDisplay {
 
   get webGlTextureCache(): SiglusTextureCache | undefined {
     return this.webglPresenter?.textureCache;
+  }
+
+  /**
+   * Live GPU wipe presenter, created on the first GPU wipe and
+   * disposed with the compositor; undefined before that or in DOM
+   * mode (steady presents never pay its setup cost).
+   */
+  get webGlWipePresenter(): SiglusWebGl2WipePresenter | undefined {
+    return this.webglPresenter?.wipePresenter;
   }
 
   compositorStats(): SiglusDisplayCompositorStats {
@@ -2252,17 +2280,60 @@ export class SiglusDisplay {
     startTime = 0,
   ): Promise<void> {
     const list = Array.isArray(objects) ? objects : [...objects];
-    await siglusShow(
-      this as unknown as SiglusDisplayCompositorState,
-      list,
-      duration,
-      button,
-      fan,
-      speedMode,
-      startTime,
-    );
+    // Live GPU wipe candidate: siglusReplaceLayer consumes this
+    // stash at the transition mount and composites the wipe on the
+    // WebGL2 canvas (outgoing page already presented into the back
+    // FBO). A DOM wipe animation/stub already owning the stage, a
+    // failed/disposed presenter, or a zero duration keeps the DOM
+    // transition exactly as before.
+    let wipeRequest: SiglusWebGlWipeRequest | undefined;
+    const wipeCountBefore =
+      (this as unknown as SiglusDisplayWebGlState).webglWipeCount ?? 0;
+    if (
+      this.webglPresenter &&
+      !this.webglDisposed &&
+      !this.webglFailed &&
+      duration > 0 &&
+      startTime < duration &&
+      !this.wipe &&
+      !this.wipeAnimations?.length
+    ) {
+      wipeRequest = {
+        objects: list,
+        ...(this.webglBackground ? {background: this.webglBackground} : {}),
+        duration,
+        source: siglusWebGlWipeSourceForStageSpec(fan) ?? {kind: 'crossfade'},
+        speedMode,
+        startTime,
+        signal: this.signal,
+      };
+      this.webglWipeRequest = wipeRequest;
+    }
+    try {
+      await siglusShow(
+        this as unknown as SiglusDisplayCompositorState,
+        list,
+        duration,
+        button,
+        fan,
+        speedMode,
+        startTime,
+      );
+    } finally {
+      if (wipeRequest && this.webglWipeRequest === wipeRequest) {
+        this.webglWipeRequest = undefined;
+      }
+    }
     if (this.webglPresenter) {
-      siglusPresentWebGlScene(this as unknown as SiglusDisplayWebGlState, list);
+      const webglState = this as unknown as SiglusDisplayWebGlState;
+      // A GPU wipe that ran settles on its latest incoming objects
+      // (a mid-wipe refreshObjects may have replaced them): present
+      // those instead of reverting to the show() list.
+      const settledOnWipeObjects =
+        wipeRequest !== undefined &&
+        (webglState.webglWipeCount ?? 0) > wipeCountBefore &&
+        this.webglObjects;
+      siglusPresentWebGlScene(webglState, settledOnWipeObjects ? this.webglObjects! : list);
     }
   }
 
@@ -2273,7 +2344,7 @@ export class SiglusDisplay {
     if (this.pendingWipeMount) await this.pendingWipeMount;
     const list = Array.isArray(objects) ? objects : [...objects];
     const wipingLayer =
-      this.wipe?.playState === 'running' && this.activeWipeLayer?.isConnected
+      (this.wipe?.playState === 'running' || !!this.webglWipe) && this.activeWipeLayer?.isConnected
         ? this.activeWipeLayer
         : undefined;
     if (wipingLayer) {
@@ -2591,14 +2662,49 @@ export class SiglusDisplay {
     clearCast = false,
     coversScene = false,
   ): Promise<void> {
-    await siglusSetBackground(
-      this as unknown as SiglusDisplayStageState,
-      name,
-      duration,
-      pan,
-      clearCast,
-      coversScene,
-    );
+    // Live GPU wipe candidate (see show()): the incoming background
+    // graphic is decoded up front so siglusReplaceLayer can capture
+    // the front page synchronously at the mount. A pan (not modelled
+    // by the GL background quad), a DOM wipe already owning the
+    // stage, or an unloadable graphic keeps the DOM transition.
+    let wipeRequest: SiglusWebGlWipeRequest | undefined;
+    if (
+      this.webglPresenter &&
+      !this.webglDisposed &&
+      !this.webglFailed &&
+      duration > 0 &&
+      !pan &&
+      !this.wipe &&
+      !this.wipeAnimations?.length
+    ) {
+      try {
+        const graphic = await this.graphic(name, 0);
+        wipeRequest = {
+          objects: this.webglObjects ?? [],
+          background: {name, graphic},
+          duration,
+          source: siglusWebGlWipeSourceForStageSpec(undefined) ?? {kind: 'crossfade'},
+          signal: this.signal,
+        };
+        this.webglWipeRequest = wipeRequest;
+      } catch {
+        wipeRequest = undefined;
+      }
+    }
+    try {
+      await siglusSetBackground(
+        this as unknown as SiglusDisplayStageState,
+        name,
+        duration,
+        pan,
+        clearCast,
+        coversScene,
+      );
+    } finally {
+      if (wipeRequest && this.webglWipeRequest === wipeRequest) {
+        this.webglWipeRequest = undefined;
+      }
+    }
     if (!this.webglPresenter) return;
     try {
       const graphic = await this.graphic(name, 0);

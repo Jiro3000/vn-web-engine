@@ -83,6 +83,21 @@
  *   or a spec with an unsupported mode) has no spec to feed: the
  *   presenter then falls back cleanly — GL canvas hidden, DOM
  *   canvases restored — exactly like an active DOM wipe.
+ * - Live GPU wipes: `siglusStartWebGlWipe` renders the outgoing
+ *   stage into the wipe presenter's back FBO and the incoming stage
+ *   into its front FBO (the FBO pair is the WebGL analogue of the
+ *   native front/back pages swapped at 0x616060), then the dirty rAF
+ *   loop composites each frame with `presentFrame` — wipe progress
+ *   (`siglusWipeStateAt`: startTime seed 0x630f54, duration test
+ *   0x630f6c, speed dispatch 0x630f8d, finish gate 0x630ff1) and any
+ *   live quakes evaluated at the one frame timestamp. Incoming
+ *   `refreshObjects` presents re-capture the front page so the
+ *   incoming scene stays live during a non-blocking wipe;
+ *   `finishWipe` settles instantly at progress 1. The session
+ *   promise resolves on finish, abort, disposal, or context loss.
+ *   A legacy DOM `wipe` animation (or injected stub) on the state,
+ *   an unsupported wipe source, or any capture failure falls back
+ *   to the DOM/WAAPI wipe untouched.
  *
  * Dirty-driven frame loop: the native compose tick (0x5fe5b0) is
  * state-driven — a settled stage composes identically at any later
@@ -129,12 +144,21 @@ import {
   evaluateSiglusSceneFrame,
   siglusGanSequenceKey,
 } from './webgl/frame-clock.js';
+import type {CustomMaskWipe, FanWipe} from './wipe.js';
 import {
+  SiglusWebGl2WipePresenter,
+  siglusMaskWipeSource,
   siglusQuakeProjectStagePoint,
   siglusWipeQuakeUvUniforms,
+  siglusWipeResolveMask,
+  siglusWipeSourceForNativeType,
   siglusWipeStateAt,
   SIGLUS_WIPE_IDENTITY_QUAKE,
+  type SiglusWipeClockSpec,
+  type SiglusWipePresenterStats,
   type SiglusWipeQuakeUniforms,
+  type SiglusWipeSource,
+  type SiglusWipeStagePair,
 } from './webgl/wipes.js';
 import {
   SiglusWebGl2Compositor,
@@ -193,6 +217,13 @@ export interface SiglusWebGlPresenter {
   readonly gl: WebGL2RenderingContext;
   readonly compositor: SiglusWebGl2Compositor;
   readonly textureCache: SiglusTextureCache;
+  /**
+   * Live wipe presenter (webgl/wipes.ts), created lazily on the first
+   * GPU wipe so steady-state presents never pay its shader setup;
+   * disposed with the presenter and context-loss-safe (it registers
+   * its own canvas listeners once created).
+   */
+  wipePresenter?: SiglusWebGl2WipePresenter;
   dispose(): void;
 }
 
@@ -426,6 +457,21 @@ export interface SiglusDisplayWebGlState {
   webglCancelAnimationFrame?: (handle: number) => void;
   quakes?: {size: number} | ReadonlyMap<string, unknown> | readonly SiglusFrameQuakeSpec[];
   wipe?: unknown;
+  /**
+   * Active live GPU wipe session (see `siglusStartWebGlWipe`), or
+   * undefined between transitions. Deliberately separate from
+   * `wipe`: a legacy DOM wipe animation (or an injected stub) there
+   * always wins the transition and hides the GL canvas.
+   */
+  webglWipe?: SiglusLiveWebGlWipe;
+  /**
+   * Pending GPU-wipe request stashed by `SiglusDisplay.show` /
+   * `setBackground` and consumed by `siglusReplaceLayer`
+   * (display-stage.ts) at the transition mount point.
+   */
+  webglWipeRequest?: SiglusWebGlWipeRequest;
+  /** Count of live GPU wipes started on this state. */
+  webglWipeCount?: number;
   toneCurves?: ReadonlyMap<number, SiglusToneCurve>;
   /** Live stage-effect slots, when the host state carries them (predicate input). */
   stageEffects?: ReadonlyMap<string, SiglusStageEffectSlot>;
@@ -525,6 +571,12 @@ export interface SiglusDisplayCompositorStats {
   readonly restoredDomSprites?: number;
   /** True while the last present failed and DOM owns the stage. */
   readonly failed?: boolean;
+  /** True while a live GPU wipe session is compositing on canvas. */
+  readonly wipeActive?: boolean;
+  /** Live GPU wipes started on this state. */
+  readonly wipeCount?: number;
+  /** Wipe-presenter counters, once the presenter was created. */
+  readonly wipe?: SiglusWipePresenterStats;
   readonly compositor?: SiglusComposerStats;
   readonly textureCache?: SiglusTextureCacheStats;
 }
@@ -1269,16 +1321,22 @@ export function createSiglusWebGlPresenter(
         : {}),
       ...(options.fboPoolSize !== undefined ? {fboPoolSize: options.fboPoolSize} : {}),
     });
-    return {
+    const presenter: SiglusWebGlPresenter = {
       canvas,
       gl,
       compositor,
       textureCache,
       dispose(): void {
+        try {
+          presenter.wipePresenter?.dispose();
+        } catch {
+          // Wipe disposal is best-effort; compositor teardown continues.
+        }
         compositor.dispose();
         textureCache?.dispose();
       },
     };
+    return presenter;
   } catch {
     try {
       textureCache?.dispose();
@@ -1365,6 +1423,10 @@ export function siglusInitWebGlCompositor(
   // skipping for newly built pages.
   const onContextLost = (): void => {
     if (state.webglDisposed) return;
+    // A live GPU wipe can never finish against a lost context: settle
+    // it (resolving its promise) without GL calls; the wipe
+    // presenter's own context listener drops its GPU records.
+    settleSiglusWebGlWipe(state, 'lost', false);
     state.webglPresented = false;
     state.webglFailed = true;
     state.webglPresentFailures = (state.webglPresentFailures ?? 0) + 1;
@@ -1435,6 +1497,9 @@ export function siglusDisposeWebGlCompositor(state: SiglusDisplayWebGlState): vo
     state.webglContextLostHandler = null;
   }
   siglusStopWebGlFrameLoop(state);
+  // Resolve any in-flight GPU wipe promise instead of leaving the
+  // awaiting show()/setBackground() suspended on a dead presenter.
+  settleSiglusWebGlWipe(state, 'disposed', false);
   state.webglPresented = false;
   state.webglScreenEffect = undefined;
   state.webglRangedEffects = undefined;
@@ -2072,9 +2137,626 @@ export function siglusMarkWebGlQuakesDirty(state: SiglusDisplayWebGlState): bool
   }
 }
 
+// --- Live GPU wipes (SiglusWebGl2WipePresenter drive) -----------------------
+//
+// A live wipe session owns one acquired front/back FBO pair: the
+// outgoing stage renders into `back`, the incoming stage into
+// `front` (the WebGL analogue of the native page swap at 0x616060,
+// entered from the transition runner 0x6b3730). Each rAF tick
+// re-captures the incoming page (so animated front objects and
+// mid-wipe `refreshObjects` stay live) and composites one
+// `presentFrame` at the tick timestamp — wipe progress from
+// `siglusWipeStateAt` (startTime seed 0x630f54, duration test
+// 0x630f6c, speed dispatch 0x630f8d, finish gate 0x630ff1) and live
+// quakes evaluated at that same timestamp. The session promise
+// resolves exactly once: natural finish, `finishWipe`, abort,
+// disposal, or context loss. Unsupported requests (no presenter,
+// DOM wipe stub present, instant/zero duration, unresolvable mask,
+// unsupported quake, capture failure) return undefined and leave
+// the DOM transition untouched.
+
+/** Request to start one live GPU wipe on a presenter state. */
+export interface SiglusWebGlWipeRequest {
+  /** Incoming stage objects (the front page). */
+  readonly objects: Iterable<DrawObject>;
+  /** Incoming background (defaults to the state's current background). */
+  readonly background?: {name: string; graphic: Graphic};
+  /** Authored total duration in ms (stored at [esi+0x30], 0x6b36e8). */
+  readonly duration: number;
+  /** Crossfade, fan, procedural, or custom-mask wipe source. */
+  readonly source: SiglusWipeSource;
+  /** Native speed mode: 0 linear, 1 quadratic-in, 2 quadratic-out. */
+  readonly speedMode?: number;
+  /** Authored start_time seed in ms (copied at 0x630f54). */
+  readonly startTime?: number;
+  /** Abort signal settling the wipe onto the incoming page. */
+  readonly signal?: AbortSignal;
+  /** Explicit start timestamp (defaults to the presenter clock). */
+  readonly now?: number;
+}
+
+export type SiglusWebGlWipeSettleReason = 'finished' | 'aborted' | 'disposed' | 'lost';
+
+/** One in-flight live GPU wipe owned by a presenter state. */
+export interface SiglusLiveWebGlWipe {
+  readonly pair: SiglusWipeStagePair;
+  readonly source: SiglusWipeSource;
+  readonly clock: SiglusWipeClockSpec;
+  readonly started: number;
+  /** Latest incoming objects (updated by mid-wipe refresh presents). */
+  incomingObjects: readonly DrawObject[];
+  incomingBackground?: {name: string; graphic: Graphic};
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+  /** Names the latest front capture actually drew on GPU. */
+  drawnIncoming?: ReadonlySet<string>;
+  mode?: 'crossfade' | 'mask';
+  progress01?: number;
+  abortSignal?: AbortSignal;
+  onAbort?: () => void;
+}
+
+/**
+ * Map a stage wipe spec (`FanWipe | CustomMaskWipe | undefined`, the
+ * display-layer shape) to a wipe-presenter source: undefined is the
+ * native crossfade (type 0), a spec carrying `values` is the custom
+ * mask wipe, anything else is the type-60 fan (softness band via
+ * `wipeSoftness`, tables at 0x61c210/0x61c64c). Returns undefined for
+ * malformed specs so the caller keeps the DOM transition.
+ */
+export function siglusWebGlWipeSourceForStageSpec(
+  fan: FanWipe | CustomMaskWipe | undefined | null,
+): SiglusWipeSource | undefined {
+  if (fan === undefined || fan === null) return siglusWipeSourceForNativeType(0);
+  try {
+    if ('values' in fan) return siglusMaskWipeSource(fan);
+    const spec = fan as FanWipe;
+    if (!Number.isFinite(spec.softness) || !Number.isFinite(spec.quadrant)) return undefined;
+    return siglusWipeSourceForNativeType(60, [spec.softness, spec.quadrant, spec.reverse ? 1 : 0]);
+  } catch {
+    return undefined;
+  }
+}
+
+/** True while a live GPU wipe session is compositing on `state`. */
+export function siglusWebGlWipeActive(state: SiglusDisplayWebGlState | null | undefined): boolean {
+  return !!state?.webglWipe;
+}
+
+/**
+ * Lazily create and return the presenter's wipe presenter (never
+ * throws; undefined when creation fails or the state is disposed).
+ * Lazy creation keeps steady-state presents free of the wipe
+ * program setup; once created the instance is owned by the
+ * presenter and disposed with it.
+ */
+export function siglusEnsureWipePresenter(
+  state: SiglusDisplayWebGlState,
+  presenter: SiglusWebGlPresenter,
+): SiglusWebGl2WipePresenter | undefined {
+  if (state.webglDisposed) return undefined;
+  const existing = presenter.wipePresenter;
+  if (existing && !existing.isDisposed && !existing.contextLost) return existing;
+  if (existing?.isDisposed) return undefined;
+  try {
+    const canvas = presenter.canvas as {addEventListener?: unknown} | undefined;
+    const contextTarget =
+      canvas && typeof canvas.addEventListener === 'function'
+        ? (canvas as unknown as {
+            addEventListener(type: string, listener: (event: Event) => void): void;
+            removeEventListener(type: string, listener: (event: Event) => void): void;
+          })
+        : undefined;
+    const created = new SiglusWebGl2WipePresenter(presenter.gl, {
+      ...(contextTarget ? {contextTarget} : {}),
+    });
+    presenter.wipePresenter = created;
+    return created;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Render one stage page into its wipe FBO; returns the drawn names. */
+function captureSiglusWipeStage(
+  state: SiglusDisplayWebGlState,
+  presenter: SiglusWebGlPresenter,
+  wipePresenter: SiglusWebGl2WipePresenter,
+  pair: SiglusWipeStagePair,
+  slot: 'front' | 'back',
+  objects: Iterable<DrawObject>,
+  background: {name: string; graphic: Graphic} | undefined,
+  now: number,
+): Set<string> {
+  const surface = slot === 'front' ? pair.front : pair.back;
+  wipePresenter.beginStageCapture(pair, slot);
+  try {
+    const rendered = renderWebGlSceneInternal(
+      state,
+      presenter,
+      [...objects],
+      background,
+      now,
+      surface.framebuffer,
+    );
+    return rendered.drawn;
+  } finally {
+    wipePresenter.endStageCapture();
+  }
+}
+
+/**
+ * Composite one wipe frame for `session` at `now`: re-capture the
+ * front page when `recaptureFront` (every rAF tick and refresh
+ * present), then `presentFrame` evaluates the wipe clock and live
+ * quakes at that same timestamp. Finishing settles the session and
+ * presents the incoming page directly. Returns true when handled.
+ */
+function driveSiglusWebGlWipeFrame(
+  state: SiglusDisplayWebGlState,
+  presenter: SiglusWebGlPresenter,
+  session: SiglusLiveWebGlWipe,
+  list: readonly DrawObject[],
+  backgroundOption: {name: string; graphic: Graphic} | undefined,
+  now: number,
+  recaptureFront: boolean,
+): boolean {
+  const wipePresenter = siglusEnsureWipePresenter(state, presenter);
+  if (!wipePresenter || wipePresenter.contextLost) {
+    throw new Error('Siglus live wipe presenter is unavailable');
+  }
+  session.incomingObjects = list;
+  if (backgroundOption) session.incomingBackground = backgroundOption;
+  else if (!session.incomingBackground) session.incomingBackground = state.webglBackground;
+  state.webglObjects = list;
+  if (session.incomingBackground) state.webglBackground = session.incomingBackground;
+  const liveQuakes = siglusResolveWebGlLiveQuakes(state, now);
+  if (liveQuakes.hasUnsupportedQuake) {
+    // A quake without GPU parameters owns the surface now: settle
+    // onto the incoming page and let the DOM quake proceed there.
+    settleSiglusWebGlWipe(state, 'aborted', true);
+    return true;
+  }
+  let drawn: ReadonlySet<string>;
+  if (recaptureFront) {
+    drawn = captureSiglusWipeStage(
+      state,
+      presenter,
+      wipePresenter,
+      session.pair,
+      'front',
+      list,
+      session.incomingBackground,
+      now,
+    );
+    session.drawnIncoming = drawn;
+  } else {
+    drawn = session.drawnIncoming ?? new Set<string>();
+  }
+  const result = wipePresenter.presentFrame({
+    now,
+    clock: session.clock,
+    source: session.source,
+    front: session.pair.front.ref,
+    back: session.pair.back.ref,
+    width: state.width,
+    height: state.height,
+    quakes: liveQuakes.specs,
+    zoomCenterOffset: liveQuakes.zoomCenterOffset,
+  });
+  session.mode = result.mode;
+  session.progress01 = result.progress01;
+  state.webglPresented = true;
+  state.webglPresentCount = (state.webglPresentCount ?? 0) + 1;
+  state.webglLastNow = now;
+  state.webglDirtyEpoch = (state.webglDirtyEpoch ?? 0) + 1;
+  state.webglFailed = false;
+  state.compositorFallbackReason = undefined;
+  syncWebGlDomVisibility(state, drawn, liveQuakes);
+  if (result.finished) {
+    settleSiglusWebGlWipe(state, 'finished', true);
+    return true;
+  }
+  state.webglContinuousFrames = (state.webglContinuousFrames ?? 0) + 1;
+  startWebGlFrameLoop(state);
+  return true;
+}
+
+/**
+ * Settle the active wipe session exactly once: detach the abort
+ * listener, release the FBO pair (except after context loss, where
+ * the presenter's records are already dropped), resolve the session
+ * promise, and optionally present the incoming page directly so the
+ * canvas never rests on a mid-wipe composite. Returns false when no
+ * session is active.
+ */
+export function settleSiglusWebGlWipe(
+  state: SiglusDisplayWebGlState,
+  reason: SiglusWebGlWipeSettleReason,
+  presentFinal: boolean,
+): boolean {
+  const session = state.webglWipe;
+  if (!session) return false;
+  state.webglWipe = undefined;
+  if (session.abortSignal && session.onAbort) {
+    try {
+      session.abortSignal.removeEventListener('abort', session.onAbort);
+    } catch {
+      // Listener removal is best-effort; the session is already gone.
+    }
+  }
+  const presenter = state.webglPresenter;
+  const wipePresenter = presenter?.wipePresenter;
+  if (presenter && wipePresenter && reason !== 'lost' && !wipePresenter.contextLost) {
+    try {
+      wipePresenter.releaseStagePair(session.pair);
+    } catch {
+      // A pair raced by disposal/context loss is dropped by the
+      // presenter's own invalidation; releasing must not throw here.
+    }
+  }
+  session.resolve();
+  if (presentFinal && presenter && !state.webglDisposed) {
+    try {
+      siglusPresentWebGlScene(
+        state,
+        session.incomingObjects,
+        session.incomingBackground ? {background: session.incomingBackground} : {},
+      );
+    } catch {
+      // The DOM page below is already the incoming page; a failed
+      // final present falls back to it through the normal path.
+    }
+  }
+  return true;
+}
+
+/**
+ * Finish the active GPU wipe instantly (the `finishWipe` skip path):
+ * the incoming page is presented at progress 1 and the session
+ * promise resolves. Returns false when no GPU wipe is active.
+ */
+export function siglusFinishWebGlWipe(state: SiglusDisplayWebGlState): boolean {
+  if (!state?.webglWipe) return false;
+  return settleSiglusWebGlWipe(state, 'finished', true);
+}
+
+/**
+ * Start a live GPU wipe: capture the outgoing stage (current
+ * presented objects/background) into the back FBO and the incoming
+ * stage into the front FBO, present the first wipe frame, and drive
+ * subsequent frames from the WebGL2 rAF loop. Returns the session
+ * promise (resolving on finish/abort/dispose/context loss), or
+ * undefined — with no side effects — when WebGL2 is unavailable, a
+ * DOM wipe already owns the transition, the source/duration is
+ * unsupported, or a capture fails, so callers keep the DOM wipe.
+ */
+export function siglusStartWebGlWipe(
+  state: SiglusDisplayWebGlState,
+  request: SiglusWebGlWipeRequest,
+): Promise<void> | undefined {
+  const presenter = state?.webglPresenter;
+  if (!presenter || state.webglDisposed || state.webglFailed) return undefined;
+  // A DOM wipe animation (or injected legacy stub) owns the stage.
+  if (state.wipe !== undefined) return undefined;
+  if (!request || typeof request !== 'object') return undefined;
+  const duration = Math.trunc(request.duration);
+  const startTime = Math.trunc(request.startTime ?? 0);
+  const speedMode = Math.trunc(request.speedMode ?? 0);
+  if (!Number.isFinite(duration) || !Number.isFinite(startTime) || !Number.isFinite(speedMode)) {
+    return undefined;
+  }
+  if (duration <= 0 || startTime >= duration) return undefined;
+  if (
+    !Number.isInteger(state.width) ||
+    !Number.isInteger(state.height) ||
+    state.width <= 0 ||
+    state.height <= 0
+  ) {
+    return undefined;
+  }
+  const source = request.source;
+  if (!source || typeof source !== 'object') return undefined;
+  // Instant transitions need no wipe session; the steady present
+  // that follows already shows the incoming page.
+  if (source.kind === 'instant') return undefined;
+  try {
+    const resolved = siglusWipeResolveMask(source, state.width, state.height);
+    // A procedural type with no raster is unsupported at the live
+    // layer (the presenter alone would crossfade-fallback, but a
+    // real transition keeps its DOM wipe instead).
+    if (source.kind === 'procedural' && !resolved) return undefined;
+  } catch {
+    return undefined;
+  }
+  const now = request.now ?? nowOf(state);
+  if (!Number.isFinite(now)) return undefined;
+  if (siglusResolveWebGlLiveQuakes(state, now).hasUnsupportedQuake) return undefined;
+  const wipePresenter = siglusEnsureWipePresenter(state, presenter);
+  if (!wipePresenter || wipePresenter.contextLost) return undefined;
+  // A still-running wipe finishes instantly before the next page
+  // swap, exactly like finishWipeOf at a DOM replaceLayer entry.
+  if (state.webglWipe) siglusFinishWebGlWipe(state);
+  const incomingObjects = [...request.objects];
+  const incomingBackground = request.background ?? state.webglBackground;
+  const outgoingObjects = state.webglObjects ?? [];
+  const outgoingBackground = state.webglBackground;
+  let pair: SiglusWipeStagePair;
+  try {
+    pair = wipePresenter.acquireStagePair(state.width, state.height);
+  } catch {
+    return undefined;
+  }
+  let resolveSession: () => void = () => {};
+  const promise = new Promise<void>((resolve) => {
+    resolveSession = resolve;
+  });
+  const session: SiglusLiveWebGlWipe = {
+    pair,
+    source,
+    clock: {started: now, duration, speedMode, startTime},
+    started: now,
+    incomingObjects,
+    ...(incomingBackground ? {incomingBackground} : {}),
+    promise,
+    resolve: resolveSession,
+  };
+  try {
+    captureSiglusWipeStage(
+      state,
+      presenter,
+      wipePresenter,
+      pair,
+      'back',
+      outgoingObjects,
+      outgoingBackground,
+      now,
+    );
+    session.drawnIncoming = captureSiglusWipeStage(
+      state,
+      presenter,
+      wipePresenter,
+      pair,
+      'front',
+      incomingObjects,
+      incomingBackground,
+      now,
+    );
+  } catch {
+    try {
+      wipePresenter.releaseStagePair(pair);
+    } catch {
+      // The pair may already be dropped with the context; the DOM
+      // fallback below does not need it back.
+    }
+    return undefined;
+  }
+  state.webglWipe = session;
+  state.webglWipeCount = (state.webglWipeCount ?? 0) + 1;
+  state.webglObjects = incomingObjects;
+  if (incomingBackground) state.webglBackground = incomingBackground;
+  if (request.signal) {
+    session.abortSignal = request.signal;
+    session.onAbort = () => {
+      settleSiglusWebGlWipe(state, 'aborted', true);
+    };
+    try {
+      if (request.signal.aborted) {
+        settleSiglusWebGlWipe(state, 'aborted', true);
+        return promise;
+      }
+      request.signal.addEventListener('abort', session.onAbort, {once: true});
+    } catch {
+      session.abortSignal = undefined;
+      session.onAbort = undefined;
+    }
+  }
+  try {
+    driveSiglusWebGlWipeFrame(
+      state,
+      presenter,
+      session,
+      incomingObjects,
+      incomingBackground,
+      now,
+      false,
+    );
+  } catch {
+    settleSiglusWebGlWipe(state, 'lost', false);
+    return undefined;
+  }
+  return promise;
+}
+
 export interface SiglusPresentWebGlOptions {
   readonly now?: number;
   readonly background?: {name: string; graphic: Graphic};
+}
+
+/** Result of rendering one evaluated scene through the compositor. */
+interface SiglusWebGlSceneRenderResult {
+  readonly scene: SiglusRenderScene;
+  readonly drawn: Set<string>;
+  readonly liveQuakes: SiglusWebGlLiveQuakes;
+  readonly liveEffects: SiglusWebGlLiveStageEffects;
+  readonly liveMasks: ReadonlyMap<number, SiglusMaskSource> | undefined;
+  readonly gpuQuakeSpecs: readonly SiglusFrameQuakeSpec[];
+}
+
+/**
+ * Evaluate `list` at `now` and draw it (plus `background`) into the
+ * compositor target (`framebuffer` null = the canvas, otherwise a
+ * wipe-presenter stage FBO). Shared by the steady present and by the
+ * live-wipe page captures; touches no presenter bookkeeping beyond
+ * texture-cache uploads, so captures never perturb visibility or the
+ * frame loop.
+ */
+function renderWebGlSceneInternal(
+  state: SiglusDisplayWebGlState,
+  presenter: SiglusWebGlPresenter,
+  list: readonly DrawObject[],
+  background: {name: string; graphic: Graphic} | undefined,
+  now: number,
+  framebuffer: WebGLFramebuffer | null,
+): SiglusWebGlSceneRenderResult {
+  const index = buildGraphicIndex(list);
+  const objectMap = new Map<number, DrawObject>();
+  list.forEach((object, position) => {
+    objectMap.set(object.slotId ?? position, object);
+  });
+  // Live stage/screen effects: raw slots (or synthesized aggregates)
+  // fold into per-quad `effect` and the scene screen effect at this
+  // one timestamp (gate 0x61fe60, compose 0x637ef0); predicate-only
+  // resolved ranged effects ride into the compositor below.
+  const liveEffects = siglusResolveWebGlLiveStageEffects(state, now);
+  // Live masks + GAN frame tables feed the same unified-clock
+  // evaluation: mask x/y currents (eval leaf 0x5d3d40) land on
+  // `quad.mask`, and the GAN tick (0x69243c) selects the frame
+  // pattern/geometry for `quad.pattern`/`quad.placedX/Y`.
+  const liveMasks = siglusWebGlLiveMaskSources(state);
+  // Live quakes: spec-carrying entries evaluate in the shader at
+  // this same timestamp (calc 0x60a3a0). An unsupported entry
+  // (stub/custom/paused/bad mode) withholds every spec: the
+  // visibility sync below then hides the canvas behind the DOM
+  // quake instead of half-shaking the stage.
+  const liveQuakes = siglusResolveWebGlLiveQuakes(state, now);
+  const gpuQuakeSpecs = liveQuakes.hasUnsupportedQuake ? [] : liveQuakes.specs;
+  const scene = evaluateSiglusSceneFrame(objectMap, now, {
+    width: state.width,
+    height: state.height,
+    ...(liveEffects.slots ? {stageEffects: liveEffects.slots} : {}),
+    ...(state.excallAllocated !== undefined ? {excallAllocated: state.excallAllocated} : {}),
+    ...(liveEffects.messageOrderLayer
+      ? {messageOrderLayer: liveEffects.messageOrderLayer}
+      : {}),
+    ...(liveMasks ? {masks: liveMasks} : {}),
+    ...(state.ganSequences ? {ganSequences: state.ganSequences} : {}),
+    ...(gpuQuakeSpecs.length ? {quakes: gpuQuakeSpecs} : {}),
+  });
+  const drawn = new Set<string>();
+  const toneForQuad = (quad: SiglusRenderQuad) => {
+    if (quad.tonecurveNo === undefined || quad.tonecurveNo < 0) return undefined;
+    const curve = state.toneCurves?.get(quad.tonecurveNo);
+    if (!curve) return undefined;
+    const handle = presenter.textureCache.uploadToneCurve(quad.tonecurveNo, curve);
+    return {...handle, monochrome: 0};
+  };
+  // One ownership gate for every sprite kind, consulted with the
+  // same live-asset availability the DOM builders use, so a sprite
+  // is never skipped on both sides or drawn on both: plain sprites
+  // always; masked sprites only with a decoded mask graphic (the
+  // shader mask stage then draws them — `maskForQuad` below);
+  // GAN sprites only when the frame clock resolved a frame from a
+  // loaded sequence table (frameIndex >= 0), with the cut graphic
+  // taken at the GAN-selected pattern. Anything unresolved returns
+  // undefined here and stays DOM-owned (CSS mask / WAAPI GAN).
+  const ownedAssets = (quad: SiglusRenderQuad, entryObject: DrawObject): SiglusWebGlSpriteAssets => {
+    const liveAssets = siglusWebGlLiveAssetsFor(state, entryObject);
+    return quad.gan ? {...liveAssets, ganAvailable: quad.gan.frameIndex >= 0} : liveAssets;
+  };
+  const textureForQuad = (quad: SiglusRenderQuad) => {
+    if (quad.name === SIGLUS_WEBGL_BACKGROUND_NAME) {
+      if (!background) return undefined;
+      const handle = uploadGraphic(state, presenter, background.name, 0, background.graphic);
+      if (handle) drawn.add(SIGLUS_WEBGL_BACKGROUND_NAME);
+      return handle;
+    }
+    const entry = index.entries.get(graphicEntryKey(quad.name, quad.pattern));
+    if (!entry) return undefined;
+    // The shared predicate decides GL ownership here exactly as the
+    // DOM compositor does when it skips the canvas paint, so a
+    // sprite is never skipped on both sides or drawn on both.
+    if (
+      !siglusIsWebGlOwnedSprite(
+        entry.object,
+        entry.graphic,
+        entry.underTransformedParent,
+        entry.object.tonecurveNo === undefined || entry.object.tonecurveNo < 0
+          ? true
+          : state.toneCurves?.has(entry.object.tonecurveNo) === true,
+        ownedAssets(quad, entry.object),
+      )
+    )
+      return undefined;
+    const graphic = entry.graphic;
+    const handle = uploadGraphic(state, presenter, quad.name, quad.pattern, graphic);
+    if (handle) drawn.add(quad.name);
+    return handle;
+  };
+  const maskForQuad = (quad: SiglusRenderQuad): SiglusComposerMaskRef | undefined => {
+    const evaluated = quad.mask;
+    if (!evaluated) return undefined;
+    const source = liveMasks?.get(evaluated.slot);
+    const name = evaluated.name ?? source?.name;
+    if (!name) return undefined;
+    const graphic = siglusWebGlMaskGraphicFor(state, name);
+    if (!graphic) return undefined;
+    const handle = uploadMaskGraphic(presenter, name.toLowerCase(), graphic);
+    if (!handle) return undefined;
+    // Evaluated x/y (intEvent currents included) ride along for the
+    // raw item API; `renderScene` recomputes the uv transform from
+    // `quad.mask` against the quad's placed origin.
+    return {...handle, x: evaluated.x, y: evaluated.y};
+  };
+  const weatherTextureForCut = (quad: SiglusRenderQuad, cut: number) => {
+    const entry = index.entries.get(graphicEntryKey(quad.name, cut));
+    const graphic = entry?.graphic ?? index.byName.get(quad.name)?.get(cut);
+    if (!graphic) return undefined;
+    if (
+      entry &&
+      !siglusIsWebGlOwnedSprite(
+        entry.object,
+        entry.graphic,
+        entry.underTransformedParent,
+        entry.object.tonecurveNo === undefined || entry.object.tonecurveNo < 0
+          ? true
+          : state.toneCurves?.has(entry.object.tonecurveNo) === true,
+      )
+    )
+      return undefined;
+    const handle = uploadGraphic(state, presenter, quad.name, cut, graphic);
+    if (!handle) return undefined;
+    drawn.add(quad.name);
+    return {
+      ...handle,
+      width: graphic.width,
+      height: graphic.height,
+      x: graphic.x,
+      y: graphic.y,
+      centerX: graphic.centerX,
+      centerY: graphic.centerY,
+    };
+  };
+  const fullScene: SiglusRenderScene = background
+    ? {
+        ...scene,
+        quads: [
+          backgroundQuad(
+            state,
+            background.graphic,
+            gpuQuakeSpecs.length ? liveQuakes.quake : IDENTITY_LIVE_QUAKE,
+            liveQuakes.zoomCenterOffset,
+          ),
+          ...scene.quads,
+        ],
+      }
+    : scene;
+  presenter.compositor.renderScene(
+    fullScene,
+    {
+      textureForQuad,
+      maskForQuad,
+      toneForQuad,
+      weatherTextureForCut,
+    },
+    {
+      ...(liveEffects.rangedEffects?.length ? {rangedEffects: liveEffects.rangedEffects} : {}),
+      framebuffer,
+      width: state.width,
+      height: state.height,
+    },
+  );
+  return {scene, drawn, liveQuakes, liveEffects, liveMasks, gpuQuakeSpecs};
 }
 
 /**
@@ -2082,6 +2764,10 @@ export interface SiglusPresentWebGlOptions {
  * the scene (plus any background) through the WebGL2 compositor.
  * Returns false — with DOM canvases restored — when no presenter is
  * live or the GL pass fails, so callers can simply keep the DOM page.
+ * While a live GPU wipe session is active, the present instead
+ * re-captures the incoming (front) page and composites one wipe
+ * frame, so `refreshObjects` and the rAF loop drive the incoming
+ * page live instead of interrupting the transition.
  */
 export function siglusPresentWebGlScene(
   state: SiglusDisplayWebGlState,
@@ -2092,162 +2778,52 @@ export function siglusPresentWebGlScene(
   if (!presenter || state.webglDisposed) return false;
   const list = [...objects];
   const background = options.background ?? state.webglBackground;
+  const session = state.webglWipe;
+  if (session) {
+    if (state.wipe !== undefined) {
+      // A DOM wipe animation (or an injected legacy `display.wipe`
+      // stub) owns the transition again: drop the GPU session
+      // without a final present and fall through to the DOM-hiding
+      // steady present below.
+      settleSiglusWebGlWipe(state, 'aborted', false);
+    } else {
+      try {
+        const now = options.now ?? nowOf(state);
+        return driveSiglusWebGlWipeFrame(
+          state,
+          presenter,
+          session,
+          list,
+          options.background,
+          now,
+          true,
+        );
+      } catch (error) {
+        state.webglPresented = false;
+        state.webglFailed = true;
+        state.webglPresentFailures = (state.webglPresentFailures ?? 0) + 1;
+        state.compositorFallbackReason = `webgl2 present failed: ${errorMessage(error)}`;
+        state.webglObjects = list;
+        if (background) state.webglBackground = background;
+        settleSiglusWebGlWipe(state, 'lost', false);
+        siglusStopWebGlFrameLoop(state);
+        syncWebGlDomVisibility(state, new Set());
+        if (state.webglDomFallbackRebuild) {
+          try {
+            void Promise.resolve(state.webglDomFallbackRebuild()).catch(() => {});
+          } catch {
+            // The synchronous placeholder restore above already rebuilt
+            // the visible DOM; a failing host hook must not lose it.
+          }
+        }
+        return false;
+      }
+    }
+  }
   try {
     const now = options.now ?? nowOf(state);
-    const index = buildGraphicIndex(list);
-    const objectMap = new Map<number, DrawObject>();
-    list.forEach((object, position) => {
-      objectMap.set(object.slotId ?? position, object);
-    });
-    // Live stage/screen effects: raw slots (or synthesized aggregates)
-    // fold into per-quad `effect` and the scene screen effect at this
-    // one timestamp (gate 0x61fe60, compose 0x637ef0); predicate-only
-    // resolved ranged effects ride into the compositor below.
-    const liveEffects = siglusResolveWebGlLiveStageEffects(state, now);
-    // Live masks + GAN frame tables feed the same unified-clock
-    // evaluation: mask x/y currents (eval leaf 0x5d3d40) land on
-    // `quad.mask`, and the GAN tick (0x69243c) selects the frame
-    // pattern/geometry for `quad.pattern`/`quad.placedX/Y`.
-    const liveMasks = siglusWebGlLiveMaskSources(state);
-    // Live quakes: spec-carrying entries evaluate in the shader at
-    // this same timestamp (calc 0x60a3a0). An unsupported entry
-    // (stub/custom/paused/bad mode) withholds every spec: the
-    // visibility sync below then hides the canvas behind the DOM
-    // quake instead of half-shaking the stage.
-    const liveQuakes = siglusResolveWebGlLiveQuakes(state, now);
-    const gpuQuakeSpecs = liveQuakes.hasUnsupportedQuake ? [] : liveQuakes.specs;
-    const scene = evaluateSiglusSceneFrame(objectMap, now, {
-      width: state.width,
-      height: state.height,
-      ...(liveEffects.slots ? {stageEffects: liveEffects.slots} : {}),
-      ...(state.excallAllocated !== undefined ? {excallAllocated: state.excallAllocated} : {}),
-      ...(liveEffects.messageOrderLayer
-        ? {messageOrderLayer: liveEffects.messageOrderLayer}
-        : {}),
-      ...(liveMasks ? {masks: liveMasks} : {}),
-      ...(state.ganSequences ? {ganSequences: state.ganSequences} : {}),
-      ...(gpuQuakeSpecs.length ? {quakes: gpuQuakeSpecs} : {}),
-    });
-    const drawn = new Set<string>();
-    const toneForQuad = (quad: SiglusRenderQuad) => {
-      if (quad.tonecurveNo === undefined || quad.tonecurveNo < 0) return undefined;
-      const curve = state.toneCurves?.get(quad.tonecurveNo);
-      if (!curve) return undefined;
-      const handle = presenter.textureCache.uploadToneCurve(quad.tonecurveNo, curve);
-      return {...handle, monochrome: 0};
-    };
-    // One ownership gate for every sprite kind, consulted with the
-    // same live-asset availability the DOM builders use, so a sprite
-    // is never skipped on both sides or drawn on both: plain sprites
-    // always; masked sprites only with a decoded mask graphic (the
-    // shader mask stage then draws them — `maskForQuad` below);
-    // GAN sprites only when the frame clock resolved a frame from a
-    // loaded sequence table (frameIndex >= 0), with the cut graphic
-    // taken at the GAN-selected pattern. Anything unresolved returns
-    // undefined here and stays DOM-owned (CSS mask / WAAPI GAN).
-    const ownedAssets = (quad: SiglusRenderQuad, entryObject: DrawObject): SiglusWebGlSpriteAssets => {
-      const liveAssets = siglusWebGlLiveAssetsFor(state, entryObject);
-      return quad.gan ? {...liveAssets, ganAvailable: quad.gan.frameIndex >= 0} : liveAssets;
-    };
-    const textureForQuad = (quad: SiglusRenderQuad) => {
-      if (quad.name === SIGLUS_WEBGL_BACKGROUND_NAME) {
-        if (!background) return undefined;
-        const handle = uploadGraphic(state, presenter, background.name, 0, background.graphic);
-        if (handle) drawn.add(SIGLUS_WEBGL_BACKGROUND_NAME);
-        return handle;
-      }
-      const entry = index.entries.get(graphicEntryKey(quad.name, quad.pattern));
-      if (!entry) return undefined;
-      // The shared predicate decides GL ownership here exactly as the
-      // DOM compositor does when it skips the canvas paint, so a
-      // sprite is never skipped on both sides or drawn on both.
-      if (
-        !siglusIsWebGlOwnedSprite(
-          entry.object,
-          entry.graphic,
-          entry.underTransformedParent,
-          entry.object.tonecurveNo === undefined || entry.object.tonecurveNo < 0
-            ? true
-            : state.toneCurves?.has(entry.object.tonecurveNo) === true,
-          ownedAssets(quad, entry.object),
-        )
-      )
-        return undefined;
-      const graphic = entry.graphic;
-      const handle = uploadGraphic(state, presenter, quad.name, quad.pattern, graphic);
-      if (handle) drawn.add(quad.name);
-      return handle;
-    };
-    const maskForQuad = (quad: SiglusRenderQuad): SiglusComposerMaskRef | undefined => {
-      const evaluated = quad.mask;
-      if (!evaluated) return undefined;
-      const source = liveMasks?.get(evaluated.slot);
-      const name = evaluated.name ?? source?.name;
-      if (!name) return undefined;
-      const graphic = siglusWebGlMaskGraphicFor(state, name);
-      if (!graphic) return undefined;
-      const handle = uploadMaskGraphic(presenter, name.toLowerCase(), graphic);
-      if (!handle) return undefined;
-      // Evaluated x/y (intEvent currents included) ride along for the
-      // raw item API; `renderScene` recomputes the uv transform from
-      // `quad.mask` against the quad's placed origin.
-      return {...handle, x: evaluated.x, y: evaluated.y};
-    };
-    const weatherTextureForCut = (quad: SiglusRenderQuad, cut: number) => {
-      const entry = index.entries.get(graphicEntryKey(quad.name, cut));
-      const graphic = entry?.graphic ?? index.byName.get(quad.name)?.get(cut);
-      if (!graphic) return undefined;
-      if (
-        entry &&
-        !siglusIsWebGlOwnedSprite(
-          entry.object,
-          entry.graphic,
-          entry.underTransformedParent,
-          entry.object.tonecurveNo === undefined || entry.object.tonecurveNo < 0
-            ? true
-            : state.toneCurves?.has(entry.object.tonecurveNo) === true,
-        )
-      )
-        return undefined;
-      const handle = uploadGraphic(state, presenter, quad.name, cut, graphic);
-      if (!handle) return undefined;
-      drawn.add(quad.name);
-      return {
-        ...handle,
-        width: graphic.width,
-        height: graphic.height,
-        x: graphic.x,
-        y: graphic.y,
-        centerX: graphic.centerX,
-        centerY: graphic.centerY,
-      };
-    };
-    const fullScene: SiglusRenderScene = background
-      ? {
-          ...scene,
-          quads: [
-            backgroundQuad(
-              state,
-              background.graphic,
-              gpuQuakeSpecs.length ? liveQuakes.quake : IDENTITY_LIVE_QUAKE,
-              liveQuakes.zoomCenterOffset,
-            ),
-            ...scene.quads,
-          ],
-        }
-      : scene;
-    presenter.compositor.renderScene(
-      fullScene,
-      {
-        textureForQuad,
-        maskForQuad,
-        toneForQuad,
-        weatherTextureForCut,
-      },
-      {
-        ...(liveEffects.rangedEffects?.length ? {rangedEffects: liveEffects.rangedEffects} : {}),
-      },
-    );
+    const rendered = renderWebGlSceneInternal(state, presenter, list, background, now, null);
+    const {scene, drawn, liveQuakes, liveEffects, liveMasks, gpuQuakeSpecs} = rendered;
     state.webglPresented = true;
     state.webglObjects = list;
     if (background) state.webglBackground = background;
@@ -2386,6 +2962,9 @@ export function siglusWebGlCompositorStats(
     skippedDomSprites: state.webglDomSkippedCount ?? 0,
     restoredDomSprites: state.webglDomRestoredCount ?? 0,
     ...(state.webglFailed ? {failed: true} : {}),
+    wipeActive: !!state.webglWipe,
+    wipeCount: state.webglWipeCount ?? 0,
+    ...(presenter?.wipePresenter ? {wipe: presenter.wipePresenter.stats} : {}),
     ...(state.webglLastNow !== undefined ? {lastNow: state.webglLastNow} : {}),
     ...(presenter ? {compositor: presenter.compositor.stats} : {}),
     ...(presenter ? {textureCache: presenter.textureCache.stats} : {}),
@@ -2408,3 +2987,8 @@ export const markWebGlQuakesDirty = siglusMarkWebGlQuakesDirty;
 export const resolveWebGlLiveStageEffects = siglusResolveWebGlLiveStageEffects;
 export const resolveWebGlLiveQuakes = siglusResolveWebGlLiveQuakes;
 export const webGlLiveQuakeUniforms = siglusWebGlLiveQuakeUniforms;
+export const startWebGlWipe = siglusStartWebGlWipe;
+export const finishWebGlWipe = siglusFinishWebGlWipe;
+export const webGlWipeActive = siglusWebGlWipeActive;
+export const webGlWipeSourceForStageSpec = siglusWebGlWipeSourceForStageSpec;
+export const ensureWipePresenter = siglusEnsureWipePresenter;
