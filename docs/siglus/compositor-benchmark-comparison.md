@@ -1,9 +1,12 @@
 # Siglus compositor benchmark comparison (DOM baseline vs WebGL2 after)
 
 This document records the DOM/CSS/SVG/WAAPI baseline numbers for the Siglus
-compositor in two complementary harnesses, and the Phase 5 WebGL2 after
-numbers for the exact same workloads and the exact same real-game route, so
-the upgraded renderer can be compared apples-to-apples against the baseline:
+compositor in two complementary harnesses, the Phase 5 WebGL2 after numbers
+for the exact same workloads and the exact same real-game route, and the
+Phase 6 full WebGL2 cutover numbers for the same workloads and route, so the
+upgraded renderer can be compared apples-to-apples against the baseline in a
+3-way comparison (Phase 5 DOM Baseline vs Phase 5 Additive WebGL2 vs
+Phase 6 Full WebGL2 Cutover):
 
 1. the synthetic compositor microbenchmark (`tools/benchmark-siglus-compositor.mjs`),
    which rebuilds deterministic generated scenes through the current DOM
@@ -24,8 +27,11 @@ recorded in this document or in the committed JSON summaries.
 | `docs/siglus/benchmarks/anemoi-baseline-dom.json`                | Compact real-game DOM baseline: metrics only (click latencies, cadence, renderer work, phase totals, G00/audio stats, console counts, game fingerprint).                   |
 | `docs/siglus/benchmarks/compositor-after-webgl2.json`            | Synthetic WebGL2 after: same six workloads through frame-clock evaluation + `SiglusWebGl2Compositor`, GL allocations (quads/batches/flushes/FBO/texture cache), parity, native VAs. |
 | `docs/siglus/benchmarks/anemoi-after-webgl2.json`                | Compact real-game WebGL2 after: same metric shape as the DOM baseline plus resolved compositor mode/present/FBO/texture counters and the checkpoint-comparison verdict.         |
+| `docs/siglus/benchmarks/compositor-after-p6-webgl2.json`         | Synthetic Phase 6 cutover: same six workloads through the same frame-clock + compositor path, GL allocations, parity, native VAs.                                              |
+| `docs/siglus/benchmarks/anemoi-after-p6-webgl2.json`              | Compact real-game Phase 6 cutover: same metric shape plus dirty-loop/skip/wipe counters and the checkpoint-comparison verdict.                                                   |
 | `targetgame/siglus-bench-p5/baseline-dom/` (local, ignored)      | Raw real-game run output: `summary.json`, `browser-report.json`, `responses.json`, `frame-samples.json`. This is the input `tools/compare-siglus-benchmarks.mjs` consumes. |
 | `targetgame/siglus-bench-p5/after-webgl2/` (local, ignored)      | Raw real-game WebGL2 run output in the same shape; the comparator's candidate input.                                                                                          |
+| `targetgame/siglus-bench-p6/cutover-webgl2/` (local, ignored)    | Raw Phase 6 cutover real-game run output in the same shape; compared against the Phase 5 DOM baseline.                                                                            |
 | `tests/siglus-compositor-benchmark.test.mjs`                     | Unit checks for the synthetic workloads/fixtures and validators for both committed baseline documents.                                                                     |
 | `docs/siglus/compositor-benchmark-comparison.md` (this document) | Human-readable baseline tables and the Stage 3 comparison protocol.                                                                                                        |
 
@@ -60,6 +66,20 @@ node tools/benchmark-siglus-ssr.mjs targetgame/siglus-bench-p5/after-webgl2 \
 node tools/compare-siglus-benchmarks.mjs \
   targetgame/siglus-bench-p5/baseline-dom \
   targetgame/siglus-bench-p5/after-webgl2
+
+# Phase 6 cutover after: same synthetic workloads on the full WebGL2 cutover
+node tools/benchmark-siglus-compositor.mjs --mode webgl2 \
+  --out docs/siglus/benchmarks/compositor-after-p6-webgl2.json
+
+# Phase 6 cutover after: same real-game route and flags as the Phase 5 runs
+node tools/benchmark-siglus-ssr.mjs targetgame/siglus-bench-p6/cutover-webgl2 \
+  --title-profile tools/siglus-profiles/anemoi.json \
+  --renderer-work --clicks 200 --read-ms 20 --site site
+
+# Phase 6 checkpoint parity against the Phase 5 DOM baseline
+node tools/compare-siglus-benchmarks.mjs \
+  targetgame/siglus-bench-p5/baseline-dom \
+  targetgame/siglus-bench-p6/cutover-webgl2
 ```
 
 The synthetic baseline was recorded with 60 timed frames per workload after 3
@@ -495,6 +515,222 @@ refresh-on-change test). No other hotspot justified a change: FBO acquires
 are 1/frame pooled in the synthetic clip workload and 0 in the real run,
 and texture flushes are the inherent one-batch-per-texture draw order.
 
+## Phase 6 full WebGL2 cutover (3-way comparison)
+
+The Phase 6 run repeats the exact same two harnesses after the cutover
+slices: dirty-driven frame loop (settled scenes stop re-presenting), DOM
+sprite/background canvas skip for GL-owned sprites, hierarchical
+parent-to-child transform folding, live screen/ranged stage effects, live
+masks and GAN frames, live GPU quakes, live GPU wipes, and the hybrid
+DOM/GL z-order barrier. Run configuration is unchanged: synthetic 60 timed
+frames + 3 warmup on the 1280x720 stage; real game 200 issued dialogue
+clicks, 20 ms read pause, route `1`, renderer-work tracing, viewport
+`[1280, 713, 1]`, zero screenshots (numeric telemetry + DOM text hashes
+only). The Phase 6 real run is revision `72d8355`; the synthetic run
+reports the same browser product (`Chrome/159.0.8154.59`) and the same GL
+adapter strings as the Phase 5 runs. Committed artifacts:
+`docs/siglus/benchmarks/compositor-after-p6-webgl2.json` and
+`docs/siglus/benchmarks/anemoi-after-p6-webgl2.json`; raw run output in
+`targetgame/siglus-bench-p6/cutover-webgl2/` (local, ignored).
+
+### 3-way headline table (real `anemoi`, same route)
+
+| Metric | Phase 5 DOM Baseline | Phase 5 Additive WebGL2 | Phase 6 Full WebGL2 Cutover |
+| ------ | -------------------- | ----------------------- | --------------------------- |
+| Dialogue checkpoints vs DOM baseline | — (reference) | 200/200 identical | 200/200 identical |
+| Console exceptions / warnings+errors | 0 / 0 | 0 / 0 | 0 / 0 |
+| `presentCount` | — (no GL presenter) | 17392 | 15627 (-10.1% vs Phase 5) |
+| `continuousFrames` / `idleFramesSkipped` | — | — (not recorded) | 14999 / 537 |
+| Quads submitted / drawn | — | 579784 / 579784 | 379761 / 379761 (-34.5%) |
+| Batches / flushes | — | 305438 / 305438 | 166013 / 166013 (-45.6%) |
+| Shader flushes | — | 20777 | 0 |
+| Texture cache creates / evictions / end bytes | — | 96 / 65 / 265982056 (99.1% of budget) | 15 / 0 / 82623168 (30.8% of budget) |
+| Texture updates | — | 0 | 0 |
+| DOM sprites skipped for GL (`skippedDomSprites` / restored) | 0 / 0 | 0 / 0 (DOM built, then hidden) | 2315 / 226 |
+| GPU wipes (count / wipe presents) | DOM/WAAPI wipes | DOM/WAAPI wipes | 111 / 9870 (9981 captures, FBO pairs 111 acquired/released, pooled) |
+| `drawObjects` phase total (count) | 133.0 ms (101) | 132.0 ms (101) | 131.1 ms (101) |
+| Renderer-work p50 / p95 / p99 / p99.9 ms | 1.254 / 4.963 / 7.672 / 18.878 | 2.014 / 5.205 / 9.797 / 17.652 | 1.444 / 4.572 / 9.974 / 16.922 |
+| Renderer-work gate (15 ms at p99) | passed | passed | passed |
+| `clickToFirstDialogueChange` p50 / p95 ms | 16.0 / 34.3 | 15.6 / 35.2 | 15.5 / 33.3 |
+| `rafFrames` p50 / p95 / p99 ms (n) | 16.7 / 16.7 / 16.8 (7246) | 16.7 / 16.7 / 16.8 (7367) | 16.7 / 16.8 / 16.8 (7245) |
+| Peak sampled JS heap | 499.84 MiB | 502.12 MiB | 502.26 MiB |
+
+Comparator verdict (unchanged in kind from Phase 5):
+`node tools/compare-siglus-benchmarks.mjs targetgame/siglus-bench-p5/baseline-dom targetgame/siglus-bench-p6/cutover-webgl2`
+passes its checkpoint gate (200 compared, all identical; fingerprint,
+viewport, route, click limit and choice checks pass) and records
+`meetsTarget: false` against the same 1.5x target, exit code 1. As in
+Phase 5, every required cadence metric sits at ~1.000x because both runs
+are pinned to the 16.7 ms vsync grid, and sub-millisecond click-latency
+medians move around that grid. Exit 1 records the missed 1.5x target, not
+a checkpoint failure.
+
+### Synthetic 3-way latency (same six workloads)
+
+| Workload | DOM mean/p95/p99 ms | Phase 5 GL mean/p95/p99 ms | Phase 6 GL mean/p95/p99 ms | Phase 6 vs Phase 5 mean | Phase 6 vs DOM mean |
+| -------- | ------------------- | -------------------------- | -------------------------- | ----------------------- | ------------------- |
+| `transformed-sprites-24` | 1.528 / 1.9 / 3.7 | 1.207 / 1.9 / 2 | 1.012 / 1.3 / 1.9 | 1.193x faster | 1.510x faster |
+| `stage-effects-color-tonecurve` | 1.252 / 1.6 / 1.8 | 1.085 / 1.8 / 1.9 | 1.073 / 1.4 / 2.5 | 1.011x faster | 1.167x faster |
+| `blend-modes` | 1.118 / 1.3 / 1.3 | 0.91 / 1.3 / 1.4 | 0.75 / 0.9 / 1.2 | 1.213x faster | 1.491x faster |
+| `nested-clips-masks` | 2.645 / 3 / 3.2 | 0.895 / 1.1 / 1.2 | 0.732 / 0.9 / 1 | 1.223x faster | 3.613x faster |
+| `weather-60-child-hierarchy` | 2.755 / 3.1 / 4.2 | 1.48 / 1.9 / 2 | 1.135 / 1.3 / 1.8 | 1.304x faster | 2.427x faster |
+| `rapid-page-updates` | 0.272 / 0.4 / 1.4 | 0.18 / 0.3 / 0.4 | 0.202 / 0.3 / 0.4 | 0.891x (slower mean) | 1.347x faster |
+
+Derived fps for Phase 6: 988.468 (`transformed-sprites-24`), 931.677
+(`stage-effects-color-tonecurve`), 1333.333 (`blend-modes`), 1366.743
+(`nested-clips-masks`), 881.057 (`weather-60-child-hierarchy`), 4958.678
+(`rapid-page-updates`).
+
+GL allocations in Phase 6 are identical to Phase 5 on every workload
+(counters compared field-by-field excluding heap delta): same
+quads/batches/flushes per frame, same texture entries/bytes occupancy
+(24 / 2213316 through 42 / 4728676), `textureCreatesPerFrame` 0 and
+`textureUpdatesPerFrame` 0 everywhere, weather still 86.067 quads into 5
+batches, and `nested-clips-masks` still exactly 1 pooled FBO
+acquire/frame with 0 created in the measured window. The synthetic
+harness measures the compositor core only, so the Phase 6 integration
+changes (dirty loop, DOM skip, live wipes) do not appear here; the
+small mean improvements over Phase 5 are run-to-run movement of the same
+core on the same machine, recorded without attribution.
+
+### Real-game Phase 6 detail
+
+Verification: `summary.complete` true; console exceptions 0 (warnings
+and errors also 0); game fingerprint unchanged (13290 entries,
+`674528b77984c9e32931b9b72897cefa22309180710d03d93162a751c71bf3ab`
+before and after); 200 clicks, 200 with text, 185 changed dialogue
+hashes; 0 decisions; end state 187 pages, 187 ready waits; response
+counts identical to both earlier runs (186 total, 185 dialogue, 145
+ordinary, 40 transition). Story wall time 120742.8 ms (120.659 s browser
+wall, 1.66 clicks/s) — inside the Phase 5 spread (DOM 120774.1 ms, GL
+122810.5 ms) for a schedule dominated by the reading pause and
+intentional transition waits. Loading segments: folder ready
+3037.428 ms, play-to-title-start 9645.34025 ms, title-start-to-first-page
+130901.099792 ms, play-to-first-page 140546.459417 ms.
+
+Click latency (ordinary = no intentional scripted wait):
+
+| Metric | DOM mean/p50/p95/p99/p999 ms | Phase 5 GL mean/p50/p95/p99/p999 ms | Phase 6 mean/p50/p95/p99/p999 ms |
+| ------ | ---------------------------- | ----------------------------------- | ------------------------------- |
+| `clickToCommit` (n=145) | 4.486 / 1.1 / 24.8 / 57.8 / 73.3 | 4.981 / 1.8 / 23.7 / 57.1 / 64.5 | 4.98 / 1.7 / 25.8 / 61.3 / 71.5 |
+| `clickToFirstDialogueChange` (n=145) | 18.291 / 16.0 / 34.3 / 65.8 / 75 | 18.154 / 15.6 / 35.2 / 65.3 / 66.2 | 17.863 / 15.5 / 33.3 / 64.8 / 73.2 |
+| `clickToRenderOpportunity` (n=145) | 18.337 / 16.0 / 34.4 / 65.9 / 75 | 18.456 / 16.0 / 35.6 / 65.8 / 66.5 | 18.043 / 15.7 / 33.7 / 65.5 / 73.2 |
+| `framesToFirstDialogueChange` (n=145) | 1.131 / 1 / 2 / 4 / 4 | 1.138 / 1 / 2 / 4 / 4 | 1.138 / 1 / 2 / 4 / 4 |
+| `allClicksWork` (n=185) | 27.163 / 1.4 / 161.0 / 313.0 / 402.4 | 27.711 / 2.1 / 165.2 / 322.2 / 411.7 | 28.571 / 1.9 / 170.7 / 326.6 / 411.6 |
+
+Frame cadence: `rafFrames` n=7245, mean 16.666 ms, p50 16.7, p95 16.8,
+p99 16.8, max 16.8, 0 gaps over 33.33 ms; `transitionGaps` n=7021,
+`animationGaps` n=6916, `wipeGaps` n=4319, all p50 16.7 / p95 16.7-16.8 /
+p99 16.8. Frame-time percentiles convert to 59.88 fps at p50 and 59.52
+at p95/p99. Median issued-click interval 34.508 ms (DOM 34.133, Phase 5
+GL 34.388).
+
+Renderer-work tracing (15 ms budget, 99th-percentile gate, 7241 frames):
+p50 1.444 ms, p95 4.572 ms, p99 9.974 ms, p99.9 16.922 ms, max 28.705 ms;
+16 frames at or over budget; frame-interval p95 18.306 ms, p99 19.379 ms;
+gate passed. Against Phase 5 additive (p50 2.014, p95 5.205, p99 9.797,
+p99.9 17.652, max 51.523) the median frame does ~0.57 ms less work and
+the max frame is halved, while p99 is ~0.18 ms worse — noise-level at
+this percentile. Against the DOM baseline (p50 1.254, p95 4.963, p99
+7.672, p99.9 18.878) Phase 6 is worse at p50/p99, better at p95/p99.9/max.
+The recorded slow frames are dominated by `HandlePostMessage`,
+`EventDispatch` and `TimerFire` events, not GL submission, and no
+texture re-uploads or FBO churn appear (updates 0; main-compositor FBO
+acquires 0; wipe FBO pairs pooled). No profiling hotspot justified a
+code change in this slice.
+
+Phase totals (hook invocations over the whole window): `g00Decode`
+901.9 ms (289), `composite` 885.1 ms (25), `drawObjects` 131.1 ms (101),
+`refreshObjects` 31.1 ms (8), `displayText` 4.8 ms (501), `audioVoice`
+437.8 ms (30), `audioBgmSe` 2943.7 ms (26), `saveCapture` 30.4 ms (186),
+`localStorage` 2.6 ms (42). G00 handling matches the earlier runs (289
+needed, 156 frame-cache hits 53.98%, 288 media-cache hits 99.65%; decode
+mean 3.121 ms, p95 18 ms, p99 22.1 ms). Audio starts identical (30 voice,
+5 BGM, 21 SE; voice decode mean 14.593 ms is run-to-run variance on a
+path this renderer does not touch).
+
+Compositor counters (`compositorStats` in the raw summary;
+`resolvedMode` `webgl2`, `presented` true, `presentFailures` 0):
+presents 15627 (`continuousFrames` 14999, `idleFramesSkipped` 537, dirty
+epoch 15627); compositor frames 15738, quads 379761 submitted/drawn,
+batches/flushes 166013 (texture 157156, shader 0, end 8857), FBO
+created/acquired/released 0/0/0 in the main compositor; texture cache
+15 entries, 82623168 of 268435456 bytes, hits 377991, misses 14, creates
+15, updates 0, evictions 0; DOM skip 2315 sprites skipped, 226 restored;
+hybrid barrier `[0, 0]` with 2 DOM-fallback sprites; GPU wipe presenter
+111 wipes, 9870 presents, 9981 captures, 4 mask uploads, 4819 mask-cache
+hits, 2 FBOs created, pairs 111 acquired / 111 released / 1 pooled.
+
+### Honest verdict: improved, regressed, flat, and the present-count caveat
+
+Improved vs Phase 5 additive (the cutover's actual targets):
+
+- Redundant work between the two paths mostly disappears: 2315 DOM
+  sprite/background canvas builds are skipped for GL-owned sprites
+  (226 placeholders repainted when GL handed ownership back), quads drop
+  579784 -> 379761, batches/flushes 305438 -> 166013, shader flushes
+  20777 -> 0, and the texture cache ends at 30.8% of budget with 0
+  evictions instead of 99.1% with 65 evictions (creates 96 -> 15).
+- GPU wipes are live on this route: 111 wipes presented and captured
+  through the pooled FBO-pair wipe presenter (9870 presents) instead of
+  hiding the GL canvas behind the DOM wipe.
+- Renderer-work median and tail improve vs Phase 5 (p50 2.014 -> 1.444,
+  p95 5.205 -> 4.572, p99.9 17.652 -> 16.922, max 51.523 -> 28.705);
+  synthetic means improve on five of six workloads vs Phase 5.
+- Correctness is unchanged: 200/200 dialogue checkpoints identical to
+  the DOM baseline, 0 console exceptions/warnings, game fingerprint
+  unchanged, cadence at the vsync grid, renderer-work gate passed.
+
+Regressed or flat (recorded, not spun):
+
+- `presentCount` did **not** drop dramatically: 17392 -> 15627 (-10.1%).
+  The counters show why, and it is structural rather than idle spinning
+  of a settled scene: 14999 presents kept the loop alive
+  (`continuousFrames`) against only 537 settled presents that stopped
+  it (`idleFramesSkipped`), and 9870 of the presents are wipe-presenter
+  frames for 111 unfinished-then-finished GPU wipes. This route segment
+  is wipe- and animation-dense (title presentation plus transition-heavy
+  opening pages), so there is little settled-idle time for the dirty
+  loop to reclaim here, unlike a static dialogue page. Whether every
+  residual steady-state continuous present is a genuinely looping
+  channel (looping GAN/weather/mask or pattern events in the
+  title/opening scenes) or a conservative remnant of the
+  snapshot predicate is not established by this numeric run and remains
+  the open optimisation question; no code was changed on speculation.
+- `drawObjects` did not drop either: 133.0 / 132.0 / 131.1 ms over 101
+  calls in the three runs. That hook wraps the whole async
+  `drawObjects` call (placement, styles, DOM-owned text/buttons/movies/
+  hybrid-fallback objects, placeholder creation), and the skipped
+  canvas paints were not the dominant cost inside it; the background
+  canvas skip lives outside this hook entirely. The direct evidence of
+  avoided canvas work is the `skippedDomSprites` counter (2315) and the
+  quad/texture-cache drops above, not this phase total.
+- Renderer-work p99 (9.974 ms) is still above the DOM baseline (7.672 ms)
+  and a hair above Phase 5 (9.797 ms), though inside the 15 ms budget;
+  p50 (1.444 ms) is still above DOM (1.254 ms).
+- Click-latency medians remain a fraction of a millisecond above the DOM
+  baseline around the vsync grid (`clickToCommit` p50 1.1 -> 1.7 ms,
+  `allClicksWork` p50 1.4 -> 1.9 ms; p95/p99 mixed within a few percent),
+  and the comparator's 1.5x target is still not met (exit 1), exactly as
+  in Phase 5. Read the per-metric tables, not the exit code alone.
+- Synthetic tails: `rapid-page-updates` mean regresses vs Phase 5
+  (0.18 -> 0.202 ms, percentiles identical) and
+  `stage-effects-color-tonecurve` p99 regresses (1.9 -> 2.5 ms, mean and
+  p95 improve). At 60 samples these are noise-level, but they are not
+  improvements.
+- Hybrid safety is exercised, lightly: 2 sprites fell back to DOM above
+  the z-order barrier on this route and 226 skipped placeholders were
+  restored during wipe/quake/fallback moments. Checkpoint identity
+  held regardless.
+
+No hotspot fix was applied in this slice: texture updates are 0,
+main-compositor FBO acquires are 0, wipe FBO pairs are pooled (111
+acquire/release pairs, 1 pooled pair at end), texture flushes are the
+inherent one-batch-per-texture draw order, and the slow renderer-work
+frames are dominated by message/timer/event dispatch rather than GL
+submission. The Phase 5 tonecurve-LUT memoisation fix remains in effect
+(synthetic and real texture `updates` both 0).
+
 ## Stage 3 comparison protocol
 
 Compare like with like, within each harness. Do not compare the synthetic
@@ -547,3 +783,13 @@ including intentional waits).
   compositor core by the synthetic tables; judge the integrated player by
   the checkpoint-identical real run and its still-passing 15 ms renderer-work
   gate (p99 9.797 ms).
+- Phase 6 removes most of that double payment on the GL-owned path
+  (2315 skipped DOM canvas builds, quads/batches down ~35%/46% vs
+  Phase 5 additive, texture cache at 30.8% of budget with 0 evictions,
+  live GPU wipes), and synthetic means improve further on five of six
+  workloads. But on this wipe/animation-dense route the dirty loop still
+  presents 15627 times (only 537 settled stops) and the `drawObjects`
+  hook total is unchanged, so present-count and drawObjects claims must
+  be judged by the counters above, not assumed from the cutover design.
+  The integrated player still passes the 15 ms renderer-work gate
+  (p99 9.974 ms) with identical dialogue checkpoints.

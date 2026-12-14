@@ -701,3 +701,127 @@ test('comparison document records the WebGL2 after numbers next to the DOM basel
   assert.ok(text.includes('webgl2'), 'comparison doc must name the webgl2 mode');
   assert.ok(!text.includes('Page.captureScreenshot'), 'comparison doc must not instruct screenshots');
 });
+
+test('committed Phase 6 synthetic document exists, validates, and uploads no textures per measured frame', () => {
+  const afterPath = path.join(repoRoot, 'docs/siglus/benchmarks/compositor-after-p6-webgl2.json');
+  assert.ok(fs.existsSync(afterPath), 'p6 webgl2 synthetic JSON must be committed');
+  const doc = JSON.parse(fs.readFileSync(afterPath, 'utf8'));
+  const result = validateCompositorWebGl2(doc);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.valid, true);
+  assert.equal(doc.mode, 'webgl2');
+  assert.equal(doc.available, true);
+  assert.equal(doc.parity?.pass, true);
+  assert.ok(doc.adapter?.glVersion?.includes('WebGL 2.0'), 'adapter must record a WebGL2 context');
+  for (const workload of doc.workloads) {
+    assert.ok(workload.samplesMs?.length === workload.latency.n);
+    assert.equal(workload.allocations.textureUpdatesPerFrame, 0, `${workload.id} tex updates`);
+    assert.ok(workload.allocations.quadsPerFrame > 0, `${workload.id} quads`);
+    assert.ok(workload.gl?.compositor, `${workload.id} must carry compositor stats`);
+    assert.equal(
+      workload.gl.workloadStatsDelta.frames,
+      doc.warmupFrames + doc.framesPerWorkload,
+      `${workload.id} compositor frames must cover warmup+measured`,
+    );
+  }
+});
+
+test('committed Phase 6 anemoi cutover document is complete, checkpoint-identical, and resolves to webgl2', () => {
+  const afterPath = path.join(repoRoot, 'docs/siglus/benchmarks/anemoi-after-p6-webgl2.json');
+  assert.ok(fs.existsSync(afterPath), 'anemoi p6 webgl2 JSON must be committed');
+  const doc = JSON.parse(fs.readFileSync(afterPath, 'utf8'));
+
+  assert.equal(doc.complete, true);
+  assert.equal(doc.console?.exceptions, 0);
+  assert.equal(doc.console?.warningsAndErrors, 0);
+  assert.equal(doc.game?.unchanged, true);
+  assert.equal(doc.gameUnchanged, true);
+  assert.deepEqual(doc.verification, {
+    summaryComplete: true,
+    summaryConsoleExceptions: 0,
+    reportGameUnchanged: true,
+  });
+  assert.equal(doc.game.before.sha256, doc.game.after.sha256);
+  assert.equal(doc.game.before.entries, doc.game.after.entries);
+
+  // Same input schedule as the DOM baseline (comparator refuses drift).
+  assert.equal(doc.mode, 'webgl2');
+  assert.equal(doc.clickLimit.clicks, 200);
+  assert.equal(doc.clickLimit.readMs, 20);
+  assert.equal(doc.clickLimit.textMode, 'dom');
+  assert.equal(doc.rendererWorkEnabled, true);
+  assert.equal(doc.rendererWork?.passed, true);
+  assert.equal(doc.rendererWork?.budgetMs, 15);
+  assert.equal(doc.domSummary.clicks, doc.clickLimit.clicks);
+  assert.equal(doc.counts.totalResponses, doc.counts.dialogueClicks + 1);
+  assert.equal(doc.decisionsCount, 0);
+  assert.deepEqual(doc.checkpointComparison, {
+    count: 200,
+    identical: true,
+    target: 1.5,
+    meetsTarget: false,
+  });
+
+  // Full-cutover evidence: GL presents engaged with zero failures, DOM
+  // sprite builds skipped for GL-owned sprites, no texture re-uploads.
+  assert.equal(doc.compositor?.resolvedMode, 'webgl2');
+  assert.equal(doc.compositor?.presented, true);
+  assert.equal(doc.compositor?.presentCount, 15627);
+  assert.equal(doc.compositor?.presentFailures, 0);
+  assert.ok(doc.compositor?.compositor?.quadsDrawn > 0);
+  assert.equal(doc.compositor?.textureCache?.updates, 0);
+  assert.equal(doc.compositor?.textureCache?.evictions, 0);
+  assert.ok(doc.compositor?.skippedDomSprites > 0, 'cutover must skip DOM sprite builds');
+  assert.ok(!('worstResponses' in doc), 'compact p6 summary must omit worstResponses');
+  assert.ok(!('decisions' in doc), 'compact p6 summary stores only decisionsCount');
+
+  for (const key of [
+    'clickToCommit',
+    'clickToFirstDialogueChange',
+    'clickToRenderOpportunity',
+    'allClicksWork',
+    'rafFrames',
+    'transitionGaps',
+    'animationGaps',
+    'wipeGaps',
+  ]) {
+    assertLatencyOrdered(doc[key], key);
+  }
+  assert.ok(doc.clickToFirstDialogueChange.n <= doc.allClicksWork.n);
+  assert.ok(doc.phaseTotals.g00Decode.count >= 1);
+  assert.ok(doc.g00.decodeMs && doc.audio.voiceDecodeMs);
+});
+
+test('comparison document records the Phase 6 cutover numbers in the 3-way comparison', () => {
+  const docPath = path.join(repoRoot, 'docs/siglus/compositor-benchmark-comparison.md');
+  const text = fs.readFileSync(docPath, 'utf8');
+  const syntheticP6 = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'docs/siglus/benchmarks/compositor-after-p6-webgl2.json'), 'utf8'),
+  );
+  const anemoiP6 = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'docs/siglus/benchmarks/anemoi-after-p6-webgl2.json'), 'utf8'),
+  );
+
+  assert.ok(text.includes('Phase 6 Full WebGL2 Cutover'), 'doc must name the Phase 6 cutover column');
+  assert.ok(text.includes('3-way'), 'doc must present a 3-way comparison');
+  assert.ok(text.includes('compositor-after-p6-webgl2.json'));
+  assert.ok(text.includes('anemoi-after-p6-webgl2.json'));
+  assert.ok(text.includes('cutover-webgl2'));
+  assert.ok(text.includes('presentCount'), 'doc must record the present counter honestly');
+  for (const workload of syntheticP6.workloads) {
+    assert.ok(text.includes(workload.id), `comparison doc must list ${workload.id}`);
+    assert.ok(
+      text.includes(String(workload.latency.meanMs)),
+      `comparison doc must record p6 ${workload.id} mean latency`,
+    );
+    assert.ok(
+      text.includes(String(workload.latency.p95Ms)),
+      `comparison doc must record p6 ${workload.id} p95 latency`,
+    );
+  }
+  assert.ok(text.includes(String(anemoiP6.clickToFirstDialogueChange.p95)));
+  assert.ok(text.includes(String(anemoiP6.clickToFirstDialogueChange.p99)));
+  assert.ok(text.includes(String(anemoiP6.rendererWork.rendererWorkP99Ms)));
+  assert.ok(text.includes(String(anemoiP6.compositor.presentCount)));
+  assert.ok(!text.includes('Page.captureScreenshot'), 'comparison doc must not instruct screenshots');
+});
