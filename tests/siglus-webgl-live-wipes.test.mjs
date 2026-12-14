@@ -624,8 +624,8 @@ test('directional native wipe (type 100) composites through the mask path', asyn
   assert.ok(maskTexture, 'mask texture bound on unit 2');
   h.setClock(200400);
   h.tick();
-  await promise;
   assert.equal(siglusWebGlWipeActive(h.state), false);
+  await promise;
   assert.ok(maskTexture, 'mask texture was uploaded for the directional raster');
 });
 
@@ -674,8 +674,8 @@ test('fan wipe and custom mask wipe ride the slope/intercept transfer', async (t
   assert.equal(draw.uniforms.uIntercept, 129 * 0.5 - 128);
   h.setClock(301400);
   h.tick();
-  await maskPromise;
   assert.equal(siglusWebGlWipeActive(h.state), false);
+  await maskPromise;
 });
 
 // --- Clock seeding ---------------------------------------------------------------
@@ -769,6 +769,7 @@ test('mid-wipe refresh present re-captures the front page live', async (t) => {
   assert.equal(wipeDraws(h.gl).at(-1).uniforms.uProgress, 0.25, 'wipe clock unaffected by refresh');
   h.setClock(700400);
   h.tick();
+  assert.equal(siglusWebGlWipeActive(h.state), false, 'wipe settled at duration');
   await promise;
   assert.deepEqual(
     h.quadNames(h.scenes.at(-1)),
@@ -1324,9 +1325,9 @@ test('SiglusDisplay.show(duration>0) runs the crossfade on GPU, no DOM wipe', as
 
   h.setClock(2000400);
   h.tickOnce();
+  assert.equal(display.compositorStats().wipeActive, false);
   await shown;
   assert.equal(settled, true, 'show() resolved when the GPU wipe finished');
-  assert.equal(display.compositorStats().wipeActive, false);
   assert.equal(display.webGlCanvas.style.display, '', 'GL canvas visible on settled page');
   const sprites = display.stage.querySelectorAll('[data-siglus-webgl-sprite]');
   assert.equal(sprites.length, 1);
@@ -1368,8 +1369,8 @@ test('SiglusDisplay.show with custom mask spec runs the mask wipe', async (t) =>
   assert.equal(wipeDraws(gl)[0].uniforms.uMode, 1, 'custom mask composite');
   h.setClock(4000400);
   h.tickOnce();
-  await shown;
   assert.equal(display.compositorStats().wipeActive, false);
+  await shown;
 });
 
 test('SiglusDisplay.setBackground(duration>0) crossfades on GPU', async (t) => {
@@ -1387,8 +1388,8 @@ test('SiglusDisplay.setBackground(duration>0) crossfades on GPU', async (t) => {
   assert.equal(wipeDraws(gl).at(-1).uniforms.uProgress, 0.5);
   h.setClock(5000400);
   h.tickOnce();
-  await changed;
   assert.equal(display.compositorStats().wipeActive, false);
+  await changed;
   assert.equal(display.root.dataset.background, 'bg1');
 });
 
@@ -1439,6 +1440,7 @@ test('full display: completed GPU wipe then dispose leaves zero GL leaks', async
   assert.equal(display.compositorStats().wipeActive, true);
   h.setClock(8000400);
   h.tickOnce();
+  assert.equal(display.compositorStats().wipeActive, false);
   await shown;
   display.dispose();
   assertZeroGlLeak(gl);

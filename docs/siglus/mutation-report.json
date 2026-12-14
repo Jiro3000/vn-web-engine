@@ -1,6 +1,6 @@
 {
   "schema": "siglus-mutation-report/v1",
-  "generatedAt": "2026-12-14T21:43:03.153Z",
+  "generatedAt": "2026-12-14T21:57:43.404Z",
   "testSuites": [
     "tests/siglus-namae-cgtable.test.mjs",
     "tests/siglus-frame-actions.test.mjs",
@@ -99,12 +99,12 @@
   ],
   "summary": {
     "total": 957,
-    "killed": 954,
+    "killed": 957,
     "surviving": 0,
     "equivalent": 0,
-    "invalid": 2,
-    "timed_out": 1,
-    "killRatePct": 99.9
+    "invalid": 0,
+    "timed_out": 0,
+    "killRatePct": 100
   },
   "results": [
     {
@@ -7689,9 +7689,10 @@
       "id": "webgl.frame-rotate-tenths-div10",
       "file": "src/engines/siglus/webgl/frame-clock.ts",
       "area": "webgl-frame-clock",
-      "description": "quadGeometry converts rotateZ tenths by /10 then deg2rad (0x5fe745), not /100",
-      "status": "invalid",
-      "reason": "Mutation target substring not found"
+      "description": "quadGeometry converts rotate tenths by /10 then deg2rad via the toRad helper (0x5fe745), not /100",
+      "status": "killed",
+      "durationMs": 3708,
+      "killedBy": "✖ frame-clock: quad geometry placement, scale/rotate about the pivot, clips to uvs (1.065666ms)"
     },
     {
       "id": "webgl.frame-alpha-byte-low-byte",
@@ -7896,8 +7897,9 @@
       "file": "src/engines/siglus/webgl/wipes.ts",
       "area": "webgl-wipes",
       "description": "wipe finish gate fires when elapsed reaches duration (0x630ff1), not only past it",
-      "status": "timed_out",
-      "durationMs": 20028
+      "status": "killed",
+      "durationMs": 3829,
+      "killedBy": "✖ crossfade wipe: captures both pages, drives progress on rAF, resolves at finish (33.432167ms)"
     },
     {
       "id": "webgl.wipe-fan-quadrant-range",
@@ -8038,9 +8040,10 @@
       "id": "webgl.composer-resolve-ranged-gate",
       "file": "src/engines/siglus/webgl/composer.ts",
       "area": "webgl-composer",
-      "description": "ranged effects fold only when (order,layer) is in range (gate 0x61fe60)",
-      "status": "invalid",
-      "reason": "Mutation target substring not found"
+      "description": "ranged effects fold only when (order,layer) is in range incl. the includes set (gate 0x61fe60)",
+      "status": "killed",
+      "durationMs": 4197,
+      "killedBy": "✖ resolveColor folds effect then in-range ranged effects with 0x637ef0 arithmetic (1.99275ms)"
     },
     {
       "id": "webgl.composer-resolve-alpha-default",
