@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {ScheduledPcmRange} from '../dist/audio/scheduled-pcm-range.js';
 import {
   effectiveMouseCursor,
   keyboardShortcut,
@@ -310,4 +311,93 @@ test('killers: static object clip inset right is width-right', () => {
   const element = {style: {}};
   siglusApplyObjectClip({}, element, {}, 'dstClip', [10, 20, 110, 90], 200, 100);
   assert.equal(element.style.clipPath, 'inset(20px 90px 10px 10px)');
+});
+
+// Slice 16 mutation killers: ScheduledPcmRange node-end finish gate. The
+// range may finish from a node onended only once the schedule has ended;
+// while the 5s horizon refill is still pending, an emptied node set must
+// not finish the range.
+
+function killerScheduledContext() {
+  const ctx = {
+    currentTime: 0,
+    nodes: [],
+    buffers: [],
+    createBuffer(channels, count, rate) {
+      const planes = Array.from({length: channels}, () => new Float32Array(count));
+      const buffer = {
+        numberOfChannels: channels,
+        length: count,
+        sampleRate: rate,
+        getChannelData: (channel) => planes[channel],
+      };
+      ctx.buffers.push(buffer);
+      return buffer;
+    },
+    createBufferSource() {
+      const node = {
+        buffer: null,
+        onended: null,
+        starts: [],
+        stops: [],
+        disconnects: 0,
+        connect() {},
+        disconnect() {
+          this.disconnects++;
+        },
+        start(...args) {
+          this.starts.push(args);
+        },
+        stop(when) {
+          this.stops.push(when);
+        },
+      };
+      ctx.nodes.push(node);
+      return node;
+    },
+  };
+  return ctx;
+}
+
+async function killerUntil(condition, message) {
+  for (let i = 0; i < 200 && !condition(); i++) await new Promise((r) => setImmediate(r));
+  assert.ok(condition(), message);
+}
+
+test('killers: scheduled range does not finish on node end before schedule end', async () => {
+  const ctx = killerScheduledContext();
+  const source = {
+    channels: 1,
+    rate: 10,
+    frames: 45,
+    async read(frame, count) {
+      const pcm = new Int16Array(count);
+      for (let i = 0; i < count; i++) pcm[i] = (frame + i) * 100;
+      return pcm;
+    },
+  };
+  let ended = 0;
+  // startsAt 4 with currentTime 0: the first 1.5s chunk lands inside the 5s
+  // horizon, the next at 5.5 stops the fill, so the schedule is NOT ended
+  // and a refill is pending when the only node's onended fires.
+  const range = new ScheduledPcmRange(
+    ctx,
+    source,
+    {},
+    4,
+    0,
+    45,
+    undefined,
+    () => {},
+    () => assert.fail('unexpected failure'),
+  );
+  range.addEventListener('ended', () => ended++);
+  range.start();
+  try {
+    await killerUntil(() => ctx.nodes.length === 1, 'first chunk scheduled');
+    ctx.nodes[0].onended?.();
+    assert.equal(ended, 0, 'node set emptying before schedule end must not finish the range');
+  } finally {
+    range.disconnect();
+  }
 });
