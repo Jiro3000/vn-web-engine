@@ -92,6 +92,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-webgl-texture-cache.test.mjs',
   'tests/siglus-webgl-composer.test.mjs',
   'tests/siglus-webgl-transforms.test.mjs',
+  'tests/siglus-webgl-wipes.test.mjs',
   'tests/siglus-vm-formats-parity.test.mjs',
   'tests/siglus-wipe-pipeline.test.mjs',
   'tests/siglus-dom-input-parity.test.mjs',
