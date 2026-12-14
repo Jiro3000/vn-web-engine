@@ -381,3 +381,117 @@ test('committed DOM baseline document exists and satisfies the validator', () =>
   assert.equal(doc.nativeEvidence?.colorShaderStageA, '0xa83fa0');
   assert.ok(doc.workloads.every((w) => w.latency.n >= 1 && w.samplesMs?.length === w.latency.n));
 });
+
+// Percentile-ordering only: never assert exact real wall-clock durations.
+function assertLatencyOrdered(stats, label) {
+  assert.ok(stats && typeof stats === 'object', `${label} latency summary must exist`);
+  assert.ok(Number.isInteger(stats.n) && stats.n >= 1, `${label} must report samples`);
+  for (const key of ['mean', 'p50', 'p95', 'p99', 'max']) {
+    if (key === 'mean') continue;
+    assert.ok(Number.isFinite(stats[key]), `${label}.${key} must be finite`);
+  }
+  assert.ok(stats.p50 <= stats.p95, `${label}: p50 <= p95`);
+  assert.ok(stats.p95 <= stats.p99, `${label}: p95 <= p99`);
+  assert.ok(stats.p99 <= stats.max, `${label}: p99 <= max`);
+}
+
+test('committed anemoi DOM baseline is complete, exception-free, and leaves the game unchanged', () => {
+  const baselinePath = path.join(repoRoot, 'docs/siglus/benchmarks/anemoi-baseline-dom.json');
+  assert.ok(fs.existsSync(baselinePath), 'anemoi baseline JSON must be committed');
+  const doc = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
+
+  // The three gates verified on the raw run output before compaction.
+  assert.equal(doc.complete, true);
+  assert.equal(doc.console?.exceptions, 0);
+  assert.equal(doc.game?.unchanged, true);
+  assert.equal(doc.gameUnchanged, true);
+  assert.deepEqual(doc.verification, {
+    summaryComplete: true,
+    summaryConsoleExceptions: 0,
+    reportGameUnchanged: true,
+  });
+  assert.equal(doc.game.before.sha256, doc.game.after.sha256);
+  assert.equal(doc.game.before.entries, doc.game.after.entries);
+
+  // Input schedule must stay reproducible for Stage 3 candidate runs.
+  assert.equal(doc.mode, 'dom');
+  assert.equal(doc.game.name, 'anemoi');
+  assert.equal(doc.clickLimit.clicks, 200);
+  assert.equal(doc.clickLimit.readMs, 20);
+  assert.equal(doc.clickLimit.textMode, 'dom');
+  assert.equal(doc.rendererWorkEnabled, true);
+  assert.equal(doc.rendererWork?.passed, true);
+  assert.equal(doc.rendererWork?.budgetMs, 15);
+  assert.equal(doc.domSummary.clicks, doc.clickLimit.clicks);
+  assert.equal(doc.counts.totalResponses, doc.counts.dialogueClicks + 1);
+
+  // Metrics only: per-response worst lists (scene/sprite names) stay in the
+  // ignored raw run directory and must not leak into the committed summary.
+  assert.ok(!('worstResponses' in doc), 'compact baseline must omit worstResponses');
+  assert.ok(!('worstOrdinaryRaf' in doc), 'compact baseline must omit worstOrdinaryRaf');
+  assert.ok(!('decisions' in doc), 'compact baseline stores only decisionsCount');
+  assert.equal(doc.decisionsCount, 0);
+
+  for (const key of [
+    'clickToCommit',
+    'clickToFirstDialogueChange',
+    'clickToRenderOpportunity',
+    'allClicksWork',
+    'rafFrames',
+    'transitionGaps',
+    'animationGaps',
+    'wipeGaps',
+  ]) {
+    assertLatencyOrdered(doc[key], key);
+  }
+  assert.ok(doc.clickToFirstDialogueChange.n <= doc.allClicksWork.n);
+  assert.ok(doc.phaseTotals.g00Decode.count >= 1);
+  assert.ok(doc.g00.decodeMs && doc.audio.voiceDecodeMs);
+});
+
+test('compositor comparison document records both baselines for Stage 3', () => {
+  const docPath = path.join(repoRoot, 'docs/siglus/compositor-benchmark-comparison.md');
+  assert.ok(fs.existsSync(docPath), 'compositor benchmark comparison document must exist');
+  const text = fs.readFileSync(docPath, 'utf8');
+  const synthetic = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'docs/siglus/benchmarks/compositor-baseline-dom.json'), 'utf8'),
+  );
+  const anemoi = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'docs/siglus/benchmarks/anemoi-baseline-dom.json'), 'utf8'),
+  );
+
+  // Reproduction commands for both harnesses.
+  assert.ok(text.includes('tools/benchmark-siglus-compositor.mjs'));
+  assert.ok(text.includes('tools/benchmark-siglus-ssr.mjs'));
+  assert.ok(text.includes('--clicks 200'));
+  assert.ok(text.includes('--read-ms 20'));
+  assert.ok(text.includes('tools/compare-siglus-benchmarks.mjs'));
+  assert.ok(!text.includes('Page.captureScreenshot'), 'comparison doc must not instruct screenshots');
+
+  // Native evidence VAs are cited.
+  for (const va of ['0xa83fa0', '0xa840c0', '0x7250af', '0x5fe5b0', '0x5fe6f8', '0x616060', '0x605930']) {
+    assert.ok(text.includes(va), `comparison doc must cite native VA ${va}`);
+  }
+
+  // Every synthetic workload and its headline latency appear in the tables.
+  for (const workload of synthetic.workloads) {
+    assert.ok(text.includes(workload.id), `comparison doc must list ${workload.id}`);
+    assert.ok(
+      text.includes(String(workload.latency.meanMs)),
+      `comparison doc must record ${workload.id} mean latency`,
+    );
+    assert.ok(
+      text.includes(String(workload.latency.p95Ms)),
+      `comparison doc must record ${workload.id} p95 latency`,
+    );
+  }
+
+  // Real-game headline metrics appear and match the compact JSON.
+  for (const key of ['clickToFirstDialogueChange', 'clickToCommit', 'allClicksWork', 'rafFrames']) {
+    assert.ok(text.includes(key), `comparison doc must record ${key}`);
+  }
+  assert.ok(text.includes(String(anemoi.clickToFirstDialogueChange.p95)));
+  assert.ok(text.includes(String(anemoi.clickToFirstDialogueChange.p99)));
+  assert.ok(text.includes('renderer-work'));
+  assert.ok(text.includes(String(anemoi.rendererWork.rendererWorkP99Ms)));
+});
