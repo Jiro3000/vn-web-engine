@@ -83,6 +83,10 @@ import {
   type SiglusDisplayInputState,
 } from './display-input.js';
 import {siglusEndLayerEffects, type SiglusDisplayQuakeState} from './display-quake.js';
+import {
+  siglusRegisterWebGlSkippedGraphic,
+  siglusWebGlDomSkipLive,
+} from './display-webgl.js';
 
 export type SiglusStageWipeSpec = FanWipe | CustomMaskWipe;
 
@@ -131,6 +135,13 @@ export interface SiglusDisplayStageState {
   stopScreenEffect?: () => void;
   /** Live WebGL2 presenter (display-webgl.ts), when GL is active. */
   webglPresenter?: unknown;
+  /** WebGL2 liveness for DOM-skip gating (display-webgl.ts state). */
+  webglDisposed?: boolean;
+  /** True after a failed present until one succeeds (DOM owns stage). */
+  webglFailed?: boolean;
+  webglDomSkipped?: boolean;
+  webglDomSkippedCount?: number;
+  webglDomRestoredCount?: number;
   colorFilterSvg?: SVGSVGElement;
   dynamicColorFilterId?: number;
   // Optional delegate methods carried by SiglusDisplay (prototype) or
@@ -616,6 +627,33 @@ export async function siglusBackgroundLayer(
   const graphic = await graphicOf(state, name);
   const next = document.createElement('div');
   next.style.cssText = 'position:absolute;inset:0';
+  // Skip the full-screen DOM background canvas when the live WebGL2
+  // presenter will draw the background quad (display-webgl.ts): a
+  // lightweight marked placeholder replaces the painted canvas, and
+  // the visibility sync paints it back on demand if GL stops owning
+  // the background (failed present, context loss, active wipe).
+  // A DOM wipe/fade (duration > 0 or a running wipe animation), a pan
+  // (not modelled by the GL background quad), a failed/disposed
+  // presenter, or an unloadable graphic all keep the painted canvas.
+  const skipForWebGl =
+    siglusWebGlDomSkipLive(state) &&
+    duration === 0 &&
+    !pan &&
+    !state.wipe &&
+    'image' in graphic &&
+    graphic.width > 0 &&
+    graphic.height > 0;
+  if (skipForWebGl) {
+    const placeholder = document.createElement('div');
+    placeholder.dataset.siglusWebglBackground = '';
+    placeholder.style.cssText =
+      `position:absolute;left:0;top:0;width:${state.width}px;height:${state.height}px;pointer-events:none`;
+    siglusRegisterWebGlSkippedGraphic(placeholder, graphic);
+    state.webglDomSkipped = true;
+    state.webglDomSkippedCount = (state.webglDomSkippedCount ?? 0) + 1;
+    next.append(placeholder);
+    return next;
+  }
   const layer = nodeOf(state, graphic);
   // Hidden by display-webgl.ts once the GL background quad has drawn.
   if (state.webglPresenter) layer.dataset.siglusWebglBackground = '';

@@ -71,6 +71,12 @@ import {
   type SiglusDisplayStageState,
   type SiglusStageWipeSpec,
 } from './display-stage.js';
+import {
+  siglusIsWebGlOwnedSprite,
+  siglusObjectIsTransformedParent,
+  siglusRegisterWebGlSkippedGraphic,
+  siglusWebGlDomSkipLive,
+} from './display-webgl.js';
 
 export interface SiglusObjectButtonView {
   seNo?: number;
@@ -113,6 +119,15 @@ export interface SiglusDisplayCompositorState {
   objectLayer?: HTMLElement;
   /** Live WebGL2 presenter (display-webgl.ts), when GL is active. */
   webglPresenter?: unknown;
+  /** WebGL2 liveness for DOM-skip gating (display-webgl.ts state). */
+  webglDisposed?: boolean;
+  /** True after a failed present until one succeeds (DOM owns stage). */
+  webglFailed?: boolean;
+  webglDomSkipped?: boolean;
+  webglDomSkippedCount?: number;
+  webglDomRestoredCount?: number;
+  /** Uploaded tone curves by number, for the GL-ownership predicate. */
+  toneCurves?: ReadonlyMap<number, unknown>;
   stageGeneration: number;
   pendingWipeMount?: Promise<void>;
   resolvePendingWipeMount?: () => void;
@@ -541,6 +556,7 @@ function appendObjectsOf(
   parentOrigin?: readonly [number, number],
   layerScope?: 'stage' | 'system' | 'systemFront',
   redraw?: SiglusLayerRedraw,
+  underTransformedParent?: boolean,
 ): Promise<void> {
   const method = ownMethodOf(state, 'appendObjects');
   return method
@@ -555,6 +571,7 @@ function appendObjectsOf(
         parentOrigin,
         layerScope,
         redraw,
+        underTransformedParent,
       )
     : siglusAppendObjects(
         state,
@@ -567,6 +584,7 @@ function appendObjectsOf(
         parentOrigin,
         layerScope,
         redraw,
+        underTransformedParent,
       );
 }
 
@@ -580,6 +598,7 @@ function appendChildrenOf(
   parentOrigin?: readonly [number, number],
   layerScope?: 'stage' | 'system' | 'systemFront',
   redraw?: SiglusLayerRedraw,
+  underTransformedParent?: boolean,
 ): Promise<HTMLElement> {
   const method = ownMethodOf(state, 'appendChildren');
   return method
@@ -593,6 +612,7 @@ function appendChildrenOf(
         parentOrigin,
         layerScope,
         redraw,
+        underTransformedParent,
       )
     : siglusAppendChildren(
         state,
@@ -604,6 +624,7 @@ function appendChildrenOf(
         parentOrigin,
         layerScope,
         redraw,
+        underTransformedParent,
       );
 }
 
@@ -858,6 +879,7 @@ export async function siglusAppendObjects(
   parentOrigin: readonly [number, number] = [0, 0],
   layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
   redraw?: SiglusLayerRedraw,
+  underTransformedParent = false,
 ): Promise<void> {
   const tagStageSlot = (el: HTMLElement, object: DrawObject) => {
     if (!isRootStage) return;
@@ -886,7 +908,22 @@ export async function siglusAppendObjects(
           mount: async () => {
             if (!canPatchSprite(object)) return false;
             const staging = document.createElement('div');
-            await appendObjectsOf(state, staging, [object], () => {}, false, parentOpacity);
+            // The patch mount loses the ancestor chain, so it must
+            // never skip the DOM paint for GL (treated as under a
+            // transformed parent): a painted canvas is the safe side.
+            await appendObjectsOf(
+              state,
+              staging,
+              [object],
+              () => {},
+              false,
+              parentOpacity,
+              false,
+              [0, 0],
+              'stage',
+              undefined,
+              true,
+            );
             if (!slot.isConnected || !staging.firstElementChild) return false;
             slot.replaceWith(staging.firstElementChild);
             return true;
@@ -985,6 +1022,7 @@ export async function siglusAppendObjects(
           parentOrigin,
           layerScope,
           redraw,
+          underTransformedParent,
         );
       continue;
     }
@@ -1009,6 +1047,7 @@ export async function siglusAppendObjects(
           parentOrigin,
           layerScope,
           redraw,
+          underTransformedParent,
         );
       continue;
     }
@@ -1044,6 +1083,7 @@ export async function siglusAppendObjects(
             parentOrigin,
             layerScope,
             redraw,
+            underTransformedParent,
           );
         continue;
       }
@@ -1060,6 +1100,7 @@ export async function siglusAppendObjects(
           parentOrigin,
           layerScope,
           redraw,
+          underTransformedParent,
         );
         tagStageSlot(clip?.viewport ?? wrapper, object);
       } else {
@@ -1079,6 +1120,7 @@ export async function siglusAppendObjects(
           parentOrigin,
           layerScope,
           redraw,
+          underTransformedParent,
         );
         tagStageSlot(clip?.viewport ?? wrapper, object);
       } else {
@@ -1115,6 +1157,7 @@ export async function siglusAppendObjects(
           parentOrigin,
           layerScope,
           redraw,
+          underTransformedParent,
         );
         tagStageSlot(clip?.viewport ?? wrapper, object);
       } else {
@@ -1134,9 +1177,41 @@ export async function siglusAppendObjects(
         'position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;pointer-events:none';
       element.append(content);
     }
-    let canvas: HTMLCanvasElement;
+    // Plain sprites the live WebGL2 presenter owns — decided by the
+    // shared predicate the presenter itself gates its texture draws
+    // with (display-webgl.ts) — skip the canvas entirely: no <canvas>
+    // node, no 2D drawImage/putImageData and no static-bitmap reuse,
+    // just a lightweight marked placeholder. The visibility sync
+    // hides the placeholder while GL draws the sprite and paints its
+    // canvas on demand if GL ever stops owning it (failed present,
+    // context loss, active wipe/quake), so skipping never loses the
+    // visual. Buttons, movies, text, GAN, pattern-cycle and ch:90
+    // step sequences are never predicate-eligible and stay DOM-owned,
+    // as do the system/message layers (only the stage layer is
+    // presented through GL).
+    const webglOwned =
+      layerScope === 'stage' &&
+      siglusWebGlDomSkipLive(state) &&
+      siglusIsWebGlOwnedSprite(
+        object,
+        frame as Graphic,
+        underTransformedParent,
+        object.tonecurveNo === undefined || object.tonecurveNo < 0
+          ? true
+          : state.toneCurves?.has(object.tonecurveNo) === true,
+      );
+    let canvas: HTMLCanvasElement | undefined;
+    let placeholder: HTMLElement | undefined;
     let reused: HTMLCanvasElement | undefined;
-    if ('image' in frame) {
+    if (webglOwned) {
+      placeholder = document.createElement('div');
+      placeholder.dataset.siglusWebglSprite = object.name;
+      placeholder.style.cssText =
+        `position:absolute;left:0;top:0;width:${frame.width}px;height:${frame.height}px;pointer-events:none`;
+      siglusRegisterWebGlSkippedGraphic(placeholder, frame as Graphic);
+      state.webglDomSkipped = true;
+      state.webglDomSkippedCount = (state.webglDomSkippedCount ?? 0) + 1;
+    } else if ('image' in frame) {
       const bitmap =
         !object.button &&
         !object.patternCycle &&
@@ -1157,24 +1232,10 @@ export async function siglusAppendObjects(
       canvas.style.position = 'absolute';
       object.movie!.connect(canvas);
     }
-    if (!reused) {
+    if (canvas && !reused) {
       canvas.style.left = '0';
       canvas.style.top = '0';
       canvas.style.pointerEvents = 'none';
-    }
-    // Plain sprite canvases the WebGL2 presenter drew are hidden by
-    // display-webgl.ts; buttons, movies, text, GAN, pattern-cycle and
-    // ch:90 step sequences stay DOM-owned (see display-webgl.ts).
-    if (
-      state.webglPresenter &&
-      object.button === undefined &&
-      !object.movie &&
-      'image' in frame &&
-      !object.patternCycle &&
-      !object.intEvents?.has('ch:90') &&
-      object.name
-    ) {
-      canvas.dataset.siglusWebglSprite = object.name;
     }
     const placement = computeObjectPlacement(object, frame);
     element.style.cssText = `position:absolute;left:${placement.placedX}px;top:${placement.placedY}px;width:${frame.width}px;height:${frame.height}px;border:0;padding:0;background:none;pointer-events:none`;
@@ -1187,18 +1248,22 @@ export async function siglusAppendObjects(
     if (object.blend === 3) blendTarget.style.mixBlendMode = 'multiply';
     if (object.blend === 4) blendTarget.style.mixBlendMode = 'screen';
     applyObjectPositionOf(state, element, object, placement.originX, placement.originY);
-    if (!reused) content.append(canvas);
+    if (placeholder) content.append(placeholder);
+    else if (canvas && !reused) content.append(canvas);
+    // Pattern-cycle / ch:90 / button canvases below are only built on
+    // the non-skipped path (the predicate excludes them), so `canvas`
+    // is always set there; the assertions keep that invariant explicit.
     if (object.patternCycle) {
       const {count, duration, started} = object.patternCycle;
       const elapsed = performance.now() - started;
-      if (object.pattern < 0 || object.pattern >= count) canvas.style.opacity = '0';
+      if (object.pattern < 0 || object.pattern >= count) canvas!.style.opacity = '0';
       for (let index = 0; index < count; index++) {
         const graphic =
           index in object.frames
             ? object.frames[index]
             : (object.frames[index] = await objectGraphicOf(state, object.name, index));
         if (!graphic) continue;
-        const image = index === object.pattern ? canvas : nodeOf(state, graphic);
+        const image = index === object.pattern ? canvas! : nodeOf(state, graphic);
         if (image !== canvas) content.append(image);
         image.style.left = `${graphic.x - graphic.centerX - (frame.x - frame.centerX)}px`;
         image.style.top = `${graphic.y - graphic.centerY - (frame.y - frame.centerY)}px`;
@@ -1244,7 +1309,7 @@ export async function siglusAppendObjects(
                     .then((graphic) => (object.frames[p] = graphic))
                     .catch(() => undefined);
             if (!g) continue;
-            const img = p === object.pattern ? canvas : nodeOf(state, g);
+            const img = p === object.pattern ? canvas! : nodeOf(state, g);
             if (img !== canvas) {
               img.style.left = `${g.x - g.centerX - (frame.x - frame.centerX)}px`;
               img.style.top = `${g.y - g.centerY - (frame.y - frame.centerY)}px`;
@@ -1253,7 +1318,7 @@ export async function siglusAppendObjects(
             }
             seen.set(p, img);
           }
-          if (seen.size > 0 && !seen.has(object.pattern)) canvas.style.opacity = '0';
+          if (seen.size > 0 && !seen.has(object.pattern)) canvas!.style.opacity = '0';
           for (const [pat, img] of seen) {
             const frames: Keyframe[] = [];
             for (let idx = 0; idx < count; idx++) {
@@ -1290,7 +1355,8 @@ export async function siglusAppendObjects(
       const target = object.buttonCall
         ? {...object.button!, buttonCall: object.buttonCall}
         : object.button!;
-      if ('image' in frame) content.style.clipPath = buttonHitPathOf(state, frame, canvas, object);
+      if ('image' in frame)
+        content.style.clipPath = buttonHitPathOf(state, frame, canvas!, object);
       const role = object.name.split('_').at(-1);
       const supported =
         !object.name.startsWith('__sys_title_btn_') ||
@@ -1361,13 +1427,13 @@ export async function siglusAppendObjects(
             }
             if (gen !== paintGen) return;
             graphic ??= frame;
-            const ctx = canvas.getContext('2d');
-            ctx?.clearRect(0, 0, canvas.width, canvas.height);
+            const ctx = canvas!.getContext('2d');
+            ctx?.clearRect(0, 0, canvas!.width, canvas!.height);
             if (graphic.width > 0 && graphic.height > 0) ctx?.drawImage(graphic.image, 0, 0);
-            canvas.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
-            canvas.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
+            canvas!.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
+            canvas!.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
             const br = 1 + spec.bright / 255 - spec.dark / 255;
-            canvas.style.filter =
+            canvas!.style.filter =
               Math.abs(br - 1) > 0.005 ? `brightness(${Math.max(0, br).toFixed(3)})` : '';
           };
           const restingState = () =>
@@ -1462,6 +1528,7 @@ export async function siglusAppendObjects(
         parentOrigin,
         layerScope,
         redraw,
+        underTransformedParent,
       );
   }
 }
@@ -1476,7 +1543,13 @@ export async function siglusAppendChildren(
   parentOrigin: readonly [number, number] = [0, 0],
   layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
   redraw?: SiglusLayerRedraw,
+  underTransformedParent = false,
 ): Promise<HTMLElement> {
+  // Children of a scaled/rotated parent stay DOM-owned: the frame
+  // clock does not fold this wrapper's transform into child corners
+  // (see siglusIsWebGlOwnedSprite / siglusObjectIsTransformedParent).
+  const childUnderTransformedParent =
+    underTransformedParent || siglusObjectIsTransformedParent(object);
   // Applying the group alpha to its leaves keeps blending in the stage's backdrop.
   const children = document.createElement('div');
   children.style.cssText = 'position:absolute;pointer-events:none';
@@ -1512,6 +1585,7 @@ export async function siglusAppendChildren(
     childOrigin,
     layerScope,
     redraw,
+    childUnderTransformedParent,
   );
   return children;
 }

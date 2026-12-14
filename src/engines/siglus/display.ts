@@ -536,11 +536,16 @@ import {
   siglusCompositorOverrideFromValue,
   siglusDisposeWebGlCompositor,
   siglusInitWebGlCompositor,
+  siglusIsWebGlOwnedSprite,
+  siglusObjectIsTransformedParent,
   siglusPresentWebGlScene,
+  siglusRegisterWebGlSkippedGraphic,
   siglusRenderWebGlScene,
+  siglusRestoreSkippedWebGlDom,
   siglusSceneNeedsContinuousFrames,
   siglusStopWebGlFrameLoop,
   siglusWebGlCompositorStats,
+  siglusWebGlDomSkipLive,
   SIGLUS_WEBGL_BACKGROUND_NAME,
   type SiglusCompositorEnv,
   type SiglusCompositorMode,
@@ -552,6 +557,7 @@ import {
   type SiglusPresentWebGlOptions,
   type SiglusResolvedCompositorMode,
   type SiglusWebGlPresenter,
+  type SiglusWebGlSkipGateState,
 } from './display-webgl.js';
 export {
   createSiglusWebGlPresenter,
@@ -561,11 +567,16 @@ export {
   siglusCompositorOverrideFromValue,
   siglusDisposeWebGlCompositor,
   siglusInitWebGlCompositor,
+  siglusIsWebGlOwnedSprite,
+  siglusObjectIsTransformedParent,
   siglusPresentWebGlScene,
+  siglusRegisterWebGlSkippedGraphic,
   siglusRenderWebGlScene,
+  siglusRestoreSkippedWebGlDom,
   siglusSceneNeedsContinuousFrames,
   siglusStopWebGlFrameLoop,
   siglusWebGlCompositorStats,
+  siglusWebGlDomSkipLive,
   SIGLUS_WEBGL_BACKGROUND_NAME,
   type SiglusCompositorEnv,
   type SiglusCompositorMode,
@@ -577,6 +588,7 @@ export {
   type SiglusPresentWebGlOptions,
   type SiglusResolvedCompositorMode,
   type SiglusWebGlPresenter,
+  type SiglusWebGlSkipGateState,
 };
 import type {SiglusTextureCache} from './webgl/texture-cache.js';
 import type {
@@ -858,6 +870,11 @@ export class SiglusDisplay {
   private webglContinuousFrames = 0;
   private webglIdleFramesSkipped = 0;
   private webglDisposed = false;
+  private webglFailed = false;
+  private webglDomSkipped = false;
+  private webglDomSkippedCount = 0;
+  private webglDomRestoredCount = 0;
+  private webglContextLostHandler: ((event: Event) => void) | null = null;
   private webglNow?: () => number;
   private webglRequestAnimationFrame?: (callback: (time: number) => void) => number;
   private webglCancelAnimationFrame?: (handle: number) => void;

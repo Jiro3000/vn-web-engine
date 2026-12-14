@@ -122,6 +122,89 @@ export interface SiglusWebGlPresenter {
   dispose(): void;
 }
 
+/**
+ * Shared WebGL-ownership eligibility for one plain sprite: the single
+ * predicate both the DOM compositor (`siglusAppendObjects`, which may
+ * skip creating/painting the sprite canvas) and this presenter
+ * (`siglusPresentWebGlScene` texture resolution, which may draw the
+ * sprite quad) consult, so the two sides can never disagree about who
+ * owns a sprite. It is deliberately conservative: anything the GL
+ * pass cannot draw exactly like the DOM path (buttons, movies, text,
+ * pattern cycles and `ch:90` step sequences that stay on DOM WAAPI,
+ * GAN playback, masked sprites, tone curves with no uploaded LUT,
+ * sprites below a scaled/rotated parent whose transform the frame
+ * clock does not fold into child corners, missing/zero-size frames)
+ * returns false and stays DOM-owned.
+ *
+ * `frame` is the object's resolved graphic for the pattern being
+ * drawn; a movie's synthesized frame (no `image`) is never eligible.
+ * `toneCurveAvailable` reports whether `object.tonecurveNo` resolves
+ * to an uploaded curve in the live state; a tone-curved sprite with
+ * unknown/missing availability stays DOM-owned (its SVG filter path
+ * draws it identically).
+ */
+export function siglusIsWebGlOwnedSprite(
+  object: DrawObject | null | undefined,
+  frame: Graphic | null | undefined,
+  underTransformedParent = false,
+  toneCurveAvailable?: boolean,
+): boolean {
+  if (!object || !frame) return false;
+  if (object.visible === false) return false;
+  if (underTransformedParent) return false;
+  if (!object.name) return false;
+  if (object.text) return false;
+  if (object.movie) return false;
+  if (object.button !== undefined) return false;
+  if (object.patternCycle) return false;
+  if (object.intEvents?.has('ch:90')) return false;
+  if (object.gan?.file || object.gan?.sequence !== undefined) return false;
+  if (object.mask !== undefined) return false;
+  if (
+    object.tonecurveNo !== undefined &&
+    object.tonecurveNo >= 0 &&
+    toneCurveAvailable !== true
+  )
+    return false;
+  if (!('image' in frame) || !frame.image) return false;
+  if (!(frame.width > 0) || !(frame.height > 0)) return false;
+  return true;
+}
+
+/** Minimal liveness shape checked by both DOM builders before skipping a paint. */
+export interface SiglusWebGlSkipGateState {
+  readonly webglPresenter?: unknown;
+  readonly webglDisposed?: boolean;
+  readonly webglFailed?: boolean;
+}
+
+/**
+ * True while a WebGL2 presenter is live and not in a failed-fallback
+ * state, so DOM sprite/background paints may be skipped in favour of
+ * the GL pass. A disposed presenter or a failed present (context
+ * loss / GL throw) closes the gate until a present succeeds again.
+ */
+export function siglusWebGlDomSkipLive(state: SiglusWebGlSkipGateState | null | undefined): boolean {
+  return !!state?.webglPresenter && !state.webglDisposed && !state.webglFailed;
+}
+
+/**
+ * True when `object` transforms its children (non-identity scale or
+ * any rotation): the frame clock folds an object's own transform
+ * into its corners but not a parent's transform into child corners,
+ * so descendants of such a parent must stay DOM-owned.
+ */
+export function siglusObjectIsTransformedParent(object: DrawObject): boolean {
+  const [scaleX, scaleY] = object.scale ?? [1000, 1000];
+  return (
+    scaleX !== 1000 ||
+    scaleY !== 1000 ||
+    (object.rotateZ ?? 0) !== 0 ||
+    (object.rotateX ?? 0) !== 0 ||
+    (object.rotateY ?? 0) !== 0
+  );
+}
+
 export interface SiglusDisplayWebGlState {
   width: number;
   height: number;
@@ -154,6 +237,27 @@ export interface SiglusDisplayWebGlState {
   /** Successful settled presents after which no rAF tick was scheduled. */
   webglIdleFramesSkipped?: number;
   webglDisposed: boolean;
+  /**
+   * Set when a present failed (context loss / GL throw). While set,
+   * the DOM builders must not skip any sprite/background painting:
+   * the DOM page is the visible surface until a present succeeds
+   * again (which clears the flag).
+   */
+  webglFailed?: boolean;
+  /** True once any DOM sprite/background paint was skipped for GL. */
+  webglDomSkipped?: boolean;
+  /** Count of DOM sprite/background paints skipped for GL. */
+  webglDomSkippedCount?: number;
+  /** Count of skipped DOM paints restored after a GL failure/wipe. */
+  webglDomRestoredCount?: number;
+  /**
+   * Optional host rebuild hook invoked after a failed present, once
+   * the skipped placeholder paints have been restored synchronously.
+   * Hosts that keep richer DOM state than the placeholders can rebuild
+   * a full DOM page from `webglObjects` / `webglBackground` here.
+   */
+  webglDomFallbackRebuild?: () => void | Promise<void>;
+  webglContextLostHandler?: ((event: Event) => void) | null;
   webglNow?: () => number;
   webglRequestAnimationFrame?: (callback: (time: number) => void) => number;
   webglCancelAnimationFrame?: (handle: number) => void;
@@ -200,6 +304,12 @@ export interface SiglusDisplayCompositorStats {
    * (the loop stopped instead of spinning redundant 60 Hz presents).
    */
   readonly idleFramesSkipped?: number;
+  /** Sprites/backgrounds whose DOM paint was skipped for the GL presenter. */
+  readonly skippedDomSprites?: number;
+  /** Skipped DOM paints restored (failure, wipe/quake, or undrawn name). */
+  readonly restoredDomSprites?: number;
+  /** True while the last present failed and DOM owns the stage. */
+  readonly failed?: boolean;
   readonly compositor?: SiglusComposerStats;
   readonly textureCache?: SiglusTextureCacheStats;
 }
@@ -781,6 +891,29 @@ export function siglusInitWebGlCompositor(
     // The constructor appends the remaining layers after this canvas;
     // a host without insertBefore still receives it via append above.
   }
+  // Context-loss safety net: DOM paints skipped for GL are restored
+  // (painted into their lightweight placeholders) the moment the GL
+  // context is lost, instead of waiting for a present to fail against
+  // the dead context. The texture cache/compositor register their own
+  // restore listeners on the same canvas; a later successful present
+  // (mutation or explicit) clears the failed flag and resumes DOM
+  // skipping for newly built pages.
+  const onContextLost = (): void => {
+    if (state.webglDisposed) return;
+    state.webglPresented = false;
+    state.webglFailed = true;
+    state.webglPresentFailures = (state.webglPresentFailures ?? 0) + 1;
+    state.compositorFallbackReason = 'webgl2 context lost; falling back to dom';
+    siglusStopWebGlFrameLoop(state);
+    syncWebGlDomVisibility(state, new Set());
+  };
+  state.webglContextLostHandler = onContextLost;
+  try {
+    canvas.addEventListener?.('webglcontextlost', onContextLost as EventListener);
+  } catch {
+    // A canvas without listener support still recovers via the
+    // present-failure path in siglusPresentWebGlScene.
+  }
   return 'webgl2';
 }
 
@@ -824,6 +957,18 @@ export function siglusStopWebGlFrameLoop(state: SiglusDisplayWebGlState): void {
 export function siglusDisposeWebGlCompositor(state: SiglusDisplayWebGlState): void {
   if (state.webglDisposed) return;
   state.webglDisposed = true;
+  if (state.webglContextLostHandler) {
+    try {
+      state.webglCanvas?.removeEventListener?.(
+        'webglcontextlost',
+        state.webglContextLostHandler as EventListener,
+      );
+    } catch {
+      // Listener removal is best-effort; the disposed flag above
+      // already neutralizes a handler that could not be removed.
+    }
+    state.webglContextLostHandler = null;
+  }
   siglusStopWebGlFrameLoop(state);
   state.webglPresented = false;
   syncWebGlDomVisibility(state, new Set());
@@ -840,36 +985,47 @@ interface GraphicIndex {
   /** Names below a scaled/rotated parent: frame-clock does not fold
    * parent transforms into child corners, so GL must not draw them. */
   readonly skip: ReadonlySet<string>;
+  /**
+   * First object contributing each (name, pattern) cut, with its
+   * transformed-ancestor flag: the texture gate evaluates the shared
+   * `siglusIsWebGlOwnedSprite` predicate on it so GL draws exactly
+   * the sprites the DOM compositor skips.
+   */
+  readonly entries: ReadonlyMap<
+    string,
+    {object: DrawObject; graphic: Graphic; underTransformedParent: boolean}
+  >;
 }
 
-function parentTransformed(object: DrawObject): boolean {
-  const [scaleX, scaleY] = object.scale ?? [1000, 1000];
-  return (
-    scaleX !== 1000 ||
-    scaleY !== 1000 ||
-    (object.rotateZ ?? 0) !== 0 ||
-    (object.rotateX ?? 0) !== 0 ||
-    (object.rotateY ?? 0) !== 0
-  );
+function graphicEntryKey(name: string, pattern: number): string {
+  return `${name}\u0000${pattern}`;
 }
 
 function buildGraphicIndex(objects: readonly DrawObject[]): GraphicIndex {
   const byName = new Map<string, Map<number, Graphic>>();
   const skip = new Set<string>();
+  const entries = new Map<
+    string,
+    {object: DrawObject; graphic: Graphic; underTransformedParent: boolean}
+  >();
   const visit = (object: DrawObject, underTransformedParent: boolean): void => {
-    const transformed = underTransformedParent || parentTransformed(object);
+    const transformed = underTransformedParent || siglusObjectIsTransformedParent(object);
     if (object.name && !object.text && !object.movie) {
       if (transformed && underTransformedParent) skip.add(object.name);
       let cuts = byName.get(object.name);
       if (!cuts) byName.set(object.name, (cuts = new Map()));
       object.frames?.forEach((graphic, pattern) => {
         if (graphic && 'image' in graphic && !cuts!.has(pattern)) cuts!.set(pattern, graphic);
+        if (graphic && 'image' in graphic) {
+          const key = graphicEntryKey(object.name, pattern);
+          if (!entries.has(key)) entries.set(key, {object, graphic, underTransformedParent});
+        }
       });
     }
     for (const child of object.children?.values() ?? []) visit(child, transformed);
   };
   for (const object of objects) visit(object, false);
-  return {byName, skip};
+  return {byName, skip, entries};
 }
 
 function textureKey(name: string, pattern: number, graphic: Graphic): string {
@@ -977,11 +1133,88 @@ function markedElements(state: SiglusDisplayWebGlState, selector: string): reado
 }
 
 /**
+ * Graphics whose DOM paint was skipped in favour of the GL presenter,
+ * keyed by their lightweight placeholder elements (a sized div
+ * carrying the `data-siglus-webgl-sprite` / `-background` marker the
+ * visibility sync toggles). The graphic reference lets the sync paint
+ * the placeholder's canvas on demand whenever GL is not the visible
+ * surface for it — failed present, context loss, disposal, an active
+ * DOM wipe/quake, or a sprite name GL ended up not drawing — so a
+ * skipped paint can never become a lost visual.
+ */
+const skippedDomGraphics = new WeakMap<HTMLElement, Graphic>();
+
+/** Record that `element`'s sprite/background paint was skipped for GL. */
+export function siglusRegisterWebGlSkippedGraphic(element: HTMLElement, graphic: Graphic): void {
+  if (element && graphic) skippedDomGraphics.set(element, graphic);
+}
+
+/** True while `element` is a skipped placeholder not yet painted. */
+export function siglusHasWebGlSkippedGraphic(element: HTMLElement): boolean {
+  return !!element && skippedDomGraphics.has(element);
+}
+
+function paintSkippedGraphic(element: HTMLElement, graphic: Graphic): boolean {
+  if (!skippedDomGraphics.has(element)) return false;
+  // A placeholder in a detached (still-building or discarded) page
+  // keeps its registration until it is actually presented.
+  if ((element as {isConnected?: unknown}).isConnected === false) return false;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = graphic.width;
+    canvas.height = graphic.height;
+    canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';
+    if (graphic.width > 0 && graphic.height > 0) {
+      const context = canvas.getContext('2d');
+      if (context) {
+        if (graphic.image) {
+          context.drawImage(graphic.image as CanvasImageSource, 0, 0);
+        } else if (graphic.pixels) {
+          const imageData = context.createImageData(graphic.width, graphic.height);
+          imageData.data.set(graphic.pixels);
+          context.putImageData(imageData, 0, 0);
+        }
+      }
+    }
+    element.append(canvas);
+  } catch {
+    return false;
+  }
+  skippedDomGraphics.delete(element);
+  if (element.dataset) element.dataset.siglusWebglRestored = '1';
+  return true;
+}
+
+/**
+ * Paint every skipped placeholder currently in the DOM (sprites and
+ * the background) and return how many were restored. Used by the
+ * failed-present / context-loss fallback; the visibility sync below
+ * applies the same restore lazily per element.
+ */
+export function siglusRestoreSkippedWebGlDom(state: SiglusDisplayWebGlState): number {
+  let restored = 0;
+  for (const element of markedElements(state, '[data-siglus-webgl-sprite]')) {
+    const graphic = skippedDomGraphics.get(element);
+    if (graphic && paintSkippedGraphic(element, graphic)) restored++;
+  }
+  for (const element of markedElements(state, '[data-siglus-webgl-background]')) {
+    const graphic = skippedDomGraphics.get(element);
+    if (graphic && paintSkippedGraphic(element, graphic)) restored++;
+  }
+  if (restored > 0) {
+    state.webglDomRestoredCount = (state.webglDomRestoredCount ?? 0) + restored;
+  }
+  return restored;
+}
+
+/**
  * Hide DOM sprite canvases the GPU drew (and the background canvas
  * when the background quad drew). While a wipe or quake owns the DOM
  * animation, or after a failed present / disposal, everything DOM-owned
  * is shown again and the GL canvas itself is hidden so a stale or
- * un-shaken GL frame never ghosts behind DOM transitions.
+ * un-shaken GL frame never ghosts behind DOM transitions. Skipped
+ * placeholder paints are restored whenever their element would be
+ * shown (never leave a visible-but-blank placeholder behind).
  */
 export function syncWebGlDomVisibility(
   state: SiglusDisplayWebGlState,
@@ -1002,11 +1235,24 @@ export function syncWebGlDomVisibility(
   }
   for (const element of markedElements(state, '[data-siglus-webgl-sprite]')) {
     const name = element.dataset?.siglusWebglSprite;
-    if (element.style) element.style.display = hide && name && drawnNames.has(name) ? 'none' : '';
+    const glOwns = hide && !!name && drawnNames.has(name);
+    if (!glOwns) {
+      const graphic = skippedDomGraphics.get(element);
+      if (graphic && paintSkippedGraphic(element, graphic)) {
+        state.webglDomRestoredCount = (state.webglDomRestoredCount ?? 0) + 1;
+      }
+    }
+    if (element.style) element.style.display = glOwns ? 'none' : '';
   }
   for (const element of markedElements(state, '[data-siglus-webgl-background]')) {
-    if (element.style)
-      element.style.display = hide && drawnNames.has(SIGLUS_WEBGL_BACKGROUND_NAME) ? 'none' : '';
+    const glOwns = hide && drawnNames.has(SIGLUS_WEBGL_BACKGROUND_NAME);
+    if (!glOwns) {
+      const graphic = skippedDomGraphics.get(element);
+      if (graphic && paintSkippedGraphic(element, graphic)) {
+        state.webglDomRestoredCount = (state.webglDomRestoredCount ?? 0) + 1;
+      }
+    }
+    if (element.style) element.style.display = glOwns ? 'none' : '';
   }
 }
 
@@ -1084,21 +1330,43 @@ export function siglusPresentWebGlScene(
         return handle;
       }
       if (quad.gan || quad.mask || index.skip.has(quad.name)) return undefined;
+      const entry = index.entries.get(graphicEntryKey(quad.name, quad.pattern));
+      if (!entry) return undefined;
+      // The shared predicate decides GL ownership here exactly as the
+      // DOM compositor does when it skips the canvas paint, so a
+      // sprite is never skipped on both sides or drawn on both.
       if (
-        quad.tonecurveNo !== undefined &&
-        quad.tonecurveNo >= 0 &&
-        !state.toneCurves?.has(quad.tonecurveNo)
+        !siglusIsWebGlOwnedSprite(
+          entry.object,
+          entry.graphic,
+          entry.underTransformedParent,
+          entry.object.tonecurveNo === undefined || entry.object.tonecurveNo < 0
+            ? true
+            : state.toneCurves?.has(entry.object.tonecurveNo) === true,
+        )
       )
         return undefined;
-      const graphic = index.byName.get(quad.name)?.get(quad.pattern);
-      if (!graphic) return undefined;
+      const graphic = entry.graphic;
       const handle = uploadGraphic(state, presenter, quad.name, quad.pattern, graphic);
       if (handle) drawn.add(quad.name);
       return handle;
     };
     const weatherTextureForCut = (quad: SiglusRenderQuad, cut: number) => {
-      const graphic = index.byName.get(quad.name)?.get(cut);
+      const entry = index.entries.get(graphicEntryKey(quad.name, cut));
+      const graphic = entry?.graphic ?? index.byName.get(quad.name)?.get(cut);
       if (!graphic) return undefined;
+      if (
+        entry &&
+        !siglusIsWebGlOwnedSprite(
+          entry.object,
+          entry.graphic,
+          entry.underTransformedParent,
+          entry.object.tonecurveNo === undefined || entry.object.tonecurveNo < 0
+            ? true
+            : state.toneCurves?.has(entry.object.tonecurveNo) === true,
+        )
+      )
+        return undefined;
       const handle = uploadGraphic(state, presenter, quad.name, cut, graphic);
       if (!handle) return undefined;
       drawn.add(quad.name);
@@ -1126,6 +1394,7 @@ export function siglusPresentWebGlScene(
     state.webglPresentCount = (state.webglPresentCount ?? 0) + 1;
     state.webglLastNow = now;
     state.webglDirtyEpoch = (state.webglDirtyEpoch ?? 0) + 1;
+    state.webglFailed = false;
     state.compositorFallbackReason = undefined;
     syncWebGlDomVisibility(state, drawn);
     // Dirty-driven loop: keep ticking only while a live channel can
@@ -1150,9 +1419,28 @@ export function siglusPresentWebGlScene(
     return true;
   } catch (error) {
     state.webglPresented = false;
+    state.webglFailed = true;
     state.webglPresentFailures = (state.webglPresentFailures ?? 0) + 1;
     state.compositorFallbackReason = `webgl2 present failed: ${errorMessage(error)}`;
+    // Remember the attempted scene so a host rebuild hook (and any
+    // later recovery) works from the latest objects/background, then
+    // stop the loop: retrying against a lost context would only fail
+    // repeatedly while the DOM page below is already visible again.
+    state.webglObjects = list;
+    if (background) state.webglBackground = background;
+    siglusStopWebGlFrameLoop(state);
+    // Clean fallback: the sync restores (paints) every skipped DOM
+    // sprite/background placeholder and shows the DOM surface, so no
+    // visual is lost when GL dies after the DOM paint was skipped.
     syncWebGlDomVisibility(state, new Set());
+    if (state.webglDomFallbackRebuild) {
+      try {
+        void Promise.resolve(state.webglDomFallbackRebuild()).catch(() => {});
+      } catch {
+        // The synchronous placeholder restore above already rebuilt
+        // the visible DOM; a failing host hook must not lose it.
+      }
+    }
     return false;
   }
 }
@@ -1175,14 +1463,18 @@ export function siglusRenderWebGlScene(
       height: state.height,
     });
     state.webglPresented = true;
+    state.webglFailed = false;
     state.webglPresentCount = (state.webglPresentCount ?? 0) + 1;
     state.webglDirtyEpoch = (state.webglDirtyEpoch ?? 0) + 1;
     state.webglLastNow = scene.now;
     return true;
   } catch (error) {
     state.webglPresented = false;
+    state.webglFailed = true;
     state.webglPresentFailures = (state.webglPresentFailures ?? 0) + 1;
     state.compositorFallbackReason = `webgl2 present failed: ${errorMessage(error)}`;
+    siglusStopWebGlFrameLoop(state);
+    syncWebGlDomVisibility(state, new Set());
     return false;
   }
 }
@@ -1222,6 +1514,9 @@ export function siglusWebGlCompositorStats(
     dirtyEpoch: state.webglDirtyEpoch ?? 0,
     continuousFrames: state.webglContinuousFrames ?? 0,
     idleFramesSkipped: state.webglIdleFramesSkipped ?? 0,
+    skippedDomSprites: state.webglDomSkippedCount ?? 0,
+    restoredDomSprites: state.webglDomRestoredCount ?? 0,
+    ...(state.webglFailed ? {failed: true} : {}),
     ...(state.webglLastNow !== undefined ? {lastNow: state.webglLastNow} : {}),
     ...(presenter ? {compositor: presenter.compositor.stats} : {}),
     ...(presenter ? {textureCache: presenter.textureCache.stats} : {}),
@@ -1235,3 +1530,6 @@ export const renderWebGlScene = siglusRenderWebGlScene;
 export const captureWebGlCanvas = siglusCaptureWebGlCanvas;
 export const initWebGlCompositor = siglusInitWebGlCompositor;
 export const disposeWebGlCompositor = siglusDisposeWebGlCompositor;
+export const isWebGlOwnedSprite = siglusIsWebGlOwnedSprite;
+export const webGlDomSkipLive = siglusWebGlDomSkipLive;
+export const restoreSkippedWebGlDom = siglusRestoreSkippedWebGlDom;
