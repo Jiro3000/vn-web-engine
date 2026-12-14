@@ -580,6 +580,42 @@ import type {
   SiglusWebGl2Compositor,
 } from './webgl/composer.js';
 import type {SiglusRenderScene} from './webgl/types.js';
+import {
+  siglusHitButtonInfoForObject,
+  siglusHitTestDrawObjects,
+  siglusAlphaTestPasses,
+  siglusButtonDrawState,
+  siglusButtonHitContains,
+  siglusHitTestQuad,
+  siglusHitTestQuads,
+  siglusHitTestScene,
+  siglusPixelsAlphaAt,
+  siglusPointToQuadUv,
+  siglusQuadCorners,
+  SIGLUS_HIT_ALPHA_THRESHOLD,
+  SIGLUS_HIT_TEST_VA,
+  type SiglusHitButtonInfo,
+  type SiglusHitTestOptions,
+  type SiglusQuadHit,
+} from './webgl/hit-test.js';
+export {
+  siglusHitButtonInfoForObject,
+  siglusHitTestDrawObjects,
+  siglusAlphaTestPasses,
+  siglusButtonDrawState,
+  siglusButtonHitContains,
+  siglusHitTestQuad,
+  siglusHitTestQuads,
+  siglusHitTestScene,
+  siglusPixelsAlphaAt,
+  siglusPointToQuadUv,
+  siglusQuadCorners,
+  SIGLUS_HIT_ALPHA_THRESHOLD,
+  SIGLUS_HIT_TEST_VA,
+  type SiglusHitButtonInfo,
+  type SiglusHitTestOptions,
+  type SiglusQuadHit,
+};
 
 import {
   siglusAppendRun,
@@ -818,6 +854,10 @@ export class SiglusDisplay {
   private webglNow?: () => number;
   private webglRequestAnimationFrame?: (callback: (time: number) => void) => number;
   private webglCancelAnimationFrame?: (handle: number) => void;
+  private readonly webglHitPixels = new WeakMap<Graphic, Uint8ClampedArray>();
+  /** WebGL2 exact-picking seam consumed by display-input.ts. */
+  webglHitTest = (x: number, y: number): Element | null | undefined =>
+    this.siglusWebGlHitElementAt(x, y);
   onMouseReset?: () => void;
   private systemInput = false;
   // Native 0x552e20 mouse buttons: left/right only. Keyboard state lives in the vk* sets (0x6c0c00)
@@ -844,6 +884,7 @@ export class SiglusDisplay {
     element: HTMLButtonElement;
     target: {id: number; group: number};
     release: () => void;
+    webglSyntheticHit?: boolean;
   };
   private hovered?: {id: number; group: number};
   private hoveredObjectButton?: HTMLButtonElement;
@@ -1048,6 +1089,112 @@ export class SiglusDisplay {
       scene,
       resolvers,
     );
+  }
+
+  /**
+   * Exact WebGL2 pick for a stage point against the presented
+   * objects (webgl/hit-test.ts): the evaluated button quad, its
+   * texture pixel and alpha. Returns null in DOM mode, during a
+   * wipe/quake (the DOM layers own the visible hit geometry then),
+   * or when no button is under the point.
+   */
+  webglHitAt(
+    x: number,
+    y: number,
+    now?: number,
+  ): (SiglusQuadHit & {readonly object: DrawObject; readonly element?: unknown}) | null {
+    if (
+      !this.webglPresenter ||
+      this.webglDisposed ||
+      !this.webglPresented ||
+      this.wipe ||
+      (this.quakes?.size ?? 0) > 0
+    ) {
+      return null;
+    }
+    const objects = this.webglObjects;
+    if (!objects?.length) return null;
+    const at = now ?? this.webglNow?.() ?? performance.now();
+    let buttonsByKey: Map<string, HTMLButtonElement> | undefined;
+    const buttonFor = (id: number, group: number): HTMLButtonElement | undefined => {
+      buttonsByKey ??= new Map();
+      const key = `${group}:${id}`;
+      if (!buttonsByKey.has(key)) {
+        let found: HTMLButtonElement | undefined;
+        const scope = this.objectLayer ?? this.stage;
+        for (const el of scope.querySelectorAll<HTMLButtonElement>('button[data-siglus-button]')) {
+          if (
+            el.isConnected &&
+            Number(el.dataset.siglusButton) === id &&
+            Number(el.dataset.siglusGroup) === group &&
+            !(el.dataset.siglusHoverKey ?? '').startsWith('obj:system') &&
+            !this.message.contains(el)
+          ) {
+            found = el;
+            break;
+          }
+        }
+        buttonsByKey.set(key, found as HTMLButtonElement);
+      }
+      return buttonsByKey.get(key);
+    };
+    return siglusHitTestDrawObjects(
+      x,
+      y,
+      objects,
+      at,
+      (object, quad) => {
+        const element = object.button
+          ? buttonFor(object.button.id, object.button.group)
+          : undefined;
+        const info = siglusHitButtonInfoForObject(object, quad, {
+          ...(this.objectButtonGroups ? {activeGroups: this.objectButtonGroups} : {}),
+          ...(element ? {element} : {}),
+        });
+        if (!info || !info.alphaTest || info.pixels) return info;
+        // Alpha-tested cut without retained pixels: sample the
+        // mounted button canvas once per graphic object (the same
+        // readback the DOM clip-path builder performs at mount).
+        const frame = quad.pattern >= 0 ? object.frames?.[quad.pattern] : undefined;
+        if (!frame || !element) return info;
+        let pixels = this.webglHitPixels.get(frame);
+        if (!pixels) {
+          try {
+            const canvas = element.querySelector<HTMLCanvasElement>('canvas');
+            const data = canvas
+              ?.getContext('2d', {willReadFrequently: true})
+              ?.getImageData(0, 0, frame.width, frame.height).data;
+            if (data) {
+              pixels = data;
+              this.webglHitPixels.set(frame, data);
+            }
+          } catch {
+            // Unreadable canvas: the picker falls back to bounds only.
+          }
+        }
+        return pixels ? {...info, pixels} : info;
+      },
+      {context: {width: this.width, height: this.height}},
+    );
+  }
+
+  private siglusWebGlHitElementAt(x: number, y: number): Element | null | undefined {
+    if (!this.webglPresenter || this.webglDisposed) return undefined;
+    // During a wipe or quake the DOM layers are the visible surface
+    // (the presenter shows them again) and own the hit geometry.
+    if (this.wipe || (this.quakes?.size ?? 0) > 0) return undefined;
+    if (!this.webglPresented) return null;
+    try {
+      const hit = this.webglHitAt(x, y);
+      const element = hit?.button.element ?? hit?.element;
+      return element && typeof (element as Element).closest === 'function'
+        ? (element as Element)
+        : null;
+    } catch {
+      // A malformed live object must never break the pointer stream:
+      // fall back to the DOM hit for this point.
+      return undefined;
+    }
   }
 
   private handleStageFocusOut(event: FocusEvent, skip: (active: boolean) => void): void {

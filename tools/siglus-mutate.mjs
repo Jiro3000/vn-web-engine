@@ -94,6 +94,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-webgl-display-integration.test.mjs',
   'tests/siglus-webgl-transforms.test.mjs',
   'tests/siglus-webgl-wipes.test.mjs',
+  'tests/siglus-webgl-hit-test.test.mjs',
   'tests/siglus-vm-formats-parity.test.mjs',
   'tests/siglus-wipe-pipeline.test.mjs',
   'tests/siglus-dom-input-parity.test.mjs',

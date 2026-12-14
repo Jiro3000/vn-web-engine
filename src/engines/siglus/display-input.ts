@@ -92,7 +92,19 @@ export interface SiglusDisplayInputState extends SiglusKeyBankState {
     element: HTMLButtonElement;
     target: {id: number; group: number};
     release: () => void;
+    /** Armed by a synthesized WebGL2 hit-test pointerdown (see below). */
+    webglSyntheticHit?: boolean;
   };
+  /**
+   * WebGL2 exact picking seam (webgl/hit-test.ts, wired by
+   * SiglusDisplay): stage point → the object-button element under it,
+   * null when the GL scene has no button there, undefined when GL is
+   * not authoritative for this point (no presenter, or a wipe/quake
+   * owns the DOM hit path) and the DOM test must decide.
+   */
+  webglHitTest?: (x: number, y: number) => Element | null | undefined;
+  /** Current stage object layer (GL-covered buttons live inside it). */
+  objectLayer?: HTMLElement;
   consumedPointers?: Set<number>;
   systemInput: boolean;
   disabledShortcutKeys: Set<number>;
@@ -158,6 +170,184 @@ export function siglusHasTextSelection(state: SiglusDisplayInputState): boolean 
   );
 }
 
+/**
+ * WebGL2 picking helpers. The resolver (display.ts) evaluates the
+ * presented stage objects at the event timestamp with the frame
+ * clock — the same snapshot the compositor drew — so hover/push
+ * follow the GL pixels during animations and transforms instead of
+ * stale DOM wrappers. DOM controls that are not GL quads (SELBTN
+ * choices, MSGBK history buttons, waku/syscom buttons, edit boxes)
+ * keep the browser hit result: the GL canvas sits behind them and a
+ * geometric stage pick must never steal their point.
+ */
+function webglHitElementOf(
+  state: SiglusDisplayInputState,
+  x: number,
+  y: number,
+): Element | null | undefined {
+  const fn = state.webglHitTest;
+  return typeof fn === 'function' ? fn(x, y) : undefined;
+}
+
+function closestOf(target: Element | null | undefined, selector: string): Element | null {
+  const closest = (target as Element | null | undefined)?.closest?.bind(target);
+  return closest ? closest(selector) : null;
+}
+
+/**
+ * True for object buttons the GL picker covers: stage-layer buttons
+ * (hover key `obj:stage:…`, or mounted under the stage-content
+ * container). Message-layer object buttons share the stage scope but
+ * live under the message window, which the presenter does not draw,
+ * so the DOM keeps owning them.
+ */
+function isGlCoveredObjectButton(
+  state: SiglusDisplayInputState,
+  element: Element | null | undefined,
+): boolean {
+  if (!element) return false;
+  const dataset = (element as HTMLElement).dataset;
+  if (!dataset || dataset.siglusButton === undefined) return false;
+  if (state.message?.contains?.(element as Node)) return false;
+  // The presented stage objects' buttons live in the object layer;
+  // cast/system/message buttons under the same stage are DOM-owned.
+  if (state.objectLayer) return state.objectLayer.contains(element as Node);
+  if ((dataset.siglusHoverKey ?? '').startsWith('obj:stage:')) return true;
+  return Boolean(closestOf(element, '[data-siglus-stage-content]'));
+}
+
+/** True when the browser target is a non-GL interactive control. */
+function isDomControlTarget(
+  state: SiglusDisplayInputState,
+  target: Element | null | undefined,
+): boolean {
+  if (!target) return false;
+  const button = closestOf(target, 'button') as HTMLButtonElement | null;
+  if (button) {
+    // Stage object buttons are GL-picked; system/front/message object
+    // buttons and every other button (waku, SELBTN, MSGBK, syscom)
+    // pass through to the DOM hit.
+    if ((button.dataset?.siglusButton as string | undefined) !== undefined) {
+      return !isGlCoveredObjectButton(state, button);
+    }
+    return true;
+  }
+  if (closestOf(target, 'a, input, textarea, select, label, [contenteditable]')) return true;
+  // Message text/selection surfaces are DOM-owned: a GL pick under
+  // the message window must not hover the stage button beneath it.
+  return Boolean(state.message?.contains?.(target));
+}
+
+/**
+ * DOM fallback for a GL miss: the topmost element at the point,
+ * unless it is a stage object button the GL picker already rejected
+ * (alpha/clip/group) — re-admitting it would resurrect a stale hit.
+ */
+function domFallbackTarget(
+  state: SiglusDisplayInputState,
+  clientX: number,
+  clientY: number,
+): Element | null {
+  const hit = state.stage.ownerDocument.elementFromPoint?.(clientX, clientY);
+  if (!hit || !state.stage.contains(hit)) return null;
+  const hitButton = closestOf(hit, '[data-siglus-button]');
+  return hitButton && isGlCoveredObjectButton(state, hitButton) ? null : hit;
+}
+
+/** GL pick for a client-space event, or undefined when not authoritative. */
+function webglHitForClientPoint(
+  state: SiglusDisplayInputState,
+  clientX: number,
+  clientY: number,
+): Element | null | undefined {
+  const bounds = state.stage.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return undefined;
+  const x = Math.trunc(((clientX - bounds.left) * state.width) / bounds.width);
+  const y = Math.trunc(((clientY - bounds.top) * state.height) / bounds.height);
+  return webglHitElementOf(state, x, y);
+}
+
+const WEBGL_SYNTHETIC_HIT = '__siglusWebglHitSynthetic';
+
+function isWebglSyntheticEvent(event: unknown): boolean {
+  return Boolean(
+    event && typeof event === 'object' && (event as Record<string, unknown>)[WEBGL_SYNTHETIC_HIT],
+  );
+}
+
+/**
+ * Re-deliver a left pointerdown to the GL-picked button element when
+ * the browser missed it (transformed/hidden/replaced DOM wrapper),
+ * so the compositor's own press handler arms `heldButton`/pressed
+ * with its decide closure. Never throws into the real handler.
+ */
+function dispatchWebglSyntheticPointerDown(
+  state: SiglusDisplayInputState,
+  element: Element,
+  source: PointerEvent,
+): void {
+  let synth: unknown;
+  const scope = globalThis as {PointerEvent?: typeof PointerEvent};
+  try {
+    synth = scope.PointerEvent
+      ? new scope.PointerEvent('pointerdown', {
+          pointerId: source.pointerId,
+          button: 0,
+          buttons: 1,
+          clientX: source.clientX,
+          clientY: source.clientY,
+          isPrimary: source.isPrimary,
+          pointerType: source.pointerType,
+          bubbles: true,
+          cancelable: true,
+        })
+      : {
+          type: 'pointerdown',
+          pointerId: source.pointerId,
+          button: 0,
+          buttons: 1,
+          clientX: source.clientX,
+          clientY: source.clientY,
+          isPrimary: source.isPrimary,
+          pointerType: source.pointerType,
+          bubbles: true,
+          cancelable: true,
+          isTrusted: false,
+          defaultPrevented: false,
+          preventDefault() {},
+          stopPropagation() {},
+          stopImmediatePropagation() {},
+          target: element,
+        };
+  } catch {
+    return;
+  }
+  try {
+    Object.defineProperty(synth, WEBGL_SYNTHETIC_HIT, {value: true});
+  } catch {
+    try {
+      (synth as Record<string, unknown>)[WEBGL_SYNTHETIC_HIT] = true;
+    } catch {
+      return;
+    }
+  }
+  const dispatch = (element as HTMLElement).dispatchEvent?.bind(element);
+  if (!dispatch) return;
+  try {
+    dispatch(synth as Event);
+  } catch {
+    // A host capture failure must not break the real pointer stream.
+  }
+  const held = state.heldButton;
+  if (
+    held &&
+    held.element === (element as HTMLButtonElement) &&
+    held.pointerId === source.pointerId
+  ) {
+    held.webglSyntheticHit = true;
+  }
+}
+
 export function siglusTrackPointer(state: SiglusDisplayInputState, event: PointerEvent): void {
   const bounds = state.stage.getBoundingClientRect();
   state.pointer = [
@@ -165,6 +355,18 @@ export function siglusTrackPointer(state: SiglusDisplayInputState, event: Pointe
     Math.trunc(((event.clientY - bounds.top) * state.height) / bounds.height),
   ];
   let target = event.target as Element | null;
+  const glHit = isDomControlTarget(state, target)
+    ? undefined
+    : webglHitElementOf(state, state.pointer[0]!, state.pointer[1]!);
+  if (glHit !== undefined) {
+    // WebGL2 is authoritative for stage object buttons: pick the
+    // evaluated quad under the point (a replacement button after a
+    // layer rebuild resolves to the new node), and only fall back to
+    // the DOM topmost element for non-stage controls on a GL miss.
+    target = glHit ?? domFallbackTarget(state, event.clientX, event.clientY);
+    trackHovered(state, target);
+    return;
+  }
   // A layer rebuild between pointerdown and pointerup retargets the release to
   // the common ancestor instead of the replacement control. Re-hit-test on
   // release (and whenever the target vanished) so hover follows the new node.
@@ -183,6 +385,19 @@ export function siglusTrackPointer(state: SiglusDisplayInputState, event: Pointe
 export function siglusMovePointer(state: SiglusDisplayInputState, x: number, y: number): void {
   const bounds = state.stage.getBoundingClientRect();
   state.pointer = [x | 0, y | 0];
+  const glHit = webglHitElementOf(state, state.pointer[0]!, state.pointer[1]!);
+  if (glHit !== undefined) {
+    trackHovered(
+      state,
+      glHit ??
+        domFallbackTarget(
+          state,
+          bounds.left + (x * bounds.width) / state.width,
+          bounds.top + (y * bounds.height) / state.height,
+        ),
+    );
+    return;
+  }
   const target = state.stage.ownerDocument.elementFromPoint(
     bounds.left + (x * bounds.width) / state.width,
     bounds.top + (y * bounds.height) / state.height,
@@ -268,6 +483,22 @@ export function siglusSyncHoverAfterDomUpdate(state: SiglusDisplayInputState): v
   }
   const bounds = state.stage.getBoundingClientRect();
   if (bounds.width <= 0 || bounds.height <= 0) return;
+  const glHit = webglHitElementOf(state, x, y);
+  if (glHit !== undefined) {
+    // Stationary hover after a GL present/animation step: the
+    // evaluated quad decides, with the DOM topmost element only for
+    // non-stage controls on a GL miss.
+    trackHovered(
+      state,
+      glHit ??
+        domFallbackTarget(
+          state,
+          bounds.left + (x * bounds.width) / state.width,
+          bounds.top + (y * bounds.height) / state.height,
+        ),
+    );
+    return;
+  }
   const target = state.stage.ownerDocument.elementFromPoint(
     bounds.left + (x * bounds.width) / state.width,
     bounds.top + (y * bounds.height) / state.height,
@@ -458,6 +689,9 @@ export function siglusWireDisplayInput(
     pending.push(down);
   };
   const pointerDown = (event: PointerEvent): void => {
+    // Synthesized WebGL2 re-deliveries (below) already counted this
+    // physical press; never double-edge the mouse keys or re-advance.
+    if (isWebglSyntheticEvent(event)) return;
     if (event.button === 0 || event.button === 2) {
       if (state.systemInput && !(event.target as Element).closest('[data-siglus-button]')) {
         state.stage.setPointerCapture(event.pointerId);
@@ -471,6 +705,16 @@ export function siglusWireDisplayInput(
       return;
     }
     const target = event.target as Element | null;
+    // WebGL2 exact pick: when the evaluated scene has a stage button
+    // under the point but the browser target missed it (hidden or
+    // transformed DOM wrapper), the press belongs to that button —
+    // it must not advance dialogue, and it is re-delivered to the
+    // element below so push/paint/sound arm exactly as in DOM mode.
+    const glHit =
+      event.button === 0 && !isDomControlTarget(state, target)
+        ? webglHitForClientPoint(state, event.clientX, event.clientY)
+        : undefined;
+    const glButton = glHit ?? undefined;
     if (
       event.isTrusted &&
       event.isPrimary &&
@@ -482,12 +726,16 @@ export function siglusWireDisplayInput(
       !event.shiftKey &&
       !state.systemInput &&
       target &&
+      !glButton &&
       !state.message.contains(target) &&
       !target.closest('button, a, input, textarea, select, label, [contenteditable]') &&
       canAdvanceDialogueOnPress?.()
     ) {
       consumeOf(state, event.pointerId);
       advance();
+    }
+    if (glButton && target && closestOf(target, '[data-siglus-button]') !== glButton) {
+      dispatchWebglSyntheticPointerDown(state, glButton, event);
     }
   };
   const key = (event: KeyboardEvent): void => {
@@ -630,6 +878,15 @@ export function siglusWireDisplayInput(
           if (
             held.pushKeep ||
             (!held.element.isConnected &&
+              state.hovered?.id === held.target.id &&
+              state.hovered?.group === held.target.group) ||
+            // WebGL2-synthesized press on a still-connected button: the
+            // browser never targeted the element, so no click will
+            // follow — decide through the held release (the same
+            // `button(target)` closure a DOM click would call) and
+            // consume the trailing stage click exactly once.
+            (held.webglSyntheticHit &&
+              held.element.isConnected &&
               state.hovered?.id === held.target.id &&
               state.hovered?.group === held.target.group)
           ) {

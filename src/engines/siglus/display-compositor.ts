@@ -107,6 +107,7 @@ export interface SiglusDisplayCompositorState {
     element: HTMLButtonElement;
     target: {id: number; group: number};
     release: () => void;
+    webglSyntheticHit?: boolean;
   };
   onButtonSound?: (seNo: number, kind: 'hit' | 'push' | 'decide') => void;
   objectLayer?: HTMLElement;
