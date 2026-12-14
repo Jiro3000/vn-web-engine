@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-14T03:13:56.106Z`
+Generated: `2026-12-14T06:53:20.140Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -25,17 +25,17 @@ Run `node tools/siglus-inventory/ledger.mjs check --strict-stale` to check the c
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,096 | 2,096 | 2,096 | 2,096 | 2,091 | 2,096 | 1,181 | 558 | 314 | 1,279 | 1,990 | 0 | 106 | 0 |
+| **Overall** | 2,096 | 2,096 | 2,096 | 2,096 | 2,091 | 2,096 | 1,181 | 558 | 362 | 1,279 | 1,990 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 6 | 3 | 6 | 7 | 7 | 0 | 0 | 0 |
 | `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 40 | 37 | 32 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 670 | 293 | 140 | 791 | 1,254 | 0 | 12 | 0 |
-| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 231 | 136 | 107 | 280 | 395 | 0 | 0 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 670 | 293 | 164 | 791 | 1,254 | 0 | 12 | 0 |
+| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 231 | 136 | 131 | 280 | 395 | 0 | 0 | 0 |
 | `gameexe_key` | 380 | 380 | 380 | 380 | 380 | 380 | 234 | 89 | 29 | 171 | 287 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-13T13:00:12.683Z`
-- Total Mutants: **577** | Killed: **577** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-14T04:18:13.451Z`
+- Total Mutants: **825** | Killed: **825** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)

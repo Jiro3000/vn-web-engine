@@ -210,8 +210,12 @@ through `.call()`), so existing prototype-`.call()` callers are unchanged.
 | --------------------------- | -------------------- | ----------------------------------------------------------------------------------- |
 | `save-restore.ts`           | `player.ts`          | capture/restore serialization, save-point state and persistence coordination        |
 | `scene-runner.ts`           | `player.ts`          | scene/page lifecycle, cast and background helpers                                   |
+| `command-router.ts`         | `player.ts`          | the global `command()` dispatch router (global dispatcher `0x54fc20`)               |
+| `player-bootstrap.ts`       | `player.ts`          | game open, input sampling, flick install, capture and history open                  |
 | `display-input.ts`          | `display.ts`         | DOM pointer, keyboard, focus, blur, hover and captured-press handling               |
 | `display-stage.ts`          | `display.ts`         | stage layers, transitions, GAN/movie/weather mounting and screen-effect application |
+| `display-compositor.ts`     | `display.ts`         | object append/draw, commit and system-object presentation                           |
+| `display-message-flow.ts`   | `display.ts`         | run appending, frame-action preparation, message-window selection and cast preload |
 | `object-create-commands.ts` | `object-commands.ts` | create/clone/free slot allocation                                                   |
 | `object-event-commands.ts`  | `object-commands.ts` | intEvent/offsetEvent/`all_eve`/frame-action timed event commands                    |
 | `object-media-commands.ts`  | (already separate)   | button, GAN, movie, text, number and weather members                                |
@@ -261,14 +265,72 @@ observable state; none renders a frame or displays a game asset.
   overlays over title controls, and exact decision/advance counts per physical
   press. The extracted `display-input.ts` helpers are the system under test.
 
-The mutation catalog in `tools/siglus-mutate.mjs` holds 577 mutants; the full
-sweep report in `docs/siglus/mutation-report.json` records 577 killed, 0
+The mutation catalog in `tools/siglus-mutate.mjs` holds 825 mutants; the full
+sweep report in `docs/siglus/mutation-report.json` records 825 killed, 0
 surviving, 0 equivalent, 0 invalid and 0 timed out. The ledger counts ledger
-entries, not mutants: 285 of 2096 entries are `mutation_tested`, 709 are
-`unit_tested` and 496 are `interaction_tested`, with `stale` 0. Regenerate both
+entries, not mutants: 362 of 2096 entries are `mutation_tested`, 1181 are
+`unit_tested` and 558 are `interaction_tested`, with `stale` 0. Regenerate both
 with the ledger commands in the verification block below; a targeted mutant run
 (`--force --ids …`) is not a full sweep and its report must be restored
 afterwards.
+
+## Phase 4 media, lifecycle and high-call verification
+
+Shared media, lifecycle and formerly unexercised operations are verified by
+the same rule as the PE contract suites above: pin the native or format
+specification, then drive the public path with synthetic fixtures. None of
+these suites displays a game asset or executes the reference binary.
+
+- **Video and OMV.** `tests/video-siglus-omv-playback.test.mjs` covers
+  `SiglusOmvPlayback`, the fullscreen and stream movie players,
+  `readMovieBatch` and the I420→RGBA conversion, and
+  `tests/video-stream-and-wmv.test.mjs` covers `StreamMovieVoice`, the
+  Windows Media and WebM decoders and the YUV renderer. Fixtures use frozen
+  mock clocks, fake workers, fake WebCodecs and a fake WebGL context, so
+  frame timing is asserted on the simulated clock rather than on measured
+  wall-clock milliseconds.
+- **Audio codecs and mixer.** `tests/audio-codecs-pcm.test.mjs` mirrors the
+  native libogg packet path at `0x6f8f30`, which rejects a nonzero
+  stream-version byte at `0x6f915d` and a serial mismatch at `0x6f9151`;
+  PCM16 quantisation follows libvorbisfile `ov_read` (`float * 32768`, round
+  half to even, clamp) and Opus lengths follow RFC 6716 packet-duration
+  rules. `tests/audio-mixer-transport.test.mjs` drives the shared mixer,
+  scheduled PCM ranges, transport and looping buffers on frozen clocks with
+  `Math.abs(actual - expected) < 1e-6` float comparisons.
+- **Text, fonts and player UI.** `tests/text-fonts-and-layout.test.mjs`
+  pins CP932 conversion against Windows `MultiByteToWideChar` semantics,
+  GDI font enumeration in anemoi 1.1.141.3 (`EnumFontFamiliesExW` through
+  the import at `0x6bec23`, callback `0x6bee60`, `lfCharSet 0x80` at
+  `0x6bebf7`, rejecting non-TrueType faces and handling `@` vertical faces),
+  glyph slots, raster text planes and the clipboard text hook.
+  `tests/ui-player-controls.test.mjs` transpiles the real `ui/` modules
+  (save-file adapters, browser audio controls, fullscreen, runtime state
+  and last-played) and drives them directly, so shared player controls are
+  tested where they live rather than on a copy.
+- **Memory and lifecycle.** `tests/siglus-memory-lifecycle.test.mjs` pins
+  the native lifecycle leaves with `PeImage`, then churns the bounded
+  caches: 1000-entry graphic LRU pressure with in-flight de-duplication,
+  composite, media, number-graphic and cast-atlas caches, 300 rapid scene
+  switches and `showCast` churn, fan-wipe and GAN animation cancellation on
+  abort, OMV stage effects closing exactly once on replace/clear, 300 EXCALL
+  enter/exit cycles (release leaf `0x5cb710`), 2000 backlog inserts, 300
+  save/load slot swaps, and idempotent display/player dispose. Cache bounds
+  are asserted by entry counts and store sizes, never by wall-clock time.
+- **High-call burn-down.** `tests/siglus-high-call-coverage.test.mjs` and
+  `tests/siglus-high-call-batch{1,2,3}.test.mjs` consume the contract
+  audit's zero-test queue in corpus-call order (Top 10, then batches of 20,
+  25 and 25 entries). Each entry pins its jump-table target and leaf in the
+  SHA-256-checked anemoi binary before driving the public command or
+  property path across two receivers. `tests/siglus-gameexe-property-
+  coverage.test.mjs` applies the same treatment to the remaining unexercised
+  Gameexe keys and object/mwnd properties (CNT boundaries, retain-on-overflow
+  defaults and per-slot declared-local sizes). After the burn-down the
+  audit's highest zero-test entry reaches only 20 corpus calls.
+- **Cross-game save fuzz.** `tests/siglus-multigame-equivalence.test.mjs`
+  boots every mounted corpus game and verifies exact save round trips at
+  pages 10, 25, 50 and 60 at a frozen clock, and the sweep's `--fuzz` mode
+  interleaves mid-choice, EXCALL, wipe and movie save/reload steps inside a
+  live headless playthrough across all eight revisions.
 
 ## Verification limits
 
@@ -318,8 +380,9 @@ After building, run the following from the repository root.
 ```sh
 npm run build
 node --test tests/siglus-native-contracts.test.mjs tests/siglus-subsystems.test.mjs tests/siglus-audit-invariants.test.mjs tests/siglus-stateful-interactions.test.mjs tests/tooling-siglus-inventory.test.mjs
-node --test tests/siglus-{contracts-object-core,contracts-object-media,contracts-syscom-config,contracts-syscom-saves,contracts-mwnd-selbtn,contracts-audio,contracts-global-script,contracts-excall-input,contracts-vm-formats,contracts-effects-composition,cross-version-contracts,dom-input-parity,save-equivalence,anemoi-scene-sweep,multigame-equivalence,mutation-killers,anemoi}.test.mjs
+node --test tests/siglus-{contracts-object-core,contracts-object-media,contracts-syscom-config,contracts-syscom-saves,contracts-mwnd-selbtn,contracts-audio,contracts-global-script,contracts-excall-input,contracts-vm-formats,contracts-effects-composition,cross-version-contracts,dom-input-parity,save-equivalence,anemoi-scene-sweep,multigame-equivalence,mutation-killers,anemoi,high-call-coverage,high-call-batch1,high-call-batch2,high-call-batch3,gameexe-property-coverage,memory-lifecycle,command-router,player-bootstrap,display-compositor,display-message-flow}.test.mjs tests/video-siglus-omv-playback.test.mjs tests/video-stream-and-wmv.test.mjs tests/audio-mixer-transport.test.mjs tests/audio-codecs-pcm.test.mjs tests/text-fonts-and-layout.test.mjs tests/ui-player-controls.test.mjs
 node tools/siglus-contract-audit.mjs --strict
+# Run the fast Siglus/media/text/UI/tooling suites twice back-to-back; both runs must report 0 failures.
 node tools/siglus-inventory/ledger.mjs build
 node tools/siglus-inventory/ledger.mjs report
 node tools/siglus-inventory/ledger.mjs check --strict-stale

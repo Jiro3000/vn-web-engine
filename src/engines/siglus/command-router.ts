@@ -1212,7 +1212,9 @@ export async function siglusDispatchCommand(
     if (idx >= shakeCnt) return 0;
     const raw = state.game.config.get(`SHAKE.${String(idx).padStart(3, '0')}`) ?? '';
     const steps: [number, number, number][] = [];
-    for (const m of raw.matchAll(/\([ \t\n\v\f\r]*(-?\d+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(-?\d+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(-?\d+)[ \t\n\v\f\r]*\)/g)) {
+    for (const m of raw.matchAll(
+      /\([ \t\n\v\f\r]*(-?\d+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(-?\d+)[ \t\n\v\f\r]*,[ \t\n\v\f\r]*(-?\d+)[ \t\n\v\f\r]*\)/g,
+    )) {
       steps.push([Number(m[1]), Number(m[2]), Number(m[3])]);
     }
     if (steps.length && !state.skipping && !state.quakeStopped) {
