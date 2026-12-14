@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-14T10:34:02.247Z",
+  "generatedAt": "2026-12-14T11:54:19.472Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -3837,6 +3837,7 @@
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
+        "tests/siglus-compositor-benchmark.test.mjs",
         "tests/siglus-contracts-effects-composition.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
