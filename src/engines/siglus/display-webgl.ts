@@ -46,6 +46,24 @@
  *   `siglusMarkWebGlStageEffectsDirty`), and the DOM screen filter is
  *   routed around the GL canvas while GL is live so the same effect
  *   never applies twice to GL pixels (display-stage.ts).
+ * - Live masks and GAN playback: `siglusPresentWebGlScene` feeds the
+ *   live mask sources (`masks`/`objectMasks`: x/y base offsets plus
+ *   intEvent channels evaluated by leaf 0x5d3d40) and the loaded GAN
+ *   frame tables (`ganSequences`) into `evaluateSiglusSceneFrame`, so
+ *   masked quads carry their evaluated mask placement and GAN quads
+ *   select frames on the unified clock (tick 0x69243c: `cmp [esi+0xc],0`
+ *   / `jle` at 0x69243c..0x692440 still selects frame 0 for a
+ *   nonpositive total; looping reduces modulo the total via `idiv` at
+ *   0x6924a7). `textureForQuad` draws a masked sprite only when its
+ *   mask graphic is decoded (`maskGraphics`, uploaded as texture-cache
+ *   kind `'mask'` by `maskForQuad`) and a GAN sprite only when the
+ *   frame clock resolved a frame (frameIndex >= 0) whose cut graphic
+ *   is present; unresolved assets stay DOM-owned (CSS mask viewport /
+ *   WAAPI GAN layer) with the DOM canvas left visible. Mask setters
+ *   mark the presenter dirty and re-present (see
+ *   `siglusMarkWebGlMasksDirty`); live mask intEvents and looping or
+ *   in-window finite GAN clocks keep the dirty-driven rAF loop alive
+ *   through the same predicate as every other channel.
  *
  * Dirty-driven frame loop: the native compose tick (0x5fe5b0) is
  * state-driven — a settled stage composes identically at any later
@@ -70,9 +88,12 @@
  * `SiglusDisplayCompositorStats` record how many presents kept the
  * loop alive versus settled idle (no rAF scheduled).
  */
+import type {GanFrame} from '../../formats/siglus/gan.js';
 import type {SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
+import type {SiglusObjectMaskEntry} from './display-masks.js';
 import {
   evalObjectIntEvent,
+  objectGanElapsed,
   type DrawObject,
   type Graphic,
   type ObjectIntEvent,
@@ -84,10 +105,15 @@ import {
   type SiglusStageEffectSlot,
 } from './screen-effects.js';
 import type {WipeRange} from './syscom-state.js';
-import {evaluateSiglusQuakeFrame, evaluateSiglusSceneFrame} from './webgl/frame-clock.js';
+import {
+  evaluateSiglusQuakeFrame,
+  evaluateSiglusSceneFrame,
+  siglusGanSequenceKey,
+} from './webgl/frame-clock.js';
 import {siglusWipeStateAt} from './webgl/wipes.js';
 import {
   SiglusWebGl2Compositor,
+  type SiglusComposerMaskRef,
   type SiglusComposerRangedEffect,
   type SiglusComposerStats,
   type SiglusComposerTextureRef,
@@ -154,21 +180,30 @@ export interface SiglusWebGlPresenter {
  * owns a sprite. It is deliberately conservative: anything the GL
  * pass cannot draw exactly like the DOM path (buttons, movies, text,
  * pattern cycles and `ch:90` step sequences that stay on DOM WAAPI,
- * GAN playback, masked sprites, tone curves with no uploaded LUT,
- * missing/zero-size frames) returns false and stays DOM-owned.
- * Sprites below a scaled/rotated parent ARE eligible: the frame
- * clock folds the full ancestor chain (compose-B leaf 0x638350
- * called from draw preparation at 0x5fc875) into every child quad's
- * corners, so GL draws the whole hierarchy at the native stage
- * positions. The `underTransformedParent` parameter is retained
- * for call-site compatibility and no longer gates ownership.
+ * tone curves with no uploaded LUT, missing/zero-size frames)
+ * returns false and stays DOM-owned. Masked sprites and GAN objects
+ * are eligible only when the matching live asset is reported
+ * available (`assets`): a decoded mask graphic for the object's mask
+ * slot, or a loaded GAN frame table for its sequence — otherwise
+ * they stay DOM-owned and the graceful DOM fallback paints them
+ * (CSS mask viewport / WAAPI GAN layer). Sprites below a
+ * scaled/rotated parent ARE eligible: the frame clock folds the
+ * full ancestor chain (compose-B leaf 0x638350 called from draw
+ * preparation at 0x5fc875) into every child quad's corners, so GL
+ * draws the whole hierarchy at the native stage positions. The
+ * `underTransformedParent` parameter is retained for call-site
+ * compatibility and no longer gates ownership.
  *
  * `frame` is the object's resolved graphic for the pattern being
  * drawn; a movie's synthesized frame (no `image`) is never eligible.
  * `toneCurveAvailable` reports whether `object.tonecurveNo` resolves
  * to an uploaded curve in the live state; a tone-curved sprite with
  * unknown/missing availability stays DOM-owned (its SVG filter path
- * draws it identically).
+ * draws it identically). `assets` reports the live mask/GAN asset
+ * availability for this object (see `siglusWebGlLiveAssetsFor`); the
+ * presenter passes the evaluated quad's GAN frame resolution, so a
+ * GAN whose frame table was not supplied to the frame clock
+ * (frameIndex -1) stays DOM-owned even when a stale table exists.
  */
 export function siglusIsWebGlOwnedSprite(
   object: DrawObject | null | undefined,
@@ -178,6 +213,7 @@ export function siglusIsWebGlOwnedSprite(
   // parent no longer makes a sprite DOM-owned.
   _underTransformedParent = false,
   toneCurveAvailable?: boolean,
+  assets?: SiglusWebGlSpriteAssets,
 ): boolean {
   if (!object || !frame) return false;
   if (object.visible === false) return false;
@@ -187,8 +223,9 @@ export function siglusIsWebGlOwnedSprite(
   if (object.button !== undefined) return false;
   if (object.patternCycle) return false;
   if (object.intEvents?.has('ch:90')) return false;
-  if (object.gan?.file || object.gan?.sequence !== undefined) return false;
-  if (object.mask !== undefined) return false;
+  if ((object.gan?.file || object.gan?.sequence !== undefined) && assets?.ganAvailable !== true)
+    return false;
+  if (object.mask !== undefined && assets?.maskAvailable !== true) return false;
   if (
     object.tonecurveNo !== undefined &&
     object.tonecurveNo >= 0 &&
@@ -198,6 +235,76 @@ export function siglusIsWebGlOwnedSprite(
   if (!('image' in frame) || !frame.image) return false;
   if (!(frame.width > 0) || !(frame.height > 0)) return false;
   return true;
+}
+
+/**
+ * Live-asset availability for the ownership predicate: whether the
+ * object's mask graphic is decoded (so the shader mask stage can be
+ * fed) and whether its GAN frame table is loaded (so the frame
+ * clock can select frames on the unified GPU clock).
+ */
+export interface SiglusWebGlSpriteAssets {
+  readonly maskAvailable?: boolean;
+  readonly ganAvailable?: boolean;
+}
+
+/** Live mask/GAN asset sources a display state may carry. */
+export interface SiglusWebGlLiveAssetState {
+  readonly masks?: ReadonlyMap<number, SiglusMaskSource>;
+  readonly objectMasks?: ReadonlyMap<number, SiglusObjectMaskEntry>;
+  readonly maskGraphics?: ReadonlyMap<string, Graphic>;
+  readonly ganSequences?: ReadonlyMap<string, readonly GanFrame[]>;
+}
+
+/**
+ * Effective mask sources for one present: the explicit `masks` map
+ * when the host carries one, else the live display-masks entries
+ * (`objectMasks`, whose {name, x, y, xEvent, yEvent} shape feeds the
+ * frame clock's mask evaluation verbatim — native mask intEvent
+ * currents, eval leaf 0x5d3d40).
+ */
+export function siglusWebGlLiveMaskSources(
+  state: SiglusWebGlLiveAssetState | null | undefined,
+): ReadonlyMap<number, SiglusMaskSource> | undefined {
+  return state?.masks ?? state?.objectMasks;
+}
+
+/**
+ * Decoded mask graphic for one mask name from `maskGraphics`
+ * (exact-name hit first, then the lowercase key the display-masks
+ * loader stashes), or undefined when the mask graphic is not
+ * decoded yet — the sprite then stays DOM-owned (CSS mask).
+ */
+export function siglusWebGlMaskGraphicFor(
+  state: SiglusWebGlLiveAssetState | null | undefined,
+  name: string,
+): Graphic | undefined {
+  if (!state?.maskGraphics || !name) return undefined;
+  return state.maskGraphics.get(name) ?? state.maskGraphics.get(name.toLowerCase());
+}
+
+/**
+ * Live-asset availability for one object on one state: a mask is
+ * available when its slot entry names a decoded mask graphic; a GAN
+ * is available when its sequence frame table is loaded (keyed by
+ * `siglusGanSequenceKey(file, sequence)`). Both sides of the GL/DOM
+ * ownership decision consult this helper so they can never disagree.
+ */
+export function siglusWebGlLiveAssetsFor(
+  state: SiglusWebGlLiveAssetState | null | undefined,
+  object: DrawObject,
+): SiglusWebGlSpriteAssets {
+  let maskAvailable = false;
+  if (object.mask !== undefined) {
+    const entry = siglusWebGlLiveMaskSources(state)?.get(object.mask);
+    maskAvailable = !!entry?.name && !!siglusWebGlMaskGraphicFor(state, entry.name);
+  }
+  let ganAvailable = false;
+  const gan = object.gan;
+  if (gan?.file && gan.sequence !== undefined) {
+    ganAvailable = !!state?.ganSequences?.get(siglusGanSequenceKey(gan.file, gan.sequence))?.length;
+  }
+  return {maskAvailable, ganAvailable};
 }
 
 /** Minimal liveness shape checked by both DOM builders before skipping a paint. */
@@ -321,6 +428,27 @@ export interface SiglusDisplayWebGlState {
   webglMessageOrderLayerOf?: (index: number) => [number, number];
   /** Live mask sources keyed by slot, when the host state carries them. */
   masks?: ReadonlyMap<number, SiglusMaskSource>;
+  /**
+   * Live object-mask entries (display-masks.ts shape) keyed by slot.
+   * Fed to the frame clock when no explicit `masks` map is carried;
+   * coordinate/event updates mark the presenter dirty (see
+   * `siglusMarkWebGlMasksDirty`) and live while their intEvents run.
+   */
+  objectMasks?: ReadonlyMap<number, SiglusObjectMaskEntry>;
+  /**
+   * Decoded mask graphics by mask name (the display-masks loader
+   * stashes lowercase keys), uploaded through the texture cache as
+   * kind `'mask'` by `maskForQuad`. An object whose mask graphic is
+   * absent here stays DOM-owned (CSS mask viewport).
+   */
+  maskGraphics?: ReadonlyMap<string, Graphic>;
+  /**
+   * Loaded GAN frame tables keyed by `siglusGanSequenceKey(file,
+   * sequence)`, fed to the frame clock so GAN objects advance on the
+   * unified GPU clock (native tick 0x69243c). A GAN object whose
+   * sequence is absent stays DOM-owned (WAAPI GAN layer).
+   */
+  ganSequences?: ReadonlyMap<string, readonly GanFrame[]>;
 }
 
 /**
@@ -338,6 +466,13 @@ export interface SiglusContinuousFrameContext {
   /** Resolved screen/ranged effect intEvents (aggregates carry slot events). */
   readonly effectEvents?: Iterable<ObjectIntEvent>;
   readonly masks?: ReadonlyMap<number, SiglusMaskSource>;
+  /**
+   * Loaded GAN frame tables: with them, a finite GAN object settles
+   * once its clock passes the sequence total (the looping clock
+   * still wraps forever, tick 0x69243c); without them the object
+   * layer keeps the conservative anchored-clock rule.
+   */
+  readonly ganSequences?: ReadonlyMap<string, readonly GanFrame[]>;
 }
 
 export interface SiglusDisplayCompositorStats {
@@ -528,7 +663,11 @@ function tupleNeedsContinuousFrames(
  * WAAPI position/scale/offset events, horizontal motion, movement and
  * opacity tuples, pattern cycle, weather, and GAN playback.
  */
-export function siglusObjectNeedsContinuousFrames(object: DrawObject, now: number): boolean {
+export function siglusObjectNeedsContinuousFrames(
+  object: DrawObject,
+  now: number,
+  ganSequences?: ReadonlyMap<string, readonly GanFrame[]>,
+): boolean {
   if (!object || typeof object !== 'object') return false;
   for (const event of object.intEvents?.values() ?? []) {
     if (siglusIntEventNeedsContinuousFrames(event, now)) return true;
@@ -583,16 +722,26 @@ export function siglusObjectNeedsContinuousFrames(object: DrawObject, now: numbe
   if (object.weather && object.weather.mode !== 0) return true;
   const gan = object.gan;
   if (gan?.file) {
-    // Looping GANs wrap modulo their total forever (0x6924a7). Finite
-    // GANs need frames while their clock runs; the frame tables are
-    // not loaded in this layer, so an anchored finite clock is
-    // conservatively continuous (the evaluated scene's GAN phase,
-    // when a caller supplies frame tables, refines this below).
-    if (gan.loop) return true;
-    if (gan.started !== undefined && Number.isFinite(gan.started)) return true;
+    // Looping GANs wrap modulo their total forever (0x6924a7). With a
+    // loaded frame table (same key the frame clock resolves) a finite
+    // GAN settles once its clock passes the sequence total and a
+    // nonpositive total sits on frame 0 forever (0x692440 jle); without
+    // a table an anchored finite clock is conservatively continuous.
+    const frames =
+      ganSequences && gan.sequence !== undefined
+        ? ganSequences.get(siglusGanSequenceKey(gan.file, gan.sequence))
+        : undefined;
+    if (frames?.length) {
+      if (gan.loop) return true;
+      const total = frames.reduce((sum, frame) => sum + (frame.duration | 0), 0) | 0;
+      if (total > 0 && objectGanElapsed(gan, now) < total) return true;
+    } else {
+      if (gan.loop) return true;
+      if (gan.started !== undefined && Number.isFinite(gan.started)) return true;
+    }
   }
   for (const child of object.children?.values() ?? []) {
-    if (siglusObjectNeedsContinuousFrames(child, now)) return true;
+    if (siglusObjectNeedsContinuousFrames(child, now, ganSequences)) return true;
   }
   return false;
 }
@@ -802,7 +951,7 @@ export function siglusSceneNeedsContinuousFrames(
     // Mirror the scene evaluator: invisible roots (and their subtrees)
     // never reach the presented quads.
     if (!object || object.visible === false) continue;
-    if (siglusObjectNeedsContinuousFrames(object, at)) return true;
+    if (siglusObjectNeedsContinuousFrames(object, at, context?.ganSequences)) return true;
   }
   return false;
 }
@@ -1089,6 +1238,16 @@ function textureKey(name: string, pattern: number, graphic: Graphic): string {
   return `graphic:${name.length}:${name}:${pattern}:${graphic.width}x${graphic.height}`;
 }
 
+function graphicUploadSource(graphic: Graphic): {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+} | (TexImageSource & {width: number; height: number}) {
+  return graphic.pixels
+    ? {width: graphic.width, height: graphic.height, data: graphic.pixels}
+    : (graphic.image as unknown as TexImageSource & {width: number; height: number});
+}
+
 function uploadGraphic(
   state: SiglusDisplayWebGlState,
   presenter: SiglusWebGlPresenter,
@@ -1100,11 +1259,31 @@ function uploadGraphic(
   const key = textureKey(name, pattern, graphic);
   const cached = presenter.textureCache.get(key);
   if (cached) return cached;
-  const source = graphic.pixels
-    ? {width: graphic.width, height: graphic.height, data: graphic.pixels}
-    : (graphic.image as unknown as TexImageSource & {width: number; height: number});
   try {
-    return presenter.textureCache.upload(key, 'graphic', source);
+    return presenter.textureCache.upload(key, 'graphic', graphicUploadSource(graphic));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Upload one decoded mask graphic through the texture cache (kind
+ * `'mask'`, nearest sampling for the shader mask stage — shaders.ts
+ * uMask unit). The cache key carries the lowercase mask name, so
+ * repeated presents of the same mask reuse one GPU texture and
+ * animated mask offsets never re-upload (only uv offsets change).
+ */
+function uploadMaskGraphic(
+  presenter: SiglusWebGlPresenter,
+  loweredName: string,
+  graphic: Graphic,
+): SiglusComposerMaskRef | undefined {
+  if (!graphic.width || !graphic.height) return undefined;
+  const key = `mask:${loweredName.length}:${loweredName}:${graphic.width}x${graphic.height}`;
+  const cached = presenter.textureCache.get(key);
+  if (cached) return cached;
+  try {
+    return presenter.textureCache.upload(key, 'mask', graphicUploadSource(graphic));
   } catch {
     return undefined;
   }
@@ -1551,6 +1730,30 @@ export function siglusMarkWebGlStageEffectsDirty(state: SiglusDisplayWebGlState)
   }
 }
 
+/**
+ * Mark the WebGL2 stage dirty after a live object-mask change (entry
+ * set/cleared, static x/y offset, or x/y intEvent installed — the
+ * display-masks setters call this) and re-present the last presented
+ * objects immediately. The present re-evaluates the frame clock with
+ * the live mask sources (coordinate currents from eval leaf
+ * 0x5d3d40) and the continuous-frame predicate, so an animated mask
+ * keeps rAF ticks scheduled while its intEvents run and a static
+ * offset change presents once and settles. No-op without a live,
+ * non-failed presenter or without presented objects; never throws.
+ * Plain-object mask receivers without presenter fields simply skip.
+ */
+export function siglusMarkWebGlMasksDirty(state: SiglusDisplayWebGlState): boolean {
+  if (!state || typeof state !== 'object') return false;
+  if (!state.webglPresenter || state.webglDisposed || state.webglFailed) return false;
+  const objects = state.webglObjects;
+  if (!objects) return false;
+  try {
+    return siglusPresentWebGlScene(state, objects);
+  } catch {
+    return false;
+  }
+}
+
 export interface SiglusPresentWebGlOptions {
   readonly now?: number;
   readonly background?: {name: string; graphic: Graphic};
@@ -1583,6 +1786,11 @@ export function siglusPresentWebGlScene(
     // one timestamp (gate 0x61fe60, compose 0x637ef0); predicate-only
     // resolved ranged effects ride into the compositor below.
     const liveEffects = siglusResolveWebGlLiveStageEffects(state, now);
+    // Live masks + GAN frame tables feed the same unified-clock
+    // evaluation: mask x/y currents (eval leaf 0x5d3d40) land on
+    // `quad.mask`, and the GAN tick (0x69243c) selects the frame
+    // pattern/geometry for `quad.pattern`/`quad.placedX/Y`.
+    const liveMasks = siglusWebGlLiveMaskSources(state);
     const scene = evaluateSiglusSceneFrame(objectMap, now, {
       width: state.width,
       height: state.height,
@@ -1591,7 +1799,8 @@ export function siglusPresentWebGlScene(
       ...(liveEffects.messageOrderLayer
         ? {messageOrderLayer: liveEffects.messageOrderLayer}
         : {}),
-      ...(state.masks ? {masks: state.masks} : {}),
+      ...(liveMasks ? {masks: liveMasks} : {}),
+      ...(state.ganSequences ? {ganSequences: state.ganSequences} : {}),
     });
     const drawn = new Set<string>();
     const toneForQuad = (quad: SiglusRenderQuad) => {
@@ -1601,6 +1810,19 @@ export function siglusPresentWebGlScene(
       const handle = presenter.textureCache.uploadToneCurve(quad.tonecurveNo, curve);
       return {...handle, monochrome: 0};
     };
+    // One ownership gate for every sprite kind, consulted with the
+    // same live-asset availability the DOM builders use, so a sprite
+    // is never skipped on both sides or drawn on both: plain sprites
+    // always; masked sprites only with a decoded mask graphic (the
+    // shader mask stage then draws them — `maskForQuad` below);
+    // GAN sprites only when the frame clock resolved a frame from a
+    // loaded sequence table (frameIndex >= 0), with the cut graphic
+    // taken at the GAN-selected pattern. Anything unresolved returns
+    // undefined here and stays DOM-owned (CSS mask / WAAPI GAN).
+    const ownedAssets = (quad: SiglusRenderQuad, entryObject: DrawObject): SiglusWebGlSpriteAssets => {
+      const liveAssets = siglusWebGlLiveAssetsFor(state, entryObject);
+      return quad.gan ? {...liveAssets, ganAvailable: quad.gan.frameIndex >= 0} : liveAssets;
+    };
     const textureForQuad = (quad: SiglusRenderQuad) => {
       if (quad.name === SIGLUS_WEBGL_BACKGROUND_NAME) {
         if (!background) return undefined;
@@ -1608,7 +1830,6 @@ export function siglusPresentWebGlScene(
         if (handle) drawn.add(SIGLUS_WEBGL_BACKGROUND_NAME);
         return handle;
       }
-      if (quad.gan || quad.mask) return undefined;
       const entry = index.entries.get(graphicEntryKey(quad.name, quad.pattern));
       if (!entry) return undefined;
       // The shared predicate decides GL ownership here exactly as the
@@ -1622,6 +1843,7 @@ export function siglusPresentWebGlScene(
           entry.object.tonecurveNo === undefined || entry.object.tonecurveNo < 0
             ? true
             : state.toneCurves?.has(entry.object.tonecurveNo) === true,
+          ownedAssets(quad, entry.object),
         )
       )
         return undefined;
@@ -1629,6 +1851,21 @@ export function siglusPresentWebGlScene(
       const handle = uploadGraphic(state, presenter, quad.name, quad.pattern, graphic);
       if (handle) drawn.add(quad.name);
       return handle;
+    };
+    const maskForQuad = (quad: SiglusRenderQuad): SiglusComposerMaskRef | undefined => {
+      const evaluated = quad.mask;
+      if (!evaluated) return undefined;
+      const source = liveMasks?.get(evaluated.slot);
+      const name = evaluated.name ?? source?.name;
+      if (!name) return undefined;
+      const graphic = siglusWebGlMaskGraphicFor(state, name);
+      if (!graphic) return undefined;
+      const handle = uploadMaskGraphic(presenter, name.toLowerCase(), graphic);
+      if (!handle) return undefined;
+      // Evaluated x/y (intEvent currents included) ride along for the
+      // raw item API; `renderScene` recomputes the uv transform from
+      // `quad.mask` against the quad's placed origin.
+      return {...handle, x: evaluated.x, y: evaluated.y};
     };
     const weatherTextureForCut = (quad: SiglusRenderQuad, cut: number) => {
       const entry = index.entries.get(graphicEntryKey(quad.name, cut));
@@ -1666,6 +1903,7 @@ export function siglusPresentWebGlScene(
       fullScene,
       {
         textureForQuad,
+        maskForQuad,
         toneForQuad,
         weatherTextureForCut,
       },
@@ -1693,7 +1931,8 @@ export function siglusPresentWebGlScene(
         quakes: state.quakes,
         stageEffects: liveEffects.slots ?? state.stageEffects,
         effectEvents: liveEffects.events,
-        masks: state.masks,
+        masks: liveMasks,
+        ganSequences: state.ganSequences,
       })
     ) {
       state.webglContinuousFrames = (state.webglContinuousFrames ?? 0) + 1;
@@ -1820,4 +2059,5 @@ export const isWebGlOwnedSprite = siglusIsWebGlOwnedSprite;
 export const webGlDomSkipLive = siglusWebGlDomSkipLive;
 export const restoreSkippedWebGlDom = siglusRestoreSkippedWebGlDom;
 export const markWebGlStageEffectsDirty = siglusMarkWebGlStageEffectsDirty;
+export const markWebGlMasksDirty = siglusMarkWebGlMasksDirty;
 export const resolveWebGlLiveStageEffects = siglusResolveWebGlLiveStageEffects;

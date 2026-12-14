@@ -32,6 +32,10 @@
  *   `compositeReverseSubtract` in object-events.ts).
  */
 import type {SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
+import {
+  siglusMarkWebGlMasksDirty,
+  type SiglusDisplayWebGlState,
+} from './display-webgl.js';
 import {evalObjectIntEvent, type Graphic, type ObjectIntEvent} from './object-events.js';
 import {siglusTruncateInt32} from './math.js';
 import {eventEasing} from './timing.js';
@@ -55,6 +59,14 @@ export interface SiglusDisplayMaskState {
   pendingObjectMasks: Map<number, object>;
   objectMaskRestoreGeneration: number;
   maskUrlCache: Map<string, string>;
+  /**
+   * Decoded mask graphics by lowercase mask name, stashed by
+   * `siglusSetObjectMask` alongside the data-URL cache so the WebGL2
+   * presenter can upload the same graphic as a `'mask'` texture
+   * (display-webgl.ts `maskForQuad`). Absent on plain receivers that
+   * never load a graphic; created on first successful load.
+   */
+  maskGraphics?: Map<string, Graphic>;
   colorFilterSvg?: SVGSVGElement;
   colorFilterCache: Map<string, string>;
   toneCurves?: ReadonlyMap<number, SiglusToneCurve>;
@@ -82,6 +94,16 @@ function maskUrlCacheOf(state: SiglusDisplayMaskState): Map<string, string> {
 function colorFilterCacheOf(state: SiglusDisplayMaskState): Map<string, string> {
   state.colorFilterCache ??= new Map();
   return state.colorFilterCache;
+}
+
+/**
+ * Re-present through the WebGL2 presenter after a mask mutation
+ * (entry set/cleared, x/y offset, x/y intEvent) so the GPU mask
+ * stage picks the change up immediately; a no-op for plain-object
+ * receivers without a live presenter (display-webgl.ts guards).
+ */
+function markWebGlMasksDirty(state: SiglusDisplayMaskState): void {
+  siglusMarkWebGlMasksDirty(state as unknown as SiglusDisplayWebGlState);
 }
 
 type ColorFilterSetup = (filter: SVGFilterElement) => void;
@@ -124,6 +146,7 @@ export function siglusSetObjectMask(
   pending.delete(slot);
   if (name === undefined) {
     masks.delete(slot);
+    markWebGlMasksDirty(state);
     return Promise.resolve();
   }
   const existing = masks.get(slot);
@@ -152,11 +175,20 @@ export function siglusSetObjectMask(
               ...(prev?.xEvent ? {xEvent: prev.xEvent} : {}),
               ...(prev?.yEvent ? {yEvent: prev.yEvent} : {}),
             });
+            // No decoded graphic: the sprite stays DOM-owned, but a
+            // previously GPU-drawn masked sprite must re-present so
+            // the DOM fallback becomes the visible surface again.
+            markWebGlMasksDirty(state);
             return;
           }
           throw error;
         }
         if (pending.get(slot) !== update) return;
+        // Keep the decoded graphic for the WebGL2 presenter's mask
+        // texture upload (same lowercase key as the data-URL cache),
+        // so a masked sprite can move from the CSS-mask DOM path to
+        // the GPU mask stage without a second decode.
+        (state.maskGraphics ??= new Map()).set(key, graphic);
         const canvas =
           typeof HTMLCanvasElement !== 'undefined' && graphic.image instanceof HTMLCanvasElement
             ? graphic.image
@@ -176,6 +208,7 @@ export function siglusSetObjectMask(
         ...(prev?.xEvent ? {xEvent: prev.xEvent} : {}),
         ...(prev?.yEvent ? {yEvent: prev.yEvent} : {}),
       });
+      markWebGlMasksDirty(state);
     } finally {
       if (pending.get(slot) === update) pending.delete(slot);
     }
@@ -197,6 +230,7 @@ export function siglusSetObjectMaskOffset(
   // Native eval leaf 0x5d3d40 stores via cvttsd2si (0x5d3de4): truncation
   // toward zero, saturating to INT32_MIN out of range.
   entry[axis] = siglusTruncateInt32(value);
+  markWebGlMasksDirty(state);
   return entry[axis];
 }
 
@@ -215,6 +249,7 @@ export function siglusSetObjectMaskEvent(
   }
   if (axis === 'x') entry.xEvent = event;
   else entry.yEvent = event;
+  markWebGlMasksDirty(state);
 }
 
 export function siglusApplyObjectMask(

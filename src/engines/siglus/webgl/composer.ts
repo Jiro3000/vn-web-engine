@@ -1268,9 +1268,19 @@ export class SiglusWebGl2Compositor {
     if (screenBytes)
       rangedEffects.push({range: FULL_RANGE, bytes: screenBytes, offset: screenOffset});
     if (sceneRangedEffects) rangedEffects.push(...sceneRangedEffects);
+    // GAN frame alpha: the tick (0x69243c) selects the frame and the
+    // DOM layer multiplies node opacity by frame.alpha/255 over the
+    // object opacity, so fold the resolved frame's alpha into the
+    // sprite alpha byte with the native trunc-by-255 chain. An
+    // unresolved GAN (frameIndex -1) never draws here — its texture
+    // resolver returned undefined and the DOM layer owns it.
+    const ganAlphaByte =
+      quad.gan && quad.gan.frameIndex >= 0
+        ? Math.trunc((((quad.alphaByte ?? 255) | 0) * ((quad.gan.alpha ?? 255) | 0)) / 255)
+        : quad.alphaByte;
     const base = {
       color: quad.color ? {...quad.color} : undefined,
-      alphaByte: quad.alphaByte,
+      alphaByte: ganAlphaByte,
       ...(rangedEffects.length ? {rangedEffects} : {}),
     };
     const shared = {

@@ -9,6 +9,7 @@ import {
   subscribeDomTextStyle,
 } from '../../text/dom-text-style.js';
 import {G00Image} from '../../formats/siglus/g00.js';
+import type {GanFrame} from '../../formats/siglus/gan.js';
 import {readSiglusToneCurves, type SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
 import {captureLayers} from './capture.js';
@@ -708,6 +709,20 @@ export class SiglusDisplay {
       yEvent?: ObjectIntEvent;
     }
   >();
+  /**
+   * Decoded mask graphics by lowercase mask name (display-masks.ts
+   * loader stash), uploaded by the WebGL2 presenter as `'mask'`
+   * textures; absent entries keep masked sprites DOM-owned.
+   */
+  private readonly maskGraphics = new Map<string, Graphic>();
+  /**
+   * Loaded GAN frame tables keyed by `siglusGanSequenceKey(file,
+   * sequence)` (webgl/frame-clock.ts), populated when the DOM GAN
+   * layer builder reads a `.gan` file (display-stage.ts) and fed to
+   * the frame clock so GAN objects advance on the GPU clock;
+   * sequences never read stay DOM-owned.
+   */
+  private readonly ganSequences = new Map<string, readonly GanFrame[]>();
   private readonly pendingObjectMasks = new Map<number, object>();
   private objectMaskRestoreGeneration = 0;
   private readonly spaceHideIds: ReadonlySet<number>;

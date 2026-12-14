@@ -33,11 +33,16 @@
  * intact until the caller checks its generation and swaps
  * synchronously), preserving the pre-extraction behaviour verbatim.
  */
+import type {GanFrame} from '../../formats/siglus/gan.js';
 import {computeObjectPlacement, parseButtonActionStates, type ButtonActionState} from './mwnd.js';
 import {canPatchSprite, orderedObjects, type DrawObject, type Graphic} from './object-events.js';
 import {layoutObjectText} from './object-text.js';
 import {eventEasing} from './timing.js';
-import {siglusReverseSubtractFilterUrl, type SiglusDisplayMaskState} from './display-masks.js';
+import {
+  siglusReverseSubtractFilterUrl,
+  type SiglusDisplayMaskState,
+  type SiglusObjectMaskEntry,
+} from './display-masks.js';
 import {
   siglusNode,
   siglusObjectGraphic,
@@ -76,6 +81,7 @@ import {
   siglusObjectIsTransformedParent,
   siglusRegisterWebGlSkippedGraphic,
   siglusWebGlDomSkipLive,
+  siglusWebGlLiveAssetsFor,
 } from './display-webgl.js';
 
 export interface SiglusObjectButtonView {
@@ -128,6 +134,12 @@ export interface SiglusDisplayCompositorState {
   webglDomRestoredCount?: number;
   /** Uploaded tone curves by number, for the GL-ownership predicate. */
   toneCurves?: ReadonlyMap<number, unknown>;
+  /** Live object-mask entries by slot, for mask GL-ownership gating. */
+  objectMasks?: ReadonlyMap<number, SiglusObjectMaskEntry>;
+  /** Decoded mask graphics by (lowercase) mask name, for mask GL gating. */
+  maskGraphics?: ReadonlyMap<string, Graphic>;
+  /** Loaded GAN frame tables by `siglusGanSequenceKey(file, sequence)`. */
+  ganSequences?: ReadonlyMap<string, readonly GanFrame[]>;
   stageGeneration: number;
   pendingWipeMount?: Promise<void>;
   resolvePendingWipeMount?: () => void;
@@ -1058,6 +1070,14 @@ export async function siglusAppendObjects(
     if (object.gan?.sequence !== undefined) {
       const ganLayer = await objectGanLayerOf(state, object);
       if (ganLayer) {
+        // Mark the DOM GAN layer like the weather layer below: while
+        // the WebGL2 presenter draws this GAN quad (its sequence
+        // table is now cached on the state for the frame clock), the
+        // visibility sync hides the layer; until then — or after a
+        // GL failure — the WAAPI layer stays the visible surface.
+        if (state.webglPresenter && object.name) {
+          ganLayer.dataset.siglusWebglSprite = object.name;
+        }
         applyObjectScaleOf(state, ganLayer, object, [
           object.centerRep?.[0] ?? 0,
           object.centerRep?.[1] ?? 0,
@@ -1189,10 +1209,11 @@ export async function siglusAppendObjects(
     // hides the placeholder while GL draws the sprite and paints its
     // canvas on demand if GL ever stops owning it (failed present,
     // context loss, active wipe/quake), so skipping never loses the
-    // visual. Buttons, movies, text, GAN, pattern-cycle and ch:90
-    // step sequences are never predicate-eligible and stay DOM-owned,
-    // as do the system/message layers (only the stage layer is
-    // presented through GL).
+    // visual. Buttons, movies, text, pattern-cycle and ch:90 step
+    // sequences are never predicate-eligible and stay DOM-owned, as
+    // do masked sprites whose mask graphic is not decoded yet and
+    // the system/message layers (only the stage layer is presented
+    // through GL).
     const webglOwned =
       layerScope === 'stage' &&
       siglusWebGlDomSkipLive(state) &&
@@ -1203,6 +1224,12 @@ export async function siglusAppendObjects(
         object.tonecurveNo === undefined || object.tonecurveNo < 0
           ? true
           : state.toneCurves?.has(object.tonecurveNo) === true,
+        // Masked sprites skip their DOM canvas only when the decoded
+        // mask graphic is available for the GPU mask stage (the CSS
+        // mask viewport above still wraps the placeholder, so a GL
+        // failure restores a correctly masked paint); GAN objects
+        // reach this path only when their DOM layer was not built.
+        siglusWebGlLiveAssetsFor(state, object),
       );
     let canvas: HTMLCanvasElement | undefined;
     let placeholder: HTMLElement | undefined;

@@ -45,7 +45,8 @@
  * receiver global.
  */
 import type {ByteSource} from '../../core/source.js';
-import {readGan} from '../../formats/siglus/gan.js';
+import {readGan, type GanFrame} from '../../formats/siglus/gan.js';
+import {siglusGanSequenceKey} from './webgl/frame-clock.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
 import {renderWeather} from './weather.js';
 import {eventEasing} from './timing.js';
@@ -136,6 +137,13 @@ export interface SiglusDisplayStageState {
   /** Live WebGL2 presenter (display-webgl.ts), when GL is active. */
   webglPresenter?: unknown;
   webglCanvas?: HTMLElement;
+  /**
+   * Loaded GAN frame tables keyed by `siglusGanSequenceKey(file,
+   * sequence)`; `siglusObjectGanLayer` caches each sequence it reads
+   * here so the WebGL2 presenter can advance GAN objects on the GPU
+   * clock (tick 0x69243c) without re-reading the file.
+   */
+  ganSequences?: Map<string, readonly GanFrame[]>;
   /** DOM overlay roots a GL-live screen filter routes to (see siglusSetScreenEffect). */
   message?: HTMLElement;
   controls?: HTMLElement;
@@ -803,6 +811,12 @@ export async function siglusObjectGanLayer(
   if (!source) return undefined;
   const sequences = readGan(await source.read(0, source.size, state.signal));
   const frames = sequences[gan.sequence];
+  // Cache the table for the WebGL2 presenter (frame-clock GAN input,
+  // keyed exactly as the evaluator resolves it); the DOM layer below
+  // is still built and stays visible until a present draws the GAN
+  // quad on GPU, at which point the visibility sync hides the layer.
+  if (frames?.length)
+    (state.ganSequences ??= new Map()).set(siglusGanSequenceKey(gan.file, gan.sequence), frames);
   if (!frames?.length) return undefined;
   const duration = frames.reduce((sum, f) => sum + f.duration, 0) | 0;
   const graphicName = object.name || gan.file;
