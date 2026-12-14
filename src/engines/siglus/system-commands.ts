@@ -806,7 +806,9 @@ export function siglusEditboxCommand(
   path: readonly number[],
   command: SiglusCommand,
 ): Value | undefined {
-  const {n, s} = argsOf(command);
+  const {n: rawN, s} = argsOf(command);
+  // Native editbox dword args are int32 loads (0x5536c8..0x5536ed).
+  const n = (index: number): number => rawN(index) | 0;
   if (member === 1 && path.length === 2) {
     // 0x550433: member 1 zeroes every box result (+0x14c via clear leaf).
     state.display?.clearEditBoxInputs();

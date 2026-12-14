@@ -464,7 +464,7 @@ export function siglusUpdateMessageButton(
     path[3]!,
     path[6]!,
     path[7] === 54 ? 'x' : 'y',
-    list.reduce((sum, value) => sum + value, 0),
+    list.reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0),
     timing,
     'rep',
   );
@@ -783,7 +783,7 @@ export function siglusProperty(
     if (offsets) {
       const index = path[9]!;
       if (value !== undefined && index >= 0 && index < offsets.length) {
-        offsets[index] = Number(value);
+        offsets[index] = Number(value) | 0;
         updateMessageButtonOf(state, path, offsets);
       }
       return offsets[index] ?? 0;

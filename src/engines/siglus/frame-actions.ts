@@ -194,14 +194,8 @@ export function executeSiglusCounterCommand<K>(
         range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0, loop: true},
       });
       return 0;
-    case 14: // check_active
-      return Number(
-        Boolean(
-          counter &&
-          counter.pausedAt === undefined &&
-          (!counter.range || counter.range.loop || elapsed < counter.range.duration),
-        ),
-      );
+    case 14: // check_active: 0x5603b6 tests only the started byte +0xa0
+      return Number(Boolean(counter && counter.pausedAt === undefined));
   }
 }
 

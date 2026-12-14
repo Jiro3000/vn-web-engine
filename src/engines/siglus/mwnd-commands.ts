@@ -597,7 +597,8 @@ export async function siglusStageMwndCommand(
   if (path.length === 9 && path[8] === 2) {
     const offsets = messageButtonListOf(state, path);
     if (offsets) {
-      offsets.length = Math.max(0, n(0));
+      // Native object y_rep/x_rep resize (0x55d9f0 -> 0x561640) stores an int32 count.
+      offsets.length = Math.max(0, n(0) | 0);
       updateMessageButtonOf(state, path, offsets);
       return 0;
     }
@@ -609,10 +610,13 @@ export async function siglusStageMwndCommand(
     (path[7] === 112 || path[7] === 113)
   ) {
     const offsetPath = [...path.slice(0, 7), path[7] === 112 ? 54 : 63];
+    const slot = path[9]!;
+    // Native 0x55db90 intEvent slot set rejects negative list indices.
+    if (slot < 0) return 0;
     const offsets = messageButtonListOf(state, offsetPath);
     if (offsets) {
-      offsets[path[9]!] = n(0);
-      const duration = Math.max(0, n(1));
+      offsets[slot] = n(0) | 0;
+      const duration = Math.max(0, n(1) | 0);
       updateMessageButtonOf(
         state,
         offsetPath,
@@ -620,8 +624,8 @@ export async function siglusStageMwndCommand(
         duration > 0
           ? {
               duration,
-              delay: n(2),
-              easing: eventEasing(n(3)),
+              delay: n(2) | 0,
+              easing: eventEasing(n(3) | 0),
               fill: 'backwards',
             }
           : undefined,
