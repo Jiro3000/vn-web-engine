@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-14T19:39:21.013Z",
+  "generatedAt": "2026-12-14T20:27:33.642Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -2172,6 +2172,7 @@
         "tests/siglus-webgl-live-stage-effects.test.mjs",
         "tests/siglus-webgl-live-wipes.test.mjs",
         "tests/siglus-webgl-parent-child-transforms.test.mjs",
+        "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-texture-cache.test.mjs",
         "tests/siglus-webgl-wipes.test.mjs",
@@ -3011,6 +3012,7 @@
         "tests/siglus-webgl-live-stage-effects.test.mjs",
         "tests/siglus-webgl-live-wipes.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
+        "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-wipe-pipeline.test.mjs"
       ],
@@ -3298,6 +3300,7 @@
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
         "tests/siglus-webgl-live-stage-effects.test.mjs",
+        "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-wipe-pipeline.test.mjs"
       ],
       "commentHints": [],
@@ -5016,6 +5019,7 @@
         "tests/siglus-webgl-live-masks-and-gan.test.mjs",
         "tests/siglus-webgl-live-wipes.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
+        "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-texture-cache.test.mjs",
         "tests/siglus-webgl-wipes.test.mjs",
@@ -5615,6 +5619,7 @@
         "tests/siglus-webgl-live-wipes.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-parent-child-transforms.test.mjs",
+        "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-texture-cache.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",
@@ -6232,6 +6237,7 @@
         "tests/siglus-webgl-live-quakes.test.mjs",
         "tests/siglus-webgl-live-stage-effects.test.mjs",
         "tests/siglus-webgl-live-wipes.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-parent-child-transforms.test.mjs",
         "tests/siglus-webgl-texture-cache.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",
@@ -7399,6 +7405,8 @@
         "tests/siglus-webgl-live-quakes.test.mjs",
         "tests/siglus-webgl-live-wipes.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
+        "tests/siglus-webgl-pixel-parity.test.mjs",
+        "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-wipes.test.mjs"
       ],
       "commentHints": [
@@ -7733,6 +7741,7 @@
         "tests/siglus-webgl-live-stage-effects.test.mjs",
         "tests/siglus-webgl-live-wipes.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
+        "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",
         "tests/siglus-webgl-wipes.test.mjs",
@@ -8175,6 +8184,7 @@
         "tests/siglus-webgl-live-wipes.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-parent-child-transforms.test.mjs",
+        "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-texture-cache.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",
@@ -8380,7 +8390,9 @@
         "tests/siglus-webgl-live-quakes.test.mjs",
         "tests/siglus-webgl-live-stage-effects.test.mjs",
         "tests/siglus-webgl-live-wipes.test.mjs",
+        "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-parent-child-transforms.test.mjs",
+        "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",
         "tests/siglus-webgl-wipes.test.mjs",
@@ -8661,6 +8673,7 @@
         "tests/siglus-webgl-live-wipes.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
         "tests/siglus-webgl-parent-child-transforms.test.mjs",
+        "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-texture-cache.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",

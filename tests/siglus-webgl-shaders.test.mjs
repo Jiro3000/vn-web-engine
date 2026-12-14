@@ -511,6 +511,11 @@ test('WebGL2 probe covers every required category and stays synthetic', () => {
     'transform-3d-rotate-scale-center',
     'wipe-softness-0x61c210',
     'straight-alpha-no-premultiply',
+    'live-parent-child-transforms-0x638350',
+    'live-stage-effects-0x61fe60',
+    'live-masks-gan-0x69243c',
+    'live-gpu-quakes-0x60a3a0',
+    'live-gpu-wipes-0x630f6c',
   ]);
   assert.equal(typeof siglusWebGlProbePageMain, 'function');
   const source = fs.readFileSync(

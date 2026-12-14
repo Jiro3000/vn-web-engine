@@ -58,6 +58,14 @@ import {
   siglusComposerIntersectClip,
   siglusComposerResolveColor,
 } from '../dist/engines/siglus/webgl/composer.js';
+import {
+  partitionSiglusHybridZOrder,
+  siglusIntEventNeedsContinuousFrames,
+  siglusObjectNeedsContinuousFrames,
+  siglusWebGlLiveQuakeUniforms,
+  siglusWebGlWipeSourceForStageSpec,
+  siglusWipeNeedsContinuousFrames,
+} from '../dist/engines/siglus/display-webgl.js';
 
 /**
  * Slice 12 mutation killers for src/engines/siglus/webgl/*.ts.
@@ -697,4 +705,164 @@ test('webgl-killer composer: ranged gate, alpha default, effect range order, dar
   });
   assert.equal(bytes.dark, 77, 'dark byte carries through verbatim');
   assert.equal(bytes.mono, 4);
+});
+
+// --- Phase 6 live paths (display-webgl dirty loop / z-order / wipe source) ---
+
+test('p6-killer dirty loop: frozen saved clocks and tuple end boundary settle', () => {
+  const liveEvent = {
+    mode: 1,
+    from: 0,
+    target: 100,
+    duration: 1000,
+    delay: 0,
+    easing: 0,
+    started: T0,
+    endAt: T0 + 1000,
+  };
+  assert.equal(
+    siglusIntEventNeedsContinuousFrames(liveEvent, T0 + 100),
+    true,
+    'anchored looping intEvent stays live',
+  );
+  assert.equal(
+    siglusIntEventNeedsContinuousFrames({...liveEvent, savedElapsed: 500}, T0 + 100),
+    false,
+    'savedElapsed freezes the clock: identical snapshot at every now',
+  );
+  const motionObject = makeObject({
+    horizontalMotion: {from: 0, duration: 100, delay: 50, easing: 0, started: T0},
+  });
+  assert.equal(
+    siglusObjectNeedsContinuousFrames(motionObject, T0 + 149),
+    true,
+    'tuple live one ms before duration+delay',
+  );
+  assert.equal(
+    siglusObjectNeedsContinuousFrames(motionObject, T0 + 150),
+    false,
+    'tuple settles exactly at duration+delay (boundary)',
+  );
+});
+
+test('p6-killer dirty loop: GAN finite total boundary and looping wrap', () => {
+  const ganFrames = [
+    {pattern: 0, x: 0, y: 0, alpha: 255, duration: 100},
+    {pattern: 1, x: 0, y: 0, alpha: 255, duration: 100},
+  ];
+  const ganSequences = new Map([[siglusGanSequenceKey('a.gan', 0), ganFrames]]);
+  const finite = makeObject({gan: {file: 'a.gan', sequence: 0, loop: false, started: T0}});
+  assert.equal(
+    siglusObjectNeedsContinuousFrames(finite, T0 + 199, ganSequences),
+    true,
+    'finite GAN live before its total',
+  );
+  assert.equal(
+    siglusObjectNeedsContinuousFrames(finite, T0 + 200, ganSequences),
+    false,
+    'finite GAN settles exactly at its total (0x69243c rests on last frame)',
+  );
+  const looping = makeObject({gan: {file: 'a.gan', sequence: 0, loop: true, started: T0}});
+  assert.equal(
+    siglusObjectNeedsContinuousFrames(looping, T0 + 10000, ganSequences),
+    true,
+    'looping GAN wraps modulo its total forever (idiv at 0x6924a7)',
+  );
+});
+
+test('p6-killer dirty loop: evaluated wipe finished flag inverts continuity', () => {
+  assert.equal(
+    siglusWipeNeedsContinuousFrames({finished: true, duration: 100, elapsed: 100}, T0),
+    false,
+    'finished wipe needs no continuous frames (finish gate 0x630ff1)',
+  );
+  assert.equal(
+    siglusWipeNeedsContinuousFrames({finished: false, duration: 100, elapsed: 0}, T0),
+    true,
+    'unfinished wipe keeps compositing',
+  );
+});
+
+test('p6-killer z-order: childSortType descendants sort by descending z, barrier tuple is (order, layer)', () => {
+  const child = (name, z) => makeObject({name, z, order: 0, layer: 0});
+  const parent = makeObject({
+    name: 'parent',
+    order: 0,
+    layer: 0,
+    childSortType: 1,
+    children: new Map([
+      [1, child('low', 5)],
+      [2, child('high', 50)],
+      [3, child('mid', 20)],
+    ]),
+  });
+  const sorted = partitionSiglusHybridZOrder([parent]);
+  assert.deepEqual(
+    sorted.ordered.map((object) => object.name),
+    ['parent', 'high', 'mid', 'low'],
+    'childSortType 1 children draw descending-z first',
+  );
+  const glLow = makeObject({name: 'gllow', order: 1, layer: 10});
+  const domBarrier = makeObject({name: 'domtext', order: 5, layer: 2, text: 'hi'});
+  const glHigh = makeObject({name: 'glhigh', order: 9, layer: 0});
+  const partition = partitionSiglusHybridZOrder([glHigh, domBarrier, glLow]);
+  assert.deepEqual([...partition.barrier], [5, 2], 'barrier tuple is (order, layer)');
+  assert.equal(partition.barrierIndex, 1, 'barrier is the first DOM-owned object in draw order');
+  assert.deepEqual(
+    partition.glBelowBarrier.map((object) => object.name),
+    ['gllow'],
+    'only the sprite strictly below the barrier draws in GL',
+  );
+});
+
+test('p6-killer wipe source: fan quadrant and reverse survive stage-spec mapping', () => {
+  const source = siglusWebGlWipeSourceForStageSpec({softness: 2, quadrant: 3, reverse: true});
+  assert.equal(source.kind, 'fan');
+  assert.equal(source.fan.quadrant, 3, 'fan quadrant passes through verbatim (clamped [0,4))');
+  assert.equal(source.fan.reverse, true);
+  assert.equal(source.fan.softness, 0.75, 'softness option 2 maps through the 0x61c210 table');
+});
+
+test('p6-killer wipe clock: startTime seed offsets elapsed (0x630f54)', () => {
+  const state = siglusWipeStateAt({started: T0, duration: 1000, startTime: 200, speedMode: 0}, T0 + 100);
+  assert.equal(state.elapsed, 300, 'elapsed = startTime + (now - started)');
+  assert.equal(state.finished, false);
+  const done = siglusWipeStateAt(
+    {started: T0, duration: 1000, startTime: 200, speedMode: 0},
+    T0 + 800,
+  );
+  assert.equal(done.elapsed, 1000);
+  assert.equal(done.finished, true, 'seeded clock finishes at startTime+elapsed == duration');
+});
+
+test('p6-killer quake uniforms: unsupported entries force the identity uniforms', () => {
+  const spec = {
+    started: T0,
+    type: 0,
+    period: 100,
+    cycles: 1,
+    decayCycles: 0,
+    power: 20,
+    direction: [1, 0],
+  };
+  const validOnly = {
+    width: 32,
+    height: 24,
+    quakes: new Map([['screen:0', {frameSpec: spec}]]),
+  };
+  const live = siglusWebGlLiveQuakeUniforms(validOnly, T0 + 50);
+  assert.equal(live.active, true, 'valid spec quakes the wipe composite');
+  assertNear(live.offsetUv[0], 20 / 32, 1e-9, 'dx20 on a 32px stage');
+  const mixed = {
+    width: 32,
+    height: 24,
+    quakes: new Map([
+      ['screen:0', {frameSpec: spec}],
+      ['legacy', {stop() {}}],
+    ]),
+  };
+  const identity = siglusWebGlLiveQuakeUniforms(mixed, T0 + 50);
+  assert.equal(identity.active, false, 'any unsupported entry withholds the GPU quake');
+  assert.equal(identity.zoom, 1);
+  assert.deepEqual([...identity.offsetUv], [0, 0]);
 });

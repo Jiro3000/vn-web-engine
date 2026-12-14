@@ -1628,3 +1628,50 @@ test('all pre-existing SiglusDisplay prototype methods survive alongside the new
   }
   assert.equal(typeof SiglusDisplay.prototype.captureStage, 'function');
 });
+
+test('dirty loop: a second present while a tick is pending does not double-schedule rAF', async (t) => {
+  const harness = installFakeDom({glAvailable: true});
+  t.after(() => harness.restore());
+  let tick = null;
+  let rafRequests = 0;
+  const clock = 30000;
+  const {display} = makeDisplay(harness, {
+    options: {
+      compositorMode: 'webgl2',
+      now: () => clock,
+      requestAnimationFrame: (callback) => {
+        rafRequests++;
+        tick = callback;
+        return 500 + rafRequests;
+      },
+      cancelAnimationFrame: () => {},
+    },
+  });
+  t.after(() => {
+    try {
+      display.dispose();
+    } catch {}
+  });
+  const object = makeSprite('looped', makeGraphic(), {
+    intEvents: new Map([
+      [
+        'ch:51',
+        {
+          mode: 1,
+          from: 10,
+          target: 110,
+          duration: 2000,
+          delay: 0,
+          easing: 0,
+          started: clock,
+          endAt: clock + 2000,
+        },
+      ],
+    ]),
+  });
+  await display.show([object], 0, () => {});
+  assert.equal(rafRequests, 1, 'first animated present schedules one tick');
+  assert.equal(display.presentWebGlScene([object]), true);
+  assert.equal(rafRequests, 1, 'pending tick is reused, never double-scheduled');
+  assert.ok(tick, 'the scheduled tick is still pending');
+});

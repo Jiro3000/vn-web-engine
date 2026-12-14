@@ -26,6 +26,15 @@
  *   perspective MVP through the world camera;
  * - wipe softness bands from the table cited at 0x61c210, evaluated
  *   through the real `SiglusWebGl2WipePresenter` mask transfer.
+ * - Phase 6 live GPU paths, evaluated through the real frame clock
+ *   (`evaluateSiglusSceneFrame`) into `SiglusWebGl2Compositor.renderScene`
+ *   and through the wipe presenter's single-clock `presentFrame`:
+ *   multi-level parent->child transform folding (scale + rotate + pivot),
+ *   live ranged (38.* / 65.1.*) and screen (70.*) stage effects with
+ *   order/layer gating, live object masks (base + intEvent offsets) and
+ *   GAN frame switching, live GPU quakes (vector/steps XY offsets plus
+ *   zoom corner folding and zoom/offset UV sampling in the wipe shader),
+ *   and live GPU wipes (crossfade + custom mask wipe mid-progress).
  *
  * Native evidence (anemoi SiglusEngine.exe 1.1.141.3, SHA-256
  * 778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28),
@@ -43,6 +52,35 @@
  * - Wipe softness band table cited at 0x61c210 (second site 0x61c64c):
  *   option 0..8 -> 0, 1/2, 3/4, 7/8, 15/16, 31/32, 63/64, 127/128, 1
  *   (`wipeSoftness` in wipe.ts, slope `255 - 254 * softness`).
+ * - Parent->child folding: draw preparation calls the compose tick
+ *   (`call 0x5fe5b0` at 0x5fc858, bytes `e8 53 1d 00 00`) then the
+ *   snapshot-record compose leaf B (`call 0x638350` at 0x5fc875, bytes
+ *   `e8 d6 ba 03 00`); leaf B scales the child position about the parent
+ *   centreRep field (`mulss` by parent scaleX at 0x6383b0, bytes
+ *   `f3 0f 59 4b 38`), rotates by parent Z only (cosf call 0x562ed0 at
+ *   0x638405, sinf call 0x562ef0 at 0x638422, `subss` cos*dx-sin*dy at
+ *   0x63843a), adds the parent position (`addss` at 0x63849a), multiplies
+ *   scales (0x6384bd) and adds rotations (0x6384ea); the tick folds the
+ *   parent record at +0x12b0 (`mov ecx,[esi+0x12b0]` at 0x5feb70).
+ * - Ranged stage-effect gate 0x61fe60..0x61fea0: `cmp [edi+0x308],eax`
+ *   at 0x61fe6e (bytes `39 87 08 03 00 00`), signed `jl` at 0x61fe74,
+ *   `cmp ebx,[ecx+0x124]` at 0x61fe78, end-order compare at 0x61fe8e,
+ *   signed `jg` at 0x61fea0; only in-range records reach the compose
+ *   call `call 0x637ef0` at 0x61fead (bytes `e8 3e 80 01 00`).
+ * - EXCALL allocation gate: `mov eax,[0xae1a54]` at 0x62036b (bytes
+ *   `a1 54 1a ae 00`) gates the 65.1.* front slots.
+ * - GAN tick 0x69243c: `cmp [esi+0xc],0` / `jle` at 0x69243c..0x692440
+ *   still selects frame 0 for a nonpositive total, looping reduces the
+ *   clock modulo the total (`idiv` at 0x6924a7), and the first cumulative
+ *   end >= phase wins (`cmp [eax+0x18],edx` / `jge` at 0x6924b6..0x6924b9).
+ * - Quake calc 0x60a3a0: zoom stage type test `cmp edx,2` at 0x60a6c3,
+ *   power clamp `cmovg` at 0x60a6e1, peak `idiv` of 0x3e800 by
+ *   (256-power) at 0x60a6f1, decay stage at 0x60a784.
+ * - Wipe progress leaf 0x630f6c..0x630ff4: startTime seed
+ *   `mov eax,[ecx+0x2c]` at 0x630f54, duration test `cmp [ecx+0x30],0`
+ *   at 0x630f6c, speed dispatch on [ecx+0x4] at 0x630f8d, finish gate
+ *   `sub esi,[ecx+0x30]` at 0x630ff1, result store at 0x630ff4; the
+ *   front/back page swap loop is 0x616060.
  *
  * Usage:
  *   node tools/probe-siglus-webgl2.mjs [--browser path] [--output results.json] [--smoke] [--iterations N]
@@ -77,6 +115,44 @@ export const SIGLUS_WEBGL_PROBE_VA = Object.freeze({
   /** Wipe softness band table (`wipeSoftness` domain). */
   softnessTable: 0x61c210,
   softnessTableSecond: 0x61c64c,
+  /** Compose tick 0x5fe5b0 (channel currents -> snapshot floats). */
+  composeTick: 0x5fe5b0,
+  /** Draw-prep tick call site (`call 0x5fe5b0` at 0x5fc858). */
+  drawPrepTickCall: 0x5fc858,
+  /** Draw-prep compose-B call site (`call 0x638350` at 0x5fc875). */
+  drawPrepComposeCall: 0x5fc875,
+  /** Snapshot-record compose leaf B (parent->child folding). */
+  composeRecordB: 0x638350,
+  /** `mulss` by parent scaleX in compose B at 0x6383b0. */
+  composeScaleX: 0x6383b0,
+  /** cosf call (0x562ed0) for parent Z rotation in compose B at 0x638405. */
+  composeCosZ: 0x638405,
+  /** sinf call (0x562ef0) for parent Z rotation in compose B at 0x638422. */
+  composeSinZ: 0x638422,
+  /** Ranged stage-effect gate loop head 0x61fe60. */
+  stageEffectGate: 0x61fe60,
+  /** Compose-leaf call inside the gate (`call 0x637ef0` at 0x61fead). */
+  stageEffectApply: 0x61fead,
+  /** EXCALL allocation gate load `mov eax,[0xae1a54]` at 0x62036b. */
+  excallGate: 0x62036b,
+  /** GAN frame-selection tick 0x69243c. */
+  ganTick: 0x69243c,
+  /** GAN looping modulo `idiv` at 0x6924a7. */
+  ganLoopDivide: 0x6924a7,
+  /** Quake calculator 0x60a3a0 (x/y/zoom permille outputs). */
+  quakeCalc: 0x60a3a0,
+  /** Zoom stage type test `cmp edx,2` at 0x60a6c3. */
+  quakeZoomStage: 0x60a6c3,
+  /** Zoom peak `idiv` at 0x60a6f1. */
+  quakeZoomPeakDivide: 0x60a6f1,
+  /** Wipe startTime seed `mov eax,[ecx+0x2c]` at 0x630f54. */
+  wipeStartTimeSeed: 0x630f54,
+  /** Wipe progress duration test `cmp [ecx+0x30],0` at 0x630f6c. */
+  wipeProgressDurationTest: 0x630f6c,
+  /** Wipe finish gate (`sub esi,[ecx+0x30]` at 0x630ff1). */
+  wipeProgressFinishGate: 0x630ff1,
+  /** Stage front/back swap loop 0x616060 (the FBO pair analogue). */
+  stageSwap: 0x616060,
 });
 
 /** Probe coverage categories, in execution order. */
@@ -90,6 +166,11 @@ export const SIGLUS_WEBGL_PROBE_CATEGORIES = Object.freeze([
   'transform-3d-rotate-scale-center',
   'wipe-softness-0x61c210',
   'straight-alpha-no-premultiply',
+  'live-parent-child-transforms-0x638350',
+  'live-stage-effects-0x61fe60',
+  'live-masks-gan-0x69243c',
+  'live-gpu-quakes-0x60a3a0',
+  'live-gpu-wipes-0x630f6c',
 ]);
 
 /** Deterministic LCG (Numerical Recipes constants), returns uint32 values. */
@@ -187,6 +268,7 @@ async function pageMain(fixture, _options) {
   const wipes = await import('/runtime/engines/siglus/webgl/wipes.js');
   const wipeMod = await import('/runtime/engines/siglus/wipe.js');
   const texCacheMod = await import('/runtime/engines/siglus/webgl/texture-cache.js');
+  const frameClockMod = await import('/runtime/engines/siglus/webgl/frame-clock.js');
 
   const W = fixture.stage.width;
   const H = fixture.stage.height;
@@ -317,6 +399,22 @@ async function pageMain(fixture, _options) {
     }
   }
   const blockTex = uploadTexture(blockData, 32, 24, gl.LINEAR);
+
+  // Second block pattern (back page) for quake-UV wipe sampling: 8px solid
+  // blocks, opaque, distinct colours from the front block texture.
+  const backBlockData = [];
+  for (let y = 0; y < 24; y++) {
+    for (let x = 0; x < 32; x++) {
+      const block = (y >> 3) * 4 + (x >> 3);
+      backBlockData.push(
+        (block * 57 + 11) % 256,
+        (block * 93 + 201) % 256,
+        (block * 167 + 33) % 256,
+        255,
+      );
+    }
+  }
+  const backBlockTex = uploadTexture(backBlockData, 32, 24, gl.LINEAR);
 
   // CPU bilinear sampler mirroring LINEAR texture filtering (clamp to edge).
   const bilinearByte = (data, width, height, u, v, channel) => {
@@ -832,6 +930,925 @@ async function pageMain(fixture, _options) {
       const expected = shaders.siglusBlendPixel(clear, [200, 100, 50, 128], 'NORMAL');
       comparePixels('straight alpha texel over dst', snap, quad, () => [...expected]);
     }
+
+    // --- 10. Phase 6 live GPU paths (frame clock -> renderScene/presentFrame) --
+    // Everything below evaluates synthetic live objects through the real
+    // frame clock at the frozen timestamp T0 (no wall clock is read) and
+    // draws the evaluated scene with the real compositor, or composites
+    // through the wipe presenter's single-clock presentFrame. Hand-fold
+    // assertions pin the evaluated fields; pixel comparisons pin the GPU
+    // output against the CPU oracle fed with those hand-folded bytes.
+    {
+      const T0 = 10000;
+      const synthGraphic = (width = 32, height = 24, extra = {}) => ({
+        image: {},
+        width,
+        height,
+        x: 0,
+        y: 0,
+        centerX: 0,
+        centerY: 0,
+        ...extra,
+      });
+      const synthObject = (extra = {}) => ({
+        name: 'synth',
+        frames: [synthGraphic()],
+        x: 0,
+        y: 0,
+        visible: true,
+        pattern: 0,
+        ...extra,
+      });
+      const effectSlot = (props = {}) => ({
+        props: new Map(Object.entries(props).map(([key, value]) => [Number(key), value])),
+        events: new Map(),
+      });
+      const FULL_RANGE = {
+        startOrder: -2147483648,
+        startLayer: -2147483648,
+        endOrder: 2147483647,
+        endLayer: 2147483647,
+      };
+      const near = (actual, expected, tolerance = 1e-6) =>
+        typeof actual === 'number' && Math.abs(actual - expected) <= tolerance;
+      const renderSceneSnap = (scene, resolvers, clear) => {
+        compositor.renderScene(scene, resolvers, {
+          width: W,
+          height: H,
+          clearColor: clear,
+        });
+        return compositor.snapshotPixels();
+      };
+      const spriteResolvers = {
+        textureForQuad: () => spriteTex,
+      };
+      // UV of a stage pixel under a quad's affine corners (TL origin).
+      const quadUvAt = (quad, x, y) => {
+        const [tl, tr, , bl] = quad.corners;
+        const [tuv, truv, , bluv] = quad.uvs;
+        const e1 = [tr[0] - tl[0], tr[1] - tl[1]];
+        const e2 = [bl[0] - tl[0], bl[1] - tl[1]];
+        const det = e1[0] * e2[1] - e1[1] * e2[0];
+        if (!det) return null;
+        const dx = x + 0.5 - tl[0];
+        const dy = y + 0.5 - tl[1];
+        const lx = (dx * e2[1] - dy * e2[0]) / det;
+        const ly = (e1[0] * dy - e1[1] * dx) / det;
+        return {
+          lx,
+          ly,
+          u: tuv[0] + lx * (truv[0] - tuv[0]) + ly * (bluv[0] - tuv[0]),
+          v: tuv[1] + lx * (truv[1] - tuv[1]) + ly * (bluv[1] - tuv[1]),
+        };
+      };
+      const bilinearTexel = (data, width, height, u, v) => [
+        bilinearByte(data, width, height, u, v, 0),
+        bilinearByte(data, width, height, u, v, 1),
+        bilinearByte(data, width, height, u, v, 2),
+        bilinearByte(data, width, height, u, v, 3),
+      ];
+      // Compare a rect against a quad's bilinear texture sample, skipping
+      // a margin at the quad edges (coverage/rounding there is not texel).
+      const compareQuadTexture = (name, snap, rect, quad, data, texW, texH, clear) => {
+        comparePixels(name, snap, rect, (x, y) => {
+          const at = quadUvAt(quad, x, y);
+          if (!at) return null;
+          const tx = at.u * texW;
+          const ty = at.v * texH;
+          if (tx > 1.5 && tx < texW - 1.5 && ty > 1.5 && ty < texH - 1.5)
+            return bilinearTexel(data, texW, texH, at.u, at.v);
+          if (at.lx < -0.05 || at.lx > 1.05 || at.ly < -0.05 || at.ly > 1.05) return [...clear];
+          return null;
+        });
+      };
+
+      // -- 10a. Multi-level parent->child hierarchy (0x638350) ----------------
+      {
+        const leaf = synthObject({name: 'leaf', x: 4, y: 2, frames: [synthGraphic(16, 12)]});
+        const parent = synthObject({
+          name: 'parent',
+          x: 2,
+          y: 3,
+          frames: [synthGraphic(2, 2)],
+          centerRep: [1, 0],
+          rotateZ: 900,
+          children: new Map([[2, leaf]]),
+        });
+        const grandparent = synthObject({
+          name: 'grandparent',
+          x: 12,
+          y: 10,
+          frames: [synthGraphic(2, 2)],
+          centerRep: [2, 2],
+          scale: [1500, 1000],
+          children: new Map([[1, parent]]),
+        });
+        const tree = frameClockMod.evaluateSiglusObjectFrame(grandparent, T0, {
+          width: W,
+          height: H,
+        });
+        const leafQuad = tree.children[0].children[0];
+        // Hand fold (compose B): parent pos = (2,2)+((2,3)-(2,2))+(12,10) =
+        // (14,13) at scale 1500/1000, rotZ 900; leaf scaled about the
+        // parent centreRep (1,0): (5.5,2), rotated 90deg -> offset (-2,4.5),
+        // plus parent pos -> (13,17.5); scales multiply, rotations add.
+        check(
+          'live hierarchy folded leaf pos/scale/rotate (0x638350)',
+          near(leafQuad.x, 13) &&
+            near(leafQuad.y, 17.5) &&
+            leafQuad.scale[0] === 1500 &&
+            leafQuad.scale[1] === 1000 &&
+            leafQuad.rotateZ === 900,
+          {x: leafQuad.x, y: leafQuad.y, scale: leafQuad.scale, rotateZ: leafQuad.rotateZ},
+        );
+        check(
+          'live hierarchy folded leaf corners',
+          near(leafQuad.corners[0][0], 13) &&
+            near(leafQuad.corners[0][1], 17.5) &&
+            near(leafQuad.corners[1][1], 41.5) &&
+            near(leafQuad.corners[2][0], 1) &&
+            near(leafQuad.corners[3][0], 1),
+          {corners: leafQuad.corners},
+        );
+        // The transforms-module chain fold agrees with the frame clock.
+        const foldedSpec = transforms.siglusFoldedTransformSpecFromChain([
+          {x: 12, y: 10, centerRep: [2, 2], scale: [1500, 1000]},
+          {x: 2, y: 3, centerRep: [1, 0], rotateZ: 900},
+          {x: 4, y: 2},
+        ]);
+        check(
+          'live hierarchy transforms chain fold (0x638350)',
+          near(foldedSpec.x, 13, 1e-3) &&
+            near(foldedSpec.y, 17.5, 1e-3) &&
+            near(foldedSpec.scale[0], 1500, 1e-3) &&
+            near(foldedSpec.rotateZ, 900, 1e-3),
+          {x: foldedSpec.x, y: foldedSpec.y, scale: foldedSpec.scale, rotateZ: foldedSpec.rotateZ},
+        );
+        const clear = [9, 9, 18, 255];
+        const scene = {
+          now: T0,
+          width: W,
+          height: H,
+          quads: [tree],
+          stageEffects: [],
+          quake: tree.quake,
+        };
+        const snap = renderSceneSnap(scene, {textureForQuad: () => blockTex}, clear);
+        // Leaf-only rect (parents paint at y<=14.5, above this rect).
+        compareQuadTexture(
+          'live hierarchy grandparent->parent->leaf pixels',
+          snap,
+          {x: 0, y: 16, w: 14, h: 26},
+          leafQuad,
+          blockData,
+          32,
+          24,
+          clear,
+        );
+      }
+      {
+        // Pivot variant: leaf centre + centreRep move the stage pivot, so
+        // the rotated child lands on the hand-computed corners.
+        const leaf = synthObject({
+          name: 'leaf2',
+          x: 4,
+          y: 2,
+          center: [8, 6],
+          centerRep: [2, 1],
+          frames: [synthGraphic(16, 12, {centerX: 8, centerY: 6})],
+        });
+        const parent = synthObject({
+          name: 'parent',
+          x: 2,
+          y: 3,
+          frames: [synthGraphic(2, 2)],
+          centerRep: [1, 0],
+          rotateZ: 900,
+          children: new Map([[2, leaf]]),
+        });
+        const grandparent = synthObject({
+          name: 'grandparent',
+          x: 12,
+          y: 10,
+          frames: [synthGraphic(2, 2)],
+          centerRep: [2, 2],
+          scale: [1500, 1000],
+          children: new Map([[1, parent]]),
+        });
+        const tree = frameClockMod.evaluateSiglusObjectFrame(grandparent, T0, {
+          width: W,
+          height: H,
+        });
+        const leafQuad = tree.children[0].children[0];
+        check(
+          'live hierarchy pivot leaf corners (centre+centreRep)',
+          near(leafQuad.corners[0][0], 28) &&
+            near(leafQuad.corners[0][1], -8.5) &&
+            near(leafQuad.corners[1][1], 15.5) &&
+            near(leafQuad.corners[2][0], 16),
+          {corners: leafQuad.corners, placedX: leafQuad.placedX, placedY: leafQuad.placedY},
+        );
+        const clear = [9, 9, 18, 255];
+        const scene = {
+          now: T0,
+          width: W,
+          height: H,
+          quads: [tree],
+          stageEffects: [],
+          quake: tree.quake,
+        };
+        const snap = renderSceneSnap(scene, {textureForQuad: () => blockTex}, clear);
+        compareQuadTexture(
+          'live hierarchy pivot leaf pixels',
+          snap,
+          {x: 16, y: 0, w: 12, h: 16},
+          leafQuad,
+          blockData,
+          32,
+          24,
+          clear,
+        );
+      }
+
+      // -- 10b. Live ranged & screen stage effects (gate 0x61fe60) -------------
+      {
+        const clear = [10, 20, 30, 255];
+        const rangedSlot = effectSlot({3: 200, 28: 10, 33: 5, 29: 20, 34: 7});
+        const gateCases = [
+          [9, 5, 0],
+          [10, 4, 0],
+          [10, 5, 200],
+          [15, 999, 200],
+          [20, 7, 200],
+          [20, 8, 0],
+          [21, 0, 0],
+        ];
+        for (const [order, layer, mono] of gateCases) {
+          const sprite = synthObject({name: 'gated', x: 16, y: 12, order, layer});
+          const scene = frameClockMod.evaluateSiglusSceneFrame(new Map([[0, sprite]]), T0, {
+            width: W,
+            height: H,
+            stageEffects: new Map([['38.0', rangedSlot]]),
+          });
+          const quad = scene.quads[0];
+          check(
+            `live ranged gate fold order${order} layer${layer}`,
+            (quad.effect?.mono ?? 0) === mono,
+            {mono: quad.effect?.mono ?? 0},
+          );
+          const snap = renderSceneSnap(scene, spriteResolvers, clear);
+          comparePixels(
+            `live ranged gate pixels order${order} layer${layer} mono${mono}`,
+            snap,
+            QUAD,
+            (x, y) => shadeExpected(spriteTexel(x - QUAD.x, y - QUAD.y), {color: {mono}}, clear),
+          );
+        }
+      }
+      {
+        // Stacked front slots: screen-blend mono, saturating add, tint.
+        const clear = [10, 20, 30, 255];
+        const sprite = synthObject({name: 'stacked', x: 16, y: 12});
+        const scene = frameClockMod.evaluateSiglusSceneFrame(new Map([[0, sprite]]), T0, {
+          width: W,
+          height: H,
+          stageEffects: new Map([
+            ['38.0', effectSlot({3: 128, 10: 255, 7: 200, 8: 100, 9: 50, 11: 200})],
+            ['38.1', effectSlot({3: 128, 11: 100})],
+          ]),
+        });
+        const fx = scene.quads[0].effect;
+        check(
+          'live stacked effects fold (screen-blend/saturate/tint)',
+          fx?.mono === 192 && fx?.addR === 255 && fx?.colorRate === 255 && fx?.colorR === 200,
+          {effect: fx},
+        );
+        check(
+          'live stacked effect colorMatrix present',
+          Array.isArray(fx?.colorMatrix) &&
+            fx.colorMatrix.length === 20 &&
+            fx.colorMatrix.every((v) => Number.isFinite(v)),
+          {},
+        );
+        const snap = renderSceneSnap(scene, spriteResolvers, clear);
+        comparePixels('live stacked effects pixels', snap, QUAD, (x, y) =>
+          shadeExpected(
+            spriteTexel(x - QUAD.x, y - QUAD.y),
+            {
+              color: {
+                mono: 192,
+                colorR: 200,
+                colorG: 100,
+                colorB: 50,
+                colorRate: 255,
+                addR: 255,
+              },
+            },
+            clear,
+          ),
+        );
+      }
+      {
+        // EXCALL front slot gated by allocation (0x62036b).
+        const clear = [10, 20, 30, 255];
+        const excall = new Map([['65.1.0', effectSlot({3: 128})]]);
+        for (const [allocated, mono] of [
+          [false, 0],
+          [true, 128],
+        ]) {
+          const sprite = synthObject({name: 'excall', x: 16, y: 12});
+          const scene = frameClockMod.evaluateSiglusSceneFrame(new Map([[0, sprite]]), T0, {
+            width: W,
+            height: H,
+            stageEffects: excall,
+            excallAllocated: allocated,
+          });
+          check(
+            `live EXCALL gate allocated=${allocated}`,
+            (scene.quads[0].effect?.mono ?? 0) === mono,
+            {mono: scene.quads[0].effect?.mono ?? 0},
+          );
+          const snap = renderSceneSnap(scene, spriteResolvers, clear);
+          comparePixels(`live EXCALL pixels allocated=${allocated}`, snap, QUAD, (x, y) =>
+            shadeExpected(spriteTexel(x - QUAD.x, y - QUAD.y), {color: {mono}}, clear),
+          );
+        }
+      }
+      {
+        // Screen (70.*) effect over the sprite's own colour props, with a
+        // screen x/y offset folding into the drawn corners.
+        const clear = [12, 22, 32, 255];
+        const sprite = synthObject({
+          name: 'screenfx',
+          x: 16,
+          y: 12,
+          colorProps: {mono: 40, bright: 20},
+        });
+        const scene = frameClockMod.evaluateSiglusSceneFrame(new Map([[0, sprite]]), T0, {
+          width: W,
+          height: H,
+          stageEffects: new Map([
+            [
+              '70.0',
+              effectSlot({
+                0: 2,
+                1: -1,
+                3: 60,
+                4: 30,
+                5: 20,
+                6: 10,
+                7: 255,
+                8: 0,
+                9: 128,
+                10: 200,
+                11: 5,
+                12: 6,
+                13: 7,
+              }),
+            ],
+          ]),
+        });
+        const fx = scene.effect;
+        check(
+          'live screen effect fold fields',
+          fx?.mono === 60 &&
+            fx?.reverse === 30 &&
+            fx?.bright === 20 &&
+            fx?.dark === 10 &&
+            fx?.colorRate === 200 &&
+            fx?.addB === 7 &&
+            fx?.x === 2 &&
+            fx?.y === -1 &&
+            fx?.affectAll === true &&
+            Array.isArray(fx?.colorMatrix) &&
+            fx.colorMatrix.length === 20,
+          {effect: fx},
+        );
+        const resolved = composerMod.siglusComposerResolveColor({
+          color: scene.quads[0].color,
+          alphaByte: 255,
+          rangedEffects: [{range: FULL_RANGE, bytes: composerMod.siglusComposerEffectBytes(fx)}],
+          order: 0,
+          layer: 0,
+        });
+        const snap = renderSceneSnap(scene, spriteResolvers, clear);
+        const shifted = {x: QUAD.x + 2, y: QUAD.y - 1, w: QUAD.w, h: QUAD.h};
+        comparePixels(
+          'live screen effect pixels (own mono/bright + screen)',
+          snap,
+          shifted,
+          (x, y) =>
+            shadeExpected(
+              spriteTexel(x - shifted.x, y - shifted.y),
+              {color: resolved.bytes, alphaByte: resolved.alphaByte},
+              clear,
+            ),
+        );
+      }
+      {
+        // Front + screen x/y offsets stack into the drawn corners.
+        const clear = [10, 20, 30, 255];
+        const sprite = synthObject({name: 'fxoffset', x: 10, y: 20});
+        const scene = frameClockMod.evaluateSiglusSceneFrame(new Map([[0, sprite]]), T0, {
+          width: W,
+          height: H,
+          stageEffects: new Map([
+            ['38.0', effectSlot({0: 15, 1: -7})],
+            ['70.0', effectSlot({0: 3, 1: 4, 3: 10})],
+          ]),
+        });
+        check(
+          'live effect offsets fold (front 15,-7 screen 3,4)',
+          scene.quads[0].effect?.x === 15 &&
+            scene.quads[0].effect?.y === -7 &&
+            scene.effect?.x === 3 &&
+            scene.effect?.y === 4,
+          {quadEffect: scene.quads[0].effect, screen: scene.effect},
+        );
+        const snap = renderSceneSnap(scene, spriteResolvers, clear);
+        const shifted = {x: 28, y: 17, w: 32, h: 24};
+        comparePixels('live effect offset pixels', snap, shifted, (x, y) =>
+          shadeExpected(spriteTexel(x - shifted.x, y - shifted.y), {color: {mono: 10}}, clear),
+        );
+      }
+
+      // -- 10c. Live object masks + GAN switching (ticks 0x5d3d40 / 0x69243c) --
+      {
+        const clear = [10, 20, 30, 255];
+        const xEvent = {
+          mode: 0,
+          from: 16,
+          target: 28,
+          duration: 1000,
+          delay: 0,
+          easing: 0,
+          started: T0,
+          endAt: T0 + 1000,
+        };
+        const sprite = synthObject({name: 'masked', x: 16, y: 12, mask: 1});
+        const scene = frameClockMod.evaluateSiglusSceneFrame(new Map([[0, sprite]]), T0 + 500, {
+          width: W,
+          height: H,
+          masks: new Map([[1, {name: 'synthetic-mask', x: 16, y: 17, xEvent}]]),
+        });
+        const quad = scene.quads[0];
+        check(
+          'live mask intEvent offset at midpoint (0x5d3d40)',
+          quad.mask?.x === 22 && quad.mask?.y === 17 && quad.mask?.slot === 1,
+          {mask: quad.mask},
+        );
+        const maskData = new Uint8Array(fixture.mask.data);
+        const snap = renderSceneSnap(
+          scene,
+          {
+            textureForQuad: () => spriteTex,
+            maskForQuad: () => ({texture: maskTex.texture, width: 16, height: 12}),
+          },
+          clear,
+        );
+        comparePixels('live mask pixels (animated offset)', snap, QUAD, (x, y) => {
+          const sx = x - QUAD.x;
+          const sy = y - QUAD.y;
+          return shadeExpected(
+            spriteTexel(sx, sy),
+            {
+              color: {},
+              maskTexel: shaders.siglusMaskTexelAt(
+                {width: 16, height: 12, data: maskData},
+                sx - 6,
+                sy - 5,
+              ),
+            },
+            clear,
+          );
+        });
+      }
+      {
+        const clear = [10, 20, 30, 255];
+        const ganFrames = [
+          {pattern: 0, x: 0, y: 0, alpha: 255, duration: 100},
+          {pattern: 1, x: 2, y: 1, alpha: 128, duration: 100},
+        ];
+        const ganContext = {
+          width: W,
+          height: H,
+          ganSequences: new Map([
+            [frameClockMod.siglusGanSequenceKey('synthetic.gan', 0), ganFrames],
+          ]),
+        };
+        const ganObject = (loop) =>
+          synthObject({
+            name: 'gan',
+            x: 10,
+            y: 10,
+            gan: {file: 'synthetic.gan', sequence: 0, loop, started: T0},
+            frames: [synthGraphic(), synthGraphic()],
+          });
+        const ganCases = [
+          {
+            now: T0 + 50,
+            frameIndex: 0,
+            pattern: 0,
+            alpha: 255,
+            placed: [10, 10],
+            tex: spriteTex,
+            data: fixture.sprite.data,
+          },
+          {
+            now: T0 + 150,
+            frameIndex: 1,
+            pattern: 1,
+            alpha: 128,
+            placed: [12, 11],
+            tex: frontTex,
+            data: fixture.front.data,
+          },
+          {
+            now: T0 + 250,
+            frameIndex: 0,
+            pattern: 0,
+            alpha: 255,
+            placed: [10, 10],
+            tex: spriteTex,
+            data: fixture.sprite.data,
+          },
+        ];
+        for (const ganCase of ganCases) {
+          const scene = frameClockMod.evaluateSiglusSceneFrame(
+            new Map([[0, ganObject(true)]]),
+            ganCase.now,
+            ganContext,
+          );
+          const quad = scene.quads[0];
+          check(
+            `live GAN frame at +${ganCase.now - T0}ms (0x69243c)`,
+            quad.gan?.frameIndex === ganCase.frameIndex &&
+              quad.pattern === ganCase.pattern &&
+              quad.gan?.alpha === ganCase.alpha &&
+              quad.placedX === ganCase.placed[0] &&
+              quad.placedY === ganCase.placed[1],
+            {gan: quad.gan, pattern: quad.pattern},
+          );
+          const snap = renderSceneSnap(
+            scene,
+            {
+              textureForQuad: (q) =>
+                q.gan && q.gan.frameIndex < 0 ? undefined : q.pattern === 1 ? frontTex : spriteTex,
+            },
+            clear,
+          );
+          const rect = {x: ganCase.placed[0], y: ganCase.placed[1], w: 32, h: 24};
+          const alphaByte = Math.trunc((255 * ganCase.alpha) / 255);
+          comparePixels(
+            `live GAN pixels frame ${ganCase.frameIndex} alpha ${ganCase.alpha}`,
+            snap,
+            rect,
+            (x, y) =>
+              shadeExpected(
+                texelOf(ganCase.data, 32, x - rect.x, y - rect.y),
+                {color: {}, alphaByte},
+                clear,
+              ),
+          );
+        }
+        // Finite GAN rests on its last frame past the total.
+        const finiteScene = frameClockMod.evaluateSiglusSceneFrame(
+          new Map([[0, ganObject(false)]]),
+          T0 + 500,
+          ganContext,
+        );
+        check(
+          'live GAN finite rests on last frame',
+          finiteScene.quads[0].gan?.frameIndex === 1 && finiteScene.quads[0].pattern === 1,
+          {gan: finiteScene.quads[0].gan},
+        );
+        // Unresolved GAN (no frame table) draws nothing on GPU.
+        const unresolved = frameClockMod.evaluateSiglusSceneFrame(
+          new Map([[0, ganObject(true)]]),
+          T0 + 150,
+          {width: W, height: H},
+        );
+        check('live GAN unresolved frameIndex -1', unresolved.quads[0].gan?.frameIndex === -1, {
+          gan: unresolved.quads[0].gan,
+        });
+        const snap = renderSceneSnap(
+          unresolved,
+          {
+            textureForQuad: (q) => (q.gan && q.gan.frameIndex < 0 ? undefined : spriteTex),
+          },
+          clear,
+        );
+        comparePixels(
+          'live GAN unresolved stays off GPU',
+          snap,
+          {x: 10, y: 10, w: 32, h: 24},
+          () => [...clear],
+        );
+      }
+
+      // -- 10d. Live GPU quakes: scene corners + wipe UV sampling (0x60a3a0) ----
+      {
+        const clear = [10, 20, 30, 255];
+        const vecSpec = {
+          started: T0,
+          type: 0,
+          period: 100,
+          cycles: 1,
+          decayCycles: 0,
+          power: 20,
+          direction: [1, 0],
+        };
+        const scene = frameClockMod.evaluateSiglusSceneFrame(
+          new Map([[0, synthObject({name: 'vquake', x: 16, y: 12})]]),
+          T0 + 50,
+          {width: W, height: H, quakes: [vecSpec]},
+        );
+        check(
+          'live vec quake peak dx20 at +50ms (0x60a3a0)',
+          scene.quake.dx === 20 && scene.quake.dy === 0 && scene.quake.active === true,
+          {quake: scene.quake},
+        );
+        const snap = renderSceneSnap(scene, spriteResolvers, clear);
+        comparePixels(
+          'live vec quake pixels (XY offset corners)',
+          snap,
+          {x: 0, y: 0, w: W, h: H},
+          (x, y) => {
+            const sx = x - 36;
+            const sy = y - 12;
+            if (sx < 0 || sy < 0 || sx >= 32 || sy >= 24) return [...clear];
+            return shadeExpected(spriteTexel(sx, sy), {color: {}}, clear);
+          },
+        );
+      }
+      {
+        const clear = [10, 20, 30, 255];
+        const stepsSpec = {
+          started: T0,
+          type: 'steps',
+          period: 0,
+          cycles: 0,
+          decayCycles: 0,
+          power: 0,
+          steps: [
+            [3, -2, 100],
+            [-5, 4, 100],
+          ],
+        };
+        const scene = frameClockMod.evaluateSiglusSceneFrame(
+          new Map([[0, synthObject({name: 'squake', x: 16, y: 12})]]),
+          T0 + 150,
+          {width: W, height: H, quakes: [stepsSpec]},
+        );
+        check(
+          'live steps quake second step (-5,4)',
+          scene.quake.dx === -5 && scene.quake.dy === 4 && scene.quake.active === true,
+          {quake: scene.quake},
+        );
+        const snap = renderSceneSnap(scene, spriteResolvers, clear);
+        comparePixels('live steps quake pixels', snap, {x: 0, y: 0, w: W, h: H}, (x, y) => {
+          const sx = x - 11;
+          const sy = y - 16;
+          if (sx < 0 || sy < 0 || sx >= 32 || sy >= 24) return [...clear];
+          return shadeExpected(spriteTexel(sx, sy), {color: {}}, clear);
+        });
+      }
+      {
+        const clear = [9, 9, 18, 255];
+        const zoomSpec = {
+          started: T0,
+          type: 2,
+          period: 200,
+          cycles: 1,
+          decayCycles: 0,
+          power: 128,
+          centerX: 0,
+          centerY: 0,
+        };
+        const scene = frameClockMod.evaluateSiglusSceneFrame(
+          new Map([[0, synthObject({name: 'zquake', x: 16, y: 12})]]),
+          T0 + 100,
+          {width: W, height: H, quakes: [zoomSpec]},
+        );
+        const quad = scene.quads[0];
+        check(
+          'live zoom quake peak 2000 permille full-stage corners (0x60a6f1)',
+          scene.quake.zoomPermille === 2000 &&
+            near(quad.corners[0][0], 0) &&
+            near(quad.corners[0][1], 0) &&
+            near(quad.corners[2][0], 64) &&
+            near(quad.corners[2][1], 48),
+          {quake: scene.quake, corners: quad.corners},
+        );
+        const snap = renderSceneSnap(scene, {textureForQuad: () => blockTex}, clear);
+        compareQuadTexture(
+          'live zoom quake pixels (UV sampling)',
+          snap,
+          {x: 0, y: 0, w: W, h: H},
+          quad,
+          blockData,
+          32,
+          24,
+          clear,
+        );
+      }
+
+      // -- 10e. Live GPU wipes via presentFrame (progress leaf 0x630f6c) -------
+      if (wipePresenter) {
+        const readWipeCanvas = () => {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          const buf = new Uint8Array(32 * 24 * 4);
+          gl.readPixels(0, 0, 32, 24, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+          return buf;
+        };
+        const compareWipeBuffer = (name, buf, expectedAt) => {
+          let differing = 0;
+          let checked = 0;
+          let maxAbsDiff = 0;
+          let first = null;
+          for (let row = 0; row < 24; row++) {
+            for (let x = 0; x < 32; x++) {
+              const expected = expectedAt(x, row);
+              if (expected === null) continue;
+              checked++;
+              const i = (row * 32 + x) * 4;
+              const actual = [buf[i], buf[i + 1], buf[i + 2], buf[i + 3]];
+              let worst = 0;
+              for (let ch = 0; ch < 4; ch++)
+                worst = Math.max(worst, Math.abs(actual[ch] - expected[ch]));
+              maxAbsDiff = Math.max(maxAbsDiff, worst);
+              if (worst > TOL) {
+                differing++;
+                first ??= {x, y: row, expected, actual};
+              }
+            }
+          }
+          record(name, differing === 0, {
+            checked,
+            maxAbsDiff,
+            ...(differing ? {differing, first} : {}),
+          });
+        };
+        {
+          // Crossfade mid-progress on the single wipe clock.
+          const result = wipePresenter.presentFrame({
+            front: frontTex,
+            back: backTex,
+            source: {kind: 'crossfade'},
+            clock: {started: T0, duration: 1000, speedMode: 0},
+            now: T0 + 300,
+            width: 32,
+            height: 24,
+          });
+          check(
+            'live wipe crossfade progress at +300/1000ms (0x630f6c)',
+            result.mode === 'crossfade' &&
+              near(result.progress01, 0.3, 1 / 65536) &&
+              result.finished === false,
+            {progress01: result.progress01, mode: result.mode, finished: result.finished},
+          );
+          const buf = readWipeCanvas();
+          compareWipeBuffer('live wipe crossfade mid-progress pixels', buf, (x, row) =>
+            wipes.siglusWipeBlendPixel(
+              texelOf(fixture.front.data, 32, x, row),
+              texelOf(fixture.back.data, 32, x, row),
+              {
+                progress01: result.progress01,
+              },
+            ),
+          );
+        }
+        {
+          // Custom mask wipe mid-progress (softness option 2 -> 3/4).
+          const softness = wipeMod.wipeSoftness(2);
+          const result = wipePresenter.presentFrame({
+            front: frontTex,
+            back: backTex,
+            source: wipes.siglusMaskWipeSource({
+              softness,
+              width: 32,
+              height: 24,
+              values: new Uint8Array(fixture.wipeMask.values),
+            }),
+            clock: {started: T0, duration: 1000, speedMode: 1},
+            now: T0 + 500,
+            width: 32,
+            height: 24,
+          });
+          check(
+            'live wipe custom mask quad-in progress at +500/1000ms',
+            result.mode === 'mask' &&
+              near(result.progress01, 0.25, 1 / 65536) &&
+              result.finished === false,
+            {progress01: result.progress01, mode: result.mode},
+          );
+          const buf = readWipeCanvas();
+          compareWipeBuffer('live wipe custom mask mid-progress pixels', buf, (x, row) =>
+            wipes.siglusWipeBlendPixel(
+              texelOf(fixture.front.data, 32, x, row),
+              texelOf(fixture.back.data, 32, x, row),
+              {
+                progress01: result.progress01,
+                maskByte: fixture.wipeMask.values[row * 32 + x],
+                softness,
+              },
+            ),
+          );
+        }
+        {
+          // Crossfade under a live steps quake: front/back sample at the
+          // quake-inverse UV (offset folded into the shader uniforms).
+          const stepsSpec = {
+            started: T0,
+            type: 'steps',
+            period: 0,
+            cycles: 0,
+            decayCycles: 0,
+            power: 0,
+            steps: [[4, -3, 1000]],
+          };
+          const result = wipePresenter.presentFrame({
+            front: blockTex,
+            back: backBlockTex,
+            source: {kind: 'crossfade'},
+            clock: {started: T0, duration: 1000, speedMode: 0},
+            now: T0 + 500,
+            width: 32,
+            height: 24,
+            quakes: [stepsSpec],
+          });
+          check(
+            'live wipe quake uniforms offset (dx/width, -dy/height)',
+            result.quake.dx === 4 &&
+              result.quake.dy === -3 &&
+              near(result.quakeUniforms.offsetUv[0], 4 / 32) &&
+              near(result.quakeUniforms.offsetUv[1], 3 / 24) &&
+              near(result.quakeUniforms.zoom, 1),
+            {quake: result.quake, uniforms: result.quakeUniforms},
+          );
+          const buf = readWipeCanvas();
+          compareWipeBuffer('live wipe+quake UV sampling pixels', buf, (x, row) => {
+            const suv = wipes.siglusQuakeSampleUv(
+              [(x + 0.5) / 32, (row + 0.5) / 24],
+              result.quakeUniforms,
+            );
+            const sx = suv[0] * 32;
+            const sy = suv[1] * 24;
+            if (sx < 1 || sx > 31 || sy < 1 || sy > 23) return null;
+            return wipes.siglusWipeBlendPixel(
+              bilinearTexel(blockData, 32, 24, suv[0], suv[1]),
+              bilinearTexel(backBlockData, 32, 24, suv[0], suv[1]),
+              {progress01: result.progress01},
+            );
+          });
+        }
+        {
+          // Zoom quake UV sampling in the wipe shader (zoom 2x at peak).
+          const zoomSpec = {
+            started: T0,
+            type: 2,
+            period: 200,
+            cycles: 1,
+            decayCycles: 0,
+            power: 128,
+            centerX: 0,
+            centerY: 0,
+          };
+          const result = wipePresenter.presentFrame({
+            front: blockTex,
+            back: backBlockTex,
+            source: {kind: 'crossfade'},
+            clock: {started: T0, duration: 1000, speedMode: 0},
+            now: T0 + 100,
+            width: 32,
+            height: 24,
+            quakes: [zoomSpec],
+          });
+          check(
+            'live wipe zoom uniforms (2000 permille -> zoom 2)',
+            result.quake.zoomPermille === 2000 && near(result.quakeUniforms.zoom, 2),
+            {quake: result.quake, uniforms: result.quakeUniforms},
+          );
+          const buf = readWipeCanvas();
+          compareWipeBuffer('live wipe zoom UV sampling pixels', buf, (x, row) => {
+            const suv = wipes.siglusQuakeSampleUv(
+              [(x + 0.5) / 32, (row + 0.5) / 24],
+              result.quakeUniforms,
+            );
+            const sx = suv[0] * 32;
+            const sy = suv[1] * 24;
+            if (sx < 1 || sx > 31 || sy < 1 || sy > 23) return null;
+            return wipes.siglusWipeBlendPixel(
+              bilinearTexel(blockData, 32, 24, suv[0], suv[1]),
+              bilinearTexel(backBlockData, 32, 24, suv[0], suv[1]),
+              {progress01: result.progress01},
+            );
+          });
+        }
+      } else {
+        check('live wipe presentFrame cases', false, {error: 'wipe presenter unavailable'});
+      }
+    }
   } catch (error) {
     record('probe execution', false, {error: String(error?.stack ?? error?.message ?? error)});
   } finally {
@@ -844,7 +1861,7 @@ async function pageMain(fixture, _options) {
     try {
       compositor?.dispose();
     } catch {}
-    for (const ref of [spriteTex, maskTex, frontTex, backTex, solidTex, blockTex]) {
+    for (const ref of [spriteTex, maskTex, frontTex, backTex, solidTex, blockTex, backBlockTex]) {
       try {
         gl.deleteTexture(ref.texture);
       } catch {}
