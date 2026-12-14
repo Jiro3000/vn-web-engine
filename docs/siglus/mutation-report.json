@@ -1,6 +1,6 @@
 {
   "schema": "siglus-mutation-report/v1",
-  "generatedAt": "2026-12-14T21:57:43.404Z",
+  "generatedAt": "2026-12-14T23:40:26.523Z",
   "testSuites": [
     "tests/siglus-namae-cgtable.test.mjs",
     "tests/siglus-frame-actions.test.mjs",
@@ -27,6 +27,8 @@
     "tests/siglus-contracts-vm-formats.test.mjs",
     "tests/siglus-contracts-effects-composition.test.mjs",
     "tests/siglus-syscom-commands.test.mjs",
+    "tests/siglus-syscom-untested-coverage.test.mjs",
+    "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
     "tests/siglus-nwa.test.mjs",
     "tests/siglus-omv.test.mjs",
     "tests/siglus-timetable.test.mjs",
@@ -98,8 +100,8 @@
     "tests/ui-player-controls.test.mjs"
   ],
   "summary": {
-    "total": 957,
-    "killed": 957,
+    "total": 1023,
+    "killed": 1023,
     "surviving": 0,
     "equivalent": 0,
     "invalid": 0,
@@ -653,8 +655,8 @@
       "area": "player",
       "description": "Ignore pausedAt === undefined in counter.check_active (member 14)",
       "status": "killed",
-      "durationMs": 3559,
-      "killedBy": "✖ camera input can stop and resume its EXCALL counter without resetting elapsed time (1.989542ms)"
+      "durationMs": 6457,
+      "killedBy": "✖ camera input can stop and resume its EXCALL counter without resetting elapsed time (2.09425ms)"
     },
     {
       "id": "player.excall-release-frameactions-scope",
@@ -4046,8 +4048,8 @@
       "area": "player/mwnd",
       "description": "MWND button position-event delay is stored raw signed, never clamped at 0 (0x55db90 op0)",
       "status": "killed",
-      "durationMs": 3795,
-      "killedBy": "✖ contracts mwnd: button position axis 51=x/64=y with raw negative delay (0x555122) (1.2195ms)"
+      "durationMs": 5266,
+      "killedBy": "✖ contracts mwnd: button position axis 51=x/64=y with raw negative delay (0x555122) (3.747ms)"
     },
     {
       "id": "mwndflow.auto-char-wait-negative-script",
@@ -8719,6 +8721,600 @@
       "status": "killed",
       "durationMs": 3762,
       "killedBy": "✖ unsupported spec mode and legacy custom entries fall back; mixed sets fall back whole (1.034708ms)"
+    },
+    {
+      "id": "syscomcov.touch-gate-polarity",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 133/134 must keep 133 = touch enabled and 134 = touch disabled (63.133/63.134, 0x56a1b5/0x56a1c6)",
+      "status": "killed",
+      "durationMs": 5254,
+      "killedBy": "✖ syscom 133/134 touch gate polarity at 0x56a1b5/0x56a1c6 (2.336375ms)"
+    },
+    {
+      "id": "syscomcov.filter-clamp-max",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 82 filter red set clamp upper bound is 255 (63.82, 0x56cd24 push 0xff)",
+      "status": "killed",
+      "durationMs": 5737,
+      "killedBy": "✖ syscom 82/91/92/93 filter RGB/A set clamp and getters at 0x56cd1f..0x56ce65 (0.75975ms)"
+    },
+    {
+      "id": "syscomcov.filter-trunc",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 82 truncates the raw int32 argument before clamping (63.82, 0x56cd29)",
+      "status": "killed",
+      "durationMs": 5655,
+      "killedBy": "✖ syscom 82/91/92/93 filter RGB/A set clamp and getters at 0x56cd1f..0x56ce65 (3.773417ms)"
+    },
+    {
+      "id": "syscomcov.filter-getter-index",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 91/92/93 must read their own filter channel bytes +0x116/+0x115/+0x118 (63.91/63.92/63.93, 0x56ce39..0x56ce65)",
+      "status": "killed",
+      "durationMs": 5898,
+      "killedBy": "✖ syscom 82/91/92/93 filter RGB/A set clamp and getters at 0x56cd1f..0x56ce65 (1.082875ms)"
+    },
+    {
+      "id": "syscomcov.system-option-set-invert",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 110/113/116/122/125 setters store setne(arg), not inverted (63.110/63.113/63.116/63.122/63.125, 0x56d0c2..0x56d29c)",
+      "status": "killed",
+      "durationMs": 5787,
+      "killedBy": "✖ Phase 5 Batch 6+7 Ghidra fixes (disc-018..023): CONFIG.*.ONOFF dot keys, syscom 330/331/164..166/189..191/311..319 defaults, effect clamps"
+    },
+    {
+      "id": "syscomcov.system-option-get-invert",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 112/115/124/127 getters return the runtime config byte value (63.112/63.115/63.124/63.127, 0x56d0f7..0x56d2d1)",
+      "status": "killed",
+      "durationMs": 5973,
+      "killedBy": "✖ systemOption consumers: CONFIG.*.ONOFF is setne(%d), not the exact string '1' (5.108583ms)"
+    },
+    {
+      "id": "syscomcov.system-option-reset-cfg-drop",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 109/114/117/123/126 resets restore Gameexe CONFIG bytes, not false (63.109/63.114/63.117/63.123/63.126, 0x56d12b..0x56d2b6)",
+      "status": "killed",
+      "durationMs": 6128,
+      "killedBy": "✖ Phase 5 Batch 6+7 Ghidra fixes (disc-018..023): CONFIG.*.ONOFF dot keys, syscom 330/331/164..166/189..191/311..319 defaults, effect clamps"
+    },
+    {
+      "id": "syscomcov.play-silent-default-cfg",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 243 PLAY_SILENT_SOUND defaults to runtime byte 0, not Gameexe CONFIG fallback (63.243, 0x56d310/0x56d302)",
+      "status": "killed",
+      "durationMs": 5955,
+      "killedBy": "✖ syscom 250/243/257 PLAY_SILENT_SOUND runtime byte +0xe at 0x56d2eb/0x56d310/0x56d302 (1.693916ms)"
+    },
+    {
+      "id": "syscomcov.play-silent-reset-true",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 257 PLAY_SILENT_SOUND reset writes false/0 at 0x56d302 (63.243/63.250)",
+      "status": "killed",
+      "durationMs": 6180,
+      "killedBy": "✖ syscom 250/243/257 PLAY_SILENT_SOUND runtime byte +0xe at 0x56d2eb/0x56d310/0x56d302 (1.455917ms)"
+    },
+    {
+      "id": "syscomcov.user-hidden-set-false",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 221 writes setne(arg) to user hidden flag [0xae19e0]+2 (63.221, 0x56a3c5)",
+      "status": "killed",
+      "durationMs": 6144,
+      "killedBy": "✖ syscom 221/222 user message hidden (0x56a3c5/0x56a3dc) and 207/208 auto skip (0x56a287/0x56a29e) (0.948791ms)"
+    },
+    {
+      "id": "syscomcov.user-hidden-clears-toggles",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 221 does not clear read-skip/auto toggles (63.221, 0x56a3c5)",
+      "status": "killed",
+      "durationMs": 6337,
+      "killedBy": "✖ syscom 221/222 user message hidden (0x56a3c5/0x56a3dc) and 207/208 auto skip (0x56a287/0x56a29e) (1.775125ms)"
+    },
+    {
+      "id": "syscomcov.auto-skip-set-false",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 207 stores setne(arg) in auto-skip flag [0xae19e0]+1 (63.207, 0x56a287)",
+      "status": "killed",
+      "durationMs": 6110,
+      "killedBy": "✖ syscom 221/222 user message hidden (0x56a3c5/0x56a3dc) and 207/208 auto skip (0x56a287/0x56a29e) (0.86825ms)"
+    },
+    {
+      "id": "syscomcov.user-hidden-getter-zero",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 222 returns user hidden byte [0xae19e0]+2 (63.222, 0x56a3dc)",
+      "status": "killed",
+      "durationMs": 6316,
+      "killedBy": "✖ syscom 221/222 user message hidden (0x56a3c5/0x56a3dc) and 207/208 auto skip (0x56a287/0x56a29e) (1.314292ms)"
+    },
+    {
+      "id": "syscomcov.history-open-getter-zero",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 329 returns history open byte [0xae1a90]+0x168 (63.329, 0x56a6eb)",
+      "status": "killed",
+      "durationMs": 6008,
+      "killedBy": "✖ syscom 158 voice speed switch 1 getter at 0x56ca97 and 329 history open at 0x56a6eb (1.983791ms)"
+    },
+    {
+      "id": "syscomcov.voice-speed-switch-index0",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 158 reads voice speed switch 1 byte [0xae1a24]+0x155 (63.158, 0x56ca97)",
+      "status": "killed",
+      "durationMs": 6246,
+      "killedBy": "✖ voice speed rate [100..300], reset preset 100, jitan switches 153..161 (1.154667ms)"
+    },
+    {
+      "id": "syscomcov.voice-speed-reset-noop",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 157 resets voice speed switch 1 to cfg preset 0 (63.158 family, 0x56ca7c)",
+      "status": "killed",
+      "durationMs": 6331,
+      "killedBy": "✖ voice speed rate [100..300], reset preset 100, jitan switches 153..161 (2.668583ms)"
+    },
+    {
+      "id": "syscomcov.modal-screen-live-state",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 138 screen modal opens from live windowDisplay fullscreen/layout (63.138, 0x56c08a)",
+      "status": "killed",
+      "durationMs": 6130,
+      "killedBy": "✖ syscom modal boundaries 167/138/140/142/334 apply settings, persist and refocus (1.2145ms)"
+    },
+    {
+      "id": "syscomcov.modal-screen-not-applied",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 138 screen modal callback applies chosen settings (63.138, 0x56c08a)",
+      "status": "killed",
+      "durationMs": 5878,
+      "killedBy": "✖ syscom modal boundaries 167/138/140/142/334 apply settings, persist and refocus (1.249125ms)"
+    },
+    {
+      "id": "syscomcov.modal-auto-char-zero",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 140 auto-mode modal applies autoCharacterWait (63.140, 0x56c16a)",
+      "status": "killed",
+      "durationMs": 5846,
+      "killedBy": "✖ syscom modal boundaries 167/138/140/142/334 apply settings, persist and refocus (1.376333ms)"
+    },
+    {
+      "id": "syscomcov.modal-auto-min-zero",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 140 auto-mode modal applies autoMinimumWait (63.140, 0x56c16a)",
+      "status": "killed",
+      "durationMs": 10062,
+      "killedBy": "✖ syscom modal boundaries 167/138/140/142/334 apply settings, persist and refocus (2.013291ms)"
+    },
+    {
+      "id": "syscomcov.modal-font-ignored",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 142 font modal applies chosen font settings (63.142, 0x56c186)",
+      "status": "killed",
+      "durationMs": 8838,
+      "killedBy": "✖ syscom modal boundaries 167/138/140/142/334 apply settings, persist and refocus (2.512834ms)"
+    },
+    {
+      "id": "syscomcov.modal-joypad-ignored",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 334 joypad modal applies chosen joypad settings (63.334, 0x56c1da)",
+      "status": "killed",
+      "durationMs": 6295,
+      "killedBy": "✖ syscom modal boundaries 167/138/140/142/334 apply settings, persist and refocus (2.582ms)"
+    },
+    {
+      "id": "syscomcov.modal-movie-not-assigned",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "player/syscom",
+      "description": "syscom 167 movie-player modal stores the chosen player (63.167, 0x56c1be)",
+      "status": "killed",
+      "durationMs": 5413,
+      "killedBy": "✖ syscom modal boundaries 167/138/140/142/334 apply settings, persist and refocus (1.706875ms)"
+    },
+    {
+      "id": "mwndcov.op30-53-delegation",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "stage.mwnd child-object delegation must keep both op30 message objects and op53 faces (0x55516a/0x555146, cmd:38.3.-1.*.30.-1.*.48 / cmd:38.3.-1.*.53.-1.*.49)",
+      "status": "killed",
+      "durationMs": 5574,
+      "killedBy": "✖ cmd:38.3.-1.*.53.-1.*.49 set_scale, .54.2/.63.2 x/y_rep resize, .35 free route through mwnd op53 face receiver (0x555146 -> receiver +0x64"
+    },
+    {
+      "id": "mwndcov.button-pointer-state-path",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND button pointer state is child op 124 (0x555122 -> 0x559200, cmd:38.3.-1.*.32.-1.*.124)",
+      "status": "killed",
+      "durationMs": 7696,
+      "killedBy": "✖ cmd:38.3.-1.*.32.-1.*.64.5 / .64.7 button y position event active/end/set (0x552e20/0x553230 -> 0x559200 command 64) (2.557917ms)"
+    },
+    {
+      "id": "mwndcov.button-count-op",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND button count is child op 3 (0x555122 -> 0x559315, cmd:38.3.-1.*.32.3)",
+      "status": "killed",
+      "durationMs": 8026,
+      "killedBy": "✖ Siglus 1.1.141.3 EXCALL joypad fallback, MWND button count, return_sel, cursor_no, unified save copy/swap, and intEvent tracking (3.272666"
+    },
+    {
+      "id": "mwndcov.button-event-axis",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND y_rep_eve (113) maps to y_rep list 63 and x_rep_eve (112) to x_rep list 54 (0x555122, cmd:38.3.-1.*.32.-1.*.113.-1.*.0)",
+      "status": "killed",
+      "durationMs": 6248,
+      "killedBy": "✖ cmd:38.3.-1.*.32.-1.*.113.-1.*.0 button y_rep_eve set truncates int32 and maps to y_rep list (0x555122 -> button receiver command 113) (0."
+    },
+    {
+      "id": "mwndcov.button-event-target-trunc",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND rep-list event target stores an int32 dword (0x55db90, cmd:38.3.-1.*.32.-1.*.113.-1.*.0)",
+      "status": "killed",
+      "durationMs": 6956,
+      "killedBy": "✖ cmd:38.3.-1.*.32.-1.*.113.-1.*.0 button y_rep_eve set truncates int32 and maps to y_rep list (0x555122 -> button receiver command 113) (11"
+    },
+    {
+      "id": "mwndcov.button-event-negative-slot",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND rep-list event rejects negative slot indices (0x55db90, cmd:38.3.-1.*.32.-1.*.113.-1.*.0)",
+      "status": "killed",
+      "durationMs": 7563,
+      "killedBy": "✖ cmd:38.3.-1.*.32.-1.*.113.-1.*.0 button y_rep_eve set truncates int32 and maps to y_rep list (0x555122 -> button receiver command 113) (1."
+    },
+    {
+      "id": "mwndcov.button-event-duration-trunc",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND rep-list event duration truncates int32 (0x55db90, cmd:38.3.-1.*.32.-1.*.113.-1.*.0)",
+      "status": "killed",
+      "durationMs": 6255,
+      "killedBy": "✖ cmd:38.3.-1.*.32.-1.*.113.-1.*.0 button y_rep_eve set truncates int32 and maps to y_rep list (0x555122 -> button receiver command 113) (8."
+    },
+    {
+      "id": "mwndcov.button-event-delay-trunc",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND rep-list event delay stores raw int32 (0x55db90, cmd:38.3.-1.*.32.-1.*.113.-1.*.0)",
+      "status": "killed",
+      "durationMs": 7724,
+      "killedBy": "✖ cmd:38.3.-1.*.32.-1.*.113.-1.*.0 button y_rep_eve set truncates int32 and maps to y_rep list (0x555122 -> button receiver command 113) (1."
+    },
+    {
+      "id": "mwndcov.button-resize-trunc",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND button x_rep/y_rep resize truncates int32 count (0x5596ed/0x55d9f0, cmd:38.3.-1.*.32.-1.*.63.2)",
+      "status": "killed",
+      "durationMs": 8089,
+      "killedBy": "✖ cmd:38.3.-1.*.32.-1.*.63.2 button y_rep resize truncates count and updates rep sum (0x555122 -> 0x559200 -> 0x5593a0 command 63.2) (0.8779"
+    },
+    {
+      "id": "mwndcov.button-event-active-check",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND button y position event active check returns the display event state (0x552e20, cmd:38.3.-1.*.32.-1.*.64.5)",
+      "status": "killed",
+      "durationMs": 8057,
+      "killedBy": "✖ Siglus resolves position events on message buttons and restores indexed object events (2.445917ms)"
+    },
+    {
+      "id": "mwndcov.button-event-end-path",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND button position event end is child op 3 (0x552e20, cmd:38.3.-1.*.32.-1.*.64.3)",
+      "status": "killed",
+      "durationMs": 7097,
+      "killedBy": "✖ cmd:38.3.-1.*.32.-1.*.64.5 / .64.7 button y position event active/end/set (0x552e20/0x553230 -> 0x559200 command 64) (1.242208ms)"
+    },
+    {
+      "id": "mwndcov.button-event-axis64",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND button position event op 51 is x and 64 is y (0x552e20, cmd:38.3.-1.*.32.-1.*.64.7)",
+      "status": "killed",
+      "durationMs": 6344,
+      "killedBy": "✖ Siglus resolves position events on message buttons and restores indexed object events (3.928333ms)"
+    },
+    {
+      "id": "mwndcov.button-event-pos-trunc",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND button position event target truncates int32 (0x55db90, cmd:38.3.-1.*.32.-1.*.64.7)",
+      "status": "killed",
+      "durationMs": 5992,
+      "killedBy": "✖ contracts mwnd: button position axis 51=x/64=y with raw negative delay (0x555122) (1.734042ms)"
+    },
+    {
+      "id": "mwndcov.button-event-duration-clamp64",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "mwnd-cov",
+      "description": "MWND button position event duration truncates before negative clamp (0x55db90, cmd:38.3.-1.*.32.-1.*.64.7)",
+      "status": "killed",
+      "durationMs": 6164,
+      "killedBy": "✖ cmd:38.3.-1.*.32.-1.*.64.5 / .64.7 button y position event active/end/set (0x552e20/0x553230 -> 0x559200 command 64) (5.485917ms)"
+    },
+    {
+      "id": "routercov.mouse-button-map",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "mwnd-cov",
+      "description": "mouse member 7 is left key bank 0 and member 6 is right key bank 1 (0x552e20 -> 0x553230, cmd:46.7.6 / cmd:46.6.5)",
+      "status": "killed",
+      "durationMs": 6286,
+      "killedBy": "✖ mouse.next pairs each queued flick with its own release, and input.clear discards gestures (3.132083ms)"
+    },
+    {
+      "id": "routercov.mouse-axis-alias",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "mwnd-cov",
+      "description": "mouse members 0/2 share x and 1/3 share y (0x552e8d/0x552ea5, cmd:46.0..46.3)",
+      "status": "killed",
+      "durationMs": 6931,
+      "killedBy": "✖ mouse root 46: members 0/2 read x and 1/3 read y (0x552e20), member 10 truncates to int32 (2.320625ms)"
+    },
+    {
+      "id": "routercov.mouse-wheel",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "mwnd-cov",
+      "description": "mouse.wheel returns the sampled wheel delta (0x552f53, cmd:46.5)",
+      "status": "killed",
+      "durationMs": 6232,
+      "killedBy": "✖ mouse root 46: members 0/2 read x and 1/3 read y (0x552e20), member 10 truncates to int32 (2.661292ms)"
+    },
+    {
+      "id": "routercov.mouse-move-int32",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "mwnd-cov",
+      "description": "mouse.set_pos truncates both coordinates to int32 (0x552ef6, cmd:46.10)",
+      "status": "killed",
+      "durationMs": 6477,
+      "killedBy": "✖ mouse root 46: members 0/2 read x and 1/3 read y (0x552e20), member 10 truncates to int32 (3.03325ms)"
+    },
+    {
+      "id": "routercov.counter-wait-elapsed",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "mwnd-cov",
+      "description": "counter wait op 6/8 delays target minus member-1 elapsed and renders first (0x560090, cmd:40.-1.*.6)",
+      "status": "killed",
+      "durationMs": 6609,
+      "killedBy": "✖ a scene-counter wait renders pending objects before waiting for input (2.301875ms)"
+    },
+    {
+      "id": "routercov.mwnd-root-route",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "mwnd-cov",
+      "description": "global root 38 member 3 routes stage.mwnd commands into the mwnd receiver (0x54ff27 -> 0x553e80, cmd:38.3.-1.*.30.-1.*.38)",
+      "status": "killed",
+      "durationMs": 6534,
+      "killedBy": "✖ Siglus message text color commands address the active or explicitly indexed window (5.658792ms)"
+    },
+    {
+      "id": "routercov.counter-ops-delegate",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "mwnd-cov",
+      "description": "counter indexed operations 0..14 dispatch to executeSiglusCounterCommand (0x560090, cmd:40.-1.*.2 / .3 / .9 / .11)",
+      "status": "killed",
+      "durationMs": 7525,
+      "killedBy": "✖ cmd:40.-1.*.2 / .3 / .9 / .11 counter reset, start, start_real and start_frame_real (0x560090) (2.542917ms)"
+    },
+    {
+      "id": "routercov.editbox-root-route",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "mwnd-cov",
+      "description": "global root 97 routes editbox commands to siglusEditboxCommand (0x5503b4, cmd:97.-1.*.2)",
+      "status": "killed",
+      "durationMs": 7533,
+      "killedBy": "✖ cmd:97.-1.*.2 / 97.-1.*.1 / 97.-1.*.6 editbox set_text, destroy and focus route to native element ops (0x553680) (201.807584ms)"
+    },
+    {
+      "id": "audiocov.bgm-state-channel",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "mwnd-cov",
+      "description": "bgm member 18 returns audio.channelState('bgm') (0x563ce0 -> 0x60e130, cmd:42.18)",
+      "status": "killed",
+      "durationMs": 5946,
+      "killedBy": "✖ cmd:42.18 bgm.state returns the native channel state 0/1/2 (0x563ce0 case 0x12 -> 0x60e130 -> 0x563c70) (3.076541ms)"
+    },
+    {
+      "id": "audiocov.bgm-wait-skippable",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "mwnd-cov",
+      "description": "bgm member 14 waits skippably while member 3 waits non-skippably (0x563ce0 -> 0x60df90, cmd:42.14)",
+      "status": "killed",
+      "durationMs": 5986,
+      "killedBy": "✖ cmd:42.14 bgm.wait joined wait is skippable (0x563ce0 case 0x0e -> 0x60df90 with flags 1,1) (1.97175ms)"
+    },
+    {
+      "id": "audiocov.bgm-wait-flag-forces-nonloop",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "mwnd-cov",
+      "description": "bgm.play named(2) wait_flag forces loop=false (0x563ce0, cmd:42.0)",
+      "status": "killed",
+      "durationMs": 8106,
+      "killedBy": "✖ audio-dispatch bgm: play wait_flag (named2) forces loop=false and waits (0x563ce0/0x60dba0) (2.800708ms)"
+    },
+    {
+      "id": "audiocov.bgm-wait-flag-named2",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "mwnd-cov",
+      "description": "bgm.play named(2) wait_flag triggers the wait (0x563ce0, cmd:42.0)",
+      "status": "killed",
+      "durationMs": 6913,
+      "killedBy": "✖ audio-dispatch bgm: play wait_flag (named2) forces loop=false and waits (0x563ce0/0x60dba0) (0.813458ms)"
+    },
+    {
+      "id": "audiocov.wait-audio-skippable",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "mwnd-cov",
+      "description": "waitSiglusAudio forwards its skippable flag to delay (0x60df90, cmd:42.14)",
+      "status": "killed",
+      "durationMs": 6633,
+      "killedBy": "✖ audio-dispatch wait: core wait polls channel state through delay (1.028292ms)"
+    },
+    {
+      "id": "cursorcov.effective-bound",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "mwnd-cov",
+      "description": "script cursor number must be strictly below MOUSE_CURSOR.CNT (0x68cf29/0x68cf39)",
+      "status": "killed",
+      "durationMs": 7017,
+      "killedBy": "✖ contracts cursor: effective number bounds never fall back to DEFAULT (0x68cf29) (1.5905ms)"
+    },
+    {
+      "id": "cursorcov.excall-hide-skip",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "mwnd-cov",
+      "description": "EXCALL active skips cursor auto-hide (0x68cec6)",
+      "status": "killed",
+      "durationMs": 5808,
+      "killedBy": "✖ contracts cursor: hide precedence EXCALL/history over force and timed (0x68ceba) (1.433584ms)"
+    },
+    {
+      "id": "cursorcov.hide-mode-gate",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "mwnd-cov",
+      "description": "auto-hide proceeds only when mode != 1 and (mode != 0 and main enabled) (0x68cefc..0x68cf07)",
+      "status": "killed",
+      "durationMs": 6926,
+      "killedBy": "✖ mouse cursor hide: ONOFF setne (0x69b2e7) and TIME preset 5000 (0x695850) (6.470208ms)"
+    },
+    {
+      "id": "editboxcov.clear-branch",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "mwnd-cov",
+      "description": "editbox.clear_input is member 1 only (0x550433, cmd:97.1)",
+      "status": "killed",
+      "durationMs": 6420,
+      "killedBy": "✖ cmd:97.-1.*.2 / 97.-1.*.1 / 97.-1.*.6 editbox set_text, destroy and focus route to native element ops (0x553680) (5.01925ms)"
+    },
+    {
+      "id": "editboxcov.slot-lower-bound",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "mwnd-cov",
+      "description": "editbox slot 0 is in range (0x553860, cmd:97.-1.*.2)",
+      "status": "killed",
+      "durationMs": 6263,
+      "killedBy": "✖ cmd:97.-1.*.2 / 97.-1.*.1 / 97.-1.*.6 editbox set_text, destroy and focus route to native element ops (0x553680) (1.134ms)"
+    },
+    {
+      "id": "editboxcov.oob-get-empty",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "mwnd-cov",
+      "description": "out-of-range editbox get_text pushes empty string (0x5503fa/0x553860, cmd:97.-1.*.3)",
+      "status": "killed",
+      "durationMs": 5453,
+      "killedBy": "✖ editbox out-of-range slot and bgmtable missing track keep native defaults (0.926334ms)"
+    },
+    {
+      "id": "editboxcov.args-int32-trunc",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "mwnd-cov",
+      "description": "editbox dword arguments truncate to int32 (0x5536c8..0x5536ed, cmd:97.-1.*.0)",
+      "status": "killed",
+      "durationMs": 5763,
+      "killedBy": "✖ cmd:97.-1.*.2 / 97.-1.*.1 / 97.-1.*.6 editbox set_text, destroy and focus route to native element ops (0x553680) (2.581833ms)"
+    },
+    {
+      "id": "editboxcov.clear-invokes-display",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "mwnd-cov",
+      "description": "editbox.clear_input clears display box results (0x550433, cmd:97.1)",
+      "status": "killed",
+      "durationMs": 5610,
+      "killedBy": "✖ cmd:97.-1.*.2 / 97.-1.*.1 / 97.-1.*.6 editbox set_text, destroy and focus route to native element ops (0x553680) (11.159834ms)"
+    },
+    {
+      "id": "mwndpropcov.child-window-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "mwnd-cov",
+      "description": "MWND op30 child objects map to messageObjects and op53 faces to messageFaces (0x55516a/0x555146)",
+      "status": "killed",
+      "durationMs": 5684,
+      "killedBy": "✖ cmd:38.3.-1.*.30.-1.*.38 create graphic, .48 set_pos, .174 type, .35 free route through mwnd op30 child receiver (0x55516a -> 0x559200 -> "
+    },
+    {
+      "id": "mwndpropcov.button-rep-axis-validate",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "mwnd-cov",
+      "description": "MWND button offset list accepts only x/y axes 54/63 (0x555122 -> 0x5596ce/0x5596ed)",
+      "status": "killed",
+      "durationMs": 5403,
+      "killedBy": "✖ cmd:38.3.-1.*.32.-1.*.63.2 button y_rep resize truncates count and updates rep sum (0x555122 -> 0x559200 -> 0x5593a0 command 63.2) (0.8101"
+    },
+    {
+      "id": "mwndpropcov.button-rep-write-trunc",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "mwnd-cov",
+      "description": "MWND button rep list property write truncates int32 (0x55d9f0, prop:38.3.-1.*.32.-1.*.63.-1.*)",
+      "status": "killed",
+      "durationMs": 5591,
+      "killedBy": "✖ prop:38.3.-1.*.32.-1.*.63.-1.* / .54.-1.* button x/y_rep element properties bound and truncated to int32 (1.213667ms)"
+    },
+    {
+      "id": "mwndpropcov.button-rep-index-bound",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "mwnd-cov",
+      "description": "MWND button rep list property write ignores out-of-range indices (0x55d9f0, prop:38.3.-1.*.32.-1.*.63.-1.*)",
+      "status": "killed",
+      "durationMs": 5898,
+      "killedBy": "✖ prop:38.3.-1.*.32.-1.*.63.-1.* / .54.-1.* button x/y_rep element properties bound and truncated to int32 (0.970209ms)"
+    },
+    {
+      "id": "mwndpropcov.button-rep-sum-holes",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "mwnd-cov",
+      "description": "MWND button rep offset sum treats unset vector holes as zero (0x55db90 rep sum)",
+      "status": "killed",
+      "durationMs": 5499,
+      "killedBy": "✖ prop:38.3.-1.*.32.-1.*.63.-1.* / .54.-1.* button x/y_rep element properties bound and truncated to int32 (1.498834ms)"
+    },
+    {
+      "id": "countercov.check-active-started-byte",
+      "file": "src/engines/siglus/frame-actions.ts",
+      "area": "mwnd-cov",
+      "description": "counter check_active reads the started byte alone, not range expiry (0x5603b6, cmd:40.-1.*.14)",
+      "status": "killed",
+      "durationMs": 5278,
+      "killedBy": "✖ cmd:40.-1.*.2 / .3 / .9 / .11 counter reset, start, start_real and start_frame_real (0x560090) (1.585875ms)"
+    },
+    {
+      "id": "countercov.reset-deletes-counter",
+      "file": "src/engines/siglus/frame-actions.ts",
+      "area": "mwnd-cov",
+      "description": "counter reset 2 clears started/frame_mode/elapsed state (0x560104, cmd:40.-1.*.2)",
+      "status": "killed",
+      "durationMs": 5472,
+      "killedBy": "✖ frame-actions: counter members incl. loop wrap, pause/resume, and check_active on an inactive slot (0x560090/0x5603bb) (1.400417ms)"
+    },
+    {
+      "id": "countercov.start-frame-real-trunc",
+      "file": "src/engines/siglus/frame-actions.ts",
+      "area": "mwnd-cov",
+      "description": "counter start_frame_real stores int32 from/to/duration (0x5601f5, cmd:40.-1.*.11)",
+      "status": "killed",
+      "durationMs": 5587,
+      "killedBy": "✖ cmd:40.-1.*.2 / .3 / .9 / .11 counter reset, start, start_real and start_frame_real (0x560090) (5.841958ms)"
     }
   ]
 }

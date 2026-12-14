@@ -34,8 +34,8 @@ Run `node tools/siglus-inventory/ledger.mjs check --strict-stale` to check the c
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-14T21:57:43.404Z`
-- Total Mutants: **957** | Killed: **957** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-14T23:40:26.523Z`
+- Total Mutants: **1023** | Killed: **1023** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)

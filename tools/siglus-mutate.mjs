@@ -647,8 +647,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/frame-actions.ts',
     area: 'player',
     description: 'Ignore pausedAt === undefined in counter.check_active (member 14)',
-    target: 'counter.pausedAt === undefined &&',
-    replacement: 'true &&',
+    target: 'return Number(Boolean(counter && counter.pausedAt === undefined));',
+    replacement: 'return Number(Boolean(counter));',
   },
   {
     id: 'player.excall-release-frameactions-scope',
@@ -4124,8 +4124,8 @@ export const MUTATION_CATALOG = [
     area: 'player/mwnd',
     description:
       'MWND button position-event delay is stored raw signed, never clamped at 0 (0x55db90 op0)',
-    target: '        delay: n(2) | 0,',
-    replacement: '        delay: Math.max(0, n(2) | 0),',
+    target: '        duration: Math.max(0, n(1) | 0),\n        delay: n(2) | 0,',
+    replacement: '        duration: Math.max(0, n(1) | 0),\n        delay: Math.max(0, n(2) | 0),',
   },
   {
     id: 'mwndflow.auto-char-wait-negative-script',
