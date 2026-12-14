@@ -35,17 +35,47 @@
  * - Capture writer 0x66ce20 writes a top-down 32-bit BMP, matching
  *   the compositor's `snapshotPixels` row flip used by
  *   `captureCanvas` here.
+ *
+ * Dirty-driven frame loop: the native compose tick (0x5fe5b0) is
+ * state-driven — a settled stage composes identically at any later
+ * timestamp, so re-presenting it at 60 Hz only burns GPU/battery. The
+ * presenter therefore schedules `requestAnimationFrame` ticks only
+ * while a live channel can still change the evaluated frame:
+ * unfinished intEvents (native eval leaf 0x5d3d40, mode-0 finish gate
+ * at 0x5d3d70 leaving the base current), horizontal-motion / movement
+ * / opacity tuples inside their duration+delay window, WAAPI axis and
+ * offset events not yet finished, looping pattern cycles, weather,
+ * GAN playback (tick 0x69243c: looping clocks reduce modulo the total
+ * at 0x6924a7, finite clocks clamp at the total), an active GPU wipe
+ * (progress leaf 0x630f6c..0x630ff4, finish gate 0x630ff1), or an
+ * active quake (calc 0x60a3a0, finite totals expire at the imul gate
+ * 0x60a3f1). A settled scene presents its final frame once and stops;
+ * the next state mutation (`show`, `refreshObjects`, `setBackground`,
+ * `updateStageObjectPositions`, `finishWipe`, a stage-effect / mask /
+ * quake change, or an explicit `presentWebGlScene`) re-evaluates the
+ * predicate and resumes ticking only if a channel is live again. Each
+ * successful present bumps the dirty epoch (`webglDirtyEpoch`); the
+ * `continuousFrames` / `idleFramesSkipped` counters in
+ * `SiglusDisplayCompositorStats` record how many presents kept the
+ * loop alive versus settled idle (no rAF scheduled).
  */
 import type {SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
-import type {DrawObject, Graphic} from './object-events.js';
-import {evaluateSiglusSceneFrame} from './webgl/frame-clock.js';
+import type {DrawObject, Graphic, ObjectIntEvent} from './object-events.js';
+import type {SiglusStageEffectSlot} from './screen-effects.js';
+import {evaluateSiglusQuakeFrame, evaluateSiglusSceneFrame} from './webgl/frame-clock.js';
+import {siglusWipeStateAt} from './webgl/wipes.js';
 import {
   SiglusWebGl2Compositor,
   type SiglusComposerStats,
   type SiglusComposerTextureRef,
 } from './webgl/composer.js';
 import {SiglusTextureCache, type SiglusTextureCacheStats} from './webgl/texture-cache.js';
-import type {SiglusRenderQuad, SiglusRenderScene} from './webgl/types.js';
+import type {
+  SiglusFrameQuakeSpec,
+  SiglusMaskSource,
+  SiglusRenderQuad,
+  SiglusRenderScene,
+} from './webgl/types.js';
 
 export type SiglusCompositorMode = 'auto' | 'webgl2' | 'dom';
 export type SiglusResolvedCompositorMode = 'webgl2' | 'dom';
@@ -112,13 +142,43 @@ export interface SiglusDisplayWebGlState {
   webglPresentFailures: number;
   webglLastNow?: number;
   webglFrameHandle?: number;
+  /**
+   * Dirty/epoch counter: bumped once per successful present (every
+   * state mutation that reaches the presenter — explicit presents and
+   * loop ticks alike). Telemetry only; loop restart decisions are made
+   * by re-evaluating `siglusSceneNeedsContinuousFrames` per present.
+   */
+  webglDirtyEpoch?: number;
+  /** Successful presents after which the scene still needed continuous frames. */
+  webglContinuousFrames?: number;
+  /** Successful settled presents after which no rAF tick was scheduled. */
+  webglIdleFramesSkipped?: number;
   webglDisposed: boolean;
   webglNow?: () => number;
   webglRequestAnimationFrame?: (callback: (time: number) => void) => number;
   webglCancelAnimationFrame?: (handle: number) => void;
-  quakes?: {size: number};
+  quakes?: {size: number} | ReadonlyMap<string, unknown> | readonly SiglusFrameQuakeSpec[];
   wipe?: unknown;
   toneCurves?: ReadonlyMap<number, SiglusToneCurve>;
+  /** Live stage-effect slots, when the host state carries them (predicate input). */
+  stageEffects?: ReadonlyMap<string, SiglusStageEffectSlot>;
+  /** Live mask sources keyed by slot, when the host state carries them. */
+  masks?: ReadonlyMap<number, SiglusMaskSource>;
+}
+
+/**
+ * Extra live-stage inputs for the continuous-frame predicate that are
+ * not part of the evaluated snapshot: an in-flight wipe, quake specs
+ * or DOM quake entries, stage-effect slots with intEvent channels,
+ * and mask sources with intEvent channels. Every field is optional;
+ * a host state object (`SiglusDisplayWebGlState` / `SiglusDisplay`)
+ * satisfies this shape structurally.
+ */
+export interface SiglusContinuousFrameContext {
+  readonly wipe?: unknown;
+  readonly quakes?: SiglusDisplayWebGlState['quakes'];
+  readonly stageEffects?: ReadonlyMap<string, SiglusStageEffectSlot>;
+  readonly masks?: ReadonlyMap<number, SiglusMaskSource>;
 }
 
 export interface SiglusDisplayCompositorStats {
@@ -129,6 +189,17 @@ export interface SiglusDisplayCompositorStats {
   readonly presentCount: number;
   readonly presentFailures: number;
   readonly lastNow?: number;
+  /** Dirty/epoch counter: successful presents (mutations + loop ticks). */
+  readonly epoch?: number;
+  /** Alias of `epoch`, named for the dirty-driven loop contract. */
+  readonly dirtyEpoch?: number;
+  /** Successful presents that kept the continuous frame loop alive. */
+  readonly continuousFrames?: number;
+  /**
+   * Successful settled presents after which no rAF tick was scheduled
+   * (the loop stopped instead of spinning redundant 60 Hz presents).
+   */
+  readonly idleFramesSkipped?: number;
   readonly compositor?: SiglusComposerStats;
   readonly textureCache?: SiglusTextureCacheStats;
 }
@@ -204,6 +275,368 @@ export function resolveSiglusCompositorMode(
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+// --- Continuous-frame predicate (dirty-driven loop) ---------------------------
+//
+// Pure checks mirroring the frame-clock evaluator's channel lifetimes:
+// a channel needs continuous frames while evaluating it at a later
+// `now` can still produce a different frame. Finished one-shot
+// intEvents (native 0x5d3d40 mode-0 gate at 0x5d3d70), expired tuples,
+// and frozen saved clocks (frame-clock re-anchors `savedElapsed` onto
+// every `now`, yielding the identical snapshot until a mutation
+// clears it) do not. Weather, looping pattern cycles, looping GANs,
+// infinite WAAPI iterations, and looping intEvents never finish on
+// their own; they stop only when the scene is replaced or disposed.
+
+/**
+ * Elapsed ms for a clocked channel, or undefined when the channel's
+ * clock is frozen (`savedElapsed` staged snapshot) or unanchored — in
+ * both cases the frame-clock snapshot is identical at every `now`
+ * until a state mutation re-anchors it and presents again.
+ */
+function liveElapsed(started: unknown, savedElapsed: unknown, now: number): number | undefined {
+  if (savedElapsed !== undefined) return undefined;
+  if (typeof started !== 'number' || !Number.isFinite(started) || !Number.isFinite(now)) {
+    return undefined;
+  }
+  return Math.max(0, now - started);
+}
+
+/** True while an intEvent can still change its evaluated current (native 0x5d3d40). */
+export function siglusIntEventNeedsContinuousFrames(event: ObjectIntEvent, now: number): boolean {
+  if (!event || typeof event !== 'object') return false;
+  const elapsed = liveElapsed(event.started, event.savedElapsed, now);
+  if (elapsed === undefined) return false;
+  const t = Math.trunc(elapsed) - (event.delay | 0);
+  if (event.mode === 0) {
+    // Finished one-shots evaluate to undefined (base current): settled.
+    if (t >= event.duration) return false;
+    if (t <= 0) return true;
+  } else {
+    if (t <= 0) return true;
+    // Looping/turn modes sweep forever with a positive duration; a
+    // zero duration sits on the target forever after the delay.
+    if (!(event.duration > 0)) return false;
+  }
+  // Easings other than 0/1/2 evaluate to undefined (base) past t=0.
+  return event.easing === 0 || event.easing === 1 || event.easing === 2;
+}
+
+/** Structural shape of a WAAPI axis/offset event clock. */
+export interface SiglusWaapiClockEvent {
+  readonly started?: number;
+  readonly savedElapsed?: number;
+  readonly time?: KeyframeAnimationOptions;
+}
+
+/** True while a WAAPI-carried axis/offset event is pending or running. */
+export function siglusWaapiEventNeedsContinuousFrames(
+  event: SiglusWaapiClockEvent | undefined,
+  now: number,
+): boolean {
+  if (!event || typeof event !== 'object') return false;
+  const elapsed = liveElapsed(event.started, event.savedElapsed, now);
+  if (elapsed === undefined) return false;
+  const time = event.time ?? {};
+  const local = elapsed - Number(time.delay ?? 0);
+  if (local < 0) return true;
+  const duration = Number(time.duration ?? 0);
+  if (!(duration > 0)) return false;
+  const iterations = time.iterations === undefined ? 1 : Number(time.iterations);
+  if (!Number.isFinite(iterations)) return true;
+  return local < duration * Math.max(0, iterations);
+}
+
+/** True while a [target, duration, delay, easing, start] tuple is inside its window. */
+function tupleNeedsContinuousFrames(
+  elapsed: number | undefined,
+  duration: number,
+  delay: number,
+): boolean {
+  return elapsed !== undefined && elapsed < duration + delay;
+}
+
+/**
+ * True while any animation channel of `object` (or a descendant) can
+ * still change its evaluated frame at a later `now`: live intEvents,
+ * WAAPI position/scale/offset events, horizontal motion, movement and
+ * opacity tuples, pattern cycle, weather, and GAN playback.
+ */
+export function siglusObjectNeedsContinuousFrames(object: DrawObject, now: number): boolean {
+  if (!object || typeof object !== 'object') return false;
+  for (const event of object.intEvents?.values() ?? []) {
+    if (siglusIntEventNeedsContinuousFrames(event, now)) return true;
+  }
+  if (siglusWaapiEventNeedsContinuousFrames(object.positionEvents?.x, now)) return true;
+  if (siglusWaapiEventNeedsContinuousFrames(object.positionEvents?.y, now)) return true;
+  if (siglusWaapiEventNeedsContinuousFrames(object.scaleEvents?.x, now)) return true;
+  if (siglusWaapiEventNeedsContinuousFrames(object.scaleEvents?.y, now)) return true;
+  for (const map of [object.offsetEvents?.x, object.offsetEvents?.y]) {
+    for (const event of map?.values() ?? []) {
+      if (siglusWaapiEventNeedsContinuousFrames(event, now)) return true;
+    }
+  }
+  const motion = object.horizontalMotion;
+  if (
+    motion &&
+    tupleNeedsContinuousFrames(
+      liveElapsed(motion.started, motion.savedElapsed, now),
+      motion.duration,
+      motion.delay,
+    )
+  )
+    return true;
+  if (object.movement && object.movementElapsed === undefined) {
+    // Frame-clock prefers a frozen movementElapsed (identical snapshot
+    // at every now); only a started-anchored tuple progresses.
+    const elapsed =
+      object.movementStarted === undefined ? undefined : Math.max(0, now - object.movementStarted);
+    if (
+      object.movement[1] >= 0 &&
+      tupleNeedsContinuousFrames(elapsed, object.movement[1], object.movement[2])
+    )
+      return true;
+  }
+  if (
+    object.opacity &&
+    object.opacityElapsed === undefined &&
+    object.opacityStarted !== undefined
+  ) {
+    const elapsed = Math.max(0, now - object.opacityStarted);
+    if (tupleNeedsContinuousFrames(elapsed, object.opacity[1], object.opacity[2])) return true;
+  }
+  const cycle = object.patternCycle;
+  if (
+    cycle &&
+    cycle.savedElapsed === undefined &&
+    Number.isFinite(cycle.started) &&
+    cycle.count > 0 &&
+    cycle.duration > 0
+  )
+    return true;
+  if (object.weather && object.weather.mode !== 0) return true;
+  const gan = object.gan;
+  if (gan?.file) {
+    // Looping GANs wrap modulo their total forever (0x6924a7). Finite
+    // GANs need frames while their clock runs; the frame tables are
+    // not loaded in this layer, so an anchored finite clock is
+    // conservatively continuous (the evaluated scene's GAN phase,
+    // when a caller supplies frame tables, refines this below).
+    if (gan.loop) return true;
+    if (gan.started !== undefined && Number.isFinite(gan.started)) return true;
+  }
+  for (const child of object.children?.values() ?? []) {
+    if (siglusObjectNeedsContinuousFrames(child, now)) return true;
+  }
+  return false;
+}
+
+/**
+ * True while an evaluated snapshot can still change: a live intEvent
+ * current on any quad, weather, a looping pattern cycle, GAN playback
+ * (looping, or finite with elapsed < duration when frame tables were
+ * known), or an active quake (scene-level or per-quad).
+ */
+export function siglusRenderSceneNeedsContinuousFrames(
+  scene: SiglusRenderScene | null | undefined,
+): boolean {
+  if (!scene || !Array.isArray(scene.quads)) return false;
+  if (scene.quake?.active) return true;
+  const quadActive = (quad: SiglusRenderQuad): boolean => {
+    if (quad.events && Object.keys(quad.events).length > 0) return true;
+    if (quad.weather && quad.weather.mode !== 0) return true;
+    if (quad.patternCycle && quad.patternCycle.count > 0 && quad.patternCycle.duration > 0) {
+      return true;
+    }
+    if (quad.gan) {
+      if (quad.gan.loop) return true;
+      if (quad.gan.duration > 0 && quad.gan.elapsed < quad.gan.duration) return true;
+    }
+    if (quad.quake?.active) return true;
+    for (const child of quad.children ?? []) {
+      if (quadActive(child)) return true;
+    }
+    return false;
+  };
+  return scene.quads.some(quadActive);
+}
+
+/**
+ * True while a wipe can still change the presented frame. Accepts a
+ * DOM `Animation` (`playState`), an evaluated wipe state
+ * (`{finished, elapsed, duration}`), or a wipe clock spec
+ * (`{started, duration, startTime?, speedMode?}`, evaluated with the
+ * native progress leaf via `siglusWipeStateAt`). Any other present
+ * wipe object is treated as active, matching the DOM-visibility rule
+ * that a non-undefined wipe owns the transition.
+ */
+export function siglusWipeNeedsContinuousFrames(wipe: unknown, now: number): boolean {
+  if (!wipe || typeof wipe !== 'object') return false;
+  const candidate = wipe as {
+    playState?: unknown;
+    finished?: unknown;
+    duration?: unknown;
+    elapsed?: unknown;
+    started?: unknown;
+    startTime?: unknown;
+    speedMode?: unknown;
+  };
+  if (typeof candidate.playState === 'string') return candidate.playState === 'running';
+  if (
+    typeof candidate.finished === 'boolean' &&
+    typeof candidate.duration === 'number' &&
+    typeof candidate.elapsed === 'number'
+  ) {
+    return !candidate.finished;
+  }
+  if (typeof candidate.started === 'number' && typeof candidate.duration === 'number') {
+    try {
+      return !siglusWipeStateAt(
+        {
+          started: candidate.started,
+          duration: candidate.duration,
+          ...(typeof candidate.startTime === 'number' ? {startTime: candidate.startTime} : {}),
+          ...(typeof candidate.speedMode === 'number' ? {speedMode: candidate.speedMode} : {}),
+        },
+        now,
+      ).finished;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * True while any quake can still change the presented frame. Accepts
+ * frame-clock quake specs (evaluated at `now`, finite totals expire)
+ * or a DOM quake-entry map (entries are removed on finish, so map
+ * membership means live unless an animation reports a finished
+ * playState). A bare `{size}` shape cannot be inspected and is
+ * conservatively live while non-empty.
+ */
+export function siglusQuakesNeedContinuousFrames(
+  quakes: SiglusContinuousFrameContext['quakes'],
+  now: number,
+): boolean {
+  if (!quakes) return false;
+  if (Array.isArray(quakes)) {
+    if (quakes.length === 0) return false;
+    try {
+      return evaluateSiglusQuakeFrame(quakes, now).active;
+    } catch {
+      return true;
+    }
+  }
+  const maybeMap = quakes as {values?: unknown; size?: unknown};
+  if (typeof maybeMap.values === 'function') {
+    for (const entry of (quakes as ReadonlyMap<string, unknown>).values()) {
+      if (!entry || typeof entry !== 'object') return true;
+      const candidate = entry as {
+        playState?: unknown;
+        animation?: {playState?: unknown} | null;
+      };
+      if (typeof candidate.playState === 'string') {
+        if (candidate.playState === 'running') return true;
+        continue;
+      }
+      if (candidate.animation && typeof candidate.animation === 'object') {
+        if (typeof candidate.animation.playState === 'string') {
+          if (candidate.animation.playState === 'running') return true;
+          continue;
+        }
+      }
+      // No inspectable finished state: map membership itself means the
+      // quake is still registered (entries delete themselves on finish).
+      return true;
+    }
+    return false;
+  }
+  return typeof maybeMap.size === 'number' && maybeMap.size > 0;
+}
+
+function contextNeedsContinuousFrames(context: SiglusContinuousFrameContext, now: number): boolean {
+  if (siglusWipeNeedsContinuousFrames(context.wipe, now)) return true;
+  if (siglusQuakesNeedContinuousFrames(context.quakes, now)) return true;
+  for (const slot of context.stageEffects?.values() ?? []) {
+    for (const event of slot.events?.values() ?? []) {
+      if (siglusIntEventNeedsContinuousFrames(event, now)) return true;
+    }
+  }
+  for (const source of context.masks?.values() ?? []) {
+    if (
+      (source.xEvent && siglusIntEventNeedsContinuousFrames(source.xEvent, now)) ||
+      (source.yEvent && siglusIntEventNeedsContinuousFrames(source.yEvent, now))
+    )
+      return true;
+  }
+  return false;
+}
+
+/** `scene` argument accepted by {@link siglusSceneNeedsContinuousFrames}. */
+export type SiglusContinuousFrameScene =
+  SiglusRenderScene | SiglusContinuousFrameContext | null | undefined;
+
+/**
+ * Pure predicate: does the scene (live `objects` and/or its evaluated
+ * `scene` snapshot at `now`) still have a channel that can change the
+ * next presented frame — active intEvents, horizontal motion,
+ * movement/opacity tuples, WAAPI axis/offset events, weather, pattern
+ * cycles, GAN animations, GPU wipes, GPU quakes, stage-effect or mask
+ * intEvents? When false, the current present is the settled final
+ * frame and scheduling further `requestAnimationFrame` ticks would
+ * only redraw an identical stage. `scene` may be an evaluated
+ * `SiglusRenderScene`, a live context carrying
+ * wipe/quakes/stageEffects/masks, or undefined; `context` merges the
+ * same live inputs when the evaluated snapshot is passed as `scene`.
+ */
+export function siglusSceneNeedsContinuousFrames(
+  objects: Iterable<DrawObject> | ReadonlyMap<number, DrawObject> | DrawObject | null | undefined,
+  scene: SiglusContinuousFrameScene,
+  now: number,
+  context?: SiglusContinuousFrameContext,
+): boolean {
+  const at = Number(now);
+  if (context && contextNeedsContinuousFrames(context, at)) return true;
+  const sceneIsSnapshot =
+    !!scene && typeof scene === 'object' && Array.isArray((scene as SiglusRenderScene).quads);
+  if (
+    !sceneIsSnapshot &&
+    scene &&
+    contextNeedsContinuousFrames(scene as SiglusContinuousFrameContext, at)
+  )
+    return true;
+  if (sceneIsSnapshot && siglusRenderSceneNeedsContinuousFrames(scene as SiglusRenderScene)) {
+    return true;
+  }
+  if (!Number.isFinite(at) || !objects) return false;
+  const candidate = objects as {
+    values?: unknown;
+    get?: unknown;
+    [Symbol.iterator]?: unknown;
+  };
+  let list: Iterable<DrawObject>;
+  if (
+    typeof candidate.values === 'function' &&
+    typeof candidate.get === 'function' &&
+    typeof candidate[Symbol.iterator] === 'function'
+  ) {
+    // Object map keyed by slot (frame-clock input shape): iterating a
+    // Map yields entries, so take the values instead.
+    list = (objects as ReadonlyMap<number, DrawObject>).values();
+  } else if (typeof candidate[Symbol.iterator] === 'function') {
+    list = objects as Iterable<DrawObject>;
+  } else {
+    list = [objects as DrawObject];
+  }
+  for (const object of list) {
+    // Mirror the scene evaluator: invisible roots (and their subtrees)
+    // never reach the presented quads.
+    if (!object || object.visible === false) continue;
+    if (siglusObjectNeedsContinuousFrames(object, at)) return true;
+  }
+  return false;
 }
 
 /**
@@ -304,6 +737,9 @@ export function siglusInitWebGlCompositor(
   state.webglNow = options.now;
   state.webglRequestAnimationFrame = options.requestAnimationFrame;
   state.webglCancelAnimationFrame = options.cancelAnimationFrame;
+  state.webglDirtyEpoch ??= 0;
+  state.webglContinuousFrames ??= 0;
+  state.webglIdleFramesSkipped ??= 0;
   if (resolution.compositorMode === 'dom') {
     state.resolvedCompositorModeValue = 'dom';
     state.compositorFallbackReason = resolution.override
@@ -555,7 +991,12 @@ export function syncWebGlDomVisibility(
     state.webglPresented &&
     !state.webglDisposed &&
     state.wipe === undefined &&
-    !(state.quakes && state.quakes.size > 0);
+    !(
+      state.quakes &&
+      (Array.isArray(state.quakes)
+        ? state.quakes.length > 0
+        : (state.quakes as {size: number}).size > 0)
+    );
   if (state.webglCanvas?.style) {
     state.webglCanvas.style.display = hide ? '' : 'none';
   }
@@ -569,6 +1010,16 @@ export function syncWebGlDomVisibility(
   }
 }
 
+/**
+ * Schedule the next continuous-animation tick. Callers must gate this
+ * on `siglusSceneNeedsContinuousFrames(...)`: a settled scene presents
+ * once and never reaches here, so static stages stop consuming rAF
+ * ticks (and redundant GPU presents) until the next mutation present
+ * finds a live channel again. A tick superseded by a newer mutation
+ * while pending still presents the current objects at the then-current
+ * clock — the newer present could not schedule its own tick while this
+ * handle was pending — and that present re-evaluates the predicate.
+ */
 function startWebGlFrameLoop(state: SiglusDisplayWebGlState): void {
   if (state.webglFrameHandle !== undefined || state.webglDisposed) return;
   if (!state.webglPresenter || !state.webglObjects) return;
@@ -674,9 +1125,28 @@ export function siglusPresentWebGlScene(
     if (background) state.webglBackground = background;
     state.webglPresentCount = (state.webglPresentCount ?? 0) + 1;
     state.webglLastNow = now;
+    state.webglDirtyEpoch = (state.webglDirtyEpoch ?? 0) + 1;
     state.compositorFallbackReason = undefined;
     syncWebGlDomVisibility(state, drawn);
-    startWebGlFrameLoop(state);
+    // Dirty-driven loop: keep ticking only while a live channel can
+    // still change the evaluated frame. The present above already drew
+    // the settled end frame when every animation has finished, so a
+    // settled scene stops here (cancelling any tick a superseded
+    // animated scene left pending) until the next mutation present.
+    if (
+      siglusSceneNeedsContinuousFrames(list, scene, now, {
+        wipe: state.wipe,
+        quakes: state.quakes,
+        stageEffects: state.stageEffects,
+        masks: state.masks,
+      })
+    ) {
+      state.webglContinuousFrames = (state.webglContinuousFrames ?? 0) + 1;
+      startWebGlFrameLoop(state);
+    } else {
+      state.webglIdleFramesSkipped = (state.webglIdleFramesSkipped ?? 0) + 1;
+      siglusStopWebGlFrameLoop(state);
+    }
     return true;
   } catch (error) {
     state.webglPresented = false;
@@ -706,6 +1176,7 @@ export function siglusRenderWebGlScene(
     });
     state.webglPresented = true;
     state.webglPresentCount = (state.webglPresentCount ?? 0) + 1;
+    state.webglDirtyEpoch = (state.webglDirtyEpoch ?? 0) + 1;
     state.webglLastNow = scene.now;
     return true;
   } catch (error) {
@@ -747,6 +1218,10 @@ export function siglusWebGlCompositorStats(
     presented: state.webglPresented,
     presentCount: state.webglPresentCount ?? 0,
     presentFailures: state.webglPresentFailures ?? 0,
+    epoch: state.webglDirtyEpoch ?? 0,
+    dirtyEpoch: state.webglDirtyEpoch ?? 0,
+    continuousFrames: state.webglContinuousFrames ?? 0,
+    idleFramesSkipped: state.webglIdleFramesSkipped ?? 0,
     ...(state.webglLastNow !== undefined ? {lastNow: state.webglLastNow} : {}),
     ...(presenter ? {compositor: presenter.compositor.stats} : {}),
     ...(presenter ? {textureCache: presenter.textureCache.stats} : {}),
@@ -754,6 +1229,7 @@ export function siglusWebGlCompositorStats(
 }
 
 // Short-name aliases matching the display-*.ts leaf convention.
+export const sceneNeedsContinuousFrames = siglusSceneNeedsContinuousFrames;
 export const presentWebGlScene = siglusPresentWebGlScene;
 export const renderWebGlScene = siglusRenderWebGlScene;
 export const captureWebGlCanvas = siglusCaptureWebGlCanvas;

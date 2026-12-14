@@ -8,6 +8,7 @@ import {
   SiglusDisplay,
   resolveSiglusCompositorMode,
   siglusCompositorOverrideFromValue,
+  siglusSceneNeedsContinuousFrames,
 } from '../dist/engines/siglus/display.js';
 
 /**
@@ -15,7 +16,10 @@ import {
  * global override, auto probe), transparent DOM fallback in no-GL
  * hosts, presenter-backed `show()` presents with DOM sprite hiding,
  * GL-aware captures, context-loss recovery, the injected-clock frame
- * loop, and disposal. All graphics are synthetic pixel buffers
+ * loop, and disposal. The frame loop is dirty-driven: static scenes
+ * present once and schedule no rAF ticks, animated scenes tick only
+ * while a channel is live, and looping weather/pattern/GAN scenes
+ * stay scheduled until disposed or replaced. All graphics are synthetic pixel buffers
  * behind a fake DOM and a recording mock WebGL2 context; timestamps
  * come from injected clocks, never the wall clock.
  */
@@ -958,7 +962,25 @@ test('injected rAF loop re-presents at the injected clock until dispose', async 
       },
     },
   });
-  const object = makeSprite('looped', makeGraphic());
+  // Live looping intEvent on ch:51 (x): the scene genuinely needs
+  // continuous frames, so the dirty-driven loop must keep ticking.
+  const object = makeSprite('looped', makeGraphic(), {
+    intEvents: new Map([
+      [
+        'ch:51',
+        {
+          mode: 1,
+          from: 10,
+          target: 110,
+          duration: 2000,
+          delay: 0,
+          easing: 0,
+          started: 10000,
+          endAt: 12000,
+        },
+      ],
+    ]),
+  });
   await display.show([object], 0, () => {});
   assert.equal(display.compositorStats().presentCount, 1);
   assert.ok(tick, 'frame loop scheduled');
@@ -968,6 +990,10 @@ test('injected rAF loop re-presents at the injected clock until dispose', async 
   firstTick(10016);
   assert.equal(display.compositorStats().presentCount, 2);
   assert.equal(display.compositorStats().lastNow, 10016);
+  assert.equal(display.compositorStats().continuousFrames, 2);
+  assert.equal(display.compositorStats().idleFramesSkipped, 0);
+  assert.equal(display.compositorStats().dirtyEpoch, 2);
+  assert.equal(display.compositorStats().epoch, 2);
   const compositor = display.webGlCompositor;
   display.dispose();
   assert.equal(cancelled, 1, 'dispose cancels the loop');
@@ -976,6 +1002,569 @@ test('injected rAF loop re-presents at the injected clock until dispose', async 
   const gl = harness.glInstances[0];
   assert.equal(gl.deleted.program.length, 1, 'program deleted exactly once');
   assert.ok(gl.deleted.texture.length >= 2, 'white + sprite textures deleted');
+});
+
+test('dirty loop: static sprite presents once and schedules zero rAF ticks', async (t) => {
+  const harness = installFakeDom({glAvailable: true});
+  t.after(() => harness.restore());
+  let tick = null;
+  let rafRequests = 0;
+  const {display} = makeDisplay(harness, {
+    options: {
+      compositorMode: 'webgl2',
+      now: () => 11000,
+      requestAnimationFrame: (callback) => {
+        rafRequests++;
+        tick = callback;
+        return 90;
+      },
+      cancelAnimationFrame: () => {},
+    },
+  });
+  t.after(() => {
+    try {
+      display.dispose();
+    } catch {}
+  });
+  const object = makeSprite('still', makeGraphic());
+  assert.equal(siglusSceneNeedsContinuousFrames([object], undefined, 11000), false);
+  await display.show([object], 0, () => {});
+  assert.equal(display.compositorStats().presentCount, 1);
+  assert.equal(rafRequests, 0, 'static scene schedules no rAF ticks');
+  assert.equal(tick, null);
+  const stats = display.compositorStats();
+  assert.equal(stats.continuousFrames, 0);
+  assert.equal(stats.idleFramesSkipped, 1);
+  assert.equal(stats.dirtyEpoch, 1);
+  assert.equal(stats.epoch, 1);
+});
+
+test('dirty loop: animated sprite ticks until finish, presents settled frame, then stops', async (t) => {
+  const harness = installFakeDom({glAvailable: true});
+  t.after(() => harness.restore());
+  let tick = null;
+  let rafRequests = 0;
+  let clock = 20000;
+  const {display} = makeDisplay(harness, {
+    options: {
+      compositorMode: 'webgl2',
+      now: () => clock,
+      requestAnimationFrame: (callback) => {
+        rafRequests++;
+        tick = callback;
+        return 91;
+      },
+      cancelAnimationFrame: () => {},
+    },
+  });
+  t.after(() => {
+    try {
+      display.dispose();
+    } catch {}
+  });
+  const object = makeSprite('animating', makeGraphic(), {
+    intEvents: new Map([
+      [
+        'ch:51',
+        {
+          mode: 0,
+          from: 10,
+          target: 110,
+          duration: 32,
+          delay: 0,
+          easing: 0,
+          started: 20000,
+          endAt: 20032,
+        },
+      ],
+    ]),
+  });
+  assert.equal(siglusSceneNeedsContinuousFrames([object], undefined, 20000), true);
+  assert.equal(siglusSceneNeedsContinuousFrames([object], undefined, 20016), true);
+  assert.equal(siglusSceneNeedsContinuousFrames([object], undefined, 20032), false);
+  await display.show([object], 0, () => {});
+  assert.equal(display.compositorStats().presentCount, 1);
+  assert.equal(rafRequests, 1);
+  assert.ok(tick, 'live intEvent keeps the loop scheduled');
+  clock = 20016;
+  const firstTick = tick;
+  tick = null;
+  firstTick(20016);
+  assert.equal(display.compositorStats().presentCount, 2);
+  assert.equal(display.compositorStats().lastNow, 20016);
+  assert.equal(rafRequests, 2);
+  assert.ok(tick, 'still animating: next tick scheduled');
+  clock = 20048;
+  const secondTick = tick;
+  tick = null;
+  secondTick(20048);
+  assert.equal(display.compositorStats().presentCount, 3, 'settled end frame presented once');
+  assert.equal(display.compositorStats().lastNow, 20048);
+  assert.equal(rafRequests, 2, 'no further rAF scheduled after the animation finished');
+  assert.equal(tick, null);
+  const stats = display.compositorStats();
+  assert.equal(stats.continuousFrames, 2);
+  assert.equal(stats.idleFramesSkipped, 1);
+  assert.equal(stats.dirtyEpoch, 3);
+});
+
+test('dirty loop: weather sprite stays scheduled until replaced by a static scene', (t) => {
+  const harness = installFakeDom({glAvailable: true});
+  t.after(() => harness.restore());
+  let tick = null;
+  let rafRequests = 0;
+  let cancelled = 0;
+  let clock = 30000;
+  const {display} = makeDisplay(harness, {
+    options: {
+      compositorMode: 'webgl2',
+      now: () => clock,
+      requestAnimationFrame: (callback) => {
+        rafRequests++;
+        tick = callback;
+        return 92;
+      },
+      cancelAnimationFrame: () => {
+        cancelled++;
+      },
+    },
+  });
+  t.after(() => {
+    try {
+      display.dispose();
+    } catch {}
+  });
+  const weatherSprite = makeSprite('rain', makeGraphic(), {
+    weather: {mode: 1, params: {0: 3}, started: 30000},
+  });
+  assert.equal(siglusSceneNeedsContinuousFrames([weatherSprite], undefined, 30000), true);
+  assert.equal(siglusSceneNeedsContinuousFrames([weatherSprite], undefined, 31000), true);
+  assert.equal(display.presentWebGlScene([weatherSprite]), true);
+  assert.equal(display.compositorStats().presentCount, 1);
+  assert.equal(rafRequests, 1);
+  assert.ok(tick, 'weather keeps the loop scheduled');
+  clock = 30016;
+  const firstTick = tick;
+  tick = null;
+  firstTick(30016);
+  assert.equal(display.compositorStats().presentCount, 2);
+  assert.equal(rafRequests, 2);
+  assert.ok(tick, 'weather still scheduled after tick');
+  clock = 31000;
+  const secondTick = tick;
+  tick = null;
+  secondTick(31000);
+  assert.equal(display.compositorStats().presentCount, 3);
+  assert.equal(rafRequests, 3);
+  assert.ok(tick, 'weather never finishes on its own');
+  const still = makeSprite('still', makeGraphic());
+  assert.equal(display.presentWebGlScene([still]), true);
+  assert.equal(display.compositorStats().presentCount, 4, 'static replacement presents once');
+  assert.equal(cancelled, 1, 'pending weather tick cancelled on static replacement');
+  assert.equal(rafRequests, 3, 'static replacement schedules nothing new');
+  const stats = display.compositorStats();
+  assert.equal(stats.continuousFrames, 3);
+  assert.equal(stats.idleFramesSkipped, 1);
+});
+
+test('dirty loop: looping patternCycle sprite stays scheduled until dispose', (t) => {
+  const harness = installFakeDom({glAvailable: true});
+  t.after(() => harness.restore());
+  let tick = null;
+  let rafRequests = 0;
+  let cancelled = 0;
+  let clock = 40000;
+  const {display} = makeDisplay(harness, {
+    options: {
+      compositorMode: 'webgl2',
+      now: () => clock,
+      requestAnimationFrame: (callback) => {
+        rafRequests++;
+        tick = callback;
+        return 93;
+      },
+      cancelAnimationFrame: () => {
+        cancelled++;
+      },
+    },
+  });
+  const graphic = makeGraphic();
+  const cycling = makeSprite('cycling', graphic, {
+    frames: [graphic, graphic],
+    patternCycle: {count: 2, duration: 100, started: 40000},
+  });
+  assert.equal(siglusSceneNeedsContinuousFrames([cycling], undefined, 40000), true);
+  assert.equal(siglusSceneNeedsContinuousFrames([cycling], undefined, 41000), true);
+  assert.equal(display.presentWebGlScene([cycling]), true);
+  assert.equal(display.compositorStats().presentCount, 1);
+  assert.equal(rafRequests, 1);
+  assert.ok(tick, 'looping patternCycle keeps the loop scheduled');
+  clock = 40060;
+  const tickOnce = tick;
+  tick = null;
+  tickOnce(40060);
+  assert.equal(display.compositorStats().presentCount, 2);
+  assert.equal(rafRequests, 2);
+  assert.ok(tick, 'patternCycle still scheduled after tick');
+  display.dispose();
+  assert.equal(cancelled, 1, 'dispose cancels the patternCycle loop');
+});
+
+test('dirty loop: looping GAN sprite stays scheduled until dispose', (t) => {
+  const harness = installFakeDom({glAvailable: true});
+  t.after(() => harness.restore());
+  let tick = null;
+  let rafRequests = 0;
+  let cancelled = 0;
+  let clock = 50000;
+  const {display} = makeDisplay(harness, {
+    options: {
+      compositorMode: 'webgl2',
+      now: () => clock,
+      requestAnimationFrame: (callback) => {
+        rafRequests++;
+        tick = callback;
+        return 94;
+      },
+      cancelAnimationFrame: () => {
+        cancelled++;
+      },
+    },
+  });
+  const ganSprite = makeSprite('anim', makeGraphic(), {
+    gan: {file: 'anim.gan', loop: true, elapsed: 0, started: 50000},
+  });
+  assert.equal(siglusSceneNeedsContinuousFrames([ganSprite], undefined, 50000), true);
+  assert.equal(siglusSceneNeedsContinuousFrames([ganSprite], undefined, 51000), true);
+  assert.equal(display.presentWebGlScene([ganSprite]), true);
+  assert.equal(display.compositorStats().presentCount, 1);
+  assert.equal(rafRequests, 1);
+  assert.ok(tick, 'looping GAN keeps the loop scheduled');
+  clock = 50016;
+  const tickOnce = tick;
+  tick = null;
+  tickOnce(50016);
+  assert.equal(display.compositorStats().presentCount, 2);
+  assert.equal(rafRequests, 2);
+  assert.ok(tick, 'looping GAN still scheduled after tick');
+  display.dispose();
+  assert.equal(cancelled, 1, 'dispose cancels the GAN loop');
+});
+
+test('siglusSceneNeedsContinuousFrames: per-channel lifetimes', () => {
+  const now = 60000;
+  const base = () => makeSprite('probe', makeGraphic());
+  const intEvent = (extra) => ({
+    mode: 0,
+    from: 0,
+    target: 100,
+    duration: 32,
+    delay: 0,
+    easing: 0,
+    started: now,
+    endAt: now + 32,
+    ...extra,
+  });
+  assert.equal(siglusSceneNeedsContinuousFrames([base()], undefined, now), false);
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('live', makeGraphic(), {
+          intEvents: new Map([['ch:51', intEvent({started: now - 16})]]),
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    true,
+    'one-shot intEvent inside its window',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('done', makeGraphic(), {
+          intEvents: new Map([['ch:51', intEvent({started: now - 100})]]),
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    false,
+    'finished one-shot intEvent',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('loop', makeGraphic(), {
+          intEvents: new Map([['ch:51', intEvent({mode: 1, started: now - 5000})]]),
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    true,
+    'looping intEvent',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('motion', makeGraphic(), {
+          horizontalMotion: {from: 0, duration: 100, delay: 0, easing: 0, started: now - 10},
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    true,
+    'horizontal motion inside its window',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('motiondone', makeGraphic(), {
+          horizontalMotion: {from: 0, duration: 100, delay: 0, easing: 0, started: now - 200},
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    false,
+    'horizontal motion expired',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('moved', makeGraphic(), {
+          movement: [50, 100, 0, 0, 0],
+          movementStarted: now - 10,
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    true,
+    'movement tuple inside its window',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('moveddone', makeGraphic(), {
+          movement: [50, 100, 0, 0, 0],
+          movementStarted: now - 200,
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    false,
+    'movement tuple expired',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('fading', makeGraphic(), {
+          opacity: [0, 100, 0, 0, 255],
+          opacityStarted: now - 10,
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    true,
+    'opacity tuple inside its window',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('faded', makeGraphic(), {
+          opacity: [0, 100, 0, 0, 255],
+          opacityStarted: now - 200,
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    false,
+    'opacity tuple expired',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('axis', makeGraphic(), {
+          positionEvents: {x: {from: 0, started: now - 10, time: {duration: 100}}},
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    true,
+    'WAAPI axis event running',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('axisdone', makeGraphic(), {
+          positionEvents: {x: {from: 0, started: now - 500, time: {duration: 100}}},
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    false,
+    'WAAPI axis event finished',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('offloop', makeGraphic(), {
+          offsetEvents: {
+            x: new Map([
+              [
+                0,
+                {from: 0, to: 5, started: now - 5000, time: {duration: 100, iterations: Infinity}},
+              ],
+            ]),
+          },
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    true,
+    'infinite WAAPI offset event',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('snow', makeGraphic(), {
+          weather: {mode: 2, params: {0: 3}, started: now - 5000},
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    true,
+    'weather layer',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('parent', makeGraphic(), {
+          children: new Map([
+            [
+              0,
+              makeSprite('kid', makeGraphic(), {
+                intEvents: new Map([['ch:65', intEvent({mode: 2, started: now - 10})]]),
+              }),
+            ],
+          ]),
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    true,
+    'live channel on a child object',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames(
+      [
+        makeSprite('hidden', makeGraphic(), {
+          visible: false,
+          intEvents: new Map([['ch:51', intEvent({mode: 1, started: now - 10})]]),
+        }),
+      ],
+      undefined,
+      now,
+    ),
+    false,
+    'invisible root never reaches the presented quads',
+  );
+  const quakeScene = {
+    now,
+    quads: [],
+    stageEffects: [],
+    quake: {dx: 1, dy: 0, zoomPermille: 1000, active: true},
+  };
+  assert.equal(siglusSceneNeedsContinuousFrames([], quakeScene, now), true, 'active scene quake');
+  const eventsScene = {
+    now,
+    quads: [{events: {'ch:51': 42}, children: []}],
+    stageEffects: [],
+    quake: {dx: 0, dy: 0, zoomPermille: 1000, active: false},
+  };
+  assert.equal(
+    siglusSceneNeedsContinuousFrames([], eventsScene, now),
+    true,
+    'live quad intEvent current',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames([], undefined, now, {
+      wipe: {started: now - 10, duration: 100},
+    }),
+    true,
+    'active GPU wipe clock',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames([], undefined, now, {
+      wipe: {started: now - 500, duration: 100},
+    }),
+    false,
+    'finished GPU wipe clock',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames([], undefined, now, {
+      quakes: [
+        {
+          started: now - 10,
+          type: 0,
+          period: 100,
+          cycles: 1,
+          decayCycles: 0,
+          power: 10,
+          direction: [1, 0],
+        },
+      ],
+    }),
+    true,
+    'active quake spec',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames([], undefined, now, {
+      quakes: [
+        {
+          started: now - 500,
+          type: 0,
+          period: 100,
+          cycles: 1,
+          decayCycles: 0,
+          power: 10,
+          direction: [1, 0],
+        },
+      ],
+    }),
+    false,
+    'expired quake spec',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames([], undefined, now, {
+      stageEffects: new Map([
+        [
+          '70.0',
+          {props: new Map(), events: new Map([[3, intEvent({mode: 1, started: now - 10})]])},
+        ],
+      ]),
+    }),
+    true,
+    'stage-effect intEvent channel',
+  );
+  assert.equal(
+    siglusSceneNeedsContinuousFrames([], undefined, now, {
+      masks: new Map([[1, {x: 0, y: 0, xEvent: intEvent({started: now - 10})}]]),
+    }),
+    true,
+    'mask intEvent channel',
+  );
 });
 
 test('dispose is safe in dom mode and releases nothing GL-owned', (t) => {

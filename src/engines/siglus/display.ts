@@ -538,12 +538,14 @@ import {
   siglusInitWebGlCompositor,
   siglusPresentWebGlScene,
   siglusRenderWebGlScene,
+  siglusSceneNeedsContinuousFrames,
   siglusStopWebGlFrameLoop,
   siglusWebGlCompositorStats,
   SIGLUS_WEBGL_BACKGROUND_NAME,
   type SiglusCompositorEnv,
   type SiglusCompositorMode,
   type SiglusCompositorResolution,
+  type SiglusContinuousFrameContext,
   type SiglusDisplayCompositorOptions,
   type SiglusDisplayCompositorStats,
   type SiglusDisplayWebGlState,
@@ -561,12 +563,14 @@ export {
   siglusInitWebGlCompositor,
   siglusPresentWebGlScene,
   siglusRenderWebGlScene,
+  siglusSceneNeedsContinuousFrames,
   siglusStopWebGlFrameLoop,
   siglusWebGlCompositorStats,
   SIGLUS_WEBGL_BACKGROUND_NAME,
   type SiglusCompositorEnv,
   type SiglusCompositorMode,
   type SiglusCompositorResolution,
+  type SiglusContinuousFrameContext,
   type SiglusDisplayCompositorOptions,
   type SiglusDisplayCompositorStats,
   type SiglusDisplayWebGlState,
@@ -850,6 +854,9 @@ export class SiglusDisplay {
   private webglPresentFailures = 0;
   private webglLastNow?: number;
   private webglFrameHandle?: number;
+  private webglDirtyEpoch = 0;
+  private webglContinuousFrames = 0;
+  private webglIdleFramesSkipped = 0;
   private webglDisposed = false;
   private webglNow?: () => number;
   private webglRequestAnimationFrame?: (callback: (time: number) => void) => number;
@@ -2278,6 +2285,21 @@ export class SiglusDisplay {
         if (!object.button && !object.children?.size) continue;
         this.syncHoverAfterDomUpdate();
         break;
+      }
+      if (this.webglPresenter && this.webglObjects) {
+        // Position-patch mutation: DOM elements moved in place, so the
+        // GL canvas (which hides the DOM sprites it drew) must
+        // re-present; the dirty-driven loop re-evaluates from there.
+        const present = (): void => {
+          if (this.webglPresenter && this.webglObjects) {
+            siglusPresentWebGlScene(
+              this as unknown as SiglusDisplayWebGlState,
+              this.webglObjects,
+            );
+          }
+        };
+        if (result === true) present();
+        else void (result as Promise<boolean>).then((ok) => ok && present());
       }
     }
     return result;
