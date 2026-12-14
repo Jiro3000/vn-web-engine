@@ -1,0 +1,383 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import {
+  BASELINE_MODE,
+  BLEND_MODES,
+  EXPECTED_WORKLOAD_IDS,
+  NATIVE_EVIDENCE,
+  buildCompositorFixture,
+  buildCompositorWorkloads,
+  createSeededRandom,
+  formatCompositorBenchUsage,
+  pageMain,
+  parseCompositorBenchOptions,
+  percentile,
+  summarizeLatency,
+  validateCompositorBaseline,
+} from '../tools/benchmark-siglus-compositor.mjs';
+
+const repoRoot = path.resolve(import.meta.dirname, '..');
+
+const flattenObjects = (objects) =>
+  objects.flatMap((o) => [o, ...(o.children ? flattenObjects(o.children) : [])]);
+
+test('compositor bench options: dom defaults, smoke defaults, and = forms', () => {
+  const defaults = parseCompositorBenchOptions([]);
+  assert.equal(defaults.mode, 'dom');
+  assert.equal(defaults.frames, 60);
+  assert.equal(defaults.warmup, 3);
+  assert.equal(defaults.smoke, false);
+  assert.equal(defaults.iterations, 3);
+
+  const smoke = parseCompositorBenchOptions(['--smoke']);
+  assert.equal(smoke.frames, 12);
+  assert.equal(smoke.warmup, 1);
+  assert.equal(smoke.iterations, 1);
+
+  const out = parseCompositorBenchOptions([
+    '--mode=dom',
+    '--out=docs/siglus/benchmarks/compositor-baseline-dom.json',
+    '--frames=7',
+    '--warmup',
+    '2',
+    '--iterations=5',
+  ]);
+  assert.equal(out.mode, 'dom');
+  assert.equal(out.frames, 7);
+  assert.equal(out.warmup, 2);
+  assert.equal(out.iterations, 5);
+  assert.equal(out.output, 'docs/siglus/benchmarks/compositor-baseline-dom.json');
+
+  const outputForm = parseCompositorBenchOptions(['--output', '/tmp/x.json', '--frames', '9']);
+  assert.equal(outputForm.output, '/tmp/x.json');
+  assert.equal(outputForm.frames, 9);
+
+  assert.equal(parseCompositorBenchOptions(['--help']).help, true);
+  assert.match(formatCompositorBenchUsage(), /--mode=dom/);
+});
+
+test('compositor bench options reject bad mode, frames, warmup, and flag conflicts', () => {
+  assert.throws(() => parseCompositorBenchOptions(['--mode=metal']), /--mode must be one of/);
+  assert.throws(() => parseCompositorBenchOptions(['--frames', '0']), /--frames must be/);
+  assert.throws(() => parseCompositorBenchOptions(['--frames', '601']), /--frames must be/);
+  assert.throws(() => parseCompositorBenchOptions(['--frames=2.5']), /--frames must be/);
+  assert.throws(() => parseCompositorBenchOptions(['--warmup', '51']), /--warmup must be/);
+  assert.throws(() => parseCompositorBenchOptions(['--frames']), /Missing value for --frames/);
+  assert.throws(
+    () => parseCompositorBenchOptions(['--out=/tmp/a.json', '--output', '/tmp/b.json']),
+    /only one of --out and --output/,
+  );
+  assert.throws(() => parseCompositorBenchOptions(['--bogus']), /Unknown or incomplete argument/);
+});
+
+test('latency summaries use frozen samples with nearest-rank percentiles (no wall clock)', () => {
+  assert.deepEqual(summarizeLatency([10, 20, 30, 40]), {
+    n: 4,
+    totalMs: 100,
+    meanMs: 25,
+    minMs: 10,
+    p50Ms: 20,
+    p95Ms: 40,
+    p99Ms: 40,
+    maxMs: 40,
+    framesPerSecond: 40,
+  });
+  assert.deepEqual(summarizeLatency([5]), {
+    n: 1,
+    totalMs: 5,
+    meanMs: 5,
+    minMs: 5,
+    p50Ms: 5,
+    p95Ms: 5,
+    p99Ms: 5,
+    maxMs: 5,
+    framesPerSecond: 200,
+  });
+  assert.equal(summarizeLatency([100, 100]).framesPerSecond, 10);
+  const empty = summarizeLatency([]);
+  assert.equal(empty.n, 0);
+  assert.equal(empty.meanMs, null);
+  assert.equal(empty.framesPerSecond, null);
+  // Non-finite samples are dropped, never treated as exact durations.
+  assert.equal(summarizeLatency([10, Number.NaN, 20]).n, 2);
+  assert.equal(percentile([3, 1, 2], 0.5), 2);
+  assert.throws(() => percentile([1], 0), /must be in \(0, 1\]/);
+});
+
+test('seeded random is deterministic and matches the LCG recurrence', () => {
+  const first = createSeededRandom(1);
+  assert.equal(first(), 1015568748);
+  const a = createSeededRandom(0x516c75);
+  const b = createSeededRandom(0x516c75);
+  assert.deepEqual(
+    Array.from({length: 8}, () => a()),
+    Array.from({length: 8}, () => b()),
+  );
+  const c = createSeededRandom(0x516c76);
+  assert.notEqual(c(), createSeededRandom(0x516c75)());
+});
+
+test('scene builders are deterministic and define all six workloads', () => {
+  const one = buildCompositorWorkloads();
+  const two = buildCompositorWorkloads();
+  assert.deepEqual(one, two);
+  assert.deepEqual(
+    one.workloads.map((w) => w.id),
+    EXPECTED_WORKLOAD_IDS,
+  );
+  assert.equal(one.sprites.length, 48);
+  assert.deepEqual(
+    one.sprites.map((s) => s.index),
+    Array.from({length: 48}, (_, i) => i),
+  );
+  for (const sprite of one.sprites) {
+    assert.ok(sprite.width >= 96 && sprite.height >= 72);
+    assert.ok(sprite.centerX >= 0 && sprite.centerX < sprite.width);
+    assert.ok(sprite.centerY >= 0 && sprite.centerY < sprite.height);
+  }
+  assert.deepEqual(one.stage, {width: 1280, height: 720});
+});
+
+test('workload 1: 24 transformed sprites carry scale, rotation and center pivots', () => {
+  const {workloads} = buildCompositorWorkloads();
+  const w = workloads[0];
+  assert.equal(w.objects.length, 24);
+  for (const obj of w.objects) {
+    assert.equal(obj.visible, true);
+    assert.ok(Array.isArray(obj.scale) && obj.scale.every((v) => v >= 650 && v <= 1450));
+    assert.ok(Math.abs(obj.rotateZ) <= 450, 'rotateZ is in native tenths of a degree');
+    assert.ok(Array.isArray(obj.center) && Array.isArray(obj.centerRep));
+    assert.ok(obj.motion && obj.motion.periodFrames > 0);
+    assert.equal(obj.framesSprites.length, 1);
+  }
+});
+
+test('workload 2: stage effects cover the 0xa83fa0 channels and tonecurve', () => {
+  const {workloads} = buildCompositorWorkloads();
+  const w = workloads[1];
+  assert.equal(w.objects.length, 8);
+  const keys = new Set(w.objects.flatMap((o) => Object.keys(o.colorProps ?? {})));
+  for (const key of [
+    'mono',
+    'reverse',
+    'bright',
+    'dark',
+    'colorR',
+    'colorG',
+    'colorB',
+    'colorRate',
+  ])
+    assert.ok(keys.has(key), `colorProps must exercise ${key}`);
+  assert.ok(
+    [...keys].some((k) => k.startsWith('add')),
+    'must exercise the add channels',
+  );
+  assert.equal(w.objects.filter((o) => o.tonecurveNo === 1).length, 3);
+  assert.equal(w.stageEffectPresets.length, 4);
+  for (const preset of w.stageEffectPresets)
+    assert.ok(['mono', 'reverse', 'bright', 'dark', 'colorRate'].some((k) => preset[k] > 0));
+});
+
+test('workload 3: all five native blend modes appear twice in order', () => {
+  assert.deepEqual(
+    BLEND_MODES.map(({name, value, cssMixBlendMode}) => [name, value, cssMixBlendMode]),
+    [
+      ['NORMAL', 0, ''],
+      ['ADD', 1, 'plus-lighter'],
+      ['REVSUBTRACT', 2, 'multiply'],
+      ['MULTIPLY', 3, 'multiply'],
+      ['SCREEN', 4, 'screen'],
+    ],
+  );
+  const {workloads} = buildCompositorWorkloads();
+  assert.deepEqual(
+    workloads[2].objects.map((o) => o.blend),
+    [0, 0, 1, 1, 2, 2, 3, 3, 4, 4],
+  );
+});
+
+test('workload 4: nested dst/src clips, mask slot and animated clip edges', () => {
+  const {workloads} = buildCompositorWorkloads();
+  const w = workloads[3];
+  const flat = flattenObjects(w.objects);
+  assert.equal(flat.length, 5);
+  const parent = w.objects[0];
+  assert.deepEqual(parent.clip, [1, 190, 130, 1020, 620]);
+  assert.equal(parent.children.size ?? parent.children.length, 3);
+  assert.ok(flat.some((o) => o.sourceClipEnabled && o.sourceClipBounds?.length === 4));
+  assert.ok(flat.filter((o) => o.mask === 7).length >= 2);
+  const eventKeys = flat.flatMap((o) => (o.intEvents ?? []).map((e) => e.key));
+  assert.ok(eventKeys.includes('dstClip:2'));
+  assert.ok(eventKeys.includes('dstClip:3'));
+  assert.ok(eventKeys.includes('sourceClip:0'));
+  assert.ok(eventKeys.includes('dstClip:0'));
+  // A doubly-clipped child nests a stage-space dst crop over a texture src crop.
+  assert.ok(
+    flat.some(
+      (o) => o.clip?.[0] === 1 && o.sourceClipEnabled && (parent.children ?? []).includes(o),
+    ),
+  );
+});
+
+test('workload 5: 60-particle weather with a child hierarchy', () => {
+  const {workloads} = buildCompositorWorkloads();
+  const w = workloads[4];
+  const weather = w.objects[0];
+  assert.equal(weather.name, 'synthetic/weather');
+  assert.equal(weather.weather.mode, 1);
+  assert.equal(weather.weather.params[0], 60);
+  assert.equal(weather.children.length, 3);
+  assert.equal(flattenObjects(w.objects).length, 5);
+  assert.ok(w.objects[1].framesSprites.length === 1);
+});
+
+test('workload 6: rapid updates cycle cuts and color presets without vsync yield', () => {
+  const {workloads} = buildCompositorWorkloads();
+  const w = workloads[5];
+  assert.equal(w.yieldMode, 'none');
+  assert.equal(w.objects.length, 4);
+  for (const obj of w.objects) {
+    assert.equal(obj.framesSprites.length, 3);
+    assert.equal(obj.colorPresets.length, 4);
+  }
+  for (const other of workloads.slice(0, 5)) assert.equal(other.yieldMode, 'raf');
+});
+
+test('fixture is plain JSON with the mask, tonecurve and native-evidence contract', () => {
+  const fixture = buildCompositorFixture({frames: 12, warmup: 1});
+  assert.equal(fixture.mode, BASELINE_MODE);
+  assert.equal(fixture.frames, 12);
+  assert.equal(fixture.mask.slot, 7);
+  assert.equal(fixture.mask.xEvent.mode, 1);
+  assert.equal(fixture.mask.yEvent.mode, 2);
+  assert.equal(fixture.toneCurve.index, 1);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(fixture)).workloads.map((w) => w.id),
+    EXPECTED_WORKLOAD_IDS,
+  );
+  assert.equal(NATIVE_EVIDENCE.colorShaderStageA, '0xa83fa0');
+  assert.equal(NATIVE_EVIDENCE.colorShaderStageB, '0xa840c0');
+  assert.notEqual(NATIVE_EVIDENCE.colorShaderStageAPush, NATIVE_EVIDENCE.colorShaderStageBPush);
+  for (const va of Object.values(NATIVE_EVIDENCE)) assert.match(va, /^0x[0-9a-f]+$/);
+});
+
+test('pageMain is a self-contained stringifiable probe function', () => {
+  assert.equal(typeof pageMain, 'function');
+  const source = pageMain.toString();
+  assert.match(source, /^async function pageMain/);
+  assert.ok(source.includes('/runtime/engines/siglus/display-compositor.js'));
+  assert.ok(source.includes('siglusDrawObjects'));
+  assert.ok(source.includes('computeColorMatrix') || source.includes('mwnd.js'));
+  // The probe embeds this function text into the page; module-scope helpers
+  // must not be referenced (the in-page summarizer is a local duplicate).
+  assert.ok(!source.includes('buildCompositorWorkloads('));
+  assert.ok(!source.includes('summarizeLatency('));
+  assert.ok(!source.includes('fwndMatrix'));
+});
+
+test('bench source cites native VAs and never references game assets or screenshots', () => {
+  const text = fs.readFileSync(
+    path.join(repoRoot, 'tools/benchmark-siglus-compositor.mjs'),
+    'utf8',
+  );
+  for (const va of [
+    '0xa83fa0',
+    '0xa840c0',
+    '0x7250af',
+    '0x72514f',
+    '0x5fe5b0',
+    '0x5fe6f8',
+    '0x605930',
+    '0x616060',
+  ])
+    assert.ok(text.includes(va), `bench must cite native VA ${va}`);
+  assert.ok(!text.includes('Page.captureScreenshot'));
+  assert.ok(!text.includes('/Volumes/Transcend'));
+  assert.ok(text.includes("from './lib/synthetic-browser-probe.mjs'"));
+  assert.ok(!text.includes("from 'node:child_process'"));
+});
+
+test('scene specs agree with the compiled placement and color-matrix leaves', async () => {
+  const {computeObjectPlacement, computeColorMatrix} =
+    await import('../dist/engines/siglus/mwnd.js');
+  const fixture = buildCompositorFixture();
+  const sprite = fixture.sprites[0];
+  const first =
+    fixture.workloads[0].objects.find((o) => o.spriteIndex === 0) ??
+    fixture.workloads[0].objects[0];
+  const frame = {x: 0, y: 0, centerX: sprite.centerX, centerY: sprite.centerY};
+  const placement = computeObjectPlacement(first, frame);
+  const objectCenter = first.center ?? [0, 0];
+  assert.equal(placement.originX, -sprite.centerX - objectCenter[0]);
+  assert.equal(placement.originY, -sprite.centerY - objectCenter[1]);
+  assert.equal(placement.placedX, first.x + placement.originX);
+  assert.equal(placement.pivotX, sprite.centerX + objectCenter[0] + (first.centerRep?.[0] ?? 0));
+
+  const colored = fixture.workloads[1].objects[0];
+  const matrix = computeColorMatrix(colored.colorProps);
+  assert.equal(typeof matrix, 'string');
+  assert.equal(matrix.trim().split(/\s+/).length, 20);
+  assert.equal(computeColorMatrix({}), undefined);
+});
+
+function syntheticBaseline() {
+  return {
+    available: true,
+    mode: 'dom',
+    workloads: EXPECTED_WORKLOAD_IDS.map((id) => ({
+      id,
+      spriteCount: id === 'transformed-sprites-24' ? 24 : 4,
+      latency: {n: 12, meanMs: 2, p50Ms: 1, p95Ms: 3, p99Ms: 4, framesPerSecond: 500},
+      allocations: {elementsPerFrame: 10, canvasesPerFrame: 5},
+      parity: {
+        pass: true,
+        blendModesObserved: ['multiply', 'plus-lighter', 'screen'],
+      },
+    })),
+  };
+}
+
+test('baseline validator accepts a well-formed document and rejects corruptions', () => {
+  assert.deepEqual(validateCompositorBaseline(syntheticBaseline()), {valid: true, errors: []});
+
+  const mutations = [
+    [(d) => (d.mode = 'webgl'), /mode must be dom/],
+    [(d) => (d.available = false), /available must be true/],
+    [(d) => d.workloads.pop(), /workload ids must be/],
+    [
+      (d) => {
+        d.workloads[0].latency.p50Ms = 99;
+      },
+      /p50 <= p95 <= p99/,
+    ],
+    [(d) => (d.workloads[1].parity.pass = false), /parity\.pass must be true/],
+    [(d) => (d.workloads[2].parity.blendModesObserved = ['multiply']), /must observe plus-lighter/],
+    [(d) => (d.workloads[0].spriteCount = 3), /spriteCount must be at least 24/],
+    [(d) => (d.workloads[3].allocations.canvasesPerFrame = 0), /allocations must report/],
+  ];
+  for (const [mutate, pattern] of mutations) {
+    const doc = syntheticBaseline();
+    mutate(doc);
+    const result = validateCompositorBaseline(doc);
+    assert.equal(result.valid, false);
+    assert.ok(
+      result.errors.some((e) => pattern.test(e)),
+      `${pattern} in ${result.errors.join('; ')}`,
+    );
+  }
+  assert.equal(validateCompositorBaseline(null).valid, false);
+});
+
+test('committed DOM baseline document exists and satisfies the validator', () => {
+  const baselinePath = path.join(repoRoot, 'docs/siglus/benchmarks/compositor-baseline-dom.json');
+  assert.ok(fs.existsSync(baselinePath), 'compositor baseline JSON must be committed');
+  const doc = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
+  const result = validateCompositorBaseline(doc);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.valid, true);
+  assert.equal(doc.mode, 'dom');
+  assert.equal(doc.nativeEvidence?.colorShaderStageA, '0xa83fa0');
+  assert.ok(doc.workloads.every((w) => w.latency.n >= 1 && w.samplesMs?.length === w.latency.n));
+});
