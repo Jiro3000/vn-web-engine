@@ -858,6 +858,42 @@ test('context loss during present restores DOM visibility and records failure', 
   assert.ok(stats.presentFailures >= 1);
   assert.match(stats.fallbackReason, /webgl2 present failed/);
   assert.equal(sprites[0].style.display, '', 'DOM sprite visible again after GL failure');
+  assert.equal(display.webGlCanvas.style.display, 'none', 'GL canvas hidden after GL failure');
+});
+
+test('GL canvas hides during active wipe or quake and returns when clear', async (t) => {
+  const harness = installFakeDom({glAvailable: true});
+  t.after(() => harness.restore());
+  const {display} = makeDisplay(harness, {options: {compositorMode: 'webgl2', now: () => 5500}});
+  t.after(() => {
+    try {
+      display.dispose();
+    } catch {}
+  });
+  const object = makeSprite('shaken', makeGraphic());
+  await display.show([object], 0, () => {});
+  const sprites = markedSprites(display);
+  assert.equal(display.webGlCanvas.style.display, '', 'GL canvas visible on steady present');
+  assert.equal(sprites[0].style.display, 'none', 'DOM sprite hidden on steady present');
+
+  display.wipe = {playState: 'running'};
+  assert.equal(display.presentWebGlScene([object]), true);
+  assert.equal(display.webGlCanvas.style.display, 'none', 'GL canvas hidden during DOM wipe');
+  assert.equal(sprites[0].style.display, '', 'DOM sprite restored during DOM wipe');
+
+  display.wipe = undefined;
+  display.quakes.set(0, {stop() {}});
+  assert.equal(display.presentWebGlScene([object]), true);
+  assert.equal(display.webGlCanvas.style.display, 'none', 'GL canvas hidden during DOM quake');
+  assert.equal(sprites[0].style.display, '', 'DOM sprite restored during DOM quake');
+
+  display.quakes.clear();
+  assert.equal(display.presentWebGlScene([object]), true);
+  assert.equal(display.webGlCanvas.style.display, '', 'GL canvas visible again after quake');
+  assert.equal(sprites[0].style.display, 'none', 'DOM sprite hidden again after quake');
+
+  display.dispose();
+  assert.equal(display.webGlCanvas.style.display, 'none', 'GL canvas hidden on dispose');
 });
 
 // --- Captures -----------------------------------------------------------------

@@ -543,8 +543,9 @@ function markedElements(state: SiglusDisplayWebGlState, selector: string): reado
 /**
  * Hide DOM sprite canvases the GPU drew (and the background canvas
  * when the background quad drew). While a wipe or quake owns the DOM
- * animation, or after a failed present, everything is shown again —
- * the DOM path is never left hidden by a stale GL frame.
+ * animation, or after a failed present / disposal, everything DOM-owned
+ * is shown again and the GL canvas itself is hidden so a stale or
+ * un-shaken GL frame never ghosts behind DOM transitions.
  */
 export function syncWebGlDomVisibility(
   state: SiglusDisplayWebGlState,
@@ -555,6 +556,9 @@ export function syncWebGlDomVisibility(
     !state.webglDisposed &&
     state.wipe === undefined &&
     !(state.quakes && state.quakes.size > 0);
+  if (state.webglCanvas?.style) {
+    state.webglCanvas.style.display = hide ? '' : 'none';
+  }
   for (const element of markedElements(state, '[data-siglus-webgl-sprite]')) {
     const name = element.dataset?.siglusWebglSprite;
     if (element.style) element.style.display = hide && name && drawnNames.has(name) ? 'none' : '';
