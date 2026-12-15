@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-15T04:03:07.063Z",
+  "generatedAt": "2026-12-15T04:16:52.048Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -218,7 +218,7 @@
       "understood": 2096,
       "implemented": 2091,
       "statically_verified": 2096,
-      "unit_tested": 1742,
+      "unit_tested": 1798,
       "interaction_tested": 558,
       "mutation_tested": 421,
       "browser_verified": 1279,
@@ -285,7 +285,7 @@
         "understood": 395,
         "implemented": 395,
         "statically_verified": 395,
-        "unit_tested": 339,
+        "unit_tested": 395,
         "interaction_tested": 136,
         "mutation_tested": 132,
         "browser_verified": 280
@@ -2138,6 +2138,7 @@
         "tests/siglus-dom-input-parity.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-g00.test.mjs",
@@ -3317,6 +3318,7 @@
         "tests/siglus-contracts-object-media.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-high-call-batch1.test.mjs",
@@ -3724,6 +3726,7 @@
         "tests/siglus-display-stage.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-g00.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-graphics.test.mjs",
@@ -4474,6 +4477,7 @@
         "tests/siglus-dom-input-parity.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-g00.test.mjs",
@@ -5655,6 +5659,7 @@
         "tests/siglus-display-ui.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-g00.test.mjs",
@@ -6294,6 +6299,7 @@
         "tests/siglus-dom-input-parity.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-graphics.test.mjs",
@@ -8256,6 +8262,7 @@
         "tests/siglus-dom-input-parity.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-g00.test.mjs",
@@ -8494,6 +8501,7 @@
         "tests/siglus-dom-input-parity.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
@@ -8767,6 +8775,7 @@
         "tests/siglus-dom-input-parity.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-g00.test.mjs",
@@ -8979,6 +8988,7 @@
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs",
@@ -9174,6 +9184,7 @@
         "tests/siglus-dom-input-parity.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-graphics.test.mjs",
@@ -9375,6 +9386,7 @@
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
@@ -58714,6 +58726,7 @@
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -75206,6 +75219,7 @@
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -171217,6 +171231,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
@@ -171840,6 +171855,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
@@ -172106,6 +172122,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -174232,6 +174249,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs",
         "tests/siglus-ssr-phase3.test.mjs"
@@ -181111,7 +181129,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -181168,7 +181188,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -183266,7 +183286,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -183323,7 +183345,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -184079,7 +184101,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -184136,7 +184160,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -184341,6 +184365,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -184471,7 +184496,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -184528,7 +184555,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -185232,7 +185259,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -185289,7 +185318,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -185359,7 +185388,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -185416,7 +185447,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -185486,7 +185517,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -185543,7 +185576,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -185613,7 +185646,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -185670,7 +185705,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -186303,7 +186338,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -186360,7 +186397,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -187484,7 +187521,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -187541,7 +187580,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -187992,7 +188031,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -188049,7 +188090,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -189378,7 +189419,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -189435,7 +189478,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -189507,7 +189550,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -189564,7 +189609,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -189636,7 +189681,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -189693,7 +189740,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -193152,7 +193199,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -193209,7 +193258,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -196573,7 +196622,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -196630,7 +196681,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -196965,7 +197016,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -197022,7 +197075,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -197616,7 +197669,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -197673,7 +197728,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -197872,7 +197927,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -197929,7 +197986,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -200324,7 +200381,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -200381,7 +200440,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -200453,7 +200512,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -200510,7 +200571,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -200711,7 +200772,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -200768,7 +200831,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -200837,7 +200900,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -200894,7 +200959,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -200963,7 +201028,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -201020,7 +201087,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -202229,7 +202296,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -202286,7 +202355,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -202358,6 +202427,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-stage-object-props-untested.test.mjs"
       ],
       "nativeEvidence": [
@@ -203841,7 +203911,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -203898,7 +203970,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -204947,7 +205019,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -205004,7 +205078,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -205337,7 +205411,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -205394,7 +205470,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -205467,7 +205543,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -205524,7 +205602,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -206425,7 +206503,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -206482,7 +206562,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -206555,7 +206635,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -206612,7 +206694,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -206685,7 +206767,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -206742,7 +206826,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -206815,7 +206899,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -206872,7 +206958,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -206945,7 +207031,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -207002,7 +207090,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -207201,7 +207289,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -207258,7 +207348,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -208385,7 +208475,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -208442,7 +208534,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -208514,7 +208606,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -208571,7 +208665,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -208643,7 +208737,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -208700,7 +208796,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -208772,7 +208868,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -208829,7 +208927,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -209561,7 +209659,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -209618,7 +209718,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -210352,7 +210452,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -210409,7 +210511,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -210480,7 +210582,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -210537,7 +210641,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -210608,7 +210712,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -210665,7 +210771,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -210736,7 +210842,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -210793,7 +210901,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -210864,7 +210972,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -210921,7 +211031,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -210992,7 +211102,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -211049,7 +211161,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -211927,6 +212039,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-object-properties.test.mjs"
       ],
       "nativeEvidence": [
@@ -212054,7 +212167,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -212111,7 +212226,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -213249,7 +213364,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -213306,7 +213423,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -213376,7 +213493,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -213433,7 +213552,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -215456,7 +215575,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -215513,7 +215634,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -215748,6 +215869,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -216989,7 +217111,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -217046,7 +217170,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -217493,7 +217617,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -217550,7 +217676,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -219327,7 +219453,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -219384,7 +219512,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -219579,7 +219707,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -219636,7 +219766,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -220474,6 +220604,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-object-properties.test.mjs"
       ],
       "nativeEvidence": [
@@ -220601,7 +220732,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -220658,7 +220791,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -220727,7 +220860,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-excall-object-props-untested.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -220784,7 +220919,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -231106,6 +231241,7 @@
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
+        "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs",

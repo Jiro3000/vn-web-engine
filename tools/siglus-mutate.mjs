@@ -84,6 +84,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-object-media-commands.test.mjs',
   'tests/siglus-object-properties.test.mjs',
   'tests/siglus-stage-object-props-untested.test.mjs',
+  'tests/siglus-excall-object-props-untested.test.mjs',
   'tests/siglus-stage-object-cmds-untested-b1.test.mjs',
   'tests/siglus-stage-object-cmds-untested-b2.test.mjs',
   'tests/siglus-stage-object-cmds-untested-b3.test.mjs',
@@ -10780,6 +10781,191 @@ export const MUTATION_CATALOG = [
       'object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];',
     replacement:
       'object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(4) | 0, n(3) | 0];',
+  },
+  // --- excallobj (slice 10-excall-stage-object-props-all56) ---
+  {
+    id: 'excallobj.alloc-guard-systemcall',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'EXCALL allocation guard (native +0x868 byte at 0x54d089) must admit the system-call bypass; dropping it breaks syscom-time writes',
+    target: 'if (!state.excallAllocated && !state.systemCallActive && !state.systemObjects) return;',
+    replacement: 'if (!state.excallAllocated && !state.systemObjects) return;',
+  },
+  {
+    id: 'excallobj.stagepath-idx0-front-to-back',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'siglusStagePath [65,-1,0,1,...] routes to main front [38,...] (0x54d1ec receiver +0x8fc), not back',
+    target: 'if (rest[0] === 1) return [38, ...rest.slice(1)];',
+    replacement: 'if (rest[0] === 1) return [37, ...rest.slice(1)];',
+  },
+  {
+    id: 'excallobj.stagepath-idx0-back-to-front',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'siglusStagePath [65,-1,0,2,...] routes to main back [37,...] (0x54d19e), not front',
+    target: 'if (rest[0] === 2) return [37, ...rest.slice(1)];',
+    replacement: 'if (rest[0] === 2) return [38, ...rest.slice(1)];',
+  },
+  {
+    id: 'excallobj.stagepath-idx0-sel1-to-back',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'siglusStagePath [65,-1,0,0,-1,1,...] routes to main front [38,...], not back',
+    target: 'if (rest[2] === 1) return [38, ...rest.slice(3)];',
+    replacement: 'if (rest[2] === 1) return [37, ...rest.slice(3)];',
+  },
+  {
+    id: 'excallobj.zeroalias-sel0-to-front',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'siglusStagePath [65,0,-1,0,...] routes to excall back [65,2,...], not excall front',
+    target: 'if (path[3] === 0) return [65, 2, ...path.slice(4)];',
+    replacement: 'if (path[3] === 0) return [65, 1, ...path.slice(4)];',
+  },
+  {
+    id: 'excallobj.zeroalias-sel1-to-back',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'siglusStagePath [65,0,-1,1,...] routes to excall front [65,1,...], not excall back',
+    target: 'if (path[3] === 1) return [65, 1, ...path.slice(4)];',
+    replacement: 'if (path[3] === 1) return [65, 2, ...path.slice(4)];',
+  },
+  {
+    id: 'excallobj.address-front-page-swap',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'siglusObjectAddress [65,1,2,...] resolves the front systemObjects page (receiver +0x8fc at 0x54d1ec), not the back page',
+    target: 'if (path[1] === 1) page = state.systemObjects ??= new Map();',
+    replacement: 'if (path[1] === 1) page = state.systemBackObjects ??= new Map();',
+  },
+  {
+    id: 'excallobj.address-back-page-swap',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'siglusObjectAddress [65,2,2,...] resolves the back systemBackObjects page (0x54d19e), not the front page',
+    target: 'else page = state.systemBackObjects ??= new Map();',
+    replacement: 'else page = state.systemObjects ??= new Map();',
+  },
+  {
+    id: 'excallobj.markdirty-front-member',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'siglusMarkObjectsDirty sets the EXCALL system dirty flag only for member 1 (front); member 2 must not touch it',
+    target: '  if (root === 65 && member === 1) {',
+    replacement: '  if (root === 65 && member === 2) {',
+  },
+  {
+    id: 'excallobj.clip-index-shift',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'clip fields 18..22 address clip[property-18] (18=+0x640 setne at 0x559bb0, 19..22 raw rect); shifting by one misplaces every field',
+    target: 'const index = property - 18;',
+    replacement: 'const index = property - 19;',
+  },
+  {
+    id: 'excallobj.wipe-copy-to-wipe-erase',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'wipe_copy (56) stores +0x1b0 (setne at 0x5594a8), not wipe_erase +0x1b4',
+    target: 'if (value !== undefined) object.wipeCopy = Boolean(value);',
+    replacement: 'if (value !== undefined) object.wipeErase = Boolean(value);',
+  },
+  {
+    id: 'excallobj.srcbound-index-shift',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'source-clip bounds 150..153 address bounds[property-150] (+0x6fc/+0x728/+0x754/+0x780); shifting by one misplaces every bound',
+    target: 'const idx = property - 150;',
+    replacement: 'const idx = property - 151;',
+  },
+  {
+    id: 'excallobj.rep-axis-swap',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'x_rep (54) addresses the x offset list (+0x9dc) and y_rep (63) the y list (+0xa98); swapping axes cross-wires them',
+    target: "const axis = property === 54 ? 'x' : property === 63 ? 'y' : 'z';",
+    replacement: "const axis = property === 54 ? 'y' : property === 63 ? 'x' : 'z';",
+  },
+  {
+    id: 'excallobj.rotate-z-to-x',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'rotate_z (17) stores +0x618 (0x559aef); routing it to rotateX corrupts the x rotation',
+    target: "const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateY' : 'rotateZ';",
+    replacement: "const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateY' : 'rotateX';",
+  },
+  {
+    id: 'excallobj.scale-axis-swap',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'scale_x (12) writes scale[0] (+0x53c) preserving scale_y, scale_y (13) writes scale[1]; swapping axes cross-wires them',
+    target: 'object.scale = property === 12 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.scale = property === 12 ? [cur[0], next] : [next, cur[1]];',
+  },
+  {
+    id: 'excallobj.f-bound-off-by-one',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'object.f (111) bound leaf 0x560da0 rejects idx >= size; admitting idx == size expands the flag list',
+    target:
+      '    if (idx < 0 || idx >= flags.length) return 0;\n    if (value !== undefined) flags[idx] = Number(value) | 0;',
+    replacement:
+      '    if (idx < 0 || idx > flags.length) return 0;\n    if (value !== undefined) flags[idx] = Number(value) | 0;',
+  },
+  {
+    id: 'excallobj.modal-front-gate-invert',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'siglusModalFrontObjects exposes the modal front page only while unallocated and frame-action depth differs from system-call depth',
+    target:
+      'if (!state.excallAllocated && state.mainFrameActionDepth !== state.systemCallDepth)',
+    replacement:
+      'if (!state.excallAllocated && state.mainFrameActionDepth === state.systemCallDepth)',
+  },
+  {
+    id: 'excallobj.centerrep-axis-swap',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'excall-object',
+    description:
+      'center_rep_x (9, +0x4b8) writes centerRep[0] preserving y, center_rep_y (10) writes [1]; swapping axes cross-wires them',
+    target: 'object.centerRep = property === 9 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.centerRep = property === 9 ? [cur[0], next] : [next, cur[1]];',
+  },
+  {
+    id: 'excallobj.alloc-command-stays-freed',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'excall-object',
+    description:
+      'excall alloc command ([65,4]) sets the allocated flag and fresh pages; leaving it freed keeps every excall property guarded',
+    target: '      state.excallAllocated = true;\n      state.systemObjects = new Map();',
+    replacement: '      state.excallAllocated = false;\n      state.systemObjects = new Map();',
+  },
+  {
+    id: 'excallobj.free-command-stays-allocated',
+    file: 'src/engines/siglus/player.ts',
+    area: 'excall-object',
+    description:
+      'releaseSystemObjects (native free path via 0x5cb710) clears the allocated flag with the pages; leaving it set reopens guarded writes',
+    target: '      this.excallAllocated = false;\n      this.systemObjects = undefined;',
+    replacement: '      this.excallAllocated = true;\n      this.systemObjects = undefined;',
   },
 
  ];
