@@ -789,7 +789,11 @@ test('excall.stage.mwnd and btnsel route through player.command (0x54d195/0x54d1
   await call([65, 1, 3, -1, 0, 37], 6);
   assert.equal(await call([65, 2, 3, -1, 0, 48]), 6, 'excall set/get open anime type');
   assert.equal(await call([65, 1, 5, 1], 2), 0, 'excall btnsel alloc (0x5666da)');
-  assert.equal(player.btnSelItemsByPage.get(38).length, 2);
+  // EXCALL btnsel items live on the EXCALL stage pages (651/652, like
+  // EXCALL worlds), never on the main front page 38 (0x54d1ec -> 0x566580
+  // member 5 at stage+0x4cc).
+  assert.equal(player.btnSelItemsByPage.get(651).length, 2);
+  assert.equal(player.btnSelItemsByPage.has(38), false);
 });
 
 test('fresh world state round-trips through siglusWorldCommand pages', () => {

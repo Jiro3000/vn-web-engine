@@ -365,7 +365,7 @@ export function siglusObjectAddress(
     else page = state.systemBackObjects ??= new Map();
     index = 3;
   } else if (
-    (path[0] === 37 || path[0] === 38) &&
+    (path[0] === 37 || path[0] === 38 || path[0] === 651 || path[0] === 652) &&
     path[1] === 5 &&
     path[2] === -1 &&
     path[4] === 0
@@ -373,7 +373,9 @@ export function siglusObjectAddress(
     // Native stage member 5 is btnselitem_list (+0x4cc, receiver
     // 0x5556e0; error string tagged "(btnselitem)" at 0xa50e6c) —
     // separate from world_list (member 8, +0x6d4). Element 0 delegates
-    // to the object receiver on item+0xa0 (0x55576d).
+    // to the object receiver on item+0xa0 (0x55576d). Pages 651/652 are
+    // the EXCALL stage owners (0x54d195/0x54d1c7 -> 0x566580 member 5),
+    // mirroring the EXCALL world pages in siglusWorldCommand.
     const item = state.btnSelItemsByPage?.get(path[0])?.[path[3]!];
     if (!item) return {page: new Map(), index: 5, missingParent: true};
     page = item.objects ??= new Map();

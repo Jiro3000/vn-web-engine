@@ -182,7 +182,8 @@ export function visitSiglusMovieObjects(
   }
   if (state.btnSelItemsByPage)
     for (const [root, items] of state.btnSelItemsByPage) {
-      for (const item of items) walk(item?.objects, root === 38 ? 'main' : 'back');
+      for (const item of items)
+        walk(item?.objects, root === 38 ? 'main' : root >= 651 ? 'system' : 'back');
     }
 }
 

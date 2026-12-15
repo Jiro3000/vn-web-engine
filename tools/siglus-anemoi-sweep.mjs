@@ -1034,6 +1034,7 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
     saveGans: () => [],
     saveMovieEffects: () => [],
     saveRectangleEffects: () => [],
+    clearExcallQuakes: () => {},
     async loadStageEffects() {},
     graphicPixelChannel: () => 255,
     async graphicCutCount(name) {

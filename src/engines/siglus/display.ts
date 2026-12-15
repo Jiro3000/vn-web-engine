@@ -121,6 +121,7 @@ import {
   siglusQuakeEaseIn,
   siglusQuakeEaseOut,
   siglusQuakeRemainingMs,
+  siglusClearExcallQuakes,
   siglusClearQuakes,
   siglusRestoreQuakes,
   siglusSaveQuakes,
@@ -149,6 +150,7 @@ export {
   siglusQuakeEaseIn,
   siglusQuakeEaseOut,
   siglusQuakeRemainingMs,
+  siglusClearExcallQuakes,
   siglusClearQuakes,
   siglusRestoreQuakes,
   siglusSaveQuakes,
@@ -3185,6 +3187,12 @@ export class SiglusDisplay {
   /** Cancel every live quake animation and entry (display-quake.ts). */
   clearQuakes(): void {
     siglusClearQuakes(this as unknown as SiglusDisplayQuakeState);
+    siglusMarkWebGlQuakesDirty(this as unknown as SiglusDisplayWebGlState);
+  }
+
+  /** Cancel only EXCALL-container quakes on EXCALL alloc/free (0x5cb710). */
+  clearExcallQuakes(): void {
+    siglusClearExcallQuakes(this as unknown as SiglusDisplayQuakeState);
     siglusMarkWebGlQuakesDirty(this as unknown as SiglusDisplayWebGlState);
   }
 

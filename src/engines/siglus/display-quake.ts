@@ -118,6 +118,17 @@ function quakeMap(state: SiglusDisplayQuakeState): Map<string, SiglusQuakeEntry>
   return state.quakes;
 }
 
+/**
+ * EXCALL stage quake containers (`65.1.7` / `65.2.7`): the native EXCALL
+ * stage quake lists (+0x844 in stage dispatcher 0x566580) live in the
+ * G_excall stage group destroyed by the free leaf 0x5cb710 (vector at
+ * [esi+0x6b8] via 0x5cbcf0 at 0x5cb8e1), outside the saved story slot —
+ * the same partition disc-124 established for EXCALL frame actions.
+ */
+function isExcallQuakeContainer(container: string): boolean {
+  return container === 'excall-back' || container === 'excall-front';
+}
+
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
@@ -927,6 +938,10 @@ export function siglusSaveQuakes(
     const separator = key.lastIndexOf(':');
     const slot = separator > 0 ? Number(key.slice(separator + 1)) : Number(key);
     const container = separator > 0 ? key.slice(0, separator) : 'screen';
+    // EXCALL quakes live outside the saved story slot (native free leaf
+    // 0x5cb710 destroys the EXCALL stage group at 0x5cb8e1): never
+    // serialize them into a story checkpoint.
+    if (isExcallQuakeContainer(container)) continue;
     if (!Number.isInteger(slot)) continue;
     const ending = entry.ending === true;
     out.push({
@@ -984,6 +999,25 @@ export function siglusClearQuakes(state: SiglusDisplayQuakeState): void {
 }
 
 /**
+ * Cancel only the EXCALL-container quake entries (`excall-back` /
+ * `excall-front`), leaving screen/back/front story quakes untouched.
+ * Native free leaf 0x5cb710 destroys the EXCALL stage group (vector at
+ * [esi+0x6b8] via 0x5cbcf0 at 0x5cb8e1), whose stage quake lists
+ * (+0x844) die with it; a stale EXCALL entry would otherwise keep
+ * shaking the main stage through `siglusResolveWebGlLiveQuakes`.
+ */
+export function siglusClearExcallQuakes(state: SiglusDisplayQuakeState): void {
+  const quakes = quakeMap(state);
+  for (const [key, entry] of [...quakes]) {
+    const separator = key.lastIndexOf(':');
+    const container = separator > 0 ? key.slice(0, separator) : 'screen';
+    if (!isExcallQuakeContainer(container)) continue;
+    cancelQuakeEntryAnimations(entry);
+    quakes.delete(key);
+  }
+}
+
+/**
  * Rebuild saved quakes at `now` (presenter clock): restart each spec
  * through the normal start leaves, then rebase the frame-spec anchor
  * to `now - elapsed` and seek the WAAPI animation to the same elapsed
@@ -1000,6 +1034,10 @@ export function siglusRestoreQuakes(
   if (!saved?.length || !Number.isFinite(now)) return;
   for (const checkpoint of saved) {
     const {slot, container, spec} = checkpoint;
+    // EXCALL quakes are outside the story slot (free leaf 0x5cb710
+    // destroys the EXCALL stage group): a legacy blob carrying them
+    // must not resurrect a shake onto the restored page.
+    if (isExcallQuakeContainer(container)) continue;
     if (!Number.isInteger(slot) || !spec) continue;
     if (spec.type === 'steps') {
       if (!spec.steps?.length) continue;

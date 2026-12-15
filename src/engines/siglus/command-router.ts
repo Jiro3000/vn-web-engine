@@ -175,6 +175,7 @@ export interface SiglusCommandRouterState {
   systemCounters: Map<number, RealCounter>;
   system: Map<number, number>;
   worldsByPage?: Map<number, SiglusWorld[]>;
+  btnSelItemsByPage?: Map<number, {name: string; objects?: Map<number, DrawObject>}[]>;
   backButtonGroups: Map<number, SiglusPendingGroup>;
   shareCapture?: Uint8Array;
   unhandledCommands: Map<string, {count: number; scene: string; line: number}>;
@@ -1003,9 +1004,14 @@ export async function siglusDispatchCommand(
       if (mwndResult !== undefined) return mwndResult;
     }
     if ((member === 1 || member === 2) && path[2] === 5) {
-      // 1.1.141.3 0x54d195/0x54d1c7 -> 0x566580 (member 5 = btnselitem_list -> 0x5556e0)
-      const btnPath = [38, 5, ...path.slice(3)];
-      return siglusBtnSelCommand(state as unknown as SiglusMwndCommandsState, 38, btnPath, args, {
+      // 1.1.141.3 0x54d195/0x54d1c7 -> 0x566580 (member 5 = btnselitem_list -> 0x5556e0
+      // at stage+0x4cc, 0x5666e3): the EXCALL stage owns its btnsel items, so they
+      // live on the EXCALL world pages 651/652 (member+650, like member 8 worlds)
+      // instead of overwriting the main front page 38. The zero-alias
+      // [65,-1,0,1,5,...] form still aliases main front via siglusStagePath.
+      const btnPage = 650 + member;
+      const btnPath = [btnPage, 5, ...path.slice(3)];
+      return siglusBtnSelCommand(state as unknown as SiglusMwndCommandsState, btnPage, btnPath, args, {
         ...command,
         path: btnPath,
       });
@@ -1030,9 +1036,14 @@ export async function siglusDispatchCommand(
       state.excallFlagSize = undefined;
       state.worldsByPage?.delete(651);
       state.worldsByPage?.delete(652);
+      state.btnSelItemsByPage?.delete(651);
+      state.btnSelItemsByPage?.delete(652);
       for (const key of [...(state.stageEffects?.keys() ?? [])]) {
         if (key.startsWith('65.')) state.stageEffects.delete(key);
       }
+      // Fresh EXCALL partition: no EXCALL quake may shake the new menu
+      // (native alloc leaf 0x5cb5f0 stage construction, 0x566580 member 7).
+      state.display.clearExcallQuakes?.();
       return 0;
     }
     if (path.length === 2 && member === 5) {

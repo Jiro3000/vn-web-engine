@@ -798,6 +798,7 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
     presenterNow: () => performance.now(),
     saveQuakes: () => undefined,
     clearQuakes: () => {},
+    clearExcallQuakes: () => {},
     restoreQuakes: () => {},
     async loadStageEffects() {},
     graphicPixelChannel: () => 255,

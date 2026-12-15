@@ -1698,9 +1698,14 @@ export class SiglusPlayer {
       releaseExcallButtonGroups(this as unknown as SiglusButtonGroupState);
       this.worldsByPage?.delete(651);
       this.worldsByPage?.delete(652);
+      this.btnSelItemsByPage?.delete(651);
+      this.btnSelItemsByPage?.delete(652);
       for (const key of [...(this.stageEffects?.keys() ?? [])]) {
         if (key.startsWith('65.')) this.stageEffects.delete(key);
       }
+      // EXCALL stage quakes die with the stage group (native free leaf
+      // 0x5cb710 -> stage destructor 0x5cbcf0 at 0x5cb8e1).
+      this.display.clearExcallQuakes?.();
       this.display.clearSystemObjects();
       this.display.syncObjectButtonGroups(this.activeGroups);
       this.releaseUnusedObjectMovies();

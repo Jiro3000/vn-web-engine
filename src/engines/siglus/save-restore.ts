@@ -699,13 +699,28 @@ export function siglusCaptureSave(
     : undefined;
   const history = savedHistory?.history;
   const historyPoints: [number, HistoryPoint][] = savedHistory?.historyPoints ?? [];
+  // EXCALL partition (world pages 651/652, effect slots 65.*, btnsel pages
+  // 651/652) lives outside the saved story slot: native load re-inits
+  // G_excall (0x6321f0 -> 0x5bb740), the free leaf 0x5cb710 destroys the
+  // EXCALL stage group, and EXCALL frame actions already exclude
+  // themselves from this checkpoint (disc-124). A story save taken while
+  // the system menu is up must not resurrect EXCALL stage state on load.
+  const savedWorldEntries = state.worldsByPage?.size
+    ? [...state.worldsByPage].filter(([page]) => page !== 651 && page !== 652)
+    : [];
+  const savedBtnSelEntries = state.btnSelItemsByPage?.size
+    ? [...state.btnSelItemsByPage].filter(([page]) => page !== 651 && page !== 652)
+    : [];
+  const savedStageEffectEntries = [...state.stageEffects].filter(
+    ([key]) => !key.startsWith('65.'),
+  );
   return {
     version: 1,
     vm: state.vm.checkpoint(commandResult),
     stage: [...state.stageProperties],
     message: state.display.saveMessage(),
-    worlds: state.worldsByPage?.size
-      ? [...state.worldsByPage].map(
+    worlds: savedWorldEntries.length
+      ? savedWorldEntries.map(
           ([page, worlds]) =>
             [
               page,
@@ -746,8 +761,8 @@ export function siglusCaptureSave(
             ] as [number, SiglusWorldSave[]],
         )
       : undefined,
-    btnSelItems: state.btnSelItemsByPage?.size
-      ? [...state.btnSelItemsByPage].map(
+    btnSelItems: savedBtnSelEntries.length
+      ? savedBtnSelEntries.map(
           ([page, items]) =>
             [
               page,
@@ -899,12 +914,13 @@ export function siglusCaptureSave(
           ]
         : undefined,
     frameActions: captureFrameActionsOf(state, now),
-    stageEffects: state.stageEffects.size
-      ? [...state.stageEffects].map(([k, v]) => [k, [...v.props]])
+    stageEffects: savedStageEffectEntries.length
+      ? savedStageEffectEntries.map(([k, v]) => [k, [...v.props]] as [string, [number, number][]])
       : undefined,
     stageEffectEvents: (() => {
       const out: NonNullable<PlayerSave['stageEffectEvents']> = [];
       for (const [k, v] of state.stageEffects) {
+        if (k.startsWith('65.')) continue;
         const evs: NonNullable<PlayerSave['stageEffectEvents']>[number][1] = [];
         for (const [prop, ev] of v.events) {
           const elapsed = Math.max(0, now - ev.started);
@@ -1257,6 +1273,10 @@ export async function siglusRestoreSave(
   const restoreNow = state.display.presenterNow?.() ?? performance.now();
   (state.worldsByPage ??= new Map()).clear();
   for (const [page, worlds] of save.worlds ?? []) {
+    // EXCALL world pages (651/652) are outside the story slot: a legacy
+    // blob carrying them must not resurrect EXCALL worlds after the
+    // load-time G_excall reinit already freed the partition.
+    if (page === 651 || page === 652) continue;
     const restored: SiglusWorld[] = [];
     for (const w of worlds) {
       restored.push({
@@ -1290,6 +1310,7 @@ export async function siglusRestoreSave(
   }
   (state.btnSelItemsByPage ??= new Map()).clear();
   for (const [page, items] of save.btnSelItems ?? []) {
+    if (page === 651 || page === 652) continue;
     const restored: {name: string; objects?: Map<number, DrawObject>}[] = [];
     for (const item of items) {
       restored.push({
@@ -1392,6 +1413,7 @@ export async function siglusRestoreSave(
   state.stageEffects.clear();
   const savedEffectEvents = new Map(save.stageEffectEvents ?? []);
   for (const [key, entries] of save.stageEffects ?? []) {
+    if (key.startsWith('65.')) continue;
     const props = new Map(entries);
     const events = new Map<number, ObjectIntEvent>();
     for (const [prop, savedEv] of savedEffectEvents.get(key) ?? []) {
