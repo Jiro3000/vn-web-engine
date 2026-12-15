@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-15T16:34:05.028Z",
+  "generatedAt": "2026-12-15T17:20:06.063Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -219,7 +219,7 @@
       "implemented": 2091,
       "statically_verified": 2096,
       "unit_tested": 2096,
-      "interaction_tested": 560,
+      "interaction_tested": 695,
       "mutation_tested": 628,
       "browser_verified": 1279,
       "total": 2096,
@@ -270,7 +270,7 @@
         "implemented": 1262,
         "statically_verified": 1266,
         "unit_tested": 1266,
-        "interaction_tested": 293,
+        "interaction_tested": 373,
         "mutation_tested": 399,
         "browser_verified": 791
       },
@@ -286,7 +286,7 @@
         "implemented": 395,
         "statically_verified": 395,
         "unit_tested": 395,
-        "interaction_tested": 136,
+        "interaction_tested": 188,
         "mutation_tested": 157,
         "browser_verified": 280
       },
@@ -302,7 +302,7 @@
         "implemented": 380,
         "statically_verified": 380,
         "unit_tested": 380,
-        "interaction_tested": 91,
+        "interaction_tested": 94,
         "mutation_tested": 29,
         "browser_verified": 171
       }
@@ -1405,6 +1405,7 @@
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs",
         "tests/siglus-fortune-angelbeats-save-equivalence.test.mjs",
@@ -2139,6 +2140,7 @@
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
@@ -2853,6 +2855,7 @@
       "testLinks": [
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-namae-cgtable.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -3047,6 +3050,7 @@
         "tests/siglus-contracts-mwnd-selbtn.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
@@ -3360,6 +3364,7 @@
         "tests/siglus-contracts-excall-input.test.mjs",
         "tests/siglus-contracts-object-core.test.mjs",
         "tests/siglus-contracts-object-media.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs",
@@ -3541,6 +3546,7 @@
         "tests/siglus-contracts-mwnd-selbtn.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
@@ -3786,6 +3792,7 @@
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
         "tests/siglus-display-input.test.mjs",
         "tests/siglus-display-object-render.test.mjs",
@@ -3995,6 +4002,7 @@
         "tests/siglus-contracts-effects-composition.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-display-input.test.mjs",
         "tests/siglus-display-masks.test.mjs",
@@ -4171,6 +4179,7 @@
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-effects-composition.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b2.test.mjs",
@@ -4541,6 +4550,7 @@
         "tests/siglus-contracts-global-script.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
@@ -4962,6 +4972,7 @@
         "tests/siglus-contracts-global-script.test.mjs",
         "tests/siglus-contracts-mwnd-selbtn.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
@@ -5159,6 +5170,7 @@
         "tests/siglus-contracts-global-script.test.mjs",
         "tests/siglus-contracts-object-core.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
@@ -5543,6 +5555,7 @@
         "tests/siglus-contracts-global-script.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-input.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
@@ -5759,6 +5772,7 @@
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
@@ -6166,6 +6180,7 @@
         "tests/siglus-contracts-object-media.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-display-masks.test.mjs",
         "tests/siglus-display-message-flow.test.mjs",
@@ -6417,6 +6432,7 @@
         "tests/siglus-contracts-object-media.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
@@ -6954,6 +6970,7 @@
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-fortune-angelbeats-save-equivalence.test.mjs",
         "tests/siglus-gameexe-remaining-143-coverage.test.mjs",
@@ -7153,6 +7170,7 @@
         "tests/siglus-audio-lifecycle-equivalence.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -7665,6 +7683,7 @@
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-display-quake.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs",
         "tests/siglus-fortune-angelbeats-save-equivalence.test.mjs",
@@ -8002,6 +8021,7 @@
         "tests/siglus-contracts-effects-composition.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-display-graphics.test.mjs",
         "tests/siglus-display-quake.test.mjs",
@@ -8208,6 +8228,7 @@
         "tests/siglus-contracts-global-script.test.mjs",
         "tests/siglus-contracts-mwnd-selbtn.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
@@ -8424,6 +8445,7 @@
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
@@ -8676,6 +8698,7 @@
         "tests/siglus-contracts-object-media.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
@@ -8963,6 +8986,7 @@
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
@@ -9203,6 +9227,7 @@
         "tests/siglus-contracts-global-script.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs",
@@ -9403,6 +9428,7 @@
         "tests/siglus-contracts-object-media.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
         "tests/siglus-display-input.test.mjs",
@@ -9624,6 +9650,7 @@
         "tests/siglus-contracts-mwnd-selbtn.test.mjs",
         "tests/siglus-contracts-object-core.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
@@ -11276,6 +11303,7 @@
       ],
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-system-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -11314,7 +11342,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -11364,7 +11392,8 @@
       ],
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
-        "tests/siglus-contracts-global-script.test.mjs"
+        "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -11402,7 +11431,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -12037,6 +12066,7 @@
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -12219,6 +12249,7 @@
         "tests/siglus-audio-dispatch.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-subsystems.test.mjs"
@@ -12399,7 +12430,8 @@
       ],
       "testLinks": [
         "tests/siglus-audio-dispatch.test.mjs",
-        "tests/siglus-audit-invariants.test.mjs"
+        "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -12445,7 +12477,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -12522,6 +12554,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-object-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -12589,7 +12622,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -12639,7 +12672,8 @@
       ],
       "testLinks": [
         "tests/siglus-audio-dispatch.test.mjs",
-        "tests/siglus-audit-invariants.test.mjs"
+        "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -12677,7 +12711,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -13449,6 +13483,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b1.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b2.test.mjs",
         "tests/siglus-object-commands.test.mjs",
@@ -13520,7 +13555,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -13560,6 +13595,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -13605,7 +13641,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -13763,6 +13799,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -13808,7 +13845,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -13961,6 +13998,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -14006,7 +14044,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -14071,6 +14109,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -14133,7 +14172,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -15643,7 +15682,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audio-checkpoint.test.mjs"
+        "tests/siglus-audio-checkpoint.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -15710,7 +15750,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -15959,6 +15999,7 @@
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-graphics.test.mjs"
       ],
@@ -16168,6 +16209,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-object-commands.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b1.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -16309,6 +16351,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch1.test.mjs"
       ],
       "nativeEvidence": [
@@ -16382,7 +16425,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -16574,6 +16617,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -16647,7 +16691,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -17270,6 +17314,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -17343,7 +17388,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -17712,6 +17757,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch1.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b1.test.mjs"
       ],
@@ -17780,7 +17826,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -17853,6 +17899,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -17926,7 +17973,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -18208,7 +18255,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-contracts-audio.test.mjs"
+        "tests/siglus-contracts-audio.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -18259,7 +18307,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -18820,6 +18868,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b1.test.mjs",
         "tests/siglus-high-call-batch1.test.mjs"
       ],
@@ -18888,7 +18937,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -19081,7 +19130,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-anemoi-parity-1.test.mjs"
+        "tests/siglus-anemoi-parity-1.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -19142,7 +19192,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -19279,6 +19329,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -19317,7 +19368,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -19394,6 +19445,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b1.test.mjs"
       ],
       "nativeEvidence": [
@@ -19461,7 +19513,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -19512,6 +19564,7 @@
       "testLinks": [
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -19800,6 +19853,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b1.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b2.test.mjs",
@@ -19870,7 +19924,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -20059,6 +20113,7 @@
       ],
       "testLinks": [
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -20126,7 +20181,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -20296,7 +20351,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-contracts-audio.test.mjs"
+        "tests/siglus-contracts-audio.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -20347,7 +20403,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -20920,6 +20976,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -20987,7 +21044,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -21059,6 +21116,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -21126,7 +21184,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -21190,6 +21248,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-audit-invariants.test.mjs"
       ],
       "nativeEvidence": [
@@ -21252,7 +21311,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -21315,7 +21374,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audio-checkpoint.test.mjs"
+        "tests/siglus-audio-checkpoint.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -21377,7 +21437,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -22126,6 +22186,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -22193,7 +22254,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -22506,6 +22567,7 @@
       ],
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -22634,6 +22696,7 @@
       "testLinks": [
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs",
         "tests/siglus-subsystems.test.mjs"
       ],
@@ -22773,6 +22836,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b1.test.mjs",
         "tests/siglus-object-commands.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b1.test.mjs"
@@ -22842,7 +22906,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -23018,6 +23082,7 @@
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-object-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -23085,7 +23150,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -23161,6 +23226,7 @@
       ],
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-object-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -23228,7 +23294,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -23700,6 +23766,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b2.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
@@ -23768,7 +23835,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -24056,6 +24123,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b1.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b2.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
@@ -24125,7 +24193,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -24542,6 +24610,7 @@
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -24631,6 +24700,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs"
       ],
       "nativeEvidence": [
@@ -24676,7 +24746,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -25326,6 +25396,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -25372,7 +25443,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -25562,7 +25633,8 @@
       ],
       "testLinks": [
         "tests/siglus-audio-dispatch.test.mjs",
-        "tests/siglus-contracts-audio.test.mjs"
+        "tests/siglus-contracts-audio.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -25608,7 +25680,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -25658,6 +25730,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -25768,7 +25841,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audio-checkpoint.test.mjs"
+        "tests/siglus-audio-checkpoint.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -25830,7 +25904,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -26110,6 +26184,7 @@
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -26232,6 +26307,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-audit-invariants.test.mjs"
       ],
       "nativeEvidence": [
@@ -26299,7 +26375,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -26761,6 +26837,7 @@
       ],
       "testLinks": [
         "tests/siglus-anemoi-parity-1.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-object-media-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -26828,7 +26905,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -27419,6 +27496,7 @@
       ],
       "testLinks": [
         "tests/siglus-anemoi-scene-sweep.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -27704,6 +27782,7 @@
       "testLinks": [
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b2.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b3.test.mjs"
@@ -27773,7 +27852,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -28435,7 +28514,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-contracts-global-script.test.mjs"
+        "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -28481,7 +28561,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -28935,7 +29015,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audit-invariants.test.mjs"
+        "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -29008,7 +29089,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -29275,6 +29356,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b2.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-audit-invariants.test.mjs"
@@ -29669,6 +29751,7 @@
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-backlog-quickload-equivalence.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -29731,7 +29814,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -30431,6 +30514,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -30646,7 +30730,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-contracts-global-script.test.mjs"
+        "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -30692,7 +30777,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -32045,6 +32130,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -32107,7 +32193,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -32156,7 +32242,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-contracts-global-script.test.mjs"
+        "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -32202,7 +32289,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -32251,7 +32338,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-contracts-global-script.test.mjs"
+        "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -32297,7 +32385,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -32885,6 +32973,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -32947,7 +33036,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -33615,6 +33704,7 @@
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -34032,6 +34122,7 @@
       "testLinks": [
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -34094,7 +34185,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -34404,6 +34495,7 @@
       ],
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -34477,7 +34569,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -34977,6 +35069,7 @@
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-subsystems.test.mjs"
       ],
       "nativeEvidence": [
@@ -38392,6 +38485,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b1.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b2.test.mjs",
         "tests/siglus-audit-invariants.test.mjs"
@@ -38461,7 +38555,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -39977,6 +40071,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -43737,6 +43832,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b1.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b1.test.mjs"
       ],
@@ -43805,7 +43901,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -49234,6 +49330,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
       ],
@@ -49297,7 +49394,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -50647,6 +50744,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -50709,7 +50807,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -51119,6 +51217,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
@@ -53668,6 +53767,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -53741,7 +53841,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -55564,6 +55664,7 @@
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -59084,6 +59185,7 @@
       "testLinks": [
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs",
         "tests/siglus-excall-object-props-untested.test.mjs",
@@ -59215,6 +59317,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
       ],
@@ -59278,7 +59381,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
       },
@@ -59343,6 +59446,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
@@ -67102,6 +67206,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -67164,7 +67269,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -67354,6 +67459,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -67416,7 +67522,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -72432,6 +72538,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs"
       ],
       "nativeEvidence": [
@@ -72504,7 +72611,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -73429,6 +73536,7 @@
       ],
       "testLinks": [
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -75759,6 +75867,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b1.test.mjs"
       ],
       "nativeEvidence": [
@@ -75826,7 +75935,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -77404,6 +77513,7 @@
       ],
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -77477,7 +77587,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -81986,6 +82096,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs"
       ],
@@ -82059,7 +82170,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -83543,6 +83654,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-audit-invariants.test.mjs"
       ],
@@ -83606,7 +83718,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -84508,6 +84620,7 @@
       ],
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -84590,7 +84703,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -87219,6 +87332,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
       ],
@@ -87282,7 +87396,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -87347,6 +87461,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
       ],
@@ -87410,7 +87525,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -91215,6 +91330,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-syscom-config.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -91277,7 +91393,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -99390,6 +99506,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b1.test.mjs"
       ],
       "nativeEvidence": [
@@ -99463,7 +99580,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -102530,6 +102647,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -102603,7 +102721,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -105257,7 +105375,8 @@
       "testLinks": [
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
-        "tests/siglus-contracts-global-script.test.mjs"
+        "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -105303,7 +105422,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
       },
@@ -111787,6 +111906,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs"
       ],
       "nativeEvidence": [
@@ -111859,7 +111979,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -112187,7 +112307,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-anemoi-scene-sweep.test.mjs"
+        "tests/siglus-anemoi-scene-sweep.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -112254,7 +112375,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -115202,7 +115323,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audio-checkpoint.test.mjs"
+        "tests/siglus-audio-checkpoint.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -122969,6 +123091,7 @@
       "testLinks": [
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs"
       ],
@@ -123061,7 +123184,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
       },
@@ -123225,7 +123348,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-anemoi-scene-sweep.test.mjs"
+        "tests/siglus-anemoi-scene-sweep.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -123292,7 +123416,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -134287,6 +134411,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b2.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-audit-invariants.test.mjs"
@@ -137242,7 +137367,8 @@
       ],
       "testLinks": [
         "tests/siglus-audio-checkpoint.test.mjs",
-        "tests/siglus-command-router.test.mjs"
+        "tests/siglus-command-router.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -137652,7 +137778,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -137690,7 +137817,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
       },
@@ -137828,7 +137955,8 @@
       ],
       "testLinks": [
         "tests/siglus-audio-checkpoint.test.mjs",
-        "tests/siglus-contracts-audio.test.mjs"
+        "tests/siglus-contracts-audio.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -138150,7 +138278,8 @@
       ],
       "testLinks": [
         "tests/siglus-audio-checkpoint.test.mjs",
-        "tests/siglus-audio-dispatch.test.mjs"
+        "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -139608,6 +139737,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs"
       ],
       "nativeEvidence": [
@@ -139680,7 +139810,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -142056,6 +142186,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b2.test.mjs"
       ],
       "nativeEvidence": [
@@ -142129,7 +142260,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -149290,6 +149421,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-audit-invariants.test.mjs"
       ],
@@ -151825,6 +151957,7 @@
       ],
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -151925,7 +152058,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -151983,6 +152116,7 @@
       ],
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -159445,6 +159579,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b1.test.mjs",
         "tests/siglus-hoshiori-pe.test.mjs"
       ],
@@ -159513,7 +159648,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -170613,6 +170748,7 @@
       ],
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
@@ -170913,6 +171049,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
@@ -170975,7 +171112,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -171111,6 +171248,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs",
@@ -171165,7 +171303,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -171208,6 +171346,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
@@ -171270,7 +171409,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -171518,6 +171657,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
@@ -171580,7 +171720,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -171623,6 +171763,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
@@ -171685,7 +171826,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -171761,6 +171902,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -171820,7 +171962,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -171896,6 +172038,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
@@ -171957,7 +172100,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -172000,6 +172143,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
@@ -172074,7 +172218,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -172117,6 +172261,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
@@ -172191,7 +172336,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -172234,6 +172379,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
@@ -172308,7 +172454,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -172520,6 +172666,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
@@ -172581,7 +172728,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -172657,6 +172804,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs",
         "tests/siglus-stage-object-props-untested.test.mjs"
       ],
@@ -172717,7 +172865,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -172787,6 +172935,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
@@ -172847,7 +172996,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -173026,6 +173175,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
@@ -173100,7 +173250,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -173274,6 +173424,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -173333,7 +173484,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -173376,6 +173527,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-hoshiori-pe.test.mjs"
@@ -173450,7 +173602,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -173493,6 +173645,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
@@ -173566,7 +173719,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -173641,6 +173794,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -173700,7 +173854,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -173743,6 +173897,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
@@ -173816,7 +173971,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -174282,6 +174437,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs",
         "tests/siglus-ssr-phase3.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
@@ -174642,6 +174798,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-hoshiori-pe.test.mjs"
       ],
       "nativeEvidence": [
@@ -174701,7 +174858,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -174778,6 +174935,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-ssr-phase3.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
@@ -174915,6 +175073,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs",
@@ -174977,7 +175136,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -175049,6 +175208,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -175108,7 +175268,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -175287,6 +175447,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-hoshiori-pe.test.mjs"
       ],
@@ -175360,7 +175521,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -175679,6 +175840,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -175738,7 +175900,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -176046,6 +176208,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-hoshiori-pe.test.mjs"
       ],
@@ -176119,7 +176282,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -176196,6 +176359,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-stage-object-props-untested.test.mjs"
       ],
@@ -176256,7 +176420,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -176964,6 +177128,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -177023,7 +177188,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -177225,6 +177390,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -177284,7 +177450,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -178258,7 +178424,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-contracts-object-core.test.mjs"
+        "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -178317,7 +178484,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -178526,6 +178693,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-stage-object-props-untested.test.mjs"
       ],
@@ -178586,7 +178754,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -178660,6 +178828,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs"
       ],
       "nativeEvidence": [
@@ -178719,7 +178888,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -178792,6 +178961,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-stage-object-props-untested.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
@@ -178929,6 +179099,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-stage-object-props-untested.test.mjs"
@@ -178990,7 +179161,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -180051,6 +180222,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stage-object-props-untested.test.mjs",
         "tests/siglus-hoshiori-pe.test.mjs"
       ],
@@ -180111,7 +180283,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -181207,6 +181379,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -181266,7 +181439,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -181340,6 +181513,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -181435,7 +181609,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -181508,6 +181682,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-hoshiori-pe.test.mjs"
       ],
       "nativeEvidence": [
@@ -181603,7 +181778,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -182515,6 +182690,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -182587,7 +182763,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -182887,6 +183063,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -182959,7 +183136,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -183355,6 +183532,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -183427,7 +183605,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -184615,6 +184793,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -184700,7 +184879,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -187393,6 +187572,7 @@
       ],
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs",
         "tests/siglus-object-properties.test.mjs"
       ],
@@ -187479,7 +187659,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -189795,6 +189975,7 @@
       ],
       "testLinks": [
         "tests/siglus-anemoi-scene-sweep.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -189928,6 +190109,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -193966,6 +194148,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs"
       ],
@@ -194039,7 +194222,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -194241,6 +194424,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-ssr-phase3.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -196341,6 +196525,7 @@
       ],
       "testLinks": [
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -197556,6 +197741,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -199504,6 +199690,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -203097,6 +203284,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-stage-object-props-untested.test.mjs"
       ],
@@ -203157,7 +203345,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -203484,6 +203672,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs"
       ],
       "nativeEvidence": [
@@ -203543,7 +203732,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -205272,7 +205461,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audit-invariants.test.mjs"
+        "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -205357,7 +205547,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -210721,6 +210911,7 @@
       "testLinks": [
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs",
         "tests/siglus-object-properties.test.mjs"
       ],
@@ -210781,7 +210972,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -212709,6 +212900,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-object-properties.test.mjs"
       ],
@@ -212769,7 +212961,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -216540,6 +216732,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
@@ -216600,7 +216793,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -216876,6 +217069,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -217035,6 +217229,7 @@
       "testLinks": [
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-object-properties.test.mjs"
       ],
       "nativeEvidence": [
@@ -217094,7 +217289,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -219869,6 +220064,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stage-object-props-untested.test.mjs"
       ],
       "nativeEvidence": [
@@ -219928,7 +220124,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": false
       },
@@ -221147,6 +221343,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stage-object-props-untested.test.mjs"
       ],
       "nativeEvidence": [
@@ -221206,7 +221403,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -221275,6 +221472,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-props-untested.test.mjs",
         "tests/siglus-object-properties.test.mjs"
       ],
@@ -221335,7 +221533,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": false
       },
@@ -225136,6 +225334,7 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-audio-lifecycle-equivalence.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-mwnd-flow.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs"
@@ -225189,7 +225388,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -225666,6 +225865,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs"
       ],
       "allowlistedNonRuntime": false,
@@ -225717,7 +225917,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -225757,6 +225957,7 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-anemoi-gameexe.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs"
       ],
       "allowlistedNonRuntime": false,
@@ -225808,7 +226009,7 @@
         "implemented": true,
         "statically_verified": true,
         "unit_tested": true,
-        "interaction_tested": false,
+        "interaction_tested": true,
         "browser_verified": true,
         "mutation_tested": true
       },
@@ -231822,6 +232023,7 @@
         "tests/siglus-angel-beats.test.mjs",
         "tests/siglus-backlog-quickload-equivalence.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-fortune-angelbeats-save-equivalence.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
@@ -241102,6 +241304,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "allowlistedNonRuntime": false,
@@ -245879,6 +246082,7 @@
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-contracts-effects-composition.test.mjs",
         "tests/siglus-contracts-mwnd-selbtn.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs",
@@ -248061,6 +248265,7 @@
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b1.test.mjs",
         "tests/siglus-excall-object-cmds-untested-b2.test.mjs",
         "tests/siglus-gameexe-remaining-143-coverage.test.mjs",
@@ -248803,6 +249008,7 @@
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-backlog-quickload-equivalence.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-fortune-angelbeats-save-equivalence.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-ginharu.test.mjs",
@@ -249381,6 +249587,7 @@
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-backlog-quickload-equivalence.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-fortune-angelbeats-save-equivalence.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
@@ -250324,6 +250531,7 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-anemoi-gameexe.test.mjs",
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",

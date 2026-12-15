@@ -2355,10 +2355,21 @@ export function buildLedger({
     };
   };
 
-  const hasInteractionSuite = testFiles.includes('tests/siglus-stateful-interactions.test.mjs');
-  const interactionText = hasInteractionSuite
-    ? testContents['tests/siglus-stateful-interactions.test.mjs']
-    : '';
+  // Interaction suites: multi-subsystem end-to-end test files whose
+  // concrete evidence paths (extractTestEvidencePaths) credit
+  // `interaction_tested`. siglus-cross-subsystem-interactions (Phase 8
+  // slice 11) joins the original stateful suite: its tests compose
+  // stage.object / excall.stage.object / cur_call / syscom / stage.mwnd /
+  // audio / wipes / save-load in single scenarios, so its evidence is
+  // interaction-grade by construction.
+  const INTERACTION_SUITE_FILES = [
+    'tests/siglus-stateful-interactions.test.mjs',
+    'tests/siglus-cross-subsystem-interactions.test.mjs',
+  ];
+  const hasInteractionSuite = INTERACTION_SUITE_FILES.some((f) => testFiles.includes(f));
+  const interactionText = INTERACTION_SUITE_FILES.filter((f) => testFiles.includes(f))
+    .map((f) => testContents[f] ?? '')
+    .join('\n');
 
   // Load killed mutants from mutation-report.json so mutation_tested reflects real killed mutants only
   const killedMutantsByArea = new Map();
@@ -2477,8 +2488,9 @@ export function buildLedger({
     commandTestLinksCache.set(pathStr, sorted);
     return [...sorted];
   };
-  const interactionEvidence =
-    testEvidenceByFile.get('tests/siglus-stateful-interactions.test.mjs') ?? new Set();
+  const interactionEvidence = new Set(
+    INTERACTION_SUITE_FILES.flatMap((f) => [...(testEvidenceByFile.get(f) ?? new Set())]),
+  );
   const hasInteractionEvidence = (pathStr) => {
     for (const p of interactionEvidence) {
       if (testEvidenceMatchesPath(p, pathStr)) return true;
