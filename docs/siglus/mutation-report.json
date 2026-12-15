@@ -1,6 +1,6 @@
 {
   "schema": "siglus-mutation-report/v1",
-  "generatedAt": "2026-12-14T23:40:26.523Z",
+  "generatedAt": "2026-12-15T08:29:40.238Z",
   "testSuites": [
     "tests/siglus-namae-cgtable.test.mjs",
     "tests/siglus-frame-actions.test.mjs",
@@ -29,6 +29,7 @@
     "tests/siglus-syscom-commands.test.mjs",
     "tests/siglus-syscom-untested-coverage.test.mjs",
     "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
+    "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
     "tests/siglus-nwa.test.mjs",
     "tests/siglus-omv.test.mjs",
     "tests/siglus-timetable.test.mjs",
@@ -53,6 +54,13 @@
     "tests/siglus-object-event-commands.test.mjs",
     "tests/siglus-object-media-commands.test.mjs",
     "tests/siglus-object-properties.test.mjs",
+    "tests/siglus-stage-object-props-untested.test.mjs",
+    "tests/siglus-excall-object-props-untested.test.mjs",
+    "tests/siglus-excall-object-cmds-untested-b1.test.mjs",
+    "tests/siglus-excall-object-cmds-untested-b2.test.mjs",
+    "tests/siglus-stage-object-cmds-untested-b1.test.mjs",
+    "tests/siglus-stage-object-cmds-untested-b2.test.mjs",
+    "tests/siglus-stage-object-cmds-untested-b3.test.mjs",
     "tests/siglus-save-slots.test.mjs",
     "tests/siglus-save-restore-module.test.mjs",
     "tests/siglus-command-router.test.mjs",
@@ -60,6 +68,10 @@
     "tests/siglus-player-bootstrap.test.mjs",
     "tests/siglus-save-equivalence.test.mjs",
     "tests/siglus-screen-effects.test.mjs",
+    "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
+    "tests/siglus-audio-roots-anchors-coverage.test.mjs",
+    "tests/siglus-cur-call-coverage-batch1.test.mjs",
+    "tests/siglus-cur-call-coverage-batch2.test.mjs",
     "tests/siglus-webgl-frame-clock.test.mjs",
     "tests/siglus-webgl-shaders.test.mjs",
     "tests/siglus-webgl-texture-cache.test.mjs",
@@ -92,6 +104,7 @@
     "tests/siglus-high-call-batch3.test.mjs",
     "tests/siglus-memory-lifecycle.test.mjs",
     "tests/siglus-gameexe-property-coverage.test.mjs",
+    "tests/siglus-gameexe-remaining-143-coverage.test.mjs",
     "tests/video-siglus-omv-playback.test.mjs",
     "tests/video-stream-and-wmv.test.mjs",
     "tests/audio-mixer-transport.test.mjs",
@@ -100,8 +113,8 @@
     "tests/ui-player-controls.test.mjs"
   ],
   "summary": {
-    "total": 1023,
-    "killed": 1023,
+    "total": 1304,
+    "killed": 1304,
     "surviving": 0,
     "equivalent": 0,
     "invalid": 0,
@@ -9315,6 +9328,2535 @@
       "status": "killed",
       "durationMs": 5587,
       "killedBy": "✖ cmd:40.-1.*.2 / .3 / .9 / .11 counter reset, start, start_real and start_frame_real (0x560090) (5.841958ms)"
+    },
+    {
+      "id": "btngroupcov.negative-index-noop",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "Group lookup rejects negative indices before dispatch (0x566dc0 js, cmd:38.6.-1.*.2 / cmd:65.1.6.-1.*.3)",
+      "status": "killed",
+      "durationMs": 7471,
+      "killedBy": "✖ btngroupcov: negative and overflowing group indices no-op (lookup 0x566dc0) (30.681084ms)"
+    },
+    {
+      "id": "btngroupcov.start-clears-result",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "Start leaf 0x5d1900 clears the retained result +0x138 (cmd:65.1.6.-1.*.2 / cmd:65.-1.*.1.6.-1.*.2)",
+      "status": "killed",
+      "durationMs": 7440,
+      "killedBy": "✖ btngroupcov: excall member-1 lifecycle start_cancel/decide/hit/init/end (0x5668e0, 0x5d1860, 0x5d1900) (72.748833ms)"
+    },
+    {
+      "id": "btngroupcov.cancel-se-int32",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "start_cancel stores the cancel SE as a raw dword +0x130 (0x566a76, cmd:65.1.6.-1.*.10)",
+      "status": "killed",
+      "durationMs": 7484,
+      "killedBy": "✖ btngroupcov: indirect/member0 excall forms share the offset partition but keep receiver props (0x54cf80, 0x566490) (7.510208ms)"
+    },
+    {
+      "id": "btngroupcov.decided-default-minus2",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "Undecided get_decided_no reads -2 from +0x134 (0x566ab4, cmd:65.1.6.-1.*.3 / cmd:65.-1.*.1.6.-1.*.3)",
+      "status": "killed",
+      "durationMs": 7496,
+      "killedBy": "✖ contracts groups: front/excall/back receivers stay interleaved-independent (0.769958ms)"
+    },
+    {
+      "id": "btngroupcov.hit-sticky-zero",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "Sticky hit_no +0x1cc accepts button 0 as a real hit (0x602976, cmd:65.1.6.-1.*.6)",
+      "status": "killed",
+      "durationMs": 7472,
+      "killedBy": "✖ btngroupcov: excall member-1 lifecycle start_cancel/decide/hit/init/end (0x5668e0, 0x5d1860, 0x5d1900) (0.773333ms)"
+    },
+    {
+      "id": "btngroupcov.pushed-sticky-zero",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "Sticky pushed_no +0x1d0 accepts button 0 as a real push (0x602a00, cmd:65.1.6.-1.*.7 / cmd:65.-1.*.1.6.-1.*.7)",
+      "status": "killed",
+      "durationMs": 7517,
+      "killedBy": "✖ btngroupcov: excall member-1 lifecycle start_cancel/decide/hit/init/end (0x5668e0, 0x5d1860, 0x5d1900) (0.915625ms)"
+    },
+    {
+      "id": "btngroupcov.init-clears-cancel-priority",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "Init leaf 0x5d1860 zeroes cancel_priority +0x12c alongside order/layer (cmd:65.1.6.-1.*.4)",
+      "status": "killed",
+      "durationMs": 7453,
+      "killedBy": "✖ btngroupcov: excall member-1 lifecycle start_cancel/decide/hit/init/end (0x5668e0, 0x5d1860, 0x5d1900) (4.379208ms)"
+    },
+    {
+      "id": "btngroupcov.end-clears-decided",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "End resets decided to -2 at 0x566a7e while retaining the result (cmd:65.1.6.-1.*.5 / cmd:65.-1.*.1.6.-1.*.5)",
+      "status": "killed",
+      "durationMs": 7455,
+      "killedBy": "✖ btngroupcov: front select commands 38.6.-1.*.0/.1 block until decide/cancel (0x5668e0 cmds 0/1 -> 0x566a20/0x566a4b) (22.959834ms)"
+    },
+    {
+      "id": "btngroupcov.decide-clears-stickies",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "Decide clears sticky hit/pushed fields +0x1cc/+0x1d0 (0x602a55, cmd:65.1.6.-1.*.6)",
+      "status": "killed",
+      "durationMs": 7445,
+      "killedBy": "✖ contracts groups: front/excall/back receivers stay interleaved-independent (0.8385ms)"
+    },
+    {
+      "id": "btngroupcov.decide-inactive-gate",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "Decide on an inactive group records nothing (active byte gate 0x5d1973, cmd:38.6.-1.*.3)",
+      "status": "killed",
+      "durationMs": 7492,
+      "killedBy": "✖ btngroupcov: excall member-1 lifecycle start_cancel/decide/hit/init/end (0x5668e0, 0x5d1860, 0x5d1900) (1.13975ms)"
+    },
+    {
+      "id": "btngroupcov.reset-clears-excall-props",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "EXCALL list alloc/free clears 65.1/65.2 receiver props (0x566ce0, cmd:65.1.6.-1.*.8)",
+      "status": "killed",
+      "durationMs": 7506,
+      "killedBy": "✖ contracts groups: reset and release partitions respect the EXCALL offset (0.643375ms)"
+    },
+    {
+      "id": "btngroupcov.release-clears-excall-props",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "EXCALL free releases every 65.* group property (0x5cb710 receiver, cmd:65.1.6.-1.*.8)",
+      "status": "killed",
+      "durationMs": 7456,
+      "killedBy": "✖ contracts groups: reset and release partitions respect the EXCALL offset (0.801125ms)"
+    },
+    {
+      "id": "btngroupcov.start-clears-cancel-priority",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "btngroupcov",
+      "description": "Start leaf 0x5d1900 zeroes cancel_priority +0x12c (cmd:65.-1.*.1.6.-1.*.2)",
+      "status": "killed",
+      "durationMs": 7637,
+      "killedBy": "✖ btngroupcov: excall member-1 lifecycle start_cancel/decide/hit/init/end (0x5668e0, 0x5d1860, 0x5d1900) (0.749042ms)"
+    },
+    {
+      "id": "btngroupcov.excall-counter-guard",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "btngroupcov",
+      "description": "EXCALL counters exit silently while unallocated (0x54d089, cmd:65.6.-1.*.9)",
+      "status": "killed",
+      "durationMs": 7541,
+      "killedBy": "✖ btngroupcov: EXCALL guard blocks group/counter forms until alloc (0x54d089..0x54d096) (1.577667ms)"
+    },
+    {
+      "id": "btngroupcov.excall-group-guard",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "btngroupcov",
+      "description": "EXCALL stage group forms exit silently while unallocated (0x54d089, cmd:65.1.6.-1.*.2)",
+      "status": "killed",
+      "durationMs": 7544,
+      "killedBy": "✖ btngroupcov: EXCALL guard blocks group/counter forms until alloc (0x54d089..0x54d096) (23.718125ms)"
+    },
+    {
+      "id": "btngroupcov.excall-list-guard",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "btngroupcov",
+      "description": "EXCALL objbtngroup list alloc form is guarded too (0x54d089 -> 0x566580, cmd:65.1.6.1)",
+      "status": "killed",
+      "durationMs": 7700,
+      "killedBy": "✖ btngroupcov: EXCALL guard blocks group/counter forms until alloc (0x54d089..0x54d096) (0.817375ms)"
+    },
+    {
+      "id": "btngroupcov.excall-group-offset",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "btngroupcov",
+      "description": "EXCALL groups live in the +100000 partition, disjoint from front groups (cmd:65.1.6.-1.*.2)",
+      "status": "killed",
+      "durationMs": 7585,
+      "killedBy": "✖ contracts excall: player alloc/free/flags/joypad isolation interleaved with front (9.332958ms)"
+    },
+    {
+      "id": "btngroupcov.front-negative-noop",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "btngroupcov",
+      "description": "Front group lookup rejects negative dword indices (0x566dc0 js, cmd:38.6.-1.*.0)",
+      "status": "killed",
+      "durationMs": 7560,
+      "killedBy": "✖ btngroupcov: negative and overflowing group indices no-op (lookup 0x566dc0) (1.190083ms)"
+    },
+    {
+      "id": "btngroupcov.excall-index-negative-noop",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "btngroupcov",
+      "description": "EXCALL index -1 must not alias front group 99999 (0x566dc0 js, cmd:65.1.6.-1.*.3)",
+      "status": "killed",
+      "durationMs": 7703,
+      "killedBy": "✖ btngroupcov: negative and overflowing group indices no-op (lookup 0x566dc0) (0.773708ms)"
+    },
+    {
+      "id": "btngroupcov.counter-bounds-zero",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "btngroupcov",
+      "description": "Out-of-range excall counter ids return the handled 0 (0x55ff80 lookup, cmd:65.6.-1.*.14)",
+      "status": "killed",
+      "durationMs": 7493,
+      "killedBy": "✖ excall counter 65.6 indexed ops route to system counters with bounds (0.654792ms)"
+    },
+    {
+      "id": "btngroupcov.counter-wait-elapsed",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "btngroupcov",
+      "description": "Counter wait op 8 delays target minus the live member-1 elapsed (0x560268, cmd:65.6.-1.*.8)",
+      "status": "killed",
+      "durationMs": 7629,
+      "killedBy": "✖ btngroupcov: excall counter wait op 8 renders first and delays the remainder (0x560268) (1.474166ms)"
+    },
+    {
+      "id": "btngroupcov.counter-start-real",
+      "file": "src/engines/siglus/frame-actions.ts",
+      "area": "btngroupcov",
+      "description": "start_real op 9 zeroes the counter and sets started bytes (0x56014c, cmd:65.6.-1.*.9)",
+      "status": "killed",
+      "durationMs": 7671,
+      "killedBy": "✖ camera input can stop and resume its EXCALL counter without resetting elapsed time (1.616625ms)"
+    },
+    {
+      "id": "btngroupcov.counter-frame-loop-flag",
+      "file": "src/engines/siglus/frame-actions.ts",
+      "area": "btngroupcov",
+      "description": "start_frame_loop op 12 sets the loop byte +0xa3 so get wraps (0x5601c8, cmd:65.6.-1.*.12)",
+      "status": "killed",
+      "durationMs": 7666,
+      "killedBy": "✖ counter set/check_value and frame-action key/end pins (0x560090/0x5c9290) (16.672417ms)"
+    },
+    {
+      "id": "btngroupcov.counter-frame-from",
+      "file": "src/engines/siglus/frame-actions.ts",
+      "area": "btngroupcov",
+      "description": "start_frame_real op 11 stores arg0 as from +0xa4 (0x5601f5, cmd:65.6.-1.*.11)",
+      "status": "killed",
+      "durationMs": 7583,
+      "killedBy": "✖ btngroupcov: excall counters ops 2/9/11/14 (0x560090, 0x560104, 0x56014c, 0x5601a5, 0x5603bb) (1.005416ms)"
+    },
+    {
+      "id": "btngroupcov.select-poll-decided",
+      "file": "src/engines/siglus/player.ts",
+      "area": "btngroupcov",
+      "description": "Blocking select polls get_decided_no until it leaves -2 (cmd:38.6.-1.*.0 / cmd:38.6.-1.*.1)",
+      "status": "killed",
+      "durationMs": 7772,
+      "killedBy": "✖ btngroupcov: front select commands 38.6.-1.*.0/.1 block until decide/cancel (0x5668e0 cmds 0/1 -> 0x566a20/0x566a4b) (7.511833ms)"
+    },
+    {
+      "id": "btngroupcov.select-finally-end",
+      "file": "src/engines/siglus/player.ts",
+      "area": "btngroupcov",
+      "description": "Blocking select ends the group in finally, clearing the decision (cmd:38.6.-1.*.0)",
+      "status": "killed",
+      "durationMs": 7797,
+      "killedBy": "✖ btngroupcov: front select commands 38.6.-1.*.0/.1 block until decide/cancel (0x5668e0 cmds 0/1 -> 0x566a20/0x566a4b) (17.285625ms)"
+    },
+    {
+      "id": "fxfa.channel-map-off-by-one",
+      "file": "src/engines/siglus/screen-effects.ts",
+      "area": "effects-mask-fa",
+      "description": "Intevent channels 14..27 map to props channel-14 at 0x54e5b7..0x54e723 (cmd:38.4.-1.*.18.0)",
+      "status": "killed",
+      "durationMs": 7818,
+      "killedBy": "✖ fxcomp: intevent targets above 255 wrap to the low byte in aggregation (0x61fd9c) (35.038708ms)"
+    },
+    {
+      "id": "fxfa.set-target-clamped",
+      "file": "src/engines/siglus/screen-effects.ts",
+      "area": "effects-mask-fa",
+      "description": "Intevent set stores the raw target to the base prop at 0x55dc48, no [0,255] clamp (cmd:38.4.-1.*.18.0)",
+      "status": "killed",
+      "durationMs": 7738,
+      "killedBy": "✖ fxcomp: intevent targets above 255 wrap to the low byte in aggregation (0x61fd9c) (0.773959ms)"
+    },
+    {
+      "id": "fxfa.set-endat-ignores-delay",
+      "file": "src/engines/siglus/screen-effects.ts",
+      "area": "effects-mask-fa",
+      "description": "Intevent set end is duration+delay (eval 0x5d3d56 subtracts delay) (cmd:38.4.-1.*.19.0)",
+      "status": "killed",
+      "durationMs": 7704,
+      "killedBy": "✖ cmd:38.4.-1.*.18.0 cmd:38.4.-1.*.19.0 cmd:38.4.-1.*.24.0 cmd:38.4.-1.*.25.0 cmd:38.4.-1.*.26.0 cmd:38.4.-1.*.27.0 front effect set channel"
+    },
+    {
+      "id": "fxfa.wait-clears-loop",
+      "file": "src/engines/siglus/screen-effects.ts",
+      "area": "effects-mask-fa",
+      "description": "Wait (case 4 at 0x55dd41) never clears loop/turn events (cmd:38.4.-1.*.19.4)",
+      "status": "killed",
+      "durationMs": 7662,
+      "killedBy": "✖ cmd:38.4.-1.*.17.4 cmd:38.4.-1.*.19.4 cmd:38.4.-1.*.24.4 front effect wait clears one-shots only (0x55db90 cases 4/10) (1.006875ms)"
+    },
+    {
+      "id": "fxfa.promote-erase-default",
+      "file": "src/engines/siglus/screen-effects.ts",
+      "area": "effects-mask-fa",
+      "description": "Unset back wipe_erase reads 0 so front wipe_copy=1 blocks promotion (cmp 1 at 0x616558, cmd:37.4.-1.*.17.0)",
+      "status": "killed",
+      "durationMs": 7714,
+      "killedBy": "✖ cmd:37.4.-1.*.17.0 cmd:37.4.-1.*.20.0 back effect set stays unanchored until wipe promotion (0x616060) (1.032041ms)"
+    },
+    {
+      "id": "fxfa.init-keeps-events",
+      "file": "src/engines/siglus/screen-effects.ts",
+      "area": "effects-mask-fa",
+      "description": "Effect init (tail 30 at 0x54e296 -> 0x609350) clears intevents e.g. screen rate wait slot (cmd:70.31.-1.*.30)",
+      "status": "killed",
+      "durationMs": 7708,
+      "killedBy": "✖ cmd:70.31.-1.*.24.4 cmd:70.31.-1.*.30 screen effect wait and init clear only the addressed slot (0x54d970 -> 0x54e240) (0.87925ms)"
+    },
+    {
+      "id": "fxfa.color-byte-negative-wrap",
+      "file": "src/engines/siglus/screen-effects.ts",
+      "area": "effects-mask-fa",
+      "description": "Compose currents take the low byte via movzx at 0x61fd9c, negatives wrap (prop:70.31.-1.*.33 range)",
+      "status": "killed",
+      "durationMs": 7728,
+      "killedBy": "✖ fxcomp: screen-blend bytes match truncating 0x637ef0 division exhaustively (0.653583ms)"
+    },
+    {
+      "id": "fxfa.tint-weight-rounds",
+      "file": "src/engines/siglus/screen-effects.ts",
+      "area": "effects-mask-fa",
+      "description": "Tint weight idiv truncates at 0x6381a6, not rounds (cmd:38.4.-1.*.24.0 compose)",
+      "status": "killed",
+      "durationMs": 7697,
+      "killedBy": "✖ fxcomp: saturating adds and tint weights/channels match 0x637ef0 (0.91975ms)"
+    },
+    {
+      "id": "fxfa.begin-order-default-one",
+      "file": "src/engines/siglus/screen-effects.ts",
+      "area": "effects-mask-fa",
+      "description": "Unset begin_order defaults 0 so order 0 is inside the gate (0x61fe6e jl, prop:70.31.-1.*.33)",
+      "status": "killed",
+      "durationMs": 7709,
+      "killedBy": "✖ sweep headless display contract: ranged effects reach the display (setRangedEffects) (0.691542ms)"
+    },
+    {
+      "id": "fxfa.effect-route-tail-slice",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "effects-mask-fa",
+      "description": "Stage/screen effect route forwards path.slice(4) as the intevent tail (cmd:70.31.-1.*.24.4)",
+      "status": "killed",
+      "durationMs": 7789,
+      "killedBy": "✖ cmd:38.4.-1.*.18.0 cmd:38.4.-1.*.19.0 cmd:38.4.-1.*.24.0 cmd:38.4.-1.*.25.0 cmd:38.4.-1.*.26.0 cmd:38.4.-1.*.27.0 front effect set channel"
+    },
+    {
+      "id": "fxfa.fa53-startreal-flag",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "effects-mask-fa",
+      "description": "frame_action_ch op 3 is start_real (push 1 at 0x5607b8) (cmd:53.-1.*.3)",
+      "status": "killed",
+      "durationMs": 7697,
+      "killedBy": "✖ cmd:53.-1.*.3 frame_action_ch start_real expiry pins the counter and honours counter pause (0x6311cc) (0.822917ms)"
+    },
+    {
+      "id": "fxfa.fa79-startreal-flag",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "effects-mask-fa",
+      "description": "Global frame_action member 3 is start_real (cmd:79.3)",
+      "status": "killed",
+      "durationMs": 7716,
+      "killedBy": "✖ cmd:79.3 global frame_action start_real ticks under time_stop while non-real ch actions freeze (3.353708ms)"
+    },
+    {
+      "id": "fxfa.counter-route-guard",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "effects-mask-fa",
+      "description": "Early counter route keys on the 0 segment (path.at(-2)===0) (cmd:53.-1.*.0.4)",
+      "status": "killed",
+      "durationMs": 7734,
+      "killedBy": "✖ command-router: frame-action counter early route (53.-1 channel op 0) (0.759917ms)"
+    },
+    {
+      "id": "fxfa.mask-clear-keeps-y-event",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "effects-mask-fa",
+      "description": "Mask clear (135.-1.slot.1) drops the y intevent together with the slot (prop:135.-1.*.5)",
+      "status": "killed",
+      "durationMs": 7737,
+      "killedBy": "✖ mask root 135 count/set/clear and x_eve/y_eve through the player receiver (0x560a20) (0.745458ms)"
+    },
+    {
+      "id": "fxfa.mask-y-axis-swap",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "effects-mask-fa",
+      "description": "Mask prop 5 is y at +0xe8 (cmp 5 at 0x560b2f), prop 4 is x (prop:135.-1.*.5)",
+      "status": "killed",
+      "durationMs": 7711,
+      "killedBy": "✖ mask y saturation at the display leaf follows cvttsd2si INT32_MIN (0x5d3de4) and clear resets the slot (0.737333ms)"
+    },
+    {
+      "id": "fxfa.screen-prop-key-off-by-one",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "effects-mask-fa",
+      "description": "Screen effect props key the slot by path[3] (prop:70.31.-1.*.33)",
+      "status": "killed",
+      "durationMs": 7733,
+      "killedBy": "✖ prop:70.31.-1.*.33 prop:70.31.-1.*.34 screen layer defaults are INT32_MIN/INT32_MAX and store raw (0x609968/0x609972) (1.447834ms)"
+    },
+    {
+      "id": "fxfa.tick-expiry-elapsed",
+      "file": "src/engines/siglus/frame-actions.ts",
+      "area": "effects-mask-fa",
+      "description": "Tick expiry compares the counter-get value (0x5c91e0 at 0x6311cc), not elapsed (cmd:53.-1.*.3)",
+      "status": "killed",
+      "durationMs": 7779,
+      "killedBy": "✖ cmd:53.-1.*.3 frame_action_ch start_real expiry pins the counter and honours counter pause (0x6311cc) (1.318208ms)"
+    },
+    {
+      "id": "fxfa.start-counter-from",
+      "file": "src/engines/siglus/frame-actions.ts",
+      "area": "effects-mask-fa",
+      "description": "Frame-action start zeroes the counter base (end leaf 0x5d0001 zeroes +0x2b8, cmd:79.3)",
+      "status": "killed",
+      "durationMs": 7822,
+      "killedBy": "✖ cmd:53.-1.*.3 frame_action_ch start_real expiry pins the counter and honours counter pause (0x6311cc) (0.932583ms)"
+    },
+    {
+      "id": "fxfa.counter-set-stopped-flag",
+      "file": "src/engines/siglus/frame-actions.ts",
+      "area": "effects-mask-fa",
+      "description": "Counter set on a stopped/absent counter stays stopped (0x5c92ff writes elapsed only, cmd:53.-1.*.0.0)",
+      "status": "killed",
+      "durationMs": 7716,
+      "killedBy": "✖ Multi-subsystem audit regressions: audio Firefox/fade/duck, VM post-jump/lists/GOSUBSTR, CGTABLE CP932, Gameexe BOM, screen dialog 127, an"
+    },
+    {
+      "id": "fxfa.counter-resume-create-from",
+      "file": "src/engines/siglus/frame-actions.ts",
+      "area": "effects-mask-fa",
+      "description": "Counter resume with no counter starts from 0 (0x56022c started byte, cmd:53.-1.*.0.5)",
+      "status": "killed",
+      "durationMs": 7664,
+      "killedBy": "✖ cmd:53.-1.*.0.0 cmd:53.-1.*.0.4 cmd:53.-1.*.0.5 frame_action_ch counter set/stop/resume (0x560090 via 0x5607cf) (1.183458ms)"
+    },
+    {
+      "id": "fxfa.modal-key-prefix",
+      "file": "src/engines/siglus/frame-actions.ts",
+      "area": "effects-mask-fa",
+      "description": "Modal front frame_action_ch slots key with the modal: prefix (cmd:53.-1.*.3 modal)",
+      "status": "killed",
+      "durationMs": 7812,
+      "killedBy": "✖ an object frame action still addresses its own child during a modal display command (0.891834ms)"
+    },
+    {
+      "id": "fxfa.mask-offset-rounds",
+      "file": "src/engines/siglus/display-masks.ts",
+      "area": "effects-mask-fa",
+      "description": "Mask offsets truncate via cvttsd2si at 0x5d3de4, not round (prop:135.-1.*.5)",
+      "status": "killed",
+      "durationMs": 7716,
+      "killedBy": "✖ mask offsets truncate/saturate like native cvttsd2si (eval 0x5d3d40) (0.747375ms)"
+    },
+    {
+      "id": "fxfa.mask-clear-keeps-entry",
+      "file": "src/engines/siglus/display-masks.ts",
+      "area": "effects-mask-fa",
+      "description": "Mask clear deletes the display slot entry (0x5d3e80 init leaf, prop:135.-1.*.5)",
+      "status": "killed",
+      "durationMs": 7857,
+      "killedBy": "✖ setObjectMask loads, caches by name, preserves offsets, and ignores superseded loads (2.143209ms)"
+    },
+    {
+      "id": "ark.se-max-level",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "audio-roots",
+      "description": "se set_volume_max pushes level 0xff at 0x565046 (cmd:45.2)",
+      "status": "killed",
+      "durationMs": 7850,
+      "killedBy": "✖ se 45.2 set_volume_max: level 255, fade is the sole positional arg (0x56503c) (3.908333ms)"
+    },
+    {
+      "id": "ark.se-play-file-channel",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "audio-roots",
+      "description": "se play_by_file_name starts the SE voice bank via 0x60ee80 (cmd:45.5)",
+      "status": "killed",
+      "durationMs": 7769,
+      "killedBy": "✖ se 45.5 play_by_file_name: effectStart on the se channel with arg0 (0x564e66) (1.095667ms)"
+    },
+    {
+      "id": "ark.se-wait-skippable",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "audio-roots",
+      "description": "se wait (case 8) pushes skippable 0 at 0x564fc6 while wait_key (10) pushes 1 (cmd:45.8)",
+      "status": "killed",
+      "durationMs": 7769,
+      "killedBy": "✖ se 45.8 wait and 45.11 check: non-skippable wait, state passthrough (0x564fc6/0x564fe7) (1.022ms)"
+    },
+    {
+      "id": "ark.se-check-level",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "audio-roots",
+      "description": "se check returns channel state from 0x60f220, not the volume level (cmd:45.11)",
+      "status": "killed",
+      "durationMs": 7731,
+      "killedBy": "✖ se 45.8 wait and 45.11 check: non-skippable wait, state passthrough (0x564fc6/0x564fe7) (0.724833ms)"
+    },
+    {
+      "id": "ark.koe91-op",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "audio-roots",
+      "description": "koe_play_wait_key is mwnd member 27 (0x55158b sets 0x1b), the key-skippable wait (cmd:91)",
+      "status": "killed",
+      "durationMs": 7762,
+      "killedBy": "✖ koe 91 koe_play_wait_key: key-skippable wait; skipping stays silent (member 27 at 0x554fb2) (2.4145ms)"
+    },
+    {
+      "id": "ark.koe154-min-level",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "audio-roots",
+      "description": "koe_set_volume_min pushes level 0 at 0x5515f5 (cmd:154)",
+      "status": "killed",
+      "durationMs": 7673,
+      "killedBy": "✖ koe 154 koe_set_volume_min: level 0 fade arg (case 0x9a at 0x5515f1) (1.102ms)"
+    },
+    {
+      "id": "ark.msgbox-cancel-normalize",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "audio-roots",
+      "description": "message_box normalizes raw IDCANCEL (2) to result 1, IDOK (1) to 0 (cmd:0)",
+      "status": "killed",
+      "durationMs": 7716,
+      "killedBy": "✖ root 0 message_box: IDOK->0 IDCANCEL->1 normalization, %d text (case 0 at 0x55128c) (1.542125ms)"
+    },
+    {
+      "id": "ark.msgbox-numeric-text",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "audio-roots",
+      "description": "message_box formats numeric args through the %d leaf instead of dropping them (cmd:0)",
+      "status": "killed",
+      "durationMs": 7769,
+      "killedBy": "✖ root 0 message_box: IDOK->0 IDCANCEL->1 normalization, %d text (case 0 at 0x55128c) (1.730709ms)"
+    },
+    {
+      "id": "ark.root112-inverted",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "audio-roots",
+      "description": "check_savepoint returns 1 exactly when the checkpoint vector is nonempty (cmd:112)",
+      "status": "killed",
+      "durationMs": 7759,
+      "killedBy": "✖ root 112/113 savepoint: presence check then clear (0x550e29 / 0x550e1f) (0.692ms)"
+    },
+    {
+      "id": "ark.root113-keeps",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "audio-roots",
+      "description": "clear savepoint drops the checkpoint via leaf 0x65ca00 (cmd:113)",
+      "status": "killed",
+      "durationMs": 7858,
+      "killedBy": "✖ root 112/113 savepoint: presence check then clear (0x550e29 / 0x550e1f) (0.902416ms)"
+    },
+    {
+      "id": "ark.root122-slide-arg",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "audio-roots",
+      "description": "mwnd member 60 resets the slide with no time argument (cmd:122)",
+      "status": "killed",
+      "durationMs": 7798,
+      "killedBy": "✖ root 122 slide reset: setMessageSlide() with no time (mwnd member 60 at 0x55155e) (1.0525ms)"
+    },
+    {
+      "id": "ark.root22-frame-zero",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "audio-roots",
+      "description": "global 22 forwards arg0 as the mwnd frame index (member 22 at 0x554fe8) (cmd:22)",
+      "status": "killed",
+      "durationMs": 7861,
+      "killedBy": "✖ root 22 set message frame: display.setMessageFrame(arg0) (member 22 at 0x554fe8) (0.889917ms)"
+    },
+    {
+      "id": "ark.frame96-samples-input",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "audio-roots",
+      "description": "frame (96) shares the disp body but never samples input (case 96 at 0x550fb9) (cmd:96)",
+      "status": "killed",
+      "durationMs": 7814,
+      "killedBy": "✖ root 96 frame: ticks and renders, clears inputSampled, never samples input (case 96 at 0x550fb9) (1.0975ms)"
+    },
+    {
+      "id": "ark.intlist-set-off-by-one",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "dispatcher.intlist_event",
+      "description": "intlist set writes consecutive entries starting exactly at the start index (cmd:26.1)",
+      "status": "killed",
+      "durationMs": 7783,
+      "killedBy": "✖ intlist 26.1 set: consecutive writes, negative targets skipped, bounds enforced (0x55d7c6) (3.01875ms)"
+    },
+    {
+      "id": "ark.intlist-init-scope",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "dispatcher.intlist_event",
+      "description": "intlist init deletes only its own root keys via leaf 0x560c70 (cmd:25.10)",
+      "status": "killed",
+      "durationMs": 7798,
+      "killedBy": "✖ intlist 25.10/26.10/27.10/28.10/30.10 init: clears only its own root (0x55d631) (1.777208ms)"
+    },
+    {
+      "id": "ark.intlist-clear-fill-default",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "dispatcher.intlist_event",
+      "description": "intlist clear without a value arg fills 0 (case 8 at 0x55d720) (cmd:31.8)",
+      "status": "killed",
+      "durationMs": 7805,
+      "killedBy": "✖ intlist 31.8 clear: default-zero fill, 3-arg fill, reversed range no-op (0x55d720) (0.838833ms)"
+    },
+    {
+      "id": "ark.string-left-clamp",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "audio-roots",
+      "description": "str.left clamps the count into [0,len] (jns/cmovg at 0x55e2c4) (cmd:34.-1.*.2)",
+      "status": "killed",
+      "durationMs": 7857,
+      "killedBy": "✖ string list 34.-1.*.2 left: count clamped to [0,len] (leaf case 2 at 0x55e2b4) (1.061042ms)"
+    },
+    {
+      "id": "ark.string-cnt-off-by-one",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "audio-roots",
+      "description": "str.cnt returns the exact UTF-16 code-unit count (cmd:34.-1.*.6)",
+      "status": "killed",
+      "durationMs": 7826,
+      "killedBy": "✖ string list 34.-1.*.6 cnt: UTF-16 code-unit count (leaf case 6 at 0x55e249) (0.905125ms)"
+    },
+    {
+      "id": "ark.joypad-op5-pressed",
+      "file": "src/engines/siglus/joypad.ts",
+      "area": "audio-roots",
+      "description": "joypad op5 tests the +0xc==2 press-cycle flag from the release leaf (cmd:188.0.-1.*.5)",
+      "status": "killed",
+      "durationMs": 7724,
+      "killedBy": "✖ joypad 188.0.-1.*.5 released: press-cycle flag op5 vs edge op4 (0x55332f) (1.034875ms)"
+    },
+    {
+      "id": "ark.quake-waitflag-op5",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "dispatcher.quakelist",
+      "description": "quake op5 (start_all wait) waits like ops 1/2/6 in the 0x54ea00 waitFlag set",
+      "status": "killed",
+      "durationMs": 7697,
+      "killedBy": "✖ anchor dispatcher.quakelist: start/end/check/wait routing per container (0x54ea00) (1.071375ms)"
+    },
+    {
+      "id": "ark.quake-container-screen",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "dispatcher.quakelist",
+      "description": "screen quake route (70.25.-1) keys slots in the screen container (+0x168)",
+      "status": "killed",
+      "durationMs": 7793,
+      "killedBy": "✖ anchor dispatcher.quakelist: start/end/check/wait routing per container (0x54ea00) (1.09475ms)"
+    },
+    {
+      "id": "ark.pcmch-wait-key",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "dispatcher.pcmchlist",
+      "description": "pcmch opcode 6 is wait_key (skippable), opcode 3 is plain wait (0x5644d0)",
+      "status": "killed",
+      "durationMs": 7734,
+      "killedBy": "✖ anchor dispatcher.pcmchlist: indexed slot dispatch to the pcmch handler (case 0x2c) (1.303167ms)"
+    },
+    {
+      "id": "ark.calllist-del-gate",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "dispatcher.calllist",
+      "description": "del_call_stack forwards only positive counts to the 0x5c71f0 leaf (cmd:138)",
+      "status": "killed",
+      "durationMs": 7810,
+      "killedBy": "✖ anchor dispatcher.calllist: router gates for del/get/set/clear (cases 0x8a-0x8d) (1.136583ms)"
+    },
+    {
+      "id": "ark.g00-split-path",
+      "file": "src/engines/siglus/display-graphics.ts",
+      "area": "decoder.g00_loader",
+      "description": "g00 loader probes the split candidate g00/<name>___NNN.g00 before the base atlas (0x61b1f0)",
+      "status": "killed",
+      "durationMs": 7877,
+      "killedBy": "✖ anchor decoder.g00_loader: split file beats base atlas, cut rewrite, loose bmp (0x61b1f0) (1.475625ms)"
+    },
+    {
+      "id": "ark.scene-pack-string-key",
+      "file": "src/formats/siglus/scene-pack.ts",
+      "area": "loader.scene_pck",
+      "description": "scene string i XORs each u16 with (i*0x7087)&0xffff (loader 0x639550)",
+      "status": "killed",
+      "durationMs": 7903,
+      "killedBy": "✖ anchor loader.scene_pck: raw gate, scene sections, string multiplier (0x639550) (1.474292ms)"
+    },
+    {
+      "id": "ark.scene-pack-raw-gate",
+      "file": "src/formats/siglus/scene-pack.ts",
+      "area": "loader.scene_pck",
+      "description": "signed word22 gate at 0x6a411a: word22==0 still takes the raw-copy branch",
+      "status": "killed",
+      "durationMs": 7788,
+      "killedBy": "✖ anchor loader.scene_pck: raw gate, scene sections, string multiplier (0x639550) (0.832834ms)"
+    },
+    {
+      "id": "ark.extra-cnt-bound",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "parser.gameexe.extended",
+      "description": "extra-value CNT fields validate to [0..256] at the loader (cfg+0x194)",
+      "status": "killed",
+      "durationMs": 7824,
+      "killedBy": "✖ anchor parser.gameexe.extended: extra-value getters fed by the extended parser (0x69d250) (2.095583ms)"
+    },
+    {
+      "id": "ark.extra-str-quote",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "parser.gameexe.extended",
+      "description": "extra string getter returns only the first quoted span (syscom 331 at 0x56d9d6)",
+      "status": "killed",
+      "durationMs": 7807,
+      "killedBy": "✖ anchor parser.gameexe.extended: extra-value getters fed by the extended parser (0x69d250) (34.995459ms)"
+    },
+    {
+      "id": "ark.objectlist-count-default",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "dispatcher.objectlist",
+      "description": "object list get_size defaults to 256 when OBJECT.CNT is absent (0x559200 family)",
+      "status": "killed",
+      "durationMs": 7822,
+      "killedBy": "✖ anchor dispatcher.objectlist: get_size 3 and resize 4 on the 0x559200 receiver (1.400333ms)"
+    },
+    {
+      "id": "curcall.str-toint-sign",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "str.toInt (member 12, 0x55e81e -> 0x6bb960) applies the optional minus sign",
+      "status": "killed",
+      "durationMs": 7855,
+      "killedBy": "✖ VM string commands: tonum/get_code/left/mid/right/width/fold (0x55e284..0x55e835) (11.215041ms)"
+    },
+    {
+      "id": "curcall.str-find-case-fold",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "str.find (member 10, cmp at 0x55e6d9) folds case on the needle as well as the receiver (0x6bbaf0)",
+      "status": "killed",
+      "durationMs": 7805,
+      "killedBy": "✖ VM string commands: tonum/get_code/left/mid/right/width/fold (0x55e284..0x55e835) (0.940458ms)"
+    },
+    {
+      "id": "curcall.str-rfind-last",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "str.rfind (member 11, cmp at 0x55e73c) returns the last index, not the first",
+      "status": "killed",
+      "durationMs": 7857,
+      "killedBy": "✖ VM string commands: tonum/get_code/left/mid/right/width/fold (0x55e284..0x55e835) (0.966667ms)"
+    },
+    {
+      "id": "curcall.str-lower-ascii-only",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "str.lower (member 1, cmp at 0x55e22a) folds ASCII A-Z only via 0x6bbaf0, leaving non-ASCII unchanged",
+      "status": "killed",
+      "durationMs": 7863,
+      "killedBy": "✖ VM string commands: tonum/get_code/left/mid/right/width/fold (0x55e284..0x55e835) (0.951ms)"
+    },
+    {
+      "id": "curcall.str-right-start",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "str.right (member 4, cmp at 0x55e3a7) starts exactly at clamp(len-count,0,len)",
+      "status": "killed",
+      "durationMs": 7816,
+      "killedBy": "✖ VM string commands: tonum/get_code/left/mid/right/width/fold (0x55e284..0x55e835) (0.944709ms)"
+    },
+    {
+      "id": "curcall.str-leftcol-inclusive",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "str left-by-column (member 7, cmp at 0x55e30c) includes a char landing exactly on the column limit",
+      "status": "killed",
+      "durationMs": 7856,
+      "killedBy": "✖ SiglusVm stringCommand implements 1.1.80.8 (0x6459d0) display-column string methods (1.26675ms)"
+    },
+    {
+      "id": "curcall.str-mid-singlearg",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "str.mid (member 3, cmp at 0x55e55d) single-arg form slices from the start to the end",
+      "status": "killed",
+      "durationMs": 7919,
+      "killedBy": "✖ VM string commands: tonum/get_code/left/mid/right/width/fold (0x55e284..0x55e835) (2.036709ms)"
+    },
+    {
+      "id": "curcall.intlist-getsize-member",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/intlist",
+      "description": "declared intlist get_size is member 9 (cmp at 0x55d659), not member 8",
+      "status": "killed",
+      "durationMs": 7883,
+      "killedBy": "✖ SiglusVm dynamic list resize/clear/sets/init, checkpoints, and commandArity behave per native 1.1.80.8 (28.075667ms)"
+    },
+    {
+      "id": "curcall.strlist-getsize-member",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/strlist",
+      "description": "declared strlist get_size is member 4 (cmp at 0x55e0bb), not member 9",
+      "status": "killed",
+      "durationMs": 7880,
+      "killedBy": "✖ SiglusVm dynamic list resize/clear/sets/init, checkpoints, and commandArity behave per native 1.1.80.8 (2.507625ms)"
+    },
+    {
+      "id": "curcall.declared-resize-member",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/lists",
+      "description": "declared list resize is member 2 with exactly one arg (0x55d642 / 0x55e0a9)",
+      "status": "killed",
+      "durationMs": 7812,
+      "killedBy": "✖ SiglusVm dynamic list resize/clear/sets/init, checkpoints, and commandArity behave per native 1.1.80.8 (2.528958ms)"
+    },
+    {
+      "id": "curcall.declared-clear-restores-size",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/lists",
+      "description": "declared-local clear restores the initial size (clear leaves 0x560c70/0x560f70, initial at +0xb0)",
+      "status": "killed",
+      "durationMs": 7895,
+      "killedBy": "✖ cmd:83.2097152000.1 cmd:83.2097152000.2 cmd:83.2097152000.10 cmd:83.2097152001.1 cmd:83.2097152001.2 cmd:83.2097152002.1 cmd:83.2097152002"
+    },
+    {
+      "id": "curcall.propertyform-k-strlist",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/property",
+      "description": "propertyForm maps cur_call member 1 (K) to strlist form 21 and L (0) to intlist form 11",
+      "status": "killed",
+      "durationMs": 7900,
+      "killedBy": "✖ cmd:83.1.-1.*.12 cmd:83.1.-1.*.10 cmd:83.1.-1.*.7 cur_call.K element toInt/find/left-by-column with resize bounds (1.696792ms)"
+    },
+    {
+      "id": "curcall.listsize-declared-key",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/lists",
+      "description": "listSize bounds declared locals by their own declaration-order key (stride 0x16c at 0x54cf10)",
+      "status": "killed",
+      "durationMs": 7877,
+      "killedBy": "✖ SiglusVm dynamic list resize/clear/sets/init, checkpoints, and commandArity behave per native 1.1.80.8 (5.356083ms)"
+    },
+    {
+      "id": "curcall.k-getsize-resized",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/strlist",
+      "description": "cur_call.K get_size (member 4 on [83,1]) reports the resized size, defaulting to CALL_FLAG.CNT",
+      "status": "killed",
+      "durationMs": 7851,
+      "killedBy": "✖ cmd:83.1.-1.*.12 cmd:83.1.-1.*.10 cmd:83.1.-1.*.7 cur_call.K element toInt/find/left-by-column with resize bounds (1.30775ms)"
+    },
+    {
+      "id": "curcall.strlist-member1-invalid",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/strlist",
+      "description": "declared strlist member 1 is the invalid-command no-op (0x55dfe0 cmp chain 3/2/4 only), never host-dispatched",
+      "status": "killed",
+      "durationMs": 7804,
+      "killedBy": "✖ cmd:83.2097152005.-1.*.2 cmd:83.2097152008.-1.*.10 cmd:83.2097152008.-1.*.3 cmd:83.2097152000.4 cmd:83.2097152003.4 cmd:83.2097152007.4 cm"
+    },
+    {
+      "id": "curcall.frame-locals-isolation",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/frame",
+      "description": "cur_call property storage is per-frame locals (dispatcher 0x54ce20 frame vector), not shared globals",
+      "status": "killed",
+      "durationMs": 7836,
+      "killedBy": "✖ Multi-subsystem audit regressions: audio Firefox/fade/duck, VM post-jump/lists/GOSUBSTR, CGTABLE CP932, Gameexe BOM, screen dialog 127, an"
+    },
+    {
+      "id": "curcall.checkpoint-locals",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/checkpoint",
+      "description": "checkpoint captures frame locals so save/load restores cur_call declared slots",
+      "status": "killed",
+      "durationMs": 8148,
+      "killedBy": "✖ prop:83.2097152000 prop:83.2097152001 prop:83.2097152002.-1.* checkpoint captures cur_call locals and restore discards the resumed frame l"
+    },
+    {
+      "id": "curcall2.str-midlen-raw-start-limit",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "cmd:83.2097152000.8 str.mid_len (member 8, cmp at 0x55e5fa) uses the raw signed start in limit = rawStart + len (add at 0x55e68c, jg at 0x55e691)",
+      "status": "killed",
+      "durationMs": 8158,
+      "killedBy": "✖ cmd:83.2097152000.7 cmd:83.2097152000.8 cmd:83.2097152000.12 cmd:83.2097152000.13 cmd:83.2097152001.3 cmd:83.2097152001.7 cmd:83.209715200"
+    },
+    {
+      "id": "curcall2.str-midlen-skip-boundary",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "cmd:83.2097152000.8 str.mid_len skips only while col < rawStart (signed jl at 0x55e65e), including a char starting exactly at the start column",
+      "status": "killed",
+      "durationMs": 7876,
+      "killedBy": "✖ SiglusVm stringCommand implements 1.1.80.8 (0x6459d0) display-column string methods (0.823042ms)"
+    },
+    {
+      "id": "curcall2.str-code-oob-minus-one",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "cmd:83.2097152000.13 str.code (member 13, cmp at 0x55e7f1) pushes -1 when the index is out of bounds (jge at 0x55e7ff, or ecx,-1 at 0x55e814)",
+      "status": "killed",
+      "durationMs": 7849,
+      "killedBy": "✖ VM string commands: tonum/get_code/left/mid/right/width/fold (0x55e284..0x55e835) (1.627667ms)"
+    },
+    {
+      "id": "curcall2.str-cnt-codeunits",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "cmd:83.2097152003.6 str.cnt (member 6, cmp at 0x55e249) returns the UTF-16 code-unit count at [edi+0x10] (0x55e24e)",
+      "status": "killed",
+      "durationMs": 7806,
+      "killedBy": "✖ string list 34.-1.*.6 cnt: UTF-16 code-unit count (leaf case 6 at 0x55e249) (29.380833ms)"
+    },
+    {
+      "id": "curcall2.str-len-column-width",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "cmd:83.1.-1.*.5 str.len (member 5, cmp at 0x55e25b) sums display-column widths per code unit (loop at 0x55e284), not 1 per unit",
+      "status": "killed",
+      "durationMs": 7821,
+      "killedBy": "✖ SiglusVm stringCommand implements 1.1.80.8 (0x6459d0) display-column string methods (0.770708ms)"
+    },
+    {
+      "id": "curcall2.str-rightbycol-boundary",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "cmd:83.2097152006.9 str right-by-column (member 9, cmp at 0x55e3ec) includes a unit landing exactly on the column limit",
+      "status": "killed",
+      "durationMs": 7986,
+      "killedBy": "✖ SiglusVm stringCommand implements 1.1.80.8 (0x6459d0) display-column string methods (0.993375ms)"
+    },
+    {
+      "id": "curcall2.str-leftbycol-end-off-by-one",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "cmd:83.2097152000.7 str left-by-column (member 7, cmp at 0x55e30c) slices to end = index + 1 for an included unit (jg at 0x55e384)",
+      "status": "killed",
+      "durationMs": 7960,
+      "killedBy": "✖ SiglusVm stringCommand implements 1.1.80.8 (0x6459d0) display-column string methods (0.9725ms)"
+    },
+    {
+      "id": "curcall2.str-find-receiver-fold",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "cmd:83.2097152004.10 str.find (member 10, cmp at 0x55e6d9) folds case on the receiver as well as the needle (0x6bbaf0)",
+      "status": "killed",
+      "durationMs": 7908,
+      "killedBy": "✖ VM string commands: tonum/get_code/left/mid/right/width/fold (0x55e284..0x55e835) (0.966334ms)"
+    },
+    {
+      "id": "curcall2.str-rfind-missing-needle",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "cmd:83.2097152003.11 str.rfind (member 11, cmp at 0x55e73c) reads a missing needle as the default '' entry, so rfind() returns the receiver length",
+      "status": "killed",
+      "durationMs": 7886,
+      "killedBy": "✖ cmd:83.2097152000.7 cmd:83.2097152000.8 cmd:83.2097152000.12 cmd:83.2097152000.13 cmd:83.2097152001.3 cmd:83.2097152001.7 cmd:83.209715200"
+    },
+    {
+      "id": "curcall2.str-toint-nondigit-start",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/string",
+      "description": "cmd:83.2097152000.12 str.toInt (member 12, cmp at 0x55e81e -> 0x6bb960) returns 0 when the first post-sign char is not an ASCII digit",
+      "status": "killed",
+      "durationMs": 7867,
+      "killedBy": "✖ VM string commands: tonum/get_code/left/mid/right/width/fold (0x55e284..0x55e835) (1.553042ms)"
+    },
+    {
+      "id": "curcall2.declared-clearrange-fill-default",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/intlist",
+      "description": "cmd:83.2097152000.8 declared intlist clear-range (member 8, cmp at 0x55d720) fills with the default 0 entry when the value arg is missing",
+      "status": "killed",
+      "durationMs": 7890,
+      "killedBy": "✖ SiglusVm dynamic list resize/clear/sets/init, checkpoints, and commandArity behave per native 1.1.80.8 (47.761667ms)"
+    },
+    {
+      "id": "curcall2.declared-clear-routing-swap",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/lists",
+      "description": "cmd:83.2097152006.10/cmd:83.2097152005.3 declared clear is member 10 for intlist form 11 (cmp at 0x55d631) and member 3 for strlist form 21 (cmp at 0x55e09d)",
+      "status": "killed",
+      "durationMs": 7919,
+      "killedBy": "✖ SiglusVm dynamic list resize/clear/sets/init, checkpoints, and commandArity behave per native 1.1.80.8 (2.567542ms)"
+    },
+    {
+      "id": "curcall2.strlist-member1-invalid-result",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/strlist",
+      "description": "cmd:83.2097152012.1 declared strlist member 1 is the invalid-command no-op pushing the handled 0 (0x55dfe0 cmp chain 3/2/4 only)",
+      "status": "killed",
+      "durationMs": 7933,
+      "killedBy": "✖ cmd:83.2097152005.-1.*.2 cmd:83.2097152008.-1.*.10 cmd:83.2097152008.-1.*.3 cmd:83.2097152000.4 cmd:83.2097152003.4 cmd:83.2097152007.4 cm"
+    },
+    {
+      "id": "curcall2.property-element-oob-boundary",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/property",
+      "description": "prop:83.2097152012.-1.* element leaves reject idx >= size (signed jle at 0x560dfc/0x561112), so the element at exactly size stays unset",
+      "status": "killed",
+      "durationMs": 7970,
+      "killedBy": "✖ intlist 26.1 set: consecutive writes, negative targets skipped, bounds enforced (0x55d7c6) (15.424542ms)"
+    },
+    {
+      "id": "curcall2.declared-resize-shrink-boundary",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/lists",
+      "description": "cmd:83.2097152010.1 declared resize (member 2) drops stored elements at idx >= nextSize, so a shrink-then-regrow boundary element reads fresh",
+      "status": "killed",
+      "durationMs": 7988,
+      "killedBy": "✖ cmd:83.2097152000.8 cmd:83.2097152001.10 cmd:83.2097152004.10 cmd:83.2097152006.1 cmd:83.2097152006.9 cmd:83.2097152006.10 cmd:83.20971520"
+    },
+    {
+      "id": "curcall2.propertyform-declared-index-shift",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "cur_call/property",
+      "description": "prop:83.2097152033 propertyForm resolves a declared local by its declaration index (movzx si stride 0x16c at 0x54cf0d), not index + 1",
+      "status": "killed",
+      "durationMs": 7920,
+      "killedBy": "✖ SiglusVm dynamic list resize/clear/sets/init, checkpoints, and commandArity behave per native 1.1.80.8 (2.776417ms)"
+    },
+    {
+      "id": "so70.wipe-copy-get-invert",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:37.2.-1.*.93.-1.*.56 wipe_copy getter returns the stored setne flag (+0x1b0 at 0x559487), not its negation",
+      "status": "killed",
+      "durationMs": 7937,
+      "killedBy": "✖ excallobj56 direct back root/child scalars land on systemBackObjects only (2/56/3/4) (0.717583ms)"
+    },
+    {
+      "id": "so70.center-rep-axis-swap",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:38.2.-1.*.93.-1.*.93.-1.*.9 center_rep_x (+0x4b8 at 0x5598b4) preserves center_rep_y, not the swapped preserve",
+      "status": "killed",
+      "durationMs": 8022,
+      "killedBy": "✖ center_rep (9/10/11 + set_center_rep 159): independent z at 0x559927 (1.427292ms)"
+    },
+    {
+      "id": "so70.center-axis-reset",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:37.2.-1.*.93.-1.*.7 center_y (+0x460 at 0x5597ea) preserves center_x instead of resetting it to 0",
+      "status": "killed",
+      "durationMs": 7981,
+      "killedBy": "✖ center (6/7/8 + set_center 158): z preserved in 2-arg form at 0x559829 (2.2215ms)"
+    },
+    {
+      "id": "so70.scale-axis-reset",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:37.2.-1.*.93.-1.*.13 scale_y (+0x568 at 0x5599e6) preserves a non-default scale_x instead of resetting it to 1000",
+      "status": "killed",
+      "durationMs": 7912,
+      "killedBy": "✖ excallobj56 indexed front excall child/depth-2/depth-3 fields (1.014208ms)"
+    },
+    {
+      "id": "so70.rotatez-moved-gate",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:37.2.-1.*.93.-1.*.17 rotate_z dirty passes the moved object only for patchable sprites (canPatchSprite gate)",
+      "status": "killed",
+      "durationMs": 7967,
+      "killedBy": "✖ stageobj70 back child scalars: raw int32, defaults, dirty gating (3/4/7/12/13/15/17) (3.760959ms)"
+    },
+    {
+      "id": "so70.order-store-plus1",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:38.2.-1.*.93.-1.*.55 order stores the raw dword at +0x39c (0x5595f3), not value + 1",
+      "status": "killed",
+      "durationMs": 7893,
+      "killedBy": "✖ excallobj56 indexed back excall fields across depths (56/55/2/4/111/1/63 + grand/great) (0.736667ms)"
+    },
+    {
+      "id": "so70.tonecurve-dirty-drop",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:37.2.-1.*.93.-1.*.109 tonecurve_no (+0x9bc at 0x55a13f) change must invalidate objects",
+      "status": "killed",
+      "durationMs": 7980,
+      "killedBy": "✖ stageobj70 back child clip/blend/wipe/tonecurve/rep/tr lists (18..22/46/54/56/109/141) (0.774041ms)"
+    },
+    {
+      "id": "so70.f111-bound-drop",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:38.2.-1.*.93.-1.*.111.-1.* f[] element at idx == size is rejected by bound leaf 0x560da0 and reads 0",
+      "status": "killed",
+      "durationMs": 8121,
+      "killedBy": "✖ excallobj56 direct front root scalars land on systemObjects only (2/4/54/111) (2.827875ms)"
+    },
+    {
+      "id": "so70.source-bound-index",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:38.2.-1.*.93.-1.*.93.-1.*.152 source-clip bound stores at bounds[2] (+0x754 at 0x559db0), not bounds[1]",
+      "status": "killed",
+      "durationMs": 8077,
+      "killedBy": "✖ source_clip (149..153 + set 161) and dst/source clip eve channels 105..108/154..157 (0.770333ms)"
+    },
+    {
+      "id": "so70.stage49-back-front-swap",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:49.-1.*.2.-1.*.0 stage index 0 routes to the back page (37) via 0x566580 member 2, not the front page",
+      "status": "killed",
+      "durationMs": 8331,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (6.386333ms)"
+    },
+    {
+      "id": "so70.child-walk-index",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:37.2.-1.*.93.-1.*.3 child (93) walk advances three path slots per level to the property index",
+      "status": "killed",
+      "durationMs": 8332,
+      "killedBy": "✖ stage.object color fields 23/28-34/57-59: zero defaults, [0,255] clamp, child isolation (1.108875ms)"
+    },
+    {
+      "id": "so70.trrep-dirty-drop",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:37.2.-1.*.93.-1.*.141.-1.* tr_rep (+0xc10 via 0x55d9f0) change must invalidate objects",
+      "status": "killed",
+      "durationMs": 8092,
+      "killedBy": "✖ stageobj70 back child clip/blend/wipe/tonecurve/rep/tr lists (18..22/46/54/56/109/141) (0.998958ms)"
+    },
+    {
+      "id": "so70.xrep-event-cancel-drop",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:37.2.-1.*.93.-1.*.54.-1.* x_rep write cancels the slot offset event (delete at the rep index)",
+      "status": "killed",
+      "durationMs": 8147,
+      "killedBy": "✖ excallobj56 rep offset-event cancellation and dirty gating on excall children (1.566ms)"
+    },
+    {
+      "id": "so70.transparency-default",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:49.-1.*.2.-1.*.27 transparency (+0x7ac via 0x558ad0) defaults to 255 on a fresh object, not 0",
+      "status": "killed",
+      "durationMs": 8012,
+      "killedBy": "✖ tr (27) clamps [0,255] via 0x558ad0 but tr_eve (72) stores raw via 0x55db90 (0.693625ms)"
+    },
+    {
+      "id": "so70.center-return-index",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:38.2.-1.*.7 center_y getter reads center[1] (+0x460), not center[0]",
+      "status": "killed",
+      "durationMs": 7922,
+      "killedBy": "✖ center (6/7/8 + set_center 158): z preserved in 2-arg form at 0x559829 (107.25125ms)"
+    },
+    {
+      "id": "so70.colorrate-dirty-drop",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:38.2.-1.*.93.-1.*.23 color_rate (+0x90c via 0x558c50) change must invalidate objects",
+      "status": "killed",
+      "durationMs": 7927,
+      "killedBy": "✖ stageobj70 front root/child scalars: center, scale, rotate, clip_w, color_rate, order, f (38.*) (0.78125ms)"
+    },
+    {
+      "id": "so70.visible-moved-drop",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "stage-object-props70",
+      "description": "prop:49.-1.*.2.-1.*.0 visible (+0x36c setne at 0x559556) toggle on a patchable sprite dirties with the moved object",
+      "status": "killed",
+      "durationMs": 7875,
+      "killedBy": "✖ particle ticks preserve menu controls, lazy-load in draw order and compose group opacity (2.290042ms)"
+    },
+    {
+      "id": "so70.serialize-clip-drop",
+      "file": "src/engines/siglus/object-events.ts",
+      "area": "stage-object-props70",
+      "description": "prop:37.2.-1.*.93.-1.*.21 clip rect survives serializeDrawObject into the save slot",
+      "status": "killed",
+      "durationMs": 7874,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (1.600542ms)"
+    },
+    {
+      "id": "so70.serialize-tonecurve-drop",
+      "file": "src/engines/siglus/object-events.ts",
+      "area": "stage-object-props70",
+      "description": "prop:37.2.-1.*.93.-1.*.109 tonecurve_no survives serializeDrawObject into the save slot",
+      "status": "killed",
+      "durationMs": 7890,
+      "killedBy": "✖ Phase 3 STORE-05: serializeDrawObject deep-clones full DrawObject trees cleanly for JSON save/load (5.868875ms)"
+    },
+    {
+      "id": "so70.serialize-sourcebounds-drop",
+      "file": "src/engines/siglus/object-events.ts",
+      "area": "stage-object-props70",
+      "description": "prop:38.2.-1.*.93.-1.*.93.-1.*.152 source-clip bounds survive serializeDrawObject into the save slot",
+      "status": "killed",
+      "durationMs": 7899,
+      "killedBy": "✖ Siglus source clip commands and properties share the saved LTRB bounds (3.089584ms)"
+    },
+    {
+      "id": "sob1.size24-form2-drop",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:37.2.-1.*.93.-1.*.24 size_x with >=2 supplied args pushes int 0 (JT[24] 0x55a987 overload edi>=2 xor at 0x55a997), not the arg0 cel width",
+      "status": "killed",
+      "durationMs": 7886,
+      "killedBy": "✖ exb1 frame_action (52.1/52.2), all_eve wait (91.1), f get_size (111.9), size_y (25), set_center_rep (159), GAN detours (1.198ms)"
+    },
+    {
+      "id": "sob1.rect-tail-trunc-drop",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:38.2.-1.*.93.-1.*.40 create_rect tail x stores the int32 arg dword (JT[40] 0x55acd6), not the untruncated double",
+      "status": "killed",
+      "durationMs": 8054,
+      "killedBy": "✖ exb1 create_rect (40) via excall spellings: byte-wrapped colors, tail defaults (0.992458ms)"
+    },
+    {
+      "id": "sob1.yeve-dom-mirror-drop",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:38.2.-1.*.64.0 y_eve.set mirrors the DOM position event on the y axis (specialized 51/64 path), not dropped",
+      "status": "killed",
+      "durationMs": 8100,
+      "killedBy": "✖ stage.object intevents: bright 75 set/check/wait_key, adds 84-86, pattern loop 90, tr_rep_eve 140 (3.157375ms)"
+    },
+    {
+      "id": "sob1.scaleeve-axis-swap",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:37.2.-1.*.93.-1.*.67.0 scale_x_eve.set writes scale[0] preserving scale[1] (+0x538 at 0x55a478), not the swapped axis",
+      "status": "killed",
+      "durationMs": 8092,
+      "killedBy": "✖ indexed EXCALL stage and front paths address main-stage children (37.406375ms)"
+    },
+    {
+      "id": "sob1.darkeve-channel-swap",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:38.2.-1.*.76.0 dark_eve.set stores colorProps.dark raw (+0x858 at 0x55a737 -> 0x55db90), not bright",
+      "status": "killed",
+      "durationMs": 8068,
+      "killedBy": "✖ Native 0x52ff18 object int-event dispatch separates dstClip 105..108 from color/center/pattern events (1.633958ms)"
+    },
+    {
+      "id": "sob1.treve-raw-clamp",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:38.2.-1.*.72.7 tr_eve.set_real stores the target unclamped into transparency (0x55a67e -> leaf 0x55db90 stores at 0x55dc48), not clamped to 255",
+      "status": "killed",
+      "durationMs": 8027,
+      "killedBy": "✖ tr (27) clamps [0,255] via 0x558ad0 but tr_eve (72) stores raw via 0x55db90 (1.417375ms)"
+    },
+    {
+      "id": "sob1.dstclip-edge-shift",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:38.2.-1.*.107.0 dst_clip_eve.set writes clip[3] (edge 2, lea +0x69c at 0x55a5b2), not clip[2]",
+      "status": "killed",
+      "durationMs": 8082,
+      "killedBy": "✖ Native 0x52ff18 object int-event dispatch separates dstClip 105..108 from color/center/pattern events (1.151375ms)"
+    },
+    {
+      "id": "sob1.alleve-wait-loop-clear",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:38.2.-1.*.93.-1.*.91.1 all_eve.wait clears only one-shot (mode 0) intEvents, loop events survive (0x55a85f -> 0x67de60)",
+      "status": "killed",
+      "durationMs": 7960,
+      "killedBy": "✖ exb1 frame_action (52.1/52.2), all_eve wait (91.1), f get_size (111.9), size_y (25), set_center_rep (159), GAN detours (1.158667ms)"
+    },
+    {
+      "id": "sob1.xrepeve-from-default",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:38.2.-1.*.113.-1.*.0 y_rep_eve slot set defaults from to the current offset (0x55a350 -> 0x55dea0), not 999",
+      "status": "killed",
+      "durationMs": 7951,
+      "killedBy": "✖ x_rep_eve/y_rep_eve (112/113): resize, slot set/check/end, OOB slots (0.823875ms)"
+    },
+    {
+      "id": "sob1.framech-resize-bound",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:38.2.-1.*.115.1 frame_action_ch.resize purges channels at/above the new size (JT[115] 0x55c371), not only strictly above",
+      "status": "killed",
+      "durationMs": 7995,
+      "killedBy": "✖ exb2 frame_action_ch (115.2 count / 115.-1.*.2 channel end) on the excall-front root (1.885375ms)"
+    },
+    {
+      "id": "sob1.syschange-count",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:37.2.-1.*.52.1 frame_action $sys_change_mark special form sets patternCycle count 11, not 12",
+      "status": "killed",
+      "durationMs": 7939,
+      "killedBy": "✖ exb1 frame_action (52.1/52.2), all_eve wait (91.1), f get_size (111.9), size_y (25), set_center_rep (159), GAN detours (1.707958ms)"
+    },
+    {
+      "id": "sob1.buttonstate-disable-value",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:49.-1.*.2.-1.*.93.-1.*.97 button state disable stores state 4 (0x55c50a +0x34c), not select",
+      "status": "killed",
+      "durationMs": 7887,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (1.4795ms)"
+    },
+    {
+      "id": "sob1.setbutton-shortform-action",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.-1.*.42 set_button 1-arg form leaves action_no at the 0 initializer (0x55c39c), not the -1 reset default",
+      "status": "killed",
+      "durationMs": 7863,
+      "killedBy": "✖ set_button group/action/se/state/call leaves per receiver (42/26/60/61/95-98/118-119/175-176/188-191) (2.912333ms)"
+    },
+    {
+      "id": "sob1.stringparam-mode-default",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:38.2.-1.*.93.-1.*.104 set_string_param 4-arg form defaults shadowMode to -1 (0x55bbad), not 0",
+      "status": "killed",
+      "durationMs": 7892,
+      "killedBy": "✖ object text: type-3 gates, set_string_param forms, #S/#C reset (99/104/135, 0x5efd60) (0.949917ms)"
+    },
+    {
+      "id": "sob1.setnumber-change-gate",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:38.2.-1.*.93.-1.*.133 set_number rebuilds the digit graphic when the value changes (0x55bd36), not never",
+      "status": "killed",
+      "durationMs": 7884,
+      "killedBy": "✖ indexed EXCALL stage and front paths address main-stage children (1.206917ms)"
+    },
+    {
+      "id": "sob1.weather-mode-swap",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:37.2.-1.*.93.-1.*.130 set_weather_param_type_a sets mode 1 (0x55bdc8), not mode 2",
+      "status": "killed",
+      "durationMs": 7932,
+      "killedBy": "✖ weather params: type gate, named bounds, mode, clock restart (130/131) (0.740292ms)"
+    },
+    {
+      "id": "sob1.movieloop-flag-swap",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:37.2.-1.*.93.-1.*.121 create_movie_loop opens with loop=true (shared handler 0x55b3ec, cmp 0x79 at 0x55b41e), not loop=false",
+      "status": "killed",
+      "durationMs": 7877,
+      "killedBy": "✖ exb2 create_movie (120) and movie resume (126) on the excall-front root (1.123083ms)"
+    },
+    {
+      "id": "sob1.startgan-noarg-loop",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:37.2.-1.*.16777217 start_gan no-arg overload presets loop=1 at 0x55c996, not false",
+      "status": "killed",
+      "durationMs": 8014,
+      "killedBy": "✖ exb1 frame_action (52.1/52.2), all_eve wait (91.1), f get_size (111.9), size_y (25), set_center_rep (159), GAN detours (9.484709ms)"
+    },
+    {
+      "id": "sob1.buttonresult-select-code",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b1",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.-1.*.124 button result returns 3 for script select state (0x55c570 -> 0x602670), not 0",
+      "status": "killed",
+      "durationMs": 8095,
+      "killedBy": "✖ button hit/result boundaries: count-edge action, select before touch gate (123/124) (2.214583ms)"
+    },
+    {
+      "id": "sob2.backwait-generic-frozen",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:49.-1.*.2.-1.*.93.-1.*.67.4 scale_x_eve.wait on an unanchored back-stage event waits the full duration+delay on the frozen stage clock (wait leaf 0x67dd50), not wall-clock remaining",
+      "status": "killed",
+      "durationMs": 8098,
+      "killedBy": "✖ sob2 rep resize and rep-eve waits incl. back-stage frozen clock (54.2/112.4/113.4/113.7/67.4) (22.085791ms)"
+    },
+    {
+      "id": "sob2.backwait-repeve-frozen",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:37.2.-1.*.112.-1.*.4 x_rep_eve slot wait on an unanchored back-stage event delays the full duration+delay (0x55dea0 -> 0x55db90 wait), not wall-clock remaining",
+      "status": "killed",
+      "durationMs": 8067,
+      "killedBy": "✖ exb1 rep lists: y_rep resize (63.2) and rep-eve slots (112/113) across pages (1.167458ms)"
+    },
+    {
+      "id": "sob2.backwait-tr-frozen",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:37.2.-1.*.72.4 tr_eve.wait on an unanchored back-stage opacity waits the full duration+delay, not wall-clock elapsed since the set (0x55a67e channel)",
+      "status": "killed",
+      "durationMs": 7940,
+      "killedBy": "✖ exb2 tr_eve (72.0 depth-3 set / 72.4 back wait / 72.10 front wait_key) (0.849083ms)"
+    },
+    {
+      "id": "sob2.rotatex-from-swap",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:38.2.-1.*.93.-1.*.69.0 rotate_x_eve.set defaults from to rotateX (JT[69] 0x55a4e7 -> leaf 0x55db90), not rotateY",
+      "status": "killed",
+      "durationMs": 7982,
+      "killedBy": "✖ cumulative cinematic waits between pages stay under the consecutive-poll budget (40.937125ms)"
+    },
+    {
+      "id": "sob2.loop-mode-swap",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:37.2.-1.*.90.1 patno_eve.loop stores mode 1 (leaf 0x5d2100), turn stores mode 2 (leaf 0x5d2140); swapping them breaks loop/turn waits and checks",
+      "status": "killed",
+      "durationMs": 8066,
+      "killedBy": "✖ stage.object intevents: bright 75 set/check/wait_key, adds 84-86, pattern loop 90, tr_rep_eve 140 (8.871709ms)"
+    },
+    {
+      "id": "sob2.bright-setval-swap",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:38.2.-1.*.75.4 bright_eve.set stores colorProps.bright raw (JT[75] 0x55a712 -> 0x55db90), not dark",
+      "status": "killed",
+      "durationMs": 8060,
+      "killedBy": "✖ stage.object intevents: bright 75 set/check/wait_key, adds 84-86, pattern loop 90, tr_rep_eve 140 (10.449583ms)"
+    },
+    {
+      "id": "sob2.xrep-resize-plusone",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:38.2.-1.*.93.-1.*.54.2 x_rep.resize sets the exact int32 count (JT[54] 0x5596ce -> rep leaf 0x55d9f0 op 2), not count+1",
+      "status": "killed",
+      "durationMs": 7971,
+      "killedBy": "✖ offset rep properties (54/63/110) and clear/resize via 0x55d9f0 forms (0.880917ms)"
+    },
+    {
+      "id": "sob2.childcount-sparse-zero",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.3 children-vector size reports max child id + 1 for sparse ids (list dispatcher 0x559200 case 3 at 0x559315), not 0",
+      "status": "killed",
+      "durationMs": 7973,
+      "killedBy": "✖ exb2 child-list count (93.3) and resize (93.4) at every depth/page (50.489542ms)"
+    },
+    {
+      "id": "sob2.childresize-count-plusone",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.4 children resize records the exact new vector size (list dispatcher case 4 at 0x559303), not size+1",
+      "status": "killed",
+      "durationMs": 7942,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (1.215625ms)"
+    },
+    {
+      "id": "sob2.changefile-pattern-zero",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:38.2.-1.*.93.-1.*.53 change_file reloads the current pattern frame (JT[53] 0x55baa5 -> reload 0x5fa3e0), not pattern 0",
+      "status": "killed",
+      "durationMs": 7987,
+      "killedBy": "✖ exb2 free (36) preserves transform/children, set_scale (49), change_file (53) (1.091458ms)"
+    },
+    {
+      "id": "sob2.weather131-id6-kept",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:37.2.-1.*.93.-1.*.131 weather params type_b ignores named id 6 (JT[6] -> 0x55c158 no-op in table 0x55cd4c), not stored",
+      "status": "killed",
+      "durationMs": 7952,
+      "killedBy": "✖ weather params: type gate, named bounds, mode, clock restart (130/131) (0.714542ms)"
+    },
+    {
+      "id": "sob2.pushkeep-trunc-drop",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.-1.*.98 set_button_push_keep stores the int32 arg dword at +0x348 (0x55c49e), not the untruncated double",
+      "status": "killed",
+      "durationMs": 7951,
+      "killedBy": "✖ set_button group/action/se/state/call leaves per receiver (42/26/60/61/95-98/118-119/175-176/188-191) (3.18675ms)"
+    },
+    {
+      "id": "sob2.alphatest-raw-drop",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:38.2.-1.*.93.-1.*.175 set_button_alpha_test stores the raw int at +0x368 (0x55c4c5), not a boolean-normalized 0/1",
+      "status": "killed",
+      "durationMs": 8053,
+      "killedBy": "✖ set_button group/action/se/state/call leaves per receiver (42/26/60/61/95-98/118-119/175-176/188-191) (6.81625ms)"
+    },
+    {
+      "id": "sob2.gan-sequence-trunc-drop",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:38.2.-1.*.16777217 start_gan stores the sequence as an int32 dword (detour 0x55c934 -> leaf 0x6923b6), not the untruncated double",
+      "status": "killed",
+      "durationMs": 8000,
+      "killedBy": "✖ GAN load/start/stop leaves and the elapsed clock (0x1000000/0x1000001) (1.333042ms)"
+    },
+    {
+      "id": "sob2.type-query-invert",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:49.-1.*.2.-1.*.174 type query returns 1 exactly when the type field (+0x1ac) is nonzero (setne at 0x55bada), not the inverse",
+      "status": "killed",
+      "durationMs": 8021,
+      "killedBy": "✖ cmd:38.3.-1.*.30.-1.*.38 create graphic, .48 set_pos, .174 type, .35 free route through mwnd op30 child receiver (0x55516a -> 0x559200 -> "
+    },
+    {
+      "id": "sob2.setclip-use-raw",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:49.-1.*.2.-1.*.160 set_clip normalizes the use flag to 0|1 via setne at 0x559c9c, not the raw arg value",
+      "status": "killed",
+      "durationMs": 7978,
+      "killedBy": "✖ clip properties (18..22) + set_clip (160): use flag setne at 0x559c9c (46.091042ms)"
+    },
+    {
+      "id": "sob2.sourceclip-enable-invert",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:38.2.-1.*.93.-1.*.161 set_source_clip stores the enable flag from arg0 (setne at 0x559dfd), not its inverse",
+      "status": "killed",
+      "durationMs": 7871,
+      "killedBy": "✖ source_clip (149..153 + set 161) and dst/source clip eve channels 105..108/154..157 (40.167209ms)"
+    },
+    {
+      "id": "sob2.buttonresult-decided-drop",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:38.2.-1.*.93.-1.*.124 button result returns 2 when the group decision matches the button id (0x55c570 -> 0x602670), not 0",
+      "status": "killed",
+      "durationMs": 7896,
+      "killedBy": "✖ button hit/result boundaries: count-edge action, select before touch gate (123/124) (1.015625ms)"
+    },
+    {
+      "id": "sob2.setnumparam-keta-plusone",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b2",
+      "description": "cmd:37.2.-1.*.134 set_number_param stores the exact int32 ketaMax (0x55bd5d), not ketaMax+1",
+      "status": "killed",
+      "durationMs": 8070,
+      "killedBy": "✖ indexed EXCALL stage and front paths address main-stage children (0.892ms)"
+    },
+    {
+      "id": "sob3.width-2arg-zero",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.-1.*.24 width and .25 height with >= 2 args push 0 via xor eax at 0x55a997/0x55a9e3 without calling the width/height leaves, not the pattern value",
+      "status": "killed",
+      "durationMs": 8083,
+      "killedBy": "✖ exb1 frame_action (52.1/52.2), all_eve wait (91.1), f get_size (111.9), size_y (25), set_center_rep (159), GAN detours (1.196625ms)"
+    },
+    {
+      "id": "sob3.setstring99-typegate-drop",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:49.-1.*.2.-1.*.93.-1.*.99 set_string assigns the string block only behind the type-3 gate (cmp [esi+0x1ac],3 at 0x55bb03), not on type-2 objects",
+      "status": "killed",
+      "durationMs": 8131,
+      "killedBy": "✖ object text: type-3 gates, set_string_param forms, #S/#C reset (99/104/135, 0x5efd60) (0.985959ms)"
+    },
+    {
+      "id": "sob3.setbutton42-short-action-minus1",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:37.2.-1.*.93.-1.*.42 set_button short forms leave action_no at the 0 initializer (zeroed arg slots at 0x55c3a6 in JT[42] 0x55c39c), not -1",
+      "status": "killed",
+      "durationMs": 8136,
+      "killedBy": "✖ set_button group/action/se/state/call leaves per receiver (42/26/60/61/95-98/118-119/175-176/188-191) (2.887208ms)"
+    },
+    {
+      "id": "sob3.copy41-alias-source",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.-1.*.41 copy deep-copies the resolved source (JT[41] 0x55ba3b -> copy leaf 0x5f9b80), not an alias of the source object",
+      "status": "killed",
+      "durationMs": 8222,
+      "killedBy": "✖ copy (41): deep-enough clone across receivers; self-copy resets (0x55ba3f order) (0.999792ms)"
+    },
+    {
+      "id": "sob3.setscale49-z-always",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.-1.*.49 set_scale 2-arg form preserves scaleZ (JT[49] 0x559a25 stores z only in the 3-arg overload), not overwritten with arg2-as-0",
+      "status": "killed",
+      "durationMs": 8211,
+      "killedBy": "✖ scale (12/13/14 + set_scale 49): defaults 1000, z only in 3-arg form (59.448416ms)"
+    },
+    {
+      "id": "sob3.changefile53-frames-keep",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:37.2.-1.*.93.-1.*.53 change_file clears the frame vector (0x5f5460 at 0x55bab5) before reloading the current pattern, not kept",
+      "status": "killed",
+      "durationMs": 7912,
+      "killedBy": "✖ exb2 free (36) preserves transform/children, set_scale (49), change_file (53) (7.324125ms)"
+    },
+    {
+      "id": "sob3.movie128-nomovie-undefined",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.128 movie_wait on a movie-less object returns 0 (JT[128] 0x55c2fb -> wait leaf 0x6036e0(0,0) runs unconditionally; null movie +0x15f0 is never playing), not undefined",
+      "status": "killed",
+      "durationMs": 7951,
+      "killedBy": "✖ sob3 movie_wait at child depth incl. no-movie fix (128) (13.806917ms)"
+    },
+    {
+      "id": "sob3.movie128-autofree-drop",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.128 movie_wait completion drops an auto_free child slot and releases the handle (wait leaf 0x6036e0), not kept",
+      "status": "killed",
+      "durationMs": 8203,
+      "killedBy": "✖ movie leaves: pause/resume/seek/time/auto-free/end-loop (125-128/137-138/142/171-172) (3.6985ms)"
+    },
+    {
+      "id": "sob3.xeve51-loop-cleardom-drop",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.51.1 x_eve.loop/turn replaces the DOM x mirror and horizontal motion (JT[51] 0x55a2bc -> leaf 0x55db90 loop/turn), not kept",
+      "status": "killed",
+      "durationMs": 8078,
+      "killedBy": "✖ sob3 x/y/scale eve loop/turn/end and grandchild sets (51/64/67/68) (37.442917ms)"
+    },
+    {
+      "id": "sob3.yeve64-turn-cleardom-swap",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.64.2 y_eve.turn and .64.3 end drop the DOM y mirror (JT[64] 0x55a2e1), not the x mirror",
+      "status": "killed",
+      "durationMs": 8212,
+      "killedBy": "✖ sob2 intEvent channels: rotate/patno/bright set+loop+turn+check (69.0/71.0/90.0/90.1/64.1/64.5/75.2/51.0) (4.151917ms)"
+    },
+    {
+      "id": "sob3.scalex67-turn-cleardom-swap",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.67.2 scale_x_eve.turn drops the DOM scale-x mirror (JT[67] 0x55a478), not the scale-y mirror",
+      "status": "killed",
+      "durationMs": 8260,
+      "killedBy": "✖ sob3 x/y/scale eve loop/turn/end and grandchild sets (51/64/67/68) (4.93725ms)"
+    },
+    {
+      "id": "sob3.scaley68-turn-cleardom-swap",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.68.2 scale_y_eve.turn drops the DOM scale-y mirror (JT[68] 0x55a49d), not the scale-x mirror",
+      "status": "killed",
+      "durationMs": 7973,
+      "killedBy": "✖ sob3 x/y/scale eve loop/turn/end and grandchild sets (51/64/67/68) (9.642708ms)"
+    },
+    {
+      "id": "sob3.rotz71-setval-swap",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.71.0 rotate_z_eve.set stores rotateZ raw (JT[71] 0x55a531 lea [esi+0x614] -> leaf 0x55db90), not rotateY",
+      "status": "killed",
+      "durationMs": 8035,
+      "killedBy": "✖ Native 0x52ff18 object int-event dispatch separates dstClip 105..108 from color/center/pattern events (3.865875ms)"
+    },
+    {
+      "id": "sob3.colorrate83-setval-swap",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.83.3 color_rate_eve.set stores colorProps.colorRate raw (JT[83] 0x55a7cb lea [esi+0x908] -> leaf 0x55db90), not bright",
+      "status": "killed",
+      "durationMs": 8021,
+      "killedBy": "✖ Native 0x52ff18 object int-event dispatch separates dstClip 105..108 from color/center/pattern events (1.610041ms)"
+    },
+    {
+      "id": "sob3.tr72-turn-opacity-keep",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.72.2 tr_eve.turn replaces the one-shot opacity event (JT[72] 0x55a67e -> leaf 0x55db90 op 2), dropping the opacity tuple, not kept",
+      "status": "killed",
+      "durationMs": 8008,
+      "killedBy": "✖ sob3 transparency eve set/turn/wait/wait_key incl. stage-49 (72.0/72.2/72.4/72.10) (6.095292ms)"
+    },
+    {
+      "id": "sob3.alleve91-clearint-drop",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.-1.*.91.0 all_eve.end clears every intEvent channel (JT[91] 0x55a85f op 0 -> end leaf 0x5fff20 loop_type -1 stores), not kept",
+      "status": "killed",
+      "durationMs": 7989,
+      "killedBy": "✖ all_eve.end clears every event channel but preserves base values (0x5fff20) (1.6885ms)"
+    },
+    {
+      "id": "sob3.xrepeve112-setreal-from-zero",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.112.-1.*.7 x_rep_eve[slot].set_real defaults from to the current slot offset (JT[112] 0x55a32b -> 0x55dea0 -> leaf 0x55db90), not 0",
+      "status": "killed",
+      "durationMs": 7975,
+      "killedBy": "✖ x_rep_eve/y_rep_eve (112/113): resize, slot set/check/end, OOB slots (0.728834ms)"
+    },
+    {
+      "id": "sob3.trrep140-setval-255",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.-1.*.140.-1.*.0 tr_rep_eve[slot].set stores the target into trOffsets[slot] (JT[140] 0x55a6a3 lea [esi+0xc10] -> rep leaf 0x55dea0), not the 255 default",
+      "status": "killed",
+      "durationMs": 8152,
+      "killedBy": "✖ stage.object intevents: bright 75 set/check/wait_key, adds 84-86, pattern loop 90, tr_rep_eve 140 (3.276042ms)"
+    },
+    {
+      "id": "sob3.trrep141-padding-zero",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.-1.*.141.2 tr_rep.resize grows with the 255 transparency default (JT[141] 0x559e7c lea [esi+0xc10] -> rep leaf 0x55d9f0), not 0",
+      "status": "killed",
+      "durationMs": 8143,
+      "killedBy": "✖ tr_rep (141) bounds and tr_rep_eve (140) slot events with resize shrink (0.967375ms)"
+    },
+    {
+      "id": "sob3.sourceclip156-edge-shift",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.-1.*.156.0 source_clip_right_eve.set writes bounds[2] (JT[156] 0x55a634 lea [esi+0x750] -> leaf 0x55db90, edge = 156-154), not bounds[1]",
+      "status": "killed",
+      "durationMs": 7969,
+      "killedBy": "✖ source-clip integer events update only their edge and support the script wait (1.012708ms)"
+    },
+    {
+      "id": "sob3.framech115-resize-purge-gt",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.115.1 frame_action_ch.resize purges channels at/above the new size (JT[115] 0x55c371 -> channel leaf 0x560440), not only above it",
+      "status": "killed",
+      "durationMs": 7954,
+      "killedBy": "✖ exb2 frame_action_ch (115.2 count / 115.-1.*.2 channel end) on the excall-front root (0.82875ms)"
+    },
+    {
+      "id": "sob3.framech115-end-guard-gt",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.115.-1.*.2 frame_action_ch[slot].end never reaches the end leaf for slot >= allocated count (channel lookup 0x5619a0 returns NULL), not slot > count",
+      "status": "killed",
+      "durationMs": 7963,
+      "killedBy": "✖ Pillar2 #436: frame_action_ch start on a never-resized object is a no-op (0x5619a0/0x560440) (0.773083ms)"
+    },
+    {
+      "id": "sob3.getfilename62-always-empty",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.93.-1.*.62 get_file_name returns the name field (+0xd84 at 0x55ab73), not always empty",
+      "status": "killed",
+      "durationMs": 7959,
+      "killedBy": "✖ SiglusPlayer commits wait=0 wipe synchronously before async display, supports audio wait commands, and tolerates missing child parents (17"
+    },
+    {
+      "id": "sob3.setnumber133-value-plusone",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:37.2.-1.*.93.-1.*.93.-1.*.133 set_number stores the exact int32 value at +0x1f0 (JT[133] 0x55bd36), not value+1",
+      "status": "killed",
+      "durationMs": 8386,
+      "killedBy": "✖ indexed EXCALL stage and front paths address main-stage children (1.212666ms)"
+    },
+    {
+      "id": "sob3.setclip160-bounds-swap",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "stage-object-cmds-b3",
+      "description": "cmd:38.2.-1.*.93.-1.*.160 set_clip stores bounds in arg order (JT[160] 0x559c8e LTRB stores), not swapped args 3/4",
+      "status": "killed",
+      "durationMs": 8350,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (1.698209ms)"
+    },
+    {
+      "id": "excallobj.alloc-guard-systemcall",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "EXCALL allocation guard (native +0x868 byte at 0x54d089) must admit the system-call bypass; dropping it breaks syscom-time writes",
+      "status": "killed",
+      "durationMs": 8039,
+      "killedBy": "✖ exb1 routing: stagePath spellings land on four distinct pages; allocation guard and missing parent (3.582625ms)"
+    },
+    {
+      "id": "excallobj.stagepath-idx0-front-to-back",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "siglusStagePath [65,-1,0,1,...] routes to main front [38,...] (0x54d1ec receiver +0x8fc), not back",
+      "status": "killed",
+      "durationMs": 8110,
+      "killedBy": "✖ indexed EXCALL stage and front paths address main-stage children (0.576541ms)"
+    },
+    {
+      "id": "excallobj.stagepath-idx0-back-to-front",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "siglusStagePath [65,-1,0,2,...] routes to main back [37,...] (0x54d19e), not front",
+      "status": "killed",
+      "durationMs": 8122,
+      "killedBy": "✖ exb1 routing: stagePath spellings land on four distinct pages; allocation guard and missing parent (1.438791ms)"
+    },
+    {
+      "id": "excallobj.stagepath-idx0-sel1-to-back",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "siglusStagePath [65,-1,0,0,-1,1,...] routes to main front [38,...], not back",
+      "status": "killed",
+      "durationMs": 8117,
+      "killedBy": "✖ exb1 routing: stagePath spellings land on four distinct pages; allocation guard and missing parent (1.479375ms)"
+    },
+    {
+      "id": "excallobj.zeroalias-sel0-to-front",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "siglusStagePath [65,0,-1,0,...] routes to excall back [65,2,...], not excall front",
+      "status": "killed",
+      "durationMs": 8312,
+      "killedBy": "✖ exb1 routing: stagePath spellings land on four distinct pages; allocation guard and missing parent (3.216ms)"
+    },
+    {
+      "id": "excallobj.zeroalias-sel1-to-back",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "siglusStagePath [65,0,-1,1,...] routes to excall front [65,1,...], not excall back",
+      "status": "killed",
+      "durationMs": 8270,
+      "killedBy": "✖ btngroupcov: indirect/member0 excall forms share the offset partition but keep receiver props (0x54cf80, 0x566490) (0.896ms)"
+    },
+    {
+      "id": "excallobj.address-front-page-swap",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "siglusObjectAddress [65,1,2,...] resolves the front systemObjects page (receiver +0x8fc at 0x54d1ec), not the back page",
+      "status": "killed",
+      "durationMs": 8130,
+      "killedBy": "✖ Siglus reads the base button number from a restored child object (1.585875ms)"
+    },
+    {
+      "id": "excallobj.address-back-page-swap",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "siglusObjectAddress [65,2,2,...] resolves the back systemBackObjects page (0x54d19e), not the front page",
+      "status": "killed",
+      "durationMs": 8098,
+      "killedBy": "✖ Siglus object.get_button_hit_state (123) reports normal, hover, and push without dirtying stage (0.820209ms)"
+    },
+    {
+      "id": "excallobj.markdirty-front-member",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "siglusMarkObjectsDirty sets the EXCALL system dirty flag only for member 1 (front); member 2 must not touch it",
+      "status": "killed",
+      "durationMs": 7941,
+      "killedBy": "✖ exb1 set_pos (48) truncates and preserves z on every excall page; dirty flags stay front-only (1.457875ms)"
+    },
+    {
+      "id": "excallobj.clip-index-shift",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "clip fields 18..22 address clip[property-18] (18=+0x640 setne at 0x559bb0, 19..22 raw rect); shifting by one misplaces every field",
+      "status": "killed",
+      "durationMs": 7920,
+      "killedBy": "✖ stage.object clip fields 18-22 and mask 145: setne use flag, raw bounds, -1 mask default (0.688208ms)"
+    },
+    {
+      "id": "excallobj.wipe-copy-to-wipe-erase",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "wipe_copy (56) stores +0x1b0 (setne at 0x5594a8), not wipe_erase +0x1b4",
+      "status": "killed",
+      "durationMs": 7923,
+      "killedBy": "✖ excallobj56 direct back root/child scalars land on systemBackObjects only (2/56/3/4) (0.716792ms)"
+    },
+    {
+      "id": "excallobj.srcbound-index-shift",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "source-clip bounds 150..153 address bounds[property-150] (+0x6fc/+0x728/+0x754/+0x780); shifting by one misplaces every bound",
+      "status": "killed",
+      "durationMs": 8026,
+      "killedBy": "✖ source_clip (149..153 + set 161) and dst/source clip eve channels 105..108/154..157 (0.84225ms)"
+    },
+    {
+      "id": "excallobj.rep-axis-swap",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "x_rep (54) addresses the x offset list (+0x9dc) and y_rep (63) the y list (+0xa98); swapping axes cross-wires them",
+      "status": "killed",
+      "durationMs": 8048,
+      "killedBy": "✖ stage input, read-only object commands, no-op property writes, and system position fast-path (11.985875ms)"
+    },
+    {
+      "id": "excallobj.rotate-z-to-x",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "rotate_z (17) stores +0x618 (0x559aef); routing it to rotateX corrupts the x rotation",
+      "status": "killed",
+      "durationMs": 8058,
+      "killedBy": "✖ rotate (15/16/17 + set_rotate 50): defaults 0, z only in 3-arg form (0.798ms)"
+    },
+    {
+      "id": "excallobj.scale-axis-swap",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "scale_x (12) writes scale[0] (+0x53c) preserving scale_y, scale_y (13) writes scale[1]; swapping axes cross-wires them",
+      "status": "killed",
+      "durationMs": 8047,
+      "killedBy": "✖ scale (12/13/14 + set_scale 49): defaults 1000, z only in 3-arg form (1.272125ms)"
+    },
+    {
+      "id": "excallobj.f-bound-off-by-one",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "object.f (111) bound leaf 0x560da0 rejects idx >= size; admitting idx == size expands the flag list",
+      "status": "killed",
+      "durationMs": 7995,
+      "killedBy": "✖ excallobj56 direct front root scalars land on systemObjects only (2/4/54/111) (48.676ms)"
+    },
+    {
+      "id": "excallobj.modal-front-gate-invert",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "siglusModalFrontObjects exposes the modal front page only while unallocated and frame-action depth differs from system-call depth",
+      "status": "killed",
+      "durationMs": 7900,
+      "killedBy": "✖ an object frame action still addresses its own child during a modal display command (1.021625ms)"
+    },
+    {
+      "id": "excallobj.centerrep-axis-swap",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "excall-object",
+      "description": "center_rep_x (9, +0x4b8) writes centerRep[0] preserving y, center_rep_y (10) writes [1]; swapping axes cross-wires them",
+      "status": "killed",
+      "durationMs": 7951,
+      "killedBy": "✖ center_rep (9/10/11 + set_center_rep 159): independent z at 0x559927 (3.072833ms)"
+    },
+    {
+      "id": "excallobj.alloc-command-stays-freed",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "excall-object",
+      "description": "excall alloc command ([65,4]) sets the allocated flag and fresh pages; leaving it freed keeps every excall property guarded",
+      "status": "killed",
+      "durationMs": 7903,
+      "killedBy": "✖ command-router: excall alloc/free and objbtngroup alloc route through helpers (0x566580) (0.738042ms)"
+    },
+    {
+      "id": "excallobj.free-command-stays-allocated",
+      "file": "src/engines/siglus/player.ts",
+      "area": "excall-object",
+      "description": "releaseSystemObjects (native free path via 0x5cb710) clears the allocated flag with the pages; leaving it set reopens guarded writes",
+      "status": "killed",
+      "durationMs": 7917,
+      "killedBy": "✖ contracts excall: player alloc/free/flags/joypad isolation interleaved with front (2.918ms)"
+    },
+    {
+      "id": "exb1.thumb116-visible-needs-frame",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.1.2.-1.*.93.-1.*.116 create_save_thumb stores visible from arg1 via setne (0x55b357) whether or not a thumbnail loaded; requiring a frame hides thumbnail-less slots",
+      "status": "killed",
+      "durationMs": 8075,
+      "killedBy": "✖ exb1 text/number/media: set_string_param (104), set_string (99), create/set number (132/133/134), save-thumb (116) (1.055083ms)"
+    },
+    {
+      "id": "exb1.setbutton42-excall-flag-invert",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.2.2.-1.*.93.-1.*.42 set_button on EXCALL pages offsets the group by 100000 (path[0]===65 after routing); inverting the flag cross-wires excall and main button groups",
+      "status": "killed",
+      "durationMs": 8069,
+      "killedBy": "✖ nested stage objects retain child state through object copy and save restoration (1.842917ms)"
+    },
+    {
+      "id": "exb1.resize93-purge-off-by-one",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.1.2.-1.*.93.4 child-list resize destroys removed elements at key >= length (native vector resize); admitting key == length keeps a dropped child alive",
+      "status": "killed",
+      "durationMs": 7939,
+      "killedBy": "✖ anchor dispatcher.objectlist: get_size 3 and resize 4 on the 0x559200 receiver (3.922167ms)"
+    },
+    {
+      "id": "exb1.size25-two-arg-keeps-frame",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.-1.*.1.2.-1.*.93.-1.*.25 size_y overload >=2 pushes int 0 (xor eax at 0x55a9e3), it does not query the pattern frame",
+      "status": "killed",
+      "durationMs": 7934,
+      "killedBy": "✖ exb1 frame_action (52.1/52.2), all_eve wait (91.1), f get_size (111.9), size_y (25), set_center_rep (159), GAN detours (1.196458ms)"
+    },
+    {
+      "id": "exb1.create38-pattern-zero",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.1.2.-1.*.38 create loads the arg4 pattern frame (handler 0x55abed); forcing pattern 0 loads the wrong cel",
+      "status": "killed",
+      "durationMs": 7919,
+      "killedBy": "✖ exb1 create (38) on excall pages at depths 0-3: direct, zero-alias and indexed spellings (1.626708ms)"
+    },
+    {
+      "id": "exb1.init35-keeps-frame-actions",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.1.2.-1.*.35 init runs 0x5f5010(1) which clears frame-action storage with the slot; skipping the clear leaks actions for the dead object",
+      "status": "killed",
+      "durationMs": 7967,
+      "killedBy": "✖ init (35) drops only its receiver slot; free (36) resets resources only (0.912417ms)"
+    },
+    {
+      "id": "exb1.setpos48-z-always-zero",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.-1.*.2.2.-1.*.93.-1.*.48 set_pos 2-arg form preserves z (native stores z only in the 3-arg overload at 0x559782); zeroing z on every write corrupts depth",
+      "status": "killed",
+      "durationMs": 7967,
+      "killedBy": "✖ stage input, read-only object commands, no-op property writes, and system position fast-path (3.560625ms)"
+    },
+    {
+      "id": "exb1.tr72-from-default-255",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.-1.*.1.2.-1.*.72.0 tr_eve.set defaults from to the current transparency (leaf 0x55db90 base value); defaulting to 255 fades from the wrong start",
+      "status": "killed",
+      "durationMs": 8004,
+      "killedBy": "✖ tr (27) clamps [0,255] via 0x558ad0 but tr_eve (72) stores raw via 0x55db90 (1.325667ms)"
+    },
+    {
+      "id": "exb1.xeve51-excall-branch-drop",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.1.2.-1.*.93.-1.*.51.0 x_eve.set on EXCALL pages ([65,...]) writes horizontalMotion with stage-clock anchoring; routing it to the main-stage branch loses the excall mirror",
+      "status": "killed",
+      "durationMs": 7995,
+      "killedBy": "✖ stage.object intevents: bright 75 set/check/wait_key, adds 84-86, pattern loop 90, tr_rep_eve 140 (3.033542ms)"
+    },
+    {
+      "id": "exb1.yrep63-resize-axis-swap",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.-1.*.1.2.-1.*.93.-1.*.63.2 y_rep.resize addresses the y offset list (+0xa98 via 0x55d9f0); addressing x truncates the wrong list",
+      "status": "killed",
+      "durationMs": 7937,
+      "killedBy": "✖ exb1 rep lists: y_rep resize (63.2) and rep-eve slots (112/113) across pages (0.826833ms)"
+    },
+    {
+      "id": "exb1.repeve112-wait-backclock-drop",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.0.-1.*.2.-1.*.93.-1.*.112.-1.*.4 x_rep_eve slot wait on unanchored back-stage events measures the frozen stage clock (full duration+delay, native wait leaf 0x67dd50); using wall-clock remaining skips the delay",
+      "status": "killed",
+      "durationMs": 7934,
+      "killedBy": "✖ exb1 rep lists: y_rep resize (63.2) and rep-eve slots (112/113) across pages (0.968125ms)"
+    },
+    {
+      "id": "exb1.button96-select-to-normal",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.0.-1.*.2.-1.*.93.-1.*.96 set_button_state select stores state 3 at +0x34c (0x55c4fb); storing normal loses the selected highlight",
+      "status": "killed",
+      "durationMs": 7885,
+      "killedBy": "✖ set_button group/action/se/state/call leaves per receiver (42/26/60/61/95-98/118-119/175-176/188-191) (3.032709ms)"
+    },
+    {
+      "id": "exb1.stringparam104-color-default-swap",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.1.2.-1.*.93.-1.*.104 set_string_param 4-arg form defaults color to MWND.MOJI_COLOR; defaulting to the shadow color recolors the text",
+      "status": "killed",
+      "durationMs": 7988,
+      "killedBy": "✖ object text: type-3 gates, set_string_param forms, #S/#C reset (99/104/135, 0x5efd60) (2.19975ms)"
+    },
+    {
+      "id": "exb1.setnumber133-change-invert",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.133 set_number rebuilds the digit graphic only when the value changes (0x55bd36); inverting the gate rebuilds same-value writes and skips real changes",
+      "status": "killed",
+      "durationMs": 7967,
+      "killedBy": "✖ indexed EXCALL stage and front paths address main-stage children (1.232833ms)"
+    },
+    {
+      "id": "exb1.frameaction52-path-short",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.1.2.-1.*.93.-1.*.52.1 frame_action.start registers under the object frame-action path (...52 at 0x55c352 -> leaf 0x560590); shortening the path registers the wrong owner",
+      "status": "killed",
+      "durationMs": 7975,
+      "killedBy": "✖ exb1 frame_action (52.1/52.2), all_eve wait (91.1), f get_size (111.9), size_y (25), set_center_rep (159), GAN detours (1.262ms)"
+    },
+    {
+      "id": "exb1.alleve91-clear-loop-events",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.1.2.-1.*.91.1 all_eve.wait clears only mode-0 one-shot events (handler 0x55a85f op1); clearing loops instead kills repeating animations",
+      "status": "killed",
+      "durationMs": 8059,
+      "killedBy": "✖ exb1 frame_action (52.1/52.2), all_eve wait (91.1), f get_size (111.9), size_y (25), set_center_rep (159), GAN detours (1.096416ms)"
+    },
+    {
+      "id": "exb1.ganstart-noarg-loop-clear",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.-1.*.1.2.-1.*.93.-1.*.16777217 start_gan no-arg overload presets loop=1 at 0x55c996; clearing it stops a gan that should loop",
+      "status": "killed",
+      "durationMs": 7916,
+      "killedBy": "✖ exb1 frame_action (52.1/52.2), all_eve wait (91.1), f get_size (111.9), size_y (25), set_center_rep (159), GAN detours (1.54375ms)"
+    },
+    {
+      "id": "exb1.centerrep159-z-from-y",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.159 set_center_rep 3-arg form stores arg2 as centerRepZ (0x559927); taking arg1 corrupts the depth",
+      "status": "killed",
+      "durationMs": 7818,
+      "killedBy": "✖ center_rep (9/10/11 + set_center_rep 159): independent z at 0x559927 (0.789333ms)"
+    },
+    {
+      "id": "exb1.f111-getsize-plusone",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.1.2.-1.*.111.9 f.get_size returns the flag vector length (intlist dispatcher 0x55d3d0 op 9); adding one overstates the list size",
+      "status": "killed",
+      "durationMs": 7888,
+      "killedBy": "✖ stage input, read-only object commands, no-op property writes, and system position fast-path (15.172042ms)"
+    },
+    {
+      "id": "exb1.createrect40-red-nowrap",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.-1.*.1.2.-1.*.93.-1.*.40 create_rect reads color args as bytes (mov byte at 0x55ace8), so r wraps modulo 256; keeping the raw int overflows the channel",
+      "status": "killed",
+      "durationMs": 7910,
+      "killedBy": "✖ exb1 create_rect (40) via excall spellings: byte-wrapped colors, tail defaults (1.08875ms)"
+    },
+    {
+      "id": "exb1.loadgan-name-file",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "excall-object-cmds-b1",
+      "description": "cmd:65.-1.*.1.2.-1.*.93.-1.*.16777216 load_gan loads arg0 as the gan file (0x55c914 -> 0x6922a0); substituting the object name loads the wrong animation",
+      "status": "killed",
+      "durationMs": 7980,
+      "killedBy": "✖ GAN load/start/stop leaves and the elapsed clock (0x1000000/0x1000001) (1.054083ms)"
+    },
+    {
+      "id": "exb2.free36-type-not-zeroed",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.1.2.-1.*.93.-1.*.36 free zeroes the type field +0x1ac (0x5f5120 in leaf 0x5f5100); leaving type 2 keeps the freed slot a live PCT object",
+      "status": "killed",
+      "durationMs": 7904,
+      "killedBy": "✖ init (35) drops only its receiver slot; free (36) resets resources only (0.93475ms)"
+    },
+    {
+      "id": "exb2.free36-emote-kept",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.1.2.-1.*.93.-1.*.36 free zeroes the emote block with the resource leaf 0x5f5100(1); keeping it leaves stale emote slots on the freed object",
+      "status": "killed",
+      "durationMs": 8117,
+      "killedBy": "✖ exb2 free (36) preserves transform/children, set_scale (49), change_file (53) (1.694084ms)"
+    },
+    {
+      "id": "exb2.setscale49-z-from-y",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.49 set_scale 3-arg form stores arg2 as scaleZ (JT[49] 0x559a25); taking arg1 corrupts the depth",
+      "status": "killed",
+      "durationMs": 8082,
+      "killedBy": "✖ scale (12/13/14 + set_scale 49): defaults 1000, z only in 3-arg form (89.400541ms)"
+    },
+    {
+      "id": "exb2.cut169-type5-drop",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.-1.*.2.2.-1.*.93.-1.*.169 get_cut_count returns the cut count for type-5 number objects too (cmp 5 at 0x55a95a in JT[169] 0x55a94f); dropping type 5 reads 0",
+      "status": "killed",
+      "durationMs": 7974,
+      "killedBy": "✖ exb2 size_x (24) / size_y (25) overloads, get_file_name (62), cut count (169) (2.352833ms)"
+    },
+    {
+      "id": "exb2.patno90-setter-zero",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.90.0 patno_eve.set stores the target into the pattern field (+0x370 leaf 0x55db90); zeroing it snaps the sprite to pattern 0",
+      "status": "killed",
+      "durationMs": 8020,
+      "killedBy": "✖ Native 0x52ff18 object int-event dispatch separates dstClip 105..108 from color/center/pattern events (1.226333ms)"
+    },
+    {
+      "id": "exb2.framech115-count-default",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.1.2.-1.*.115.2 frame_action_ch count on an unresized object reports 0 allocated channels (leaf 0x560440 count query); defaulting to -1 corrupts the query",
+      "status": "killed",
+      "durationMs": 8078,
+      "killedBy": "✖ stage input, read-only object commands, no-op property writes, and system position fast-path (30.20425ms)"
+    },
+    {
+      "id": "exb2.createmovie120-visible-invert",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.1.2.-1.*.120 create_movie stores disp from arg1 via setne in the shared tail (JT[120] 0x55b3ec); inverting it hides a shown movie",
+      "status": "killed",
+      "durationMs": 8128,
+      "killedBy": "✖ exb2 create_movie (120) and movie resume (126) on the excall-front root (0.955791ms)"
+    },
+    {
+      "id": "exb2.movieresume126-pause",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.1.2.-1.*.126 movie resume clears the pause byte +0x26b (0x55c26c); pausing instead keeps the movie frozen",
+      "status": "killed",
+      "durationMs": 8074,
+      "killedBy": "✖ movie leaves: pause/resume/seek/time/auto-free/end-loop (125-128/137-138/142/171-172) (1.264334ms)"
+    },
+    {
+      "id": "exb2.sourceclip157-edge-shift",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.-1.*.1.2.-1.*.93.-1.*.157.0 source_clip_bottom_eve.set writes bounds[3] (JT[157] 0x55a659 lea [esi+0x77c] -> leaf 0x55db90, edge = 157-154); shifting the edge writes the wrong bound",
+      "status": "killed",
+      "durationMs": 8033,
+      "killedBy": "✖ source-clip integer events update only their edge and support the script wait (0.945167ms)"
+    },
+    {
+      "id": "exb2.setcenter158-z-from-y",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.-1.*.1.2.-1.*.93.-1.*.158 set_center 3-arg form stores arg2 as centerZ (JT[158] 0x559829); taking arg1 corrupts the depth",
+      "status": "killed",
+      "durationMs": 8126,
+      "killedBy": "✖ center (6/7/8 + set_center 158): z preserved in 2-arg form at 0x559829 (3.275ms)"
+    },
+    {
+      "id": "exb2.xrep54-resize-axis",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.1.2.-1.*.54.2 x_rep.resize addresses the x offset list (+0x9dc via 0x55d9f0); addressing y truncates the wrong list",
+      "status": "killed",
+      "durationMs": 8117,
+      "killedBy": "✖ offset rep properties (54/63/110) and clear/resize via 0x55d9f0 forms (32.759333ms)"
+    },
+    {
+      "id": "exb2.capture170-stem-width",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.-1.*.1.2.-1.*.93.-1.*.170 create_capture formats the stem with %010d (leaf 0x637d10 via JT[170] 0x55b36b); width 4 probes the wrong capture file",
+      "status": "killed",
+      "durationMs": 7974,
+      "killedBy": "✖ Pillar2 #1295: command 170 finds bmp session capture and loose numbered root file (1.1.141.3 0x637d10) (1.160916ms)"
+    },
+    {
+      "id": "exb2.thumb116-slot-plus",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.116 create_save_thumb loads the thumbnail for slot arg0 (JT[116] 0x55b259 -> 0x5fa910); loading arg0+1 reads the wrong save",
+      "status": "killed",
+      "durationMs": 7988,
+      "killedBy": "✖ exb1 text/number/media: set_string_param (104), set_string (99), create/set number (132/133/134), save-thumb (116) (0.749292ms)"
+    },
+    {
+      "id": "exb2.button95-normal-to-select",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.1.2.-1.*.95 set_button_state normal stores state 0 at +0x34c (0x55c4ec); storing select leaves the button highlighted",
+      "status": "killed",
+      "durationMs": 7944,
+      "killedBy": "✖ set_button group/action/se/state/call leaves per receiver (42/26/60/61/95-98/118-119/175-176/188-191) (34.891625ms)"
+    },
+    {
+      "id": "exb2.alleve91-render-drop",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.-1.*.1.2.-1.*.91.1 all_eve.wait renders first (JT[91] 0x55a85f op1); dropping the render shows a stale frame before the wait",
+      "status": "killed",
+      "durationMs": 7879,
+      "killedBy": "✖ exb1 frame_action (52.1/52.2), all_eve wait (91.1), f get_size (111.9), size_y (25), set_center_rep (159), GAN detours (0.858917ms)"
+    },
+    {
+      "id": "exb2.getfilename62-missing-parent",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.-1.*.1.2.-1.*.62 get_file_name on a missing parent returns the empty string (child-access guard in dispatcher 0x5593a0); answering 0 breaks the string result",
+      "status": "killed",
+      "durationMs": 8063,
+      "killedBy": "✖ SiglusPlayer commits wait=0 wipe synchronously before async display, supports audio wait commands, and tolerates missing child parents (3."
+    },
+    {
+      "id": "exb2.changfile53-arg0-undefined",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.-1.*.1.2.-1.*.93.-1.*.53 change_file with no arg slot defaults the name to the empty string slot (JT[53] 0x55baa5 name assign +0xd84); String(undefined) names the file 'undefined'",
+      "status": "killed",
+      "durationMs": 8096,
+      "killedBy": "✖ exb2 free (36) preserves transform/children, set_scale (49), change_file (53) (5.921792ms)"
+    },
+    {
+      "id": "exb2.tr72-waitkey-skip-drop",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.1.2.-1.*.93.-1.*.72.10 tr_eve.wait_key reports 1 when key-skipped (JT[72] 0x55a67e op10 -> wait leaf 0x67dd50); always returning 0 hides the skip",
+      "status": "killed",
+      "durationMs": 7953,
+      "killedBy": "✖ exb1 intEvent waits (72.4/72.10/71.4/76.4/67.4) clear one-shots; delay asserted as a range (0.8915ms)"
+    },
+    {
+      "id": "exb2.size24-typegate-drop",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.-1.*.1.2.-1.*.24 size_x on rect (type 1) and billboard (type 7) objects reads 0: the width leaf 0x5ff3a0 falls through to xor eax at 0x5ff596 for those types; dropping the gate returns the TS frame width",
+      "status": "killed",
+      "durationMs": 8001,
+      "killedBy": "✖ exb2 size_x (24) / size_y (25) overloads, get_file_name (62), cut count (169) (2.436958ms)"
+    },
+    {
+      "id": "exb2.ganstart-real-drop",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "excall-object-cmds-b2",
+      "description": "cmd:65.-1.*.2.2.-1.*.93.-1.*.16777217 start_gan 3-arg overload stores slot2 as the real-time byte (+0x33 in leaf 0x6923b0); dropping it loses the real-clock selection",
+      "status": "killed",
+      "durationMs": 7937,
+      "killedBy": "✖ exb2 GAN detours on main-back child and nested-zero grandchild (1.012042ms)"
+    },
+    {
+      "id": "gep2.emoji-cnt-preset-16",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:EMOJI.CNT absent retains preset 16 (0x696556), not fallback 0",
+      "status": "killed",
+      "durationMs": 7869,
+      "killedBy": "✖ gameexe:EMOJI.NNN table: CNT preset 16 bound, complete-entry gate, emojiSpec consumer (0.80525ms)"
+    },
+    {
+      "id": "gep2.emoji-entry-size-gate",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:EMOJI.NNN entry without numeric size is dropped (sscanf gate 0x69d98b), not kept with size 0",
+      "status": "killed",
+      "durationMs": 7963,
+      "killedBy": "✖ gameexe:EMOJI.NNN table: CNT preset 16 bound, complete-entry gate, emojiSpec consumer (1.834792ms)"
+    },
+    {
+      "id": "gep2.msgbk-mozi-preset",
+      "file": "src/engines/siglus/display-ui.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:MSGBK.MOJI_COLOR preset is 1 (0x697a47), not MWND-inherited 3",
+      "status": "killed",
+      "durationMs": 7936,
+      "killedBy": "✖ display-ui: history layout presets (0x6979b1) and MSGBK color presets (0x697a47) (1.131625ms)"
+    },
+    {
+      "id": "gep2.msgbk-fuchi-preset",
+      "file": "src/engines/siglus/display-ui.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:MSGBK.MOJI_FUCHI_COLOR preset is 0 (0x697a5b), not 1",
+      "status": "killed",
+      "durationMs": 7973,
+      "killedBy": "✖ display-ui: history layout presets (0x6979b1) and MSGBK color presets (0x697a47) (1.05375ms)"
+    },
+    {
+      "id": "gep2.msgbk-filter-alpha-preset",
+      "file": "src/engines/siglus/display-ui.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:MSGBK.FILTER_COLOR preset alpha is 0 (zero-init dword), not 255",
+      "status": "killed",
+      "durationMs": 7969,
+      "killedBy": "✖ gameexe MSGBK.ACTIVE_MOJI_COLOR/MOJI_FUCHI_COLOR/MOJI_SHADOW_COLOR/ACTIVE_MOJI_FUCHI_COLOR/ACTIVE_MOJI_SHADOW_COLOR/FILTER_COLOR/FILTER_MA"
+    },
+    {
+      "id": "gep2.msgbk-filter-byte-trunc",
+      "file": "src/engines/siglus/display-ui.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:MSGBK.FILTER_COLOR components byte-truncate (pack 0x55d360), not raw 300",
+      "status": "killed",
+      "durationMs": 7998,
+      "killedBy": "✖ gameexe MSGBK.ACTIVE_MOJI_COLOR/MOJI_FUCHI_COLOR/MOJI_SHADOW_COLOR/ACTIVE_MOJI_FUCHI_COLOR/ACTIVE_MOJI_SHADOW_COLOR/FILTER_COLOR/FILTER_MA"
+    },
+    {
+      "id": "gep2.bgmfade2-volume-clamp",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:BGMFADE2.VOLUME is raw %d (store 0x6a101b), not clamped to 255",
+      "status": "killed",
+      "durationMs": 7957,
+      "killedBy": "✖ gameexe:BGMFADE2.OUT_START_TIME delay grammar and BGMFADE2.VOLUME raw parse (2.235458ms)"
+    },
+    {
+      "id": "gep2.bgmfade2-out-start-key",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:BGMFADE2.OUT_START_TIME drives the out delay, not OUT_TIME_LEN",
+      "status": "killed",
+      "durationMs": 7996,
+      "killedBy": "✖ gameexe:BGMFADE2.OUT_START_TIME delay grammar and BGMFADE2.VOLUME raw parse (2.384ms)"
+    },
+    {
+      "id": "gep2.flick-ascii-ws",
+      "file": "src/engines/siglus/flick.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:FLICK_SCENE.NNN.ANGLE %d leaf skips ASCII ws only (0x6be110); \\s admits NBSP",
+      "status": "killed",
+      "durationMs": 8058,
+      "killedBy": "✖ gameexe:FLICK_SCENE.NNN.ANGLE regions, CNT validation, ASCII-%d grammar (4.065625ms)"
+    },
+    {
+      "id": "gep2.flick-cnt-validate",
+      "file": "src/engines/siglus/flick.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:FLICK_SCENE.CNT>256 retains preset 0 (validator 0x69a547), not scanned raw",
+      "status": "killed",
+      "durationMs": 8066,
+      "killedBy": "✖ gameexe:FLICK_SCENE.NNN.ANGLE regions, CNT validation, ASCII-%d grammar (4.500625ms)"
+    },
+    {
+      "id": "gep2.joypad-cnt-validate",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:JOYPAD.SHORTCUT.CNT>256 retains preset 0 (validator 0x69a916), not clamped scan",
+      "status": "killed",
+      "durationMs": 8086,
+      "killedBy": "✖ gameexe:JOYPAD.SHORTCUT.NNN.KEY JOYPAD.SHORTCUT.NNN.COND JOYPAD.SHORTCUT.NNN.SCENE bank2 scan with %d grammar (0.828541ms)"
+    },
+    {
+      "id": "gep2.joypad-empty-scene",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:JOYPAD.SHORTCUT.NNN.SCENE empty string never fires (cmp [],0 at 0x632e6e)",
+      "status": "killed",
+      "durationMs": 7956,
+      "killedBy": "✖ gameexe:JOYPAD.SHORTCUT.NNN.KEY JOYPAD.SHORTCUT.NNN.COND JOYPAD.SHORTCUT.NNN.SCENE bank2 scan with %d grammar (0.816334ms)"
+    },
+    {
+      "id": "gep2.mouse-cnt-preset",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:MOUSE_CURSOR.CNT absent retains preset 16 (0x694fe6), not 0",
+      "status": "killed",
+      "durationMs": 7955,
+      "killedBy": "✖ gameexe:MOUSE_CURSOR.NNN.FILE/SPEED table build with native presets (0.919791ms)"
+    },
+    {
+      "id": "gep2.mouse-speed-preset",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:MOUSE_CURSOR.NNN.SPEED preset is 100 per entry (0x694ff0), not 0",
+      "status": "killed",
+      "durationMs": 8295,
+      "killedBy": "✖ gameexe:MOUSE_CURSOR.NNN.FILE/SPEED table build with native presets (1.024875ms)"
+    },
+    {
+      "id": "gep2.font-neg-index",
+      "file": "src/engines/siglus/display-message-flow.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:FONT_FILE.NNN.NAME wrapped-negative index rejected (js in validator 0x6a2fc0 at 0x69da74)",
+      "status": "killed",
+      "durationMs": 8172,
+      "killedBy": "✖ gameexe:FONT_FILE.NNN.NAME loads bounded by FONT_FILE.CNT (legacy all-entries when absent) (2.666792ms)"
+    },
+    {
+      "id": "gep2.font-cnt-invalid",
+      "file": "src/engines/siglus/display-message-flow.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:FONT_FILE.CNT>256 retains preset 0 (validator 0x69da0f), not raw bound",
+      "status": "killed",
+      "durationMs": 8143,
+      "killedBy": "✖ gameexe:FONT_FILE.NNN.NAME loads bounded by FONT_FILE.CNT (legacy all-entries when absent) (2.99475ms)"
+    },
+    {
+      "id": "gep2.cutno-digit-prefix",
+      "file": "src/engines/siglus/display-message-flow.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:WAKU.NNN.BTN.NNN.CUT_NO is %d digit-prefix; Number gives NaN for '2abc'",
+      "status": "killed",
+      "durationMs": 8287,
+      "killedBy": "✖ gameexe WAKU.NNN.BTN.NNN.CUT_NO WAKU.NNN.BTN.NNN.FILE WAKU.NNN.BTN.NNN.POS WAKU.NNN.BTN.NNN.SE frame actions (1.270166ms)"
+    },
+    {
+      "id": "gep2.interval-clamp",
+      "file": "src/engines/siglus/backlog-state.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:MESSAGE_BACK_SAVE.INTERVAL clamps to min 1 (cmovl 0x65a95c), not raw 0",
+      "status": "killed",
+      "durationMs": 8081,
+      "killedBy": "✖ gameexe:MESSAGE_BACK_SAVE.INTERVAL capture thinning (recorder gate 0x65a949) (0.672834ms)"
+    },
+    {
+      "id": "gep2.interval-gate",
+      "file": "src/engines/siglus/backlog-state.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:MESSAGE_BACK_SAVE.INTERVAL capture only at counter % interval == 0 (idiv 0x65a968), not inverted",
+      "status": "killed",
+      "durationMs": 7923,
+      "killedBy": "✖ msgbackCurrentPoint advances on continuesMessage and subsequent page pauses (2.962ms)"
+    },
+    {
+      "id": "gep2.slider-se-preset",
+      "file": "src/engines/siglus/display-ui.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:MSGBK_ITEM.SLIDER.SE preset is 0 (0x697b13), not silent -1",
+      "status": "killed",
+      "durationMs": 8019,
+      "killedBy": "✖ gameexe MSGBK history DOM: LOAD_BTN/SLIDER ACTION+SE, separators, filter, MSG_CLICK_ACTION (7.188959ms)"
+    },
+    {
+      "id": "gep2.waku-filter-trunc",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:WAKU.NNN.FILTER_COLOR components byte-truncate (pack 0x6a146a), not raw 300",
+      "status": "killed",
+      "durationMs": 7970,
+      "killedBy": "✖ gameexe WAKU.NNN.ICON_NO/PAGE_ICON_NO/ICON_POS_TYPE/ICON_POS/FACE.NNN.POS/EXTEND_TYPE/FILTER_MARGIN/FILTER_COLOR config (3.650083ms)"
+    },
+    {
+      "id": "gep2.selbtn-linewidth-clamp",
+      "file": "src/engines/siglus/selbtn.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:SELBTN.NNN.LINE_WIDTH is stored raw %d (0x69eeab), not clamped at 0",
+      "status": "killed",
+      "durationMs": 7852,
+      "killedBy": "✖ gameexe SELBTN.NNN.* template fields and LINE_WIDTH/MAX_Y_CNT layout consumer (0.926834ms)"
+    },
+    {
+      "id": "gep2.overflow-margin-gate",
+      "file": "src/engines/siglus/display-mwnd.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:MWND.NNN.OVERFLOW_CHECK_SIZE gate is skipped at margin <= 0 (caller check), not only negative",
+      "status": "killed",
+      "durationMs": 7840,
+      "killedBy": "✖ overflow gate: margin<=0 always allows; horizontal/vertical margins against the pen (0x5e9ec0) (0.707333ms)"
+    },
+    {
+      "id": "gep2.chrcolor-key",
+      "file": "src/engines/siglus/player.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:CONFIG.MESSAGE_CHRCOLOR.ONOFF dot-form key (loader 0x69b2b1), not underscore form",
+      "status": "killed",
+      "durationMs": 8013,
+      "killedBy": "✖ gameexe:CONFIG.MESSAGE_CHRCOLOR.ONOFF via player systemOption (setne, dot-form key) (0.933541ms)"
+    },
+    {
+      "id": "gep2.waku-btn-pos-prefix",
+      "file": "src/engines/siglus/display-message-flow.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:WAKU.NNN.BTN.NNN.POS components are %d digit-prefix (0x6a1705); Number gives NaN for '1abc'",
+      "status": "killed",
+      "durationMs": 8008,
+      "killedBy": "✖ gameexe WAKU.NNN.BTN.NNN.CUT_NO WAKU.NNN.BTN.NNN.FILE WAKU.NNN.BTN.NNN.POS WAKU.NNN.BTN.NNN.SE frame actions (5.589583ms)"
+    },
+    {
+      "id": "gep2.btn-file-unquoted",
+      "file": "src/engines/siglus/display-message-flow.ts",
+      "area": "gameexe-remaining-143",
+      "description": "gameexe:WAKU.NNN.BTN.NNN.FILE unquoted %s value accepted (0x6a1660), not quote-only split",
+      "status": "killed",
+      "durationMs": 4242,
+      "killedBy": "✖ gameexe WAKU.NNN.BTN.NNN.CUT_NO WAKU.NNN.BTN.NNN.FILE WAKU.NNN.BTN.NNN.POS WAKU.NNN.BTN.NNN.SE frame actions (2.1875ms)"
     }
   ]
 }

@@ -818,7 +818,7 @@ const OVERLOAD_CONTRACTS = {
   'object:104': {
     name: 'object.set_string_param',
     verify: ({player, objectCommands, objectCommandsAll, objectMediaCommands}) =>
-      /command === 104 && object\.text/.test(objectCommandsAll ?? objectCommands ?? player) &&
+      /if\s*\(\s*command === 104\b/.test(objectCommandsAll ?? objectCommands ?? player) &&
       /args\.length >= 8/.test(objectMediaCommands ?? ''),
   },
   'object:120': {
@@ -914,8 +914,8 @@ const GAMEEXE_TEMPLATE_READERS = [
     // source text, not a bare `FONT_FILE.` substring.
     verify: ({display, displayMessageFlow}) =>
       (/siglusPrepareFonts/.test(displayMessageFlow ?? '') &&
-        /FONT_FILE\\\.\\d\+\\\.NAME/.test(displayMessageFlow ?? '')) ||
-      /FONT_FILE\\\.\\d\+\\\.NAME/.test(display),
+        /FONT_FILE\\\.\(?\\d\+\)?\\\.NAME/.test(displayMessageFlow ?? '')) ||
+      /FONT_FILE\\\.\(?\\d\+\)?\\\.NAME/.test(display),
   },
   {re: /^ICON\.NNN\.(?:CNT|FILE|SPEED)$/, verify: ({mwnd}) => /ICON\.\$\{/.test(mwnd)},
   {
