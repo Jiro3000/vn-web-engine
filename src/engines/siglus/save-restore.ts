@@ -95,7 +95,22 @@ export function siglusPersistGalleryFlags(state: SiglusSaveRestoreState): void {
  * at 0x59c945) and in 1.1.80.8 (serializer 0x625c50: reads at 0x625cd4
  * for +0x31c through 0x625efc for +0x459, the MWND async byte at +0x347
  * read at 0x625db5), with the struct shifted by -0x30 in the first block
- * and the tail block at +0x454..+0x459. The gap bytes between the copied
+ * and the tail block at +0x454..+0x459. The same 31-field sequence with
+ * identical stack slots exists in 1.1.102.1 (serializer 0x573a60: reads
+ * at 0x573ae4 for +0x334 through 0x573d0c for +0x471, the MWND async byte
+ * at +0x35f read at 0x573bc5, MWND member 31 set at 0x528a55, message
+ * clear cmp +0x35e / clear +0x35f at 0x624a91, reveal-gate cmps at
+ * 0x623758/0x623761) and in 1.1.134.0 (tsukikana serializer 0x59b630:
+ * reads at 0x59b6b4 for +0x34c through 0x59b8dc for +0x493, MWND31 set at
+ * 0x54f6c5, clear at 0x650351, reveal cmps at 0x64f149/0x64f152; ssr
+ * serializer 0x59c810: reads at 0x59c894 through 0x59cabc for +0x494,
+ * MWND31 set at 0x550825, clear at 0x651621, reveal cmps at
+ * 0x65024c/0x650255). The two 1.1.134.0 builds differ only in the tail
+ * gap displacement (scriptFlag96 sits after scriptFlag10 at +0x494 in
+ * tsukikana but before cgTableDisabled at +0x48f in ssr; the copied tail
+ * positions are the same: quake/cg/bgm-fade/auto-save-point/flag10), so
+ * the web capture maps fields by copy position, never by displacement.
+ * The gap bytes between the copied
  * fields differ per revision (+0x495/+0x499 in 1.1.141.3, +0x48f/+0x493
  * in 1.1.137.0, +0x458 in 1.1.80.8) but are never copied: scriptFlag96,
  * scriptFlag68/69/70, the mouse-cursor-hide onoff/time pair (+0x364/

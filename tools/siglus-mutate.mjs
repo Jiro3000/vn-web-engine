@@ -99,6 +99,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-save-equivalence-harness.test.mjs',
   'tests/siglus-anemoi-save-equivalence.test.mjs',
   'tests/siglus-hoshiori-save-equivalence.test.mjs',
+  'tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs',
   'tests/siglus-screen-effects.test.mjs',
   'tests/siglus-effects-mask-frameaction-coverage.test.mjs',
   'tests/siglus-audio-roots-anchors-coverage.test.mjs',
@@ -11935,6 +11936,130 @@ export const MUTATION_CATALOG = [
       'Drop scriptAutoSavePointDisabled (tail pos30: +0x457/+0x492/+0x498) from the save blob',
     target: 'scriptAutoSavePointDisabled: state.scriptAutoSavePointDisabled || undefined,',
     replacement: 'scriptAutoSavePointDisabled: undefined,',
+  },
+  {
+    id: 'tsukiginharu-save.capture-bgmfade-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Drop scriptBgmFade (tail pos29) from the save blob; copied in 1.1.102.1 at +0x46e and in 1.1.134.0 at +0x490/+0x491',
+    target: 'scriptBgmFade: state.scriptBgmFade || undefined,',
+    replacement: 'scriptBgmFade: undefined,',
+  },
+  {
+    id: 'tsukiginharu-save.restore-quake-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Reset quakeStopped (tail pos27) on load instead of restoring the saved byte',
+    target: 'state.quakeStopped = save.controls?.quakeStopped ?? false;',
+    replacement: 'state.quakeStopped = false;',
+  },
+  {
+    id: 'tsukiginharu-save.restore-cg-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Reset cgTableDisabled (tail pos28) on load instead of restoring the saved byte',
+    target: 'state.cgTableDisabled = save.controls?.cgTableDisabled ?? false;',
+    replacement: 'state.cgTableDisabled = false;',
+  },
+  {
+    id: 'tsukiginharu-save.btnsel-page-anchor',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Anchor back-page (37) selection-button objects on load instead of keeping their clocks staged',
+    target: 'page !== 37',
+    replacement: 'page !== 36',
+  },
+  {
+    id: 'tsukiginharu-save.frame-restore-modal',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Restore story frame actions as modal-front instead of clearing modalFront (loaded via 0x5d0250)',
+    target: 'state.frameActions.set(key, {...action, started: restoreNow - elapsed, modalFront: false});',
+    replacement:
+      'state.frameActions.set(key, {...action, started: restoreNow - elapsed, modalFront: true});',
+  },
+  {
+    id: 'tsukiginharu-save.capture-lastkoe-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop lastKoeNo from the save blob controls',
+    target: 'lastKoeNo: state.lastKoeNo >= 0 ? state.lastKoeNo : undefined,',
+    replacement: 'lastKoeNo: undefined,',
+  },
+  {
+    id: 'tsukiginharu-save.restore-autosave-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Reset scriptAutoSavePointDisabled (tail pos30) on load instead of restoring the saved byte',
+    target:
+      'state.scriptAutoSavePointDisabled = save.controls?.scriptAutoSavePointDisabled ?? false;',
+    replacement: 'state.scriptAutoSavePointDisabled = false;',
+  },
+  {
+    id: 'tsukiginharu-save.capture-koeon-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Drop scriptKoeDontStopOn (pos15, +0x379/+0x361) from the save blob',
+    target: 'scriptKoeDontStopOn: state.scriptKoeDontStopOn || undefined,',
+    replacement: 'scriptKoeDontStopOn: undefined,',
+  },
+  {
+    id: 'tsukiginharu-save.restore-lastkoe-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Reset lastKoeNo on load instead of restoring the saved value',
+    target: 'state.lastKoeNo = save.controls?.lastKoeNo ?? -1;',
+    replacement: 'state.lastKoeNo = -1;',
+  },
+  {
+    id: 'tsukiginharu-save.capture-speed-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Drop messageSpeedOverride (speed dword pos10) from the save blob',
+    target: 'messageSpeedOverride: state.speed !== -1 ? state.speed : undefined,',
+    replacement: 'messageSpeedOverride: undefined,',
+  },
+  {
+    id: 'tsukiginharu-save.capture-touch-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Capture the MWND touch gate (pos18, +0x37c) as always-enabled instead of the live value',
+    target: 'mwndBtnTouchEnabled: state.mwndBtnTouchEnabled,',
+    replacement: 'mwndBtnTouchEnabled: true,',
+  },
+  {
+    id: 'tsukiginharu-save.restore-touch-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Reset the MWND touch gate on load instead of restoring the saved value',
+    target: 'state.mwndBtnTouchEnabled = save.controls?.mwndBtnTouchEnabled ?? true;',
+    replacement: 'state.mwndBtnTouchEnabled = true;',
+  },
+  {
+    id: 'tsukiginharu-save.capture-joypad-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop joypadModeOverride from the save blob controls',
+    target: 'joypadModeOverride: state.joypadModeOverride === -1 ? undefined : state.joypadModeOverride,',
+    replacement: 'joypadModeOverride: undefined,',
+  },
+  {
+    id: 'tsukiginharu-save.history-capacity-ignore',
+    file: 'src/engines/siglus/backlog-state.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Ignore MSGBK.HISTORY_CNT (preset 256, validator [0,1024] in 1.1.102.1/1.1.134.0) and always return 256',
+    target: 'return count >= 0 && count <= 1024 ? count : 256;',
+    replacement: 'return 256;',
   },
 ];
 

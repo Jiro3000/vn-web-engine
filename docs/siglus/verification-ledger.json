@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-15T09:46:03.172Z",
+  "generatedAt": "2026-12-15T10:15:45.158Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -117,7 +117,7 @@
     "src/engines/siglus/object-text.ts": "ce89070ce9cfc4d53abdc0635f42272c235367ead664790ece478a79b479050a",
     "src/engines/siglus/player-bootstrap.ts": "f377e9cec805dddf5caba80cfce30b54d705bcbb6c88748d22660aca6dbd1cd5",
     "src/engines/siglus/player.ts": "b9d27fba41810144533404a45f0d2841c8cb175c726e1da3d1cc308e62425d52",
-    "src/engines/siglus/save-restore.ts": "0c1a5e56305041d93a65ce08251135f12d1c7c3b5b61fcfeeb0345e0a715d1be",
+    "src/engines/siglus/save-restore.ts": "38314916663ffe8f0e621a02ddb76c60b4971cdc0b68863c62d18b711dbb88e5",
     "src/engines/siglus/save-slots.ts": "9a56e1955f0737ac176b26b63f5048515af27fd420f17b01abe95bc4ccf3355f",
     "src/engines/siglus/scene-runner.ts": "e95449daa52f45dcdf0cc8350b65d8424d86c7cc249b6a231326ca04783965a2",
     "src/engines/siglus/screen-effects.ts": "a1a6eeffd68b135c81ce1d3fdeb83cc412f1b0a97edbf1beaca9d510a7217e3a",
@@ -1420,6 +1420,7 @@
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
         "tests/siglus-system-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-tsukikana.test.mjs"
       ],
       "commentHints": [
@@ -2194,6 +2195,7 @@
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
         "tests/siglus-system-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-tsukikana.test.mjs",
         "tests/siglus-vm-formats-parity.test.mjs",
         "tests/siglus-webgl-composer.test.mjs",
@@ -3055,6 +3057,7 @@
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-webgl-composer.test.mjs",
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
@@ -3359,6 +3362,7 @@
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
         "tests/siglus-webgl-live-stage-effects.test.mjs",
         "tests/siglus-webgl-pixel-parity.test.mjs",
@@ -3551,6 +3555,7 @@
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
         "tests/siglus-system-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-tsukikana.test.mjs",
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-dom-skip.test.mjs",
@@ -3635,7 +3640,7 @@
           "src/engines/siglus/player.ts": "b9d27fba41810144533404a45f0d2841c8cb175c726e1da3d1cc308e62425d52",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
           "src/engines/siglus/scene-runner.ts": "e95449daa52f45dcdf0cc8350b65d8424d86c7cc249b6a231326ca04783965a2",
-          "src/engines/siglus/save-restore.ts": "0c1a5e56305041d93a65ce08251135f12d1c7c3b5b61fcfeeb0345e0a715d1be",
+          "src/engines/siglus/save-restore.ts": "38314916663ffe8f0e621a02ddb76c60b4971cdc0b68863c62d18b711dbb88e5",
           "src/engines/siglus/command-router.ts": "28ce64317ad7f5aa8ea9ee0526b9d663095793bb63fc8c28dd9f332860917b7f"
         },
         "dependencyHashes": {
@@ -3786,6 +3791,7 @@
         "tests/siglus-subsystems.test.mjs",
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-webgl-composer.test.mjs",
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-dom-skip.test.mjs",
@@ -4554,6 +4560,7 @@
         "tests/siglus-subsystems.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
         "tests/siglus-system-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-tsukikana.test.mjs",
         "tests/siglus-vm-formats-parity.test.mjs",
         "tests/siglus-webgl-display-integration.test.mjs",
@@ -5133,6 +5140,7 @@
         "tests/siglus-subsystems.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
         "tests/siglus-system-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-vm-formats-parity.test.mjs",
         "tests/siglus-webgl-composer.test.mjs",
         "tests/siglus-webgl-display-integration.test.mjs",
@@ -5497,6 +5505,7 @@
         "tests/siglus-subsystems.test.mjs",
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-webgl-hit-test.test.mjs"
       ],
       "commentHints": [
@@ -6129,6 +6138,7 @@
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-tsukikana.test.mjs",
         "tests/siglus-vm-formats-parity.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs",
@@ -6400,6 +6410,7 @@
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
         "tests/siglus-system-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-webgl-composer.test.mjs",
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-dom-skip.test.mjs",
@@ -6886,6 +6897,7 @@
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
         "tests/siglus-system-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-tsukikana.test.mjs"
       ],
       "commentHints": [
@@ -7587,6 +7599,7 @@
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-subsystems.test.mjs",
         "tests/siglus-system-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-webgl-composer.test.mjs",
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-frame-clock.test.mjs",
@@ -8149,6 +8162,7 @@
         "tests/siglus-subsystems.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
         "tests/siglus-system-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-hit-test.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
@@ -8393,6 +8407,7 @@
         "tests/siglus-syscom-untested-coverage.test.mjs",
         "tests/siglus-system-commands.test.mjs",
         "tests/siglus-timetable.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-tsukikana.test.mjs",
         "tests/siglus-vm-formats-parity.test.mjs",
         "tests/siglus-webgl-composer.test.mjs",
@@ -8621,6 +8636,7 @@
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
         "tests/siglus-system-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-webgl-composer.test.mjs",
         "tests/siglus-webgl-display-integration.test.mjs",
         "tests/siglus-webgl-dom-skip.test.mjs",
@@ -8918,6 +8934,7 @@
         "tests/siglus-syscom-untested-coverage.test.mjs",
         "tests/siglus-system-commands.test.mjs",
         "tests/siglus-timetable.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-tsukikana.test.mjs",
         "tests/siglus-vm-formats-parity.test.mjs",
         "tests/siglus-webgl-composer.test.mjs",
@@ -9098,6 +9115,7 @@
         "tests/siglus-subsystems.test.mjs",
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-webgl-hit-test.test.mjs"
       ],
       "commentHints": [
@@ -9317,6 +9335,7 @@
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
         "tests/siglus-system-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-webgl-dom-skip.test.mjs",
         "tests/siglus-webgl-hit-test.test.mjs",
         "tests/siglus-wipe-pipeline.test.mjs"
@@ -9506,6 +9525,7 @@
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-subsystems.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs",
         "tests/siglus-webgl-transforms.test.mjs"
       ],
       "commentHints": [
@@ -10559,7 +10579,7 @@
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
         },
         "sourceHashes": {
-          "src/engines/siglus/save-restore.ts": "0c1a5e56305041d93a65ce08251135f12d1c7c3b5b61fcfeeb0345e0a715d1be",
+          "src/engines/siglus/save-restore.ts": "38314916663ffe8f0e621a02ddb76c60b4971cdc0b68863c62d18b711dbb88e5",
           "src/engines/siglus/player.ts": "b9d27fba41810144533404a45f0d2841c8cb175c726e1da3d1cc308e62425d52",
           "src/engines/siglus/command-router.ts": "28ce64317ad7f5aa8ea9ee0526b9d663095793bb63fc8c28dd9f332860917b7f"
         }
@@ -18984,7 +19004,7 @@
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
         },
         "sourceHashes": {
-          "src/engines/siglus/save-restore.ts": "0c1a5e56305041d93a65ce08251135f12d1c7c3b5b61fcfeeb0345e0a715d1be",
+          "src/engines/siglus/save-restore.ts": "38314916663ffe8f0e621a02ddb76c60b4971cdc0b68863c62d18b711dbb88e5",
           "src/engines/siglus/player.ts": "b9d27fba41810144533404a45f0d2841c8cb175c726e1da3d1cc308e62425d52",
           "src/engines/siglus/command-router.ts": "28ce64317ad7f5aa8ea9ee0526b9d663095793bb63fc8c28dd9f332860917b7f"
         }
@@ -179133,7 +179153,8 @@
       ],
       "testLinks": [
         "tests/siglus-anemoi-scene-sweep.test.mjs",
-        "tests/siglus-hoshiori-save-equivalence.test.mjs"
+        "tests/siglus-hoshiori-save-equivalence.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -234332,7 +234353,8 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-anemoi-gameexe.test.mjs",
-        "tests/siglus-multigame-equivalence.test.mjs"
+        "tests/siglus-multigame-equivalence.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs"
       ],
       "allowlistedNonRuntime": false,
       "nativeEvidence": [
@@ -235551,7 +235573,8 @@
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
-        "tests/siglus-save-slots.test.mjs"
+        "tests/siglus-save-slots.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs"
       ],
       "allowlistedNonRuntime": false,
       "nativeEvidence": [
@@ -239333,7 +239356,8 @@
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
-        "tests/siglus-subsystems.test.mjs"
+        "tests/siglus-subsystems.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs"
       ],
       "allowlistedNonRuntime": false,
       "nativeEvidence": [
@@ -248612,7 +248636,8 @@
         "tests/siglus-save-slots.test.mjs",
         "tests/siglus-ssr-phase3.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
-        "tests/siglus-syscom-commands.test.mjs"
+        "tests/siglus-syscom-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs"
       ],
       "allowlistedNonRuntime": false,
       "nativeEvidence": [
@@ -249195,7 +249220,8 @@
         "tests/siglus-save-slots.test.mjs",
         "tests/siglus-ssr-phase3.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
-        "tests/siglus-syscom-commands.test.mjs"
+        "tests/siglus-syscom-commands.test.mjs",
+        "tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs"
       ],
       "allowlistedNonRuntime": false,
       "nativeEvidence": [
