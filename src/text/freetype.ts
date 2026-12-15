@@ -62,15 +62,19 @@ function code(error: unknown): number {
  */
 export class FreeType {
   private readonly faces = new Set<FreeTypeFace>();
+  private readonly options: {wasm?: boolean};
   private closed = false;
   /** `wasm: false` rasterizes in JavaScript instead of WebAssembly; output is identical. */
-  constructor(private readonly options: {wasm?: boolean} = {}) {}
+  constructor(options: {wasm?: boolean} = {}) {
+    this.options = options ?? {};
+  }
   get version(): readonly number[] {
     this.assertOpen();
     return [2, 4, 8];
   }
   open(bytes: Uint8Array, faceIndex = 0): FreeTypeFace {
     this.assertOpen();
+    if (!(bytes instanceof Uint8Array)) throw Error('Invalid FreeType font buffer');
     int(bytes.byteLength, 1, 64 * 1024 * 1024);
     int(faceIndex, 0, 0x7fffffff);
     if (this.faces.size >= 16) throw Error('FreeType face budget exceeded');
@@ -93,8 +97,10 @@ export class FreeType {
   }
   close(): void {
     if (this.closed) return;
-    for (const face of [...this.faces]) face.close();
     this.closed = true;
+    const faces = [...this.faces];
+    this.faces.clear();
+    for (const face of faces) face.close();
   }
 }
 /** Pixel size requests use native 26.6 units, independent of CSS or platform font
@@ -102,24 +108,27 @@ export class FreeType {
  */
 export class FreeTypeFace {
   private closed = false;
-  private assertOpen(): void {
-    if (this.closed) throw Error('FreeType face closed');
+  private face: OutlineFace | null;
+  private assertOpen(): OutlineFace {
+    if (this.closed || !this.face) throw Error('FreeType face closed');
+    return this.face;
   }
   constructor(
     private readonly owner: FreeType,
-    private readonly face: OutlineFace,
-  ) {}
+    face: OutlineFace,
+  ) {
+    this.face = face;
+  }
   get metrics(): FreeTypeMetrics {
-    this.assertOpen();
-    return this.face.metrics;
+    return this.assertOpen().metrics;
   }
   requestSize(type: 0 | 1 | 2 | 3 | 4, width: number, height: number): void {
-    this.assertOpen();
+    const face = this.assertOpen();
     int(type, 0, 4);
     int(width, 0, 4096 * 64);
     int(height, 1, 4096 * 64);
     try {
-      this.face.requestSize(type as SizeRequestType, width, height);
+      face.requestSize(type as SizeRequestType, width, height);
     } catch (error) {
       throw Error('FreeType size error ' + code(error));
     }
@@ -129,19 +138,27 @@ export class FreeTypeFace {
    * a bitmap, so it never changes the result.
    */
   rasterize(codePoint: number, options: FreeTypeRasterOptions = {}): FreeTypeGlyph {
-    this.assertOpen();
-    if (options.size) this.requestSize(options.size.type, options.size.width, options.size.height);
+    const face = this.assertOpen();
+    if (options === null || typeof options !== 'object' || Array.isArray(options))
+      throw Error('Invalid FreeType raster options');
     const flags = options.flags ?? LOAD_FLAGS,
-      shear = options.shear ?? 0;
+      shear = options.shear ?? 0,
+      bold = options.bold ?? false;
     int(codePoint, 0, 0x10ffff);
     int(flags, 0, 0x7fffffff);
     int(shear, -0x10000, 0x10000);
+    if (typeof bold !== 'boolean') throw Error('Invalid FreeType bold flag');
     if (codePoint >= 0xd800 && codePoint <= 0xdfff) throw Error('Invalid FreeType Unicode scalar');
     if (!(flags & 4)) throw Error('FreeType raster glyph requires render flag');
     if (flags !== LOAD_FLAGS) throw Error('Unsupported FreeType load flags ' + flags);
+    const size = options.size;
+    if (size !== undefined && size !== null) {
+      if (typeof size !== 'object') throw Error('Invalid FreeType size request');
+      this.requestSize(size.type, size.width, size.height);
+    }
     let glyph;
     try {
-      glyph = this.face.render(codePoint, options.bold ?? false, (width, height) => {
+      glyph = face.render(codePoint, bold, (width, height) => {
         int(width, 0, 4096);
         int(height, 0, 4096);
         if (width * height > 4 * 1024 * 1024) throw Error('FreeType glyph pixel budget exceeded');
@@ -164,6 +181,7 @@ export class FreeTypeFace {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.face = null;
     this.owner.release(this);
   }
 }
