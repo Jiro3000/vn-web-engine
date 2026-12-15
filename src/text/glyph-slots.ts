@@ -80,50 +80,164 @@ export interface SlotText {
   shadows: readonly TextShadow[];
   outline?: TextOutline;
 }
+const finite = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+const MAX_SLOT_LINES = 0x10000;
+interface Entry {
+  glyph: TextGlyph;
+  line: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  size: number;
+  text: string;
+  color: number;
+  alpha: number;
+  clip: Rect | null;
+  clippedEmpty: boolean;
+}
+function finiteRect(rect: unknown): rect is Rect {
+  return (
+    !!rect &&
+    typeof rect === 'object' &&
+    finite((rect as Rect).x) &&
+    finite((rect as Rect).y) &&
+    finite((rect as Rect).width) &&
+    finite((rect as Rect).height) &&
+    (rect as Rect).width >= 0 &&
+    (rect as Rect).height >= 0
+  );
+}
+function rectFinite(rect: Rect): boolean {
+  return (
+    finite(rect.x) &&
+    finite(rect.y) &&
+    finite(rect.width) &&
+    finite(rect.height) &&
+    rect.x + rect.width !== Infinity &&
+    rect.x + rect.width !== -Infinity &&
+    rect.y + rect.height !== Infinity &&
+    rect.y + rect.height !== -Infinity
+  );
+}
+function entryOf(glyph: unknown): Entry | null {
+  if (!glyph || typeof glyph !== 'object') return null;
+  const g = glyph as TextGlyph;
+  if (
+    !finite(g.x) ||
+    !finite(g.y) ||
+    !finite(g.width) ||
+    !finite(g.height) ||
+    g.width < 0 ||
+    g.height < 0 ||
+    !finite(g.x + g.width) ||
+    !finite(g.y + g.height) ||
+    !finite(g.line)
+  )
+    return null;
+  // Line numbers are discrete row identities. Fractional inputs collapse onto
+  // their row instead of creating fractional array indices; non-finite rows
+  // are dropped by the caller through this null-free normalization.
+  const line = Math.trunc(g.line) || 0;
+  const rawSize = g.size ?? g.height;
+  const size = finite(rawSize) && rawSize > 0 ? rawSize : 0;
+  const rawClip = g.clip;
+  let clip: Rect | null = null;
+  let clippedEmpty = false;
+  if (rawClip !== undefined) {
+    if (finiteRect(rawClip)) {
+      if (rawClip.width > 0 && rawClip.height > 0 && rectFinite(rawClip)) clip = rawClip;
+      else clippedEmpty = true;
+    }
+    // A malformed clip is ignored instead of hiding the glyph or poisoning
+    // the slot's clip with NaN/Infinity coordinates.
+  }
+  return {
+    glyph: g,
+    line,
+    x: g.x,
+    y: g.y,
+    width: g.width,
+    height: g.height,
+    size,
+    text: typeof g.text === 'string' ? g.text : '',
+    color: finite(g.color) ? g.color : 0,
+    alpha: finite(g.alpha) ? Math.max(0, g.alpha) : 0,
+    clip,
+    clippedEmpty,
+  };
+}
 /** A complete glyph buffer keeps unrevealed suffixes from changing the slot's bounds. */
 export function slotText(slot: GlyphSlot): SlotText | undefined {
-  const all = slot.glyphs;
+  if (!slot || typeof slot !== 'object' || !Array.isArray(slot.glyphs) || !slot.glyphs.length)
+    return;
+  const all: Entry[] = [];
+  for (const glyph of slot.glyphs) {
+    const entry = entryOf(glyph);
+    if (entry) all.push(entry);
+  }
   if (!all.length) return;
   let left = Infinity,
     top = Infinity,
     right = -Infinity,
     bottom = -Infinity,
     size = 0,
-    lastLine = 0,
+    lastLine = -Infinity,
     firstLine = Infinity;
   for (const g of all) {
     left = Math.min(left, g.x);
     top = Math.min(top, g.y);
     right = Math.max(right, g.x + g.width);
     bottom = Math.max(bottom, g.y + g.height);
-    size = Math.max(size, g.size ?? g.height);
-    lastLine = Math.max(lastLine, g.line);
-    firstLine = Math.min(firstLine, g.line);
+    size = Math.max(size, g.size);
+    if (g.line > lastLine) lastLine = g.line;
+    if (g.line < firstLine) firstLine = g.line;
   }
-  if (!(right > left && bottom > top && size > 0)) return;
-  const shown = (g: TextGlyph) =>
-    g.alpha > 0 && (!g.clip || (g.clip.width > 0 && g.clip.height > 0));
+  if (
+    !(right > left && bottom > top && size > 0) ||
+    !finite(left) ||
+    !finite(top) ||
+    !finite(right) ||
+    !finite(bottom) ||
+    !finite(right - left) ||
+    !finite(bottom - top)
+  )
+    return;
+  const span = lastLine - firstLine + 1;
+  if (!Number.isSafeInteger(span) || span <= 0 || span > MAX_SLOT_LINES) return;
+  const shown = (g: Entry) => g.alpha > 0 && (!g.clip ? !g.clippedEmpty : true);
   const visible = all.filter(shown);
   if (!visible.length) return;
-  const lines = Array.from({length: lastLine - firstLine + 1}, () => ''),
+  const lines = Array.from({length: span}, () => ''),
     lastVisible = all.lastIndexOf(visible.at(-1)!);
   for (let i = 0; i <= lastVisible; i++) {
     const g = all[i]!;
     // A fully clipped glyph is unrevealed like an alpha-0 one: it keeps its
     // width as spaces instead of leaking its text before it is shown.
-    lines[g.line - firstLine] += shown(g)
-      ? (g.text ?? '')
-      : ' '.repeat(Array.from(g.text ?? '').length);
+    lines[g.line - firstLine]! += shown(g)
+      ? g.text
+      : ' '.repeat(Array.from(g.text).length);
   }
-  const shadows = visible[0]!.shadows ?? [],
-    outline = visible[0]!.outline,
-    edgeX = outline?.radiusX ?? 0,
-    edgeY = outline?.radiusY ?? 0;
-  const minX = Math.min(0, ...shadows.map((s) => s.x)) - edgeX,
-    minY = Math.min(0, ...shadows.map((s) => s.y)) - edgeY,
-    maxX = Math.max(0, ...shadows.map((s) => s.x)) + edgeX,
-    maxY = Math.max(0, ...shadows.map((s) => s.y)) + edgeY;
-  let clip = {
+  const rawShadows = visible[0]!.glyph.shadows;
+  const shadows: readonly TextShadow[] = Array.isArray(rawShadows) ? rawShadows : [];
+  const rawOutline = visible[0]!.glyph.outline;
+  const outline =
+    rawOutline && typeof rawOutline === 'object' ? (rawOutline as TextOutline) : undefined;
+  // Effects keep their original objects for callers, while all clip math uses
+  // finite metrics only. Negative shadow offsets are valid directions.
+  const shadowOffsets: [number, number][] = [];
+  for (const shadow of shadows) {
+    if (!shadow || typeof shadow !== 'object') continue;
+    shadowOffsets.push([finite(shadow.x) ? shadow.x : 0, finite(shadow.y) ? shadow.y : 0]);
+  }
+  const edgeX = finite(outline?.radiusX) && outline!.radiusX >= 0 ? outline!.radiusX : 0;
+  const edgeY = finite(outline?.radiusY) && outline!.radiusY >= 0 ? outline!.radiusY : 0;
+  const minX = Math.min(0, ...shadowOffsets.map((s) => s[0])) - edgeX,
+    minY = Math.min(0, ...shadowOffsets.map((s) => s[1])) - edgeY,
+    maxX = Math.max(0, ...shadowOffsets.map((s) => s[0])) + edgeX,
+    maxY = Math.max(0, ...shadowOffsets.map((s) => s[1])) + edgeY;
+  let clip: Rect = {
     x: left + minX,
     y: top + minY,
     width: right - left + maxX - minX,
@@ -131,17 +245,28 @@ export function slotText(slot: GlyphSlot): SlotText | undefined {
   };
   const clipped = all.filter((g) => g.clip);
   if (clipped.length) {
-    const x = Math.min(...clipped.map((g) => g.clip!.x)),
-      y = Math.min(...clipped.map((g) => g.clip!.y)),
-      r = Math.max(...clipped.map((g) => g.clip!.x + g.clip!.width)),
-      b = Math.max(...clipped.map((g) => g.clip!.y + g.clip!.height));
-    // Glyph clips cover the cell only; the outline's dilation extends past it.
-    clip = {x: x - edgeX, y: y - edgeY, width: r - x + 2 * edgeX, height: b - y + 2 * edgeY};
+    let x = Infinity,
+      y = Infinity,
+      r = -Infinity,
+      b = -Infinity;
+    for (const g of clipped) {
+      const c = g.clip!;
+      x = Math.min(x, c.x);
+      y = Math.min(y, c.y);
+      r = Math.max(r, c.x + c.width);
+      b = Math.max(b, c.y + c.height);
+    }
+    if (finite(x) && finite(y) && finite(r) && finite(b) && r > x && b > y)
+      // Glyph clips cover the cell only; the outline's dilation extends past it.
+      clip = {x: x - edgeX, y: y - edgeY, width: r - x + 2 * edgeX, height: b - y + 2 * edgeY};
   }
+  if (!finiteRect(clip) || !Number.isFinite(clip.x + clip.width) || !Number.isFinite(clip.y + clip.height))
+    clip = {x: left, y: top, width: right - left, height: bottom - top};
+  const bounds = {x: left, y: top, width: right - left, height: bottom - top};
   return {
     text: lines.join(''),
     visualText: lines.slice(0, visible.at(-1)!.line - firstLine + 1).join('\n'),
-    bounds: {x: left, y: top, width: right - left, height: bottom - top},
+    bounds,
     clip,
     clipped: clipped.length > 0,
     size,
