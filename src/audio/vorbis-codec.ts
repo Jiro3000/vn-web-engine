@@ -34,6 +34,18 @@ interface PacketDecoder {
 }
 type DecoderModule = {VorbisPacketDecoder: new () => PacketDecoder};
 let module: Promise<DecoderModule> | undefined;
+function loadModule(): Promise<DecoderModule> {
+  if (!module) {
+    const loading = import(
+      new URL('../vendor/ogg-vorbis.js', import.meta.url).href
+    ) as Promise<DecoderModule>;
+    module = loading.catch((error) => {
+      module = undefined;
+      throw error;
+    });
+  }
+  return module;
+}
 
 /**
  * Assembles one logical Ogg Vorbis stream from bytes that arrive in order. Engines own
@@ -55,6 +67,7 @@ class VorbisPacketReader {
 
   /** Reads the complete pages that `bytes` finishes and returns the packets they complete. */
   push(bytes: Uint8Array): Uint8Array[] {
+    if (!(bytes instanceof Uint8Array)) fail('Invalid Vorbis input bytes');
     let data = bytes;
     if (this.tail.length) {
       data = new Uint8Array(this.tail.length + bytes.length);
@@ -150,7 +163,7 @@ export interface VorbisDecodeOptions {
  */
 function firstPageBytes(bytes: Uint8Array, boundary: number): Uint8Array {
   if (!Number.isSafeInteger(boundary) || boundary < 1)
-    throw Error('Invalid Vorbis first-page search boundary');
+    fail('Invalid Vorbis first-page search boundary');
   for (let offset = 0; offset < Math.min(boundary, bytes.length); offset++) {
     // A capture candidate needs the stream version too (native libogg checks
     // the version byte at 0x6f915d in SiglusEngine.exe): a versioned page is
@@ -176,6 +189,9 @@ async function openVorbis(
   bytes: Uint8Array,
   options: VorbisDecodeOptions = {},
 ): Promise<OpenedVorbis> {
+  if (!(bytes instanceof Uint8Array)) throw new VorbisDecodeError('Invalid Vorbis input bytes');
+  if (!options || typeof options !== 'object')
+    throw new VorbisDecodeError('Invalid Vorbis decode options');
   if (options.firstPageSearchBoundary !== undefined)
     bytes = firstPageBytes(bytes, options.firstPageSearchBoundary);
   const {packets, finalGranule} = vorbisPackets(bytes);
@@ -184,9 +200,7 @@ async function openVorbis(
 
 /** Loads and instantiates the packet decoder, so a worker's first stream does not wait for it. */
 export async function loadVorbisDecoder(): Promise<void> {
-  const library = await (module ??= import(
-    new URL('../vendor/ogg-vorbis.js', import.meta.url).href
-  ) as Promise<DecoderModule>);
+  const library = await loadModule();
   const decoder = new library.VorbisPacketDecoder();
   try {
     await decoder.ready;
@@ -218,9 +232,7 @@ async function primeVorbis(packets: readonly Uint8Array[]): Promise<PrimedVorbis
     !(identification[29]! & 1)
   )
     throw new VorbisDecodeError('Invalid Vorbis identification');
-  const library = await (module ??= import(
-    new URL('../vendor/ogg-vorbis.js', import.meta.url).href
-  ) as Promise<DecoderModule>);
+  const library = await loadModule();
   const decoder = new library.VorbisPacketDecoder();
   try {
     await decoder.ready;
@@ -237,8 +249,22 @@ async function primeVorbis(packets: readonly Uint8Array[]): Promise<PrimedVorbis
 
 function decodeBatch(opened: PrimedVorbis, packets: Uint8Array[]) {
   const result = opened.decoder.decodePackets(packets);
+  if (
+    !result ||
+    typeof result !== 'object' ||
+    !Array.isArray(result.errors) ||
+    !Array.isArray(result.channelData) ||
+    result.channelData.some((plane) => !(plane instanceof Float32Array))
+  )
+    throw new VorbisDecodeError('Vorbis decoder returned an invalid result');
   if (result.errors.length)
-    throw new VorbisDecodeError(result.errors.map((error) => error.message).join('; '));
+    throw new VorbisDecodeError(
+      result.errors
+        .map((error) =>
+          error && typeof error.message === 'string' ? error.message : String(error),
+        )
+        .join('; '),
+    );
   if (
     result.sampleRate !== opened.sampleRate ||
     result.channelData.length !== opened.channels ||
@@ -337,6 +363,7 @@ export class VorbisChunkDecoder {
   private pendingFrames = 0;
   private ended = false;
   private freed = false;
+  private queue: Promise<void> = Promise.resolve();
   constructor(
     firstFrames: number,
     private readonly chunkFrames: number,
@@ -360,7 +387,14 @@ export class VorbisChunkDecoder {
   get finalGranule(): number | null {
     return this.reader.finalGranule;
   }
-  async push(bytes: Uint8Array, last = false): Promise<void> {
+  push(bytes: Uint8Array, last = false): Promise<void> {
+    if (this.freed) return Promise.reject(Error('Vorbis chunk decoder was freed'));
+    if (this.ended) return Promise.reject(Error('Vorbis chunk decoder input already ended'));
+    const run = this.queue.then(() => this.pushChunk(bytes, last));
+    this.queue = run.catch(() => {});
+    return run;
+  }
+  private async pushChunk(bytes: Uint8Array, last: boolean): Promise<void> {
     if (this.freed) throw Error('Vorbis chunk decoder was freed');
     if (this.ended) throw Error('Vorbis chunk decoder input already ended');
     const packets = this.reader.push(bytes);
@@ -382,6 +416,7 @@ export class VorbisChunkDecoder {
         channels: this.opened.channels,
         finalGranule: this.reader.finalGranule,
       });
+      if (this.freed) throw Error('Vorbis chunk decoder was freed');
     }
     for (let index = 0; index < packets.length; index += this.packetsPerBatch) {
       // A callback (onOpen/onChunk) may free this decoder reentrantly; never
@@ -397,6 +432,7 @@ export class VorbisChunkDecoder {
     }
   }
   finish(): VorbisStreamSummary {
+    if (this.freed) throw Error('Vorbis chunk decoder was freed');
     if (!this.ended) throw Error('Vorbis chunk decoder input has not ended');
     if (!this.opened) throw Error('Vorbis chunk decoder headers have not been decoded');
     const opened = this.opened;
@@ -413,7 +449,12 @@ export class VorbisChunkDecoder {
   free(): void {
     if (this.freed) return;
     this.freed = true;
-    this.opened?.decoder.free();
+    const opened = this.opened;
+    this.opened = undefined;
+    opened?.decoder.free();
+    this.headers = [];
+    this.pending = [];
+    this.pendingFrames = 0;
   }
   private flush(): void {
     if (this.pendingFrames === 0) return;

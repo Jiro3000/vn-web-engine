@@ -25,7 +25,7 @@ export interface OggOpusInfo {
  * `opus_packet_get_nb_samples`); 0 for an empty or malformed packet.
  */
 export function opusPacketSamples(packet: Uint8Array): number {
-  if (packet.length === 0) return 0;
+  if (!(packet instanceof Uint8Array) || packet.length === 0) return 0;
   const toc = packet[0]!;
   const config = toc >> 3;
   const frameSize =
@@ -134,7 +134,9 @@ export function readOggOpus(bytes: Uint8Array): OggOpusInfo | null {
   }
   if (links === 0) return null;
   finishLink();
-  return {links, channels, preSkip, frames: invalid ? -1 : Number(total)};
+  const limit = BigInt(Number.MAX_SAFE_INTEGER);
+  const frames = invalid || total > limit || total < -limit ? -1 : Number(total);
+  return {links, channels, preSkip, frames};
 }
 
 let decoder: OfflineAudioContext | null = null;
@@ -168,7 +170,9 @@ function opusPackets(bytes: Uint8Array): {head: Uint8Array; packets: Uint8Array[
       const body = page.bytes.subarray(page.bodyOffset);
       if (
         !(page.flags & OGG_FIRST_PAGE) ||
-        String.fromCharCode(...body.subarray(0, 8)) !== 'OpusHead'
+        body.length < 19 ||
+        String.fromCharCode(...body.subarray(0, 8)) !== 'OpusHead' ||
+        (body[8]! & 0xf0) !== 0
       )
         continue;
       serial = page.serial;
@@ -196,49 +200,97 @@ function decodeOpusStream(
   channels: number,
   output: (planes: Float32Array[], at: number, frames: number) => void,
   cancelled: () => boolean,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   if (typeof AudioDecoder === 'undefined' || typeof EncodedAudioChunk === 'undefined')
     return Promise.resolve(false);
+  if (signal?.aborted || cancelled()) return Promise.resolve(true);
   return new Promise<boolean>((resolve) => {
     let position = 0;
     let next = 0;
     let timestamp = 0;
     let settled = false;
+    let codec: AudioDecoder | undefined;
+    let feed: () => void = () => {};
+    let onAbort: () => void = () => {};
     const planes = Array.from({length: channels}, () => new Float32Array(5760));
     const settle = (ok: boolean) => {
       if (settled) return;
       settled = true;
-      if (codec.state !== 'closed') codec.close();
+      try {
+        signal?.removeEventListener('abort', onAbort);
+      } catch {
+        // A non-standard signal cannot keep the decoder or waiter alive.
+      }
+      const active = codec;
+      codec = undefined;
+      if (active) {
+        try {
+          if (typeof active.removeEventListener === 'function')
+            active.removeEventListener('dequeue', feed);
+        } catch {
+          // Closing the decoder releases its listeners.
+        }
+        if (active.state !== 'closed') {
+          try {
+            active.close();
+          } catch {
+            // The decoder is already unusable.
+          }
+        }
+      }
       resolve(ok);
     };
-    const codec = new AudioDecoder({
-      output(data) {
-        try {
-          if (settled || cancelled()) return;
-          const frames = data.numberOfFrames;
-          if (data.numberOfChannels !== channels || data.sampleRate !== OPUS_SAMPLE_RATE)
-            return settle(false);
-          for (let c = 0; c < channels; c++) {
-            if (planes[c]!.length < frames) planes[c] = new Float32Array(frames);
-            data.copyTo(planes[c]!, {planeIndex: c, format: 'f32-planar'});
+    onAbort = () => settle(true);
+    try {
+      codec = new AudioDecoder({
+        output(data) {
+          try {
+            if (settled) return;
+            if (cancelled()) {
+              settle(true);
+              return;
+            }
+            const frames = data.numberOfFrames;
+            if (data.numberOfChannels !== channels || data.sampleRate !== OPUS_SAMPLE_RATE)
+              return settle(false);
+            for (let c = 0; c < channels; c++) {
+              if (planes[c]!.length < frames) planes[c] = new Float32Array(frames);
+              data.copyTo(planes[c]!, {planeIndex: c, format: 'f32-planar'});
+            }
+            output(planes, position, frames);
+            position += frames;
+          } catch {
+            settle(false);
+          } finally {
+            try {
+              data?.close?.();
+            } catch {
+              // The decoded block is already released.
+            }
           }
-          output(planes, position, frames);
-          position += frames;
-        } catch {
-          settle(false);
-        } finally {
-          data.close();
-        }
-      },
-      error: () => settle(false),
-    });
-    const feed = () => {
+        },
+        error: () => settle(false),
+      });
+    } catch {
+      return resolve(false);
+    }
+    const decoder = codec;
+    let listensForDequeue = false;
+    try {
+      signal?.addEventListener('abort', onAbort, {once: true});
+    } catch {
+      return settle(false);
+    }
+    feed = () => {
       if (settled) return;
       if (cancelled()) return settle(true);
       try {
-        while (next < packets.length && codec.decodeQueueSize < OPUS_QUEUE) {
+        const queued = decoder.decodeQueueSize;
+        const queueSize = Number.isFinite(queued) && queued >= 0 ? queued : 0;
+        while (!settled && next < packets.length && queueSize < OPUS_QUEUE) {
           const packet = packets[next++]!;
-          codec.decode(
+          decoder.decode(
             new EncodedAudioChunk({
               type: 'key',
               timestamp: Math.round((timestamp * 1e6) / OPUS_SAMPLE_RATE),
@@ -247,12 +299,15 @@ function decodeOpusStream(
           );
           timestamp += opusPacketSamples(packet);
         }
-        if (next === packets.length) {
+        if (!settled && next === packets.length) {
           next++;
-          codec.flush().then(
+          decoder.flush().then(
             () => settle(true),
             () => settle(false),
           );
+        } else if (!settled && !listensForDequeue) {
+          // Without a dequeue listener the remaining packets can never be fed.
+          settle(false);
         }
       } catch {
         settle(false);
@@ -260,11 +315,23 @@ function decodeOpusStream(
     };
     try {
       // Without a description the decoder keeps the pre-skip; the caller trims it.
-      codec.configure({codec: 'opus', sampleRate: OPUS_SAMPLE_RATE, numberOfChannels: channels});
+      decoder.configure({
+        codec: 'opus',
+        sampleRate: OPUS_SAMPLE_RATE,
+        numberOfChannels: channels,
+      });
     } catch {
       return settle(false);
     }
-    codec.addEventListener('dequeue', feed);
+    try {
+      if (typeof decoder.addEventListener === 'function') {
+        decoder.addEventListener('dequeue', feed);
+        listensForDequeue = true;
+      }
+    } catch {
+      return settle(false);
+    }
+    if (signal?.aborted) return settle(true);
     feed();
   });
 }
@@ -302,6 +369,7 @@ export function openOpusPcm16(bytes: Uint8Array, info: OggOpusInfo): VorbisPcm16
   const stream =
     head &&
     head.length >= 19 &&
+    (head[8]! & 0xf0) === 0 &&
     head[9] === channels &&
     channels <= 2 &&
     head[16] === 0 &&
@@ -313,6 +381,7 @@ export function openOpusPcm16(bytes: Uint8Array, info: OggOpusInfo): VorbisPcm16
   let written = 0;
   let finished = false;
   let closed = false;
+  const abort = new AbortController();
   let notify!: () => void;
   const next = () => new Promise<void>((resolve) => (notify = resolve));
   let changed = next();
@@ -342,36 +411,48 @@ export function openOpusPcm16(bytes: Uint8Array, info: OggOpusInfo): VorbisPcm16
     }
   };
   void (async () => {
-    const skip = info.preSkip;
-    const streamed =
-      stream &&
-      (await decodeOpusStream(
-        stream.packets,
-        channels,
-        (planes, at, count) => {
-          // Decoded sample `at` is PCM frame `at - preSkip`; only the next frames in order
-          // are written, so a reader never sees a gap.
-          const from = Math.max(at, skip + written),
-            to = Math.min(at + count, skip + frames);
-          if (to <= from || from !== skip + written) return;
-          interleavePcm16(
-            pcm,
-            written * channels * 2,
-            planes.map((plane) => plane.subarray(from - at, to - at)),
-            to - from,
+    try {
+      const skip = info.preSkip;
+      let streamed = false;
+      if (stream) {
+        try {
+          streamed = await decodeOpusStream(
+            stream.packets,
+            channels,
+            (planes, at, count) => {
+              // Decoded sample `at` is PCM frame `at - preSkip`; only the next frames in order
+              // are written, so a reader never sees a gap.
+              const from = Math.max(at, skip + written),
+                to = Math.min(at + count, skip + frames);
+              if (to <= from || from !== skip + written) return;
+              interleavePcm16(
+                pcm,
+                written * channels * 2,
+                planes.map((plane) => plane.subarray(from - at, to - at)),
+                to - from,
+              );
+              written = to - skip;
+              wake();
+            },
+            () => closed,
+            abort.signal,
           );
-          written = to - skip;
-          wake();
-        },
-        () => closed,
-      ));
-    if (!streamed && !closed) {
-      written = 0;
-      await whole();
+        } catch {
+          streamed = false;
+        }
+      }
+      if (!streamed && !closed) {
+        written = 0;
+        pcm.fill(0);
+        await whole();
+      }
+    } catch {
+      // Keep a valid streamed prefix or native-length silence; never reject the background fill.
+    } finally {
+      finished = true;
+      if (!closed) written = frames;
+      wake();
     }
-    finished = true;
-    if (!closed) written = frames;
-    wake();
   })();
   return {
     bytes: pcm,
@@ -380,7 +461,9 @@ export function openOpusPcm16(bytes: Uint8Array, info: OggOpusInfo): VorbisPcm16
     channels,
     waitForFrames: (end) => (written >= end ? undefined : wait(end)),
     close: () => {
+      if (closed) return;
       closed = true;
+      abort.abort();
       wake();
     },
   };

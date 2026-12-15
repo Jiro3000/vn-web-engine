@@ -46,16 +46,19 @@ export class BrowserAudioTransport implements AudioTransport {
   }
   async prepare(bank: number, id: number, loop: boolean): Promise<AudioVoice> {
     if (this.disposed) throw new Error('Audio transport is disposed');
+    if (typeof loop !== 'boolean') throw new Error('Invalid audio loop mode');
     const clip = await this.decode(bank, id);
-    const {sampleRate, sampleCount, loop: loopRange} = clip;
     if (this.disposed) throw new Error('Audio transport was disposed during decoding');
+    if (!clip || typeof clip !== 'object') throw new Error('Invalid decoded audio');
+    const {sampleRate, sampleCount, loop: loopRange} = clip;
     if (
       !Number.isInteger(sampleRate) ||
       sampleRate <= 0 ||
       !Number.isInteger(sampleCount) ||
       sampleCount <= 0 ||
+      !Array.isArray(clip.channels) ||
       !clip.channels.length ||
-      clip.channels.some((c) => c.length !== sampleCount)
+      clip.channels.some((c) => !(c instanceof Float32Array) || c.length !== sampleCount)
     )
       throw new Error('Invalid decoded audio');
     if (
@@ -92,12 +95,19 @@ export class BrowserAudioTransport implements AudioTransport {
       return loop ? samples : Math.min(sampleCount, samples);
     };
     const detach = () => {
-      if (node) {
-        const old = node;
-        node = undefined;
-        old.onended = null;
+      if (!node) return;
+      const old = node;
+      node = undefined;
+      old.onended = null;
+      try {
         old.stop();
+      } catch {
+        // A source the graph already stopped still needs its connection released.
+      }
+      try {
         old.disconnect();
+      } catch {
+        // Releasing an already-disconnected node is harmless.
       }
     };
     const voice: AudioVoice = {
@@ -107,6 +117,7 @@ export class BrowserAudioTransport implements AudioTransport {
       position,
       ended: () => finished,
       pause(paused) {
+        if (typeof paused !== 'boolean') throw Error('Invalid audio pause state');
         if (disposed) return;
         if (paused) {
           // Keep the fractional sample position; position() floors for
@@ -127,10 +138,14 @@ export class BrowserAudioTransport implements AudioTransport {
         next.connect(gain);
         next.onended = () => {
           if (node !== next) return;
-          next.disconnect();
           node = undefined;
           offset = sampleCount;
           finished = true;
+          try {
+            next.disconnect();
+          } catch {
+            // The source already ended; a failed disconnect must not leave it active.
+          }
         };
         node = next;
         started = context.currentTime;
@@ -188,11 +203,18 @@ export class BrowserAudioTransport implements AudioTransport {
         if (disposed) return;
         disposed = true;
         detach();
-        gain.disconnect();
-        splitter?.disconnect();
-        merger?.disconnect();
-        leftBalance?.disconnect();
-        rightBalance?.disconnect();
+        const disconnect = (target: {disconnect(): void} | undefined) => {
+          try {
+            target?.disconnect();
+          } catch {
+            // Continue releasing the remaining graph nodes.
+          }
+        };
+        disconnect(gain);
+        disconnect(splitter);
+        disconnect(merger);
+        disconnect(leftBalance);
+        disconnect(rightBalance);
         this.voices.delete(voice);
       },
     };
@@ -202,8 +224,24 @@ export class BrowserAudioTransport implements AudioTransport {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    for (const voice of this.voices) voice.dispose();
+    for (const voice of [...this.voices]) {
+      try {
+        voice.dispose();
+      } catch {
+        this.voices.delete(voice);
+      }
+    }
+    this.voices.clear();
     this.contextHost?.dispose();
-    if ('close' in this.context) void this.context.close();
+    if ('close' in this.context) {
+      const close = this.context.close;
+      if (typeof close === 'function') {
+        try {
+          void Promise.resolve(close.call(this.context)).catch(() => {});
+        } catch {
+          // A context that cannot close is already unusable.
+        }
+      }
+    }
   }
 }
