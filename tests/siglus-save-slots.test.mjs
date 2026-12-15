@@ -631,6 +631,62 @@ test('save-slots: nested movies restore their frame before resuming and retain a
   }
 });
 
+test('anchor:runtime.save_file (0x65dd70) platform_boundary: browser slots replace desktop .sav paths', async () => {
+  // Native 1.1.141.3 runtime.save_file at 0x65dd70 is a Win32 local-filesystem
+  // .sav path builder: it formats a path string (leaf 0x531e70) and appends it
+  // to the global base at [0xae1aa8]+0x48 (0x536130/0x536410 appends ending at
+  // 0x65de12). The browser runtime never builds desktop paths: slot identity
+  // is the in-memory unified SAVE/QUICK/END addressing (getter 0x6b2360,
+  // bounds leaf 0x660cf0), and capture bytes come from the IndexedDB-backed
+  // saveStore snapshot instead of a .sav file on disk.
+  const state = makeState([
+    ['SAVE.CNT', '2'],
+    ['QUICK_SAVE.CNT', '1'],
+    ['END_SAVE.CNT', '1'],
+  ]);
+  state.saves.set(1, {title: 'save-1'});
+  state.quickSaves.set(0, {title: 'quick-0'});
+  state.endSaves.set(0, {title: 'end-0'});
+  assert.deepEqual(siglusUnifiedSlot(state, 0), [state.saves, 0]);
+  assert.deepEqual(siglusUnifiedSlot(state, 1), [state.saves, 1]);
+  assert.deepEqual(siglusUnifiedSlot(state, 2), [state.quickSaves, 0], 'quick range follows SAVE.CNT');
+  assert.deepEqual(siglusUnifiedSlot(state, 3), [state.endSaves, 0], 'end range follows quick range');
+  assert.equal(siglusUnifiedSlot(state, 4), undefined, 'no desktop .sav slot exists past the unified total');
+  assert.equal(siglusSaveSlot(state, 1).title, 'save-1');
+  assert.equal(siglusSaveSlot(state, 2).title, 'quick-0');
+
+  // Capture-file keys are store keys, not filesystem paths: traversal and
+  // illegal characters are rejected instead of being opened as files.
+  assert.equal(siglusCaptureFileKey('CAP.BMP'), 'capture:cap.bmp');
+  assert.equal(siglusCaptureFileKey('sub\\dir\\Cap.PNG'), 'capture:sub/dir/cap.png');
+  assert.equal(siglusCaptureFileKey('../evil.sav'), undefined, 'parent traversal is not a store key');
+  assert.equal(siglusCaptureFileKey('a/../../evil.sav'), undefined);
+  assert.equal(siglusCaptureFileKey('bad:name.sav'), undefined, 'illegal path characters are rejected');
+  assert.equal(siglusCaptureFileKey('/absolute.sav'), undefined, 'empty leading segment is rejected');
+
+  // Bytes resolve only through saveStore.snapshot(); a missing store or a
+  // missing key yields no graphic rather than a filesystem read.
+  const stored = makeState([], {
+    saveStore: {
+      snapshot: async () =>
+        new Map([
+          ['capture:cap.bmp', new Uint8Array([0x42, 0x4d])],
+          ['capture:shot.png', new Uint8Array([0x89, 0x50])],
+        ]),
+    },
+  });
+  assert.deepEqual(await siglusLocalCaptureGraphic(stored, 'cap.bmp'), {
+    bytes: new Uint8Array([0x42, 0x4d]),
+    bmp: true,
+  });
+  assert.deepEqual(await siglusLocalCaptureGraphic(stored, 'SHOT.PNG'), {
+    bytes: new Uint8Array([0x89, 0x50]),
+    bmp: false,
+  });
+  assert.equal(await siglusLocalCaptureGraphic(stored, 'missing.bmp'), undefined);
+  assert.equal(await siglusLocalCaptureGraphic(makeState(), 'cap.bmp'), undefined);
+});
+
 test('save-slots: a failed movie frame restore releases the decoder', async (t) => {
   const state = makeState();
   state.game.files.set('mov/wind.omv', {});
