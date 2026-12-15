@@ -691,6 +691,14 @@ export interface SiglusHistoryLayout {
  * 780,580; DISP_MARGIN 20; MESSAGE_POS 30; MOJI_CNT 20,15;
  * MOJI_SIZE 24; MOJI_SPACE -1,10; ACTIVE_MOJI_COLOR 7), parsed with
  * the native %d grammar via parseNumbers/parseNativeInt.
+ * The MSGBK color fields carry their own presets (MOJI_COLOR 1 at
+ * 0x697a47, MOJI_SHADOW_COLOR 0 at 0x697a51, MOJI_FUCHI_COLOR 0 at
+ * 0x697a5b, ACTIVE_MOJI_COLOR 7 at 0x697a65, ACTIVE_MOJI_SHADOW_COLOR 0
+ * at 0x697a6f, ACTIVE_MOJI_FUCHI_COLOR 0 at 0x697a79); the MWND palette
+ * is NOT consulted for absent MSGBK keys (loader stores at
+ * 0x69f576..0x69f67f fire only on present keys). FILTER_COLOR is a
+ * zero-initialized packed dword (+0xa4c914): preset [0,0,0,0], and each
+ * %d component is truncated to a byte by the loader pack (0x69f89a).
  */
 export function siglusHistoryLayout(
   config: ReadonlyMap<string, string>,
@@ -702,24 +710,19 @@ export function siglusHistoryLayout(
   const windowPos = numbers('MSGBK.WINDOW_POS', [10, 10]);
   const windowSize = numbers('MSGBK.WINDOW_SIZE', [780, 580]);
   const filterMargin = numbers('MSGBK.FILTER_MARGIN', [0, 0, 0, 0]);
-  const filterColor = numbers('MSGBK.FILTER_COLOR', [0, 0, 0, 255]);
+  const filterColor = numbers('MSGBK.FILTER_COLOR', [0, 0, 0, 0]).map((v) => v & 0xff);
   const dispMargin = numbers('MSGBK.DISP_MARGIN', [20, 20, 20, 20]);
   const [columns = 20, rows = 15] = numbers('MSGBK.MOJI_CNT', [20, 15]);
   const [letterSpace = -1, lineSpace = 10] = numbers('MSGBK.MOJI_SPACE', [-1, 10]);
   const fontSize = num('MSGBK.MOJI_SIZE', 24);
   const textLeft = num('MSGBK.MESSAGE_POS', 30);
   const defaultMwndPrefix = `MWND.${String(num('MWND.DEFAULT_MWND_NO', 0)).padStart(3, '0')}.`;
-  const mwndMojiColor = num('MWND.MOJI_COLOR', 0);
-  const mwndFuchiColor = num('MWND.FUCHI_COLOR', 1);
-  const mwndShadowColor = num('MWND.SHADOW_COLOR', 1);
-  const textColor = resolveColor(num('MSGBK.MOJI_COLOR', mwndMojiColor)) ?? 'white';
+  const textColor = resolveColor(num('MSGBK.MOJI_COLOR', 1)) ?? 'white';
   const activeTextColor = resolveColor(num('MSGBK.ACTIVE_MOJI_COLOR', 7)) ?? textColor;
-  const fuchiColor = resolveColor(num('MSGBK.MOJI_FUCHI_COLOR', mwndFuchiColor)) ?? 'black';
-  const shadowColor = resolveColor(num('MSGBK.MOJI_SHADOW_COLOR', mwndShadowColor));
-  const activeFuchiColor =
-    resolveColor(num('MSGBK.ACTIVE_MOJI_FUCHI_COLOR', mwndFuchiColor)) ?? fuchiColor;
-  const activeShadowColor =
-    resolveColor(num('MSGBK.ACTIVE_MOJI_SHADOW_COLOR', mwndShadowColor)) ?? shadowColor;
+  const fuchiColor = resolveColor(num('MSGBK.MOJI_FUCHI_COLOR', 0)) ?? 'black';
+  const shadowColor = resolveColor(num('MSGBK.MOJI_SHADOW_COLOR', 0));
+  const activeFuchiColor = resolveColor(num('MSGBK.ACTIVE_MOJI_FUCHI_COLOR', 0)) ?? fuchiColor;
+  const activeShadowColor = resolveColor(num('MSGBK.ACTIVE_MOJI_SHADOW_COLOR', 0)) ?? shadowColor;
   const normalShadow = siglusHistoryTextShadow(fuchiColor, shadowColor);
   const activeShadow = siglusHistoryTextShadow(activeFuchiColor, activeShadowColor);
   // 1.1.141.3 0x69d250: MSGBK.MSG_CLICK_ACTION (0=none, 1=replay voice, 2=load checkpoint).
@@ -846,9 +849,12 @@ export async function siglusShowHistory(
     if (!file || !files.has(`g00/${file.toLowerCase()}.g00`)) return undefined;
     const [bx, by] = numbers(key + 'POS', [0, 0]);
     const actionRaw = config.get(key + 'ACTION');
+    // MSGBK_ITEM button ACTION fields preset to 0 (init stores at
+    // 0x697b04 for SLIDER; the BUTTON.ACTION.000 template when defined):
+    // an absent ACTION key selects template 0, not the legacy cuts.
     const actionStates = parseButtonActionStates(
       config,
-      actionRaw !== undefined ? parseNativeInt(actionRaw, -1) : undefined,
+      actionRaw !== undefined ? parseNativeInt(actionRaw, -1) : 0,
     );
     const count = await resourceCountOf(state, file);
     const cuts: Graphic[] = [];
@@ -1024,12 +1030,50 @@ export async function siglusShowHistory(
   if (sliderFile && files.has(`g00/${sliderFile.toLowerCase()}.g00`)) {
     const [sx, from, to] = numbers('MSGBK_ITEM.SLIDER.POS', [0, 0, 0]);
     const thumb = await graphicOf(state, sliderFile);
+    // Native MSGBK_ITEM.SLIDER creates a button object (0x5e29e3: ACTION ->
+    // +0x2bc, SE -> +0x2c0, presets 0 at 0x697b04/0x697b13; loader stores at
+    // 0x69fb3f/0x69fb74): the thumb paints BUTTON.ACTION template states
+    // and plays the SE on hover/press like the other MSGBK_ITEM buttons.
+    const sliderActionRaw = config.get('MSGBK_ITEM.SLIDER.ACTION');
+    const sliderActionStates = parseButtonActionStates(
+      config,
+      sliderActionRaw !== undefined ? parseNativeInt(sliderActionRaw, -1) : 0,
+    );
+    const sliderSe = parseNativeInt(config.get('MSGBK_ITEM.SLIDER.SE'), 0);
+    const sliderCuts: Graphic[] = [thumb];
+    try {
+      const sliderCount = await resourceCountOf(state, sliderFile);
+      for (let c = 1; c < Math.min(sliderCount, 8); c++)
+        sliderCuts.push(await graphicOf(state, sliderFile, c));
+    } catch {
+      // Plain-object doubles may stub graphic without a resource reader;
+      // the thumb then stays on cut 0 (paint clamps to the loaded cuts).
+    }
     const {trackHeight, travel} = siglusHistorySliderTrack(thumb.height, from!, to!);
     const track = document.createElement('div');
     track.style.cssText = `position:absolute;left:${sx! - thumb.centerX}px;top:${from! - thumb.centerY}px;width:${thumb.width}px;height:${trackHeight}px;touch-action:none`;
     const icon = nodeOf(state, thumb);
     icon.style.left = '0';
     icon.style.top = '0';
+    let paintedSliderCut: Graphic | undefined;
+    const paintSliderThumb = (spec: ButtonActionState) => {
+      const cut = sliderCuts[Math.max(0, Math.min(sliderCuts.length - 1, spec.cutOffset))] ?? thumb;
+      if (cut !== paintedSliderCut) {
+        paintedSliderCut = cut;
+        const ctx = icon.getContext?.('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, icon.width, icon.height);
+          ctx.drawImage(cut.image, 0, 0);
+        }
+      }
+      icon.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
+    };
+    track.addEventListener('pointerenter', () => {
+      paintSliderThumb(sliderActionStates.hit);
+      if (sliderSe >= 0) state.onButtonSound?.(sliderSe, 'hit');
+    });
+    track.addEventListener('pointerleave', () => paintSliderThumb(sliderActionStates.normal));
+    track.addEventListener('pointerup', () => paintSliderThumb(sliderActionStates.hit));
     const update = () => {
       const limit = scroll.scrollHeight - scroll.clientHeight;
       // Native MSGBK slider bounds thumb inside [from, to] (bottom edge at `to`,
@@ -1047,6 +1091,8 @@ export async function siglusShowHistory(
     };
     track.onpointerdown = (event) => {
       event.stopPropagation();
+      paintSliderThumb(sliderActionStates.push);
+      if (event.button === 0 && sliderSe >= 0) state.onButtonSound?.(sliderSe, 'push');
       track.setPointerCapture(event.pointerId);
       move(event);
     };

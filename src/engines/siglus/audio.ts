@@ -174,6 +174,7 @@ export class SiglusAudio {
   private readonly bgmFadeInLen: number;
   private readonly bgmFadeOutStart: number;
   private readonly bgmFadeOutLen: number;
+  private readonly bgmFadeVolume: number;
   private readonly characterGroupCount: number;
   // 1.1.141.3 0x62f200..0x62f348: a chara_no may belong to multiple CHRKOE groups.
   private readonly voiceGroups = new Map<number, number[]>();
@@ -201,6 +202,11 @@ export class SiglusAudio {
     this.bgmFadeInLen = readMs('BGMFADE2.IN_TIME_LEN', 500);
     this.bgmFadeOutStart = readMs('BGMFADE2.OUT_START_TIME', 0);
     this.bgmFadeOutLen = readMs('BGMFADE2.OUT_TIME_LEN', 500);
+    // BGMFADE2.VOLUME (suffix 0xa75a94, loader store at 0x6a101b, preset 0
+    // at 0x697e82): raw %d duck2 target for the envelope evaluator at
+    // 0x682501 (IN branch level = duck + elapsed*(VOLUME-duck)/len, no
+    // clamp); consumed as the settled duck2 level in volumeLevel255.
+    this.bgmFadeVolume = parseNativeInt(config.get('BGMFADE2.VOLUME'), 0);
     this.bgmTable = readSiglusBgmTable(config);
     // 1.1.141.3 0x695883 presets CHRKOE.CNT=64; 0x69cf7e..0x69cfb1 parses %d & validates [0, 256] (else retains 64).
     const parsedChrKoe = parseNativeInt(config.get('CHRKOE.CNT'), 64);
@@ -1437,7 +1443,12 @@ export class SiglusAudio {
       duck1 = duck1Gate;
     }
     if (duck1 && this.isVoiceDucking(true)) esi = trunc255Mul(esi, this.voiceDuckLevel);
-    if (duck2 && this.isVoiceDucking(false)) esi = trunc255Mul(esi, this.voiceDuckLevel);
+    // Native duck2 ([mgr+0x150]) is the BGMFADE2 envelope level: its IN
+    // target is BGMFADE2.VOLUME raw (preset 0, 0x682516), not the
+    // CONFIG.BGMFADE_VOLUME duck1 level. The scheduled ramps in
+    // updateVoiceDuckGains carry the IN/OUT timing; this is the settled
+    // ducked level they ramp toward.
+    if (duck2 && this.isVoiceDucking(false)) esi = trunc255Mul(esi, this.bgmFadeVolume);
     esi = trunc255Mul(esi, this.characterFactor255(character));
     return Math.max(0, Math.min(255, esi));
   }

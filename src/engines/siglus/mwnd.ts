@@ -81,6 +81,14 @@ export interface WakuConfig {
   wakuFile?: string;
   filterConfigColor: boolean;
   filterConfigTr: boolean;
+  /** WAKU.nnn.EXTEND_TYPE raw %d (loader store 0x6a12fa, preset 0 at 0x696b82). */
+  extendType: number;
+  /** WAKU.nnn.FILTER_MARGIN quad (loader stores 0x6a13e1, preset [0,0,0,0] at 0x696f7f). */
+  filterMargin: readonly number[];
+  /** WAKU.nnn.FILTER_COLOR written quad, each component byte-truncated by
+   * the loader pack (0x6a1433..0x6a146a); preset dword 0x800000ff
+   * (0x696f6f) decodes ARGB as written quad [0,0,255,128]. */
+  filterColor: readonly number[];
   facePos: [number, number];
   /** Per-slot face offsets from `FACE.nnn.POS` (native parser 0x6a1e34, 16 slots, default (0,0)). */
   facePosList: readonly (readonly [number, number])[];
@@ -541,6 +549,11 @@ export function parseWakuConfig(config: ReadonlyMap<string, string>, index: numb
     wakuFile: parseQuoted(config, prefix + 'WAKU_FILE'),
     filterConfigColor: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_COLOR'), 1) !== 0,
     filterConfigTr: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_TR'), 1) !== 0,
+    extendType: parseNativeInt(config.get(prefix + 'EXTEND_TYPE'), 0) | 0,
+    filterMargin: parseNumbers(config, prefix + 'FILTER_MARGIN', [0, 0, 0, 0]),
+    filterColor: parseNumbers(config, prefix + 'FILTER_COLOR', [0, 0, 255, 128]).map(
+      (v) => v & 0xff,
+    ),
     facePos: [faceX, faceY],
     facePosList,
     iconNo: Number.isFinite(iconNo) ? iconNo | 0 : -1,
@@ -832,19 +845,29 @@ export function parseEmojiTable(
   config: ReadonlyMap<string, string>,
 ): ReadonlyMap<number, EmojiSpec> {
   const table = new Map<number, EmojiSpec>();
-  // Native EMOJI.CNT (format at 0xa76b9c, validator 0x6a2d80 at 0x69d93c)
-  // bounds entries: index validator 0x6a2fc0 requires signed 0 <= idx < CNT
-  // (js at 0x6a300e, jge at 0x6a3010); absent CNT defaults to 0 (no entries).
-  const count = parseNativeInt(config.get('EMOJI.CNT'), 0) | 0;
+  // Native EMOJI.CNT (format at 0xa76b9c) is preset to 16 (init store
+  // 0x696556) and validated to [0, 256] by 0x6a2d80 at 0x69d93c; a failed
+  // validation (or a missing/malformed key) retains the preset 16, it does
+  // not zero the count. The index validator 0x6a2fc0 at 0x69d99f requires
+  // signed 0 <= idx < CNT (js at 0x6a300e, jge at 0x6a3010).
+  const parsedCount = parseNativeInt(config.get('EMOJI.CNT'), 16) | 0;
+  const count = parsedCount >= 0 && parsedCount <= 256 ? parsedCount : 16;
   for (const [key, value] of config) {
     const match = /^EMOJI\.(\d+)$/.exec(key);
     if (!match) continue;
     const index = wrapConfigIndex(match[1]!);
     if (index < 0 || index >= count) continue;
-    const parts = value.split(',');
-    const file = parts[0]?.split('"')[1]?.trim() ?? '';
-    const size = parseNativeInt(parts[1], 0) | 0;
-    if (file) table.set(index, {index, file, size});
+    // Entry format '#EMOJI . %d = %s , %d' (0xa76b70): the store at
+    // 0x69d9c8/0x69d9e3 is gated on the full sscanf success (test al,al at
+    // 0x69d98b), so a missing/non-numeric size drops the whole entry.
+    const openQuote = value.indexOf('"');
+    const closeQuote = openQuote >= 0 ? value.indexOf('"', openQuote + 1) : -1;
+    if (closeQuote < 0) continue;
+    const file = value.slice(openQuote + 1, closeQuote).trim();
+    const afterQuote = value.slice(closeQuote + 1).trimStart();
+    if (!afterQuote.startsWith(',')) continue;
+    const size = parseNativeInt(afterQuote.slice(1), NaN);
+    if (file && !Number.isNaN(size)) table.set(index, {index, file, size: size | 0});
   }
   return table;
 }

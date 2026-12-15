@@ -7,7 +7,12 @@ import {
   type SiglusSaveSlotState,
   type SiglusSlotChange,
 } from './save-slots.js';
-import {addSiglusHistory, siglusHistoryCapacity, type SiglusBacklogState} from './backlog-state.js';
+import {
+  addSiglusHistory,
+  siglusHistoryCapacity,
+  siglusShouldCaptureHistoryPoint,
+  type SiglusBacklogState,
+} from './backlog-state.js';
 import {pruneDeadSiglusButtonGroups, type SiglusButtonGroupState} from './button-groups.js';
 import type {SiglusDisplay} from './display.js';
 import {
@@ -183,6 +188,7 @@ export interface SiglusSceneRunnerState {
   keyWaitDisabled: boolean;
   savePoint?: PlayerSave;
   msgbackCurrentPoint?: HistoryPoint;
+  messageBackSaveCounter?: number;
   backlog: SiglusHistoryEntry[];
   historyPoints: WeakMap<SiglusHistoryEntry, HistoryPoint>;
   historyNext: boolean;
@@ -873,12 +879,17 @@ export async function siglusPageInput(
       ? {...state.display.saveMessage(), voices: state.pageVoices}
       : undefined;
   if (history) addHistoryOf(state, history);
+  // Native recorder (0x65a949): MESSAGE_BACK_SAVE.INTERVAL thins history
+  // point capture to every Nth recorded page (counter at [mgr+0x36c]).
+  const captureHistoryPoint = history
+    ? siglusShouldCaptureHistoryPoint(state, state.game?.config)
+    : false;
   const makeSavePoint = syscomMenuFlagsOf(state, 'SAVE')[1] && !state.scriptAutoSavePointDisabled;
   const needHistoryPoint = makeSavePoint && syscomMenuFlagsOf(state, 'LOAD')[1];
   const needSavePoint = makeSavePoint && !skippingOf(state);
   const baseSnapshot =
     needHistoryPoint || needSavePoint ? captureSaveOf(state, true, false) : undefined;
-  if (needHistoryPoint && baseSnapshot) {
+  if (needHistoryPoint && baseSnapshot && captureHistoryPoint) {
     state.msgbackCurrentPoint = baseSnapshot;
     const targetEntry = state.backlog.at(-1);
     if (targetEntry && !state.historyPoints.has(targetEntry)) {

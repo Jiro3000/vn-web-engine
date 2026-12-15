@@ -824,7 +824,7 @@ test('Slice 18 relink: evidence pins slice 08-11 readers while preserving verifi
     // untouched; only sourceReviewedAt moved to the relink date.
     const snap = byId.get(id).verifiedSnapshot;
     assert.equal(snap.verifiedAt, '2026-12-02', `${id} verifiedAt must be preserved`);
-    assert.equal(snap.sourceReviewedAt, '2026-12-14', `${id} sourceReviewedAt must be relinked`);
+    assert.equal(snap.sourceReviewedAt, '2026-12-15', `${id} sourceReviewedAt must be relinked`);
     assert.equal(snap.binaryHashes.anemoi, analyzed.get('anemoi'), `${id} binary pin`);
   }
 

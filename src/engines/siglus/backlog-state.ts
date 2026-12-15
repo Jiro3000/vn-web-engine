@@ -7,6 +7,32 @@ export interface SiglusBacklogState<TPoint = unknown> {
   historyNext: boolean;
   historyPoints: WeakMap<SiglusHistoryEntry, TPoint>;
   msgbackCurrentPoint?: TPoint;
+  /** Recorder counter incremented per recorded backlog page (native
+   * [mgr+0x36c] at 0x65a95f); gates capture via MESSAGE_BACK_SAVE.INTERVAL. */
+  messageBackSaveCounter?: number;
+}
+
+/**
+ * Native MESSAGE_BACK_SAVE.INTERVAL (loader store at 0x69cda0 over
+ * +0x14844, preset 1 at 0x696350): the snapshot recorder at 0x65a949
+ * clamps it to at least 1 (`cmp edi,1` / `cmovl` at 0x65a95a) and only
+ * captures a history point when counter % INTERVAL == 0 (idiv at
+ * 0x65a968, remainder test at 0x65a973).
+ */
+export function siglusMessageBackSaveInterval(
+  config: ReadonlyMap<string, string> | undefined,
+): number {
+  const value = configIntPrefix(config?.get('MESSAGE_BACK_SAVE.INTERVAL'), 1);
+  return value < 1 ? 1 : value;
+}
+
+/** Advances the recorder counter and reports whether this page captures. */
+export function siglusShouldCaptureHistoryPoint<TPoint>(
+  state: SiglusBacklogState<TPoint>,
+  config: ReadonlyMap<string, string> | undefined,
+): boolean {
+  state.messageBackSaveCounter = (state.messageBackSaveCounter ?? 0) + 1;
+  return state.messageBackSaveCounter % siglusMessageBackSaveInterval(config) === 0;
 }
 
 /**

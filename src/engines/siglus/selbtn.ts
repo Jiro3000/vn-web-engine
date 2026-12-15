@@ -125,7 +125,8 @@ export function readSelbtnTemplate(
   const intOpt = (key: string, fallback: number): number =>
     parseSiglusIntPrefix(config.get(prefix + key), fallback);
   const baseFile = config.get(prefix + 'BASE_FILE')?.split('"')[1] ?? '';
-  const backFile = config.get(prefix + 'BACK_FILE')?.split('"')[1] ?? '';
+  const backFileRaw = config.get(prefix + 'BACK_FILE');
+  const backFile = backFileRaw?.split('"')[1] ?? backFileRaw?.trim() ?? '';
   const [baseX, baseY] = pair('BASE_POS', [0, 0]);
   const [repX, repY] = pair('REP_POS', [0, 0]);
   const [alignX, alignY] = pair('ALIGN', [0, 0]);
@@ -139,7 +140,9 @@ export function readSelbtnTemplate(
   // No X_REP format exists in the native parser string table; the field is
   // retained for interface compatibility and always 0 (stride is LINE_WIDTH).
   const xRep = 0;
-  const lineWidth = Math.max(0, intOpt('LINE_WIDTH', 100));
+  // Native store is raw %d (0x69eeab, no clamp): negative strides step
+  // columns left in layoutSelbtnItems, matching the native add at 0x5c1de0.
+  const lineWidth = intOpt('LINE_WIDTH', 100);
   const textColor = intOpt('MOJI_COLOR', 0);
   const textShadowColor = intOpt('MOJI_SHADOW_COLOR', -1);
   const textFuchiColor = intOpt('MOJI_FUCHI_COLOR', -1);

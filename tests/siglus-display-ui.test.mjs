@@ -184,7 +184,7 @@ test('display-ui: decide type 2 convergence offset matches draw 0x5c1243 ease-ou
   );
 });
 
-test('display-ui: history layout presets (0x6979b1) and MWND palette inheritance', () => {
+test('display-ui: history layout presets (0x6979b1) and MSGBK color presets (0x697a47)', () => {
   const layout = siglusHistoryLayout(new Map(), () => undefined);
   assert.equal(layout.backdrop, undefined);
   assert.deepEqual(layout.windowPos, [10, 10]);
@@ -213,9 +213,9 @@ test('display-ui: history layout presets (0x6979b1) and MWND palette inheritance
     ]),
     (index) => `c${index}`,
   );
-  assert.equal(colored.textColor, 'c3', 'MSGBK.MOJI_COLOR absent inherits MWND.MOJI_COLOR');
+  assert.equal(colored.textColor, 'c1', 'MSGBK.MOJI_COLOR preset 1 (0x697a47), not MWND palette');
   assert.equal(colored.activeTextColor, 'c7', 'ACTIVE_MOJI_COLOR preset default 7');
-  assert.equal(colored.fuchiColor, 'c1', 'MWND.FUCHI_COLOR default 1');
+  assert.equal(colored.fuchiColor, 'c0', 'MSGBK.MOJI_FUCHI_COLOR preset 0 (0x697a5b)');
   assert.equal(colored.fontSize, 28, '%d prefix grammar');
   assert.equal(colored.scrollWidth, 30 + 20 * (28 - 1));
 });

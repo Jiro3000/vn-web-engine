@@ -344,8 +344,25 @@ function rememberCastAtlasBytesOf(
 
 export async function siglusPrepareFonts(state: SiglusDisplayMessageFlowState): Promise<void> {
   const sources: ByteSource[] = [];
+  // Native loader bounds FONT_FILE entries by FONT_FILE.CNT: the CNT is
+  // validated to [0, 256] (0x6a2d80 at 0x69da0f, preset 0 at 0x6965d4) and
+  // each %d index must pass 0x6a2fc0 against it (0x69da74). When the CNT
+  // key is present but invalid/out-of-range the preset 0 stands, so no
+  // entry loads; when the key is absent entirely the legacy fixture mode
+  // (all NAME entries, as in the minimal synthetic configs) is kept.
+  const fontFileCntRaw = state.config.get('FONT_FILE.CNT');
+  const fontFileCount =
+    fontFileCntRaw === undefined
+      ? undefined
+      : (() => {
+          const parsed = parseNativeInt(fontFileCntRaw, 0);
+          return parsed >= 0 && parsed <= 256 ? parsed : 0;
+        })();
   for (const [key, value] of state.config) {
-    if (!/^FONT_FILE\.\d+\.NAME$/.test(key)) continue;
+    const fontMatch = /^FONT_FILE\.(\d+)\.NAME$/.exec(key);
+    if (!fontMatch) continue;
+    const fontIndex = parseNativeInt(fontMatch[1], -1);
+    if (fontFileCount !== undefined && (fontIndex < 0 || fontIndex >= fontFileCount)) continue;
     const name = value.split('"')[1]?.toLowerCase();
     const file = name ? state.files.get(`dat/${name}`) : undefined;
     if (file) sources.push(file);
@@ -976,19 +993,29 @@ export async function siglusPrepareFrameActions(
       sound: parseNativeInt(state.config.get(prefix + 'SE'), -1),
       call: call ? prefix + 'CALL' : undefined,
     };
-    const file = state.config.get(prefix + 'FILE')?.split('"')[1];
-    const [anchor, x, y] = (state.config.get(prefix + 'POS') ?? '').split(',').map(Number);
+    const fileRaw = state.config.get(prefix + 'FILE');
+    const file = fileRaw?.split('"')[1] ?? fileRaw?.trim();
+    // Native POS is a '%d , %d , %d' triple (0xa78d84 at 0x6a1705, stores
+    // at 0x6a1739): per-component %d digit-prefix parsing, not Number().
+    const [anchor, x, y] = (state.config.get(prefix + 'POS') ?? '')
+      .split(',')
+      .map((part) => parseNativeInt(part, Number.NaN));
     if (
       !file ||
       anchor === undefined ||
+      Number.isNaN(anchor) ||
       anchor < 0 ||
       anchor > 3 ||
       x === undefined ||
       y === undefined ||
+      Number.isNaN(x) ||
+      Number.isNaN(y) ||
       !state.files.has(`g00/${file.toLowerCase()}.g00`)
     )
       continue;
-    const baseCut = Number(state.config.get(prefix + 'CUT_NO') ?? 0);
+    // CUT_NO is a loader %d (digit prefix, int32 wrap): Number('2abc')
+    // yields NaN and poisons every cut index below.
+    const baseCut = parseNativeInt(state.config.get(prefix + 'CUT_NO'), 0);
     const actionIdRaw = state.config.get(prefix + 'ACTION');
     const actionStates = parseButtonActionStates(
       state.config,

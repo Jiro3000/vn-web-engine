@@ -24,8 +24,10 @@ const HAS_SSR = fs.existsSync(`${SSR_DIR}/Gameexe.dat`) && fs.existsSync(`${SSR_
 
 test('parseEmojiTable honors EMOJI.CNT bound and %d size grammar (#54)', () => {
   const entry = (key, value) => [key, value];
-  // Absent CNT defaults to 0 -> all entries dropped (validator 0x6a2fc0).
-  assert.equal(parseEmojiTable(new Map([entry('EMOJI.000', '"ef_kn_moji00",26')])).size, 0);
+  // Absent CNT retains the native preset 16 (init store 0x696556; the
+  // [0,256] validator 0x6a2d80 at 0x69d93c only gates present keys), so
+  // entry 0 loads (index validator 0x6a2fc0).
+  assert.equal(parseEmojiTable(new Map([entry('EMOJI.000', '"ef_kn_moji00",26')])).size, 1);
   const one = parseEmojiTable(
     new Map([
       entry('EMOJI.CNT', '1'),
@@ -35,9 +37,10 @@ test('parseEmojiTable honors EMOJI.CNT bound and %d size grammar (#54)', () => {
   );
   assert.equal(one.size, 1, 'index >= CNT dropped');
   assert.deepEqual(one.get(0), {index: 0, file: 'ef_kn_moji00', size: 26}, '%d digit-prefix size');
+  // Out-of-range CNT (-1 fails the [0,256] validator) retains preset 16.
   assert.equal(
     parseEmojiTable(new Map([entry('EMOJI.CNT', '-1'), entry('EMOJI.000', '"f",26')])).size,
-    0,
+    1,
   );
 });
 

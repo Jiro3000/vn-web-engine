@@ -2,16 +2,21 @@ import {resolveSiglusJoypadControlMode} from './input-state.js';
 import {configIntPrefix} from './syscom-state.js';
 
 /**
- * Mouse-cursor table built from MOUSE_CURSOR.CNT/DEFAULT/.%d Gameexe lines
- * (parser 0x69ac18; CNT validated to [0, 256] by 0x6a2d80 at 0x69ac3b,
- * DEFAULT and entries validated to [0, CNT) by 0x6a2fc0 at 0x69ad4c /
- * 0x69ac8a). `def` is parsed and stored but the frame updater at 0x68cf29
+ * Mouse-cursor table built from MOUSE_CURSOR.CNT/DEFAULT/.%d.FILE/.SPEED
+ * Gameexe lines (parser 0x69ac18; CNT validated to [0, 256] by 0x6a2d80
+ * at 0x69ac3b, DEFAULT and entries validated to [0, CNT) by 0x6a2fc0 at
+ * 0x69ad4c / 0x69ac8a; FILE suffix 0xa74fd0 at 0x69ac9a, SPEED suffix
+ * 0xa75018 at 0x69ace1). `def` is parsed and stored but the frame updater
+ * at 0x68cf29
  * never falls back to it (see effectiveMouseCursor).
  */
 export interface SiglusMouseCursorTable {
   count: number;
   def: number;
   entries: Map<number, string>;
+  /** MOUSE_CURSOR.nnn.SPEED raw %d per entry (loader 0x69ace1, store at
+   * 0x69ad0a); absent for the legacy plain MOUSE_CURSOR.nnn form. */
+  speeds?: Map<number, number>;
 }
 
 export interface SiglusCursorShortcutState {
@@ -63,10 +68,12 @@ export interface SiglusCursorShortcutState {
  */
 export function joypadModeActive(state: SiglusCursorShortcutState): boolean {
   const config = state.game?.config;
-  const defaultMode = Number(config?.get('JOYPAD.ALLOW_JOYPAD_MODE') ?? 0);
+  // Loader %d stores (0xa74d70/0xa74db8): digit-prefix grammar, so '0abc'
+  // is 0 (disabled) where Number() would yield NaN (!== 0, enabled).
+  const defaultMode = configIntPrefix(config?.get('JOYPAD.ALLOW_JOYPAD_MODE'), 0);
   const storyMode = state.joypadModeOverride ?? -1;
   const excallMode = state.excallJoypadModeOverride ?? -1;
-  const historyMode = Number(config?.get('JOYPAD.MSGBK_ALLOW_JOYPAD_MODE') ?? -1);
+  const historyMode = configIntPrefix(config?.get('JOYPAD.MSGBK_ALLOW_JOYPAD_MODE'), -1);
   // 1.1.141.3 0x62f510–0x62f574: both EXCALL and story mode fall back to ALLOW_JOYPAD_MODE when override is -1.
   const allowed = state.systemCallActive
     ? excallMode === 1 || (excallMode !== 0 && defaultMode !== 0)
@@ -148,16 +155,22 @@ export function keyboardShortcut(state: SiglusCursorShortcutState): string | und
   if (state.shortcutDisabled) return undefined;
   const config = state.game?.config;
   if (!config) return undefined;
-  const count = Number(config.get('SHORTCUT.CNT') ?? 0);
+  // Loader 0x69a560 stores SHORTCUT.* via the %d leaf (0x6be460): digit
+  // prefix with int32 wrap, clamped to 0x100 at 0x69a64a; Number() diverges
+  // on '6abc' (NaN) and on >2^31 wrap values.
+  const count = configIntPrefix(config.get('SHORTCUT.CNT'), 0);
   for (let index = 0; index < Math.min(count, 256); index++) {
     const prefix = `SHORTCUT.${String(index).padStart(3, '0')}`;
-    const key = Number(config.get(`${prefix}.KEY`) ?? -1);
+    const key = configIntPrefix(config.get(`${prefix}.KEY`), -1);
     if (!(key >= 0 && key <= 255)) continue;
-    const condition = Number(config.get(`${prefix}.COND`) ?? 0);
+    const condition = configIntPrefix(config.get(`${prefix}.COND`), 0);
     const scene = `${prefix}.SCENE`;
+    const sceneRaw = config.get(scene);
     if (
       (condition === 0 || condition === 1) &&
-      config.has(scene) &&
+      sceneRaw !== undefined &&
+      sceneRaw !== '' &&
+      sceneRaw !== '""' &&
       !(
         !state.systemCallActive &&
         !state.historyOpen &&
@@ -185,16 +198,26 @@ export function joypadShortcut(state: SiglusCursorShortcutState): string | undef
   if (state.shortcutDisabled) return undefined;
   const config = state.game?.config;
   if (!config) return undefined;
-  const count = Number(config.get('JOYPAD.SHORTCUT.CNT') ?? 0);
-  for (let index = 0; index < Math.min(count, 256); index++) {
+  // Loader 0x69a916 validates JOYPAD.SHORTCUT.CNT to [0, 0x100] (0x6a2d80
+  // at 0x69a922) with preset 0, so an out-of-range CNT scans nothing (it
+  // does not clamp to 256); KEY/COND suffixes at 0xa74c80/0xa74cd8 (stores
+  // at 0x69a987/0x69a9b6) are raw %d via the 0x6be460 engine, so
+  // digit-prefix and int32-wrap values parse where Number() yields NaN /
+  // unwrapped. An empty SCENE string never fires (cmp [],0 at 0x632e6e).
+  const parsedCount = configIntPrefix(config.get('JOYPAD.SHORTCUT.CNT'), 0);
+  const count = parsedCount >= 0 && parsedCount <= 256 ? parsedCount : 0;
+  for (let index = 0; index < count; index++) {
     const prefix = `JOYPAD.SHORTCUT.${String(index).padStart(3, '0')}`;
-    const button = Number(config.get(`${prefix}.KEY`) ?? -1);
+    const button = configIntPrefix(config.get(`${prefix}.KEY`), -1);
     if (!(button >= 0 && button <= 255)) continue;
-    const condition = Number(config.get(`${prefix}.COND`) ?? 0);
+    const condition = configIntPrefix(config.get(`${prefix}.COND`), 0);
     const scene = `${prefix}.SCENE`;
+    const sceneRaw = config.get(scene);
     if (
       (condition === 0 || condition === 1) &&
-      config.has(scene) &&
+      sceneRaw !== undefined &&
+      sceneRaw !== '' &&
+      sceneRaw !== '""' &&
       state.joypad?.state(button, condition === 0 ? 1 : 5)
     )
       return scene;
@@ -286,22 +309,40 @@ export function updateMouseCursor(state: SiglusCursorShortcutState, now = perfor
   }
   if (!state.mouseCursorTable) {
     const config = state.game?.config;
-    const cntRaw = configIntPrefix(config?.get('MOUSE_CURSOR.CNT'), 0);
-    const count = cntRaw >= 0 && cntRaw <= 256 ? cntRaw : 0;
-    const defRaw = configIntPrefix(config?.get('MOUSE_CURSOR.DEFAULT'), 0);
+    // CNT preset is 16 (init store 0x694fe6), validated to [0, 256] by
+    // 0x6a2d80 at 0x69ac3b: absent/malformed/out-of-range retains 16.
+    // DEFAULT preset is -1 (0x695019; -1 is explicitly allowed at
+    // 0x69ad39), otherwise validated to [0, CNT) at 0x69ad4c.
+    const cntRaw = configIntPrefix(config?.get('MOUSE_CURSOR.CNT'), 16);
+    const count = cntRaw >= 0 && cntRaw <= 256 ? cntRaw : 16;
+    const defRaw = configIntPrefix(config?.get('MOUSE_CURSOR.DEFAULT'), -1);
     const entries = new Map<number, string>();
+    const speeds = new Map<number, number>();
     for (const [key, value] of config ?? []) {
-      const m = /^MOUSE_CURSOR\.(\d+)$/.exec(key);
+      // 1.1.141.3 loader: '#MOUSE_CURSOR . %d . ' (0xa7506c at 0x69ac5f)
+      // with the index validated against CNT (0x6a2fc0 at 0x69ac8a), then
+      // suffixes 'FILE = %s' (0xa74fd0 at 0x69ac9a) and 'SPEED = %d'
+      // (0xa75018 at 0x69ace1, raw store at 0x69ad0a). The plain
+      // MOUSE_CURSOR.nnn form is the older-revision spelling and is kept.
+      const m = /^MOUSE_CURSOR\.(\d+)(?:\.(FILE|SPEED))?$/.exec(key);
       if (!m) continue;
-      const idx = Number(m[1]);
-      if (idx >= count) continue;
+      const idx = configIntPrefix(m[1], -1);
+      if (idx < 0 || idx >= count) continue;
+      if (m[2] === 'SPEED') {
+        speeds.set(idx, configIntPrefix(value, 0));
+        continue;
+      }
       const file = value.split('"')[1] ?? value.trim();
       if (file) entries.set(idx, file);
     }
+    // SPEED preset is 100 for every slot (init loop 0x694ff0..0x69500c):
+    // entries without an explicit SPEED key keep it.
+    for (const idx of entries.keys()) if (!speeds.has(idx)) speeds.set(idx, 100);
     state.mouseCursorTable = {
       count,
       def: defRaw >= 0 && defRaw < count ? defRaw : -1,
       entries,
+      speeds,
     };
   }
   const eff = effectiveMouseCursor(state);

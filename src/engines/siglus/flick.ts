@@ -1,7 +1,11 @@
-/** sscanf %d leaf grammar (0x6be110): sign, digit prefix, int32 wrap accumulation. */
+/**
+ * sscanf %d leaf grammar (0x6be110): skip ASCII whitespace only (the
+ * skip leaf 0x6bd7c0 charset ' \t\n\v\f\r', not JS `\s` which also
+ * admits NBSP/BOM), optional sign, digit prefix, int32 wrap accumulation.
+ */
 function flickInt(raw: string | undefined): number {
   if (raw === undefined) return 0;
-  const match = /^\s*([+-]?)(\d+)/.exec(raw);
+  const match = /^[ \t\n\v\f\r]*([+-]?)(\d+)/.exec(raw);
   if (!match) return 0;
   let value = 0;
   for (const ch of match[2]!) value = (Math.imul(value, 10) + (ch.charCodeAt(0) - 48)) | 0;
@@ -50,10 +54,13 @@ export function siglusFlickScene(
     [-quarter, quarter],
     [-threeQuarters, -quarter],
   ];
-  // Handler 0x633d90 scans the full signed CNT (no cap) and fires EVERY
-  // matching entry (loop falls through after the start call at 0x633f98) —
-  // the last match wins because each start discards prior frames.
-  const count = flickInt(config.get('FLICK_SCENE.CNT'));
+  // Handler 0x633d90 scans the full signed CNT and fires EVERY matching
+  // entry (loop falls through after the start call at 0x633f98) — the last
+  // match wins because each start discards prior frames. The loader CNT
+  // is validated to [0, 256] (0x6a2d80 at 0x69a547) with preset 0, so an
+  // out-of-range CNT scans nothing (it does not clamp to 256).
+  const parsedCount = flickInt(config.get('FLICK_SCENE.CNT'));
+  const count = parsedCount >= 0 && parsedCount <= 256 ? parsedCount : 0;
   let result: string | undefined;
   for (let index = 0; index < count; index++) {
     const prefix = `FLICK_SCENE.${String(index).padStart(3, '0')}`;

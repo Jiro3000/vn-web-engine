@@ -2546,6 +2546,7 @@ export class SiglusPlayer {
   // last-loaded history point (Pillar2 #407).
   private historyTargetPoint?: HistoryPoint;
   private msgbackCurrentPoint?: HistoryPoint;
+  private messageBackSaveCounter?: number;
   private historyOpen = false;
   private pageVoices: SiglusHistoryEntry['voices'] = [];
   private voiceAutoWaitBypassWindow?: number;

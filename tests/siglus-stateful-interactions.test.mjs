@@ -9222,7 +9222,7 @@ test('Pillar1: editBox create uses native Windows light COLOR_WINDOW styling', (
   }
 });
 
-test('Pillar1: MSGBK backlog defaults inherit MWND palette, place speaker in message column, and clamp slider to [from,to]', async () => {
+test('Pillar1: MSGBK backlog color presets (0x697a47), place speaker in message column, and clamp slider to [from,to]', async () => {
   const origDoc = globalThis.document;
   const created = [];
   const makeEl = (tag) => {
@@ -9293,13 +9293,13 @@ test('Pillar1: MSGBK backlog defaults inherit MWND palette, place speaker in mes
     assert.ok(scroll);
     assert.match(
       scroll.style.cssText,
-      /color:rgb\(255, 255, 255\)/,
-      'inherits MWND.MOJI_COLOR (white)',
+      /color:rgb\(0, 0, 0\)/,
+      'MSGBK.MOJI_COLOR preset 1 (tableColor(1) black, 0x697a47)',
     );
     assert.match(
       scroll.style.cssText,
-      /1px 0 0 rgb\(0, 0, 0\)/,
-      'inherits MWND.FUCHI_COLOR (black)',
+      /1px 0 0 rgb\(255, 255, 255\)/,
+      'MSGBK.MOJI_FUCHI_COLOR preset 0 (tableColor(0) white, 0x697a5b)',
     );
 
     const speaker = created.find((el) => el.dataset.siglusHistorySpeaker !== undefined);
