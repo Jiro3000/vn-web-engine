@@ -305,7 +305,9 @@ export async function siglusObjectCommand(
     return parent?.childCount ?? Math.max(-1, ...page.keys()) + 1;
   }
   if (array === 4 && id === undefined) {
-    const length = Math.max(0, Number(args[0] ?? 0) | 0);
+    // Native child-vector resize (0x55cda0 -> 0x55d040): the count is an
+    // unsigned dword capped at 0xb9c93 (cmp at 0x55d0fd, ja length_error).
+    const length = siglusResizeCount(Number(args[0] ?? 0), 0xb9c93, 'object children');
     if (parent) parent.childCount = length;
     // Native shrink destroys removed elements (dtor 0x556bb0 incl. the
     // +0xea4/+0x1170 frame-action storage); purge their frame actions.
@@ -445,6 +447,7 @@ export async function siglusObjectCommand(
       command === 48 ||
       command === 49 ||
       command === 50 ||
+      command === 53 ||
       command === 54 ||
       command === 60 ||
       command === 63 ||
@@ -453,6 +456,7 @@ export async function siglusObjectCommand(
       command === 97 ||
       command === 98 ||
       command === 99 ||
+      command === 104 ||
       command === 110 ||
       command === 111 ||
       command === 112 ||
@@ -489,6 +493,13 @@ export async function siglusObjectCommand(
     if (args.length >= 2) return 0;
     const pattern = n(0) | 0;
     if (pattern < 0) return 0;
+    // Native width/height leaves 0x5ff3a0/0x5ff5c0 gate on the type field
+    // (+0x1ac): graphic-vector types (2,5,8,9,10,11) read the frame, type
+    // 6 reads movie dims, types 12/13/14 read stored dims, and every other
+    // type (0,1,3,4,7) falls through to xor eax at 0x5ff596. Rect (1) and
+    // billboard (7) objects carry a TS frame but must still read 0 here.
+    // Typeless legacy records keep the pre-gate frame/movie behavior.
+    if (object.type === 1 || object.type === 7) return 0;
     if (object.movie) return command === 24 ? object.movie.width : object.movie.height;
     const frame =
       object.frames[pattern] ??
@@ -522,6 +533,8 @@ export async function siglusObjectCommand(
       command === 114 ||
       command === 115 ||
       command === 124 ||
+      command === 125 ||
+      command === 126 ||
       command === 127 ||
       command === 138 ||
       command === 140 ||
@@ -767,15 +780,26 @@ export async function siglusObjectCommand(
     return frame ? state.display.graphicPixelChannel(frame, n(0), n(1), channel) : 0;
   }
   if (command === 53) {
-    // object.change_file (JT[53] 0x55baa5 -> frame clear 0x5f5460, name assign
-    // +0xd84 at 0x55babb, reload 0x5fa3e0 at 0x55bac8): reload graphic
-    // preserving transform/children
-    const name = String(args[0]);
-    recordCgSeenOf(state, name);
+    // object.change_file (JT[53] 0x55baa5 -> frame clear 0x5f5460(0), name
+    // assign +0xd84 at 0x55babb, reload dispatch 0x5fa3e0 at 0x55bac8):
+    // the reload leaf dispatches on type -- graphic types (2, and the
+    // typeless legacy records) reload the current pattern frame, type 5
+    // rebuilds the number graphic, and the remaining types (rect, text,
+    // weather, movie-adjacent, thumb/capture/emote) keep the cleared
+    // frame vector. A missing arg slot defaults the name to "".
+    const name = String(args[0] ?? '');
     object.name = name;
     object.frames = [];
     const pattern = Math.max(0, object.pattern);
-    object.frames[pattern] = await state.display.objectGraphic(name, pattern);
+    if (object.type === 5 && object.number) {
+      recordCgSeenOf(state, name);
+      const frame = await state.display.numberGraphic(name, object.number);
+      if (frame) object.frames[0] = frame;
+      object.pattern = 0;
+    } else if (object.type === undefined || object.type === 2 || object.type === 7) {
+      recordCgSeenOf(state, name);
+      object.frames[pattern] = await state.display.objectGraphic(name, pattern);
+    }
     return 0;
   }
   const frameActionResult = await siglusObjectFrameActionCommand(
@@ -788,7 +812,7 @@ export async function siglusObjectCommand(
     {object, parent, command, path, args, named},
   );
   if (transformResult !== SIGLUS_OBJECT_CREATE_UNHANDLED) return transformResult;
-  if (command === 104 && object.text) {
+  if (command === 104) {
     // Native 1.1.141.3 0x5593a0 case 0x68 (lines 1123-1163):
     // al=2 (4 args): (size, spaceX, spaceY, maxChars) -> colors default to MWND.{MOJI,SHADOW,FUCHI}_COLOR, shadowMode=-1.
     // al=0 (7 args): (size, spaceX, spaceY, maxChars, color, shadowColor, shadowMode) -> outlineColor=MWND.FUCHI_COLOR.

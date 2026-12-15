@@ -396,7 +396,10 @@ export function siglusStartObjectGan(object: DrawObject, args: readonly Argument
   object.gan = {
     file: object.gan?.file || object.name,
     sequence: argNumber(args, 0) | 0,
-    loop: Boolean(argNumber(args, 1)),
+    loop: (argNumber(args, 1) | 0) !== 0,
+    // The 3-arg overload (form 1) reads slot2 as the real-time byte
+    // (+0x33 in leaf 0x6923b0); the shorter forms leave it 0.
+    real: args.length >= 3 ? (argNumber(args, 2) | 0) !== 0 : false,
     started: performance.now(),
   };
   if (args.length === 0) object.gan.loop = true;
@@ -530,13 +533,18 @@ export function siglusSetObjectStringParam(
   if (!object.text || (object.type !== undefined && object.type !== 3)) return;
   const n = (i: number) => argNumber(args, i);
   const defaults = parseMwndColors(state.game?.config ?? new Map(), -1);
+  // Native forms are exactly 4 args (all colors default, shadowMode -1),
+  // 7 args (only the outline color defaults), and 8 args; the color
+  // slots only consume args in the long forms, while missing size slots
+  // keep their prior values (dword-store gates at 0x55bcd8).
+  const longForm = args.length >= 7;
   object.text.size = n(0) | 0;
   if (args.length >= 2) object.text.spaceX = n(1) | 0;
   if (args.length >= 3) object.text.spaceY = n(2) | 0;
   if (args.length >= 4) object.text.maxChars = n(3) | 0;
-  object.text.color = args.length >= 5 ? n(4) | 0 : defaults.mojiColor;
-  object.text.shadowColor = args.length >= 6 ? n(5) | 0 : defaults.shadowColor;
-  object.text.shadowMode = args.length >= 7 ? n(6) | 0 : -1;
+  object.text.color = longForm ? n(4) | 0 : defaults.mojiColor;
+  object.text.shadowColor = longForm ? n(5) | 0 : defaults.shadowColor;
+  object.text.shadowMode = longForm ? n(6) | 0 : -1;
   object.text.outlineColor = args.length >= 8 ? n(7) | 0 : defaults.fuchiColor;
 }
 

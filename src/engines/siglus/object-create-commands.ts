@@ -348,6 +348,7 @@ export function siglusFreeObjectResource(object: DrawObject, defaults: MwndColor
   object.movie = undefined;
   object.movieMeta = undefined;
   object.weather = undefined;
+  object.emote = undefined;
   object.emoteRepX = undefined;
   object.emoteRepY = undefined;
   if (object.text) {
@@ -394,8 +395,14 @@ export async function siglusObjectCreateCommand(
     // cleared through 0x5f5449) WITHOUT resetting transform/visibility/children
     // and without touching frame-action storage (no 0x5cfff0 call in 0x5f5100).
     const existing = page.get(id!);
-    if (existing)
+    if (existing) {
+      const movie = existing.movie;
       siglusFreeObjectResource(existing, parseMwndColors(state.game?.config ?? new Map(), -1));
+      // Native 0x5f5460(0) releases the movie handle (+0x15f0) with the
+      // resource block; run the release sweep so the now-unreferenced
+      // playback is closed and dropped from the live set.
+      if (movie) releaseUnusedObjectMoviesOf(state);
+    }
     return 0;
   }
   if (command === 37) {
@@ -556,8 +563,8 @@ export async function siglusObjectCreateCommand(
       type: 10,
       name: '',
       frames,
-      x: n(2),
-      y: n(3),
+      x: n(2) | 0,
+      y: n(3) | 0,
       visible: args.length >= 2 ? Boolean(n(1)) : false,
       pattern: 0,
     });
@@ -590,8 +597,8 @@ export async function siglusObjectCreateCommand(
       type: 11,
       name,
       frames: frame ? [frame] : [],
-      x: n(2),
-      y: n(3),
+      x: n(2) | 0,
+      y: n(3) | 0,
       visible: args.length >= 2 && Boolean(n(1)),
       pattern: 0,
     });

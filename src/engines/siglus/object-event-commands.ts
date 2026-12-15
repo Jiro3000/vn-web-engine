@@ -758,7 +758,21 @@ export async function siglusObjectIntEventCommand(
         if (object.intEvents?.get('ch:72')?.mode === 0) object.intEvents.delete('ch:72');
         return event === 10 ? Number(Boolean(skipped)) : 0;
       }
-      return 0;
+      // Generic-path sets (non-canonical arg shapes) store only the
+      // intEvent channel, not the opacity tuple: delegate the wait to
+      // the shared leaf so it still delays and clears (0x67dd50).
+      return siglusRunObjectIntEvent(
+        state,
+        object,
+        'ch:72',
+        event,
+        args,
+        () => object.transparency ?? 255,
+        (v) => {
+          object.transparency = v;
+        },
+        isBackStagePathOf(state, path),
+      );
     }
     return siglusRunObjectIntEvent(
       state,

@@ -58,6 +58,7 @@ export interface ObjectGanCheckpoint {
   file: string;
   sequence?: number;
   loop?: boolean;
+  real?: boolean;
   elapsed?: number;
 }
 
@@ -663,6 +664,7 @@ export function serializeDrawObject(
           file: object.gan.file,
           sequence: object.gan.sequence,
           loop: object.gan.loop,
+          real: object.gan.real,
           // Siglus 1.1.134.0 saves and restores the GAN clock at 0x68801d and 0x688242.
           elapsed:
             object.gan.sequence === undefined

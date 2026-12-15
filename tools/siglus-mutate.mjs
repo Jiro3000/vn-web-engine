@@ -86,6 +86,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-stage-object-props-untested.test.mjs',
   'tests/siglus-excall-object-props-untested.test.mjs',
   'tests/siglus-excall-object-cmds-untested-b1.test.mjs',
+  'tests/siglus-excall-object-cmds-untested-b2.test.mjs',
   'tests/siglus-stage-object-cmds-untested-b1.test.mjs',
   'tests/siglus-stage-object-cmds-untested-b2.test.mjs',
   'tests/siglus-stage-object-cmds-untested-b3.test.mjs',
@@ -1716,7 +1717,7 @@ export const MUTATION_CATALOG = [
     description:
       'object.set_string_param (104) arg6=shadowMode and arg7=outlineColor (disc-061, 0x55bbad)',
     target:
-      '  object.text.shadowMode = args.length >= 7 ? n(6) | 0 : -1;\n  object.text.outlineColor = args.length >= 8 ? n(7) | 0 : defaults.fuchiColor;',
+      '  object.text.shadowMode = longForm ? n(6) | 0 : -1;\n  object.text.outlineColor = args.length >= 8 ? n(7) | 0 : defaults.fuchiColor;',
     replacement:
       '  object.text.outlineColor = args.length >= 7 ? n(6) | 0 : defaults.fuchiColor;\n  object.text.shadowMode = args.length >= 8 ? n(7) | 0 : -1;',
   },
@@ -3359,7 +3360,7 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/object-media-commands.ts',
     area: 'object/media',
     description: 'start_gan stores the loop byte at GAN +0x33 (0x6923cf), not false',
-    target: 'loop: Boolean(argNumber(args, 1)),',
+    target: 'loop: (argNumber(args, 1) | 0) !== 0,',
     replacement: 'loop: false,',
   },
   {
@@ -3424,8 +3425,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/object-media-commands.ts',
     area: 'object/media',
     description: 'Short set_string_param defaults shadowMode to -1 (0x55bbb8)',
-    target: 'object.text.shadowMode = args.length >= 7 ? n(6) | 0 : -1;',
-    replacement: 'object.text.shadowMode = args.length >= 7 ? n(6) | 0 : 0;',
+    target: 'object.text.shadowMode = longForm ? n(6) | 0 : -1;',
+    replacement: 'object.text.shadowMode = longForm ? n(6) | 0 : 0;',
   },
   {
     id: 'objmedia.string-param-spacex-minargs',
@@ -5615,7 +5616,7 @@ export const MUTATION_CATALOG = [
     area: 'high-call-batch1',
     description:
       'cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.16777217 start_gan loop must follow slot1, not always true',
-    target: 'loop: Boolean(argNumber(args, 1)),',
+    target: 'loop: (argNumber(args, 1) | 0) !== 0,',
     replacement: 'loop: true,',
   },
   {
@@ -10326,8 +10327,8 @@ export const MUTATION_CATALOG = [
     area: 'stage-object-cmds-b1',
     description:
       'cmd:38.2.-1.*.93.-1.*.104 set_string_param 4-arg form defaults shadowMode to -1 (0x55bbad), not 0',
-    target: '  object.text.shadowMode = args.length >= 7 ? n(6) | 0 : -1;',
-    replacement: '  object.text.shadowMode = args.length >= 7 ? n(6) | 0 : 0;',
+    target: '  object.text.shadowMode = longForm ? n(6) | 0 : -1;',
+    replacement: '  object.text.shadowMode = longForm ? n(6) | 0 : 0;',
   },
   {
     id: 'sob1.setnumber-change-gate',
@@ -10976,9 +10977,9 @@ export const MUTATION_CATALOG = [
     description:
       'cmd:65.1.2.-1.*.93.-1.*.116 create_save_thumb stores visible from arg1 via setne (0x55b357) whether or not a thumbnail loaded; requiring a frame hides thumbnail-less slots',
     target:
-      '      frames,\n      x: n(2),\n      y: n(3),\n      visible: args.length >= 2 ? Boolean(n(1)) : false,\n      pattern: 0,\n    });\n    return 0;\n  }\n  if (command === 170) {',
+      '      frames,\n      x: n(2) | 0,\n      y: n(3) | 0,\n      visible: args.length >= 2 ? Boolean(n(1)) : false,\n      pattern: 0,\n    });\n    return 0;\n  }\n  if (command === 170) {',
     replacement:
-      '      frames,\n      x: n(2),\n      y: n(3),\n      visible: frames.length > 0 && args.length >= 2 && Boolean(n(1)),\n      pattern: 0,\n    });\n    return 0;\n  }\n  if (command === 170) {',
+      '      frames,\n      x: n(2) | 0,\n      y: n(3) | 0,\n      visible: frames.length > 0 && args.length >= 2 && Boolean(n(1)),\n      pattern: 0,\n    });\n    return 0;\n  }\n  if (command === 170) {',
   },
   {
     id: 'exb1.setbutton42-excall-flag-invert',
@@ -11091,8 +11092,8 @@ export const MUTATION_CATALOG = [
     area: 'excall-object-cmds-b1',
     description:
       'cmd:65.1.2.-1.*.93.-1.*.104 set_string_param 4-arg form defaults color to MWND.MOJI_COLOR; defaulting to the shadow color recolors the text',
-    target: 'object.text.color = args.length >= 5 ? n(4) | 0 : defaults.mojiColor;',
-    replacement: 'object.text.color = args.length >= 5 ? n(4) | 0 : defaults.shadowColor;',
+    target: 'object.text.color = longForm ? n(4) | 0 : defaults.mojiColor;',
+    replacement: 'object.text.color = longForm ? n(4) | 0 : defaults.shadowColor;',
   },
   {
     id: 'exb1.setnumber133-change-invert',
@@ -11165,6 +11166,189 @@ export const MUTATION_CATALOG = [
       'cmd:65.-1.*.1.2.-1.*.93.-1.*.16777216 load_gan loads arg0 as the gan file (0x55c914 -> 0x6922a0); substituting the object name loads the wrong animation',
     target: "object.gan = {file: String(args[0] ?? '')};",
     replacement: 'object.gan = {file: object.name};',
+  },
+  // --- excall-object-cmds-b2 (slice 12-excall-stage-object-cmds-batch2-remaining) ---
+  {
+    id: 'exb2.free36-type-not-zeroed',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.1.2.-1.*.93.-1.*.36 free zeroes the type field +0x1ac (0x5f5120 in leaf 0x5f5100); leaving type 2 keeps the freed slot a live PCT object',
+    target: "  object.type = 0;\n  object.name = '';",
+    replacement: "  object.type = 2;\n  object.name = '';",
+  },
+  {
+    id: 'exb2.free36-emote-kept',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.1.2.-1.*.93.-1.*.36 free zeroes the emote block with the resource leaf 0x5f5100(1); keeping it leaves stale emote slots on the freed object',
+    target: '  object.emote = undefined;',
+    replacement: '  object.emote = object.emote;',
+  },
+  {
+    id: 'exb2.setscale49-z-from-y',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.49 set_scale 3-arg form stores arg2 as scaleZ (JT[49] 0x559a25); taking arg1 corrupts the depth',
+    target: 'if (args.length >= 3) object.scaleZ = n(2) | 0;',
+    replacement: 'if (args.length >= 3) object.scaleZ = n(1) | 0;',
+  },
+  {
+    id: 'exb2.cut169-type5-drop',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.-1.*.2.2.-1.*.93.-1.*.169 get_cut_count returns the cut count for type-5 number objects too (cmp 5 at 0x55a95a in JT[169] 0x55a94f); dropping type 5 reads 0',
+    target: 'object?.type === 2 || object?.type === 5',
+    replacement: 'object?.type === 2',
+  },
+  {
+    id: 'exb2.patno90-setter-zero',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.90.0 patno_eve.set stores the target into the pattern field (+0x370 leaf 0x55db90); zeroing it snaps the sprite to pattern 0',
+    target: 'else if (command === 90) object.pattern = v;',
+    replacement: 'else if (command === 90) object.pattern = 0;',
+  },
+  {
+    id: 'exb2.framech115-count-default',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.1.2.-1.*.115.2 frame_action_ch count on an unresized object reports 0 allocated channels (leaf 0x560440 count query); defaulting to -1 corrupts the query',
+    target: 'return object.frameActionChannelCount ?? 0;',
+    replacement: 'return object.frameActionChannelCount ?? -1;',
+  },
+  {
+    id: 'exb2.createmovie120-visible-invert',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.1.2.-1.*.120 create_movie stores disp from arg1 via setne in the shared tail (JT[120] 0x55b3ec); inverting it hides a shown movie',
+    target: 'visible: positional >= 2 ? Boolean(n(1)) : false,',
+    replacement: 'visible: positional >= 2 ? !Boolean(n(1)) : false,',
+  },
+  {
+    id: 'exb2.movieresume126-pause',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.1.2.-1.*.126 movie resume clears the pause byte +0x26b (0x55c26c); pausing instead keeps the movie frozen',
+    target: 'object.movie?.play();',
+    replacement: 'object.movie?.pause();',
+  },
+  {
+    id: 'exb2.sourceclip157-edge-shift',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.93.-1.*.157.0 source_clip_bottom_eve.set writes bounds[3] (JT[157] 0x55a659 lea [esi+0x77c] -> leaf 0x55db90, edge = 157-154); shifting the edge writes the wrong bound',
+    target: 'const edge = command - 154;',
+    replacement: 'const edge = command - 156;',
+  },
+  {
+    id: 'exb2.setcenter158-z-from-y',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.93.-1.*.158 set_center 3-arg form stores arg2 as centerZ (JT[158] 0x559829); taking arg1 corrupts the depth',
+    target: 'if (args.length >= 3) object.centerZ = n(2) | 0;',
+    replacement: 'if (args.length >= 3) object.centerZ = n(1) | 0;',
+  },
+  {
+    id: 'exb2.xrep54-resize-axis',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.1.2.-1.*.54.2 x_rep.resize addresses the x offset list (+0x9dc via 0x55d9f0); addressing y truncates the wrong list',
+    target:
+      "    const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    offsets.length = Math.max(0, n(0) | 0);",
+    replacement:
+      "    const axis = command === 54 ? 'y' : command === 63 ? 'y' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    offsets.length = Math.max(0, n(0) | 0);",
+  },
+  {
+    id: 'exb2.capture170-stem-width',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.93.-1.*.170 create_capture formats the stem with %010d (leaf 0x637d10 via JT[170] 0x55b36b); width 4 probes the wrong capture file',
+    target: 'const stem = formatNumberedStem(n(0), 10);',
+    replacement: 'const stem = formatNumberedStem(n(0), 4);',
+  },
+  {
+    id: 'exb2.thumb116-slot-plus',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.116 create_save_thumb loads the thumbnail for slot arg0 (JT[116] 0x55b259 -> 0x5fa910); loading arg0+1 reads the wrong save',
+    target: 'const save = saveSlotOf(state, n(0));',
+    replacement: 'const save = saveSlotOf(state, n(0) + 1);',
+  },
+  {
+    id: 'exb2.button95-normal-to-select',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.1.2.-1.*.95 set_button_state normal stores state 0 at +0x34c (0x55c4ec); storing select leaves the button highlighted',
+    target: "  } else {\n    object.disabled = false;\n    object.buttonState = 'normal';",
+    replacement: "  } else {\n    object.disabled = false;\n    object.buttonState = 'select';",
+  },
+  {
+    id: 'exb2.alleve91-render-drop',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.91.1 all_eve.wait renders first (JT[91] 0x55a85f op1); dropping the render shows a stale frame before the wait',
+    target: 'if (op === 1) await state.renderObjects();',
+    replacement: 'if (false) await state.renderObjects();',
+  },
+  {
+    id: 'exb2.getfilename62-missing-parent',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.62 get_file_name on a missing parent returns the empty string (child-access guard in dispatcher 0x5593a0); answering 0 breaks the string result',
+    target: "return path.at(-1) === 62 ? '' : 0;",
+    replacement: "return path.at(-1) === 63 ? '' : 0;",
+  },
+  {
+    id: 'exb2.changfile53-arg0-undefined',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      "cmd:65.-1.*.1.2.-1.*.93.-1.*.53 change_file with no arg slot defaults the name to the empty string slot (JT[53] 0x55baa5 name assign +0xd84); String(undefined) names the file 'undefined'",
+    target: "    const name = String(args[0] ?? '');\n    object.name = name;",
+    replacement: '    const name = String(args[0]);\n    object.name = name;',
+  },
+  {
+    id: 'exb2.tr72-waitkey-skip-drop',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.1.2.-1.*.93.-1.*.72.10 tr_eve.wait_key reports 1 when key-skipped (JT[72] 0x55a67e op10 -> wait leaf 0x67dd50); always returning 0 hides the skip',
+    target: 'return event === 10 ? Number(Boolean(skipped)) : 0;',
+    replacement: 'return 0;',
+  },
+  {
+    id: 'exb2.size24-typegate-drop',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.24 size_x on rect (type 1) and billboard (type 7) objects reads 0: the width leaf 0x5ff3a0 falls through to xor eax at 0x5ff596 for those types; dropping the gate returns the TS frame width',
+    target: '    if (object.type === 1 || object.type === 7) return 0;',
+    replacement: '    if (false) return 0;',
+  },
+  {
+    id: 'exb2.ganstart-real-drop',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'excall-object-cmds-b2',
+    description:
+      'cmd:65.-1.*.2.2.-1.*.93.-1.*.16777217 start_gan 3-arg overload stores slot2 as the real-time byte (+0x33 in leaf 0x6923b0); dropping it loses the real-clock selection',
+    target: 'real: args.length >= 3 ? (argNumber(args, 2) | 0) !== 0 : false,',
+    replacement: 'real: false,',
   },
 
  ];
