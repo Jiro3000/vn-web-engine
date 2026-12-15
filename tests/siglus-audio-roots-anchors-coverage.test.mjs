@@ -1013,13 +1013,13 @@ test('anchor dispatcher.quakelist: start/end/check/wait routing per container (0
     0,
   );
   assert.deepEqual(log, [['startQuake', 2, 100, 1, 0, 9, [0, -1], false, false, 'screen']]);
-  // Non-array parameter list returns undefined immediately (no start).
+  // Non-array parameter list: the native leaf reads the last argstruct's
+  // element count (0x54ec6f..0x54ec9b); a scalar record has count 0 and
+  // takes the defaults branch (cmp eax,1/jl at 0x54ecb4 -> power/dir 0 at
+  // 0x54ecc9), so the quake still starts at zero power instead of throwing.
   log.length = 0;
-  assert.equal(
-    await siglusDispatchCommand(state, rcmd([70, 25, -1, 2, 0], [0, 100, 1, 7])),
-    undefined,
-  );
-  assert.deepEqual(log, []);
+  assert.equal(await siglusDispatchCommand(state, rcmd([70, 25, -1, 2, 0], [0, 100, 1, 7])), 0);
+  assert.deepEqual(log, [['startQuake', 2, 100, 1, 0, 0, [0, -1], false, false, 'screen']]);
 });
 
 test('quakelist end/check/wait and container mapping (0x54e8e0 slots)', async () => {

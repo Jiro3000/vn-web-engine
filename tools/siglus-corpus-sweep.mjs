@@ -1021,6 +1021,9 @@ export async function runCorpusSceneUnit(
       const buttons = findButtonsInStage(player, group);
       if (buttons.length > 0) {
         recordButtonChoice(group, buttons);
+        // Live EXCALL stage snapshot at the decision point (see the
+        // awaitDecision note: system scenes skip pageInput entirely).
+        if (isExcall) takeWebGlSnapshot(`${scene}@decision${group}`);
         player.decisions.set(group, pickFrom(buttons).id);
         player.decisionReady?.();
         return true;
@@ -1112,6 +1115,20 @@ export async function runCorpusSceneUnit(
     }
     return 0;
   };
+  const takeWebGlSnapshot = (label) => {
+    if (!webglSnapshots) return;
+    const snap = evaluateWebGlSnapshot(player, {
+      now: performance.now(),
+      width: player.display?.width ?? 1920,
+      height: player.display?.height ?? 1080,
+      label,
+    });
+    webgl.snapshots += snap.snapshots;
+    webgl.quads += snap.quads;
+    webgl.probes += snap.probes;
+    webgl.violations.push(...snap.violations);
+    webgl.errors.push(...snap.errors);
+  };
   player.awaitDecision = async (group) => {
     const buttons = findButtonsInStage(player, group);
     if (buttons.length > 0) {
@@ -1132,19 +1149,7 @@ export async function runCorpusSceneUnit(
       nanViolations,
     );
     findNonFiniteValues(player.messageFaces, `${scene}:messageFaces@page${pages}`, nanViolations);
-    if (webglSnapshots) {
-      const snap = evaluateWebGlSnapshot(player, {
-        now: performance.now(),
-        width: player.display?.width ?? 1920,
-        height: player.display?.height ?? 1080,
-        label: `${scene}@page${pages}`,
-      });
-      webgl.snapshots += snap.snapshots;
-      webgl.quads += snap.quads;
-      webgl.probes += snap.probes;
-      webgl.violations.push(...snap.violations);
-      webgl.errors.push(...snap.errors);
-    }
+    takeWebGlSnapshot(`${scene}@page${pages}`);
     if (pages >= maxPages) {
       stoppedReason = `maxPages=${maxPages}`;
       player.controller.abort(new Error('SWEEP_LIMIT'));
@@ -1278,19 +1283,7 @@ export async function runCorpusSceneUnit(
   if (isExcall) excallLeaks = checkExcallLeaks(player, beforeExcall);
   findNonFiniteValues(player.objects?.[0], `${scene}:end:objects[0]`, nanViolations);
   findNonFiniteValues(player.stageEffects, `${scene}:end:stageEffects`, nanViolations);
-  if (webglSnapshots) {
-    const snap = evaluateWebGlSnapshot(player, {
-      now: performance.now(),
-      width: player.display?.width ?? 1920,
-      height: player.display?.height ?? 1080,
-      label: `${scene}@end`,
-    });
-    webgl.snapshots += snap.snapshots;
-    webgl.quads += snap.quads;
-    webgl.probes += snap.probes;
-    webgl.violations.push(...snap.violations);
-    webgl.errors.push(...snap.errors);
-  }
+  takeWebGlSnapshot(`${scene}@end`);
 
   for (const m of player.display._unknownProxyCalls ?? []) shared.unknownDisplayMethods.add(m);
   for (const m of player.display._missingGraphics ?? [])

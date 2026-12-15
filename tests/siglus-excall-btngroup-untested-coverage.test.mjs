@@ -158,16 +158,15 @@ test('btngroupcov: negative and overflowing group indices no-op (lookup 0x566dc0
   const {player, call} = makePlayer();
   await call([65, 4]);
   // js at 0x566df3: a negative signed-dword index never reaches 0x5668e0.
-  assert.equal(await call([38, 6, -1, -1, 2]), undefined, 'front negative start no-ops');
-  assert.equal(await call([38, 6, -1, -1, 3]), undefined, 'front negative getter no-ops');
-  assert.equal(
-    await call([65, 1, 6, -1, -1, 2]),
-    undefined,
-    'excall index -1 must not alias 99999',
-  );
-  assert.equal(await call([65, 1, 6, -1, -1, 3]), undefined, 'excall negative getter no-ops');
+  // The rejected lookup is a handled no-op on the dispatcher success tail
+  // (zero result slot), so the router returns 0 — undefined would surface
+  // in the VM as an unsupported command (same guard family as 0x54d089).
+  assert.equal(await call([38, 6, -1, -1, 2]), 0, 'front negative start no-ops');
+  assert.equal(await call([38, 6, -1, -1, 3]), 0, 'front negative getter no-ops');
+  assert.equal(await call([65, 1, 6, -1, -1, 2]), 0, 'excall index -1 must not alias 99999');
+  assert.equal(await call([65, 1, 6, -1, -1, 3]), 0, 'excall negative getter no-ops');
   assert.equal(player.activeGroups.has(99999), false, 'no front-partition pollution');
-  assert.equal(await call([65, -1, 9, 1, 6, -1, -1, 2]), undefined, 'indirect index -1 no-ops');
+  assert.equal(await call([65, -1, 9, 1, 6, -1, -1, 2]), 0, 'indirect index -1 no-ops');
   assert.equal(player.activeGroups.size, 0);
   // The router guard also keeps negative select forms out of the blocking
   // poll loop entirely (native lookup null exits before any wait).
@@ -176,11 +175,11 @@ test('btngroupcov: negative and overflowing group indices no-op (lookup 0x566dc0
     polls++;
     throw new Error('negative select must not poll');
   };
-  assert.equal(await call([38, 6, -1, -1, 0]), undefined, 'front negative select no-ops');
+  assert.equal(await call([38, 6, -1, -1, 0]), 0, 'front negative select no-ops');
   assert.equal(polls, 0, 'negative select never enters the poll loop');
   // int32 wrap of the partition offset: INT32_MAX + 100000 wraps negative,
   // which the size check (jle 0x566e0e) also rejects natively.
-  assert.equal(await call([65, 1, 6, -1, 2147483647, 2]), undefined, 'offset overflow no-ops');
+  assert.equal(await call([65, 1, 6, -1, 2147483647, 2]), 0, 'offset overflow no-ops');
   assert.equal(player.activeGroups.size, 0);
   // Index tokens are dwords: 2^32+2 truncates to index 2 on both receivers.
   assert.equal(await call([38, 6, -1, 4294967298, 2]), 0);

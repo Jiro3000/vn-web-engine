@@ -133,6 +133,7 @@ export interface SiglusCommandRouterState {
   messageBox?: WindowsMessageBoxHost;
   messageFaces: Map<number, Map<number, DrawObject>>;
   pendingText: boolean;
+  msgAsyncMode377?: boolean;
   pageVoices: SiglusHistoryEntry['voices'];
   savePoint?: PlayerSave;
   stagedSelectionSave?: PlayerSave;
@@ -710,7 +711,13 @@ export async function siglusDispatchCommand(
       case 84:
         break; // Message-block boundaries delimit CD_NAME / CD_TEXT.
       case 95:
-        break; // Subsequent message blocks share the active message window.
+        // Global 95 aliases mwnd member 31 (JT[95]=0x551531 stores 0x1f at
+        // 0x551537 -> tail 0x5513a6 -> mwnd dispatcher 0x553e80, JT[36]=
+        // 0x554a19 `mov byte ptr [[0xae1a84]+0x377],1` at 0x554a1e): the
+        // async-message byte tested by the reveal gate (cmp +0x377 at
+        // 0x65a7a7). The following message blocks reveal asynchronously.
+        state.msgAsyncMode377 = true;
+        break;
       case 120:
         state.display.setMessageSlide(
           state.scriptMessageAnimationsDisabled || state.systemOption('NO_MWND_ANIME_ONOFF')
@@ -988,11 +995,14 @@ export async function siglusDispatchCommand(
       if (state.excallAllocated === false) return 0;
       // Native lookup 0x566dc0 treats the index as a signed dword (js at
       // 0x566df3 rejects negatives); the EXCALL partition offset wraps int32.
+      // A rejected lookup (negative index, or the wrapped partition offset
+      // also negative) is a handled no-op on the dispatcher's success tail:
+      // the result slot keeps its zero default, never an unsupported throw.
       const index = path[4]! | 0;
-      if (index < 0) return undefined;
+      if (index < 0) return 0;
       const group = (100_000 + index) | 0;
       const propKeyPrefix = `${path[0]}.${member}.6.-1.${index}`;
-      if (group < 0) return undefined;
+      if (group < 0) return 0;
       if (path[5] === 0 || path[5] === 1)
         return state.selectGroup(group, path[5] === 1, args, propKeyPrefix);
       return state.groupCommand(group, path[5]!, args, propKeyPrefix);
@@ -1083,9 +1093,11 @@ export async function siglusDispatchCommand(
     return 0;
   }
   if ((root === 37 || root === 38) && member === 6 && path.length === 5 && path[2] === -1) {
-    // Native lookup 0x566dc0: signed dword index, negatives (js 0x566df3) no-op.
+    // Native lookup 0x566dc0: signed dword index, negatives (js 0x566df3)
+    // reject to the handled success tail (zero result slot), like the
+    // EXCALL form above — undefined would surface as an unsupported throw.
     const group = path[3]! | 0;
-    if (group < 0) return undefined;
+    if (group < 0) return 0;
     const propKeyPrefix = `${root}.6.-1.${group}`;
     if (root === 38 && (path[4] === 0 || path[4] === 1))
       return state.selectGroup(group, path[4] === 1, args, propKeyPrefix);
@@ -1298,8 +1310,12 @@ export async function siglusDispatchCommand(
       // last POSITIONAL argument (al_end), never a trailing named argument;
       // overload thresholds (4/5/7) likewise count positional args only.
       const positionalCount = args.length - command.named.length;
-      const parameters = positionalCount > 0 ? args[positionalCount - 1] : undefined;
-      if (!Array.isArray(parameters)) return undefined;
+      const rawParameters = positionalCount > 0 ? args[positionalCount - 1] : undefined;
+      // Native leaf 0x54ea00 reads the last positional argstruct's element
+      // count (0x54ec6f..0x54ec9b); a scalar/missing parameter list has
+      // count 0 and falls into the defaults branch (cmp eax,1/jl at
+      // 0x54ecb4 -> power/dir 0 at 0x54ecc9), never an unsupported throw.
+      const parameters: readonly Argument[] = Array.isArray(rawParameters) ? rawParameters : [];
       const type = n(0) | 0;
       const period = n(1) | 0;
       const cycles = n(2) | 0;
@@ -1474,14 +1490,18 @@ export async function siglusDispatchCommand(
       const count = state.cgFlagCount();
       if (path.length === 4 && sub === -1) {
         const idx = path[3]!;
-        if (idx < 0 || idx >= count) return args.length ? undefined : 0;
+        // Native intlist dispatcher 0x55d3d0 indexed form: the bound leaf
+        // 0x560da0 skips out-of-bounds writes and the dispatcher reaches
+        // its success tail with the zero result slot (handled, never an
+        // unsupported-command throw), for setters and getters alike.
+        if (idx < 0 || idx >= count) return 0;
         if (args.length) {
           state.cgFlags.set(idx, n(0) | 0);
           localStorage.setItem(
             state.game.saveKey + ':cgtable',
             JSON.stringify([...state.cgFlags.entries()]),
           );
-          return undefined;
+          return 0;
         }
         return state.cgFlags.get(idx) ?? 0;
       }
@@ -1549,7 +1569,7 @@ export async function siglusDispatchCommand(
           if (args.length) {
             setBit(idx, n(0) | 0);
             persist();
-            return undefined;
+            return 0;
           }
           return getBit(idx);
         }
