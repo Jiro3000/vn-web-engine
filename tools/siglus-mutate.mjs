@@ -83,6 +83,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-object-event-commands.test.mjs',
   'tests/siglus-object-media-commands.test.mjs',
   'tests/siglus-object-properties.test.mjs',
+  'tests/siglus-stage-object-props-untested.test.mjs',
   'tests/siglus-save-slots.test.mjs',
   'tests/siglus-save-restore-module.test.mjs',
   'tests/siglus-command-router.test.mjs',
@@ -10010,6 +10011,191 @@ export const MUTATION_CATALOG = [
       'prop:83.2097152033 propertyForm resolves a declared local by its declaration index (movzx si stride 0x16c at 0x54cf0d), not index + 1',
     target: '        return [...frame.declarations.values()][elementIndex(member)];',
     replacement: '        return [...frame.declarations.values()][elementIndex(member) + 1];',
+  },
+  // --- stage-object-props-all70 (06): 70 untested property:stage.object entries ---
+  {
+    id: 'so70.wipe-copy-get-invert',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:37.2.-1.*.93.-1.*.56 wipe_copy getter returns the stored setne flag (+0x1b0 at 0x559487), not its negation',
+    target: 'return Number(Boolean(object.wipeCopy));',
+    replacement: 'return Number(!Boolean(object.wipeCopy));',
+  },
+  {
+    id: 'so70.center-rep-axis-swap',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:38.2.-1.*.93.-1.*.93.-1.*.9 center_rep_x (+0x4b8 at 0x5598b4) preserves center_rep_y, not the swapped preserve',
+    target: 'object.centerRep = property === 9 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.centerRep = property === 9 ? [cur[0], next] : [next, cur[1]];',
+  },
+  {
+    id: 'so70.center-axis-reset',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:37.2.-1.*.93.-1.*.7 center_y (+0x460 at 0x5597ea) preserves center_x instead of resetting it to 0',
+    target: 'object.center = property === 6 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.center = property === 6 ? [next, 0] : [0, next];',
+  },
+  {
+    id: 'so70.scale-axis-reset',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:37.2.-1.*.93.-1.*.13 scale_y (+0x568 at 0x5599e6) preserves a non-default scale_x instead of resetting it to 1000',
+    target: 'object.scale = property === 12 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.scale = property === 12 ? [next, 1000] : [1000, next];',
+  },
+  {
+    id: 'so70.rotatez-moved-gate',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:37.2.-1.*.93.-1.*.17 rotate_z dirty passes the moved object only for patchable sprites (canPatchSprite gate)',
+    target: 'property === 17 && canPatchSprite(object) ? object : undefined',
+    replacement: 'property === 17 ? object : undefined',
+  },
+  {
+    id: 'so70.order-store-plus1',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:38.2.-1.*.93.-1.*.55 order stores the raw dword at +0x39c (0x5595f3), not value + 1',
+    target: 'object.order = Number(value) | 0;',
+    replacement: 'object.order = (Number(value) | 0) + 1;',
+  },
+  {
+    id: 'so70.tonecurve-dirty-drop',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:37.2.-1.*.93.-1.*.109 tonecurve_no (+0x9bc at 0x55a13f) change must invalidate objects',
+    target:
+      'object.tonecurveNo = Number(value) | 0;\n      markObjectsDirtyOf(state, path);',
+    replacement: 'object.tonecurveNo = Number(value) | 0;',
+  },
+  {
+    id: 'so70.f111-bound-drop',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:38.2.-1.*.93.-1.*.111.-1.* f[] element at idx == size is rejected by bound leaf 0x560da0 and reads 0',
+    target: 'if (idx < 0 || idx >= flags.length) return 0;',
+    replacement: 'if (idx < 0) return 0;',
+  },
+  {
+    id: 'so70.source-bound-index',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:38.2.-1.*.93.-1.*.93.-1.*.152 source-clip bound stores at bounds[2] (+0x754 at 0x559db0), not bounds[1]',
+    target: 'const idx = property - 150;',
+    replacement: 'const idx = property - 151;',
+  },
+  {
+    id: 'so70.stage49-back-front-swap',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:49.-1.*.2.-1.*.0 stage index 0 routes to the back page (37) via 0x566580 member 2, not the front page',
+    target: 'if (path[2] === 0) return [37, ...path.slice(3)];',
+    replacement: 'if (path[2] === 0) return [38, ...path.slice(3)];',
+  },
+  {
+    id: 'so70.child-walk-index',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:37.2.-1.*.93.-1.*.3 child (93) walk advances three path slots per level to the property index',
+    target: 'index += 3;',
+    replacement: 'index += 2;',
+  },
+  {
+    id: 'so70.trrep-dirty-drop',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:37.2.-1.*.93.-1.*.141.-1.* tr_rep (+0xc10 via 0x55d9f0) change must invalidate objects',
+    target: 'trs[idx] = next;\n        markObjectsDirtyOf(state, path);',
+    replacement: 'trs[idx] = next;',
+  },
+  {
+    id: 'so70.xrep-event-cancel-drop',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:37.2.-1.*.93.-1.*.54.-1.* x_rep write cancels the slot offset event (delete at the rep index)',
+    target:
+      "const hadEvent = axis !== 'z' && Boolean(object.offsetEvents?.[axis]?.delete(index));",
+    replacement: 'const hadEvent = false;',
+  },
+  {
+    id: 'so70.transparency-default',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:49.-1.*.2.-1.*.27 transparency (+0x7ac via 0x558ad0) defaults to 255 on a fresh object, not 0',
+    target: "field === 'transparency' ? 255 : 0",
+    replacement: "field === 'transparency' ? 0 : 0",
+  },
+  {
+    id: 'so70.center-return-index',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:38.2.-1.*.7 center_y getter reads center[1] (+0x460), not center[0]',
+    target: 'return (object.center ?? [0, 0])[property === 6 ? 0 : 1];',
+    replacement: 'return (object.center ?? [0, 0])[property === 6 ? 1 : 0];',
+  },
+  {
+    id: 'so70.colorrate-dirty-drop',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:38.2.-1.*.93.-1.*.23 color_rate (+0x90c via 0x558c50) change must invalidate objects',
+    target: 'cp.colorRate = next;\n        markObjectsDirtyOf(state, path);',
+    replacement: 'cp.colorRate = next;',
+  },
+  {
+    id: 'so70.visible-moved-drop',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:49.-1.*.2.-1.*.0 visible (+0x36c setne at 0x559556) toggle on a patchable sprite dirties with the moved object',
+    target:
+      'object.visible = Boolean(value);\n      markObjectsDirtyOf(state, path, canPatchSprite(object) ? object : undefined);',
+    replacement: 'object.visible = Boolean(value);\n      markObjectsDirtyOf(state, path);',
+  },
+  {
+    id: 'so70.serialize-clip-drop',
+    file: 'src/engines/siglus/object-events.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:37.2.-1.*.93.-1.*.21 clip rect survives serializeDrawObject into the save slot',
+    target: 'clip: object.clip ? [...object.clip] : undefined,',
+    replacement: 'clip: undefined,',
+  },
+  {
+    id: 'so70.serialize-tonecurve-drop',
+    file: 'src/engines/siglus/object-events.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:37.2.-1.*.93.-1.*.109 tonecurve_no survives serializeDrawObject into the save slot',
+    target: 'tonecurveNo: object.tonecurveNo,',
+    replacement: 'tonecurveNo: undefined,',
+  },
+  {
+    id: 'so70.serialize-sourcebounds-drop',
+    file: 'src/engines/siglus/object-events.ts',
+    area: 'stage-object-props70',
+    description:
+      'prop:38.2.-1.*.93.-1.*.93.-1.*.152 source-clip bounds survive serializeDrawObject into the save slot',
+    target:
+      'sourceClipBounds: object.sourceClipBounds ? [...object.sourceClipBounds] : undefined,',
+    replacement: 'sourceClipBounds: undefined,',
   },
  ];
 
