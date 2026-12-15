@@ -1007,6 +1007,20 @@ export async function siglusDispatchCommand(
         return state.selectGroup(group, path[5] === 1, args, propKeyPrefix);
       return state.groupCommand(group, path[5]!, args, propKeyPrefix);
     }
+    if ((member === 1 || member === 2) && state.excallAllocated === false) {
+      // Native 1.1.141.3 EXCALL dispatcher guard 0x54d085..0x54d096:
+      // cmp byte [eax+0x868],0 (allocated flag) jne dispatch; when clear
+      // and context byte [edx+0x18] clear it jumps straight to the
+      // success tail 0x54d3ff (`mov al,1`), otherwise it logs sev7
+      // (string 0xa50a04) and reaches the same tail. Stage dispatches
+      // (world/mwnd/btnsel/effect/object, members 0..3 routes at
+      // 0x54d195/0x54d1c7/0x54d1ff -> 0x566580) therefore never run on an
+      // unallocated EXCALL stage: handled with the zero result slot,
+      // never an unsupported throw. Ginharu's _01sl_common -> _00grp
+      // touches EXCALL objects before allocation in direct runs and
+      // faulted here (`65.0...93.-1.30.38`) before this guard.
+      return 0;
+    }
     if ((member === 1 || member === 2) && path[2] === 8) {
       // 1.1.141.3 0x54d195/0x54d1c7 -> 0x566580 (member 8 = world_list -> 0x56e560)
       return state.worldCommand(650 + member, 8, [650 + member, ...path.slice(2)], args);
@@ -1818,6 +1832,12 @@ export async function siglusDispatchCommand(
       }
       return 1;
     }
+    // Native mask dispatcher 0x560a20 funnels every other op into the
+    // intevent leaf 0x55db90, whose cmp chain (0/7, 1/8, 2/9, 3, 4, 10, 5)
+    // falls through to the sev-log default at 0x55de52 and the success
+    // tail 0x55de77 with the result slot untouched: handled (0), never
+    // an unsupported throw.
+    return 0;
   }
   if (root === 46 && member !== undefined && member >= 0 && member <= 3)
     return state.display.pointerPosition(member % 2);

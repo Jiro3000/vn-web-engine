@@ -208,7 +208,12 @@ export async function siglusEffectCommand(
     const op = tail[1]!;
     // 1.1.141.3 0x54e5b7..0x54e723: intevent channels 14..27 map to props 0..13.
     const prop = channel >= 14 && channel <= 27 ? channel - 14 : -1;
-    if (prop < 0) return undefined;
+    // Native handler 0x54e240: channel > 0x22 logs sev2 (string 0xa50af8
+    // at 0x54e7eb..0x54e822) and reaches the success tail 0x54e82f
+    // (`mov al,1`); direct-prop channels 0..13 in command form likewise
+    // exit at the tail (form neither 0 nor 1, e.g. 0x54e2bb jne
+    // 0x54e82f). Handled with the zero result slot, never undefined.
+    if (prop < 0) return 0;
     if (op === 0 || op === 7) {
       // set / set_real: (target, time, delay, speed_mode[, start]).
       // The leaf stores the event unconditionally (0x55dc06..0x55dc48),
@@ -310,6 +315,10 @@ export async function siglusEffectCommand(
       }
       return 1;
     }
+    // Intevent leaf 0x55db90 default (past the op-5 cmp at 0x55de35):
+    // sev-log at 0x55de52..0x55de6a then success tail 0x55de77, result
+    // slot untouched. Unknown ops (e.g. 6) are handled no-ops (0).
+    return 0;
   }
   return undefined;
 }

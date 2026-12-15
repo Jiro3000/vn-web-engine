@@ -117,8 +117,11 @@ test('siglusRunObjectIntEvent set/loop/turn preserve base and never clamp (0x55d
   // Explicit from-value (arg5) wins over the base.
   assert.equal(await run('ch:72', 0, [10, 100, 0, 0, 42]), 0);
   assert.equal(object.intEvents.get('ch:72').from, 42);
-  // Unknown op is unhandled.
-  assert.equal(await run('ch:72', 6, []), undefined);
+  // Unknown op hits the intevent leaf 0x55db90 default past the op-5
+  // cmp at 0x55de35: sev2 log (string 0xa51234 at 0x55de4a..0x55de6a)
+  // then success tail 0x55de77 (`mov al,1`) with the result slot at its
+  // zero default — handled (0), never an unsupported throw.
+  assert.equal(await run('ch:72', 6, []), 0);
 });
 
 test('siglusRunObjectIntEvent wait only waits on one-shot events (0x67dd50)', async () => {

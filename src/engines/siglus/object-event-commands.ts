@@ -674,7 +674,10 @@ export async function siglusObjectIntEventCommand(
       });
       return 0;
     }
-    if (operation !== 0 && operation !== 7) return undefined;
+    // Intevent leaf 0x55db90 default past the op-5 cmp (0x55de35):
+    // sev-log (0x55de52) then success tail 0x55de77 with the result
+    // slot untouched — unknown ops are handled no-ops (0).
+    if (operation !== 0 && operation !== 7) return 0;
     const offsets = ((object.positionOffsets ??= {})[axis] ??= []);
     const events = ((object.offsetEvents ??= {})[axis] ??= new Map());
     const target = n(0) | 0;
@@ -996,5 +999,9 @@ export async function siglusRunObjectIntEvent(
     }
     return 1;
   }
-  return undefined;
+  // Intevent leaf 0x55db90 default past the op-5 cmp at 0x55de35:
+  // sev-log at 0x55de52..0x55de6a, then success tail 0x55de77 with the
+  // result slot untouched. Unknown ops (e.g. 6) are handled no-ops (0),
+  // never an unsupported throw.
+  return 0;
 }

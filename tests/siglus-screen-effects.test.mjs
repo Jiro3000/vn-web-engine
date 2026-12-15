@@ -128,8 +128,13 @@ test('screen-effects: loop/turn (0x5d2100/0x5d2140) preserve base prop and insta
   assert.equal(await siglusEffectCommand(state, '38.0', [19, 3], []), 0);
   assert.equal(slot.events.has(19), false);
   assert.equal(slot.props.get(5), 77);
-  // Channels outside 14..27 are not intevents.
-  assert.equal(await siglusEffectCommand(state, '38.0', [28, 0], [1, 2, 3, 4]), undefined);
+  // Channels outside 14..27 are not intevents: handler 0x54e240 logs
+  // sev2 (string 0xa50af8 at 0x54e7eb..0x54e822 for channel > 0x22) and
+  // reaches success tail 0x54e82f (`mov al,1`); direct-prop channels in
+  // command form exit at the same tail (form neither 0 nor 1). Handled
+  // (0) with props/events untouched, never an unsupported throw.
+  assert.equal(await siglusEffectCommand(state, '38.0', [28, 0], [1, 2, 3, 4]), 0);
+  assert.equal(slot.events.has(28), false, 'non-intevent channel installs no event');
 });
 
 test('screen-effects: wait/wait_key (0x55db90 cases 4/10) only clear one-shot events; skipping wait_key returns 1', async () => {
