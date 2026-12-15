@@ -90,6 +90,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-player-bootstrap.test.mjs',
   'tests/siglus-save-equivalence.test.mjs',
   'tests/siglus-screen-effects.test.mjs',
+  'tests/siglus-effects-mask-frameaction-coverage.test.mjs',
   'tests/siglus-webgl-frame-clock.test.mjs',
   'tests/siglus-webgl-shaders.test.mjs',
   'tests/siglus-webgl-texture-cache.test.mjs',
@@ -9200,6 +9201,216 @@ export const MUTATION_CATALOG = [
       'Blocking select ends the group in finally, clearing the decision (cmd:38.6.-1.*.0)',
     target: '} finally {\n      this.groupCommand(group, 5);\n    }',
     replacement: '} finally {\n      void group;\n    }',
+  },
+  {
+    id: 'fxfa.channel-map-off-by-one',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Intevent channels 14..27 map to props channel-14 at 0x54e5b7..0x54e723 (cmd:38.4.-1.*.18.0)',
+    target: 'const prop = channel >= 14 && channel <= 27 ? channel - 14 : -1;',
+    replacement: 'const prop = channel >= 14 && channel <= 27 ? channel - 13 : -1;',
+  },
+  {
+    id: 'fxfa.set-target-clamped',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Intevent set stores the raw target to the base prop at 0x55dc48, no [0,255] clamp (cmd:38.4.-1.*.18.0)',
+    target: 'slot.props.set(prop, target);',
+    replacement: 'slot.props.set(prop, clampSiglusEffectValue(prop, target));',
+  },
+  {
+    id: 'fxfa.set-endat-ignores-delay',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Intevent set end is duration+delay (eval 0x5d3d56 subtracts delay) (cmd:38.4.-1.*.19.0)',
+    target: 'endAt: now + Math.max(0, duration + waitDelay),',
+    replacement: 'endAt: now + Math.max(0, duration),',
+  },
+  {
+    id: 'fxfa.wait-clears-loop',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Wait (case 4 at 0x55dd41) never clears loop/turn events (cmd:38.4.-1.*.19.4)',
+    target: 'if (ev && ev.mode === 0) {',
+    replacement:
+      'if (ev && ev.mode !== 0) { slot.events.delete(channel); notifySiglusScreenEffects(state); return 0; }\n      if (ev && ev.mode === 0) {',
+  },
+  {
+    id: 'fxfa.promote-erase-default',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Unset back wipe_erase reads 0 so front wipe_copy=1 blocks promotion (cmp 1 at 0x616558, cmd:37.4.-1.*.17.0)',
+    target: 'const backWipeErase = back?.props.get(32) ?? 0;',
+    replacement: 'const backWipeErase = back?.props.get(32) ?? 1;',
+  },
+  {
+    id: 'fxfa.init-keeps-events',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Effect init (tail 30 at 0x54e296 -> 0x609350) clears intevents e.g. screen rate wait slot (cmd:70.31.-1.*.30)',
+    target:
+      'if (tail.length === 1 && tail[0] === 30) {\n    slot.props.clear();\n    slot.events.clear();',
+    replacement: 'if (tail.length === 1 && tail[0] === 30) {\n    slot.props.clear();',
+  },
+  {
+    id: 'fxfa.color-byte-negative-wrap',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Compose currents take the low byte via movzx at 0x61fd9c, negatives wrap (prop:70.31.-1.*.33 range)',
+    target: 'return (value | 0) & 0xff;',
+    replacement: 'return (value | 0) % 256;',
+  },
+  {
+    id: 'fxfa.tint-weight-rounds',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Tint weight idiv truncates at 0x6381a6, not rounds (cmd:38.4.-1.*.24.0 compose)',
+    target: 'const wSrc = Math.trunc((s * 65025) / denom);',
+    replacement: 'const wSrc = Math.round((s * 65025) / denom);',
+  },
+  {
+    id: 'fxfa.begin-order-default-one',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Unset begin_order defaults 0 so order 0 is inside the gate (0x61fe6e jl, prop:70.31.-1.*.33)',
+    target: 'startOrder: props.get(28) ?? 0,',
+    replacement: 'startOrder: props.get(28) ?? 1,',
+  },
+  {
+    id: 'fxfa.effect-route-tail-slice',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Stage/screen effect route forwards path.slice(4) as the intevent tail (cmd:70.31.-1.*.24.4)',
+    target: 'return state.effectCommand(`${root}.${path[3]}`, path.slice(4), args);',
+    replacement: 'return state.effectCommand(`${root}.${path[3]}`, path.slice(5), args);',
+  },
+  {
+    id: 'fxfa.fa53-startreal-flag',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'effects-mask-fa',
+    description:
+      'frame_action_ch op 3 is start_real (push 1 at 0x5607b8) (cmd:53.-1.*.3)',
+    target:
+      'await state.startFrameAction(faPath, command.scene, n(0), s(1), args.slice(2), path[3] === 3);',
+    replacement:
+      'await state.startFrameAction(faPath, command.scene, n(0), s(1), args.slice(2), false);',
+  },
+  {
+    id: 'fxfa.fa79-startreal-flag',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'effects-mask-fa',
+    description: 'Global frame_action member 3 is start_real (cmd:79.3)',
+    target: 'await state.startFrameAction([79], command.scene, n(0), s(1), args.slice(2), member === 3);',
+    replacement: 'await state.startFrameAction([79], command.scene, n(0), s(1), args.slice(2), false);',
+  },
+  {
+    id: 'fxfa.counter-route-guard',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Early counter route keys on the 0 segment (path.at(-2)===0) (cmd:53.-1.*.0.4)',
+    target: 'path.at(-2) === 0 &&',
+    replacement: 'path.at(-2) === 1 &&',
+  },
+  {
+    id: 'fxfa.mask-clear-keeps-y-event',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Mask clear (135.-1.slot.1) drops the y intevent together with the slot (prop:135.-1.*.5)',
+    target: 'state.maskEvents.delete(`${slot}.y`);',
+    replacement: 'void slot;',
+  },
+  {
+    id: 'fxfa.mask-y-axis-swap',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Mask prop 5 is y at +0xe8 (cmp 5 at 0x560b2f), prop 4 is x (prop:135.-1.*.5)',
+    target: "const axis = path[3] === 4 ? 'x' : 'y';",
+    replacement: "const axis = path[3] === 4 ? 'y' : 'x';",
+  },
+  {
+    id: 'fxfa.screen-prop-key-off-by-one',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Screen effect props key the slot by path[3] (prop:70.31.-1.*.33)',
+    target: 'return effectPropertyOf(state, `${path[0]}.${path[3]}`, path[4]!, value);',
+    replacement: 'return effectPropertyOf(state, `${path[0]}.${path[3] + 1}`, path[4]!, value);',
+  },
+  {
+    id: 'fxfa.tick-expiry-elapsed',
+    file: 'src/engines/siglus/frame-actions.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Tick expiry compares the counter-get value (0x5c91e0 at 0x6311cc), not elapsed (cmd:53.-1.*.3)',
+    target: 'evalSiglusCounterValue(counter, counterElapsed) >= action.endTime',
+    replacement: 'counterElapsed >= action.endTime',
+  },
+  {
+    id: 'fxfa.start-counter-from',
+    file: 'src/engines/siglus/frame-actions.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Frame-action start zeroes the counter base (end leaf 0x5d0001 zeroes +0x2b8, cmd:79.3)',
+    target: 'state.frameActionCounters.set(key, {start: now, from: 0});',
+    replacement: 'state.frameActionCounters.set(key, {start: now, from: 999});',
+  },
+  {
+    id: 'fxfa.counter-set-stopped-flag',
+    file: 'src/engines/siglus/frame-actions.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Counter set on a stopped/absent counter stays stopped (0x5c92ff writes elapsed only, cmd:53.-1.*.0.0)',
+    target: '...(!counter || counter.pausedAt !== undefined ? {pausedAt: now} : {}),',
+    replacement: '...{},',
+  },
+  {
+    id: 'fxfa.counter-resume-create-from',
+    file: 'src/engines/siglus/frame-actions.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Counter resume with no counter starts from 0 (0x56022c started byte, cmd:53.-1.*.0.5)',
+    target: 'if (!counter) counters.set(id, {start: now, from: 0});',
+    replacement: 'if (!counter) counters.set(id, {start: now, from: 555});',
+  },
+  {
+    id: 'fxfa.modal-key-prefix',
+    file: 'src/engines/siglus/frame-actions.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Modal front frame_action_ch slots key with the modal: prefix (cmd:53.-1.*.3 modal)',
+    target: "return (modal ? 'modal:' : '') + path.join('.');",
+    replacement: "return path.join('.');",
+  },
+  {
+    id: 'fxfa.mask-offset-rounds',
+    file: 'src/engines/siglus/display-masks.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Mask offsets truncate via cvttsd2si at 0x5d3de4, not round (prop:135.-1.*.5)',
+    target: 'entry[axis] = siglusTruncateInt32(value);',
+    replacement: 'entry[axis] = Math.round(value);',
+  },
+  {
+    id: 'fxfa.mask-clear-keeps-entry',
+    file: 'src/engines/siglus/display-masks.ts',
+    area: 'effects-mask-fa',
+    description:
+      'Mask clear deletes the display slot entry (0x5d3e80 init leaf, prop:135.-1.*.5)',
+    target: 'masks.delete(slot);',
+    replacement: 'void slot;',
   },
  ];
 

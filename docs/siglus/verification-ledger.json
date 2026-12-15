@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-15T00:03:57.810Z",
+  "generatedAt": "2026-12-15T00:20:08.349Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -218,7 +218,7 @@
       "understood": 2096,
       "implemented": 2091,
       "statically_verified": 2096,
-      "unit_tested": 1288,
+      "unit_tested": 1309,
       "interaction_tested": 558,
       "mutation_tested": 421,
       "browser_verified": 1279,
@@ -269,7 +269,7 @@
         "understood": 1266,
         "implemented": 1262,
         "statically_verified": 1266,
-        "unit_tested": 755,
+        "unit_tested": 773,
         "interaction_tested": 293,
         "mutation_tested": 222,
         "browser_verified": 791
@@ -285,7 +285,7 @@
         "understood": 395,
         "implemented": 395,
         "statically_verified": 395,
-        "unit_tested": 250,
+        "unit_tested": 253,
         "interaction_tested": 136,
         "mutation_tested": 132,
         "browser_verified": 280
@@ -388,6 +388,7 @@
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-namae-cgtable.test.mjs",
@@ -2127,6 +2128,7 @@
         "tests/siglus-display-stage.test.mjs",
         "tests/siglus-display-ui.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
@@ -2488,6 +2490,7 @@
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-namae-cgtable.test.mjs",
@@ -2644,6 +2647,7 @@
         "tests/siglus-contracts-global-script.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-display-ui.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-high-call-batch1.test.mjs",
@@ -2998,6 +3002,7 @@
         "tests/siglus-display-object-render.test.mjs",
         "tests/siglus-display-quake.test.mjs",
         "tests/siglus-display-stage.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-graphics.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs",
@@ -3153,7 +3158,8 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
-        "tests/siglus-anemoi-scene-sweep.test.mjs"
+        "tests/siglus-anemoi-scene-sweep.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs"
       ],
       "commentHints": [
         {
@@ -3470,6 +3476,7 @@
         "tests/siglus-display-stage.test.mjs",
         "tests/siglus-display-ui.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
@@ -4057,6 +4064,7 @@
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-effects-composition.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -4432,6 +4440,7 @@
         "tests/siglus-display-stage.test.mjs",
         "tests/siglus-display-ui.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
@@ -5015,6 +5024,7 @@
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-masks.test.mjs",
         "tests/siglus-display-stage.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-graphics.test.mjs",
@@ -5602,6 +5612,7 @@
         "tests/siglus-display-stage.test.mjs",
         "tests/siglus-display-ui.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-g00.test.mjs",
@@ -5982,6 +5993,7 @@
         "tests/siglus-display-masks.test.mjs",
         "tests/siglus-display-message-flow.test.mjs",
         "tests/siglus-display-mwnd.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
@@ -6228,6 +6240,7 @@
         "tests/siglus-display-quake.test.mjs",
         "tests/siglus-display-stage.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
@@ -7759,6 +7772,7 @@
         "tests/siglus-display-quake.test.mjs",
         "tests/siglus-display-stage.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-graphics.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
@@ -8169,6 +8183,7 @@
         "tests/siglus-display-stage.test.mjs",
         "tests/siglus-display-ui.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
@@ -8399,6 +8414,7 @@
         "tests/siglus-display-stage.test.mjs",
         "tests/siglus-display-ui.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
@@ -8664,6 +8680,7 @@
         "tests/siglus-display-stage.test.mjs",
         "tests/siglus-display-ui.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
@@ -9064,6 +9081,7 @@
         "tests/siglus-display-quake.test.mjs",
         "tests/siglus-display-ui.test.mjs",
         "tests/siglus-dom-input-parity.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
@@ -10121,6 +10139,7 @@
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-frame-actions.test.mjs",
         "tests/siglus-high-call-batch1.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs",
@@ -13876,6 +13895,7 @@
       ],
       "testLinks": [
         "tests/siglus-anemoi-parity-1.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-subsystems.test.mjs"
       ],
       "nativeEvidence": [
@@ -32290,7 +32310,8 @@
       ],
       "testLinks": [
         "tests/siglus-anemoi-parity-2.test.mjs",
-        "tests/siglus-contracts-global-script.test.mjs"
+        "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -52548,6 +52569,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -63797,6 +63819,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -63891,7 +63914,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
@@ -65815,7 +65838,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -65886,7 +65911,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -68341,6 +68366,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -68446,7 +68472,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -68498,7 +68526,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -74439,6 +74467,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -74533,7 +74562,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
@@ -74581,6 +74610,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -74675,7 +74705,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
@@ -74723,6 +74753,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -74817,7 +74848,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
@@ -88661,6 +88692,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -88755,7 +88787,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
@@ -88807,7 +88839,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -88859,7 +88893,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -112272,6 +112306,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -112366,7 +112401,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
@@ -112882,6 +112917,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -112976,7 +113012,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
@@ -113020,6 +113056,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -113114,7 +113151,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
@@ -132392,6 +132429,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -132486,7 +132524,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
@@ -133706,7 +133744,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -133777,7 +133817,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -133819,7 +133859,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -133890,7 +133932,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -138657,7 +138699,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -138727,7 +138771,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -143369,6 +143413,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -143463,7 +143508,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
@@ -143507,6 +143552,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -143601,7 +143647,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": false,
         "mutation_tested": true
@@ -145497,6 +145543,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-screen-effects.test.mjs"
       ],
       "nativeEvidence": [
@@ -154065,7 +154112,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -154136,7 +154185,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -177409,6 +177458,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -188106,6 +188156,7 @@
       ],
       "testLinks": [
         "tests/siglus-anemoi-scene-sweep.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-native-contracts.test.mjs"
@@ -188238,6 +188289,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-native-contracts.test.mjs"
@@ -194191,7 +194243,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -194267,7 +194321,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -207078,7 +207132,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -207130,7 +207186,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -207179,7 +207235,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -207231,7 +207289,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -233437,6 +233495,7 @@
       "testLinks": [
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-namae-cgtable.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
@@ -243675,6 +243734,7 @@
       "testLinks": [
         "tests/siglus-contracts-effects-composition.test.mjs",
         "tests/siglus-contracts-mwnd-selbtn.test.mjs",
+        "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
