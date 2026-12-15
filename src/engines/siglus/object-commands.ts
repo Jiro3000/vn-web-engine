@@ -599,6 +599,13 @@ export async function siglusObjectCommand(
         command === 142,
       );
     }
+  } else if (command === 128 || command === 142) {
+    // Native JT[128] 0x55c2fb / JT[142] 0x55c30b call the wait leaf
+    // 0x6036e0(0,0)/(1,1) unconditionally on the (preallocated) object;
+    // a null movie pointer (+0x15f0, cf. check_movie `test eax,eax / je`
+    // at 0x6036b6) is never playing, so the wait returns 0 immediately,
+    // like the handled flag leaves 125/126/137/171 above.
+    return 0;
   }
   if (command === 125 || command === 126 || command === 137 || command === 171) {
     // Native jt[125] 0x55c260 / jt[126] 0x55c26c set/clear the pause byte

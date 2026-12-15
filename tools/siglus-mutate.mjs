@@ -86,6 +86,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-stage-object-props-untested.test.mjs',
   'tests/siglus-stage-object-cmds-untested-b1.test.mjs',
   'tests/siglus-stage-object-cmds-untested-b2.test.mjs',
+  'tests/siglus-stage-object-cmds-untested-b3.test.mjs',
   'tests/siglus-save-slots.test.mjs',
   'tests/siglus-save-restore-module.test.mjs',
   'tests/siglus-command-router.test.mjs',
@@ -10549,6 +10550,238 @@ export const MUTATION_CATALOG = [
     target: 'spec.ketaMax = nextKeta;',
     replacement: 'spec.ketaMax = nextKeta + 1;',
   },
+  // --- stage-object-cmds-batch3-remaining (09): last 63 untested command:stage.object ---
+  {
+    id: 'sob3.width-2arg-zero',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.93.-1.*.24 width and .25 height with >= 2 args push 0 via xor eax at 0x55a997/0x55a9e3 without calling the width/height leaves, not the pattern value',
+    target: 'if (args.length >= 2) return 0;',
+    replacement: 'if (false) return 0;',
+  },
+  {
+    id: 'sob3.setstring99-typegate-drop',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:49.-1.*.2.-1.*.93.-1.*.99 set_string assigns the string block only behind the type-3 gate (cmp [esi+0x1ac],3 at 0x55bb03), not on type-2 objects',
+    target: 'if (object.text && (object.type === undefined || object.type === 3))',
+    replacement: 'if (object.text)',
+  },
+  {
+    id: 'sob3.setbutton42-short-action-minus1',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:37.2.-1.*.93.-1.*.42 set_button short forms leave action_no at the 0 initializer (zeroed arg slots at 0x55c3a6 in JT[42] 0x55c39c), not -1',
+    target: 'actionNo: positional >= 3 ? n(2) | 0 : 0,',
+    replacement: 'actionNo: positional >= 3 ? n(2) | 0 : -1,',
+  },
+  {
+    id: 'sob3.copy41-alias-source',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.93.-1.*.41 copy deep-copies the resolved source (JT[41] 0x55ba3b -> copy leaf 0x5f9b80), not an alias of the source object',
+    target: 'const copy = copyObjectOf(state, object);',
+    replacement: 'const copy = object;',
+  },
+  {
+    id: 'sob3.setscale49-z-always',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.93.-1.*.49 set_scale 2-arg form preserves scaleZ (JT[49] 0x559a25 stores z only in the 3-arg overload), not overwritten with arg2-as-0',
+    target: 'if (args.length >= 3) object.scaleZ = n(2) | 0;',
+    replacement: 'object.scaleZ = n(2) | 0;',
+  },
+  {
+    id: 'sob3.changefile53-frames-keep',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:37.2.-1.*.93.-1.*.53 change_file clears the frame vector (0x5f5460 at 0x55bab5) before reloading the current pattern, not kept',
+    target: 'object.frames = [];',
+    replacement: 'void object.frames;',
+  },
+  {
+    id: 'sob3.movie128-nomovie-undefined',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.128 movie_wait on a movie-less object returns 0 (JT[128] 0x55c2fb -> wait leaf 0x6036e0(0,0) runs unconditionally; null movie +0x15f0 is never playing), not undefined',
+    target: '} else if (command === 128 || command === 142) {',
+    replacement: '} else if (command === 999) {',
+  },
+  {
+    id: 'sob3.movie128-autofree-drop',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.128 movie_wait completion drops an auto_free child slot and releases the handle (wait leaf 0x6036e0), not kept',
+    target: 'if (object.movieMeta?.autoFree && page.get(id) === object) {',
+    replacement: 'if (false) {',
+  },
+  {
+    id: 'sob3.xeve51-loop-cleardom-drop',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.51.1 x_eve.loop/turn replaces the DOM x mirror and horizontal motion (JT[51] 0x55a2bc -> leaf 0x55db90 loop/turn), not kept',
+    target:
+      'object.horizontalMotion = undefined;\n        if (object.positionEvents) delete object.positionEvents.x;',
+    replacement: 'object.horizontalMotion = undefined;',
+  },
+  {
+    id: 'sob3.yeve64-turn-cleardom-swap',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.64.2 y_eve.turn and .64.3 end drop the DOM y mirror (JT[64] 0x55a2e1), not the x mirror',
+    target: '} else if (command === 64 && object.positionEvents) delete object.positionEvents.y;',
+    replacement: '} else if (command === 64 && object.positionEvents) delete object.positionEvents.x;',
+  },
+  {
+    id: 'sob3.scalex67-turn-cleardom-swap',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.67.2 scale_x_eve.turn drops the DOM scale-x mirror (JT[67] 0x55a478), not the scale-y mirror',
+    target: 'else if (command === 67 && object.scaleEvents) delete object.scaleEvents.x;',
+    replacement: 'else if (command === 67 && object.scaleEvents) delete object.scaleEvents.y;',
+  },
+  {
+    id: 'sob3.scaley68-turn-cleardom-swap',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.68.2 scale_y_eve.turn drops the DOM scale-y mirror (JT[68] 0x55a49d), not the scale-x mirror',
+    target: 'else if (command === 68 && object.scaleEvents) delete object.scaleEvents.y;',
+    replacement: 'else if (command === 68 && object.scaleEvents) delete object.scaleEvents.x;',
+  },
+  {
+    id: 'sob3.rotz71-setval-swap',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.71.0 rotate_z_eve.set stores rotateZ raw (JT[71] 0x55a531 lea [esi+0x614] -> leaf 0x55db90), not rotateY',
+    target: 'else if (command === 71) object.rotateZ = v;',
+    replacement: 'else if (command === 71) object.rotateY = v;',
+  },
+  {
+    id: 'sob3.colorrate83-setval-swap',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.83.3 color_rate_eve.set stores colorProps.colorRate raw (JT[83] 0x55a7cb lea [esi+0x908] -> leaf 0x55db90), not bright',
+    target: 'else if (command === 83) (object.colorProps ??= {}).colorRate = v;',
+    replacement: 'else if (command === 83) (object.colorProps ??= {}).bright = v;',
+  },
+  {
+    id: 'sob3.tr72-turn-opacity-keep',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.72.2 tr_eve.turn replaces the one-shot opacity event (JT[72] 0x55a67e -> leaf 0x55db90 op 2), dropping the opacity tuple, not kept',
+    target:
+      'if (event === 3 || event === 1 || event === 2 || event === 8 || event === 9) {\n      // Native 0x55db90: end/loop/turn replaces any prior one-shot opacity event.\n      object.opacity = undefined;',
+    replacement:
+      'if (event === 3 || event === 1 || event === 2 || event === 8 || event === 9) {\n      // Native 0x55db90: end/loop/turn replaces any prior one-shot opacity event.\n      object.opacity = object.opacity;',
+  },
+  {
+    id: 'sob3.alleve91-clearint-drop',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.93.-1.*.91.0 all_eve.end clears every intEvent channel (JT[91] 0x55a85f op 0 -> end leaf 0x5fff20 loop_type -1 stores), not kept',
+    target: 'object.intEvents?.clear();',
+    replacement: 'void object.intEvents;',
+  },
+  {
+    id: 'sob3.xrepeve112-setreal-from-zero',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.112.-1.*.7 x_rep_eve[slot].set_real defaults from to the current slot offset (JT[112] 0x55a32b -> 0x55dea0 -> leaf 0x55db90), not 0',
+    target: 'from: args.length >= 5 ? n(4) | 0 : (offsets[indexInList] ?? 0),',
+    replacement: 'from: 0,',
+  },
+  {
+    id: 'sob3.trrep140-setval-255',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.93.-1.*.140.-1.*.0 tr_rep_eve[slot].set stores the target into trOffsets[slot] (JT[140] 0x55a6a3 lea [esi+0xc10] -> rep leaf 0x55dea0), not the 255 default',
+    target: 'trs[slot] = v;',
+    replacement: 'trs[slot] = 255;',
+  },
+  {
+    id: 'sob3.trrep141-padding-zero',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.93.-1.*.141.2 tr_rep.resize grows with the 255 transparency default (JT[141] 0x559e7c lea [esi+0xc10] -> rep leaf 0x55d9f0), not 0',
+    target: 'while (trs.length < size) trs.push(255);',
+    replacement: 'while (trs.length < size) trs.push(0);',
+  },
+  {
+    id: 'sob3.sourceclip156-edge-shift',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.93.-1.*.156.0 source_clip_right_eve.set writes bounds[2] (JT[156] 0x55a634 lea [esi+0x750] -> leaf 0x55db90, edge = 156-154), not bounds[1]',
+    target: 'const edge = command - 154;',
+    replacement: 'const edge = command - 155;',
+  },
+  {
+    id: 'sob3.framech115-resize-purge-gt',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.115.1 frame_action_ch.resize purges channels at/above the new size (JT[115] 0x55c371 -> channel leaf 0x560440), not only above it',
+    target: 'if (ch >= size) {',
+    replacement: 'if (ch > size) {',
+  },
+  {
+    id: 'sob3.framech115-end-guard-gt',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.115.-1.*.2 frame_action_ch[slot].end never reaches the end leaf for slot >= allocated count (channel lookup 0x5619a0 returns NULL), not slot > count',
+    target: 'if (channel < 0 || channel >= (object.frameActionChannelCount ?? 0)) return 0;',
+    replacement: 'if (channel < 0 || channel > (object.frameActionChannelCount ?? 0)) return 0;',
+  },
+  {
+    id: 'sob3.getfilename62-always-empty',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      "cmd:38.2.-1.*.93.-1.*.93.-1.*.62 get_file_name returns the name field (+0xd84 at 0x55ab73), not always empty",
+    target: "if (command === 62) return object?.name ?? '';",
+    replacement: "if (command === 62) return '';",
+  },
+  {
+    id: 'sob3.setnumber133-value-plusone',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:37.2.-1.*.93.-1.*.93.-1.*.133 set_number stores the exact int32 value at +0x1f0 (JT[133] 0x55bd36), not value+1',
+    target: 'spec.value = nextVal;',
+    replacement: 'spec.value = nextVal + 1;',
+  },
+  {
+    id: 'sob3.setclip160-bounds-swap',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage-object-cmds-b3',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.160 set_clip stores bounds in arg order (JT[160] 0x559c8e LTRB stores), not swapped args 3/4',
+    target:
+      'object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];',
+    replacement:
+      'object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(4) | 0, n(3) | 0];',
+  },
+
  ];
 
 function sha256(bufOrStr) {
