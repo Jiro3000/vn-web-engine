@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-15T08:50:05.742Z",
+  "generatedAt": "2026-12-15T09:16:21.401Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -117,7 +117,7 @@
     "src/engines/siglus/object-text.ts": "ce89070ce9cfc4d53abdc0635f42272c235367ead664790ece478a79b479050a",
     "src/engines/siglus/player-bootstrap.ts": "f377e9cec805dddf5caba80cfce30b54d705bcbb6c88748d22660aca6dbd1cd5",
     "src/engines/siglus/player.ts": "4697755c502032a251321d8a89a3a758acd3ef420e58bc37e253362618b213aa",
-    "src/engines/siglus/save-restore.ts": "b9cbcca7abac8dcce473d6207725fe55c31377e4b959cdce1f962973810a1a48",
+    "src/engines/siglus/save-restore.ts": "082ef2c5d79664ced6ba34d64223ff3e1e1d63b3e2a0f08e9dd84e23f9d17c91",
     "src/engines/siglus/save-slots.ts": "9a56e1955f0737ac176b26b63f5048515af27fd420f17b01abe95bc4ccf3355f",
     "src/engines/siglus/scene-runner.ts": "e95449daa52f45dcdf0cc8350b65d8424d86c7cc249b6a231326ca04783965a2",
     "src/engines/siglus/screen-effects.ts": "a1a6eeffd68b135c81ce1d3fdeb83cc412f1b0a97edbf1beaca9d510a7217e3a",
@@ -1392,6 +1392,7 @@
       "testLinks": [
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-anemoi.test.mjs",
         "tests/siglus-angel-beats.test.mjs",
@@ -2109,6 +2110,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-anemoi.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
@@ -3321,6 +3323,7 @@
       "testLinks": [
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
@@ -3489,6 +3492,7 @@
       "testLinks": [
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
@@ -3627,7 +3631,7 @@
           "src/engines/siglus/player.ts": "4697755c502032a251321d8a89a3a758acd3ef420e58bc37e253362618b213aa",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
           "src/engines/siglus/scene-runner.ts": "e95449daa52f45dcdf0cc8350b65d8424d86c7cc249b6a231326ca04783965a2",
-          "src/engines/siglus/save-restore.ts": "b9cbcca7abac8dcce473d6207725fe55c31377e4b959cdce1f962973810a1a48",
+          "src/engines/siglus/save-restore.ts": "082ef2c5d79664ced6ba34d64223ff3e1e1d63b3e2a0f08e9dd84e23f9d17c91",
           "src/engines/siglus/command-router.ts": "28ce64317ad7f5aa8ea9ee0526b9d663095793bb63fc8c28dd9f332860917b7f"
         },
         "dependencyHashes": {
@@ -3725,6 +3729,7 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-anemoi-parity-1.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
@@ -4471,6 +4476,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
@@ -5081,6 +5087,7 @@
       "testLinks": [
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
@@ -5259,6 +5266,7 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-anemoi-parity-1.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-display-ui.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs",
@@ -5459,6 +5467,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
@@ -6064,6 +6073,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-angel-beats.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
@@ -6307,6 +6317,7 @@
       "testLinks": [
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
@@ -6837,6 +6848,7 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-anemoi-parity-1.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
@@ -7547,6 +7559,7 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
@@ -8072,6 +8085,7 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-anemoi-gameexe.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
@@ -8274,6 +8288,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-anemoi.test.mjs",
         "tests/siglus-angel-beats.test.mjs",
@@ -8522,6 +8537,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
@@ -8795,6 +8811,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-anemoi.test.mjs",
         "tests/siglus-angel-beats.test.mjs",
@@ -9038,6 +9055,7 @@
       "testLinks": [
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
@@ -9227,6 +9245,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
@@ -9443,6 +9462,7 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-anemoi-parity-1.test.mjs",
+        "tests/siglus-anemoi-save-equivalence.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
@@ -10520,7 +10540,7 @@
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
         },
         "sourceHashes": {
-          "src/engines/siglus/save-restore.ts": "b9cbcca7abac8dcce473d6207725fe55c31377e4b959cdce1f962973810a1a48",
+          "src/engines/siglus/save-restore.ts": "082ef2c5d79664ced6ba34d64223ff3e1e1d63b3e2a0f08e9dd84e23f9d17c91",
           "src/engines/siglus/player.ts": "4697755c502032a251321d8a89a3a758acd3ef420e58bc37e253362618b213aa",
           "src/engines/siglus/command-router.ts": "28ce64317ad7f5aa8ea9ee0526b9d663095793bb63fc8c28dd9f332860917b7f"
         }
@@ -18945,7 +18965,7 @@
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
         },
         "sourceHashes": {
-          "src/engines/siglus/save-restore.ts": "b9cbcca7abac8dcce473d6207725fe55c31377e4b959cdce1f962973810a1a48",
+          "src/engines/siglus/save-restore.ts": "082ef2c5d79664ced6ba34d64223ff3e1e1d63b3e2a0f08e9dd84e23f9d17c91",
           "src/engines/siglus/player.ts": "4697755c502032a251321d8a89a3a758acd3ef420e58bc37e253362618b213aa",
           "src/engines/siglus/command-router.ts": "28ce64317ad7f5aa8ea9ee0526b9d663095793bb63fc8c28dd9f332860917b7f"
         }

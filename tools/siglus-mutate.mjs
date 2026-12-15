@@ -97,6 +97,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-player-bootstrap.test.mjs',
   'tests/siglus-save-equivalence.test.mjs',
   'tests/siglus-save-equivalence-harness.test.mjs',
+  'tests/siglus-anemoi-save-equivalence.test.mjs',
   'tests/siglus-screen-effects.test.mjs',
   'tests/siglus-effects-mask-frameaction-coverage.test.mjs',
   'tests/siglus-audio-roots-anchors-coverage.test.mjs',
@@ -11682,7 +11683,126 @@ export const MUTATION_CATALOG = [
     target: 'locals: [...frame.locals],',
     replacement: 'locals: [],',
   },
- ];
+   {
+    id: 'anemoi-save.capture-scriptflag10-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop scriptFlag10 (+0x49a, copied at 0x5a96b4) from the save blob',
+    target: 'scriptFlag10: state.scriptFlag10 || undefined,',
+    replacement: 'scriptFlag10: undefined,',
+  },
+  {
+    id: 'anemoi-save.capture-scriptautomode-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop scriptAutoMode (+0x355, copied at 0x5a9564) from the save blob',
+    target: 'scriptAutoMode: state.scriptAutoMode || undefined,',
+    replacement: 'scriptAutoMode: undefined,',
+  },
+  {
+    id: 'anemoi-save.capture-msgasyncmode-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop msgAsyncMode (+0x375, copied at 0x5a9591) from the save blob',
+    target: 'msgAsyncMode: state.msgAsyncMode || undefined,',
+    replacement: 'msgAsyncMode: undefined,',
+  },
+  {
+    id: 'anemoi-save.capture-skiptriggerarmed-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop skipTriggerArmed (+0x378, copied at 0x5a95af) from the save blob',
+    target: 'skipTriggerArmed: state.skipTriggerArmed || undefined,',
+    replacement: 'skipTriggerArmed: undefined,',
+  },
+  {
+    id: 'anemoi-save.capture-mwndforce-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Drop scriptMwndOpenAnimeForce (+0x37d, copied at 0x5a95fa) from the save blob',
+    target: 'scriptMwndOpenAnimeForce: state.scriptMwndOpenAnimeForce || undefined,',
+    replacement: 'scriptMwndOpenAnimeForce: undefined,',
+  },
+  {
+    id: 'anemoi-save.capture-mousemove-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Drop mouseMoveByKeyDisabled (+0x38d, copied at 0x5a9663) from the save blob',
+    target: 'mouseMoveByKeyDisabled: state.mouseMoveByKeyDisabled || undefined,',
+    replacement: 'mouseMoveByKeyDisabled: undefined,',
+  },
+  {
+    id: 'anemoi-save.capture-messagehidden-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop messageHidden (+0x37f, copied at 0x5a9618) from the save blob',
+    target: 'messageHidden: state.messageHidden || undefined,',
+    replacement: 'messageHidden: undefined,',
+  },
+  {
+    id: 'anemoi-save.restore-scriptflag10-zero',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Restore scriptFlag10 as false instead of its saved value',
+    target: 'state.scriptFlag10 = save.controls?.scriptFlag10 ?? false;',
+    replacement: 'state.scriptFlag10 = false;',
+  },
+  {
+    id: 'anemoi-save.restore-msgasyncmode-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Reset msgAsyncMode on load instead of restoring the saved +0x375 byte',
+    target: 'state.msgAsyncMode = save.controls?.msgAsyncMode ?? false;',
+    replacement: 'state.msgAsyncMode = false;',
+  },
+  {
+    id: 'anemoi-save.restore-messagehidden-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Reset messageHidden on load instead of restoring the saved +0x37f byte',
+    target: 'state.messageHidden = save.controls?.messageHidden ?? false;',
+    replacement: 'state.messageHidden = false;',
+  },
+  {
+    id: 'anemoi-save.restore-automode-waits-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Reset scriptAutoMode and both auto waits on load (waits +0x358/+0x35c are outside the native copy block and stay live)',
+    target: 'state.scriptAutoMode = save.controls?.scriptAutoMode ?? false;',
+    replacement:
+      'state.scriptAutoMode = false;\n  state.scriptAutoModeMojiWait = -1;\n  state.scriptAutoModeMinWait = -1;',
+  },
+  {
+    id: 'anemoi-save.restore-once-keywait-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Reset msgAsyncModeOnce (+0x376) and keyWaitDisabled (+0x499) on load instead of leaving the live bytes untouched',
+    target: 'state.scriptMwndOpenAnimeForce = save.controls?.scriptMwndOpenAnimeForce ?? false;',
+    replacement:
+      'state.scriptMwndOpenAnimeForce = save.controls?.scriptMwndOpenAnimeForce ?? false;\n  state.msgAsyncModeOnce = false;\n  state.keyWaitDisabled = false;',
+  },
+  {
+    id: 'anemoi-save.restore-groupprops-keep',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Keep live groupProps across a load instead of clearing them (group init zeroes +0x124/+0x128/+0x12c)',
+    target: 'state.groupProps?.clear();',
+    replacement: "state.groupProps?.delete('__never__');",
+  },
+  {
+    id: 'anemoi-save.restore-displayed-force',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Force the message displayed on load even when the saved +0x37f byte hides it',
+    target: 'state.display.setMessageDisplayed(!state.messageHidden && !state.userMessageHidden);',
+    replacement: 'state.display.setMessageDisplayed(true);',
+  },
+];
 
 function sha256(bufOrStr) {
   return crypto.createHash('sha256').update(bufOrStr).digest('hex');

@@ -856,7 +856,7 @@
           "src/engines/siglus/player.ts": "4697755c502032a251321d8a89a3a758acd3ef420e58bc37e253362618b213aa",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
           "src/engines/siglus/scene-runner.ts": "e95449daa52f45dcdf0cc8350b65d8424d86c7cc249b6a231326ca04783965a2",
-          "src/engines/siglus/save-restore.ts": "b9cbcca7abac8dcce473d6207725fe55c31377e4b959cdce1f962973810a1a48",
+          "src/engines/siglus/save-restore.ts": "082ef2c5d79664ced6ba34d64223ff3e1e1d63b3e2a0f08e9dd84e23f9d17c91",
           "src/engines/siglus/command-router.ts": "28ce64317ad7f5aa8ea9ee0526b9d663095793bb63fc8c28dd9f332860917b7f"
         },
         "dependencyHashes": {
@@ -2617,7 +2617,7 @@
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
         },
         "sourceHashes": {
-          "src/engines/siglus/save-restore.ts": "b9cbcca7abac8dcce473d6207725fe55c31377e4b959cdce1f962973810a1a48",
+          "src/engines/siglus/save-restore.ts": "082ef2c5d79664ced6ba34d64223ff3e1e1d63b3e2a0f08e9dd84e23f9d17c91",
           "src/engines/siglus/player.ts": "4697755c502032a251321d8a89a3a758acd3ef420e58bc37e253362618b213aa",
           "src/engines/siglus/command-router.ts": "28ce64317ad7f5aa8ea9ee0526b9d663095793bb63fc8c28dd9f332860917b7f"
         }
@@ -6839,7 +6839,7 @@
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
         },
         "sourceHashes": {
-          "src/engines/siglus/save-restore.ts": "b9cbcca7abac8dcce473d6207725fe55c31377e4b959cdce1f962973810a1a48",
+          "src/engines/siglus/save-restore.ts": "082ef2c5d79664ced6ba34d64223ff3e1e1d63b3e2a0f08e9dd84e23f9d17c91",
           "src/engines/siglus/player.ts": "4697755c502032a251321d8a89a3a758acd3ef420e58bc37e253362618b213aa",
           "src/engines/siglus/command-router.ts": "28ce64317ad7f5aa8ea9ee0526b9d663095793bb63fc8c28dd9f332860917b7f"
         }

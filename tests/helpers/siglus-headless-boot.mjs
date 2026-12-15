@@ -1229,6 +1229,7 @@ export async function bootHeadlessGame(
     verifySaveAtPages = new Set([10, 25, 50]),
     maxPollTicks = 600,
     onPageWait = null,
+    onCommand = null,
   } = {},
 ) {
   const shared = {
@@ -1401,6 +1402,7 @@ export async function bootHeadlessGame(
           `${cmd.scene}:${cmd.line} ${cmd.path.join('.')} args=${JSON.stringify(cmd.args ?? []).slice(0, 80)}`,
         );
         if (lastCommands.length > 30) lastCommands.shift();
+        if (onCommand) await onCommand(player, cmd, cmds);
         if (cmd.path?.length === 1 && cmd.path[0] === 6 && ++dispCount >= 2) {
           dispCount = 0;
           advanceSyntheticInput();

@@ -84,7 +84,12 @@ export function siglusPersistGalleryFlags(state: SiglusSaveRestoreState): void {
  * (js 0x66be70, total cmp/jle 0x66be8d..0x66be8f, exists leaf 0x6b24c0
  * call 0x66bea1, prompt text cfg+0x1476c via 0x61ab30 at 0x66bec8, IDNO
  * cmp at 0x66becd); game load/reset reinitializes EXCALL and modal
- * state (0x6321f0 -> 0x5bb740, as recorded in the restore body below).
+ * state (0x6321f0 -> 0x5bb740, as recorded in the restore body below);
+ * the player flag block serializer 0x5a9470 copies the live script flags
+ * (+0x34c..+0x355, +0x370, +0x374..+0x381 except +0x376, +0x38c/+0x38d,
+ * +0x494..+0x498, +0x49a -- reads at 0x5a94dd..0x5a96b4) into the save
+ * stream, leaving the gaps (+0x358/+0x35c waits, +0x376 one-shot async,
+ * +0x499 key-wait disable) untouched by a load.
  * The IndexedDB slot store and the localStorage keys (':options',
  * ':play-time', ':read', ':gallery') are the browser adaptations of
  * the native save/system files; no native VA exists for those keys.
@@ -171,6 +176,13 @@ export interface PlayerSave {
     messageSpeedOverride?: number;
     joypadModeOverride?: number;
     scriptFlag96?: boolean;
+    scriptFlag10?: boolean;
+    scriptAutoMode?: boolean;
+    msgAsyncMode?: boolean;
+    scriptMwndOpenAnimeForce?: boolean;
+    mouseMoveByKeyDisabled?: boolean;
+    skipTriggerArmed?: boolean;
+    messageHidden?: boolean;
     mouseCursorNo?: number;
     scriptFont?: ScriptFontOverride;
     scriptFlag30?: boolean;
@@ -323,6 +335,7 @@ export interface SiglusSaveRestoreState {
   lastGroupActions?: Map<number, number>;
   groupHitNos?: Map<number, number>;
   groupPushedNos?: Map<number, number>;
+  groupProps?: Map<string, number>;
   pendingButtonCalls: {scene: string; command: string}[];
   frameActions: Map<string, ActiveFrameAction>;
   frameActionCounters: Map<string, RealCounter>;
@@ -354,6 +367,8 @@ export interface SiglusSaveRestoreState {
   scriptBgmFade: boolean;
   scriptMsgBackDispOff: boolean;
   scriptFlag96: boolean;
+  scriptFlag10?: boolean;
+  mouseMoveByKeyDisabled?: boolean;
   scriptFlag30: boolean;
   scriptFlag68: boolean;
   scriptFlag69: boolean;
@@ -766,6 +781,21 @@ export function siglusCaptureSave(
       scriptMessageNowait: state.scriptMessageNowait || undefined,
       joypadModeOverride: state.joypadModeOverride === -1 ? undefined : state.joypadModeOverride,
       scriptFlag96: state.scriptFlag96 || undefined,
+      // Native 1.1.141.3 flag-block serializer 0x5a9470 copies these live
+      // bytes into the save stream: scriptFlag10 +0x49a (read 0x5a96b4),
+      // scriptAutoMode +0x355 (0x5a9564), msgAsyncMode +0x375 (0x5a9591),
+      // skipTriggerArmed +0x378 (0x5a95af), scriptMwndOpenAnimeForce +0x37d
+      // (0x5a95fa), mouseMoveByKeyDisabled +0x38d (0x5a9663), messageHidden
+      // +0x37f (0x5a9618). The neighbouring waits (+0x358/+0x35c), the
+      // one-shot async byte (+0x376) and keyWaitDisabled (+0x499) fall in
+      // the gaps of that copy sequence and are NOT saved natively.
+      scriptFlag10: state.scriptFlag10 || undefined,
+      scriptAutoMode: state.scriptAutoMode || undefined,
+      msgAsyncMode: state.msgAsyncMode || undefined,
+      scriptMwndOpenAnimeForce: state.scriptMwndOpenAnimeForce || undefined,
+      mouseMoveByKeyDisabled: state.mouseMoveByKeyDisabled || undefined,
+      skipTriggerArmed: state.skipTriggerArmed || undefined,
+      messageHidden: state.messageHidden || undefined,
       mouseCursorNo: state.mouseCursorNo || undefined,
       scriptFont: state.scriptFont && {...state.scriptFont},
       scriptFlag30: state.scriptFlag30 || undefined,
@@ -1004,14 +1034,21 @@ export async function siglusRestoreSave(
   state.lastGroupActions?.clear();
   state.groupHitNos?.clear();
   state.groupPushedNos?.clear();
+  // Native load reinit (0x6321f0 -> 0x5bb740) zeroes the per-group
+  // order/layer/cancel_priority fields (+0x124/+0x128/+0x12c, init writes
+  // at 0x567eac/0x567eb6/0x567ec0); they are not in the save stream, so a
+  // load clears any live groupProps instead of leaking them across.
+  state.groupProps?.clear();
   state.display.syncObjectButtonGroups(state.activeGroups);
   state.timeStopped = false;
   state.userMessageHidden = false;
-  state.messageHidden = false;
+  // Native flag block +0x37f (copied at 0x5a9618): the script-hidden
+  // message state survives a load; the user toggle above does not.
+  state.messageHidden = save.controls?.messageHidden ?? false;
   state.systemSkipDisabled = save.controls?.systemSkipDisabled ?? false;
   state.quakeStopped = save.controls?.quakeStopped ?? false;
   state.display.setScenePaused(false);
-  state.display.setMessageDisplayed(true);
+  state.display.setMessageDisplayed(!state.messageHidden && !state.userMessageHidden);
   state.display.stage.style.cursor = '';
   state.savePoint = save;
   state.sceneCounters.clear();
@@ -1046,6 +1083,8 @@ export async function siglusRestoreSave(
   state.skipUnreadOverride = save.controls?.skipUnread;
   state.joypadModeOverride = save.controls?.joypadModeOverride ?? -1;
   state.scriptFlag96 = save.controls?.scriptFlag96 ?? false;
+  state.scriptFlag10 = save.controls?.scriptFlag10 ?? false;
+  state.mouseMoveByKeyDisabled = save.controls?.mouseMoveByKeyDisabled ?? false;
   state.mouseCursorNo = save.controls?.mouseCursorNo ?? 0;
   if (state.scriptFont || save.controls?.scriptFont) {
     state.scriptFont = save.controls?.scriptFont && {...save.controls.scriptFont};
@@ -1108,15 +1147,19 @@ export async function siglusRestoreSave(
       ...(ov.order !== undefined ? {order: ov.order} : {}),
     });
   }
-  state.skipTriggerArmed = false;
+  // Native flag block 0x5a9470 copies +0x355/+0x375/+0x378/+0x37d (reads
+  // at 0x5a9564/0x5a9591/0x5a95af/0x5a95fa), so the armed trigger, async
+  // mode, script auto mode and the MWND-open-animation force all restore
+  // from the blob. The fired trigger (+0x1a5, cleared at every message
+  // clear 0x554294) is transient and resets. The one-shot async byte
+  // (+0x376), the auto waits (+0x358/+0x35c) and keyWaitDisabled (+0x499)
+  // fall in the gaps of the native copy sequence: a load leaves the live
+  // values untouched (a fresh player already holds the init defaults).
+  state.skipTriggerArmed = save.controls?.skipTriggerArmed ?? false;
   state.skipTriggerFired = false;
-  state.msgAsyncMode = false;
-  state.msgAsyncModeOnce = false;
-  state.scriptAutoMode = false;
-  state.scriptAutoModeMojiWait = -1;
-  state.scriptAutoModeMinWait = -1;
-  state.scriptMwndOpenAnimeForce = false;
-  state.keyWaitDisabled = false;
+  state.msgAsyncMode = save.controls?.msgAsyncMode ?? false;
+  state.scriptAutoMode = save.controls?.scriptAutoMode ?? false;
+  state.scriptMwndOpenAnimeForce = save.controls?.scriptMwndOpenAnimeForce ?? false;
   state.localExtraSwitches.clear();
   for (const [index, value] of save.controls?.localExtraSwitches ?? [])
     state.localExtraSwitches.set(index, value);
