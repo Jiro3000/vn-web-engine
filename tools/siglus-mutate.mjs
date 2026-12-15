@@ -85,6 +85,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-object-properties.test.mjs',
   'tests/siglus-stage-object-props-untested.test.mjs',
   'tests/siglus-excall-object-props-untested.test.mjs',
+  'tests/siglus-excall-object-cmds-untested-b1.test.mjs',
   'tests/siglus-stage-object-cmds-untested-b1.test.mjs',
   'tests/siglus-stage-object-cmds-untested-b2.test.mjs',
   'tests/siglus-stage-object-cmds-untested-b3.test.mjs',
@@ -10966,6 +10967,204 @@ export const MUTATION_CATALOG = [
       'releaseSystemObjects (native free path via 0x5cb710) clears the allocated flag with the pages; leaving it set reopens guarded writes',
     target: '      this.excallAllocated = false;\n      this.systemObjects = undefined;',
     replacement: '      this.excallAllocated = true;\n      this.systemObjects = undefined;',
+  },
+  // --- excall-object-cmds-b1 (slice 11-excall-stage-object-cmds-batch1-top77) ---
+  {
+    id: 'exb1.thumb116-visible-needs-frame',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.1.2.-1.*.93.-1.*.116 create_save_thumb stores visible from arg1 via setne (0x55b357) whether or not a thumbnail loaded; requiring a frame hides thumbnail-less slots',
+    target:
+      '      frames,\n      x: n(2),\n      y: n(3),\n      visible: args.length >= 2 ? Boolean(n(1)) : false,\n      pattern: 0,\n    });\n    return 0;\n  }\n  if (command === 170) {',
+    replacement:
+      '      frames,\n      x: n(2),\n      y: n(3),\n      visible: frames.length > 0 && args.length >= 2 && Boolean(n(1)),\n      pattern: 0,\n    });\n    return 0;\n  }\n  if (command === 170) {',
+  },
+  {
+    id: 'exb1.setbutton42-excall-flag-invert',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.2.2.-1.*.93.-1.*.42 set_button on EXCALL pages offsets the group by 100000 (path[0]===65 after routing); inverting the flag cross-wires excall and main button groups',
+    target: 'siglusSetObjectButton(object, args, named, path[0] === 65);',
+    replacement: 'siglusSetObjectButton(object, args, named, path[0] !== 65);',
+  },
+  {
+    id: 'exb1.resize93-purge-off-by-one',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.1.2.-1.*.93.4 child-list resize destroys removed elements at key >= length (native vector resize); admitting key == length keeps a dropped child alive',
+    target: '    for (const key of page.keys())\n      if (key >= length) {',
+    replacement: '    for (const key of page.keys())\n      if (key > length) {',
+  },
+  {
+    id: 'exb1.size25-two-arg-keeps-frame',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.93.-1.*.25 size_y overload >=2 pushes int 0 (xor eax at 0x55a9e3), it does not query the pattern frame',
+    target: 'if (args.length >= 2) return 0;',
+    replacement: 'if (args.length >= 3) return 0;',
+  },
+  {
+    id: 'exb1.create38-pattern-zero',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.1.2.-1.*.38 create loads the arg4 pattern frame (handler 0x55abed); forcing pattern 0 loads the wrong cel',
+    target: 'const pattern = n(4) | 0;',
+    replacement: 'const pattern = 0;',
+  },
+  {
+    id: 'exb1.init35-keeps-frame-actions',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.1.2.-1.*.35 init runs 0x5f5010(1) which clears frame-action storage with the slot; skipping the clear leaks actions for the dead object',
+    target:
+      '    page.delete(id!);\n    clearObjectFrameActionsOf(state, objectPath);\n    return 0;\n  }\n  if (command === 36) {',
+    replacement: '    page.delete(id!);\n    return 0;\n  }\n  if (command === 36) {',
+  },
+  {
+    id: 'exb1.setpos48-z-always-zero',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.-1.*.2.2.-1.*.93.-1.*.48 set_pos 2-arg form preserves z (native stores z only in the 3-arg overload at 0x559782); zeroing z on every write corrupts depth',
+    target: 'const nextZ = args.length >= 3 ? n(2) | 0 : object.z;',
+    replacement: 'const nextZ = args.length >= 3 ? n(2) | 0 : 0;',
+  },
+  {
+    id: 'exb1.tr72-from-default-255',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.72.0 tr_eve.set defaults from to the current transparency (leaf 0x55db90 base value); defaulting to 255 fades from the wrong start',
+    target: 'const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);',
+    replacement: 'const from = args.length === 5 ? n(4) | 0 : 255;',
+  },
+  {
+    id: 'exb1.xeve51-excall-branch-drop',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.1.2.-1.*.93.-1.*.51.0 x_eve.set on EXCALL pages ([65,...]) writes horizontalMotion with stage-clock anchoring; routing it to the main-stage branch loses the excall mirror',
+    target: 'if (path[0] === 65 && command === 51 && args.length >= 4) {',
+    replacement: 'if (path[0] === 38 && command === 51 && args.length >= 4) {',
+  },
+  {
+    id: 'exb1.yrep63-resize-axis-swap',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.93.-1.*.63.2 y_rep.resize addresses the y offset list (+0xa98 via 0x55d9f0); addressing x truncates the wrong list',
+    target:
+      "  if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {\n    const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';",
+    replacement:
+      "  if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {\n    const axis = command === 54 ? 'x' : command === 63 ? 'x' : 'z';",
+  },
+  {
+    id: 'exb1.repeve112-wait-backclock-drop',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.0.-1.*.2.-1.*.93.-1.*.112.-1.*.4 x_rep_eve slot wait on unanchored back-stage events measures the frozen stage clock (full duration+delay, native wait leaf 0x67dd50); using wall-clock remaining skips the delay',
+    target:
+      '      const effectiveRemaining =\n        !event.anchored && isBackStagePathOf(state, path)\n          ? Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)\n          : remaining;',
+    replacement: '      const effectiveRemaining = remaining;',
+  },
+  {
+    id: 'exb1.button96-select-to-normal',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.0.-1.*.2.-1.*.93.-1.*.96 set_button_state select stores state 3 at +0x34c (0x55c4fb); storing normal loses the selected highlight',
+    target:
+      "  } else if (command === 96) {\n    object.disabled = false;\n    object.buttonState = 'select';",
+    replacement:
+      "  } else if (command === 96) {\n    object.disabled = false;\n    object.buttonState = 'normal';",
+  },
+  {
+    id: 'exb1.stringparam104-color-default-swap',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.1.2.-1.*.93.-1.*.104 set_string_param 4-arg form defaults color to MWND.MOJI_COLOR; defaulting to the shadow color recolors the text',
+    target: 'object.text.color = args.length >= 5 ? n(4) | 0 : defaults.mojiColor;',
+    replacement: 'object.text.color = args.length >= 5 ? n(4) | 0 : defaults.shadowColor;',
+  },
+  {
+    id: 'exb1.setnumber133-change-invert',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.133 set_number rebuilds the digit graphic only when the value changes (0x55bd36); inverting the gate rebuilds same-value writes and skips real changes',
+    target: 'if (spec.value !== nextVal) {',
+    replacement: 'if (spec.value === nextVal) {',
+  },
+  {
+    id: 'exb1.frameaction52-path-short',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.1.2.-1.*.93.-1.*.52.1 frame_action.start registers under the object frame-action path (...52 at 0x55c352 -> leaf 0x560590); shortening the path registers the wrong owner',
+    target: 'const faPath = path.slice(0, index + 3);',
+    replacement: 'const faPath = path.slice(0, index + 2);',
+  },
+  {
+    id: 'exb1.alleve91-clear-loop-events',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.1.2.-1.*.91.1 all_eve.wait clears only mode-0 one-shot events (handler 0x55a85f op1); clearing loops instead kills repeating animations',
+    target: 'if (ev.mode === 0) object.intEvents!.delete(k);',
+    replacement: 'if (ev.mode !== 0) object.intEvents!.delete(k);',
+  },
+  {
+    id: 'exb1.ganstart-noarg-loop-clear',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.93.-1.*.16777217 start_gan no-arg overload presets loop=1 at 0x55c996; clearing it stops a gan that should loop',
+    target: 'if (args.length === 0) object.gan.loop = true;',
+    replacement: 'if (args.length === 0) object.gan.loop = false;',
+  },
+  {
+    id: 'exb1.centerrep159-z-from-y',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.159 set_center_rep 3-arg form stores arg2 as centerRepZ (0x559927); taking arg1 corrupts the depth',
+    target: 'if (args.length >= 3) object.centerRepZ = n(2) | 0;',
+    replacement: 'if (args.length >= 3) object.centerRepZ = n(1) | 0;',
+  },
+  {
+    id: 'exb1.f111-getsize-plusone',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.1.2.-1.*.111.9 f.get_size returns the flag vector length (intlist dispatcher 0x55d3d0 op 9); adding one overstates the list size',
+    target: 'return (object.flags ?? []).length;',
+    replacement: 'return (object.flags ?? []).length + 1;',
+  },
+  {
+    id: 'exb1.createrect40-red-nowrap',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.93.-1.*.40 create_rect reads color args as bytes (mov byte at 0x55ace8), so r wraps modulo 256; keeping the raw int overflows the channel',
+    target: 'const r = n(4) & 0xff;',
+    replacement: 'const r = n(4) | 0;',
+  },
+  {
+    id: 'exb1.loadgan-name-file',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'excall-object-cmds-b1',
+    description:
+      'cmd:65.-1.*.1.2.-1.*.93.-1.*.16777216 load_gan loads arg0 as the gan file (0x55c914 -> 0x6922a0); substituting the object name loads the wrong animation',
+    target: "object.gan = {file: String(args[0] ?? '')};",
+    replacement: 'object.gan = {file: object.name};',
   },
 
  ];

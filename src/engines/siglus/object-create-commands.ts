@@ -544,6 +544,10 @@ export async function siglusObjectCreateCommand(
     return 0;
   }
   if (command === 116) {
+    // Native JT[116] 0x55b259: init(1) 0x5f5010, thumbnail load 0x5fa910 on
+    // arg0, then the shared tail at 0x55b34c stores visible from arg1
+    // (`cmp [eax+0x16c],0` / setne at 0x55b357..0x55b360) whether or not a
+    // thumbnail frame loaded; x/y come from arg2/arg3 (0x55b287..0x55b2a5).
     clearObjectFrameActionsOf(state, objectPath);
     const save = saveSlotOf(state, n(0));
     const thumbnail = save?.thumbnail;
@@ -554,7 +558,7 @@ export async function siglusObjectCreateCommand(
       frames,
       x: n(2),
       y: n(3),
-      visible: frames.length > 0 && args.length >= 2 && Boolean(n(1)),
+      visible: args.length >= 2 ? Boolean(n(1)) : false,
       pattern: 0,
     });
     return 0;
