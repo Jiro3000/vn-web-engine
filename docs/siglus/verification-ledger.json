@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-15T06:31:01.718Z",
+  "generatedAt": "2026-12-15T08:50:05.742Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -218,9 +218,9 @@
       "understood": 2096,
       "implemented": 2091,
       "statically_verified": 2096,
-      "unit_tested": 2095,
+      "unit_tested": 2096,
       "interaction_tested": 560,
-      "mutation_tested": 421,
+      "mutation_tested": 628,
       "browser_verified": 1279,
       "total": 2096,
       "stale": 0
@@ -253,9 +253,9 @@
         "understood": 48,
         "implemented": 47,
         "statically_verified": 48,
-        "unit_tested": 47,
+        "unit_tested": 48,
         "interaction_tested": 37,
-        "mutation_tested": 32,
+        "mutation_tested": 37,
         "browser_verified": 30
       },
       "command": {
@@ -271,7 +271,7 @@
         "statically_verified": 1266,
         "unit_tested": 1266,
         "interaction_tested": 293,
-        "mutation_tested": 222,
+        "mutation_tested": 399,
         "browser_verified": 791
       },
       "property": {
@@ -287,7 +287,7 @@
         "statically_verified": 395,
         "unit_tested": 395,
         "interaction_tested": 136,
-        "mutation_tested": 132,
+        "mutation_tested": 157,
         "browser_verified": 280
       },
       "gameexe_key": {
@@ -687,6 +687,7 @@
         "tests/siglus-memory-lifecycle.test.mjs",
         "tests/siglus-minigame-graphics.test.mjs",
         "tests/siglus-mwnd-layout.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
@@ -1003,6 +1004,7 @@
         "tests/siglus-memory-lifecycle.test.mjs",
         "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-omv.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-slots.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b2.test.mjs",
@@ -1409,6 +1411,7 @@
         "tests/siglus-hoshiori-rikka.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
@@ -2169,6 +2172,7 @@
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs",
@@ -2426,7 +2430,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -2677,6 +2681,7 @@
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-omv.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -3036,6 +3041,7 @@
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-native-contracts.test.mjs",
         "tests/siglus-object-properties.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs",
@@ -3339,6 +3345,7 @@
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs",
@@ -3524,8 +3531,10 @@
         "tests/siglus-namae-cgtable.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-omv.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
+        "tests/siglus-save-slots.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
         "tests/siglus-ssr-phase2.test.mjs",
@@ -3753,6 +3762,7 @@
         "tests/siglus-object-commands.test.mjs",
         "tests/siglus-object-media-commands.test.mjs",
         "tests/siglus-object-properties.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
@@ -4381,7 +4391,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -4517,6 +4527,7 @@
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs",
@@ -5098,6 +5109,7 @@
         "tests/siglus-namae-cgtable.test.mjs",
         "tests/siglus-object-commands.test.mjs",
         "tests/siglus-object-properties.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
@@ -5461,6 +5473,7 @@
         "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -5707,6 +5720,7 @@
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs",
@@ -6085,6 +6099,7 @@
         "tests/siglus-mwnd-layout.test.mjs",
         "tests/siglus-object-media-commands.test.mjs",
         "tests/siglus-object-properties.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
@@ -6347,6 +6362,7 @@
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-omv.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs",
@@ -6743,7 +6759,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -6839,6 +6855,7 @@
         "tests/siglus-memory-lifecycle.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-nwa.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
@@ -7025,6 +7042,7 @@
         "tests/siglus-audio-dispatch.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -7279,7 +7297,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -7537,6 +7555,7 @@
         "tests/siglus-display-quake.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
@@ -7778,7 +7797,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -7877,6 +7896,7 @@
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-mwnd-layout.test.mjs",
         "tests/siglus-object-properties.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -8092,6 +8112,7 @@
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
@@ -8324,6 +8345,7 @@
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs",
@@ -8553,6 +8575,7 @@
         "tests/siglus-object-media-commands.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs",
@@ -8843,6 +8866,7 @@
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs",
@@ -9030,6 +9054,7 @@
         "tests/siglus-gameexe-remaining-143-coverage.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs",
@@ -9243,8 +9268,10 @@
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
+        "tests/siglus-save-slots.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
         "tests/siglus-stage-object-props-untested.test.mjs",
@@ -9433,6 +9460,7 @@
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-object-properties.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
@@ -10459,7 +10487,9 @@
         }
       ],
       "dependencyFiles": [],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-save-slots.test.mjs"
+      ],
       "commentHints": [],
       "nativeEvidence": [
         {
@@ -10503,7 +10533,7 @@
         "understood": true,
         "implemented": false,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -18048,7 +18078,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -21581,7 +21611,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -24057,7 +24087,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -24465,7 +24495,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -27138,7 +27168,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -27936,7 +27966,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -28510,7 +28540,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -30051,7 +30081,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -32477,7 +32507,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -34553,7 +34583,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -35684,7 +35714,7 @@
         "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -36577,7 +36607,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -37098,7 +37128,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -41411,7 +41441,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -41790,7 +41820,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -41923,7 +41953,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -42065,7 +42095,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -42375,7 +42405,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -45311,7 +45341,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -46179,7 +46209,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -46287,7 +46317,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -46556,7 +46586,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -46681,7 +46711,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -46909,7 +46939,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -48458,7 +48488,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -48601,7 +48631,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -51898,7 +51928,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -52456,7 +52486,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -54025,7 +54055,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -55156,7 +55186,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -56124,7 +56154,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -56628,7 +56658,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -62405,7 +62435,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -64016,7 +64046,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -65964,7 +65994,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -66318,7 +66348,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -66814,7 +66844,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -68057,7 +68087,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -68459,7 +68489,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -68952,7 +68982,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -70193,7 +70223,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -71233,7 +71263,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -71483,7 +71513,7 @@
         "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -72023,7 +72053,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -72401,7 +72431,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -72655,7 +72685,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -72798,7 +72828,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -73383,7 +73413,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -76398,7 +76428,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -78700,7 +78730,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -79206,7 +79236,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -81535,7 +81565,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -81830,7 +81860,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -82731,7 +82761,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -86090,7 +86120,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -86172,7 +86202,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -86310,7 +86340,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -86528,7 +86558,7 @@
         "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -87842,7 +87872,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -88220,7 +88250,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -88685,7 +88715,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -88821,7 +88851,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -89478,7 +89508,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -91409,7 +91439,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -91534,7 +91564,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -93210,7 +93240,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -93618,7 +93648,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -94939,7 +94969,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -95172,7 +95202,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -97557,7 +97587,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -98014,7 +98044,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -98645,7 +98675,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -98998,7 +99028,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -99230,7 +99260,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -100313,7 +100343,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -101057,7 +101087,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -101195,7 +101225,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -101491,7 +101521,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -102238,7 +102268,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -103645,7 +103675,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -105453,7 +105483,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -107360,7 +107390,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -109053,7 +109083,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -109478,7 +109508,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -110175,7 +110205,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -110260,7 +110290,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -112527,7 +112557,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -113284,7 +113314,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -113517,7 +113547,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -114926,7 +114956,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -115764,7 +115794,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -119783,7 +119813,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -120601,7 +120631,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -120891,7 +120921,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -121173,7 +121203,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -121406,7 +121436,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -125295,7 +125325,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -127306,7 +127336,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -127548,7 +127578,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -127658,7 +127688,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -128905,7 +128935,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -129079,7 +129109,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -130856,7 +130886,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -133087,7 +133117,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -133707,7 +133737,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -134551,7 +134581,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -134659,7 +134689,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -134774,7 +134804,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -134889,7 +134919,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -135025,7 +135055,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -136072,7 +136102,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -136215,7 +136245,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -136455,7 +136485,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -136689,7 +136719,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -137136,7 +137166,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -137293,7 +137323,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -137450,7 +137480,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -139331,7 +139361,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -139771,7 +139801,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -139914,7 +139944,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -140282,7 +140312,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -140818,7 +140848,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -141472,7 +141502,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -141746,7 +141776,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -142413,7 +142443,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -142556,7 +142586,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -142984,7 +143014,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -143127,7 +143157,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -143270,7 +143300,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -143585,7 +143615,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -144806,7 +144836,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -145024,7 +145054,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -145438,7 +145468,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -147952,7 +147982,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -148185,7 +148215,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -148281,7 +148311,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -148377,7 +148407,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -148473,7 +148503,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -148569,7 +148599,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -149252,7 +149282,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -149992,7 +150022,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -150208,7 +150238,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -150512,7 +150542,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -153580,7 +153610,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -154260,7 +154290,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -154532,7 +154562,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -154804,7 +154834,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -154940,7 +154970,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -155076,7 +155106,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -155327,7 +155357,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -156009,7 +156039,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -157002,7 +157032,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -157410,7 +157440,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -157546,7 +157576,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -157682,7 +157712,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -157948,7 +157978,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -159391,7 +159421,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -159511,7 +159541,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -159631,7 +159661,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -160211,7 +160241,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -160483,7 +160513,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -161660,7 +161690,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -161768,7 +161798,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -161904,7 +161934,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -162176,7 +162206,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -162312,7 +162342,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -162556,7 +162586,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -163040,7 +163070,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -164697,7 +164727,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -164913,7 +164943,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -165670,7 +165700,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -165887,7 +165917,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -167396,7 +167426,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -168038,7 +168068,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -168572,7 +168602,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -168930,7 +168960,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -170186,7 +170216,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -170369,6 +170399,7 @@
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -170731,7 +170762,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -170867,7 +170898,8 @@
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
-        "tests/siglus-high-call-batch2.test.mjs"
+        "tests/siglus-high-call-batch2.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -171025,7 +171057,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -171335,7 +171367,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -187081,7 +187113,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -195762,7 +195794,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -196674,7 +196706,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -200084,7 +200116,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -200213,7 +200245,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -202907,7 +202939,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -203164,7 +203196,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -204521,7 +204553,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -204686,7 +204718,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -206721,7 +206753,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -208721,7 +208753,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -208824,7 +208856,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -209600,7 +209632,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -212264,7 +212296,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -213129,7 +213161,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -216457,7 +216489,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -217099,7 +217131,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -217335,7 +217367,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -218225,7 +218257,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -218737,7 +218769,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -220699,7 +220731,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -221468,7 +221500,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -231565,6 +231597,7 @@
         "tests/siglus-angel-beats.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-high-call-coverage.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-slots.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -235474,6 +235507,7 @@
         "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-native-contracts.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs"
@@ -239255,6 +239289,7 @@
       "testLinks": [
         "tests/siglus-memory-lifecycle.test.mjs",
         "tests/siglus-multigame-equivalence.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-subsystems.test.mjs"
@@ -248531,6 +248566,7 @@
         "tests/siglus-hoshiori-pe.test.mjs",
         "tests/siglus-hoshiori-rikka.test.mjs",
         "tests/siglus-memory-lifecycle.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-slots.test.mjs",
         "tests/siglus-ssr-phase3.test.mjs",
@@ -249111,6 +249147,7 @@
         "tests/siglus-multigame-equivalence.test.mjs",
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-native-contracts.test.mjs",
+        "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs",

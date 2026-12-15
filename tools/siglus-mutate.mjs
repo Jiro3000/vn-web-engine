@@ -96,6 +96,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-scene-runner.test.mjs',
   'tests/siglus-player-bootstrap.test.mjs',
   'tests/siglus-save-equivalence.test.mjs',
+  'tests/siglus-save-equivalence-harness.test.mjs',
   'tests/siglus-screen-effects.test.mjs',
   'tests/siglus-effects-mask-frameaction-coverage.test.mjs',
   'tests/siglus-audio-roots-anchors-coverage.test.mjs',
@@ -11562,6 +11563,125 @@ export const MUTATION_CATALOG = [
     target: "const file = fileRaw?.split('\"')[1] ?? fileRaw?.trim();",
     replacement: "const file = fileRaw?.split('\"')[1];",
   },
+  {
+    id: 'saveeq.bgm-level-swap',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Capture the voice channel level as the BGM level (audio checkpoints are per-channel descriptors)',
+    target: "bgmLevel: state.audio.channelLevel('bgm'),",
+    replacement: "bgmLevel: state.audio.channelLevel('voice'),",
+  },
+  {
+    id: 'saveeq.koe-char-gate',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Persist an orphan KOE character even when no voice number is active (lastKoeChar gated on lastKoeNo)',
+    target: 'lastKoeChar: state.lastKoeNo >= 0 ? state.lastKoeChar : undefined,',
+    replacement: 'lastKoeChar: state.lastKoeChar >= 0 ? state.lastKoeChar : undefined,',
+  },
+  {
+    id: 'saveeq.excall-flags-capture-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop EXCALL flags from the save blob (native story slot persists excall.f values)',
+    target: 'excallFlags: state.excallFlags.size ? [...state.excallFlags] : undefined,',
+    replacement: 'excallFlags: undefined,',
+  },
+  {
+    id: 'saveeq.pcm-event-mode-force',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Force every saved PCM event sequence to oneshot mode regardless of its configured mode',
+    target: 'mode: ev.config.mode,',
+    replacement: "mode: 'oneshot',",
+  },
+  {
+    id: 'saveeq.namae-values-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop namae (name-string) values from the save blob',
+    target: 'namaeValues: state.namaeValues.size ? [...state.namaeValues] : undefined,',
+    replacement: 'namaeValues: undefined,',
+  },
+  {
+    id: 'saveeq.object-masks-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop object masks from the save blob (display.saveObjectMasks captured verbatim)',
+    target: 'return masks.length ? masks : undefined;',
+    replacement: 'return undefined;',
+  },
+  {
+    id: 'saveeq.stage-effect-props-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop stage-effect property values at capture, keeping only the slot keys',
+    target: '[k, [...v.props]]',
+    replacement: '[k, []]',
+  },
+  {
+    id: 'saveeq.world-event-elapsed-zero',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Zero world intEvent elapsed clocks at capture (native block copy at 0x5f67e0 preserves clocks)',
+    target: 'const elapsed = ev.savedElapsed ?? Math.max(0, now - ev.started);',
+    replacement: 'const elapsed = 0;',
+  },
+  {
+    id: 'saveeq.buttonstate-restore-drop',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop buttonState on DrawObject deserialize (loader 0x5f8900 restores blocks verbatim)',
+    target: 'buttonState: saved.buttonState,',
+    replacement: 'buttonState: undefined,',
+  },
+  {
+    id: 'saveeq.weather-restore-drop',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop weather mode/params on DrawObject deserialize instead of restoring the saved block',
+    target:
+      '    weather: saved.weather\n      ? {mode: saved.weather.mode, params: {...saved.weather.params}, started: now}\n      : undefined,',
+    replacement: '    weather: undefined,',
+  },
+  {
+    id: 'saveeq.modal-frame-action-leak',
+    file: 'src/engines/siglus/frame-actions.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Leak modal-front frame actions into the saved story slot (only 65.* EXCALL actions stay excluded)',
+    target: 'if (modalFront || path[0] === 65) continue;',
+    replacement: 'if (path[0] === 65) continue;',
+  },
+  {
+    id: 'saveeq.excall-flags-restore-zero',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Restore every EXCALL flag as zero instead of its saved value',
+    target: 'for (const [slot, val] of save.excallFlags ?? []) state.excallFlags.set(slot, val);',
+    replacement: 'for (const [slot, val] of save.excallFlags ?? []) state.excallFlags.set(slot, 0);',
+  },
+  {
+    id: 'saveeq.mask-event-endat',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Give perpetual restored mask intEvents a finite endAt; native 0x5d3d40 expires only mode 0',
+    target:
+      '      endAt: savedEv.mode === 0 ? started + savedEv.duration + savedEv.delay : Infinity,\n    };\n    state.maskEvents.set(key, ev);',
+    replacement: '      endAt: started + savedEv.duration + savedEv.delay,\n    };\n    state.maskEvents.set(key, ev);',
+  },
+  {
+    id: 'saveeq.vm-locals-drop',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Drop frame locals (83.* lists, 127.* user props) from VM checkpoints',
+    target: 'locals: [...frame.locals],',
+    replacement: 'locals: [],',
+  },
  ];
 
 function sha256(bufOrStr) {
@@ -11676,6 +11796,7 @@ export function runSingleMutant(mutant, workDir, {timeoutMs = 20000} = {}) {
       encoding: 'utf8',
       timeout: timeoutMs,
       maxBuffer: 16 * 1024 * 1024,
+      env: {...process.env, SIGLUS_MUTATION_RUN: '1'},
     });
     const durationMs = Date.now() - t0;
 
@@ -11740,6 +11861,7 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 20000} 
       cwd: workDir,
       encoding: 'utf8',
       timeout: timeoutMs * 2,
+      env: {...process.env, SIGLUS_MUTATION_RUN: '1'},
     });
     if (base.status !== 0) {
       throw new Error(
