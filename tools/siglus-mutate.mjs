@@ -93,6 +93,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-effects-mask-frameaction-coverage.test.mjs',
   'tests/siglus-audio-roots-anchors-coverage.test.mjs',
   'tests/siglus-cur-call-coverage-batch1.test.mjs',
+  'tests/siglus-cur-call-coverage-batch2.test.mjs',
   'tests/siglus-webgl-frame-clock.test.mjs',
   'tests/siglus-webgl-shaders.test.mjs',
   'tests/siglus-webgl-texture-cache.test.mjs',
@@ -9850,6 +9851,165 @@ export const MUTATION_CATALOG = [
       'checkpoint captures frame locals so save/load restores cur_call declared slots',
     target: '      locals: [...frame.locals],',
     replacement: '      locals: [],',
+  },
+  // --- Phase 7 Option B slice 05-cur-call-batch2-remaining: cur_call rest ---
+  {
+    id: 'curcall2.str-midlen-raw-start-limit',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'cmd:83.2097152000.8 str.mid_len (member 8, cmp at 0x55e5fa) uses the raw signed start in limit = rawStart + len (add at 0x55e68c, jg at 0x55e691)',
+    target: '        const limit = (rawStart + (Number(args[1] ?? 0) | 0)) | 0;',
+    replacement: '        const limit = (Math.max(0, rawStart) + (Number(args[1] ?? 0) | 0)) | 0;',
+  },
+  {
+    id: 'curcall2.str-midlen-skip-boundary',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'cmd:83.2097152000.8 str.mid_len skips only while col < rawStart (signed jl at 0x55e65e), including a char starting exactly at the start column',
+    target: '          if (col < rawStart) {',
+    replacement: '          if (col <= rawStart) {',
+  },
+  {
+    id: 'curcall2.str-code-oob-minus-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'cmd:83.2097152000.13 str.code (member 13, cmp at 0x55e7f1) pushes -1 when the index is out of bounds (jge at 0x55e7ff, or ecx,-1 at 0x55e814)',
+    target:
+      '        return index >= 0 && index < receiver.length ? receiver.charCodeAt(index) : -1;',
+    replacement:
+      '        return index >= 0 && index < receiver.length ? receiver.charCodeAt(index) : 0;',
+  },
+  {
+    id: 'curcall2.str-cnt-codeunits',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'cmd:83.2097152003.6 str.cnt (member 6, cmp at 0x55e249) returns the UTF-16 code-unit count at [edi+0x10] (0x55e24e)',
+    target:
+      '        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length;',
+    replacement:
+      '        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length + 1;',
+  },
+  {
+    id: 'curcall2.str-len-column-width',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'cmd:83.1.-1.*.5 str.len (member 5, cmp at 0x55e25b) sums display-column widths per code unit (loop at 0x55e284), not 1 per unit',
+    target:
+      '        for (let index = 0; index < receiver.length; index++) width += charWidth(receiver[index]!);',
+    replacement:
+      '        for (let index = 0; index < receiver.length; index++) width += 1;',
+  },
+  {
+    id: 'curcall2.str-rightbycol-boundary',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'cmd:83.2097152006.9 str right-by-column (member 9, cmp at 0x55e3ec) includes a unit landing exactly on the column limit',
+    target:
+      '        while (begin > 0) {\n          width += charWidth(chars[begin - 1]!);\n          if (width > limit) break;',
+    replacement:
+      '        while (begin > 0) {\n          width += charWidth(chars[begin - 1]!);\n          if (width >= limit) break;',
+  },
+  {
+    id: 'curcall2.str-leftbycol-end-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'cmd:83.2097152000.7 str left-by-column (member 7, cmp at 0x55e30c) slices to end = index + 1 for an included unit (jg at 0x55e384)',
+    target: '          if (width > limit) break;\n          end = index + 1;',
+    replacement: '          if (width > limit) break;\n          end = index;',
+  },
+  {
+    id: 'curcall2.str-find-receiver-fold',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'cmd:83.2097152004.10 str.find (member 10, cmp at 0x55e6d9) folds case on the receiver as well as the needle (0x6bbaf0)',
+    target:
+      "        return foldAscii(receiver).indexOf(foldAscii(typeof args[0] === 'string' ? args[0] : ''));",
+    replacement:
+      "        return receiver.indexOf(foldAscii(typeof args[0] === 'string' ? args[0] : ''));",
+  },
+  {
+    id: 'curcall2.str-rfind-missing-needle',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      "cmd:83.2097152003.11 str.rfind (member 11, cmp at 0x55e73c) reads a missing needle as the default '' entry, so rfind() returns the receiver length",
+    target:
+      "        const needle = foldAscii(typeof args[0] === 'string' ? args[0] : '');\n        return foldAscii(receiver).lastIndexOf(needle);",
+    replacement:
+      "        const needle = foldAscii(typeof args[0] === 'string' ? args[0] : 'x');\n        return foldAscii(receiver).lastIndexOf(needle);",
+  },
+  {
+    id: 'curcall2.str-toint-nondigit-start',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'cmd:83.2097152000.12 str.toInt (member 12, cmp at 0x55e81e -> 0x6bb960) returns 0 when the first post-sign char is not an ASCII digit',
+    target: '        const first = receiver.charCodeAt(i) - 0x30;\n        if (first < 0 || first > 9) return 0;',
+    replacement: '        const first = receiver.charCodeAt(i) - 0x30;\n        if (first < 0 || first > 9) return 1;',
+  },
+  {
+    id: 'curcall2.declared-clearrange-fill-default',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/intlist',
+    description:
+      'cmd:83.2097152000.8 declared intlist clear-range (member 8, cmp at 0x55d720) fills with the default 0 entry when the value arg is missing',
+    target: '                const rawValue = args.length >= 3 ? args[2] : 0;',
+    replacement: '                const rawValue = args.length >= 3 ? args[2] : 7;',
+  },
+  {
+    id: 'curcall2.declared-clear-routing-swap',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/lists',
+    description:
+      'cmd:83.2097152006.10/cmd:83.2097152005.3 declared clear is member 10 for intlist form 11 (cmp at 0x55d631) and member 3 for strlist form 21 (cmp at 0x55e09d)',
+    target: '              ((member === 10 && form === 11) || (member === 3 && form === 21))',
+    replacement: '              ((member === 3 && form === 11) || (member === 10 && form === 21))',
+  },
+  {
+    id: 'curcall2.strlist-member1-invalid-result',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/strlist',
+    description:
+      'cmd:83.2097152012.1 declared strlist member 1 is the invalid-command no-op pushing the handled 0 (0x55dfe0 cmp chain 3/2/4 only)',
+    target:
+      '              if (member === 1 && form === 21) {\n                // Strlist member 1 does not exist natively (dispatcher\n                // 0x55dfe0 cmp chain 3/2/4 only): handled invalid-command\n                // log, nothing stored. Intlist member 1 (forms 11/14) sets.\n                pushResult(0);',
+    replacement:
+      '              if (member === 1 && form === 21) {\n                // Strlist member 1 does not exist natively (dispatcher\n                // 0x55dfe0 cmp chain 3/2/4 only): handled invalid-command\n                // log, nothing stored. Intlist member 1 (forms 11/14) sets.\n                pushResult(1);',
+  },
+  {
+    id: 'curcall2.property-element-oob-boundary',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/property',
+    description:
+      'prop:83.2097152012.-1.* element leaves reject idx >= size (signed jle at 0x560dfc/0x561112), so the element at exactly size stays unset',
+    target: '      if (size !== undefined && (idx < 0 || idx >= size)) {',
+    replacement: '      if (size !== undefined && (idx < 0 || idx > size)) {',
+  },
+  {
+    id: 'curcall2.declared-resize-shrink-boundary',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/lists',
+    description:
+      'cmd:83.2097152010.1 declared resize (member 2) drops stored elements at idx >= nextSize, so a shrink-then-regrow boundary element reads fresh',
+    target: '                  if (idx >= nextSize) store.delete(key);',
+    replacement: '                  if (idx > nextSize) store.delete(key);',
+  },
+  {
+    id: 'curcall2.propertyform-declared-index-shift',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/property',
+    description:
+      'prop:83.2097152033 propertyForm resolves a declared local by its declaration index (movzx si stride 0x16c at 0x54cf0d), not index + 1',
+    target: '        return [...frame.declarations.values()][elementIndex(member)];',
+    replacement: '        return [...frame.declarations.values()][elementIndex(member) + 1];',
   },
  ];
 

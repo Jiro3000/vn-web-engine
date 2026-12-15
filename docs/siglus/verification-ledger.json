@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-15T01:25:16.170Z",
+  "generatedAt": "2026-12-15T01:37:38.186Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -218,7 +218,7 @@
       "understood": 2096,
       "implemented": 2091,
       "statically_verified": 2096,
-      "unit_tested": 1406,
+      "unit_tested": 1452,
       "interaction_tested": 558,
       "mutation_tested": 421,
       "browser_verified": 1279,
@@ -269,7 +269,7 @@
         "understood": 1266,
         "implemented": 1262,
         "statically_verified": 1266,
-        "unit_tested": 848,
+        "unit_tested": 892,
         "interaction_tested": 293,
         "mutation_tested": 222,
         "browser_verified": 791
@@ -285,7 +285,7 @@
         "understood": 395,
         "implemented": 395,
         "statically_verified": 395,
-        "unit_tested": 267,
+        "unit_tested": 269,
         "interaction_tested": 136,
         "mutation_tested": 132,
         "browser_verified": 280
@@ -2122,6 +2122,7 @@
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
         "tests/siglus-display-graphics.test.mjs",
@@ -3479,6 +3480,7 @@
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
         "tests/siglus-display-graphics.test.mjs",
         "tests/siglus-display-masks.test.mjs",
@@ -4447,6 +4449,7 @@
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
         "tests/siglus-display-input.test.mjs",
@@ -5042,6 +5045,7 @@
         "tests/siglus-contracts-object-core.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-masks.test.mjs",
         "tests/siglus-display-stage.test.mjs",
@@ -5625,6 +5629,7 @@
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
         "tests/siglus-display-input.test.mjs",
@@ -6255,6 +6260,7 @@
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
         "tests/siglus-display-graphics.test.mjs",
@@ -8210,6 +8216,7 @@
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
         "tests/siglus-display-graphics.test.mjs",
@@ -8443,6 +8450,7 @@
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
         "tests/siglus-display-graphics.test.mjs",
@@ -8711,6 +8719,7 @@
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
         "tests/siglus-display-graphics.test.mjs",
@@ -81338,7 +81347,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-cur-call-coverage-batch1.test.mjs"
+        "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -87903,7 +87913,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-cur-call-coverage-batch1.test.mjs"
+        "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -88011,7 +88022,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-cur-call-coverage-batch1.test.mjs"
+        "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -111579,7 +111591,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-cur-call-coverage-batch1.test.mjs"
+        "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -123905,7 +123918,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -123975,7 +123990,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -124739,7 +124754,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -124809,7 +124826,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -131695,7 +131712,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -131765,7 +131784,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -131990,7 +132009,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -132060,7 +132081,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -132752,7 +132773,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -132822,7 +132845,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -133398,7 +133421,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -133468,7 +133493,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -133504,7 +133529,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -133574,7 +133601,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -133610,7 +133637,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -133680,7 +133709,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -133717,7 +133746,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -133787,7 +133818,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -133823,7 +133854,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -133893,7 +133926,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -138687,7 +138720,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-cur-call-coverage-batch1.test.mjs"
+        "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -138795,7 +138829,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -138865,7 +138901,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -139437,7 +139473,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -139480,7 +139518,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -139940,7 +139978,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -140010,7 +140050,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -140586,7 +140626,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -140656,7 +140698,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -143891,7 +143933,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -143961,7 +144005,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -143998,7 +144042,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -144068,7 +144114,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -144105,7 +144151,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -144175,7 +144223,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -147021,7 +147069,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -147091,7 +147141,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -149046,7 +149096,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -149116,7 +149168,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -149152,7 +149204,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -149222,7 +149276,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -149258,7 +149312,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -149328,7 +149384,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -149364,7 +149420,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -149434,7 +149492,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -149558,7 +149616,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -149628,7 +149688,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -150441,7 +150501,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -150511,7 +150573,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -155114,7 +155176,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -155157,7 +155221,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -157424,6 +157488,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-hoshiori-pe.test.mjs"
       ],
       "nativeEvidence": [
@@ -160727,7 +160792,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -160797,7 +160864,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -161503,7 +161570,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -161573,7 +161642,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -162089,7 +162158,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -162159,7 +162230,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -162195,7 +162266,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -162265,7 +162338,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -163517,7 +163590,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -163587,7 +163662,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -163623,7 +163698,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -163693,7 +163770,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -163729,7 +163806,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -163799,7 +163878,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -163835,7 +163914,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -163905,7 +163986,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -163942,7 +164023,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-cur-call-coverage-batch1.test.mjs"
+        "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -164049,7 +164131,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -164119,7 +164203,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -164155,7 +164239,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -164225,7 +164311,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -164369,7 +164455,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -164439,7 +164527,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -164475,7 +164563,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -164545,7 +164635,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -164581,7 +164671,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -164651,7 +164743,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -166689,7 +166781,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -166759,7 +166853,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -166795,7 +166889,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -166865,7 +166961,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -167461,7 +167557,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -167531,7 +167629,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -167567,7 +167665,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -167637,7 +167737,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -167673,7 +167773,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -167743,7 +167845,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -168053,7 +168155,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -168123,7 +168227,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -169501,6 +169605,7 @@
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch1.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs",
@@ -169609,6 +169714,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -169806,6 +169912,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -169901,6 +170008,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -170210,6 +170318,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -170314,6 +170423,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -170689,6 +170799,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -170805,6 +170916,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -170921,6 +171033,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -171708,6 +171821,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs"
       ],
       "nativeEvidence": [
@@ -172057,6 +172171,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-hoshiori-pe.test.mjs"
       ],
       "nativeEvidence": [
@@ -172172,6 +172287,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -172421,6 +172537,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -172808,6 +172925,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -173960,6 +174078,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-hoshiori-pe.test.mjs"
       ],
       "nativeEvidence": [
@@ -174717,6 +174836,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-hoshiori-pe.test.mjs"
       ],
       "nativeEvidence": [
@@ -177826,6 +177946,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -178293,6 +178414,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -179206,6 +179328,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -182220,6 +182343,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -182331,6 +182455,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -183911,6 +184036,7 @@
       ],
       "testLinks": [
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -190410,7 +190536,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-cur-call-coverage-batch1.test.mjs"
+        "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -190663,7 +190790,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-cur-call-coverage-batch1.test.mjs"
+        "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -192560,7 +192688,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-cur-call-coverage-batch1.test.mjs"
+        "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -208372,7 +208501,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-cur-call-coverage-batch1.test.mjs"
+        "tests/siglus-cur-call-coverage-batch1.test.mjs",
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -215060,7 +215190,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -215130,7 +215262,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -215932,7 +216064,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-cur-call-coverage-batch2.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -216002,7 +216136,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
