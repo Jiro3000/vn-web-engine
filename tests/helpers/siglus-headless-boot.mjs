@@ -889,6 +889,7 @@ export function createHeadlessPlayer(game, files, getG00Meta, shared = {}) {
     skipTriggerFired: false,
     msgAsyncMode: false,
     msgAsyncModeOnce: false,
+    msgAsyncMode377: false,
     scriptAutoMode: false,
     scriptAutoModeMojiWait: -1,
     scriptAutoModeMinWait: -1,

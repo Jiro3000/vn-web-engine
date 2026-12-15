@@ -208,6 +208,7 @@ export interface SiglusMwndCommandsState {
     backStage?: boolean,
   ) => Promise<number | undefined> | number | undefined;
   releaseUnusedObjectMovies?: () => void;
+  msgAsyncMode377?: boolean;
   renderObjects?: () => Promise<void> | void;
   expandNamae?: (text: string) => string;
   playSystemSound?: (id: number) => Promise<void> | void;
@@ -363,6 +364,14 @@ export async function siglusStageMwndCommand(
       }
       state.pageVoices = [];
       state.pendingText = false;
+      return 0;
+    }
+    if (op === 31) {
+      // MWND async byte (1.1.141.3 0x554a19: mov byte [script+0x377],1;
+      // 1.1.137.0 0x5507f5 at +0x377, 1.1.80.8 0x640afe at +0x347): set
+      // unconditionally, tested by the reveal gate (0x65a79e), cleared at
+      // every message clear (0x55427d).
+      state.msgAsyncMode377 = true;
       return 0;
     }
     if (op === 3) {

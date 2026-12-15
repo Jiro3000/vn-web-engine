@@ -208,6 +208,7 @@ export interface SiglusSyscomCommandsState {
   skipTriggerFired?: boolean;
   msgAsyncMode?: boolean;
   msgAsyncModeOnce?: boolean;
+  msgAsyncMode377?: boolean;
   scriptAutoMode?: boolean;
   scriptAutoModeMojiWait?: number;
   scriptAutoModeMinWait?: number;
@@ -1847,6 +1848,7 @@ export async function siglusSyscomCommand(
     state.scriptFlag10 = false;
     state.skipTriggerArmed = state.skipTriggerFired = false;
     state.msgAsyncMode = state.msgAsyncModeOnce = false;
+    state.msgAsyncMode377 = false;
     state.scriptAutoMode = false;
     state.scriptAutoModeMojiWait = state.scriptAutoModeMinWait = -1;
     state.scriptFlag96 = false;

@@ -706,6 +706,7 @@ export class SiglusPlayer {
   private skipTriggerFired = false;
   private msgAsyncMode = false;
   private msgAsyncModeOnce = false;
+  private msgAsyncMode377 = false;
   private asyncReveal?: Promise<void>;
   private finishAsyncReveal?: () => void;
   private scriptAutoMode = false;
@@ -1856,8 +1857,10 @@ export class SiglusPlayer {
       this.queueMessageAction(() => this.display.append(value));
       return;
     }
-    if (this.msgAsyncMode) {
-      // 1.1.141.3 0x65a79e: async_msg_mode (+0x375) reveals text without blocking the VM.
+    if (this.msgAsyncMode || this.msgAsyncMode377) {
+      // 1.1.141.3 0x65a79e: async_msg_mode (+0x375 cmp at 0x65a79e, MWND
+      // async byte +0x377 cmp at 0x65a7a7) reveals text without blocking
+      // the VM.
       const previous = this.asyncReveal;
       this.trackAsyncReveal(
         (previous ?? Promise.resolve()).then(() => this.revealRun(value, characters, speed, true)),

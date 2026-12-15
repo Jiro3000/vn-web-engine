@@ -98,6 +98,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-save-equivalence.test.mjs',
   'tests/siglus-save-equivalence-harness.test.mjs',
   'tests/siglus-anemoi-save-equivalence.test.mjs',
+  'tests/siglus-hoshiori-save-equivalence.test.mjs',
   'tests/siglus-screen-effects.test.mjs',
   'tests/siglus-effects-mask-frameaction-coverage.test.mjs',
   'tests/siglus-audio-roots-anchors-coverage.test.mjs',
@@ -11801,6 +11802,139 @@ export const MUTATION_CATALOG = [
     description: 'Force the message displayed on load even when the saved +0x37f byte hides it',
     target: 'state.display.setMessageDisplayed(!state.messageHidden && !state.userMessageHidden);',
     replacement: 'state.display.setMessageDisplayed(true);',
+  },
+  {
+    id: 'hoshiori-save.capture-377-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Drop the MWND async byte (+0x377/+0x347, copied at 0x59c945/0x625db5) from the save blob',
+    target: 'msgAsyncMode377: state.msgAsyncMode377 || undefined,',
+    replacement: 'msgAsyncMode377: undefined,',
+  },
+  {
+    id: 'hoshiori-save.restore-377-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description: 'Reset the MWND async byte on load instead of restoring the saved value',
+    target: 'state.msgAsyncMode377 = save.controls?.msgAsyncMode377 ?? false;',
+    replacement: 'state.msgAsyncMode377 = false;',
+  },
+  {
+    id: 'hoshiori-save.mwnd31-noop',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'MWND member 31 no longer sets the async byte (0x554a19/0x5507f5/0x640afe)',
+    target: 'state.msgAsyncMode377 = true;',
+    replacement: "state.msgAsyncMode377 = state.msgAsyncMode377 ?? false;",
+  },
+  {
+    id: 'hoshiori-save.clear-377-keep',
+    file: 'src/engines/siglus/mwnd-flow.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Message clear keeps the MWND async byte instead of zeroing it (0x55427d/0x651088/0x57e708)',
+    target: 'if (state.msgAsyncMode377) state.msgAsyncMode377 = false;',
+    replacement: 'if (state.msgAsyncMode377) state.msgAsyncMode377 = state.msgAsyncMode377;',
+  },
+  {
+    id: 'hoshiori-save.print-gate-377-drop',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Reveal gate ignores the MWND async byte (+0x377 cmp at 0x65a7a7) and blocks',
+    target: 'if (this.msgAsyncMode || this.msgAsyncMode377) {',
+    replacement: 'if (this.msgAsyncMode) {',
+  },
+  {
+    id: 'hoshiori-save.restore-flag96-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Reset gap byte scriptFlag96 (+0x495/+0x48f) on load instead of leaving the live byte untouched',
+    target:
+      'if (save.controls?.scriptFlag96 !== undefined)\n    state.scriptFlag96 = save.controls.scriptFlag96;',
+    replacement: 'state.scriptFlag96 = save.controls?.scriptFlag96 ?? false;',
+  },
+  {
+    id: 'hoshiori-save.restore-flag68-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Reset gap byte scriptFlag68 (+0x49d) on load instead of leaving the live byte untouched',
+    target:
+      'if (save.controls?.scriptFlag68 !== undefined)\n    state.scriptFlag68 = save.controls.scriptFlag68;',
+    replacement: 'state.scriptFlag68 = save.controls?.scriptFlag68 ?? false;',
+  },
+  {
+    id: 'hoshiori-save.restore-flag69-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Reset gap byte scriptFlag69 (+0x49e) on load instead of leaving the live byte untouched',
+    target:
+      'if (save.controls?.scriptFlag69 !== undefined)\n    state.scriptFlag69 = save.controls.scriptFlag69;',
+    replacement: 'state.scriptFlag69 = save.controls?.scriptFlag69 ?? false;',
+  },
+  {
+    id: 'hoshiori-save.restore-flag70-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Reset gap byte scriptFlag70 (+0x49f) on load instead of leaving the live byte untouched',
+    target:
+      'if (save.controls?.scriptFlag70 !== undefined)\n    state.scriptFlag70 = save.controls.scriptFlag70;',
+    replacement: 'state.scriptFlag70 = save.controls?.scriptFlag70 ?? false;',
+  },
+  {
+    id: 'hoshiori-save.restore-hideonoff-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Reset gap dword scriptMouseCursorHideOnoff (+0x364) on load instead of leaving it live',
+    target:
+      'if (save.controls?.scriptMouseCursorHideOnoff !== undefined)\n    state.scriptMouseCursorHideOnoff = save.controls.scriptMouseCursorHideOnoff;',
+    replacement:
+      'state.scriptMouseCursorHideOnoff = save.controls?.scriptMouseCursorHideOnoff ?? -1;',
+  },
+  {
+    id: 'hoshiori-save.restore-hidetime-reset',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Reset gap dword scriptMouseCursorHideTime (+0x368) on load instead of leaving it live',
+    target:
+      'if (save.controls?.scriptMouseCursorHideTime !== undefined)\n    state.scriptMouseCursorHideTime = save.controls.scriptMouseCursorHideTime;',
+    replacement:
+      'state.scriptMouseCursorHideTime = save.controls?.scriptMouseCursorHideTime ?? -1;',
+  },
+  {
+    id: 'hoshiori-save.capture-quake-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Drop quakeStopped (tail pos27: +0x454/+0x48e/+0x494) from the save blob',
+    target: 'quakeStopped: state.quakeStopped || undefined,',
+    replacement: 'quakeStopped: undefined,',
+  },
+  {
+    id: 'hoshiori-save.capture-cg-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Drop cgTableDisabled (tail pos28: +0x455/+0x490/+0x496) from the save blob',
+    target: 'cgTableDisabled: state.cgTableDisabled || undefined,',
+    replacement: 'cgTableDisabled: undefined,',
+  },
+  {
+    id: 'hoshiori-save.capture-autosave-drop',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'player/save-equivalence-harness',
+    description:
+      'Drop scriptAutoSavePointDisabled (tail pos30: +0x457/+0x492/+0x498) from the save blob',
+    target: 'scriptAutoSavePointDisabled: state.scriptAutoSavePointDisabled || undefined,',
+    replacement: 'scriptAutoSavePointDisabled: undefined,',
   },
 ];
 

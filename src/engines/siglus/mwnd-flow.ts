@@ -30,6 +30,7 @@ export interface SiglusMwndFlowState {
   // Message-clear / voice-stop state.
   msgAsyncMode?: boolean;
   msgAsyncModeOnce?: boolean;
+  msgAsyncMode377?: boolean;
   autoModeMojiCnt?: number;
   voiceAutoWaitBypassWindow?: number;
   lastKoeNo?: number;
@@ -128,12 +129,15 @@ export function siglusShouldDisableReadSkip(
 
 /**
  * Native 1.1.141.3 0x55424e message clear: resets the fired skip trigger
- * (+0x1a5 at 0x554294), clears the one-shot async word at +0x375 only when
- * the once flag (+0x376 at 0x554276) is set (0x554286), and zeroes the
- * auto-mode character count (+0x360 at 0x5542f4).
+ * (+0x1a5 at 0x554294), clears the MWND async byte at +0x377 unconditionally
+ * (0x55427d; 1.1.137.0 0x651088, 1.1.80.8 0x57e708 at +0x347), clears the
+ * one-shot async word at +0x375 only when the once flag (+0x376 at 0x554276)
+ * is set (0x554286), and zeroes the auto-mode character count (+0x360 at
+ * 0x5542f4).
  */
 export function clearSiglusMessageWaitState(state: SiglusMwndFlowState, window: number): void {
   state.skipTriggerFired = false;
+  if (state.msgAsyncMode377) state.msgAsyncMode377 = false;
   if (state.msgAsyncModeOnce) {
     state.msgAsyncMode = false;
     state.msgAsyncModeOnce = false;

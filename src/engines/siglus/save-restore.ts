@@ -89,7 +89,18 @@ export function siglusPersistGalleryFlags(state: SiglusSaveRestoreState): void {
  * (+0x34c..+0x355, +0x370, +0x374..+0x381 except +0x376, +0x38c/+0x38d,
  * +0x494..+0x498, +0x49a -- reads at 0x5a94dd..0x5a96b4) into the save
  * stream, leaving the gaps (+0x358/+0x35c waits, +0x376 one-shot async,
- * +0x499 key-wait disable) untouched by a load.
+ * +0x499 key-wait disable) untouched by a load. The same 31-field copy
+ * sequence exists in 1.1.137.0 (serializer 0x59c7e0: reads at 0x59c864
+ * for +0x34c through 0x59ca8c for +0x494, the MWND async byte +0x377 read
+ * at 0x59c945) and in 1.1.80.8 (serializer 0x625c50: reads at 0x625cd4
+ * for +0x31c through 0x625efc for +0x459, the MWND async byte at +0x347
+ * read at 0x625db5), with the struct shifted by -0x30 in the first block
+ * and the tail block at +0x454..+0x459. The gap bytes between the copied
+ * fields differ per revision (+0x495/+0x499 in 1.1.141.3, +0x48f/+0x493
+ * in 1.1.137.0, +0x458 in 1.1.80.8) but are never copied: scriptFlag96,
+ * scriptFlag68/69/70, the mouse-cursor-hide onoff/time pair (+0x364/
+ * +0x368) and keyWaitDisabled all stay live across a load. Legacy web
+ * blobs that carry those gap fields still restore them when present.
  * The IndexedDB slot store and the localStorage keys (':options',
  * ':play-time', ':read', ':gallery') are the browser adaptations of
  * the native save/system files; no native VA exists for those keys.
@@ -179,6 +190,7 @@ export interface PlayerSave {
     scriptFlag10?: boolean;
     scriptAutoMode?: boolean;
     msgAsyncMode?: boolean;
+    msgAsyncMode377?: boolean;
     scriptMwndOpenAnimeForce?: boolean;
     mouseMoveByKeyDisabled?: boolean;
     skipTriggerArmed?: boolean;
@@ -398,6 +410,7 @@ export interface SiglusSaveRestoreState {
   skipTriggerFired: boolean;
   msgAsyncMode: boolean;
   msgAsyncModeOnce: boolean;
+  msgAsyncMode377: boolean;
   scriptAutoMode: boolean;
   scriptAutoModeMojiWait: number;
   scriptAutoModeMinWait: number;
@@ -780,7 +793,6 @@ export function siglusCaptureSave(
       endMsgByKeyDisabled: state.endMsgByKeyDisabled || undefined,
       scriptMessageNowait: state.scriptMessageNowait || undefined,
       joypadModeOverride: state.joypadModeOverride === -1 ? undefined : state.joypadModeOverride,
-      scriptFlag96: state.scriptFlag96 || undefined,
       // Native 1.1.141.3 flag-block serializer 0x5a9470 copies these live
       // bytes into the save stream: scriptFlag10 +0x49a (read 0x5a96b4),
       // scriptAutoMode +0x355 (0x5a9564), msgAsyncMode +0x375 (0x5a9591),
@@ -788,10 +800,19 @@ export function siglusCaptureSave(
       // (0x5a95fa), mouseMoveByKeyDisabled +0x38d (0x5a9663), messageHidden
       // +0x37f (0x5a9618). The neighbouring waits (+0x358/+0x35c), the
       // one-shot async byte (+0x376) and keyWaitDisabled (+0x499) fall in
-      // the gaps of that copy sequence and are NOT saved natively.
+      // the gaps of that copy sequence and are NOT saved natively. The
+      // same gaps hold in 1.1.137.0 (serializer 0x59c7e0) and 1.1.80.8
+      // (serializer 0x625c50, -0x30 first block): scriptFlag96 (+0x495/
+      // +0x48f), scriptFlag68/69/70 (+0x49d..+0x49f) and the cursor-hide
+      // pair (+0x364/+0x368) are never copied either, so they are not
+      // captured here (legacy blobs still restore them when present).
       scriptFlag10: state.scriptFlag10 || undefined,
       scriptAutoMode: state.scriptAutoMode || undefined,
       msgAsyncMode: state.msgAsyncMode || undefined,
+      // MWND async byte +0x377 (read at 0x5a95a0 in 1.1.141.3, at 0x59c945
+      // in 1.1.137.0, at +0x347 read 0x625db5 in 1.1.80.8): set by MWND
+      // member 31, tested by the reveal gate, cleared at message clear.
+      msgAsyncMode377: state.msgAsyncMode377 || undefined,
       scriptMwndOpenAnimeForce: state.scriptMwndOpenAnimeForce || undefined,
       mouseMoveByKeyDisabled: state.mouseMoveByKeyDisabled || undefined,
       skipTriggerArmed: state.skipTriggerArmed || undefined,
@@ -808,13 +829,6 @@ export function siglusCaptureSave(
       scriptKoeDontStopOff: state.scriptKoeDontStopOff || undefined,
       scriptBgmFade: state.scriptBgmFade || undefined,
       scriptMsgBackDispOff: state.scriptMsgBackDispOff || undefined,
-      scriptFlag68: state.scriptFlag68 || undefined,
-      scriptFlag69: state.scriptFlag69 || undefined,
-      scriptFlag70: state.scriptFlag70 || undefined,
-      scriptMouseCursorHideOnoff:
-        state.scriptMouseCursorHideOnoff === -1 ? undefined : state.scriptMouseCursorHideOnoff,
-      scriptMouseCursorHideTime:
-        state.scriptMouseCursorHideTime === -1 ? undefined : state.scriptMouseCursorHideTime,
       scriptMouseCursorForceHidden: state.scriptMouseCursorForceHidden || undefined,
       lastKoeNo: state.lastKoeNo >= 0 ? state.lastKoeNo : undefined,
       lastKoeChar: state.lastKoeNo >= 0 ? state.lastKoeChar : undefined,
@@ -1082,7 +1096,11 @@ export async function siglusRestoreSave(
   state.skipAllowed = save.controls?.controlSkip ?? true;
   state.skipUnreadOverride = save.controls?.skipUnread;
   state.joypadModeOverride = save.controls?.joypadModeOverride ?? -1;
-  state.scriptFlag96 = save.controls?.scriptFlag96 ?? false;
+  // Gap byte +0x495 (+0x48f in 1.1.137.0): never copied by the flag-block
+  // serializer, so a load leaves the live value untouched unless a legacy
+  // web blob carries the field.
+  if (save.controls?.scriptFlag96 !== undefined)
+    state.scriptFlag96 = save.controls.scriptFlag96;
   state.scriptFlag10 = save.controls?.scriptFlag10 ?? false;
   state.mouseMoveByKeyDisabled = save.controls?.mouseMoveByKeyDisabled ?? false;
   state.mouseCursorNo = save.controls?.mouseCursorNo ?? 0;
@@ -1131,11 +1149,19 @@ export async function siglusRestoreSave(
   state.audio.setScriptBgmFade?.(state.scriptBgmFade);
   state.scriptMsgBackDispOff = save.controls?.scriptMsgBackDispOff ?? false;
   state.scriptFlag30 = save.controls?.scriptFlag30 ?? false;
-  state.scriptFlag68 = save.controls?.scriptFlag68 ?? false;
-  state.scriptFlag69 = save.controls?.scriptFlag69 ?? false;
-  state.scriptFlag70 = save.controls?.scriptFlag70 ?? false;
-  state.scriptMouseCursorHideOnoff = save.controls?.scriptMouseCursorHideOnoff ?? -1;
-  state.scriptMouseCursorHideTime = save.controls?.scriptMouseCursorHideTime ?? -1;
+  // Gap bytes +0x49d..+0x49f and +0x364/+0x368: outside the serializer
+  // copy sequence in every revision, so legacy values restore only when
+  // present; otherwise the live bytes survive the load untouched.
+  if (save.controls?.scriptFlag68 !== undefined)
+    state.scriptFlag68 = save.controls.scriptFlag68;
+  if (save.controls?.scriptFlag69 !== undefined)
+    state.scriptFlag69 = save.controls.scriptFlag69;
+  if (save.controls?.scriptFlag70 !== undefined)
+    state.scriptFlag70 = save.controls.scriptFlag70;
+  if (save.controls?.scriptMouseCursorHideOnoff !== undefined)
+    state.scriptMouseCursorHideOnoff = save.controls.scriptMouseCursorHideOnoff;
+  if (save.controls?.scriptMouseCursorHideTime !== undefined)
+    state.scriptMouseCursorHideTime = save.controls.scriptMouseCursorHideTime;
   state.scriptMouseCursorForceHidden = save.controls?.scriptMouseCursorForceHidden ?? false;
   state.mwndWindowOverrides?.clear();
   for (const [win, ov] of save.mwndWindowOverrides ?? []) {
@@ -1158,6 +1184,9 @@ export async function siglusRestoreSave(
   state.skipTriggerArmed = save.controls?.skipTriggerArmed ?? false;
   state.skipTriggerFired = false;
   state.msgAsyncMode = save.controls?.msgAsyncMode ?? false;
+  // MWND async byte +0x377 (copied at 0x5a95a0 / 0x59c945 / +0x347 at
+  // 0x625db5): restored from the blob like msgAsyncMode.
+  state.msgAsyncMode377 = save.controls?.msgAsyncMode377 ?? false;
   state.scriptAutoMode = save.controls?.scriptAutoMode ?? false;
   state.scriptMwndOpenAnimeForce = save.controls?.scriptMwndOpenAnimeForce ?? false;
   state.localExtraSwitches.clear();

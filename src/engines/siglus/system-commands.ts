@@ -164,6 +164,7 @@ export interface SiglusSystemCommandsState {
   keyWaitDisabled?: boolean;
   msgAsyncMode?: boolean;
   msgAsyncModeOnce?: boolean;
+  msgAsyncMode377?: boolean;
   timeStopped?: boolean;
   scriptFont?: ScriptFontOverride;
   joypadModeOverride?: number;
