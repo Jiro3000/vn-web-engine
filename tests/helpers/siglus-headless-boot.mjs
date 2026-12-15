@@ -440,6 +440,13 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
       style: {},
       addEventListener() {},
       removeEventListener() {},
+      // Real stage is an HTMLCanvasElement: syscom dialog handlers refocus
+      // it after modal dialogs (syscom-commands.ts) and pointer input
+      // captures on it (display-input.ts). Missing focus() threw
+      // "state.display.stage.focus is not a function" on syscom 138/140/142.
+      focus() {},
+      setPointerCapture() {},
+      releasePointerCapture() {},
       getBoundingClientRect: () => ({left: 0, top: 0, width, height}),
     },
     async prepare() {},
@@ -982,10 +989,20 @@ export function createHeadlessPlayer(game, files, getG00Meta, shared = {}) {
       syncScale: true,
     },
     moviePlayer: 'wmp',
+    // Real SiglusConfiguration surface (configuration.ts): syscom
+    // 138/140/142 call screen/autoMode/font, movie-player and joypad
+    // config call moviePlayer/joypad, shareCapture/pickCaptureBmp for
+    // capture sharing. A no-op stub is a cancelled dialog (apply never
+    // fires); the stale openScreen/openFont/openMovie names threw
+    // "configuration.screen is not a function" on __sys_config_system.
     configuration: {
-      openScreen: async () => undefined,
-      openFont: async () => undefined,
-      openMovie: async () => undefined,
+      screen: async () => undefined,
+      autoMode: async () => undefined,
+      font: async () => undefined,
+      moviePlayer: async () => undefined,
+      joypad: async () => undefined,
+      shareCapture: async () => undefined,
+      pickCaptureBmp: async () => undefined,
     },
     systemCounters: new Map(),
     sceneCounters: new Map(),

@@ -46,6 +46,11 @@ import {
   makeSweepDelay,
   SWEEP_FRAME_SLICE_MS,
 } from './siglus-sweep-clock.mjs';
+// Shared WebGL2 snapshot evaluator (intEvent eval leaf 0x5d3d40, effect
+// compose 0x637ef0, draw-order comparator 0x6143c0; verified 1.1.141.3):
+// evaluates every live stage map, partitions it, and hit-probes buttons
+// without rendering anything.
+import {evaluateWebGlSnapshot} from './siglus-corpus-sweep.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const PROFILE_PATH = path.join(REPO_ROOT, 'tools/siglus-profiles/anemoi.json');
@@ -362,41 +367,144 @@ async function runAssetPhase(files, absPaths, game) {
         const bytes = await src.read();
         const dbs = new SiglusDbs(bytes);
         if (dbs.rowCount < 0 || dbs.columnCount < 0) throw new Error('negative dimensions');
+        // Deep lookup validation (native scans 0x5b9e00 get_num / 0x5b9eb0
+        // get_str / 0x55fd89 check_column_no / 0x5ca130 find_str): every
+        // column's checkColumn must match its full type dword, every row
+        // must self-find, and find_num/find_str must return the first row
+        // (in native scan order, sentinel rowId -1 included) holding the
+        // cell value. ASCII case-swap only: native fold leaf 0x6bbaf0 maps
+        // U+0041..U+005A, so JS Unicode uppercasing (e.g. beta) is not a
+        // valid probe.
+        for (const col of dbs.columns) {
+          const expect = col.typeCode === 0x56 ? 1 : col.typeCode === 0x53 ? 2 : 0;
+          if (dbs.checkColumn(col.id) !== expect)
+            throw new Error(`checkColumn(${col.id}) mismatch`);
+        }
+        if (dbs.checkColumn(999999) !== 0) throw new Error('checkColumn(missing) != 0');
+        const swapAsciiCase = (s) =>
+          s.replace(/[a-zA-Z]/g, (c) =>
+            c >= 'a' && c <= 'z' ? c.toUpperCase() : c.toLowerCase(),
+          );
+        for (let r = 0; r < dbs.rowCount; r++) {
+          const rowId = dbs.rowIds[r];
+          if (!dbs.hasRow(rowId)) throw new Error(`hasRow(${rowId}) false`);
+          for (const col of dbs.columns) {
+            if (col.typeCode === 0x56) {
+              const v = dbs.getNum(rowId, col.id);
+              if (!Number.isFinite(v)) throw new Error(`getNum(${rowId},${col.id}) non-finite`);
+              let expected = -1;
+              for (let q = 0; q < dbs.rowCount; q++) {
+                if (dbs.getNum(dbs.rowIds[q], col.id) === v) {
+                  expected = dbs.rowIds[q];
+                  break;
+                }
+              }
+              if (dbs.findNum(col.id, v) !== expected)
+                throw new Error(`findNum(${col.id},${v}) != first-match ${expected}`);
+            } else if (col.typeCode === 0x53) {
+              const s = dbs.getStr(rowId, col.id);
+              if (!s) continue;
+              let expected = -1;
+              for (let q = 0; q < dbs.rowCount; q++) {
+                if (dbs.getStr(dbs.rowIds[q], col.id) === s) {
+                  expected = dbs.rowIds[q];
+                  break;
+                }
+              }
+              if (dbs.findStr(col.id, s, true) !== expected)
+                throw new Error(`findStr(${col.id}) != first-match ${expected}`);
+              if (dbs.findStr(col.id, swapAsciiCase(s), false) === -1)
+                throw new Error(`findStr CI(${col.id}) self-miss`);
+            }
+          }
+        }
         report.dbs.ok++;
       } else if (key.endsWith('.cgm')) {
         report.cgm.total++;
         const bytes = await src.read();
         const tbl = parseCgTable(bytes);
-        report.cgm.entries += tbl.entries.length;
+        const seen = new Set();
+        for (const entry of tbl.entries) {
+          if (!entry.name) throw new Error('CGM entry with empty name');
+          if (entry.flagNo < 0) throw new Error(`CGM entry ${entry.name} negative flagNo`);
+          const lower = entry.name.toLowerCase();
+          if (seen.has(lower)) throw new Error(`CGM duplicate entry ${entry.name}`);
+          seen.add(lower);
+          report.cgm.entries++;
+          // CG names resolve to g00/<name>.g00 on disk (native 0x636220
+          // loader resolution mirrored by siglusObjectGraphic).
+          if (!files.has(`g00/${lower}.g00`) && !files.has(`g00/${entry.name}.g00`))
+            throw new Error(`CGM entry ${entry.name} has no g00 file`);
+        }
         report.cgm.ok++;
-      } else if (key.endsWith('.tct')) {
+      } else if (key.endsWith('.tct') || key.endsWith('.tcr')) {
+        // anemoi ships its tone curves as dat/tcdata.tcr (Gameexe
+        // TONECURVE_FILE, display.ts prepareToneCurves); native loader
+        // 0x6b30f0 reads the same record format under either extension.
         report.tct.total++;
         const bytes = await src.read();
         const curves = readSiglusToneCurves(bytes);
+        if (curves.size === 0) throw new Error('no tone curves parsed');
+        for (const [slot, curve] of curves) {
+          if (curve.channels.length !== 3 || curve.channels.some((ch) => ch.length !== 256))
+            throw new Error(`tone curve ${slot} bad channel sizes`);
+          if (!Number.isFinite(curve.monochrome) || curve.monochrome < 0 || curve.monochrome > 1)
+            throw new Error(`tone curve ${slot} monochrome out of range`);
+        }
         report.tct.slots += curves.size;
         report.tct.ok++;
       } else if (key.endsWith('.gan')) {
         report.gan.total++;
         const bytes = await src.read();
         const seqs = readGan(bytes);
+        if (seqs.length === 0) throw new Error('0 GAN sequences');
+        for (const seq of seqs) {
+          if (seq.length === 0) throw new Error('empty GAN sequence');
+          for (const frame of seq) {
+            if (
+              ![frame.pattern, frame.x, frame.y, frame.alpha, frame.duration].every(
+                Number.isFinite,
+              )
+            )
+              throw new Error('GAN non-finite frame field');
+            if (frame.pattern < 0 || frame.duration < 0)
+              throw new Error('GAN negative pattern/duration');
+            if (frame.alpha < 0 || frame.alpha > 255) throw new Error('GAN alpha out of range');
+          }
+        }
         report.gan.sequences += seqs.length;
         report.gan.ok++;
       } else if (key.endsWith('.ovk')) {
         report.ovk.total++;
         const idx = await ovkIndex(src);
+        // Every entry's payload header must decode to OggS under its own
+        // XOR key (sound.ts readOvk: key = byte0 ^ 0x4f, BE dword
+        // 0x4f676753; native voice-bank load 0x611370 -> 0x6c73b0).
+        // Read the bank once and check entry headers in memory.
+        const bank = await src.read();
         for (const [id, entry] of idx) {
           if (entry.offset < 0 || entry.size < 0 || entry.offset + entry.size > src.size) {
             throw new Error(
               `OVK entry ${id} out of bounds (${entry.offset}+${entry.size} > ${src.size})`,
             );
           }
+          if (entry.size < 4) throw new Error(`OVK entry ${id} size ${entry.size} < OggS header`);
+          const keyByte = bank[entry.offset] ^ 0x4f;
+          const magic = String.fromCharCode(
+            bank[entry.offset] ^ keyByte,
+            bank[entry.offset + 1] ^ keyByte,
+            bank[entry.offset + 2] ^ keyByte,
+            bank[entry.offset + 3] ^ keyByte,
+          );
+          if (magic !== 'OggS') throw new Error(`OVK entry ${id} bad magic ${JSON.stringify(magic)}`);
         }
         report.ovk.entries += idx.size;
         report.ovk.ok++;
       } else if (key.endsWith('.owp')) {
         report.owp.total++;
-        const head = await src.read(0, Math.min(src.size, 64));
-        const decoded = decodeOwp(head.slice());
+        // Full-stream XOR decode (sound.ts decodeOwp), not just the head:
+        // the key derived from byte 0 must yield OggS at bytes 0..3.
+        const decoded = decodeOwp(await src.read());
         const magic = String.fromCharCode(decoded[0], decoded[1], decoded[2], decoded[3]);
         if (magic !== 'OggS') throw new Error(`unexpected OWP magic: ${JSON.stringify(magic)}`);
         report.owp.ok++;
@@ -408,6 +516,16 @@ async function runAssetPhase(files, absPaths, game) {
           throw new Error(`invalid OMV dims ${hdr.width}x${hdr.height}`);
         const {index, stream} = await SiglusOmvIndex.open(src, hdr, prefix);
         if (!index || !stream || hdr.frames <= 0) throw new Error(`0 OMV frames`);
+        // Page/frame index integrity is proven by loading the first frame
+        // run (Ogg page serials, packet counts, keyframe flags; native
+        // loader 0x6f67f0 index walk) and bounding every keyframe.
+        await index.load(0, 0);
+        if (!index.packet(0)?.length) throw new Error('OMV packet 0 empty');
+        for (let i = 0; i < hdr.frames; i++) {
+          const kf = index.keyframes[i];
+          if (!Number.isInteger(kf) || kf < 0 || kf > i)
+            throw new Error(`OMV keyframe[${i}]=${kf} out of bounds`);
+        }
         report.omv.ok++;
       } else if (key.endsWith('.wmv')) {
         report.wmv.total++;
@@ -423,7 +541,7 @@ async function runAssetPhase(files, absPaths, game) {
         ? report.dbs
         : key.endsWith('.cgm')
           ? report.cgm
-          : key.endsWith('.tct')
+          : key.endsWith('.tct') || key.endsWith('.tcr')
             ? report.tct
             : key.endsWith('.gan')
               ? report.gan
@@ -448,9 +566,15 @@ async function runAssetPhase(files, absPaths, game) {
     else report.bgmTable.missing.push(`${name} -> bgm/${fileStem}.*`);
   }
 
-  // Full G00 decode validation across all 3,489 files (uses WASM LZ — fast!)
+  // Full G00 decode validation across every shipped file (uses WASM LZ):
+  // EVERY cut of EVERY atlas is expanded in both channel orders (native
+  // file-set leaf 0x6f1150 / atlas leaf 0x6f1420, Type 2 C_g00::set_data
+  // 0x6f11f6), not just cut 0. Type 3 atlases carry XOR-cycled JPEG data
+  // (jpeg() SOI check, never frame()); type >= 4 loads as an empty
+  // resource natively and must report 0 cuts with frame() rejecting.
   const g00Keys = [...files.keys()].filter((k) => k.endsWith('.g00')).sort();
   report.g00.total = g00Keys.length;
+  report.g00.cuts = 0;
   for (let i = 0; i < g00Keys.length && i < G00_LIMIT; i++) {
     const key = g00Keys[i];
     report.g00.checked++;
@@ -460,11 +584,47 @@ async function runAssetPhase(files, absPaths, game) {
       report.g00.types[type] = (report.g00.types[type] ?? 0) + 1;
       const res = decodeG00(bytes);
       if (res.width <= 0 || res.height <= 0) throw new Error(`bad dims ${res.width}x${res.height}`);
-      if (res.count <= 0) throw new Error(`0 cuts`);
       const img = new G00Image(res);
-      const f = img.frame(0);
-      if (f.width < 0 || f.height < 0) throw new Error(`negative frame dims`);
-      if (f.bgra.length !== f.width * f.height * 4) throw new Error(`bgra len mismatch`);
+      if (type === 3) {
+        const jpg = img.jpeg();
+        if (jpg.length < 2 || jpg[0] !== 0xff || jpg[1] !== 0xd8)
+          throw new Error('Type 3 G00 has no JPEG SOI');
+        report.g00.ok++;
+        continue;
+      }
+      if (type >= 4) {
+        if (res.count !== 0) throw new Error(`type >= 4 count ${res.count} != 0`);
+        let threw = false;
+        try {
+          img.frame(0);
+        } catch {
+          threw = true;
+        }
+        if (!threw) throw new Error('type >= 4 frame(0) must reject');
+        report.g00.ok++;
+        continue;
+      }
+      if (res.count <= 0) throw new Error(`0 cuts`);
+      for (let cut = 0; cut < res.count; cut++) {
+        const f = img.frame(cut);
+        if (f.width < 0 || f.height < 0) throw new Error(`negative frame dims cut ${cut}`);
+        if (f.bgra.length !== f.width * f.height * 4)
+          throw new Error(`bgra len mismatch cut ${cut}`);
+        if (![f.x, f.y, f.centerX, f.centerY].every(Number.isFinite))
+          throw new Error(`non-finite geometry cut ${cut}`);
+        if (f.contentBounds && !f.contentBounds.every(Number.isFinite))
+          throw new Error(`non-finite content bounds cut ${cut}`);
+        const rgba = img.rgbaFrame(cut).rgba;
+        if (rgba.length !== f.width * f.height * 4) throw new Error(`rgba len mismatch cut ${cut}`);
+        // BGRA<->RGBA relation must be an exact red/blue swap (native
+        // swapRedBlue in the RGBA expansion leaf, g00.ts).
+        if (
+          f.bgra.length > 0 &&
+          !(f.bgra[0] === rgba[2] && f.bgra[1] === rgba[1] && f.bgra[2] === rgba[0] && f.bgra[3] === rgba[3])
+        )
+          throw new Error(`BGRA/RGBA swap mismatch cut ${cut}`);
+        report.g00.cuts++;
+      }
       report.g00.ok++;
     } catch (err) {
       report.g00.failures.push(`${key}: ${err?.message ?? err}`);
@@ -682,6 +842,13 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
       style: {},
       addEventListener() {},
       removeEventListener() {},
+      // Real stage is an HTMLCanvasElement: syscom dialog handlers refocus
+      // it after modal dialogs (syscom-commands.ts) and pointer input
+      // captures on it (display-input.ts). Missing focus() threw
+      // "state.display.stage.focus is not a function" on syscom 138/140/142.
+      focus() {},
+      setPointerCapture() {},
+      releasePointerCapture() {},
       getBoundingClientRect: () => ({left: 0, top: 0, width, height}),
     },
     async prepare() {},
@@ -1228,10 +1395,20 @@ function createHeadlessPlayer(
       syncScale: true,
     },
     moviePlayer: 'wmp',
+    // Real SiglusConfiguration surface (configuration.ts): syscom
+    // 138/140/142 call screen/autoMode/font, movie-player and joypad
+    // config call moviePlayer/joypad, shareCapture/pickCaptureBmp for
+    // capture sharing. A no-op stub is a cancelled dialog (apply never
+    // fires); the stale openScreen/openFont/openMovie names threw
+    // "configuration.screen is not a function" on __sys_config_system.
     configuration: {
-      openScreen: async () => undefined,
-      openFont: async () => undefined,
-      openMovie: async () => undefined,
+      screen: async () => undefined,
+      autoMode: async () => undefined,
+      font: async () => undefined,
+      moviePlayer: async () => undefined,
+      joypad: async () => undefined,
+      shareCapture: async () => undefined,
+      pickCaptureBmp: async () => undefined,
     },
     systemCounters: new Map(),
     sceneCounters: new Map(),
@@ -1470,6 +1647,8 @@ async function runSceneUnit(
     verifySaveAtPage = 0,
     onPageWait,
     backlogJumpDialog = false,
+    webglSnapshots = false,
+    maxPollTicks = 600,
   },
 ) {
   const player = createHeadlessPlayer(game, files, getG00Meta, shared);
@@ -1565,10 +1744,12 @@ async function runSceneUnit(
   // tick frame actions per slice (timewait 54/55, native 0x54ffec/
   // 0x550057) busy-spin inside one wall-clock window and burn the poll
   // budget. See tools/siglus-sweep-clock.mjs. Installed around the run
-  // below and restored in its finally; the 600-tick cap is unchanged.
+  // below and restored in its finally; the poll cap (default 600 ticks,
+  // raised by deep minigame runs that must span many timer turns) applies.
   const frameClock = createSweepFrameClock();
+  const webgl = {snapshots: 0, quads: 0, probes: 0, violations: [], errors: []};
   const pollTickLimit = () => {
-    if (pollTicks > 600) {
+    if (pollTicks > maxPollTicks) {
       stoppedReason = 'maxPollTicks';
       player.controller.abort(new Error('SWEEP_LIMIT'));
     }
@@ -1619,6 +1800,23 @@ async function runSceneUnit(
     // still aborts at the unchanged 600-poll cap.
     pollTicks = 0;
     if (onPageWait) await onPageWait(player, pages);
+    if (webglSnapshots) {
+      // WebGL2 snapshot validation at the input wait (structural only):
+      // evaluate every live stage map through the native intEvent/effect
+      // pipeline (0x5d3d40 / 0x637ef0), partition by draw order
+      // (0x6143c0), and hit-probe buttons. No frame is rendered.
+      const snap = evaluateWebGlSnapshot(player, {
+        now: performance.now(),
+        width: player.display?.width ?? 1920,
+        height: player.display?.height ?? 1080,
+        label: `${scene}@page${pages}`,
+      });
+      webgl.snapshots += snap.snapshots;
+      webgl.quads += snap.quads;
+      webgl.probes += snap.probes;
+      webgl.violations.push(...snap.violations);
+      webgl.errors.push(...snap.errors);
+    }
     if (verifySaveAtPage > 0 && pages === verifySaveAtPage) {
       const origWait = player.waitAtPage;
       const origNow = performance.now.bind(performance);
@@ -1830,6 +2028,7 @@ async function runSceneUnit(
     saveDiffFailures,
     nanViolations,
     excallLeaks,
+    webgl,
     unhandledCmds: player.unhandledCommands.size,
     unhandledProps: player.unhandledProperties.size,
   };
@@ -2584,7 +2783,7 @@ async function main() {
       `  OVK=${a.ovk.ok}/${a.ovk.total} (${a.ovk.entries} voices) | OWP=${a.owp.ok}/${a.owp.total} | BGMTable=${a.bgmTable.ok}/${a.bgmTable.total} | OMV=${a.omv.ok}/${a.omv.total} | WMV=${a.wmv.ok}/${a.wmv.total}`,
     );
     console.log(
-      `  G00=${a.g00.ok}/${a.g00.checked} (of ${a.g00.total}, types: t0=${a.g00.types[0]}, t1=${a.g00.types[1]}, t2=${a.g00.types[2]}) | ${a.elapsedMs}ms`,
+      `  G00=${a.g00.ok}/${a.g00.checked} (of ${a.g00.total}, types: t0=${a.g00.types[0] ?? 0}, t1=${a.g00.types[1] ?? 0}, t2=${a.g00.types[2] ?? 0}, t3=${a.g00.types[3] ?? 0}, cuts=${a.g00.cuts ?? 0}) | ${a.elapsedMs}ms`,
     );
     for (const [k, bucket] of Object.entries(a)) {
       if (bucket?.failures?.length) {
@@ -2766,41 +2965,172 @@ async function main() {
       console.log(`  [LEAK] ${l.scene}: ${l.leaks.join(', ')}`);
   }
 
-  // Phase B3: Minigames Sweep
+  // Phase B3: Deep multi-turn minigame stress (HHP, UMA Race, Koyomi, BBS).
+  // Direct-entry runs cycle three button-choice policies with scripted
+  // pointer/key/wheel input, a raised consecutive-poll budget (minigame
+  // score/timer loops tick on frame slices via timewait 0x54ffec), WebGL2
+  // snapshot evaluation at every page wait, and mid-minigame
+  // captureSave/restoreSave equivalence at page waits. Natural-entry runs
+  // then enter the same flows from their real story callers
+  // (101_ヘビヘビパニック0001 -> ___mng_hhp*, 100_uma0000/001_シナリオフロー
+  // -> ___mng_urace*, 050_小詠play05/07 -> 102_*ミニゲーム, 110_掲示板 via
+  // 001_シナリオフロー), proving the minigame returns control to the
+  // caller story with no new missing graphics in context.
   if (flagAll || flagMinigames) {
-    console.log('\n=== PHASE B3: Exhaustive Minigame Sweep (HHP, UMA Race, Koyomi, BBS) ===');
+    console.log('\n=== PHASE B3: Deep Minigame Sweep (HHP, UMA Race, Koyomi, BBS) ===');
     const t0 = Date.now();
     const mngScenes = game.pack.sceneNames.filter(
       (s) => s.startsWith('___mng_') || s.startsWith('102_') || s === '110_掲示板',
     );
+    const mngSet = new Set(mngScenes.map((s) => s.toLowerCase()));
     const runtimeErrors = [];
     const nanErrors = [];
+    const saveDiffs = [];
+    const webglErrors = [];
+    const webglViolations = [];
+    const naturalMissing = [];
     let totalCmds = 0;
+    let runs = 0;
+    let snapshots = 0;
+    let quads = 0;
+    let probes = 0;
+    let saveChecks = 0;
 
+    const policies = [
+      {choicePick: 0, verifySaveAtPage: 3},
+      {choicePick: 1, verifySaveAtPage: 6},
+      {choicePick: 2, verifySaveAtPage: 0},
+    ];
+    const directVisited = {};
     for (const sc of mngScenes) {
-      const r = await runSceneUnit(game, files, getG00Meta, shared, {
-        scene: sc,
-        maxCommands: 15000,
-        maxPages: 40,
-        timeoutMs: 1000,
-        scriptedInput: true,
-      });
-      totalCmds += r.cmds;
-      if (r.runtimeError) runtimeErrors.push({scene: sc, err: r.runtimeError.split('\n')[0]});
-      nanErrors.push(...r.nanViolations);
+      for (const policy of policies) {
+        const visitedBefore = new Set(shared.scenesVisited);
+        const r = await runSceneUnit(game, files, getG00Meta, shared, {
+          scene: sc,
+          choicePick: policy.choicePick,
+          verifySaveAtPage: policy.verifySaveAtPage,
+          maxCommands: 60000,
+          maxPages: 120,
+          timeoutMs: 4000,
+          maxPollTicks: 6000,
+          scriptedInput: true,
+          webglSnapshots: true,
+        });
+        runs++;
+        totalCmds += r.cmds;
+        snapshots += r.webgl?.snapshots ?? 0;
+        quads += r.webgl?.quads ?? 0;
+        probes += r.webgl?.probes ?? 0;
+        webglErrors.push(...(r.webgl?.errors ?? []));
+        webglViolations.push(...(r.webgl?.violations ?? []));
+        if (r.saveDiffFailures.length) saveChecks++;
+        saveDiffs.push(...r.saveDiffFailures);
+        if (r.runtimeError)
+          runtimeErrors.push({
+            scene: `${sc}[pick${policy.choicePick}]`,
+            err: r.runtimeError.split('\n')[0],
+          });
+        nanErrors.push(...r.nanViolations);
+        // Multi-scene flow proof: main minigame scenes call their flow_*
+        // libraries and return (vm.run completion is the return to host).
+        const entered = [...shared.scenesVisited].filter(
+          (s) => !visitedBefore.has(s) && mngSet.has(String(s).toLowerCase()),
+        );
+        if (entered.length) {
+          directVisited[sc] = new Set([...(directVisited[sc] ?? []), ...entered]);
+        }
+      }
+    }
+
+    // Natural-entry runs from real story callers (exit back to main story).
+    // 9999_テスト高橋 is the retail debug caller whose menu launches the
+    // ___mng_urace_* data/flow scenes and returns to the caller.
+    const naturalScenes = [
+      '101_ヘビヘビパニック0001',
+      '100_uma0000',
+      '050_小詠play05',
+      '050_小詠play07',
+      '001_シナリオフロー',
+      '_bbs',
+      '9999_テスト高橋',
+    ].filter((n) => game.pack.sceneNames.includes(n));
+    const natural = [];
+    for (const sc of naturalScenes) {
+      for (const pick of [0, 1, 2]) {
+        const visitedBefore = new Set(shared.scenesVisited);
+        const missingBefore = shared.missingGraphics.size;
+        const r = await runSceneUnit(game, files, getG00Meta, shared, {
+          scene: sc,
+          choicePick: pick,
+          verifySaveAtPage: pick === 0 ? 5 : 0,
+          maxCommands: 120000,
+          maxPages: 250,
+          timeoutMs: 6000,
+          maxPollTicks: 6000,
+          scriptedInput: true,
+          webglSnapshots: true,
+        });
+        runs++;
+        totalCmds += r.cmds;
+        snapshots += r.webgl?.snapshots ?? 0;
+        quads += r.webgl?.quads ?? 0;
+        probes += r.webgl?.probes ?? 0;
+        webglErrors.push(...(r.webgl?.errors ?? []));
+        webglViolations.push(...(r.webgl?.violations ?? []));
+        if (r.saveDiffFailures.length) saveChecks++;
+        saveDiffs.push(...r.saveDiffFailures);
+        if (r.runtimeError)
+          runtimeErrors.push({
+            scene: `${sc}[natural pick${pick}]`,
+            err: r.runtimeError.split('\n')[0],
+          });
+        nanErrors.push(...r.nanViolations);
+        const visitedMng = [...shared.scenesVisited].filter(
+          (s) => !visitedBefore.has(s) && mngSet.has(String(s).toLowerCase()),
+        );
+        const newMissing = [...shared.missingGraphics].slice(missingBefore);
+        if (newMissing.length) naturalMissing.push({scene: sc, pick, missing: newMissing});
+        natural.push({
+          scene: sc,
+          pick,
+          stoppedReason: r.stoppedReason,
+          pages: r.pages,
+          visitedMinigames: visitedMng,
+          missingGraphics: newMissing,
+        });
+      }
     }
 
     summary.phases.minigames = {
       targetScenes: mngScenes.length,
+      runs,
       totalCmds,
       runtimeErrors,
       nanErrors,
+      saveDiffs,
+      saveCheckRuns: saveChecks,
+      webglErrors,
+      webglViolations,
+      webglSnapshots: snapshots,
+      webglQuads: quads,
+      webglProbes: probes,
+      natural,
+      naturalMissing,
+      directVisited: Object.fromEntries(
+        Object.entries(directVisited).map(([k, v]) => [k, [...v].sort()]),
+      ),
       elapsedMs: Date.now() - t0,
     };
     console.log(
-      `  Swept ${mngScenes.length} minigame scenes in ${Date.now() - t0}ms | cmds=${totalCmds} | errs=${runtimeErrors.length} NaNs=${nanErrors.length}`,
+      `  Swept ${mngScenes.length} minigame scenes x${policies.length} policies + ${naturalScenes.length} natural callers x3 in ${Date.now() - t0}ms | runs=${runs} cmds=${totalCmds} | errs=${runtimeErrors.length} NaNs=${nanErrors.length} saveDiffs=${saveDiffs.length} webglErrs=${webglErrors.length} webglViol=${webglViolations.length} snaps=${snapshots} quads=${quads} probes=${probes} naturalMissing=${naturalMissing.length}`,
     );
     for (const e of runtimeErrors.slice(0, 15)) console.log(`  [ERR] ${e.scene}: ${e.err}`);
+    for (const d of saveDiffs.slice(0, 10))
+      console.log(`  [SAVEDIFF] ${d.scene}@p${d.page}: ${d.diffs.join('; ')}`);
+    for (const e of webglErrors.slice(0, 10)) console.log(`  [WEBGL] ${e}`);
+    for (const v of webglViolations.slice(0, 10)) console.log(`  [WEBGL-VIOLATION] ${v}`);
+    for (const n of naturalMissing.slice(0, 10))
+      console.log(`  [NATURAL-MISSING] ${n.scene}[pick${n.pick}]: ${n.missing.slice(0, 5).join(', ')}`);
   }
 
   // Phase B4: Remaining Debug / Sample / App Scenes (999*, app_*, arrive, extra_settings)
@@ -2925,9 +3255,6 @@ async function main() {
       player.playMovie = async () => 0;
       player.display.appendRun = () => ({reveal() {}});
       player.configuration = {
-        openScreen: async () => {},
-        openFont: async () => {},
-        openMovie: async () => {},
         autoMode: async () => {},
         messageSpeed: async () => {},
         volume: async () => {},

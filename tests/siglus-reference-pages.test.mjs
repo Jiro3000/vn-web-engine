@@ -188,8 +188,11 @@ test('sweep driver wires the frame clock into delay/nextInput and resets polls o
   assert.match(src, /frameClock\.advance\(SWEEP_FRAME_SLICE_MS\)/);
   assert.match(src, /frameClock\.install\(\)/);
   assert.match(src, /frameClock\.restore\(\)/);
-  // Poll budget is progress-aware, not raised: cap value unchanged and
-  // the reset sits in pageInput, before the reference-page check runs.
-  assert.match(src, /pollTicks > 600/);
+  // Poll budget is progress-aware, not raised by default: the cap
+  // parameter defaults to 600 (deep minigame runs pass a larger explicit
+  // budget) and the reset sits in pageInput, before the reference-page
+  // check runs.
+  assert.match(src, /maxPollTicks = 600/);
+  assert.match(src, /pollTicks > maxPollTicks/);
   assert.match(src, /pollTicks = 0;[\s\S]{0,300}onPageWait/);
 });

@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-15T19:52:20.380Z",
+  "generatedAt": "2026-12-15T20:36:20.051Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -534,6 +534,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi.test.mjs",
         "tests/siglus-angel-beats.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
@@ -667,6 +668,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi.test.mjs",
         "tests/siglus-angel-beats.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
@@ -995,6 +997,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi.test.mjs",
         "tests/siglus-angel-beats.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
@@ -1131,6 +1134,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi.test.mjs",
         "tests/siglus-angel-beats.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
@@ -2123,6 +2127,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
@@ -3360,6 +3365,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
@@ -3786,6 +3792,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-save-equivalence.test.mjs",
@@ -4005,6 +4012,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
@@ -4546,6 +4554,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
@@ -4975,6 +4984,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
@@ -5171,6 +5181,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-anemoi-save-equivalence.test.mjs",
@@ -5767,6 +5778,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
@@ -6432,6 +6444,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-save-equivalence.test.mjs",
@@ -8031,6 +8044,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
@@ -8439,6 +8453,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
@@ -8699,6 +8714,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
@@ -8984,6 +9000,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
@@ -9240,6 +9257,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
@@ -9437,6 +9455,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
@@ -9667,6 +9686,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-save-equivalence.test.mjs",
@@ -36840,6 +36860,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs"
@@ -59214,6 +59235,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
@@ -75756,6 +75778,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
@@ -90483,6 +90506,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -90731,6 +90755,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -128219,6 +128244,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-syscom-untested-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -227275,6 +227301,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
@@ -232248,6 +232275,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-deep-scenes-regression.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
@@ -255058,6 +255086,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-anemoi-assets-minigames-regression.test.mjs",
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-graphics.test.mjs"

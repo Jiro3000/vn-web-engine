@@ -236,6 +236,13 @@ function makeHeadlessDisplay(config, width, height) {
       style: {},
       addEventListener() {},
       removeEventListener() {},
+      // Real stage is an HTMLCanvasElement: syscom dialog handlers refocus
+      // it after modal dialogs (syscom-commands.ts) and pointer input
+      // captures on it (display-input.ts). Missing focus() threw
+      // "state.display.stage.focus is not a function" on syscom 138/140/142.
+      focus() {},
+      setPointerCapture() {},
+      releasePointerCapture() {},
       getBoundingClientRect: () => ({left: 0, top: 0, width, height}),
     },
     async prepare() {},
@@ -849,10 +856,17 @@ async function runGameOracle(gameId, profile, {choicePick = 0} = {}) {
       stop() {},
       close() {},
     },
+    // Real SiglusConfiguration surface (configuration.ts); no-op =
+    // cancelled dialog. Stale openScreen/openFont/openMovie stubs threw
+    // "configuration.screen is not a function" on syscom 138 paths.
     configuration: {
-      openScreen: async () => undefined,
-      openFont: async () => undefined,
-      openMovie: async () => undefined,
+      screen: async () => undefined,
+      autoMode: async () => undefined,
+      font: async () => undefined,
+      moviePlayer: async () => undefined,
+      joypad: async () => undefined,
+      shareCapture: async () => undefined,
+      pickCaptureBmp: async () => undefined,
     },
     auditObserve: {
       commands: observedCommands,

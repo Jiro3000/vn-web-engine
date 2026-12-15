@@ -580,7 +580,9 @@ export function evaluateWebGlSnapshot(
 function assetBucket(key) {
   if (key.endsWith('.dbs')) return 'dbs';
   if (key.endsWith('.cgm')) return 'cgm';
-  if (key.endsWith('.tct')) return 'tct';
+  // anemoi ships tone curves as dat/tcdata.tcr (Gameexe TONECURVE_FILE);
+  // native loader 0x6b30f0 reads the same format under either extension.
+  if (key.endsWith('.tct') || key.endsWith('.tcr')) return 'tct';
   if (key.endsWith('.gan')) return 'gan';
   if (key.endsWith('.ovk')) return 'ovk';
   if (key.endsWith('.owp')) return 'owp';
@@ -602,6 +604,22 @@ export async function validateAssetSource(key, src, {decodeG00Full = false} = {}
     if (bucket === 'dbs') {
       const dbs = new SiglusDbs(await src.read());
       if (dbs.rowCount < 0 || dbs.columnCount < 0) throw new Error('negative dimensions');
+      // Deep lookup validation (native 0x5b9e00/0x5b9eb0/0x55fd89 scans):
+      // checkColumn must match each full type dword and every numeric
+      // cell must read back finite through getNum.
+      for (const col of dbs.columns) {
+        const expect = col.typeCode === 0x56 ? 1 : col.typeCode === 0x53 ? 2 : 0;
+        if (dbs.checkColumn(col.id) !== expect)
+          throw new Error(`checkColumn(${col.id}) mismatch`);
+      }
+      for (let r = 0; r < dbs.rowCount; r++) {
+        if (!dbs.hasRow(dbs.rowIds[r])) throw new Error(`hasRow(${dbs.rowIds[r]}) false`);
+        for (const col of dbs.columns) {
+          if (col.typeCode === 0x56 && !Number.isFinite(dbs.getNum(dbs.rowIds[r], col.id)))
+            throw new Error(`getNum(${dbs.rowIds[r]},${col.id}) non-finite`);
+          if (col.typeCode === 0x53) dbs.getStr(dbs.rowIds[r], col.id);
+        }
+      }
       return {bucket, ok: true, detail: {rows: dbs.rowCount, cols: dbs.columnCount}};
     }
     if (bucket === 'cgm') {
@@ -616,23 +634,51 @@ export async function validateAssetSource(key, src, {decodeG00Full = false} = {}
     if (bucket === 'gan') {
       const seqs = readGan(await src.read());
       if (seqs.length === 0) throw new Error('0 GAN sequences');
-      return {bucket, ok: true, detail: {sequences: seqs.length}};
+      let frames = 0;
+      for (const seq of seqs) {
+        if (seq.length === 0) throw new Error('empty GAN sequence');
+        for (const frame of seq) {
+          frames++;
+          if (
+            ![frame.pattern, frame.x, frame.y, frame.alpha, frame.duration].every(
+              Number.isFinite,
+            ) ||
+            frame.pattern < 0 ||
+            frame.duration < 0 ||
+            frame.alpha < 0 ||
+            frame.alpha > 255
+          )
+            throw new Error('GAN frame field out of range');
+        }
+      }
+      return {bucket, ok: true, detail: {sequences: seqs.length, frames}};
     }
     if (bucket === 'ovk') {
       const idx = await ovkIndex(src);
       if (idx.size === 0) throw new Error('empty OVK index');
+      // Every entry header must decode to OggS under its XOR key
+      // (sound.ts readOvk; native voice-bank load 0x611370 -> 0x6c73b0).
+      const bank = await src.read();
       for (const [id, entry] of idx) {
         if (entry.offset < 0 || entry.size < 0 || entry.offset + entry.size > src.size) {
           throw new Error(
             `OVK entry ${id} out of bounds (${entry.offset}+${entry.size} > ${src.size})`,
           );
         }
+        if (entry.size < 4) throw new Error(`OVK entry ${id} size ${entry.size} < OggS header`);
+        const keyByte = bank[entry.offset] ^ 0x4f;
+        if (
+          (bank[entry.offset] ^ keyByte) !== 0x4f ||
+          (bank[entry.offset + 1] ^ keyByte) !== 0x67 ||
+          (bank[entry.offset + 2] ^ keyByte) !== 0x67 ||
+          (bank[entry.offset + 3] ^ keyByte) !== 0x53
+        )
+          throw new Error(`OVK entry ${id} bad OggS magic`);
       }
       return {bucket, ok: true, detail: {entries: idx.size}};
     }
     if (bucket === 'owp') {
-      const head = await src.read(0, Math.min(src.size, 64));
-      const decoded = decodeOwp(head.slice());
+      const decoded = decodeOwp(await src.read());
       const magic = String.fromCharCode(decoded[0], decoded[1], decoded[2], decoded[3]);
       if (magic !== 'OggS') throw new Error(`unexpected OWP magic: ${JSON.stringify(magic)}`);
       return {bucket, ok: true};
@@ -644,6 +690,13 @@ export async function validateAssetSource(key, src, {decodeG00Full = false} = {}
         throw new Error(`invalid OMV dims ${hdr.width}x${hdr.height}`);
       const {index, stream} = await SiglusOmvIndex.open(src, hdr, prefix);
       if (!index || !stream || hdr.frames <= 0) throw new Error('0 OMV frames');
+      await index.load(0, 0);
+      if (!index.packet(0)?.length) throw new Error('OMV packet 0 empty');
+      for (let i = 0; i < hdr.frames; i++) {
+        const kf = index.keyframes[i];
+        if (!Number.isInteger(kf) || kf < 0 || kf > i)
+          throw new Error(`OMV keyframe[${i}]=${kf} out of bounds`);
+      }
       return {bucket, ok: true, detail: {width: hdr.width, height: hdr.height, frames: hdr.frames}};
     }
     if (bucket === 'wmv') {
@@ -654,26 +707,47 @@ export async function validateAssetSource(key, src, {decodeG00Full = false} = {}
       return {bucket, ok: true};
     }
     // g00: header structure always; full decode only when requested.
+    // Native file-set leaf 0x6f1150 is an equality chain 0/1/2/3: type
+    // >= 4 loads as an empty resource (0 cuts), it is not an error.
     const head = await src.read(0, Math.min(src.size, 64));
     if (head.byteLength < 5) throw new Error('truncated G00 header');
     const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
     const type = view.getUint8(0);
     const width = view.getUint16(1, true);
     const height = view.getUint16(3, true);
-    if (type > 3) throw new Error(`invalid G00 type ${type}`);
     if (width <= 0 || height <= 0 || width > 16384 || height > 16384)
       throw new Error(`invalid G00 dims ${width}x${height}`);
-    const count = type === 2 && head.byteLength >= 9 ? Math.max(0, view.getInt32(5, true)) : 1;
-    if (count <= 0) throw new Error('0 G00 cuts');
+    const count =
+      type === 2 && head.byteLength >= 9 ? Math.max(0, view.getInt32(5, true)) : type >= 4 ? 0 : 1;
+    if (type <= 3 && count <= 0) throw new Error('0 G00 cuts');
     if (!decodeG00Full)
       return {bucket, ok: true, detail: {type, width, height, count, decoded: false}};
     const bytes = await src.read();
     const res = decodeG00(bytes);
     if (res.width <= 0 || res.height <= 0) throw new Error(`bad dims ${res.width}x${res.height}`);
+    const img = new G00Image(res);
+    if (type === 3) {
+      const jpg = img.jpeg();
+      if (jpg.length < 2 || jpg[0] !== 0xff || jpg[1] !== 0xd8)
+        throw new Error('Type 3 G00 has no JPEG SOI');
+      return {bucket, ok: true, detail: {type, width, height, count: res.count, decoded: true}};
+    }
+    if (type >= 4) {
+      if (res.count !== 0) throw new Error(`type >= 4 count ${res.count} != 0`);
+      return {bucket, ok: true, detail: {type, width, height, count: 0, decoded: true}};
+    }
     if (res.count <= 0) throw new Error('0 cuts');
-    const frame = new G00Image(res).frame(0);
-    if (frame.width < 0 || frame.height < 0) throw new Error('negative frame dims');
-    if (frame.bgra.length !== frame.width * frame.height * 4) throw new Error('bgra len mismatch');
+    // Every cut expands (not just cut 0): lengths and geometry finite.
+    for (let cut = 0; cut < res.count; cut++) {
+      const frame = img.frame(cut);
+      if (frame.width < 0 || frame.height < 0) throw new Error('negative frame dims');
+      if (frame.bgra.length !== frame.width * frame.height * 4)
+        throw new Error('bgra len mismatch');
+      if (![frame.x, frame.y, frame.centerX, frame.centerY].every(Number.isFinite))
+        throw new Error('non-finite frame geometry');
+      if (frame.contentBounds && !frame.contentBounds.every(Number.isFinite))
+        throw new Error('non-finite content bounds');
+    }
     return {bucket, ok: true, detail: {type, width, height, count: res.count, decoded: true}};
   } catch (err) {
     return {bucket, ok: false, error: err?.message ?? String(err)};
