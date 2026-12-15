@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-15T02:13:10.334Z`
+Generated: `2026-12-15T03:27:49.986Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -25,10 +25,10 @@ Run `node tools/siglus-inventory/ledger.mjs check --strict-stale` to check the c
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,096 | 2,096 | 2,096 | 2,096 | 2,091 | 2,096 | 1,522 | 558 | 421 | 1,279 | 1,990 | 0 | 106 | 0 |
+| **Overall** | 2,096 | 2,096 | 2,096 | 2,096 | 2,091 | 2,096 | 1,602 | 558 | 421 | 1,279 | 1,990 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 3 | 6 | 7 | 7 | 0 | 0 | 0 |
 | `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 47 | 37 | 32 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 892 | 293 | 222 | 791 | 1,254 | 0 | 12 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 972 | 293 | 222 | 791 | 1,254 | 0 | 12 | 0 |
 | `property` | 395 | 395 | 395 | 395 | 395 | 395 | 339 | 136 | 132 | 280 | 395 | 0 | 0 | 0 |
 | `gameexe_key` | 380 | 380 | 380 | 380 | 380 | 380 | 237 | 89 | 29 | 171 | 287 | 0 | 93 | 0 |
 

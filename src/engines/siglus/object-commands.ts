@@ -482,7 +482,11 @@ export async function siglusObjectCommand(
   }
   if (command === 24 || command === 25) {
     if (!object) return 0;
-    // 1.1.102.1 0x52ebbf/0x52ebf5 query cel zero unless the caller supplies an index.
+    // 1.1.141.3 JT[24] 0x55a987 / JT[25] 0x55a9d3 branch on the supplied arg
+    // count (edi): overload 0 queries pattern 0, overload 1 queries arg0, and
+    // overload >= 2 pushes int 0 (xor eax at 0x55a997 / 0x55a9e3) without
+    // touching the width/height leaves 0x5ff3a0 / 0x5ff5c0.
+    if (args.length >= 2) return 0;
     const pattern = n(0) | 0;
     if (pattern < 0) return 0;
     if (object.movie) return command === 24 ? object.movie.width : object.movie.height;
@@ -756,7 +760,9 @@ export async function siglusObjectCommand(
     return frame ? state.display.graphicPixelChannel(frame, n(0), n(1), channel) : 0;
   }
   if (command === 53) {
-    // object.change_file (0x556c2a -> 0x5ec520): reload graphic preserving transform/children
+    // object.change_file (JT[53] 0x55baa5 -> frame clear 0x5f5460, name assign
+    // +0xd84 at 0x55babb, reload 0x5fa3e0 at 0x55bac8): reload graphic
+    // preserving transform/children
     const name = String(args[0]);
     recordCgSeenOf(state, name);
     object.name = name;

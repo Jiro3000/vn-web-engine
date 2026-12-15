@@ -84,6 +84,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-object-media-commands.test.mjs',
   'tests/siglus-object-properties.test.mjs',
   'tests/siglus-stage-object-props-untested.test.mjs',
+  'tests/siglus-stage-object-cmds-untested-b1.test.mjs',
   'tests/siglus-save-slots.test.mjs',
   'tests/siglus-save-restore-module.test.mjs',
   'tests/siglus-command-router.test.mjs',
@@ -6081,10 +6082,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/object-commands.ts',
     area: 'high-call-batch3',
     description: 'cmd:...24 supplied pattern index must be used as-is (slot0 dword)',
-    target:
-      '// 1.1.102.1 0x52ebbf/0x52ebf5 query cel zero unless the caller supplies an index.\n    const pattern = n(0) | 0;',
-    replacement:
-      '// 1.1.102.1 0x52ebbf/0x52ebf5 query cel zero unless the caller supplies an index.\n    const pattern = (n(0) | 0) + 1;',
+    target: '    if (args.length >= 2) return 0;\n    const pattern = n(0) | 0;',
+    replacement: '    if (args.length >= 2) return 0;\n    const pattern = (n(0) | 0) + 1;',
   },
   {
     id: 'hc3.width24-load',
@@ -10196,6 +10195,180 @@ export const MUTATION_CATALOG = [
     target:
       'sourceClipBounds: object.sourceClipBounds ? [...object.sourceClipBounds] : undefined,',
     replacement: 'sourceClipBounds: undefined,',
+  },
+  // --- stage-object-cmds-batch1-top75 (07): top-75 untested command:stage.object ---
+  {
+    id: 'sob1.size24-form2-drop',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:37.2.-1.*.93.-1.*.24 size_x with >=2 supplied args pushes int 0 (JT[24] 0x55a987 overload edi>=2 xor at 0x55a997), not the arg0 cel width',
+    target: '    if (args.length >= 2) return 0;',
+    replacement: '    if (false) return 0;',
+  },
+  {
+    id: 'sob1.rect-tail-trunc-drop',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.40 create_rect tail x stores the int32 arg dword (JT[40] 0x55acd6), not the untruncated double',
+    target: '    const x = args.length >= 11 ? n(9) | 0 : 0;',
+    replacement: '    const x = args.length >= 11 ? n(9) : 0;',
+  },
+  {
+    id: 'sob1.yeve-dom-mirror-drop',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:38.2.-1.*.64.0 y_eve.set mirrors the DOM position event on the y axis (specialized 51/64 path), not dropped',
+    target: '        object.positionEvents = {...object.positionEvents, [axis]: event};',
+    replacement: '        object.positionEvents = {...object.positionEvents};',
+  },
+  {
+    id: 'sob1.scaleeve-axis-swap',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:37.2.-1.*.93.-1.*.67.0 scale_x_eve.set writes scale[0] preserving scale[1] (+0x538 at 0x55a478), not the swapped axis',
+    target:
+      '        object.scale = axisIdx === 0 ? [target, previousScale[1]] : [previousScale[0], target];',
+    replacement:
+      '        object.scale = axisIdx === 0 ? [previousScale[0], target] : [target, previousScale[1]];',
+  },
+  {
+    id: 'sob1.darkeve-channel-swap',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:38.2.-1.*.76.0 dark_eve.set stores colorProps.dark raw (+0x858 at 0x55a737 -> 0x55db90), not bright',
+    target: '      else if (command === 76) (object.colorProps ??= {}).dark = v;',
+    replacement: '      else if (command === 76) (object.colorProps ??= {}).bright = v;',
+  },
+  {
+    id: 'sob1.treve-raw-clamp',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:38.2.-1.*.72.7 tr_eve.set_real stores the target unclamped into transparency (0x55a67e -> leaf 0x55db90 stores at 0x55dc48), not clamped to 255',
+    target: '      object.transparency = target;',
+    replacement: '      object.transparency = Math.min(255, Math.max(0, target));',
+  },
+  {
+    id: 'sob1.dstclip-edge-shift',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:38.2.-1.*.107.0 dst_clip_eve.set writes clip[3] (edge 2, lea +0x69c at 0x55a5b2), not clip[2]',
+    target: '    const edge = command - 105;',
+    replacement: '    const edge = command - 104;',
+  },
+  {
+    id: 'sob1.alleve-wait-loop-clear',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.91.1 all_eve.wait clears only one-shot (mode 0) intEvents, loop events survive (0x55a85f -> 0x67de60)',
+    target: '        if (ev.mode === 0) object.intEvents!.delete(k);',
+    replacement: '        if (ev.mode === 1) object.intEvents!.delete(k);',
+  },
+  {
+    id: 'sob1.xrepeve-from-default',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:38.2.-1.*.113.-1.*.0 y_rep_eve slot set defaults from to the current offset (0x55a350 -> 0x55dea0), not 999',
+    target: '      from: args.length >= 5 ? n(4) | 0 : (offsets[indexInList] ?? 0),',
+    replacement: '      from: args.length >= 5 ? n(4) | 0 : 999,',
+  },
+  {
+    id: 'sob1.framech-resize-bound',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:38.2.-1.*.115.1 frame_action_ch.resize purges channels at/above the new size (JT[115] 0x55c371), not only strictly above',
+    target: '        if (ch >= size) {',
+    replacement: '        if (ch > size) {',
+  },
+  {
+    id: 'sob1.syschange-count',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:37.2.-1.*.52.1 frame_action $sys_change_mark special form sets patternCycle count 11, not 12',
+    target: '        count: 11,',
+    replacement: '        count: 12,',
+  },
+  {
+    id: 'sob1.buttonstate-disable-value',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:49.-1.*.2.-1.*.93.-1.*.97 button state disable stores state 4 (0x55c50a +0x34c), not select',
+    target: "    object.buttonState = 'disable';",
+    replacement: "    object.buttonState = 'select';",
+  },
+  {
+    id: 'sob1.setbutton-shortform-action',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.93.-1.*.42 set_button 1-arg form leaves action_no at the 0 initializer (0x55c39c), not the -1 reset default',
+    target: '    actionNo: positional >= 3 ? n(2) | 0 : 0,',
+    replacement: '    actionNo: positional >= 3 ? n(2) | 0 : -1,',
+  },
+  {
+    id: 'sob1.stringparam-mode-default',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.104 set_string_param 4-arg form defaults shadowMode to -1 (0x55bbad), not 0',
+    target: '  object.text.shadowMode = args.length >= 7 ? n(6) | 0 : -1;',
+    replacement: '  object.text.shadowMode = args.length >= 7 ? n(6) | 0 : 0;',
+  },
+  {
+    id: 'sob1.setnumber-change-gate',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.133 set_number rebuilds the digit graphic when the value changes (0x55bd36), not never',
+    target: '    if (spec.value !== nextVal) {',
+    replacement: '    if (false) {',
+  },
+  {
+    id: 'sob1.weather-mode-swap',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:37.2.-1.*.93.-1.*.130 set_weather_param_type_a sets mode 1 (0x55bdc8), not mode 2',
+    target: '  weather.mode = command === 130 ? 1 : 2;',
+    replacement: '  weather.mode = command === 130 ? 2 : 1;',
+  },
+  {
+    id: 'sob1.movieloop-flag-swap',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:37.2.-1.*.93.-1.*.121 create_movie_loop opens with loop=true (shared handler 0x55b3ec, cmp 0x79 at 0x55b41e), not loop=false',
+    target: '    const movie = await state.display.openMovie(name, command === 121);',
+    replacement: '    const movie = await state.display.openMovie(name, command === 120);',
+  },
+  {
+    id: 'sob1.startgan-noarg-loop',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:37.2.-1.*.16777217 start_gan no-arg overload presets loop=1 at 0x55c996, not false',
+    target: '  if (args.length === 0) object.gan.loop = true;',
+    replacement: '  if (args.length === 0) object.gan.loop = false;',
+  },
+  {
+    id: 'sob1.buttonresult-select-code',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b1',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.93.-1.*.124 button result returns 3 for script select state (0x55c570 -> 0x602670), not 0',
+    target: "  if (object.buttonState === 'select') return 3;",
+    replacement: "  if (object.buttonState === 'select') return 0;",
   },
  ];
 

@@ -693,8 +693,9 @@ export async function siglusObjectCreateCommand(
     const width = Math.max(0, right - left);
     const height = Math.max(0, bottom - top);
     const visible = args.length >= 9 ? Boolean(n(8)) : false;
-    const x = args.length >= 11 ? n(9) : 0;
-    const y = args.length >= 11 ? n(10) : 0;
+    // The disp/x/y tail stores the same int32 arg dwords as the rect coords.
+    const x = args.length >= 11 ? n(9) | 0 : 0;
+    const y = args.length >= 11 ? n(10) | 0 : 0;
     page.set(id!, {
       type: 1,
       name: '',
