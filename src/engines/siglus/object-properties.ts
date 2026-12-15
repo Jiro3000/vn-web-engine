@@ -833,6 +833,24 @@ export function siglusProperty(
   const address = objectAddressOf(state, path);
   if (address?.missingParent) return value === undefined ? 0 : value;
   if (!address || path[address.index] !== -1) {
+    // Native EXCALL dispatcher guard 0x54d085..0x54d096 (cmp byte
+    // [eax+0x868],0 allocated flag; je 0x54d3ff success tail when clear):
+    // reads/writes on the EXCALL stage object lists take the same handled
+    // tail as commands — reads yield the zero result slot, writes store
+    // nothing, and neither is unhandled. siglusObjectAddress keeps its
+    // undefined contract for unallocated EXCALL, so the guard answer lives
+    // here. Reproduced live: tsukikana _03_sl_common -> _00grp:814 touches
+    // `65.2.2.-1.*.93.-1.*.27` (child transparency) before allocation and
+    // recorded an unhandled property on every touch.
+    if (
+      page === 65 &&
+      (list === 1 || list === 2) &&
+      array === 2 &&
+      !state.excallAllocated &&
+      !state.systemCallActive &&
+      !state.systemObjects
+    )
+      return value === undefined ? 0 : value;
     if (siglusIsBuiltinPropertyRoot(page)) recordUnhandledOf(state, path);
     return;
   }

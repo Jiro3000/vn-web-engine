@@ -715,7 +715,13 @@ export async function validateAssetSource(key, src, {decodeG00Full = false} = {}
     const type = view.getUint8(0);
     const width = view.getUint16(1, true);
     const height = view.getUint16(3, true);
-    if (width <= 0 || height <= 0 || width > 16384 || height > 16384)
+    // Native 1.1.141.3 file-set leaf 0x6f1150 / cut loader 0x6f1270 store the
+    // header u16 dims unchecked (movzx word [edi] / word [edi+2] at
+    // 0x6f13a3/0x6f13a9); there is no per-axis cap. A type-2 atlas stacks its
+    // cuts vertically, so heights past 16384 are legal shipped data (e.g.
+    // tsukikana ef_sr_tk_roll02.g00: 1920x17280 = 16 cuts of 1920x1080). The
+    // only bound is the decoder pixel cap (g00.ts pixelBytes: 67,108,864 px).
+    if (width <= 0 || height <= 0 || width * height > 67_108_864)
       throw new Error(`invalid G00 dims ${width}x${height}`);
     const count =
       type === 2 && head.byteLength >= 9 ? Math.max(0, view.getInt32(5, true)) : type >= 4 ? 0 : 1;

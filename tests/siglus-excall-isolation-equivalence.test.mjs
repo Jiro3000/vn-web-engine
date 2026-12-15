@@ -418,7 +418,9 @@ test('unallocated EXCALL guards: indexed ops are silent no-ops before alloc (0x5
   assert.equal(await cmd(player, [65, 1, 6, 1]), 0, 'btngroup alloc guarded');
   assert.equal(await cmd(player, [65, 1, 6, -1, 2, 2]), 0, 'group start guarded');
   assert.equal(player.activeGroups.has(100002), false);
-  assert.equal(prop(player, [65, 1, 2, -1, 5, 4], 777), undefined, 'object write guarded');
+  // Property writes take the same guard tail: echo without storing (the
+  // missing-parent convention), never undefined/unhandled.
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 4], 777), 777, 'object write guarded');
   assert.equal(player.systemObjects, undefined, 'no system object page created');
   assert.deepEqual(mainSnapshot(player), before, 'main stage untouched by guarded ops');
 });

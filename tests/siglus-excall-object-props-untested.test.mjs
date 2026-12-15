@@ -545,11 +545,9 @@ test('excallobj56 indexed-zero form [65,-1,0,0,-1,sel,2,...] routes to the main 
     'idx0 member 1 still writes main front while excall is freed',
   );
   assert.equal(freed.mf.root.layer, 6003);
-  assert.equal(
-    prop(freed.state, [65, 1, 2, -1, 5, 2]),
-    undefined,
-    'excall front guarded while freed',
-  );
+  // Freed EXCALL reads take the native guard success tail (0x54d3ff):
+  // zero result slot, handled — never undefined/unhandled.
+  assert.equal(prop(freed.state, [65, 1, 2, -1, 5, 2]), 0, 'excall front guarded while freed');
   assert.equal(freed.state.systemObjects, undefined, 'guarded read materializes no page');
 });
 
@@ -561,28 +559,24 @@ test('excallobj56 allocation guard: unallocated excall forms store nothing and c
     systemCallActive: false,
   });
 
-  // Direct, indexed and zero-alias spellings are all guarded (0x54d089).
-  assert.equal(prop(state, [65, 1, 2, -1, 5, 2]), undefined, 'unallocated front layer get');
-  assert.equal(prop(state, [65, 1, 2, -1, 5, 2], 9), undefined, 'unallocated front layer set');
-  assert.equal(prop(state, [65, 2, 2, -1, 5, 56], 1), undefined, 'unallocated back wipe set');
-  assert.equal(prop(state, [65, -1, 7, 1, 2, -1, 5, 2], 9), undefined, 'unallocated indexed set');
-  assert.equal(
-    prop(state, [65, -1, 7, 2, 2, -1, 5, 93, -1, 2, 3], 9),
-    undefined,
-    'unallocated child x set',
-  );
-  assert.equal(
-    prop(state, [65, 0, -1, 0, 2, -1, 5, 2], 9),
-    undefined,
-    'unallocated zero-alias set',
-  );
+  // Direct, indexed and zero-alias spellings are all guarded (0x54d089):
+  // the native dispatcher jumps to the success tail 0x54d3ff, so reads
+  // yield the zero result slot and writes echo without storing — handled
+  // forms, never undefined and never unhandled telemetry.
+  assert.equal(prop(state, [65, 1, 2, -1, 5, 2]), 0, 'unallocated front layer get');
+  assert.equal(prop(state, [65, 1, 2, -1, 5, 2], 9), 9, 'unallocated front layer set');
+  assert.equal(prop(state, [65, 2, 2, -1, 5, 56], 1), 1, 'unallocated back wipe set');
+  assert.equal(prop(state, [65, -1, 7, 1, 2, -1, 5, 2], 9), 9, 'unallocated indexed set');
+  assert.equal(prop(state, [65, -1, 7, 2, 2, -1, 5, 93, -1, 2, 3], 9), 9, 'unallocated child x set');
+  assert.equal(prop(state, [65, 0, -1, 0, 2, -1, 5, 2], 9), 9, 'unallocated zero-alias set');
   assert.equal(state.systemObjects, undefined, 'guarded writes create no front page');
   assert.equal(state.systemBackObjects, undefined, 'guarded writes create no back page');
   assert.equal(ef.root.layer ?? 0, 0, 'detached front tree untouched');
-  assert.ok(state.unhandledProperties.size > 0, 'guarded forms are recorded as unhandled');
-  assert.ok(
+  assert.equal(state.unhandledProperties.size, 0, 'guarded forms are handled, not unhandled');
+  assert.equal(
     state.unhandledProperties.has('65.1.2.-1.*.2'),
-    'guarded front layer recorded under its normalized key',
+    false,
+    'guarded front layer is not recorded as unhandled',
   );
 
   // A live system call bypasses the guard and materializes the pages on
@@ -665,7 +659,7 @@ test('excallobj56 player alloc/free lifecycle gates excall object properties', a
   const cmd = (path, ...args) => player.command({path, args, named: []});
 
   // Before alloc ([65,4]): excall object properties are guarded no-ops.
-  assert.equal(pprop([65, 1, 2, -1, 5, 2], 9), undefined, 'pre-alloc front layer guarded');
+  assert.equal(pprop([65, 1, 2, -1, 5, 2], 9), 9, 'pre-alloc front layer guarded (echo, no store)');
   assert.equal(player.systemObjects, undefined, 'pre-alloc creates no page');
 
   // alloc: fresh front/back pages, writes land and stay page-isolated.
@@ -685,7 +679,7 @@ test('excallobj56 player alloc/free lifecycle gates excall object properties', a
   assert.equal(player.excallAllocated, false);
   assert.equal(player.systemObjects, undefined, 'free drops the front page');
   assert.equal(player.systemBackObjects, undefined, 'free drops the back page');
-  assert.equal(pprop([65, 1, 2, -1, 5, 2], 7), undefined, 'post-free front layer guarded');
+  assert.equal(pprop([65, 1, 2, -1, 5, 2], 7), 7, 'post-free front layer guarded (echo, no store)');
   assert.equal(player.systemObjects, undefined, 'post-free write materializes nothing');
 
   // Re-alloc starts from empty pages: previous objects are gone.
@@ -715,7 +709,7 @@ test('excallobj56 modal front isolation: indexed-zero front writes land on the m
   assert.equal(mf.root.layer ?? 0, 0, 'main front root still untouched');
 
   // The excall front page stays guarded in modal context (no systemObjects).
-  assert.equal(prop(state, [65, 1, 2, -1, 5, 2], 7203), undefined, 'excall front guarded');
+  assert.equal(prop(state, [65, 1, 2, -1, 5, 2], 7203), 7203, 'excall front guarded (echo, no store)');
   assert.equal(state.systemObjects, undefined, 'modal context creates no excall page');
   assert.equal(modal.root.layer, 7202, 'guarded excall write spares the modal root');
 
