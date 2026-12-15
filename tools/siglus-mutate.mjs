@@ -58,6 +58,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-syscom-commands.test.mjs',
   'tests/siglus-syscom-untested-coverage.test.mjs',
   'tests/siglus-mwnd-and-core-untested-coverage.test.mjs',
+  'tests/siglus-excall-btngroup-untested-coverage.test.mjs',
   'tests/siglus-nwa.test.mjs',
   'tests/siglus-omv.test.mjs',
   'tests/siglus-timetable.test.mjs',
@@ -8953,6 +8954,252 @@ export const MUTATION_CATALOG = [
     description: "counter start_frame_real stores int32 from/to/duration (0x5601f5, cmd:40.-1.*.11)",
     target: "range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0},",
     replacement: "range: {to: Number(args[1] ?? 0), duration: Number(args[2] ?? 0) | 0},",
+  },
+  // --- excall-btngroup-untested-coverage (slice 01): button-groups.ts,
+  // command-router.ts excall branches, frame-actions.ts counters, player.ts select ---
+  {
+    id: 'btngroupcov.negative-index-noop',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'Group lookup rejects negative indices before dispatch (0x566dc0 js, cmd:38.6.-1.*.2 / cmd:65.1.6.-1.*.3)',
+    target: 'if (group < 0) return {value: undefined, syncActive: false};',
+    replacement: 'if (false) return {value: undefined, syncActive: false};',
+  },
+  {
+    id: 'btngroupcov.start-clears-result',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'Start leaf 0x5d1900 clears the retained result +0x138 (cmd:65.1.6.-1.*.2 / cmd:65.-1.*.1.6.-1.*.2)',
+    target: 'state.decisions.delete(group);\n      state.lastGroupResults?.delete(group);',
+    replacement: 'state.decisions.delete(group);',
+  },
+  {
+    id: 'btngroupcov.cancel-se-int32',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'start_cancel stores the cancel SE as a raw dword +0x130 (0x566a76, cmd:65.1.6.-1.*.10)',
+    target: 'const cancelSe = args.length >= 1 ? Number(args[0]) | 0 : -1;',
+    replacement: 'const cancelSe = args.length >= 1 ? Number(args[0]) : -1;',
+  },
+  {
+    id: 'btngroupcov.decided-default-minus2',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'Undecided get_decided_no reads -2 from +0x134 (0x566ab4, cmd:65.1.6.-1.*.3 / cmd:65.-1.*.1.6.-1.*.3)',
+    target: 'state.decisions.get(group) ?? -2',
+    replacement: 'state.decisions.get(group) ?? 0',
+  },
+  {
+    id: 'btngroupcov.hit-sticky-zero',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'Sticky hit_no +0x1cc accepts button 0 as a real hit (0x602976, cmd:65.1.6.-1.*.6)',
+    target: 'if (liveHit >= 0) (state.groupHitNos ??= new Map()).set(group, liveHit);',
+    replacement: 'if (liveHit > 0) (state.groupHitNos ??= new Map()).set(group, liveHit);',
+  },
+  {
+    id: 'btngroupcov.pushed-sticky-zero',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'Sticky pushed_no +0x1d0 accepts button 0 as a real push (0x602a00, cmd:65.1.6.-1.*.7 / cmd:65.-1.*.1.6.-1.*.7)',
+    target: 'if (livePushed >= 0) (state.groupPushedNos ??= new Map()).set(group, livePushed);',
+    replacement: 'if (livePushed > 0) (state.groupPushedNos ??= new Map()).set(group, livePushed);',
+  },
+  {
+    id: 'btngroupcov.init-clears-cancel-priority',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'Init leaf 0x5d1860 zeroes cancel_priority +0x12c alongside order/layer (cmd:65.1.6.-1.*.4)',
+    target: 'for (const member of [8, 13, 14]) state.groupProps?.delete(`${prefix}.${member}`);',
+    replacement: 'for (const member of [8, 13]) state.groupProps?.delete(`${prefix}.${member}`);',
+  },
+  {
+    id: 'btngroupcov.end-clears-decided',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'End resets decided to -2 at 0x566a7e while retaining the result (cmd:65.1.6.-1.*.5 / cmd:65.-1.*.1.6.-1.*.5)',
+    target:
+      'state.cancelGroups.delete(group);\n      state.groupCancelSe?.delete(group);\n      state.decisions.delete(group);\n      if (command === 4) {',
+    replacement:
+      'state.cancelGroups.delete(group);\n      state.groupCancelSe?.delete(group);\n      if (command === 4) {',
+  },
+  {
+    id: 'btngroupcov.decide-clears-stickies',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'Decide clears sticky hit/pushed fields +0x1cc/+0x1d0 (0x602a55, cmd:65.1.6.-1.*.6)',
+    target: 'state.groupHitNos?.delete(group);\n  state.groupPushedNos?.delete(group);\n  return true;',
+    replacement: 'state.groupPushedNos?.delete(group);\n  return true;',
+  },
+  {
+    id: 'btngroupcov.decide-inactive-gate',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'Decide on an inactive group records nothing (active byte gate 0x5d1973, cmd:38.6.-1.*.3)',
+    target: 'if (!state.activeGroups.delete(group)) return false;',
+    replacement: 'state.activeGroups.delete(group);',
+  },
+  {
+    id: 'btngroupcov.reset-clears-excall-props',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'EXCALL list alloc/free clears 65.1/65.2 receiver props (0x566ce0, cmd:65.1.6.-1.*.8)',
+    target:
+      "for (const page of excall ? ['65.1', '65.2'] : ['38']) clearGroupPageProperties(state, page);",
+    replacement:
+      "for (const page of excall ? [] : ['38']) clearGroupPageProperties(state, page);",
+  },
+  {
+    id: 'btngroupcov.release-clears-excall-props',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'EXCALL free releases every 65.* group property (0x5cb710 receiver, cmd:65.1.6.-1.*.8)',
+    target: "if (key.startsWith('65.')) state.groupProps.delete(key);",
+    replacement: "if (key.startsWith('65.999')) state.groupProps.delete(key);",
+  },
+  {
+    id: 'btngroupcov.start-clears-cancel-priority',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'btngroupcov',
+    description:
+      'Start leaf 0x5d1900 zeroes cancel_priority +0x12c (cmd:65.-1.*.1.6.-1.*.2)',
+    target: 'if (propKeyPrefix) state.groupProps?.delete(`${propKeyPrefix}.14`);',
+    replacement: 'if (false) state.groupProps?.delete(`${propKeyPrefix}.14`);',
+  },
+  {
+    id: 'btngroupcov.excall-counter-guard',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'btngroupcov',
+    description:
+      'EXCALL counters exit silently while unallocated (0x54d089, cmd:65.6.-1.*.9)',
+    target:
+      'if (member === 6 && path.length === 5 && path[2] === -1) {\n      if (state.excallAllocated === false) return undefined;',
+    replacement: 'if (member === 6 && path.length === 5 && path[2] === -1) {',
+  },
+  {
+    id: 'btngroupcov.excall-group-guard',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'btngroupcov',
+    description:
+      'EXCALL stage group forms exit silently while unallocated (0x54d089, cmd:65.1.6.-1.*.2)',
+    target:
+      '// Native 0x54d089 allocation guard (above) precedes the stage dispatch.\n      if (state.excallAllocated === false) return undefined;',
+    replacement: '// Native 0x54d089 allocation guard (above) precedes the stage dispatch.',
+  },
+  {
+    id: 'btngroupcov.excall-list-guard',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'btngroupcov',
+    description:
+      'EXCALL objbtngroup list alloc form is guarded too (0x54d089 -> 0x566580, cmd:65.1.6.1)',
+    target: 'if (state.excallAllocated === false) return undefined;\n      state.resetButtonGroups(true);',
+    replacement: 'state.resetButtonGroups(true);',
+  },
+  {
+    id: 'btngroupcov.excall-group-offset',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'btngroupcov',
+    description:
+      'EXCALL groups live in the +100000 partition, disjoint from front groups (cmd:65.1.6.-1.*.2)',
+    target: 'const group = (100_000 + index) | 0;',
+    replacement: 'const group = index | 0;',
+  },
+  {
+    id: 'btngroupcov.front-negative-noop',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'btngroupcov',
+    description:
+      'Front group lookup rejects negative dword indices (0x566dc0 js, cmd:38.6.-1.*.0)',
+    target: 'if (group < 0) return undefined;\n    const propKeyPrefix = `${root}.6.-1.${group}`;',
+    replacement: 'const propKeyPrefix = `${root}.6.-1.${group}`;',
+  },
+  {
+    id: 'btngroupcov.excall-index-negative-noop',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'btngroupcov',
+    description:
+      'EXCALL index -1 must not alias front group 99999 (0x566dc0 js, cmd:65.1.6.-1.*.3)',
+    target: 'const index = path[4]! | 0;\n      if (index < 0) return undefined;',
+    replacement: 'const index = path[4]! | 0;',
+  },
+  {
+    id: 'btngroupcov.counter-bounds-zero',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'btngroupcov',
+    description:
+      'Out-of-range excall counter ids return the handled 0 (0x55ff80 lookup, cmd:65.6.-1.*.14)',
+    target:
+      'if (id < 0 || id >= limit) return 0;\n      if (operation === 6 || operation === 8) {\n        await state.renderObjects();\n        const elapsed = state.counter(state.systemCounters, id, 1, []) ?? 0;',
+    replacement:
+      'if (id < 0 || id >= limit) return -1;\n      if (operation === 6 || operation === 8) {\n        await state.renderObjects();\n        const elapsed = state.counter(state.systemCounters, id, 1, []) ?? 0;',
+  },
+  {
+    id: 'btngroupcov.counter-wait-elapsed',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'btngroupcov',
+    description:
+      'Counter wait op 8 delays target minus the live member-1 elapsed (0x560268, cmd:65.6.-1.*.8)',
+    target: 'const elapsed = state.counter(state.systemCounters, id, 1, []) ?? 0;',
+    replacement: 'const elapsed = 0;',
+  },
+  {
+    id: 'btngroupcov.counter-start-real',
+    file: 'src/engines/siglus/frame-actions.ts',
+    area: 'btngroupcov',
+    description:
+      'start_real op 9 zeroes the counter and sets started bytes (0x56014c, cmd:65.6.-1.*.9)',
+    target: 'case 3: // start\n    case 9: // start_real\n      counters.set(id, {start: now, from: 0});',
+    replacement: 'case 3: // start\n      counters.set(id, {start: now, from: 0});',
+  },
+  {
+    id: 'btngroupcov.counter-frame-loop-flag',
+    file: 'src/engines/siglus/frame-actions.ts',
+    area: 'btngroupcov',
+    description:
+      'start_frame_loop op 12 sets the loop byte +0xa3 so get wraps (0x5601c8, cmd:65.6.-1.*.12)',
+    target: 'range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0, loop: true},',
+    replacement: 'range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0},',
+  },
+  {
+    id: 'btngroupcov.counter-frame-from',
+    file: 'src/engines/siglus/frame-actions.ts',
+    area: 'btngroupcov',
+    description:
+      'start_frame_real op 11 stores arg0 as from +0xa4 (0x5601f5, cmd:65.6.-1.*.11)',
+    target:
+      'from: Number(args[0] ?? 0) | 0,\n        range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0},\n      });\n      return 0;\n    case 12:',
+    replacement:
+      'from: 0,\n        range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0},\n      });\n      return 0;\n    case 12:',
+  },
+  {
+    id: 'btngroupcov.select-poll-decided',
+    file: 'src/engines/siglus/player.ts',
+    area: 'btngroupcov',
+    description:
+      'Blocking select polls get_decided_no until it leaves -2 (cmd:38.6.-1.*.0 / cmd:38.6.-1.*.1)',
+    target: "if (typeof result === 'number' && result !== -2) return result;",
+    replacement: "if (typeof result === 'number' && result !== -1) return result;",
+  },
+  {
+    id: 'btngroupcov.select-finally-end',
+    file: 'src/engines/siglus/player.ts',
+    area: 'btngroupcov',
+    description:
+      'Blocking select ends the group in finally, clearing the decision (cmd:38.6.-1.*.0)',
+    target: '} finally {\n      this.groupCommand(group, 5);\n    }',
+    replacement: '} finally {\n      void group;\n    }',
   },
  ];
 

@@ -94,6 +94,10 @@ export function executeSiglusButtonGroupCommand(
   propKeyPrefix: string | undefined,
   readLiveButton: (group: number, pressed: boolean) => number,
 ): {value: Value | undefined; syncActive: boolean} {
+  // Native lookup 0x566dc0 rejects negative indices (js at 0x566df3) and
+  // out-of-range indices (jle at 0x566e0e) before dispatching 0x5668e0:
+  // the command is a silent no-op with no value on both stage receivers.
+  if (group < 0) return {value: undefined, syncActive: false};
   // The back page shares the native dispatch table, but cannot receive
   // a front-page hit or decision while waiting for a wipe.
   if (propKeyPrefix?.startsWith('37.6.-1.')) {

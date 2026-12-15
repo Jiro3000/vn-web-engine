@@ -941,9 +941,12 @@ export async function siglusDispatchCommand(
       }
     }
     if (member === 6 && path.length === 3 && path[2] === 1) {
+      // get_size (0x55fff9..0x560018) reads the preset list size even before
+      // EXCALL allocation (Wave-6 #157); only indexed operations are guarded.
       return typeof state.counterCount === 'function' ? state.counterCount() : 16;
     }
     if (member === 6 && path.length === 5 && path[2] === -1) {
+      if (state.excallAllocated === false) return undefined;
       const id = path[3]! | 0;
       const operation = path[4]!;
       const limit = typeof state.counterCount === 'function' ? state.counterCount() : 16;
@@ -962,12 +965,20 @@ export async function siglusDispatchCommand(
       (path[3] === 1 || path[3] === 2)
     ) {
       // 1.1.141.3 0x566580 lines 2258-2270: excall stage.objbtngroup.alloc(1)/free(2) resets EXCALL groups.
+      if (state.excallAllocated === false) return undefined;
       state.resetButtonGroups(true);
       return 0;
     }
     if ((member === 1 || member === 2) && path[2] === 6 && path.length === 6 && path[3] === -1) {
-      const group = 100_000 + path[4]!;
-      const propKeyPrefix = `${path[0]}.${member}.6.-1.${path[4]}`;
+      // Native 0x54d089 allocation guard (above) precedes the stage dispatch.
+      if (state.excallAllocated === false) return undefined;
+      // Native lookup 0x566dc0 treats the index as a signed dword (js at
+      // 0x566df3 rejects negatives); the EXCALL partition offset wraps int32.
+      const index = path[4]! | 0;
+      if (index < 0) return undefined;
+      const group = (100_000 + index) | 0;
+      const propKeyPrefix = `${path[0]}.${member}.6.-1.${index}`;
+      if (group < 0) return undefined;
       if (path[5] === 0 || path[5] === 1)
         return state.selectGroup(group, path[5] === 1, args, propKeyPrefix);
       return state.groupCommand(group, path[5]!, args, propKeyPrefix);
@@ -1048,10 +1059,13 @@ export async function siglusDispatchCommand(
     return 0;
   }
   if ((root === 37 || root === 38) && member === 6 && path.length === 5 && path[2] === -1) {
-    const propKeyPrefix = `${root}.6.-1.${path[3]}`;
+    // Native lookup 0x566dc0: signed dword index, negatives (js 0x566df3) no-op.
+    const group = path[3]! | 0;
+    if (group < 0) return undefined;
+    const propKeyPrefix = `${root}.6.-1.${group}`;
     if (root === 38 && (path[4] === 0 || path[4] === 1))
-      return state.selectGroup(path[3]!, path[4] === 1, args, propKeyPrefix);
-    return state.groupCommand(path[3]!, path[4]!, args, propKeyPrefix);
+      return state.selectGroup(group, path[4] === 1, args, propKeyPrefix);
+    return state.groupCommand(group, path[4]!, args, propKeyPrefix);
   }
   if (root === 63) {
     const syscomResult = await siglusSyscomCommand(
