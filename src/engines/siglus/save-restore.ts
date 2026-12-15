@@ -110,6 +110,21 @@ export function siglusPersistGalleryFlags(state: SiglusSaveRestoreState): void {
  * tsukikana but before cgTableDisabled at +0x48f in ssr; the copied tail
  * positions are the same: quake/cg/bgm-fade/auto-save-point/flag10), so
  * the web capture maps fields by copy position, never by displacement.
+ * The same 31-field sequence exists in 1.1.137.0 fortune-world (the
+ * SdWrap-embedded PE at file offset 0x1c000 has .text byte-identical to
+ * hoshiori-pe: serializer 0x59c7e0 reads at 0x59c864 for +0x34c through
+ * 0x59ca8c for +0x494, MWND member 31 set at 0x5507f0, message clear
+ * cmp +0x376 / clear +0x377 at 0x651081, reveal-gate cmps at
+ * 0x64fcac/0x64fcb5; its MSGBK.HISTORY_CNT loader key push is at
+ * 0x693fe4 with validator push 0x400 at 0x693ffb, store +0xa47f78 at
+ * 0x694017 and preset-256 store at 0x68c6f4, and its Gameexe ships
+ * HISTORY_CNT 1000 inside the [0,1024] validator). Angel-beats 1.1.80.7
+ * is a packed PE (unnamed/sitvnkto/gsjibryo packer sections) whose
+ * engine code is not statically exposed, so no per-build serializer VA
+ * exists for it; the nearest unpacked revision 1.1.80.8 (serializer
+ * 0x625c50, above) pins the same copy positions, and its Gameexe values
+ * (MESSAGE_BACK_SAVE.CNT 500, MSGBK.HISTORY_CNT absent so the preset
+ * 256 applies, SAVE.CNT 1010) are read as data, never by name.
  * The gap bytes between the copied
  * fields differ per revision (+0x495/+0x499 in 1.1.141.3, +0x48f/+0x493
  * in 1.1.137.0, +0x458 in 1.1.80.8) but are never copied: scriptFlag96,
