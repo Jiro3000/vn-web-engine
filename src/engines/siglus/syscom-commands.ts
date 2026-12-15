@@ -1453,7 +1453,9 @@ export async function siglusSyscomCommand(
   }
   if (member === 310) {
     // Native tnm_syscom_msg_back_load (0x56b0f7 -> 0x66c750):
-    // arg1=se_flag (SE.005 @ 0x66c8a2), arg2=wipe_flag (LOAD.WIPE @ 0x66c87d).
+    // arg0=confirm (bl=cl, prompt test at 0x66c7f2), arg1=se_flag (bh=dl,
+    // SE.005 @ 0x66c8a2 via test bh at 0x66c897), arg2=wipe_flag
+    // ([ebp+0x18] cmp at 0x66c87d).
     if (state.historyTarget) {
       // Native 1.1.141.3 0x66ac50: resolved snapshot == current
       // ([0xae19e8]) -> return without load/log (0x66ace6-0x66acf0);
@@ -1464,6 +1466,17 @@ export async function siglusSyscomCommand(
       ) {
         return 1;
       }
+      // Native prompt gate (0x66c7f2-0x66c818): arg0 with the +0x19b
+      // confirmation flag prompts cfg+0x1479c via 0x61ab30; IDNO (7, cmp
+      // at 0x66c815) cancels to the leaf return 0, which the dispatcher
+      // success tail 0x56db0f still reports as 1, before any wipe/SE/load.
+      if (
+        n(0) &&
+        state.dialogConfirmEnabled &&
+        state.loadConfirm &&
+        !(await state.loadConfirm())
+      )
+        return 1;
       state.pendingLoadSound = Boolean(n(1));
       state.pendingLoadWipe = args.length >= 3 && Boolean(n(2));
       if (state.historyTargetPoint !== undefined) {

@@ -16,8 +16,11 @@ export interface SiglusBacklogState<TPoint = unknown> {
  * Native MESSAGE_BACK_SAVE.INTERVAL (loader store at 0x69cda0 over
  * +0x14844, preset 1 at 0x696350): the snapshot recorder at 0x65a949
  * clamps it to at least 1 (`cmp edi,1` / `cmovl` at 0x65a95a) and only
- * captures a history point when counter % INTERVAL == 0 (idiv at
- * 0x65a968, remainder test at 0x65a973).
+ * captures a history point when counter % INTERVAL == 0. The remainder
+ * is taken from the counter value loaded at 0x65a95f BEFORE the +1 store
+ * at 0x65a96a/0x65a96d (idiv at 0x65a968, remainder test at 0x65a973), so
+ * with the zero-initialised mgr counter the first recorded page always
+ * captures and INTERVAL=3 captures pages 1, 4, 7, ... .
  */
 export function siglusMessageBackSaveInterval(
   config: ReadonlyMap<string, string> | undefined,
@@ -31,8 +34,9 @@ export function siglusShouldCaptureHistoryPoint<TPoint>(
   state: SiglusBacklogState<TPoint>,
   config: ReadonlyMap<string, string> | undefined,
 ): boolean {
-  state.messageBackSaveCounter = (state.messageBackSaveCounter ?? 0) + 1;
-  return state.messageBackSaveCounter % siglusMessageBackSaveInterval(config) === 0;
+  const counter = state.messageBackSaveCounter ?? 0;
+  state.messageBackSaveCounter = counter + 1;
+  return counter % siglusMessageBackSaveInterval(config) === 0;
 }
 
 /**
@@ -44,12 +48,19 @@ export function siglusHistoryCapacity(config: ReadonlyMap<string, string>): numb
   return count >= 0 && count <= 1024 ? count : 256;
 }
 
-/** Native 1.1.141.3 0x5e3ca0: rotates the oldest entry on every insertion into a full ring. */
+/**
+ * Native 1.1.141.3 0x5e3ca0: rotates the oldest entry on every insertion
+ * into a full ring. A zero MSGBK.HISTORY_CNT ([0,1024] validator admits
+ * 0) fails the capacity test at 0x5e3cb6 (`je 0x5e3e71` ret) BEFORE the
+ * reservation flag +0x158 is cleared at 0x5e3cbc, so the ring stays empty
+ * and historyNext survives the insertion attempt untouched.
+ */
 export function appendSiglusHistory<TPoint>(
   state: SiglusBacklogState<TPoint>,
   entry: SiglusHistoryEntry,
   capacity: number,
 ): void {
+  if (capacity <= 0) return;
   state.backlog.push(entry);
   state.historyNext = false;
   const excess = state.backlog.length - capacity;

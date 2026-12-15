@@ -965,8 +965,8 @@ test('gameexe:MESSAGE_BACK_SAVE.INTERVAL capture thinning (recorder gate 0x65a94
   const every3 = cfg({'MESSAGE_BACK_SAVE.INTERVAL': '3'});
   assert.deepEqual(
     Array.from({length: 7}, () => siglusShouldCaptureHistoryPoint(state, every3)),
-    [false, false, true, false, false, true, false],
-    'capture only when counter % INTERVAL == 0 (idiv 0x65a968)',
+    [true, false, false, true, false, false, true],
+    'capture when pre-increment counter % INTERVAL == 0 (idiv 0x65a968 before +1 store 0x65a96d)',
   );
   assert.equal(state.messageBackSaveCounter, 7);
 
