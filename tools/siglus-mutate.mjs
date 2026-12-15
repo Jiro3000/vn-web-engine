@@ -85,6 +85,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-object-properties.test.mjs',
   'tests/siglus-stage-object-props-untested.test.mjs',
   'tests/siglus-stage-object-cmds-untested-b1.test.mjs',
+  'tests/siglus-stage-object-cmds-untested-b2.test.mjs',
   'tests/siglus-save-slots.test.mjs',
   'tests/siglus-save-restore-module.test.mjs',
   'tests/siglus-command-router.test.mjs',
@@ -1684,9 +1685,9 @@ export const MUTATION_CATALOG = [
     description:
       'intEvent.wait (op 4) must only delete mode===0 events, preserving active loop/turn (disc-058)',
     target:
-      '    if (ev && ev.mode === 0) {\n      const rem = Math.ceil(ev.endAt - performance.now());\n      let skipped = 0;\n      if (rem > 0) {\n        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);\n      }\n      events.delete(key);\n      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;\n    }\n    return 0;',
+      '    if (ev && ev.mode === 0) {\n      // Unanchored back-stage events run on the frozen stage clock (the\n      // same conversion check op 5 below applies): remaining is the full\n      // duration+delay, not wall-clock time since the set. Native wait\n      // leaf 0x67dd50 evaluates against that stage clock.\n      const rem =\n        !ev.anchored && backStage\n          ? ev.duration + ev.delay\n          : Math.ceil(ev.endAt - performance.now());\n      let skipped = 0;\n      if (rem > 0) {\n        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);\n      }\n      events.delete(key);\n      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;\n    }\n    return 0;',
     replacement:
-      '    if (ev && ev.mode === 0 && !state.skipping) {\n      const rem = Math.ceil(ev.endAt - performance.now());\n      let skipped = 0;\n      if (rem > 0) {\n        skipped = await state.delay(rem, op === 10);\n      }\n      events.delete(key);\n      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;\n    }\n    events.delete(key);\n    clearDomAnim();\n    return 0;',
+      '    if (ev && ev.mode === 0 && !state.skipping) {\n      const rem =\n        !ev.anchored && backStage\n          ? ev.duration + ev.delay\n          : Math.ceil(ev.endAt - performance.now());\n      let skipped = 0;\n      if (rem > 0) {\n        skipped = await state.delay(rem, op === 10);\n      }\n      events.delete(key);\n      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;\n    }\n    events.delete(key);\n    clearDomAnim();\n    return 0;',
   },
   {
     id: 'player.object-init-param-clears-flags-gan',
@@ -10369,6 +10370,184 @@ export const MUTATION_CATALOG = [
       'cmd:38.2.-1.*.93.-1.*.93.-1.*.124 button result returns 3 for script select state (0x55c570 -> 0x602670), not 0',
     target: "  if (object.buttonState === 'select') return 3;",
     replacement: "  if (object.buttonState === 'select') return 0;",
+  },
+  // --- stage-object-cmds-batch2-next75 (08): next-75 untested command:stage.object ---
+  {
+    id: 'sob2.backwait-generic-frozen',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:49.-1.*.2.-1.*.93.-1.*.67.4 scale_x_eve.wait on an unanchored back-stage event waits the full duration+delay on the frozen stage clock (wait leaf 0x67dd50), not wall-clock remaining',
+    target:
+      '      const rem =\n        !ev.anchored && backStage\n          ? ev.duration + ev.delay\n          : Math.ceil(ev.endAt - performance.now());',
+    replacement:
+      '      const rem =\n        false && backStage\n          ? ev.duration + ev.delay\n          : Math.ceil(ev.endAt - performance.now());',
+  },
+  {
+    id: 'sob2.backwait-repeve-frozen',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:37.2.-1.*.112.-1.*.4 x_rep_eve slot wait on an unanchored back-stage event delays the full duration+delay (0x55dea0 -> 0x55db90 wait), not wall-clock remaining',
+    target:
+      '      const effectiveRemaining =\n        !event.anchored && isBackStagePathOf(state, path)\n          ? Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)\n          : remaining;',
+    replacement:
+      '      const effectiveRemaining =\n        false && isBackStagePathOf(state, path)\n          ? Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)\n          : remaining;',
+  },
+  {
+    id: 'sob2.backwait-tr-frozen',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:37.2.-1.*.72.4 tr_eve.wait on an unanchored back-stage opacity waits the full duration+delay, not wall-clock elapsed since the set (0x55a67e channel)',
+    target:
+      '        const unanchoredBack =\n          isBackStagePathOf(state, path) && !state.anchoredOpacities?.has(animation);',
+    replacement: '        const unanchoredBack = false;',
+  },
+  {
+    id: 'sob2.rotatex-from-swap',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.69.0 rotate_x_eve.set defaults from to rotateX (JT[69] 0x55a4e7 -> leaf 0x55db90), not rotateY',
+    target: '      if (command === 69) return object.rotateX ?? 0;',
+    replacement: '      if (command === 69) return object.rotateY ?? 0;',
+  },
+  {
+    id: 'sob2.loop-mode-swap',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:37.2.-1.*.90.1 patno_eve.loop stores mode 1 (leaf 0x5d2100), turn stores mode 2 (leaf 0x5d2140); swapping them breaks loop/turn waits and checks',
+    target: '      mode: op === 1 || op === 8 ? 1 : 2,',
+    replacement: '      mode: op === 1 || op === 8 ? 2 : 1,',
+  },
+  {
+    id: 'sob2.bright-setval-swap',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:38.2.-1.*.75.4 bright_eve.set stores colorProps.bright raw (JT[75] 0x55a712 -> 0x55db90), not dark',
+    target: '      else if (command === 75) (object.colorProps ??= {}).bright = v;',
+    replacement: '      else if (command === 75) (object.colorProps ??= {}).dark = v;',
+  },
+  {
+    id: 'sob2.xrep-resize-plusone',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.54.2 x_rep.resize sets the exact int32 count (JT[54] 0x5596ce -> rep leaf 0x55d9f0 op 2), not count+1',
+    target: '    offsets.length = Math.max(0, n(0) | 0);',
+    replacement: '    offsets.length = Math.max(0, (n(0) | 0) + 1);',
+  },
+  {
+    id: 'sob2.childcount-sparse-zero',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.93.3 children-vector size reports max child id + 1 for sparse ids (list dispatcher 0x559200 case 3 at 0x559315), not 0',
+    target: '    return parent?.childCount ?? Math.max(-1, ...page.keys()) + 1;',
+    replacement: '    return parent?.childCount ?? 0;',
+  },
+  {
+    id: 'sob2.childresize-count-plusone',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.93.4 children resize records the exact new vector size (list dispatcher case 4 at 0x559303), not size+1',
+    target: '    if (parent) parent.childCount = length;',
+    replacement: '    if (parent) parent.childCount = length + 1;',
+  },
+  {
+    id: 'sob2.changefile-pattern-zero',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.53 change_file reloads the current pattern frame (JT[53] 0x55baa5 -> reload 0x5fa3e0), not pattern 0',
+    target: '    const pattern = Math.max(0, object.pattern);',
+    replacement: '    const pattern = 0;',
+  },
+  {
+    id: 'sob2.weather131-id6-kept',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:37.2.-1.*.93.-1.*.131 weather params type_b ignores named id 6 (JT[6] -> 0x55c158 no-op in table 0x55cd4c), not stored',
+    target: '    if (id < 0 || id > maxNamedId || (command === 131 && id === 6)) continue;',
+    replacement: '    if (id < 0 || id > maxNamedId) continue;',
+  },
+  {
+    id: 'sob2.pushkeep-trunc-drop',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.93.-1.*.98 set_button_push_keep stores the int32 arg dword at +0x348 (0x55c49e), not the untruncated double',
+    target: '  object.pushKeep = argNumber(args, 0) | 0;',
+    replacement: '  object.pushKeep = argNumber(args, 0);',
+  },
+  {
+    id: 'sob2.alphatest-raw-drop',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.175 set_button_alpha_test stores the raw int at +0x368 (0x55c4c5), not a boolean-normalized 0/1',
+    target: '  object.alphaTest = argNumber(args, 0) | 0;',
+    replacement: '  object.alphaTest = Boolean(argNumber(args, 0)) ? 1 : 0;',
+  },
+  {
+    id: 'sob2.gan-sequence-trunc-drop',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:38.2.-1.*.16777217 start_gan stores the sequence as an int32 dword (detour 0x55c934 -> leaf 0x6923b6), not the untruncated double',
+    target: '    sequence: argNumber(args, 0) | 0,',
+    replacement: '    sequence: argNumber(args, 0),',
+  },
+  {
+    id: 'sob2.type-query-invert',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:49.-1.*.2.-1.*.174 type query returns 1 exactly when the type field (+0x1ac) is nonzero (setne at 0x55bada), not the inverse',
+    target: '    if (existing.type !== undefined) return Number(existing.type !== 0);',
+    replacement: '    if (existing.type !== undefined) return Number(existing.type === 0);',
+  },
+  {
+    id: 'sob2.setclip-use-raw',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:49.-1.*.2.-1.*.160 set_clip normalizes the use flag to 0|1 via setne at 0x559c9c, not the raw arg value',
+    target:
+      '    object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];',
+    replacement: '    object.clip = [n(0) | 0, n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];',
+  },
+  {
+    id: 'sob2.sourceclip-enable-invert',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.161 set_source_clip stores the enable flag from arg0 (setne at 0x559dfd), not its inverse',
+    target: '    object.sourceClipEnabled = Boolean(n(0));',
+    replacement: '    object.sourceClipEnabled = !Boolean(n(0));',
+  },
+  {
+    id: 'sob2.buttonresult-decided-drop',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:38.2.-1.*.93.-1.*.124 button result returns 2 when the group decision matches the button id (0x55c570 -> 0x602670), not 0',
+    target: '  if (state.decisions?.get(btn.group) === btn.id) return 2;',
+    replacement: '  if (state.decisions?.get(btn.group) === btn.id) return 0;',
+  },
+  {
+    id: 'sob2.setnumparam-keta-plusone',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage-object-cmds-b2',
+    description:
+      'cmd:37.2.-1.*.134 set_number_param stores the exact int32 ketaMax (0x55bd5d), not ketaMax+1',
+    target: 'spec.ketaMax = nextKeta;',
+    replacement: 'spec.ketaMax = nextKeta + 1;',
   },
  ];
 

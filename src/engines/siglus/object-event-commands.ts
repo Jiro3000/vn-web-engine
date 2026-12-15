@@ -634,13 +634,21 @@ export async function siglusObjectIntEventCommand(
     if (operation === 4 || operation === 10) {
       await state.renderObjects();
       if (!event || event.time.iterations === Infinity) return 0;
+      // Unanchored back-stage events run on the frozen stage clock (the
+      // same conversion check op 5 above applies): their remaining time
+      // is the full duration+delay, not wall-clock elapsed since set.
+      // Native wait leaf 0x67dd50 evaluates against that stage clock.
+      const effectiveRemaining =
+        !event.anchored && isBackStagePathOf(state, path)
+          ? Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0)
+          : remaining;
       let skipped = 0;
-      if (remaining > 0) {
+      if (effectiveRemaining > 0) {
         skipped = state.skipping
           ? operation === 10
             ? 1
             : 0
-          : await state.delay(remaining, operation === 10);
+          : await state.delay(effectiveRemaining, operation === 10);
       }
       // Native 0x67dd50 / 0x67de41: marks loop_type = -1 when wait finishes or is key-skipped.
       object.offsetEvents?.[axis]?.delete(indexInList);
@@ -732,7 +740,14 @@ export async function siglusObjectIntEventCommand(
       await state.renderObjects();
       const animation = object.opacity;
       if (animation && object.opacityStarted !== undefined) {
-        const rem = animation[1] + animation[2] - (performance.now() - object.opacityStarted);
+        // Unanchored back-stage opacity runs on the frozen stage clock:
+        // remaining is the full duration+delay (mirrors all_eve above).
+        const unanchoredBack =
+          isBackStagePathOf(state, path) && !state.anchoredOpacities?.has(animation);
+        const rem =
+          animation[1] +
+          animation[2] -
+          (unanchoredBack ? 0 : performance.now() - object.opacityStarted);
         let skipped = 0;
         if (rem > 0) {
           skipped = state.skipping ? (event === 10 ? 1 : 0) : await state.delay(rem, event === 10);
@@ -937,7 +952,14 @@ export async function siglusRunObjectIntEvent(
     await state.renderObjects();
     const ev = events.get(key);
     if (ev && ev.mode === 0) {
-      const rem = Math.ceil(ev.endAt - performance.now());
+      // Unanchored back-stage events run on the frozen stage clock (the
+      // same conversion check op 5 below applies): remaining is the full
+      // duration+delay, not wall-clock time since the set. Native wait
+      // leaf 0x67dd50 evaluates against that stage clock.
+      const rem =
+        !ev.anchored && backStage
+          ? ev.duration + ev.delay
+          : Math.ceil(ev.endAt - performance.now());
       let skipped = 0;
       if (rem > 0) {
         skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);
