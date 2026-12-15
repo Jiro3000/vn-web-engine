@@ -459,13 +459,13 @@ for (const binary of corpus.binaries) {
       // below re-creates the hook with a fresh player and overwrites
       // the report). Page-wait save verification above stays in force.
       let midFuzz = null;
-      const run = (maxPollTicks) => {
+      const run = (maxPollTicks, timeoutMs = 8000) => {
         let fired = false;
         return bootHeadlessGame(game, files, getG00Meta, {
           entryScene,
           maxPages: MAX_PAGES,
           maxCommands: 160000,
-          timeoutMs: 8000,
+          timeoutMs,
           maxPollTicks,
           verifySaveAtPages: VERIFY_SAVE_AT_PAGES,
           onPageWait: async (player, pages) => {
@@ -483,6 +483,15 @@ for (const binary of corpus.binaries) {
       // budget, still bounded by commands and wall-clock timeout.
       if (result.stoppedReason === 'maxPollTicks' && !result.runtimeError) {
         result = await run(20000);
+      }
+      // Wall-clock form of the same budget exhaustion: under parallel-suite
+      // load the 8s boot budget can expire a few pages short of MAX_PAGES
+      // with no crash (angel-beats reached 48 of the required 50 pages in
+      // the gate run while passing standalone). Retry once with a wider
+      // timeout; still bounded by maxCommands, and a genuine hang still
+      // fails the pages assertion below.
+      if (result.stoppedReason?.startsWith('timeout') && !result.runtimeError) {
+        result = await run(20000, 30000);
       }
 
       assert.equal(result.runtimeError, null, `${binary.id} crashed: ${result.runtimeError}`);

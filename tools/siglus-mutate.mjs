@@ -91,6 +91,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-save-equivalence.test.mjs',
   'tests/siglus-screen-effects.test.mjs',
   'tests/siglus-effects-mask-frameaction-coverage.test.mjs',
+  'tests/siglus-audio-roots-anchors-coverage.test.mjs',
   'tests/siglus-webgl-frame-clock.test.mjs',
   'tests/siglus-webgl-shaders.test.mjs',
   'tests/siglus-webgl-texture-cache.test.mjs',
@@ -9411,6 +9412,273 @@ export const MUTATION_CATALOG = [
       'Mask clear deletes the display slot entry (0x5d3e80 init leaf, prop:135.-1.*.5)',
     target: 'masks.delete(slot);',
     replacement: 'void slot;',
+  },
+  {
+    id: 'ark.se-max-level',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'audio-roots',
+    description:
+      'se set_volume_max pushes level 0xff at 0x565046 (cmd:45.2)',
+    target: 'member === 1 ? n(0) : member === 2 ? 255 : 0,',
+    replacement: 'member === 1 ? n(0) : member === 2 ? 254 : 0,',
+  },
+  {
+    id: 'ark.se-play-file-channel',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'audio-roots',
+    description:
+      'se play_by_file_name starts the SE voice bank via 0x60ee80 (cmd:45.5)',
+    target: "state.audio.effectStart('se', s(0));",
+    replacement: "state.audio.effectStart('pcm', s(0));",
+  },
+  {
+    id: 'ark.se-wait-skippable',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'audio-roots',
+    description:
+      'se wait (case 8) pushes skippable 0 at 0x564fc6 while wait_key (10) pushes 1 (cmd:45.8)',
+    target: "if (member === 8 || member === 10) return state.waitAudio('se', member === 10);",
+    replacement: "if (member === 8 || member === 10) return state.waitAudio('se', false);",
+  },
+  {
+    id: 'ark.se-check-level',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'audio-roots',
+    description:
+      'se check returns channel state from 0x60f220, not the volume level (cmd:45.11)',
+    target: "if (member === 11) return state.audio.channelState('se');",
+    replacement: "if (member === 11) return state.audio.channelLevel('se');",
+  },
+  {
+    id: 'ark.koe91-op',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio-roots',
+    description:
+      'koe_play_wait_key is mwnd member 27 (0x55158b sets 0x1b), the key-skippable wait (cmd:91)',
+    target: 'if (root === 91) return executeSiglusMessageVoice(state, command, 27, messageWindow);',
+    replacement: 'if (root === 91) return executeSiglusMessageVoice(state, command, 26, messageWindow);',
+  },
+  {
+    id: 'ark.koe154-min-level',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio-roots',
+    description:
+      'koe_set_volume_min pushes level 0 at 0x5515f5 (cmd:154)',
+    target: 'root === 152 ? n(0) : root === 153 ? 255 : 0,',
+    replacement: 'root === 152 ? n(0) : root === 153 ? 255 : 255,',
+  },
+  {
+    id: 'ark.msgbox-cancel-normalize',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'audio-roots',
+    description:
+      'message_box normalizes raw IDCANCEL (2) to result 1, IDOK (1) to 0 (cmd:0)',
+    target: 'return raw === 2 ? 1 : 0;',
+    replacement: 'return raw === 1 ? 1 : 0;',
+  },
+  {
+    id: 'ark.msgbox-numeric-text',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'audio-roots',
+    description:
+      'message_box formats numeric args through the %d leaf instead of dropping them (cmd:0)',
+    target: "const text = typeof args[0] === 'number' ? String(n(0)) : s(0);",
+    replacement: "const text = '';",
+  },
+  {
+    id: 'ark.root112-inverted',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'audio-roots',
+    description:
+      'check_savepoint returns 1 exactly when the checkpoint vector is nonempty (cmd:112)',
+    target: 'return Number(Boolean(state.savePoint));',
+    replacement: 'return Number(!state.savePoint);',
+  },
+  {
+    id: 'ark.root113-keeps',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'audio-roots',
+    description:
+      'clear savepoint drops the checkpoint via leaf 0x65ca00 (cmd:113)',
+    target: 'case 113:\n        state.savePoint = undefined;\n        break;',
+    replacement: 'case 113:\n        break;',
+  },
+  {
+    id: 'ark.root122-slide-arg',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'audio-roots',
+    description:
+      'mwnd member 60 resets the slide with no time argument (cmd:122)',
+    target: 'state.display.setMessageSlide();',
+    replacement: 'state.display.setMessageSlide(0);',
+  },
+  {
+    id: 'ark.root22-frame-zero',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'audio-roots',
+    description:
+      'global 22 forwards arg0 as the mwnd frame index (member 22 at 0x554fe8) (cmd:22)',
+    target: 'state.display.setMessageFrame(n(0));',
+    replacement: 'state.display.setMessageFrame(0);',
+  },
+  {
+    id: 'ark.frame96-samples-input',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'audio-roots',
+    description:
+      'frame (96) shares the disp body but never samples input (case 96 at 0x550fb9) (cmd:96)',
+    target: 'if (root === 6 && !state.inputSampled) {',
+    replacement: 'if (!state.inputSampled) {',
+  },
+  {
+    id: 'ark.intlist-set-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'dispatcher.intlist_event',
+    description:
+      'intlist set writes consecutive entries starting exactly at the start index (cmd:26.1)',
+    target: 'const targetIdx = (base + index) | 0;',
+    replacement: 'const targetIdx = (base + index + 1) | 0;',
+  },
+  {
+    id: 'ark.intlist-init-scope',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'dispatcher.intlist_event',
+    description:
+      'intlist init deletes only its own root keys via leaf 0x560c70 (cmd:25.10)',
+    target:
+      "if (path[1] === 10 && path[0]! <= 30) {\n                for (const key of this.globals.keys()) {\n                  if (key.startsWith(path[0] + '.')) this.globals.delete(key);",
+    replacement:
+      "if (path[1] === 10 && path[0]! <= 30) {\n                for (const key of this.globals.keys()) {\n                  if (key.startsWith('29.')) this.globals.delete(key);",
+  },
+  {
+    id: 'ark.intlist-clear-fill-default',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'dispatcher.intlist_event',
+    description:
+      'intlist clear without a value arg fills 0 (case 8 at 0x55d720) (cmd:31.8)',
+    target:
+      'if (path[1] === 8 && (args.length === 2 || args.length === 3)) {\n                // Native 1.1.141.3 0x55d3d0 lines 555-582: no-op when last < first; skips < 0 via 0x560da0.\n                const first = Math.max(0, Number(args[0]) | 0);\n                const last = Number(args[1]) | 0;\n                const fill = args.length >= 3 ? Number(args[2]) | 0 : 0;',
+    replacement:
+      'if (path[1] === 8 && (args.length === 2 || args.length === 3)) {\n                // Native 1.1.141.3 0x55d3d0 lines 555-582: no-op when last < first; skips < 0 via 0x560da0.\n                const first = Math.max(0, Number(args[0]) | 0);\n                const last = Number(args[1]) | 0;\n                const fill = args.length >= 3 ? Number(args[2]) | 0 : 1;',
+  },
+  {
+    id: 'ark.string-left-clamp',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'audio-roots',
+    description:
+      'str.left clamps the count into [0,len] (jns/cmovg at 0x55e2c4) (cmd:34.-1.*.2)',
+    target: 'return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0)));',
+    replacement: 'return receiver.slice(0, Math.min(receiver.length, arg0));',
+  },
+  {
+    id: 'ark.string-cnt-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'audio-roots',
+    description:
+      'str.cnt returns the exact UTF-16 code-unit count (cmd:34.-1.*.6)',
+    target: 'case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length;',
+    replacement: 'case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length + 1;',
+  },
+  {
+    id: 'ark.joypad-op5-pressed',
+    file: 'src/engines/siglus/joypad.ts',
+    area: 'audio-roots',
+    description:
+      'joypad op5 tests the +0xc==2 press-cycle flag from the release leaf (cmd:188.0.-1.*.5)',
+    target: 'case 4:\n      case 5:\n        return Number(this.released.has(index));',
+    replacement:
+      'case 4:\n        return Number(this.released.has(index));\n      case 5:\n        return Number(this.pressed.has(index));',
+  },
+  {
+    id: 'ark.quake-waitflag-op5',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'dispatcher.quakelist',
+    description:
+      'quake op5 (start_all wait) waits like ops 1/2/6 in the 0x54ea00 waitFlag set',
+    target: 'const waitFlag = operation === 1 || operation === 2 || operation === 5 || operation === 6;',
+    replacement: 'const waitFlag = operation === 1 || operation === 2 || operation === 6;',
+  },
+  {
+    id: 'ark.quake-container-screen',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'dispatcher.quakelist',
+    description:
+      'screen quake route (70.25.-1) keys slots in the screen container (+0x168)',
+    target: "? {container: 'screen', slot: path[3]!, operation: path[4]!}",
+    replacement: "? {container: 'back', slot: path[3]!, operation: path[4]!}",
+  },
+  {
+    id: 'ark.pcmch-wait-key',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'dispatcher.pcmchlist',
+    description:
+      'pcmch opcode 6 is wait_key (skippable), opcode 3 is plain wait (0x5644d0)',
+    target: 'if (opcode === 3 || opcode === 6) return waitForAudio(state, key, opcode === 6);',
+    replacement: 'if (opcode === 3 || opcode === 6) return waitForAudio(state, key, opcode === 3);',
+  },
+  {
+    id: 'ark.calllist-del-gate',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'dispatcher.calllist',
+    description:
+      'del_call_stack forwards only positive counts to the 0x5c71f0 leaf (cmd:138)',
+    target: 'if (n(0) > 0) state.vm?.delCallStack(n(0) | 0);',
+    replacement: 'if (n(0) >= 0) state.vm?.delCallStack(n(0) | 0);',
+  },
+  {
+    id: 'ark.g00-split-path',
+    file: 'src/engines/siglus/display-graphics.ts',
+    area: 'decoder.g00_loader',
+    description:
+      'g00 loader probes the split candidate g00/<name>___NNN.g00 before the base atlas (0x61b1f0)',
+    target: 'if (filesOf(state).has(`g00/${split.toLowerCase()}.g00`)) return graphicOf(state, split);',
+    replacement:
+      'if (filesOf(state).has(`g00/${name.toLowerCase()}.g00`)) return graphicOf(state, split);',
+  },
+  {
+    id: 'ark.scene-pack-string-key',
+    file: 'src/formats/siglus/scene-pack.ts',
+    area: 'loader.scene_pck',
+    description:
+      'scene string i XORs each u16 with (i*0x7087)&0xffff (loader 0x639550)',
+    target: 'const key = (i * multiplier) & 0xffff;',
+    replacement: 'const key = ((i + 1) * multiplier) & 0xffff;',
+  },
+  {
+    id: 'ark.scene-pack-raw-gate',
+    file: 'src/formats/siglus/scene-pack.ts',
+    area: 'loader.scene_pck',
+    description:
+      'signed word22 gate at 0x6a411a: word22==0 still takes the raw-copy branch',
+    target: 'this.rawScenes = (header[22]! | 0) <= 0;',
+    replacement: 'this.rawScenes = (header[22]! | 0) < 0;',
+  },
+  {
+    id: 'ark.extra-cnt-bound',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'parser.gameexe.extended',
+    description:
+      'extra-value CNT fields validate to [0..256] at the loader (cfg+0x194)',
+    target: 'return cnt >= 0 && cnt <= 256 ? cnt : 0;',
+    replacement: 'return cnt >= 0 && cnt <= 255 ? cnt : 0;',
+  },
+  {
+    id: 'ark.extra-str-quote',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'parser.gameexe.extended',
+    description:
+      'extra string getter returns only the first quoted span (syscom 331 at 0x56d9d6)',
+    target: `return raw?.match(/"([^"]*)"/)?.[1] ?? '';`,
+    replacement: "return raw ?? '';",
+  },
+  {
+    id: 'ark.objectlist-count-default',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'dispatcher.objectlist',
+    description:
+      'object list get_size defaults to 256 when OBJECT.CNT is absent (0x559200 family)',
+    target: 'return Number.isFinite(count) ? count : 256;',
+    replacement: 'return Number.isFinite(count) ? count : 255;',
   },
  ];
 

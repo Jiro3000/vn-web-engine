@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-15T00:20:08.349Z",
+  "generatedAt": "2026-12-15T00:38:02.535Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -218,7 +218,7 @@
       "understood": 2096,
       "implemented": 2091,
       "statically_verified": 2096,
-      "unit_tested": 1309,
+      "unit_tested": 1341,
       "interaction_tested": 558,
       "mutation_tested": 421,
       "browser_verified": 1279,
@@ -237,7 +237,7 @@
         "understood": 7,
         "implemented": 7,
         "statically_verified": 7,
-        "unit_tested": 6,
+        "unit_tested": 7,
         "interaction_tested": 3,
         "mutation_tested": 6,
         "browser_verified": 7
@@ -253,7 +253,7 @@
         "understood": 48,
         "implemented": 47,
         "statically_verified": 48,
-        "unit_tested": 40,
+        "unit_tested": 47,
         "interaction_tested": 37,
         "mutation_tested": 32,
         "browser_verified": 30
@@ -269,7 +269,7 @@
         "understood": 1266,
         "implemented": 1262,
         "statically_verified": 1266,
-        "unit_tested": 773,
+        "unit_tested": 797,
         "interaction_tested": 293,
         "mutation_tested": 222,
         "browser_verified": 791
@@ -668,6 +668,7 @@
       "testLinks": [
         "tests/siglus-anemoi.test.mjs",
         "tests/siglus-angel-beats.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-compositor-benchmark.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
@@ -870,7 +871,9 @@
         }
       ],
       "dependencyFiles": [],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "commentHints": [],
       "nativeEvidence": [
         {
@@ -908,7 +911,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": true
@@ -1390,6 +1393,7 @@
         "tests/siglus-angel-beats.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
@@ -2103,6 +2107,7 @@
         "tests/siglus-anemoi.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
@@ -2310,7 +2315,9 @@
         }
       ],
       "dependencyFiles": [],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "commentHints": [
         {
           "file": "src/engines/siglus/audio-dispatch.ts",
@@ -2403,7 +2410,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -2987,6 +2994,7 @@
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-compositor-benchmark.test.mjs",
@@ -3293,6 +3301,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-effects-composition.test.mjs",
@@ -3457,6 +3466,7 @@
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
@@ -3687,6 +3697,7 @@
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
@@ -3884,6 +3895,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-compositor-benchmark.test.mjs",
@@ -4240,7 +4252,9 @@
         }
       ],
       "dependencyFiles": [],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "commentHints": [
         {
           "file": "src/engines/siglus/command-router.ts",
@@ -4333,7 +4347,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -4419,6 +4433,7 @@
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-compositor-benchmark.test.mjs",
@@ -4825,6 +4840,7 @@
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
@@ -5014,6 +5030,7 @@
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-compositor-benchmark.test.mjs",
@@ -5589,6 +5606,7 @@
         "tests/siglus-anemoi.test.mjs",
         "tests/siglus-angel-beats.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
@@ -5980,6 +5998,7 @@
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-angel-beats.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-compositor-benchmark.test.mjs",
         "tests/siglus-contracts-effects-composition.test.mjs",
@@ -6219,6 +6238,7 @@
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-compositor-benchmark.test.mjs",
@@ -6568,7 +6588,9 @@
         }
       ],
       "dependencyFiles": [],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "commentHints": [
         {
           "file": "src/engines/siglus/mwnd-commands.ts",
@@ -6652,7 +6674,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -6736,6 +6758,7 @@
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
@@ -6933,6 +6956,7 @@
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -7090,7 +7114,9 @@
         }
       ],
       "dependencyFiles": [],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "commentHints": [
         {
           "file": "src/engines/siglus/audio-dispatch.ts",
@@ -7183,7 +7209,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -7436,6 +7462,7 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
@@ -7626,7 +7653,9 @@
         }
       ],
       "dependencyFiles": [],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "commentHints": [
         {
           "file": "src/engines/siglus/command-router.ts",
@@ -7679,7 +7708,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -7762,6 +7791,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-compositor-benchmark.test.mjs",
         "tests/siglus-contracts-effects-composition.test.mjs",
@@ -7957,6 +7987,7 @@
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
@@ -8157,6 +8188,7 @@
         "tests/siglus-angel-beats.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-compositor-benchmark.test.mjs",
@@ -8390,6 +8422,7 @@
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-compositor-benchmark.test.mjs",
@@ -8654,6 +8687,7 @@
         "tests/siglus-angel-beats.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-compositor-benchmark.test.mjs",
@@ -8881,6 +8915,7 @@
         "tests/siglus-anemoi-gameexe.test.mjs",
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
@@ -9066,6 +9101,7 @@
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-anemoi-scene-sweep.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
@@ -9647,7 +9683,9 @@
         }
       ],
       "dependencyFiles": [],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "commentHints": [],
       "nativeEvidence": [
         {
@@ -9692,7 +9730,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": true
@@ -9968,7 +10006,9 @@
         }
       ],
       "dependencyFiles": [],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "commentHints": [
         {
           "file": "src/engines/siglus/display-ui.ts",
@@ -10051,7 +10091,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": true
@@ -10690,6 +10730,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -11200,6 +11241,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-ginharu.test.mjs",
         "tests/siglus-mwnd-layout.test.mjs",
@@ -11665,6 +11707,7 @@
       "testLinks": [
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -11754,6 +11797,7 @@
       "testLinks": [
         "tests/siglus-anemoi-parity-1.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -12649,6 +12693,7 @@
       ],
       "testLinks": [
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -12926,6 +12971,7 @@
       ],
       "testLinks": [
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -16052,6 +16098,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs"
       ],
       "nativeEvidence": [
@@ -17712,6 +17759,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -18284,6 +18332,7 @@
       ],
       "testLinks": [
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -19667,6 +19716,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -21348,6 +21398,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-contracts-audio.test.mjs"
       ],
       "nativeEvidence": [
@@ -45207,6 +45258,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs"
       ],
@@ -46405,7 +46457,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-anemoi-parity-2.test.mjs"
+        "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -50452,7 +50505,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -50500,7 +50555,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -58353,6 +58408,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -78243,6 +78299,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs"
       ],
       "nativeEvidence": [
@@ -80134,7 +80191,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -80182,7 +80241,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -87691,7 +87750,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -87757,7 +87818,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -96353,7 +96414,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -96410,7 +96473,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -96958,7 +97021,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-anemoi-parity-2.test.mjs"
+        "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -98279,7 +98343,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -98347,7 +98413,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -105303,7 +105369,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -105360,7 +105428,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -108954,6 +109022,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -114106,7 +114175,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -114142,7 +114213,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -114835,7 +114906,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -114885,7 +114958,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -114926,7 +114999,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audio-dispatch.test.mjs"
+        "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -115019,6 +115093,7 @@
       ],
       "testLinks": [
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs"
       ],
       "nativeEvidence": [
@@ -115133,7 +115208,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -115201,7 +115278,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -121879,6 +121956,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs"
@@ -122007,7 +122085,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -122064,7 +122144,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -126353,7 +126433,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -126420,7 +126502,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -126600,7 +126682,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -126658,7 +126742,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -132324,7 +132408,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -132385,7 +132471,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -136122,7 +136208,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -136158,7 +136246,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -136199,6 +136287,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-command-router.test.mjs"
       ],
       "nativeEvidence": [
@@ -136276,7 +136365,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -136312,7 +136403,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -136353,6 +136444,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -136430,7 +136522,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -136466,7 +136560,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -136709,6 +136803,7 @@
       ],
       "testLinks": [
         "tests/siglus-audio-dispatch.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audio-checkpoint.test.mjs"
       ],
       "nativeEvidence": [
@@ -138271,7 +138366,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -138338,7 +138435,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -142769,6 +142866,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -144121,6 +144219,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -144328,7 +144427,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -144377,7 +144478,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -147051,7 +147152,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -147109,7 +147212,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -147145,7 +147248,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -147203,7 +147308,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -147239,7 +147344,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -147297,7 +147404,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -147333,7 +147440,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -147391,7 +147500,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -147427,7 +147536,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -147485,7 +147596,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
         "mutation_tested": false
@@ -161393,6 +161504,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -164566,7 +164678,9 @@
       "dependencyFiles": [
         "src/engines/siglus/vm.ts"
       ],
-      "testLinks": [],
+      "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -164641,7 +164755,7 @@
         "understood": true,
         "implemented": true,
         "statically_verified": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
         "mutation_tested": false
@@ -169270,6 +169384,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-high-call-batch1.test.mjs",
         "tests/siglus-high-call-batch2.test.mjs",
@@ -169482,6 +169597,7 @@
       ],
       "testLinks": [
         "tests/siglus-anemoi-parity-2.test.mjs",
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -169767,6 +169883,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
@@ -169869,6 +169986,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-syscom-commands.test.mjs"
       ],
@@ -171580,6 +171698,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs"
       ],
@@ -173968,6 +174087,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -175253,6 +175373,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-high-call-batch3.test.mjs"
       ],
       "nativeEvidence": [
@@ -181869,6 +181990,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs"
       ],
       "nativeEvidence": [
@@ -230000,6 +230122,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
@@ -243732,6 +243855,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-contracts-effects-composition.test.mjs",
         "tests/siglus-contracts-mwnd-selbtn.test.mjs",
         "tests/siglus-effects-mask-frameaction-coverage.test.mjs",
@@ -244118,6 +244242,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-ginharu.test.mjs"
@@ -245907,6 +246032,7 @@
       ],
       "dependencyFiles": [],
       "testLinks": [
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-object-core.test.mjs",
         "tests/siglus-high-call-batch1.test.mjs",
