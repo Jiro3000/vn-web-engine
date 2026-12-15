@@ -121,6 +121,9 @@ import {
   siglusQuakeEaseIn,
   siglusQuakeEaseOut,
   siglusQuakeRemainingMs,
+  siglusClearQuakes,
+  siglusRestoreQuakes,
+  siglusSaveQuakes,
   siglusShake,
   siglusStartQuake,
   siglusStartShakeSteps,
@@ -130,6 +133,7 @@ import {
   type SiglusAnimateQuakeOptions,
   type SiglusDisplayQuakeState,
   type SiglusQuakeDisplacement,
+  type SiglusQuakeCheckpoint,
   type SiglusQuakeEntry,
   type SiglusQuakeTarget,
 } from './display-quake.js';
@@ -145,6 +149,9 @@ export {
   siglusQuakeEaseIn,
   siglusQuakeEaseOut,
   siglusQuakeRemainingMs,
+  siglusClearQuakes,
+  siglusRestoreQuakes,
+  siglusSaveQuakes,
   siglusShake,
   siglusStartQuake,
   siglusStartShakeSteps,
@@ -154,6 +161,7 @@ export {
   type SiglusAnimateQuakeOptions,
   type SiglusDisplayQuakeState,
   type SiglusQuakeDisplacement,
+  type SiglusQuakeCheckpoint,
   type SiglusQuakeEntry,
   type SiglusQuakeTarget,
 };
@@ -552,9 +560,11 @@ import {
   siglusResolveWebGlLiveStageEffects,
   siglusRestoreSkippedWebGlDom,
   siglusSceneNeedsContinuousFrames,
+  siglusSetWebGlScenePaused,
   siglusStageObjectHasVisualContent,
   siglusStartWebGlWipe,
   siglusStopWebGlFrameLoop,
+  siglusWebGlAdjustedNow,
   siglusWebGlCompositorStats,
   siglusWebGlDomSkipLive,
   siglusWebGlSurfaceLive,
@@ -604,9 +614,11 @@ export {
   siglusResolveWebGlLiveStageEffects,
   siglusRestoreSkippedWebGlDom,
   siglusSceneNeedsContinuousFrames,
+  siglusSetWebGlScenePaused,
   siglusStageObjectHasVisualContent,
   siglusStartWebGlWipe,
   siglusStopWebGlFrameLoop,
+  siglusWebGlAdjustedNow,
   siglusWebGlCompositorStats,
   siglusWebGlDomSkipLive,
   siglusWebGlSurfaceLive,
@@ -936,6 +948,14 @@ export class SiglusDisplay {
   private webglDomRestoredCount = 0;
   private webglContextLostHandler: ((event: Event) => void) | null = null;
   private webglNow?: () => number;
+  /**
+   * Scene-pause freeze for the presenter clock (display-webgl.ts
+   * `webglPausedAt`/`webglPauseOffset` state shape): maintained by
+   * `siglusSetWebGlScenePaused` from `setScenePaused` so GL-evaluated
+   * clocks freeze together with the WAAPI animations.
+   */
+  private webglPausedAt?: number;
+  private webglPauseOffset?: number;
   private webglRequestAnimationFrame?: (callback: (time: number) => void) => number;
   private webglCancelAnimationFrame?: (handle: number) => void;
   /**
@@ -1361,13 +1381,34 @@ export class SiglusDisplay {
     }
   }
 
+  /**
+   * Presenter-clock reading with the scene-pause freeze applied (the
+   * same clock `siglusPresentWebGlScene` evaluates frames on): save
+   * capture/restore rebase event anchors in this domain so a save
+   * taken mid-pause — or after a long pause — reproduces the frozen
+   * elapsed values instead of jumping by the paused wall span.
+   */
+  presenterNow(): number {
+    return siglusWebGlAdjustedNow(this as unknown as SiglusDisplayWebGlState);
+  }
+
   setScenePaused(paused: boolean): void {
+    // Freeze the GL presenter clock alongside the WAAPI animations:
+    // intEvents/quakes/GAN/GPU-wipe progress are evaluated from this
+    // clock on the GPU path, so without the freeze they would keep
+    // advancing while the DOM surface sits paused.
+    siglusSetWebGlScenePaused(this as unknown as SiglusDisplayWebGlState, paused);
     const animations = [
       ...this.sceneLayers.getAnimations(),
       ...this.stageContent.getAnimations(),
       ...[this.layers, this.cast, this.effect].flatMap((layer) =>
         layer.getAnimations({subtree: true}),
       ),
+      // Full-screen quakes mirror onto the message overlay while GL
+      // is live (display-quake overlay targets); the overlay sits
+      // outside the stage subtrees above, so pause it explicitly or
+      // it would keep shaking through the pause.
+      ...(this.message ? this.message.getAnimations() : []),
     ];
     for (const effect of this.activeEffects.values()) {
       if (!('movie' in effect)) continue;
@@ -3138,6 +3179,27 @@ export class SiglusDisplay {
     siglusEndShake(this as unknown as SiglusDisplayQuakeState, slot, duration, container);
     // An ending fade re-presents with its end spec; a zero-duration
     // end (cancel) presents the settled identity frame and stops.
+    siglusMarkWebGlQuakesDirty(this as unknown as SiglusDisplayWebGlState);
+  }
+
+  /** Cancel every live quake animation and entry (display-quake.ts). */
+  clearQuakes(): void {
+    siglusClearQuakes(this as unknown as SiglusDisplayQuakeState);
+    siglusMarkWebGlQuakesDirty(this as unknown as SiglusDisplayWebGlState);
+  }
+
+  /** Snapshot live quakes for a save checkpoint (display-quake.ts). */
+  saveQuakes(): SiglusQuakeCheckpoint[] | undefined {
+    return siglusSaveQuakes(this as unknown as SiglusDisplayQuakeState, this.presenterNow());
+  }
+
+  /** Rebuild saved quakes on the restored page (display-quake.ts). */
+  restoreQuakes(saved: readonly SiglusQuakeCheckpoint[] | undefined): void {
+    siglusRestoreQuakes(
+      this as unknown as SiglusDisplayQuakeState,
+      saved,
+      this.presenterNow(),
+    );
     siglusMarkWebGlQuakesDirty(this as unknown as SiglusDisplayWebGlState);
   }
 

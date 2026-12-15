@@ -6,6 +6,7 @@ import {
   type SiglusObjectPropertiesState,
 } from './object-properties.js';
 import type {SiglusDisplay} from './display.js';
+import type {SiglusQuakeCheckpoint} from './display-quake.js';
 import {parseLoadWipeConfig} from './mwnd.js';
 import {
   orderedObjects,
@@ -162,6 +163,13 @@ export interface PlayerSave {
   castCostumes?: (string | null)[];
   gan?: SiglusGanCheckpoint;
   gans?: SiglusGanCheckpoint[];
+  /**
+   * Live quake entries at capture (display-quake.ts checkpoints):
+   * the native restore dispatch (0x640590, `.quake` segment at
+   * 0x64105e) resets and rebuilds the quake containers on load, so
+   * a mid-quake save resumes the same waveform phase after reload.
+   */
+  quakes?: SiglusQuakeCheckpoint[];
   movieEffects?: SiglusMovieEffectCheckpoint[];
   rectangleEffects?: SiglusRectangleEffectCheckpoint[];
   sceneCovered?: boolean;
@@ -680,7 +688,10 @@ export function siglusCaptureSave(
   includeHistory = true,
   commandResult = 0,
 ): PlayerSave {
-  const now = performance.now();
+  // Capture in the presenter-clock domain (pause-frozen): elapsed
+  // values computed from event anchors must not include any span the
+  // scene spent paused, matching the frozen WAAPI clocks.
+  const now = state.display.presenterNow?.() ?? performance.now();
   const {background} = state.root.dataset;
   const bgmPlayback = state.audio.bgmCheckpoint();
   const savedHistory = includeHistory
@@ -779,6 +790,7 @@ export function siglusCaptureSave(
     seLevel: state.audio.channelLevel('se'),
     cast: [...state.currentCast],
     castCostumes: [...state.currentCastCostumes],
+    quakes: state.display.saveQuakes?.(),
     gans: state.display.saveGans(),
     movieEffects: state.display.saveMovieEffects(),
     rectangleEffects: state.display.saveRectangleEffects(),
@@ -1240,6 +1252,9 @@ export async function siglusRestoreSave(
   state.excallFlags.clear();
   state.excallFlagSize = undefined;
   for (const [slot, val] of save.excallFlags ?? []) state.excallFlags.set(slot, val);
+  // One restore instant for every rebased event clock below, read in
+  // the presenter-clock domain so paused spans stay excluded.
+  const restoreNow = state.display.presenterNow?.() ?? performance.now();
   (state.worldsByPage ??= new Map()).clear();
   for (const [page, worlds] of save.worlds ?? []) {
     const restored: SiglusWorld[] = [];
@@ -1250,7 +1265,7 @@ export async function siglusRestoreSave(
         flags: [...w.flags],
         intEvents: new Map(
           (w.intEvents ?? []).map(([k, ev]) => {
-            const started = performance.now() - ev.elapsed;
+            const started = restoreNow - ev.elapsed;
             return [
               k,
               {
@@ -1334,7 +1349,6 @@ export async function siglusRestoreSave(
   await state.display.restoreObjectMasks(save.objectMasks);
   for (const active of state.pcmEvents.values()) active.cancel();
   state.pcmEvents.clear();
-  const restoreNow = performance.now();
   state.frameActions.clear();
   state.frameActionCounters.clear();
   for (const {elapsed, counter, ...action} of save.frameActions ?? []) {
@@ -1441,6 +1455,11 @@ export async function siglusRestoreSave(
     state.pendingLoadSound = false;
     void state.playSystemSound?.(5);
   }
+  // A load replaces the running frames: cancel every pre-load quake
+  // animation now (the saved quakes are rebuilt after the restored
+  // page mounts) so no stale waveform shakes the incoming page or
+  // resurrects in the GL frame clock during the load transition.
+  state.display.clearQuakes?.();
   state.display.endEffect();
   state.stageProperties.clear();
   for (const [key, value] of save.stage) state.stageProperties.set(key, value);
@@ -1473,6 +1492,11 @@ export async function siglusRestoreSave(
     save.movieEffects ?? [],
     save.rectangleEffects ?? [],
   );
+  // Rebuild the saved quakes on the restored page (cleared above
+  // with the other pre-load effects): a checkpoint taken mid-quake
+  // resumes the same waveform phase, and a checkpoint without
+  // quakes settles to identity.
+  state.display.restoreQuakes?.(save.quakes);
   const music = save.bgmPlayback ?? (save.bgm ? {name: save.bgm, loop: true} : undefined);
   await state.audio.restoreBgm(music, save.bgmLevel);
   state.audio.setChannelLevel('voice', save.voiceLevel ?? 255, 0);

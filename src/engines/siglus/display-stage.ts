@@ -457,19 +457,24 @@ function renderScreenOf(
 export function siglusFinishWipe(state: SiglusDisplayStageState): boolean {
   // A live GPU wipe settles instantly on the incoming page first;
   // DOM animations remain the fallback for DOM-owned transitions.
+  // Paused animations finish too: a scene pause freezes WAAPI
+  // playState at 'paused', and a skip/load landing mid-pause must
+  // still settle the wipe instantly instead of leaving it stuck
+  // behind the incoming page (the progress leaf 0x630f6c..0x630ff4
+  // settles on elapsed >= duration regardless of display ticking).
   if (siglusFinishWebGlWipe(state as unknown as SiglusDisplayWebGlState)) return true;
   state.wipeAnimations ??= [];
   let finished = false;
   if (state.wipeAnimations.length) {
     for (const anim of state.wipeAnimations) {
-      if (anim.playState === 'running') {
+      if (anim.playState === 'running' || anim.playState === 'paused') {
         anim.finish();
         finished = true;
       }
     }
     if (finished) return true;
   }
-  if (state.wipe?.playState !== 'running') return false;
+  if (state.wipe?.playState !== 'running' && state.wipe?.playState !== 'paused') return false;
   state.wipe.finish();
   return true;
 }
@@ -1179,34 +1184,52 @@ export async function siglusLoadStageEffects(
 export function siglusSaveRectangleEffects(
   state: SiglusDisplayStageState,
 ): SiglusRectangleEffectCheckpoint[] | undefined {
-  const effects = [...activeOf(state).values()].filter((effect) => 'geometry' in effect);
-  if (!effects.length) return;
-  return effects.map(({geometry}) => ({
-    ...geometry,
-    retire: pendingOf(state).get(geometry.slot) === null || undefined,
-  }));
+  // Pending (staged for the incoming page, not yet applied) effects
+  // are part of the saved page too: a save landing between staging
+  // and the wipe's apply step must not drop them. A pending entry
+  // wins its slot; an explicit pending null still means "retire".
+  const bySlot = new Map<number, SiglusRectangleEffectCheckpoint>();
+  for (const effect of activeOf(state).values()) {
+    if (!('geometry' in effect)) continue;
+    const {geometry} = effect;
+    bySlot.set(geometry.slot, {
+      ...geometry,
+      retire: pendingOf(state).get(geometry.slot) === null || undefined,
+    });
+  }
+  for (const effect of pendingOf(state).values()) {
+    if (effect && 'geometry' in effect) bySlot.set(effect.geometry.slot, {...effect.geometry});
+  }
+  return bySlot.size ? [...bySlot.values()] : undefined;
 }
 
 export function siglusSaveMovieEffects(
   state: SiglusDisplayStageState,
 ): SiglusMovieEffectCheckpoint[] | undefined {
-  const movies = [...activeOf(state).values()].flatMap((effect) =>
-    'movie' in effect ? [{...effect.checkpoint, elapsed: effect.movie.elapsed}] : [],
-  );
-  return movies.length ? movies : undefined;
+  const bySlot = new Map<number, SiglusMovieEffectCheckpoint>();
+  const collect = (effect: SiglusStageEffect): void => {
+    if ('movie' in effect)
+      bySlot.set(effect.checkpoint.slot, {...effect.checkpoint, elapsed: effect.movie.elapsed});
+  };
+  for (const effect of activeOf(state).values()) collect(effect);
+  for (const effect of pendingOf(state).values()) if (effect) collect(effect);
+  return bySlot.size ? [...bySlot.values()] : undefined;
 }
 
 export function siglusSaveGans(state: SiglusDisplayStageState): SiglusGanCheckpoint[] | undefined {
-  if (!activeOf(state).size) return;
-  const gans = [...activeOf(state).values()].filter((effect) => 'animations' in effect);
-  if (!gans.length) return;
-  return gans.map(({checkpoint, animations}) => {
+  const bySlot = new Map<number, SiglusGanCheckpoint>();
+  const collect = (effect: SiglusStageEffect): void => {
+    if (!('animations' in effect)) return;
+    const {checkpoint, animations} = effect;
     const animation = animations[0];
     const time = Math.max(0, Math.floor(Number(animation?.currentTime ?? 0)));
     const duration = Number(animation?.effect?.getTiming().duration ?? 0);
     const elapsed = duration && checkpoint.loop ? time % duration : time;
-    return {...checkpoint, elapsed};
-  });
+    bySlot.set(checkpoint.slot ?? 200, {...checkpoint, elapsed});
+  };
+  for (const effect of activeOf(state).values()) collect(effect);
+  for (const effect of pendingOf(state).values()) if (effect) collect(effect);
+  return bySlot.size ? [...bySlot.values()] : undefined;
 }
 
 export function siglusApplyStageEffectChanges(

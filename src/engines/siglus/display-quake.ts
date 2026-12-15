@@ -103,6 +103,12 @@ export interface SiglusDisplayQuakeState {
   webglFailed?: boolean;
   /** Presenter clock (injected in tests); anchors `frameSpec.started`. */
   webglNow?: () => number;
+  /** Scene-pause freeze instants (display-webgl clock shape): while
+   * `webglPausedAt` is set, anchors stay pinned at the pause instant
+   * and the accumulated `webglPauseOffset` span is excluded after
+   * resume, matching the frozen WAAPI quake keyframes. */
+  webglPausedAt?: number;
+  webglPauseOffset?: number;
   /** Message-window element shaken by full-screen quakes while GL is live. */
   message?: SiglusQuakeTarget;
 }
@@ -122,12 +128,29 @@ function clamp01(value: number): number {
  * `webglNow`, so specs and presents share one domain), else the
  * performance timeline the WAAPI DOM animations run on.
  */
-function quakeNow(state: SiglusDisplayQuakeState): number {
+function quakeRawNow(state: SiglusDisplayQuakeState): number {
   const injected = state.webglNow?.();
   if (typeof injected === 'number' && Number.isFinite(injected)) return injected;
   const scope = globalThis as {performance?: {now(): number}};
   const value = scope.performance?.now?.() ?? Date.now();
   return Number.isFinite(value) ? value : Date.now();
+}
+
+/**
+ * Presenter-clock timestamp with the scene-pause freeze applied (the
+ * same adjustment `nowOf` applies in display-webgl.ts): while paused
+ * the reading stays pinned at the pause instant, and the paused span
+ * is excluded forever after resume, so quake specs anchored here
+ * evaluate identically to the frozen WAAPI keyframe transforms.
+ */
+export function siglusQuakeAdjustedNow(state: SiglusDisplayQuakeState, raw?: number): number {
+  const value = raw ?? quakeRawNow(state);
+  const offset = state.webglPauseOffset ?? 0;
+  return state.webglPausedAt === undefined ? value - offset : state.webglPausedAt - offset;
+}
+
+function quakeNow(state: SiglusDisplayQuakeState): number {
+  return siglusQuakeAdjustedNow(state);
 }
 
 /** True while the WebGL2 presenter owns the stage pixels (not failed/disposed). */
@@ -832,6 +855,236 @@ export function siglusDizzy(state: SiglusDisplayQuakeState, delay: number, stren
     {filter: ['blur(0)', `blur(${Math.max(2, strength)}px)`, 'blur(0)']},
     {duration: 1800, delay, iterations: Infinity},
   );
+}
+
+/** One live quake entry serialized at a save instant (presenter clock). */
+export interface SiglusQuakeCheckpoint {
+  readonly slot: number;
+  readonly container: string;
+  readonly elapsed: number;
+  readonly shakeAll?: boolean;
+  readonly paused?: boolean;
+  readonly ending?: boolean;
+  readonly endElapsed?: number;
+  readonly endBaseElapsed?: number;
+  readonly endDuration?: number;
+  readonly spec: {
+    readonly type: 0 | 1 | 2 | 'steps';
+    readonly centered?: boolean;
+    readonly period: number;
+    readonly cycles: number;
+    readonly decayCycles: number;
+    readonly power: number;
+    readonly direction?: readonly [number, number];
+    readonly centerX?: number;
+    readonly centerY?: number;
+    readonly steps?: readonly (readonly [number, number, number])[];
+  };
+}
+
+/** Finite quake total in ms (imul gate 0x60a3f1), or Infinity when perpetual. */
+function quakeTotalMs(spec: SiglusQuakeCheckpoint['spec']): number {
+  if (spec.type === 'steps') {
+    return (spec.steps ?? []).reduce((sum, [, , ms]) => sum + Math.max(0, ms), 0);
+  }
+  if ((spec.cycles | 0) === 0 && (spec.decayCycles | 0) === 0) return Infinity;
+  return Math.imul(((spec.cycles | 0) + (spec.decayCycles | 0)) | 0, spec.period | 0);
+}
+
+/**
+ * Snapshot every live spec-carrying quake entry at `now` (presenter
+ * clock). Entries without GPU parameters (custom displacement
+ * closures, hand-built stubs) cannot be rebuilt from parameters and
+ * settle on reload; finished/idle entries and finite quakes already
+ * past their imul total are settled and skipped.
+ */
+export function siglusSaveQuakes(
+  state: SiglusDisplayQuakeState,
+  now: number,
+): SiglusQuakeCheckpoint[] | undefined {
+  const quakes = state.quakes;
+  if (!quakes?.size || !Number.isFinite(now)) return undefined;
+  const out: SiglusQuakeCheckpoint[] = [];
+  for (const [key, entry] of quakes) {
+    const spec = entry.frameSpec;
+    if (!spec) continue;
+    const playState = entry.animation?.playState;
+    if (playState === 'finished' || playState === 'idle') continue;
+    const paused = playState === 'paused';
+    // A paused WAAPI animation's currentTime is frozen; the spec
+    // clock already excludes paused spans (siglusQuakeAdjustedNow),
+    // so both domains agree on the same elapsed.
+    const elapsed = Math.max(0, now - spec.started);
+    const total = quakeTotalMs({
+      type: spec.type,
+      period: spec.period,
+      cycles: spec.cycles,
+      decayCycles: spec.decayCycles,
+      power: spec.power,
+      ...(spec.steps ? {steps: spec.steps} : {}),
+    });
+    if (Number.isFinite(total) && elapsed >= total && !entry.ending) continue;
+    const separator = key.lastIndexOf(':');
+    const slot = separator > 0 ? Number(key.slice(separator + 1)) : Number(key);
+    const container = separator > 0 ? key.slice(0, separator) : 'screen';
+    if (!Number.isInteger(slot)) continue;
+    const ending = entry.ending === true;
+    out.push({
+      slot,
+      container,
+      elapsed,
+      ...(entry.shakeAll ? {shakeAll: true} : {}),
+      ...(paused ? {paused: true} : {}),
+      ...(ending
+        ? {
+            ending: true,
+            endElapsed: Math.max(0, spec.endStarted === undefined ? 0 : now - spec.endStarted),
+            endBaseElapsed: entry.endBaseElapsed ?? spec.endBaseElapsed ?? elapsed,
+            endDuration: spec.endDuration ?? 0,
+          }
+        : {}),
+      spec: {
+        type: spec.type,
+        ...(spec.centered !== undefined ? {centered: spec.centered} : {}),
+        period: spec.period,
+        cycles: spec.cycles,
+        decayCycles: spec.decayCycles,
+        power: spec.power,
+        ...(spec.direction
+          ? {direction: [spec.direction[0] ?? 0, spec.direction[1] ?? 0] as const}
+          : {}),
+        ...(spec.centerX !== undefined ? {centerX: spec.centerX} : {}),
+        ...(spec.centerY !== undefined ? {centerY: spec.centerY} : {}),
+        ...(spec.steps ? {steps: spec.steps.map((step) => [...step] as const)} : {}),
+      },
+    });
+  }
+  return out.length ? out : undefined;
+}
+
+/**
+ * Cancel every quake entry (primary + overlay animations), drop the
+ * map, and cancel the legacy shake animation. A load replaces the
+ * running frames, so no pre-load quake may keep shaking the restored
+ * page: the native load path re-inits the quake blocks (init leaf
+ * 0x60a1e0 writes type -1 / outputs 0,0,1000) and the restore
+ * dispatch (0x640590 `.quake` segment at 0x64105e) rebuilds them
+ * from the saved stream before the restored page composes.
+ */
+export function siglusClearQuakes(state: SiglusDisplayQuakeState): void {
+  const quakes = quakeMap(state);
+  for (const entry of quakes.values()) cancelQuakeEntryAnimations(entry);
+  quakes.clear();
+  try {
+    state.shakeAnimation?.cancel();
+  } catch {
+    // A host cancel that throws must not break the load teardown.
+  }
+  state.shakeAnimation = undefined;
+}
+
+/**
+ * Rebuild saved quakes at `now` (presenter clock): restart each spec
+ * through the normal start leaves, then rebase the frame-spec anchor
+ * to `now - elapsed` and seek the WAAPI animation to the same elapsed
+ * so DOM and GPU evaluations continue the identical waveform phase.
+ * Ending fades re-enter through `siglusEndShake` with the saved base
+ * elapsed, then their end clock is rebased to `now - endElapsed`.
+ */
+export function siglusRestoreQuakes(
+  state: SiglusDisplayQuakeState,
+  saved: readonly SiglusQuakeCheckpoint[] | undefined,
+  now: number,
+): void {
+  siglusClearQuakes(state);
+  if (!saved?.length || !Number.isFinite(now)) return;
+  for (const checkpoint of saved) {
+    const {slot, container, spec} = checkpoint;
+    if (!Number.isInteger(slot) || !spec) continue;
+    if (spec.type === 'steps') {
+      if (!spec.steps?.length) continue;
+      siglusStartShakeSteps(state, slot, spec.steps);
+    } else if (spec.type === 2) {
+      siglusStartZoomQuake(
+        state,
+        slot,
+        spec.period,
+        spec.cycles,
+        spec.decayCycles,
+        spec.power,
+        spec.centerX ?? 0,
+        spec.centerY ?? 0,
+        checkpoint.shakeAll ?? false,
+        container,
+      );
+    } else {
+      siglusStartQuake(
+        state,
+        slot,
+        spec.period,
+        spec.cycles,
+        spec.decayCycles,
+        spec.power,
+        spec.direction ?? [0, 0],
+        spec.centered ?? spec.type === 1,
+        checkpoint.shakeAll ?? false,
+        container,
+      );
+    }
+    const key = `${container}:${slot}`;
+    const entry = quakeMap(state).get(key);
+    if (!entry?.frameSpec) continue;
+    const elapsed = Math.max(0, checkpoint.elapsed);
+    const total = quakeTotalMs({
+      ...entry.frameSpec,
+      ...(spec.steps ? {steps: spec.steps} : {}),
+    });
+    if (Number.isFinite(total) && elapsed >= total && !checkpoint.ending) {
+      cancelQuakeEntryAnimations(entry);
+      quakeMap(state).delete(key);
+      continue;
+    }
+    // The spec object was created fresh by the start leaf above;
+    // rebase its anchor through a mutable view (the public type is
+    // readonly for evaluators).
+    const mutableSpec = entry.frameSpec as {
+      started: number;
+      endStarted?: number;
+      endBaseElapsed?: number;
+    };
+    mutableSpec.started = now - elapsed;
+    try {
+      entry.animation.currentTime = elapsed;
+    } catch {
+      // A host animation without a seekable currentTime still carries
+      // the rebased GPU spec; the DOM keyframes settle on their own.
+    }
+    if (checkpoint.ending && checkpoint.endDuration && checkpoint.endDuration > 0) {
+      try {
+        entry.animation.currentTime = checkpoint.endBaseElapsed ?? elapsed;
+      } catch {
+        // Seeking is best-effort; the end spec below still rebases.
+      }
+      siglusEndShake(state, slot, checkpoint.endDuration, container);
+      const endingEntry = quakeMap(state).get(key);
+      if (endingEntry?.frameSpec) {
+        const endElapsed = Math.max(0, checkpoint.endElapsed ?? 0);
+        const mutableEndingSpec = endingEntry.frameSpec as {
+          started: number;
+          endStarted?: number;
+          endBaseElapsed?: number;
+        };
+        mutableEndingSpec.endStarted = now - endElapsed;
+        mutableEndingSpec.endBaseElapsed = checkpoint.endBaseElapsed ?? elapsed;
+        try {
+          endingEntry.animation.currentTime = endElapsed;
+        } catch {
+          // Same best-effort seek as the base entry above.
+        }
+      }
+    }
+    if (checkpoint.paused) pauseQuakeEntryAnimations(quakeMap(state).get(key));
+  }
 }
 
 export function siglusEndEffect(state: SiglusDisplayQuakeState): void {

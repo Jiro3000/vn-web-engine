@@ -501,7 +501,13 @@ export async function siglusDeserializeDrawObject<TSave, TPoint>(
     movieMeta: saved.movieMeta ? {...saved.movieMeta} : undefined,
     text: saved.text ? {...saved.text} : undefined,
     weather: saved.weather
-      ? {mode: saved.weather.mode, params: {...saved.weather.params}, started: now}
+      ? {
+          mode: saved.weather.mode,
+          params: {...saved.weather.params},
+          // Rebase the emitter clock so the restored particles resume
+          // at the saved phase; legacy blobs without elapsed restart.
+          started: now - Math.max(0, saved.weather.elapsed ?? 0),
+        }
       : undefined,
     gan: saved.gan ? {...saved.gan, started: anchored ? now : undefined} : undefined,
     number: saved.number ? {...saved.number} : undefined,

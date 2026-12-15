@@ -368,7 +368,7 @@ export interface SerializedDrawObject {
   movieMeta?: DrawObject['movieMeta'];
   moviePlayback?: {rawTime: number; playing: boolean};
   text?: DrawObject['text'];
-  weather?: {mode: 0 | 1 | 2; params: Record<number, number>};
+  weather?: {mode: 0 | 1 | 2; params: Record<number, number>; elapsed?: number};
   gan?: ObjectGanCheckpoint;
   number?: DrawObject['number'];
   clip?: [number, number, number, number, number];
@@ -656,8 +656,16 @@ export function serializeDrawObject(
       ? {rawTime: object.movie.rawTime, playing: object.movie.playing}
       : undefined,
     text: object.text ? {...object.text} : undefined,
+    // The emitter clock rides along (elapsed since `started`): the
+    // particle sampler is a pure function of elapsed (0x605e10 phase
+    // advance), so rebasing `started` on load reproduces the exact
+    // mid-emission particle field instead of restarting it.
     weather: object.weather
-      ? {mode: object.weather.mode, params: {...object.weather.params}}
+      ? {
+          mode: object.weather.mode,
+          params: {...object.weather.params},
+          elapsed: Math.max(0, now - (object.weather.started ?? now)),
+        }
       : undefined,
     gan: object.gan
       ? {

@@ -722,6 +722,17 @@ export interface SiglusDisplayWebGlState {
   webglDomFallbackRebuild?: () => void | Promise<void>;
   webglContextLostHandler?: ((event: Event) => void) | null;
   webglNow?: () => number;
+  /**
+   * Scene-pause freeze for the presenter clock: the pause instant
+   * (raw-clock domain) while `SiglusDisplay.setScenePaused` holds the
+   * scene, and the accumulated paused span excluded from every later
+   * reading. Maintained by `siglusSetWebGlScenePaused` so GPU-evaluated
+   * clocks (wipe progress, quake specs, intEvents, GAN, mask and
+   * stage-effect events) freeze together with the paused WAAPI
+   * animations instead of advancing through the pause.
+   */
+  webglPausedAt?: number;
+  webglPauseOffset?: number;
   webglRequestAnimationFrame?: (callback: (time: number) => void) => number;
   webglCancelAnimationFrame?: (handle: number) => void;
   quakes?: {size: number} | ReadonlyMap<string, unknown> | readonly SiglusFrameQuakeSpec[];
@@ -1717,10 +1728,50 @@ export function siglusInitWebGlCompositor(
   return 'webgl2';
 }
 
-function nowOf(state: SiglusDisplayWebGlState): number {
+function rawNowOf(state: SiglusDisplayWebGlState): number {
   if (state.webglNow) return state.webglNow();
   const scope = globalThis as {performance?: {now(): number}};
   return scope.performance?.now?.() ?? Date.now();
+}
+
+/**
+ * Presenter clock with the scene-pause freeze applied: raw readings
+ * minus the accumulated paused span, pinned at the pause instant
+ * while paused. With no pause recorded this is exactly the raw
+ * clock, so unpaused behaviour is unchanged.
+ */
+export function siglusWebGlAdjustedNow(state: SiglusDisplayWebGlState, raw?: number): number {
+  const value = raw ?? rawNowOf(state);
+  const offset = state.webglPauseOffset ?? 0;
+  return state.webglPausedAt === undefined ? value - offset : state.webglPausedAt - offset;
+}
+
+/**
+ * Freeze/unfreeze the presenter clock (called by
+ * `SiglusDisplay.setScenePaused` alongside the WAAPI pause). The
+ * pause instant and span are recorded in the raw clock domain;
+ * repeated pauses keep the original instant. Both directions are
+ * idempotent and never throw.
+ */
+export function siglusSetWebGlScenePaused(state: SiglusDisplayWebGlState, paused: boolean): void {
+  if (!state || typeof state !== 'object') return;
+  try {
+    if (paused) {
+      state.webglPausedAt ??= rawNowOf(state);
+    } else if (state.webglPausedAt !== undefined) {
+      const span = rawNowOf(state) - state.webglPausedAt;
+      if (Number.isFinite(span) && span > 0) {
+        state.webglPauseOffset = (state.webglPauseOffset ?? 0) + span;
+      }
+      state.webglPausedAt = undefined;
+    }
+  } catch {
+    // A failing clock source must not break the scene pause itself.
+  }
+}
+
+function nowOf(state: SiglusDisplayWebGlState): number {
+  return siglusWebGlAdjustedNow(state);
 }
 
 function requestFrameOf(
@@ -3364,6 +3415,8 @@ export const markWebGlQuakesDirty = siglusMarkWebGlQuakesDirty;
 export const resolveWebGlLiveStageEffects = siglusResolveWebGlLiveStageEffects;
 export const resolveWebGlLiveQuakes = siglusResolveWebGlLiveQuakes;
 export const webGlLiveQuakeUniforms = siglusWebGlLiveQuakeUniforms;
+export const setWebGlScenePaused = siglusSetWebGlScenePaused;
+export const webGlAdjustedNow = siglusWebGlAdjustedNow;
 export const startWebGlWipe = siglusStartWebGlWipe;
 export const finishWebGlWipe = siglusFinishWebGlWipe;
 export const webGlWipeActive = siglusWebGlWipeActive;

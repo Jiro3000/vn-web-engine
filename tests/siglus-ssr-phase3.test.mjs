@@ -105,7 +105,7 @@ test('Phase 3 STORE-05: serializeDrawObject deep-clones full DrawObject trees cl
   assert.equal(roundTripped.order, 7);
   assert.deepEqual(roundTripped.center, [320, 240]);
   assert.deepEqual(roundTripped.centerRep, [10, -10]);
-  assert.deepEqual(roundTripped.weather, {mode: 1, params: {0: 40, 3: 1000}});
+  assert.deepEqual(roundTripped.weather, {mode: 1, params: {0: 40, 3: 1000}, elapsed: 501});
   assert.deepEqual(roundTripped.gan, {file: 'ef_01', sequence: 2, loop: true, elapsed: 501});
   assert.equal(roundTripped.children.length, 1);
   assert.equal(roundTripped.children[0][0], 0);

@@ -792,6 +792,13 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
     saveGans: () => [],
     saveMovieEffects: () => [],
     saveRectangleEffects: () => [],
+    // Presenter-clock domain + quake lifecycle (Phase 8 slice 06):
+    // the headless display has no pause freeze, so presenterNow is the
+    // raw clock and quakes settle to identity across a load.
+    presenterNow: () => performance.now(),
+    saveQuakes: () => undefined,
+    clearQuakes: () => {},
+    restoreQuakes: () => {},
     async loadStageEffects() {},
     graphicPixelChannel: () => 255,
     async graphicCutCount(name) {
