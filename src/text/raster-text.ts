@@ -356,6 +356,7 @@ export function hasRasterText(bitmap: RasterTextBitmap): boolean {
 }
 /** Both planes receive the same draw in a region already cleared of text. */
 export function syncTextlessPixels(bitmap: RasterTextBitmap): void {
+  if (!validBitmap(bitmap)) return;
   const original = bitmap.storage;
   if (!original || !bitmapBytes(bitmap)) return;
   const plane = planes.get(original);
@@ -367,6 +368,10 @@ export function syncTextlessPixels(bitmap: RasterTextBitmap): void {
     return;
   }
   if (!(bytes instanceof Uint8Array)) return;
+  // A native reallocation can replace the byte array after the blank plane was
+  // cloned. Its rows no longer align with that plane; writing them would run
+  // past the clone, so treat the descriptor as stale like the clear path does.
+  if (plane.blank.bytes.length !== bytes.length) return;
   const length = bitmap.width * bitmap.bytesPerPixel;
   for (let y = 0, at = bitmap.offset; y < bitmap.height; y++, at += bitmap.stride)
     plane.blank.bytes.set(bytes.subarray(at, at + length), at);
