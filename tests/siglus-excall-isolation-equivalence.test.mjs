@@ -410,11 +410,13 @@ test('unallocated EXCALL guards: indexed ops are silent no-ops before alloc (0x5
   const before = mainSnapshot(player);
   assert.equal(await cmd(player, [65, 8]), 0);
   assert.equal(await cmd(player, [65, 12]), 0, 'system-call flag off');
-  assert.equal(await cmd(player, [65, 6, -1, 3, 0], [77]), undefined, 'counter set guarded');
+  // Native guard 0x54d085..0x54d096 -> success tail 0x54d3ff (al=1):
+  // handled no-op with the zero result slot (0, never undefined).
+  assert.equal(await cmd(player, [65, 6, -1, 3, 0], [77]), 0, 'counter set guarded');
   assert.equal(player.systemCounters.size, 0, 'no system counter created');
   assert.equal(await cmd(player, [65, 6, 1]), 16, 'counter get_size readable pre-alloc');
-  assert.equal(await cmd(player, [65, 1, 6, 1]), undefined, 'btngroup alloc guarded');
-  assert.equal(await cmd(player, [65, 1, 6, -1, 2, 2]), undefined, 'group start guarded');
+  assert.equal(await cmd(player, [65, 1, 6, 1]), 0, 'btngroup alloc guarded');
+  assert.equal(await cmd(player, [65, 1, 6, -1, 2, 2]), 0, 'group start guarded');
   assert.equal(player.activeGroups.has(100002), false);
   assert.equal(prop(player, [65, 1, 2, -1, 5, 4], 777), undefined, 'object write guarded');
   assert.equal(player.systemObjects, undefined, 'no system object page created');

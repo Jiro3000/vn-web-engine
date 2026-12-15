@@ -66,6 +66,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-anemoi-parity-1.test.mjs',
   'tests/siglus-anemoi-parity-2.test.mjs',
   'tests/siglus-anemoi-scene-sweep.test.mjs',
+  'tests/siglus-anemoi-deep-scenes-regression.test.mjs',
   'tests/siglus-audio-dispatch.test.mjs',
   'tests/siglus-audio-lifecycle-equivalence.test.mjs',
   'tests/siglus-cursor-shortcuts.test.mjs',
@@ -9105,8 +9106,8 @@ export const MUTATION_CATALOG = [
     description:
       'EXCALL counters exit silently while unallocated (0x54d089, cmd:65.6.-1.*.9)',
     target:
-      'if (member === 6 && path.length === 5 && path[2] === -1) {\n      if (state.excallAllocated === false) return undefined;',
-    replacement: 'if (member === 6 && path.length === 5 && path[2] === -1) {',
+      '// (it logs at 0xa50a04 only when that context byte is set).\n      if (state.excallAllocated === false) return 0;',
+    replacement: '// (it logs at 0xa50a04 only when that context byte is set).',
   },
   {
     id: 'btngroupcov.excall-group-guard',
@@ -9115,8 +9116,8 @@ export const MUTATION_CATALOG = [
     description:
       'EXCALL stage group forms exit silently while unallocated (0x54d089, cmd:65.1.6.-1.*.2)',
     target:
-      '// Native 0x54d089 allocation guard (above) precedes the stage dispatch.\n      if (state.excallAllocated === false) return undefined;',
-    replacement: '// Native 0x54d089 allocation guard (above) precedes the stage dispatch.',
+      '// command (e.g. __lib_input start_cancel 65.1.6.-1.*.10).\n      if (state.excallAllocated === false) return 0;',
+    replacement: '// command (e.g. __lib_input start_cancel 65.1.6.-1.*.10).',
   },
   {
     id: 'btngroupcov.excall-list-guard',
@@ -9124,8 +9125,124 @@ export const MUTATION_CATALOG = [
     area: 'btngroupcov',
     description:
       'EXCALL objbtngroup list alloc form is guarded too (0x54d089 -> 0x566580, cmd:65.1.6.1)',
-    target: 'if (state.excallAllocated === false) return undefined;\n      state.resetButtonGroups(true);',
+    target: 'if (state.excallAllocated === false) return 0;\n      state.resetButtonGroups(true);',
     replacement: 'state.resetButtonGroups(true);',
+  },
+  {
+    id: 'anemoideep.counter-guard-undefined',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'anemoideep',
+    description:
+      'EXCALL counter guard must return the handled zero result while unallocated (0x54d089 -> 0x54d3ff, cmd:65.6.-1.*.0)',
+    target:
+      '// (it logs at 0xa50a04 only when that context byte is set).\n      if (state.excallAllocated === false) return 0;',
+    replacement:
+      '// (it logs at 0xa50a04 only when that context byte is set).\n      if (state.excallAllocated === false) return undefined;',
+  },
+  {
+    id: 'anemoideep.group-guard-undefined',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'anemoideep',
+    description:
+      'EXCALL objbtngroup guard must return the handled zero result while unallocated (0x54d089 -> 0x54d3ff, cmd:65.1.6.-1.*.10)',
+    target:
+      '// command (e.g. __lib_input start_cancel 65.1.6.-1.*.10).\n      if (state.excallAllocated === false) return 0;',
+    replacement:
+      '// command (e.g. __lib_input start_cancel 65.1.6.-1.*.10).\n      if (state.excallAllocated === false) return undefined;',
+  },
+  {
+    id: 'anemoideep.list-guard-undefined',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'anemoideep',
+    description:
+      'EXCALL objbtngroup list guard must return the handled zero result while unallocated (0x54d089 -> 0x54d3ff, cmd:65.1.6.1)',
+    target: 'if (state.excallAllocated === false) return 0;\n      state.resetButtonGroups(true);',
+    replacement: 'if (state.excallAllocated === false) return undefined;\n      state.resetButtonGroups(true);',
+  },
+  {
+    id: 'anemoideep.counter-guard-length',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'anemoideep',
+    description:
+      'EXCALL counter guard covers the indexed 5-segment form (cmd:65.6.-1.*.9)',
+    target: 'if (member === 6 && path.length === 5 && path[2] === -1) {',
+    replacement: 'if (member === 6 && path.length === 4 && path[2] === -1) {',
+  },
+  {
+    id: 'anemoideep.group-guard-inverted',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'anemoideep',
+    description:
+      'EXCALL objbtngroup guard fires only while unallocated (0x54d089, cmd:65.1.6.-1.*.10)',
+    target:
+      'if (state.excallAllocated === false) return 0;\n      // Native lookup 0x566dc0 treats the index as a signed dword (js at',
+    replacement:
+      'if (state.excallAllocated === true) return 0;\n      // Native lookup 0x566dc0 treats the index as a signed dword (js at',
+  },
+  {
+    id: 'anemoideep.group-select-cancel-arg',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'anemoideep',
+    description:
+      'EXCALL objbtngroup op 1 is the cancel-capable select (cmd:65.1.6.-1.*.1)',
+    target: 'return state.selectGroup(group, path[5] === 1, args, propKeyPrefix);',
+    replacement: 'return state.selectGroup(group, false, args, propKeyPrefix);',
+  },
+  {
+    id: 'anemoideep.selectgroup-cancel-map',
+    file: 'src/engines/siglus/player.ts',
+    area: 'anemoideep',
+    description:
+      'selectGroup maps cancel to start_cancel op 10 and plain to start op 2 (0x566a4b/0x566a20)',
+    target: 'this.groupCommand(group, cancel ? 10 : 2, args, propKeyPrefix);',
+    replacement: 'this.groupCommand(group, cancel ? 2 : 10, args, propKeyPrefix);',
+  },
+  {
+    id: 'anemoideep.startcancel-cancel-flag',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'anemoideep',
+    description:
+      'start_cancel sets the cancel flag byte +0x143 (0x566a6f, cmd:65.1.6.-1.*.10)',
+    target: 'state.cancelGroups.add(group);',
+    replacement: 'state.cancelGroups.delete(group);',
+  },
+  {
+    id: 'anemoideep.startcancel-se-store',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'anemoideep',
+    description:
+      'start_cancel stores the explicit cancel SE at +0x130 (0x566a76, cmd:65.1.6.-1.*.10)',
+    target:
+      'if (cancelSe >= 0) (state.groupCancelSe ??= new Map()).set(group, cancelSe);',
+    replacement:
+      'if (cancelSe >= 0) (state.groupCancelSe ??= new Map()).set(group, -1);',
+  },
+  {
+    id: 'anemoideep.msgback310-selectedsave',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'anemoideep',
+    description:
+      'msg_back_load inside a system call queues selectedSave (0x66c750 dialog YES path)',
+    target: 'state.selectedSave = state.historyTarget;',
+    replacement: 'state.selectedSave = undefined;',
+  },
+  {
+    id: 'anemoideep.msgback310-unwind',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'anemoideep',
+    description:
+      'msg_back_load inside a system call unwinds the host scene (returnFromHostScene)',
+    target: 'state.selectedSave = state.historyTarget;\n        state.vm.returnFromHostScene();',
+    replacement: 'state.selectedSave = state.historyTarget;',
+  },
+  {
+    id: 'anemoideep.msgback310-gate',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'anemoideep',
+    description:
+      'msg_back_load acts only with a pinned historyTarget (0x66c750, MSGBK.LOAD_CALL)',
+    target: 'if (state.historyTarget) {',
+    replacement: 'if (!state.historyTarget) {',
   },
   {
     id: 'btngroupcov.excall-group-offset',

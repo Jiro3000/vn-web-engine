@@ -1034,6 +1034,16 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
     saveGans: () => [],
     saveMovieEffects: () => [],
     saveRectangleEffects: () => [],
+    // Presenter-clock domain + quake lifecycle (display.ts presenterNow /
+    // saveQuakes / clearQuakes / restoreQuakes, consumed by save-restore.ts):
+    // the headless display has no pause freeze and no live quakes, so the
+    // presenter clock is the raw clock and quakes settle to identity
+    // across a load. Without these the proxy recorded them as unknown
+    // display calls during story save/restore passes.
+    presenterNow: () => performance.now(),
+    saveQuakes: () => undefined,
+    clearQuakes: () => {},
+    restoreQuakes: () => {},
     clearExcallQuakes: () => {},
     async loadStageEffects() {},
     graphicPixelChannel: () => 255,
@@ -1459,6 +1469,7 @@ async function runSceneUnit(
     preferButtonName = null,
     verifySaveAtPage = 0,
     onPageWait,
+    backlogJumpDialog = false,
   },
 ) {
   const player = createHeadlessPlayer(game, files, getG00Meta, shared);
@@ -1711,6 +1722,30 @@ async function runSceneUnit(
     player.controller.abort(new Error('SWEEP_LIMIT'));
   }, timeoutMs);
 
+  // MSGBK.LOAD_CALL backlog-jump dialog: the only real caller is
+  // siglusOpenHistory (player-bootstrap.ts), which pins historyTarget +
+  // historyTargetPoint before callSystemScene('MSGBK.LOAD_CALL'); the
+  // dialog's YES path then routes through syscom 310
+  // (tnm_syscom_msg_back_load, native 0x66c750) -> selectedSave ->
+  // siglusRunSystemScene loadSave, which replaces the whole stage and
+  // clears the dialog's main-stage overlay objects. Emulate that caller
+  // contract here (target = the empty pre-dialog stage snapshot) instead
+  // of entering the dialog bare and reporting its overlay objects as an
+  // EXCALL leak.
+  if (backlogJumpDialog) {
+    // captureSave needs a running frame (vm.checkpoint); the real caller
+    // captures mid-story, so push the scene's entry frame just for the
+    // snapshot and pop it again before the actual run.
+    const frame = player.vm.entry(scene, typeof entry === 'number' ? entry : 0);
+    player.vm.frames.push(frame);
+    try {
+      player.historyTarget = player.captureSave(false, true, 0);
+      player.historyTargetPoint = player.captureSave(false, false, 0);
+    } finally {
+      player.vm.frames.pop();
+    }
+  }
+
   frameClock.install();
   try {
     if (isExcall) {
@@ -1719,6 +1754,18 @@ async function runSceneUnit(
       player.vm.callScene = async (s, e = 0, p = []) => {
         if (first) {
           first = false;
+          // vm.run only takes numeric entries; a string label (e.g. the
+          // MSGBK.LOAD_CALL backlog-jump dialog, whose offset is not a
+          // scene entry point) must go through callScene's commandOffset
+          // resolution exactly like the real siglusCallSystemScene caller.
+          // callScene also requires a suspended frame, so push a dummy
+          // entry frame for the duration (the real flow always has the
+          // suspended story frame underneath).
+          if (typeof e === 'string') {
+            const dummy = player.vm.entry(s, 0);
+            player.vm.frames.push(dummy);
+            return origCallScene(s, e, p).finally(() => player.vm.frames.pop());
+          }
           return player.vm.run(s, e);
         }
         return origCallScene(s, e, p);
@@ -1728,7 +1775,25 @@ async function runSceneUnit(
       await player.vm.run(scene, entry);
     }
   } catch (err) {
-    if (
+    if (backlogJumpDialog && err === player.vm.pendingLoad?.checkpoint) {
+      // The dialog's YES path loaded the pinned historyTarget through
+      // vm.requestLoad (checkpoint throw). The real vm.run resume loop
+      // restores the checkpoint frames and runs beforeResume
+      // (restoreSave) there; this standalone unit has no story stack to
+      // resume into, so run the restore directly — it replaces the
+      // stage with the pre-dialog snapshot, clearing the overlay.
+      const pending = player.vm.pendingLoad;
+      player.vm.pendingLoad = undefined;
+      // restoreSave itself host-calls into the VM (callScene), which
+      // requires a suspended frame; push the entry frame again for it.
+      const frame = player.vm.entry(scene, typeof entry === 'number' ? entry : 0);
+      player.vm.frames.push(frame);
+      try {
+        await pending.beforeResume();
+      } finally {
+        player.vm.frames.pop();
+      }
+    } else if (
       err?.message !== 'SWEEP_LIMIT' &&
       player.controller.signal.reason?.message !== 'SWEEP_LIMIT' &&
       !(err?.name === 'AbortError' && player.controller.signal.aborted)
@@ -1738,6 +1803,11 @@ async function runSceneUnit(
   } finally {
     clearTimeout(timer);
     frameClock.restore();
+  }
+
+  if (backlogJumpDialog) {
+    player.historyTarget = undefined;
+    player.historyTargetPoint = undefined;
   }
 
   if (isExcall) excallLeaks = checkExcallLeaks(player, beforeExcall);
@@ -2644,43 +2714,28 @@ async function main() {
     for (const sc of sysScenes) {
       const isExcall = sc.startsWith('__sys_') && sc !== '__sys_menu';
       // __sys_dialog's real entry is the MSGBK.LOAD_CALL label
-      // ("$$call_backlog_jump_dialog" in anemoi Gameexe.dat), not entry 0.
-      // Even at the label, a bare entry leaves front objects 400+ behind:
-      // the real backlog-jump caller (player.ts callSystemScene) supplies
-      // historyTarget and a checkpoint restore after YES that replaces the
-      // stage, which this harness does not emulate. That residual
-      // mainObjectsMutated is a harness-context artifact, not a leak in
-      // the shipped backlog-jump flow.
+      // ("$$call_backlog_jump_dialog" in anemoi Gameexe.dat), not entry 0:
+      // the label offset (9285) is a scene-local command offset, not a
+      // numeric entry point, so it must be passed through as the string
+      // label exactly like siglusCallSystemScene does in the shipped
+      // flow. The real caller (siglusOpenHistory) also pins
+      // historyTarget/historyTargetPoint, whose YES path loads the
+      // checkpoint and replaces the stage; runSceneUnit's
+      // backlogJumpDialog option emulates that caller contract.
       const loadCall = (game.config.get('MSGBK.LOAD_CALL') ?? '')
         .split(',')
         .map((part) => part.trim().split('"')[1] ?? '');
-      let entry = 0;
-      if (loadCall[0] === sc && loadCall[1]) {
-        // Resolve the exported label to its numeric entry index (vm.run only
-        // takes numeric entries; vm.callScene resolves labels itself).
-        const script = game.pack.scene(sc);
-        const exported = game.pack.commandNames.findIndex(
-          (name, i) =>
-            name === loadCall[1] && game.pack.sceneNames[game.pack.commandScenes[i * 2]] === sc,
-        );
-        const offset =
-          exported >= 0
-            ? game.pack.commandScenes[exported * 2 + 1]
-            : script.commandNames
-              ? script.commands[script.commandNames.indexOf(loadCall[1])]
-              : undefined;
-        const idx = offset !== undefined ? script.entries.indexOf(offset) : -1;
-        if (idx >= 0) entry = idx;
-      }
+      const isLoadCall = loadCall[0] === sc && Boolean(loadCall[1]);
       const r = await runSceneUnit(game, files, getG00Meta, shared, {
         scene: sc,
-        entry,
+        entry: isLoadCall ? loadCall[1] : 0,
         isExcall,
         maxCommands: 8000,
         maxPages: 40,
         timeoutMs: 800,
         seedFlags: unlockedFlags,
         scriptedInput: true,
+        backlogJumpDialog: isLoadCall,
       });
       totalCmds += r.cmds;
       if (r.runtimeError) runtimeErrors.push({scene: sc, err: r.runtimeError.split('\n')[0]});

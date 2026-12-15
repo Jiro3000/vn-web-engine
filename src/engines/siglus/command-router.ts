@@ -949,7 +949,13 @@ export async function siglusDispatchCommand(
       return typeof state.counterCount === 'function' ? state.counterCount() : 16;
     }
     if (member === 6 && path.length === 5 && path[2] === -1) {
-      if (state.excallAllocated === false) return undefined;
+      // Native guard 0x54d089..0x54d096 (byte [receiver+0x868] clear,
+      // context byte [edx+0x18] clear) jumps to the success tail
+      // 0x54d3ff (`mov al,1`): handled, result slot left at its zero
+      // default. Returning undefined here would make the VM throw
+      // `Unsupported Siglus command` (vm.ts), which native never does
+      // (it logs at 0xa50a04 only when that context byte is set).
+      if (state.excallAllocated === false) return 0;
       const id = path[3]! | 0;
       const operation = path[4]!;
       const limit = typeof state.counterCount === 'function' ? state.counterCount() : 16;
@@ -968,13 +974,18 @@ export async function siglusDispatchCommand(
       (path[3] === 1 || path[3] === 2)
     ) {
       // 1.1.141.3 0x566580 lines 2258-2270: excall stage.objbtngroup.alloc(1)/free(2) resets EXCALL groups.
-      if (state.excallAllocated === false) return undefined;
+      // Unallocated: native guard 0x54d085..0x54d096 -> success tail
+      // 0x54d3ff (handled, zero result), never an unsupported-command throw.
+      if (state.excallAllocated === false) return 0;
       state.resetButtonGroups(true);
       return 0;
     }
     if ((member === 1 || member === 2) && path[2] === 6 && path.length === 6 && path[3] === -1) {
       // Native 0x54d089 allocation guard (above) precedes the stage dispatch.
-      if (state.excallAllocated === false) return undefined;
+      // Unallocated: handled no-op with the zero result slot (success tail
+      // 0x54d3ff); undefined would surface in the VM as an unsupported
+      // command (e.g. __lib_input start_cancel 65.1.6.-1.*.10).
+      if (state.excallAllocated === false) return 0;
       // Native lookup 0x566dc0 treats the index as a signed dword (js at
       // 0x566df3 rejects negatives); the EXCALL partition offset wraps int32.
       const index = path[4]! | 0;

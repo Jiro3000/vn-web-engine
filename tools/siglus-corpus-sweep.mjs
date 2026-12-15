@@ -312,6 +312,10 @@ export function discoverScenes(game) {
  * Resolve a Gameexe label call (e.g. MSGBK.LOAD_CALL "$$call_backlog_jump_dialog")
  * to the numeric entry index `vm.run` needs (the anemoi sweep's resolution):
  * exported command name -> command offset -> entry index in the scene.
+ * When the label offset is a scene-local command offset rather than a
+ * numeric entry point (anemoi __sys_dialog $$call_backlog_jump_dialog at
+ * offset 9285), returns the label string itself, which vm.callScene
+ * resolves through commandOffset exactly like siglusCallSystemScene.
  * Returns 0 when the label/calling key does not apply to this scene.
  */
 export function resolveSceneEntry(game, sceneName, configKey = 'MSGBK.LOAD_CALL') {
@@ -331,7 +335,7 @@ export function resolveSceneEntry(game, sceneName, configKey = 'MSGBK.LOAD_CALL'
         : undefined;
   if (offset === undefined) return 0;
   const idx = script.entries.indexOf(offset);
-  return idx >= 0 ? idx : 0;
+  return idx >= 0 ? idx : label;
 }
 
 // ---------------------------------------------------------------------------
@@ -1120,6 +1124,28 @@ export async function runCorpusSceneUnit(
     player.controller.abort(new Error('SWEEP_LIMIT'));
   }, timeoutMs);
 
+  // MSGBK.LOAD_CALL backlog-jump dialog (string label entry): the only
+  // real caller is siglusOpenHistory, which pins historyTarget +
+  // historyTargetPoint before callSystemScene('MSGBK.LOAD_CALL'); the
+  // YES path routes through syscom 310 -> selectedSave -> loadSave,
+  // replacing the stage. Emulate that caller contract (target = the
+  // empty pre-dialog snapshot; captureSave needs a running frame, so
+  // push the entry frame just for the snapshot) instead of entering
+  // the dialog bare and reporting its overlay objects as an EXCALL leak.
+  const backlogJumpDialog =
+    typeof entry === 'string' &&
+    (game.config.get('MSGBK.LOAD_CALL') ?? '').includes(`"${scene}"`);
+  if (backlogJumpDialog) {
+    const frame = player.vm.entry(scene, 0);
+    player.vm.frames.push(frame);
+    try {
+      player.historyTarget = player.captureSave(false, true, 0);
+      player.historyTargetPoint = player.captureSave(false, false, 0);
+    } finally {
+      player.vm.frames.pop();
+    }
+  }
+
   frameClock.install();
   try {
     if (isExcall) {
@@ -1128,6 +1154,14 @@ export async function runCorpusSceneUnit(
       player.vm.callScene = async (s, e = 0, p = []) => {
         if (first) {
           first = false;
+          // vm.run only takes numeric entries; a string label must go
+          // through callScene's commandOffset resolution (with a dummy
+          // suspended frame, as in the real story stack underneath).
+          if (typeof e === 'string') {
+            const dummy = player.vm.entry(s, 0);
+            player.vm.frames.push(dummy);
+            return origCallScene(s, e, p).finally(() => player.vm.frames.pop());
+          }
           return player.vm.run(s, e);
         }
         return origCallScene(s, e, p);
@@ -1137,7 +1171,20 @@ export async function runCorpusSceneUnit(
       await player.vm.run(scene, entry);
     }
   } catch (err) {
-    if (
+    if (backlogJumpDialog && err === player.vm.pendingLoad?.checkpoint) {
+      // YES path loaded the pinned historyTarget via vm.requestLoad;
+      // run its beforeResume (restoreSave) directly (it host-calls
+      // callScene, so push a suspended frame for it).
+      const pending = player.vm.pendingLoad;
+      player.vm.pendingLoad = undefined;
+      const frame = player.vm.entry(scene, 0);
+      player.vm.frames.push(frame);
+      try {
+        await pending.beforeResume();
+      } finally {
+        player.vm.frames.pop();
+      }
+    } else if (
       err?.message !== 'SWEEP_LIMIT' &&
       player.controller.signal.reason?.message !== 'SWEEP_LIMIT' &&
       !(err?.name === 'AbortError' && player.controller.signal.aborted)
@@ -1147,6 +1194,11 @@ export async function runCorpusSceneUnit(
   } finally {
     clearTimeout(timer);
     frameClock.restore();
+  }
+
+  if (backlogJumpDialog) {
+    player.historyTarget = undefined;
+    player.historyTargetPoint = undefined;
   }
 
   if (isExcall) excallLeaks = checkExcallLeaks(player, beforeExcall);

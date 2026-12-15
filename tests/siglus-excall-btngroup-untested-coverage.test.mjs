@@ -130,11 +130,14 @@ test('btngroupcov: EXCALL guard blocks group/counter forms until alloc (0x54d089
   assert.equal(player.excallAllocated, false);
   // Direct member forms, indexed counters and list alloc are silent no-ops
   // while the allocated byte (+0x868) is clear; the get_size query is not.
-  assert.equal(await call([65, 1, 6, -1, 2, 2]), undefined, 'group start guarded');
-  assert.equal(await call([65, 2, 6, -1, 2, 3]), undefined, 'group getter guarded');
-  assert.equal(await call([65, 1, 6, 1], 4), undefined, 'list alloc guarded');
-  assert.equal(await call([65, 2, 6, 2]), undefined, 'list free guarded');
-  assert.equal(await call([65, 6, -1, 0, 9]), undefined, 'counter start_real guarded');
+  // Native guard 0x54d085..0x54d096 jumps to the success tail 0x54d3ff
+  // (`mov al,1`): handled with the zero result slot, so the router returns
+  // 0 (undefined would surface in the VM as an unsupported command).
+  assert.equal(await call([65, 1, 6, -1, 2, 2]), 0, 'group start guarded');
+  assert.equal(await call([65, 2, 6, -1, 2, 3]), 0, 'group getter guarded');
+  assert.equal(await call([65, 1, 6, 1], 4), 0, 'list alloc guarded');
+  assert.equal(await call([65, 2, 6, 2]), 0, 'list free guarded');
+  assert.equal(await call([65, 6, -1, 0, 9]), 0, 'counter start_real guarded');
   assert.equal(await call([65, 6, 1]), 4, 'counter get_size reads the preset even unallocated');
   assert.equal(player.activeGroups.size, 0, 'guard created no groups');
   assert.equal(player.systemCounters.size, 0, 'guard created no counters');
