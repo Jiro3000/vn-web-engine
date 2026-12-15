@@ -159,6 +159,8 @@ export interface PlayerSave {
   pcmPlayback?: SiglusPcmCheckpoint[];
   voiceLevel?: number;
   seLevel?: number;
+  /** Root-43 `pcm.play` channel level (the single pcm channel, not pcmch 44.*). */
+  pcmLevel?: number;
   cast: string[];
   castCostumes?: (string | null)[];
   gan?: SiglusGanCheckpoint;
@@ -803,6 +805,7 @@ export function siglusCaptureSave(
     pcmPlayback: state.audio.pcmCheckpoint(),
     voiceLevel: state.audio.channelLevel('voice'),
     seLevel: state.audio.channelLevel('se'),
+    pcmLevel: state.audio.channelLevel('pcm'),
     cast: [...state.currentCast],
     castCostumes: [...state.currentCastCostumes],
     quakes: state.display.saveQuakes?.(),
@@ -1523,6 +1526,9 @@ export async function siglusRestoreSave(
   await state.audio.restoreBgm(music, save.bgmLevel);
   state.audio.setChannelLevel('voice', save.voiceLevel ?? 255, 0);
   state.audio.setChannelLevel('se', save.seLevel ?? 255, 0);
+  // Legacy blobs carry no root-43 pcm level; resetPlayback already
+  // dropped the stale channel level, so only newer captures re-apply it.
+  if (save.pcmLevel !== undefined) state.audio.setChannelLevel('pcm', save.pcmLevel, 0);
   await state.audio.restorePcm(save.pcmPlayback ?? []);
   for (const [slot, ev] of save.pcmEvents ?? []) {
     if (ev.mode === 'oneshot' || ev.mode === 'loop') {

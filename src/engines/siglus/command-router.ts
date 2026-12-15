@@ -370,6 +370,8 @@ export async function siglusDispatchCommand(
             bgmLevel: state.audio.channelLevel('bgm'),
             pcmPlayback: state.audio.pcmCheckpoint(),
             voiceLevel: state.audio.channelLevel('voice'),
+            seLevel: state.audio.channelLevel('se'),
+            pcmLevel: state.audio.channelLevel('pcm'),
           };
         }
         return 0;

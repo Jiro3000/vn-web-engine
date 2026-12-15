@@ -81,6 +81,8 @@ export interface SiglusBgmCheckpoint {
   resumeDelayMs?: number;
   resumeFadeMs?: number;
   resumeStartSec?: number;
+  /** Folded branch cursor (sec) for paused/prepared or playing tracks whose cursor moved past the configured track start; the loader reopens at this cursor instead of the configured start. */
+  startSec?: number;
 }
 
 interface SiglusPcmSource {
@@ -100,6 +102,8 @@ export interface SiglusPcmCheckpoint {
   source?: SiglusPcmSource;
   ready?: boolean;
   pendingResume?: boolean;
+  /** Folded branch cursor (sec) when the channel was paused or had advanced past its segment start; restore patches the prepared segment before resuming. */
+  startSec?: number;
 }
 
 export type SiglusAudioKind = 'BGM' | 'KOE' | 'PCM' | 'SE';
@@ -244,7 +248,8 @@ export class SiglusAudio {
     const saved = root.ownerDocument.defaultView?.localStorage.getItem(settingsKey);
     if (!saved) return;
     try {
-      const {levels, disabled, characters, characterSwitches, mutedCharacters} = JSON.parse(saved);
+      const {levels, disabled, characters, characterSwitches, mutedCharacters, soundLevels, soundDisabled} =
+        JSON.parse(saved);
       if (Array.isArray(disabled)) this.disabled.clear();
       for (const kind of mixKinds) {
         const level = levels?.[kind];
@@ -269,6 +274,21 @@ export class SiglusAudio {
         for (const group of mutedCharacters)
           if (this.hasCharacterGroup(group)) this.characterSwitches.set(group, false);
       }
+      // Extended sound_volume/sound_onoff slots 5..31 (types 0..4 alias the
+      // mix kinds above and persist through levels/disabled instead).
+      if (Array.isArray(soundLevels))
+        for (const entry of soundLevels)
+          if (
+            Array.isArray(entry) &&
+            Number.isInteger(entry[0]) &&
+            entry[0] >= 5 &&
+            entry[0] < 32 &&
+            Number.isFinite(entry[1])
+          )
+            this.soundLevels.set(entry[0], Math.max(0, Math.min(255, entry[1])));
+      if (Array.isArray(soundDisabled))
+        for (const type of soundDisabled)
+          if (Number.isInteger(type) && type >= 5 && type < 32) this.soundDisabled.add(type);
     } catch {
       // An unreadable settings record falls back to the installation defaults.
     }
@@ -498,6 +518,10 @@ export class SiglusAudio {
     if (loop && this.isLoopingBgm(name)) return;
     const request = {};
     this.preparedBgm = undefined;
+    // A fresh play replaces the branch (native play leaf 0x60dba0), so a
+    // delayed-resume countdown from the previous branch must not fire
+    // this track while the new one is still decoding.
+    this.pendingBgmResume = undefined;
     this.pendingBgmPaused = false;
     this.pendingPlayback.set('bgm', request);
     this.pendingBgm = {name, loop};
@@ -622,6 +646,9 @@ export class SiglusAudio {
 
   async readyBgm(name: string, loop: boolean, fade = 0, startSample?: number): Promise<void> {
     if (this.closed) return;
+    // Preparing a track replaces the branch buffer; a pending delayed
+    // resume for the previous branch must not start it afterwards.
+    this.pendingBgmResume = undefined;
     const request = {};
     this.pendingPlayback.set('bgm', request);
     this.pendingPromises.delete('bgm');
@@ -638,6 +665,17 @@ export class SiglusAudio {
   }
 
   pauseBgm(fade: number): void {
+    if (this.pendingBgmResume) {
+      // Delayed resume (0x60df00 countdown) has not started the branch
+      // yet: pausing cancels the countdown and freezes the track as the
+      // prepared/paused branch at its retained cursor.
+      const {track} = this.pendingBgmResume;
+      this.pendingBgmResume = undefined;
+      (this.pausedChannels ??= new Set()).add('bgm');
+      this.pausedBgmTrack = track;
+      this.preparedBgm = track;
+      return;
+    }
     if (this.pendingBgm) {
       this.pendingBgmPaused = true;
       this.stopActiveChannel('bgm', fade);
@@ -795,16 +833,40 @@ export class SiglusAudio {
         resumeStartSec: track.start,
       };
     }
-    if (this.preparedBgm)
-      return {name: this.preparedBgm.name, loop: this.preparedBgm.loop, level, ready: true};
+    if (this.preparedBgm) {
+      // A paused branch (pauseBgm folded the advancing cursor into the
+      // prepared track start) must reload at that cursor, not at the
+      // configured track start; a merely ready-prepared track keeps the
+      // legacy shape (loader recomputes the configured start).
+      const paused =
+        this.pausedChannels?.has('bgm') && this.pausedBgmTrack?.name === this.preparedBgm.name;
+      return {
+        name: this.preparedBgm.name,
+        loop: this.preparedBgm.loop,
+        level,
+        ready: true,
+        ...(paused ? {startSec: this.preparedBgm.start} : {}),
+      };
+    }
     if (this.pendingBgm?.loop)
       return {name: this.pendingBgm.name, loop: this.pendingBgm.loop, level};
     const playing = this.playing.get('bgm');
     if (!playing?.bgm) return;
     const pendingResume = playing.startsAt > this.context.currentTime;
     const {name, loop} = playing.bgm;
-    if (loop || pendingResume)
-      return {name, loop, level, pendingResume: pendingResume || undefined};
+    if (loop || pendingResume) {
+      const folded = this.foldBgmStart(
+        playing.bgm,
+        this.context.currentTime - playing.startsAt,
+      );
+      return {
+        name,
+        loop,
+        level,
+        pendingResume: pendingResume || undefined,
+        ...(folded !== playing.bgm.start ? {startSec: folded} : {}),
+      };
+    }
   }
 
   async restoreBgm(
@@ -829,8 +891,19 @@ export class SiglusAudio {
         );
       return;
     }
-    if (checkpoint.ready) await this.readyBgm(checkpoint.name, checkpoint.loop);
-    else await this.bgm(checkpoint.name, checkpoint.loop);
+    if (checkpoint.ready) {
+      await this.readyBgm(checkpoint.name, checkpoint.loop);
+      if (checkpoint.startSec !== undefined && this.preparedBgm)
+        this.preparedBgm = {...this.preparedBgm, start: checkpoint.startSec};
+    } else if (checkpoint.startSec !== undefined) {
+      // Playing branch with a folded cursor: reopen at the saved cursor
+      // (same loader path as the resume-delay branch above), not at the
+      // configured track start.
+      await this.readyBgm(checkpoint.name, checkpoint.loop);
+      const track = this.preparedBgm;
+      this.preparedBgm = undefined;
+      if (track) this.playBgmTrack({...track, start: checkpoint.startSec}, 0, 0);
+    } else await this.bgm(checkpoint.name, checkpoint.loop);
   }
 
   async prefetchVoice(id: number): Promise<void> {
@@ -1160,6 +1233,10 @@ export class SiglusAudio {
           level,
           source: prepared.source,
           ready: true,
+          // pausePcm folds the absolute cursor into prepared.start; a
+          // merely ready-prepared segment (start unset) reloads at its
+          // segment start, matching the legacy shape.
+          ...(prepared.start !== undefined ? {startSec: prepared.start} : {}),
         });
       else if (pending && (pending.source.loop || pending.ready))
         checkpoint.push({
@@ -1168,13 +1245,22 @@ export class SiglusAudio {
           source: pending.source,
           ...(pending.ready ? {ready: true} : {}),
         });
-      else if (pcm && (pcm.loop || pendingResume))
+      else if (pcm && (pcm.loop || pendingResume)) {
+        const prevStart = playing.startOffset ?? playing.bgm?.start ?? 0;
+        const buffer = 'buffer' in playing.source ? playing.source.buffer : undefined;
+        const loopStart = playing.bgm?.loopStart ?? 0;
+        const loopEnd = playing.bgm?.loopEnd ?? buffer?.duration ?? prevStart;
+        let folded = prevStart + Math.max(0, this.context.currentTime - playing.startsAt);
+        if (playing.loop && loopEnd > loopStart && folded >= loopEnd)
+          folded = loopStart + ((folded - loopStart) % (loopEnd - loopStart));
         checkpoint.push({
           channel: Number(key.slice(3)),
           level,
           source: pcm,
           pendingResume: pendingResume || undefined,
+          ...(folded !== prevStart ? {startSec: folded} : {}),
         });
+      }
       else if (level !== 255) checkpoint.push({channel: Number(key.slice(3)), level});
     }
     return checkpoint;
@@ -1183,9 +1269,23 @@ export class SiglusAudio {
   async restorePcm(checkpoint: readonly SiglusPcmCheckpoint[]): Promise<void> {
     for (const key of this.channelLevels.keys())
       if (/^pcm\d+$/.test(key)) this.channelLevels.delete(key);
-    for (const {channel, level, source, ready} of checkpoint) {
+    for (const {channel, level, source, ready, startSec} of checkpoint) {
       this.setChannelLevel(`pcm${channel}`, level, 0);
-      if (source) await this.pcm(channel, source, ready);
+      if (!source) continue;
+      // Prepare first so a folded cursor can be patched into the segment
+      // (and its BGM track) before any resume starts the branch.
+      await this.pcm(channel, source, true);
+      if (startSec !== undefined) {
+        const key = `pcm${channel}`;
+        const prepared = this.preparedPcm.get(key);
+        if (prepared)
+          this.preparedPcm.set(key, {
+            ...prepared,
+            start: startSec,
+            bgm: prepared.bgm ? {...prepared.bgm, start: startSec} : prepared.bgm,
+          });
+      }
+      if (!ready) this.resumePcm(channel, 0);
     }
   }
 
@@ -1552,6 +1652,8 @@ export class SiglusAudio {
         disabled: [...this.disabled],
         characters: [...this.characterLevels],
         characterSwitches: [...this.characterSwitches],
+        soundLevels: [...this.soundLevels].filter(([type]) => type >= 5),
+        soundDisabled: [...this.soundDisabled].filter((type) => type >= 5),
       }),
     );
   }
@@ -1573,6 +1675,10 @@ export class SiglusAudio {
     if (level === undefined) this.soundLevels.delete(type);
     else this.soundLevels.set(type, Math.max(0, Math.min(255, level)));
     this.updateGains('ALL');
+    // Slots 5..31 persist with the mix record like types 0..4 (which
+    // delegate to setLevel above); without this a syscom sound_volume
+    // write silently reverted on the next boot.
+    this.saveMix();
   }
 
   soundEnabled(type: number): boolean {
@@ -1592,6 +1698,7 @@ export class SiglusAudio {
     if (enabled === undefined || enabled) this.soundDisabled.delete(type);
     else this.soundDisabled.add(type);
     this.updateGains('ALL');
+    this.saveMix();
   }
 
   private holdAndCancelGain(param: AudioParam, time: number): void {
@@ -1810,6 +1917,9 @@ export class SiglusAudio {
         this.retainedBgm = undefined;
       }
       this.preparedBgm = undefined;
+      // Stopping the branch cancels any delayed-resume countdown stored
+      // in it (native stop leaf 0x612760 clears the branch state).
+      this.pendingBgmResume = undefined;
       this.pendingBgm = undefined;
       this.pendingBgmPaused = false;
       delete this.root.dataset.bgm;
@@ -1863,6 +1973,9 @@ export class SiglusAudio {
     this.pausedChannels.clear();
     this.pausedBgmTrack = undefined;
     this.scriptBgmFade = false;
+    // The release (0x6f28b0) also drops the voice manager's lip curve
+    // vector (+0x150) via the voice stop leaf, like stop('voice').
+    this.voiceLipCurve = [];
     this.playing.clear();
     this.fading.clear();
     this.fadeEnds.clear();
