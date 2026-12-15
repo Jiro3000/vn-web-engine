@@ -92,6 +92,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-screen-effects.test.mjs',
   'tests/siglus-effects-mask-frameaction-coverage.test.mjs',
   'tests/siglus-audio-roots-anchors-coverage.test.mjs',
+  'tests/siglus-cur-call-coverage-batch1.test.mjs',
   'tests/siglus-webgl-frame-clock.test.mjs',
   'tests/siglus-webgl-shaders.test.mjs',
   'tests/siglus-webgl-texture-cache.test.mjs',
@@ -9679,6 +9680,176 @@ export const MUTATION_CATALOG = [
       'object list get_size defaults to 256 when OBJECT.CNT is absent (0x559200 family)',
     target: 'return Number.isFinite(count) ? count : 256;',
     replacement: 'return Number.isFinite(count) ? count : 255;',
+  },
+  // --- Phase 7 Option B slice 04-cur-call-batch1-top60: cur_call locals ---
+  {
+    id: 'curcall.str-toint-sign',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'str.toInt (member 12, 0x55e81e -> 0x6bb960) applies the optional minus sign',
+    target: '        return Math.imul(acc, sign);',
+    replacement: '        return acc;',
+  },
+  {
+    id: 'curcall.str-find-case-fold',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'str.find (member 10, cmp at 0x55e6d9) folds case on the needle as well as the receiver (0x6bbaf0)',
+    target:
+      "        return foldAscii(receiver).indexOf(foldAscii(typeof args[0] === 'string' ? args[0] : ''));",
+    replacement:
+      "        return foldAscii(receiver).indexOf(typeof args[0] === 'string' ? args[0] : '');",
+  },
+  {
+    id: 'curcall.str-rfind-last',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'str.rfind (member 11, cmp at 0x55e73c) returns the last index, not the first',
+    target:
+      "        const needle = foldAscii(typeof args[0] === 'string' ? args[0] : '');\n        return foldAscii(receiver).lastIndexOf(needle);",
+    replacement:
+      "        const needle = foldAscii(typeof args[0] === 'string' ? args[0] : '');\n        return foldAscii(receiver).indexOf(needle);",
+  },
+  {
+    id: 'curcall.str-lower-ascii-only',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'str.lower (member 1, cmp at 0x55e22a) folds ASCII A-Z only via 0x6bbaf0, leaving non-ASCII unchanged',
+    target: '        return foldAscii(receiver);',
+    replacement: '        return receiver.toLowerCase();',
+  },
+  {
+    id: 'curcall.str-right-start',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'str.right (member 4, cmp at 0x55e3a7) starts exactly at clamp(len-count,0,len)',
+    target:
+      '        const pos = Math.max(0, Math.min(receiver.length, (receiver.length - arg0) | 0));\n        return receiver.slice(pos);',
+    replacement:
+      '        const pos = Math.max(0, Math.min(receiver.length, (receiver.length - arg0) | 0));\n        return receiver.slice(pos + 1);',
+  },
+  {
+    id: 'curcall.str-leftcol-inclusive',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'str left-by-column (member 7, cmp at 0x55e30c) includes a char landing exactly on the column limit',
+    target:
+      '        for (let index = 0; index < receiver.length; index++) {\n          width += charWidth(receiver[index]!);\n          if (width > limit) break;\n          end = index + 1;\n        }',
+    replacement:
+      '        for (let index = 0; index < receiver.length; index++) {\n          width += charWidth(receiver[index]!);\n          if (width >= limit) break;\n          end = index + 1;\n        }',
+  },
+  {
+    id: 'curcall.str-mid-singlearg',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string',
+    description:
+      'str.mid (member 3, cmp at 0x55e55d) single-arg form slices from the start to the end',
+    target: '        if (args.length <= 1) return receiver.slice(clampedStart);',
+    replacement: '        if (args.length <= 1) return receiver.slice(clampedStart, clampedStart);',
+  },
+  {
+    id: 'curcall.intlist-getsize-member',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/intlist',
+    description:
+      'declared intlist get_size is member 9 (cmp at 0x55d659), not member 8',
+    target: '              ((form === 11 && member === 9) || (form === 21 && member === 4))',
+    replacement: '              ((form === 11 && member === 8) || (form === 21 && member === 4))',
+  },
+  {
+    id: 'curcall.strlist-getsize-member',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/strlist',
+    description:
+      'declared strlist get_size is member 4 (cmp at 0x55e0bb), not member 9',
+    target:
+      '              declaredSize !== undefined &&\n              ((form === 11 && member === 9) || (form === 21 && member === 4))',
+    replacement:
+      '              declaredSize !== undefined &&\n              ((form === 11 && member === 9) || (form === 21 && member === 9))',
+  },
+  {
+    id: 'curcall.declared-resize-member',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/lists',
+    description:
+      'declared list resize is member 2 with exactly one arg (0x55d642 / 0x55e0a9)',
+    target:
+      '              if (member === 2 && args.length === 1) {\n                const nextSize = Math.max(0, Number(args[0]) | 0);\n                if (localDeclaration !== undefined)',
+    replacement:
+      '              if (member === 3 && args.length === 1) {\n                const nextSize = Math.max(0, Number(args[0]) | 0);\n                if (localDeclaration !== undefined)',
+  },
+  {
+    id: 'curcall.declared-clear-restores-size',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/lists',
+    description:
+      'declared-local clear restores the initial size (clear leaves 0x560c70/0x560f70, initial at +0xb0)',
+    target:
+      '              if (\n                localDeclaration !== undefined &&\n                frame.localListInitialSizes.has(localDeclaration)\n              ) {\n                frame.localListSizes.set(\n                  localDeclaration,\n                  frame.localListInitialSizes.get(localDeclaration)!,\n                );\n              }',
+    replacement:
+      '              if (\n                localDeclaration !== undefined &&\n                frame.localListInitialSizes.has(localDeclaration)\n              ) {\n                frame.localListSizes.set(localDeclaration, 0);\n              }',
+  },
+  {
+    id: 'curcall.propertyform-k-strlist',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/property',
+    description:
+      'propertyForm maps cur_call member 1 (K) to strlist form 21 and L (0) to intlist form 11',
+    target: '      return member === 1 ? 21 : 11;',
+    replacement: '      return member === 1 ? 11 : 21;',
+  },
+  {
+    id: 'curcall.listsize-declared-key',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/lists',
+    description:
+      'listSize bounds declared locals by their own declaration-order key (stride 0x16c at 0x54cf10)',
+    target:
+      '        const declKey = [...frame.declarations.keys()][elementIndex(receiver[1]!)];',
+    replacement:
+      '        const declKey = [...frame.declarations.keys()][elementIndex(receiver[1]!) + 1];',
+  },
+  {
+    id: 'curcall.k-getsize-resized',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/strlist',
+    description:
+      'cur_call.K get_size (member 4 on [83,1]) reports the resized size, defaulting to CALL_FLAG.CNT',
+    target: '                pushResult(frame.callStrListSize ?? this.callFlagCount);',
+    replacement: '                pushResult(this.callFlagCount);',
+  },
+  {
+    id: 'curcall.strlist-member1-invalid',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/strlist',
+    description:
+      'declared strlist member 1 is the invalid-command no-op (0x55dfe0 cmp chain 3/2/4 only), never host-dispatched',
+    target: '              if (member === 1 && form === 21) {',
+    replacement: '              if (member === 99 && form === 21) {',
+  },
+  {
+    id: 'curcall.frame-locals-isolation',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/frame',
+    description:
+      'cur_call property storage is per-frame locals (dispatcher 0x54ce20 frame vector), not shared globals',
+    target: '    const store = root === localRoot ? frame.locals : this.globals;',
+    replacement: '    const store = this.globals;',
+  },
+  {
+    id: 'curcall.checkpoint-locals',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/checkpoint',
+    description:
+      'checkpoint captures frame locals so save/load restores cur_call declared slots',
+    target: '      locals: [...frame.locals],',
+    replacement: '      locals: [],',
   },
  ];
 
