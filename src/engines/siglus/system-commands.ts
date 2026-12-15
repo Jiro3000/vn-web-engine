@@ -838,6 +838,14 @@ export async function siglusTimewaitCommand(
 ): Promise<number> {
   const {n} = argsOf(command);
   const ms = n(0) | 0;
+  // The native main loop keeps ticking frame actions (accumulation 0x630870,
+  // expiry pass 0x6311cc) while a wait is being skipped; only the VM wait
+  // itself ends early. Flush one tick pass before every skipped return so
+  // expiring end actions land exactly as the ticking slices below land them
+  // in normal/auto playback.
+  const flushSkippedFrameTicks = async (): Promise<void> => {
+    if (state.needsFrameTick && state.tickFrameActions) await state.tickFrameActions();
+  };
   // The VM waits on a deadline while native frame actions keep ticking.
   // Run callbacks serially on the suspended VM, including the first frame
   // before a newly created sprite is displayed. Nested waits must not reenter.
@@ -847,21 +855,31 @@ export async function siglusTimewaitCommand(
       await state.tickFrameActions();
       await state.renderObjects?.();
       const remaining = deadline - performance.now();
-      if (remaining <= 0 || state.skipping) return Number(skippable && state.skipping);
+      if (remaining <= 0 || state.skipping) {
+        if (state.skipping) await flushSkippedFrameTicks();
+        return Number(skippable && state.skipping);
+      }
       const result = await state.delay(
         state.needsFrameTick ? Math.min(16, remaining) : remaining,
         skippable,
       );
-      if (skippable && result) return result;
+      if (skippable && result) {
+        await flushSkippedFrameTicks();
+        return result;
+      }
     } while (performance.now() < deadline);
     return 0;
   }
   if (state.objectsDirty && typeof state.renderObjects === 'function') await state.renderObjects();
   if (!skippable) {
     if (!state.skipping && typeof state.delay === 'function') await state.delay(ms);
+    else await flushSkippedFrameTicks();
     return 0;
   }
-  return typeof state.delay === 'function' ? state.delay(ms, true) : 0;
+  if (typeof state.delay !== 'function') return 0;
+  const skippedResult = await state.delay(ms, true);
+  if (state.skipping) await flushSkippedFrameTicks();
+  return skippedResult;
 }
 
 async function runOriginalOf(

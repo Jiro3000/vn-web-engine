@@ -1020,7 +1020,14 @@ export async function siglusWaitAtPage(state: SiglusSceneRunnerState): Promise<v
       await callSystemSceneOf(state, 'CANCEL_SCENE');
       continue;
     }
-    if (!menu) return;
+    if (!menu) {
+      // Native main loop (accumulation 0x630870, expiry 0x6311cc) keeps
+      // ticking frame actions while the page wait is being skipped; only
+      // the wait itself ends early. Flush one pass so expiring end actions
+      // land before the next page, as the non-skipped slices above do.
+      if (skippingOf(state) && needsFrameTickOf(state)) await tickFrameActionsOf(state);
+      return;
+    }
     const {type, sound, call} = menu;
     await state.playButtonSound?.(sound, 'decide');
     if (call) await callSystemSceneOf(state, call);
