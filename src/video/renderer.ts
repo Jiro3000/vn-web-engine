@@ -14,6 +14,37 @@ export interface MovieFrameRenderer {
   dispose(): void;
 }
 
+/** A 4:2:0 frame addresses one shared chroma sample per 2×2 block, so its geometry must be
+ * whole macroblocks with a display area inside the padded planes. Both renderers check it
+ * before touching the canvas or the GPU: a malformed frame otherwise resizes the canvas to
+ * nothing, uploads a partial plane, or divides the scale uniform by zero. */
+function checkGeometry({width, height, stride, paddedHeight}: YuvFrame): void {
+  if (
+    ![width, height, stride, paddedHeight].every(Number.isSafeInteger) ||
+    width < 1 ||
+    height < 1 ||
+    stride < width ||
+    paddedHeight < height ||
+    stride % 2 !== 0 ||
+    paddedHeight % 2 !== 0
+  )
+    throw new RangeError(
+      `Invalid movie frame geometry ${width}x${height} stride ${stride} padded ${paddedHeight}`,
+    );
+}
+
+/** WebGL uploads whole planes including macroblock padding, and texImage2D rejects a short
+ * array with a context error; check the lengths here so a truncated decoder frame reports
+ * one clear failure instead. */
+function checkPlanes(frame: YuvFrame): void {
+  const luma = frame.stride * frame.paddedHeight,
+    chroma = luma / 4;
+  if (frame.y.length < luma || frame.cb.length < chroma || frame.cr.length < chroma)
+    throw new RangeError(
+      `Truncated movie frame planes: ${frame.y.length}/${frame.cb.length}/${frame.cr.length} of ${luma}/${chroma}/${chroma}`,
+    );
+}
+
 /** Use the GPU renderer when WebGL is available, with Canvas 2D as a fallback.
  * A canvas keeps the first context mode it creates, so once a WebGL context
  * exists a 2D fallback on the same canvas is impossible; a YuvRenderer
@@ -38,6 +69,7 @@ class CanvasYuvRenderer implements MovieFrameRenderer {
 
   draw(frame: YuvFrame): void {
     if (this.disposed) throw new Error('Movie renderer is disposed');
+    checkGeometry(frame);
     const {width, height} = frame;
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
@@ -76,6 +108,8 @@ export class YuvRenderer implements MovieFrameRenderer {
     gl: WebGLRenderingContext | null = canvas.getContext('webgl', glOptions),
   ) {
     if (!gl) throw new Error('WebGL is required for movie rendering');
+    if (gl.isContextLost())
+      throw new Error('Video graphics context is already lost; use a new canvas');
     this.gl = gl;
     function shader(type: number, source: string): WebGLShader {
       const s = gl!.createShader(type);
@@ -156,6 +190,8 @@ export class YuvRenderer implements MovieFrameRenderer {
     if (this.disposed) throw new Error('Movie renderer is disposed');
     const gl = this.gl;
     if (gl.isContextLost()) throw new Error('Video graphics context was lost; reopen this movie');
+    checkGeometry(frame);
+    checkPlanes(frame);
     if (this.canvas.width !== frame.width || this.canvas.height !== frame.height) {
       this.canvas.width = frame.width;
       this.canvas.height = frame.height;
