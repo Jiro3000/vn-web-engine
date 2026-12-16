@@ -1453,9 +1453,25 @@ function markedElements(state: SiglusDisplayWebGlState, selector: string): reado
  */
 const skippedDomGraphics = new WeakMap<HTMLElement, Graphic>();
 
+/**
+ * Deferred DOM descriptor for a GL-owned sprite placeholder: the
+ * compositor skips wrapper styles/filters/clips/WAAPI/transforms while
+ * the GPU owns the sprite and stores a one-shot callback here that
+ * rebuilds them before the canvas is painted back on DOM fallback
+ * (context loss, failed present, DOM wipe/quake). Background
+ * placeholders have no descriptor and keep their pre-sized styles.
+ */
+const skippedDomPrepares = new WeakMap<HTMLElement, () => void>();
+
 /** Record that `element`'s sprite/background paint was skipped for GL. */
-export function siglusRegisterWebGlSkippedGraphic(element: HTMLElement, graphic: Graphic): void {
-  if (element && graphic) skippedDomGraphics.set(element, graphic);
+export function siglusRegisterWebGlSkippedGraphic(
+  element: HTMLElement,
+  graphic: Graphic,
+  prepare?: () => void,
+): void {
+  if (!element || !graphic) return;
+  skippedDomGraphics.set(element, graphic);
+  if (prepare) skippedDomPrepares.set(element, prepare);
 }
 
 /** True while `element` is a skipped placeholder not yet painted. */
@@ -1469,10 +1485,15 @@ function paintSkippedGraphic(element: HTMLElement, graphic: Graphic): boolean {
   // keeps its registration until it is actually presented.
   if ((element as {isConnected?: unknown}).isConnected === false) return false;
   try {
+    const prepare = skippedDomPrepares.get(element);
+    if (prepare) prepare();
     const canvas = document.createElement('canvas');
     canvas.width = graphic.width;
     canvas.height = graphic.height;
-    canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';
+    canvas.style.position = 'absolute';
+    canvas.style.left = '0';
+    canvas.style.top = '0';
+    canvas.style.pointerEvents = 'none';
     if (graphic.width > 0 && graphic.height > 0) {
       const context = canvas.getContext('2d');
       if (context) {
@@ -1490,6 +1511,7 @@ function paintSkippedGraphic(element: HTMLElement, graphic: Graphic): boolean {
     return false;
   }
   skippedDomGraphics.delete(element);
+  skippedDomPrepares.delete(element);
   if (element.dataset) element.dataset.siglusWebglRestored = '1';
   return true;
 }

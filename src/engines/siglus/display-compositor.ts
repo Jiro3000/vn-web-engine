@@ -927,16 +927,20 @@ export async function siglusAppendObjects(
       ).glAtOrAboveBarrier,
     );
   }
-  const tagStageSlot = (el: HTMLElement, object: DrawObject) => {
-    if (!isRootStage) return;
+  const tagStageSlot = (el: HTMLElement, object: DrawObject, deferStyle = false): boolean => {
+    if (!isRootStage) return false;
     el.dataset.siglusDrawOrder = String(object.order ?? 0);
     el.dataset.siglusDrawLayer = String(object.layer ?? 0);
-    if (object.slotId === undefined) return;
+    if (object.slotId === undefined) return false;
     el.dataset.siglusObjectId = String(object.slotId);
     if (state.spaceHideIds?.has(object.slotId)) {
       el.dataset.siglusSpaceHide = '1';
-      if (!state.messageDisplayed) el.style.visibility = 'hidden';
+      if (!state.messageDisplayed) {
+        if (!deferStyle) el.style.visibility = 'hidden';
+        return true;
+      }
     }
+    return false;
   };
   for (const object of stageObjects ?? objects) {
     if (!object.visible) {
@@ -984,10 +988,22 @@ export async function siglusAppendObjects(
       }
       continue;
     }
-    const clip = destinationClipLayerOf(state, object, parentOrigin);
-    if (clip) parent.append(clip.viewport);
-    const targetParent = clip?.content ?? parent;
+    let clip: {viewport: HTMLElement; content: HTMLElement} | undefined;
+    let clipResolved = false;
+    let targetParent = parent;
+    const ensureClip = (): {viewport: HTMLElement; content: HTMLElement} | undefined => {
+      if (!clipResolved) {
+        clipResolved = true;
+        clip = destinationClipLayerOf(state, object, parentOrigin);
+        if (clip) {
+          parent.append(clip.viewport);
+          targetParent = clip.content;
+        }
+      }
+      return clip;
+    };
     if (object.text) {
+      ensureClip();
       const text = document.createElement('div');
       const {
         value,
@@ -1079,6 +1095,7 @@ export async function siglusAppendObjects(
       continue;
     }
     if (object.weather && object.weather.mode > 0) {
+      ensureClip();
       const layer = await weatherLayerOf(state, object);
       if (layer && state.webglPresenter && object.name) {
         layer.dataset.siglusWebglSprite = object.name;
@@ -1105,6 +1122,7 @@ export async function siglusAppendObjects(
       continue;
     }
     if (object.gan?.sequence !== undefined) {
+      ensureClip();
       const ganLayer = await objectGanLayerOf(state, object);
       if (ganLayer) {
         // Mark the DOM GAN layer like the weather layer below: while
@@ -1150,6 +1168,7 @@ export async function siglusAppendObjects(
       }
     }
     if (!object.movie && !object.name && !object.frames.length) {
+      ensureClip();
       if (object.children) {
         const wrapper = await appendChildrenOf(
           state,
@@ -1171,6 +1190,7 @@ export async function siglusAppendObjects(
       continue;
     }
     if (object.pattern < 0) {
+      ensureClip();
       if (object.children) {
         const wrapper = await appendChildrenOf(
           state,
@@ -1209,6 +1229,7 @@ export async function siglusAppendObjects(
             object.pattern,
           ));
     if (!frame) {
+      ensureClip();
       if (object.children) {
         const wrapper = await appendChildrenOf(
           state,
@@ -1230,17 +1251,6 @@ export async function siglusAppendObjects(
       continue;
     }
     const sourceBounds = object.sourceClipEnabled ? object.sourceClipBounds : undefined;
-    const content =
-      object.button === undefined
-        ? document.createElement('div')
-        : document.createElement('button');
-    // The outer crop applies to every pattern and intersects the button's alpha hit path.
-    const element = sourceBounds && object.button ? document.createElement('div') : content;
-    if (element !== content) {
-      content.style.cssText =
-        'position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;pointer-events:none';
-      element.append(content);
-    }
     // Plain sprites the live WebGL2 presenter owns — decided by the
     // shared predicate the presenter itself gates its texture draws
     // with (display-webgl.ts) — skip the canvas entirely: no <canvas>
@@ -1276,6 +1286,130 @@ export async function siglusAppendObjects(
         // reach this path only when their DOM layer was not built.
         siglusWebGlLiveAssetsFor(state, object),
       );
+    if (webglOwned && !object.children) {
+      // Pure GL-owned leaf sprite: while the GPU draws it, the DOM only
+      // needs a lightweight marker (dataset + position-patch entry) so
+      // the visibility sync can hide it and the context-loss/failure
+      // fallback can paint it back. Every wrapper style/filter/clip/
+      // WAAPI/transform write is deferred into a one-shot fallback
+      // descriptor that rebuilds the identical DOM surface only when
+      // GL stops owning the sprite.
+      const marker = document.createElement('div');
+      marker.dataset.siglusWebglSprite = object.name;
+      const placement = computeObjectPlacement(object, frame);
+      const targets = (state.positionTargets ??= new WeakMap());
+      targets.set(marker, {object, originX: placement.originX, originY: placement.originY});
+      marker.dataset.siglusPositioned = '';
+      const spaceHidden = tagStageSlot(marker, object, true);
+      const deferredParentOpacity = [...parentOpacity];
+      const deferredOrigin = [parentOrigin[0], parentOrigin[1]] as const;
+      let prepared = false;
+      const prepareFallback = () => {
+        if (prepared) return;
+        prepared = true;
+        const clipLayer = destinationClipLayerOf(state, object, deferredOrigin);
+        if (clipLayer) {
+          const host = marker.parentElement;
+          if (host) {
+            if (typeof host.insertBefore === 'function') {
+              host.insertBefore(clipLayer.viewport, marker);
+            } else if (typeof marker.replaceWith === 'function') {
+              marker.replaceWith(clipLayer.viewport);
+            } else {
+              host.append(clipLayer.viewport);
+            }
+          }
+          clipLayer.content.append(marker);
+          // The clip viewport is outside the object transform and carries
+          // the root stage-slot tags/space-hide visibility, exactly like
+          // the DOM-mode path where tagStageSlot targets clip.viewport.
+          for (const key of [
+            'siglusDrawOrder',
+            'siglusDrawLayer',
+            'siglusObjectId',
+            'siglusSpaceHide',
+          ]) {
+            if (!(key in marker.dataset)) continue;
+            clipLayer.viewport.dataset[key] = marker.dataset[key];
+            delete marker.dataset[key];
+          }
+        }
+        const fresh = computeObjectPlacement(object, frame);
+        marker.style.cssText = `position:absolute;left:${fresh.placedX}px;top:${fresh.placedY}px;width:${frame.width}px;height:${frame.height}px;border:0;padding:0;background:none;pointer-events:none`;
+        applyObjectScaleOf(state, marker, object, [fresh.pivotX, fresh.pivotY]);
+        if (object.name) marker.dataset.siglusObject = object.name;
+        if (spaceHidden) (clipLayer ? clipLayer.viewport : marker).style.visibility = 'hidden';
+        const blendTarget = clipLayer && !object.children ? clipLayer.viewport : marker;
+        if (object.blend === 1) blendTarget.style.mixBlendMode = 'plus-lighter';
+        if (object.blend === 2) blendTarget.style.mixBlendMode = 'multiply';
+        if (object.blend === 3) blendTarget.style.mixBlendMode = 'multiply';
+        if (object.blend === 4) blendTarget.style.mixBlendMode = 'screen';
+        applyObjectPositionOf(state, marker, object, fresh.originX, fresh.originY);
+        if (sourceBounds)
+          applyObjectClipOf(
+            state,
+            marker,
+            object,
+            'sourceClip',
+            sourceBounds,
+            frame.width,
+            frame.height,
+          );
+        if (object.horizontalMotion) {
+          const {from, duration, delay, easing, started} = object.horizontalMotion;
+          const elapsed = Math.max(0, performance.now() - started);
+          if (duration >= 0 && elapsed < duration + delay) {
+            const animation = marker.animate(
+              [
+                {translate: `${from - object.x}px 0px`, composite: 'add'},
+                {translate: '0px 0px', composite: 'add'},
+              ],
+              {duration, delay, easing: eventEasing(easing), fill: 'both'},
+            );
+            animation.currentTime = elapsed;
+          }
+        }
+        applyLeafOpacityOf(state, marker, object, animate, deferredParentOpacity);
+        if (object.movement) {
+          const [target, time, delay, mode, start] = object.movement;
+          const elapsed =
+            object.movementStarted === undefined
+              ? 0
+              : Math.max(0, performance.now() - object.movementStarted);
+          if (
+            (animate || object.movementStarted !== undefined) &&
+            time >= 0 &&
+            elapsed < time + delay
+          ) {
+            const animation = marker.animate(
+              [
+                {translate: `0px ${start}px`, composite: 'add'},
+                {translate: `0px ${target}px`, composite: 'add'},
+              ],
+              {duration: time, delay, easing: eventEasing(mode), fill: 'both'},
+            );
+            animation.currentTime = elapsed;
+          }
+        }
+      };
+      siglusRegisterWebGlSkippedGraphic(marker, frame as Graphic, prepareFallback);
+      state.webglDomSkipped = true;
+      state.webglDomSkippedCount = (state.webglDomSkippedCount ?? 0) + 1;
+      parent.append(marker);
+      continue;
+    }
+    ensureClip();
+    const content =
+      object.button === undefined
+        ? document.createElement('div')
+        : document.createElement('button');
+    // The outer crop applies to every pattern and intersects the button's alpha hit path.
+    const element = sourceBounds && object.button ? document.createElement('div') : content;
+    if (element !== content) {
+      content.style.cssText =
+        'position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;pointer-events:none';
+      element.append(content);
+    }
     let canvas: HTMLCanvasElement | undefined;
     let placeholder: HTMLElement | undefined;
     let reused: HTMLCanvasElement | undefined;

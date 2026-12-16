@@ -133,6 +133,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-webgl-mutation-killers.test.mjs',
   'tests/siglus-webgl-pixel-parity.test.mjs',
   'tests/siglus-webgl-dom-skip.test.mjs',
+  'tests/siglus-webgl-dom-churn-zero.test.mjs',
   'tests/siglus-webgl-parent-child-transforms.test.mjs',
   'tests/siglus-webgl-live-stage-effects.test.mjs',
   'tests/siglus-webgl-live-masks-and-gan.test.mjs',
@@ -7293,8 +7294,8 @@ export const MUTATION_CATALOG = [
     file: "src/engines/siglus/display-compositor.ts",
     area: "display-compositor",
     description: "space-hidden root slots visibility-hidden only while no message is displayed (compose tick 0x5fe5b0 context)",
-    target: "if (!state.messageDisplayed) el.style.visibility = 'hidden';",
-    replacement: "if (state.messageDisplayed) el.style.visibility = 'hidden';",
+    target: "      if (!state.messageDisplayed) {\n        if (!deferStyle) el.style.visibility = 'hidden';",
+    replacement: "      if (state.messageDisplayed) {\n        if (!deferStyle) el.style.visibility = 'hidden';",
   },
   {
     id: "p16.text-shadow-inherit-mode",
@@ -14425,6 +14426,184 @@ export const MUTATION_CATALOG = [
     description: 'A wipe whose elapsed reached duration is settled by the 0x630ff1 finish gate even if finished is stale false',
     target: '      !candidate.finished &&\n      candidate.duration > 0 &&\n      candidate.elapsed < candidate.duration',
     replacement: '      true',
+  },
+  // --- p10churn (slice 06-eliminate-residual-drawObjects-dom-churn) ---
+  {
+    id: 'p10churn.leaf-gate',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'Only childless plain GL-owned sprites take the marker-only fast path; routing parent sprites there loses their DOM group fallback',
+    target: 'if (webglOwned && !object.children) {',
+    replacement: 'if (webglOwned && Boolean(object.children)) {',
+  },
+  {
+    id: 'p10churn.marker-sprite-name',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'The minimal GL placeholder keeps the sprite-name marker the visibility sync resolves drawn names against',
+    target: 'marker.dataset.siglusWebglSprite = object.name;',
+    replacement: "marker.dataset.siglusWebglSprite = '';",
+  },
+  {
+    id: 'p10churn.position-target-origin',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'The marker position target records the frame placement origin so in-place moves and fallback restore position the sprite correctly',
+    target:
+      'targets.set(marker, {object, originX: placement.originX, originY: placement.originY});',
+    replacement: 'targets.set(marker, {object, originX: 0, originY: 0});',
+  },
+  {
+    id: 'p10churn.space-hide-deferred',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'Space-hide visibility is deferred on GL markers (tagStageSlot deferStyle) and applied only when the fallback viewport is materialised',
+    target: 'const spaceHidden = tagStageSlot(marker, object, true);',
+    replacement: 'const spaceHidden = tagStageSlot(marker, object, false);',
+  },
+  {
+    id: 'p10churn.clip-deferred-wrapper',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'Destination clip/mask viewport creation is deferred into the fallback descriptor; dropping it loses clipPath/mask viewport on context loss',
+    target: 'const clipLayer = destinationClipLayerOf(state, object, deferredOrigin);',
+    replacement: 'const clipLayer = undefined;',
+  },
+  {
+    id: 'p10churn.clip-stage-tags-transfer',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'When the deferred clip viewport materialises, root draw-order/object-id/space-hide tags move from the marker to the viewport like DOM mode',
+    target: 'clipLayer.viewport.dataset[key] = marker.dataset[key];',
+    replacement: 'void key;',
+  },
+  {
+    id: 'p10churn.fallback-wrapper-cssText',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'The fallback descriptor rebuilds the exact absolute placement wrapper cssText deferred from the GL-owned build',
+    target:
+      'marker.style.cssText = `position:absolute;left:${fresh.placedX}px;top:${fresh.placedY}px;width:${frame.width}px;height:${frame.height}px;border:0;padding:0;background:none;pointer-events:none`;',
+    replacement:
+      "marker.style.cssText = `position:absolute;left:${fresh.placedY}px;top:${fresh.placedX}px;width:${frame.width}px;height:${frame.height}px;border:0;padding:0;background:none;pointer-events:none`;",
+  },
+  {
+    id: 'p10churn.fallback-scale-filters',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'The fallback descriptor replays scale/rotate/color-filter/tone-curve DOM work deferred while GL owned the transformed sprite',
+    target: 'applyObjectScaleOf(state, marker, object, [fresh.pivotX, fresh.pivotY]);',
+    replacement: 'void fresh.pivotX;',
+  },
+  {
+    id: 'p10churn.fallback-object-name',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'The fallback descriptor restores the data-siglus-object name marker the DOM-mode wrapper always carries',
+    target: 'if (object.name) marker.dataset.siglusObject = object.name;',
+    replacement: 'if (false) marker.dataset.siglusObject = object.name;',
+  },
+  {
+    id: 'p10churn.fallback-blend-target',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'Blend modes on clipped sprites target the outer clip viewport (outside the transform) exactly like the DOM path',
+    target: 'const blendTarget = clipLayer && !object.children ? clipLayer.viewport : marker;',
+    replacement: 'const blendTarget = marker;',
+  },
+  {
+    id: 'p10churn.fallback-position',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'The fallback descriptor replays object position offsets/pivot origin through applyObjectPosition',
+    target: 'applyObjectPositionOf(state, marker, object, fresh.originX, fresh.originY);',
+    replacement: 'applyObjectPositionOf(state, marker, object, 0, 0);',
+  },
+  {
+    id: 'p10churn.fallback-source-clip',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'The fallback descriptor reapplies the texture-space sourceClip inset deferred from the GL-owned build',
+    target:
+      "        if (sourceBounds)\n          applyObjectClipOf(\n            state,\n            marker,\n            object,\n            'sourceClip',\n            sourceBounds,\n            frame.width,\n            frame.height,\n          );",
+    replacement: '        if (sourceBounds) void sourceBounds;',
+  },
+  {
+    id: 'p10churn.fallback-horizontal-motion',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'The fallback descriptor recreates the horizontal-motion WAAPI animation deferred while GL carried the movement',
+    target:
+      "        if (object.horizontalMotion) {\n          const {from, duration, delay, easing, started} = object.horizontalMotion;\n          const elapsed = Math.max(0, performance.now() - started);\n          if (duration >= 0 && elapsed < duration + delay) {\n            const animation = marker.animate(\n              [\n                {translate: `${from - object.x}px 0px`, composite: 'add'},\n                {translate: '0px 0px', composite: 'add'},\n              ],\n              {duration, delay, easing: eventEasing(easing), fill: 'both'},\n            );\n            animation.currentTime = elapsed;\n          }\n        }",
+    replacement: '        if (object.horizontalMotion) void object.horizontalMotion;',
+  },
+  {
+    id: 'p10churn.fallback-opacity',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'The fallback descriptor replays leaf opacity/fade WAAPI work deferred while GL owned the sprite',
+    target: 'applyLeafOpacityOf(state, marker, object, animate, deferredParentOpacity);',
+    replacement: 'void animate;',
+  },
+  {
+    id: 'p10churn.fallback-movement',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'The fallback descriptor recreates the vertical movement tuple WAAPI animation deferred while GL owned the sprite',
+    target:
+      "        if (object.movement) {\n          const [target, time, delay, mode, start] = object.movement;\n          const elapsed =\n            object.movementStarted === undefined\n              ? 0\n              : Math.max(0, performance.now() - object.movementStarted);\n          if (\n            (animate || object.movementStarted !== undefined) &&\n            time >= 0 &&\n            elapsed < time + delay\n          ) {\n            const animation = marker.animate(\n              [\n                {translate: `0px ${start}px`, composite: 'add'},\n                {translate: `0px ${target}px`, composite: 'add'},\n              ],\n              {duration: time, delay, easing: eventEasing(mode), fill: 'both'},\n            );\n            animation.currentTime = elapsed;\n          }\n        }",
+    replacement: '        if (object.movement) void object.movement;',
+  },
+  {
+    id: 'p10churn.prepare-register-descriptor',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'The marker registers its deferred fallback descriptor together with the skipped graphic so restore replay runs',
+    target: 'siglusRegisterWebGlSkippedGraphic(marker, frame as Graphic, prepareFallback);',
+    replacement: 'siglusRegisterWebGlSkippedGraphic(marker, frame as Graphic);',
+  },
+  {
+    id: 'p10churn.prepare-invocation',
+    file: 'src/engines/siglus/display-webgl-dom-skip.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'paintSkippedGraphic must invoke the deferred fallback descriptor before painting the canvas back',
+    target: '    if (prepare) prepare();',
+    replacement: '    if (false && prepare) prepare();',
+  },
+  {
+    id: 'p10churn.prepare-consumed',
+    file: 'src/engines/siglus/display-webgl-dom-skip.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'Successful fallback paint consumes the skipped-graphic registration so repeated restores are no-ops',
+    target: '  skippedDomGraphics.delete(element);',
+    replacement: '  void element;',
+  },
+  {
+    id: 'p10churn.prepare-canvas-position',
+    file: 'src/engines/siglus/display-webgl-dom-skip.ts',
+    area: 'webgl/dom-churn-zero',
+    description:
+      'The restored fallback canvas is absolutely positioned at the marker origin like siglusNode canvases',
+    target: "    canvas.style.position = 'absolute';",
+    replacement: '    void canvas;',
   },
 ];
 
