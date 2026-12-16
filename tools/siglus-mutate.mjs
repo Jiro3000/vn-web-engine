@@ -13330,8 +13330,8 @@ export const MUTATION_CATALOG = [
     file: 'src/formats/siglus/g00.ts',
     area: 'formats/g00',
     description: 'Type 2 chip records are 92-byte headers (C_g00::set_data 0x6f11f6); an 91-byte stride misreads every chip after the first',
-    target: 'p += 92;',
-    replacement: 'p += 91;',
+    target: '      p += 92;\n      const chipBytes = cw * ch * 4;\n      if (left === 0 && cw === w) {',
+    replacement: '      p += 91;\n      const chipBytes = cw * ch * 4;\n      if (left === 0 && cw === w) {',
   },
   {
     id: 'p9.g00-chip-count-offset',

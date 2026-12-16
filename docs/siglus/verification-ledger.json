@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-16T23:27:26.473Z",
+  "generatedAt": "2026-12-16T23:32:26.035Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -156,19 +156,19 @@
     "src/engines/siglus/webgl/transforms.ts": "3a98a134d8405bd01339224f2a31029128c68c05e42301832510574619700ee2",
     "src/engines/siglus/webgl/types.ts": "9d5258370255a706ac2a3a1854ad627aaf6106790e531f27c5b3861f495a4419",
     "src/engines/siglus/webgl/wipes.ts": "a33fce91773bcbea8259b48802bf4f93633ba73c42d7c1596170b17bf4c62a12",
-    "src/formats/siglus/cgtable.ts": "dee9fccd2fdaf96a016b4e0266809025bb07dcc5552f2e1f9605b17c04ee7938",
-    "src/formats/siglus/compression.ts": "4f4c71b405b046c724d0c0dec03a726265d0d1cea34a52edfd492739c259e2e9",
-    "src/formats/siglus/dbs.ts": "a29f71cd60c1adf1c418d6700c9f94d9f348f6b97c13434ed58a08c1fe656d9b",
-    "src/formats/siglus/g00.ts": "ec24c19369dba6098b3e927b3e46d44108bbaae23031d508934a86d1881d0154",
-    "src/formats/siglus/gan.ts": "ba60af84bc16d2dfe5e26d53d6d3a31b49f8827225a0acd325a12de8d32061e1",
+    "src/formats/siglus/cgtable.ts": "82d02302645c37bcec725bd0d1df174a8f9a06f494465d778ab2e84e5ca477c9",
+    "src/formats/siglus/compression.ts": "b9e5e8958f77efb2e132b8544970cd1404377c10f500aa3f3c7ad3e91af86850",
+    "src/formats/siglus/dbs.ts": "af8454d825132213dc95c2a6db16e1af87f6d32211ea938a84eda841bed20da6",
+    "src/formats/siglus/g00.ts": "24c8f5790081b0ada84eafba50ccb3b0527102784ff1fcfd3621eb29f143260b",
+    "src/formats/siglus/gan.ts": "214fa62a4ba82af599370e54b3808112315d784d34425fd34c9e1836c04a209d",
     "src/formats/siglus/lz-wasm-binary.ts": "1b32824ac75edc75cfce1de93816afa4949690b6fcc379e91875033ab21a490a",
-    "src/formats/siglus/lz-wasm.ts": "587d351990fbd5dff9be5c5b979735be75f1fd82332c1018cd266ca633959f72",
+    "src/formats/siglus/lz-wasm.ts": "24eda886c1c31e41a1b5e6d73959254f759c976e6a4afa5137a8fce96adbf4f4",
     "src/formats/siglus/nwa-wasm-binary.ts": "9cde59f0f719c961f73d315e3ab403eb47f6c50a9ed64c7403d9051dc4395142",
-    "src/formats/siglus/nwa-wasm.ts": "a63999870737b2aca098650defeb650de11bf29c4de392533bae18b662d59c76",
-    "src/formats/siglus/omv-index.ts": "554e77cf7d643dace6721a65e16fd06a803c254881aab16b9ec54e1a43125b84",
+    "src/formats/siglus/nwa-wasm.ts": "5f5c282e13a2af56735677817a31218adf50863a47439b7fdda7587585031ab3",
+    "src/formats/siglus/omv-index.ts": "048edf72200852101b293de94cf42f79bd09a7461995016c454ce1877d75c3ea",
     "src/formats/siglus/omv.ts": "66f3976b87d8497408569ff0af59e9b743e8050f31bdfd75aaf1c6c0d782b869",
-    "src/formats/siglus/scene-pack.ts": "1fc8a48b521f3374f0b1411972d8c033a47b709a92f6c3466c63e55866a594c2",
-    "src/formats/siglus/sound.ts": "35fd6a38f39716910dcf48ac1fa8ed9357f16ec4c752c7b4213f2577f05a123a",
+    "src/formats/siglus/scene-pack.ts": "0f53f3338b6bb824d704a9cc1160b5be74d633d475390ce3a01af7a56e99e1dc",
+    "src/formats/siglus/sound.ts": "ceb2c588a2184f73199eaf04665d2762f0447dc8339e7e303ee4fe0a9d145d57",
     "src/formats/siglus/tables.ts": "864d36f028fe3f92e8c27d43e2630964c5b9a84287aa4089bfbb262074a05235",
     "src/formats/siglus/tonecurve.ts": "6d8a2eea3857c3f1231dcc121c69b51808a7cc0e5454e38eb9f56d98f7a78a1d"
   },
@@ -450,11 +450,11 @@
         "verifiedAt": "2026-11-27",
         "sourceReviewedAt": "2026-12-13",
         "sourceHashes": {
-          "src/formats/siglus/cgtable.ts": "dee9fccd2fdaf96a016b4e0266809025bb07dcc5552f2e1f9605b17c04ee7938"
+          "src/formats/siglus/cgtable.ts": "82d02302645c37bcec725bd0d1df174a8f9a06f494465d778ab2e84e5ca477c9"
         },
         "dependencyHashes": {
-          "src/formats/siglus/compression.ts": "4f4c71b405b046c724d0c0dec03a726265d0d1cea34a52edfd492739c259e2e9",
-          "src/formats/siglus/lz-wasm.ts": "587d351990fbd5dff9be5c5b979735be75f1fd82332c1018cd266ca633959f72",
+          "src/formats/siglus/compression.ts": "b9e5e8958f77efb2e132b8544970cd1404377c10f500aa3f3c7ad3e91af86850",
+          "src/formats/siglus/lz-wasm.ts": "24eda886c1c31e41a1b5e6d73959254f759c976e6a4afa5137a8fce96adbf4f4",
           "src/formats/siglus/lz-wasm-binary.ts": "1b32824ac75edc75cfce1de93816afa4949690b6fcc379e91875033ab21a490a"
         },
         "binaryHashes": {
@@ -582,11 +582,11 @@
         "verifiedAt": "2026-11-27",
         "sourceReviewedAt": "2026-12-13",
         "sourceHashes": {
-          "src/formats/siglus/dbs.ts": "a29f71cd60c1adf1c418d6700c9f94d9f348f6b97c13434ed58a08c1fe656d9b"
+          "src/formats/siglus/dbs.ts": "af8454d825132213dc95c2a6db16e1af87f6d32211ea938a84eda841bed20da6"
         },
         "dependencyHashes": {
-          "src/formats/siglus/compression.ts": "4f4c71b405b046c724d0c0dec03a726265d0d1cea34a52edfd492739c259e2e9",
-          "src/formats/siglus/lz-wasm.ts": "587d351990fbd5dff9be5c5b979735be75f1fd82332c1018cd266ca633959f72",
+          "src/formats/siglus/compression.ts": "b9e5e8958f77efb2e132b8544970cd1404377c10f500aa3f3c7ad3e91af86850",
+          "src/formats/siglus/lz-wasm.ts": "24eda886c1c31e41a1b5e6d73959254f759c976e6a4afa5137a8fce96adbf4f4",
           "src/formats/siglus/lz-wasm-binary.ts": "1b32824ac75edc75cfce1de93816afa4949690b6fcc379e91875033ab21a490a"
         },
         "binaryHashes": {
@@ -796,15 +796,15 @@
         "verifiedAt": "2026-12-02",
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
-          "src/formats/siglus/g00.ts": "ec24c19369dba6098b3e927b3e46d44108bbaae23031d508934a86d1881d0154",
+          "src/formats/siglus/g00.ts": "24c8f5790081b0ada84eafba50ccb3b0527102784ff1fcfd3621eb29f143260b",
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
           "src/engines/siglus/g00-worker.ts": "7bb9e3ceffa1255a610c31501c6ff0f834099ca7901fa03a099fdd023e237f12",
           "src/engines/siglus/display-graphics.ts": "2d8488f57d07d2082263f402a933893e6cb2788b96f12d751060b0e9eeca6a47",
-          "src/formats/siglus/compression.ts": "4f4c71b405b046c724d0c0dec03a726265d0d1cea34a52edfd492739c259e2e9",
-          "src/formats/siglus/lz-wasm.ts": "587d351990fbd5dff9be5c5b979735be75f1fd82332c1018cd266ca633959f72",
+          "src/formats/siglus/compression.ts": "b9e5e8958f77efb2e132b8544970cd1404377c10f500aa3f3c7ad3e91af86850",
+          "src/formats/siglus/lz-wasm.ts": "24eda886c1c31e41a1b5e6d73959254f759c976e6a4afa5137a8fce96adbf4f4",
           "src/formats/siglus/lz-wasm-binary.ts": "1b32824ac75edc75cfce1de93816afa4949690b6fcc379e91875033ab21a490a"
         },
         "binaryHashes": {
@@ -920,13 +920,13 @@
         "verifiedAt": "2026-11-27",
         "sourceReviewedAt": "2026-12-13",
         "sourceHashes": {
-          "src/formats/siglus/g00.ts": "ec24c19369dba6098b3e927b3e46d44108bbaae23031d508934a86d1881d0154"
+          "src/formats/siglus/g00.ts": "24c8f5790081b0ada84eafba50ccb3b0527102784ff1fcfd3621eb29f143260b"
         },
         "dependencyHashes": {
           "src/engines/siglus/g00-worker.ts": "7bb9e3ceffa1255a610c31501c6ff0f834099ca7901fa03a099fdd023e237f12",
           "src/engines/siglus/display-graphics.ts": "2d8488f57d07d2082263f402a933893e6cb2788b96f12d751060b0e9eeca6a47",
-          "src/formats/siglus/compression.ts": "4f4c71b405b046c724d0c0dec03a726265d0d1cea34a52edfd492739c259e2e9",
-          "src/formats/siglus/lz-wasm.ts": "587d351990fbd5dff9be5c5b979735be75f1fd82332c1018cd266ca633959f72",
+          "src/formats/siglus/compression.ts": "b9e5e8958f77efb2e132b8544970cd1404377c10f500aa3f3c7ad3e91af86850",
+          "src/formats/siglus/lz-wasm.ts": "24eda886c1c31e41a1b5e6d73959254f759c976e6a4afa5137a8fce96adbf4f4",
           "src/formats/siglus/lz-wasm-binary.ts": "1b32824ac75edc75cfce1de93816afa4949690b6fcc379e91875033ab21a490a"
         },
         "binaryHashes": {
@@ -1061,7 +1061,7 @@
           "src/formats/siglus/omv.ts": "66f3976b87d8497408569ff0af59e9b743e8050f31bdfd75aaf1c6c0d782b869"
         },
         "dependencyHashes": {
-          "src/formats/siglus/omv-index.ts": "554e77cf7d643dace6721a65e16fd06a803c254881aab16b9ec54e1a43125b84"
+          "src/formats/siglus/omv-index.ts": "048edf72200852101b293de94cf42f79bd09a7461995016c454ce1877d75c3ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -1194,11 +1194,11 @@
         "verifiedAt": "2026-11-27",
         "sourceReviewedAt": "2026-12-13",
         "sourceHashes": {
-          "src/formats/siglus/sound.ts": "35fd6a38f39716910dcf48ac1fa8ed9357f16ec4c752c7b4213f2577f05a123a"
+          "src/formats/siglus/sound.ts": "ceb2c588a2184f73199eaf04665d2762f0447dc8339e7e303ee4fe0a9d145d57"
         },
         "dependencyHashes": {
           "src/engines/siglus/nwa-worker.ts": "8072f39d5ad2008a5e10ebcbed7ff78fbdbe7c314e9dbbc94f8d8bd0040649c9",
-          "src/formats/siglus/nwa-wasm.ts": "a63999870737b2aca098650defeb650de11bf29c4de392533bae18b662d59c76",
+          "src/formats/siglus/nwa-wasm.ts": "5f5c282e13a2af56735677817a31218adf50863a47439b7fdda7587585031ab3",
           "src/formats/siglus/nwa-wasm-binary.ts": "9cde59f0f719c961f73d315e3ab403eb47f6c50a9ed64c7403d9051dc4395142"
         },
         "binaryHashes": {
@@ -1327,11 +1327,11 @@
         "verifiedAt": "2026-11-27",
         "sourceReviewedAt": "2026-12-13",
         "sourceHashes": {
-          "src/formats/siglus/sound.ts": "35fd6a38f39716910dcf48ac1fa8ed9357f16ec4c752c7b4213f2577f05a123a"
+          "src/formats/siglus/sound.ts": "ceb2c588a2184f73199eaf04665d2762f0447dc8339e7e303ee4fe0a9d145d57"
         },
         "dependencyHashes": {
           "src/engines/siglus/nwa-worker.ts": "8072f39d5ad2008a5e10ebcbed7ff78fbdbe7c314e9dbbc94f8d8bd0040649c9",
-          "src/formats/siglus/nwa-wasm.ts": "a63999870737b2aca098650defeb650de11bf29c4de392533bae18b662d59c76",
+          "src/formats/siglus/nwa-wasm.ts": "5f5c282e13a2af56735677817a31218adf50863a47439b7fdda7587585031ab3",
           "src/formats/siglus/nwa-wasm-binary.ts": "9cde59f0f719c961f73d315e3ab403eb47f6c50a9ed64c7403d9051dc4395142"
         },
         "binaryHashes": {
@@ -2648,7 +2648,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/formats/siglus/cgtable.ts": "dee9fccd2fdaf96a016b4e0266809025bb07dcc5552f2e1f9605b17c04ee7938",
+          "src/formats/siglus/cgtable.ts": "82d02302645c37bcec725bd0d1df174a8f9a06f494465d778ab2e84e5ca477c9",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -2952,14 +2952,14 @@
         },
         {
           "file": "src/formats/siglus/dbs.ts",
-          "line": 100,
+          "line": 126,
           "va": "0x55fb30",
           "versionHint": "1.1.141.3",
           "text": "* Native 1.1.141.3 0x55fb30 case 4 (database[n].check_column_no), handler"
         },
         {
           "file": "src/formats/siglus/dbs.ts",
-          "line": 129,
+          "line": 156,
           "va": "0x55fb30",
           "versionHint": null,
           "text": "/** Native 0x55fb30 case 5 (database[n].find_num): first rowId where int column colId === value, else -1. */"
@@ -2999,7 +2999,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/formats/siglus/dbs.ts": "a29f71cd60c1adf1c418d6700c9f94d9f348f6b97c13434ed58a08c1fe656d9b",
+          "src/formats/siglus/dbs.ts": "af8454d825132213dc95c2a6db16e1af87f6d32211ea938a84eda841bed20da6",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -10330,7 +10330,7 @@
         "verifiedAt": "2026-12-02",
         "sourceReviewedAt": "2026-12-13",
         "sourceHashes": {
-          "src/formats/siglus/scene-pack.ts": "1fc8a48b521f3374f0b1411972d8c033a47b709a92f6c3466c63e55866a594c2"
+          "src/formats/siglus/scene-pack.ts": "0f53f3338b6bb824d704a9cc1160b5be74d633d475390ce3a01af7a56e99e1dc"
         },
         "sourceRegions": [
           {
@@ -10342,8 +10342,8 @@
         ],
         "dependencyHashes": {
           "src/formats/siglus/tables.ts": "864d36f028fe3f92e8c27d43e2630964c5b9a84287aa4089bfbb262074a05235",
-          "src/formats/siglus/compression.ts": "4f4c71b405b046c724d0c0dec03a726265d0d1cea34a52edfd492739c259e2e9",
-          "src/formats/siglus/lz-wasm.ts": "587d351990fbd5dff9be5c5b979735be75f1fd82332c1018cd266ca633959f72",
+          "src/formats/siglus/compression.ts": "b9e5e8958f77efb2e132b8544970cd1404377c10f500aa3f3c7ad3e91af86850",
+          "src/formats/siglus/lz-wasm.ts": "24eda886c1c31e41a1b5e6d73959254f759c976e6a4afa5137a8fce96adbf4f4",
           "src/formats/siglus/lz-wasm-binary.ts": "1b32824ac75edc75cfce1de93816afa4949690b6fcc379e91875033ab21a490a"
         },
         "binaryHashes": {
@@ -10539,7 +10539,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/formats/siglus/scene-pack.ts": "1fc8a48b521f3374f0b1411972d8c033a47b709a92f6c3466c63e55866a594c2",
+          "src/formats/siglus/scene-pack.ts": "0f53f3338b6bb824d704a9cc1160b5be74d633d475390ce3a01af7a56e99e1dc",
           "src/engines/siglus/syscom-commands.ts": "041c03dc6049fd0bb2cde03be99db96cd3398c584a9e445b90ebef1c7c71acc0",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8",
           "src/engines/siglus/configuration.ts": "42a81cc4b0412ea7c5c798a9e7dc4f974098c0cbe270d2df3cca6ed66886d2da"
@@ -10703,7 +10703,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/formats/siglus/scene-pack.ts": "1fc8a48b521f3374f0b1411972d8c033a47b709a92f6c3466c63e55866a594c2",
+          "src/formats/siglus/scene-pack.ts": "0f53f3338b6bb824d704a9cc1160b5be74d633d475390ce3a01af7a56e99e1dc",
           "src/engines/siglus/syscom-commands.ts": "041c03dc6049fd0bb2cde03be99db96cd3398c584a9e445b90ebef1c7c71acc0",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8",
           "src/engines/siglus/configuration.ts": "42a81cc4b0412ea7c5c798a9e7dc4f974098c0cbe270d2df3cca6ed66886d2da"
@@ -33631,7 +33631,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/formats/siglus/dbs.ts": "a29f71cd60c1adf1c418d6700c9f94d9f348f6b97c13434ed58a08c1fe656d9b",
+          "src/formats/siglus/dbs.ts": "af8454d825132213dc95c2a6db16e1af87f6d32211ea938a84eda841bed20da6",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -64132,7 +64132,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/formats/siglus/cgtable.ts": "dee9fccd2fdaf96a016b4e0266809025bb07dcc5552f2e1f9605b17c04ee7938",
+          "src/formats/siglus/cgtable.ts": "82d02302645c37bcec725bd0d1df174a8f9a06f494465d778ab2e84e5ca477c9",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -64764,7 +64764,7 @@
         "sourceReviewedAt": "2026-12-16",
         "sourceHashes": {
           "src/engines/siglus/display.ts": "ea4c4ae63fc75bebc0dd04f873ba1b7682b658be053263fd5c8e33220f40b6e8",
-          "src/formats/siglus/gan.ts": "ba60af84bc16d2dfe5e26d53d6d3a31b49f8827225a0acd325a12de8d32061e1",
+          "src/formats/siglus/gan.ts": "214fa62a4ba82af599370e54b3808112315d784d34425fd34c9e1836c04a209d",
           "src/engines/siglus/object-commands.ts": "d1e61269a643812e5d93455d0125a59a4f8915241725fec45b5834d4c7968385",
           "src/engines/siglus/object-create-commands.ts": "54f099880b0f648a125f167605c5676b9a885ae71a905030258a627ebfb645b8",
           "src/engines/siglus/object-event-commands.ts": "7a7c4c1e8d4655f21f81972c2630739cb10947eab5a472082e19eaef69826f59",
@@ -67028,7 +67028,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/formats/siglus/dbs.ts": "a29f71cd60c1adf1c418d6700c9f94d9f348f6b97c13434ed58a08c1fe656d9b",
+          "src/formats/siglus/dbs.ts": "af8454d825132213dc95c2a6db16e1af87f6d32211ea938a84eda841bed20da6",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -75378,7 +75378,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/formats/siglus/cgtable.ts": "dee9fccd2fdaf96a016b4e0266809025bb07dcc5552f2e1f9605b17c04ee7938",
+          "src/formats/siglus/cgtable.ts": "82d02302645c37bcec725bd0d1df174a8f9a06f494465d778ab2e84e5ca477c9",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -109542,7 +109542,7 @@
         "sourceReviewedAt": "2026-12-16",
         "sourceHashes": {
           "src/engines/siglus/display.ts": "ea4c4ae63fc75bebc0dd04f873ba1b7682b658be053263fd5c8e33220f40b6e8",
-          "src/formats/siglus/gan.ts": "ba60af84bc16d2dfe5e26d53d6d3a31b49f8827225a0acd325a12de8d32061e1",
+          "src/formats/siglus/gan.ts": "214fa62a4ba82af599370e54b3808112315d784d34425fd34c9e1836c04a209d",
           "src/engines/siglus/object-commands.ts": "d1e61269a643812e5d93455d0125a59a4f8915241725fec45b5834d4c7968385",
           "src/engines/siglus/object-create-commands.ts": "54f099880b0f648a125f167605c5676b9a885ae71a905030258a627ebfb645b8",
           "src/engines/siglus/object-event-commands.ts": "7a7c4c1e8d4655f21f81972c2630739cb10947eab5a472082e19eaef69826f59",
@@ -124079,7 +124079,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/formats/siglus/cgtable.ts": "dee9fccd2fdaf96a016b4e0266809025bb07dcc5552f2e1f9605b17c04ee7938",
+          "src/formats/siglus/cgtable.ts": "82d02302645c37bcec725bd0d1df174a8f9a06f494465d778ab2e84e5ca477c9",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -125416,7 +125416,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/formats/siglus/dbs.ts": "a29f71cd60c1adf1c418d6700c9f94d9f348f6b97c13434ed58a08c1fe656d9b",
+          "src/formats/siglus/dbs.ts": "af8454d825132213dc95c2a6db16e1af87f6d32211ea938a84eda841bed20da6",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -133367,7 +133367,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/formats/siglus/cgtable.ts": "dee9fccd2fdaf96a016b4e0266809025bb07dcc5552f2e1f9605b17c04ee7938",
+          "src/formats/siglus/cgtable.ts": "82d02302645c37bcec725bd0d1df174a8f9a06f494465d778ab2e84e5ca477c9",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -160497,7 +160497,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/formats/siglus/dbs.ts": "a29f71cd60c1adf1c418d6700c9f94d9f348f6b97c13434ed58a08c1fe656d9b",
+          "src/formats/siglus/dbs.ts": "af8454d825132213dc95c2a6db16e1af87f6d32211ea938a84eda841bed20da6",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -222334,7 +222334,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -222429,7 +222429,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -222521,7 +222521,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -222610,7 +222610,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -222699,7 +222699,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -222789,7 +222789,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -222878,7 +222878,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -222970,7 +222970,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -223066,7 +223066,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -223161,7 +223161,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -223257,7 +223257,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -223352,7 +223352,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -223447,7 +223447,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -223542,7 +223542,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -223636,7 +223636,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -223730,7 +223730,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -223824,7 +223824,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -223924,7 +223924,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -224018,7 +224018,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -224108,13 +224108,13 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/namae-cgtable.ts": "4aaf7ea948faadd8262e2bcde9693826c49566a7c86f97fb6f2533e346269f7a",
-          "src/formats/siglus/cgtable.ts": "dee9fccd2fdaf96a016b4e0266809025bb07dcc5552f2e1f9605b17c04ee7938"
+          "src/formats/siglus/cgtable.ts": "82d02302645c37bcec725bd0d1df174a8f9a06f494465d778ab2e84e5ca477c9"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -224202,13 +224202,13 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/namae-cgtable.ts": "4aaf7ea948faadd8262e2bcde9693826c49566a7c86f97fb6f2533e346269f7a",
-          "src/formats/siglus/cgtable.ts": "dee9fccd2fdaf96a016b4e0266809025bb07dcc5552f2e1f9605b17c04ee7938"
+          "src/formats/siglus/cgtable.ts": "82d02302645c37bcec725bd0d1df174a8f9a06f494465d778ab2e84e5ca477c9"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -224300,7 +224300,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -224395,7 +224395,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -224490,7 +224490,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -224585,7 +224585,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -224685,7 +224685,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -224786,7 +224786,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -224878,7 +224878,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -224974,7 +224974,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -225066,7 +225066,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -225158,7 +225158,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -225252,7 +225252,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -225345,7 +225345,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -225437,7 +225437,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -225529,7 +225529,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -225621,7 +225621,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -225715,7 +225715,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -225800,7 +225800,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -225886,7 +225886,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -225971,7 +225971,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -226062,7 +226062,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -226153,7 +226153,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -226244,7 +226244,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -226336,7 +226336,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -226423,7 +226423,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -226508,7 +226508,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -226600,7 +226600,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -226693,7 +226693,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -226783,7 +226783,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -226877,7 +226877,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -226970,7 +226970,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -227063,7 +227063,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -227156,7 +227156,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -227249,7 +227249,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -227342,7 +227342,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -227433,7 +227433,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -227526,7 +227526,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -227625,7 +227625,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -227720,13 +227720,13 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/namae-cgtable.ts": "4aaf7ea948faadd8262e2bcde9693826c49566a7c86f97fb6f2533e346269f7a",
-          "src/formats/siglus/dbs.ts": "a29f71cd60c1adf1c418d6700c9f94d9f348f6b97c13434ed58a08c1fe656d9b"
+          "src/formats/siglus/dbs.ts": "af8454d825132213dc95c2a6db16e1af87f6d32211ea938a84eda841bed20da6"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -227813,13 +227813,13 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/namae-cgtable.ts": "4aaf7ea948faadd8262e2bcde9693826c49566a7c86f97fb6f2533e346269f7a",
-          "src/formats/siglus/dbs.ts": "a29f71cd60c1adf1c418d6700c9f94d9f348f6b97c13434ed58a08c1fe656d9b"
+          "src/formats/siglus/dbs.ts": "af8454d825132213dc95c2a6db16e1af87f6d32211ea938a84eda841bed20da6"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -227907,7 +227907,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -227999,7 +227999,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -228091,7 +228091,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -228183,7 +228183,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -228275,7 +228275,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -228367,7 +228367,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -228459,7 +228459,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -228551,7 +228551,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -228643,7 +228643,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -228735,7 +228735,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -228827,7 +228827,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -228919,7 +228919,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -229011,7 +229011,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -229103,7 +229103,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -229195,7 +229195,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -229287,7 +229287,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -229379,7 +229379,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -229471,7 +229471,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -229563,7 +229563,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -229655,7 +229655,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -229747,7 +229747,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -229839,7 +229839,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -229931,7 +229931,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -230023,7 +230023,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -230115,7 +230115,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -230207,7 +230207,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -230299,7 +230299,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -230391,7 +230391,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -230483,7 +230483,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -230575,7 +230575,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -230667,7 +230667,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -230759,7 +230759,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -230844,7 +230844,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -230929,7 +230929,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -231021,7 +231021,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -231113,7 +231113,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -231205,7 +231205,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -231297,7 +231297,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -231389,7 +231389,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -231481,7 +231481,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -231573,7 +231573,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -231665,7 +231665,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -231759,7 +231759,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -231851,7 +231851,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -231943,7 +231943,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -232035,7 +232035,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -232121,7 +232121,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -232216,7 +232216,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -232309,7 +232309,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -232410,7 +232410,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -232501,7 +232501,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -232607,7 +232607,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -232695,7 +232695,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -232782,7 +232782,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -232869,7 +232869,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -232969,7 +232969,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -233066,7 +233066,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -233161,7 +233161,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -233253,7 +233253,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -233341,7 +233341,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -233438,7 +233438,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -233533,7 +233533,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -233630,7 +233630,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -233721,7 +233721,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -233815,7 +233815,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -233909,7 +233909,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -234003,7 +234003,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -234096,7 +234096,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -234186,7 +234186,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -234279,7 +234279,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -234371,7 +234371,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -234462,7 +234462,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -234554,7 +234554,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -234645,7 +234645,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -234737,7 +234737,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -234827,7 +234827,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -234917,7 +234917,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -235007,7 +235007,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -235107,7 +235107,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -235200,7 +235200,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -235294,7 +235294,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -235387,7 +235387,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -235479,7 +235479,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -235571,7 +235571,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -235663,7 +235663,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -235755,7 +235755,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -235847,7 +235847,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -235939,7 +235939,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -236033,7 +236033,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -236128,7 +236128,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -236226,7 +236226,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -236332,7 +236332,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/save-restore.ts",
@@ -236437,7 +236437,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -236533,7 +236533,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -236630,7 +236630,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -236722,7 +236722,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -236813,7 +236813,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -236907,7 +236907,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -237000,7 +237000,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -237093,7 +237093,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -237186,7 +237186,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -237278,7 +237278,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -237371,7 +237371,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -237464,7 +237464,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -237557,7 +237557,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -237648,7 +237648,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -237739,7 +237739,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -237830,7 +237830,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -237921,7 +237921,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -238013,7 +238013,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -238105,7 +238105,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -238197,7 +238197,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -238289,7 +238289,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -238381,7 +238381,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -238473,7 +238473,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -238565,7 +238565,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -238657,7 +238657,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -238749,7 +238749,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -238843,7 +238843,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -238936,7 +238936,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -239028,7 +239028,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -239117,7 +239117,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -239206,7 +239206,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -239295,7 +239295,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -239390,7 +239390,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -239479,7 +239479,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -239568,7 +239568,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -239657,7 +239657,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -239749,7 +239749,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -239840,7 +239840,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -239933,7 +239933,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -240024,7 +240024,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -240151,7 +240151,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -240250,7 +240250,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -240342,7 +240342,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -240434,7 +240434,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -240525,7 +240525,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -240616,7 +240616,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -240705,7 +240705,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -240798,7 +240798,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -240890,7 +240890,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -240977,7 +240977,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -241065,7 +241065,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -241152,7 +241152,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -241239,7 +241239,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -241326,7 +241326,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -241419,7 +241419,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -241511,7 +241511,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -241597,7 +241597,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -241692,7 +241692,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -241781,7 +241781,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -241875,7 +241875,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -241969,7 +241969,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -242063,7 +242063,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -242164,7 +242164,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -242258,7 +242258,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -242360,7 +242360,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -242454,7 +242454,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -242548,7 +242548,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -242642,7 +242642,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -242737,7 +242737,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -242826,7 +242826,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -242914,7 +242914,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -243010,7 +243010,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -243105,7 +243105,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -243200,7 +243200,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -243288,7 +243288,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -243384,7 +243384,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -243480,7 +243480,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -243572,7 +243572,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/backlog-state.ts",
@@ -243674,7 +243674,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -243768,7 +243768,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -243863,7 +243863,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -243976,7 +243976,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -244072,7 +244072,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -244168,7 +244168,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -244257,7 +244257,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -244351,7 +244351,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -244464,7 +244464,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -244560,7 +244560,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -244654,7 +244654,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -244743,7 +244743,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -244856,7 +244856,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -244985,7 +244985,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -245116,7 +245116,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -245247,7 +245247,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -245344,7 +245344,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -245438,7 +245438,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -245532,7 +245532,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -245626,7 +245626,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -245715,7 +245715,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -245809,7 +245809,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -245903,7 +245903,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -245991,7 +245991,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -246080,7 +246080,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -246176,7 +246176,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -246273,7 +246273,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -246369,7 +246369,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -246477,7 +246477,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -246579,7 +246579,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -246673,7 +246673,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -246767,7 +246767,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -246861,7 +246861,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -246951,7 +246951,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -247138,7 +247138,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/player.ts",
@@ -247334,7 +247334,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/player.ts",
@@ -247481,7 +247481,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/player.ts",
@@ -247623,7 +247623,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/player.ts",
@@ -247774,7 +247774,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/player.ts",
@@ -247926,7 +247926,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/player.ts",
@@ -248071,7 +248071,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/player.ts",
@@ -248215,7 +248215,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/player.ts",
@@ -248377,7 +248377,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/display-message-text.ts",
@@ -248548,7 +248548,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/display-message-text.ts",
@@ -248709,7 +248709,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/player.ts",
@@ -248868,7 +248868,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/player.ts",
@@ -249022,7 +249022,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           },
           {
             "file": "src/engines/siglus/display-message-text.ts",
@@ -249125,7 +249125,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -249217,7 +249217,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -249304,7 +249304,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -249414,7 +249414,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -249501,7 +249501,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -249597,7 +249597,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -249692,7 +249692,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -249787,7 +249787,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -249882,7 +249882,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -250002,7 +250002,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -250095,7 +250095,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -250188,7 +250188,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -250280,7 +250280,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -250372,7 +250372,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -250464,7 +250464,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -250556,7 +250556,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -250648,7 +250648,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -250740,7 +250740,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -250832,7 +250832,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -250931,7 +250931,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -251027,7 +251027,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -251123,7 +251123,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -251215,7 +251215,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -251308,7 +251308,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -251400,7 +251400,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -251491,7 +251491,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -251583,7 +251583,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -251675,7 +251675,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -251766,7 +251766,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -251857,7 +251857,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -251948,7 +251948,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -252034,7 +252034,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -252120,7 +252120,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -252211,7 +252211,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -252302,7 +252302,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -252387,7 +252387,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -252478,7 +252478,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -252563,7 +252563,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -252648,7 +252648,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -252739,7 +252739,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -252824,7 +252824,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -252915,7 +252915,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -253006,7 +253006,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -253098,7 +253098,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -253195,7 +253195,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -253290,7 +253290,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -253390,7 +253390,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -253482,7 +253482,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -253574,7 +253574,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -253666,7 +253666,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -253758,7 +253758,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -253851,7 +253851,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -253945,7 +253945,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -254040,7 +254040,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -254133,7 +254133,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -254225,7 +254225,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -254317,7 +254317,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -254409,7 +254409,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -254501,7 +254501,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -254594,7 +254594,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -254686,7 +254686,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -254778,7 +254778,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -254875,7 +254875,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -254967,7 +254967,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -255059,7 +255059,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -255147,7 +255147,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -255236,7 +255236,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -255326,7 +255326,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -255433,7 +255433,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -255518,7 +255518,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -255605,7 +255605,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -255692,7 +255692,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -255779,7 +255779,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -255869,7 +255869,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -255962,7 +255962,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -256056,7 +256056,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -256150,7 +256150,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -256247,7 +256247,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -256345,7 +256345,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -256443,7 +256443,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -256541,7 +256541,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -256639,7 +256639,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -256737,7 +256737,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -256836,7 +256836,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -256931,7 +256931,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -257020,7 +257020,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -257110,7 +257110,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -257201,7 +257201,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -257292,7 +257292,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -257386,7 +257386,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -257476,7 +257476,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -257570,7 +257570,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -257664,7 +257664,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -257753,7 +257753,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -257840,7 +257840,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -257934,7 +257934,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -258028,7 +258028,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -258122,7 +258122,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -258214,7 +258214,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -258306,7 +258306,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -258398,7 +258398,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -258485,7 +258485,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
@@ -258571,7 +258571,7 @@
             "file": "src/formats/siglus/scene-pack.ts",
             "startMarker": "  configuration(bytes: Uint8Array): SiglusGameConfig {",
             "endMarker": "    return config;",
-            "sha256": "7de205674c7e4c895963862dd5792440067cb77bcf1db9858deeeb90f57a1728"
+            "sha256": "126c0f7e9cf3efd4fa376932d6a2470685c121796b5392368c5d288a1b7fb8e5"
           }
         ],
         "dependencyHashes": {
