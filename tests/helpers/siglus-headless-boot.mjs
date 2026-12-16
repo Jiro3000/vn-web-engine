@@ -1321,23 +1321,46 @@ export async function bootHeadlessGame(
         for (const vk of vks) for (const op of ops) inp.keyStates.set(`${vk}:${op}`, 1);
       };
       if (phase === 0) {
+        // Pointer-polled menus nest their hit areas: title buttons are
+        // children of a world object and map spots are framed children
+        // with no button group at all (script hit-tests pointer against
+        // object x/y + width/height props 24/25). Scan recursively:
+        // visible buttons first (start-named wins), otherwise the
+        // smallest visible framed object (backgrounds stay excluded in
+        // practice because spots/buttons are smaller).
         let target = null;
-        for (const map of [player.systemObjects, player.objects[0], player.objects[1]]) {
-          if (!map) continue;
-          for (const obj of map.values()) {
-            if (obj.visible && obj.button && !obj.disabled) {
-              if (/start/i.test(obj.name ?? '')) {
-                target = obj;
-                break;
+        let framed = null;
+        const scan = (map, depth) => {
+          if (!map || depth > 6) return;
+          const values = map instanceof Map ? map.values() : map;
+          for (const obj of values) {
+            if (obj.visible && !obj.disabled) {
+              if (obj.button) {
+                if (/start/i.test(obj.name ?? '')) {
+                  target = obj;
+                  return;
+                }
+                target ??= obj;
+              } else if (obj.frames?.[0]?.width > 0 && obj.frames[0].height > 0) {
+                const area = obj.frames[0].width * obj.frames[0].height;
+                if (!framed || area < framed.area) framed = {obj, area};
               }
-              target ??= obj;
             }
+            if (obj.children) scan(obj.children, depth + 1);
+            if (target && /start/i.test(target.name ?? '')) return;
           }
+        };
+        for (const map of [player.systemObjects, player.objects[0], player.objects[1]]) {
+          scan(map, 0);
           if (target && /start/i.test(target.name ?? '')) break;
         }
         if (target) {
           inp.pointerX = (target.x ?? 0) + 20;
           inp.pointerY = (target.y ?? 0) + 20;
+        } else if (framed) {
+          const frame = framed.obj.frames[0];
+          inp.pointerX = (framed.obj.x ?? 0) + Math.floor(frame.width / 2);
+          inp.pointerY = (framed.obj.y ?? 0) + Math.floor(frame.height / 2);
         }
         setMouse(0, [1, 5, 6, 16]);
         setKeys([13, 88], [1, 5, 6, 16]);

@@ -309,6 +309,57 @@ export function discoverScenes(game) {
 }
 
 /**
+ * Map every pack scene name to the scenes that reference it by exact
+ * string (the `callScene`-by-name edge in the bytecode). Derived purely
+ * from Scene.pck string tables; used only to classify sweep runs.
+ */
+export function sweepSceneReferrers(game) {
+  const referrers = new Map(game.pack.sceneNames.map((name) => [name, new Set()]));
+  for (const name of game.pack.sceneNames) {
+    let strings = [];
+    try {
+      strings = game.pack.scene(name).strings ?? [];
+    } catch {
+      continue;
+    }
+    for (const value of strings) {
+      if (typeof value === 'string' && referrers.has(value)) referrers.get(value).add(name);
+    }
+  }
+  return referrers;
+}
+
+/**
+ * Classify EXCALL candidates by their real entry edge. Gameexe-referenced
+ * scenes (SAVE/LOAD/CONFIG_SCENE, LOAD_AFTER_CALL, MSGBK.LOAD_CALL, ...)
+ * are entered through `runSystemScene` and keep strict post-free leak
+ * checks. Candidates instead name-referenced from story/start/menu scenes
+ * are story subroutines (angel-beats: the `_sys_menu_tt01` title called by
+ * the MENU_SCENE world, `_sys_macro_day` called by day scenes to fade to
+ * the day card): running them bare under EXCALL would report the main
+ * stage they legitimately draw on as a leak. Candidates no other scene
+ * references are dead legacy scenes (angel-beats `_sys_menu_tt00`, whose
+ * title assets are not shipped): run them directly without leak checks.
+ * Everything else (referenced only from system scenes) keeps the bare
+ * EXCALL approximation.
+ */
+export function classifyExcallCandidates(game, discovery) {
+  const refs = new Set(discovery.gameexeRefs);
+  const referrers = sweepSceneReferrers(game);
+  const storylike = new Set();
+  for (const scene of discovery.excallCandidates) {
+    if (refs.has(scene)) continue;
+    const from = [...(referrers.get(scene) ?? [])].filter((name) => name !== scene);
+    const storyEntry = from.some(
+      (name) =>
+        !name.startsWith('_') || name === discovery.startScene || name === discovery.menuScene,
+    );
+    if (storyEntry || from.length === 0) storylike.add(scene);
+  }
+  return {refs, storylike, referrers};
+}
+
+/**
  * Resolve a Gameexe label call (e.g. MSGBK.LOAD_CALL "$$call_backlog_jump_dialog")
  * to the numeric entry index `vm.run` needs (the anemoi sweep's resolution):
  * exported command name -> command offset -> entry index in the scene.
@@ -1057,23 +1108,46 @@ export async function runCorpusSceneUnit(
         for (const vk of vks) for (const op of ops) inp.keyStates.set(`${vk}:${op}`, 1);
       };
       if (phase === 0) {
+        // Pointer-polled menus nest their hit areas: title buttons are
+        // children of a world object and map spots are framed children
+        // with no button group at all (script hit-tests pointer against
+        // object x/y + width/height props 24/25). Scan recursively:
+        // visible buttons first (start-named wins), otherwise the
+        // smallest visible framed object. Mirrors the headless boot
+        // helper (angel-beats _sys_menu_tt01 title world 290).
         let target = null;
-        for (const map of [player.systemObjects, player.objects?.[0], player.objects?.[1]]) {
-          if (!map) continue;
-          for (const obj of map.values()) {
-            if (obj.visible && obj.button && !obj.disabled) {
-              if (/start/i.test(obj.name ?? '')) {
-                target = obj;
-                break;
+        let framed = null;
+        const scan = (map, depth) => {
+          if (!map || depth > 6) return;
+          const values = map instanceof Map ? map.values() : map;
+          for (const obj of values) {
+            if (obj.visible && !obj.disabled) {
+              if (obj.button) {
+                if (/start/i.test(obj.name ?? '')) {
+                  target = obj;
+                  return;
+                }
+                target ??= obj;
+              } else if (obj.frames?.[0]?.width > 0 && obj.frames[0].height > 0) {
+                const area = obj.frames[0].width * obj.frames[0].height;
+                if (!framed || area < framed.area) framed = {obj, area};
               }
-              target ??= obj;
             }
+            if (obj.children) scan(obj.children, depth + 1);
+            if (target && /start/i.test(target.name ?? '')) return;
           }
+        };
+        for (const map of [player.systemObjects, player.objects?.[0], player.objects?.[1]]) {
+          scan(map, 0);
           if (target && /start/i.test(target.name ?? '')) break;
         }
         if (target) {
           inp.pointerX = (target.x ?? 0) + 20;
           inp.pointerY = (target.y ?? 0) + 20;
+        } else if (framed) {
+          const frame = framed.obj.frames[0];
+          inp.pointerX = (framed.obj.x ?? 0) + Math.floor(frame.width / 2);
+          inp.pointerY = (framed.obj.y ?? 0) + Math.floor(frame.height / 2);
         }
         setMouse(0, [1, 5, 6, 16]);
         setKeys([13, 88], [1, 5, 6, 16]);
@@ -1454,11 +1528,17 @@ export async function runGameSweep(binary, options) {
   let excallRuns = [];
   if (options.excall) {
     const seedFlags = profileSeedFlags(binary);
+    const {storylike} = classifyExcallCandidates(game, discovery);
+    summary.phases.excallStorylike = [...storylike];
     for (const sc of limitList(discovery.excallCandidates)) {
+      // Story subroutines/dead scenes (see classifyExcallCandidates) run
+      // in story mode: post-free EXCALL leak checks do not apply to a
+      // scene that never allocated the EXCALL stage.
+      const asExcall = !storylike.has(sc);
       const result = await runCorpusSceneUnit(game, files, getG00Meta, shared, {
         scene: sc,
-        entry: resolveSceneEntry(game, sc),
-        isExcall: true,
+        entry: asExcall ? resolveSceneEntry(game, sc) : 0,
+        isExcall: asExcall,
         maxCommands: 8000,
         maxPages: 40,
         timeoutMs: 800,
