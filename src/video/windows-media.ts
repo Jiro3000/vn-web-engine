@@ -139,8 +139,9 @@ export class WindowsMediaDecoder {
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    this.audio?.close();
+    const audio = this.audio;
     this.audio = undefined;
     this.video = undefined;
+    audio?.close();
   }
 }

@@ -42,7 +42,8 @@ export class WebmVideo {
   private constructor(webm: Webm, track: WebmTrack, codec: number) {
     this.width = track.width;
     this.height = track.height;
-    this.duration = webm.duration < 0 ? 0 : Math.trunc(webm.duration);
+    this.duration =
+      Number.isFinite(webm.duration) && webm.duration > 0 ? Math.trunc(webm.duration) : 0;
     this.codec = codec;
     this.frames = webm.frames.filter((frame) => frame.track === track.number);
     this.decoder = BrowserVideoDecoder.create(codec, track, this.frames);
@@ -79,7 +80,7 @@ export class WebmVideo {
         return null;
       }
       if (decoded !== 'failed') {
-        if (decoded) this.lastTime = this.frames[decoded.index]!.time;
+        if (decoded) this.lastTime = this.frames[decoded.index]?.time ?? this.lastTime;
         else if (this.frames.length) this.lastTime = this.frames[this.frames.length - 1]!.time;
         this.next = this.frames.length;
         return decoded ? {time: this.lastTime, picture: decoded.picture} : null;
@@ -157,6 +158,7 @@ class BrowserVideoDecoder {
   private failed = false;
   private flushed = false;
   private started = false;
+  private closed = false;
   private wake: (() => void) | null = null;
   private readonly decoder: VideoDecoder;
 
@@ -167,6 +169,11 @@ class BrowserVideoDecoder {
   ) {
     this.decoder = new VideoDecoder({
       output: (frame) => {
+        const index = frame.timestamp;
+        if (this.closed || !Number.isInteger(index) || index < 0 || index >= this.frames.length) {
+          frame.close();
+          return;
+        }
         this.outputs.push(frame);
         this.signal();
       },
@@ -175,13 +182,19 @@ class BrowserVideoDecoder {
         this.signal();
       },
     });
-    this.decoder.addEventListener('dequeue', () => this.signal());
-    this.decoder.configure({
-      codec: codec === 0 ? 'vp8' : 'vp09.00.10.08',
-      codedWidth: track.width || undefined,
-      codedHeight: track.height || undefined,
-      optimizeForLatency: true,
-    });
+    try {
+      this.decoder.addEventListener('dequeue', () => this.signal());
+      this.decoder.configure({
+        codec: codec === 0 ? 'vp8' : 'vp09.00.10.08',
+        codedWidth: track.width || undefined,
+        codedHeight: track.height || undefined,
+        optimizeForLatency: true,
+      });
+    } catch (error) {
+      this.closed = true;
+      if (this.decoder.state !== 'closed') this.decoder.close();
+      throw error;
+    }
   }
 
   static create(
@@ -189,7 +202,8 @@ class BrowserVideoDecoder {
     track: WebmTrack,
     frames: readonly WebmFrame[],
   ): BrowserVideoDecoder | null {
-    if (typeof VideoDecoder === 'undefined') return null;
+    if (typeof VideoDecoder === 'undefined' || typeof EncodedVideoChunk === 'undefined')
+      return null;
     try {
       return new BrowserVideoDecoder(codec, frames, track);
     } catch {
@@ -208,7 +222,7 @@ class BrowserVideoDecoder {
     for (;;) {
       const frame = this.outputs.shift();
       if (frame) return {index: frame.timestamp, picture: new Picture(frame)};
-      if (this.failed || this.decoder.state === 'closed') return 'failed';
+      if (this.closed || this.failed || this.decoder.state === 'closed') return 'failed';
       if (this.fed < this.frames.length) {
         if (this.decoder.decodeQueueSize < 2) {
           this.feed();
@@ -243,8 +257,11 @@ class BrowserVideoDecoder {
   }
 
   close(): void {
-    for (const frame of this.outputs.splice(0)) frame.close();
-    if (this.decoder.state !== 'closed') this.decoder.close();
+    if (!this.closed) {
+      this.closed = true;
+      for (const frame of this.outputs.splice(0)) frame.close();
+      if (this.decoder.state !== 'closed') this.decoder.close();
+    }
     this.signal();
   }
 }
@@ -271,6 +288,7 @@ class Picture implements WebmPicture {
   }
 
   async readArgb(target: ArgbTarget): Promise<boolean> {
+    if (this.closed) return false;
     const frame = this.frame;
     const width = Math.min(target.width, this.width),
       height = Math.min(target.height, this.height);
@@ -280,6 +298,8 @@ class Picture implements WebmPicture {
       const bytes = new Uint8Array(frame.allocationSize());
       const layout = await frame.copyTo(bytes);
       const [kind, wide] = planar;
+      const planes = kind === 'nv12' ? 2 : 3;
+      for (let i = 0; i < planes; i++) if (!layout[i]) return false;
       const plane = (i: number): YuvPlane => {
         const {offset, stride} = layout[i]!;
         return wide
