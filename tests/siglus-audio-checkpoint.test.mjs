@@ -1114,9 +1114,9 @@ test('Wave-6 Batch 6 (#166-#167): ovkIndex signed/bounded count, playBgmStream v
   const {audio, context} = mockAudio(t, [], []);
   const fakeStream = {
     channels: 2,
-    sampleRate: 48000,
+    rate: 48000,
     frames: 480000,
-    read: async () => new Float32Array(0),
+    read: async () => new Int16Array(0),
   };
   context.currentTime = 5;
   audio.playBgmStream(
