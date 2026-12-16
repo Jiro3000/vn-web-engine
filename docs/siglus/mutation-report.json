@@ -1,6 +1,6 @@
 {
   "schema": "siglus-mutation-report/v1",
-  "generatedAt": "2026-12-16T05:58:09.852Z",
+  "generatedAt": "2026-12-16T23:26:31.429Z",
   "testSuites": [
     "tests/siglus-namae-cgtable.test.mjs",
     "tests/siglus-frame-actions.test.mjs",
@@ -98,17 +98,22 @@
     "tests/siglus-webgl-composer.test.mjs",
     "tests/siglus-webgl-display-integration.test.mjs",
     "tests/siglus-webgl-transforms.test.mjs",
+    "tests/siglus-webgl-native-wipe-types-parity.test.mjs",
+    "tests/siglus-webgl-d3d9-shader-fidelity.test.mjs",
     "tests/siglus-webgl-wipes.test.mjs",
+    "tests/siglus-webgl-idle-frame-precision.test.mjs",
     "tests/siglus-webgl-hit-test.test.mjs",
     "tests/siglus-webgl-mutation-killers.test.mjs",
     "tests/siglus-webgl-pixel-parity.test.mjs",
     "tests/siglus-webgl-dom-skip.test.mjs",
+    "tests/siglus-webgl-dom-churn-zero.test.mjs",
     "tests/siglus-webgl-parent-child-transforms.test.mjs",
     "tests/siglus-webgl-live-stage-effects.test.mjs",
     "tests/siglus-webgl-live-masks-and-gan.test.mjs",
     "tests/siglus-webgl-live-quakes.test.mjs",
     "tests/siglus-webgl-live-wipes.test.mjs",
     "tests/siglus-webgl-zorder-and-capture.test.mjs",
+    "tests/siglus-webgl-vram-lifecycle-stress.test.mjs",
     "tests/siglus-vm-formats-parity.test.mjs",
     "tests/siglus-wipe-pipeline.test.mjs",
     "tests/siglus-dom-input-parity.test.mjs",
@@ -133,8 +138,8 @@
     "tests/ui-player-controls.test.mjs"
   ],
   "summary": {
-    "total": 1624,
-    "killed": 1624,
+    "total": 1714,
+    "killed": 1714,
     "surviving": 0,
     "equivalent": 0,
     "invalid": 0,
@@ -14757,6 +14762,816 @@
       "status": "killed",
       "durationMs": 14519,
       "killedBy": "✖ replay GANs: looping wraps on the unified clock, finite settles at its total, unresolved stays DOM (1.812333ms)"
+    },
+    {
+      "id": "p10idle.int-event-invalid-mode-settled",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "A finished intEvent latched to loop_type -1 (native 0x5d3d70) is settled, not a continuous loop",
+      "status": "killed",
+      "durationMs": 9518,
+      "killedBy": "✖ finished one-shot intEvents, tuples, WAAPI events and invalid modes settle (1.566458ms)"
+    },
+    {
+      "id": "p10idle.stage-effect-range-gate",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "Ranged 38.* slot events outside the signed inclusive (order, layer) gate 0x61fe60..0x61fea0 do not fold any rendered record",
+      "status": "killed",
+      "durationMs": 8845,
+      "killedBy": "✖ unused/finished stage effects, masks, wipes and quakes settle idle (1.325291ms)"
+    },
+    {
+      "id": "p10idle.alpha-zero-gate",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "A fully transparent record (alphaByte 0) only ticks for alpha/GAN channels that can raise its alpha",
+      "status": "killed",
+      "durationMs": 11031,
+      "killedBy": "✖ fully transparent objects only tick for alpha channels, not invisible motion (7.085833ms)"
+    },
+    {
+      "id": "p10idle.empty-frames-unrendered",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "Empty/missing frames are unrendered and cannot keep the rAF loop alive",
+      "status": "killed",
+      "durationMs": 8450,
+      "killedBy": "✖ empty frames, missing patterns and degenerate clip geometry settle idle (1.1435ms)"
+    },
+    {
+      "id": "p10idle.no-frames-pattern-filter",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "When no frame exists in the whole table, pattern/geometry channels cannot draw pixels and must settle",
+      "status": "killed",
+      "durationMs": 8751,
+      "killedBy": "✖ empty frames, missing patterns and degenerate clip geometry settle idle (24.631875ms)"
+    },
+    {
+      "id": "p10idle.clip-empty-subtree",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "An empty destination clip (0x6382c9 intersection gate) skips the record and subtree; only dstClip animation can open it",
+      "status": "killed",
+      "durationMs": 6121,
+      "killedBy": "✖ empty frames, missing patterns and degenerate clip geometry settle idle (1.491709ms)"
+    },
+    {
+      "id": "p10idle.offstage-gate",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "Off-stage geometry (projection helper 0x703e30 corners outside the stage) only ticks for channels that can bring it on-stage",
+      "status": "killed",
+      "durationMs": 10694,
+      "killedBy": "✖ off-stage records only tick for channels that can bring them on-stage (15.965375ms)"
+    },
+    {
+      "id": "p10idle.pattern-single-frame",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "A one-frame patternCycle never changes its pattern index and settles",
+      "status": "killed",
+      "durationMs": 9208,
+      "killedBy": "✖ patternCycle with one frame or nonpositive interval/duration settles idle (2.086666ms)"
+    },
+    {
+      "id": "p10idle.pattern-nonpositive-duration",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "A patternCycle with duration/interval <= 0 falls back to the base pattern and settles",
+      "status": "killed",
+      "durationMs": 13486,
+      "killedBy": "✖ patternCycle with one frame or nonpositive interval/duration settles idle (9.680041ms)"
+    },
+    {
+      "id": "p10idle.weather-zero-particles",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "Weather with zero particles (draw leaf 0x605f80 count gate at 0x605feb/0x605fee) draws nothing and settles",
+      "status": "killed",
+      "durationMs": 11443,
+      "killedBy": "✖ weather without particles and static GAN tables settle idle (180.888ms)"
+    },
+    {
+      "id": "p10idle.gan-single-frame",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "A one-frame loaded GAN table never changes its selected frame and settles",
+      "status": "killed",
+      "durationMs": 14115,
+      "killedBy": "✖ weather without particles and static GAN tables settle idle (12.344708ms)"
+    },
+    {
+      "id": "p10idle.gan-nonpositive-total",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "A loaded GAN table with nonpositive total selects frame 0 statically (0x692440 jle) and settles",
+      "status": "killed",
+      "durationMs": 9570,
+      "killedBy": "✖ weather without particles and static GAN tables settle idle (9.891084ms)"
+    },
+    {
+      "id": "p10idle.stage-effect-back-slot",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "Back stage-effect slots 37.* / 65.2.* never reach the presenter front compose and must not schedule ticks",
+      "status": "killed",
+      "durationMs": 5645,
+      "killedBy": "✖ unused/finished stage effects, masks, wipes and quakes settle idle (31.12725ms)"
+    },
+    {
+      "id": "p10idle.stage-effect-excall-gate",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "EXCALL front slots 65.1.* apply only while allocated (native gate 0x62036b), not when excallAllocated is false",
+      "status": "killed",
+      "durationMs": 10657,
+      "killedBy": "✖ unused/finished stage effects, masks, wipes and quakes settle idle (0.79225ms)"
+    },
+    {
+      "id": "p10idle.mask-unused-filter",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "A mask event on a slot no rendered object references cannot change the frame and settles",
+      "status": "killed",
+      "durationMs": 13928,
+      "killedBy": "✖ unused/finished stage effects, masks, wipes and quakes settle idle (25.683375ms)"
+    },
+    {
+      "id": "p10idle.snapshot-visible-skip",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "Evaluated snapshot quads with visible === false are skipped by the composer and must not tick",
+      "status": "killed",
+      "durationMs": 13938,
+      "killedBy": "✖ evaluated snapshot skips hidden, clipped, transparent and unrendered quads (44.120292ms)"
+    },
+    {
+      "id": "p10idle.snapshot-alpha-skip",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "Evaluated snapshot quads with alphaByte 0 only tick for alpha channels",
+      "status": "killed",
+      "durationMs": 7127,
+      "killedBy": "✖ fully transparent objects only tick for alpha channels, not invisible motion (244.665458ms)"
+    },
+    {
+      "id": "p10idle.stats-reasons-counter",
+      "file": "src/engines/siglus/display-webgl.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "Each continuous present increments its per-channel diagnostic reason counters",
+      "status": "killed",
+      "durationMs": 6046,
+      "killedBy": "✖ compositorStats.continuousReasons attributes each continuous tick and idle stops at 0 rAF (27.674541ms)"
+    },
+    {
+      "id": "p10idle.stats-reasons-frozen",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "The compositorStats reason breakdown is an independent frozen snapshot",
+      "status": "killed",
+      "durationMs": 7636,
+      "killedBy": "✖ compositorStats.continuousReasons attributes each continuous tick and idle stops at 0 rAF (9.735416ms)"
+    },
+    {
+      "id": "p10idle.wipe-stale-finished",
+      "file": "src/engines/siglus/display-webgl-wipes.ts",
+      "area": "webgl/idle-frame-precision",
+      "description": "A wipe whose elapsed reached duration is settled by the 0x630ff1 finish gate even if finished is stale false",
+      "status": "killed",
+      "durationMs": 7803,
+      "killedBy": "✖ unused/finished stage effects, masks, wipes and quakes settle idle (1.175292ms)"
+    },
+    {
+      "id": "p10churn.leaf-gate",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "Only childless plain GL-owned sprites take the marker-only fast path; routing parent sprites there loses their DOM group fallback",
+      "status": "killed",
+      "durationMs": 1344,
+      "killedBy": "✖ slice06 profiler: WebGL2 60-sprite page rebuilds drop DOM nodes, style writes and WAAPI to zero (283.366334ms)"
+    },
+    {
+      "id": "p10churn.marker-sprite-name",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "The minimal GL placeholder keeps the sprite-name marker the visibility sync resolves drawn names against",
+      "status": "killed",
+      "durationMs": 3278,
+      "killedBy": "✖ slice06 non-pure paths stay DOM-owned: system layer, failed presenter, buttons/text/movies (4.433083ms)"
+    },
+    {
+      "id": "p10churn.position-target-origin",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "The marker position target records the frame placement origin so in-place moves and fallback restore position the sprite correctly",
+      "status": "killed",
+      "durationMs": 1741,
+      "killedBy": "✖ slice06 position patch: GL markers keep the in-place move fast path and deferred update (1.744875ms)"
+    },
+    {
+      "id": "p10churn.space-hide-deferred",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "Space-hide visibility is deferred on GL markers (tagStageSlot deferStyle) and applied only when the fallback viewport is materialised",
+      "status": "killed",
+      "durationMs": 1093,
+      "killedBy": "✖ slice06 markers: root slot tags and space-hide visibility defer cleanly and restore (17.536458ms)"
+    },
+    {
+      "id": "p10churn.clip-deferred-wrapper",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "Destination clip/mask viewport creation is deferred into the fallback descriptor; dropping it loses clipPath/mask viewport on context loss",
+      "status": "killed",
+      "durationMs": 1339,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (261.2995ms)"
+    },
+    {
+      "id": "p10churn.clip-stage-tags-transfer",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "When the deferred clip viewport materialises, root draw-order/object-id/space-hide tags move from the marker to the viewport like DOM mode",
+      "status": "killed",
+      "durationMs": 1219,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (69.322375ms)"
+    },
+    {
+      "id": "p10churn.fallback-wrapper-cssText",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "The fallback descriptor rebuilds the exact absolute placement wrapper cssText deferred from the GL-owned build",
+      "status": "killed",
+      "durationMs": 1346,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (148.446917ms)"
+    },
+    {
+      "id": "p10churn.fallback-scale-filters",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "The fallback descriptor replays scale/rotate/color-filter/tone-curve DOM work deferred while GL owned the transformed sprite",
+      "status": "killed",
+      "durationMs": 2971,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (212.081541ms)"
+    },
+    {
+      "id": "p10churn.fallback-object-name",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "The fallback descriptor restores the data-siglus-object name marker the DOM-mode wrapper always carries",
+      "status": "killed",
+      "durationMs": 4280,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (441.67925ms)"
+    },
+    {
+      "id": "p10churn.fallback-blend-target",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "Blend modes on clipped sprites target the outer clip viewport (outside the transform) exactly like the DOM path",
+      "status": "killed",
+      "durationMs": 3608,
+      "killedBy": "✖ slice06 fallback descriptors: partial restore paints back with exact DOM styles for one sprite (26.339833ms)"
+    },
+    {
+      "id": "p10churn.fallback-position",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "The fallback descriptor replays object position offsets/pivot origin through applyObjectPosition",
+      "status": "killed",
+      "durationMs": 1497,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (192.978958ms)"
+    },
+    {
+      "id": "p10churn.fallback-source-clip",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "The fallback descriptor reapplies the texture-space sourceClip inset deferred from the GL-owned build",
+      "status": "killed",
+      "durationMs": 1421,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (184.465416ms)"
+    },
+    {
+      "id": "p10churn.fallback-horizontal-motion",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "The fallback descriptor recreates the horizontal-motion WAAPI animation deferred while GL carried the movement",
+      "status": "killed",
+      "durationMs": 2560,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (603.032959ms)"
+    },
+    {
+      "id": "p10churn.fallback-opacity",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "The fallback descriptor replays leaf opacity/fade WAAPI work deferred while GL owned the sprite",
+      "status": "killed",
+      "durationMs": 2199,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (603.149625ms)"
+    },
+    {
+      "id": "p10churn.fallback-movement",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "The fallback descriptor recreates the vertical movement tuple WAAPI animation deferred while GL owned the sprite",
+      "status": "killed",
+      "durationMs": 3304,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (1292.277ms)"
+    },
+    {
+      "id": "p10churn.prepare-register-descriptor",
+      "file": "src/engines/siglus/display-compositor.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "The marker registers its deferred fallback descriptor together with the skipped graphic so restore replay runs",
+      "status": "killed",
+      "durationMs": 1881,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (346.942375ms)"
+    },
+    {
+      "id": "p10churn.prepare-invocation",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "paintSkippedGraphic must invoke the deferred fallback descriptor before painting the canvas back",
+      "status": "killed",
+      "durationMs": 3099,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (661.978416ms)"
+    },
+    {
+      "id": "p10churn.prepare-consumed",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "Successful fallback paint consumes the skipped-graphic registration so repeated restores are no-ops",
+      "status": "killed",
+      "durationMs": 2543,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (155.38875ms)"
+    },
+    {
+      "id": "p10churn.prepare-canvas-position",
+      "file": "src/engines/siglus/display-webgl-dom-skip.ts",
+      "area": "webgl/dom-churn-zero",
+      "description": "The restored fallback canvas is absolutely positioned at the marker origin like siglusNode canvases",
+      "status": "killed",
+      "durationMs": 1220,
+      "killedBy": "✖ slice06 fallback: context-loss restore rebuilds the exact DOM-mode tree, styles, clips and animations (175.072667ms)"
+    },
+    {
+      "id": "wipe07.type10-pattern-row",
+      "file": "src/engines/siglus/wipe.ts",
+      "area": "wipe/native-types",
+      "description": "Corrupt the native type-10 16-byte stack pattern row (0x62789b)",
+      "status": "killed",
+      "durationMs": 1049,
+      "killedBy": "✖ type 10 native stack pattern; type 11 unchanged; added active types defined (18.050333ms)"
+    },
+    {
+      "id": "wipe07.type10-tile-clamp",
+      "file": "src/engines/siglus/wipe.ts",
+      "area": "wipe/native-types",
+      "description": "Clamp type-10 tile sizes to 64 instead of native 128 (tiler 0x650550)",
+      "status": "killed",
+      "durationMs": 1492,
+      "killedBy": "✖ type 10 native stack pattern; type 11 unchanged; added active types defined (126.579542ms)"
+    },
+    {
+      "id": "wipe07.softness-transfer-va",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/wipes",
+      "description": "Mis-cite the anemoi softness transfer VA 0x629540",
+      "status": "killed",
+      "durationMs": 4072,
+      "killedBy": "✖ PE pins: native anemoi wipe dispatch, softness transfer and stack patterns (196.198291ms)"
+    },
+    {
+      "id": "wipe07.type10-row-va",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/wipes",
+      "description": "Swap type-10 and type-11 stack pattern row VAs",
+      "status": "killed",
+      "durationMs": 2827,
+      "killedBy": "✖ PE pins: native anemoi wipe dispatch, softness transfer and stack patterns (20.601375ms)"
+    },
+    {
+      "id": "wipe07.corpus-type-301",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/wipes",
+      "description": "Drop type 301 from the corpus wipe-type census",
+      "status": "killed",
+      "durationMs": 3802,
+      "killedBy": "✖ corpus census: every commercial wipe type routes to a native GPU path (3.282041ms)"
+    },
+    {
+      "id": "wipe07.type2-instant",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/wipes",
+      "description": "Route native wipe type 2 through the procedural/fallback path",
+      "status": "killed",
+      "durationMs": 1932,
+      "killedBy": "✖ corpus census: every commercial wipe type routes to a native GPU path (16.568417ms)"
+    },
+    {
+      "id": "wipe07.mode-blind",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/wipes",
+      "description": "Drop blind mode membership for corpus type 150",
+      "status": "killed",
+      "durationMs": 1533,
+      "killedBy": "✖ corpus census: every commercial wipe type routes to a native GPU path (178.295292ms)"
+    },
+    {
+      "id": "wipe07.mode-scroll",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/wipes",
+      "description": "Drop scroll mode membership for corpus type 301",
+      "status": "killed",
+      "durationMs": 1312,
+      "killedBy": "✖ corpus census: every commercial wipe type routes to a native GPU path (159.615125ms)"
+    },
+    {
+      "id": "wipe07.type50-direction",
+      "file": "src/engines/siglus/wipe.ts",
+      "area": "wipe/native-types",
+      "description": "Read type-50 direction from option[0] instead of native option[1]",
+      "status": "killed",
+      "durationMs": 923,
+      "killedBy": "✖ added corpus families: direction/reverse polarity for 50/230/231/300/301 (61.068666ms)"
+    },
+    {
+      "id": "wipe07.type231-split-axis",
+      "file": "src/engines/siglus/wipe.ts",
+      "area": "wipe/native-types",
+      "description": "Force split/curtain types 230/231 onto the vertical axis",
+      "status": "killed",
+      "durationMs": 796,
+      "killedBy": "✖ added corpus families: direction/reverse polarity for 50/230/231/300/301 (1.632083ms)"
+    },
+    {
+      "id": "wipe07.type301-undefined",
+      "file": "src/engines/siglus/wipe.ts",
+      "area": "wipe/native-types",
+      "description": "Drop native type 301 from the special transition family switch",
+      "status": "killed",
+      "durationMs": 1367,
+      "killedBy": "✖ corpus census: every commercial wipe type routes to a native GPU path (95.555209ms)"
+    },
+    {
+      "id": "wipe07.type90-pattern-table",
+      "file": "src/engines/siglus/wipe.ts",
+      "area": "wipe/native-types",
+      "description": "Collapse 90/91/92 pattern table selection to a single table",
+      "status": "killed",
+      "durationMs": 1478,
+      "killedBy": "✖ type 10 native stack pattern; type 11 unchanged; added active types defined (402.287916ms)"
+    },
+    {
+      "id": "wipe07.type141-defined",
+      "file": "src/engines/siglus/wipe.ts",
+      "area": "wipe/native-types",
+      "description": "Drop quadrant-ramp variant type 141 from the switch",
+      "status": "killed",
+      "durationMs": 2740,
+      "killedBy": "✖ type 10 native stack pattern; type 11 unchanged; added active types defined (63.697334ms)"
+    },
+    {
+      "id": "wipe07.softness-negative",
+      "file": "src/engines/siglus/wipe.ts",
+      "area": "wipe/native-types",
+      "description": "Map negative softness to 1 instead of native 0 (0x61c210 / 0x629540)",
+      "status": "killed",
+      "durationMs": 2974,
+      "killedBy": "✖ softness table, slope/intercept and reverse polarity parity (0.871666ms)"
+    },
+    {
+      "id": "wipe07.slope-span",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/wipes",
+      "description": "Use 255 instead of native 254 as the mask softness slope span",
+      "status": "killed",
+      "durationMs": 2219,
+      "killedBy": "✖ softness slope/intercept and mask alpha follow the tex2_mask transfer (24.938542ms)"
+    },
+    {
+      "id": "wipe07.slope-sharp",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/wipes",
+      "description": "Shift the sharp mask slope constant 255 -> 254",
+      "status": "killed",
+      "durationMs": 1623,
+      "killedBy": "✖ softness slope/intercept and mask alpha follow the tex2_mask transfer (1.311292ms)"
+    },
+    {
+      "id": "shader08.normal-alpha-factor",
+      "file": "src/engines/siglus/webgl/shaders.ts",
+      "area": "webgl/shaders",
+      "description": "Square NORMAL destination alpha by reusing SRC_ALPHA on alpha",
+      "status": "killed",
+      "durationMs": 1649,
+      "killedBy": "✖ all five native blend modes expose correct RGB and separate straight-alpha factors (4.047875ms)"
+    },
+    {
+      "id": "shader08.add-alpha-factor",
+      "file": "src/engines/siglus/webgl/shaders.ts",
+      "area": "webgl/shaders",
+      "description": "Square ADD alpha coverage by using SRC_ALPHA instead of ONE",
+      "status": "killed",
+      "durationMs": 1431,
+      "killedBy": "✖ all five native blend modes expose correct RGB and separate straight-alpha factors (2.111875ms)"
+    },
+    {
+      "id": "shader08.revsub-alpha-factor",
+      "file": "src/engines/siglus/webgl/shaders.ts",
+      "area": "webgl/shaders",
+      "description": "Use SRC_ALPHA for REVSUBTRACT alpha instead of coverage ONE",
+      "status": "killed",
+      "durationMs": 1399,
+      "killedBy": "✖ all five native blend modes expose correct RGB and separate straight-alpha factors (3.090416ms)"
+    },
+    {
+      "id": "shader08.unpremultiply-shader",
+      "file": "src/engines/siglus/webgl/shaders.ts",
+      "area": "webgl/shaders",
+      "description": "Disable the FBO composite unpremultiply division in GLSL",
+      "status": "killed",
+      "durationMs": 1006,
+      "killedBy": "✖ composer mock GL: nested FBOs unpremultiply on resolve, coverage alpha, transparent clear, no culling (62.155625ms)"
+    },
+    {
+      "id": "shader08.unpremultiply-helper",
+      "file": "src/engines/siglus/webgl/shaders.ts",
+      "area": "webgl/shaders",
+      "description": "Drop the alpha divide in the unpremultiply CPU oracle",
+      "status": "killed",
+      "durationMs": 1206,
+      "killedBy": "✖ FBO unpremultiply avoids dark halos and double-multiplied alpha in nested groups (1.09525ms)"
+    },
+    {
+      "id": "shader08.alpha-test-float",
+      "file": "src/engines/siglus/webgl/shaders.ts",
+      "area": "webgl/shaders",
+      "description": "Quantize alpha before the GREATEREQUAL threshold (old oracle bug)",
+      "status": "killed",
+      "durationMs": 1240,
+      "killedBy": "✖ alpha test compares unquantized float alpha to ALPHAREF/255 (GREATEREQUAL) (8.467916ms)"
+    },
+    {
+      "id": "shader08.effect-tone-adopt",
+      "file": "src/engines/siglus/webgl/shaders.ts",
+      "area": "webgl/shaders",
+      "description": "Stop adopting toneCurveNo (+0x84) when child is unset",
+      "status": "killed",
+      "durationMs": 1463,
+      "killedBy": "✖ 0x637ef0 fold ordering, saturating clamping and tone/blend adoption (3.002958ms)"
+    },
+    {
+      "id": "shader08.effect-blend-adopt",
+      "file": "src/engines/siglus/webgl/shaders.ts",
+      "area": "webgl/shaders",
+      "description": "Stop adopting blend (+0x98) when child is 0/NORMAL",
+      "status": "killed",
+      "durationMs": 1304,
+      "killedBy": "✖ 0x637ef0 fold ordering, saturating clamping and tone/blend adoption (52.848541ms)"
+    },
+    {
+      "id": "shader08.tint-rate-screen",
+      "file": "src/engines/siglus/webgl/shaders.ts",
+      "area": "webgl/shaders",
+      "description": "Overwrite colorRate instead of screen-blending it in 0x637ef0",
+      "status": "killed",
+      "durationMs": 1096,
+      "killedBy": "✖ 0x637ef0 fold ordering, saturating clamping and tone/blend adoption (0.92625ms)"
+    },
+    {
+      "id": "composer08.composite-unpremultiply",
+      "file": "src/engines/siglus/webgl/composer.ts",
+      "area": "webgl/composer",
+      "description": "Do not unpremultiply the FBO texture on dst_clip group resolve",
+      "status": "killed",
+      "durationMs": 2492,
+      "killedBy": "✖ composer mock GL: nested FBOs unpremultiply on resolve, coverage alpha, transparent clear, no culling (10.757792ms)"
+    },
+    {
+      "id": "composer08.unpremultiply-state",
+      "file": "src/engines/siglus/webgl/composer.ts",
+      "area": "webgl/composer",
+      "description": "Drop the per-quad unpremultiply state flag",
+      "status": "killed",
+      "durationMs": 1976,
+      "killedBy": "✖ composer mock GL: nested FBOs unpremultiply on resolve, coverage alpha, transparent clear, no culling (17.379833ms)"
+    },
+    {
+      "id": "composer08.group-clear-alpha",
+      "file": "src/engines/siglus/webgl/composer.ts",
+      "area": "webgl/composer",
+      "description": "Clear dst_clip FBOs opaque instead of transparent [0,0,0,0]",
+      "status": "killed",
+      "durationMs": 1472,
+      "killedBy": "✖ dst_clip group renders into a pooled FBO, composites fullscreen, and reuses the entry (1.949583ms)"
+    },
+    {
+      "id": "composer08.cull-disable",
+      "file": "src/engines/siglus/webgl/composer.ts",
+      "area": "webgl/composer",
+      "description": "Stop disabling face culling for mirrored/3D-tilted sprites",
+      "status": "killed",
+      "durationMs": 1831,
+      "killedBy": "✖ composer mock GL: nested FBOs unpremultiply on resolve, coverage alpha, transparent clear, no culling (13.85275ms)"
+    },
+    {
+      "id": "composer08.depth-disable",
+      "file": "src/engines/siglus/webgl/composer.ts",
+      "area": "webgl/composer",
+      "description": "Stop disabling depth test for painter-ordered stage draws",
+      "status": "killed",
+      "durationMs": 2335,
+      "killedBy": "✖ composer mock GL: nested FBOs unpremultiply on resolve, coverage alpha, transparent clear, no culling (3.741417ms)"
+    },
+    {
+      "id": "composer08.resolve-blend-adopt",
+      "file": "src/engines/siglus/webgl/composer.ts",
+      "area": "webgl/composer",
+      "description": "Ignore adopted overlay blend +0x98 in drawQuad",
+      "status": "killed",
+      "durationMs": 1097,
+      "killedBy": "✖ composer mock GL: nested FBOs unpremultiply on resolve, coverage alpha, transparent clear, no culling (9.108458ms)"
+    },
+    {
+      "id": "transform08.project-behind-w",
+      "file": "src/engines/siglus/webgl/transforms.ts",
+      "area": "webgl/transforms",
+      "description": "Project w<0 points behind the eye instead of returning null",
+      "status": "killed",
+      "durationMs": 888,
+      "killedBy": "✖ 3D projection rejects w <= 0 (behind eye) instead of mirroring near-plane corners (2.506916ms)"
+    },
+    {
+      "id": "transform08.record-tone-adopt",
+      "file": "src/engines/siglus/webgl/transforms.ts",
+      "area": "webgl/transforms",
+      "description": "Stop adopting parent toneCurveNo when child is unset",
+      "status": "killed",
+      "durationMs": 765,
+      "killedBy": "✖ compose record carries tonecurve/blend adoption and Z-sort is descending for childSortType 1 (4.826417ms)"
+    },
+    {
+      "id": "transform08.record-blend-adopt",
+      "file": "src/engines/siglus/webgl/transforms.ts",
+      "area": "webgl/transforms",
+      "description": "Stop adopting parent blend dword when child blend is 0/NORMAL",
+      "status": "killed",
+      "durationMs": 415,
+      "killedBy": "✖ compose record carries tonecurve/blend adoption and Z-sort is descending for childSortType 1 (2.002417ms)"
+    },
+    {
+      "id": "vram09.tc-lazy-loss-invalidate",
+      "file": "src/engines/siglus/webgl/texture-cache.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "A lazily detected context loss must invalidate every cache record before throwing so stale textures never survive restore",
+      "status": "killed",
+      "durationMs": 675,
+      "killedBy": "✖ lazy context loss invalidates cache lookups and the tonecurve memo fast path immediately (2.262625ms)"
+    },
+    {
+      "id": "vram09.tc-tone-assert-usable",
+      "file": "src/engines/siglus/webgl/texture-cache.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "The byte-identical tonecurve LUT memo fast path must check liveness before returning a cached handle",
+      "status": "killed",
+      "durationMs": 609,
+      "killedBy": "✖ lazy context loss invalidates cache lookups and the tonecurve memo fast path immediately (1.425667ms)"
+    },
+    {
+      "id": "vram09.tc-tone-memo-inplace-delete",
+      "file": "src/engines/siglus/webgl/texture-cache.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "A generic in-place texture update must invalidate the tonecurve LUT byte memo for that key",
+      "status": "killed",
+      "durationMs": 828,
+      "killedBy": "✖ tonecurve LUT memo invalidates on generic update/eviction/context loss and never returns stale handles (1.538042ms)"
+    },
+    {
+      "id": "vram09.tc-create-entry-cleanup",
+      "file": "src/engines/siglus/webgl/texture-cache.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "A failed texture upload after createTexture must delete the just-allocated GL texture",
+      "status": "killed",
+      "durationMs": 641,
+      "killedBy": "✖ texture allocation failure cleans up the new texture and preserves the existing entry (1.388709ms)"
+    },
+    {
+      "id": "vram09.tc-unpin-drain",
+      "file": "src/engines/siglus/webgl/texture-cache.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "Releasing the last pin must drain a temporarily over-budget working set back to the exact budget",
+      "status": "killed",
+      "durationMs": 777,
+      "killedBy": "✖ cache unpin drains a temporarily over-budget pinned working set to the exact budget (0.633334ms)"
+    },
+    {
+      "id": "vram09.tc-get-sync-loss",
+      "file": "src/engines/siglus/webgl/texture-cache.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "Cache get() must lazily detect a lost context and drop stale records instead of returning dead handles",
+      "status": "killed",
+      "durationMs": 777,
+      "killedBy": "✖ tonecurve LUT memo invalidates on generic update/eviction/context loss and never returns stale handles (3.919583ms)"
+    },
+    {
+      "id": "vram09.tc-has-sync-loss",
+      "file": "src/engines/siglus/webgl/texture-cache.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "Cache has() must lazily detect a lost context and report stale keys as absent",
+      "status": "killed",
+      "durationMs": 616,
+      "killedBy": "✖ lazy context loss invalidates cache lookups and the tonecurve memo fast path immediately (1.02425ms)"
+    },
+    {
+      "id": "vram09.composer-resize-purge",
+      "file": "src/engines/siglus/webgl/composer.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "Changing the stage width/height must eagerly invalidate off-size pooled FBOs",
+      "status": "killed",
+      "durationMs": 614,
+      "killedBy": "✖ compositor stage resize purges pooled FBOs and a group composite failure releases its entry (5.648917ms)"
+    },
+    {
+      "id": "vram09.composer-group-release",
+      "file": "src/engines/siglus/webgl/composer.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "A dst_clip group composite failure must still release its pooled FBO entry",
+      "status": "killed",
+      "durationMs": 412,
+      "killedBy": "✖ VRAM stress: 320 rendered scenes with tight texture cache, nested FBO groups and resizes leak nothing (4.257084ms)"
+    },
+    {
+      "id": "vram09.composer-lazy-setup-cleanup",
+      "file": "src/engines/siglus/webgl/composer.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "A failed lazy post-restore setup must clean up partial program/VAO/buffer/texture objects",
+      "status": "killed",
+      "durationMs": 599,
+      "killedBy": "✖ compositor lazy post-restore setup failure cleans up every partial GL object (2.163417ms)"
+    },
+    {
+      "id": "vram09.wipes-lazy-loss-invalidate",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "A lazily detected lost context must invalidate wipe-presenter records before throwing",
+      "status": "killed",
+      "durationMs": 627,
+      "killedBy": "✖ wipe presenter lazily detects context loss, drops stale records and rebuilds fresh GL objects (1.986625ms)"
+    },
+    {
+      "id": "vram09.wipes-back-page-cleanup",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "A failed back-page FBO allocation must delete the already-created front page",
+      "status": "killed",
+      "durationMs": 710,
+      "killedBy": "✖ wipe presenter bounds custom mask cache and cleans partial pair/mask/setup failures (3.210667ms)"
+    },
+    {
+      "id": "vram09.wipes-mask-upload-cleanup",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "A failed wipe mask texImage must delete the just-allocated mask texture",
+      "status": "killed",
+      "durationMs": 727,
+      "killedBy": "✖ wipe presenter bounds custom mask cache and cleans partial pair/mask/setup failures (2.552458ms)"
+    },
+    {
+      "id": "vram09.wipes-custom-mask-bounded",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "Custom wipe masks must participate in the bounded mask cache eviction",
+      "status": "killed",
+      "durationMs": 568,
+      "killedBy": "✖ wipe presenter bounds custom mask cache and cleans partial pair/mask/setup failures (2.362667ms)"
+    },
+    {
+      "id": "vram09.wipes-setup-partial-cleanup",
+      "file": "src/engines/siglus/webgl/wipes.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "A partial wipe setup failure must delete an already-created VAO",
+      "status": "killed",
+      "durationMs": 344,
+      "killedBy": "✖ wipe presenter bounds custom mask cache and cleans partial pair/mask/setup failures (2.797125ms)"
+    },
+    {
+      "id": "vram09.display-restored-handler",
+      "file": "src/engines/siglus/display-webgl.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "The display must re-present the remembered scene on webglcontextrestored to resume stopped loops",
+      "status": "killed",
+      "durationMs": 315,
+      "killedBy": "✖ display repeated context losses mid-animation and mid-quake recover cleanly and dispose every listener (9.079792ms)"
+    },
+    {
+      "id": "vram09.display-wipe-presenter-reuse",
+      "file": "src/engines/siglus/display-webgl-wipes.ts",
+      "area": "webgl/vram-lifecycle",
+      "description": "A context-lost wipe presenter must be reused rather than replaced and leaking its canvas listeners",
+      "status": "killed",
+      "durationMs": 322,
+      "killedBy": "✖ display mid-wipe context loss/restore reuses the same wipe presenter and leaks nothing (7.354208ms)"
     }
   ]
 }

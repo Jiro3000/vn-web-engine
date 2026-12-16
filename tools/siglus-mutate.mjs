@@ -15224,7 +15224,7 @@ export function runSingleMutant(mutant, workDir, {timeoutMs = 20000} = {}) {
   }
 }
 
-export function runMutationSuite({ids = null, force = false, timeoutMs = 20000} = {}) {
+export function runMutationSuite({ids = null, force = false, timeoutMs = 60000} = {}) {
   // Compute suite + source fingerprint for resumable caching
   const testFingerprint = sha256(
     FAST_SIGLUS_TESTS.map((f) => `${f}:${sha256(fs.readFileSync(path.join(REPO_ROOT, f)))}`).join(

@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-16T21:37:03.511Z",
+  "generatedAt": "2026-12-16T23:27:26.473Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
