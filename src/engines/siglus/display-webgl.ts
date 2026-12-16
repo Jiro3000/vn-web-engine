@@ -3320,9 +3320,14 @@ export function siglusWebGlSurfaceLive(state: SiglusDisplayWebGlState): boolean 
  * limit are rendered for the snapshot: the filtered scene draws to
  * the canvas, is captured (capture writer 0x66ce20 order), and the
  * full live scene is immediately re-rendered so the visible stage
- * never changes. When every presented object is within the limit
- * (or a GPU wipe composite is on screen, where the wipe frame
- * itself is the capture), the plain framebuffer snapshot is used.
+ * never changes. The filter prunes recursively — a child above the
+ * limit is excluded (with its subtree) even under a below-limit
+ * parent, exactly like the DOM capture include in `captureStage`
+ * (per-element `siglusDrawOrder` test, subtree pruned at the first
+ * excluded element) — without mutating the live objects. When every
+ * presented object (children included) is within the limit (or a GPU
+ * wipe composite is on screen, where the wipe frame itself is the
+ * capture), the plain framebuffer snapshot is used.
  */
 export function siglusCaptureWebGlCanvas(
   state: SiglusDisplayWebGlState,
@@ -3336,12 +3341,41 @@ export function siglusCaptureWebGlCanvas(
     const target = canvas ?? document.createElement('canvas');
     const objects = state.webglObjects;
     if (limit && !state.webglWipe && objects?.length) {
-      const filtered = objects.filter((object) => {
+      const withinLimit = (object: DrawObject): boolean => {
         const order = object.order ?? 0;
         const layer = object.layer ?? 0;
         return order < limit[0] || (order === limit[0] && layer <= limit[1]);
-      });
-      if (filtered.length !== objects.length) {
+      };
+      // Recursive prune mirroring the DOM capture include: excluded
+      // objects drop their whole subtree; kept objects keep identity
+      // unless a descendant was pruned (shallow copy, live tree intact).
+      let prunedAny = false;
+      const pruneForLimit = (object: DrawObject): DrawObject | undefined => {
+        if (!withinLimit(object)) {
+          prunedAny = true;
+          return undefined;
+        }
+        if (!object.children?.size) return object;
+        let changed = false;
+        const children = new Map<number, DrawObject>();
+        for (const [slot, child] of object.children) {
+          const kept = pruneForLimit(child);
+          if (kept === undefined) changed = true;
+          else {
+            children.set(slot, kept);
+            if (kept !== child) changed = true;
+          }
+        }
+        if (!changed) return object;
+        prunedAny = true;
+        return {...object, children};
+      };
+      const filtered: DrawObject[] = [];
+      for (const object of objects) {
+        const kept = pruneForLimit(object);
+        if (kept !== undefined) filtered.push(kept);
+      }
+      if (prunedAny) {
         const now = nowOf(state);
         try {
           renderWebGlSceneInternal(state, presenter, filtered, state.webglBackground, now, null);
