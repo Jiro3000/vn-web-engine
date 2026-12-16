@@ -12,6 +12,8 @@ import type {NwaRequest} from './nwa-worker.js';
 
 export class MissingSiglusVoiceError extends Error {}
 
+export class MissingSiglusSoundError extends Error {}
+
 export function readSiglusBgmTable(config: ReadonlyMap<string, string>): Map<string, string[]> {
   const table = new Map<string, string[]>();
   for (const [key, value] of config) {
@@ -397,7 +399,7 @@ export class SiglusAudio {
       const file = this.files.get(`${path}.${extension}`);
       if (file) return this.decodeSound(file, extension, readSourceRate);
     }
-    throw new Error(`Missing Siglus sound ${path}`);
+    throw new MissingSiglusSoundError(`Missing Siglus sound ${path}`);
   }
 
   private loadBgm(name: string, loop: boolean): Promise<BufferedBgm>;
@@ -659,6 +661,16 @@ export class SiglusAudio {
       if (this.closed || this.pendingPlayback.get('bgm') !== request) return;
       this.stop('bgm', fade);
       this.preparedBgm = track;
+    } catch (error) {
+      // Native branch-open leaf 0x611200 reports a missing sound file by
+      // returning false; the play leaf 0x60dba0 tests the result at
+      // 0x60dcab and jumps to its cleanup tail 0x60dcf9 with no branch
+      // installed and no fault. Awaited ready/restore callers mirror
+      // that silence (fire-and-forget bgmStart already swallows), while
+      // a same-named stale prepared branch is dropped so a later resume
+      // cannot replay it under the missing track's name.
+      if (!(error instanceof MissingSiglusSoundError)) throw error;
+      if (this.preparedBgm?.name.toLowerCase() === name.toLowerCase()) this.preparedBgm = undefined;
     } finally {
       if (this.pendingPlayback.get('bgm') === request) this.pendingPlayback.delete('bgm');
     }
@@ -881,8 +893,13 @@ export class SiglusAudio {
       // Native loader (existing TS note): saved countdown selects the
       // source, then opens at the saved cursor with zero delay.
       await this.readyBgm(checkpoint.name, checkpoint.loop);
-      const track = this.preparedBgm;
-      this.preparedBgm = undefined;
+      // A missing track prepares nothing (native open false -> cleanup
+      // tail 0x60dcf9); never replay a differently-named stale branch.
+      const track =
+        this.preparedBgm?.name.toLowerCase() === checkpoint.name.toLowerCase()
+          ? this.preparedBgm
+          : undefined;
+      if (track) this.preparedBgm = undefined;
       if (track)
         this.playBgmTrack(
           {...track, start: checkpoint.resumeStartSec ?? track.start},
@@ -893,17 +910,32 @@ export class SiglusAudio {
     }
     if (checkpoint.ready) {
       await this.readyBgm(checkpoint.name, checkpoint.loop);
-      if (checkpoint.startSec !== undefined && this.preparedBgm)
+      if (
+        checkpoint.startSec !== undefined &&
+        this.preparedBgm?.name.toLowerCase() === checkpoint.name.toLowerCase()
+      )
         this.preparedBgm = {...this.preparedBgm, start: checkpoint.startSec};
     } else if (checkpoint.startSec !== undefined) {
       // Playing branch with a folded cursor: reopen at the saved cursor
       // (same loader path as the resume-delay branch above), not at the
       // configured track start.
       await this.readyBgm(checkpoint.name, checkpoint.loop);
-      const track = this.preparedBgm;
-      this.preparedBgm = undefined;
+      const track =
+        this.preparedBgm?.name.toLowerCase() === checkpoint.name.toLowerCase()
+          ? this.preparedBgm
+          : undefined;
+      if (track) this.preparedBgm = undefined;
       if (track) this.playBgmTrack({...track, start: checkpoint.startSec}, 0, 0);
-    } else await this.bgm(checkpoint.name, checkpoint.loop);
+    } else {
+      try {
+        await this.bgm(checkpoint.name, checkpoint.loop);
+      } catch (error) {
+        // Checkpoints captured while a missing track's load was pending
+        // name a file that does not exist; the native loader's failed
+        // open (0x611200 false) restores silence, not a fault.
+        if (!(error instanceof MissingSiglusSoundError)) throw error;
+      }
+    }
   }
 
   async prefetchVoice(id: number): Promise<void> {
@@ -913,8 +945,15 @@ export class SiglusAudio {
 
   async prefetchSound(name: string, music: boolean): Promise<void> {
     if (this.closed) return;
-    if (music) await this.loadBgm(name, true, undefined, true);
-    else await this.effectBuffer(name);
+    try {
+      if (music) await this.loadBgm(name, true, undefined, true);
+      else await this.effectBuffer(name);
+    } catch (error) {
+      // Speculative prefetch of an unshipped asset (e.g. a Gameexe BGM
+      // entry with no file, or a BGM_LIST.dbs template row) is silent,
+      // mirroring the native branch-open false -> cleanup-tail path.
+      if (!(error instanceof MissingSiglusSoundError)) throw error;
+    }
   }
 
   voiceStart(

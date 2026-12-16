@@ -71,6 +71,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-hoshiori-pe-all-scenes.test.mjs',
   'tests/siglus-ginharu-all-scenes.test.mjs',
   'tests/siglus-tsukikana-all-scenes.test.mjs',
+  'tests/siglus-ssr-all-scenes.test.mjs',
   'tests/siglus-audio-dispatch.test.mjs',
   'tests/siglus-audio-lifecycle-equivalence.test.mjs',
   'tests/siglus-cursor-shortcuts.test.mjs',
@@ -13706,6 +13707,119 @@ export const MUTATION_CATALOG = [
     description: 'Zero height is invalid G00 data (decoder pixelBytes throws for height<=0); relaxing to height<0 lets a zero-height header pass validation',
     target: 'if (width <= 0 || height <= 0 || width * height > 67_108_864)',
     replacement: 'if (width <= 0 || height < 0 || width * height > 67_108_864)',
+  },
+  {
+    id: 'p9s.ready-missing-rethrows',
+    file: 'src/engines/siglus/audio.ts',
+    area: 'audio/bgm-ready-missing',
+    description: 'Native branch-open 0x611200 false -> play leaf je 0x60dcf9 cleanup tail: awaited readyBgm on an unshipped Gameexe track (SSR bgm134 template entries) must resolve silently; rethrowing faults the $bgm.ready dispatch (member 16/17)',
+    target:
+      "if (!(error instanceof MissingSiglusSoundError)) throw error;\n      if (this.preparedBgm?.name.toLowerCase() === name.toLowerCase()) this.preparedBgm = undefined;",
+    replacement:
+      "throw error;\n      if (this.preparedBgm?.name.toLowerCase() === name.toLowerCase()) this.preparedBgm = undefined;",
+  },
+  {
+    id: 'p9s.ready-missing-keeps-stale',
+    file: 'src/engines/siglus/audio.ts',
+    area: 'audio/bgm-ready-missing',
+    description: 'A failed ready of the same name must drop the stale prepared branch, otherwise restore/resume replays it at the missing track cursor; disabling the clear keeps bgmCheckpoint ready after the file vanished',
+    target:
+      'if (this.preparedBgm?.name.toLowerCase() === name.toLowerCase()) this.preparedBgm = undefined;',
+    replacement:
+      'if (false) this.preparedBgm = undefined;',
+  },
+  {
+    id: 'p9s.restore-missing-rethrows',
+    file: 'src/engines/siglus/audio.ts',
+    area: 'audio/bgm-restore-missing',
+    description: 'Checkpoints captured while a missing track load was pending name an unshipped file; native loader open-false restores silence. Rethrowing in the plain-loop restore branch faults save loading',
+    target:
+      "// open (0x611200 false) restores silence, not a fault.\n        if (!(error instanceof MissingSiglusSoundError)) throw error;",
+    replacement: "// open (0x611200 false) restores silence, not a fault.\n        throw error;",
+  },
+  {
+    id: 'p9s.restore-resume-stale-guard',
+    file: 'src/engines/siglus/audio.ts',
+    area: 'audio/bgm-restore-missing',
+    description: 'Resume-delay restore must only consume a prepared branch whose name matches the checkpoint; taking any prepared branch replays the previous track at the missing track resume cursor',
+    target:
+      "// tail 0x60dcf9); never replay a differently-named stale branch.\n      const track =\n        this.preparedBgm?.name.toLowerCase() === checkpoint.name.toLowerCase()\n          ? this.preparedBgm\n          : undefined;",
+    replacement:
+      "// tail 0x60dcf9); never replay a differently-named stale branch.\n      const track =\n        true\n          ? this.preparedBgm\n          : undefined;",
+  },
+  {
+    id: 'p9s.prefetch-missing-rethrows',
+    file: 'src/engines/siglus/audio.ts',
+    area: 'audio/bgm-prefetch-missing',
+    description: 'Speculative prefetch of unshipped BGM/SE assets is silent (native open-false cleanup); rethrowing MissingSiglusSoundError faults the scene-runner preload path for template BGM entries',
+    target:
+      "// entry with no file, or a BGM_LIST.dbs template row) is silent,\n      // mirroring the native branch-open false -> cleanup-tail path.\n      if (!(error instanceof MissingSiglusSoundError)) throw error;",
+    replacement:
+      "// entry with no file, or a BGM_LIST.dbs template row) is silent,\n      // mirroring the native branch-open false -> cleanup-tail path.\n      throw error;",
+  },
+  {
+    id: 'p9s.losound-generic-error',
+    file: 'src/engines/siglus/audio.ts',
+    area: 'audio/bgm-ready-missing',
+    description: 'Missing sound files raise the dedicated MissingSiglusSoundError so awaited ready/restore/prefetch can distinguish absence from decode corruption; a generic Error escapes every tolerance catch',
+    target: "throw new MissingSiglusSoundError(`Missing Siglus sound ${path}`);",
+    replacement: "throw new Error(`Missing Siglus sound ${path}`);",
+  },
+  {
+    id: 'p9s.bgm-table-regex-case',
+    file: 'src/engines/siglus/audio.ts',
+    area: 'audio/bgm-table',
+    description: 'Gameexe BGM registrations are exactly BGM.<digits> keys (case-sensitive scan); a case-insensitive regex admits lowercase bgm.nnn junk keys into the track table',
+    target: "if (!/^BGM\\.\\d+$/.test(key)) continue;",
+    replacement: "if (!/^bgm\\.\\d+$/i.test(key)) continue;",
+  },
+  {
+    id: 'p9s.bgm-table-name-field',
+    file: 'src/engines/siglus/audio.ts',
+    area: 'audio/bgm-table',
+    description: 'The track name is Gameexe field 0 (display name quoted), while field 1 is the file stem; keying the table by field 1 merges distinct tracks sharing a file and loses the script-visible name',
+    target: "const name = value.split('\"')[1]?.toLowerCase();",
+    replacement: "const name = value.split(',')[1]?.split('\"')[1]?.toLowerCase();",
+  },
+  {
+    id: 'p9s.hasbgmtrack-always',
+    file: 'src/engines/siglus/audio.ts',
+    area: 'audio/bgm-table',
+    description: 'hasBgmTrack gates the music-room listened record to Gameexe-registered tracks; always-true records BGM_LIST.dbs template rows (BGM37/91/100...) that were never playable',
+    target: 'return this.bgmTable.has(name.toLowerCase());',
+    replacement: 'return true;',
+  },
+  {
+    id: 'p9s.bgmrange-loopneg-zero',
+    file: 'src/engines/siglus/audio.ts',
+    area: 'audio/bgm-range',
+    description: 'Gameexe loop end -1 means loop to the decoded duration (whole-track loop); mapping it to 0 collapses loopEnd and silences the tail of every -1 track (SSR template entries bgm101 etc.)',
+    target: 'const loopEnd = end < 0 ? duration : Math.min(duration, end / sourceRate);',
+    replacement: 'const loopEnd = end < 0 ? 0 : Math.min(duration, end / sourceRate);',
+  },
+  {
+    id: 'p9s.composite-pattern-default',
+    file: 'src/engines/siglus/text-layout.ts',
+    area: 'graphics/composite-spec',
+    description: 'Composite layer pattern defaults to cut 0 when omitted (and explicit +0 parses to 0); defaulting to 1 selects the wrong cut for patternless layers in shipped specs like CG_MR18_BASE|...|cg_mr18_face2(0,0,+0)',
+    target: 'pattern: Number(layer[4] ?? 0),',
+    replacement: 'pattern: Number(layer[4] ?? 1),',
+  },
+  {
+    id: 'p9s.graphic-missing-throws',
+    file: 'src/engines/siglus/display-graphics.ts',
+    area: 'graphics/missing-asset',
+    description: 'Native album load 0x636220 returns an empty album for missing G00 assets, so siglusObjectGraphic yields undefined; rethrowing faults scenes referencing unshipped graphics (ny_effects _ny_ef01)',
+    target: 'if (error instanceof MissingSiglusImageError) return undefined;',
+    replacement: 'if (error instanceof MissingSiglusImageError) throw error;',
+  },
+  {
+    id: 'p9s.mask-missing-throws',
+    file: 'src/engines/siglus/display-masks.ts',
+    area: 'graphics/missing-mask',
+    description: 'A missing mask graphic keeps the slot entry (name updated, position retained, no url) so the sprite stays DOM-owned; skipping the tolerant branch rethrows and faults ny_effects mask sets',
+    target: 'if (error instanceof MissingSiglusImageError) {',
+    replacement: 'if (error instanceof MissingSiglusImageError && slot < 0) {',
   },
 ];
 

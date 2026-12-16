@@ -326,7 +326,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -379,7 +379,7 @@
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd"
         },
         "binaryHashes": {
@@ -1150,7 +1150,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -1685,7 +1685,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -1728,7 +1728,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -1770,7 +1770,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -1801,7 +1801,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -2008,7 +2008,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -2813,7 +2813,7 @@
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -3134,7 +3134,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/system-commands.ts": "d089b0da8bedc29a0c73b5898ca09d32f9acda6074bddce7fff5dc4da2a33276",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
@@ -3291,7 +3291,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
@@ -3328,7 +3328,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
@@ -3368,7 +3368,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
@@ -3464,7 +3464,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -3557,7 +3557,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
@@ -3684,7 +3684,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -4771,7 +4771,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -4971,7 +4971,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
@@ -6497,7 +6497,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -6901,7 +6901,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -7440,7 +7440,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
@@ -9533,7 +9533,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -9595,7 +9595,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -9764,7 +9764,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -9867,7 +9867,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -10122,7 +10122,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -14546,7 +14546,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -17986,7 +17986,7 @@
         },
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -22407,7 +22407,7 @@
         },
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -24778,7 +24778,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -31683,7 +31683,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -32873,7 +32873,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -32920,7 +32920,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -33009,7 +33009,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
@@ -41111,7 +41111,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -43639,7 +43639,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -43809,7 +43809,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -45504,7 +45504,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -45656,7 +45656,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -45696,7 +45696,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -53636,7 +53636,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -53668,7 +53668,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -53718,7 +53718,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -53919,7 +53919,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -53967,7 +53967,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -54014,7 +54014,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -54061,7 +54061,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -54108,7 +54108,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -54252,7 +54252,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -54292,7 +54292,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -54337,7 +54337,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -54378,7 +54378,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -62249,7 +62249,7 @@
         },
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -64827,7 +64827,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -64868,7 +64868,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -64900,7 +64900,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -64932,7 +64932,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -64964,7 +64964,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -65001,7 +65001,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
         "dependencyHashes": {
@@ -65258,7 +65258,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4"
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -65371,7 +65371,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/vm.ts": "742bad6bb9ef93c272dc3c113c0e2c1ab37826789992205a5572e4a02ad812f8"
         },
         "binaryHashes": {
@@ -79557,7 +79557,7 @@
         "sourceReviewedAt": "2026-12-15",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435"
         },
@@ -106652,7 +106652,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -106700,7 +106700,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -106752,7 +106752,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -106797,7 +106797,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -106842,7 +106842,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -106887,7 +106887,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -106932,7 +106932,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -107678,7 +107678,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -107726,7 +107726,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -107774,7 +107774,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -120882,7 +120882,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -120927,7 +120927,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -121823,7 +121823,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
@@ -121875,7 +121875,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
-          "src/engines/siglus/audio.ts": "f9b4c1baf8d977b044f8ca9fe9765336d6d172dc4e18fb7053bf5a7bc5d396a4",
+          "src/engines/siglus/audio.ts": "b867c854730be455afc2f48b58616a3a68ce38807f9e9876b30f08403ee974ea",
           "src/engines/siglus/audio-dispatch.ts": "ae45b5389e11465762fd301b017bd45aaaac6a8011f74cb540f32fad9f2010cd",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
