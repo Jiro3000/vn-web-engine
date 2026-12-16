@@ -66,6 +66,100 @@ let nextGlyph = 0;
 let depth = 0;
 let presentationReplay = false;
 
+const finite = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+function storageByteLength(storage: RasterTextStorage | null | undefined): number | null {
+  if (!storage || typeof storage !== 'object') return null;
+  const length = (storage as {byteLength?: unknown}).byteLength;
+  if (typeof length === 'number') return Number.isSafeInteger(length) && length >= 0 ? length : null;
+  let bytes: unknown;
+  try {
+    bytes = storage.bytes;
+  } catch {
+    return null;
+  }
+  return bytes instanceof Uint8Array ? bytes.length : null;
+}
+
+function validBitmap(bitmap: RasterTextBitmap): boolean {
+  if (!bitmap || typeof bitmap !== 'object') return false;
+  const length = storageByteLength(bitmap.storage);
+  if (length === null) return false;
+  const {offset, stride, bytesPerPixel, width, height} = bitmap;
+  if (
+    !Number.isSafeInteger(offset) ||
+    !Number.isSafeInteger(stride) ||
+    !Number.isSafeInteger(bytesPerPixel) ||
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height)
+  )
+    return false;
+  if (offset < 0 || stride <= 0 || bytesPerPixel <= 0 || width <= 0 || height <= 0) return false;
+  const rowBytes = width * bytesPerPixel;
+  if (!Number.isSafeInteger(rowBytes) || stride < rowBytes) return false;
+  const end = offset + (height - 1) * stride + rowBytes;
+  return Number.isSafeInteger(end) && end <= length;
+}
+
+function bitmapBytes(bitmap: RasterTextBitmap): Uint8Array | null {
+  if (!validBitmap(bitmap)) return null;
+  let bytes: unknown;
+  try {
+    bytes = bitmap.storage!.bytes;
+  } catch {
+    return null;
+  }
+  return bytes instanceof Uint8Array ? bytes : null;
+}
+
+function finiteRect(rect: unknown): rect is Rect {
+  return (
+    !!rect &&
+    typeof rect === 'object' &&
+    finite((rect as Rect).x) &&
+    finite((rect as Rect).y) &&
+    finite((rect as Rect).width) &&
+    finite((rect as Rect).height) &&
+    (rect as Rect).width >= 0 &&
+    (rect as Rect).height >= 0
+  );
+}
+
+function sanitizeOutline(outline: unknown): TextOutline | undefined {
+  if (!outline || typeof outline !== 'object') return undefined;
+  const value = outline as TextOutline;
+  if (
+    !finite(value.radiusX) ||
+    !finite(value.radiusY) ||
+    value.radiusX < 0 ||
+    value.radiusY < 0 ||
+    !finite(value.color) ||
+    !finite(value.alpha)
+  )
+    return undefined;
+  if (
+    value.weights !== undefined &&
+    (!Array.isArray(value.weights) || !value.weights.every((weight) => finite(weight)))
+  )
+    return undefined;
+  return value;
+}
+
+function sanitizeShadows(shadows: unknown): readonly TextShadow[] | undefined {
+  if (!Array.isArray(shadows)) return undefined;
+  const valid = shadows.filter(
+    (shadow): shadow is TextShadow =>
+      !!shadow &&
+      typeof shadow === 'object' &&
+      finite(shadow.x) &&
+      finite(shadow.y) &&
+      finite(shadow.color) &&
+      finite(shadow.alpha),
+  );
+  return valid.length === shadows.length ? shadows : valid;
+}
+
 /** Clips may differ while one semantic glyph retains the same identity/geometry. */
 export function rasterTextGlyphKey(g: RasterTextGlyph): string {
   return JSON.stringify([g.flow ?? null, g.id, g.x, g.y, g.width, g.height]);
@@ -120,21 +214,38 @@ function removeRegion(plane: Plane, region: Rect): void {
   if (kept) plane.glyphs = kept;
 }
 function ensure(bitmap: RasterTextBitmap): Plane | undefined {
-  if (!bitmap.storage || !bitmap.stride || !bitmap.bytesPerPixel) return;
-  let plane = planes.get(bitmap.storage);
+  if (!validBitmap(bitmap)) return;
+  const storage = bitmap.storage;
+  if (!storage || typeof storage.cloneRange !== 'function') return;
+  let plane = planes.get(storage);
   if (!plane) {
     // cloneRange preserves the engine's initialization/liveness semantics.
     depth++;
     try {
+      let bytes: unknown, blank: RasterTextStorage | undefined;
+      try {
+        bytes = storage.bytes;
+        if (!(bytes instanceof Uint8Array)) return;
+        blank = storage.cloneRange(0, bytes.length);
+      } catch {
+        return;
+      }
+      if (
+        !blank ||
+        typeof blank !== 'object' ||
+        !(blank.bytes instanceof Uint8Array) ||
+        blank.bytes.length !== bytes.length
+      )
+        return;
       plane = {
         bitmap: {...bitmap, offset: 0},
-        blank: bitmap.storage.cloneRange(0, bitmap.storage.bytes.length),
+        blank,
         glyphs: [],
         clearedBytes: 0,
         receivedText: false,
         differenceByte: -1,
       };
-      planes.set(bitmap.storage, plane);
+      planes.set(storage, plane);
     } finally {
       depth--;
     }
@@ -194,7 +305,8 @@ function retireClearedPlane(bitmap: RasterTextBitmap, plane: Plane): void {
 }
 
 export function readRasterText(bitmap: RasterTextBitmap): RasterTextGlyph[] {
-  const plane = bitmap.storage && planes.get(bitmap.storage);
+  if (!validBitmap(bitmap)) return [];
+  const plane = planes.get(bitmap.storage!);
   if (!plane) return [];
   const [x, y] = origin(bitmap, plane);
   const output: RasterTextGlyph[] = [];
@@ -217,40 +329,57 @@ export function readRasterText(bitmap: RasterTextBitmap): RasterTextGlyph[] {
   return output;
 }
 export function rasterTextBitmap<T extends RasterTextBitmap>(bitmap: T): T {
-  const plane = bitmap.storage && planes.get(bitmap.storage);
+  if (!validBitmap(bitmap)) return bitmap;
+  const plane = planes.get(bitmap.storage!);
   return plane ? ({...bitmap, storage: plane.blank} as T) : bitmap;
 }
 /** Restores a storage's text metadata, not its pixels, to the state at this call. */
 export function snapshotRasterText(storage: RasterTextStorage): () => void {
-  const plane = planes.get(storage);
-  const glyphs = plane?.glyphs.slice(),
-    receivedText = plane?.receivedText;
+  const plane = storage && typeof storage === 'object' ? planes.get(storage) : undefined;
+  const glyphs = plane?.glyphs.map((g) => ({...g, clip: {...g.clip}})),
+    receivedText = plane?.receivedText,
+    clearedBytes = plane?.clearedBytes;
   return () => {
     if (plane === undefined) {
-      planes.delete(storage);
+      if (storage && typeof storage === 'object') planes.delete(storage);
       return;
     }
-    plane.glyphs = glyphs!;
+    plane.glyphs = glyphs!.map((g) => ({...g, clip: {...g.clip}}));
     plane.receivedText = receivedText!;
+    plane.clearedBytes = clearedBytes!;
     plane.differenceByte = -1;
     planes.set(storage, plane);
   };
 }
 export function hasRasterText(bitmap: RasterTextBitmap): boolean {
-  return !!bitmap.storage && planes.has(bitmap.storage);
+  return !!bitmap && validBitmap(bitmap) && !!bitmap.storage && planes.has(bitmap.storage);
 }
 /** Both planes receive the same draw in a region already cleared of text. */
 export function syncTextlessPixels(bitmap: RasterTextBitmap): void {
+  if (!validBitmap(bitmap)) return;
   const original = bitmap.storage;
-  const plane = original && planes.get(original);
+  if (!original || !bitmapBytes(bitmap)) return;
+  const plane = planes.get(original);
   if (!plane) return;
+  let bytes: unknown;
+  try {
+    bytes = original.bytes;
+  } catch {
+    return;
+  }
+  if (!(bytes instanceof Uint8Array)) return;
+  // A native reallocation can replace the byte array after the blank plane was
+  // cloned. Its rows no longer align with that plane; writing them would run
+  // past the clone, so treat the descriptor as stale like the clear path does.
+  if (plane.blank.bytes.length !== bytes.length) return;
   const length = bitmap.width * bitmap.bytesPerPixel;
   for (let y = 0, at = bitmap.offset; y < bitmap.height; y++, at += bitmap.stride)
-    plane.blank.bytes.set(original.bytes.subarray(at, at + length), at);
+    plane.blank.bytes.set(bytes.subarray(at, at + length), at);
 }
 /** Forget glyphs in a region replaced by an opaque native draw. */
 export function clearRasterTextGlyphs(bitmap: RasterTextBitmap): void {
-  const plane = bitmap.storage && planes.get(bitmap.storage);
+  if (!validBitmap(bitmap)) return;
+  const plane = planes.get(bitmap.storage!);
   if (!plane) return;
   const [x, y] = origin(bitmap, plane);
   removeRegion(plane, shifted(bounds(bitmap), x, y));
@@ -258,9 +387,18 @@ export function clearRasterTextGlyphs(bitmap: RasterTextBitmap): void {
 /** Opaque later artwork can cover text without going through a text-specific
  * API. Compare the two presentation planes to exclude fully covered glyphs. */
 export function visibleRasterText(bitmap: RasterTextBitmap): RasterTextGlyph[] {
-  const original = bitmap.storage,
+  if (!bitmapBytes(bitmap)) return [];
+  const original = bitmap.storage!,
     alternate = rasterTextBitmap(bitmap).storage;
-  if (!original || !alternate || original === alternate) return [];
+  if (!alternate || original === alternate) return [];
+  let originalBytes: unknown, alternateBytes: unknown;
+  try {
+    originalBytes = original.bytes;
+    alternateBytes = alternate.bytes;
+  } catch {
+    return [];
+  }
+  if (!(originalBytes instanceof Uint8Array) || !(alternateBytes instanceof Uint8Array)) return [];
   const glyphs = readRasterText(bitmap),
     visible = new Set<string>();
   for (const g of glyphs) {
@@ -285,7 +423,7 @@ export function visibleRasterText(bitmap: RasterTextBitmap): RasterTextGlyph[] {
         y * bitmap.stride +
         Math.min(bitmap.width, Math.ceil(c.x + c.width)) * bitmap.bytesPerPixel;
       for (let byte = begin; byte < end; byte++)
-        if (original.bytes[byte] !== alternate.bytes[byte]) {
+        if (originalBytes[byte] !== alternateBytes[byte]) {
           ink = true;
           break;
         }
@@ -300,26 +438,34 @@ export function visibleRasterText(bitmap: RasterTextBitmap): RasterTextGlyph[] {
   return glyphs.filter((g) => visible.has(rasterTextGlyphKey(g)));
 }
 export function releaseRasterText(storage: RasterTextStorage): void {
-  planes.delete(storage);
+  if (storage && typeof storage === 'object') planes.delete(storage);
 }
 /** Synchronize a native write that contains no text, without replaying that write. */
 export function clearRasterTextPresentation(bitmap: RasterTextBitmap): void {
-  const storage = bitmap.storage,
-    plane = storage && planes.get(storage);
-  if (!plane || !storage) return;
+  if (!validBitmap(bitmap)) return;
+  const storage = bitmap.storage!,
+    plane = planes.get(storage);
+  if (!plane) return;
+  let bytes: unknown;
+  try {
+    bytes = storage.bytes;
+  } catch {
+    return;
+  }
+  if (!(bytes instanceof Uint8Array) || plane.blank.bytes.length !== bytes.length) return;
   const [x, y] = origin(bitmap, plane);
   removeRegion(plane, shifted(bounds(bitmap), x, y));
   for (let row = 0; row < bitmap.height; row++) {
     const offset = bitmap.offset + row * bitmap.stride;
     plane.blank.bytes.set(
-      storage.bytes.subarray(offset, offset + bitmap.width * bitmap.bytesPerPixel),
+      bytes.subarray(offset, offset + bitmap.width * bitmap.bytesPerPixel),
       offset,
     );
   }
   if (
     bitmap.offset === 0 &&
     bitmap.width * bitmap.bytesPerPixel === bitmap.stride &&
-    bitmap.height * bitmap.stride === storage.bytes.length
+    bitmap.height * bitmap.stride === bytes.length
   )
     planes.delete(storage);
   else retireClearedPlane(bitmap, plane);
@@ -330,18 +476,28 @@ export function copyRasterTextPresentation(
   destination: RasterTextBitmap,
   source: RasterTextBitmap,
 ): void {
+  if (!validBitmap(destination) || !validBitmap(source)) return;
   if (!hasRasterText(source) && !hasRasterText(destination)) return;
   const glyphs = readRasterText(source),
     plane = ensure(destination);
   if (!plane) return;
   const input = rasterTextBitmap(source).storage;
   if (!input) return;
+  let inputBytes: unknown, destinationBytes: unknown;
+  try {
+    inputBytes = input.bytes;
+    destinationBytes = destination.storage?.bytes;
+  } catch {
+    return;
+  }
+  if (!(inputBytes instanceof Uint8Array) || !(destinationBytes instanceof Uint8Array)) return;
+  if (plane.blank.bytes.length !== destinationBytes.length) return;
   const width = Math.min(destination.width, source.width),
     height = Math.min(destination.height, source.height);
   for (let row = 0; row < height; row++) {
     const start = source.offset + row * source.stride;
     plane.blank.bytes.set(
-      input.bytes.subarray(start, start + width * source.bytesPerPixel),
+      inputBytes.subarray(start, start + width * source.bytesPerPixel),
       destination.offset + row * destination.stride,
     );
   }
@@ -360,13 +516,46 @@ export function cloneRasterText(
   length: number,
 ): void {
   if (depth) return;
-  const plane = planes.get(source);
+  const plane =
+    source && typeof source === 'object' ? planes.get(source) : undefined;
   if (!plane) return;
+  if (
+    !Number.isSafeInteger(offset) ||
+    !Number.isSafeInteger(length) ||
+    offset < 0 ||
+    length < 0 ||
+    typeof target !== 'object' ||
+    !target
+  )
+    return;
+  const sourceLength = storageByteLength(source);
+  const targetLength = storageByteLength(target);
+  if (
+    sourceLength === null ||
+    targetLength === null ||
+    offset + length > sourceLength ||
+    targetLength !== length ||
+    typeof plane.blank.cloneRange !== 'function'
+  )
+    return;
+  let blank: RasterTextStorage;
+  try {
+    blank = plane.blank.cloneRange(offset, length);
+  } catch {
+    return;
+  }
+  if (
+    !blank ||
+    typeof blank !== 'object' ||
+    !(blank.bytes instanceof Uint8Array) ||
+    blank.bytes.length !== length
+  )
+    return;
   depth++;
   try {
     planes.set(target, {
       bitmap: {...plane.bitmap, storage: target, offset: plane.bitmap.offset - offset},
-      blank: plane.blank.cloneRange(offset, length),
+      blank,
       glyphs: plane.glyphs.map((g) => ({...g, clip: {...g.clip}})),
       clearedBytes: 0,
       receivedText: true,
@@ -386,6 +575,9 @@ export function recordRasterText(
   if (depth) return;
   const plane = ensure(bitmap);
   if (!plane) return;
+  const options: RasterTextStyle =
+    style && typeof style === 'object' ? style : ({} as RasterTextStyle);
+  const content = typeof text === 'string' ? text : '';
   plane.receivedText = true;
   const [ox, oy] = origin(bitmap, plane);
   removeRegion(plane, shifted(bounds(bitmap), ox, oy));
@@ -395,32 +587,64 @@ export function recordRasterText(
     const start = bitmap.offset + y * bitmap.stride;
     plane.blank.bytes.fill(0, start, start + bitmap.width * bitmap.bytesPerPixel);
   }
-  if (style.decorative || !text) return;
-  const size = style.size ?? bitmap.height;
-  const width =
-    style.width ??
-    Math.min(
-      bitmap.width,
-      Array.from(text).reduce((n, c) => n + (c.charCodeAt(0) < 0x100 ? 0.5 : 1), 0) * size,
+  if (options.decorative || !content) return;
+  if (
+    (options.x !== undefined && !finite(options.x)) ||
+    (options.y !== undefined && !finite(options.y))
+  )
+    return;
+  const size = options.size ?? bitmap.height;
+  if (!finite(size) || size <= 0) return;
+  let width: number;
+  if (options.width !== undefined) {
+    if (!finite(options.width) || options.width <= 0) return;
+    width = options.width;
+  } else {
+    const units = Array.from(content).reduce(
+      (n, c) => n + ((c.codePointAt(0) ?? 0) < 0x100 ? 0.5 : 1),
+      0,
     );
-  const glyph = {x: style.x ?? 0, y: style.y ?? 0, width, height: style.height ?? size};
+    width = Math.min(bitmap.width, units * size);
+    if (!finite(width) || width <= 0) return;
+  }
+  const height = options.height ?? size;
+  if (!finite(height) || height <= 0) return;
+  const glyph = {x: options.x ?? 0, y: options.y ?? 0, width, height};
+  if (!finiteRect(glyph) || !finite(glyph.x + glyph.width) || !finite(glyph.y + glyph.height))
+    return;
   const clip = intersectRect(glyph, bounds(bitmap));
   if (!clip) return;
-  const weight = style.weight ?? (style.bold ? 700 : 400);
+  const boldFlag = typeof options.bold === 'boolean' ? options.bold : undefined;
+  const fallbackWeight = boldFlag === true ? 700 : boldFlag === false ? 400 : 400;
+  const rawWeight = options.weight ?? (boldFlag === true ? 700 : 400);
+  const weight = finite(rawWeight) && rawWeight > 0 ? rawWeight : fallbackWeight;
+  const stretch =
+    options.stretch === undefined
+      ? 1
+      : finite(options.stretch) && options.stretch > 0
+        ? options.stretch
+        : 1;
+  const family = typeof options.family === 'string' ? options.family : 'serif';
+  const color = finite(options.color) ? options.color : 0xffffff;
+  const alpha = finite(options.alpha) ? options.alpha : 255;
+  const pitch =
+    options.pitch !== undefined && finite(options.pitch) && options.pitch >= 0
+      ? options.pitch
+      : undefined;
   plane.glyphs.push({
     ...shifted(glyph, ox, oy),
     clip: shifted(clip, ox, oy),
     id: ++nextGlyph,
-    text,
+    text: content,
     size,
-    family: style.family ?? 'serif',
-    bold: style.bold ?? weight >= 600,
+    family,
+    bold: boldFlag ?? weight >= 600,
     weight,
-    stretch: style.stretch ?? 1,
-    ...(style.pitch !== undefined ? {pitch: style.pitch} : {}),
-    vertical: style.vertical ?? false,
-    color: style.color ?? 0xffffff,
-    alpha: style.alpha ?? 255,
+    stretch,
+    ...(pitch !== undefined ? {pitch} : {}),
+    vertical: options.vertical === true,
+    color,
+    alpha,
   });
 }
 
@@ -435,17 +659,19 @@ export interface RasterTextEffect {
  * ink; copies of the glyph carry the effect so DOM text can redraw the edge.
  */
 export function decorateRasterText(bitmap: RasterTextBitmap, effect: RasterTextEffect): void {
-  if (depth) return;
-  const plane = bitmap.storage && planes.get(bitmap.storage);
+  if (depth || !validBitmap(bitmap) || !effect || typeof effect !== 'object') return;
+  const plane = planes.get(bitmap.storage!);
   if (!plane) return;
+  const outline = sanitizeOutline(effect.outline);
+  const shadows = sanitizeShadows(effect.shadows);
   const [x, y] = origin(bitmap, plane),
     region = shifted(bounds(bitmap), x, y);
   plane.glyphs = plane.glyphs.map((g) =>
     intersectRect(g.clip, region)
       ? {
           ...g,
-          ...(effect.outline ? {outline: effect.outline} : {}),
-          ...(effect.shadows ? {shadows: effect.shadows} : {}),
+          ...(outline ? {outline} : {}),
+          ...(shadows ? {shadows} : {}),
         }
       : g,
   );
@@ -480,7 +706,9 @@ function transformBounds<T extends Kernel>(
   r: Rect,
   map: RasterTextOperationOptions<T>['map'],
   args: Parameters<T>,
-): Rect {
+): Rect | null {
+  if (!finiteRect(r) || !Number.isFinite(r.x + r.width) || !Number.isFinite(r.y + r.height))
+    return null;
   if (!map) {
     const right = r.x + r.width,
       bottom = r.y + r.height,
@@ -491,15 +719,24 @@ function transformBounds<T extends Kernel>(
   const a = map(r.x, r.y, args),
     b = map(r.x + r.width, r.y, args),
     c = map(r.x, r.y + r.height, args),
-    d = map(r.x + r.width, r.y + r.height, args),
-    x = Math.min(a[0], b[0], c[0], d[0]),
-    y = Math.min(a[1], b[1], c[1], d[1]);
-  return {
-    x,
-    y,
-    width: Math.max(a[0], b[0], c[0], d[0]) - x,
-    height: Math.max(a[1], b[1], c[1], d[1]) - y,
-  };
+    d = map(r.x + r.width, r.y + r.height, args);
+  const points = [a, b, c, d];
+  if (
+    points.some(
+      (p) =>
+        !p ||
+        (typeof p !== 'object' && typeof p !== 'function') ||
+        !finite(p[0]) ||
+        !finite(p[1]),
+    )
+  )
+    return null;
+  const x = Math.min(a[0], b[0], c[0], d[0]),
+    y = Math.min(a[1], b[1], c[1], d[1]),
+    width = Math.max(a[0], b[0], c[0], d[0]) - x,
+    height = Math.max(a[1], b[1], c[1], d[1]) - y;
+  if (!finite(x) || !finite(y) || !finite(width) || !finite(height)) return null;
+  return {x, y, width, height};
 }
 export function withRasterText<T extends Kernel>(
   kernel: T,
@@ -514,16 +751,29 @@ export function withRasterText<T extends Kernel>(
     try {
       result = kernel.apply(this, args);
       if (options.applied && !options.applied(result, args)) return result;
-      presentationReplay = true;
-      recordRuntimeMetric('text.raster.replay.destination-glyphs', operation.plane.glyphs.length);
-      recordRuntimeMetric('text.raster.replay.source-glyphs', operation.captured.length);
-      kernel.apply(this, rasterTextArguments(options, args));
+      let replayFailed = false,
+        replayError: unknown;
+      try {
+        presentationReplay = true;
+        recordRuntimeMetric(
+          'text.raster.replay.destination-glyphs',
+          operation.plane.glyphs.length,
+        );
+        recordRuntimeMetric('text.raster.replay.source-glyphs', operation.captured.length);
+        kernel.apply(this, rasterTextArguments(options, args));
+      } catch (error) {
+        replayFailed = true;
+        replayError = error;
+      } finally {
+        presentationReplay = false;
+      }
+      finishOperation(operation, options, args, true);
+      if (replayFailed) throw replayError;
+      return result;
     } finally {
       presentationReplay = false;
       depth--;
     }
-    finishOperation(operation, options, args, true);
-    return result;
   } as T;
 }
 
@@ -562,17 +812,25 @@ function beginOperation<T extends Kernel>(
   args: Parameters<T>,
 ): Operation | null {
   const destination = args[options.destination ?? 0];
-  if (!isBitmap(destination) || !args.some((a) => isBitmap(a) && hasRasterText(a))) return null;
-  const sourceIndices = options.clear ? [] : [options.source ?? 1].flat();
-  const sources = sourceIndices.map((i) => args[i]).filter(isBitmap);
-  const captured = sourceIndices.flatMap((i) =>
-    isBitmap(args[i])
-      ? readRasterText(args[i]).map((g) => ({
-          ...g,
-          alpha: g.alpha * (options.sourceOpacity?.(i, args) ?? 1),
-        }))
-      : [],
-  );
+  if (!isBitmap(destination) || !validBitmap(destination)) return null;
+  if (options.clear) {
+    if (!hasRasterText(destination)) return null;
+  } else if (!args.some((a) => isBitmap(a) && hasRasterText(a))) return null;
+  const sourceIndices = options.clear
+    ? []
+    : Array.isArray(options.source)
+      ? options.source
+      : [options.source ?? 1];
+  const sources = sourceIndices
+    .map((i) => args[i])
+    .filter((a): a is RasterTextBitmap => isBitmap(a) && validBitmap(a));
+  const captured = sourceIndices.flatMap((i) => {
+    const source = args[i];
+    if (!isBitmap(source) || !validBitmap(source)) return [];
+    const rawOpacity = options.sourceOpacity?.(i, args) ?? 1;
+    const opacity = finite(rawOpacity) ? rawOpacity : 0;
+    return readRasterText(source).map((g) => ({...g, alpha: g.alpha * opacity}));
+  });
   const plane = ensure(destination);
   return plane ? {destination, plane, sources, captured} : null;
 }
@@ -602,6 +860,8 @@ function finishOperation<T extends Kernel>(
   args: Parameters<T>,
   retire: boolean,
 ): void {
+  if (!validBitmap(destination) || plane.blank.bytes.length !== storageByteLength(destination.storage))
+    return;
   const [ox, oy] = origin(destination, plane);
   if (!options.clear)
     plane.receivedText ||=
@@ -611,33 +871,64 @@ function finishOperation<T extends Kernel>(
     (typeof options.replace === 'function' ? options.replace(args) : options.replace) ||
     options.clear
   ) {
-    const region = options.region?.(args) ?? bounds(destination);
-    if (!options.region && !options.clear && !options.map && sources.length) {
-      region.width = Math.min(region.width, ...sources.map((s) => s.width));
-      region.height = Math.min(region.height, ...sources.map((s) => s.height));
+    const output = options.region?.(args) ?? bounds(destination);
+    if (finiteRect(output)) {
+      let region = {...output};
+      if (!options.region && !options.clear && !options.map && sources.length) {
+        region.width = Math.min(region.width, ...sources.map((s) => s.width));
+        region.height = Math.min(region.height, ...sources.map((s) => s.height));
+      }
+      if (finiteRect(region)) removeRegion(plane, shifted(region, ox, oy));
     }
-    removeRegion(plane, shifted(region, ox, oy));
   }
-  const alpha = options.opacity?.(args) ?? 1;
+  const rawAlpha = options.opacity?.(args) ?? 1;
+  const alpha = finite(rawAlpha) ? rawAlpha : 0;
   const added: RasterTextGlyph[] = [];
   if (alpha > 0)
     for (const glyph of captured) {
-      if (!(glyph.alpha * alpha > 0)) continue;
+      const nextAlpha = glyph.alpha * alpha;
+      if (!Number.isFinite(nextAlpha) || !(nextAlpha > 0)) continue;
       const map = options.map,
         rect = transformBounds(glyph, map, args),
-        clip = intersectRect(transformBounds(glyph.clip, map, args), bounds(destination));
-      if (!clip || !Number.isFinite(rect.x + rect.y + rect.width + rect.height)) continue;
-      const item = {
-        ...glyph,
+        clipRect = rect ? transformBounds(glyph.clip, map, args) : null,
+        clip = clipRect ? intersectRect(clipRect, bounds(destination)) : null;
+      if (!rect || !clip || !finiteRect(rect) || !rect.width || !rect.height) continue;
+      const nextSize = glyph.size * (glyph.height ? rect.height / glyph.height : 1);
+      if (!Number.isFinite(nextSize)) continue;
+      const rawColor = options.color?.(glyph.color, args) ?? glyph.color;
+      const color = Number.isFinite(rawColor) ? rawColor : glyph.color;
+      if (!Number.isFinite(color)) continue;
+      let pitch: number | undefined;
+      if (glyph.pitch !== undefined) {
+        const nextPitch = glyph.pitch * (glyph.width ? rect.width / glyph.width : 1);
+        if (Number.isFinite(nextPitch)) pitch = nextPitch;
+      }
+      const {pitch: _pitch, ...base} = glyph;
+      const item: RasterTextGlyph = {
+        ...base,
         ...shifted(rect, ox, oy),
         clip: shifted(clip, ox, oy),
-        size: glyph.size * (glyph.height ? rect.height / glyph.height : 1),
-        ...(glyph.pitch !== undefined
-          ? {pitch: glyph.pitch * (glyph.width ? rect.width / glyph.width : 1)}
-          : {}),
-        alpha: glyph.alpha * alpha,
-        color: options.color?.(glyph.color, args) ?? glyph.color,
+        size: nextSize,
+        ...(pitch !== undefined ? {pitch} : {}),
+        alpha: nextAlpha,
+        color,
       };
+      if (
+        ![
+          item.x,
+          item.y,
+          item.width,
+          item.height,
+          item.clip.x,
+          item.clip.y,
+          item.clip.width,
+          item.clip.height,
+          item.size,
+          item.alpha,
+          item.color,
+        ].every(Number.isFinite)
+      )
+        continue;
       added.push(item);
     }
   if (added.length) placeGlyphs(plane, added);
@@ -646,7 +937,8 @@ function finishOperation<T extends Kernel>(
     destination.storage &&
     destination.offset === 0 &&
     destination.width * destination.bytesPerPixel === destination.stride &&
-    destination.height * destination.stride === destination.storage.bytes.length
+    destination.height * destination.stride ===
+      (storageByteLength(destination.storage) ?? -1)
   )
     planes.delete(destination.storage);
   else if (options.clear && retire) retireClearedPlane(destination, plane);

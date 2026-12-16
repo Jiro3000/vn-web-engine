@@ -92,6 +92,8 @@ export function gdiVerticalCell(
   cell: GlyphCell,
   design: 'mincho' | 'gothic',
 ): GlyphCell {
+  // No character has no alternate or orientation to change, whatever the cell's shape.
+  if (!character) return cell;
   if (cell.width !== cell.height) return rotateCellClockwise(cell);
   const form = (design === 'mincho' ? MINCHO : GOTHIC).get(character);
   if (!form) return cell;

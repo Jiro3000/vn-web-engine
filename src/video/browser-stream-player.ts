@@ -51,6 +51,7 @@ export class BrowserStreamMoviePlayer {
             resolve();
           }, 16);
           const abort = () => {
+            signal.removeEventListener('abort', abort);
             clearTimeout(timer);
             reject(signal.reason);
           };
@@ -101,17 +102,30 @@ export class BrowserStreamMoviePlayer {
     const next = (): void => {
       this.cancel = null;
       if (this.closed || this.finished) return;
-      this.delivery = (async () => {
-        const snapshot = this.voice.snapshot();
-        if (snapshot.frame !== undefined && snapshot.frame !== this.previous) {
-          this.previous = snapshot.frame;
-          await receive(snapshot.frame);
-        }
-        if (!this.closed && !this.finished && snapshot.status !== 6) this.schedule(next);
-      })().catch((error: unknown) => {
-        this.failure = error;
-        this.voice.pause(true);
+      // Publish the current delivery before invoking the consumer synchronously so a
+      // close/finish called from inside the callback joins this delivery.
+      let finish!: () => void;
+      const completion = new Promise<void>((resolve) => {
+        finish = resolve;
       });
+      this.delivery = completion;
+      void (async () => {
+        try {
+          const snapshot = this.voice.snapshot();
+          if (snapshot.frame !== undefined && snapshot.frame !== this.previous) {
+            this.previous = snapshot.frame;
+            await receive(snapshot.frame);
+          }
+          if (!this.closed && !this.finished && snapshot.status !== 6) this.schedule(next);
+        } catch (error: unknown) {
+          // A late receiver failure after finishEarly/close must not replace the settled state.
+          if (this.closed || this.finished) return;
+          this.failure = error;
+          this.voice.pause(true);
+        } finally {
+          finish();
+        }
+      })();
     };
     next();
   }

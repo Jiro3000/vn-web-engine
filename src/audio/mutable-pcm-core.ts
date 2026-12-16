@@ -33,6 +33,8 @@ export class PcmBufferRenderCore {
     readonly outputRate: number,
   ) {
     if (
+      !format ||
+      typeof format !== 'object' ||
       !Number.isInteger(format.sampleRate) ||
       format.sampleRate <= 0 ||
       format.sampleRate > 0xffffffff ||
@@ -80,10 +82,14 @@ export class PcmBufferRenderCore {
   }
   command(command: PcmBufferCommand): PcmBufferStatus {
     if (this.disposed) throw new Error('Browser PCM audio buffer is disposed');
+    if (!command || typeof command !== 'object')
+      throw new RangeError('Invalid Browser PCM audio command');
     switch (command.kind) {
       case 'write': {
         const {offset, bytes, initialized} = command;
         if (
+          !(bytes instanceof Uint8Array) ||
+          !(initialized instanceof Uint8Array) ||
           !Number.isInteger(offset) ||
           offset < 0 ||
           offset >= this.bytes.length ||
@@ -100,6 +106,8 @@ export class PcmBufferRenderCore {
         break;
       }
       case 'notifications':
+        if (!Array.isArray(command.offsets))
+          throw new RangeError('Browser PCM notifications must be an array');
         for (const offset of command.offsets)
           if (
             !Number.isInteger(offset) ||
@@ -111,6 +119,8 @@ export class PcmBufferRenderCore {
         this.orderedOffsets = [...new Set(this.offsets)].sort((a, b) => a - b);
         break;
       case 'play':
+        if (typeof command.loop !== 'boolean')
+          throw new RangeError('Browser PCM loop mode must be boolean');
         this.looping = command.loop;
         if (!this.playing) {
           this.playing = true;
@@ -174,6 +184,8 @@ export class PcmBufferRenderCore {
         this.stop();
         this.disposed = true;
         break;
+      default:
+        throw new RangeError('Unsupported Browser PCM audio command');
     }
     return this.status();
   }
@@ -213,8 +225,11 @@ export class PcmBufferRenderCore {
   render(output: readonly Float32Array[]): void {
     if (this.disposed) throw new Error('Browser PCM audio buffer is disposed');
     if (
+      !Array.isArray(output) ||
       output.length !== this.outputChannels ||
-      output.some((channel) => channel.length !== output[0]!.length)
+      output.some(
+        (channel) => !(channel instanceof Float32Array) || channel.length !== output[0]!.length,
+      )
     )
       throw new RangeError('PCM audio render output layout mismatch');
     const count = output[0]!.length;

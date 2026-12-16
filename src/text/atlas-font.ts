@@ -16,6 +16,8 @@ export interface AtlasFontGlyph {
   sourceHeight: number;
 }
 const EM = 4096;
+/** Matches the FreeType glyph pixel budget; larger samples are rejected before scanning. */
+const MAX_GLYPH_PIXELS = 4 * 1024 * 1024;
 class Bytes {
   data: number[] = [];
   u8(n: number) {
@@ -55,9 +57,9 @@ function sum(bytes: Uint8Array): number {
 }
 /** Values are em fractions; y=0 is the native top of the glyph rectangle. */
 export function buildAtlasFont(input: readonly AtlasFontGlyph[]): ArrayBuffer {
-  const glyphs = [...input].sort((a, b) => a.codePoint - b.codePoint);
-  if (!glyphs.length || glyphs.length > 32)
+  if (!input.length || input.length > 32)
     throw new Error('Atlas font subsets need 1–32 characters');
+  const glyphs = [...input].sort((a, b) => a.codePoint - b.codePoint);
   const palette: number[] = [],
     paletteIds = new Map<number, number>(),
     outlines: Uint8Array[] = [new Uint8Array()],
@@ -74,6 +76,7 @@ export function buildAtlasFont(input: readonly AtlasFontGlyph[]): ArrayBuffer {
       !Number.isInteger(g.codePoint) ||
       g.codePoint < 0 ||
       g.codePoint > 0x10ffff ||
+      (g.codePoint >= 0xd800 && g.codePoint <= 0xdfff) ||
       (gi > 0 && glyphs[gi - 1]!.codePoint === g.codePoint) ||
       ![g.width, g.height, g.advance, g.sourceWidth, g.sourceHeight].every(
         (n) => Number.isFinite(n) && n > 0,
@@ -85,6 +88,9 @@ export function buildAtlasFont(input: readonly AtlasFontGlyph[]): ArrayBuffer {
       !Number.isInteger(g.pixelHeight) ||
       g.pixelWidth <= 0 ||
       g.pixelHeight <= 0 ||
+      !Number.isSafeInteger(g.pixelWidth * g.pixelHeight) ||
+      g.pixelWidth * g.pixelHeight > MAX_GLYPH_PIXELS ||
+      !(g.pixels instanceof Uint8Array) ||
       !Number.isFinite(g.sourceX) ||
       !Number.isFinite(g.sourceY) ||
       g.sourceX < 0 ||
@@ -151,15 +157,25 @@ export function buildAtlasFont(input: readonly AtlasFontGlyph[]): ArrayBuffer {
         paletteIds.set(rgba, color);
         palette.push(rgba);
       }
-      const points = rects.flat(),
-        xs = points.filter((_, i) => i % 2 === 0),
-        ys = points.filter((_, i) => i % 2 === 1),
-        xmin = Math.min(...xs),
-        xmax = Math.max(...xs),
-        ymin = Math.min(...ys),
-        ymax = Math.max(...ys),
-        n = rects.length;
+      const n = rects.length;
       if (n * 4 > 65535) throw new Error('Atlas glyph outline exceeds OpenType limits');
+      const xs: number[] = [],
+        ys: number[] = [];
+      let xmin = Infinity,
+        xmax = -Infinity,
+        ymin = Infinity,
+        ymax = -Infinity;
+      for (const rect of rects)
+        for (let i = 0; i < 4; i++) {
+          const x = rect[i * 2]!,
+            y = rect[i * 2 + 1]!;
+          xs.push(x);
+          ys.push(y);
+          if (x < xmin) xmin = x;
+          if (x > xmax) xmax = x;
+          if (y < ymin) ymin = y;
+          if (y > ymax) ymax = y;
+        }
       const b = new Bytes().u16(n).u16(xmin).u16(ymin).u16(xmax).u16(ymax);
       for (let i = 0; i < n; i++) b.u16(i * 4 + 3);
       b.u16(0);
@@ -183,6 +199,8 @@ export function buildAtlasFont(input: readonly AtlasFontGlyph[]): ArrayBuffer {
   }
   if (outlines.length > 65535 || layers.length > 65535 || palette.length > 65535)
     throw new Error('Atlas font exceeds OpenType limits');
+  let maxAdvance = 0;
+  for (const advance of advances) if (advance > maxAdvance) maxAdvance = advance;
   const tables = new Map<string, Uint8Array>(),
     table = (name: string, b: Bytes) => tables.set(name, b.finish());
   const glyf = new Bytes(),
@@ -222,7 +240,7 @@ export function buildAtlasFont(input: readonly AtlasFontGlyph[]): ArrayBuffer {
       .u16(EM)
       .u16(0)
       .u16(0)
-      .u16(Math.max(...advances))
+      .u16(maxAdvance)
       .u16(0)
       .u16(-xMax)
       .u16(xMax)

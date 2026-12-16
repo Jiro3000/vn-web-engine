@@ -51,6 +51,40 @@ export interface ArgbTarget {
  */
 export type YuvLayout = 'i420' | 'i444' | 'nv12';
 
+function checkPlane(plane: YuvPlane, name: string, wide: boolean): void {
+  const {data, offset, stride} = plane;
+  if (!(data instanceof Uint8Array) && !(data instanceof Uint16Array))
+    throw new RangeError(`Invalid ${name} plane data`);
+  if (data instanceof Uint16Array !== wide)
+    throw new RangeError(`Mismatched ${name} plane sample width`);
+  if (!Number.isInteger(offset) || offset < 0) throw new RangeError(`Invalid ${name} plane offset`);
+  if (!Number.isInteger(stride) || stride < 0) throw new RangeError(`Invalid ${name} plane stride`);
+}
+
+function requirePlane(
+  plane: YuvPlane,
+  name: string,
+  rows: number,
+  rowSamples: number,
+  wide: boolean,
+): void {
+  checkPlane(plane, name, wide);
+  if (rows <= 0 || rowSamples <= 0) return;
+  if (rows > 1 && plane.stride < rowSamples) throw new RangeError(`Invalid ${name} plane stride`);
+  if (plane.offset + (rows - 1) * plane.stride + rowSamples > plane.data.length)
+    throw new RangeError(`Truncated ${name} plane`);
+}
+
+function checkTarget(target: ArgbTarget): void {
+  const {out, stride, width, height} = target;
+  if (!(out instanceof Uint8Array)) throw new RangeError('Invalid ARGB target buffer');
+  if (!Number.isInteger(width) || width < 0) throw new RangeError('Invalid ARGB target width');
+  if (!Number.isInteger(height) || height < 0) throw new RangeError('Invalid ARGB target height');
+  if (!Number.isInteger(stride) || stride < 0) throw new RangeError('Invalid ARGB target stride');
+  if (width > 0 && height > 0 && stride < width * 4)
+    throw new RangeError('Invalid ARGB target stride');
+}
+
 /**
  * `I420ToARGB`, `I444ToARGB`, `NV12ToARGB` and, for 16-bit planes holding 10-bit samples,
  * `I010ToARGB` (each sample becomes `y << 6 | y >> 4` for luma and `min(255, c >> 2)` for
@@ -63,8 +97,20 @@ export function yuvToArgb(
   v: YuvPlane | null,
   target: ArgbTarget,
 ): void {
+  if (layout !== 'i420' && layout !== 'i444' && layout !== 'nv12')
+    throw new RangeError(`Unsupported YUV layout: ${String(layout)}`);
+  if (layout !== 'nv12' && !v) throw new RangeError(`${layout} requires a V plane`);
+  checkTarget(target);
   const {out, stride, width, height} = target;
   const wide = y.data instanceof Uint16Array;
+  const chromaWidth = layout === 'i444' ? width : (width + 1) >> 1;
+  const chromaHeight = layout === 'i444' ? height : (height + 1) >> 1;
+  requirePlane(y, 'Y', height, width, wide);
+  if (layout === 'nv12') requirePlane(u, 'UV', chromaHeight, chromaWidth * 2, wide);
+  else {
+    requirePlane(u, 'U', chromaHeight, chromaWidth, wide);
+    requirePlane(v!, 'V', chromaHeight, chromaWidth, wide);
+  }
   if (!wide && layout === 'i420' && v) {
     i420ToArgb(y, u, v, target);
     return;

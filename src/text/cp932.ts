@@ -28,7 +28,10 @@ function cp932Encode(): Uint16Array {
 
 /** Lead bytes as IsDBCSLeadByteEx(932) reports them. */
 export function isCp932LeadByte(byte: number): boolean {
-  return (byte >= 0x81 && byte <= 0x9f) || (byte >= 0xe0 && byte <= 0xfc);
+  return (
+    Number.isInteger(byte) &&
+    ((byte >= 0x81 && byte <= 0x9f) || (byte >= 0xe0 && byte <= 0xfc))
+  );
 }
 
 /**

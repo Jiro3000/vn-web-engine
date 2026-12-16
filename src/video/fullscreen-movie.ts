@@ -77,7 +77,8 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
     return this.video !== null || this.stream !== null;
   }
   /** Diagnostic: position and duration in seconds, pictures drawn and decoder counters of a
-   * software movie. */
+   * software movie. A decoder that failed reports its failure through completion (the poll
+   * below closes the movie), so this must not throw into an engine's wait loop. */
   get progress(): {
     position: number;
     duration: number;
@@ -85,14 +86,17 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
     decoding: BrowserStreamMoviePlayer['decoding'];
   } | null {
     const stream = this.stream;
-    return stream
-      ? {
-          position: stream.player.position,
-          duration: stream.player.info.duration,
-          frames: stream.frames,
-          decoding: stream.player.decoding,
-        }
-      : null;
+    if (!stream) return null;
+    try {
+      return {
+        position: stream.player.position,
+        duration: stream.player.info.duration,
+        frames: stream.frames,
+        decoding: stream.player.decoding,
+      };
+    } catch {
+      return null;
+    }
   }
   setVolume(attenuation: number): void {
     if (this.video) this.video.volume = gain(attenuation);
@@ -101,10 +105,21 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
   async play(request: FullscreenMovieRequest): Promise<boolean> {
     this.close();
     const generation = ++this.generation;
-    const source = await this.options.open(request.path);
+    let source: ByteSource | null;
+    try {
+      source = await this.options.open(request.path);
+    } catch {
+      // An unreadable file is an open failure, which the engine reports itself.
+      return generation !== this.generation;
+    }
     if (generation !== this.generation) return true;
     if (!source) return false;
-    const signature = await source.read(0, Math.min(16, source.size));
+    let signature: Uint8Array;
+    try {
+      signature = await source.read(0, Math.min(16, source.size));
+    } catch {
+      return generation !== this.generation;
+    }
     if (generation !== this.generation) return true;
     const abort = (this.abort = new AbortController());
     if (isAsf(signature)) {
@@ -117,7 +132,7 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
         );
         opened = player;
         if (generation !== this.generation) {
-          void player.closeAndJoin();
+          releaseBackground(player);
           return true;
         }
         this.software(request, player);
@@ -127,13 +142,18 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
         // an owner whose close() would join it, so join it here. A stream
         // still assigned at this point belongs to this player only when
         // software() did not already clean it up.
-        if (opened && this.stream?.player !== opened) void opened.closeAndJoin();
+        if (opened && this.stream?.player !== opened) releaseBackground(opened);
         if (generation === this.generation && !abort.signal.aborted)
           this.options.unsupported(request.path, describe(error));
       }
       return true;
     }
-    const blob = sourceBlob(source) ?? new Blob([(await source.read(0, source.size)).slice()]);
+    let blob: Blob;
+    try {
+      blob = sourceBlob(source) ?? new Blob([(await source.read(0, source.size)).slice()]);
+    } catch {
+      return generation !== this.generation;
+    }
     if (generation !== this.generation) return true;
     const {document, container} = this.options;
     const video = document.createElement('video');
@@ -148,8 +168,7 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
     video.addEventListener('ended', finish);
     video.addEventListener('error', () => {
       if (this.video !== video) return;
-      this.options.unsupported(request.path, video.error?.message || 'decode error');
-      finish();
+      this.fail(request.path, video.error?.message || 'decode error');
     });
     try {
       container.append(video);
@@ -165,11 +184,19 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
     playBrowserMediaWithActivation(video, {document, signal: abort.signal}).catch(
       (error: unknown) => {
         if (this.video !== video) return;
-        this.options.unsupported(request.path, describe(error));
-        finish();
+        this.fail(request.path, describe(error));
       },
     );
     return true;
+  }
+  /** Report a movie the browser cannot play and release it, so the engine continues as after
+   * the movie's end. Releasing runs even when the host's callback throws. */
+  private fail(path: string, reason: string): void {
+    try {
+      this.options.unsupported(path, reason);
+    } finally {
+      this.close();
+    }
   }
   private software(request: FullscreenMovieRequest, player: BrowserStreamMoviePlayer): void {
     const {document, container} = this.options;
@@ -187,8 +214,7 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
         try {
           if (player.position >= player.info.duration) this.close();
         } catch (error) {
-          this.options.unsupported(request.path, describe(error));
-          this.close();
+          this.fail(request.path, describe(error));
         }
       }, 16),
       frames: 0,
@@ -198,8 +224,16 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
       player.volume(gain(request.attenuation));
       player.start((frame) => {
         if (this.stream !== stream) return;
-        stream.renderer ??= createYuvRenderer(canvas);
-        stream.renderer.draw(frame);
+        try {
+          (stream.renderer ??= createYuvRenderer(canvas)).draw(frame);
+        } catch (error) {
+          // A renderer that cannot be created or lost its context draws no further picture.
+          // Report it and stop instead of failing the decoder clock, whose position query
+          // would then throw into the engine's wait loop.
+          if (this.stream !== stream) return;
+          this.fail(request.path, describe(error));
+          return;
+        }
         stream.frames++;
       });
     } catch (error) {
@@ -230,13 +264,19 @@ export class BrowserFullscreenMoviePlayer implements FullscreenMoviePlayer {
     }
     if (stream) {
       clearInterval(stream.timer);
-      void stream.player.closeAndJoin();
+      releaseBackground(stream.player);
       stream.renderer?.dispose();
       stream.canvas.remove();
     }
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = '';
   }
+}
+
+/** Release a player nobody awaits. A cleanup failure (for example closing an audio context
+ * that already closed) must not surface as an unhandled rejection. */
+function releaseBackground(player: BrowserStreamMoviePlayer): void {
+  void player.closeAndJoin().catch(() => {});
 }
 
 /** Hundredths of a decibel (0 full, -10000 silence) to linear gain. */
