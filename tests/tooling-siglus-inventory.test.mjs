@@ -974,3 +974,20 @@ test('Phase 3 accurate attribution: concrete test paths credit only entries actu
   assert.ok(realByPath.get('42.10')?.has('sweep.bgm-pause-default-fade'));
   assert.ok(MUTATION_CATALOG.length > 0);
 });
+
+test('Mutation catalog IDs are unique and every target matches exactly once', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..');
+  const seenIds = new Set();
+  for (const mutant of MUTATION_CATALOG) {
+    assert.equal(seenIds.has(mutant.id), false, `duplicate mutation id: ${mutant.id}`);
+    seenIds.add(mutant.id);
+    const source = fs.readFileSync(path.join(repoRoot, mutant.file), 'utf8');
+    const first = source.indexOf(mutant.target);
+    assert.notEqual(first, -1, `${mutant.id}: target missing from ${mutant.file}`);
+    assert.equal(
+      source.indexOf(mutant.target, first + 1),
+      -1,
+      `${mutant.id}: target matches multiple locations in ${mutant.file}`,
+    );
+  }
+});
