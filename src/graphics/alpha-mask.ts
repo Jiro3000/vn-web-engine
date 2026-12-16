@@ -30,6 +30,47 @@ export interface MaskResult {
   canvas: HTMLCanvasElement;
   source: Rect;
 }
+
+function validatePixelImage(image: PixelImage, maxTextureSize: number): void {
+  if (!image || typeof image !== 'object')
+    throw new Error('Invalid alpha-mask image');
+  const {width, height, pixels} = image;
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0)
+    throw new Error('Invalid alpha-mask image dimensions');
+  if (width > maxTextureSize || height > maxTextureSize)
+    throw new Error(`Mask atlas exceeds this device's ${maxTextureSize}-pixel texture limit`);
+  const bytes = width * height * 4;
+  if (
+    !Number.isSafeInteger(bytes) ||
+    !(pixels instanceof Uint8Array) ||
+    pixels.length < bytes
+  )
+    throw new Error('Alpha-mask image pixels do not match its dimensions');
+}
+
+function validateRect(rect: Rect, image: PixelImage, label: string): void {
+  if (!rect || typeof rect !== 'object') throw new Error(`${label} exceeds its alpha-mask atlas`);
+  const {x, y, width, height} = rect;
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    x < 0 ||
+    y < 0 ||
+    width <= 0 ||
+    height <= 0 ||
+    x + width > image.width ||
+    y + height > image.height
+  )
+    throw new Error(`${label} exceeds its alpha-mask atlas`);
+}
+
+function validateMask(mask: AlphaMask): void {
+  if (!mask || typeof mask !== 'object' || !Number.isFinite(mask.scale) || !Number.isFinite(mask.bias))
+    throw new Error('Invalid alpha-mask threshold');
+}
+
 /** Shared two-texture alpha threshold operation. Color and mask UVs are independent. */
 export class AlphaMaskTarget {
   readonly canvas = document.createElement('canvas');
@@ -42,6 +83,7 @@ export class AlphaMaskTarget {
   private readonly pages: HTMLCanvasElement[] = [];
   private readonly position: number;
   private readonly uniforms: Record<string, WebGLUniformLocation | null>;
+  private disposed = false;
   constructor() {
     const gl = this.canvas.getContext('webgl', {
       alpha: true,
@@ -112,12 +154,13 @@ export class AlphaMaskTarget {
     height: number,
     color: number,
   ): HTMLCanvasElement {
+    if (this.disposed) throw new Error('Alpha-mask target disposed');
+    const [canvasWidth, canvasHeight] = this.validateOutput(width, height);
+    this.validateRequest(image, source, maskImage, mask, color);
     const gl = this.gl;
-    if (width < 1 || height < 1 || !Number.isFinite(width + height))
-      throw new Error('Invalid alpha-mask output dimensions');
-    if (this.canvas.width !== Math.ceil(width) || this.canvas.height !== Math.ceil(height)) {
-      this.canvas.width = Math.ceil(width);
-      this.canvas.height = Math.ceil(height);
+    if (this.canvas.width !== canvasWidth || this.canvas.height !== canvasHeight) {
+      this.canvas.width = canvasWidth;
+      this.canvas.height = canvasHeight;
     }
     this.begin();
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -127,6 +170,17 @@ export class AlphaMaskTarget {
   /** Render all tiles before the first Canvas 2D composition. Each atlas page
    * crosses the WebGL/Canvas boundary once, regardless of its glyph count. */
   renderBatch(requests: readonly MaskRequest[]): MaskResult[] {
+    if (this.disposed) throw new Error('Alpha-mask target disposed');
+    for (const request of requests) {
+      this.validateOutput(request.width, request.height);
+      this.validateRequest(
+        request.image,
+        request.source,
+        request.maskImage,
+        request.mask,
+        request.color,
+      );
+    }
     const tiles = packMaskTiles(requests, this.atlasLimit),
       results: MaskResult[] = [];
     const count = tiles.length ? tiles[tiles.length - 1]!.page + 1 : 0;
@@ -164,12 +218,46 @@ export class AlphaMaskTarget {
   }
   canBatch(requests: readonly MaskRequest[]): boolean {
     return (
+      this.atlasLimit >= 3 &&
       requests.length > 1 &&
       requests.every(
         (r) =>
-          Math.ceil(r.width) + 2 <= this.atlasLimit && Math.ceil(r.height) + 2 <= this.atlasLimit,
+          Number.isFinite(r.width) &&
+          Number.isFinite(r.height) &&
+          r.width >= 1 &&
+          r.height >= 1 &&
+          Math.ceil(r.width) + 2 <= this.atlasLimit &&
+          Math.ceil(r.height) + 2 <= this.atlasLimit,
       )
     );
+  }
+  private validateOutput(width: number, height: number): [number, number] {
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1)
+      throw new Error('Invalid alpha-mask output dimensions');
+    const canvasWidth = Math.ceil(width),
+      canvasHeight = Math.ceil(height);
+    if (
+      !Number.isSafeInteger(canvasWidth) ||
+      !Number.isSafeInteger(canvasHeight) ||
+      canvasWidth > this.maxTextureSize ||
+      canvasHeight > this.maxTextureSize
+    )
+      throw new Error('Invalid alpha-mask output dimensions');
+    return [canvasWidth, canvasHeight];
+  }
+  private validateRequest(
+    image: PixelImage,
+    source: Rect,
+    maskImage: PixelImage,
+    mask: AlphaMask,
+    color: number,
+  ): void {
+    validatePixelImage(image, this.maxTextureSize);
+    validateRect(source, image, 'Alpha-mask source rectangle');
+    validatePixelImage(maskImage, this.maxTextureSize);
+    validateMask(mask);
+    validateRect(mask.source, maskImage, 'Alpha-mask source rectangle');
+    if (!Number.isFinite(color)) throw new Error('Invalid alpha-mask tint');
   }
   private begin(): void {
     const gl = this.gl;
@@ -194,15 +282,6 @@ export class AlphaMaskTarget {
       const max = this.maxTextureSize;
       if (value.width > max || value.height > max)
         throw new Error(`Mask atlas exceeds this device's ${max}-pixel texture limit`);
-      if (
-        rect.x < 0 ||
-        rect.y < 0 ||
-        rect.width < 0 ||
-        rect.height < 0 ||
-        rect.x + rect.width > value.width ||
-        rect.y + rect.height > value.height
-      )
-        throw new Error('Alpha-mask source rectangle exceeds its atlas');
       gl.activeTexture(gl.TEXTURE0 + unit);
       let texture = this.cache.get(value);
       if (!texture) {
@@ -221,7 +300,9 @@ export class AlphaMaskTarget {
           0,
           gl.RGBA,
           gl.UNSIGNED_BYTE,
-          value.pixels as Uint8Array<ArrayBuffer>,
+          (value.pixels.length === value.width * value.height * 4
+            ? value.pixels
+            : value.pixels.subarray(0, value.width * value.height * 4)) as Uint8Array<ArrayBuffer>,
         );
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -258,6 +339,7 @@ export class AlphaMaskTarget {
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
   invalidate(image: object): void {
+    if (this.disposed) return;
     const texture = this.cache.get(image);
     if (texture) {
       this.gl.deleteTexture(texture);
@@ -265,6 +347,8 @@ export class AlphaMaskTarget {
     }
   }
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     for (const p of this.pages) {
       p.width = 0;
       p.height = 0;

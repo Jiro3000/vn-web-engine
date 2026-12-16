@@ -27,6 +27,8 @@ export type ImageDecodeResponse =
 
 let pool: WorkerPool<ImageDecodeRequest, ImageDecodeResponse> | null = null;
 let stripPool: WorkerPool<ImageDecodeRequest, ImageDecodeResponse> | null = null;
+let poolUnavailable = false;
+let stripPoolUnavailable = false;
 
 const createWorker = () =>
   new Worker(new URL('./image-decode-worker.js', import.meta.url), {type: 'module'});
@@ -38,7 +40,11 @@ const createWorker = () =>
 function decodePool() {
   const threads = typeof navigator === 'undefined' ? 1 : navigator.hardwareConcurrency || 1;
   const size = Math.max(1, Math.min(3, threads - 1));
-  return (pool ??= new WorkerPool(createWorker, size, Math.max(1, size - 1)));
+  if (!pool || (poolUnavailable && typeof Worker !== 'undefined')) {
+    pool = new WorkerPool(createWorker, size, Math.max(1, size - 1));
+    poolUnavailable = typeof Worker === 'undefined';
+  }
+  return pool;
 }
 
 /**
@@ -48,7 +54,11 @@ function decodePool() {
  */
 function stripDecodePool() {
   const threads = typeof navigator === 'undefined' ? 1 : navigator.hardwareConcurrency || 1;
-  return (stripPool ??= new WorkerPool(createWorker, Math.max(1, Math.min(16, threads - 1))));
+  if (!stripPool || (stripPoolUnavailable && typeof Worker !== 'undefined')) {
+    stripPool = new WorkerPool(createWorker, Math.max(1, Math.min(16, threads - 1)));
+    stripPoolUnavailable = typeof Worker === 'undefined';
+  }
+  return stripPool;
 }
 
 /**
@@ -132,13 +142,21 @@ async function decodeOn(
   const finish = beginRuntimeSpan(`graphics.decode.${format.replace('/', '-')}`, {
     bytes: bytes.length,
   });
-  // A Uint8Array subclass (for example Node Buffer) may implement slice as a borrowed view;
-  // the typed-array constructor always copies into a plain Uint8Array.
-  const snapshot = new Uint8Array(bytes);
   try {
-    return (
-      (await workers.run({format, bytes: snapshot, png, order}, [snapshot.buffer], lane)) ?? null
-    );
+    let snapshot: Uint8Array;
+    try {
+      // A Uint8Array subclass (for example Node Buffer) may implement slice as a borrowed view;
+      // the typed-array constructor always copies into a plain Uint8Array.
+      snapshot = new Uint8Array(bytes);
+    } catch {
+      return null;
+    }
+    try {
+      return (await workers.run({format, bytes: snapshot, png, order}, [snapshot.buffer], lane)) ??
+        null;
+    } catch {
+      return null;
+    }
   } finally {
     finish?.();
   }
