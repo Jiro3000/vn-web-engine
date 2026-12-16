@@ -610,6 +610,7 @@ export class SiglusWebGl2Compositor {
   private batchState: BatchState | null = null;
 
   private frame: FrameState | null = null;
+  private lastFrameSize: {width: number; height: number} | null = null;
   private readonly fboPool: FboEntry[] = [];
   private readonly groups: OpenGroup[] = [];
   private currentClip: SiglusComposerClip | null = null;
@@ -734,6 +735,17 @@ export class SiglusWebGl2Compositor {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
       throw new TypeError('Siglus compositor frame size must be positive integers');
     }
+    // Stage resize invalidation: pooled FBOs are allocated at the old
+    // stage size. Discard them eagerly so a resize never leaves
+    // off-size render targets cached and their memory is released
+    // before the new frame allocates replacements.
+    if (
+      this.lastFrameSize &&
+      (this.lastFrameSize.width !== width || this.lastFrameSize.height !== height)
+    ) {
+      this.invalidateFboPool();
+    }
+    this.lastFrameSize = {width, height};
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, options.framebuffer ?? null);
     gl.viewport(0, 0, width, height);
@@ -1082,20 +1094,31 @@ export class SiglusWebGl2Compositor {
     const group = this.groups[this.groups.length - 1];
     if (!group) throw new Error('Siglus compositor has no open dst_clip group');
     if (!this.frame) throw new Error('Siglus compositor dst_clip group has no open frame');
-    this.flushBatch('target');
     this.groups.pop();
     this.currentClip = group.enclosingClip;
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.currentTarget());
-    gl.viewport(0, 0, this.frame.width, this.frame.height);
-    this.drawQuad({
-      texture: group.entry.ref,
-      corners: siglusComposerCornersFromRect(0, 0, this.frame.width, this.frame.height),
-      blend: 'NORMAL',
-      unpremultiply: true,
-    });
-    this.flushBatch('target');
-    this.releaseFbo(group.entry);
+    try {
+      // The pending batch already carries the group FBO as its target,
+      // so it flushes into the group before the composite binds the
+      // enclosing target.
+      this.flushBatch('target');
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.currentTarget());
+      gl.viewport(0, 0, this.frame.width, this.frame.height);
+      this.drawQuad({
+        texture: group.entry.ref,
+        corners: siglusComposerCornersFromRect(0, 0, this.frame.width, this.frame.height),
+        blend: 'NORMAL',
+        unpremultiply: true,
+      });
+      this.flushBatch('target');
+    } catch (error) {
+      // A GL failure while compositing the group must not strand its
+      // pooled FBO entry as permanently in-use.
+      this.discardPending();
+      throw error;
+    } finally {
+      this.releaseFbo(group.entry);
+    }
   }
 
   /**
@@ -1656,9 +1679,20 @@ export class SiglusWebGl2Compositor {
     }
     const staleIndex = this.fboPool.findIndex((entry) => !entry.inUse);
     if (staleIndex >= 0) {
+      // Allocate the replacement before deleting the old-size entry so
+      // a failed allocation leaves the pool untouched instead of
+      // leaving a dangling/deleted record behind.
+      const entry = this.createFbo(width, height);
       const [stale] = this.fboPool.splice(staleIndex, 1);
       this.gl.deleteFramebuffer(stale!.framebuffer);
       this.gl.deleteTexture(stale!.ref.texture);
+      entry.inUse = true;
+      this.fboPool.push(entry);
+      this.fboInUse++;
+      this.fboPeakInUse = Math.max(this.fboPeakInUse, this.fboInUse);
+      this.fboAcquired++;
+      this.fboCreated++;
+      return entry;
     }
     const entry = this.createFbo(width, height);
     entry.inUse = true;
@@ -1706,6 +1740,22 @@ export class SiglusWebGl2Compositor {
       throw error;
     }
     return {framebuffer, ref: {texture, width, height}, inUse: false};
+  }
+
+  /** Delete every pooled FBO; called on stage resize (no frame open). */
+  private invalidateFboPool(): void {
+    if (this.lost || this.disposed || this.glLost()) {
+      this.fboPool.length = 0;
+      this.fboInUse = 0;
+      return;
+    }
+    const gl = this.gl;
+    for (const entry of this.fboPool) {
+      gl.deleteFramebuffer(entry.framebuffer);
+      gl.deleteTexture(entry.ref.texture);
+    }
+    this.fboPool.length = 0;
+    this.fboInUse = 0;
   }
 
   // --- GL setup / lifecycle ---------------------------------------------------
@@ -1860,7 +1910,34 @@ export class SiglusWebGl2Compositor {
       throw new Error('Siglus compositor context is lost');
     }
     this.lost = false;
-    if (!this.program) this.setupGl();
+    if (!this.program) {
+      try {
+        this.setupGl();
+      } catch (error) {
+        // Lazy post-restore setup is not covered by the constructor's
+        // dispose path; clean up any partial GL objects so the next
+        // attempt starts from a clean slate and leaks nothing.
+        this.cleanupSetupResources();
+        throw error;
+      }
+    }
+  }
+
+  private cleanupSetupResources(): void {
+    const gl = this.gl;
+    if (!this.lost && !this.glLost()) {
+      if (this.program) gl.deleteProgram(this.program);
+      if (this.vao) gl.deleteVertexArray(this.vao);
+      if (this.vbo) gl.deleteBuffer(this.vbo);
+      if (this.ibo) gl.deleteBuffer(this.ibo);
+      if (this.whiteTexture) gl.deleteTexture(this.whiteTexture);
+    }
+    this.program = null;
+    this.vao = null;
+    this.vbo = null;
+    this.ibo = null;
+    this.whiteTexture = null;
+    this.uniformLocations.clear();
   }
 
   private assertUsable(): void {

@@ -202,8 +202,11 @@ export function siglusEnsureWipePresenter(
 ): SiglusWebGl2WipePresenter | undefined {
   if (state.webglDisposed) return undefined;
   const existing = presenter.wipePresenter;
-  if (existing && !existing.isDisposed && !existing.contextLost) return existing;
-  if (existing?.isDisposed) return undefined;
+  if (existing) return existing.isDisposed ? undefined : existing;
+  // Reuse a context-lost presenter while it is invalidated: creating a
+  // replacement would overwrite the reference and leak the old
+  // instance's canvas listeners. Callers gate on `contextLost` and
+  // recover the same instance lazily after `webglcontextrestored`.
   try {
     const canvas = presenter.canvas as {addEventListener?: unknown} | undefined;
     const contextTarget =

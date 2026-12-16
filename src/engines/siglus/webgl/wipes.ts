@@ -840,6 +840,8 @@ interface PairEntry {
 
 interface CacheEntry extends SiglusPreparedWipeMask {
   key: string;
+  /** Custom-mask values identity for the reverse WeakMap lookup. */
+  values?: Uint8Array;
 }
 
 const GL_ONE = 0x0001;
@@ -888,10 +890,11 @@ export class SiglusWebGl2WipePresenter {
   private readonly pairs: PairEntry[] = [];
   private capturePair: SiglusWipeStagePair | null = null;
   private readonly maskCache = new Map<string, CacheEntry>();
-  private readonly maskByValues = new WeakMap<Uint8Array, CacheEntry>();
+  private maskByValues = new WeakMap<Uint8Array, CacheEntry>();
   private readonly ownedMasks = new Set<SiglusWipeTextureRef>();
 
   private lost = false;
+  private lostByEvent = false;
   private disposed = false;
   private presents = 0;
   private captures = 0;
@@ -904,6 +907,10 @@ export class SiglusWebGl2WipePresenter {
   private readonly onContextLost = (event: Event): void => {
     event.preventDefault();
     this.invalidateAll();
+    // Keep the lost flag sticky until webglcontextrestored even if a
+    // test/host mock reports a live flag, while manual/lazy
+    // invalidation on a live context can still recover lazily.
+    this.lostByEvent = true;
   };
   private readonly onContextRestored = (): void => {
     this.handleContextRestored();
@@ -987,22 +994,33 @@ export class SiglusWebGl2WipePresenter {
       this.pairsAcquired++;
       return exact.pair;
     }
-    const reusable = this.pairs.find((e) => !e.inUse);
-    if (reusable) {
-      this.deletePairSurface(reusable.pair.front);
-      this.deletePairSurface(reusable.pair.back);
-      reusable.pair = this.createStagePair(width, height);
-      reusable.inUse = true;
-      this.pairsAcquired++;
-      return reusable.pair;
+    const hasFree = this.pairs.some((e) => !e.inUse);
+    if (!hasFree && this.pairs.length >= this.fboPoolSize) {
+      throw new Error('Siglus wipe FBO pool exhausted; release a stage pair first');
     }
-    if (this.pairs.length < this.fboPoolSize) {
-      const entry: PairEntry = {pair: this.createStagePair(width, height), inUse: true};
-      this.pairs.push(entry);
-      this.pairsAcquired++;
-      return entry.pair;
+    // Allocate the new-size pair before discarding any old-size pooled
+    // entry: an allocation/FBO failure leaves the existing pool valid
+    // instead of stranding a record pointing at deleted GL objects.
+    const pair = this.createStagePair(width, height);
+    if (hasFree) {
+      const retained: PairEntry[] = [];
+      for (const entry of this.pairs) {
+        if (entry.inUse) {
+          retained.push(entry);
+          continue;
+        }
+        // Stage resize invalidation: every free off-size pair is
+        // deleted eagerly, never reused against stale dimensions.
+        this.deletePairSurface(entry.pair.front);
+        this.deletePairSurface(entry.pair.back);
+      }
+      this.pairs.length = 0;
+      this.pairs.push(...retained);
     }
-    throw new Error('Siglus wipe FBO pool exhausted; release a stage pair first');
+    const entry: PairEntry = {pair, inUse: true};
+    this.pairs.push(entry);
+    this.pairsAcquired++;
+    return pair;
   }
 
   /** Return an acquired pair to the pool for reuse at its size. */
@@ -1076,25 +1094,30 @@ export class SiglusWebGl2WipePresenter {
     const gl = this.gl;
     const texture = gl.createTexture();
     if (!texture) throw new Error('Siglus wipe mask texture allocation failed');
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, GL_NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, GL_NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      GL_RGBA8,
-      resolved.width,
-      resolved.height,
-      0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      siglusWipeMaskRgbaBytes(resolved.values),
-    );
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, GL_NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, GL_NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        GL_RGBA8,
+        resolved.width,
+        resolved.height,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        siglusWipeMaskRgbaBytes(resolved.values),
+      );
+    } catch (error) {
+      gl.deleteTexture(texture);
+      throw error;
+    }
     this.maskUploads++;
     const ref = Object.freeze({texture, width: resolved.width, height: resolved.height});
     this.ownedMasks.add(ref);
@@ -1103,15 +1126,20 @@ export class SiglusWebGl2WipePresenter {
 
   /** Delete an owned mask texture (uncached uploads only). */
   releaseMask(ref: SiglusWipeTextureRef): void {
-    if (this.disposed) throw new Error('Siglus wipe presenter is disposed');
+    this.assertUsable();
     if (!this.ownedMasks.has(ref)) {
       throw new TypeError('Siglus wipe mask is not owned by this presenter');
     }
     this.ownedMasks.delete(ref);
     for (const [key, entry] of this.maskCache) {
-      if (entry.ref === ref) this.maskCache.delete(key);
+      if (entry.ref === ref) {
+        this.maskCache.delete(key);
+        if (entry.values && this.maskByValues.get(entry.values) === entry) {
+          this.maskByValues.delete(entry.values);
+        }
+      }
     }
-    if (!this.lost) this.gl.deleteTexture(ref.texture);
+    if (!this.lost && !this.glLost()) this.gl.deleteTexture(ref.texture);
   }
 
   /**
@@ -1135,7 +1163,10 @@ export class SiglusWebGl2WipePresenter {
     let cached: CacheEntry | undefined;
     if (source.kind === 'mask') {
       cached = this.maskByValues.get(source.mask.values);
-      if (cached && !this.ownedMasks.has(cached.ref)) cached = undefined;
+      if (cached && (!this.ownedMasks.has(cached.ref) || !this.maskCache.has(cached.key))) {
+        this.maskByValues.delete(source.mask.values);
+        cached = undefined;
+      }
       if (cached && cached.softness !== resolved.softness) {
         this.dropCacheEntry(cached);
         cached = undefined;
@@ -1162,9 +1193,10 @@ export class SiglusWebGl2WipePresenter {
       width: resolved.width,
       height: resolved.height,
       softness: resolved.softness,
+      ...(source.kind === 'mask' ? {values: source.mask.values} : {}),
     };
     if (source.kind === 'mask') this.maskByValues.set(source.mask.values, entry);
-    else this.maskCache.set(entry.key, entry);
+    this.maskCache.set(entry.key, entry);
     this.evictMaskCache();
     return entry;
   }
@@ -1302,11 +1334,15 @@ export class SiglusWebGl2WipePresenter {
     if (this.disposed) return;
     this.dropGlRecords();
     this.lost = true;
+    this.lostByEvent = false;
   }
 
   /** Mark the context usable again after loss; resources rebuild lazily. */
   handleContextRestored(): void {
-    if (!this.disposed) this.lost = false;
+    if (!this.disposed) {
+      this.lost = false;
+      this.lostByEvent = false;
+    }
   }
 
   /**
@@ -1345,7 +1381,14 @@ export class SiglusWebGl2WipePresenter {
 
   private assertUsable(): void {
     if (this.disposed) throw new Error('Siglus wipe presenter is disposed');
-    if (this.lost) throw new Error('Siglus wipe presenter context is lost');
+    if (this.glLost()) {
+      this.invalidateAll();
+      throw new Error('Siglus wipe presenter context is lost');
+    }
+    if (this.lost && this.lostByEvent) {
+      throw new Error('Siglus wipe presenter context is lost');
+    }
+    this.lost = false;
   }
 
   private glLost(): boolean {
@@ -1379,13 +1422,19 @@ export class SiglusWebGl2WipePresenter {
     this.pairs.length = 0;
     this.capturePair = null;
     this.maskCache.clear();
+    this.maskByValues = new WeakMap<Uint8Array, CacheEntry>();
     this.ownedMasks.clear();
   }
 
   private dropCacheEntry(entry: CacheEntry): void {
     this.maskCache.delete(entry.key);
+    if (entry.values && this.maskByValues.get(entry.values) === entry) {
+      this.maskByValues.delete(entry.values);
+    }
     this.ownedMasks.delete(entry.ref);
-    if (!this.lost && !this.disposed) this.gl.deleteTexture(entry.ref.texture);
+    if (!this.lost && !this.disposed && !this.glLost()) {
+      this.gl.deleteTexture(entry.ref.texture);
+    }
   }
 
   private evictMaskCache(): void {
@@ -1397,7 +1446,7 @@ export class SiglusWebGl2WipePresenter {
   }
 
   private deletePairSurface(surface: SiglusWipeStageSurface): void {
-    if (this.lost) return;
+    if (this.lost || this.glLost()) return;
     this.gl.deleteFramebuffer(surface.framebuffer);
     this.gl.deleteTexture(surface.ref.texture);
   }
@@ -1405,37 +1454,67 @@ export class SiglusWebGl2WipePresenter {
   private createStagePair(width: number, height: number): SiglusWipeStagePair {
     const makeSurface = (): SiglusWipeStageSurface => {
       const gl = this.gl;
-      const framebuffer = gl.createFramebuffer();
-      const texture = gl.createTexture();
-      if (!framebuffer || !texture) {
-        if (framebuffer) gl.deleteFramebuffer(framebuffer);
+      let framebuffer: WebGLFramebuffer | null = null;
+      let texture: WebGLTexture | null = null;
+      try {
+        framebuffer = gl.createFramebuffer();
+        texture = gl.createTexture();
+        if (!framebuffer || !texture) {
+          throw new Error('Siglus wipe FBO allocation failed');
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, GL_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, GL_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          GL_RGBA8,
+          width,
+          height,
+          0,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          null,
+        );
+        gl.framebufferTexture2D(
+          gl.FRAMEBUFFER,
+          gl.COLOR_ATTACHMENT0,
+          gl.TEXTURE_2D,
+          texture,
+          0,
+        );
+        const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        if (status !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error(`Siglus wipe FBO is incomplete (status 0x${status.toString(16)})`);
+        }
+        return Object.freeze({
+          framebuffer,
+          ref: Object.freeze({texture, width, height}),
+        });
+      } catch (error) {
         if (texture) gl.deleteTexture(texture);
-        throw new Error('Siglus wipe FBO allocation failed');
+        if (framebuffer) gl.deleteFramebuffer(framebuffer);
+        throw error;
       }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, GL_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, GL_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, GL_RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      if (status !== gl.FRAMEBUFFER_COMPLETE) {
-        gl.deleteFramebuffer(framebuffer);
-        gl.deleteTexture(texture);
-        throw new Error(`Siglus wipe FBO is incomplete (status 0x${status.toString(16)})`);
-      }
-      this.fboCreated++;
-      return Object.freeze({
-        framebuffer,
-        ref: Object.freeze({texture, width, height}),
-      });
     };
-    return Object.freeze({width, height, front: makeSurface(), back: makeSurface()});
+    const front = makeSurface();
+    let back: SiglusWipeStageSurface;
+    try {
+      back = makeSurface();
+    } catch (error) {
+      // A failed back-page allocation must not leak the already
+      // created front surface.
+      this.deletePairSurface(front);
+      throw error;
+    }
+    this.fboCreated += 2;
+    return Object.freeze({width, height, front, back});
   }
 
   private setupGl(): void {
@@ -1452,39 +1531,30 @@ export class SiglusWebGl2WipePresenter {
       }
       return shader;
     };
-    const vertexShader = compile(gl.VERTEX_SHADER, SIGLUS_WIPE_VERTEX_SHADER_SOURCE);
+    let vertexShader: WebGLShader | null = null;
     let fragmentShader: WebGLShader | null = null;
+    let program: WebGLProgram | null = null;
+    let vao: WebGLVertexArrayObject | null = null;
+    let vbo: WebGLBuffer | null = null;
+    let ibo: WebGLBuffer | null = null;
+    let fallback: WebGLTexture | null = null;
+    let committed = false;
     try {
+      vertexShader = compile(gl.VERTEX_SHADER, SIGLUS_WIPE_VERTEX_SHADER_SOURCE);
       fragmentShader = compile(gl.FRAGMENT_SHADER, SIGLUS_WIPE_FRAGMENT_SHADER_SOURCE);
-    } catch (error) {
-      gl.deleteShader(vertexShader);
-      throw error;
-    }
-    const program = gl.createProgram();
-    if (!program) {
-      gl.deleteShader(vertexShader);
-      gl.deleteShader(fragmentShader);
-      throw new Error('Siglus wipe program allocation failed');
-    }
-    gl.attachShader(program, vertexShader);
-    gl.attachShader(program, fragmentShader);
-    gl.linkProgram(program);
-    gl.deleteShader(vertexShader);
-    gl.deleteShader(fragmentShader);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      const log = gl.getProgramInfoLog(program);
-      gl.deleteProgram(program);
-      throw new Error(`Siglus wipe program link failed: ${log}`);
-    }
-    try {
-      this.program = program;
-      const vao = gl.createVertexArray();
-      const vbo = gl.createBuffer();
-      const ibo = gl.createBuffer();
+      program = gl.createProgram();
+      if (!program) throw new Error('Siglus wipe program allocation failed');
+      gl.attachShader(program, vertexShader);
+      gl.attachShader(program, fragmentShader);
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        const log = gl.getProgramInfoLog(program);
+        throw new Error(`Siglus wipe program link failed: ${log}`);
+      }
+      vao = gl.createVertexArray();
+      vbo = gl.createBuffer();
+      ibo = gl.createBuffer();
       if (!vao || !vbo || !ibo) throw new Error('Siglus wipe geometry allocation failed');
-      this.vao = vao;
-      this.vbo = vbo;
-      this.ibo = ibo;
       gl.bindVertexArray(vao);
       const positions = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -1497,9 +1567,8 @@ export class SiglusWebGl2WipePresenter {
       gl.bindBuffer(gl.ARRAY_BUFFER, null);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
       // 1x1 transparent fallback bound to the mask unit when unused.
-      const fallback = gl.createTexture();
+      fallback = gl.createTexture();
       if (!fallback) throw new Error('Siglus wipe fallback mask allocation failed');
-      this.fallbackMaskTexture = fallback;
       gl.bindTexture(gl.TEXTURE_2D, fallback);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.texImage2D(
@@ -1514,9 +1583,22 @@ export class SiglusWebGl2WipePresenter {
         new Uint8Array([0, 0, 0, 0]),
       );
       gl.bindTexture(gl.TEXTURE_2D, null);
-    } catch (error) {
-      this.dispose();
-      throw error;
+      this.program = program;
+      this.vao = vao;
+      this.vbo = vbo;
+      this.ibo = ibo;
+      this.fallbackMaskTexture = fallback;
+      committed = true;
+    } finally {
+      if (vertexShader) gl.deleteShader(vertexShader);
+      if (fragmentShader) gl.deleteShader(fragmentShader);
+      if (!committed) {
+        if (fallback) gl.deleteTexture(fallback);
+        if (ibo) gl.deleteBuffer(ibo);
+        if (vbo) gl.deleteBuffer(vbo);
+        if (vao) gl.deleteVertexArray(vao);
+        if (program) gl.deleteProgram(program);
+      }
     }
   }
 }

@@ -471,6 +471,31 @@ export function siglusInitWebGlCompositor(
     // A canvas without listener support still recovers via the
     // present-failure path in siglusPresentWebGlScene.
   }
+  // Restore recovery: the texture cache/compositor/wipe presenters
+  // rebuild their GPU records lazily, and re-presenting the remembered
+  // scene resumes a quake/animation loop that context loss stopped
+  // instead of leaving the stage on the DOM fallback until the next
+  // script mutation. The presenter's own restored listeners are
+  // registered before this handler, so GL resources are live again.
+  const onContextRestored = (): void => {
+    if (state.webglDisposed || !state.webglPresenter) return;
+    const objects = state.webglObjects;
+    if (!objects && !state.webglBackground) return;
+    try {
+      siglusPresentWebGlScene(state, objects ?? [], {
+        ...(state.webglBackground ? {background: state.webglBackground} : {}),
+      });
+    } catch {
+      // Recovery is best-effort; present records its own failure state.
+    }
+  };
+  state.webglContextRestoredHandler = onContextRestored;
+  try {
+    canvas.addEventListener?.('webglcontextrestored', onContextRestored as EventListener);
+  } catch {
+    // A canvas without listener support still recovers on the next
+    // explicit present after the context returns.
+  }
   return 'webgl2';
 }
 
@@ -489,6 +514,18 @@ export function siglusDisposeWebGlCompositor(state: SiglusDisplayWebGlState): vo
       // already neutralizes a handler that could not be removed.
     }
     state.webglContextLostHandler = null;
+  }
+  if (state.webglContextRestoredHandler) {
+    try {
+      state.webglCanvas?.removeEventListener?.(
+        'webglcontextrestored',
+        state.webglContextRestoredHandler as EventListener,
+      );
+    } catch {
+      // Listener removal is best-effort; the disposed flag above
+      // already neutralizes a handler that could not be removed.
+    }
+    state.webglContextRestoredHandler = null;
   }
   siglusStopWebGlFrameLoop(state);
   // Resolve any in-flight GPU wipe promise instead of leaving the

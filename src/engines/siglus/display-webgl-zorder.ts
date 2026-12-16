@@ -45,7 +45,8 @@ import {
 } from './display-webgl-masks-gan.js';
 import {evaluateSiglusSceneFrame} from './webgl/frame-clock.js';
 import {siglusQuakeProjectStagePoint} from './webgl/wipes.js';
-import type {SiglusComposerMaskRef, SiglusComposerTextureRef} from './webgl/composer.js';
+import type {SiglusComposerMaskRef} from './webgl/composer.js';
+import type {SiglusTextureHandle} from './webgl/texture-cache.js';
 import type {
   SiglusFrameQuakeSpec,
   SiglusMaskSource,
@@ -480,7 +481,7 @@ export function uploadGraphic(
   name: string,
   pattern: number,
   graphic: Graphic,
-): SiglusComposerTextureRef | undefined {
+): SiglusTextureHandle | undefined {
   if (!graphic.width || !graphic.height) return undefined;
   const key = textureKey(name, pattern, graphic);
   const cached = presenter.textureCache.get(key);
@@ -503,7 +504,7 @@ export function uploadMaskGraphic(
   presenter: SiglusWebGlPresenter,
   loweredName: string,
   graphic: Graphic,
-): SiglusComposerMaskRef | undefined {
+): SiglusTextureHandle | undefined {
   if (!graphic.width || !graphic.height) return undefined;
   const key = `mask:${loweredName.length}:${loweredName}:${graphic.width}x${graphic.height}`;
   const cached = presenter.textureCache.get(key);
@@ -741,11 +742,26 @@ export function renderWebGlSceneInternal(
     ...(gpuQuakeSpecs.length ? {quakes: gpuQuakeSpecs} : {}),
   });
   const drawn = new Set<string>();
+  // Pin every cache texture referenced by this frame until the
+  // compositor has flushed it. With a tight texture budget, uploading
+  // a later mask/weather/tone/dynamic texture mid-frame would
+  // otherwise evict and delete a texture still queued in the pending
+  // batch (or bound to the current scene), leaving a dangling GL
+  // handle or letting a re-upload under the same key replace it.
+  // Unpinning the last reference re-drains the budget immediately.
+  const pinnedKeys = new Set<string>();
+  const pinHandle = <T extends {readonly key?: string} | undefined>(handle: T): T => {
+    if (handle?.key !== undefined) {
+      presenter.textureCache.pin(handle.key);
+      pinnedKeys.add(handle.key);
+    }
+    return handle;
+  };
   const toneForQuad = (quad: SiglusRenderQuad) => {
     if (quad.tonecurveNo === undefined || quad.tonecurveNo < 0) return undefined;
     const curve = state.toneCurves?.get(quad.tonecurveNo);
     if (!curve) return undefined;
-    const handle = presenter.textureCache.uploadToneCurve(quad.tonecurveNo, curve);
+    const handle = pinHandle(presenter.textureCache.uploadToneCurve(quad.tonecurveNo, curve));
     return {...handle, monochrome: 0};
   };
   // One ownership gate for every sprite kind, consulted with the
@@ -767,7 +783,9 @@ export function renderWebGlSceneInternal(
   const textureForQuad = (quad: SiglusRenderQuad) => {
     if (quad.name === SIGLUS_WEBGL_BACKGROUND_NAME) {
       if (!background) return undefined;
-      const handle = uploadGraphic(state, presenter, background.name, 0, background.graphic);
+      const handle = pinHandle(
+        uploadGraphic(state, presenter, background.name, 0, background.graphic),
+      );
       if (handle) drawn.add(SIGLUS_WEBGL_BACKGROUND_NAME);
       return handle;
     }
@@ -795,7 +813,7 @@ export function renderWebGlSceneInternal(
     // below-barrier contributor.
     if (hybridFallbackObjects.has(entry.object) || aboveHybridBarrier(quad)) return undefined;
     const graphic = entry.graphic;
-    const handle = uploadGraphic(state, presenter, quad.name, quad.pattern, graphic);
+    const handle = pinHandle(uploadGraphic(state, presenter, quad.name, quad.pattern, graphic));
     if (handle) drawn.add(quad.name);
     return handle;
   };
@@ -807,7 +825,7 @@ export function renderWebGlSceneInternal(
     if (!name) return undefined;
     const graphic = siglusWebGlMaskGraphicFor(state, name);
     if (!graphic) return undefined;
-    const handle = uploadMaskGraphic(presenter, name.toLowerCase(), graphic);
+    const handle = pinHandle(uploadMaskGraphic(presenter, name.toLowerCase(), graphic));
     if (!handle) return undefined;
     // Evaluated x/y (intEvent currents included) ride along for the
     // raw item API; `renderScene` recomputes the uv transform from
@@ -835,7 +853,7 @@ export function renderWebGlSceneInternal(
       aboveHybridBarrier(quad)
     )
       return undefined;
-    const handle = uploadGraphic(state, presenter, quad.name, cut, graphic);
+    const handle = pinHandle(uploadGraphic(state, presenter, quad.name, cut, graphic));
     if (!handle) return undefined;
     drawn.add(quad.name);
     return {
@@ -862,20 +880,24 @@ export function renderWebGlSceneInternal(
         ],
       }
     : scene;
-  presenter.compositor.renderScene(
-    fullScene,
-    {
-      textureForQuad,
-      maskForQuad,
-      toneForQuad,
-      weatherTextureForCut,
-    },
-    {
-      ...(liveEffects.rangedEffects?.length ? {rangedEffects: liveEffects.rangedEffects} : {}),
-      framebuffer,
-      width: state.width,
-      height: state.height,
-    },
-  );
+  try {
+    presenter.compositor.renderScene(
+      fullScene,
+      {
+        textureForQuad,
+        maskForQuad,
+        toneForQuad,
+        weatherTextureForCut,
+      },
+      {
+        ...(liveEffects.rangedEffects?.length ? {rangedEffects: liveEffects.rangedEffects} : {}),
+        framebuffer,
+        width: state.width,
+        height: state.height,
+      },
+    );
+  } finally {
+    for (const key of pinnedKeys) presenter.textureCache.unpin(key);
+  }
   return {scene, drawn, liveQuakes, liveEffects, liveMasks, gpuQuakeSpecs};
 }

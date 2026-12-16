@@ -157,6 +157,7 @@ export interface SiglusDisplayWebGlState {
    */
   webglDomFallbackRebuild?: () => void | Promise<void>;
   webglContextLostHandler?: ((event: Event) => void) | null;
+  webglContextRestoredHandler?: ((event: Event) => void) | null;
   webglNow?: () => number;
   /**
    * Scene-pause freeze for the presenter clock: the pause instant

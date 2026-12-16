@@ -254,11 +254,13 @@ export class SiglusTextureCache {
 
   /** Cache keys in LRU-to-MRU order (eviction candidates first). */
   keys(): string[] {
+    this.syncContextLoss();
     return [...this.entries.keys()];
   }
 
   /** Lookup without touching LRU order or counters. */
   has(key: string): boolean {
+    this.syncContextLoss();
     return this.entries.has(key);
   }
 
@@ -267,6 +269,7 @@ export class SiglusTextureCache {
    * handle (stable `texture` identity while cached) or undefined.
    */
   get(key: string): SiglusTextureHandle | undefined {
+    this.syncContextLoss();
     const handle = this.entries.get(key);
     if (handle === undefined) {
       this.misses++;
@@ -318,11 +321,11 @@ export class SiglusTextureCache {
       this.touch(key);
       return existing;
     }
+    const handle = this.createEntry(key, kind, resolved);
     if (existing) {
       this.hits++;
       this.drop(key, true);
     }
-    const handle = this.createEntry(key, kind, resolved);
     this.entries.set(key, handle);
     this.bytes += handle.bytes;
     this.enforceBudget(key);
@@ -346,6 +349,11 @@ export class SiglusTextureCache {
     if (!Number.isInteger(toneCurveNo) || toneCurveNo < 0) {
       throw new TypeError('Siglus tonecurve number must be a non-negative integer');
     }
+    // The byte-identical memo path below returns the cached handle
+    // without touching GL, so it must still verify the cache is live:
+    // a lazily detected context loss or disposal must invalidate/throw
+    // instead of handing back a stale texture from the dead context.
+    this.assertUsable();
     const key = siglusToneCurveTextureKey(toneCurveNo);
     const data = siglusToneCurveLutBytes(curve);
     // Presenters resolve the tonecurve per quad per frame; a byte-identical
@@ -357,6 +365,9 @@ export class SiglusTextureCache {
     const previous = this.toneLutBytes.get(key);
     if (
       existing &&
+      existing.kind === 'toneCurve' &&
+      existing.width === 256 &&
+      existing.height === 1 &&
       previous &&
       previous.length === data.length &&
       previous.every((value, index) => value === data[index])
@@ -375,6 +386,7 @@ export class SiglusTextureCache {
    * key is absent. Not counted as a budget eviction.
    */
   remove(key: string): boolean {
+    this.syncContextLoss();
     if (this.disposed || !this.entries.has(key)) return false;
     this.drop(key, true);
     return true;
@@ -382,6 +394,7 @@ export class SiglusTextureCache {
 
   /** Protect `key` from budget eviction. False when absent/disposed. */
   pin(key: string): boolean {
+    this.syncContextLoss();
     if (this.disposed || !this.entries.has(key)) return false;
     this.pinned.add(key);
     return true;
@@ -389,8 +402,15 @@ export class SiglusTextureCache {
 
   /** Release a pin. False when absent/disposed. */
   unpin(key: string): boolean {
+    this.syncContextLoss();
     if (this.disposed || !this.entries.has(key)) return false;
     this.pinned.delete(key);
+    // Once the last pin is released the temporary over-budget state
+    // left by an in-flight frame must drain immediately, so occupancy
+    // returns to the exact byte/entry budget without waiting for the
+    // next upload. A single oversize texture is still kept (matching
+    // the upload contract: only other entries are evicted).
+    if (this.pinned.size === 0) this.enforceBudget(undefined);
     return true;
   }
 
@@ -441,10 +461,21 @@ export class SiglusTextureCache {
     return typeof this.gl.isContextLost === 'function' ? this.gl.isContextLost() : false;
   }
 
+  /**
+   * Lazy context-loss detection for read-only/cache operations: a lost
+   * context invalidates every record (without GL deletes) just like
+   * the `webglcontextlost` event, so stale pre-loss textures can never
+   * be returned or resurrected after restore.
+   */
+  private syncContextLoss(): void {
+    if (this.disposed) return;
+    if (!this.lost && this.glLost()) this.invalidateAll();
+  }
+
   private assertUsable(): void {
     if (this.disposed) throw new Error('Siglus texture cache is disposed');
     if (this.glLost()) {
-      this.lost = true;
+      this.invalidateAll();
       throw new Error('Siglus texture cache context is lost');
     }
     // A stale lost flag with a live context means the context came
@@ -514,24 +545,30 @@ export class SiglusTextureCache {
     if (texture === null || texture === undefined) {
       throw new Error('Siglus texture allocation failed');
     }
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    this.prepareUpload();
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA8,
-      resolved.width,
-      resolved.height,
-      0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      resolved.pixels as TexImageSource,
-    );
-    const minFilter = nearestKind(kind) ? gl.NEAREST : gl.LINEAR;
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minFilter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, minFilter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      this.prepareUpload();
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA8,
+        resolved.width,
+        resolved.height,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        resolved.pixels as TexImageSource,
+      );
+      const minFilter = nearestKind(kind) ? gl.NEAREST : gl.LINEAR;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minFilter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, minFilter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    } catch (error) {
+      // A failed upload must not leak the just-allocated GL texture.
+      gl.deleteTexture(texture);
+      throw error;
+    }
     this.creates++;
     return Object.freeze({
       key,
@@ -563,11 +600,14 @@ export class SiglusTextureCache {
     }
   }
 
-  private enforceBudget(protectedKey: string): void {
+  private enforceBudget(protectedKey: string | undefined): void {
     while (
       this.entries.size > 0 &&
       (this.bytes > this.maxBytes || this.entries.size > this.maxEntries)
     ) {
+      // Keep one oversize entry (the upload contract protects the
+      // just-uploaded texture even when it alone exceeds maxBytes).
+      if (protectedKey === undefined && this.entries.size === 1) return;
       let victim: string | undefined;
       for (const key of this.entries.keys()) {
         if (key !== protectedKey && !this.pinned.has(key)) {

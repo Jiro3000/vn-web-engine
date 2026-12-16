@@ -142,6 +142,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-webgl-live-quakes.test.mjs',
   'tests/siglus-webgl-live-wipes.test.mjs',
   'tests/siglus-webgl-zorder-and-capture.test.mjs',
+  'tests/siglus-webgl-vram-lifecycle-stress.test.mjs',
   'tests/siglus-vm-formats-parity.test.mjs',
   'tests/siglus-wipe-pipeline.test.mjs',
   'tests/siglus-dom-input-parity.test.mjs',
@@ -14830,8 +14831,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/webgl/composer.ts',
     area: 'webgl/composer',
     description: 'Do not unpremultiply the FBO texture on dst_clip group resolve',
-    target: "      blend: 'NORMAL',\n      unpremultiply: true,",
-    replacement: "      blend: 'NORMAL',\n      unpremultiply: false,",
+    target: "        blend: 'NORMAL',\n        unpremultiply: true,",
+    replacement: "        blend: 'NORMAL',\n        unpremultiply: false,",
   },
   {
     id: 'composer08.unpremultiply-state',
@@ -14901,6 +14902,175 @@ export const MUTATION_CATALOG = [
     target:
       'const blend = childBlend === 0 && parent.blend !== undefined ? parent.blend : child.blend;',
     replacement: 'const blend = child.blend;',
+  },
+  // --- Phase 10 slice 09: WebGL2 VRAM & resource lifecycle hardening ---
+  {
+    id: 'vram09.tc-lazy-loss-invalidate',
+    file: 'src/engines/siglus/webgl/texture-cache.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'A lazily detected context loss must invalidate every cache record before throwing so stale textures never survive restore',
+    target:
+      "    if (this.glLost()) {\n      this.invalidateAll();\n      throw new Error('Siglus texture cache context is lost');\n    }",
+    replacement:
+      "    if (this.glLost()) {\n      throw new Error('Siglus texture cache context is lost');\n    }",
+  },
+  {
+    id: 'vram09.tc-tone-assert-usable',
+    file: 'src/engines/siglus/webgl/texture-cache.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'The byte-identical tonecurve LUT memo fast path must check liveness before returning a cached handle',
+    target: '    this.assertUsable();\n    const key = siglusToneCurveTextureKey(toneCurveNo);',
+    replacement:
+      '    // mutated: tonecurve fast path skips the liveness check\n    const key = siglusToneCurveTextureKey(toneCurveNo);',
+  },
+  {
+    id: 'vram09.tc-tone-memo-inplace-delete',
+    file: 'src/engines/siglus/webgl/texture-cache.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'A generic in-place texture update must invalidate the tonecurve LUT byte memo for that key',
+    target:
+      '      // A generic in-place update invalidates any tonecurve memo for the\n      // key (uploadToneCurve re-stamps it after its own upload below).\n      this.toneLutBytes.delete(key);',
+    replacement:
+      '      // A generic in-place update invalidates any tonecurve memo for the\n      // key (uploadToneCurve re-stamps it after its own upload below).\n      void key;',
+  },
+  {
+    id: 'vram09.tc-create-entry-cleanup',
+    file: 'src/engines/siglus/webgl/texture-cache.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'A failed texture upload after createTexture must delete the just-allocated GL texture',
+    target:
+      '    } catch (error) {\n      // A failed upload must not leak the just-allocated GL texture.\n      gl.deleteTexture(texture);\n      throw error;\n    }',
+    replacement: '    } catch (error) {\n      throw error;\n    }',
+  },
+  {
+    id: 'vram09.tc-unpin-drain',
+    file: 'src/engines/siglus/webgl/texture-cache.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'Releasing the last pin must drain a temporarily over-budget working set back to the exact budget',
+    target: '    if (this.pinned.size === 0) this.enforceBudget(undefined);',
+    replacement: '    if (this.pinned.size === 0) void 0;',
+  },
+  {
+    id: 'vram09.tc-get-sync-loss',
+    file: 'src/engines/siglus/webgl/texture-cache.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'Cache get() must lazily detect a lost context and drop stale records instead of returning dead handles',
+    target: '  get(key: string): SiglusTextureHandle | undefined {\n    this.syncContextLoss();',
+    replacement: '  get(key: string): SiglusTextureHandle | undefined {\n    // mutated: skip lazy loss sync',
+  },
+  {
+    id: 'vram09.tc-has-sync-loss',
+    file: 'src/engines/siglus/webgl/texture-cache.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'Cache has() must lazily detect a lost context and report stale keys as absent',
+    target: '  has(key: string): boolean {\n    this.syncContextLoss();',
+    replacement: '  has(key: string): boolean {\n    // mutated: skip lazy loss sync',
+  },
+  {
+    id: 'vram09.composer-resize-purge',
+    file: 'src/engines/siglus/webgl/composer.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'Changing the stage width/height must eagerly invalidate off-size pooled FBOs',
+    target:
+      '    if (\n      this.lastFrameSize &&\n      (this.lastFrameSize.width !== width || this.lastFrameSize.height !== height)\n    ) {\n      this.invalidateFboPool();\n    }',
+    replacement: '    if (false) {\n      this.invalidateFboPool();\n    }',
+  },
+  {
+    id: 'vram09.composer-group-release',
+    file: 'src/engines/siglus/webgl/composer.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'A dst_clip group composite failure must still release its pooled FBO entry',
+    target: '    } finally {\n      this.releaseFbo(group.entry);\n    }',
+    replacement: '    } finally {\n      void group;\n    }',
+  },
+  {
+    id: 'vram09.composer-lazy-setup-cleanup',
+    file: 'src/engines/siglus/webgl/composer.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'A failed lazy post-restore setup must clean up partial program/VAO/buffer/texture objects',
+    target: '        this.cleanupSetupResources();\n        throw error;',
+    replacement: '        throw error;',
+  },
+  {
+    id: 'vram09.wipes-lazy-loss-invalidate',
+    file: 'src/engines/siglus/webgl/wipes.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'A lazily detected lost context must invalidate wipe-presenter records before throwing',
+    target:
+      "    if (this.glLost()) {\n      this.invalidateAll();\n      throw new Error('Siglus wipe presenter context is lost');\n    }",
+    replacement:
+      "    if (this.glLost()) {\n      throw new Error('Siglus wipe presenter context is lost');\n    }",
+  },
+  {
+    id: 'vram09.wipes-back-page-cleanup',
+    file: 'src/engines/siglus/webgl/wipes.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'A failed back-page FBO allocation must delete the already-created front page',
+    target:
+      '      // A failed back-page allocation must not leak the already\n      // created front surface.\n      this.deletePairSurface(front);',
+    replacement:
+      '      // mutated: leak the already-created front surface\n      void front;',
+  },
+  {
+    id: 'vram09.wipes-mask-upload-cleanup',
+    file: 'src/engines/siglus/webgl/wipes.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'A failed wipe mask texImage must delete the just-allocated mask texture',
+    target:
+      '    } catch (error) {\n      gl.deleteTexture(texture);\n      throw error;\n    }',
+    replacement: '    } catch (error) {\n      throw error;\n    }',
+  },
+  {
+    id: 'vram09.wipes-custom-mask-bounded',
+    file: 'src/engines/siglus/webgl/wipes.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'Custom wipe masks must participate in the bounded mask cache eviction',
+    target: '    this.maskCache.set(entry.key, entry);',
+    replacement: "    if (source.kind !== 'mask') this.maskCache.set(entry.key, entry);",
+  },
+  {
+    id: 'vram09.wipes-setup-partial-cleanup',
+    file: 'src/engines/siglus/webgl/wipes.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'A partial wipe setup failure must delete an already-created VAO',
+    target: '        if (vao) gl.deleteVertexArray(vao);',
+    replacement: '        void vao;',
+  },
+  {
+    id: 'vram09.display-restored-handler',
+    file: 'src/engines/siglus/display-webgl.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'The display must re-present the remembered scene on webglcontextrestored to resume stopped loops',
+    target:
+      "    canvas.addEventListener?.('webglcontextrestored', onContextRestored as EventListener);",
+    replacement: '    void onContextRestored;',
+  },
+  {
+    id: 'vram09.display-wipe-presenter-reuse',
+    file: 'src/engines/siglus/display-webgl-wipes.ts',
+    area: 'webgl/vram-lifecycle',
+    description:
+      'A context-lost wipe presenter must be reused rather than replaced and leaking its canvas listeners',
+    target:
+      '  const existing = presenter.wipePresenter;\n  if (existing) return existing.isDisposed ? undefined : existing;',
+    replacement:
+      '  const existing = presenter.wipePresenter;\n  if (existing && !existing.isDisposed && !existing.contextLost) return existing;\n  if (existing?.isDisposed) return undefined;',
   },
 ];
 
