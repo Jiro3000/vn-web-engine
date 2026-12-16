@@ -120,8 +120,18 @@ export const PLAYERS: readonly PlayerEntry[] = [
   },
 ];
 
+const PLAYERS_BY_ID = new Map<PlayerId, PlayerEntry>();
+const PLAYER_KEYS = new Set<string>();
+for (const entry of PLAYERS) {
+  if (PLAYERS_BY_ID.has(entry.id)) throw new Error(`Duplicate player ${entry.id}`);
+  if (!entry.installationKey || PLAYER_KEYS.has(entry.installationKey))
+    throw new Error(`Duplicate installation key ${entry.installationKey || '(empty)'}`);
+  PLAYERS_BY_ID.set(entry.id, entry);
+  PLAYER_KEYS.add(entry.installationKey);
+}
+
 export function playerEntry(id: PlayerId): PlayerEntry {
-  const entry = PLAYERS.find((candidate) => candidate.id === id);
+  const entry = PLAYERS_BY_ID.get(id);
   if (!entry) throw new Error(`Unknown player ${id}`);
   return entry;
 }
