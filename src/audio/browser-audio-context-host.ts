@@ -24,9 +24,9 @@ export function subscribeBrowserAudioContexts(
 
 function publishHosts(): void {
   const current = [...hosts];
-  for (const listener of listeners) {
+  for (const listener of [...listeners]) {
     try {
-      listener(current);
+      listener([...current]);
     } catch {
       // A viewer observer does not own playback or the audio graph.
     }
@@ -93,6 +93,7 @@ export class BrowserAudioContextHost {
   private publish(): void {
     if (this.disposed) return;
     publishHosts();
+    if (this.disposed) return;
     try {
       this.changed(this.snapshot);
     } catch {
@@ -107,7 +108,12 @@ export class BrowserAudioContextHost {
   private readonly returned = (): void => {
     if (this.disposed) return;
     this.publish();
-    if (this.document.visibilityState !== 'visible' || !this.snapshot.needsResume) return;
+    if (
+      this.disposed ||
+      this.document.visibilityState !== 'visible' ||
+      !this.snapshot.needsResume
+    )
+      return;
     this.recover();
   };
 

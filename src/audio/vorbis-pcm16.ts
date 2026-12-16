@@ -14,7 +14,6 @@ const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
 /**
  * vorbisfile's signed 16-bit little-endian ov_read quantisation (round half to even, clamped)
- * of `frames` frames of `planes` into `bytes` at byte offset `at`.
  */
 function pcm16Sample(sample: number): number {
   const x = Math.fround(sample * 32768);
@@ -23,15 +22,17 @@ function pcm16Sample(sample: number): number {
   return value > 32767 ? 32767 : value < -32768 ? -32768 : value;
 }
 
+/** Writes `frames` frames of `planes` into `bytes` at byte offset `at`. */
 export function interleavePcm16(
   bytes: Uint8Array,
   at: number,
   planes: readonly Float32Array[],
   frames: number,
 ): void {
-  const channels = planes?.length ?? 0;
+  const channels = Array.isArray(planes) ? planes.length : 0;
   if (
     !(bytes instanceof Uint8Array) ||
+    !Array.isArray(planes) ||
     channels < 1 ||
     !Number.isSafeInteger(frames) ||
     frames < 0 ||
@@ -70,15 +71,18 @@ export function vorbisPcm16(
 ): VorbisPcm16 {
   if (!Number.isSafeInteger(sampleRate) || sampleRate < 1 || sampleRate > 0xffffffff)
     throw Error('Invalid Vorbis PCM sample rate');
-  const channels = planes?.length ?? 0;
+  const channels = Array.isArray(planes) ? planes.length : 0;
   if (
+    !Array.isArray(planes) ||
     channels < 1 ||
     !Number.isSafeInteger(frames) ||
     frames < 0 ||
-    planes.some((plane) => plane.length < frames)
+    planes.some((plane) => !(plane instanceof Float32Array) || plane.length < frames)
   )
     throw Error('Invalid Vorbis PCM planes');
-  const bytes = new Uint8Array(frames * channels * 2);
+  const byteLength = frames * channels * 2;
+  if (!Number.isSafeInteger(byteLength)) throw Error('Invalid Vorbis PCM planes');
+  const bytes = new Uint8Array(byteLength);
   interleavePcm16(bytes, 0, planes, frames);
   return {bytes, frames, sampleRate, channels};
 }
@@ -104,60 +108,68 @@ export async function openVorbisPcm16(encoded: Uint8Array): Promise<VorbisPcm16 
   const header = new Promise<VorbisPcm16 | null>((resolve) => (opened = resolve));
   const stream = streamVorbis(encoded, 32768, 65536, {
     onOpen({sampleRate, channels, finalGranule}) {
-      const size = (finalGranule ?? 0) * channels * 2;
-      if (
-        finalGranule === null ||
-        !Number.isSafeInteger(finalGranule) ||
-        finalGranule < 0 ||
-        !Number.isSafeInteger(channels) ||
-        channels < 1 ||
-        !Number.isSafeInteger(sampleRate) ||
-        sampleRate < 1 ||
-        size === 0 ||
-        size > 128 * 1024 * 1024
-      ) {
-        opened(null);
-        return;
-      }
-      let bytes: Uint8Array;
       try {
-        bytes = new Uint8Array(size);
+        const size = (finalGranule ?? 0) * channels * 2;
+        if (
+          finalGranule === null ||
+          !Number.isSafeInteger(finalGranule) ||
+          finalGranule < 0 ||
+          !Number.isSafeInteger(channels) ||
+          channels < 1 ||
+          !Number.isSafeInteger(sampleRate) ||
+          sampleRate < 1 ||
+          sampleRate > 0xffffffff ||
+          !Number.isSafeInteger(size) ||
+          size === 0 ||
+          size > 128 * 1024 * 1024
+        ) {
+          opened(null);
+          return;
+        }
+        let bytes: Uint8Array;
+        try {
+          bytes = new Uint8Array(size);
+        } catch {
+          opened(null);
+          return;
+        }
+        pcm = {
+          bytes,
+          frames: finalGranule,
+          sampleRate,
+          channels,
+          waitForFrames: (end) => (written >= end ? undefined : wait(end)),
+          close: () => stream.cancel(),
+        };
+        opened(pcm);
       } catch {
         opened(null);
-        return;
       }
-      pcm = {
-        bytes,
-        frames: finalGranule,
-        sampleRate,
-        channels,
-        waitForFrames: (end) => (written >= end ? undefined : wait(end)),
-        close: () => stream.cancel(),
-      };
-      opened(pcm);
     },
     onChunk(planes, frames) {
       if (!pcm || finished) return;
-      if (
-        !Number.isSafeInteger(frames) ||
-        frames < 0 ||
-        planes?.length !== pcm.channels ||
-        planes.some((plane) => plane.length < frames)
-      ) {
+      let count = 0;
+      try {
+        if (
+          !Number.isSafeInteger(frames) ||
+          frames < 0 ||
+          !Array.isArray(planes) ||
+          planes.length !== pcm.channels ||
+          planes.some((plane) => !(plane instanceof Float32Array) || plane.length < frames)
+        )
+          throw Error('Invalid Vorbis PCM chunk');
+        count = Math.min(frames, pcm.frames - written);
+        interleavePcm16(pcm.bytes, written * pcm.channels * 2, planes, count);
+      } catch {
         // A corrupt chunk must release readers, not escape into the worker
         // message handler and leave waitForFrames pending forever.
         finished = true;
         wake();
-        stream.cancel();
-        return;
-      }
-      const count = Math.min(frames, pcm.frames - written);
-      try {
-        interleavePcm16(pcm.bytes, written * pcm.channels * 2, planes, count);
-      } catch {
-        finished = true;
-        wake();
-        stream.cancel();
+        try {
+          stream.cancel();
+        } catch {
+          // Already released or cancelled.
+        }
         return;
       }
       written += count;
