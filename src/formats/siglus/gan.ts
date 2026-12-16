@@ -12,6 +12,7 @@ export function readGan(bytes: Uint8Array): GanFrame[][] {
   const view = byteDataView(bytes);
   let offset = 0;
   const next = () => {
+    checkRange(bytes.length, offset, 4);
     const value = view.getInt32(offset, true);
     offset += 4;
     return value;

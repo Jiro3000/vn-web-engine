@@ -50,6 +50,7 @@ export class SiglusDbs {
       outerView.setUint32(i, (outerView.getUint32(i, true) ^ dbsKeyOuter) >>> 0, true);
     }
     const unpacked = unpackSiglusLz(outer);
+    if (unpacked.length < 28) throw new Error('Truncated Siglus DBS header');
     const view = byteDataView(unpacked);
     const totalDwords = Math.floor(unpacked.length / 4);
     for (let i = 0; i < totalDwords; i++) {
@@ -70,6 +71,31 @@ export class SiglusDbs {
     const colHeaderOffset = view.getUint32(16, true);
     this.dataOffset = view.getUint32(20, true);
     this.stringOffset = view.getUint32(24, true);
+
+    // Reject counts that point their tables past the unpacked buffer before
+    // allocating or scanning. Signed nonpositive counts intentionally skip
+    // their dimension (native jle guards), leaving the other table usable.
+    if (
+      this.rowCount > 0 &&
+      (rowHeaderOffset > unpacked.length ||
+        this.rowCount > Math.floor((unpacked.length - rowHeaderOffset) / 4))
+    )
+      throw new Error('Truncated Siglus DBS row table');
+    if (
+      this.columnCount > 0 &&
+      (colHeaderOffset > unpacked.length ||
+        this.columnCount > Math.floor((unpacked.length - colHeaderOffset) / 8))
+    )
+      throw new Error('Truncated Siglus DBS column table');
+    if (this.rowCount > 0 && this.columnCount > 0) {
+      if (this.dataOffset > unpacked.length) throw new Error('Truncated Siglus DBS data table');
+      const availableWords = Math.floor((unpacked.length - this.dataOffset) / 4);
+      if (
+        this.columnCount > availableWords ||
+        this.rowCount > Math.floor(availableWords / this.columnCount)
+      )
+        throw new Error('Truncated Siglus DBS data table');
+    }
 
     const rowIds: number[] = [];
     for (let r = 0; r < this.rowCount; r++) {
@@ -115,7 +141,8 @@ export class SiglusDbs {
     const rIdx = this.rowIds.indexOf(rowId | 0);
     const cIdx = this.columns.findIndex((c) => c.id === (colId | 0));
     if (rIdx < 0 || cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x56) return 0;
-    return this.view.getInt32(this.dataOffset + (rIdx * this.columnCount + cIdx) * 4, true);
+    const offset = this.cellOffset(rIdx, cIdx);
+    return offset === undefined ? 0 : this.view.getInt32(offset, true);
   }
 
   /** Native 0x5b9eb0: linear-scan first-match rowId & colId guarded by full type dword 0x53 (0x55fcb6). */
@@ -131,10 +158,11 @@ export class SiglusDbs {
     const cIdx = this.columns.findIndex((c) => c.id === (colId | 0));
     if (cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x56) return -1;
     const target = value | 0;
-    for (let r = 0; r < this.rowCount; r++) {
-      if (
-        this.view.getInt32(this.dataOffset + (r * this.columnCount + cIdx) * 4, true) === target
-      ) {
+    const rowLimit = this.rowLimit();
+    for (let r = 0; r < rowLimit; r++) {
+      const offset = this.cellOffset(r, cIdx);
+      if (offset === undefined) break;
+      if (this.view.getInt32(offset, true) === target) {
         return this.rowIds[r]!;
       }
     }
@@ -154,7 +182,9 @@ export class SiglusDbs {
     // Full-dword type guard: find_str 0x5ca1b9 / find_str_real 0x5ca339.
     if (cIdx < 0 || this.columns[cIdx]!.typeCode !== 0x53) return -1;
     const target = caseSensitive ? value : foldDbsAsciiLower(value);
-    for (let r = 0; r < this.rowCount; r++) {
+    const rowLimit = this.rowLimit();
+    for (let r = 0; r < rowLimit; r++) {
+      if (this.cellOffset(r, cIdx) === undefined) break;
       const cell = this.readStrCell(r, cIdx);
       if ((caseSensitive ? cell : foldDbsAsciiLower(cell)) === target) {
         return this.rowIds[r]!;
@@ -163,8 +193,23 @@ export class SiglusDbs {
     return -1;
   }
 
+  private rowLimit(): number {
+    return this.rowCount > 0 ? Math.min(this.rowCount, this.rowIds.length) : 0;
+  }
+
+  private cellOffset(rIdx: number, cIdx: number): number | undefined {
+    const index = rIdx * this.columnCount + cIdx;
+    if (!Number.isSafeInteger(index) || index < 0) return undefined;
+    const offset = this.dataOffset + index * 4;
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset + 4 > this.bytes.length)
+      return undefined;
+    return offset;
+  }
+
   private readStrCell(rIdx: number, cIdx: number): string {
-    const rel = this.view.getUint32(this.dataOffset + (rIdx * this.columnCount + cIdx) * 4, true);
+    const cell = this.cellOffset(rIdx, cIdx);
+    if (cell === undefined) return '';
+    const rel = this.view.getUint32(cell, true);
     const start = this.stringOffset + rel;
     if (start >= this.bytes.length) return '';
     // Native cell leaf 0x5c9e60: `cmp dword ptr [ecx+0xa0],0 / jne` UTF-16

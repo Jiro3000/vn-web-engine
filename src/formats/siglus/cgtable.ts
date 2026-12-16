@@ -41,10 +41,12 @@ const asciiDecoder = new TextDecoder('latin1');
  * native loader (1.1.141.3 0x689b30 -> 0x6c7f30 -> unpack leaf 0x6c73b0) never
  * compares the LZ orgSize against count*stride — neither stage receives the
  * entry count — and the parser (0x689e70) reads count records of stride
- * 0x3c/36 from the unpacked buffer, ignoring any trailing padding. So the
- * orgSize only needs to cover the records (>=), not equal count*stride.
+ * 0x3c/36 from the unpacked buffer, ignoring any trailing padding. Detect the
+ * XORed stream header solely by its packed size so a short orgSize still goes
+ * through LZ unpacking (and its truncation check) instead of being parsed as
+ * raw encrypted bytes.
  */
-function hasXorPackedLzHeader(bytes: Uint8Array, expectedOrgSize: number): boolean {
+function hasXorPackedLzHeader(bytes: Uint8Array): boolean {
   if (bytes.length < 40) return false;
   const packSize =
     ((bytes[32]! ^ cgmXor[0]!) |
@@ -52,13 +54,7 @@ function hasXorPackedLzHeader(bytes: Uint8Array, expectedOrgSize: number): boole
       ((bytes[34]! ^ cgmXor[2]!) << 16) |
       ((bytes[35]! ^ cgmXor[3]!) << 24)) >>>
     0;
-  const orgSize =
-    ((bytes[36]! ^ cgmXor[4]!) |
-      ((bytes[37]! ^ cgmXor[5]!) << 8) |
-      ((bytes[38]! ^ cgmXor[6]!) << 16) |
-      ((bytes[39]! ^ cgmXor[7]!) << 24)) >>>
-    0;
-  return packSize === bytes.length - 32 && orgSize >= expectedOrgSize;
+  return packSize === bytes.length - 32;
 }
 
 export function parseCgTable(bytes: Uint8Array): SiglusCgTable {
@@ -89,7 +85,7 @@ export function parseCgTable(bytes: Uint8Array): SiglusCgTable {
   if (count === 0) {
     return {version, entries: [], byName: new Map()};
   }
-  if (packedFlag === 1 || hasXorPackedLzHeader(bytes, count * stride)) {
+  if (packedFlag === 1 || hasXorPackedLzHeader(bytes)) {
     const payload = bytes.slice(32);
     xorCycle(payload, cgmXor);
     data = unpackSiglusLz(payload);
