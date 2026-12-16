@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-16T18:46:07.061Z",
+  "generatedAt": "2026-12-16T19:48:42.637Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -146,7 +146,7 @@
     "src/engines/siglus/wipe-pipeline.ts": "63da45ec9d70d66e2dfec15956b9b2a7d0cc958fedd519872cf85ea4c6d87e5d",
     "src/engines/siglus/wipe-wasm-binary.ts": "5255a7656a9ce8157ceae373b775f96c1312f907779e51149d87970ec5f34f92",
     "src/engines/siglus/wipe-wasm.ts": "7de3e06f4fc9caebbb0fc41f0ffb13986c750aafbbbdbca01ca5b8711800158a",
-    "src/engines/siglus/wipe.ts": "ed5f439e1bba4c2eb3ba27c4752b8952ca034e0a17d30a9c20f2f5b4ccaa0f6a",
+    "src/engines/siglus/wipe.ts": "535ea8840d26fec28d34092ac6aeb23ddc04966d971d302e78578ea9582415aa",
     "src/engines/siglus/world-state.ts": "77d915881403f0cc4a043fa20358e14ce88ba78a9fb3c6a63a8c6d7cf7ab9d4b",
     "src/engines/siglus/webgl/composer.ts": "5a739c3276786ab6bbfda9eee8bf7f0b7f668fa9469f2b0c35f7c0aad7142c66",
     "src/engines/siglus/webgl/frame-clock.ts": "eae82bcd533f50e1e95f2f47fd08b414d0f0e90670d04256cd63f6c212bc5bf5",
@@ -155,7 +155,7 @@
     "src/engines/siglus/webgl/texture-cache.ts": "328ed1a5ec992dbaa475b81e73cd337b0251a4e42cf827705a3e9dcf58e71552",
     "src/engines/siglus/webgl/transforms.ts": "7a11b653837969469effa36fd6a85c1ccc32ef1555a644ef8375dcd5d8efd175",
     "src/engines/siglus/webgl/types.ts": "7bc4afff701f2b94d32662e7a2869582978a62732d885d028d46434b9d2ab26b",
-    "src/engines/siglus/webgl/wipes.ts": "ba0da926c9228d4f9948e1344038075b2446837acb6a804f0668238ab2ffadf8",
+    "src/engines/siglus/webgl/wipes.ts": "7023caf0de9d732ed14176e154ee44791f2df14cece03c0d5cdc841efa751a7d",
     "src/formats/siglus/cgtable.ts": "dee9fccd2fdaf96a016b4e0266809025bb07dcc5552f2e1f9605b17c04ee7938",
     "src/formats/siglus/compression.ts": "4f4c71b405b046c724d0c0dec03a726265d0d1cea34a52edfd492739c259e2e9",
     "src/formats/siglus/dbs.ts": "a29f71cd60c1adf1c418d6700c9f94d9f348f6b97c13434ed58a08c1fe656d9b",
@@ -720,7 +720,8 @@
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-system-commands.test.mjs",
         "tests/siglus-tsukikana-all-scenes.test.mjs",
-        "tests/siglus-webgl-dom-churn-zero.test.mjs"
+        "tests/siglus-webgl-dom-churn-zero.test.mjs",
+        "tests/siglus-webgl-native-wipe-types-parity.test.mjs"
       ],
       "commentHints": [
         {
@@ -3695,6 +3696,7 @@
         "tests/siglus-webgl-hit-test.test.mjs",
         "tests/siglus-webgl-live-stage-effects.test.mjs",
         "tests/siglus-webgl-live-wipes.test.mjs",
+        "tests/siglus-webgl-native-wipe-types-parity.test.mjs",
         "tests/siglus-webgl-zorder-and-capture.test.mjs"
       ],
       "commentHints": [
@@ -5345,6 +5347,7 @@
         "tests/siglus-webgl-live-masks-and-gan.test.mjs",
         "tests/siglus-webgl-live-wipes.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
+        "tests/siglus-webgl-native-wipe-types-parity.test.mjs",
         "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-texture-cache.test.mjs",
@@ -7878,6 +7881,7 @@
         "tests/siglus-webgl-live-quakes.test.mjs",
         "tests/siglus-webgl-live-wipes.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
+        "tests/siglus-webgl-native-wipe-types-parity.test.mjs",
         "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
         "tests/siglus-webgl-wipes.test.mjs"
@@ -8465,6 +8469,7 @@
         "tests/siglus-webgl-hit-test.test.mjs",
         "tests/siglus-webgl-idle-frame-precision.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
+        "tests/siglus-webgl-native-wipe-types-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs"
       ],
       "commentHints": [
@@ -8739,6 +8744,7 @@
         "tests/siglus-webgl-live-stage-effects.test.mjs",
         "tests/siglus-webgl-live-wipes.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
+        "tests/siglus-webgl-native-wipe-types-parity.test.mjs",
         "tests/siglus-webgl-parent-child-transforms.test.mjs",
         "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
@@ -9305,6 +9311,7 @@
         "tests/siglus-webgl-live-stage-effects.test.mjs",
         "tests/siglus-webgl-live-wipes.test.mjs",
         "tests/siglus-webgl-mutation-killers.test.mjs",
+        "tests/siglus-webgl-native-wipe-types-parity.test.mjs",
         "tests/siglus-webgl-parent-child-transforms.test.mjs",
         "tests/siglus-webgl-pixel-parity.test.mjs",
         "tests/siglus-webgl-shaders.test.mjs",
@@ -10956,7 +10963,15 @@
       "testLinks": [
         "tests/siglus-save-slots.test.mjs"
       ],
-      "commentHints": [],
+      "commentHints": [
+        {
+          "file": "src/engines/siglus/wipe.ts",
+          "line": 1231,
+          "va": "0x652820",
+          "versionHint": null,
+          "text": "// (handlers dispatch to 0x655e70/0x656440/0x656630/0x652820"
+        }
+      ],
       "nativeEvidence": [
         {
           "binaryId": "anemoi",
@@ -17462,7 +17477,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-15",
+        "sourceReviewedAt": "2026-12-16",
         "sourceHashes": {
           "src/engines/siglus/wipe-pipeline.ts": "63da45ec9d70d66e2dfec15956b9b2a7d0cc958fedd519872cf85ea4c6d87e5d",
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
@@ -17490,7 +17505,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a",
-          "src/engines/siglus/wipe.ts": "ed5f439e1bba4c2eb3ba27c4752b8952ca034e0a17d30a9c20f2f5b4ccaa0f6a",
+          "src/engines/siglus/wipe.ts": "535ea8840d26fec28d34092ac6aeb23ddc04966d971d302e78578ea9582415aa",
           "src/engines/siglus/display-graphics.ts": "2d8488f57d07d2082263f402a933893e6cb2788b96f12d751060b0e9eeca6a47"
         },
         "binaryHashes": {

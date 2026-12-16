@@ -144,6 +144,41 @@ export const SIGLUS_WIPE_VA = Object.freeze({
   quakeZoomPeakDivide: 0x60a6f1,
   /** Quake decay stage 0x60a784. */
   quakeDecayStage: 0x60a784,
+  /**
+   * Actual anemoi 1.1.141.3 wipe renderer dispatch (0x628c40: type 0 ->
+   * 0x629030, type 1 inline, type 2 inline, 5..152 -> 0x629016 ->
+   * 0x6292a0 -> 0x6277c0, 50 -> 0x6299d0, 200/300/301 -> 0x62a360,
+   * 210..215 -> 0x62b5f0, 220 -> 0x629ce0, 221 -> 0x629f70,
+   * 230/231 -> 0x62d140, 240..243 -> 0x62c540, 900/901 -> 0x628a6e
+   * -> 0x6572f0).
+   */
+  rendererDispatch: 0x628c40,
+  type0Crossfade: 0x629030,
+  type50Render: 0x6299d0,
+  type200Scroll: 0x62a360,
+  type200ScrollCore: 0x62a550,
+  type210Shutter: 0x62b5f0,
+  type220Wave: 0x629ce0,
+  type221Wave: 0x629f70,
+  type230Blind: 0x62d140,
+  type230BlindCore: 0x62d420,
+  type240Split: 0x62c540,
+  type900Mask: 0x6572f0,
+  /** Procedural mask dispatcher 0x6277c0 (type switch at 0x627840). */
+  proceduralDispatch: 0x6277c0,
+  proceduralTypeSwitch: 0x627840,
+  /** Procedural byte-table 0x628ba4[type-5] -> jump table 0x628ab8. */
+  proceduralByteTable: 0x628ba4,
+  proceduralJumpTable: 0x628ab8,
+  /** Fixed 4x4 dissolve tiler 0x650550 and stack rows 0x62789b/0x6278e2. */
+  patternTiler: 0x650550,
+  type10PatternRow: 0x62789b,
+  type11PatternRow: 0x6278e2,
+  /** Anemoi softness transfer 0x629540 (option table at 0xa86b94, jump table 0x6299a0). */
+  softnessTransferAnemoi: 0x629540,
+  softnessTableAnemoi: 0xa86b94,
+  softnessJumpTableAnemoi: 0x6299a0,
+  progressScaleAnemoi: 0xa86b0c,
 });
 
 /** Native scalar constants used by the wipe/quake transfer math. */
@@ -168,8 +203,41 @@ export const SIGLUS_WIPE_CONSTANTS = Object.freeze({
  * additional native generator the CPU path supports.
  */
 export const SIGLUS_WIPE_PROCEDURAL_TYPES = Object.freeze([
-  5, 10, 11, 20, 21, 22, 30, 31, 32, 40, 41, 42, 43, 44, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70,
-  72, 73, 80, 81, 82, 83, 100, 101, 102, 110, 120, 140, 150, 200, 214, 220, 221, 240, 241, 242, 243,
+  5, 10, 11, 20, 21, 22, 30, 31, 32, 40, 41, 42, 43, 44, 50, 60, 61, 62, 63, 64, 65, 66, 67, 68,
+  69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 90, 91, 92, 93, 100, 101, 102, 110,
+  111, 120, 121, 122, 130, 131, 132, 140, 141, 142, 150, 151, 152, 200, 214, 220, 221, 230, 231,
+  240, 241, 242, 243, 300, 301,
+] as const);
+
+/**
+ * Native wipe-type mode families from the anemoi 1.1.141.3 dispatch
+ * (0x628c40 / 0x627840 / 0x628ba4). Types not present are unsupported
+ * native IDs whose constructor path is a no-op (0x628a8b epilogue).
+ */
+export const SIGLUS_WIPE_NATIVE_MODES = Object.freeze({
+  crossfade: Object.freeze([0]),
+  instant: Object.freeze([1, 2]),
+  direction: Object.freeze([100, 110]),
+  origin: Object.freeze([60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79]),
+  split: Object.freeze([121, 122, 141, 142, 230, 231, 240, 241, 242, 243]),
+  mosaic: Object.freeze([10, 11]),
+  shutter: Object.freeze([210, 211, 212, 213, 214, 215]),
+  blind: Object.freeze([102, 150, 151, 152]),
+  fan: Object.freeze([60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79]),
+  mask: Object.freeze([900, 901]),
+  zoom: Object.freeze([50]),
+  scroll: Object.freeze([200, 300, 301]),
+  wave: Object.freeze([220, 221]),
+  pattern: Object.freeze([20, 21, 22, 30, 31, 32, 90, 91, 92, 93]),
+  shuffle: Object.freeze([40, 41, 42, 43, 44]),
+  gradient: Object.freeze([5, 101, 120, 130, 131, 132]),
+  radial: Object.freeze([80, 81, 82, 83]),
+} as const);
+
+/** Required corpus wipe types observed across the 8 commercial Scene.pck files. */
+export const SIGLUS_WIPE_CORPUS_TYPES = Object.freeze([
+  0, 1, 10, 11, 20, 40, 41, 42, 50, 60, 70, 72, 73, 80, 81, 83, 100, 101, 102, 110, 120, 150, 200,
+  214, 220, 221, 230, 231, 240, 241, 242, 301, 900, 901,
 ] as const);
 
 /** Texture unit assignments for the wipe composite samplers. */
@@ -295,7 +363,7 @@ export function siglusWipeSourceForNativeType(
   if (!Number.isFinite(wipeType)) throw new TypeError('Siglus wipe type must be finite');
   const type = Math.trunc(wipeType);
   if (type === 0) return Object.freeze({kind: 'crossfade' as const});
-  if (type === 1) return Object.freeze({kind: 'instant' as const});
+  if (type === 1 || type === 2) return Object.freeze({kind: 'instant' as const});
   if (customMask !== undefined) return Object.freeze({kind: 'mask' as const, mask: customMask});
   if (type === 60) {
     const quadrant = Number(options[1] ?? 0);

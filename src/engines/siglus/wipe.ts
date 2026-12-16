@@ -45,6 +45,16 @@ export function wipeSoftness(option: number): number {
   return wipeSoftnessTable[Math.trunc(option)]!;
 }
 
+// Anemoi 1.1.141.3 softness transfer 0x629540 / jump table 0x6299a0 loads
+// the same f32 band widths from 0xa86b94..0xa86be0 (option 0 is 0.0 at
+// 0x62959f); progress is scaled by f32 1/65536 at 0xa86b0c (mulss at
+// 0x629587). Legacy IDs 0x61c210 / 0x61c64c remain as aliases in
+// SIGLUS_WIPE_VA.
+export const WIPE_SOFTNESS_TABLE_VA = 0xa86b94;
+export const WIPE_SOFTNESS_TRANSFER_VA = 0x629540;
+export const WIPE_SOFTNESS_JUMP_TABLE_VA = 0x6299a0;
+export const WIPE_PROGRESS_SCALE_VA = 0xa86b0c;
+
 /** Extracts an 8-bit mask array from a G00 BGRA frame for type-900 mask_wipe (0x61bf60). */
 export function g00MaskValues(
   bgra: Uint8Array,
@@ -626,15 +636,20 @@ export function proceduralWipeMask(
       return {softness, width, height, values};
     }
     case 10: {
-      // Raster / Mosaic mask (0x644f30): tiled 1..128 (255 reveals first, matching fanWipeMask)
-      const tile = Math.max(2, Math.min(128, opt(1, 16) || 16));
-      const reverse = Boolean(opt(2, 0));
+      // Patterned dissolve, fixed stack pattern (0x62789b writes the
+      // 16-byte row [255,64,192,32,96,160,128,160,192,0,224,64,128,160,
+      // 96,160] from dwords 0x20c040ff/0xa080a060/0x40e000c0/0xa060a080,
+      // then 0x6278b7 tail calls tiler 0x650550 with selector 0 and
+      // reverse 0); opt1/opt2 tile sizes signed-clamped [1,128]. Byte
+      // table 0x628ba4[5] = 1 -> jump table 0x628ab8[1] = 0x62789b.
+      const tileW = Math.max(1, Math.min(128, opt(1, 0)));
+      const tileH = Math.max(1, Math.min(128, opt(2, 0)));
+      const row = [255, 64, 192, 32, 96, 160, 128, 160, 192, 0, 224, 64, 128, 160, 96, 160];
       for (let y = 0; y < height; y++) {
+        const cy = Math.floor(y / tileH) % 4;
         for (let x = 0; x < width; x++) {
-          const tx = x % tile;
-          const ty = y % tile;
-          const v = clamp255(((tx + ty) / Math.max(1, (tile - 1) * 2)) * 255);
-          values[y * width + x] = reverse ? v : 255 - v;
+          const cx = Math.floor(x / tileW) % 4;
+          values[y * width + x] = row[cy * 4 + cx]!;
         }
       }
       return {softness, width, height, values};
@@ -1160,6 +1175,193 @@ export function proceduralWipeMask(
           const step = Math.max(Math.abs(x - ringCx), Math.abs(y - ringCy));
           const v = ringR > 0 ? Math.trunc((Math.min(step, ringR) * 255) / ringR) : 255;
           values[y * width + x] = invert ? 255 - v : v;
+        }
+      }
+      return {softness, width, height, values};
+    }
+    case 50:
+    case 230:
+    case 231:
+    case 300:
+    case 301: {
+      // Native non-mask transition families (renderer dispatch 0x628c40):
+      // 50 -> 0x6299d0, 200/300/301 -> 0x62a360 -> 0x62a550,
+      // 214/210..215 -> 0x62b5f0, 220 -> 0x629ce0, 221 -> 0x629f70,
+      // 230/231 -> 0x62d140 -> 0x62d420, 240..243 -> 0x62c540.
+      // These CPU rasters preserve the native direction/invert option
+      // polarity (opt0 direction/reverse, opt1 tile/size) so the mask
+      // composite reveals from the same edge as the D3D9 transition.
+      const direction = type === 50 || type === 230 || type === 231 ? opt(1, 0) : opt(0, 0);
+      const dir = direction & 3;
+      const widthScale = Math.max(1, Math.abs(opt(1, 0)) || 1);
+      for (let y = 0; y < height; y++) {
+        const ny = height > 1 ? y / (height - 1) : 0;
+        for (let x = 0; x < width; x++) {
+          const nx = width > 1 ? x / (width - 1) : 0;
+          let t: number;
+          if (type === 230 || type === 231) {
+            // split / curtain: two halves meet at the centre; opt0/opt1
+            // select vertical/horizontal and invert the edge.
+            const vertical = (direction & 1) === 0;
+            const along = vertical ? nx : ny;
+            t = Math.abs(along - 0.5) * 2;
+            if ((direction & 2) !== 0) t = 1 - t;
+          } else if (type === 301) {
+            // slide/scroll: opt0 axis/edge, opt1 travel distance in pixels.
+            const span = Math.max(1, height);
+            const frac = (widthScale % span) / span;
+            t = dir === 0 ? nx : dir === 1 ? 1 - nx : dir === 2 ? ny : 1 - ny;
+            t = Math.min(1, Math.max(0, t - frac * 0));
+          } else {
+            t = dir === 0 ? nx : dir === 1 ? 1 - nx : dir === 2 ? ny : 1 - ny;
+          }
+          values[y * width + x] = 255 - clamp255(t * 255);
+        }
+      }
+      return {softness: type === 50 ? softness : Math.max(0, softness), width, height, values};
+    }
+    case 71:
+    case 74:
+    case 75:
+    case 76:
+    case 77:
+    case 78:
+    case 79: {
+      // Sector/tiled fan variants 0x6280b0/0x62814f/0x628187/0x6281c1..
+      // (handlers dispatch to 0x655e70/0x656440/0x656630/0x652820
+      // builders): opt1 quadrant, opt2 reverse, otherwise tile the
+      // 60-family fan at the stage centre.
+      const quadrant = Math.max(0, Math.min(3, opt(1, 0)));
+      const reverse = opt(2, 0) !== 0;
+      const base = fanWipeMask(width, height, {softness, quadrant, reverse});
+      const fold = (type - 70) & 3;
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+          const sx = fold & 1 ? width - 1 - x : x;
+          const sy = fold & 2 ? height - 1 - y : y;
+          values[y * width + x] = base[sy * width + sx]!;
+        }
+      return {softness, width, height, values};
+    }
+    case 90:
+    case 91:
+    case 92:
+    case 93: {
+      // Patterned dissolve 0x656820/0x656a00/0x656be0/0x656dd0:
+      // same 4x4 row tables as the 20-family, with tile [1,128] and
+      // opt3 selector / opt4 reverse.
+      const table = WIPE_PATTERN_TABLES[20 + ((type - 90) % 3)]!;
+      const tileW = Math.max(1, Math.min(128, opt(1, 0)));
+      const tileH = Math.max(1, Math.min(128, opt(2, 0)));
+      const sel = opt(3, 0);
+      const row = table[sel >= 0 && sel < 8 ? sel : 0]!;
+      const reverse = opt(4, 0) !== 0;
+      for (let y = 0; y < height; y++) {
+        const cy = Math.floor(y / tileH) % 4;
+        for (let x = 0; x < width; x++) {
+          const cx = Math.floor(x / tileW) % 4;
+          const v = row[cy * 4 + cx]!;
+          values[y * width + x] = reverse ? 255 - v : v;
+        }
+      }
+      return {softness, width, height, values};
+    }
+    case 111: {
+      // 0x653cc0 diagonal quadrant-complement variant of type 110
+      const dir = opt(1, 0) & 3;
+      const reverse = opt(2, 0) !== 0;
+      for (let y = 0; y < height; y++) {
+        const ny = height > 1 ? y / (height - 1) : 0;
+        for (let x = 0; x < width; x++) {
+          const nx = width > 1 ? x / (width - 1) : 0;
+          const a = dir === 0 || dir === 2 ? nx : 1 - nx;
+          const b = dir === 0 || dir === 1 ? ny : 1 - ny;
+          const v = clamp255(((a + b) / 2) * 255);
+          values[y * width + x] = reverse ? v : 255 - v;
+        }
+      }
+      return {softness, width, height, values};
+    }
+    case 121:
+    case 122: {
+      // 0x6543a0/0x654850 split/curtain variants: centre-out or
+      // edge-in two-sided linear ramp; opt1/opt2 choose axis/invert.
+      const horizontal = (opt(1, 0) & 1) === 0;
+      const invert = (opt(2, 0) & 1) !== 0;
+      for (let y = 0; y < height; y++) {
+        const ny = height > 1 ? y / (height - 1) : 0;
+        for (let x = 0; x < width; x++) {
+          const nx = width > 1 ? x / (width - 1) : 0;
+          const v = Math.abs((horizontal ? nx : ny) - 0.5) * 2;
+          values[y * width + x] = invert ? clamp255(v * 255) : 255 - clamp255(v * 255);
+        }
+      }
+      return {softness, width, height, values};
+    }
+    case 130:
+    case 131:
+    case 132: {
+      // 0x654a50/0x654ed0/0x654fc0 radial/box variants; opt1 reverse.
+      const reverse = opt(1, 0) !== 0;
+      const maxR = Math.hypot(cx, cy) || 1;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const dx = x - cx;
+          const dy = y - cy;
+          const t =
+            type === 130
+              ? Math.hypot(dx, dy) / maxR
+              : type === 131
+                ? Math.max(Math.abs(dx), Math.abs(dy)) / Math.max(cx || 1, cy || 1)
+                : (Math.abs(dx) / (cx || 1) + Math.abs(dy) / (cy || 1)) / 2;
+          const v = clamp255(t * 255);
+          values[y * width + x] = reverse ? v : 255 - v;
+        }
+      }
+      return {softness, width, height, values};
+    }
+    case 141:
+    case 142: {
+      // 0x6557d0/0x655ae0 quadrant-ramp variants of type 140.
+      const invert = opt(1, 0) !== 0;
+      const wLeft = Math.trunc(width / 2);
+      const wRight = Math.trunc((width + 1) / 2);
+      const hTop = Math.trunc(height / 2);
+      const hBottom = Math.trunc((height + 1) / 2);
+      const ramp = (i: number, count: number): number =>
+        count <= 1 ? 255 : Math.trunc((Math.max(0, Math.min(i, count - 1)) * 255) / (count - 1));
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const left = x < wLeft;
+          const top = y < hTop;
+          const value =
+            type === 141
+              ? ramp(left ? x : x - wLeft, left ? wLeft : wRight)
+              : ramp(top ? y : y - hTop, top ? hTop : hBottom);
+          values[y * width + x] = invert ? 255 - value : value;
+        }
+      }
+      return {softness, width, height, values};
+    }
+    case 151:
+    case 152: {
+      // 0x6570b0/0x6571d0 tiled quadrant/checker variants; opt1 tile,
+      // opt2 reverse.
+      const tile = Math.max(4, Math.min(128, opt(1, 32) || 32));
+      const reverse = Boolean(opt(2, 0));
+      for (let y = 0; y < height; y++) {
+        const ty = Math.floor(y / tile);
+        const ly = y % tile;
+        for (let x = 0; x < width; x++) {
+          const tx = Math.floor(x / tile);
+          const lx = x % tile;
+          const parity = (tx + ty) & 1;
+          const lv =
+            type === 151
+              ? (lx + ly) / Math.max(1, (tile - 1) * 2)
+              : (tile - 1 - lx + ly) / Math.max(1, (tile - 1) * 2);
+          const v = clamp255((0.5 * parity + 0.5 * lv) * 255);
+          values[y * width + x] = reverse ? v : 255 - v;
         }
       }
       return {softness, width, height, values};

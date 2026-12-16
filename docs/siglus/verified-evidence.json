@@ -5818,7 +5818,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-15",
+        "sourceReviewedAt": "2026-12-16",
         "sourceHashes": {
           "src/engines/siglus/wipe-pipeline.ts": "63da45ec9d70d66e2dfec15956b9b2a7d0cc958fedd519872cf85ea4c6d87e5d",
           "src/engines/siglus/player.ts": "48b74af5a78eb7192413e53fbd30a6978dd9d71cca772a5064bfbfbb1c282cd3",
@@ -5846,7 +5846,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a",
-          "src/engines/siglus/wipe.ts": "ed5f439e1bba4c2eb3ba27c4752b8952ca034e0a17d30a9c20f2f5b4ccaa0f6a",
+          "src/engines/siglus/wipe.ts": "535ea8840d26fec28d34092ac6aeb23ddc04966d971d302e78578ea9582415aa",
           "src/engines/siglus/display-graphics.ts": "2d8488f57d07d2082263f402a933893e6cb2788b96f12d751060b0e9eeca6a47"
         },
         "binaryHashes": {
