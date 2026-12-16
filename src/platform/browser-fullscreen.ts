@@ -12,7 +12,8 @@ export function browserFullscreenElement(document: BrowserFullscreenDocument): E
 }
 
 export function browserFullscreenAvailable(root: BrowserFullscreenElement): boolean {
-  const document = root.ownerDocument as BrowserFullscreenDocument;
+  const document = root.ownerDocument as BrowserFullscreenDocument | null;
+  if (!document) return false;
   return (
     (typeof root.requestFullscreen === 'function' &&
       typeof document.exitFullscreen === 'function' &&
@@ -28,7 +29,11 @@ export function requestBrowserFullscreen(
   root: BrowserFullscreenElement,
   active: boolean,
 ): void | Promise<void> {
-  const document = root.ownerDocument as BrowserFullscreenDocument;
+  const document = root.ownerDocument as BrowserFullscreenDocument | null;
+  if (!document) {
+    if (active) throw new Error('Fullscreen unavailable');
+    return;
+  }
   if (active) {
     if (!browserFullscreenAvailable(root)) throw new Error('Fullscreen unavailable');
     return typeof root.requestFullscreen === 'function' &&
@@ -38,9 +43,15 @@ export function requestBrowserFullscreen(
       : root.webkitRequestFullscreen!();
   }
   if (browserFullscreenElement(document) !== root) return;
-  return document.fullscreenElement === root
-    ? document.exitFullscreen()
-    : document.webkitExitFullscreen!();
+  if (document.fullscreenElement === root && typeof document.exitFullscreen === 'function')
+    return document.exitFullscreen();
+  if (
+    document.webkitFullscreenElement === root &&
+    typeof document.webkitExitFullscreen === 'function'
+  )
+    return document.webkitExitFullscreen();
+  if (typeof document.exitFullscreen === 'function') return document.exitFullscreen();
+  if (typeof document.webkitExitFullscreen === 'function') return document.webkitExitFullscreen();
 }
 
 /** Expanded presentation keeps native proportions unless the player opts into stretching. */
