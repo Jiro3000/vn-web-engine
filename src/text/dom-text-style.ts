@@ -55,6 +55,66 @@ function notify(): void {
   }
 }
 
+/**
+ * Clean a CSS font-family list so it cannot escape the `font` declaration it is interpolated
+ * into: control characters are dropped (line breaks inside strings become spaces), unquoted
+ * `;`, `{` and `}` are removed, dangling escapes are dropped, and an unterminated quoted
+ * family is closed.
+ */
+function sanitizeFamilyList(value: string): string {
+  let out = '',
+    quote = '';
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i]!;
+    if (ch === '\\') {
+      const next = value[i + 1];
+      if (next !== undefined) {
+        if (next === '\n' || next === '\r' || next === '\f') {
+          // CSS line continuation inside a string: the newline vanishes.
+          i++;
+          if (next === '\r' && value[i + 1] === '\n') i++;
+        } else {
+          out += ch + next;
+          i++;
+        }
+      }
+      continue;
+    }
+    if (quote) {
+      if (ch === quote) {
+        out += ch;
+        quote = '';
+      } else if (ch === '\n' || ch === '\r' || ch === '\f') out += ' ';
+      else if (ch >= ' ' && ch !== '\u007f') out += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+    } else if (ch === ';' || ch === '{' || ch === '}' || ch === '\0' || ch === '\u007f') continue;
+    else if (ch < ' ' && ch !== '\t' && ch !== '\n' && ch !== '\r' && ch !== '\f') continue;
+    else out += ch;
+  }
+  if (quote) out += quote;
+  return out.trim();
+}
+
+/** Quote a CSS string token, escaping quotes, backslashes, NUL and control characters. */
+function cssStringLiteral(value: string): string {
+  let out = '"';
+  for (const ch of value) {
+    const code = ch.codePointAt(0)!;
+    if (ch === '"' || ch === '\\') out += `\\${ch}`;
+    else if (code === 0) out += '\ufffd';
+    else if (code === 0x0a) out += '\\A ';
+    else if (code === 0x0d) out += '\\D ';
+    else if (code === 0x0c) out += '\\C ';
+    else if (code < 0x20 || code === 0x7f) out += `\\${code.toString(16)} `;
+    else out += ch;
+  }
+  return `${out}"`;
+}
+
 /** Parse and bound a stored or user-entered style. Unknown or invalid fields use defaults. */
 export function normalizeDomTextStyle(value: unknown): DomTextStyle {
   const input = (typeof value === 'object' && value !== null ? value : {}) as Record<
@@ -67,7 +127,7 @@ export function normalizeDomTextStyle(value: unknown): DomTextStyle {
     weight = number(input.weight);
   return {
     enabled: typeof input.enabled === 'boolean' ? input.enabled : d.enabled,
-    family: typeof input.family === 'string' ? input.family.trim() : d.family,
+    family: typeof input.family === 'string' ? sanitizeFamilyList(input.family) : d.family,
     scale: scale === null ? d.scale : Math.min(3, Math.max(0.25, scale)),
     weight: weight === null ? null : Math.min(1000, Math.max(1, Math.round(weight))),
     effects: typeof input.effects === 'boolean' ? input.effects : d.effects,
@@ -117,13 +177,15 @@ export async function setDomTextFont(bytes: Uint8Array | null): Promise<void> {
 
 /** The CSS family list for text whose game font is `gameFamily`. */
 export function domTextFamily(current: DomTextStyle, gameFamily: string | undefined): string {
+  const readerFamily = sanitizeFamilyList(current.family),
+    game = gameFamily === undefined ? '' : sanitizeFamilyList(gameFamily);
   const families = [
-    ...(fontFace ? [JSON.stringify(domTextFontFamily)] : []),
-    ...(current.family ? [current.family] : []),
+    ...(fontFace ? [cssStringLiteral(domTextFontFamily)] : []),
+    ...(readerFamily ? [readerFamily] : []),
   ];
-  if (families.length === 0) return gameFamily ?? 'serif';
+  if (families.length === 0) return game || 'serif';
   // The game's face still supplies characters the chosen fonts lack (e.g. private-use glyphs).
-  return [...families, ...(gameFamily ? [gameFamily] : []), 'serif'].join(', ');
+  return [...families, ...(game ? [game] : []), 'serif'].join(', ');
 }
 
 /** Whether the style replaces the game's font family. */
@@ -143,7 +205,51 @@ export const domTextClasses = {
   inert: 'game-text-inert',
 } as const;
 
-let readerSheet: {css: string; sheet: CSSStyleSheet | null} | null = null;
+let readerSheet: {css: string; available: boolean; sheet: CSSStyleSheet | null} | null = null;
+
+/**
+ * Scans reader CSS outside strings and comments: reports whether its braces stay balanced
+ * (never closing the enclosing `.game-glyph-slots` block) and whether it contains a
+ * top-level rule block rather than only declarations.
+ */
+function scanReaderCss(css: string): {balanced: boolean; block: boolean} {
+  let depth = 0,
+    parens = 0,
+    quote = '',
+    block = false;
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i]!;
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (ch === quote) quote = '';
+      else if (ch === '\n' || ch === '\r' || ch === '\f') return {balanced: false, block};
+      continue;
+    }
+    if (ch === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      if (end < 0) return {balanced: false, block};
+      i = end + 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '\\') {
+      i++;
+      continue;
+    }
+    if (ch === '(' || ch === '[') parens++;
+    else if ((ch === ')' || ch === ']') && parens > 0) parens--;
+    else if (ch === '{') {
+      if (depth === 0 && parens === 0) block = true;
+      depth++;
+    } else if (ch === '}') {
+      if (--depth < 0) return {balanced: false, block};
+    }
+  }
+  return {balanced: quote === '' && depth === 0, block};
+}
 
 /** Every style declaration in `rules`, recursively through nested and grouping rules. */
 function* declarations(rules: CSSRuleList): Generator<CSSStyleDeclaration> {
@@ -158,13 +264,16 @@ function* declarations(rules: CSSRuleList): Generator<CSSStyleDeclaration> {
  * The reader stylesheet for `css`, scoped to `.game-glyph-slots`, or null when it has no
  * rules or the browser cannot construct stylesheets. Text without a block is a declaration
  * list for all DOM text. Declarations become important, so rules win over the inline
- * presentation; the browser drops invalid rules and declarations.
+ * presentation; the browser drops invalid rules and declarations. CSS whose braces would
+ * close the scope wrapper early is rejected.
  */
 export function domTextStylesheet(css: string): CSSStyleSheet | null {
-  if (readerSheet?.css === css) return readerSheet.sheet;
+  const available = typeof CSSStyleSheet !== 'undefined';
+  if (readerSheet?.css === css && readerSheet.available === available) return readerSheet.sheet;
   let sheet: CSSStyleSheet | null = null;
-  if (css.trim() && typeof CSSStyleSheet !== 'undefined') {
-    const rules = css.includes('{') ? css : `.${domTextClasses.text}{${css}}`;
+  const structure = css.trim() ? scanReaderCss(css) : null;
+  if (structure?.balanced && available) {
+    const rules = structure.block ? css : `.${domTextClasses.text}{${css}}`;
     try {
       sheet = new CSSStyleSheet();
       sheet.replaceSync(`.game-glyph-slots{${rules}}`);
@@ -176,7 +285,7 @@ export function domTextStylesheet(css: string): CSSStyleSheet | null {
       sheet = null;
     }
   }
-  readerSheet = {css, sheet};
+  readerSheet = {css, available, sheet};
   return sheet;
 }
 

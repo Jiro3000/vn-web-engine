@@ -33,10 +33,18 @@ export function supportsGdiCharset(data: SfntFontMetadata, charset: number): boo
   if (charset === 1) return true;
   const bit = CHARSET_BITS.get(charset);
   return (
-    bit !== undefined &&
-    data.codePageRanges !== null &&
-    ((data.codePageRanges[0] >>> bit) & 1) !== 0
+    bit !== undefined && data.codePageRanges != null && ((data.codePageRanges[0] >>> bit) & 1) !== 0
   );
+}
+
+/**
+ * A name record as GDI reads it: a NUL terminates the fixed-size LOGFONT name and
+ * leading/trailing whitespace is not part of the family name.
+ */
+function cleanFamilyName(value: string | null | undefined): string {
+  if (!value) return '';
+  const nul = value.indexOf('\0');
+  return (nul >= 0 ? value.slice(0, nul) : value).trim();
 }
 
 /**
@@ -45,14 +53,34 @@ export function supportsGdiCharset(data: SfntFontMetadata, charset: number): boo
  */
 export function gdiFamilyName(data: SfntFontMetadata, fallback: string, japanese: boolean): string {
   const family = data.names.filter((name) => name.id === 1 && name.platform === 3);
-  // An empty name record is no name: it must not mask the next candidate or
-  // drop the face from enumeration.
-  return (
-    (japanese ? family.find((name) => name.language === 0x411)?.unicode : undefined) ||
-    family.find((name) => name.language === 0x409)?.unicode ||
-    family[0]?.unicode ||
-    fallback
-  );
+  // An empty or whitespace-only name record is no name: it must not mask the next
+  // candidate or drop the face from enumeration.
+  const candidates = [
+    ...(japanese ? [family.find((name) => name.language === 0x411)] : []),
+    family.find((name) => name.language === 0x409),
+    family[0],
+  ];
+  for (const candidate of candidates) {
+    const name = cleanFamilyName(candidate?.unicode);
+    if (name) return name;
+  }
+  return cleanFamilyName(fallback);
+}
+
+/** Quote a CSS string token, escaping quotes, backslashes, NUL and control characters. */
+function cssStringLiteral(value: string): string {
+  let out = '"';
+  for (const ch of value) {
+    const code = ch.codePointAt(0)!;
+    if (ch === '"' || ch === '\\') out += `\\${ch}`;
+    else if (code === 0) out += '\ufffd';
+    else if (code === 0x0a) out += '\\A ';
+    else if (code === 0x0d) out += '\\D ';
+    else if (code === 0x0c) out += '\\C ';
+    else if (code < 0x20 || code === 0x7f) out += `\\${code.toString(16)} `;
+    else out += ch;
+  }
+  return `${out}"`;
 }
 
 /**
@@ -60,10 +88,12 @@ export function gdiFamilyName(data: SfntFontMetadata, fallback: string, japanese
  * over two different generic fallbacks. For hosts without font enumeration.
  */
 export function browserDrawsFamily(document: Document, family: string, sample = 'あAa'): boolean {
+  const name = cleanFamilyName(family);
+  if (!name) return false;
   const context = document.createElement('canvas').getContext('2d');
   if (!context) return false;
   const measure = (generic: string): string => {
-    context.font = `32px ${JSON.stringify(family)}, ${generic}`;
+    context.font = `32px ${cssStringLiteral(name)}, ${generic}`;
     const metrics = context.measureText(sample);
     return `${metrics.width}:${metrics.fontBoundingBoxAscent}:${metrics.fontBoundingBoxDescent}`;
   };
