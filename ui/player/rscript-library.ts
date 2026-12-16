@@ -1,6 +1,7 @@
 import {writable} from 'svelte/store';
 import type {RScriptApini} from '../../src/engines/rscript/apini.js';
 import {IndexedDbStore} from '../../src/platform/store.js';
+import {assertSaveImportBytes} from './save-files.js';
 
 /** Native paths fold ASCII letters only; Japanese file names keep their spelling. */
 export function rscriptPathKey(path: string): string {
@@ -42,16 +43,22 @@ async function withSaves<T>(
   }
 }
 export function listRScriptSaves(game: RScriptActiveGame): Promise<string[]> {
-  return withSaves(game, async (store) => [...(await store.snapshot()).keys()].sort());
+  return withSaves(game, async (store) =>
+    [...(await store.snapshot())]
+      .filter(([name, bytes]) => name.length > 0 && bytes instanceof Uint8Array && bytes.length > 0)
+      .map(([name]) => name)
+      .sort(),
+  );
 }
 export function readRScriptSave(game: RScriptActiveGame, name: string): Promise<Uint8Array> {
   return withSaves(game, async (store) => {
     const bytes = (await store.snapshot()).get(name.toUpperCase());
-    if (!bytes) throw new Error('This file has not been saved yet.');
+    if (!(bytes instanceof Uint8Array) || bytes.length === 0)
+      throw new Error('This file has not been saved yet.');
     return bytes;
   });
 }
-export function writeRScriptSave(
+export async function writeRScriptSave(
   game: RScriptActiveGame,
   name: string,
   bytes: Uint8Array,
@@ -60,7 +67,8 @@ export function writeRScriptSave(
     throw new Error(
       `Choose ${game.savePrefix}.dat, a numbered save such as ${game.savePrefix}01.dat or its ${game.savePrefix}01.wcg thumbnail.`,
     );
-  return withSaves(game, (store) =>
+  assertSaveImportBytes(bytes);
+  return await withSaves(game, (store) =>
     store.update((records) => void records.set(name.toUpperCase(), bytes.slice())),
   );
 }

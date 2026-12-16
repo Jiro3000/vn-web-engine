@@ -1,6 +1,6 @@
 import {writable} from 'svelte/store';
 import type {RecordStore} from '../../src/platform/store.js';
-import type {SaveFilesAdapter} from '../player/save-files.js';
+import {assertSaveImportBytes, type SaveFilesAdapter} from '../player/save-files.js';
 export const yurisSaveAdapter = writable<SaveFilesAdapter>(adapter(null));
 function adapter(store: RecordStore | null): SaveFilesAdapter {
   const unavailable = store ? null : 'Open a game folder to manage saves.';
@@ -15,18 +15,28 @@ function adapter(store: RecordStore | null): SaveFilesAdapter {
     unavailable,
     emptyLabel: 'No browser saves yet',
     async list() {
-      return [...(await requireStore().snapshot()).keys()]
-        .filter((k) => k.startsWith('file:'))
-        .map((k) => ({id: k, label: k.slice(6)}));
+      return [...(await requireStore().snapshot())]
+        .filter(
+          ([id, bytes]) =>
+            id.startsWith('file:') &&
+            id.length > 6 &&
+            bytes instanceof Uint8Array &&
+            bytes.length > 0,
+        )
+        .map(([id]) => ({id, label: id.slice(6)}));
     },
     async read(id) {
-      const bytes = (await requireStore().snapshot()).get(id);
-      if (!bytes) throw new Error('Save file not found');
-      return {name: id.slice(id.lastIndexOf('/') + 1), bytes};
+      const validId = typeof id === 'string' && id.startsWith('file:') && id.length > 6;
+      const bytes = validId ? (await requireStore().snapshot()).get(id) : undefined;
+      if (!(bytes instanceof Uint8Array) || bytes.length === 0)
+        throw new Error('Save file not found');
+      const slash = id.lastIndexOf('/');
+      return {name: slash >= 0 ? id.slice(slash + 1) : id.slice(5), bytes};
     },
     async import(name, bytes) {
       if (!name || /[\\/]/.test(name) || name === '.' || name === '..')
         throw new Error('Invalid save name');
+      assertSaveImportBytes(bytes);
       const id = 'file:/' + name.toLowerCase();
       await requireStore().update((r) => {
         r.set(id, bytes.slice());
