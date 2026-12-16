@@ -9,6 +9,7 @@ interface Kernel extends WebAssembly.Exports {
 
 const minOutput = 64 * 1024;
 const maxReusableBytes = 32 * 1024 * 1024;
+const maxOutputBytes = 128 * 1024 * 1024;
 const page = 65536;
 const errors = [
   '',
@@ -23,13 +24,56 @@ function create(): Kernel | null {
   return (instantiateEmbeddedWasm(SIGLUS_LZ_WASM_BINARY)?.exports as Kernel | undefined) ?? null;
 }
 
+/** Error the decoders would report for a payload that cannot fill an oversized output. */
+export function siglusLzError(payload: Uint8Array, size: number, pixelMode: boolean): string {
+  let input = 0;
+  let dest = 0;
+  const limit = payload.length;
+  while (dest < size) {
+    if (input >= limit) return errors[1]!;
+    const flags = payload[input++]!;
+    for (let bit = 1; bit < 256 && dest < size; bit <<= 1) {
+      if (flags & bit) {
+        if (pixelMode) {
+          if (input + 3 > limit) return errors[2]!;
+          input += 3;
+          dest += 4;
+        } else {
+          if (input >= limit) return errors[2]!;
+          input += 1;
+          dest += 1;
+        }
+      } else {
+        if (input + 2 > limit) return errors[3]!;
+        const word = payload[input]! | (payload[input + 1]! << 8);
+        input += 2;
+        const distance = pixelMode ? (word >>> 4) << 2 : word >>> 4;
+        let count = pixelMode ? ((word & 15) + 1) << 2 : (word & 15) + 2;
+        if (dest + count > size) count = size - dest;
+        if (distance > dest) return errors[4]!;
+        dest += count;
+      }
+    }
+  }
+  return '';
+}
+
 /** Uses reusable scratch space for ordinary resources and an ephemeral instance for large atlases. */
 export function unpackSiglusLzWasm(
   payload: Uint8Array,
   size: number,
   pixelMode: boolean,
 ): Uint8Array<ArrayBuffer> | undefined {
+  if (
+    !Number.isSafeInteger(size) ||
+    size < 0 ||
+    size > maxOutputBytes ||
+    (pixelMode && size % 4 !== 0)
+  )
+    throw new Error('Invalid Siglus LZSS header');
   if (size < minOutput) return;
+  if (size > (pixelMode ? 32 : 17) * payload.length)
+    throw new Error(siglusLzError(payload, size, pixelMode) || errors[1]);
   const kernel =
     payload.length + size <= maxReusableBytes
       ? reusable === undefined

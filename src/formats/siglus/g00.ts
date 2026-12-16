@@ -39,6 +39,7 @@ export interface G00Resource {
 }
 
 export function decodeG00(bytes: Uint8Array): G00Resource {
+  if (bytes.length < 5) throw new Error('Truncated G00 header');
   const view = byteDataView(bytes);
   const type = view.getUint8(0);
   const width = view.getUint16(1, true);
@@ -52,6 +53,7 @@ export function decodeG00(bytes: Uint8Array): G00Resource {
   }
   pixelBytes(width, height);
   // Native 1.1.141.3 0x6f1186/0x6f11e7: Type 2 cut count is signed int32 (<= 0 -> 0 cuts).
+  if (type === 2 && bytes.length < 9) throw new Error('Truncated G00 header');
   const count = type === 2 ? Math.max(0, view.getInt32(5, true)) : 1;
   const start = type === 2 ? 9 + count * 24 : 5;
   checkRange(bytes.length, start, 1);
@@ -118,6 +120,7 @@ export class G00Image {
     }
     const view = byteDataView(this.data);
     if (this.type === 1) {
+      if (this.data.length < 2) throw new Error('Truncated G00 palette header');
       const paletteSize = view.getUint16(0, true);
       const pixels = 2 + paletteSize * 4;
       const count = size >>> 2;
@@ -148,13 +151,30 @@ export class G00Image {
       return {width: 1, height: 1, x: 0, y: 0, centerX: 0, centerY: 0, pixels: new Uint8Array(4)};
     checkRange(this.data.length, offset, length);
     const block = this.data.subarray(offset, offset + length);
+    if (block.length < 116) throw new Error('Truncated G00 cut');
     const cut = byteDataView(block);
     const chips = cut.getUint16(2, true);
     const w = cut.getInt32(28, true);
     const h = cut.getInt32(32, true);
-    const pixels = new Uint8Array(pixelBytes(w, h));
-    const rgbaView = rgba ? byteDataView(pixels) : undefined;
+    const cutSize = pixelBytes(w, h);
+    // Validate every chip header and pixel range before allocating the cut,
+    // so a corrupt header cannot trigger a huge allocation before failing.
     let p = 116;
+    for (let i = 0; i < chips; i++) {
+      checkRange(block.length, p, 92);
+      const left = cut.getUint16(p, true);
+      const top = cut.getUint16(p + 2, true);
+      const cw = cut.getUint16(p + 6, true);
+      const ch = cut.getUint16(p + 8, true);
+      if (left + cw > w || top + ch > h) throw new Error('G00 chip outside cut');
+      p += 92;
+      const chipBytes = cw * ch * 4;
+      checkRange(block.length, p, chipBytes);
+      p += chipBytes;
+    }
+    const pixels = new Uint8Array(cutSize);
+    const rgbaView = rgba ? byteDataView(pixels) : undefined;
+    p = 116;
     for (let i = 0; i < chips; i++) {
       const left = cut.getUint16(p, true);
       const top = cut.getUint16(p + 2, true);
@@ -162,8 +182,6 @@ export class G00Image {
       const ch = cut.getUint16(p + 8, true);
       p += 92;
       const chipBytes = cw * ch * 4;
-      checkRange(block.length, p, chipBytes);
-      if (left + cw > w || top + ch > h) throw new Error('G00 chip outside cut');
       if (left === 0 && cw === w) {
         const dest = top * w * 4;
         if (rgbaView) copyRgba(cut, p, rgbaView, dest, chipBytes);

@@ -1,14 +1,16 @@
 import {byteDataView} from '../../core/binary.js';
-import {unpackSiglusLzWasm} from './lz-wasm.js';
+import {siglusLzError, unpackSiglusLzWasm} from './lz-wasm.js';
 
 export function xorCycle(bytes: Uint8Array, key: Uint8Array, start = 0): void {
   const keyLen = key.length;
   if (!keyLen) return;
+  if (!Number.isSafeInteger(start)) throw new RangeError('Invalid Siglus XOR cycle start');
   if (keyLen === 1) {
     xorByteInPlace(bytes, key[0]!);
     return;
   }
   let k = start % keyLen;
+  if (k < 0) k += keyLen;
   let i = 0;
   if (
     Number.isInteger(k) && k >= 0 && keyLen % 4 === 0 &&
@@ -59,12 +61,20 @@ export function xorByteInPlace(bytes: Uint8Array, key: number): void {
 
 /** G00 type 0 encodes runs in pixels, storing only BGR for literal pixels. */
 export function unpackSiglusLz(bytes: Uint8Array, pixelMode = false): Uint8Array<ArrayBuffer> {
+  if (bytes.length < 8) throw new Error('Invalid Siglus LZSS header');
   const view = byteDataView(bytes);
   const size = view.getUint32(4, true);
   const unit = pixelMode ? 4 : 1;
   // Neither decode leaf reads the packedSize dword: byte leaf 0x7338b0 and
   // pixel leaf 0x6f2400 both read only orgSize at [ecx+4] (0x6f240a).
   if (size > 128 * 1024 * 1024 || size % unit) throw new Error('Invalid Siglus LZSS header');
+  // Every token consumes at least one body byte (byte mode) or two (pixel
+  // mode) and emits at most 17 or 64 bytes respectively. Reject impossible
+  // output sizes before allocating for a truncated stream.
+  if (size > (pixelMode ? 32 : 17) * (bytes.length - 8))
+    throw new Error(
+      siglusLzError(bytes.subarray(8), size, pixelMode) || 'Truncated Siglus LZSS stream',
+    );
   const accelerated = unpackSiglusLzWasm(bytes.subarray(8), size, pixelMode);
   if (accelerated) return accelerated;
   const output = new Uint8Array(size);
