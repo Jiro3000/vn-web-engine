@@ -76,7 +76,14 @@ export function siglusWipeNeedsContinuousFrames(wipe: unknown, now: number): boo
     typeof candidate.duration === 'number' &&
     typeof candidate.elapsed === 'number'
   ) {
-    return !candidate.finished;
+    // Native progress leaf finish gate (0x630ff1 `sub` / `js`): the
+    // transition is settled once elapsed reaches duration or duration is
+    // nonpositive, regardless of a stale finished flag.
+    return (
+      !candidate.finished &&
+      candidate.duration > 0 &&
+      candidate.elapsed < candidate.duration
+    );
   }
   if (typeof candidate.started === 'number' && typeof candidate.duration === 'number') {
     try {

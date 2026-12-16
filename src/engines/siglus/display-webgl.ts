@@ -87,6 +87,7 @@ import {
   startWebGlFrameLoop,
   syncWebGlDomVisibility,
   siglusSceneNeedsContinuousFrames,
+  siglusSceneContinuousFrameReasons,
   siglusWebGlDomSkipLive,
   siglusRestoreSkippedWebGlDom,
   siglusWebGlAdjustedNow,
@@ -149,6 +150,8 @@ export {
   siglusIntEventNeedsContinuousFrames,
   siglusWaapiEventNeedsContinuousFrames,
   siglusObjectNeedsContinuousFrames,
+  siglusObjectContinuousFrameReasons,
+  siglusSceneContinuousFrameReasons,
   siglusRenderSceneNeedsContinuousFrames,
   siglusSceneNeedsContinuousFrames,
   siglusWebGlAdjustedNow,
@@ -168,6 +171,7 @@ export type {
   SiglusDisplayCompositorStats,
   SiglusWaapiClockEvent,
   SiglusContinuousFrameScene,
+  SiglusContinuousFrameReason,
 } from './display-webgl-dom-skip.js';
 
 export type SiglusCompositorMode = 'auto' | 'webgl2' | 'dom';
@@ -588,24 +592,29 @@ export function siglusPresentWebGlScene(
     // the settled end frame when every animation has finished, so a
     // settled scene stops here (cancelling any tick a superseded
     // animated scene left pending) until the next mutation present.
-    if (
-      siglusSceneNeedsContinuousFrames(list, scene, now, {
-        wipe: state.wipe,
-        // GPU-backed quakes tick on their spec lifetimes (finite
-        // totals expire at now, settled presents stop); unsupported
-        // entries keep the legacy map-membership rule.
-        quakes: liveQuakes.hasUnsupportedQuake
-          ? state.quakes
-          : gpuQuakeSpecs.length
-            ? gpuQuakeSpecs
-            : undefined,
-        stageEffects: liveEffects.slots ?? state.stageEffects,
-        effectEvents: liveEffects.events,
-        masks: liveMasks,
-        ganSequences: state.ganSequences,
-      })
-    ) {
+    const continuousReasons = siglusSceneContinuousFrameReasons(list, scene, now, {
+      wipe: state.wipe,
+      // GPU-backed quakes tick on their spec lifetimes (finite
+      // totals expire at now, settled presents stop); unsupported
+      // entries keep the legacy map-membership rule.
+      quakes: liveQuakes.hasUnsupportedQuake
+        ? state.quakes
+        : gpuQuakeSpecs.length
+          ? gpuQuakeSpecs
+          : undefined,
+      stageEffects: liveEffects.slots ?? state.stageEffects,
+      effectEvents: liveEffects.events,
+      masks: liveMasks,
+      ganSequences: state.ganSequences,
+      width: state.width,
+      height: state.height,
+      excallAllocated: state.excallAllocated,
+    });
+    if (continuousReasons.length > 0) {
       state.webglContinuousFrames = (state.webglContinuousFrames ?? 0) + 1;
+      const counts = {...(state.webglContinuousReasons ?? {})};
+      for (const reason of continuousReasons) counts[reason] = (counts[reason] ?? 0) + 1;
+      state.webglContinuousReasons = counts;
       startWebGlFrameLoop(state);
     } else {
       state.webglIdleFramesSkipped = (state.webglIdleFramesSkipped ?? 0) + 1;
