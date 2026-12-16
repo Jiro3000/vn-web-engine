@@ -34,8 +34,15 @@
  *   (`idiv` at 0x6924a7) and selects the first frame whose cumulative
  *   end is >= the phase (`jge` at 0x6924b9); a nonpositive total still
  *   selects a frame (signed `jle` at 0x692440).
- * - Blend modes dispatch through the jump table at 0x6fa244..0x6fa250;
- *   the snapshot carries the native blend index verbatim.
+ * - Blend modes use the native record blend dword (+0x98) copied by the
+ *   sprite-copy jump table at 0x63898e and programmed by the render-state
+ *   setter 0x70e010; the snapshot carries the native blend index verbatim.
+ *   (0x6fa244 is a separate 16-bit pixel/format case jump inside the
+ *   routine at 0x6fa110, not a blend-mode setter.)
+ * - Fog (g_fog_param 0xa82834 / g_fog_range 0xa82828 / my_sampler_fog
+ *   0x4e44510) belongs to the 3D `tec_v_d3_fog_p_v1` technique family and
+ *   the 3D draw leaf 0x70f620; the 2D `tec_v_p_v0` sprite shader has no
+ *   fog stage.
  */
 import type {GanFrame} from '../../../formats/siglus/gan.js';
 import type {DrawObject, ObjectIntEvent} from '../object-events.js';

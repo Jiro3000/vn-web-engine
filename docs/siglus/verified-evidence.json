@@ -1572,9 +1572,9 @@
           "src/engines/siglus/display-stage.ts": "293bea702754e091ffff0b95ab469977e0eea9e5e7f398bd076a00669823d12b",
           "src/engines/siglus/display-compositor.ts": "eb0b5d6d9876de867d27dc2d3967f30101e63ad1d6f9e47f6fbe6fbbdf990e6f",
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435",
-          "src/engines/siglus/webgl/composer.ts": "5a739c3276786ab6bbfda9eee8bf7f0b7f668fa9469f2b0c35f7c0aad7142c66",
+          "src/engines/siglus/webgl/composer.ts": "f4e9847d360f68b5d9302589dd46ffef158d808077ebc34d4e377c923b6fe5d4",
           "src/engines/siglus/webgl/frame-clock.ts": "eae82bcd533f50e1e95f2f47fd08b414d0f0e90670d04256cd63f6c212bc5bf5",
-          "src/engines/siglus/webgl/shaders.ts": "ade00576ef9f652505d86dedd21e6da56505da448edfc74298b2d6f811c81324",
+          "src/engines/siglus/webgl/shaders.ts": "74c96aea236c7462aa3a783b1f781333a42c343b1809247caff4a8f1c995b2d8",
           "src/engines/siglus/webgl/texture-cache.ts": "328ed1a5ec992dbaa475b81e73cd337b0251a4e42cf827705a3e9dcf58e71552"
         },
         "sourceRegions": [
@@ -2071,9 +2071,9 @@
           "src/engines/siglus/command-router.ts": "250c56c9a8157c324802286fd5abd344c76973bcca52d040638ed405067eb435",
           "src/engines/siglus/display-message-flow.ts": "81ae3c1b534821c0b25e84a982a71192ff40ef8e3ea5adad337be3ddada60bef",
           "src/engines/siglus/display-compositor.ts": "eb0b5d6d9876de867d27dc2d3967f30101e63ad1d6f9e47f6fbe6fbbdf990e6f",
-          "src/engines/siglus/webgl/composer.ts": "5a739c3276786ab6bbfda9eee8bf7f0b7f668fa9469f2b0c35f7c0aad7142c66",
+          "src/engines/siglus/webgl/composer.ts": "f4e9847d360f68b5d9302589dd46ffef158d808077ebc34d4e377c923b6fe5d4",
           "src/engines/siglus/webgl/frame-clock.ts": "eae82bcd533f50e1e95f2f47fd08b414d0f0e90670d04256cd63f6c212bc5bf5",
-          "src/engines/siglus/webgl/shaders.ts": "ade00576ef9f652505d86dedd21e6da56505da448edfc74298b2d6f811c81324",
+          "src/engines/siglus/webgl/shaders.ts": "74c96aea236c7462aa3a783b1f781333a42c343b1809247caff4a8f1c995b2d8",
           "src/engines/siglus/webgl/texture-cache.ts": "328ed1a5ec992dbaa475b81e73cd337b0251a4e42cf827705a3e9dcf58e71552"
         },
         "dependencyHashes": {
@@ -5332,7 +5332,7 @@
           "src/engines/siglus/display-object-render.ts": "1d48d01aeeda7272632b4d990b72e0752a05a992491cddadb28308579177d718",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a",
           "src/engines/siglus/display-compositor.ts": "eb0b5d6d9876de867d27dc2d3967f30101e63ad1d6f9e47f6fbe6fbbdf990e6f",
-          "src/engines/siglus/webgl/composer.ts": "5a739c3276786ab6bbfda9eee8bf7f0b7f668fa9469f2b0c35f7c0aad7142c66"
+          "src/engines/siglus/webgl/composer.ts": "f4e9847d360f68b5d9302589dd46ffef158d808077ebc34d4e377c923b6fe5d4"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -5467,7 +5467,7 @@
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a",
           "src/engines/siglus/display-compositor.ts": "eb0b5d6d9876de867d27dc2d3967f30101e63ad1d6f9e47f6fbe6fbbdf990e6f",
-          "src/engines/siglus/webgl/composer.ts": "5a739c3276786ab6bbfda9eee8bf7f0b7f668fa9469f2b0c35f7c0aad7142c66",
+          "src/engines/siglus/webgl/composer.ts": "f4e9847d360f68b5d9302589dd46ffef158d808077ebc34d4e377c923b6fe5d4",
           "src/engines/siglus/webgl/frame-clock.ts": "eae82bcd533f50e1e95f2f47fd08b414d0f0e90670d04256cd63f6c212bc5bf5"
         },
         "binaryHashes": {

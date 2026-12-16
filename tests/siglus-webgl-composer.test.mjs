@@ -922,7 +922,11 @@ test('all five straight-alpha blend modes program the setter 0x70e010 GL state',
       [state.equationRgb, state.equationAlpha],
       `${mode} equations`,
     );
-    assert.equal(state.srcAlpha, state.srcRgb, 'no separate native alpha blend');
+    assert.ok(
+      state.srcAlpha === state.srcRgb ||
+        (state.srcAlpha === 0x0001 && (mode === 'NORMAL' || mode === 'ADD' || mode === 'REVSUBTRACT')),
+      `${mode} straight-alpha coverage source factor`,
+    );
   });
   assert.equal(gl.draws.length, 5);
   assert.equal(comp.stats.batches, 5);

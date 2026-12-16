@@ -848,6 +848,12 @@ export interface SiglusTransformRecordValues {
   readonly rotate: SiglusVec3;
   readonly transparency?: number;
   readonly clip?: SiglusTransformRecordClip;
+  /** Record tonecurveNo (+0x84; -1 means unset, adopts overlay at 0x638308). */
+  readonly toneCurveNo?: number;
+  /** Record tonecurve flag byte (+0x88, copied with toneCurveNo at 0x63831d). */
+  readonly toneCurveFlag?: number;
+  /** Record blend dword (+0x98; 0/NORMAL adopts overlay at 0x638329). */
+  readonly blend?: number;
 }
 
 /**
@@ -898,6 +904,21 @@ export function siglusComposeTransformRecord(
         }
       : {...parent.clip};
   }
+  // Compose tail 0x638308..0x63833e (record A 0x637ef0 and B 0x638350
+  // share it): the child adopts the parent's tonecurveNo (+0x84) and
+  // +0x88 byte only while its own dword is -1 (unset), and adopts the
+  // parent's blend dword (+0x98) only while its own is 0 (NORMAL).
+  let toneCurveNo = child.toneCurveNo;
+  let toneCurveFlag = child.toneCurveFlag;
+  if (
+    (child.toneCurveNo === undefined || child.toneCurveNo === -1) &&
+    parent.toneCurveNo !== undefined
+  ) {
+    toneCurveNo = parent.toneCurveNo;
+    if (parent.toneCurveFlag !== undefined) toneCurveFlag = parent.toneCurveFlag;
+  }
+  const childBlend = child.blend ?? 0;
+  const blend = childBlend === 0 && parent.blend !== undefined ? parent.blend : child.blend;
   return {
     pos: [
       parent.pivot[0]! + cos * dx - sin * dy + parent.pos[0]!,
@@ -917,6 +938,9 @@ export function siglusComposeTransformRecord(
     ],
     ...(transparency !== undefined ? {transparency} : {}),
     ...(clip !== undefined ? {clip} : {}),
+    ...(toneCurveNo !== undefined ? {toneCurveNo} : {}),
+    ...(toneCurveFlag !== undefined ? {toneCurveFlag} : {}),
+    ...(blend !== undefined ? {blend} : {}),
   };
 }
 
@@ -998,6 +1022,9 @@ export function siglusFoldTransformRecordChain(
     rotate: [first!.rotate[0]!, first!.rotate[1]!, first!.rotate[2]!],
     ...(first!.transparency !== undefined ? {transparency: first!.transparency} : {}),
     ...(first!.clip !== undefined ? {clip: {...first!.clip}} : {}),
+    ...(first!.toneCurveNo !== undefined ? {toneCurveNo: first!.toneCurveNo} : {}),
+    ...(first!.toneCurveFlag !== undefined ? {toneCurveFlag: first!.toneCurveFlag} : {}),
+    ...(first!.blend !== undefined ? {blend: first!.blend} : {}),
   };
   for (const record of rest) folded = siglusComposeTransformRecord(folded, record);
   return folded;
@@ -1238,7 +1265,11 @@ export function siglusProjectToScreen(
   if (!clip.every((n) => Number.isFinite(n))) {
     throw new TypeError('Siglus clip point must be finite');
   }
-  if (clip[3] === 0) return null;
+  // D3D9/D3DX perspective clipping requires w > 0; w == 0 is at
+  // infinity and w < 0 is behind the eye. Projecting those would mirror
+  // the point onto the screen and draw 3D-tilted/near-plane quads on
+  // the wrong side, so reject both (null entry).
+  if (!(clip[3] > 0)) return null;
   const ndcX = clip[0]! / clip[3]!;
   const ndcY = clip[1]! / clip[3]!;
   const ndcZ = clip[2]! / clip[3]!;
@@ -1252,7 +1283,7 @@ export function siglusProjectToScreen(
   };
 }
 
-/** Screen-space corners (TL, TR, BR, BL) of a sprite, or null entries when behind the eye (w = 0). */
+/** Screen-space corners (TL, TR, BR, BL) of a sprite, or null entries when behind/on the eye plane (w <= 0). */
 export function siglusSpriteScreenCorners(
   spec: SiglusObjectTransformSpec,
   camera: SiglusWorldCameraSpec,

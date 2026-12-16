@@ -63,9 +63,20 @@
  *   SRCALPHA/ONE with BLENDOP 3 (pushes at 0x70e05e/0x70e079/
  *   0x70e0a7), MULTIPLY ZERO/SRCCOLOR (0x70e0c5/0x70e0e9), SCREEN
  *   ONE/INVSRCCOLOR (0x70e104/0x70e124). `shaders.ts` carries the GL
- *   descriptors; this presenter only applies them. Straight alpha
- *   throughout: the effect stages restore `color.a = org.a`
- *   (0xa83fa0), so no premultiplication happens on upload or blend.
+ *   descriptors; this presenter only applies their RGB fields verbatim
+ *   and applies coverage-preserving alpha factors through
+ *   `gl.blendFuncSeparate` (NORMAL/ADD/REVSUBTRACT alpha source ONE,
+ *   MULTIPLY ZERO/SRCCOLOR, SCREEN ONE/INVSRCCOLOR) so straight-alpha
+ *   destinations get destination alpha = a + dA*(1-a), never a^2. The
+ *   effect stages restore `color.a = org.a` (0xa83fa0), so texture
+ *   uploads stay straight-alpha; dst_clip groups clear their FBO to
+ *   transparent `[0,0,0,0]`, store premultiplied RGB with coverage
+ *   alpha, and their fullscreen resolve quad sets `uUnpremultiply` so
+ *   RGB is divided by coverage alpha before the normal SRC_ALPHA blend
+ *   (no dark halo / double-multiplied alpha, including nested groups
+ *   and offscreen wipe targets). The stage is painter-ordered and
+ *   culling/depth-test are explicitly disabled so mirrored negative-
+ *   scale or 3D-tilted quads are never dropped by winding/depth state.
  * - Device defaults (block 0x709fc0): alpha test enabled, ref 1,
  *   GREATEREQUAL — uploaded here as uAlphaTest/uAlphaRef = 1/255.
  * - Weather draw leaf 0x605f80 (weather.ts): particles are positioned
@@ -202,6 +213,14 @@ export interface SiglusComposerItem {
   readonly dstClip?: SiglusComposerClip | null;
   /** Row-major per-quad MVP override; forces a flush (frame otherwise uses the stage ortho). */
   readonly mvp?: SiglusMat4;
+  /**
+   * Sample a premultiplied-color FBO texture on this quad and divide RGB
+   * by alpha in the fragment shader before blending (`uUnpremultiply`).
+   * Used by `endDstClipGroup` for the fullscreen group resolve so the
+   * stored premultiplied group color is not multiplied by SRC_ALPHA a
+   * second time (dark halo / double-multiplied alpha).
+   */
+  readonly unpremultiply?: boolean;
 }
 
 /** G00 frame geometry of one weather cut (weather draw leaf 0x605f80). */
@@ -399,6 +418,12 @@ export function siglusComposerCornersFromEdges(
 export interface SiglusComposerResolvedColor {
   readonly bytes: SiglusShaderColorBytes;
   readonly alphaByte: number;
+  /** Adopted record tonecurveNo (+0x84) when base unset (-1). */
+  readonly toneCurveNo?: number;
+  /** Adopted record tonecurve byte (+0x88). */
+  readonly toneCurveFlag?: number;
+  /** Adopted record blend dword (+0x98) when base is 0/NORMAL. */
+  readonly blend?: number;
 }
 
 /**
@@ -414,11 +439,17 @@ export function siglusComposerResolveColor(input: {
   readonly rangedEffects?: readonly SiglusComposerRangedEffect[];
   readonly order?: number;
   readonly layer?: number;
+  readonly toneCurveNo?: number;
+  readonly toneCurveFlag?: number;
+  readonly blend?: number;
 }): SiglusComposerResolvedColor {
   let bytes: SiglusShaderEffectBytes = {
     ...ZERO_COLOR,
     ...input.color,
     transparency: siglusShaderByte(input.alphaByte ?? 255),
+    ...(input.toneCurveNo !== undefined ? {toneCurveNo: input.toneCurveNo} : {}),
+    ...(input.toneCurveFlag !== undefined ? {toneCurveFlag: input.toneCurveFlag} : {}),
+    ...(input.blend !== undefined ? {blend: input.blend} : {}),
   };
   const overlays: Partial<SiglusShaderEffectBytes>[] = [];
   if (input.effect) overlays.push(input.effect);
@@ -431,12 +462,20 @@ export function siglusComposerResolveColor(input: {
   for (const overlay of overlays) {
     // Zero-filled bytes are the fold identity (screen-blend and
     // saturating-add with 0, tint weights 0/255), and an absent
-    // transparency preserves the accumulated alpha byte.
+    // transparency preserves the accumulated alpha byte. The optional
+    // tonecurveNo (+0x84/+0x88) and blend (+0x98) fields ride through
+    // the same 0x637ef0 fold, adopting on unset base values.
     bytes = siglusComposeShaderEffectBytes(bytes, {...ZERO_COLOR, ...overlay});
   }
   const alphaByte = bytes.transparency ?? 255;
-  const {transparency: _drop, ...color} = bytes;
-  return {bytes: color, alphaByte};
+  const {transparency: _drop, toneCurveNo, toneCurveFlag, blend, ...color} = bytes;
+  return {
+    bytes: color,
+    alphaByte,
+    ...(toneCurveNo !== undefined ? {toneCurveNo} : {}),
+    ...(toneCurveFlag !== undefined ? {toneCurveFlag} : {}),
+    ...(blend !== undefined ? {blend} : {}),
+  };
 }
 
 interface BatchState {
@@ -454,6 +493,7 @@ interface BatchState {
   readonly scissor: readonly [number, number, number, number] | null;
   readonly target: WebGLFramebuffer | null;
   readonly mvp: SiglusMat4 | null;
+  readonly unpremultiply: boolean;
 }
 
 interface FboEntry {
@@ -522,6 +562,7 @@ function flushReasonFor(prev: BatchState, next: BatchState): SiglusComposerFlush
     return 'shader';
   }
   if (!sameNumbers(prev.mvp, next.mvp)) return 'mvp';
+  if (prev.unpremultiply !== next.unpremultiply) return 'shader';
   return null;
 }
 
@@ -696,6 +737,14 @@ export class SiglusWebGl2Compositor {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, options.framebuffer ?? null);
     gl.viewport(0, 0, width, height);
+    // Sprites may be mirrored by negative scale or tilted through a 3D
+    // matrix; flipping screen-space winding must never cull them, and
+    // the stage is painter-ordered (no depth test). Disable both caps
+    // explicitly so state left by another consumer of the shared GL
+    // context cannot drop flipped/3D-tilted quads. Guarded for minimal
+    // recording mocks that omit the capability constants.
+    if (gl.CULL_FACE !== undefined) gl.disable(gl.CULL_FACE);
+    if (gl.DEPTH_TEST !== undefined) gl.disable(gl.DEPTH_TEST);
     if (options.clear !== false) {
       // A clipped flush from the previous frame may have left the
       // scissor test enabled; the frame clear must cover the whole
@@ -780,8 +829,8 @@ export class SiglusWebGl2Compositor {
     uvs.forEach((point, index) => assertPoint(point, `uv ${index}`));
 
     const texture = this.itemTexture(item);
-    const blend = siglusBlendGlState(item.blend ?? 0);
-    if (!blend) {
+    const initialBlend = siglusBlendGlState(item.blend ?? 0);
+    if (!initialBlend) {
       throw new TypeError(`Siglus compositor unknown blend mode: ${String(item.blend)}`);
     }
     const resolved = siglusComposerResolveColor({
@@ -791,7 +840,17 @@ export class SiglusWebGl2Compositor {
       ...(item.rangedEffects ? {rangedEffects: item.rangedEffects} : {}),
       ...(item.order !== undefined ? {order: item.order} : {}),
       ...(item.layer !== undefined ? {layer: item.layer} : {}),
+      ...(item.blend !== undefined
+        ? {blend: typeof item.blend === 'number' ? item.blend : initialBlend.nativeBlend}
+        : {}),
     });
+    // 0x637ef0 tail (0x638329..0x638338): an unset/NORMAL blend dword
+    // adopts the overlay effect's blend. Explicit item.blend otherwise
+    // wins through resolveColor, matching the child-record semantics.
+    const blend = siglusBlendGlState(resolved.blend ?? 0);
+    if (!blend) {
+      throw new TypeError(`Siglus compositor unknown blend mode: ${String(item.blend)}`);
+    }
     const constants = siglusShaderConstants(resolved.bytes);
     // Native compose 0x637ef0 also translates the record by the effect
     // x/y currents; ranged offsets fold into the corners here.
@@ -869,6 +928,7 @@ export class SiglusWebGl2Compositor {
       scissor,
       target: this.currentTarget(),
       mvp: item.mvp ?? null,
+      unpremultiply: item.unpremultiply === true,
     };
     if (this.pendingQuads >= this.maxQuadsPerBatch) this.flushBatch('capacity');
     if (this.batchState && this.pendingQuads > 0) {
@@ -995,6 +1055,8 @@ export class SiglusWebGl2Compositor {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, entry.framebuffer);
     gl.viewport(0, 0, this.frame.width, this.frame.height);
+    if (gl.CULL_FACE !== undefined) gl.disable(gl.CULL_FACE);
+    if (gl.DEPTH_TEST !== undefined) gl.disable(gl.DEPTH_TEST);
     // The just-flushed batch may have left its scissor enabled; the
     // group FBO clear must cover the whole stage-sized target.
     gl.disable(gl.SCISSOR_TEST);
@@ -1006,6 +1068,14 @@ export class SiglusWebGl2Compositor {
    * Composite the innermost open group into its enclosing target
    * (fullscreen quad, NORMAL blend, identity colour) and release the
    * FBO entry back to the pool for reuse at the same size.
+   *
+   * Groups render over transparent black with the native RGB factors
+   * and coverage-preserving separate alpha factors, so their RGB is
+   * premultiplied by coverage. The composite quad sets `unpremultiply`
+   * (fragment shader divides RGB by alpha before the normal SRC_ALPHA
+   * blend), preventing the group's color from being multiplied once
+   * more (dark halo / double-multiplied alpha) on transparent or
+   * semi-transparent destinations.
    */
   endDstClipGroup(): void {
     if (this.disposed) throw new Error('Siglus compositor is disposed');
@@ -1022,6 +1092,7 @@ export class SiglusWebGl2Compositor {
       texture: group.entry.ref,
       corners: siglusComposerCornersFromRect(0, 0, this.frame.width, this.frame.height),
       blend: 'NORMAL',
+      unpremultiply: true,
     });
     this.flushBatch('target');
     this.releaseFbo(group.entry);
@@ -1479,6 +1550,7 @@ export class SiglusWebGl2Compositor {
     gl.uniform1i(this.loc('uToneEnabled'), state.toneTexture ? 1 : 0);
     gl.uniform1f(this.loc('uToneMono'), state.toneMono);
     gl.uniform1i(this.loc('uMaskEnabled'), state.maskTexture ? 1 : 0);
+    gl.uniform1i(this.loc('uUnpremultiply'), state.unpremultiply ? 1 : 0);
     gl.uniform2f(this.loc('uMaskUvScale'), state.maskScale[0]!, state.maskScale[1]!);
     gl.uniform2f(this.loc('uMaskUvOffset'), state.maskOffset[0]!, state.maskOffset[1]!);
     gl.uniformMatrix4fv(
@@ -1693,6 +1765,7 @@ export class SiglusWebGl2Compositor {
     // Device defaults (0x709fc0): alpha test on, ref byte 1, GREATEREQUAL.
     gl.uniform1i(this.loc('uAlphaTest'), 1);
     gl.uniform1f(this.loc('uAlphaRef'), 1 / 255);
+    gl.uniform1i(this.loc('uUnpremultiply'), 0);
 
     const vao = gl.createVertexArray();
     if (!vao) throw new Error('Siglus compositor VAO allocation failed');

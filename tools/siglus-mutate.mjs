@@ -128,6 +128,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-webgl-display-integration.test.mjs',
   'tests/siglus-webgl-transforms.test.mjs',
   'tests/siglus-webgl-native-wipe-types-parity.test.mjs',
+  'tests/siglus-webgl-d3d9-shader-fidelity.test.mjs',
   'tests/siglus-webgl-wipes.test.mjs',
   'tests/siglus-webgl-idle-frame-precision.test.mjs',
   'tests/siglus-webgl-hit-test.test.mjs',
@@ -7471,8 +7472,8 @@ export const MUTATION_CATALOG = [
     file: "src/engines/siglus/webgl/shaders.ts",
     area: "webgl-shaders",
     description: "native alpha test is GREATEREQUAL ref 1 (0x70a07d..0x70a096): alpha equal to ref passes",
-    target: "if (refByte > 0 && out[3] < refByte) return null;",
-    replacement: "if (refByte > 0 && out[3] <= refByte) return null;",
+    target: "if (refByte > 0 && alpha < refByte / 255) return null;",
+    replacement: "if (refByte > 0 && alpha <= refByte / 255) return null;",
   },
   {
     id: "webgl.frame-tuple-quad-in",
@@ -14740,6 +14741,166 @@ export const MUTATION_CATALOG = [
     description: 'Shift the sharp mask slope constant 255 -> 254',
     target: 'slopeAtSharp: 255,',
     replacement: 'slopeAtSharp: 254,',
+  },
+  // --- Phase 10 slice 08: D3D9 shader/blend/FBO-alpha/3D-projection fidelity ---
+  {
+    id: 'shader08.normal-alpha-factor',
+    file: 'src/engines/siglus/webgl/shaders.ts',
+    area: 'webgl/shaders',
+    description: 'Square NORMAL destination alpha by reusing SRC_ALPHA on alpha',
+    target:
+      '      GL_SRC_ALPHA,\n      GL_ONE_MINUS_SRC_ALPHA,\n      GL_FUNC_ADD,\n      GL_ONE,\n      GL_ONE_MINUS_SRC_ALPHA,',
+    replacement:
+      '      GL_SRC_ALPHA,\n      GL_ONE_MINUS_SRC_ALPHA,\n      GL_FUNC_ADD,\n      GL_SRC_ALPHA,\n      GL_ONE_MINUS_SRC_ALPHA,',
+  },
+  {
+    id: 'shader08.add-alpha-factor',
+    file: 'src/engines/siglus/webgl/shaders.ts',
+    area: 'webgl/shaders',
+    description: 'Square ADD alpha coverage by using SRC_ALPHA instead of ONE',
+    target:
+      "'ADD',\n      1,\n      'SRCALPHA',\n      'ONE',\n      'ADD',\n      GL_SRC_ALPHA,\n      GL_ONE,\n      GL_FUNC_ADD,\n      GL_ONE,\n      GL_ONE,",
+    replacement:
+      "'ADD',\n      1,\n      'SRCALPHA',\n      'ONE',\n      'ADD',\n      GL_SRC_ALPHA,\n      GL_ONE,\n      GL_FUNC_ADD,\n      GL_SRC_ALPHA,\n      GL_ONE,",
+  },
+  {
+    id: 'shader08.revsub-alpha-factor',
+    file: 'src/engines/siglus/webgl/shaders.ts',
+    area: 'webgl/shaders',
+    description: 'Use SRC_ALPHA for REVSUBTRACT alpha instead of coverage ONE',
+    target:
+      "'REVSUBTRACT',\n      2,\n      'SRCALPHA',\n      'ONE',\n      'REVSUBTRACT',\n      GL_SRC_ALPHA,\n      GL_ONE,\n      GL_FUNC_REVERSE_SUBTRACT,\n      GL_ONE,\n      GL_ONE,",
+    replacement:
+      "'REVSUBTRACT',\n      2,\n      'SRCALPHA',\n      'ONE',\n      'REVSUBTRACT',\n      GL_SRC_ALPHA,\n      GL_ONE,\n      GL_FUNC_REVERSE_SUBTRACT,\n      GL_SRC_ALPHA,\n      GL_ONE,",
+  },
+  {
+    id: 'shader08.unpremultiply-shader',
+    file: 'src/engines/siglus/webgl/shaders.ts',
+    area: 'webgl/shaders',
+    description: 'Disable the FBO composite unpremultiply division in GLSL',
+    target: 'if (uUnpremultiply && color.a > 0.0) color.rgb /= color.a;',
+    replacement: 'if (uUnpremultiply && color.a > 0.0) color.rgb /= 1.0;',
+  },
+  {
+    id: 'shader08.unpremultiply-helper',
+    file: 'src/engines/siglus/webgl/shaders.ts',
+    area: 'webgl/shaders',
+    description: 'Drop the alpha divide in the unpremultiply CPU oracle',
+    target:
+      '    siglusFloatToByte(texel[0] / 255 / a),\n    siglusFloatToByte(texel[1] / 255 / a),\n    siglusFloatToByte(texel[2] / 255 / a),',
+    replacement:
+      '    siglusFloatToByte(texel[0] / 255),\n    siglusFloatToByte(texel[1] / 255),\n    siglusFloatToByte(texel[2] / 255),',
+  },
+  {
+    id: 'shader08.alpha-test-float',
+    file: 'src/engines/siglus/webgl/shaders.ts',
+    area: 'webgl/shaders',
+    description: 'Quantize alpha before the GREATEREQUAL threshold (old oracle bug)',
+    target: 'if (refByte > 0 && alpha < refByte / 255) return null;',
+    replacement: 'if (refByte > 0 && siglusFloatToByte(alpha) < refByte) return null;',
+  },
+  {
+    id: 'shader08.effect-tone-adopt',
+    file: 'src/engines/siglus/webgl/shaders.ts',
+    area: 'webgl/shaders',
+    description: 'Stop adopting toneCurveNo (+0x84) when child is unset',
+    target:
+      'if ((baseTone === undefined || baseTone === -1) && overlay.toneCurveNo !== undefined) {',
+    replacement: 'if (baseTone === -99 && overlay.toneCurveNo !== undefined) {',
+  },
+  {
+    id: 'shader08.effect-blend-adopt',
+    file: 'src/engines/siglus/webgl/shaders.ts',
+    area: 'webgl/shaders',
+    description: 'Stop adopting blend (+0x98) when child is 0/NORMAL',
+    target:
+      'if ((baseBlend === undefined || baseBlend === 0) && overlay.blend !== undefined) {',
+    replacement: 'if (baseBlend === -99 && overlay.blend !== undefined) {',
+  },
+  {
+    id: 'shader08.tint-rate-screen',
+    file: 'src/engines/siglus/webgl/shaders.ts',
+    area: 'webgl/shaders',
+    description: 'Overwrite colorRate instead of screen-blending it in 0x637ef0',
+    target: 'out.colorRate = siglusScreenBlendEffectByte(dstRate, srcRate);',
+    replacement: 'out.colorRate = srcRate;',
+  },
+  {
+    id: 'composer08.composite-unpremultiply',
+    file: 'src/engines/siglus/webgl/composer.ts',
+    area: 'webgl/composer',
+    description: 'Do not unpremultiply the FBO texture on dst_clip group resolve',
+    target: "      blend: 'NORMAL',\n      unpremultiply: true,",
+    replacement: "      blend: 'NORMAL',\n      unpremultiply: false,",
+  },
+  {
+    id: 'composer08.unpremultiply-state',
+    file: 'src/engines/siglus/webgl/composer.ts',
+    area: 'webgl/composer',
+    description: 'Drop the per-quad unpremultiply state flag',
+    target: 'unpremultiply: item.unpremultiply === true,',
+    replacement: 'unpremultiply: false,',
+  },
+  {
+    id: 'composer08.group-clear-alpha',
+    file: 'src/engines/siglus/webgl/composer.ts',
+    area: 'webgl/composer',
+    description: 'Clear dst_clip FBOs opaque instead of transparent [0,0,0,0]',
+    target: '    gl.clearColor(0, 0, 0, 0);\n    gl.clear(gl.COLOR_BUFFER_BIT);',
+    replacement: '    gl.clearColor(0, 0, 0, 1);\n    gl.clear(gl.COLOR_BUFFER_BIT);',
+  },
+  {
+    id: 'composer08.cull-disable',
+    file: 'src/engines/siglus/webgl/composer.ts',
+    area: 'webgl/composer',
+    description: 'Stop disabling face culling for mirrored/3D-tilted sprites',
+    target:
+      '    if (gl.CULL_FACE !== undefined) gl.disable(gl.CULL_FACE);\n    if (gl.DEPTH_TEST !== undefined) gl.disable(gl.DEPTH_TEST);\n    if (options.clear !== false) {',
+    replacement:
+      '    if (gl.DEPTH_TEST !== undefined) gl.disable(gl.DEPTH_TEST);\n    if (options.clear !== false) {',
+  },
+  {
+    id: 'composer08.depth-disable',
+    file: 'src/engines/siglus/webgl/composer.ts',
+    area: 'webgl/composer',
+    description: 'Stop disabling depth test for painter-ordered stage draws',
+    target:
+      '    if (gl.DEPTH_TEST !== undefined) gl.disable(gl.DEPTH_TEST);\n    if (options.clear !== false) {',
+    replacement: '    if (options.clear !== false) {',
+  },
+  {
+    id: 'composer08.resolve-blend-adopt',
+    file: 'src/engines/siglus/webgl/composer.ts',
+    area: 'webgl/composer',
+    description: 'Ignore adopted overlay blend +0x98 in drawQuad',
+    target: 'const blend = siglusBlendGlState(resolved.blend ?? 0);',
+    replacement: 'const blend = siglusBlendGlState(item.blend ?? 0);',
+  },
+  {
+    id: 'transform08.project-behind-w',
+    file: 'src/engines/siglus/webgl/transforms.ts',
+    area: 'webgl/transforms',
+    description: 'Project w<0 points behind the eye instead of returning null',
+    target: 'if (!(clip[3] > 0)) return null;',
+    replacement: 'if (clip[3] === 0) return null;',
+  },
+  {
+    id: 'transform08.record-tone-adopt',
+    file: 'src/engines/siglus/webgl/transforms.ts',
+    area: 'webgl/transforms',
+    description: 'Stop adopting parent toneCurveNo when child is unset',
+    target:
+      '(child.toneCurveNo === undefined || child.toneCurveNo === -1) &&',
+    replacement: '(child.toneCurveNo === -99) &&',
+  },
+  {
+    id: 'transform08.record-blend-adopt',
+    file: 'src/engines/siglus/webgl/transforms.ts',
+    area: 'webgl/transforms',
+    description: 'Stop adopting parent blend dword when child blend is 0/NORMAL',
+    target:
+      'const blend = childBlend === 0 && parent.blend !== undefined ? parent.blend : child.blend;',
+    replacement: 'const blend = child.blend;',
   },
 ];
 

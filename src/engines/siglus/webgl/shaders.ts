@@ -52,6 +52,36 @@
  *   (BLENDOP 0xab=1 at 0x70a132, SOURCEBLEND 5 at 0x70a0ee, DESTBLEND 6
  *   at 0x70a10d) plus ALPHATESTENABLE (0x1b=27) = 1, ALPHAREF = 1,
  *   ALPHAFUNC = GREATEREQUAL(7) (0x70a07d..0x70a096).
+ *   D3D9 has no separate alpha blend enabled by the setter, so the RGB
+ *   factors above are kept verbatim while WebGL2 `blendFuncSeparate`
+ *   uses straight-source coverage alpha factors (ONE for NORMAL/ADD/
+ *   REVSUBTRACT; native for MULTIPLY/SCREEN), preventing squared
+ *   destination alpha in FBO/wipe/canvas alpha channels. FBO group
+ *   resolves sample their premultiplied RGB through the shader's
+ *   `uUnpremultiply` divide before the normal SRC_ALPHA blend.
+ * - Address audit note: 0x6fa244 is not the blend dispatch; it is the
+ *   `edi - 2` jump table dispatch inside the 16-bit pixel/format routine
+ *   at 0x6fa110 (table 0x6fa4b8, cases 0x6fa37a/0x6fa3ba/0x6fa3ca/
+ *   0x6fa414/0x6fa3e3/0x6fa257). Native 2D blend dispatch is 0x70e010
+ *   (render state) plus the 0x63898e copy jump table.
+ * - Fog audit: the 2D `tec_v_p_v0` effect family (48 mrbd/rgb/mask/
+ *   tonecurve x mul/screen combinations, table at 0x4e4455c) contains no
+ *   fog stage. `my_sampler_fog` (0x4e44510), g_fog_param (0xa82834) and
+ *   g_fog_range (0xa82828) belong to the separate 3D `tec_v_d3_fog_p_v1`
+ *   technique family (0x4e4d4dc), whose compiled ps_2_0 blob at 0x4e617ac
+ *   computes `saturate((distance - g_fog_range.y) * scale)` and lerps the
+ *   fog sample before MRBD/RGB/tonecurve; only the 3D draw leaf 0x70f620
+ *   gates/uploads it (world flag +0x18fc at 0x710001, record fog flag
+ *   +0xe at 0x71000e, uniform uploads at 0x710176/0x710230). The 2D
+ *   sprite shader below therefore intentionally has no fog stage.
+ * - Effect compose leaf 0x637ef0 also adopts tonecurveNo (+0x84, unset
+ *   sentinel -1 at 0x638308, copies +0x88 at 0x63831d) and the blend
+ *   dword (+0x98, unset sentinel 0 at 0x638329, copy at 0x638332) from
+ *   the overlaying effect; `siglusComposeShaderEffectBytes` mirrors that
+ *   tail alongside the screen/tint/saturating-add byte fold.
+ * - Oracle alpha test uses the same unquantized float compare as the
+ *   GLSL shader and D3D9 ALPHAFUNC=GREATEREQUAL against ALPHAREF/255
+ *   (device defaults 0x70a07d..0x70a096), not a post-RGBA8 byte compare.
  * - Overlapping stage/screen effects fold into a record by compose leaf
  *   0x637ef0: screen-blend bytes at +0x79..+0x7c and the rate byte at
  *   +0x80 (magic `mov eax, 0x80808081` at 0x63809d), rate-weighted tint
@@ -110,10 +140,19 @@ export type SiglusShaderColorBytes = SiglusRenderColorProps;
 /**
  * Effect bytes for one 0x637ef0 fold step: the colour bytes plus the
  * transparency byte at record +0x78 (multiplied truncatingly by every
- * overlapping effect, `imul`/`mul 0x80808081`/`shr 7` at 0x63809a).
+ * overlapping effect, `imul`/`mul 0x80808081`/`shr 7` at 0x63809a),
+ * and optional draw-record fields adopted by the same compose leaf:
+ * tonecurveNo at +0x84 (default -1, adopted when the child is unset:
+ * `cmp dword ptr [edi+0x84], -1` at 0x638308, copies at 0x638311 /
+ * 0x63831d), its byte at +0x88, and the blend dword at +0x98 (default
+ * 0/NORMAL, adopted when the child is 0: `cmp dword ptr [edi+0x98], 0`
+ * at 0x638329, copy at 0x638332).
  */
 export interface SiglusShaderEffectBytes extends SiglusShaderColorBytes {
   readonly transparency?: number;
+  readonly toneCurveNo?: number;
+  readonly toneCurveFlag?: number;
+  readonly blend?: number;
 }
 
 /** Low byte of a channel current — the draw record stores bytes (0x6388e6). */
@@ -165,6 +204,9 @@ export function siglusComposeShaderEffectBytes(
     addG: number;
     addB: number;
     transparency?: number;
+    toneCurveNo?: number;
+    toneCurveFlag?: number;
+    blend?: number;
   } = {
     mono: siglusScreenBlendEffectByte(base.mono, overlay.mono),
     reverse: siglusScreenBlendEffectByte(base.reverse, overlay.reverse),
@@ -192,6 +234,25 @@ export function siglusComposeShaderEffectBytes(
       (siglusShaderByte(base.transparency ?? 255) * siglusShaderByte(overlay.transparency ?? 255)) /
         255,
     );
+  }
+  // Native tail at 0x638308..0x63833e (record A/B adoption):
+  // - child tonecurveNo == -1 (unset; absent in this representation)
+  //   adopts the parent/overlay +0x84 dword and +0x88 byte;
+  // - child blend == 0 (NORMAL/unset) adopts the parent/overlay +0x98
+  //   dword.
+  const baseTone = base.toneCurveNo;
+  if ((baseTone === undefined || baseTone === -1) && overlay.toneCurveNo !== undefined) {
+    out.toneCurveNo = overlay.toneCurveNo;
+    if (overlay.toneCurveFlag !== undefined) out.toneCurveFlag = overlay.toneCurveFlag;
+  } else if (baseTone !== undefined) {
+    out.toneCurveNo = baseTone;
+    if (base.toneCurveFlag !== undefined) out.toneCurveFlag = base.toneCurveFlag;
+  }
+  const baseBlend = base.blend;
+  if ((baseBlend === undefined || baseBlend === 0) && overlay.blend !== undefined) {
+    out.blend = overlay.blend;
+  } else if (baseBlend !== undefined) {
+    out.blend = baseBlend;
   }
   return out;
 }
@@ -224,9 +285,19 @@ export interface SiglusBlendGlState {
 
 // GL enum values (WebGL2 / OpenGL ES 3.0): ONE, ZERO, SRC_COLOR,
 // ONE_MINUS_SRC_COLOR, SRC_ALPHA, ONE_MINUS_SRC_ALPHA, FUNC_ADD,
-// FUNC_REVERSE_SUBTRACT. D3D9 has no separate alpha blend in the native
-// setter, so alpha factors mirror the colour factors, exactly as the
-// GL descriptors below are applied by the presenter.
+// FUNC_REVERSE_SUBTRACT. The native D3D9 setter 0x70e010 programs only
+// SOURCEBLEND (0x13)/DESTBLEND (0x14)/BLENDOP (0xab); D3D9 has no
+// separate alpha blend in that setter, so D3D9 applies the same factors
+// to alpha. That squares straight source coverage (alpha_out =
+// a*a + dA*(1-a)) whenever a transparent/semi-transparent FBO or canvas
+// alpha is involved. WebGL2 uses blendFuncSeparate so RGB keeps the
+// exact native factors while the alpha channel accumulates straight
+// source coverage: NORMAL/ADD/REVSUBTRACT use ONE for the alpha source
+// factor (dst stays the native factor/equation), MULTIPLY keeps
+// ZERO/SRC_COLOR (dstA*srcA) and SCREEN keeps ONE/INVSRCCOLOR
+// (a + dA*(1-a), already coverage-correct). This is the blend-state
+// half of nested-FBO straight-alpha compositing; the other half is the
+// unpremultiply pass in the fragment shader when an FBO is composited.
 const GL_ONE = 0x0001;
 const GL_ZERO = 0x0000;
 const GL_SRC_COLOR = 0x0300;
@@ -245,6 +316,8 @@ function blendState(
   srcRgb: number,
   dstRgb: number,
   equation: number,
+  srcAlpha: number,
+  dstAlpha: number,
 ): SiglusBlendGlState {
   return Object.freeze({
     mode,
@@ -254,8 +327,8 @@ function blendState(
     blendOpName,
     srcRgb,
     dstRgb,
-    srcAlpha: srcRgb,
-    dstAlpha: dstRgb,
+    srcAlpha,
+    dstAlpha,
     equationRgb: equation,
     equationAlpha: equation,
   });
@@ -263,10 +336,15 @@ function blendState(
 
 /**
  * GL state per native blend mode, from setter 0x70e010 (see header):
+ * RGB factors/ops are the native D3D9 values:
  * NORMAL = SRCALPHA/INVSRCALPHA/ADD, ADD = SRCALPHA/ONE/ADD,
  * REVSUBTRACT = SRCALPHA/ONE/FUNC_REVERSE_SUBTRACT,
  * MULTIPLY = ZERO/SRCCOLOR/ADD (out = dst*src),
  * SCREEN = ONE/INVSRCCOLOR/ADD (out = src + dst*(1-src)).
+ * The separate alpha factors preserve straight-alpha coverage:
+ * NORMAL = ONE/INVSRCALPHA, ADD/REVSUBTRACT = ONE/ONE,
+ * MULTIPLY = ZERO/SRCCOLOR (dstA*srcA), SCREEN = ONE/INVSRCCOLOR
+ * (srcA + dstA*(1-srcA)).
  */
 export const SIGLUS_BLEND_GL_STATES: Readonly<Record<SiglusBlendMode, SiglusBlendGlState>> =
   Object.freeze({
@@ -279,8 +357,21 @@ export const SIGLUS_BLEND_GL_STATES: Readonly<Record<SiglusBlendMode, SiglusBlen
       GL_SRC_ALPHA,
       GL_ONE_MINUS_SRC_ALPHA,
       GL_FUNC_ADD,
+      GL_ONE,
+      GL_ONE_MINUS_SRC_ALPHA,
     ),
-    ADD: blendState('ADD', 1, 'SRCALPHA', 'ONE', 'ADD', GL_SRC_ALPHA, GL_ONE, GL_FUNC_ADD),
+    ADD: blendState(
+      'ADD',
+      1,
+      'SRCALPHA',
+      'ONE',
+      'ADD',
+      GL_SRC_ALPHA,
+      GL_ONE,
+      GL_FUNC_ADD,
+      GL_ONE,
+      GL_ONE,
+    ),
     REVSUBTRACT: blendState(
       'REVSUBTRACT',
       2,
@@ -290,6 +381,8 @@ export const SIGLUS_BLEND_GL_STATES: Readonly<Record<SiglusBlendMode, SiglusBlen
       GL_SRC_ALPHA,
       GL_ONE,
       GL_FUNC_REVERSE_SUBTRACT,
+      GL_ONE,
+      GL_ONE,
     ),
     MULTIPLY: blendState(
       'MULTIPLY',
@@ -300,6 +393,8 @@ export const SIGLUS_BLEND_GL_STATES: Readonly<Record<SiglusBlendMode, SiglusBlen
       GL_ZERO,
       GL_SRC_COLOR,
       GL_FUNC_ADD,
+      GL_ZERO,
+      GL_SRC_COLOR,
     ),
     SCREEN: blendState(
       'SCREEN',
@@ -310,6 +405,8 @@ export const SIGLUS_BLEND_GL_STATES: Readonly<Record<SiglusBlendMode, SiglusBlen
       GL_ONE,
       GL_ONE_MINUS_SRC_COLOR,
       GL_FUNC_ADD,
+      GL_ONE,
+      GL_ONE_MINUS_SRC_COLOR,
     ),
   });
 
@@ -391,6 +488,7 @@ export const SIGLUS_SHADER_UNIFORMS: readonly SiglusShaderUniform[] = Object.fre
   {name: 'uMaskUvOffset', glslType: 'vec2'},
   {name: 'uAlphaTest', glslType: 'bool'},
   {name: 'uAlphaRef', glslType: 'float'},
+  {name: 'uUnpremultiply', glslType: 'bool'},
 ]);
 
 /** GLSL ES 3.00 vertex shader: stage-space position + uv + diffuse colour. */
@@ -439,6 +537,7 @@ uniform vec2 uMaskUvScale;
 uniform vec2 uMaskUvOffset;
 uniform bool uAlphaTest;
 uniform float uAlphaRef;
+uniform bool uUnpremultiply;
 in vec2 vUv;
 in vec4 vColor;
 out vec4 outColor;
@@ -479,6 +578,7 @@ void main() {
     }
   }
   color.a = alpha;
+  if (uUnpremultiply && color.a > 0.0) color.rgb /= color.a;
   if (uAlphaTest && color.a < uAlphaRef) discard;
   outColor = color;
 }
@@ -617,8 +717,13 @@ export interface SiglusShadePixelInput {
 /**
  * Full-pipeline CPU oracle for one texel: vertex stage -> stage A ->
  * stage B -> tonecurve -> transparency/mask alpha -> alpha test.
- * Returns the output bytes, or null when the alpha test discards
- * (native GREATEREQUAL with ref byte 1 discards only a zero byte).
+ * Returns the output bytes, or null when the alpha test discards.
+ * Native device defaults (0x709fc0): ALPHATESTENABLE=1, ALPHAREF=1,
+ * ALPHAFUNC=GREATEREQUAL. D3D9 compares the shader output float alpha
+ * against ALPHAREF/255 before RGBA8 quantization (matching the GLSL
+ * `color.a < uAlphaRef`), so the oracle tests the unquantized float:
+ * alpha 0.5/255 is discarded even though round-half-up would store
+ * byte 1; alpha exactly 1/255 passes. A ref byte 0 disables the test.
  * `overlay` is folded over `color` with the 0x637ef0 byte arithmetic
  * before the float chain; its transparency byte, when present, folds
  * into `alphaByte` truncatingly.
@@ -657,22 +762,23 @@ export function siglusShadePixel(input: SiglusShadePixelInput): SiglusByte4 | nu
   if (input.toneCurve) shaded = siglusToneCurveFloat(shaded, input.toneCurve);
   let alpha = shaded[3] * (alphaByte / 255);
   if (input.maskTexel) alpha *= siglusMaskFactorFloat(input.maskTexel);
+  const refByte = input.alphaRefByte ?? 1;
+  if (refByte > 0 && alpha < refByte / 255) return null;
   const out: [number, number, number, number] = [
     siglusFloatToByte(shaded[0]),
     siglusFloatToByte(shaded[1]),
     siglusFloatToByte(shaded[2]),
     siglusFloatToByte(alpha),
   ];
-  const refByte = input.alphaRefByte ?? 1;
-  if (refByte > 0 && out[3] < refByte) return null;
   return out;
 }
 
 /**
- * GL blend oracle for one texel pair: the descriptor's factors and
- * equation evaluated in floats (straight alpha — the destination
- * alpha participates like any channel, as D3D9 blends it), converted
- * once at the end. REVSUBTRACT saturates at 0 per channel.
+ * GL blend oracle for one texel pair: the descriptor's RGB and alpha
+ * factors/equations evaluated in floats with the corrected separate
+ * alpha factors (straight-alpha coverage; no squared destination
+ * alpha on NORMAL/ADD/REVSUBTRACT), converted once at the end.
+ * REVSUBTRACT saturates at 0 per channel.
  */
 export function siglusBlendPixel(
   dst: SiglusByte4,
@@ -711,5 +817,25 @@ export function siglusBlendPixel(
     siglusFloatToByte(channel(1, state.srcRgb, state.dstRgb, state.equationRgb)),
     siglusFloatToByte(channel(2, state.srcRgb, state.dstRgb, state.equationRgb)),
     siglusFloatToByte(channel(3, state.srcAlpha, state.dstAlpha, state.equationAlpha)),
+  ];
+}
+
+/**
+ * Shader `uUnpremultiply` mirror for a straight RGBA8 FBO texel: premultiplied
+ * RGB (`byte / 255`) divided by straight coverage alpha before the normal
+ * straight-alpha composite blend. Alpha 0 leaves RGB at 0 (a transparent
+ * group pixel contributes nothing); alpha 1 is a no-op. Both the FBO source
+ * and destination alpha use coverage (a + dA*(1-a)), preventing the dark
+ * fringe/double-multiply produced when a premultiplied FBO texel is blended
+ * once more with SRC_ALPHA.
+ */
+export function siglusUnpremultiplyPixel(texel: SiglusByte4): SiglusByte4 {
+  const a = texel[3] / 255;
+  if (a <= 0) return [0, 0, 0, texel[3]];
+  return [
+    siglusFloatToByte(texel[0] / 255 / a),
+    siglusFloatToByte(texel[1] / 255 / a),
+    siglusFloatToByte(texel[2] / 255 / a),
+    texel[3],
   ];
 }

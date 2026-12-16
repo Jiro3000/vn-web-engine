@@ -184,6 +184,9 @@ test('GLSL fragment mirrors the native stage order and alpha reset', () => {
 });
 
 test('blend descriptors match setter 0x70e010 for all five modes', () => {
+  // RGB factors are the native D3D9 setter 0x70e010 values; alpha uses
+  // straight-source coverage factors via blendFuncSeparate (ONE for
+  // NORMAL/ADD/REVSUBTRACT) instead of squaring destination alpha.
   const expected = {
     NORMAL: [
       0,
@@ -193,6 +196,8 @@ test('blend descriptors match setter 0x70e010 for all five modes', () => {
       SIGLUS_GL_ENUM.SRC_ALPHA,
       SIGLUS_GL_ENUM.ONE_MINUS_SRC_ALPHA,
       SIGLUS_GL_ENUM.FUNC_ADD,
+      SIGLUS_GL_ENUM.ONE,
+      SIGLUS_GL_ENUM.ONE_MINUS_SRC_ALPHA,
     ],
     ADD: [
       1,
@@ -202,6 +207,8 @@ test('blend descriptors match setter 0x70e010 for all five modes', () => {
       SIGLUS_GL_ENUM.SRC_ALPHA,
       SIGLUS_GL_ENUM.ONE,
       SIGLUS_GL_ENUM.FUNC_ADD,
+      SIGLUS_GL_ENUM.ONE,
+      SIGLUS_GL_ENUM.ONE,
     ],
     REVSUBTRACT: [
       2,
@@ -211,6 +218,8 @@ test('blend descriptors match setter 0x70e010 for all five modes', () => {
       SIGLUS_GL_ENUM.SRC_ALPHA,
       SIGLUS_GL_ENUM.ONE,
       SIGLUS_GL_ENUM.FUNC_REVERSE_SUBTRACT,
+      SIGLUS_GL_ENUM.ONE,
+      SIGLUS_GL_ENUM.ONE,
     ],
     MULTIPLY: [
       3,
@@ -220,6 +229,8 @@ test('blend descriptors match setter 0x70e010 for all five modes', () => {
       SIGLUS_GL_ENUM.ZERO,
       SIGLUS_GL_ENUM.SRC_COLOR,
       SIGLUS_GL_ENUM.FUNC_ADD,
+      SIGLUS_GL_ENUM.ZERO,
+      SIGLUS_GL_ENUM.SRC_COLOR,
     ],
     SCREEN: [
       4,
@@ -229,11 +240,14 @@ test('blend descriptors match setter 0x70e010 for all five modes', () => {
       SIGLUS_GL_ENUM.ONE,
       SIGLUS_GL_ENUM.ONE_MINUS_SRC_COLOR,
       SIGLUS_GL_ENUM.FUNC_ADD,
+      SIGLUS_GL_ENUM.ONE,
+      SIGLUS_GL_ENUM.ONE_MINUS_SRC_COLOR,
     ],
   };
-  for (const [mode, [native, srcName, dstName, opName, srcRgb, dstRgb, equation]] of Object.entries(
-    expected,
-  )) {
+  for (const [
+    mode,
+    [native, srcName, dstName, opName, srcRgb, dstRgb, equation, srcAlpha, dstAlpha],
+  ] of Object.entries(expected)) {
     const s = SIGLUS_BLEND_GL_STATES[mode];
     assert.equal(s.mode, mode);
     assert.equal(s.nativeBlend, native, `${mode} native index`);
@@ -242,8 +256,8 @@ test('blend descriptors match setter 0x70e010 for all five modes', () => {
     assert.equal(s.blendOpName, opName);
     assert.equal(s.srcRgb, srcRgb);
     assert.equal(s.dstRgb, dstRgb);
-    assert.equal(s.srcAlpha, srcRgb, 'native setter has no separate alpha blend');
-    assert.equal(s.dstAlpha, dstRgb);
+    assert.equal(s.srcAlpha, srcAlpha, `${mode} straight-alpha source factor`);
+    assert.equal(s.dstAlpha, dstAlpha, `${mode} straight-alpha destination factor`);
     assert.equal(s.equationRgb, equation);
     assert.equal(s.equationAlpha, equation);
     assert.equal(siglusBlendGlState(native), s, 'index lookup');
@@ -431,9 +445,9 @@ test('oracle overlay: 0x637ef0 fold feeds the float chain', () => {
 test('blend oracle: straight-alpha GL equations for all five modes', () => {
   const dst = [10, 20, 30, 255];
   const src = [200, 100, 50, 128];
-  assert.deepEqual(siglusBlendPixel(dst, src, 'NORMAL'), [105, 60, 40, 191]);
+  assert.deepEqual(siglusBlendPixel(dst, src, 'NORMAL'), [105, 60, 40, 255]);
   assert.deepEqual(siglusBlendPixel(dst, src, 'ADD'), [110, 70, 55, 255]);
-  assert.deepEqual(siglusBlendPixel(dst, src, 'REVSUBTRACT'), [0, 0, 5, 191]);
+  assert.deepEqual(siglusBlendPixel(dst, src, 'REVSUBTRACT'), [0, 0, 5, 127]);
   assert.deepEqual(siglusBlendPixel(dst, src, 'MULTIPLY'), [8, 8, 6, 128]);
   assert.deepEqual(siglusBlendPixel(dst, src, 'SCREEN'), [202, 112, 74, 255]);
   // Numeric native indices resolve identically.
