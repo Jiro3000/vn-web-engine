@@ -66,6 +66,8 @@ export class SiglusOmvIndex {
       header.offset <= prefix.length
         ? prefix.subarray(omvHeaderSize, header.offset)
         : await source.read(omvHeaderSize, header.offset - omvHeaderSize);
+    if (table.byteLength !== header.offset - omvHeaderSize)
+      throw new Error('Invalid OMV page index');
     const index = new SiglusOmvIndex(source, header, byteDataView(table), prefix);
     const firstDataPage = index.pages[index.framePages[0]!]!.startPage;
     const endOfHeaders = index.pages[firstDataPage]!.offset;
@@ -119,6 +121,7 @@ export class SiglusOmvIndex {
       const slot = table.getUint32(entry + 8, true);
       if (
         !record ||
+        record.firstFrame < 0 ||
         slot >= record.count ||
         record.firstFrame + slot !== frame ||
         page < (this.framePages[frame - 1] ?? 0)
@@ -138,6 +141,8 @@ export class SiglusOmvIndex {
   }
 
   packet(frame: number): Uint8Array {
+    if (!Number.isInteger(frame) || frame < 0 || frame >= this.keyframes.length)
+      throw new RangeError('Invalid Siglus OMV frame index');
     const packet = this.cache[frame - this.cacheAt];
     if (!packet) throw new Error('Missing indexed OMV frame');
     return packet;
@@ -154,6 +159,14 @@ export class SiglusOmvIndex {
   }
 
   async load(first: number, last: number): Promise<void> {
+    if (
+      !Number.isInteger(first) ||
+      !Number.isInteger(last) ||
+      first < 0 ||
+      last < first ||
+      last >= this.keyframes.length
+    )
+      throw new RangeError('Invalid Siglus OMV frame index');
     if (first >= this.cacheAt && last < this.cacheAt + this.cache.length) return;
     const start = this.pages[this.framePages[first]!]!.startPage;
     const offset = this.pages[start]!.offset;
@@ -173,7 +186,10 @@ export class SiglusOmvIndex {
       if (!page || page.bytes.length !== entry.end - entry.offset || page.serial !== this.serial)
         throw new Error('Invalid indexed OMV page');
       const packets = assembler.push(page);
-      if (packets.length && (entry.firstFrame < 0 || packets.length !== entry.count))
+      if (
+        (number === start && !packets.length && (page.flags & OGG_CONTINUED) !== 0) ||
+        (entry.firstFrame < 0 ? packets.length !== 0 : packets.length !== entry.count)
+      )
         throw new Error('Invalid indexed OMV packet count');
       for (const [slot, packet] of packets.entries()) {
         const frame = entry.firstFrame + slot;
