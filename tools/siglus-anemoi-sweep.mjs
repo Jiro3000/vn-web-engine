@@ -1760,9 +1760,14 @@ async function runSceneUnit(
   });
   player.nextInput = async () => {
     // nextInput yields one frame slice in the real player (16 ms).
+    player.controller.signal.throwIfAborted();
     frameClock.advance(SWEEP_FRAME_SLICE_MS);
     advanceSyntheticInput();
     pollTickLimit();
+    // pollTickLimit aborts the controller past the poll budget; without
+    // re-checking, a select loop whose decision never lands spins here
+    // forever because this stub returns immediately on every tick.
+    player.controller.signal.throwIfAborted();
   };
   player.waitAudio = async () => 0;
   player.waitObjectMovie = async () => 0;

@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-16T03:25:04.630Z",
+  "generatedAt": "2026-12-16T05:58:55.115Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -94,7 +94,7 @@
     "src/engines/siglus/display-quake.ts": "61f8debcd52548b3f574a58c826d4b66338c5956def732da8bde13f89a71a918",
     "src/engines/siglus/display-stage.ts": "293bea702754e091ffff0b95ab469977e0eea9e5e7f398bd076a00669823d12b",
     "src/engines/siglus/display-ui.ts": "d489c2140a724651e3ae6d549341b6fff7674303ca1ca0d4c4aa768f53b0260c",
-    "src/engines/siglus/display-webgl.ts": "479e1636e4be728a421f5d1f91cb43a6c3e0be1a4b47df555aaa8091ffa3502a",
+    "src/engines/siglus/display-webgl.ts": "85b48b0354a5759888229f89ae758c739583c2304efae720e762e22f387728e1",
     "src/engines/siglus/display.ts": "46db0b44b3aa761fe6960c83143578ee84d4cb99df82a667ae013a6adfe3ec66",
     "src/engines/siglus/flick.ts": "7018336e608f3ee78f5a9ae977b53c160a100629f0757f65de0c5123530b9e79",
     "src/engines/siglus/frame-actions.ts": "7e9513328f5eed9b7bda1cc4b15e72da101491aebf6a0a6b30c59e055515309b",
@@ -220,7 +220,7 @@
       "statically_verified": 2096,
       "unit_tested": 2096,
       "interaction_tested": 695,
-      "mutation_tested": 629,
+      "mutation_tested": 628,
       "browser_verified": 1279,
       "total": 2096,
       "stale": 0
@@ -239,7 +239,7 @@
         "statically_verified": 7,
         "unit_tested": 7,
         "interaction_tested": 3,
-        "mutation_tested": 6,
+        "mutation_tested": 7,
         "browser_verified": 7
       },
       "native_function": {
@@ -271,7 +271,7 @@
         "statically_verified": 1266,
         "unit_tested": 1266,
         "interaction_tested": 373,
-        "mutation_tested": 400,
+        "mutation_tested": 401,
         "browser_verified": 791
       },
       "property": {
@@ -287,7 +287,7 @@
         "statically_verified": 395,
         "unit_tested": 395,
         "interaction_tested": 188,
-        "mutation_tested": 157,
+        "mutation_tested": 154,
         "browser_verified": 280
       },
       "gameexe_key": {
@@ -1062,7 +1062,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -2172,6 +2172,7 @@
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-corpus-asset-resolution.test.mjs",
         "tests/siglus-corpus-sweep-harness.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
@@ -3091,6 +3092,7 @@
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-corpus-asset-resolution.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
@@ -3422,6 +3424,7 @@
         "tests/siglus-contracts-object-media.test.mjs",
         "tests/siglus-corpus-asset-resolution.test.mjs",
         "tests/siglus-corpus-sweep-harness.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cursor-shortcuts.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
@@ -3610,6 +3613,7 @@
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-corpus-asset-resolution.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
@@ -3865,6 +3869,7 @@
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-corpus-sweep-harness.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-display-compositor.test.mjs",
         "tests/siglus-display-input.test.mjs",
@@ -4637,6 +4642,7 @@
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-corpus-asset-resolution.test.mjs",
         "tests/siglus-corpus-sweep-harness.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
@@ -5265,6 +5271,7 @@
         "tests/siglus-contracts-object-core.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-corpus-sweep-harness.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
         "tests/siglus-cur-call-coverage-batch2.test.mjs",
@@ -5875,6 +5882,7 @@
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-corpus-asset-resolution.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
@@ -6555,6 +6563,7 @@
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-corpus-asset-resolution.test.mjs",
         "tests/siglus-corpus-sweep-harness.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
@@ -7811,6 +7820,7 @@
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
         "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-display-quake.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs",
@@ -8158,6 +8168,7 @@
         "tests/siglus-contracts-effects-composition.test.mjs",
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-display-graphics.test.mjs",
@@ -8595,6 +8606,7 @@
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-corpus-asset-resolution.test.mjs",
         "tests/siglus-corpus-sweep-harness.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
@@ -8857,6 +8869,7 @@
         "tests/siglus-contracts-syscom-config.test.mjs",
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-corpus-sweep-harness.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
@@ -9155,6 +9168,7 @@
         "tests/siglus-contracts-vm-formats.test.mjs",
         "tests/siglus-corpus-asset-resolution.test.mjs",
         "tests/siglus-corpus-sweep-harness.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
@@ -9846,6 +9860,7 @@
         "tests/siglus-contracts-mwnd-selbtn.test.mjs",
         "tests/siglus-contracts-object-core.test.mjs",
         "tests/siglus-contracts-vm-formats.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-cross-version-contracts.test.mjs",
         "tests/siglus-cur-call-coverage-batch1.test.mjs",
@@ -10361,6 +10376,7 @@
         "tests/siglus-audio-lifecycle-equivalence.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-object-core.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-excall-btngroup-untested-coverage.test.mjs",
         "tests/siglus-gameexe-remaining-143-coverage.test.mjs",
         "tests/siglus-graphics.test.mjs",
@@ -32103,7 +32119,7 @@
         "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -59474,7 +59490,7 @@
         "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -124732,6 +124748,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-gameexe-property-coverage.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -152141,7 +152158,7 @@
         "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": false,
-        "mutation_tested": true
+        "mutation_tested": false
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -173498,7 +173515,7 @@
         "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": true,
-        "mutation_tested": true
+        "mutation_tested": false
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -176932,7 +176949,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": true
+        "mutation_tested": false
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -180126,7 +180143,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": true
+        "mutation_tested": false
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -181857,7 +181874,7 @@
         "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": true,
-        "mutation_tested": true
+        "mutation_tested": false
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -182895,7 +182912,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": true
+        "mutation_tested": false
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -185127,7 +185144,7 @@
         "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": true,
-        "mutation_tested": true
+        "mutation_tested": false
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -185768,7 +185785,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": true
+        "mutation_tested": false
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -192314,7 +192331,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -192568,7 +192585,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -194471,7 +194488,7 @@
         "unit_tested": true,
         "interaction_tested": true,
         "browser_verified": true,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -210399,7 +210416,7 @@
         "unit_tested": true,
         "interaction_tested": false,
         "browser_verified": false,
-        "mutation_tested": false
+        "mutation_tested": true
       },
       "verificationDepth": "leaf_verified",
       "classification": "engine_semantic",
@@ -250794,6 +250811,7 @@
       "dependencyFiles": [],
       "testLinks": [
         "tests/siglus-anemoi-gameexe.test.mjs",
+        "tests/siglus-corpus-webgl2-replay.test.mjs",
         "tests/siglus-cross-subsystem-interactions.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs",
         "tests/siglus-fortune-world.test.mjs",

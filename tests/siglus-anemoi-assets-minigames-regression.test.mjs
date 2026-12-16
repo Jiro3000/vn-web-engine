@@ -667,6 +667,11 @@ test('minigame turns: alloc, select, cancel-select, free, guarded reuse stay fin
   finite(await call([65, 4]), 'alloc');
   // Turn 1: plain select (op 0 -> JT[2] start 0x566a20) decides button 3.
   player.nextInput = async () => {
+    assert.equal(
+      player.activeGroups.has(100001),
+      true,
+      'EXCALL select polls the +100000 partition group',
+    );
     player.choose({id: 3, group: 100001});
     return 0;
   };
