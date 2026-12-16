@@ -6,15 +6,18 @@ export class VirtualKeyState {
   private readonly latched = new Set<number>();
 
   press(key: number): void {
+    if (!validKey(key)) return;
     this.held.add(key);
     this.latched.add(key);
   }
   release(key: number): void {
+    if (!validKey(key)) return;
     this.held.delete(key);
   }
   /** Focus loss: no key stays held. */
   releaseAll(): void {
     this.held.clear();
+    this.latched.clear();
   }
   /** Keys held now or pressed since the previous sample. */
   sample(): Set<number> {
@@ -22,4 +25,8 @@ export class VirtualKeyState {
     this.latched.clear();
     return down;
   }
+}
+
+function validKey(key: number): boolean {
+  return Number.isInteger(key) && key >= 0 && key < 256;
 }

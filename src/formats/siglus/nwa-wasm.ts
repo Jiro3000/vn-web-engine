@@ -48,6 +48,26 @@ export function decodeNwaWasm(
   pcm: Int16Array,
 ): boolean {
   if (pcm.length < minSamples) return false;
+  if (
+    !Number.isSafeInteger(first) ||
+    !Number.isSafeInteger(last) ||
+    !Number.isSafeInteger(sourceOffset) ||
+    !Number.isSafeInteger(sourceEnd) ||
+    first < 0 ||
+    last < first ||
+    last > (table.byteLength >>> 2) ||
+    sourceOffset < 0 ||
+    sourceEnd < sourceOffset ||
+    sourceEnd - sourceOffset > bytes.length ||
+    (channels !== 1 && channels !== 2) ||
+    !Number.isSafeInteger(level) ||
+    level < 0 ||
+    level > 5 ||
+    !Number.isSafeInteger(blockSamples) ||
+    blockSamples <= 0 ||
+    blockSamples % channels !== 0
+  )
+    return false;
   if (instance === undefined)
     instance =
       (instantiateEmbeddedWasm(SIGLUS_NWA_WASM_BINARY, undefined, () => {})?.exports as
@@ -63,7 +83,9 @@ export function decodeNwaWasm(
     if (start < 0 || end < start || end > bytes.length) return false;
 
     const destination = (from - first) * blockSamples;
+    if (destination < 0 || destination >= pcm.length) return false;
     const samples = Math.min(blocks * blockSamples, pcm.length - destination);
+    if (samples <= 0) return false;
     const outputAt = offsetsAt + (blocks + 1) * 4;
     const inputAt = outputAt + samples * 2;
     const required = inputAt + end - start;

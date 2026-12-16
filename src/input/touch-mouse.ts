@@ -38,7 +38,8 @@ export class TouchMouse {
     point: TouchMousePoint,
     client = {x: point.x, y: point.y},
   ): boolean {
-    if (!point.inside || this.fingers.has(id)) return false;
+    const p = finitePoint(point);
+    if (!p || !p.inside || this.fingers.has(id)) return false;
     if (this.active) {
       if (primary) return false;
       this.fingers.add(id);
@@ -48,22 +49,33 @@ export class TouchMouse {
     }
     if (!primary) return false;
     this.fingers.add(id);
-    this.contact = {id, anchor: point, point, client, since: this.now(), mode: 'pending'};
-    this.push({...point, buttons: 0, pressedButtons: 0});
+    this.contact = {
+      id,
+      anchor: p,
+      point: p,
+      client: finiteClient(client, p),
+      since: this.now(),
+      mode: 'pending',
+    };
+    this.push({...p, buttons: 0, pressedButtons: 0});
     return true;
   }
   move(id: number, point: TouchMousePoint, client = {x: point.x, y: point.y}): void {
     if (!this.owns(id)) return;
+    const p = finitePoint(point);
+    if (!p) return;
     const contact = this.contact!;
-    contact.point = point;
+    contact.point = p;
     if (
       contact.mode === 'pending' &&
+      Number.isFinite(client.x) &&
+      Number.isFinite(client.y) &&
       Math.hypot(client.x - contact.client.x, client.y - contact.client.y) > 8
     ) {
       contact.mode = 'drag';
       this.push({...contact.anchor, buttons: 1, pressedButtons: 1});
     }
-    if (contact.mode === 'drag') this.push({...point, buttons: 1, pressedButtons: 0});
+    if (contact.mode === 'drag') this.push({...p, buttons: 1, pressedButtons: 0});
   }
   up(id: number, point: TouchMousePoint, client = {x: point.x, y: point.y}): void {
     if (!this.fingers.has(id)) return;
@@ -73,13 +85,14 @@ export class TouchMouse {
       return;
     }
     // A final displaced release is a drag even if the browser coalesced all moves.
-    this.move(id, point, client);
+    const p = finitePoint(point) ?? {...this.contact!.point};
+    this.move(id, p, client);
     this.longPress();
     const contact = this.contact!;
-    if (contact.mode === 'pending' && point.inside) {
+    if (contact.mode === 'pending' && p.inside) {
       this.push({...contact.anchor, buttons: 1, pressedButtons: 1});
-      this.push({...point, buttons: 0, pressedButtons: 0});
-    } else if (contact.mode === 'drag') this.push({...point, buttons: 0, pressedButtons: 0});
+      this.push({...p, buttons: 0, pressedButtons: 0});
+    } else if (contact.mode === 'drag') this.push({...p, buttons: 0, pressedButtons: 0});
     // Keep the gesture consumed until every accepted finger has lifted.
     contact.mode = 'secondary';
     this.fingers.delete(id);
@@ -119,4 +132,19 @@ export class TouchMouse {
       this.pending[this.pending.length - 1] = frame;
     else this.pending.push(frame);
   }
+}
+
+function finitePoint(point: TouchMousePoint): TouchMousePoint | undefined {
+  return Number.isFinite(point.x) && Number.isFinite(point.y)
+    ? {x: point.x, y: point.y, inside: point.inside === true}
+    : undefined;
+}
+
+function finiteClient(
+  client: {x: number; y: number},
+  point: TouchMousePoint,
+): {x: number; y: number} {
+  return Number.isFinite(client.x) && Number.isFinite(client.y)
+    ? {x: client.x, y: client.y}
+    : {x: point.x, y: point.y};
 }

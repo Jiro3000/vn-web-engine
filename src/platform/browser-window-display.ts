@@ -17,6 +17,11 @@ import {
 
 export type BrowserFullscreenMode = 'page' | 'screen';
 export type ViewportFullscreenLayout = 'native' | 'stretch' | 'fit' | 'height' | 'width' | 'custom';
+
+const positiveFinite = (value: number | undefined, fallback: number): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback;
+const finiteOr = (value: number | undefined, fallback: number): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 export interface ViewportPresentation {
   windowScale: number;
   fullscreenLayout: ViewportFullscreenLayout;
@@ -30,11 +35,14 @@ export interface ViewportPresentation {
 export function browserDesktopSize(
   view: Pick<Window, 'screen' | 'devicePixelRatio'>,
 ): readonly [number, number] {
-  const ratio =
-    Number.isFinite(view.devicePixelRatio) && view.devicePixelRatio > 0 ? view.devicePixelRatio : 1;
+  const ratio = positiveFinite(view.devicePixelRatio, 1);
+  const width = positiveFinite(view.screen?.width, 800);
+  const height = positiveFinite(view.screen?.height, 600);
+  const scaledWidth = Math.round(width * ratio);
+  const scaledHeight = Math.round(height * ratio);
   return [
-    Math.max(800, Math.round((view.screen.width || 800) * ratio)),
-    Math.max(600, Math.round((view.screen.height || 600) * ratio)),
+    Math.max(800, Number.isFinite(scaledWidth) ? scaledWidth : 800),
+    Math.max(600, Number.isFinite(scaledHeight) ? scaledHeight : 600),
   ];
 }
 
@@ -139,6 +147,7 @@ export class BrowserWindowDisplayHost implements WindowDisplayHost {
   }
 
   setFullscreen(active: boolean): void {
+    if (this.disposed && active) return;
     this.expanded = active;
     this.blocked = false;
     this.root.toggleAttribute('data-expanded', active);
@@ -163,27 +172,32 @@ export class BrowserWindowDisplayHost implements WindowDisplayHost {
 
   /** A page has a virtual desktop; moving its window changes native coordinates, not page scroll. */
   setPosition(x: number, y: number): void {
-    this.x = x;
-    this.y = y;
+    this.x = finiteOr(x, 0);
+    this.y = finiteOr(y, 0);
     this.coordinates.refresh();
   }
 
   readViewportScreenMapping(): ViewportScreenMapping {
     const rect = this.windowElement.getBoundingClientRect();
+    const left = finiteOr(rect.left, 0);
+    const top = finiteOr(rect.top, 0);
+    const scaleX = positiveFinite(this.scaleX, 1);
+    const scaleY = positiveFinite(this.scaleY, 1);
     return {
-      originX: this.x - rect.left / this.scaleX,
-      originY: this.y - rect.top / this.scaleY,
-      nativePixelsPerCssX: 1 / this.scaleX,
-      nativePixelsPerCssY: 1 / this.scaleY,
+      originX: finiteOr(this.x, 0) - left / scaleX,
+      originY: finiteOr(this.y, 0) - top / scaleY,
+      nativePixelsPerCssX: 1 / scaleX,
+      nativePixelsPerCssY: 1 / scaleY,
     };
   }
 
   private readonly layout = (): void => {
     if (this.disposed) return;
-    const {width, height} = this.geometry;
-    const availableWidth = Math.max(1, this.viewport.clientWidth);
-    const availableHeight = Math.max(1, this.viewport.clientHeight);
-    const ratio = this.view.devicePixelRatio > 0 ? this.view.devicePixelRatio : 1;
+    const width = positiveFinite(this.geometry.width, 800);
+    const height = positiveFinite(this.geometry.height, 600);
+    const availableWidth = Math.max(1, positiveFinite(this.viewport.clientWidth, 0));
+    const availableHeight = Math.max(1, positiveFinite(this.viewport.clientHeight, 0));
+    const ratio = positiveFinite(this.view.devicePixelRatio, 1);
     // Native window dimensions are device pixels. Preserve their physical extent on
     // high-DPI screens; page/screen expansion is the separate user-controlled policy.
     // Expansion letterboxes to native proportions unless stretching was chosen.
@@ -194,27 +208,29 @@ export class BrowserWindowDisplayHost implements WindowDisplayHost {
     let offsetX = 0;
     let offsetY = 0;
     if (!this.expanded) {
-      this.scaleX = this.scaleY = Math.min(
+      this.scaleX = this.scaleY = positiveFinite(
+        Math.min(containScale, positiveFinite(this.presentation?.windowScale, 1) / ratio),
         containScale,
-        (this.presentation?.windowScale ?? 1) / ratio,
       );
     } else if (layout === 'stretch') {
-      this.scaleX = widthScale;
-      this.scaleY = heightScale;
+      this.scaleX = positiveFinite(widthScale, 1);
+      this.scaleY = positiveFinite(heightScale, 1);
     } else if (layout === 'custom' && this.presentation) {
-      this.scaleX = this.presentation.scaleX / ratio;
-      this.scaleY = this.presentation.scaleY / ratio;
-      offsetX = this.presentation.offsetX * availableWidth;
-      offsetY = this.presentation.offsetY * availableHeight;
+      this.scaleX = positiveFinite(positiveFinite(this.presentation.scaleX, 1) / ratio, 1);
+      this.scaleY = positiveFinite(positiveFinite(this.presentation.scaleY, 1) / ratio, 1);
+      offsetX = finiteOr(this.presentation.offsetX, 0) * availableWidth;
+      offsetY = finiteOr(this.presentation.offsetY, 0) * availableHeight;
     } else {
-      this.scaleX = this.scaleY =
+      this.scaleX = this.scaleY = positiveFinite(
         layout === 'native'
           ? 1 / ratio
           : layout === 'width'
             ? widthScale
             : layout === 'height'
               ? heightScale
-              : containScale;
+              : containScale,
+        1,
+      );
     }
     if (this.resizeViewport)
       this.viewport.style.height = this.expanded ? '' : `${height * this.scaleY}px`;
@@ -235,6 +251,7 @@ export class BrowserWindowDisplayHost implements WindowDisplayHost {
   };
 
   private readonly fullscreenChanged = (): void => {
+    if (this.disposed) return;
     // Escape retains native fullscreen's page-filling presentation. Browser policy is separate.
     if (!this.isScreenFullscreen && this.expanded && this.mode === 'screen') this.blocked = true;
     this.layout();
@@ -243,30 +260,36 @@ export class BrowserWindowDisplayHost implements WindowDisplayHost {
 
   private synchronizeFullscreen(): void {
     if (this.pending || (this.disposed && !this.isScreenFullscreen)) return;
-    const wantsScreen = !this.disposed && this.expanded && this.mode === 'screen';
+    const wantsScreen = this.wantsScreen();
     if (wantsScreen === this.isScreenFullscreen || (wantsScreen && this.blocked)) return;
     let result: void | Promise<void>;
+    this.pending = true;
     try {
       // Invoke synchronously so clicks retain their transient user activation.
       result = requestBrowserFullscreen(this.root, wantsScreen);
     } catch {
+      this.pending = false;
       this.fullscreenFailed(wantsScreen);
       return;
     }
-    this.pending = true;
     void Promise.resolve(result)
       .catch(() => this.fullscreenFailed(wantsScreen))
       .finally(() => {
         this.pending = false;
         // A preference or native mode may have changed while the browser request was pending.
-        if (wantsScreen !== (this.expanded && this.mode === 'screen')) this.synchronizeFullscreen();
+        if (wantsScreen !== this.wantsScreen()) this.synchronizeFullscreen();
         this.layout();
-        this.changed();
+        if (!this.disposed) this.changed();
       });
+  }
+
+  private wantsScreen(): boolean {
+    return !this.disposed && this.expanded && this.mode === 'screen';
   }
 
   private fullscreenFailed(entering: boolean): void {
     this.blocked = true;
+    if (this.disposed) return;
     this.report(
       entering
         ? 'Using the page-filling view. Press Enter fullscreen to request browser fullscreen, or select Fill browser page.'
@@ -276,11 +299,13 @@ export class BrowserWindowDisplayHost implements WindowDisplayHost {
   }
 
   dispose(): void {
-    this.setFullscreen(false);
+    if (this.disposed) return;
     this.disposed = true;
     this.observer?.disconnect();
+    this.observer = null;
     this.view.removeEventListener('resize', this.layout);
     for (const name of ['fullscreenchange', 'webkitfullscreenchange'])
       this.document.removeEventListener(name, this.fullscreenChanged);
+    this.setFullscreen(false);
   }
 }

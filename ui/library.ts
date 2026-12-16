@@ -6,6 +6,7 @@ import {BrowserInstallationDirectoryStore} from '../src/platform/installation-di
 import {installationDirectoryPermission} from '../src/platform/installation-picker.js';
 import {NOAH_PATHS, NOAH_WINDOWS} from '../src/engines/mages/games/chaos-head-noah/paths.js';
 import type {PlayerEntry} from './players/registry.js';
+import {assertSaveImportBytes} from './player/save-files.js';
 
 export interface InstallationStatus {
   ready: boolean;
@@ -84,14 +85,16 @@ export async function readNoahSave(id: string): Promise<Uint8Array> {
   if (!file) throw new Error('Select a save file.');
   return withNoahFiles(async (files) => {
     const source = await files.open(file.path);
-    return source.read(0, source.size);
+    const bytes = await source.read(0, source.size);
+    if (bytes.length === 0) throw new Error('This file has not been saved yet.');
+    return bytes;
   });
 }
 
 export async function writeNoahSave(id: string, bytes: Uint8Array): Promise<void> {
   const file = noahSaveFiles.find((entry) => entry.id === id);
   if (!file) throw new Error('Select a save file.');
-  if (bytes.length > 64 * 1024 * 1024) throw new Error('Import exceeds 64 MiB.');
+  assertSaveImportBytes(bytes);
   await withNoahFiles((files) => files.commit([{kind: 'write', path: file.path, data: bytes}]));
 }
 

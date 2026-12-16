@@ -30,11 +30,14 @@ const XINPUT_BUTTONS = [0, 1, 2, 3, 4, 5, 8, 9, 10, 11];
 const SONY_BUTTONS = [2, 0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 17];
 const SONY_VENDOR = /(?:Vendor: |^)054c\b/i;
 
-const unit = (value: number | undefined): number =>
-  Number.isFinite(value) ? Math.max(-1, Math.min(1, value!)) : 0;
+const unit = (value: number | undefined): number => {
+  if (!Number.isFinite(value)) return 0;
+  const clamped = Math.max(-1, Math.min(1, value!));
+  return clamped === 0 ? 0 : clamped;
+};
 
-function pov(gamepad: BrowserGamepadSnapshot): number {
-  const held = (index: number) => gamepad.buttons[index]?.pressed === true;
+function pov(buttons: readonly {readonly pressed: boolean; readonly value: number}[]): number {
+  const held = (index: number) => buttons[index]?.pressed === true;
   const up = held(DPAD.up),
     down = held(DPAD.down),
     left = held(DPAD.left),
@@ -56,24 +59,30 @@ export function directInputJoystickState(
   gamepad: BrowserGamepadSnapshot,
   range: number,
 ): DirectInputJoystickState {
-  const axis = (index: number) => unit(gamepad.axes[index]);
-  const trigger = (index: number) => unit(gamepad.buttons[index]?.value);
-  const scale = (value: number) => Math.round(value * range);
+  const sourceAxes = gamepad.axes ?? [],
+    sourceButtons = gamepad.buttons ?? [];
+  const axis = (index: number) => unit(sourceAxes[index]);
+  const trigger = (index: number) => unit(sourceButtons[index]?.value);
+  const extent = Number.isFinite(range) ? Math.max(0, range) : 0;
+  const scale = (value: number) => {
+    const scaled = Math.round(value * extent);
+    return scaled === 0 ? 0 : scaled;
+  };
   const buttons = new Array<number>(32).fill(0),
     povs = [CENTERED, CENTERED, CENTERED, CENTERED];
   let axes: number[];
   if (gamepad.mapping === 'standard') {
-    const sony = SONY_VENDOR.test(gamepad.id);
+    const sony = SONY_VENDOR.test(typeof gamepad.id === 'string' ? gamepad.id : '');
     (sony ? SONY_BUTTONS : XINPUT_BUTTONS).forEach((source, index) => {
-      if (gamepad.buttons[source]?.pressed) buttons[index] = 0x80;
+      if (sourceButtons[source]?.pressed) buttons[index] = 0x80;
     });
-    povs[0] = pov(gamepad);
+    povs[0] = pov(sourceButtons);
     axes = sony
       ? [axis(0), axis(1), axis(2), trigger(6) * 2 - 1, trigger(7) * 2 - 1, axis(3), 0, 0]
       : [axis(0), axis(1), trigger(6) - trigger(7), axis(2), axis(3), 0, 0, 0];
   } else {
     for (let index = 0; index < 32; index++)
-      if (gamepad.buttons[index]?.pressed) buttons[index] = 0x80;
+      if (sourceButtons[index]?.pressed) buttons[index] = 0x80;
     axes = Array.from({length: 8}, (_, index) => axis(index));
   }
   return {axes: axes.map(scale), povs, buttons};
@@ -92,7 +101,20 @@ export function readBrowserJoystick(
     // A document without gamepad permission reports no devices.
     return null;
   }
-  for (const gamepad of Array.from(gamepads))
-    if (gamepad?.connected) return directInputJoystickState(gamepad, range);
+  let entries: (BrowserGamepadSnapshot | null)[];
+  try {
+    entries = Array.from(gamepads);
+  } catch {
+    return null;
+  }
+  for (const gamepad of entries) {
+    if (!gamepad?.connected) continue;
+    try {
+      return directInputJoystickState(gamepad, range);
+    } catch {
+      // A malformed or disappearing device does not hide the next attached pad.
+      continue;
+    }
+  }
   return null;
 }

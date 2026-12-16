@@ -160,11 +160,14 @@ function workspace(owner: ScratchOwner, sizes: readonly number[]) {
   const kernel = owner.kernel;
   if (!kernel) return null;
   let end = Number(kernel.__heap_base.value);
-  const offsets = sizes.map((size) => {
+  if (!Number.isSafeInteger(end) || end < 0) return null;
+  const offsets: number[] = [];
+  for (const size of sizes) {
+    if (!Number.isSafeInteger(size) || size < 0) return null;
     const start = Math.ceil(end / 16) * 16;
     end = start + size;
-    return start;
-  });
+    offsets.push(start);
+  }
   if (!Number.isSafeInteger(end) || end > MAX_SCRATCH) return null;
   const memory = kernel.memory;
   if (end > memory.buffer.byteLength) {
@@ -182,6 +185,8 @@ const residentTargets = new WeakMap<Uint8Array, NonNullable<ReturnType<typeof wo
 /** Convert a large custom wipe image to its one-channel luminance mask. */
 export function bgraLuminanceMask(bgra: Uint8Array, output: Uint8Array, reverse: boolean): boolean {
   if (
+    !(bgra instanceof Uint8Array) ||
+    !(output instanceof Uint8Array) ||
     output.length < MIN_PIXELS ||
     bgra.length < output.length * 4 ||
     bgra.buffer === output.buffer
@@ -204,7 +209,8 @@ export function bgraLuminanceMask(bgra: Uint8Array, output: Uint8Array, reverse:
 
 /** Give a large compositor target a fixed backing buffer and private blend scratch. */
 export function allocateBgraTarget(length: number): Uint8Array | null {
-  if (length < MIN_PIXELS * 4 || length > 16 * 1024 * 1024) return null;
+  if (!Number.isSafeInteger(length) || length < MIN_PIXELS * 4 || length > 16 * 1024 * 1024)
+    return null;
   const stage = workspace({}, [length, length, length, 1024, length]);
   if (!stage) return null;
   const target = new Uint8Array(stage.buffer, stage.offsets[1]!, length);
@@ -215,12 +221,26 @@ export function allocateBgraTarget(length: number): Uint8Array | null {
 /** View an RGBA display buffer beside its BGRA source in fixed linear memory. */
 export function bgraDisplayFrame(bytes: Uint8Array, width: number, height: number) {
   const stage = residentTargets.get(bytes);
-  if (!stage || width * height * 4 !== bytes.length || height > 0xffff) return null;
+  if (
+    !stage ||
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    height > 0xffff ||
+    width * height * 4 !== bytes.length ||
+    !Number.isSafeInteger(width * height)
+  )
+    return null;
   const output = stage.offsets[4]!;
   return {
     pixels: new Uint8ClampedArray(stage.buffer, output, bytes.length),
     update(left: number, top: number, columns: number, rows: number): number {
       if (
+        !Number.isSafeInteger(left) ||
+        !Number.isSafeInteger(top) ||
+        !Number.isSafeInteger(columns) ||
+        !Number.isSafeInteger(rows) ||
         left < 0 ||
         top < 0 ||
         columns <= 0 ||
@@ -242,7 +262,16 @@ export function bgraDisplayFrame(bytes: Uint8Array, width: number, height: numbe
 }
 
 export function cloneBgraTarget(bytes: Uint8Array, offset: number, length: number): Uint8Array {
-  const copy = residentTargets.has(bytes) ? allocateBgraTarget(length) : null;
+  const copy =
+    residentTargets.has(bytes) &&
+    Number.isSafeInteger(offset) &&
+    Number.isSafeInteger(length) &&
+    offset >= 0 &&
+    length > 0 &&
+    Number.isSafeInteger(offset + length) &&
+    offset + length <= bytes.length
+      ? allocateBgraTarget(length)
+      : null;
   if (!copy) return bytes.slice(offset, offset + length);
   copy.set(bytes.subarray(offset, offset + length));
   return copy;
@@ -278,6 +307,87 @@ interface BgraRegion {
   bytes: Uint8Array;
   offset: number;
   stride: number;
+}
+
+function positiveSafeInteger(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+function validBgraRegion(
+  region: BgraRegion,
+  height: number,
+  rowBytes: number,
+): boolean {
+  const {bytes, offset, stride} = region;
+  if (
+    !(bytes instanceof Uint8Array) ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    !Number.isSafeInteger(stride) ||
+    stride < rowBytes
+  )
+    return false;
+  const end = offset + (height - 1) * stride + rowBytes;
+  return Number.isSafeInteger(end) && end <= bytes.length;
+}
+
+function validPixelRegion(
+  length: number,
+  offset: number,
+  stride: number,
+  width: number,
+  height: number,
+): boolean {
+  if (
+    !positiveSafeInteger(width) ||
+    !positiveSafeInteger(height) ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    !Number.isSafeInteger(stride) ||
+    stride < width
+  )
+    return false;
+  const end = offset + (height - 1) * stride + width;
+  const bytes = end * 4;
+  return Number.isSafeInteger(end) && Number.isSafeInteger(bytes) && bytes <= length;
+}
+
+function validRuleWeights(weights: Int32Array): boolean {
+  if (!weights || weights.length !== 256) return false;
+  for (let i = 0; i < 256; i++) {
+    const value = weights[i]!;
+    if (!Number.isInteger(value) || value < -0x80000000 || value > 0xffff) return false;
+  }
+  return true;
+}
+
+function validLanczosTaps(
+  taps: LanczosTaps,
+  outputs: number,
+  lineSamples: number,
+): boolean {
+  const {starts, samples, weights, totals} = taps;
+  if (
+    !(starts instanceof Uint32Array) ||
+    !(samples instanceof Uint32Array) ||
+    !(weights instanceof Int32Array) ||
+    !(totals instanceof Int32Array) ||
+    starts.length < outputs + 1 ||
+    totals.length < outputs
+  )
+    return false;
+  const length = starts[outputs]!;
+  if (length > samples.length || length > weights.length) return false;
+  for (let i = 0; i < outputs; i++) {
+    const from = starts[i]!,
+      to = starts[i + 1]!;
+    if (from > to || to > length) return false;
+    for (let t = from; t < to; t++) {
+      const sample = samples[t]!;
+      if (sample >= lineSamples) return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -376,19 +486,26 @@ export function transitionBgra(
   sse: boolean,
   revisions?: readonly [number, number],
 ): boolean {
+  if (!positiveSafeInteger(width) || !positiveSafeInteger(height)) return false;
+  const pixels = width * height,
+    row = width * 4;
   if (
-    width <= 0 ||
-    height <= 0 ||
-    width * height < MIN_PIXELS ||
+    !Number.isSafeInteger(pixels) ||
+    pixels < MIN_PIXELS ||
+    !Number.isInteger(weight) ||
     weight < 1 ||
     weight > 256 ||
+    !Number.isSafeInteger(row) ||
     target.bytes.buffer === first.bytes.buffer ||
     target.bytes.buffer === second.bytes.buffer
   )
     return false;
-  const row = width * 4;
-  for (const {bytes, offset, stride} of [first, second, target])
-    if (offset < 0 || offset + (height - 1) * stride + row > bytes.length) return false;
+  if (
+    !validBgraRegion(first, height, row) ||
+    !validBgraRegion(second, height, row) ||
+    !validBgraRegion(target, height, row)
+  )
+    return false;
   if (
     revisions &&
     first.bytes !== second.bytes &&
@@ -434,7 +551,28 @@ export function blendBgra(
   masked: boolean,
   rule?: {readonly pixels: Uint8Array; readonly weights: Int32Array},
 ): boolean {
+  if (
+    !(source instanceof Uint8Array) ||
+    !(target instanceof Uint8Array) ||
+    !positiveSafeInteger(width) ||
+    !positiveSafeInteger(height)
+  )
+    return false;
   const pixels = width * height;
+  if (!Number.isSafeInteger(pixels)) return false;
+  if (!Number.isInteger(opacity) || opacity < 0 || opacity > 256) return false;
+  if (
+    !validPixelRegion(source.length, si, sourceWidth, width, height) ||
+    !validPixelRegion(target.length, di, targetWidth, width, height)
+  )
+    return false;
+  if (
+    rule &&
+    (!(rule.pixels instanceof Uint8Array) ||
+      !validPixelRegion(rule.pixels.length, si, sourceWidth, width, height) ||
+      !validRuleWeights(rule.weights))
+  )
+    return false;
   const resident = residentTargets.get(target);
   if (pixels < (resident ? RESIDENT_MIN_PIXELS : MIN_PIXELS)) return false;
   const length = pixels * 4,
@@ -493,9 +631,25 @@ export function tableBlendBgra(
   mode: number,
   table: Uint8Array,
 ): boolean {
+  if (
+    !(source instanceof Uint8Array) ||
+    !(target instanceof Uint8Array) ||
+    !positiveSafeInteger(width) ||
+    !positiveSafeInteger(height)
+  )
+    return false;
   const pixels = width * height;
+  if (!Number.isSafeInteger(pixels)) return false;
+  if (!Number.isInteger(opacity) || opacity < 0 || opacity > 256) return false;
+  if (!Number.isSafeInteger(mode) || mode < 0 || mode > 18) return false;
   const resident = residentTargets.get(target);
-  if (pixels < (resident ? RESIDENT_MIN_PIXELS : MIN_PIXELS) || table.length !== 0x10000)
+  if (
+    pixels < (resident ? RESIDENT_MIN_PIXELS : MIN_PIXELS) ||
+    !(table instanceof Uint8Array) ||
+    table.length !== 0x10000 ||
+    !validPixelRegion(source.length, si, sourceWidth, width, height) ||
+    !validPixelRegion(target.length, di, targetWidth, width, height)
+  )
     return false;
   const length = pixels * 4,
     rowBytes = width * 4;
@@ -543,11 +697,59 @@ export function bilinearBgra(
   axis?: ScaleGeometry['axis'],
   destination?: {stride: number; x: number; y: number},
 ): boolean {
+  if (
+    !(source instanceof Uint8Array) ||
+    !(target instanceof Uint8Array) ||
+    !Number.isSafeInteger(left) ||
+    !Number.isSafeInteger(top) ||
+    !Number.isSafeInteger(right) ||
+    !Number.isSafeInteger(bottom) ||
+    left < 0 ||
+    top < 0 ||
+    right <= left ||
+    bottom <= top ||
+    !positiveSafeInteger(stride) ||
+    !positiveSafeInteger(sourceRows) ||
+    !positiveSafeInteger(targetWidth) ||
+    !Number.isSafeInteger(originX) ||
+    !Number.isSafeInteger(originY)
+  )
+    return false;
   const width = right - left,
     height = bottom - top;
   const outputStride = destination?.stride ?? targetWidth;
   const outputX = destination?.x ?? left;
   const outputY = destination?.y ?? top;
+  if (
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width > 0x3fffffff ||
+    height > 0x3fffffff ||
+    !positiveSafeInteger(outputStride) ||
+    !Number.isSafeInteger(outputX) ||
+    outputX < 0 ||
+    !Number.isSafeInteger(outputY) ||
+    outputY < 0 ||
+    !Number.isSafeInteger(outputX + width) ||
+    outputX + width > outputStride ||
+    !(columns instanceof Int32Array) ||
+    columns.length < right ||
+    !(weights instanceof Uint8Array) ||
+    weights.length < right ||
+    !(rowPositions instanceof Int32Array) ||
+    rowPositions.length < bottom
+  )
+    return false;
+  const lastRow = outputY + height - 1,
+    end = lastRow * outputStride + outputX + width,
+    endBytes = end * 4;
+  if (
+    !Number.isSafeInteger(lastRow) ||
+    !Number.isSafeInteger(end) ||
+    !Number.isSafeInteger(endBytes) ||
+    endBytes > target.length
+  )
+    return false;
   // Once the source is staged, a small clipped draw costs only its own pixels.
   const staged =
     sourceRevision !== undefined &&
@@ -555,12 +757,9 @@ export function bilinearBgra(
       (owner) => owner.source?.revision === sourceRevision && owner.source.bytes.deref() === source,
     );
   if (
+    !Number.isSafeInteger(width * height) ||
     width * height < (staged ? RESIDENT_MIN_PIXELS : MIN_PIXELS) ||
-    sourceRows * stride >= 0x20000000 ||
-    outputX < 0 ||
-    outputY < 0 ||
-    outputX + width > outputStride ||
-    target.length < ((outputY + height - 1) * outputStride + outputX + width) * 4
+    sourceRows * stride >= 0x20000000
   )
     return false;
   const pairWidth = (width + 1) & ~1;
@@ -628,7 +827,7 @@ export function bilinearBgra(
     yw = new Uint8Array(stage.buffer, yWeights, height);
   for (let x = 0; x < width; x++) {
     const column = columns[left + x]! + originX;
-    if (column < 0 || column >= stride) return false;
+    if (!Number.isSafeInteger(column) || column < 0 || column >= stride) return false;
     xs[x] = column;
     xw[x] = weights[left + x]!;
   }
@@ -639,7 +838,7 @@ export function bilinearBgra(
   for (let y = 0; y < height; y++) {
     const position = rowPositions[top + y]!;
     const row = (position >> 8) + originY;
-    if (row < 0 || row >= sourceRows) return false;
+    if (!Number.isSafeInteger(row) || row < 0 || row >= sourceRows) return false;
     ys[y] = row;
     yw[y] = position & 255;
   }
@@ -690,10 +889,27 @@ export function lanczosBgra(
   horizontal: LanczosTaps,
   vertical: LanczosTaps,
 ): boolean {
+  if (
+    !(source instanceof Uint8Array) ||
+    !(target instanceof Uint8Array) ||
+    !positiveSafeInteger(width) ||
+    !positiveSafeInteger(height) ||
+    !positiveSafeInteger(rows) ||
+    !positiveSafeInteger(stride)
+  )
+    return false;
   const input = rows * stride * 4,
     middle = rows * width * 4,
     output = width * height * 4;
-  if (width <= 0 || height <= 0 || rows <= 0 || source.length < input || target.length < output)
+  if (
+    !Number.isSafeInteger(input) ||
+    !Number.isSafeInteger(middle) ||
+    !Number.isSafeInteger(output) ||
+    source.length < input ||
+    target.length < output ||
+    !validLanczosTaps(horizontal, width, stride) ||
+    !validLanczosTaps(vertical, height, rows)
+  )
     return false;
   const tables = [horizontal, vertical].flatMap((taps) => [
     taps.starts,

@@ -56,17 +56,25 @@ export class LinearRgbWasm {
   ): boolean {
     const columns = sourceX.length,
       rows = sourceY.length,
-      rowBytes = columns * 4;
+      rowBytes = columns * 4,
+      widthBytes = width * 4,
+      sourceEnd = (height - 1) * pitch + widthBytes,
+      outputEnd = outputOffset + (rows - 1) * outputPitch + rowBytes;
     if (
+      !(source instanceof Uint8Array) ||
+      !(output instanceof Uint8ClampedArray) ||
       !Number.isSafeInteger(width) ||
       width <= 0 ||
       width >= 0x7fffffff ||
       !Number.isSafeInteger(height) ||
       height <= 0 ||
       height >= 0x7fffffff ||
+      !Number.isSafeInteger(widthBytes) ||
+      !Number.isSafeInteger(rowBytes) ||
       !Number.isSafeInteger(pitch) ||
-      pitch < width * 4 ||
-      (height - 1) * pitch + width * 4 > source.length ||
+      pitch < widthBytes ||
+      !Number.isSafeInteger(sourceEnd) ||
+      sourceEnd > source.length ||
       columns === 0 ||
       rows === 0 ||
       fractionX.length !== columns ||
@@ -75,7 +83,8 @@ export class LinearRgbWasm {
       outputOffset < 0 ||
       !Number.isSafeInteger(outputPitch) ||
       outputPitch < rowBytes ||
-      outputOffset + (rows - 1) * outputPitch + rowBytes > output.length ||
+      !Number.isSafeInteger(outputEnd) ||
+      outputEnd > output.length ||
       source.buffer === output.buffer
     )
       return false;

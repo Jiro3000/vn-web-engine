@@ -1,6 +1,7 @@
 import {BlobSource} from '../../src/core/source.js';
-import {detectInstallation} from '../../src/platform/installation-detection.js';
+import type {InstallationProbeFile} from '../../src/platform/installation-detection.js';
 import {BrowserInstallationDirectoryStore} from '../../src/platform/installation-directory-store.js';
+import {isInstallationMetadata} from '../../src/platform/installation-path.js';
 import type {InstallationSelection} from '../../src/platform/installation-picker.js';
 import {PLAYERS, type PlayerEntry} from './registry.js';
 
@@ -19,18 +20,41 @@ export function playerSelectionMode(): PlayerSelectionMode {
 
 export function setPlayerSelectionMode(mode: PlayerSelectionMode): void {
   try {
-    localStorage.setItem(MODE_KEY, mode);
+    localStorage.setItem(MODE_KEY, mode === 'manual' ? 'manual' : 'auto');
   } catch {
     // The mode then lasts for this page only.
   }
 }
 
+/**
+ * Engine probes see forward-slashed, rooted paths without host metadata sidecars.
+ * Normalizing here keeps mixed-case, nested and backslash selections detectable.
+ */
+export function detectionFiles(selection: InstallationSelection): InstallationProbeFile[] {
+  const files: InstallationProbeFile[] = [];
+  for (const {path, file} of selection.files) {
+    const slashed = path.replaceAll('\\', '/');
+    if (!slashed || slashed === '/') continue;
+    const normalized = slashed.startsWith('/') ? slashed : '/' + slashed;
+    if (isInstallationMetadata(normalized)) continue;
+    files.push({path: normalized, source: new BlobSource(file)});
+  }
+  return files;
+}
+
 /** The players whose engine markers the selected folder carries. */
-export function detectPlayers(selection: InstallationSelection): Promise<PlayerEntry[]> {
-  const files = selection.files.map(({path, file}) => ({path, source: new BlobSource(file)}));
-  return detectInstallation(files, PLAYERS).then((ids) =>
-    PLAYERS.filter((entry) => ids.includes(entry.id)),
-  );
+export async function detectPlayers(selection: InstallationSelection): Promise<PlayerEntry[]> {
+  const files = detectionFiles(selection);
+  if (!files.length) return [];
+  const found: PlayerEntry[] = [];
+  for (const entry of PLAYERS) {
+    try {
+      if (await entry.recognize(files)) found.push(entry);
+    } catch {
+      // A broken or unsupported engine probe must not hide another engine's markers.
+    }
+  }
+  return found;
 }
 
 /**
@@ -41,10 +65,20 @@ export async function openInPlayer(
   entry: PlayerEntry,
   selection: InstallationSelection,
 ): Promise<boolean> {
+  const handle = selection.directoryHandle;
+  if (!handle) return false;
   const directories = new BrowserInstallationDirectoryStore();
-  if (!selection.directoryHandle || !directories.available()) return false;
-  await directories.set(entry.installationKey, selection.directoryHandle);
-  window.location.assign(new URL(entry.route, window.location.href));
+  if (!directories.available()) return false;
+  try {
+    await directories.set(entry.installationKey, handle);
+  } catch {
+    return false;
+  }
+  try {
+    window.location.assign(new URL(entry.route, window.location.href));
+  } catch {
+    return false;
+  }
   return true;
 }
 

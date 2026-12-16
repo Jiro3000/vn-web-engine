@@ -85,9 +85,21 @@ interface Recording {
 let active: Recording | undefined;
 let latest: Recording | undefined;
 const listeners = new Set<(status: RuntimePerformanceStatus) => void>();
-const rounded = (value: number): number => Math.round(value * 100) / 100;
+const rounded = (value: number): number => {
+  if (!Number.isFinite(value)) return 0;
+  const scaled = Math.round(value * 100);
+  return Number.isFinite(scaled) ? scaled / 100 : value;
+};
+const clockNow = (): number => {
+  const value = performance.now();
+  return Number.isFinite(value) && value > 0 ? value : 0;
+};
 const visibility = (): Visibility =>
-  typeof document === 'undefined' ? 'unknown' : document.visibilityState;
+  typeof document === 'undefined'
+    ? 'unknown'
+    : document.visibilityState === 'visible' || document.visibilityState === 'hidden'
+      ? document.visibilityState
+      : 'unknown';
 
 function details(input: Readonly<Record<string, number | string | boolean>>): Detail {
   const output: Record<string, number | boolean> = {};
@@ -115,6 +127,7 @@ function addEvent(recording: Recording, event: RuntimePerformanceEvent): void {
 }
 
 function aggregate(recording: Recording, kind: AggregateKind, name: string, value: number): void {
+  if (!Number.isFinite(value)) return;
   let key = `${kind}:${name}`;
   let entry = recording.aggregates.get(key);
   if (!entry) {
@@ -151,22 +164,26 @@ export function beginRuntimeSpan(
 ): RuntimeSpanEnd | undefined {
   const recording = active;
   if (!recording || !LABEL.test(name)) return undefined;
-  const startedAt = performance.now();
+  const startedAt = clockNow();
   const capturedDetail = detail ? details(detail) : undefined;
   const startedVisibility = recording.visibility;
+  const threshold = Number.isFinite(eventThresholdMs)
+    ? Math.max(SPAN_THRESHOLD_MS, eventThresholdMs)
+    : SPAN_THRESHOLD_MS;
   let finished = false;
   return (endDetail) => {
     if (finished || active !== recording) return;
     finished = true;
-    const duration = Math.max(0, performance.now() - startedAt);
+    const elapsed = clockNow() - startedAt;
+    const duration = Number.isFinite(elapsed) && elapsed > 0 ? elapsed : 0;
     recording.completedSpans++;
     aggregate(recording, 'span', name, duration);
-    if (duration < Math.max(SPAN_THRESHOLD_MS, eventThresholdMs)) return;
+    if (duration < threshold) return;
     const eventDetail = endDetail ? details({...capturedDetail, ...endDetail}) : capturedDetail;
     addEvent(recording, {
       kind: 'span',
       name,
-      atMs: rounded(startedAt - recording.startedAt),
+      atMs: rounded(Math.max(0, startedAt - recording.startedAt)),
       durationMs: rounded(duration),
       visibility: startedVisibility,
       ...(eventDetail && Object.keys(eventDetail).length ? {detail: eventDetail} : {}),
@@ -185,7 +202,9 @@ export function getRuntimePerformanceStatus(): RuntimePerformanceStatus {
   return {
     recording: !!active,
     hasRecording: !!latest,
-    durationMs: latest ? rounded((latest.stoppedAt ?? performance.now()) - latest.startedAt) : 0,
+    durationMs: latest
+      ? rounded(Math.max(0, (latest.stoppedAt ?? clockNow()) - latest.startedAt))
+      : 0,
     eventCount: latest?.events.length ?? 0,
     overwrittenEvents: latest?.overwrittenEvents ?? 0,
     completedSpans: latest?.completedSpans ?? 0,
@@ -219,7 +238,7 @@ export function subscribeRuntimePerformance(
 /** Start a fresh recording. Calling this while recording is a no-op. */
 export function startRuntimePerformanceRecording(): void {
   if (active) return;
-  const startedAt = performance.now();
+  const startedAt = clockNow();
   const recording: Recording = {
     startedAt,
     startedAtDate: new Date().toISOString(),
@@ -249,7 +268,7 @@ export function startRuntimePerformanceRecording(): void {
     addEvent(recording, {
       kind: 'visibility',
       name: 'browser.visibility',
-      atMs: rounded(performance.now() - startedAt),
+      atMs: rounded(Math.max(0, clockNow() - startedAt)),
       visibility: recording.visibility,
     });
   };
@@ -260,13 +279,18 @@ export function startRuntimePerformanceRecording(): void {
   const acceptLongTasks = (entries: readonly PerformanceEntry[]) => {
     if (active !== recording) return;
     for (const entry of entries) {
-      if (entry.startTime < startedAt || !Number.isFinite(entry.duration) || entry.duration < 0)
+      if (
+        !Number.isFinite(entry.startTime) ||
+        entry.startTime < startedAt ||
+        !Number.isFinite(entry.duration) ||
+        entry.duration < 0
+      )
         continue;
       aggregate(recording, 'span', 'browser.long-task', entry.duration);
       addEvent(recording, {
         kind: 'long-task',
         name: 'browser.long-task',
-        atMs: rounded(entry.startTime - startedAt),
+        atMs: rounded(Math.max(0, entry.startTime - startedAt)),
         durationMs: rounded(entry.duration),
         visibility: recording.visibility,
       });
@@ -290,14 +314,14 @@ export function startRuntimePerformanceRecording(): void {
   let lastPublishedAt = startedAt;
   const timer = setInterval(() => {
     if (active !== recording) return;
-    const now = performance.now();
+    const now = clockNow();
     const delay = Math.max(0, now - expectedAt);
     aggregate(recording, 'metric', 'browser.event-loop-delay-ms', delay);
     if (delay >= LOOP_THRESHOLD_MS) {
       addEvent(recording, {
         kind: 'event-loop-delay',
         name: 'browser.event-loop-delay',
-        atMs: rounded(expectedAt - startedAt),
+        atMs: rounded(Math.max(0, expectedAt - startedAt)),
         durationMs: rounded(delay),
         visibility: recording.visibility,
       });
@@ -314,8 +338,18 @@ export function startRuntimePerformanceRecording(): void {
     if (typeof document !== 'undefined')
       document.removeEventListener('visibilitychange', onVisibility);
     if (observer) {
-      acceptLongTasks(observer.takeRecords());
-      observer.disconnect();
+      const current = observer;
+      observer = undefined;
+      try {
+        acceptLongTasks(current.takeRecords());
+      } catch {
+        /* Diagnostic teardown is best-effort. */
+      }
+      try {
+        current.disconnect();
+      } catch {
+        /* Diagnostic teardown is best-effort. */
+      }
     }
   };
   publish();
@@ -323,7 +357,7 @@ export function startRuntimePerformanceRecording(): void {
 
 export function stopRuntimePerformanceRecording(): void {
   if (!active) return;
-  active.stoppedAt = performance.now();
+  active.stoppedAt = clockNow();
   active.stopMonitoring?.();
   active.stopMonitoring = undefined;
   active = undefined;

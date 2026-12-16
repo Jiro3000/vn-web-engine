@@ -1,5 +1,6 @@
 import {writable} from 'svelte/store';
 import {IndexedDbStore} from '../../src/platform/store.js';
+import {assertSaveImportBytes} from './save-files.js';
 
 /** Saves are kept per executable revision and base archive. */
 export function artemisSaveNamespace(executableSha256: string, baseArchive: string): string[] {
@@ -25,23 +26,30 @@ async function withSaves<T>(
   }
 }
 export function listArtemisSaves(game: ArtemisActiveGame): Promise<string[]> {
-  return withSaves(game, async (store) => [...(await store.snapshot()).keys()].sort());
+  return withSaves(game, async (store) =>
+    [...(await store.snapshot())]
+      .filter(([name, bytes]) => name.length > 0 && bytes instanceof Uint8Array && bytes.length > 0)
+      .map(([name]) => name)
+      .sort(),
+  );
 }
 export function readArtemisSave(game: ArtemisActiveGame, name: string): Promise<Uint8Array> {
   return withSaves(game, async (store) => {
     const bytes = (await store.snapshot()).get(name);
-    if (!bytes) throw new Error('This file has not been saved yet.');
+    if (!(bytes instanceof Uint8Array) || bytes.length === 0)
+      throw new Error('This file has not been saved yet.');
     return bytes;
   });
 }
 /** Save files keep the name the game wrote them under in its save directory. */
-export function writeArtemisSave(
+export async function writeArtemisSave(
   game: ArtemisActiveGame,
   name: string,
   bytes: Uint8Array,
 ): Promise<void> {
   if (!/^[^/\\]+$/.test(name)) throw new Error('Choose a save file from the game save folder.');
-  return withSaves(game, (store) =>
+  assertSaveImportBytes(bytes);
+  return await withSaves(game, (store) =>
     store.update((records) => void records.set(name, bytes.slice())),
   );
 }

@@ -66,8 +66,22 @@ export async function readOvk(
   source: ByteSource,
   entry: OvKEntry,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  // Native fread stops at EOF; clamp the declared span so a truncated or
+  // corrupt bank entry yields the same short bytes instead of a range error.
+  const offset = entry.offset;
+  const size = entry.size;
+  const available =
+    Number.isSafeInteger(offset) &&
+    Number.isSafeInteger(size) &&
+    offset >= 0 &&
+    size > 0 &&
+    offset < source.size
+      ? Math.min(size, source.size - offset)
+      : 0;
   const bytes =
-    entry.offset < source.size ? new Uint8Array(await source.read(entry.offset, entry.size)) : new Uint8Array();
+    available > 0
+      ? new Uint8Array(await source.read(offset, available))
+      : new Uint8Array();
   if (bytes.byteLength < 4) throw new Error('Invalid Siglus OVK stream');
   const key = bytes[0]! ^ 0x4f;
   if (key) xorByteInPlace(bytes, key);
@@ -203,14 +217,15 @@ function nwaBlocks(
 export function decodeNwa(bytes: Uint8Array): {channels: number; rate: number; pcm: Int16Array} {
   const header = nwaHeader(bytes);
   const {channels, rate, level, samples, blocks, lastBytes, sampleBytes, size} = header;
-  const pcm = new Int16Array(samples);
   if (level === -1) {
+    const pcm = new Int16Array(samples);
     nwaPcm(bytes.subarray(nwaHeaderSize), sampleBytes, pcm);
     return {channels, rate, pcm};
   }
   checkRange(bytes.length, nwaHeaderSize, blocks * 4);
   const table = byteDataView(bytes.subarray(nwaHeaderSize, nwaHeaderSize + blocks * 4));
-  const sourceEnd = table.getUint32((blocks - 1) * 4, true) + lastBytes;
+  const pcm = new Int16Array(samples);
+  const sourceEnd = blocks ? table.getUint32((blocks - 1) * 4, true) + lastBytes : 0;
   nwaBlocks(bytes, table, {first: 0, last: blocks, sourceOffset: 0, sourceEnd}, header, pcm);
   return {channels, rate, pcm};
 }
@@ -234,7 +249,7 @@ export async function openNwa(source: ByteSource, signal?: AbortSignal) {
       if (offset <= previous) throw new Error('Invalid Siglus NWA block offsets');
       previous = offset;
     }
-    checkRange(source.size, previous, lastBytes);
+    if (blocks) checkRange(source.size, previous, lastBytes);
   }
 
   return {
@@ -251,6 +266,10 @@ export async function openNwa(source: ByteSource, signal?: AbortSignal) {
         nwaPcm(bytes, sampleBytes, pcm);
         return pcm;
       }
+      // Block prepare skips decoding for 8-bit streams and out-of-range
+      // levels, leaving a zero-filled PCM buffer without touching the table.
+      if (header.bits !== 16 || header.level > 5 || header.level < -1)
+        return new Int16Array(length);
       const from = Math.floor(first / blockSamples);
       const to = Math.ceil((first + length) / blockSamples);
       const start = table.getUint32(from * 4, true);

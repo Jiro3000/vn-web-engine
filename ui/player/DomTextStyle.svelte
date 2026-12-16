@@ -3,24 +3,32 @@
   import {
     getDomTextStyle,
     hasDomTextFont,
-    normalizeDomTextStyle,
     setDomTextFont,
     setDomTextStyle,
     type DomTextStyle,
   } from '../../src/text/dom-text-style.js';
   import {IndexedDbStore} from '../../src/platform/store.js';
+  import {
+    customWeightOption,
+    domTextFontNamespace,
+    domTextStyleStorageKey,
+    fontFileProblem,
+    parseStoredDomTextStyle,
+    serializeDomTextStyle,
+    storedFontRecord,
+  } from './dom-text-style-settings.js';
 
-  const storageKey = 'vn-web-engine.dom-text-style';
-  const fontNamespace = ['vn-web-engine', 'dom-text-font'];
   let style: DomTextStyle = getDomTextStyle();
   let fontName = '';
   let fontMessage = '';
+  let fontRequest = 0;
+  let fontStoreQueue: Promise<void> = Promise.resolve();
 
   function update(change: Partial<DomTextStyle>): void {
     setDomTextStyle(change);
     style = getDomTextStyle();
     try {
-      localStorage.setItem(storageKey, JSON.stringify(style));
+      localStorage.setItem(domTextStyleStorageKey, serializeDomTextStyle(style));
     } catch {
       /* Keep the live style even when it cannot be remembered. */
     }
@@ -28,7 +36,7 @@
 
   /** Replaces the remembered reader font; null forgets it. */
   async function storeFont(name: string | null, bytes: Uint8Array | null): Promise<void> {
-    const store = await IndexedDbStore.open(fontNamespace);
+    const store = await IndexedDbStore.open(domTextFontNamespace);
     try {
       await store.update((records) => {
         records.clear();
@@ -39,31 +47,51 @@
     }
   }
 
+  /** Serializes font-store writes so a slow earlier action cannot erase a later one. */
+  function persistFont(name: string | null, bytes: Uint8Array | null): Promise<void> {
+    const work = fontStoreQueue.then(() => storeFont(name, bytes));
+    fontStoreQueue = work.then(
+      () => undefined,
+      () => undefined,
+    );
+    return work;
+  }
+
   onMount(() => {
     try {
-      const saved = localStorage.getItem(storageKey);
+      const saved = parseStoredDomTextStyle(localStorage.getItem(domTextStyleStorageKey));
       if (saved !== null) {
-        setDomTextStyle(normalizeDomTextStyle(JSON.parse(saved)));
+        setDomTextStyle(saved);
         style = getDomTextStyle();
       }
     } catch {
       /* Native styling applies when browser storage is unavailable or invalid. */
     }
+    const request = fontRequest;
     void (async () => {
+      let storedName: string | null = null;
       try {
-        const store = await IndexedDbStore.open(fontNamespace);
+        const store = await IndexedDbStore.open(domTextFontNamespace);
         let records;
         try {
           records = await store.snapshot();
         } finally {
           store.close();
         }
-        const [name, bytes] = [...records][0] ?? [];
-        if (name === undefined || bytes === undefined || hasDomTextFont()) return;
-        await setDomTextFont(bytes);
-        fontName = name;
+        const stored = storedFontRecord(records);
+        if (stored === null || request !== fontRequest) return;
+        if (hasDomTextFont()) {
+          fontName = stored.name;
+          return;
+        }
+        storedName = stored.name;
+        await setDomTextFont(stored.bytes);
+        if (request !== fontRequest) return;
+        fontName = stored.name;
       } catch {
+        if (request !== fontRequest) return;
         fontMessage = 'The saved font could not be loaded.';
+        if (storedName !== null) void persistFont(null, null).catch(() => undefined);
       }
     })();
   });
@@ -73,29 +101,51 @@
       file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    const request = ++fontRequest;
     fontMessage = '';
+    const problem = fontFileProblem(file.name, file.size);
+    if (problem !== null) {
+      fontMessage = problem;
+      return;
+    }
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (request !== fontRequest) return;
+      const bytesProblem = fontFileProblem(file.name, bytes.byteLength);
+      if (bytesProblem !== null) {
+        fontMessage = bytesProblem;
+        return;
+      }
       await setDomTextFont(bytes);
+      if (request !== fontRequest) return;
       fontName = file.name;
       try {
-        await storeFont(file.name, bytes);
+        await persistFont(file.name, bytes);
       } catch {
-        fontMessage = 'The font is active but will not be remembered.';
+        if (request === fontRequest) fontMessage = 'The font is active but will not be remembered.';
       }
     } catch {
-      fontMessage = `${file.name} is not a font this browser can load.`;
+      if (request === fontRequest)
+        fontMessage = `${file.name} is not a font this browser can load.`;
     }
   }
 
   async function removeFont(): Promise<void> {
-    await setDomTextFont(null);
-    fontName = '';
+    const request = ++fontRequest;
     fontMessage = '';
     try {
-      await storeFont(null, null);
+      await setDomTextFont(null);
     } catch {
-      /* The font is already inactive for this page. */
+      if (request === fontRequest) fontMessage = 'The font could not be removed.';
+      return;
+    }
+    if (request !== fontRequest) return;
+    fontName = '';
+    try {
+      await persistFont(null, null);
+    } catch {
+      if (request === fontRequest)
+        fontMessage = 'The font is inactive for this page but could not be forgotten.';
     }
   }
 
@@ -152,19 +202,20 @@
         type="file"
         accept=".ttf,.otf,.ttc,.woff,.woff2"
         onchange={chooseFont}
+        aria-describedby="dom-text-font-status"
       />
       {#if fontName}
-        <button type="button" onclick={removeFont}>Remove</button>
+        <button type="button" onclick={removeFont} aria-label={`Remove ${fontName}`}>Remove</button>
       {/if}
     </div>
     {#if fontName}<p>Using {fontName} before the font families above.</p>{/if}
-    {#if fontMessage}<p role="status">{fontMessage}</p>{/if}
+    <p id="dom-text-font-status" role="status" aria-live="polite">{fontMessage}</p>
     <label for="dom-text-scale">Size: {Math.round(style.scale * 100)}%</label>
     <input
       id="dom-text-scale"
       type="range"
-      min="50"
-      max="200"
+      min="25"
+      max="300"
       step="5"
       value={Math.round(style.scale * 100)}
       oninput={(e) => update({scale: Number(e.currentTarget.value) / 100})}
@@ -177,6 +228,9 @@
         update({weight: e.currentTarget.value === '' ? null : Number(e.currentTarget.value)})}
     >
       <option value="">Game weight</option>
+      {#if customWeightOption(style.weight) !== null}
+        <option value={String(style.weight)}>Custom ({style.weight})</option>
+      {/if}
       <option value="300">Light</option>
       <option value="400">Regular</option>
       <option value="500">Medium</option>

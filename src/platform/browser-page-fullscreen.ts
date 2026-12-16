@@ -18,6 +18,7 @@ export class BrowserPageFullscreenHost {
   private expanded = false;
   private pending = false;
   private blocked = false;
+  private disposed = false;
 
   constructor(
     readonly root: BrowserFullscreenElement,
@@ -71,6 +72,7 @@ export class BrowserPageFullscreenHost {
   }
 
   setFullscreen(active: boolean): void {
+    if (this.disposed && active) return;
     this.expanded = active;
     this.blocked = false;
     this.root.toggleAttribute('data-expanded', active);
@@ -86,32 +88,40 @@ export class BrowserPageFullscreenHost {
   }
 
   private readonly fullscreenChanged = (): void => {
+    if (this.disposed) return;
     if (!this.isScreenFullscreen && this.expanded && this.mode === 'screen') this.blocked = true;
     this.changed();
   };
 
+  private wantsScreen(): boolean {
+    return !this.disposed && this.expanded && this.mode === 'screen';
+  }
+
   private synchronize(): void {
-    const active = this.expanded && this.mode === 'screen';
-    if (this.pending || active === this.isScreenFullscreen || (active && this.blocked)) return;
+    if (this.pending) return;
+    const active = this.wantsScreen();
+    if (active === this.isScreenFullscreen || (active && this.blocked)) return;
     let result: void | Promise<void>;
+    this.pending = true;
     try {
       result = requestBrowserFullscreen(this.root, active);
     } catch {
+      this.pending = false;
       this.failed(active);
       return;
     }
-    this.pending = true;
     void Promise.resolve(result)
       .catch(() => this.failed(active))
       .finally(() => {
         this.pending = false;
-        if (active !== (this.expanded && this.mode === 'screen')) this.synchronize();
-        this.changed();
+        if (active !== this.wantsScreen()) this.synchronize();
+        if (!this.disposed) this.changed();
       });
   }
 
   private failed(entering: boolean): void {
     this.blocked = true;
+    if (this.disposed) return;
     this.report(
       entering
         ? 'Using the page-filling view. Press Enter fullscreen to request browser fullscreen, or select Fill browser page.'
@@ -121,8 +131,10 @@ export class BrowserPageFullscreenHost {
   }
 
   dispose(): void {
-    this.setFullscreen(false);
+    if (this.disposed) return;
+    this.disposed = true;
     for (const name of ['fullscreenchange', 'webkitfullscreenchange'])
       this.root.ownerDocument.removeEventListener(name, this.fullscreenChanged);
+    this.setFullscreen(false);
   }
 }

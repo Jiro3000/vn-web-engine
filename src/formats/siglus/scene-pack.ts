@@ -81,8 +81,11 @@ function sourceChunk(bytes: Uint8Array, wanted?: string): Uint8Array | undefined
 
 function embeddedKey(bytes: Uint8Array, tail: number, headerSize: number): Uint8Array {
   const sizes = sourceChunk(span(bytes, tail, headerSize))!;
+  if (sizes.length % 4) throw new Error('Invalid Siglus source size table');
+  const sizesView = byteDataView(sizes);
   let offset = tail + headerSize;
-  for (const size of words(sizes, 0, sizes.length / 4)) {
+  for (let pos = 0; pos < sizes.length; pos += 4) {
+    const size = sizesView.getUint32(pos, true);
     const entry = sourceChunk(span(bytes, offset, size), '暗号.dat');
     if (entry) {
       // The key is mixed from the original CP932 byte sequence.
@@ -162,7 +165,11 @@ export class SiglusScenePack {
     if (index < 0) throw new Error(`Missing Siglus scene ${name}`);
     const entrySize = this.entries[index * 2 + 1]! | 0;
     if (entrySize <= 0) throw new Error(`Invalid Siglus scene ${name}`);
-    const compressed = span(this.bytes, this.sceneBase + this.entries[index * 2]!, entrySize).slice();
+    const compressed = span(
+      this.bytes,
+      this.sceneBase + this.entries[index * 2]!,
+      entrySize,
+    ).slice();
     let data: Uint8Array;
     if (this.rawScenes) {
       data = compressed;
@@ -188,6 +195,7 @@ export class SiglusScenePack {
   }
 
   configuration(bytes: Uint8Array): SiglusGameConfig {
+    if (bytes.length < 8) throw new Error('Truncated Siglus configuration');
     const encrypted = byteDataView(bytes).getUint32(4, true);
     const payload = bytes.slice(8);
     xorCycle(payload, configXor);
@@ -204,7 +212,12 @@ export class SiglusScenePack {
       // ('#FLAG . CNT = %d' at 0xa76930, '#MWND . %d . ' at 0xa7752c) and
       // the engine's space directive skips input whitespace (0x6be630 ->
       // 0x6bd7c0), so spaced-dot spellings resolve to the canonical key.
-      const key = match[1]!.trim().split('.').map((part) => part.trim()).join('.').toUpperCase();
+      const key = match[1]!
+        .trim()
+        .split('.')
+        .map((part) => part.trim())
+        .join('.')
+        .toUpperCase();
       const value = match[2]!.trim();
       // NAMAE is repeatable. Keep the original map lookup and preserve each declaration.
       if (/^NAMAE(?:\.\d+)?$/.test(key)) names.push(value);

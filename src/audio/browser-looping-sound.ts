@@ -18,6 +18,8 @@ export class BrowserLoopingSoundDevice {
   private readonly buffers = new Set<BrowserLoopingSoundBuffer>();
   constructor(readonly context: AudioContext) {}
   createSoundBuffer(format: LoopingSoundFormat): BrowserLoopingSoundBuffer {
+    if (!format || typeof format !== 'object')
+      throw new RangeError('Unsupported PCM format');
     if (![8, 16, 24].includes(format.bitsPerSample)) throw new RangeError('Unsupported PCM width');
     // Mirror the render core's format contract synchronously so an invalid
     // format never leaves a half-created buffer tracked by the device.
@@ -55,8 +57,27 @@ export class BrowserLoopingSoundDevice {
     for (const result of results) if (result.status === 'rejected') throw result.reason;
   }
   async dispose(): Promise<void> {
-    for (const buffer of this.buffers) buffer.release();
-    await this.flush();
+    let failed = false;
+    let failure: unknown;
+    for (const buffer of [...this.buffers]) {
+      try {
+        buffer.release();
+      } catch (error) {
+        if (!failed) {
+          failed = true;
+          failure = error;
+        }
+      }
+    }
+    try {
+      await this.flush();
+    } catch (error) {
+      if (!failed) {
+        failed = true;
+        failure = error;
+      }
+    }
+    if (failed) throw failure;
   }
 }
 
@@ -65,24 +86,23 @@ export class BrowserLoopingSoundBuffer {
   /** The latest posted command; its settlement implies every earlier one settled. */
   private last: Promise<unknown>;
   private cursor = 0;
+  private failed = false;
   private failure: unknown;
   released = false;
   constructor(context: AudioContext, format: LoopingSoundFormat) {
+    // DirectSound initializes allocated storage to PCM silence. Allocate it
+    // before starting the asynchronous worklet buffer so a failed allocation
+    // cannot leave an untracked audio node behind.
+    const bytes = new Uint8Array(format.byteLength);
+    if (format.bitsPerSample === 8) bytes.fill(128);
+    const initialized = new Uint8Array(bytes.length).fill(1);
     this.buffer = BrowserSpeakerBuffer.create(context, {
       channels: format.channels,
       sampleRate: format.sampleRate,
       bits: format.bitsPerSample as 8 | 16 | 24,
       byteLength: format.byteLength,
     });
-    // DirectSound initializes allocated storage to PCM silence.
-    const bytes = new Uint8Array(format.byteLength);
-    if (format.bitsPerSample === 8) bytes.fill(128);
-    this.last = this.post({
-      kind: 'write',
-      offset: 0,
-      bytes,
-      initialized: new Uint8Array(bytes.length).fill(1),
-    });
+    this.last = this.post({kind: 'write', offset: 0, bytes, initialized});
   }
   /** Posts once the worklet exists; `then` callbacks run in registration order. */
   private post(command: PcmBufferCommand): Promise<unknown> {
@@ -90,15 +110,19 @@ export class BrowserLoopingSoundBuffer {
   }
   private track<T>(promise: Promise<T>): Promise<T> {
     promise.catch((error: unknown) => {
-      this.failure ??= error;
+      if (!this.failed) {
+        this.failed = true;
+        this.failure = error;
+      }
     });
     return promise;
   }
   private command(command: PcmBufferCommand): void {
+    if (this.released) return;
     this.last = this.post(command);
   }
   playCursor(): number {
-    if (this.failure) throw this.failure;
+    if (this.failed) throw this.failure;
     return this.cursor;
   }
   write(offset: number, bytes: Uint8Array): void {
@@ -136,6 +160,6 @@ export class BrowserLoopingSoundBuffer {
         await this.track(this.buffer.then((b) => b.command({kind: 'status'})))
       ).byteCursor;
     // An earlier command's failure settled before this reply.
-    if (this.failure) throw this.failure;
+    if (this.failed) throw this.failure;
   }
 }

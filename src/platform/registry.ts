@@ -35,6 +35,7 @@ export class RegistryError extends Error {
 }
 /** Windows Unicode casing is versioned. Fail on non-ASCII until an engine supplies an audited policy. */
 export function asciiRegistryFold(name: string): string {
+  if (typeof name !== 'string') throw new RegistryError('INVALID_NAME', String(name));
   if (/[^\x00-\x7f]/.test(name))
     throw new RegistryError(
       'UNSUPPORTED_NAME',
@@ -69,10 +70,18 @@ function component(name: string): string {
   return result;
 }
 function decode(bytes: Uint8Array): KeyDocument {
-  const d = JSON.parse(decoder.decode(bytes)) as KeyDocument;
+  let d: KeyDocument;
+  try {
+    d = JSON.parse(decoder.decode(bytes)) as KeyDocument;
+  } catch {
+    throw new Error('Corrupt registry document');
+  }
   if (
     !d ||
+    typeof d !== 'object' ||
+    Array.isArray(d) ||
     typeof d.path !== 'string' ||
+    (d.path !== '' && d.path.split('\\').some((part) => !part || part.includes('\0'))) ||
     !Array.isArray(d.values) ||
     d.values.some(
       (v) =>
@@ -98,11 +107,15 @@ export class StoredRegistry implements Registry {
     private readonly fold: (name: string) => string = asciiRegistryFold,
   ) {}
   private name(name: string): string {
-    if (name.includes('\0')) throw new RegistryError('INVALID_NAME', name);
+    if (typeof name !== 'string' || name.includes('\0'))
+      throw new RegistryError('INVALID_NAME', String(name));
     return this.fold(name);
   }
   private address(key: RegistryKey): {id: string; prefix: string; parts: string[]} {
     if (
+      !key ||
+      typeof key !== 'object' ||
+      typeof key.path !== 'string' ||
       !['HKCU', 'HKLM', 'HKCR', 'HKU', 'HKCC'].includes(key.hive) ||
       !['32', '64'].includes(key.view)
     )
@@ -121,9 +134,27 @@ export class StoredRegistry implements Registry {
   private get(records: ReadonlyMap<string, Uint8Array>, key: RegistryKey): KeyDocument {
     const {id, parts} = this.address(key),
       bytes = records.get(id);
-    if (bytes) return decode(bytes);
+    if (bytes) {
+      const document = decode(bytes);
+      this.validateDocument(document, parts);
+      return document;
+    }
     if (!parts.length) return {path: '', values: []}; // Hive roots always exist in the virtual registry.
     throw new RegistryError('NOT_FOUND', key.path);
+  }
+  private validateDocument(document: KeyDocument, parts: readonly string[]): void {
+    const documentParts = document.path === '' ? [] : document.path.split('\\'),
+      names = new Set<string>();
+    if (
+      documentParts.length !== parts.length ||
+      documentParts.some((part, index) => this.name(part) !== this.name(parts[index]!))
+    )
+      throw new Error('Corrupt registry document');
+    for (const value of document.values) {
+      const folded = this.name(value.name);
+      if (names.has(folded)) throw new Error('Corrupt registry document');
+      names.add(folded);
+    }
   }
   async createKey(key: RegistryKey): Promise<void> {
     const {prefix, parts} = this.address(key);
@@ -131,7 +162,9 @@ export class StoredRegistry implements Registry {
       for (let i = 0; i <= parts.length; i++) {
         const current = parts.slice(0, i),
           id = prefix + current.map((p) => component(this.name(p))).join('/');
-        if (!records.has(id)) records.set(id, encode({path: current.join('\\'), values: []}));
+        const existing = records.get(id);
+        if (!existing) records.set(id, encode({path: current.join('\\'), values: []}));
+        else this.validateDocument(decode(existing), current);
       }
     });
   }
@@ -151,6 +184,8 @@ export class StoredRegistry implements Registry {
     const {id} = this.address(key),
       folded = this.name(name);
     if (
+      !value ||
+      typeof value !== 'object' ||
       !Number.isInteger(value.type) ||
       value.type < 0 ||
       value.type > 0xffffffff ||
@@ -187,8 +222,18 @@ export class StoredRegistry implements Registry {
       subkeys: string[] = [];
     for (const [k, bytes] of records) {
       const tail = k.slice(prefix.length);
-      if (k.startsWith(prefix) && tail && !tail.includes('/'))
-        subkeys.push(decode(bytes).path.split('\\').at(-1)!);
+      if (k.startsWith(prefix) && tail && !tail.includes('/')) {
+        const child = decode(bytes),
+          childParts = child.path === '' ? [] : child.path.split('\\'),
+          last = childParts.at(-1)!;
+        if (
+          childParts.length !== parts.length + 1 ||
+          parts.some((part, index) => this.name(part) !== this.name(childParts[index]!)) ||
+          component(this.name(last)) !== tail
+        )
+          throw new Error('Corrupt registry document');
+        subkeys.push(last);
+      }
     }
     return {
       subkeys: subkeys.sort(),
@@ -219,20 +264,21 @@ export const REG = {
   QWORD: 11,
 } as const;
 export function registryDword(n: number): RegistryValue {
-  if (!Number.isInteger(n) || n < 0 || n > 0xffffffff)
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 0xffffffff)
     throw new RegistryError('INVALID_VALUE', 'DWORD');
   const data = new Uint8Array(4);
   new DataView(data.buffer).setUint32(0, n, true);
   return {type: REG.DWORD, data};
 }
 export function registryQword(n: bigint): RegistryValue {
-  if (n < 0n || n > 0xffffffffffffffffn) throw new RegistryError('INVALID_VALUE', 'QWORD');
+  if (typeof n !== 'bigint' || n < 0n || n > 0xffffffffffffffffn)
+    throw new RegistryError('INVALID_VALUE', 'QWORD');
   const data = new Uint8Array(8);
   new DataView(data.buffer).setBigUint64(0, n, true);
   return {type: REG.QWORD, data};
 }
 export function registryString(text: string): RegistryValue {
-  if (text.includes('\0'))
+  if (typeof text !== 'string' || text.includes('\0'))
     throw new RegistryError('INVALID_VALUE', 'Embedded NUL in REG_SZ helper');
   const data = new Uint8Array((text.length + 1) * 2),
     view = new DataView(data.buffer);
