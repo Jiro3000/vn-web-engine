@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-16T01:08:51.029Z",
+  "generatedAt": "2026-12-16T01:52:38.794Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -695,6 +695,7 @@
         "tests/siglus-memory-lifecycle.test.mjs",
         "tests/siglus-minigame-graphics.test.mjs",
         "tests/siglus-mwnd-layout.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -1440,6 +1441,7 @@
         "tests/siglus-memory-lifecycle.test.mjs",
         "tests/siglus-mid-transition-equivalence.test.mjs",
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -2220,6 +2222,7 @@
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -3107,6 +3110,7 @@
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-native-contracts.test.mjs",
         "tests/siglus-object-properties.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -3436,6 +3440,7 @@
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -3635,6 +3640,7 @@
         "tests/siglus-namae-cgtable.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-omv.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -4086,6 +4092,7 @@
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-native-contracts.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
@@ -4672,6 +4679,7 @@
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -5909,6 +5917,7 @@
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -6300,6 +6309,7 @@
         "tests/siglus-mwnd-layout.test.mjs",
         "tests/siglus-object-media-commands.test.mjs",
         "tests/siglus-object-properties.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -6585,6 +6595,7 @@
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-omv.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -8156,6 +8167,7 @@
         "tests/siglus-mutation-killers.test.mjs",
         "tests/siglus-mwnd-layout.test.mjs",
         "tests/siglus-object-properties.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
@@ -8380,6 +8392,7 @@
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -8630,6 +8643,7 @@
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -8878,6 +8892,7 @@
         "tests/siglus-object-media-commands.test.mjs",
         "tests/siglus-object-properties.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -9187,6 +9202,7 @@
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -9618,6 +9634,7 @@
         "tests/siglus-omv.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
         "tests/siglus-reference-pages.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -9826,6 +9843,7 @@
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-object-properties.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-save-equivalence-harness.test.mjs",
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
@@ -12494,7 +12512,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-command-router.test.mjs"
+        "tests/siglus-command-router.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -15408,7 +15427,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-contracts-global-script.test.mjs"
+        "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -17094,7 +17114,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-high-call-batch2.test.mjs"
+        "tests/siglus-high-call-batch2.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -19295,7 +19316,8 @@
       ],
       "testLinks": [
         "tests/siglus-anemoi-parity-1.test.mjs",
-        "tests/siglus-cross-subsystem-interactions.test.mjs"
+        "tests/siglus-cross-subsystem-interactions.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -26253,6 +26275,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -56944,7 +56967,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-command-router.test.mjs"
+        "tests/siglus-command-router.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -63731,6 +63755,7 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-audit-invariants.test.mjs"
       ],
       "nativeEvidence": [
@@ -81160,7 +81185,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -96652,7 +96678,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-contracts-global-script.test.mjs"
+        "tests/siglus-contracts-global-script.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -123406,7 +123433,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audio-roots-anchors-coverage.test.mjs"
+        "tests/siglus-audio-roots-anchors-coverage.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -147867,7 +147895,8 @@
       ],
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
-        "tests/siglus-command-router.test.mjs"
+        "tests/siglus-command-router.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -147962,7 +147991,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audit-invariants.test.mjs"
+        "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -148057,7 +148087,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audit-invariants.test.mjs"
+        "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -148156,6 +148187,7 @@
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -148253,7 +148285,8 @@
       "testLinks": [
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-command-router.test.mjs",
-        "tests/siglus-excall-isolation-equivalence.test.mjs"
+        "tests/siglus-excall-isolation-equivalence.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -148348,7 +148381,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-audit-invariants.test.mjs"
+        "tests/siglus-audit-invariants.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -166791,7 +166825,8 @@
       "testLinks": [
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-audit-invariants.test.mjs",
-        "tests/siglus-contracts-excall-input.test.mjs"
+        "tests/siglus-contracts-excall-input.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -167066,6 +167101,7 @@
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-contracts-excall-input.test.mjs",
         "tests/siglus-excall-isolation-equivalence.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -250741,6 +250777,7 @@
         "tests/siglus-excall-isolation-equivalence.test.mjs",
         "tests/siglus-fortune-world.test.mjs",
         "tests/siglus-player-bootstrap.test.mjs",
+        "tests/siglus-rikka-fortune-all-scenes.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "allowlistedNonRuntime": false,
