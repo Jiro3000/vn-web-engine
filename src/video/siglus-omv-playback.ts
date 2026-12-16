@@ -44,10 +44,8 @@ export class SiglusOmvPlayback {
       this.pumpQueue();
     };
     this.worker.onerror = (event) => {
-      this.error = new Error(event.message || 'Siglus OMV decoder failed');
-      this.pending?.reject(this.error);
-      this.pending = undefined;
-      while (this.queue.length) this.queue.shift()!.reject(this.error);
+      if (this.disposed) return;
+      this.fail(new Error(event.message || 'Siglus OMV decoder failed'));
     };
   }
 
@@ -95,8 +93,9 @@ export class SiglusOmvPlayback {
 
   /** Siglus 1.1.134.0 check_movie at 0x5f58a0 stays true while an open movie is paused. */
   get active(): boolean {
+    if (this.disposed) return false;
     if (this.error) throw this.error;
-    return !this.disposed && this.elapsed < this.info.duration;
+    return this.elapsed < this.info.duration;
   }
 
   /** A non-looping clock needs its final tick even after active becomes false. */
@@ -112,8 +111,22 @@ export class SiglusOmvPlayback {
     return this.paintedFrame;
   }
 
+  private fail(error: Error): void {
+    this.error ??= error;
+    const reason = this.error;
+    this.pending?.reject(reason);
+    this.pending = undefined;
+    while (this.queue.length) this.queue.shift()!.reject(reason);
+  }
+
   private pumpQueue(): void {
-    if (this.pending || this.disposed || this.error) return;
+    if (this.disposed) return;
+    if (this.error) {
+      const error = this.error;
+      while (this.queue.length) this.queue.shift()!.reject(error);
+      return;
+    }
+    if (this.pending) return;
     const next = this.queue.shift();
     if (!next) return;
     this.pending = {resolve: next.resolve, reject: next.reject};
@@ -144,6 +157,7 @@ export class SiglusOmvPlayback {
       'bitmap' in frame
         ? frame
         : {index: frame.index, image: new ImageData(frame.pixels, this.width, this.height)};
+    for (const {wake} of this.connections) wake();
   }
 
   private releasePresented(): void {
@@ -213,6 +227,7 @@ export class SiglusOmvPlayback {
   }
 
   connect(canvas: HTMLCanvasElement): void {
+    if (this.disposed) return;
     const context = canvas.getContext('2d')!;
     // Every movie cel replaces the previous one, including fully transparent pixels.
     context.globalCompositeOperation = 'copy';
@@ -254,7 +269,7 @@ export class SiglusOmvPlayback {
       if (this.presented && painted !== this.presented.index) paint(this.presented);
       if (!this.error && !this.pending && !this.queue.length && index !== this.presented?.index)
         void this.decode(index).catch((error) => {
-          if (!this.disposed) this.error = error;
+          if (!this.disposed) this.fail(error);
         });
       if (
         !this.error &&
