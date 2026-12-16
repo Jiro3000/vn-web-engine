@@ -56,6 +56,90 @@ const closingPunctuation = new Set([
   0x3000,
 ]);
 const closes = (character: string) => closingPunctuation.has(character.codePointAt(0)!);
+const finite = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+type GlyphClip = NonNullable<TextGlyph['clip']>;
+/** A clip slotText accepts: finite, non-negative geometry. */
+const finiteRect = (rect: GlyphClip): boolean =>
+  finite(rect.x) &&
+  finite(rect.y) &&
+  finite(rect.width) &&
+  finite(rect.height) &&
+  rect.width >= 0 &&
+  rect.height >= 0;
+/**
+ * Whether the glyph's own text is drawn. Mirrors slotText: a malformed clip is ignored,
+ * while a zero-area one hides the glyph like an unrevealed alpha.
+ */
+function revealed(glyph: TextGlyph): boolean {
+  const alpha = finite(glyph.alpha) ? Math.max(0, glyph.alpha) : 0;
+  if (!(alpha > 0)) return false;
+  const clip = glyph.clip;
+  if (!clip || !finiteRect(clip)) return true;
+  return (
+    finite(clip.x + clip.width) && finite(clip.y + clip.height) && clip.width > 0 && clip.height > 0
+  );
+}
+interface LayoutGlyph {
+  glyph: TextGlyph;
+  /** Truncated native row identity, as slotText groups rows. */
+  line: number;
+  /** The glyph's text, or '' for a non-string buffer entry. */
+  text: string;
+}
+/**
+ * The glyphs slotText lays out, with finite geometry and integral rows. Invalid entries
+ * contribute no text and no bounds, so layout never indexes a fractional or NaN row.
+ */
+function layoutGlyphs(glyphs: readonly TextGlyph[] | undefined): LayoutGlyph[] {
+  const entries: LayoutGlyph[] = [];
+  if (!Array.isArray(glyphs)) return entries;
+  for (const glyph of glyphs) {
+    if (
+      !glyph ||
+      typeof glyph !== 'object' ||
+      !finite(glyph.x) ||
+      !finite(glyph.y) ||
+      !finite(glyph.width) ||
+      !finite(glyph.height) ||
+      glyph.width < 0 ||
+      glyph.height < 0 ||
+      !finite(glyph.x + glyph.width) ||
+      !finite(glyph.y + glyph.height) ||
+      !finite(glyph.line)
+    )
+      continue;
+    entries.push({
+      glyph,
+      line: Math.trunc(glyph.line) || 0,
+      text: typeof glyph.text === 'string' ? glyph.text : '',
+    });
+  }
+  return entries;
+}
+/** A family list that cannot escape the `font` shorthand it is interpolated into. */
+function fontFamily(family: string | undefined): string {
+  if (family === undefined) return 'serif';
+  const clean = family
+    .replace(/[\u0000-\u001f\u007f;{}]/g, '')
+    .replace(/\\+$/, '')
+    .trim();
+  return clean || 'serif';
+}
+/** The text metrics context, or a fallback when the document cannot measure text. */
+function createMeasure(): CanvasRenderingContext2D {
+  try {
+    const context = document.createElement('canvas').getContext('2d');
+    if (context) return context;
+  } catch {
+    /* A document without canvas support still places text by estimated advances. */
+  }
+  return {
+    font: '',
+    fontKerning: 'none',
+    measureText: () => ({width: 0, fontBoundingBoxAscent: 0, fontBoundingBoxDescent: 0}),
+  } as unknown as CanvasRenderingContext2D;
+}
 
 /**
  * Reflows native rows into lines of at most `width` (`firstWidth` for the first line).
@@ -76,14 +160,19 @@ export function reflowTextRows(
   let line = '',
     used = 0;
   const available = () => (lines.length === 0 ? firstWidth : width);
+  // A malformed advance is no advance: it must not poison the running width with NaN.
+  const stepOf = (character: string) => {
+    const measured = advance(character);
+    return finite(measured) && measured > 0 ? measured : 0;
+  };
   rows.forEach((row, index) => {
     const characters = Array.from(row);
     characters.forEach((character, position) => {
-      const step = advance(character);
+      const step = stepOf(character);
       if (line && used + step > available()) {
         let group = step;
         for (let next = position + 1; next < characters.length && closes(characters[next]!); next++)
-          group += advance(characters[next]!);
+          group += stepOf(characters[next]!);
         const hangs = closes(character) && used + group <= available() + step;
         if (!hangs) {
           lines.push(line);
@@ -111,35 +200,39 @@ export interface DomGlyphSlotsOptions {
   readonly overlay?: boolean;
 }
 
+interface GlyphNode {
+  box: HTMLDivElement;
+  text: HTMLSpanElement;
+  node: Text;
+  highlights: HTMLDivElement[];
+  /** Vertical native rows separate their visual rows with newline characters. */
+  newlines?: boolean;
+  ink?: InkHighlights;
+  tint?: {filter: SVGFilterElement; id: string; key: string};
+}
+
 /** One light-DOM Text node per slot. Raster adapters preserve native line
  * boundaries explicitly; adapters with complete buffers can use CSS wrapping. */
 export class DomGlyphSlots {
   readonly element = document.createElement('div');
   readonly buffers = new Map<string, readonly TextGlyph[]>();
-  private readonly nodes = new Map<
-    string,
-    {
-      box: HTMLDivElement;
-      text: HTMLSpanElement;
-      node: Text;
-      highlights: HTMLDivElement[];
-      /** Vertical native rows separate their visual rows with newline characters. */
-      newlines?: boolean;
-      ink?: InkHighlights;
-      tint?: {filter: SVGFilterElement; id: string; key: string};
-    }
-  >();
-  private readonly measure = document.createElement('canvas').getContext('2d')!;
+  private readonly nodes = new Map<string, GlyphNode>();
+  private readonly measure = createMeasure();
   private probe: HTMLSpanElement | undefined;
   private selectionFrame = 0;
   private width = 1920;
   private height = 1080;
   private readonly queueSelection = () => {
-    if (!this.selectionFrame)
-      this.selectionFrame = requestAnimationFrame(() => {
-        this.selectionFrame = 0;
-        this.paintSelection();
-      });
+    if (this.selectionFrame) return;
+    // Documents without animation frames paint immediately instead of never.
+    if (typeof requestAnimationFrame !== 'function') {
+      this.paintSelection();
+      return;
+    }
+    this.selectionFrame = requestAnimationFrame(() => {
+      this.selectionFrame = 0;
+      this.paintSelection();
+    });
   };
   private readonly copy = (event: ClipboardEvent) => {
     const selection = document.getSelection();
@@ -158,20 +251,23 @@ export class DomGlyphSlots {
     this.overlay = options.overlay ?? false;
     installLayoutRules();
     this.element.className = 'game-glyph-slots';
-    this.element.style.cssText =
-      'position:absolute;width:1920px;height:1080px;overflow:hidden;pointer-events:none;transform-origin:0 0';
+    this.element.style.cssText = `position:absolute;width:${this.width}px;height:${this.height}px;overflow:hidden;pointer-events:none;transform-origin:0 0`;
     parent.append(this.element);
     document.addEventListener('selectionchange', this.queueSelection);
     document.addEventListener('copy', this.copy);
   }
+  /** The layer's layout size; invalid values keep the previous size, negatives clamp to 0. */
   setSize(width: number, height: number): void {
-    this.width = width;
-    this.height = height;
-    this.element.style.width = `${width}px`;
-    this.element.style.height = `${height}px`;
+    if (finite(width)) this.width = Math.max(0, width);
+    if (finite(height)) this.height = Math.max(0, height);
+    this.element.style.width = `${this.width}px`;
+    this.element.style.height = `${this.height}px`;
   }
   show(slot: GlyphSlot, z: number, family?: string, atlasTint = true): void {
-    this.buffers.set(slot.id, slot.glyphs);
+    if (!slot || typeof slot !== 'object') return;
+    // Layout uses only the finite glyphs slotText lays out; the raw buffer stays for follow().
+    const glyphs = layoutGlyphs(slot.glyphs);
+    this.buffers.set(slot.id, Array.isArray(slot.glyphs) ? slot.glyphs : []);
     const custom = getDomTextStyle(),
       styled = custom.enabled;
     if (styled) {
@@ -194,11 +290,8 @@ export class DomGlyphSlots {
           ? {...slotContent, shadows: [], outline: undefined}
           : slotContent;
     let nodes = this.nodes.get(slot.id);
-    if (!content) {
-      if (nodes) {
-        nodes.box.hidden = true;
-        if (nodes.ink) this.clearInk(nodes.ink);
-      }
+    if (!content || !glyphs.length) {
+      if (nodes) this.reset(nodes);
       return;
     }
     if (!nodes) {
@@ -208,7 +301,6 @@ export class DomGlyphSlots {
       box.dataset.textId = slot.id;
       text.dataset.gameText = '';
       text.lang = 'ja';
-      text.tabIndex = 0;
       text.append(node);
       box.append(text);
       this.element.append(box);
@@ -219,16 +311,16 @@ export class DomGlyphSlots {
       {bounds, clip} = content;
     // Horizontal native rows wrap through the float shape below, so the Text node holds the
     // source string: dictionary scanners and selections continue across rows. Vertical rows
-    // have no shape wrap and keep newline separators.
-    const newlines = slot.explicitLines && slot.vertical;
+    // have no shape wrap and keep newline separators between their columns.
+    const newlines = !!slot.vertical && (slot.explicitLines === true || content.lines > 1);
     nodes.newlines = newlines;
     box.hidden = false;
     const interactive = slot.interactive !== false;
     box.inert = !interactive;
     text.tabIndex = interactive ? 0 : -1;
     if (!interactive) {
-      if (document.getSelection()?.containsNode(node, true))
-        document.getSelection()?.removeAllRanges();
+      const selection = document.getSelection();
+      if (selection?.containsNode(node, true)) selection.removeAllRanges();
       if (document.activeElement === text) text.blur();
       for (const highlight of nodes.highlights.splice(0)) highlight.remove();
     }
@@ -242,7 +334,7 @@ export class DomGlyphSlots {
       ...(interactive ? [] : [domTextClasses.inert]),
       ...(slot.classes ?? []),
     ].join(' ');
-    text.dataset.fontSize = String(Math.round(Math.min(content.size, bounds.height)));
+    text.dataset.fontSize = String(Math.max(1, Math.round(Math.min(content.size, bounds.height))));
     // Update only the changed suffix, preserving the node and selections in the prefix.
     const displayed = newlines ? content.visualText : content.text;
     if (node.data !== displayed) {
@@ -256,47 +348,66 @@ export class DomGlyphSlots {
       node.replaceData(prefix, node.length - prefix, displayed.slice(prefix));
     }
     const size = Math.min(content.size, bounds.height) * (styled ? custom.scale : 1),
-      weight = (styled ? custom.weight : null) ?? slot.weight ?? (slot.bold ? 'bold' : 'normal'),
-      font = `${slot.italic ? 'italic ' : ''}${weight} ${size}px ${family ?? 'serif'}`;
+      weight =
+        (styled && finite(custom.weight) ? custom.weight : null) ??
+        (finite(slot.weight) ? slot.weight : null) ??
+        (slot.bold ? 'bold' : 'normal'),
+      font = `${slot.italic ? 'italic ' : ''}${weight} ${size}px ${fontFamily(family)}`;
     this.measure.font = font;
     this.measure.fontKerning = 'none';
     let fullLines = Array.from({length: content.lines}, () => '');
-    const lineBounds = fullLines.map(() => ({left: Infinity, right: -Infinity, top: Infinity}));
-    const firstLine = Math.min(...slot.glyphs.map((g) => g.line));
-    for (const g of slot.glyphs) {
-      const line = g.line - firstLine;
-      fullLines[line] += g.text ?? '';
-      lineBounds[line]!.left = Math.min(lineBounds[line]!.left, g.x);
-      lineBounds[line]!.right = Math.max(lineBounds[line]!.right, g.x + g.width);
-      lineBounds[line]!.top = Math.min(lineBounds[line]!.top, g.y);
+    const lineBounds = Array.from({length: content.lines}, () => ({
+      left: Infinity,
+      right: -Infinity,
+      top: Infinity,
+    }));
+    let firstLine = Infinity;
+    for (const entry of glyphs) if (entry.line < firstLine) firstLine = entry.line;
+    for (const entry of glyphs) {
+      const line = Math.min(content.lines - 1, Math.max(0, entry.line - firstLine)),
+        row = lineBounds[line]!,
+        glyph = entry.glyph;
+      fullLines[line] += entry.text;
+      row.left = Math.min(row.left, glyph.x);
+      row.right = Math.max(row.right, glyph.x + glyph.width);
+      row.top = Math.min(row.top, glyph.y);
     }
-    const browserWidths = fullLines.map((line) => this.measure.measureText(line).width);
+    const browserWidths = fullLines.map((line) => {
+      const width = this.measure.measureText(line).width;
+      return finite(width) && width > 0 ? width : 0;
+    });
     // A declared stretch reproduces native condensed glyphs and their pitch: CSS spacing
     // precedes scaleX, so each advance is stretch * (browser advance + spacing). The first
     // row's glyph step anchors the pitch, as it anchors the fallback compression below.
     let spacing = 0;
-    // Natural layout keeps the browser font's own advances.
-    const stretch = slot.vertical || natural ? undefined : slot.stretch,
-      pitch = stretch && stretch > 0 ? slot.pitch : undefined;
+    // Natural layout keeps the browser font's own advances; a non-finite stretch or pitch
+    // is no declared advance at all.
+    const declared = slot.vertical || natural ? undefined : slot.stretch,
+      stretch = finite(declared) && declared > 0 ? declared : undefined,
+      pitch =
+        stretch !== undefined && finite(slot.pitch) && slot.pitch > 0 ? slot.pitch : undefined;
     const reference = '国';
-    if (stretch !== undefined && stretch > 0) {
+    if (stretch !== undefined) {
       if (pitch !== undefined) {
         // A growing prefix can change its mix of narrow punctuation and full-width
         // glyphs. Calibrate tracking against one full-width cell for every reveal step.
         const width = this.measure.measureText(reference).width;
-        spacing = Math.max(pitch / stretch - width, -width / 2);
+        if (finite(width)) spacing = Math.max(pitch / stretch - width, -width / 2);
       } else {
-        const row = slot.glyphs.filter((g) => g.line === firstLine && g.text),
-          count = row.reduce((n, g) => n + Array.from(g.text!).length, 0);
-        if (row.length > 1 && count > 1 && browserWidths[0]) {
+        const row = glyphs.filter((entry) => entry.line === firstLine && entry.text),
+          count = row.reduce((n, entry) => n + Array.from(entry.text).length, 0),
+          lastText = row.at(-1)?.text;
+        if (row.length > 1 && count > 1 && lastText && browserWidths[0]) {
           const advance =
-            (row.at(-1)!.x - row[0]!.x) / (count - Array.from(row.at(-1)!.text!).length);
-          spacing = Math.max(
-            advance / stretch - browserWidths[0] / count,
-            -browserWidths[0] / count / 2,
-          );
+            (row.at(-1)!.glyph.x - row[0]!.glyph.x) / (count - Array.from(lastText).length);
+          if (finite(advance))
+            spacing = Math.max(
+              advance / stretch - browserWidths[0] / count,
+              -browserWidths[0] / count / 2,
+            );
         }
       }
+      if (!finite(spacing)) spacing = 0;
     }
     // Reader rules can change advances the canvas cannot see (letter or word spacing, font
     // features). Their rows are measured as laid out, so wrapping and fitting include them.
@@ -314,32 +425,44 @@ export class DomGlyphSlots {
     let widths =
       measuredRows ||
       browserWidths.map((width, line) => width + spacing * Array.from(fullLines[line]!).length);
-    const fit = Math.min(
-        1,
-        ...(slot.explicitLines ? widths.slice(0, 1) : widths).flatMap((width, line) =>
-          width ? [(lineBounds[line]!.right - lineBounds[line]!.left) / width] : [],
-        ),
-      ),
-      // Fit reader overrides against the same reference when the native pitch is fixed.
-      readerFit = pitch === undefined ? fit : referenceWidth ? pitch / referenceWidth : Infinity,
-      scale = natural
-        ? 1
-        : stretch !== undefined && stretch > 0
-          ? rules
-            ? Math.min(stretch, readerFit)
-            : stretch
-          : fit;
-    const positioned = lineBounds.flatMap((row, line) =>
-        Number.isFinite(row.top) ? [{line, top: row.top}] : [],
-      ),
-      firstPosition = positioned[0]!,
-      lastPosition = positioned.at(-1)!,
-      nativeLineHeight =
-        positioned.length > 1
-          ? (lastPosition.top - firstPosition.top) / (lastPosition.line - firstPosition.line)
-          : size,
-      // A larger reader font spaces its rows apart instead of overlapping them.
-      lineHeight = natural ? Math.max(nativeLineHeight, size * 1.25) : nativeLineHeight;
+    // A row without horizontal extent constrains nothing: one zero-advance row must not
+    // collapse the whole slot to scaleX(0).
+    let fit = 1;
+    for (const [line, width] of widths.entries()) {
+      if (slot.explicitLines && line > 0) break;
+      const row = lineBounds[line]!,
+        span = row.right - row.left;
+      if (!(width > 0) || !(span > 0) || !finite(span)) continue;
+      fit = Math.min(fit, span / width);
+    }
+    // Fit reader overrides against the same reference when the native pitch is fixed.
+    const readerFit =
+      pitch === undefined
+        ? fit
+        : referenceWidth && referenceWidth > 0
+          ? pitch / referenceWidth
+          : Infinity;
+    let scale = natural
+      ? 1
+      : stretch !== undefined
+        ? rules
+          ? Math.min(stretch, readerFit)
+          : stretch
+        : fit;
+    if (!finite(scale) || scale <= 0) scale = 1;
+    const positioned: {line: number; top: number}[] = [];
+    for (const [line, row] of lineBounds.entries())
+      if (finite(row.top)) positioned.push({line, top: row.top});
+    const firstPosition = positioned[0],
+      lastPosition = positioned.at(-1);
+    let nativeLineHeight = size;
+    if (firstPosition && lastPosition && lastPosition.line > firstPosition.line) {
+      const height =
+        (lastPosition.top - firstPosition.top) / (lastPosition.line - firstPosition.line);
+      if (finite(height) && height > 0) nativeLineHeight = height;
+    }
+    // A larger reader font spaces its rows apart instead of overlapping them.
+    const lineHeight = natural ? Math.max(nativeLineHeight, size * 1.25) : nativeLineHeight;
     // The first row can hang to the left of subsequent rows (dialogue quotes).
     // text-indent preserves that offset; the float reserves the unused right
     // edge without splitting the Text node into independent visual rows.
@@ -348,28 +471,41 @@ export class DomGlyphSlots {
     // admits no additional glyph.
     // Reflowed lines sum per-character advances, which likewise round differently in CSS.
     const allowance = slot.explicitLines || natural ? Math.max(1 / 16, size / 8) : 1 / 16;
-    const origin = lineBounds.slice(1).find((line) => Number.isFinite(line.left))?.left ?? bounds.x,
-      indent = (lineBounds[0]!.left - origin) / scale;
+    let origin = bounds.x;
+    for (let line = 1; line < lineBounds.length; line++) {
+      const left = lineBounds[line]!.left;
+      if (finite(left)) {
+        origin = left;
+        break;
+      }
+    }
+    const firstLeft = lineBounds[0]!.left,
+      indent = (finite(firstLeft) ? firstLeft - origin : 0) / scale;
     if (natural && !slot.vertical) {
       // Natural spacing flows into as many lines as the text area needs. A wrapped
       // paragraph's widest native row is where the game wrapped, so it is the edge, and text
       // in the game's font reflows into the game's rows. A single row only shows where the
       // text ends; it may extend to the edge mirroring its left margin in the layer.
       // Rows ending more than two glyphs short of the widest row are deliberate breaks.
-      const rights = lineBounds.map((row) => row.right),
-        finite = rights.filter(Number.isFinite),
-        widest = Math.max(...finite),
-        right = finite.length > 1 ? widest : Math.max(widest, this.width - origin),
+      const rights = lineBounds.map((row) => row.right);
+      let widest = -Infinity,
+        finiteRights = 0;
+      for (const right of rights)
+        if (finite(right)) {
+          finiteRights++;
+          widest = Math.max(widest, right);
+        }
+      const right = finiteRights > 1 ? widest : Math.max(widest, this.width - origin),
         glyph = content.size;
       const characters = [...new Set(fullLines.flatMap((row) => Array.from(row)))];
       const measuredCharacters = rules && this.measureRows(text, characters, font, 0);
       const advances = new Map(
-        characters.map((character, index) => [
-          character,
-          measuredCharacters
-            ? measuredCharacters[index]!
-            : this.measure.measureText(character).width,
-        ]),
+        characters.map((character, index) => {
+          const width = measuredCharacters
+            ? measuredCharacters[index]
+            : this.measure.measureText(character).width;
+          return [character, finite(width) && width >= 0 ? width : size] as const;
+        }),
       );
       const advance = (character: string) => advances.get(character) ?? size;
       fullLines = reflowTextRows(
@@ -379,14 +515,23 @@ export class DomGlyphSlots {
         right - origin - indent,
         right - origin,
       );
-      widths = fullLines.map((row) => Array.from(row).reduce((sum, c) => sum + advance(c), 0));
+      widths = fullLines.map((row) =>
+        Array.from(row).reduce((sum, character) => sum + advance(character), 0),
+      );
     }
-    const lines = fullLines.length,
-      measured = Math.max(1, ...widths),
-      wrapWidth =
-        Math.max(1, ...widths.map((width, line) => width + (line === 0 ? indent : 0))) + allowance;
+    const lines = fullLines.length;
+    let measured = 1,
+      widest = -Infinity;
+    for (const [line, width] of widths.entries()) {
+      const value = finite(width) ? width : 0;
+      if (value > measured) measured = value;
+      const padded = value + (line === 0 ? indent : 0);
+      if (finite(padded) && padded > widest) widest = padded;
+    }
+    const wrapWidth = Math.max(1, widest === -Infinity ? 0 : widest) + allowance;
     const edge = widths.flatMap((width, line) => {
-      const x = width ? width + (line === 0 ? indent : 0) + allowance : 0;
+      const raw = width ? width + (line === 0 ? indent : 0) + allowance : 0,
+        x = finite(raw) ? raw : 0;
       return [`${x}px ${line * lineHeight}px`, `${x}px ${(line + 1) * lineHeight}px`];
     });
     const shape = `polygon(${wrapWidth}px 0,${edge.join(',')},${wrapWidth}px ${lines * lineHeight}px)`;
@@ -396,9 +541,11 @@ export class DomGlyphSlots {
     const lineTop = slot.vertical ? bounds.y : bounds.y - (lineHeight - size) / 2,
       textBottom = slot.vertical ? bounds.y + bounds.height : lineTop + lines * lineHeight,
       textRight = slot.vertical ? bounds.x + bounds.width : origin + wrapWidth * scale;
-    const metrics = this.measure.measureText('国'),
-      area = (metrics.fontBoundingBoxAscent || 0) + (metrics.fontBoundingBoxDescent || 0),
-      overhang = (slot.vertical ? 0 : Math.max(0, (area - lineHeight) / 2)) + HIGHLIGHT_ROOM;
+    const metrics: Partial<TextMetrics> = this.measure.measureText('国') ?? {},
+      ascent = finite(metrics.fontBoundingBoxAscent) ? metrics.fontBoundingBoxAscent : 0,
+      descent = finite(metrics.fontBoundingBoxDescent) ? metrics.fontBoundingBoxDescent : 0,
+      overhang =
+        (slot.vertical ? 0 : Math.max(0, (ascent + descent - lineHeight) / 2)) + HIGHLIGHT_ROOM;
     const left = Math.min(clip.x, Math.min(origin, bounds.x) - HIGHLIGHT_ROOM),
       top = Math.min(clip.y, lineTop - overhang);
     const frame = content.clipped
@@ -409,7 +556,10 @@ export class DomGlyphSlots {
           width: Math.max(clip.x + clip.width, textRight + HIGHLIGHT_ROOM) - left,
           height: Math.max(clip.y + clip.height, textBottom + overhang) - top,
         };
-    box.style.cssText = `position:absolute;left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px;overflow:${natural ? 'visible' : 'hidden'};pointer-events:none;z-index:${z}`;
+    box.style.cssText = `position:absolute;left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px;overflow:${natural ? 'visible' : 'hidden'};pointer-events:none;z-index:${finite(z) ? z : 0}`;
+    // A control moved to the native text end by follow() returns to its own place on show.
+    // cssText replaces the whole inline block, so this must follow it.
+    box.style.translate = '';
     let filter = '';
     const outline = content.outline;
     if (!overlay && ((family && atlasTint) || content.shadows.length || outline)) {
@@ -452,13 +602,26 @@ export class DomGlyphSlots {
           f.append(e);
           return e;
         };
-        const edgeX = (outline?.radiusX ?? 0) / scale,
-          edgeY = outline?.radiusY ?? 0;
+        // Malformed effects fall back to no offset, no radius and no colour instead of
+        // poisoning the filter region with NaN.
+        const passes = content.shadows
+            .filter((shadow) => shadow && typeof shadow === 'object')
+            .map((shadow, index) => ({
+              index,
+              x: finite(shadow.x) ? shadow.x : 0,
+              y: finite(shadow.y) ? shadow.y : 0,
+              color: finite(shadow.color) ? shadow.color : 0,
+              alpha: finite(shadow.alpha) ? shadow.alpha : 0,
+            })),
+          radiusX = finite(outline?.radiusX) && outline!.radiusX > 0 ? outline!.radiusX : 0,
+          radiusY = finite(outline?.radiusY) && outline!.radiusY > 0 ? outline!.radiusY : 0,
+          edgeX = radiusX / scale,
+          edgeY = radiusY;
         // A hanging first-row indent places glyphs left of the element's origin.
-        const minX = Math.min(0, indent, ...content.shadows.map((s) => s.x / scale)) - edgeX,
-          minY = Math.min(0, ...content.shadows.map((s) => s.y)) - edgeY,
-          maxX = Math.max(0, ...content.shadows.map((s) => s.x)) / scale + edgeX,
-          maxY = Math.max(0, ...content.shadows.map((s) => s.y)) + edgeY;
+        const minX = Math.min(0, indent, ...passes.map((s) => s.x / scale)) - edgeX,
+          minY = Math.min(0, ...passes.map((s) => s.y)) - edgeY,
+          maxX = Math.max(0, ...passes.map((s) => s.x)) / scale + edgeX,
+          maxY = Math.max(0, ...passes.map((s) => s.y)) + edgeY;
         f.setAttribute('filterUnits', 'userSpaceOnUse');
         f.setAttribute('x', String(minX - 1));
         f.setAttribute('y', String(minY - 1));
@@ -470,40 +633,44 @@ export class DomGlyphSlots {
           result: 'ink',
           values: `${((c >>> 16) & 255) / 255} 0 0 0 0 0 ${((c >>> 8) & 255) / 255} 0 0 0 0 0 ${(c & 255) / 255} 0 0 0 0 0 ${Math.max(0, Math.min(255, content.alpha)) / 255} 0`,
         });
-        for (const [i, shadow] of content.shadows.entries()) {
+        for (const pass of passes) {
           primitive('feOffset', {
             in: 'SourceAlpha',
-            dx: shadow.x / scale,
-            dy: shadow.y,
-            result: `offset-${i}`,
+            dx: pass.x / scale,
+            dy: pass.y,
+            result: `offset-${pass.index}`,
           });
           primitive('feFlood', {
-            'flood-color': `#${(shadow.color & 0xffffff).toString(16).padStart(6, '0')}`,
-            'flood-opacity': Math.max(0, Math.min(255, shadow.alpha)) / 255,
-            result: `color-${i}`,
+            'flood-color': `#${(pass.color & 0xffffff).toString(16).padStart(6, '0')}`,
+            'flood-opacity': Math.max(0, Math.min(255, pass.alpha)) / 255,
+            result: `color-${pass.index}`,
           });
           primitive('feComposite', {
-            in: `color-${i}`,
-            in2: `offset-${i}`,
+            in: `color-${pass.index}`,
+            in2: `offset-${pass.index}`,
             operator: 'in',
-            result: `shadow-${i}`,
+            result: `shadow-${pass.index}`,
           });
         }
         if (outline) {
           // A native edge surrounds the ink by its radii; dilation of the browser
           // glyph's alpha is the equivalent shape at the browser's glyph outline.
-          const columns = outline.radiusX * 2 + 1,
-            rows = outline.radiusY * 2 + 1;
-          if (outline.weights?.length === columns * rows)
+          const columns = Math.round(radiusX) * 2 + 1,
+            rows = Math.round(radiusY) * 2 + 1,
+            weights = outline.weights;
+          if (
+            weights?.length === columns * rows &&
+            Array.from(weights).every((weight) => finite(weight))
+          )
             // Native edges sum weighted coverage and clamp; filter results clamp the same way.
             // Kernel cells are native pixels, so their x spacing undoes the text's scaleX.
             primitive('feConvolveMatrix', {
               in: 'SourceAlpha',
               order: `${columns} ${rows}`,
-              kernelMatrix: outline.weights.join(' '),
+              kernelMatrix: Array.from(weights).join(' '),
               divisor: 1,
-              targetX: outline.radiusX,
-              targetY: outline.radiusY,
+              targetX: Math.round(radiusX),
+              targetY: Math.round(radiusY),
               edgeMode: 'none',
               kernelUnitLength: `${1 / scale} 1`,
               result: 'edge-shape',
@@ -516,8 +683,9 @@ export class DomGlyphSlots {
               result: 'edge-shape',
             });
           primitive('feFlood', {
-            'flood-color': `#${(outline.color & 0xffffff).toString(16).padStart(6, '0')}`,
-            'flood-opacity': Math.max(0, Math.min(255, outline.alpha)) / 255,
+            'flood-color': `#${((finite(outline.color) ? outline.color : 0) & 0xffffff).toString(16).padStart(6, '0')}`,
+            'flood-opacity':
+              (finite(outline.alpha) ? Math.max(0, Math.min(255, outline.alpha)) : 0) / 255,
             result: 'edge-color',
           });
           primitive('feComposite', {
@@ -529,7 +697,7 @@ export class DomGlyphSlots {
         }
         const merge = primitive('feMerge', {});
         for (const name of [
-          ...content.shadows.map((_, i) => `shadow-${i}`),
+          ...passes.map((pass) => `shadow-${pass.index}`),
           ...(outline ? ['edge'] : []),
           'ink',
         ]) {
@@ -545,41 +713,57 @@ export class DomGlyphSlots {
     // Reveal alpha and glyph colours belong to glyphs, not paragraph identity. Custom
     // highlight ranges preserve them without fragmenting text or changing wrapping.
     if (nodes.ink) this.clearInk(nodes.ink);
-    const inked = (g: TextGlyph) =>
-      g.alpha > 0 && (g.alpha < content.alpha || g.color !== content.color);
+    const inked = (glyph: TextGlyph) =>
+      finite(glyph.alpha) &&
+      glyph.alpha > 0 &&
+      (glyph.alpha < content.alpha || glyph.color !== content.color);
     if (
       !overlay &&
       typeof CSS !== 'undefined' &&
       CSS.highlights &&
       typeof Highlight !== 'undefined' &&
-      slot.glyphs.some(inked)
+      glyphs.some((entry) => inked(entry.glyph))
     ) {
       if (!nodes.ink) {
         const style = document.createElement('style');
         box.append(style);
         nodes.ink = {style, names: []};
       }
+      // Visual rows are presentation: a newline separates each pair of columns, so a row
+      // starts after the preceding displayed rows and their separators.
+      const starts: number[] = [];
+      if (newlines) {
+        let start = 0;
+        for (const row of node.data.split('\n')) {
+          starts.push(start);
+          start += row.length + 1;
+        }
+      }
       const rules: string[] = [];
       let offset = 0,
         previousLine = firstLine;
-      for (const g of slot.glyphs) {
-        if (newlines) offset = Math.min(node.length, offset + g.line - previousLine);
-        previousLine = g.line;
-        const length =
-          g.alpha > 0 && (!g.clip || (g.clip.width > 0 && g.clip.height > 0))
-            ? (g.text?.length ?? 0)
-            : Array.from(g.text ?? '').length,
-          end = Math.min(node.length, offset + length);
-        if (inked(g) && end > offset) {
+      for (const entry of glyphs) {
+        const glyph = entry.glyph;
+        if (newlines && entry.line !== previousLine) {
+          const line = Math.min(fullLines.length - 1, Math.max(0, entry.line - firstLine));
+          offset = Math.min(node.length, starts[line] ?? offset);
+        }
+        previousLine = entry.line;
+        // The node holds the glyph's text when revealed and one space per code point
+        // otherwise, so the range length follows the same form.
+        const length = revealed(glyph) ? entry.text.length : Array.from(entry.text).length,
+          end = Math.max(offset, Math.min(node.length, offset + length));
+        if (inked(glyph) && end > offset) {
           const range = document.createRange(),
             name = `game-ink-${++nextInk}`;
           range.setStart(node, offset);
           range.setEnd(node, end);
           CSS.highlights.set(name, new Highlight(range));
           nodes.ink.names.push(name);
-          const c = g.color;
+          const c = glyph.color,
+            alpha = Math.min(1, Math.max(0, glyph.alpha / content.alpha));
           rules.push(
-            `.game-glyph-slots [data-game-text]::highlight(${name}){color:rgb(${(c >>> 16) & 255} ${(c >>> 8) & 255} ${c & 255}/${g.alpha / content.alpha})}`,
+            `.game-glyph-slots [data-game-text]::highlight(${name}){color:rgb(${(c >>> 16) & 255} ${(c >>> 8) & 255} ${c & 255}/${alpha})}`,
           );
         }
         offset = end;
@@ -594,7 +778,10 @@ export class DomGlyphSlots {
       text.style.height = `${Math.max(bounds.height, measured)}px`;
       text.style.top = `${bounds.y - frame.y}px`;
       text.style.lineHeight = `${bounds.width}px`;
-      text.style.transform = `scaleY(${Math.min(1, bounds.height / measured)})`;
+      // Columns are placed by their x offsets, so a hanging first-row indent is meaningless.
+      text.style.textIndent = '0px';
+      const squeeze = measured > 0 ? bounds.height / measured : 1;
+      text.style.transform = `scaleY(${finite(squeeze) && squeeze > 0 ? Math.min(1, squeeze) : 1})`;
       text.style.filter = '';
       text.style.opacity = overlay ? '1' : String(Math.min(255, content.alpha) / 255);
     }
@@ -611,11 +798,28 @@ export class DomGlyphSlots {
   follow(followerId: string, leaderId: string): void {
     const leader = this.nodes.get(leaderId),
       follower = this.nodes.get(followerId),
-      last = this.buffers
-        .get(leaderId)
-        ?.filter((g) => g.alpha > 0 && g.text && g.width > 0 && g.height > 0)
-        .at(-1);
-    if (!leader || !follower || !last || leader.box.hidden || follower.box.hidden) return;
+      buffer = this.buffers.get(leaderId);
+    if (!leader || !follower || !Array.isArray(buffer)) return;
+    let last: TextGlyph | undefined;
+    for (let index = buffer.length - 1; index >= 0; index--) {
+      const glyph = buffer[index];
+      if (
+        glyph &&
+        finite(glyph.alpha) &&
+        glyph.alpha > 0 &&
+        glyph.text &&
+        finite(glyph.x) &&
+        finite(glyph.y) &&
+        finite(glyph.width) &&
+        finite(glyph.height) &&
+        glyph.width > 0 &&
+        glyph.height > 0
+      ) {
+        last = glyph;
+        break;
+      }
+    }
+    if (!last || leader.box.hidden || follower.box.hidden) return;
     const {node} = leader;
     if (!node.length) return;
     const end = node.length,
@@ -623,13 +827,16 @@ export class DomGlyphSlots {
       range = document.createRange();
     range.setStart(node, start);
     range.setEnd(node, end);
+    if (typeof range.getClientRects !== 'function') return;
+    if (typeof this.element.getBoundingClientRect !== 'function') return;
     const rect = Array.from(range.getClientRects()).at(-1),
       layer = this.element.getBoundingClientRect(),
       sx = layer.width / this.width,
       sy = layer.height / this.height;
-    if (!rect || !(sx > 0) || !(sy > 0)) return;
+    if (!rect || !(sx > 0) || !(sy > 0) || !finite(sx) || !finite(sy)) return;
     const dx = (rect.right - layer.left) / sx - (last.x + last.width),
       dy = ((rect.top + rect.bottom) / 2 - layer.top) / sy - (last.y + last.height / 2);
+    if (!finite(dx) || !finite(dy)) return;
     follower.box.style.translate = `${dx}px ${dy}px`;
     // A clipped follower must not be cut off by its native bounds after moving.
     follower.box.style.overflow = 'visible';
@@ -645,10 +852,11 @@ export class DomGlyphSlots {
     spacing: number,
     vertical = false,
   ): number[] | null {
+    if (typeof this.element.getBoundingClientRect !== 'function') return null;
     const layer = this.element.getBoundingClientRect(),
       scale = layer.width / this.width,
       box = text.parentElement;
-    if (vertical || !box || !(scale > 0)) return null;
+    if (vertical || !box || !(scale > 0) || !finite(scale)) return null;
     // Same element, classes and ancestors as the text, so reader selectors match it.
     const probe = (this.probe ??= document.createElement('span'));
     probe.className = text.className;
@@ -670,27 +878,45 @@ export class DomGlyphSlots {
     try {
       return rows.map((row) => {
         probe.textContent = row;
-        return row ? probe.getBoundingClientRect().width / scale : 0;
+        if (!row || typeof probe.getBoundingClientRect !== 'function') return 0;
+        const width = probe.getBoundingClientRect().width / scale;
+        return finite(width) && width > 0 ? width : 0;
       });
     } finally {
       probe.remove();
     }
   }
+  /** Hides a slot's box and drops its highlight ranges. */
+  private reset(nodes: GlyphNode): void {
+    nodes.box.hidden = true;
+    if (nodes.ink) this.clearInk(nodes.ink);
+    for (const highlight of nodes.highlights.splice(0)) highlight.remove();
+  }
   private clearInk(ink: InkHighlights): void {
-    for (const name of ink.names) CSS.highlights.delete(name);
+    const highlights = typeof CSS === 'undefined' ? undefined : CSS.highlights;
+    for (const name of ink.names) highlights?.delete(name);
     ink.names.length = 0;
     ink.style.textContent = '';
   }
   /** Paint range rectangles as siblings of the filtered glyphs. Native selection
    * backgrounds are tinted with the font and can become black during animation. */
   private paintSelection(): void {
+    if (typeof this.element.getBoundingClientRect !== 'function') return;
     const selection = document.getSelection(),
       layer = this.element.getBoundingClientRect(),
       sx = layer.width / this.width,
       sy = layer.height / this.height;
     for (const {box, node, highlights} of this.nodes.values()) {
       const rectangles: DOMRect[] = [];
-      if (selection && !selection.isCollapsed && !box.hidden && !box.inert && sx > 0 && sy > 0) {
+      if (
+        selection &&
+        !selection.isCollapsed &&
+        !box.hidden &&
+        !box.inert &&
+        sx > 0 &&
+        sy > 0 &&
+        typeof box.getBoundingClientRect === 'function'
+      ) {
         for (let i = 0; i < selection.rangeCount; i++) {
           const selected = selection.getRangeAt(i);
           if (!selected.intersectsNode(node)) continue;
@@ -698,6 +924,7 @@ export class DomGlyphSlots {
           range.selectNodeContents(node);
           if (selected.startContainer === node) range.setStart(node, selected.startOffset);
           if (selected.endContainer === node) range.setEnd(node, selected.endOffset);
+          if (typeof range.getClientRects !== 'function') continue;
           rectangles.push(
             ...Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0),
           );
@@ -721,10 +948,10 @@ export class DomGlyphSlots {
   retain(ids: ReadonlySet<string>, buffers: ReadonlySet<string> = ids): void {
     for (const [id, n] of this.nodes) {
       if (!buffers.has(id)) {
-        if (n.ink) this.clearInk(n.ink);
+        this.reset(n);
         n.box.remove();
         this.nodes.delete(id);
-      } else if (!ids.has(id)) n.box.hidden = true;
+      } else if (!ids.has(id)) this.reset(n);
     }
     for (const id of this.buffers.keys()) if (!buffers.has(id)) this.buffers.delete(id);
   }
@@ -734,7 +961,8 @@ export class DomGlyphSlots {
   dispose(): void {
     document.removeEventListener('selectionchange', this.queueSelection);
     document.removeEventListener('copy', this.copy);
-    cancelAnimationFrame(this.selectionFrame);
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.selectionFrame);
+    this.selectionFrame = 0;
     this.clear();
     this.element.remove();
   }
