@@ -1848,9 +1848,19 @@ export class SiglusVm {
             frame.pendingRetForm = retForm;
             let result: Argument | undefined;
             try {
+              // Native 1.1.141.3 slot dispatcher 0x680060 reads the slot form
+              // dword ([ecx+4] at 0x68008d) and routes form 0x14 (20, string)
+              // to the string dispatcher 0x55e150 (call at 0x6800ec; member 6
+              // cnt at 0x55e249) regardless of the last scalar stored through
+              // the port's untyped local store (anemoi __ui_thumbnail_list:319
+              // assigns int 0 to a form-20 local, :320 calls .6 on it).
               const handled =
-                typeof receiver === 'string'
-                  ? this.stringCommand(receiver, member, args)
+                typeof receiver === 'string' || (form === 20 && !Array.isArray(receiver))
+                  ? this.stringCommand(
+                      typeof receiver === 'string' ? receiver : String(receiver ?? ''),
+                      member,
+                      args,
+                    )
                   : this.services.command(command);
               result =
                 handled && typeof handled === 'object' && 'then' in handled
