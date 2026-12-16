@@ -7881,7 +7881,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-saved-elapsed-frozen",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-dom-skip.ts",
     area: "webgl-p6-dirty-loop",
     description: "Saved-elapsed (frozen) clocks must not need continuous frames: liveElapsed returns undefined for staged clocks",
     target: "  if (savedElapsed !== undefined) return undefined;",
@@ -7889,7 +7889,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-intevent-finish-boundary",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-dom-skip.ts",
     area: "webgl-p6-dirty-loop",
     description: "A mode-0 intEvent is settled at t == duration (native finish gate 0x5d3d70), not only past it",
     target: "    if (t >= event.duration) return false;",
@@ -7897,7 +7897,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-waapi-infinite",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-dom-skip.ts",
     area: "webgl-p6-dirty-loop",
     description: "Infinite-iteration WAAPI events need continuous frames forever",
     target: "  if (!Number.isFinite(iterations)) return true;",
@@ -7905,7 +7905,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-tuple-boundary",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-dom-skip.ts",
     area: "webgl-p6-dirty-loop",
     description: "A tuple channel settles at elapsed == duration+delay, not only past it",
     target: "  return elapsed !== undefined && elapsed < duration + delay;",
@@ -7913,7 +7913,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-weather-mode",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-dom-skip.ts",
     area: "webgl-p6-dirty-loop",
     description: "Weather with mode != 0 needs continuous frames; inverted gate paints weather only when off",
     target: "  if (object.weather && object.weather.mode !== 0) return true;",
@@ -7921,7 +7921,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-gan-finite-total-boundary",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-dom-skip.ts",
     area: "webgl-p6-masks-gan",
     description: "A finite GAN settles once its elapsed reaches the sequence total (tick 0x69243c), not past it",
     target: "      if (total > 0 && objectGanElapsed(gan, now) < total) return true;",
@@ -7929,7 +7929,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-gan-looping-frames",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-dom-skip.ts",
     area: "webgl-p6-masks-gan",
     description: "A looping GAN with a loaded frame table wraps modulo its total forever (idiv at 0x6924a7)",
     target: "    if (frames?.length) {\n      if (gan.loop) return true;",
@@ -7937,7 +7937,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-scene-quake-active",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-dom-skip.ts",
     area: "webgl-p6-live-quakes",
     description: "An evaluated scene with an active quake needs continuous frames",
     target: "  if (scene.quake?.active) return true;",
@@ -7961,7 +7961,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-mask-xevent",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-dom-skip.ts",
     area: "webgl-p6-masks-gan",
     description: "Live mask xEvent currents keep the dirty loop ticking while they run",
     target: "      (source.xEvent && siglusIntEventNeedsContinuousFrames(source.xEvent, now)) ||\n      (source.yEvent && siglusIntEventNeedsContinuousFrames(source.yEvent, now))",
@@ -7969,7 +7969,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-loop-double-schedule",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-dom-skip.ts",
     area: "webgl-p6-dirty-loop",
     description: "The frame loop must not schedule a second tick while one is already pending",
     target: "  if (state.webglFrameHandle !== undefined || state.webglDisposed) return;",
@@ -8001,7 +8001,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.owned-mask-gate",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-zorder.ts",
     area: "webgl-p6-dom-skip",
     description: "A masked sprite stays DOM-owned until its mask graphic is decoded",
     target: "  if (object.mask !== undefined && assets?.maskAvailable !== true) return false;",
@@ -8009,7 +8009,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.owned-gan-gate-invert",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-zorder.ts",
     area: "webgl-p6-dom-skip",
     description: "A GAN sprite is GPU-owned only when its frame table is loaded, not the inverse",
     target: "  if ((object.gan?.file || object.gan?.sequence !== undefined) && assets?.ganAvailable !== true)",
@@ -8017,7 +8017,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.owned-pattern-cycle",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-zorder.ts",
     area: "webgl-p6-dom-skip",
     description: "Pattern-cycle objects stay DOM-owned (WAAPI), never GPU-owned",
     target: "  if (object.patternCycle) return false;",
@@ -8025,7 +8025,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.owned-ch90-gate",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-zorder.ts",
     area: "webgl-p6-dom-skip",
     description: "ch:90 step-sequence objects stay DOM-owned, never GPU-owned",
     target: "  if (object.intEvents?.has('ch:90')) return false;",
@@ -8033,15 +8033,15 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.owned-tone-gate-invert",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-zorder.ts",
     area: "webgl-p6-dom-skip",
     description: "A tone-curved sprite stays DOM-owned when no LUT is uploaded (toneAvailable !== true)",
-    target: "    toneCurveAvailable !== true",
-    replacement: "    toneCurveAvailable !== false",
+    target: "toneCurveAvailable !== true",
+    replacement: "toneCurveAvailable !== false",
   },
   {
     id: "p6live.dom-skip-failed-gate",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-dom-skip.ts",
     area: "webgl-p6-dom-skip",
     description: "DOM paints may be skipped only while the presenter is live and not in failed fallback",
     target: "  return !!state?.webglPresenter && !state.webglDisposed && !state.webglFailed;",
@@ -8073,7 +8073,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.zorder-barrier-first-dom",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-zorder.ts",
     area: "webgl-p6-zorder",
     description: "The hybrid barrier is the FIRST DOM-owned object in draw order (comparator 0x6143c0), not the first GL one",
     target: "  const barrierIndex = entries.findIndex((entry) => !entry.glOwned);",
@@ -8081,7 +8081,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.zorder-tuple-or-sequence",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-zorder.ts",
     area: "webgl-p6-zorder",
     description: "GL-below-barrier needs both sequence position AND (order,layer) tuple strictly below the barrier",
     target: "    if (index < barrierIndex && tupleCmp < 0) glBelowBarrier.push(entry.object);",
@@ -8089,7 +8089,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.zorder-childsort-descending",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-zorder.ts",
     area: "webgl-p6-zorder",
     description: "childSortType 1 parents sort children by descending z first, like orderedObjects",
     target: "        (childSortType === 1 ? (b.object.z ?? 0) - (a.object.z ?? 0) : 0) ||",
@@ -8097,7 +8097,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.zorder-invisible-filter",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-zorder.ts",
     area: "webgl-p6-zorder",
     description: "Invisible objects (and their subtrees) never participate in the hybrid partition",
     target: "      .filter((sibling) => sibling.object.visible !== false)",
@@ -8105,7 +8105,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.zorder-barrier-tuple-order",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-zorder.ts",
     area: "webgl-p6-zorder",
     description: "The hybrid barrier tuple is (order, layer) in that order, never swapped",
     target: "  const barrier: readonly [number, number] | undefined = barrierEntry\n    ? Object.freeze([barrierEntry.order, barrierEntry.layer] as const)",
@@ -8113,7 +8113,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.zorder-wrapper-not-barrier",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-zorder.ts",
     area: "webgl-p6-zorder",
     description: "An empty visual wrapper is neither GL-owned nor a barrier; inverting makes real DOM layers GL-owned",
     target: "  return !siglusStageObjectHasVisualContent(object);",
@@ -12319,7 +12319,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'midtrans.pause-repeat-resets-instant',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-dom-skip.ts',
     area: 'player/mid-transition-equivalence',
     description:
       'Reset the pause instant on a repeated pause instead of keeping the original freeze point 0x630f6c clock',
@@ -12328,7 +12328,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'midtrans.pause-span-dropped',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-dom-skip.ts',
     area: 'player/mid-transition-equivalence',
     description: 'Drop the paused span on resume so GPU clocks jump by the whole pause duration',
     target: 'state.webglPauseOffset = (state.webglPauseOffset ?? 0) + span;',
@@ -12336,7 +12336,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'midtrans.adjusted-now-unpins',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-dom-skip.ts',
     area: 'player/mid-transition-equivalence',
     description: 'Stop pinning the presenter clock at the pause instant while paused',
     target:
@@ -14155,7 +14155,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.capture-limit-layer',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-zorder.ts',
     area: 'webgl/capture-limit',
     description: 'Capture limit is inclusive at the limit tuple (order == limit && layer <= limit layer, mirroring the DOM include in captureStage and the capture writer order 0x66ce20); making the layer arm exclusive drops at-limit sprites from the GL base',
     target: 'return order < limit[0] || (order === limit[0] && layer <= limit[1]);',
@@ -14163,7 +14163,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.capture-prune-children',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-zorder.ts',
     area: 'webgl/capture-limit-nested',
     description: 'The GL capture limit prunes recursively so a child above the limit is excluded under a below-limit parent (DOM include parity); keeping children unpruned leaks above-limit nested sprites into captures',
     target: 'const kept = pruneForLimit(child);',
@@ -14171,7 +14171,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.barrier-tuple-layer',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-zorder.ts',
     area: 'webgl/hybrid-barrier-tuple',
     description: 'A GL sprite exactly at the barrier (order, layer) is at-or-above and withheld (comparator 0x6143c0 draw records); making the layer arm exclusive lets a same-tuple duplicate draw behind the DOM layer and vanish under it',
     target: 'return order > barrier[0] || (order === barrier[0] && layer >= barrier[1]);',
@@ -14179,7 +14179,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.partition-index-arm',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-zorder.ts',
     area: 'webgl/hybrid-barrier-sequence',
     description: 'GL-safe requires BOTH sequence position before the barrier and a strictly lower (order, layer) tuple (depth-first native sequence, comparator 0x6143c0); dropping the index arm draws below-tuple sprites that flatten after a DOM subtree',
     target: 'if (index < barrierIndex && tupleCmp < 0) glBelowBarrier.push(entry.object);',
@@ -14211,7 +14211,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.mask-unresolved',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-zorder.ts',
     area: 'webgl/mask-ownership',
     description: 'A masked sprite without a decoded mask graphic stays DOM-owned (CSS mask viewport, mask currents from eval leaf 0x5d3d40); unlocking it draws the sprite unmasked on GPU',
     target: 'if (object.mask !== undefined && assets?.maskAvailable !== true) return false;',
@@ -14219,7 +14219,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.finite-gan-boundary',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-dom-skip.ts',
     area: 'webgl/gan-settle',
     description: 'A finite GAN settles exactly at its sequence total (tick 0x69243c rests on the last frame; looping wraps via idiv at 0x6924a7); keeping it live at the total schedules redundant rAF ticks forever at the boundary',
     target: 'if (total > 0 && objectGanElapsed(gan, now) < total) return true;',
@@ -14251,7 +14251,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.childsort-descending',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-zorder.ts',
     area: 'webgl/hybrid-childsort',
     description: 'Children of a childSortType 1 parent draw in descending z order before the (order, layer, slot) keys (comparator 0x6143c0); ascending z inverts the subtree in both GL and DOM fallback sets',
     target: '(childSortType === 1 ? (b.object.z ?? 0) - (a.object.z ?? 0) : 0) ||',
@@ -14259,7 +14259,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.int-event-boundary',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-dom-skip.ts',
     area: 'webgl/int-event-settle',
     description: 'A mode-0 intEvent is finished (base current) once truncated elapsed minus delay reaches duration (eval leaf 0x5d3d40 mode-0 gate at 0x5d3d70); keeping the exact boundary live spins the dirty loop one tick past settle',
     target: 'if (t >= event.duration) return false;',

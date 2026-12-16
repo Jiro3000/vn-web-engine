@@ -387,6 +387,14 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   // modules (zero blind spots).
   const displayWebglEffectsSrc = loadExtracted('display-webgl-effects.ts');
   const displayWebglMasksGanSrc = loadExtracted('display-webgl-masks-gan.ts');
+  // Phase 10 slice 03: the hybrid DOM/GL z-order barrier classifier
+  // and the DOM-skip placeholder lifecycle / presenter clock /
+  // dirty-loop scheduling moved out of display-webgl.ts into focused
+  // leaves (re-exported by display-webgl.ts); loaded here so the
+  // presenter credit below corroborates all seven modules (zero
+  // blind spots).
+  const displayWebglZorderSrc = loadExtracted('display-webgl-zorder.ts');
+  const displayWebglDomSkipSrc = loadExtracted('display-webgl-dom-skip.ts');
   // WebGL2 presenter subtree (Phase 5 slice 12): display-webgl.ts reaches
   // the stage through webgl/composer.ts (batched GL compositor) fed by
   // webgl/frame-clock.ts snapshots, with shaders/texture-cache/transforms
@@ -852,6 +860,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       displayWebglQuakesSrc.includes('export function siglusResolveWebGlLiveQuakes(') ||
       displayWebglEffectsSrc.includes('export function siglusResolveWebGlLiveStageEffects(') ||
       displayWebglMasksGanSrc.includes('export function siglusWebGlLiveAssetsFor(') ||
+      displayWebglZorderSrc.includes('export function partitionSiglusHybridZOrder(') ||
+      displayWebglDomSkipSrc.includes('export function siglusSceneNeedsContinuousFrames(') ||
       webglPresenterSeen)
   ) {
     // disp (root 6): object rendering delegates to scene-runner.ts, whose

@@ -1463,6 +1463,8 @@ function auditStateContracts(sources) {
           sources.displayWebglQuakes ||
           sources.displayWebglEffects ||
           sources.displayWebglMasksGan ||
+          sources.displayWebglZorder ||
+          sources.displayWebglDomSkip ||
           sources.displayMessageFlow)
       ) {
         // Mask/filter fields extracted to display-masks.ts, G00
@@ -1497,6 +1499,8 @@ function auditStateContracts(sources) {
           sources.displayWebglQuakes,
           sources.displayWebglEffects,
           sources.displayWebglMasksGan,
+          sources.displayWebglZorder,
+          sources.displayWebglDomSkip,
           sources.displayMessageFlow,
           sources.displayQuake,
         ].filter(Boolean)) {
@@ -1780,6 +1784,17 @@ const sources = {
   displayWebglEffects: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl-effects.ts'), 'utf8'),
   displayWebglMasksGan: fs.readFileSync(
     path.join(SIGLUS_DIR, 'display-webgl-masks-gan.ts'),
+    'utf8',
+  ),
+  // Phase 10 slice 03: hybrid DOM/GL z-order barrier classification
+  // and barrier-aware scene rendering, plus the DOM-skip placeholder
+  // lifecycle / presenter clock / dirty-loop scheduling, extracted
+  // from display-webgl.ts into focused leaves (re-exported by
+  // display-webgl.ts); loaded so their state-field reads/writes stay
+  // counted instead of escaping as blind spots.
+  displayWebglZorder: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl-zorder.ts'), 'utf8'),
+  displayWebglDomSkip: fs.readFileSync(
+    path.join(SIGLUS_DIR, 'display-webgl-dom-skip.ts'),
     'utf8',
   ),
   // WebGL2 presenter modules (Phase 5 slice 12): loaded so their shader,

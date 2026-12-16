@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-16T06:48:01.457Z",
+  "generatedAt": "2026-12-16T07:06:14.607Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -94,11 +94,13 @@
     "src/engines/siglus/display-quake.ts": "61f8debcd52548b3f574a58c826d4b66338c5956def732da8bde13f89a71a918",
     "src/engines/siglus/display-stage.ts": "293bea702754e091ffff0b95ab469977e0eea9e5e7f398bd076a00669823d12b",
     "src/engines/siglus/display-ui.ts": "d489c2140a724651e3ae6d549341b6fff7674303ca1ca0d4c4aa768f53b0260c",
+    "src/engines/siglus/display-webgl-dom-skip.ts": "c6d7100df62585fd9941df004f9d09d13aa124818ca4b017c7b4407fa11f2d33",
     "src/engines/siglus/display-webgl-effects.ts": "8941a225f47af578f8229ec44f5624399adb998bf40bc31fc809c8a176182d9a",
     "src/engines/siglus/display-webgl-masks-gan.ts": "e0de723be138ef24083d582eb84c57789d90c8bc4b2d8600ffebf7b909bd3538",
     "src/engines/siglus/display-webgl-quakes.ts": "d35e1b3ff8736ab744bba22166aa57c0481162e2068867c0ec50965214211d5e",
     "src/engines/siglus/display-webgl-wipes.ts": "9c450f768c7d10e01a5833db540ad1c3b1f633f6d520973d33fa72bf81cbde14",
-    "src/engines/siglus/display-webgl.ts": "a74cd821d0527a403a34fd22b38f3f226ac51aecf3fdfbbfb04fb2a56d399c9d",
+    "src/engines/siglus/display-webgl-zorder.ts": "6d7d4e0114930d041cfe872c0384a60f3ad7a2ce5b800318d09929ed12b39b09",
+    "src/engines/siglus/display-webgl.ts": "3ca347f81fe4928529d2b50a2f339d90ee2d2d04b95fd477b1dbb44015b2d39f",
     "src/engines/siglus/display.ts": "46db0b44b3aa761fe6960c83143578ee84d4cb99df82a667ae013a6adfe3ec66",
     "src/engines/siglus/flick.ts": "7018336e608f3ee78f5a9ae977b53c160a100629f0757f65de0c5123530b9e79",
     "src/engines/siglus/frame-actions.ts": "7e9513328f5eed9b7bda1cc4b15e72da101491aebf6a0a6b30c59e055515309b",
