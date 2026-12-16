@@ -10,9 +10,11 @@
  * evaluated stage scene (background + plain sprite objects) into a
  * canvas behind those DOM layers, and the DOM sprite canvases the
  * GPU actually drew are hidden until the next present. Live quake
- * resolution lives in display-webgl-quakes.ts and the GPU wipe
- * session drive in display-webgl-wipes.ts; both are re-exported
- * here unchanged.
+ * resolution lives in display-webgl-quakes.ts, the GPU wipe
+ * session drive in display-webgl-wipes.ts, live stage/screen
+ * effect resolution in display-webgl-effects.ts and live
+ * mask/GAN asset resolution in display-webgl-masks-gan.ts; all
+ * are re-exported here unchanged.
  *
  * Mode selection (`compositorMode: 'auto' | 'webgl2' | 'dom'`):
  * - An explicit URL/global override wins over the option, for
@@ -148,19 +150,13 @@ import type {GanFrame} from '../../formats/siglus/gan.js';
 import type {SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
 import type {SiglusObjectMaskEntry} from './display-masks.js';
 import {
-  evalObjectIntEvent,
   objectGanElapsed,
   type DrawObject,
   type Graphic,
   type ObjectIntEvent,
   type ScreenEffectState,
 } from './object-events.js';
-import {
-  siglusEffectColorByte,
-  type RangedEffect,
-  type SiglusStageEffectSlot,
-} from './screen-effects.js';
-import type {WipeRange} from './syscom-state.js';
+import type {RangedEffect, SiglusStageEffectSlot} from './screen-effects.js';
 import {evaluateSiglusSceneFrame, siglusGanSequenceKey} from './webgl/frame-clock.js';
 import {
   siglusQuakeProjectStagePoint,
@@ -170,7 +166,6 @@ import {
 import {
   SiglusWebGl2Compositor,
   type SiglusComposerMaskRef,
-  type SiglusComposerRangedEffect,
   type SiglusComposerStats,
   type SiglusComposerTextureRef,
 } from './webgl/composer.js';
@@ -201,11 +196,27 @@ import {
   type SiglusLiveWebGlWipe,
   type SiglusWebGlWipeRequest,
 } from './display-webgl-wipes.js';
+import {
+  siglusMarkWebGlStageEffectsDirty,
+  siglusResolveWebGlLiveStageEffects,
+  type SiglusWebGlLiveStageEffects,
+} from './display-webgl-effects.js';
+import {
+  siglusMarkWebGlMasksDirty,
+  siglusWebGlLiveAssetsFor,
+  siglusWebGlLiveMaskSources,
+  siglusWebGlMaskGraphicFor,
+  type SiglusWebGlLiveAssetState,
+  type SiglusWebGlSpriteAssets,
+} from './display-webgl-masks-gan.js';
 
-// Live quake resolution (display-webgl-quakes.ts) and the GPU wipe
-// session drive (display-webgl-wipes.ts) live in focused leaf
-// modules; every symbol they own is re-exported here unchanged so
-// existing display-webgl.js / display.js imports keep working.
+// Live quake resolution (display-webgl-quakes.ts), the GPU wipe
+// session drive (display-webgl-wipes.ts), live stage/screen
+// effect resolution (display-webgl-effects.ts) and live mask/GAN
+// asset resolution (display-webgl-masks-gan.ts) live in focused
+// leaf modules; every symbol they own is re-exported here
+// unchanged so existing display-webgl.js / display.js imports
+// keep working.
 export {
   siglusMarkWebGlQuakesDirty,
   siglusQuakesNeedContinuousFrames,
@@ -227,6 +238,21 @@ export type {
   SiglusWebGlWipeRequest,
   SiglusWebGlWipeSettleReason,
 } from './display-webgl-wipes.js';
+export {
+  siglusMarkWebGlStageEffectsDirty,
+  siglusResolveWebGlLiveStageEffects,
+} from './display-webgl-effects.js';
+export type {SiglusWebGlLiveStageEffects} from './display-webgl-effects.js';
+export {
+  siglusMarkWebGlMasksDirty,
+  siglusWebGlLiveAssetsFor,
+  siglusWebGlLiveMaskSources,
+  siglusWebGlMaskGraphicFor,
+} from './display-webgl-masks-gan.js';
+export type {
+  SiglusWebGlLiveAssetState,
+  SiglusWebGlSpriteAssets,
+} from './display-webgl-masks-gan.js';
 
 export type SiglusCompositorMode = 'auto' | 'webgl2' | 'dom';
 export type SiglusResolvedCompositorMode = 'webgl2' | 'dom';
@@ -344,76 +370,6 @@ export function siglusIsWebGlOwnedSprite(
   if (!('image' in frame) || !frame.image) return false;
   if (!(frame.width > 0) || !(frame.height > 0)) return false;
   return true;
-}
-
-/**
- * Live-asset availability for the ownership predicate: whether the
- * object's mask graphic is decoded (so the shader mask stage can be
- * fed) and whether its GAN frame table is loaded (so the frame
- * clock can select frames on the unified GPU clock).
- */
-export interface SiglusWebGlSpriteAssets {
-  readonly maskAvailable?: boolean;
-  readonly ganAvailable?: boolean;
-}
-
-/** Live mask/GAN asset sources a display state may carry. */
-export interface SiglusWebGlLiveAssetState {
-  readonly masks?: ReadonlyMap<number, SiglusMaskSource>;
-  readonly objectMasks?: ReadonlyMap<number, SiglusObjectMaskEntry>;
-  readonly maskGraphics?: ReadonlyMap<string, Graphic>;
-  readonly ganSequences?: ReadonlyMap<string, readonly GanFrame[]>;
-}
-
-/**
- * Effective mask sources for one present: the explicit `masks` map
- * when the host carries one, else the live display-masks entries
- * (`objectMasks`, whose {name, x, y, xEvent, yEvent} shape feeds the
- * frame clock's mask evaluation verbatim — native mask intEvent
- * currents, eval leaf 0x5d3d40).
- */
-export function siglusWebGlLiveMaskSources(
-  state: SiglusWebGlLiveAssetState | null | undefined,
-): ReadonlyMap<number, SiglusMaskSource> | undefined {
-  return state?.masks ?? state?.objectMasks;
-}
-
-/**
- * Decoded mask graphic for one mask name from `maskGraphics`
- * (exact-name hit first, then the lowercase key the display-masks
- * loader stashes), or undefined when the mask graphic is not
- * decoded yet — the sprite then stays DOM-owned (CSS mask).
- */
-export function siglusWebGlMaskGraphicFor(
-  state: SiglusWebGlLiveAssetState | null | undefined,
-  name: string,
-): Graphic | undefined {
-  if (!state?.maskGraphics || !name) return undefined;
-  return state.maskGraphics.get(name) ?? state.maskGraphics.get(name.toLowerCase());
-}
-
-/**
- * Live-asset availability for one object on one state: a mask is
- * available when its slot entry names a decoded mask graphic; a GAN
- * is available when its sequence frame table is loaded (keyed by
- * `siglusGanSequenceKey(file, sequence)`). Both sides of the GL/DOM
- * ownership decision consult this helper so they can never disagree.
- */
-export function siglusWebGlLiveAssetsFor(
-  state: SiglusWebGlLiveAssetState | null | undefined,
-  object: DrawObject,
-): SiglusWebGlSpriteAssets {
-  let maskAvailable = false;
-  if (object.mask !== undefined) {
-    const entry = siglusWebGlLiveMaskSources(state)?.get(object.mask);
-    maskAvailable = !!entry?.name && !!siglusWebGlMaskGraphicFor(state, entry.name);
-  }
-  let ganAvailable = false;
-  const gan = object.gan;
-  if (gan?.file && gan.sequence !== undefined) {
-    ganAvailable = !!state?.ganSequences?.get(siglusGanSequenceKey(gan.file, gan.sequence))?.length;
-  }
-  return {maskAvailable, ganAvailable};
 }
 
 /** Minimal liveness shape checked by both DOM builders before skipping a paint. */
@@ -1909,241 +1865,6 @@ export function startWebGlFrameLoop(state: SiglusDisplayWebGlState): void {
     state.webglFrameHandle = requestFrame(tick);
   } catch {
     state.webglFrameHandle = undefined;
-  }
-}
-
-// --- Live stage/screen effects (70.* / 38.* / 65.1.*) -----------------------
-//
-// Native composition: the ranged gate at 0x61fe60..0x61fea0 tests each
-// draw record's (order, layer) (+0x120/+0x124) against a front slot's
-// begin/end pair (+0x308/+0x30c/+0x310/+0x314) with signed jl/jg and
-// inclusive endpoints; in-range records fold through compose leaf
-// 0x637ef0 (call at 0x61fead) — screen-blend mono/reverse/bright/dark
-// (0x6380b1..), rate-weighted tint via signed idiv (0x6381a6, skipped
-// when both rates are zero at the je on 0x638185), saturating adds
-// (cmova at 0x63827b), and the x/y position fold. The screen pass
-// (caller 0x620040, screen records via 0x61fee0) applies 70.* slots to
-// every record, then the EXCALL pass applies 65.1.* front slots only
-// while [0xae1a54]+0x868 is set (gate 0x62036b, set by alloc 0x5cb6e9).
-// The frame clock implements exactly that fold per quad; this resolver
-// feeds it the live slots and hands the composer only the resolved
-// ranged entries the frame clock could not range-gate (predicate-only
-// effects), so every slot applies exactly once.
-
-const EFFECT_PROP_KEYS = [
-  'x',
-  'y',
-  'z',
-  'mono',
-  'reverse',
-  'bright',
-  'dark',
-  'colorR',
-  'colorG',
-  'colorB',
-  'colorRate',
-  'addR',
-  'addG',
-  'addB',
-] as const satisfies readonly (keyof ScreenEffectState)[];
-
-const FULL_WIPE_RANGE: WipeRange = {
-  startOrder: -2147483648,
-  startLayer: -2147483648,
-  endOrder: 2147483647,
-  endLayer: 2147483647,
-};
-
-function screenEffectHasContent(value: ScreenEffectState): boolean {
-  if (value.events && value.events.size > 0) return true;
-  return EFFECT_PROP_KEYS.some((key) => ((value[key] as number | undefined) ?? 0) !== 0);
-}
-
-/** Synthesize one frame-clock slot from a resolved aggregate effect. */
-function slotFromScreenEffect(
-  value: ScreenEffectState,
-  range?: WipeRange,
-): SiglusStageEffectSlot {
-  const props = new Map<number, number>();
-  const events = new Map<number, ObjectIntEvent>();
-  EFFECT_PROP_KEYS.forEach((key, prop) => {
-    const current = value[key] as number | undefined;
-    if (typeof current === 'number' && current !== 0) props.set(prop, current);
-  });
-  if (range) {
-    props.set(28, range.startOrder);
-    props.set(29, range.endOrder);
-    props.set(33, range.startLayer);
-    props.set(34, range.endLayer);
-  }
-  for (const [prop, event] of value.events ?? []) {
-    if (prop >= 0 && prop <= 13) events.set(prop + 14, event);
-  }
-  return {props, events};
-}
-
-/** Aggregate effect fields with every live intEvent current folded in at `now`. */
-function evaluatedScreenEffect(value: ScreenEffectState, now: number): ScreenEffectState {
-  const current: ScreenEffectState = {
-    x: value.x ?? 0,
-    y: value.y ?? 0,
-    z: value.z ?? 0,
-    mono: value.mono ?? 0,
-    reverse: value.reverse ?? 0,
-    bright: value.bright ?? 0,
-    dark: value.dark ?? 0,
-    colorR: value.colorR ?? 0,
-    colorG: value.colorG ?? 0,
-    colorB: value.colorB ?? 0,
-    colorRate: value.colorRate ?? 0,
-    addR: value.addR ?? 0,
-    addG: value.addG ?? 0,
-    addB: value.addB ?? 0,
-    affectAll: value.affectAll,
-  };
-  for (const [prop, event] of value.events ?? []) {
-    const key = EFFECT_PROP_KEYS[prop];
-    if (!key) continue;
-    const evaluated = evalObjectIntEvent(event, now);
-    if (evaluated === undefined) continue;
-    // Native temp bytes are the low byte of the int32 current
-    // (`movzx byte` at 0x61fd9c in caller 0x61fcf0).
-    (current as unknown as Record<string, number>)[key] =
-      prop >= 3 ? siglusEffectColorByte(evaluated) : Math.trunc(evaluated);
-  }
-  return current;
-}
-
-function liveMessageOrderLayer(
-  state: SiglusDisplayWebGlState,
-): readonly [number, number] | undefined {
-  if (state.messageOrderLayer) return state.messageOrderLayer;
-  const windowIndex = state.messageWindow;
-  if (state.webglMessageOrderLayerOf && typeof windowIndex === 'number') {
-    try {
-      return state.webglMessageOrderLayerOf(windowIndex);
-    } catch {
-      return undefined;
-    }
-  }
-  const mwndOrder = state.orders?.mwndOrder;
-  return typeof mwndOrder === 'number' ? [mwndOrder, 0] : undefined;
-}
-
-/** Resolved live-effect inputs for one present at `now`. */
-export interface SiglusWebGlLiveStageEffects {
-  readonly slots?: ReadonlyMap<string, SiglusStageEffectSlot>;
-  /** Predicate-only ranged entries for `compositor.renderScene` (gate 0x61fe60). */
-  readonly rangedEffects?: readonly SiglusComposerRangedEffect[];
-  /** Every resolved effect intEvent, for the continuous-frame predicate. */
-  readonly events: readonly ObjectIntEvent[];
-  readonly messageOrderLayer?: readonly [number, number];
-}
-
-/**
- * Resolve the live stage/screen effects for a present: the synced slot
- * map when the host carries one (the player syncs its own map by
- * reference in `siglusApplyScreenEffects`), otherwise slots synthesized
- * from the last `setScreenEffect`/`setRangedEffects` aggregates —
- * screen (70.*) as one `70.0` slot, range-carrying ranged effects as
- * `38.<i>` slots, and predicate-only ranged effects as composer entries
- * evaluated at `now`. Each effect applies exactly once: frame-clock
- * slots fold into `quad.effect`/`scene.effect`, composer entries fold
- * afterwards per quad.
- */
-export function siglusResolveWebGlLiveStageEffects(
-  state: SiglusDisplayWebGlState,
-  now: number,
-): SiglusWebGlLiveStageEffects {
-  const events: ObjectIntEvent[] = [];
-  const collect = (value: ScreenEffectState | undefined): void => {
-    for (const event of value?.events?.values() ?? []) events.push(event);
-  };
-  collect(state.webglScreenEffect);
-  for (const ranged of state.webglRangedEffects ?? []) collect(ranged.value);
-  const messageOrderLayer = liveMessageOrderLayer(state);
-  const coords = messageOrderLayer ? {messageOrderLayer} : {};
-  if (state.stageEffects) return {slots: state.stageEffects, events, ...coords};
-  const slots = new Map<string, SiglusStageEffectSlot>();
-  const rangedEffects: SiglusComposerRangedEffect[] = [];
-  const screen = state.webglScreenEffect;
-  if (screen && screenEffectHasContent(screen))
-    slots.set('70.0', slotFromScreenEffect(screen));
-  (state.webglRangedEffects ?? []).forEach((ranged, index) => {
-    if (!screenEffectHasContent(ranged.value)) return;
-    if (ranged.range) {
-      slots.set(`38.${index}`, slotFromScreenEffect(ranged.value, ranged.range));
-      return;
-    }
-    const current = evaluatedScreenEffect(ranged.value, now);
-    rangedEffects.push({
-      range: FULL_WIPE_RANGE,
-      bytes: {
-        mono: current.mono,
-        reverse: current.reverse,
-        bright: current.bright,
-        dark: current.dark,
-        colorR: current.colorR,
-        colorG: current.colorG,
-        colorB: current.colorB,
-        colorRate: current.colorRate,
-        addR: current.addR,
-        addG: current.addG,
-        addB: current.addB,
-      },
-      includes: (order, layer) => ranged.includes(order, layer),
-      offset: [current.x ?? 0, current.y ?? 0],
-    });
-  });
-  return {
-    ...(slots.size ? {slots} : {}),
-    ...(rangedEffects.length ? {rangedEffects} : {}),
-    events,
-    ...coords,
-  };
-}
-
-/**
- * Mark the WebGL2 stage dirty after a screen/ranged effect change and
- * re-present the last presented objects immediately. The present
- * re-evaluates the continuous-frame predicate with the live effect
- * events, so animated effect channels keep rAF ticks scheduled (and a
- * settled effect presents once and stops). No-op without a live,
- * non-failed presenter or without presented objects; never throws.
- */
-export function siglusMarkWebGlStageEffectsDirty(state: SiglusDisplayWebGlState): boolean {
-  if (!state || typeof state !== 'object') return false;
-  if (!state.webglPresenter || state.webglDisposed || state.webglFailed) return false;
-  const objects = state.webglObjects;
-  if (!objects) return false;
-  try {
-    return siglusPresentWebGlScene(state, objects);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Mark the WebGL2 stage dirty after a live object-mask change (entry
- * set/cleared, static x/y offset, or x/y intEvent installed — the
- * display-masks setters call this) and re-present the last presented
- * objects immediately. The present re-evaluates the frame clock with
- * the live mask sources (coordinate currents from eval leaf
- * 0x5d3d40) and the continuous-frame predicate, so an animated mask
- * keeps rAF ticks scheduled while its intEvents run and a static
- * offset change presents once and settles. No-op without a live,
- * non-failed presenter or without presented objects; never throws.
- * Plain-object mask receivers without presenter fields simply skip.
- */
-export function siglusMarkWebGlMasksDirty(state: SiglusDisplayWebGlState): boolean {
-  if (!state || typeof state !== 'object') return false;
-  if (!state.webglPresenter || state.webglDisposed || state.webglFailed) return false;
-  const objects = state.webglObjects;
-  if (!objects) return false;
-  try {
-    return siglusPresentWebGlScene(state, objects);
-  } catch {
-    return false;
   }
 }
 

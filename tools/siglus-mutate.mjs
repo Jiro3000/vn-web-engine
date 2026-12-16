@@ -8049,7 +8049,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.live-assets-mask-lowercase",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-masks-gan.ts",
     area: "webgl-p6-dom-skip",
     description: "Mask graphics resolve by exact name first, then the lowercase key the loader stashes",
     target: "  return state.maskGraphics.get(name) ?? state.maskGraphics.get(name.toLowerCase());",
@@ -8057,7 +8057,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.live-assets-gan-key-sequence",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-masks-gan.ts",
     area: "webgl-p6-dom-skip",
     description: "GAN availability follows the exact siglusGanSequenceKey(file, sequence), not the next sequence",
     target: "ganAvailable = !!state?.ganSequences?.get(siglusGanSequenceKey(gan.file, gan.sequence))?.length;",
@@ -8065,7 +8065,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.live-mask-sources-preference",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-masks-gan.ts",
     area: "webgl-p6-dom-skip",
     description: "An explicit masks map wins over objectMasks entries entirely",
     target: "  return state?.masks ?? state?.objectMasks;",
@@ -8121,7 +8121,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.effects-screen-aggregate-gate",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-effects.ts",
     area: "webgl-p6-live-effects",
     description: "A content-bearing setScreenEffect aggregate must synthesize the 70.0 screen slot",
     target: "  if (screen && screenEffectHasContent(screen))",
@@ -8129,7 +8129,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.effects-ranged-slot-key",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-effects.ts",
     area: "webgl-p6-live-effects",
     description: "Range-carrying ranged aggregates synthesize 38.<i> front slots the frame clock can range-gate",
     target: "      slots.set(`38.${index}`, slotFromScreenEffect(ranged.value, ranged.range));",
@@ -8137,7 +8137,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.effects-predicate-offset",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-effects.ts",
     area: "webgl-p6-live-effects",
     description: "Predicate-only ranged effects carry their evaluated x/y offset into the compositor corners",
     target: "      offset: [current.x ?? 0, current.y ?? 0],",
@@ -8145,7 +8145,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.effects-slot-event-prop-offset",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-effects.ts",
     area: "webgl-p6-live-effects",
     description: "Aggregate effect events are stored at prop+14, the slotCurrent lookup offset in the frame clock",
     target: "    if (prop >= 0 && prop <= 13) events.set(prop + 14, event);",
@@ -14203,7 +14203,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.gan-unresolved',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-masks-gan.ts',
     area: 'webgl/gan-ownership',
     description: 'A GAN without a loaded frame table (tick 0x69243c cannot resolve a frame) is not GPU-available, so it stays DOM-owned and forms the hybrid barrier at its tuple; forcing availability erases the barrier and lets the DOM builder skip its paint',
     target: 'ganAvailable = !!state?.ganSequences?.get(siglusGanSequenceKey(gan.file, gan.sequence))?.length;',
@@ -14235,7 +14235,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.effect-range-start',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-effects.ts',
     area: 'webgl/effect-range',
     description: 'Synthesized ranged slots store the begin order at prop 28 for the gate at 0x61fe60..0x61fea0; storing the end order collapses the range and drops every interior quad fold through compose leaf 0x637ef0',
     target: 'props.set(28, range.startOrder);',

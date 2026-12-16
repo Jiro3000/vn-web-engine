@@ -380,6 +380,13 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   // credit below corroborates all three modules (zero blind spots).
   const displayWebglWipesSrc = loadExtracted('display-webgl-wipes.ts');
   const displayWebglQuakesSrc = loadExtracted('display-webgl-quakes.ts');
+  // Phase 10 slice 02: live stage/screen effect resolution and
+  // live mask/GAN asset resolution moved out of display-webgl.ts
+  // into focused leaves (re-exported by display-webgl.ts); loaded
+  // here so the presenter credit below corroborates all five
+  // modules (zero blind spots).
+  const displayWebglEffectsSrc = loadExtracted('display-webgl-effects.ts');
+  const displayWebglMasksGanSrc = loadExtracted('display-webgl-masks-gan.ts');
   // WebGL2 presenter subtree (Phase 5 slice 12): display-webgl.ts reaches
   // the stage through webgl/composer.ts (batched GL compositor) fed by
   // webgl/frame-clock.ts snapshots, with shaders/texture-cache/transforms
@@ -843,6 +850,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       displayWebglSrc.includes('export function siglusPresentWebGlScene(') ||
       displayWebglWipesSrc.includes('export function siglusStartWebGlWipe(') ||
       displayWebglQuakesSrc.includes('export function siglusResolveWebGlLiveQuakes(') ||
+      displayWebglEffectsSrc.includes('export function siglusResolveWebGlLiveStageEffects(') ||
+      displayWebglMasksGanSrc.includes('export function siglusWebGlLiveAssetsFor(') ||
       webglPresenterSeen)
   ) {
     // disp (root 6): object rendering delegates to scene-runner.ts, whose

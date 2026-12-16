@@ -1314,6 +1314,8 @@ function auditStateContracts(sources) {
       ((sources.displayWebgl ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayWebglWipes ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayWebglQuakes ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayWebglEffects ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayWebglMasksGan ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayMessageFlow ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayMwnd ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     if (inPlayer > 0 && inRender === 0) {
@@ -1459,6 +1461,8 @@ function auditStateContracts(sources) {
           sources.displayWebgl ||
           sources.displayWebglWipes ||
           sources.displayWebglQuakes ||
+          sources.displayWebglEffects ||
+          sources.displayWebglMasksGan ||
           sources.displayMessageFlow)
       ) {
         // Mask/filter fields extracted to display-masks.ts, G00
@@ -1491,6 +1495,8 @@ function auditStateContracts(sources) {
           sources.displayWebgl,
           sources.displayWebglWipes,
           sources.displayWebglQuakes,
+          sources.displayWebglEffects,
+          sources.displayWebglMasksGan,
           sources.displayMessageFlow,
           sources.displayQuake,
         ].filter(Boolean)) {
@@ -1766,6 +1772,16 @@ const sources = {
   // reads/writes stay counted instead of escaping as blind spots.
   displayWebglWipes: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl-wipes.ts'), 'utf8'),
   displayWebglQuakes: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl-quakes.ts'), 'utf8'),
+  // Phase 10 slice 02: live stage/screen effect resolution and
+  // live mask/GAN asset resolution extracted from display-webgl.ts
+  // into focused leaves (re-exported by display-webgl.ts); loaded
+  // so their state-field reads/writes stay counted instead of
+  // escaping as blind spots.
+  displayWebglEffects: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl-effects.ts'), 'utf8'),
+  displayWebglMasksGan: fs.readFileSync(
+    path.join(SIGLUS_DIR, 'display-webgl-masks-gan.ts'),
+    'utf8',
+  ),
   // WebGL2 presenter modules (Phase 5 slice 12): loaded so their shader,
   // blend, transform and wipe contracts are audited alongside the DOM
   // display leaves instead of escaping as a blind spot.
