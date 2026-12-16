@@ -25,6 +25,9 @@ export class BrowserInput {
   private readonly touch = new TouchMouse();
   private touchMode = false;
   private readonly abort = new AbortController();
+  private readonly capturedPointers = new Set<number>();
+  private readonly doc: Document;
+  private readonly view: Window | null;
   constructor(
     readonly element: HTMLElement,
     readonly width: number,
@@ -32,13 +35,15 @@ export class BrowserInput {
   ) {
     if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height)))
       throw new Error('Invalid input surface dimensions');
+    this.doc = element.ownerDocument;
+    this.view = this.doc.defaultView;
     const signal = this.abort.signal;
     element.tabIndex = element.tabIndex < 0 ? 0 : element.tabIndex;
     const editable = isBrowserTextTarget;
     element.addEventListener(
       'keydown',
       (e) => {
-        if (editable(e.target) || e.metaKey) return;
+        if (editable(e.target) || e.metaKey || !e.code) return;
         if (!this.keys.has(e.code)) this.pressed.add(e.code);
         this.keys.add(e.code);
         e.preventDefault();
@@ -56,13 +61,26 @@ export class BrowserInput {
     const point = (e: PointerEvent) => {
       const r = element.getBoundingClientRect(),
         fit = objectFitPlacement(element, r, width, height);
-      if (!(fit.scaleX > 0 && fit.scaleY > 0)) return {x: 0, y: 0, inside: false};
+      if (
+        !(fit.scaleX > 0 && fit.scaleY > 0) ||
+        !Number.isFinite(fit.scaleX) ||
+        !Number.isFinite(fit.scaleY) ||
+        !Number.isFinite(fit.offsetX) ||
+        !Number.isFinite(fit.offsetY) ||
+        !Number.isFinite(r.left) ||
+        !Number.isFinite(r.top)
+      )
+        return {x: 0, y: 0, inside: false};
       const x = (e.clientX - r.left - fit.offsetX) / fit.scaleX,
         y = (e.clientY - r.top - fit.offsetY) / fit.scaleY;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return {x: 0, y: 0, inside: false};
+      const inside = x >= 0 && y >= 0 && x < width && y < height;
+      const maxX = Math.max(0, Math.ceil(width) - 1),
+        maxY = Math.max(0, Math.ceil(height) - 1);
       return {
-        x: Math.trunc(x),
-        y: Math.trunc(y),
-        inside: x >= 0 && y >= 0 && x < width && y < height,
+        x: Math.max(0, Math.min(maxX, Math.trunc(x))) || 0,
+        y: Math.max(0, Math.min(maxY, Math.trunc(y))) || 0,
+        inside,
       };
     };
     const mousePoint = (e: PointerEvent) => {
@@ -72,7 +90,14 @@ export class BrowserInput {
       this.inside = p.inside;
     };
     const capture = (e: PointerEvent) => {
-      element.setPointerCapture(e.pointerId);
+      try {
+        if (typeof element.setPointerCapture === 'function') {
+          element.setPointerCapture(e.pointerId);
+          this.capturedPointers.add(e.pointerId);
+        }
+      } catch {
+        // The browser no longer tracks this pointer; its release is still delivered here.
+      }
     };
     element.addEventListener(
       'pointermove',
@@ -92,6 +117,7 @@ export class BrowserInput {
       'pointerdown',
       (e) => {
         if (editable(e.target)) return;
+        if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
         if (e.pointerType === 'touch') {
           if (this.buttons || (!e.isPrimary && !this.touch.active) || !point(e).inside) return;
           element.focus({preventScroll: true});
@@ -118,6 +144,7 @@ export class BrowserInput {
     element.addEventListener(
       'pointerup',
       (e) => {
+        this.capturedPointers.delete(e.pointerId);
         if (e.pointerType === 'touch') {
           this.touch.up(e.pointerId, point(e), {x: e.clientX, y: e.clientY});
           return;
@@ -129,6 +156,7 @@ export class BrowserInput {
       {signal},
     );
     const cancel = (e: PointerEvent) => {
+      this.capturedPointers.delete(e.pointerId);
       if (e.pointerType === 'touch') {
         this.touch.cancel(e.pointerId);
         return;
@@ -142,6 +170,7 @@ export class BrowserInput {
     element.addEventListener(
       'lostpointercapture',
       (e) => {
+        this.capturedPointers.delete(e.pointerId);
         // Normal release already removed this finger; preserve its queued release.
         if (e.pointerType === 'touch') this.touch.cancel(e.pointerId);
         else if (this.buttons) cancel(e);
@@ -166,19 +195,21 @@ export class BrowserInput {
       'wheel',
       (e) => {
         if (editable(e.target)) return;
-        this.wheel += e.deltaY === 0 ? 0 : e.deltaY > 0 ? -120 : 120;
         e.preventDefault();
+        if (!Number.isFinite(e.deltaY) || e.deltaY === 0) return;
+        this.wheel += e.deltaY > 0 ? -120 : 120;
       },
       {signal, passive: false},
     );
     element.addEventListener('blur', () => this.clear(), {signal});
-    document.addEventListener(
+    this.doc.addEventListener(
       'visibilitychange',
       () => {
-        if (document.hidden) this.clear();
+        if (this.doc.hidden) this.clear();
       },
       {signal},
     );
+    this.view?.addEventListener('blur', () => this.clear(), {signal});
   }
   clear(): void {
     this.touch.clear();
@@ -189,6 +220,18 @@ export class BrowserInput {
     this.clicks = 0;
     this.wheel = 0;
     this.inside = false;
+    this.releaseCaptures();
+  }
+  private releaseCaptures(): void {
+    for (const id of this.capturedPointers) {
+      try {
+        if (typeof this.element.releasePointerCapture === 'function')
+          this.element.releasePointerCapture(id);
+      } catch {
+        // Capture was already released by the browser.
+      }
+    }
+    this.capturedPointers.clear();
   }
   sample(): InputFrame {
     const pointer = this.touchMode
@@ -205,7 +248,7 @@ export class BrowserInput {
       pressed: new Set(this.pressed),
       ...pointer,
       wheel: this.wheel,
-      focused: document.hasFocus() && !document.hidden,
+      focused: this.doc.hasFocus() && !this.doc.hidden,
     };
     this.pressed.clear();
     this.clicks = 0;
