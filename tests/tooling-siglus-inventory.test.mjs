@@ -817,6 +817,17 @@ test('Slice 18 relink: evidence pins slice 08-11 readers while preserving verifi
     ['anchor:dispatcher.object', 'sourceHashes', 'src/engines/siglus/command-router.ts'],
     ['anchor:dispatcher.object', 'sourceHashes', 'src/engines/siglus/display-compositor.ts'],
   ];
+  // P10 slice 04 relinked every record pinning display.ts (the slimming
+  // extraction) to 2026-12-16; records that never pinned display.ts keep
+  // the slice-18 relink date.
+  const relinkedInSlice04 = new Set([
+    'gameexe:FONT_FILE.NNN.NAME',
+    'gameexe:COLOR_TABLE.NNN',
+    'gameexe:WAKU.NNN.BTN.NNN.FILE',
+    'cmd:37.2.-1.*.38',
+    'anchor:dispatcher.stage',
+    'anchor:dispatcher.object',
+  ]);
   for (const [id, bucket, file] of expectations) {
     assert.ok(byId.has(id), `${id} must have an evidence record`);
     assert.ok(pinnedIn(id, bucket, file), `${id} must pin ${file} in ${bucket}`);
@@ -824,9 +835,23 @@ test('Slice 18 relink: evidence pins slice 08-11 readers while preserving verifi
     // untouched; only sourceReviewedAt moved to the relink date.
     const snap = byId.get(id).verifiedSnapshot;
     assert.equal(snap.verifiedAt, '2026-12-02', `${id} verifiedAt must be preserved`);
-    assert.equal(snap.sourceReviewedAt, '2026-12-15', `${id} sourceReviewedAt must be relinked`);
+    assert.equal(
+      snap.sourceReviewedAt,
+      relinkedInSlice04.has(id) ? '2026-12-16' : '2026-12-15',
+      `${id} sourceReviewedAt must be relinked`,
+    );
     assert.equal(snap.binaryHashes.anemoi, analyzed.get('anemoi'), `${id} binary pin`);
   }
+  // The COLOR_TABLE reader (tableColor) moved to display-message-text.ts
+  // in P10 slice 04; its evidence pin followed the move.
+  assert.ok(
+    pinnedIn(
+      'gameexe:COLOR_TABLE.NNN',
+      'dependencyHashes',
+      'src/engines/siglus/display-message-text.ts',
+    ),
+    'gameexe:COLOR_TABLE.NNN must pin display-message-text.ts (tableColor home)',
+  );
 
   // The relinked committed ledger is still fresh end to end.
   const res = checkLedger(undefined, {strictStale: true});

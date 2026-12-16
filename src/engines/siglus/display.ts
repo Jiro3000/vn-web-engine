@@ -2,17 +2,10 @@ import type {RangedEffect, SiglusStageEffectSlot} from './screen-effects.js';
 import {type ByteSource} from '../../core/source.js';
 import {BrowserWindowDisplayHost} from '../../platform/browser-window-display.js';
 import {WorkerPool} from '../../platform/worker-pool.js';
-import {
-  domTextClasses,
-  domTextFamily,
-  getDomTextStyle,
-  subscribeDomTextStyle,
-} from '../../text/dom-text-style.js';
 import {G00Image} from '../../formats/siglus/g00.js';
 import type {GanFrame} from '../../formats/siglus/gan.js';
-import {readSiglusToneCurves, type SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
+import type {SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
-import {captureLayers} from './capture.js';
 import {
   consumeSiglusKeyHold,
   consumeSiglusMouseHold,
@@ -26,7 +19,7 @@ import {
 } from './input-state.js';
 import type {SiglusHoldEntry} from './joypad.js';
 import type {G00WorkerRequest, G00WorkerResponse} from './g00-worker.js';
-import {siglusFontShadow, type SiglusFontChoice} from './configuration.js';
+import type {SiglusFontChoice} from './configuration.js';
 import {
   compositeReverseSubtract,
   evalObjectIntEvent,
@@ -47,7 +40,6 @@ import {
   type SiglusRectangleEffectCheckpoint,
 } from './object-events.js';
 import {
-  isCompositeGraphic,
   layoutSiglusCompositeLayers,
   mergeSiglusSystemFontChoices,
   parseSiglusCompositeSpec,
@@ -87,17 +79,10 @@ export {
   type SiglusRectangleEffectCheckpoint,
 };
 import {
-  computeAlignedNameLeft,
-  computeSpriteOffset,
-  listConfiguredWakuIndices,
   parseDefaultMwndNo,
   parseEmojiTable,
-  parseIconConfig,
   parseLayerOrders,
-  parseMwndLayout,
   parseSpaceHideObjectIds,
-  parseWakuConfig,
-  type ButtonActionSet,
   type EmojiSpec,
   type IconConfig,
   type MwndAnimation,
@@ -107,8 +92,7 @@ import {
   type WakuConfig,
 } from './mwnd.js';
 import type {SelbtnCall, SelbtnTemplate} from './selbtn.js';
-import {eventEasing} from './timing.js';
-import {g00MaskValues, type CustomMaskWipe, type FanWipe} from './wipe.js';
+import type {CustomMaskWipe, FanWipe} from './wipe.js';
 import {
   siglusAnimateQuake,
   siglusDizzy,
@@ -692,6 +676,187 @@ export {
 };
 
 import {
+  siglusDisplayWebglHitAt,
+  siglusDisplayWebglHitElementAt,
+  type SiglusDisplayWebglHit,
+  type SiglusDisplayWebGlHitState,
+} from './display-webgl-hit.js';
+export {
+  siglusDisplayWebglHitAt,
+  siglusDisplayWebglHitElementAt,
+  type SiglusDisplayWebglHit,
+  type SiglusDisplayWebGlHitState,
+};
+import {siglusCaptureStage, type SiglusDisplayCaptureState} from './display-capture.js';
+export {siglusCaptureStage, type SiglusDisplayCaptureState};
+import {
+  siglusDisplayRefreshRangedEffects,
+  siglusDisplaySetRangedEffects,
+  siglusDisplaySetScreenEffect,
+  type SiglusDisplayRangedEffectsState,
+} from './display-ranged-effects.js';
+export {
+  siglusDisplayRefreshRangedEffects,
+  siglusDisplaySetRangedEffects,
+  siglusDisplaySetScreenEffect,
+  type SiglusDisplayRangedEffectsState,
+};
+import {
+  siglusDisplayFinishWipe,
+  siglusDisplayRefreshObjects,
+  siglusDisplaySetBackground,
+  siglusDisplaySetScenePaused,
+  siglusDisplaySetSystemInput,
+  siglusDisplayShow,
+  siglusDisplayUpdateLayerObjectPositions,
+  type SiglusDisplayPresentState,
+} from './display-present.js';
+export {
+  siglusDisplayFinishWipe,
+  siglusDisplayRefreshObjects,
+  siglusDisplaySetBackground,
+  siglusDisplaySetScenePaused,
+  siglusDisplaySetSystemInput,
+  siglusDisplayShow,
+  siglusDisplayUpdateLayerObjectPositions,
+  type SiglusDisplayPresentState,
+};
+import {
+  siglusDisplayAutosaveNotice,
+  siglusDisplayFace,
+  siglusDisplayLoadMaskWipe,
+  siglusDisplayPreloadGraphic,
+  siglusDisplayPreloadPortrait,
+  siglusDisplayPreloadSharedCastGraphics,
+  siglusDisplaySpriteFace,
+  type SiglusDisplayMediaState,
+} from './display-media.js';
+export {
+  siglusDisplayAutosaveNotice,
+  siglusDisplayFace,
+  siglusDisplayLoadMaskWipe,
+  siglusDisplayPreloadGraphic,
+  siglusDisplayPreloadPortrait,
+  siglusDisplayPreloadSharedCastGraphics,
+  siglusDisplaySpriteFace,
+  type SiglusDisplayMediaState,
+};
+
+import {
+  siglusDisplayCancelMessageVisibilityAnimation,
+  siglusDisplayCenterText,
+  siglusDisplayClearFace,
+  siglusDisplayClearMessageFilterFiles,
+  siglusDisplayClearMessageFrameFiles,
+  siglusDisplayClearMwndLayerTupleFlag,
+  siglusDisplayClearText,
+  siglusDisplayCloseMessage,
+  siglusDisplayCloseMessageWithAnimation,
+  siglusDisplayCloseMessageWithFade,
+  siglusDisplayCurrentPenShift,
+  siglusDisplayFontFamily,
+  siglusDisplayFinishMessageSlide,
+  siglusDisplayHasSeparateSpeaker,
+  siglusDisplayIsMessageOpen,
+  siglusDisplayLoadMessage,
+  siglusDisplayMessageAnimationKeyframes,
+  siglusDisplayMountNameplate,
+  siglusDisplayName,
+  siglusDisplayNewline,
+  siglusDisplayOpenMessage,
+  siglusDisplayPaintMessageText,
+  siglusDisplayPlayMessageOpenAnimation,
+  siglusDisplayPrepare,
+  siglusDisplayPrepareOpenAnimation,
+  siglusDisplayPrepareToneCurves,
+  siglusDisplayPrepareWakuLayers,
+  siglusDisplayRepPosition,
+  siglusDisplayResetMwndPenOffset,
+  siglusDisplayResetSlide,
+  siglusDisplayRestoreMessageTextColors,
+  siglusDisplaySaveMessage,
+  siglusDisplaySetMessageDisplayed,
+  siglusDisplaySetMessageFilter,
+  siglusDisplaySetMessageFont,
+  siglusDisplaySetMessageLayerOverride,
+  siglusDisplaySetMessageSlide,
+  siglusDisplaySetMessageTextColor,
+  siglusDisplaySetMessageFilterFile,
+  siglusDisplaySetMessageFrameFile,
+  siglusDisplaySetMwndLayerTuple,
+  siglusDisplaySetMwndPenOffset,
+  siglusDisplaySetTextSize,
+  siglusDisplaySetTextMode,
+  siglusDisplayShowMessageFaces,
+  siglusDisplayShowMessageObjects,
+  siglusDisplayStyleMessageText,
+  siglusDisplayTableColor,
+  siglusDisplayUpdateSlide,
+  siglusDisplayUpdateSpeakerVisibility,
+  type SiglusDisplayMessageTextState,
+  type SiglusMessageLayerOverrideEntry,
+} from './display-message-text.js';
+export {
+  siglusDisplayCancelMessageVisibilityAnimation,
+  siglusDisplayCenterText,
+  siglusDisplayClearFace,
+  siglusDisplayClearMessageFilterFiles,
+  siglusDisplayClearMessageFrameFiles,
+  siglusDisplayClearMwndLayerTupleFlag,
+  siglusDisplayClearText,
+  siglusDisplayCloseMessage,
+  siglusDisplayCloseMessageWithAnimation,
+  siglusDisplayCloseMessageWithFade,
+  siglusDisplayCurrentPenShift,
+  siglusDisplayFontFamily,
+  siglusDisplayFinishMessageSlide,
+  siglusDisplayHasSeparateSpeaker,
+  siglusDisplayIsMessageOpen,
+  siglusDisplayLoadMessage,
+  siglusDisplayMessageAnimationKeyframes,
+  siglusDisplayMountNameplate,
+  siglusDisplayName,
+  siglusDisplayNewline,
+  siglusDisplayOpenMessage,
+  siglusDisplayPaintMessageText,
+  siglusDisplayPlayMessageOpenAnimation,
+  siglusDisplayPrepare,
+  siglusDisplayPrepareOpenAnimation,
+  siglusDisplayPrepareToneCurves,
+  siglusDisplayPrepareWakuLayers,
+  siglusDisplayRepPosition,
+  siglusDisplayResetMwndPenOffset,
+  siglusDisplayResetSlide,
+  siglusDisplayRestoreMessageTextColors,
+  siglusDisplaySaveMessage,
+  siglusDisplaySetMessageDisplayed,
+  siglusDisplaySetMessageFilter,
+  siglusDisplaySetMessageFont,
+  siglusDisplaySetMessageLayerOverride,
+  siglusDisplaySetMessageSlide,
+  siglusDisplaySetMessageTextColor,
+  siglusDisplaySetMessageFilterFile,
+  siglusDisplaySetMessageFrameFile,
+  siglusDisplaySetMwndLayerTuple,
+  siglusDisplaySetMwndPenOffset,
+  siglusDisplaySetTextSize,
+  siglusDisplaySetTextMode,
+  siglusDisplayShowMessageFaces,
+  siglusDisplayShowMessageObjects,
+  siglusDisplayStyleMessageText,
+  siglusDisplayTableColor,
+  siglusDisplayUpdateSlide,
+  siglusDisplayUpdateSpeakerVisibility,
+  type SiglusDisplayMessageTextState,
+  type SiglusMessageLayerOverrideEntry,
+};
+
+import {siglusDisplayDispose, type SiglusDisplayDisposeState} from './display-dispose.js';
+export {siglusDisplayDispose, type SiglusDisplayDisposeState};
+import {siglusDisplaySetupStage, type SiglusDisplayConstructState} from './display-construct.js';
+export {siglusDisplaySetupStage, type SiglusDisplayConstructState};
+
+import {
   siglusAppendRun,
   siglusCastAtlasNames,
   siglusPreloadCastFaces,
@@ -749,17 +914,7 @@ export class SiglusDisplay {
   private castTransition?: Promise<void>;
   private readonly controls = document.createElement('div');
   private objectButtonGroups?: ReadonlySet<number>;
-  private readonly objectMasks = new Map<
-    number,
-    {
-      name?: string;
-      url?: string;
-      x: number;
-      y: number;
-      xEvent?: ObjectIntEvent;
-      yEvent?: ObjectIntEvent;
-    }
-  >();
+  private readonly objectMasks = new Map<number, SiglusObjectMaskEntry>();
   /**
    * Decoded mask graphics by lowercase mask name (display-masks.ts
    * loader stash), uploaded by the WebGL2 presenter as `'mask'`
@@ -778,14 +933,8 @@ export class SiglusDisplay {
   private objectMaskRestoreGeneration = 0;
   private readonly spaceHideIds: ReadonlySet<number>;
   private messageDisplayed = true;
-  private readonly messageFilterOverrides = new Map<
-    number,
-    {file: string; layer?: HTMLCanvasElement; frame?: Graphic}
-  >();
-  private readonly messageFrameOverrides = new Map<
-    number,
-    {file: string; layer?: HTMLCanvasElement; frame?: Graphic}
-  >();
+  private readonly messageFilterOverrides = new Map<number, SiglusMessageLayerOverrideEntry>();
+  private readonly messageFrameOverrides = new Map<number, SiglusMessageLayerOverrideEntry>();
   private messageColors = {
     text: 'white',
     shadow: 'black',
@@ -798,51 +947,17 @@ export class SiglusDisplay {
   private readonly emojiTable: ReadonlyMap<number, EmojiSpec>;
   private emojiFrames = new Map<number, Graphic>();
   private hasMessageFaces = false;
-  private readonly frameActionsByWaku = new Map<
-    number,
-    {
-      action: SiglusFrameAction;
-      decorative: boolean;
-      element: HTMLElement;
-      button?: HTMLButtonElement;
-      canvas: HTMLCanvasElement;
-      frames: Graphic[];
-      baseCut: number;
-      actionStates: ButtonActionSet;
-      anchor: number;
-      posX: number;
-      posY: number;
-      frameOrigin: {x: number; y: number; centerX: number; centerY: number};
-      pointerState: 'normal' | 'hit' | 'push';
-      refresh: () => void;
-      motion?: Animation;
-    }[]
-  >();
+  private readonly frameActionsByWaku = new Map<number, SiglusFrameActionEntry[]>();
   private readonly frameActionsLoading = new Map<number, Promise<void>>();
-  private activeFrameActions: NonNullable<ReturnType<SiglusDisplay['frameActionsByWaku']['get']>> =
-    [];
-  private readonly messageButtonStates = new Map<
-    string,
-    {
-      visible: boolean;
-      posX: number;
-      posY: number;
-      repX: number;
-      repY: number;
-      patno: number;
-      positionEventEnds?: Partial<Record<'x' | 'y', number>>;
-    }
-  >();
+  private activeFrameActions: SiglusFrameActionEntry[] = [];
+  private readonly messageButtonStates = new Map<string, SiglusMessageButtonState>();
   private activateFrameAction?: (action: SiglusFrameAction) => void;
   private waitIconRequested = false;
   private frameActionStateResolver?: (
     action: SiglusFrameAction,
   ) => 'hidden' | 'disabled' | 'enabled';
   private readonly editLayer = document.createElement('div');
-  private readonly edits = new Map<
-    number,
-    {input: HTMLInputElement; result: string; destroyed?: boolean}
-  >();
+  private readonly edits = new Map<number, SiglusEditBoxEntry>();
   private readonly systemLayer = document.createElement('div');
   private readonly systemFrontLayer = document.createElement('div');
   private readonly message = document.createElement('div');
@@ -875,16 +990,7 @@ export class SiglusDisplay {
       size: 0,
     };
   private mwndLayout?: MwndLayout;
-  private readonly wakuAssets = new Map<
-    number,
-    {
-      config: WakuConfig;
-      filterLayer?: HTMLCanvasElement;
-      filterFrame?: Graphic;
-      wakuLayer?: HTMLCanvasElement;
-      wakuFrame?: Graphic;
-    }
-  >();
+  private readonly wakuAssets = new Map<number, SiglusWakuAsset>();
   private readonly waitIcons = new Map<number, {config: IconConfig; frames: Graphic[]}>();
   private waitIconElement?: HTMLCanvasElement;
   private waitIconTimer?: ReturnType<typeof setInterval>;
@@ -1062,76 +1168,12 @@ export class SiglusDisplay {
     this.layerOrders = parseLayerOrders(config);
     this.emojiTable = parseEmojiTable(config);
     this.windowIndex = parseDefaultMwndNo(config);
-    root.replaceChildren(this.stage);
-    this.stage.dataset.textMode = this.textMode;
-    // Keep focus and history scrolling from moving the fixed game viewport.
-    this.stage.style.cssText =
-      'position:absolute;overflow:clip;isolation:isolate;background:#000;color:white';
-    this.layers.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    this.message.style.cssText = 'position:absolute;isolation:isolate;pointer-events:none';
-    this.messageObjects.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    this.nameplate.style.cssText = 'position:absolute;inset:0;z-index:-1;pointer-events:none';
-    this.nameplate.dataset.siglusNameplate = '';
-    this.nameplate.hidden = true;
-    this.speaker.style.cssText = 'position:absolute;white-space:pre;text-shadow:0 1px 4px #000';
-    this.text.style.cssText =
-      'position:absolute;white-space:pre-wrap;overflow-wrap:anywhere;text-shadow:0 1px 4px #000';
-    for (const element of [this.speaker, this.text]) {
-      element.classList.add(domTextClasses.text, domTextClasses.horizontal);
-      element.dataset.gameText = '';
-      element.style.pointerEvents = 'auto';
-      element.style.userSelect = 'text';
-      element.style.cursor = 'text';
-    }
-    this.text.classList.add(domTextClasses.multiline);
-    this.message.classList.add('game-glyph-slots');
-    this.unsubscribeDomTextStyle = subscribeDomTextStyle(() => this.styleMessageText());
-    signal.addEventListener('abort', this.unsubscribeDomTextStyle, {once: true});
-    this.portrait.style.cssText = 'position:absolute;overflow:hidden';
-    this.cast.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    this.effect.style.cssText = 'position:absolute;inset:0;pointer-events:none;isolation:isolate';
-    this.effectTint.style.cssText = 'position:absolute;inset:0;pointer-events:none;display:none';
-    this.effect.append(this.effectTint);
-    this.controls.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    this.controls.hidden = true;
-    this.systemLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    this.systemFrontLayer.style.cssText = this.systemLayer.style.cssText;
-    this.editLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:3';
-    this.sceneLayers.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    this.sceneLayers.dataset.siglusSceneLayers = '';
-    this.stageContent.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    this.stageContent.dataset.siglusStageContent = '';
-    try {
-      siglusInitWebGlCompositor(
-        this as unknown as SiglusDisplayWebGlState,
-        compositorOptions,
-      );
-    } catch {
-      this.resolvedCompositorModeValue = 'dom';
-      this.compositorFallbackReason = 'webgl2 init failed; falling back to dom';
-    }
-    this.stageContent.append(this.layers, this.cast, this.effect);
-    this.sceneLayers.append(
-      this.stageContent,
-      this.message,
-      this.controls,
-      this.systemFrontLayer,
-      this.systemLayer,
-      this.editLayer,
+    siglusDisplaySetupStage(
+      this as unknown as SiglusDisplayConstructState,
+      root,
+      signal,
+      compositorOptions,
     );
-    this.stage.append(this.sceneLayers);
-    this.nativeText.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    this.nativeText.dataset.siglusNativeText = '';
-    this.nativeText.hidden = true;
-    this.message.append(
-      this.nameplate,
-      this.portrait,
-      this.nativeText,
-      this.speaker,
-      this.text,
-      this.messageObjects,
-    );
-    this.message.hidden = true;
     this.windowDisplay = new BrowserWindowDisplayHost(
       windowOptions.root,
       root,
@@ -1231,98 +1273,11 @@ export class SiglusDisplay {
     y: number,
     now?: number,
   ): (SiglusQuadHit & {readonly object: DrawObject; readonly element?: unknown}) | null {
-    if (
-      !this.webglPresenter ||
-      this.webglDisposed ||
-      !this.webglPresented ||
-      this.wipe ||
-      (this.quakes?.size ?? 0) > 0
-    ) {
-      return null;
-    }
-    const objects = this.webglObjects;
-    if (!objects?.length) return null;
-    const at = now ?? this.webglNow?.() ?? performance.now();
-    let buttonsByKey: Map<string, HTMLButtonElement> | undefined;
-    const buttonFor = (id: number, group: number): HTMLButtonElement | undefined => {
-      buttonsByKey ??= new Map();
-      const key = `${group}:${id}`;
-      if (!buttonsByKey.has(key)) {
-        let found: HTMLButtonElement | undefined;
-        const scope = this.objectLayer ?? this.stage;
-        for (const el of scope.querySelectorAll<HTMLButtonElement>('button[data-siglus-button]')) {
-          if (
-            el.isConnected &&
-            Number(el.dataset.siglusButton) === id &&
-            Number(el.dataset.siglusGroup) === group &&
-            !(el.dataset.siglusHoverKey ?? '').startsWith('obj:system') &&
-            !this.message.contains(el)
-          ) {
-            found = el;
-            break;
-          }
-        }
-        buttonsByKey.set(key, found as HTMLButtonElement);
-      }
-      return buttonsByKey.get(key);
-    };
-    return siglusHitTestDrawObjects(
-      x,
-      y,
-      objects,
-      at,
-      (object, quad) => {
-        const element = object.button
-          ? buttonFor(object.button.id, object.button.group)
-          : undefined;
-        const info = siglusHitButtonInfoForObject(object, quad, {
-          ...(this.objectButtonGroups ? {activeGroups: this.objectButtonGroups} : {}),
-          ...(element ? {element} : {}),
-        });
-        if (!info || !info.alphaTest || info.pixels) return info;
-        // Alpha-tested cut without retained pixels: sample the
-        // mounted button canvas once per graphic object (the same
-        // readback the DOM clip-path builder performs at mount).
-        const frame = quad.pattern >= 0 ? object.frames?.[quad.pattern] : undefined;
-        if (!frame || !element) return info;
-        let pixels = this.webglHitPixels.get(frame);
-        if (!pixels) {
-          try {
-            const canvas = element.querySelector<HTMLCanvasElement>('canvas');
-            const data = canvas
-              ?.getContext('2d', {willReadFrequently: true})
-              ?.getImageData(0, 0, frame.width, frame.height).data;
-            if (data) {
-              pixels = data;
-              this.webglHitPixels.set(frame, data);
-            }
-          } catch {
-            // Unreadable canvas: the picker falls back to bounds only.
-          }
-        }
-        return pixels ? {...info, pixels} : info;
-      },
-      {context: {width: this.width, height: this.height}},
-    );
+    return siglusDisplayWebglHitAt(this as unknown as SiglusDisplayWebGlHitState, x, y, now);
   }
 
   private siglusWebGlHitElementAt(x: number, y: number): Element | null | undefined {
-    if (!this.webglPresenter || this.webglDisposed) return undefined;
-    // During a wipe or quake the DOM layers are the visible surface
-    // (the presenter shows them again) and own the hit geometry.
-    if (this.wipe || (this.quakes?.size ?? 0) > 0) return undefined;
-    if (!this.webglPresented) return null;
-    try {
-      const hit = this.webglHitAt(x, y);
-      const element = hit?.button.element ?? hit?.element;
-      return element && typeof (element as Element).closest === 'function'
-        ? (element as Element)
-        : null;
-    } catch {
-      // A malformed live object must never break the pointer stream:
-      // fall back to the DOM hit for this point.
-      return undefined;
-    }
+    return siglusDisplayWebglHitElementAt(this as unknown as SiglusDisplayWebGlHitState, x, y);
   }
 
   private handleStageFocusOut(event: FocusEvent, skip: (active: boolean) => void): void {
@@ -1374,13 +1329,7 @@ export class SiglusDisplay {
   }
 
   setMessageDisplayed(displayed: boolean): void {
-    this.messageDisplayed = displayed;
-    const visibility = displayed ? '' : 'hidden';
-    this.message.style.visibility = visibility;
-    this.controls.style.visibility = visibility;
-    for (const el of this.layers.querySelectorAll<HTMLElement>('[data-siglus-space-hide="1"]')) {
-      el.style.visibility = visibility;
-    }
+    siglusDisplaySetMessageDisplayed(this as unknown as SiglusDisplayMessageTextState, displayed);
   }
 
   /**
@@ -1395,32 +1344,7 @@ export class SiglusDisplay {
   }
 
   setScenePaused(paused: boolean): void {
-    // Freeze the GL presenter clock alongside the WAAPI animations:
-    // intEvents/quakes/GAN/GPU-wipe progress are evaluated from this
-    // clock on the GPU path, so without the freeze they would keep
-    // advancing while the DOM surface sits paused.
-    siglusSetWebGlScenePaused(this as unknown as SiglusDisplayWebGlState, paused);
-    const animations = [
-      ...this.sceneLayers.getAnimations(),
-      ...this.stageContent.getAnimations(),
-      ...[this.layers, this.cast, this.effect].flatMap((layer) =>
-        layer.getAnimations({subtree: true}),
-      ),
-      // Full-screen quakes mirror onto the message overlay while GL
-      // is live (display-quake overlay targets); the overlay sits
-      // outside the stage subtrees above, so pause it explicitly or
-      // it would keep shaking through the pause.
-      ...(this.message ? this.message.getAnimations() : []),
-    ];
-    for (const effect of this.activeEffects.values()) {
-      if (!('movie' in effect)) continue;
-      if (paused) effect.movie.pause();
-      else effect.movie.play();
-    }
-    for (const animation of new Set(animations)) {
-      if (paused && animation.playState === 'running') animation.pause();
-      else if (!paused && animation.playState === 'paused') animation.play();
-    }
+    siglusDisplaySetScenePaused(this as unknown as SiglusDisplayPresentState, paused);
   }
 
   // A single physical gesture can produce a press, release and a later browser
@@ -1520,21 +1444,7 @@ export class SiglusDisplay {
   }
 
   setSystemInput(active: boolean): void {
-    this.systemInput = active;
-    this.clearInput(true);
-    this.layers.inert = active;
-    this.message.inert = active;
-    this.controls.inert = active;
-    if (active) {
-      for (const entry of this.activeFrameActions) {
-        if (entry.pointerState !== 'normal') {
-          entry.pointerState = 'normal';
-          entry.refresh();
-        }
-      }
-    }
-    this.stage.focus({preventScroll: true});
-    this.syncHoverAfterDomUpdate();
+    siglusDisplaySetSystemInput(this as unknown as SiglusDisplayPresentState, active);
   }
 
   async showSystemObjects(
@@ -1586,26 +1496,11 @@ export class SiglusDisplay {
   }
 
   async prepare(): Promise<void> {
-    const defaultMwnd = parseDefaultMwndNo(this.config);
-    const defaultWaku = Math.max(0, parseMwndLayout(this.config, defaultMwnd).wakuNo);
-    await Promise.all([
-      this.prepareToneCurves(),
-      this.prepareFonts(),
-      this.prepareWakuLayers(),
-      this.prepareFrameActions(defaultWaku),
-    ]);
-    this.signal.throwIfAborted();
-    this.setMessageFont(this.config.get('CONFIG.FONT.NAME')?.split('"')[1]);
-    this.selectMessageWindow(defaultMwnd);
+    return siglusDisplayPrepare(this as unknown as SiglusDisplayMessageTextState);
   }
 
   private async prepareToneCurves(): Promise<void> {
-    const toneFile = this.config.get('TONECURVE_FILE')?.split('"')[1]?.toLowerCase();
-    const toneSource = toneFile && this.files.get(`dat/${toneFile}`);
-    if (toneSource)
-      this.toneCurves = readSiglusToneCurves(
-        await toneSource.read(0, toneSource.size, this.signal),
-      );
+    return siglusDisplayPrepareToneCurves(this as unknown as SiglusDisplayMessageTextState);
   }
 
   private async prepareFonts(): Promise<void> {
@@ -1613,57 +1508,7 @@ export class SiglusDisplay {
   }
 
   private async prepareWakuLayers(): Promise<void> {
-    for (const wakuIndex of listConfiguredWakuIndices(this.config)) {
-      const config = parseWakuConfig(this.config, wakuIndex);
-      let filterLayer: HTMLCanvasElement | undefined;
-      let filterFrame: Graphic | undefined;
-      let wakuLayer: HTMLCanvasElement | undefined;
-      let wakuFrame: Graphic | undefined;
-      if (config.filterFile && this.files.has(`g00/${config.filterFile.toLowerCase()}.g00`)) {
-        filterFrame = await this.graphic(config.filterFile);
-        const offset = computeSpriteOffset(0, 0, filterFrame);
-        filterLayer = this.node(filterFrame);
-        filterLayer.style.left = `${offset.left}px`;
-        filterLayer.style.top = `${offset.top}px`;
-        filterLayer.style.zIndex = '-2';
-        filterLayer.style.pointerEvents = 'none';
-        filterLayer.dataset.siglusWakuFilter = String(wakuIndex);
-        filterLayer.hidden = true;
-        this.message.prepend(filterLayer);
-      }
-      if (config.wakuFile && this.files.has(`g00/${config.wakuFile.toLowerCase()}.g00`)) {
-        wakuFrame = await this.graphic(config.wakuFile);
-        const offset = computeSpriteOffset(0, 0, wakuFrame);
-        wakuLayer = this.node(wakuFrame);
-        wakuLayer.style.left = `${offset.left}px`;
-        wakuLayer.style.top = `${offset.top}px`;
-        wakuLayer.style.zIndex = '-1';
-        wakuLayer.style.pointerEvents = 'none';
-        wakuLayer.dataset.siglusWakuFrame = String(wakuIndex);
-        wakuLayer.hidden = true;
-        this.message.prepend(wakuLayer);
-      }
-      this.wakuAssets.set(wakuIndex, {
-        config,
-        filterLayer,
-        filterFrame,
-        wakuLayer,
-        wakuFrame,
-      });
-      for (const iconId of [config.iconNo, config.pageIconNo]) {
-        if (iconId >= 0 && !this.waitIcons.has(iconId)) {
-          const iconCfg = parseIconConfig(this.config, iconId);
-          if (iconCfg.file && this.files.has(`g00/${iconCfg.file.toLowerCase()}.g00`)) {
-            const res = await this.resource(iconCfg.file);
-            const count = Math.max(1, Math.min(res.count, iconCfg.count));
-            const frames: Graphic[] = [];
-            for (let cut = 0; cut < count; cut++)
-              frames.push(await this.graphic(iconCfg.file, cut));
-            this.waitIcons.set(iconId, {config: iconCfg, frames});
-          }
-        }
-      }
-    }
+    return siglusDisplayPrepareWakuLayers(this as unknown as SiglusDisplayMessageTextState);
   }
 
   private updateWaitIcon(visible: boolean, pageWait = true): void {
@@ -1680,84 +1525,40 @@ export class SiglusDisplay {
   }
 
   setMessageFilter(color: readonly number[]): void {
-    this.lastFilterColor = color;
-    const nameAsset = this.wakuAssets.get(this.mwndLayout?.nameWakuNo ?? -1);
-    if (this.nameplateFilter && nameAsset?.filterFrame)
-      this.paintMessageFilter(nameAsset.config, this.nameplateFilter, nameAsset.filterFrame, color);
-    const asset = this.wakuAssets.get(this.frameIndex);
-    const cfg = asset?.config ?? parseWakuConfig(this.config, Math.max(0, this.frameIndex));
-    const override = this.messageFilterOverrides.get(this.windowIndex);
-    if (override?.layer && override.frame) {
-      this.paintMessageFilter(cfg, override.layer, override.frame, color);
-      return;
-    }
-    if (!asset?.filterLayer || !asset.filterFrame) return;
-    this.paintMessageFilter(asset.config, asset.filterLayer, asset.filterFrame, color);
+    siglusDisplaySetMessageFilter(this as unknown as SiglusDisplayMessageTextState, color);
   }
 
   private async setMessageLayerOverride(
-    overrides: Map<number, {file: string; layer?: HTMLCanvasElement; frame?: Graphic}>,
+    overrides: Map<number, SiglusMessageLayerOverrideEntry>,
     windowIndex: number,
     file: string,
     zIndex: string,
     dataKey: 'siglusWakuFilterOverride' | 'siglusWakuFrameOverride',
   ): Promise<void> {
-    const prev = overrides.get(windowIndex);
-    if (prev?.layer && prev.file === file) return;
-    prev?.layer?.remove();
-    if (!file) {
-      overrides.delete(windowIndex);
-      if (windowIndex === this.windowIndex) this.applyMessageFrame(this.frameIndex);
-      return;
-    }
-    const entry: {file: string; layer?: HTMLCanvasElement; frame?: Graphic} = {file};
-    overrides.set(windowIndex, entry);
-    if (this.files.has(`g00/${file.toLowerCase()}.g00`)) {
-      const frame = await this.graphic(file);
-      if (overrides.get(windowIndex) !== entry || this.signal.aborted) return;
-      const offset = computeSpriteOffset(0, 0, frame);
-      const layer = this.node(frame);
-      layer.style.left = `${offset.left}px`;
-      layer.style.top = `${offset.top}px`;
-      layer.style.zIndex = zIndex;
-      layer.style.pointerEvents = 'none';
-      layer.dataset[dataKey] = String(windowIndex);
-      layer.hidden = true;
-      this.message.prepend(layer);
-      entry.frame = frame;
-      entry.layer = layer;
-    }
-    if (windowIndex === this.windowIndex) this.applyMessageFrame(this.frameIndex);
+    return siglusDisplaySetMessageLayerOverride(
+      this as unknown as SiglusDisplayMessageTextState,
+      overrides,
+      windowIndex,
+      file,
+      zIndex,
+      dataKey,
+    );
   }
 
   async setMessageFilterFile(windowIndex: number, file: string): Promise<void> {
-    return this.setMessageLayerOverride(
-      this.messageFilterOverrides,
-      windowIndex,
-      file,
-      '-2',
-      'siglusWakuFilterOverride',
-    );
+    return siglusDisplaySetMessageFilterFile(this as unknown as SiglusDisplayMessageTextState, windowIndex, file);
   }
 
   async setMessageFrameFile(windowIndex: number, file: string): Promise<void> {
-    return this.setMessageLayerOverride(
-      this.messageFrameOverrides,
-      windowIndex,
-      file,
-      '-1',
-      'siglusWakuFrameOverride',
-    );
+    return siglusDisplaySetMessageFrameFile(this as unknown as SiglusDisplayMessageTextState, windowIndex, file);
   }
 
   clearMessageFilterFiles(): void {
-    for (const entry of this.messageFilterOverrides.values()) entry.layer?.remove();
-    this.messageFilterOverrides.clear();
+    siglusDisplayClearMessageFilterFiles(this as unknown as SiglusDisplayMessageTextState);
   }
 
   clearMessageFrameFiles(): void {
-    for (const entry of this.messageFrameOverrides.values()) entry.layer?.remove();
-    this.messageFrameOverrides.clear();
+    siglusDisplayClearMessageFrameFiles(this as unknown as SiglusDisplayMessageTextState);
   }
 
   private applyMessageFrame(index: number): void {
@@ -1769,66 +1570,11 @@ export class SiglusDisplay {
   }
 
   setTextMode(mode: 'native' | 'dom'): void {
-    if (mode === this.textMode) return;
-    const selection = this.stage.ownerDocument.getSelection();
-    if (selection && this.message.contains(selection.anchorNode)) selection.removeAllRanges();
-    this.textMode = mode;
-    this.nativeText.hidden = mode !== 'native';
-    this.text.hidden = mode === 'native';
-    this.updateSpeakerVisibility();
-    this.stage.dataset.textMode = mode;
-    this.styleMessageText();
-    if (mode === 'native') {
-      this.text.style.top = `${this.textMetrics.y}px`;
-      this.speaker.style.top = `${this.speakerMetrics.y}px`;
-    }
-    this.paintMessageText();
-    this.stage.focus({preventScroll: true});
+    siglusDisplaySetTextMode(this as unknown as SiglusDisplayMessageTextState, mode);
   }
 
   private styleMessageText(): void {
-    const reader = getDomTextStyle();
-    const styled = reader.enabled && this.textMode === 'dom';
-    const scale = styled ? reader.scale : 1;
-    const natural = styled && reader.layout === 'natural';
-    const pitch = this.messageTextSize + this.textMetrics.lineSpace;
-    const vertical = Boolean(this.mwndLayout?.vertical);
-    this.message.classList.toggle('game-glyph-slots', this.textMode === 'dom');
-    for (const [element, size] of [
-      [this.text, this.defaultTextSize],
-      [this.speaker, this.speakerMetrics.size],
-    ] as const) {
-      element.dataset.fontSize = String(size);
-      element.style.fontFamily = styled ? domTextFamily(reader, this.message.style.fontFamily) : '';
-      element.style.fontWeight = styled && reader.weight !== null ? String(reader.weight) : '';
-      element.style.fontSize = size > 0 ? `${size * scale}px` : '';
-      // disc-120: anemoi 1.1.141.3 0x5f00d9..0x5f0136 stages each glyph's
-      // fill, shadow, and outline from the name palette.
-      const name = element === this.speaker;
-      const outline = name ? this.messageColors.nameFuchi : this.messageColors.fuchi;
-      const shade = name ? this.messageColors.nameShadow : this.messageColors.shadow;
-      element.style.textShadow =
-        styled && !reader.effects ? 'none' : siglusFontShadow(this.messageShadow, outline, shade);
-    }
-    this.text.style.lineHeight = natural
-      ? `${this.messageTextSize * scale + Math.max(0, this.textMetrics.lineSpace)}px`
-      : `${pitch}px`;
-    this.text.style[vertical ? 'width' : 'height'] =
-      natural && this.slideTime === undefined ? 'auto' : `${pitch * this.textMetrics.rows}px`;
-    const fitClip = styled && !natural && this.slideTime === undefined;
-    const rubyRoom = this.textMetrics.rubySize + this.textMetrics.rubySpace + 2;
-    this.text.style.clipPath = fitClip
-      ? vertical
-        ? `inset(-8px ${-rubyRoom}px -8px 0)`
-        : `inset(${-rubyRoom}px -8px 0 -8px)`
-      : '';
-    this.text.style.setProperty('--siglus-ruby-size', `${this.textMetrics.rubySize * scale}px`);
-    this.text.style.setProperty(
-      '--siglus-ruby-offset',
-      `${(this.messageTextSize * scale) / 2 + this.textMetrics.rubySpace}px`,
-    );
-    if (this.messageTextSize > 0) this.alignDomText();
-    this.paintMessageText();
+    siglusDisplayStyleMessageText(this as unknown as SiglusDisplayMessageTextState);
   }
 
   private alignDomText(): void {
@@ -1850,23 +1596,7 @@ export class SiglusDisplay {
   }
 
   private paintMessageText(): void {
-    if (this.textMode === 'dom') {
-      this.syncDomHangingIndent();
-      if (this.slideTime === undefined) return;
-      const vertical = this.mwndLayout?.vertical;
-      const measured = vertical
-        ? this.text.scrollWidth - this.text.clientWidth
-        : this.text.scrollHeight - this.text.clientHeight;
-      const overflow = this.overflowSlideAllowed() ? measured : 0;
-      const offset = this.updateSlide(overflow);
-      this.text.style.translate = vertical ? `${offset}px 0` : `0 ${-offset}px`;
-      const rubyRoom = this.textMetrics.rubySize + this.textMetrics.rubySpace + 2;
-      this.text.style.clipPath = vertical
-        ? `inset(-8px ${offset - rubyRoom}px -8px ${-offset}px)`
-        : `inset(${offset - rubyRoom}px -8px ${-offset}px -8px)`;
-      return;
-    }
-    this.drawNativeMessage(this.nativeText);
+    siglusDisplayPaintMessageText(this as unknown as SiglusDisplayMessageTextState);
   }
 
   private drawNativeMessage(canvas: HTMLCanvasElement, slideOffset?: number): void {
@@ -1970,19 +1700,11 @@ export class SiglusDisplay {
   }
 
   async showMessageObjects(objects: Iterable<DrawObject>): Promise<void> {
-    const layer = await this.drawObjects(objects, () => {}, false);
-    this.messageObjects.replaceChildren(layer);
+    return siglusDisplayShowMessageObjects(this as unknown as SiglusDisplayMessageTextState, objects);
   }
 
   async showMessageFaces(objects: Iterable<DrawObject>): Promise<void> {
-    const list = [...objects];
-    this.hasMessageFaces = list.some((o) => o.visible);
-    if (this.mwndLayout?.faceHideName) {
-      this.updateSpeakerVisibility();
-      if (this.textMode === 'native') this.paintMessageText();
-    }
-    const layer = await this.drawObjects(list, () => {}, false);
-    this.portrait.replaceChildren(layer);
+    return siglusDisplayShowMessageFaces(this as unknown as SiglusDisplayMessageTextState, objects);
   }
   private readonly loadedFonts: FontFace[] = [];
   private readonly fontNames = new Map<string, string>();
@@ -1990,25 +1712,15 @@ export class SiglusDisplay {
   readonly fontChoices: SiglusFontChoice[] = [];
 
   private tableColor(index: number): string | undefined {
-    if (index < 0) return undefined;
-    const raw =
-      this.config.get(`COLOR_TABLE.${String(index).padStart(3, '0')}`) ??
-      this.config.get(`COLOR_TABLE.${index}`);
-    if (!raw) return undefined;
-    const m = raw.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
-    return m ? `rgb(${m[1]},${m[2]},${m[3]})` : undefined;
+    return siglusDisplayTableColor(this as unknown as SiglusDisplayMessageTextState, index);
   }
 
   private fontFamily(name?: string): string {
-    const family = name && this.fontNames.get(name.toLowerCase());
-    return family ? family + ', sans-serif' : (this.loadedFonts[0]?.family ?? 'sans-serif');
+    return siglusDisplayFontFamily(this as unknown as SiglusDisplayMessageTextState, name);
   }
 
   setMessageFont(name?: string, bold = false, shadow = 2): void {
-    this.message.style.fontFamily = this.fontFamily(name);
-    this.message.style.fontWeight = bold ? 'bold' : 'normal';
-    this.messageShadow = shadow;
-    this.styleMessageText();
+    siglusDisplaySetMessageFont(this as unknown as SiglusDisplayMessageTextState, name, bold, shadow);
   }
 
   private async resource(name: string): Promise<G00Image> {
@@ -2134,95 +1846,7 @@ export class SiglusDisplay {
     y = 0,
     limit?: readonly [number, number],
   ): HTMLCanvasElement | undefined {
-    const webglState = this as unknown as SiglusDisplayWebGlState;
-    const stageLayers = [this.layers, this.cast, this.effect, this.message, this.controls].filter(
-      (layer) =>
-        !!layer &&
-        (layer.parentElement === this.sceneLayers || layer.parentElement === this.stageContent),
-    );
-    // True when any capture layer subtree carries a visible painted
-    // element (canvas, button, video/image, DOM text object) above
-    // the GL canvas. GL-owned sprites appear here only as hidden
-    // placeholders, so a pure-GL scene takes the plain snapshot
-    // fast path below; hybrid scenes composite instead of dropping
-    // these overlays from PNG/BMP/thumbnail captures.
-    const hasVisibleDomOverlay = (roots: readonly HTMLElement[]): boolean => {
-      const visit = (element: HTMLElement, inheritedVisible: boolean): boolean => {
-        const style = element.style;
-        const visible =
-          inheritedVisible &&
-          !element.hidden &&
-          style?.display !== 'none' &&
-          style?.visibility !== 'hidden' &&
-          style?.opacity !== '0';
-        if (!visible) return false;
-        const tag = element.tagName;
-        if (
-          (tag === 'CANVAS' &&
-            (element as HTMLCanvasElement).width > 0 &&
-            (element as HTMLCanvasElement).height > 0) ||
-          tag === 'BUTTON' ||
-          tag === 'VIDEO' ||
-          tag === 'IMG' ||
-          (element.dataset !== undefined && 'siglusObjectText' in element.dataset)
-        )
-          return true;
-        for (const child of element.children ?? []) {
-          if (visit(child as HTMLElement, visible)) return true;
-        }
-        return false;
-      };
-      return roots.some((root) => visit(root, true));
-    };
-    const glSurfaceLive = siglusWebGlSurfaceLive(webglState);
-    if (glSurfaceLive && !limit && x === 0 && y === 0 && !hasVisibleDomOverlay(stageLayers)) {
-      const glCanvas = siglusCaptureWebGlCanvas(webglState);
-      if (glCanvas) return glCanvas;
-    }
-    const bounds = this.stage.getBoundingClientRect();
-    if (!bounds.width || !bounds.height) return;
-    let substitute: Parameters<typeof captureLayers>[4];
-    if (
-      this.textMode === 'dom' &&
-      !this.message.hidden &&
-      getComputedStyle(this.message).visibility !== 'hidden'
-    ) {
-      const image = document.createElement('canvas');
-      image.width = this.nativeText.width;
-      image.height = this.nativeText.height;
-      this.drawNativeMessage(image, this.slideOffset);
-      const message = this.message.getBoundingClientRect();
-      const scale = message.height / (image.height + this.nativeTextTop);
-      substitute = {
-        target: this.nativeText,
-        image,
-        bounds: new DOMRect(
-          message.left,
-          message.top + this.nativeTextTop * scale,
-          message.width,
-          image.height * scale,
-        ),
-      };
-    }
-    const include =
-      limit &&
-      ((element: HTMLElement) => {
-        const value =
-          element === this.message || element === this.controls
-            ? (this.config.get('MWND.ORDER') ?? '200')
-            : element.dataset.siglusDrawOrder;
-        if (value === undefined) return true;
-        const order = Number(value);
-        const layer = Number(element.dataset.siglusDrawLayer ?? 0);
-        return order < limit[0] || (order === limit[0] && layer <= limit[1]);
-      });
-    // Composite capture: the GL framebuffer snapshot goes beneath
-    // the visible DOM layers (honoring `limit` for the GL objects
-    // too, via the filtered re-render in siglusCaptureWebGlCanvas).
-    // Without a live GL surface the DOM layers carry every sprite
-    // paint themselves and captureLayers keeps its black backing.
-    const glBase = glSurfaceLive ? siglusCaptureWebGlCanvas(webglState, undefined, limit) : undefined;
-    return captureLayers(this.width, this.height, bounds, stageLayers, substitute, x, y, include, glBase);
+    return siglusCaptureStage(this as unknown as SiglusDisplayCaptureState, x, y, limit);
   }
 
   async capturePng(
@@ -2293,47 +1917,12 @@ export class SiglusDisplay {
     softness: number,
     reverse = false,
   ): Promise<CustomMaskWipe | undefined> {
-    const key = `${name.toLowerCase()}|${softness}|${reverse ? 1 : 0}`;
-    const cached = this.maskWipeCache.get(key);
-    if (cached) {
-      this.maskWipeCache.delete(key);
-      this.maskWipeCache.set(key, cached);
-      return cached;
-    }
-    const path = `g00/${name.toLowerCase()}.g00`;
-    if (!this.files.has(path)) return undefined;
-    const image = await this.resource(name);
-    let result: CustomMaskWipe;
-    if (image.type === 3) {
-      const graphic = await this.graphic(name, 0);
-      const canvas = document.createElement('canvas');
-      canvas.width = graphic.width;
-      canvas.height = graphic.height;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(graphic.image, 0, 0);
-      const rgba = ctx.getImageData(0, 0, graphic.width, graphic.height).data;
-      const values = new Uint8Array(graphic.width * graphic.height);
-      for (let i = 0; i < values.length; i++) {
-        const luma = Math.round(
-          (rgba[i * 4]! * 77 + rgba[i * 4 + 1]! * 150 + rgba[i * 4 + 2]! * 29) / 256,
-        );
-        values[i] = reverse ? 255 - luma : luma;
-      }
-      result = {softness, width: graphic.width, height: graphic.height, values};
-    } else {
-      const frame = image.frame(0);
-      result = {
-        softness,
-        width: frame.width,
-        height: frame.height,
-        values: g00MaskValues(frame.bgra, frame.width, frame.height, reverse),
-      };
-    }
-    this.maskWipeCache.set(key, result);
-    if (this.maskWipeCache.size > 32) {
-      this.maskWipeCache.delete(this.maskWipeCache.keys().next().value!);
-    }
-    return result;
+    return siglusDisplayLoadMaskWipe(
+      this as unknown as SiglusDisplayMediaState,
+      name,
+      softness,
+      reverse,
+    );
   }
 
   selectionInputReady(): boolean {
@@ -2375,108 +1964,26 @@ export class SiglusDisplay {
     speedMode = 0,
     startTime = 0,
   ): Promise<void> {
-    const list = Array.isArray(objects) ? objects : [...objects];
-    // Live GPU wipe candidate: siglusReplaceLayer consumes this
-    // stash at the transition mount and composites the wipe on the
-    // WebGL2 canvas (outgoing page already presented into the back
-    // FBO). A DOM wipe animation/stub already owning the stage, a
-    // failed/disposed presenter, or a zero duration keeps the DOM
-    // transition exactly as before.
-    let wipeRequest: SiglusWebGlWipeRequest | undefined;
-    const wipeCountBefore =
-      (this as unknown as SiglusDisplayWebGlState).webglWipeCount ?? 0;
-    if (
-      this.webglPresenter &&
-      !this.webglDisposed &&
-      !this.webglFailed &&
-      duration > 0 &&
-      startTime < duration &&
-      !this.wipe &&
-      !this.wipeAnimations?.length
-    ) {
-      wipeRequest = {
-        objects: list,
-        ...(this.webglBackground ? {background: this.webglBackground} : {}),
-        duration,
-        source: siglusWebGlWipeSourceForStageSpec(fan) ?? {kind: 'crossfade'},
-        speedMode,
-        startTime,
-        signal: this.signal,
-      };
-      this.webglWipeRequest = wipeRequest;
-    }
-    try {
-      await siglusShow(
-        this as unknown as SiglusDisplayCompositorState,
-        list,
-        duration,
-        button,
-        fan,
-        speedMode,
-        startTime,
-      );
-    } finally {
-      if (wipeRequest && this.webglWipeRequest === wipeRequest) {
-        this.webglWipeRequest = undefined;
-      }
-    }
-    if (this.webglPresenter) {
-      const webglState = this as unknown as SiglusDisplayWebGlState;
-      // A GPU wipe that ran settles on its latest incoming objects
-      // (a mid-wipe refreshObjects may have replaced them): present
-      // those instead of reverting to the show() list.
-      const settledOnWipeObjects =
-        wipeRequest !== undefined &&
-        (webglState.webglWipeCount ?? 0) > wipeCountBefore &&
-        this.webglObjects;
-      siglusPresentWebGlScene(webglState, settledOnWipeObjects ? this.webglObjects! : list);
-    }
+    return siglusDisplayShow(
+      this as unknown as SiglusDisplayPresentState,
+      objects,
+      duration,
+      button,
+      fan,
+      speedMode,
+      startTime,
+    );
   }
 
   async refreshObjects(
     objects: Iterable<DrawObject>,
     button: (target: NonNullable<DrawObject['button']>) => void,
   ): Promise<void> {
-    if (this.pendingWipeMount) await this.pendingWipeMount;
-    const list = Array.isArray(objects) ? objects : [...objects];
-    const wipingLayer =
-      (this.wipe?.playState === 'running' || !!this.webglWipe) && this.activeWipeLayer?.isConnected
-        ? this.activeWipeLayer
-        : undefined;
-    if (wipingLayer) {
-      // Update the incoming wipe layer in place so non-blocking (wait=0) wipes
-      // keep running smoothly while front-stage objects animate.
-      const rGen = ++this.refreshGeneration;
-      const redraw = new LayerRedraw(wipingLayer);
-      const next = await this.drawObjects(list, button, false, 'stage', redraw);
-      if (rGen !== this.refreshGeneration || !wipingLayer.isConnected) return;
-      this.preserveStageFocus(() => {
-        for (const child of wipingLayer.children) (child as HTMLElement).inert = true;
-        redraw.commit();
-        wipingLayer.replaceChildren(...next.children);
-      });
-      this.objectLayer = wipingLayer;
-      this.refreshRangedEffects?.();
-      this.syncHoverAfterDomUpdate();
-      if (this.webglPresenter) {
-        siglusPresentWebGlScene(this as unknown as SiglusDisplayWebGlState, list);
-      }
-      return;
-    }
-    const layer = this.objectLayer;
-    if (!layer?.isConnected) return;
-    const generation = ++this.stageGeneration;
-    const redraw = new LayerRedraw(layer);
-    const next = await this.drawObjects(list, button, false, 'stage', redraw);
-    if (generation !== this.stageGeneration) return;
-    this.signal.throwIfAborted();
-    redraw.commit();
-    await this.replaceLayer(next, 0);
-    if (generation !== this.stageGeneration) return;
-    this.objectLayer = next;
-    if (this.webglPresenter) {
-      siglusPresentWebGlScene(this as unknown as SiglusDisplayWebGlState, list);
-    }
+    return siglusDisplayRefreshObjects(
+      this as unknown as SiglusDisplayPresentState,
+      objects,
+      button,
+    );
   }
 
   updateStageObjectPositions(moved: ReadonlySet<DrawObject>): boolean | Promise<boolean> {
@@ -2501,34 +2008,11 @@ export class SiglusDisplay {
     layer: HTMLElement | null | undefined,
     moved: ReadonlySet<DrawObject>,
   ): boolean | Promise<boolean> {
-    const result = siglusUpdateLayerObjectPositions(
-      this as unknown as SiglusDisplayObjectRenderState,
+    return siglusDisplayUpdateLayerObjectPositions(
+      this as unknown as SiglusDisplayPresentState,
       layer,
       moved,
     );
-    if (result) {
-      for (const object of moved) {
-        if (!object.button && !object.children?.size) continue;
-        this.syncHoverAfterDomUpdate();
-        break;
-      }
-      if (this.webglPresenter && this.webglObjects) {
-        // Position-patch mutation: DOM elements moved in place, so the
-        // GL canvas (which hides the DOM sprites it drew) must
-        // re-present; the dirty-driven loop re-evaluates from there.
-        const present = (): void => {
-          if (this.webglPresenter && this.webglObjects) {
-            siglusPresentWebGlScene(
-              this as unknown as SiglusDisplayWebGlState,
-              this.webglObjects,
-            );
-          }
-        };
-        if (result === true) present();
-        else void (result as Promise<boolean>).then((ok) => ok && present());
-      }
-    }
-    return result;
   }
 
   private async preloadObjectGraphics(objects: Iterable<DrawObject>): Promise<void> {
@@ -2708,11 +2192,7 @@ export class SiglusDisplay {
   }
 
   finishWipe(): boolean {
-    const finished = siglusFinishWipe(this as unknown as SiglusDisplayStageState);
-    if (this.webglPresenter && this.webglObjects) {
-      siglusPresentWebGlScene(this as unknown as SiglusDisplayWebGlState, this.webglObjects);
-    }
-    return finished;
+    return siglusDisplayFinishWipe(this as unknown as SiglusDisplayPresentState);
   }
 
   private async replaceLayer(
@@ -2758,59 +2238,13 @@ export class SiglusDisplay {
     clearCast = false,
     coversScene = false,
   ): Promise<void> {
-    // Live GPU wipe candidate (see show()): the incoming background
-    // graphic is decoded up front so siglusReplaceLayer can capture
-    // the front page synchronously at the mount. A pan (not modelled
-    // by the GL background quad), a DOM wipe already owning the
-    // stage, or an unloadable graphic keeps the DOM transition.
-    let wipeRequest: SiglusWebGlWipeRequest | undefined;
-    if (
-      this.webglPresenter &&
-      !this.webglDisposed &&
-      !this.webglFailed &&
-      duration > 0 &&
-      !pan &&
-      !this.wipe &&
-      !this.wipeAnimations?.length
-    ) {
-      try {
-        const graphic = await this.graphic(name, 0);
-        wipeRequest = {
-          objects: this.webglObjects ?? [],
-          background: {name, graphic},
-          duration,
-          source: siglusWebGlWipeSourceForStageSpec(undefined) ?? {kind: 'crossfade'},
-          signal: this.signal,
-        };
-        this.webglWipeRequest = wipeRequest;
-      } catch {
-        wipeRequest = undefined;
-      }
-    }
-    try {
-      await siglusSetBackground(
-        this as unknown as SiglusDisplayStageState,
-        name,
-        duration,
-        pan,
-        clearCast,
-        coversScene,
-      );
-    } finally {
-      if (wipeRequest && this.webglWipeRequest === wipeRequest) {
-        this.webglWipeRequest = undefined;
-      }
-    }
-    if (!this.webglPresenter) return;
-    try {
-      const graphic = await this.graphic(name, 0);
-      this.webglBackground = {name, graphic};
-    } catch {
-      this.webglBackground = undefined;
-    }
-    siglusPresentWebGlScene(
-      this as unknown as SiglusDisplayWebGlState,
-      this.webglObjects ?? [],
+    return siglusDisplaySetBackground(
+      this as unknown as SiglusDisplayPresentState,
+      name,
+      duration,
+      pan,
+      clearCast,
+      coversScene,
     );
   }
 
@@ -2837,116 +2271,57 @@ export class SiglusDisplay {
   }
 
   setTextSize(size?: number): void {
-    // Native MWND size op (0x554cae) writes the active text layer's size,
-    // affecting subsequent glyphs only — existing glyphs keep the size
-    // recorded at append time (fragment.size), so no container restyle.
-    this.messageTextSize = size ?? this.defaultTextSize;
+    siglusDisplaySetTextSize(this as unknown as SiglusDisplayMessageTextState, size);
   }
 
   // MWND op84 (0x554c3c): set the active layer pen offset (+0xe8/+0xec)
   // added to the pen state at layout (0x5ee8a5); al0 restores the layer
   // defaults (+0x10/+0x14, modeled as the current window text base).
   setMwndPenOffset(x: number, y: number): void {
-    this.mwndPenOffset = {x: x | 0, y: y | 0};
+    siglusDisplaySetMwndPenOffset(this as unknown as SiglusDisplayMessageTextState, x, y);
   }
 
   private currentPenShift(): {x: number; y: number} {
-    const o = this.mwndPenOffset ?? {x: this.textMetrics.x, y: this.textMetrics.y};
-    return {x: o.x - this.textMetrics.x, y: o.y - this.textMetrics.y};
+    return siglusDisplayCurrentPenShift(this as unknown as SiglusDisplayMessageTextState);
   }
 
   resetMwndPenOffset(): void {
-    this.mwndPenOffset = {x: this.textMetrics.x, y: this.textMetrics.y};
+    siglusDisplayResetMwndPenOffset(this as unknown as SiglusDisplayMessageTextState);
   }
 
   // MWND op86 (0x554dd8 -> leaf 0x5ea0d0): layer tuple +0x194..+0x1a0 with
   // flag byte +0x1a7. Consumers (rect computation at 0x5e8830) not yet
   // mirrored in TS layout — storage/routing only for now.
   setMwndLayerTuple(values: readonly number[]): void {
-    this.mwndLayerTuple = {
-      values: [values[0]! | 0, values[1]! | 0, values[2]! | 0, values[3]! | 0],
-      enabled: true,
-    };
+    siglusDisplaySetMwndLayerTuple(this as unknown as SiglusDisplayMessageTextState, values);
   }
 
   clearMwndLayerTupleFlag(): void {
-    this.mwndLayerTuple.enabled = false;
+    siglusDisplayClearMwndLayerTupleFlag(this as unknown as SiglusDisplayMessageTextState);
   }
 
   centerText(center: boolean): void {
-    this.text.style.textAlign = center ? 'center' : '';
-    this.paintMessageText();
+    siglusDisplayCenterText(this as unknown as SiglusDisplayMessageTextState, center);
   }
 
   setMessageSlide(time?: number): void {
-    this.slideTime = time;
-    if (time === undefined) this.resetSlide();
-    this.text.toggleAttribute('data-siglus-slide', time !== undefined);
-    this.styleMessageText();
+    siglusDisplaySetMessageSlide(this as unknown as SiglusDisplayMessageTextState, time);
   }
 
   finishMessageSlide(): void {
-    if (this.slideTime === undefined || this.slideOffset === this.slideTarget) return;
-    this.slideStarted = -Infinity;
-    this.paintMessageText();
+    siglusDisplayFinishMessageSlide(this as unknown as SiglusDisplayMessageTextState);
   }
 
   private updateSlide(overflow: number): number {
-    if (this.slideTime === undefined) return 0;
-    const now = performance.now();
-    const target = Math.max(0, overflow);
-    if (target !== this.slideTarget) {
-      this.slideOrigin = this.slideOffset;
-      this.slideTarget = target;
-      this.slideStarted = now;
-    }
-    const progress =
-      this.slideTime > 0 ? Math.min(1, (now - this.slideStarted) / this.slideTime) : 1;
-    this.slideOffset = this.slideOrigin + (target - this.slideOrigin) * progress;
-    if (progress < 1 && this.slideOffset !== target && !this.slideFrame)
-      this.slideFrame = requestAnimationFrame(() => {
-        this.slideFrame = 0;
-        this.paintMessageText();
-      });
-    return this.slideOffset;
+    return siglusDisplayUpdateSlide(this as unknown as SiglusDisplayMessageTextState, overflow);
   }
 
   private resetSlide(): void {
-    cancelAnimationFrame(this.slideFrame);
-    this.slideFrame = this.slideOffset = this.slideTarget = this.slideOrigin = 0;
-    this.text.style.translate = '';
-    this.text.style.clipPath = '';
+    siglusDisplayResetSlide(this as unknown as SiglusDisplayMessageTextState);
   }
 
   async autosaveNotice(): Promise<void> {
-    const graphic = await this.graphic('__sys_mw_info00', 1);
-    const node = this.node(graphic);
-    node.style.left = `${1678 + graphic.x}px`;
-    node.style.top = `${783 + graphic.y}px`;
-    this.stage.append(node);
-    node.animate(
-      [
-        {opacity: 0, offset: 0, easing: eventEasing(2)},
-        {opacity: 1, offset: 0.12},
-        {opacity: 1, offset: 0.32, easing: eventEasing(2)},
-        {opacity: 0, offset: 0.44},
-        {opacity: 0, offset: 1},
-      ],
-      {duration: 2500, fill: 'both'},
-    );
-    const animation = node.animate(
-      [
-        {translate: '0px', offset: 0, easing: eventEasing(2)},
-        {translate: '-50px', offset: 0.2},
-        {translate: '-50px', offset: 0.8, easing: eventEasing(2)},
-        {translate: '0px', offset: 1},
-      ],
-      {duration: 2500},
-    );
-    void animation.finished.then(
-      () => node.remove(),
-      () => node.remove(),
-    );
+    return siglusDisplayAutosaveNotice(this as unknown as SiglusDisplayMediaState);
   }
 
   private async weatherLayer(object: DrawObject): Promise<HTMLElement | undefined> {
@@ -3228,52 +2603,26 @@ export class SiglusDisplay {
   }
 
   repPosition(x: number, y: number): void {
-    this.messagePosition = x || y ? [x, y] : undefined;
-    const translate = `${x}px ${y}px`;
-    this.message.style.translate = translate;
-    if (this.controls?.style) this.controls.style.translate = translate;
+    siglusDisplayRepPosition(this as unknown as SiglusDisplayMessageTextState, x, y);
   }
 
   async face(code: string, costume = '01'): Promise<void> {
-    const [actor, pose, expression] = code.match(/../g) ?? [];
-    const body = await this.graphic(`bs2_${actor}${costume}${pose}01`);
-    const face = await this.spriteFace('bs2_', actor!, pose!, expression!);
-    const composite = document.createElement('div');
-    composite.style.cssText =
-      'position:absolute;left:100px;top:100px;transform:scale(.7);transform-origin:0 0';
-    for (const graphic of [body, face])
-      composite.append(this.node({...graphic, x: -graphic.centerX, y: -graphic.centerY}));
-    this.portrait.replaceChildren(composite);
-    this.currentFace = code;
-    this.currentFaceCostume = costume;
+    return siglusDisplayFace(this as unknown as SiglusDisplayMediaState, code, costume);
   }
 
   async preloadPortrait(code: string): Promise<void> {
-    const parts = /^([a-z][a-z0-9])(\d\d)(\d\d)$/i.exec(code);
-    if (parts) await this.spriteFace('bs2_', parts[1]!, parts[2]!, parts[3]!);
+    return siglusDisplayPreloadPortrait(this as unknown as SiglusDisplayMediaState, code);
   }
 
   async preloadGraphic(name: string, pattern: number): Promise<void> {
-    if (isCompositeGraphic(name) && parseSiglusCompositeSpec(name).layers.length > 4) return;
-    await this.objectGraphic(name, pattern);
+    return siglusDisplayPreloadGraphic(this as unknown as SiglusDisplayMediaState, name, pattern);
   }
 
   async preloadSharedCastGraphics(literals: readonly string[]): Promise<void> {
-    for (const literal of literals) {
-      if (this.signal.aborted || this.sharedCastGraphics.size === 4) break;
-      const name = literal.toLowerCase();
-      const file = this.files.get(`g00/${name}.g00`);
-      if (!file || file.size > 512 * 1024 || this.sharedCastGraphics.has(file)) continue;
-      // Keep compressed bytes for the lifetime of the player. Intro and menu
-      // graphics can evict a decoded entry before the scenario uses it.
-      const bytes = file.read(0, file.size, this.signal);
-      this.sharedCastGraphics.set(file, bytes);
-      try {
-        await bytes;
-      } catch {
-        this.sharedCastGraphics.delete(file);
-      }
-    }
+    return siglusDisplayPreloadSharedCastGraphics(
+      this as unknown as SiglusDisplayMediaState,
+      literals,
+    );
   }
 
   private castAtlasNames(code: string, direction = 4) {
@@ -3302,87 +2651,29 @@ export class SiglusDisplay {
   }
 
   private spriteFace(prefix: string, actor: string, pose: string, expression: string) {
-    const specific = `${prefix}${actor}_f${pose.charAt(0)}1_${expression}`;
-    const generic = `${prefix}${actor}_f01_${expression}`;
-    return this.graphic(this.files.has(`g00/${specific}.g00`) ? specific : generic);
+    return siglusDisplaySpriteFace(
+      this as unknown as SiglusDisplayMediaState,
+      prefix,
+      actor,
+      pose,
+      expression,
+    );
   }
 
   name(value: string, emitInline = true): void {
-    this.currentName = value;
-    this.updateSpeakerVisibility();
-    if (this.mwndLayout?.nameDispMode === 2) {
-      this.speaker.textContent = '';
-      if (emitInline && value) {
-        const formatted = this.mwndLayout.nameBracket ? `【${value}】` : value;
-        this.append(this.mwndLayout.nameNewline ? `${formatted}\n` : formatted);
-      } else {
-        this.paintMessageText();
-      }
-      return;
-    }
-    this.speaker.textContent = value;
-    this.paintMessageText();
+    siglusDisplayName(this as unknown as SiglusDisplayMessageTextState, value, emitInline);
   }
 
   private hasSeparateSpeaker(): boolean {
-    return Boolean(
-      this.currentName &&
-      this.speakerMetrics.size > 0 &&
-      this.mwndLayout?.nameDispMode !== 2 &&
-      !(this.mwndLayout?.faceHideName && this.hasMessageFaces),
-    );
+    return siglusDisplayHasSeparateSpeaker(this as unknown as SiglusDisplayMessageTextState);
   }
 
   private mountNameplate(index: number): void {
-    const asset = this.wakuAssets.get(index);
-    this.nameplateFilter = asset?.filterFrame ? this.node(asset.filterFrame) : undefined;
-    this.nameplateFrame = asset?.wakuFrame ? this.node(asset.wakuFrame) : undefined;
-    this.nameplate.replaceChildren(
-      ...[this.nameplateFilter, this.nameplateFrame].filter(
-        (layer): layer is HTMLCanvasElement => layer !== undefined,
-      ),
-    );
-    if (this.nameplateFilter && asset?.filterFrame)
-      this.paintMessageFilter(
-        asset.config,
-        this.nameplateFilter,
-        asset.filterFrame,
-        this.lastFilterColor,
-      );
+    siglusDisplayMountNameplate(this as unknown as SiglusDisplayMessageTextState, index);
   }
 
   private updateSpeakerVisibility(): void {
-    const visible = this.hasSeparateSpeaker();
-    this.speaker.hidden = !visible || this.textMode === 'native';
-    const layout = this.mwndLayout;
-    const asset = this.wakuAssets.get(layout?.nameWakuNo ?? -1);
-    this.nameplate.hidden = !(visible && asset && (this.nameplateFilter || this.nameplateFrame));
-    if (!visible || !asset || !layout) return;
-
-    // disc-118: anemoi 1.1.141.3 0x5ea7c0 and 0x5e8733..0x5e8858
-    // align the WAKU rectangle at NAME_WINDOW_POS, before applying text offsets.
-    const [x, y] = layout.nameWindowPos;
-    const [width] = layout.nameWindowSize;
-    let left = computeAlignedNameLeft(x, layout.nameAlign, width);
-    let top = y;
-    if (layout.nameExtendType === 1) {
-      const context = this.nativeText.getContext('2d')!;
-      context.save();
-      context.font = `${this.message.style.fontWeight || 'normal'} ${layout.nameMojiSize}px ${this.message.style.fontFamily || 'sans-serif'}`;
-      const textWidth = Math.round(context.measureText(this.currentName).width);
-      context.restore();
-      left = computeAlignedNameLeft(x, layout.nameAlign, textWidth) - layout.nameMessageMargin[0];
-      top -= layout.nameMessageMargin[1];
-    }
-    for (const [layer, frame] of [
-      [this.nameplateFilter, asset.filterFrame],
-      [this.nameplateFrame, asset.wakuFrame],
-    ] as const) {
-      if (!layer || !frame) continue;
-      const offset = computeSpriteOffset(left, top, frame);
-      layer.style.left = `${offset.left}px`;
-      layer.style.top = `${offset.top}px`;
-    }
+    siglusDisplayUpdateSpeakerVisibility(this as unknown as SiglusDisplayMessageTextState);
   }
 
   append(value: string): void {
@@ -3390,12 +2681,11 @@ export class SiglusDisplay {
   }
 
   setMessageTextColor(color: number, windowIndex = this.windowIndex): void {
-    if (color < 0) this.messageTextColors.delete(windowIndex);
-    else this.messageTextColors.set(windowIndex, color);
+    siglusDisplaySetMessageTextColor(this as unknown as SiglusDisplayMessageTextState, color, windowIndex);
   }
 
   restoreMessageTextColors(colors: SiglusMessageSnapshot['textColors']): void {
-    this.messageTextColors = new Map(colors);
+    siglusDisplayRestoreMessageTextColors(this as unknown as SiglusDisplayMessageTextState, colors);
   }
 
   appendRun(value: string, color?: number) {
@@ -3411,175 +2701,55 @@ export class SiglusDisplay {
   }
 
   newline(): void {
-    // Native ruby placer 0x5ef2b0 suppresses ruby when a newline intervenes
-    // before the base run ("ルビの途中で改行されています" gate at 0x5ef3b3):
-    // drop any pending reading instead of attaching it to the next line
-    // (Pillar2 #170).
-    this.ruby = '';
-    this.text.append('\n');
-    this.currentText.push({text: '\n'});
-    this.paintMessageText();
+    siglusDisplayNewline(this as unknown as SiglusDisplayMessageTextState);
   }
 
   clearText(): void {
-    this.currentName = '';
-    this.currentText = [];
-    this.ruby = '';
-    this.speaker.textContent = '';
-    this.updateSpeakerVisibility();
-    this.text.textContent = '';
-    this.resetSlide();
-    this.paintMessageText();
-    this.clearFace();
-    delete this.root.dataset.sprite;
+    siglusDisplayClearText(this as unknown as SiglusDisplayMessageTextState);
   }
 
   clearFace(): void {
-    this.portrait.replaceChildren();
-    this.currentFace = undefined;
-    this.currentFaceCostume = undefined;
-    if (this.hasMessageFaces) {
-      this.hasMessageFaces = false;
-      if (this.mwndLayout?.faceHideName) {
-        this.updateSpeakerVisibility();
-        if (this.textMode === 'native') this.paintMessageText();
-      }
-    }
+    siglusDisplayClearFace(this as unknown as SiglusDisplayMessageTextState);
   }
 
   private cancelMessageVisibilityAnimation(): void {
-    if (!this.messageVisibilityAnimation) return;
-    this.messageVisibilityAnimation.cancel();
-    this.messageVisibilityAnimation = undefined;
-    this.messageOpening = undefined;
+    siglusDisplayCancelMessageVisibilityAnimation(this as unknown as SiglusDisplayMessageTextState);
   }
 
   private messageAnimationKeyframes(type: number, closing: boolean): Keyframe[] {
-    const start =
-      type === 2
-        ? {opacity: 0, transform: 'scale(0.94)'}
-        : type === 3
-          ? {opacity: 0, transform: 'translateY(14px)'}
-          : {opacity: 0};
-    const end =
-      type === 2
-        ? {opacity: 1, transform: 'scale(1)'}
-        : type === 3
-          ? {opacity: 1, transform: 'translateY(0px)'}
-          : {opacity: 1};
-    return closing ? [end, start] : [start, end];
+    return siglusDisplayMessageAnimationKeyframes(type, closing);
   }
 
   private playMessageOpenAnimation(anime: MwndAnimation): Promise<void> | undefined {
-    this.cancelMessageVisibilityAnimation();
-    if (anime.type <= 0 || anime.time <= 0 || typeof this.message.animate !== 'function') return;
-    const animation = this.message.animate(this.messageAnimationKeyframes(anime.type, false), {
-      duration: anime.time,
-      easing: 'ease-out',
-    });
-    this.messageVisibilityAnimation = animation;
-    const finish = () => {
-      if (this.messageVisibilityAnimation === animation) {
-        this.messageVisibilityAnimation = undefined;
-        this.messageOpening = undefined;
-      }
-    };
-    this.messageOpening = animation.finished.then(finish, finish);
-    return this.messageOpening;
+    return siglusDisplayPlayMessageOpenAnimation(this as unknown as SiglusDisplayMessageTextState, anime);
   }
 
   prepareOpenAnimation(anime?: MwndAnimation): void {
-    this.pendingOpenAnimation = anime && anime.type > 0 && anime.time > 0 ? anime : undefined;
+    siglusDisplayPrepareOpenAnimation(this as unknown as SiglusDisplayMessageTextState, anime);
   }
 
   isMessageOpen(): boolean {
-    return !this.message.hidden && this.message.style.display !== 'none';
+    return siglusDisplayIsMessageOpen(this as unknown as SiglusDisplayMessageTextState);
   }
 
   openMessage(anime?: MwndAnimation): Promise<void> | undefined {
-    const wasHidden = this.message.hidden || this.message.style.display === 'none';
-    this.message.hidden = false;
-    this.message.style.display = '';
-    this.pendingOpenAnimation = undefined;
-    if (!wasHidden && this.messageOpening) return this.messageOpening;
-    if (wasHidden && anime && anime.type > 0 && anime.time > 0) {
-      return this.playMessageOpenAnimation(anime);
-    }
-    this.cancelMessageVisibilityAnimation();
+    return siglusDisplayOpenMessage(this as unknown as SiglusDisplayMessageTextState, anime);
   }
 
   setRangedEffects(effects: RangedEffect[], message: (index: number) => [number, number]): void {
-    this.rangedEffects = effects.length ? {effects, message} : undefined;
-    // Resolved aggregates for the WebGL2 presenter (display-webgl.ts):
-    // a present synthesizes frame-clock slots from these when no live
-    // slot map is synced, and predicate-only entries ride into
-    // `compositor.renderScene` as ranged effects (gate 0x61fe60).
-    this.webglRangedEffects = effects;
-    this.webglMessageOrderLayerOf = message;
-    this.refreshRangedEffects();
+    siglusDisplaySetRangedEffects(
+      this as unknown as SiglusDisplayRangedEffectsState,
+      effects,
+      message,
+    );
   }
 
   refreshRangedEffects(): void {
-    for (const stop of this.stopRangedEffects ?? []) stop();
-    this.stopRangedEffects = undefined;
-    if (!this.rangedEffects) {
-      // Clearing the ranged set is a stage change too: re-present GL
-      // without the old folds (no-op without a live presenter).
-      siglusMarkWebGlStageEffectsDirty(this as unknown as SiglusDisplayWebGlState);
-      return;
-    }
-    const {effects, message} = this.rangedEffects;
-    const coords = message(this.messageWindow);
-    // Plain-object .call() receivers (test mocks) may lack the layers root;
-    // real displays always provide it. EXCALL slots reaching such a mock
-    // must not crash the wipe that promoted them.
-    const roots = [...(this.layers?.querySelectorAll<HTMLElement>('[data-siglus-draw-order]') ?? [])];
-    const stops: (() => void)[] = [];
-    this.stopRangedEffects = stops;
-    for (const {includes, value} of effects) {
-      const targets = roots.filter(({dataset: d}) =>
-        includes(Number(d.siglusDrawOrder), Number(d.siglusDrawLayer)),
-      );
-      if (includes(...coords)) targets.push(this.message, this.controls);
-      if (!targets.length) continue;
-      // Add to the sprite's own filter and position without replacing its animations.
-      let bindings: Animation[] = [];
-      let previousFilter: string | undefined, previousTranslate: string | undefined;
-      const stop = this.renderScreenEffect(value, (filter, translate) => {
-        if (filter === previousFilter && translate === previousTranslate) return;
-        previousFilter = filter;
-        previousTranslate = translate;
-        const frame: Keyframe = {};
-        if (filter) frame.filter = filter;
-        if (translate) frame.translate = translate;
-        if (!bindings.length)
-          bindings = targets.map((el) =>
-            el.animate([frame, frame], {duration: 0, fill: 'both', composite: 'add'}),
-          );
-        else
-          for (const animation of bindings)
-            (animation.effect as KeyframeEffect).setKeyframes([frame, frame]);
-      });
-      stops.push(() => {
-        stop();
-        for (const animation of bindings) animation.cancel();
-      });
-    }
-    // The DOM bindings above keep DOM-owned roots (and the message
-    // window, when the coords are in range) filtered; GL-owned quads
-    // fold the same effects in-shader instead, so re-present now and
-    // let animated effect events keep the frame loop ticking.
-    this.messageOrderLayer = coords;
-    siglusMarkWebGlStageEffectsDirty(this as unknown as SiglusDisplayWebGlState);
+    siglusDisplayRefreshRangedEffects(this as unknown as SiglusDisplayRangedEffectsState);
   }
 
   setScreenEffect(state: ScreenEffectState): void {
-    // Store the resolved 70.* aggregate for the GL presenter, apply the
-    // DOM filter with GL-aware routing (never on the GL canvas itself,
-    // which receives the effect in-shader), then re-present.
-    this.webglScreenEffect = {...state};
-    siglusSetScreenEffect(this as unknown as SiglusDisplayStageState, state);
-    siglusMarkWebGlStageEffectsDirty(this as unknown as SiglusDisplayWebGlState);
+    siglusDisplaySetScreenEffect(this as unknown as SiglusDisplayRangedEffectsState, state);
   }
 
   private renderScreenEffect(
@@ -3590,99 +2760,23 @@ export class SiglusDisplay {
   }
 
   closeMessage(): void {
-    this.cancelMessageVisibilityAnimation();
-    this.pendingOpenAnimation = undefined;
-    this.clearText();
-    this.message.hidden = true;
-    this.pageControls();
+    siglusDisplayCloseMessage(this as unknown as SiglusDisplayMessageTextState);
   }
 
   async closeMessageWithAnimation(anime: MwndAnimation): Promise<void> {
-    this.pageControls();
-    if (
-      anime.type > 0 &&
-      anime.time > 0 &&
-      !this.message.hidden &&
-      typeof this.message.animate === 'function'
-    ) {
-      this.cancelMessageVisibilityAnimation();
-      const animation = this.message.animate(this.messageAnimationKeyframes(anime.type, true), {
-        duration: anime.time,
-        easing: 'ease-in',
-        fill: 'forwards',
-      });
-      this.messageVisibilityAnimation = animation;
-      const cancel = () => animation.cancel();
-      this.signal.addEventListener('abort', cancel, {once: true});
-      try {
-        await animation.finished;
-      } catch {
-        // Cancelled by abort or a subsequent open/close call.
-      } finally {
-        this.signal.removeEventListener('abort', cancel);
-      }
-      if (this.messageVisibilityAnimation !== animation) return;
-    }
-    this.closeMessage();
+    return siglusDisplayCloseMessageWithAnimation(this as unknown as SiglusDisplayMessageTextState, anime);
   }
 
   async closeMessageWithFade(duration: number): Promise<void> {
-    await this.closeMessageWithAnimation({type: duration > 0 ? 1 : 0, time: duration});
+    return siglusDisplayCloseMessageWithFade(this as unknown as SiglusDisplayMessageTextState, duration);
   }
 
   saveMessage(): SiglusMessageSnapshot {
-    return {
-      name: this.currentName,
-      text: this.currentText.map((fragment) => ({...fragment})),
-      face: this.currentFace,
-      faceCostume: this.currentFaceCostume,
-      index: this.windowIndex,
-      size: this.messageTextSize,
-      slideTime: this.slideTime,
-      position: this.messagePosition,
-      textColors: this.messageTextColors.size ? [...this.messageTextColors] : undefined,
-      penOffset: {...this.mwndPenOffset},
-      layerTuple: {
-        values: [...(this.mwndLayerTuple?.values ?? [-1, -1, -1, -1])],
-        enabled: this.mwndLayerTuple?.enabled ?? false,
-      },
-    };
+    return siglusDisplaySaveMessage(this as unknown as SiglusDisplayMessageTextState);
   }
 
   async loadMessage(message: SiglusMessageSnapshot): Promise<void> {
-    this.clearText();
-    this.restoreMessageTextColors(message.textColors);
-    this.repPosition(...(message.position ?? [0, 0]));
-    this.setMessageSlide(message.slideTime);
-    this.selectMessageWindow(message.index);
-    if (message.penOffset) this.mwndPenOffset = {...message.penOffset};
-    if (message.layerTuple) {
-      this.mwndLayerTuple = {
-        values: [...message.layerTuple.values],
-        enabled: message.layerTuple.enabled,
-      };
-    }
-    this.setTextSize(message.size);
-    this.name(message.name, false);
-    if (message.face) await this.face(message.face, message.faceCostume);
-    const baseX = this.textMetrics?.x ?? 0;
-    const baseY = this.textMetrics?.y ?? 0;
-    for (const {text, ruby, color, size, penShift, emoji} of message.text) {
-      if (size !== undefined) this.messageTextSize = size;
-      this.mwndPenOffset = penShift
-        ? {x: baseX + penShift.x, y: baseY + penShift.y}
-        : {x: baseX, y: baseY};
-      if (ruby) this.annotate(ruby);
-      const beforeCount = this.currentText.length;
-      this.appendRun(text, color ?? -1);
-      if (emoji) {
-        const added = this.currentText[beforeCount];
-        if (added && !added.emoji) added.emoji = {...emoji};
-      }
-    }
-    this.setTextSize(message.size);
-    this.mwndPenOffset = message.penOffset ? {...message.penOffset} : {x: baseX, y: baseY};
-    this.finishMessageSlide();
+    return siglusDisplayLoadMessage(this as unknown as SiglusDisplayMessageTextState, message);
   }
 
   private async prepareFrameActions(wakuIndex = 0): Promise<void> {
@@ -3724,77 +2818,6 @@ export class SiglusDisplay {
   }
 
   dispose(): void {
-    siglusDisposeWebGlCompositor(this as unknown as SiglusDisplayWebGlState);
-    this.stopScreenEffect?.();
-    this.stopScreenEffect = undefined;
-    this.rangedEffects = undefined;
-    this.refreshRangedEffects();
-    this.castAtlasWarm = undefined;
-    this.sharedCastGraphics.clear();
-    this.nextCastAtlasBytes.clear();
-    this.castActorDirections?.clear();
-    this.g00Worker?.terminate();
-    this.g00Worker = undefined;
-    this.systemLayerDraws.delete(this.systemLayer);
-    this.systemLayerDraws.delete(this.systemFrontLayer);
-    this.objectMaskRestoreGeneration++;
-    this.pendingObjectMasks.clear();
-    this.updateWaitIcon(false);
-    this.finishWipe();
-    for (const animation of this.wipeAnimations ?? [])
-      if (animation.playState !== 'finished') animation.cancel();
-    this.wipeAnimations = [];
-    this.wipe = undefined;
-    this.activeWipeLayer = undefined;
-    this.resolvePendingWipeMount?.();
-    this.pendingWipeMount = undefined;
-    this.resolvePendingWipeMount = undefined;
-    this.cancelMessageVisibilityAnimation();
-    for (const entries of this.frameActionsByWaku?.values() ?? [])
-      for (const entry of entries) {
-        entry.motion?.cancel();
-        entry.motion = undefined;
-      }
-    this.clearPreloadedMovie();
-    this.edits?.clear();
-    this.editLayer?.replaceChildren();
-    this.colorFilterSvg?.remove();
-    this.colorFilterSvg = undefined;
-    this.colorFilterCache.clear();
-    for (const entry of [...this.graphicCache.values(), ...this.compositeCache.values()]) {
-      if (typeof ImageBitmap !== 'undefined' && entry.graphic.image instanceof ImageBitmap) {
-        entry.graphic.image.close();
-      }
-    }
-    this.graphicCache.clear();
-    this.graphicCacheBytes = 0;
-    this.inFlightGraphics.clear();
-    this.compositeCache.clear();
-    this.compositeCacheBytes = 0;
-    this.inFlightComposites.clear();
-    this.numberGraphicCache.clear();
-    this.maskUrlCache.clear();
-    this.maskWipeCache.clear();
-    this.fanMaskUrls.clear();
-    this.clearG00Buffers();
-    this.media.clear();
-    this.clearSelectionButtons();
-    this.clearStageEffects();
-    this.resetSlide();
-    this.windowDisplay.dispose();
-    this.stage.removeEventListener('click', this.click);
-    this.stage.removeEventListener('pointerdown', this.pointerDown);
-    this.stage.removeEventListener('keydown', this.key);
-    this.stage.removeEventListener('keyup', this.key);
-    for (const font of this.loadedFonts) document.fonts.delete(font);
-    this.loadedFonts.length = 0;
-    this.fontNames?.clear();
-    if (this.unsubscribeDomTextStyle) {
-      const unsubscribe = this.unsubscribeDomTextStyle;
-      this.unsubscribeDomTextStyle = undefined;
-      unsubscribe();
-      this.signal?.removeEventListener?.('abort', unsubscribe);
-    }
-    this.stage.remove();
+    siglusDisplayDispose(this as unknown as SiglusDisplayDisposeState);
   }
 }

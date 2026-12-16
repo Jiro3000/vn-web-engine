@@ -548,8 +548,10 @@ test('Siglus 1.1.141.3 EXCALL joypad fallback, MWND button count, return_sel, cu
 });
 
 test('the fixed Siglus viewport clips overflow without becoming a scroll container', () => {
-  const display = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
-  assert.match(display, /this\.stage\.style\.cssText\s*=\s*'[^']*\boverflow:clip;/);
+  // Stage construction moved to display-construct.ts in P10 slice 04;
+  // display.ts keeps the constructor delegate.
+  const display = fs.readFileSync(path.join(SIGLUS_DIR, 'display-construct.ts'), 'utf8');
+  assert.match(display, /state\.stage\.style\.cssText\s*=\s*'[^']*\boverflow:clip;/);
 });
 
 test('destination clips stay in stage space around translated and scaled objects', () => {
@@ -3288,12 +3290,14 @@ test('get_save_message strips newlines, frame actions and pointer callbacks roun
     /const showControls = siglusPageControlsShown\(\s*state as unknown as SiglusMwndFlowState,\s*readSkipping,\s*\);\s*if \(showControls\) \{\s*queueMessageFrameInputOf\(state\);/,
   );
 
-  // 4. Sidebar exposes DomTextStyle unconditionally and display.ts guards 0px baseline measurement
+  // 4. Sidebar exposes DomTextStyle unconditionally and the message-text
+  //    leaf guards 0px baseline measurement (styleMessageText moved to
+  //    display-message-text.ts in P10 slice 04; display.ts keeps delegates)
   const sidebarSrc = fs.readFileSync(path.join(REPO_ROOT, 'ui/player/Sidebar.svelte'), 'utf8');
   assert.match(sidebarSrc, /<DomTextStyle\s*\/>/);
-  const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display.ts'), 'utf8');
+  const displaySrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display-message-text.ts'), 'utf8');
   assert.match(displaySrc, /size > 0 \? `\$\{size \* scale\}px` : ''/);
-  assert.match(displaySrc, /if \(this\.messageTextSize > 0\) this\.alignDomText\(\);/);
+  assert.match(displaySrc, /if \(\(state\.messageTextSize \?\? 0\) > 0\) alignDomTextOf\(state\);/);
   // alignDomText moved to display-mwnd.ts in slice 18; the 0px-baseline guard lives there now.
   const displayMwndSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'display-mwnd.ts'), 'utf8');
   assert.match(displayMwndSrc, /if \(Number\.parseFloat\(fontSize\) <= 0\) continue;/);

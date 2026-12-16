@@ -20,7 +20,13 @@ import {
   siglusQuadCorners,
 } from '../dist/engines/siglus/webgl/hit-test.js';
 import {evaluateSiglusSceneFrame} from '../dist/engines/siglus/webgl/frame-clock.js';
-import {SiglusDisplay, siglusButtonHitPath} from '../dist/engines/siglus/display.js';
+import {
+  SiglusDisplay,
+  siglusButtonHitPath,
+  siglusDisplayWebglHitAt,
+  siglusDisplayWebglHitElementAt,
+} from '../dist/engines/siglus/display.js';
+import * as displayWebglHitLeaf from '../dist/engines/siglus/display-webgl-hit.js';
 import {
   stickySiglusGroupHitNo,
   stickySiglusGroupPushedNo,
@@ -1407,4 +1413,46 @@ test('display.webglHitAt resolves the presented objects to their DOM buttons', (
   assert.equal(display.webglHitTest(50, 40), undefined);
   display.quakes.delete('q');
   assert.equal(display.webglHitTest(50, 40), button);
+});
+
+test('display-webgl-hit leaf: display.ts re-exports, prototype delegates, gates, and stub seam', () => {
+  // P10 slice 04 extracted webglHitAt / siglusWebGlHitElementAt from
+  // display.ts into display-webgl-hit.ts; the public surface is unchanged.
+  assert.equal(siglusDisplayWebglHitAt, displayWebglHitLeaf.siglusDisplayWebglHitAt);
+  assert.equal(siglusDisplayWebglHitElementAt, displayWebglHitLeaf.siglusDisplayWebglHitElementAt);
+  assert.equal(typeof SiglusDisplay.prototype.webglHitAt, 'function');
+  assert.equal(typeof SiglusDisplay.prototype.siglusWebGlHitElementAt, 'function');
+
+  const bare = {width: 1280, height: 720, webglPresented: false, webglDisposed: false};
+  assert.equal(siglusDisplayWebglHitAt(bare, 10, 10), null, 'no presenter: no GL pick');
+  assert.equal(siglusDisplayWebglHitElementAt(bare, 10, 10), undefined, 'no presenter: DOM owns hit');
+
+  const presented = {...bare, webglPresenter: {}, webglPresented: true};
+  assert.equal(siglusDisplayWebglHitElementAt(presented, 10, 10), null, 'presented, no objects: GL miss');
+  assert.equal(
+    siglusDisplayWebglHitElementAt({...presented, wipe: {playState: 'running'}}, 10, 10),
+    undefined,
+    'wipe live: DOM owns hit geometry',
+  );
+
+  // Own-property webglHitAt stubs on plain receivers win over the leaf.
+  const element = {
+    closest() {
+      return this;
+    },
+  };
+  const stubbed = {
+    ...presented,
+    webglHitAt: () => ({button: {element}}),
+  };
+  assert.equal(siglusDisplayWebglHitElementAt(stubbed, 10, 10), element);
+
+  // A throwing pick never breaks the pointer stream.
+  const throwing = {
+    ...presented,
+    webglHitAt: () => {
+      throw new Error('malformed live object');
+    },
+  };
+  assert.equal(siglusDisplayWebglHitElementAt(throwing, 10, 10), undefined);
 });

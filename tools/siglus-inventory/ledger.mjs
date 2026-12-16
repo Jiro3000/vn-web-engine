@@ -395,6 +395,28 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   // blind spots).
   const displayWebglZorderSrc = loadExtracted('display-webgl-zorder.ts');
   const displayWebglDomSkipSrc = loadExtracted('display-webgl-dom-skip.ts');
+  // Phase 10 slice 04: WebGL hit-test element binding, hybrid stage
+  // capture composition, stage-present orchestration, and
+  // ranged/screen effect wiring extracted from display.ts into
+  // focused leaves (re-exported by display.ts); loaded here and
+  // corroborated in the presenter/show/effect/capture-file credit
+  // chains below (zero blind spots). The media, message-text,
+  // dispose, and construct leaves likewise have no dispatch root of
+  // their own: they are reached via SiglusDisplay delegates pinned
+  // in tsLinks, and the dynamic sourcePins scan below pins their
+  // hashes so staleness invalidation covers them.
+  const displayPresentSrc = loadExtracted('display-present.ts');
+  const displayWebglHitSrc = loadExtracted('display-webgl-hit.ts');
+  const displayCaptureSrc = loadExtracted('display-capture.ts');
+  const displayRangedEffectsSrc = loadExtracted('display-ranged-effects.ts');
+  const displayMediaSrc = loadExtracted('display-media.ts');
+  const displayMessageTextSrc = loadExtracted('display-message-text.ts');
+  const displayDisposeSrc = loadExtracted('display-dispose.ts');
+  const displayConstructSrc = loadExtracted('display-construct.ts');
+  void displayMediaSrc;
+  void displayMessageTextSrc;
+  void displayDisposeSrc;
+  void displayConstructSrc;
   // WebGL2 presenter subtree (Phase 5 slice 12): display-webgl.ts reaches
   // the stage through webgl/composer.ts (batched GL compositor) fed by
   // webgl/frame-clock.ts snapshots, with shaders/texture-cache/transforms
@@ -418,7 +440,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     webglTextureCacheSrc.includes('SiglusTextureCache') &&
     webglTransformsSrc.includes('siglusObjectMvpMatrix') &&
     webglTypesSrc.includes('SiglusRenderQuad') &&
-    webglWipesSrc.includes('SiglusWebGl2WipePresenter');
+    webglWipesSrc.includes('SiglusWebGl2WipePresenter') &&
+    displayWebglHitSrc.includes('siglusDisplayWebglHitAt');
   // display-message-flow.ts (slice 11) has no dispatch root of its own:
   // appendRun/prepareFrameActions/selectMessageWindow/prepareFonts are
   // display-internal leaves reached via scene-runner/display methods, so
@@ -607,7 +630,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
             playerSrc.includes('private async effectCommand(')) ||
           (screenEffectsSrc.includes('export function siglusEffectProperty(') &&
             screenEffectsSrc.includes('export async function siglusEffectCommand(')) ||
-          displayStageSrc.includes('siglusSetScreenEffect('),
+          displayStageSrc.includes('siglusSetScreenEffect(') ||
+          displayRangedEffectsSrc.includes('export function siglusDisplaySetScreenEffect('),
         handler: 'src/engines/siglus/screen-effects.ts#siglusEffectCommand',
       };
     }
@@ -700,7 +724,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
         : (m === 314 || m === 315) &&
             playerBootstrapSrc.includes('siglusCaptureFileCommand(') &&
             playerSrc.includes('siglusCaptureFileCommand(') &&
-            syscomCommandsSrc.includes('captureFileCommandOf(')
+            syscomCommandsSrc.includes('captureFileCommandOf(') &&
+            displayCaptureSrc.includes('export function siglusCaptureStage(')
           ? 'src/engines/siglus/player-bootstrap.ts#siglusCaptureFileCommand'
           : null;
     return {
@@ -862,6 +887,7 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
       displayWebglMasksGanSrc.includes('export function siglusWebGlLiveAssetsFor(') ||
       displayWebglZorderSrc.includes('export function partitionSiglusHybridZOrder(') ||
       displayWebglDomSkipSrc.includes('export function siglusSceneNeedsContinuousFrames(') ||
+      displayPresentSrc.includes('export async function siglusDisplayShow(') ||
       webglPresenterSeen)
   ) {
     // disp (root 6): object rendering delegates to scene-runner.ts, whose

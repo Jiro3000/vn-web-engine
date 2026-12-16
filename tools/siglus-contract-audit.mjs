@@ -1317,7 +1317,15 @@ function auditStateContracts(sources) {
       ((sources.displayWebglEffects ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayWebglMasksGan ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayMessageFlow ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
-      ((sources.displayMwnd ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
+      ((sources.displayMwnd ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayWebglHit ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayCapture ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayPresent ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayRangedEffects ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayMedia ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayMessageText ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayDispose ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayConstruct ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     if (inPlayer > 0 && inRender === 0) {
       unrenderedFields.push({field: f, playerRefs: inPlayer});
     }
@@ -1465,6 +1473,14 @@ function auditStateContracts(sources) {
           sources.displayWebglMasksGan ||
           sources.displayWebglZorder ||
           sources.displayWebglDomSkip ||
+          sources.displayWebglHit ||
+          sources.displayCapture ||
+          sources.displayPresent ||
+          sources.displayRangedEffects ||
+          sources.displayMedia ||
+          sources.displayMessageText ||
+          sources.displayDispose ||
+          sources.displayConstruct ||
           sources.displayMessageFlow)
       ) {
         // Mask/filter fields extracted to display-masks.ts, G00
@@ -1501,6 +1517,14 @@ function auditStateContracts(sources) {
           sources.displayWebglMasksGan,
           sources.displayWebglZorder,
           sources.displayWebglDomSkip,
+          sources.displayWebglHit,
+          sources.displayCapture,
+          sources.displayPresent,
+          sources.displayRangedEffects,
+          sources.displayMedia,
+          sources.displayMessageText,
+          sources.displayDispose,
+          sources.displayConstruct,
           sources.displayMessageFlow,
           sources.displayQuake,
         ].filter(Boolean)) {
@@ -1809,6 +1833,26 @@ const sources = {
   webglTypes: fs.readFileSync(path.join(SIGLUS_DIR, 'webgl/types.ts'), 'utf8'),
   webglWipes: fs.readFileSync(path.join(SIGLUS_DIR, 'webgl/wipes.ts'), 'utf8'),
   displayMessageFlow: fs.readFileSync(path.join(SIGLUS_DIR, 'display-message-flow.ts'), 'utf8'),
+  // Phase 10 slice 04: WebGL hit-test element binding, hybrid stage
+  // capture composition, stage-present orchestration, ranged/screen
+  // effect wiring, media helpers, message-text state, teardown, and
+  // stage construction extracted from display.ts into focused leaves
+  // (re-exported by display.ts); loaded so their state-field
+  // reads/writes stay counted instead of escaping as blind spots.
+  displayWebglHit: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl-hit.ts'), 'utf8'),
+  displayCapture: fs.readFileSync(path.join(SIGLUS_DIR, 'display-capture.ts'), 'utf8'),
+  displayPresent: fs.readFileSync(path.join(SIGLUS_DIR, 'display-present.ts'), 'utf8'),
+  displayRangedEffects: fs.readFileSync(
+    path.join(SIGLUS_DIR, 'display-ranged-effects.ts'),
+    'utf8',
+  ),
+  displayMedia: fs.readFileSync(path.join(SIGLUS_DIR, 'display-media.ts'), 'utf8'),
+  displayMessageText: fs.readFileSync(
+    path.join(SIGLUS_DIR, 'display-message-text.ts'),
+    'utf8',
+  ),
+  displayDispose: fs.readFileSync(path.join(SIGLUS_DIR, 'display-dispose.ts'), 'utf8'),
+  displayConstruct: fs.readFileSync(path.join(SIGLUS_DIR, 'display-construct.ts'), 'utf8'),
   // Modules extracted in slices 01-20 that predate the sources map above;
   // loaded so no extracted handler is a contract-audit blind spot.
   capture: fs.readFileSync(path.join(SIGLUS_DIR, 'capture.ts'), 'utf8'),

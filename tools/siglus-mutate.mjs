@@ -1563,7 +1563,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'mwnd.nameplate-window-align',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-message-text.ts',
     area: 'mwnd',
     description: 'Place the speaker frame at the window anchor without center or right alignment',
     target: 'let left = computeAlignedNameLeft(x, layout.nameAlign, width);',
@@ -1579,11 +1579,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'mwnd.dom-name-outline-color',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-message-text.ts',
     area: 'mwnd',
     description: 'Draw a DOM speaker name with a black outline instead of its palette entry',
-    target: 'const outline = name ? this.messageColors.nameFuchi : this.messageColors.fuchi;',
-    replacement: "const outline = name ? '#000' : this.messageColors.fuchi;",
+    target: 'const outline = name ? state.messageColors.nameFuchi : state.messageColors.fuchi;',
+    replacement: "const outline = name ? '#000' : state.messageColors.fuchi;",
   },
   {
     id: 'player.novel-mode-preserve-text',
@@ -6609,15 +6609,15 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "gep.tablecolor-pad-width",
-    file: "src/engines/siglus/display.ts",
+    file: "src/engines/siglus/display-message-text.ts",
     area: 'gameexe-property',
     description: "gameexe:COLOR_TABLE.NNN padStart(3,'0') key, not width 2",
-    target: "this.config.get(`COLOR_TABLE.${String(index).padStart(3, '0')}`)",
-    replacement: "this.config.get(`COLOR_TABLE.${String(index).padStart(2, '0')}`)",
+    target: "state.config.get(`COLOR_TABLE.${String(index).padStart(3, '0')}`)",
+    replacement: "state.config.get(`COLOR_TABLE.${String(index).padStart(2, '0')}`)",
   },
   {
     id: "gep.tablecolor-component-swap",
-    file: "src/engines/siglus/display.ts",
+    file: "src/engines/siglus/display-message-text.ts",
     area: 'gameexe-property',
     description: "gameexe:COLOR_TABLE.NNN rgb components in order, not swapped",
     target: "return m ? `rgb(${m[1]},${m[2]},${m[3]})` : undefined;",
@@ -12533,10 +12533,10 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'midtrans.setpaused-no-freeze',
-    file: 'src/engines/siglus/display.ts',
+    file: 'src/engines/siglus/display-present.ts',
     area: 'player/mid-transition-equivalence',
     description: 'Pause WAAPI animations without freezing the GL presenter clock, so GPU wipe/quake/intEvent channels keep advancing',
-    target: 'siglusSetWebGlScenePaused(this as unknown as SiglusDisplayWebGlState, paused);',
+    target: 'siglusSetWebGlScenePaused(state as unknown as SiglusDisplayWebGlState, paused);',
     replacement: 'void paused;',
   },
   {
