@@ -7945,7 +7945,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-wipe-finished-invert",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-wipes.ts",
     area: "webgl-p6-live-wipes",
     description: "Wipe continuity is the negation of finished (progress leaf finish gate 0x630ff1)",
     target: "    return !candidate.finished;",
@@ -7953,7 +7953,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-quake-array-active",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-quakes.ts",
     area: "webgl-p6-live-quakes",
     description: "Quake spec arrays need continuous frames exactly while evaluateSiglusQuakeFrame reports active",
     target: "      return evaluateSiglusQuakeFrame(quakes, now).active;",
@@ -8385,7 +8385,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.wipe-drive-unfinished-ticks",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-wipes.ts",
     area: "webgl-p6-live-wipes",
     description: "An unfinished wipe frame must schedule the next rAF tick to keep compositing",
     target: "  state.webglContinuousFrames = (state.webglContinuousFrames ?? 0) + 1;\n  startWebGlFrameLoop(state);\n  return true;",
@@ -8393,7 +8393,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.wipe-start-dom-stub-gate",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-wipes.ts",
     area: "webgl-p6-live-wipes",
     description: "A DOM wipe stub on the state blocks GPU wipe start (DOM transition untouched)",
     target: "  // A DOM wipe animation (or injected legacy stub) owns the stage.\n  if (state.wipe !== undefined) return undefined;",
@@ -8401,7 +8401,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.wipe-start-instant-gate",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-wipes.ts",
     area: "webgl-p6-live-wipes",
     description: "Instant (type 1) wipe requests start no GPU wipe session",
     target: "  if (source.kind === 'instant') return undefined;",
@@ -8409,7 +8409,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.wipe-source-values-kind",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-wipes.ts",
     area: "webgl-p6-live-wipes",
     description: "Stage specs carrying values are custom mask wipes, not fan/procedural fallbacks",
     target: "    if ('values' in fan) return siglusMaskWipeSource(fan);",
@@ -8417,7 +8417,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.wipe-source-fan-quadrant",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-wipes.ts",
     area: "webgl-p6-live-wipes",
     description: "Fan stage specs pass their quadrant through siglusWipeSourceForNativeType(60, ...) verbatim",
     target: "    return siglusWipeSourceForNativeType(60, [spec.softness, spec.quadrant, spec.reverse ? 1 : 0]);",
@@ -8425,7 +8425,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.quake-uniforms-unsupported-identity",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-quakes.ts",
     area: "webgl-p6-live-quakes",
     description: "Live quake uniforms are identity whenever any entry is unsupported, even with valid specs present",
     target: "  if (live.hasUnsupportedQuake || !live.specs.length) return SIGLUS_WIPE_IDENTITY_QUAKE;",
@@ -8433,7 +8433,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.quake-resolve-paused-unsupported",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-quakes.ts",
     area: "webgl-p6-live-quakes",
     description: "Paused quake entries are unsupported on GPU (DOM transform frozen), not spec-resolved",
     target: "  if (playState === 'paused') return {kind: 'unsupported'};",
@@ -8441,7 +8441,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.quake-resolve-finished-settled",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-quakes.ts",
     area: "webgl-p6-live-quakes",
     description: "Finished/idle quake entries are settled and never resurrect a GPU quake",
     target: "  if (playState === 'finished' || playState === 'idle') return {kind: 'settled'};",
@@ -8449,7 +8449,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.quake-normalize-type-guard",
-    file: "src/engines/siglus/display-webgl.ts",
+    file: "src/engines/siglus/display-webgl-quakes.ts",
     area: "webgl-p6-live-quakes",
     description: "Quake spec types outside 0/1/2/steps are unsupported and must not normalize",
     target: "  if (spec.type !== 0 && spec.type !== 1 && spec.type !== 2) return undefined;",
@@ -14187,7 +14187,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.quake-type-gate',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-quakes.ts',
     area: 'webgl/quake-spec-type',
     description: 'GPU quake specs are only native types 0/1/2 plus steps (calc 0x60a3a0); accepting an unknown type invents a shader shake where the DOM quake must own the surface',
     target: 'if (spec.type !== 0 && spec.type !== 1 && spec.type !== 2) return undefined;',
@@ -14195,7 +14195,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.quake-uniforms-unsupported',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-quakes.ts',
     area: 'webgl/quake-uniforms',
     description: 'Any quake entry without GPU parameters forces identity wipe-composite uniforms (the DOM animation owns the transform, display-quake retarget); evaluating the valid specs anyway double-shakes the composite',
     target: 'if (live.hasUnsupportedQuake || !live.specs.length) return SIGLUS_WIPE_IDENTITY_QUAKE;',
@@ -14227,7 +14227,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.wipe-zero-duration',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-wipes.ts',
     area: 'webgl/wipe-duration',
     description: 'A zero-duration wipe is an instant transition, not a GPU session (duration test at the progress leaf 0x630f6c); admitting it leaves a zombie session composited over the incoming page',
     target: 'if (duration <= 0 || startTime >= duration) return undefined;',
@@ -14243,7 +14243,7 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'p11r.wipe-finish-present',
-    file: 'src/engines/siglus/display-webgl.ts',
+    file: 'src/engines/siglus/display-webgl-wipes.ts',
     area: 'webgl/wipe-finish',
     description: 'finishWipe settles at progress 1 and presents the incoming page (finish gate 0x630ff1); settling without the final present strands the canvas on a mid-wipe composite',
     target: "return settleSiglusWebGlWipe(state, 'finished', true);",

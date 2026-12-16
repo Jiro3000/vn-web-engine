@@ -374,6 +374,12 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   // rendering stays credited to display.ts + display-compositor.ts
   // while the presenter module itself is loaded here (zero blind spots).
   const displayWebglSrc = loadExtracted('display-webgl.ts');
+  // Phase 10 slice 01: the GPU wipe session drive and live quake
+  // resolution moved out of display-webgl.ts into focused leaves
+  // (re-exported by display-webgl.ts); loaded here so the presenter
+  // credit below corroborates all three modules (zero blind spots).
+  const displayWebglWipesSrc = loadExtracted('display-webgl-wipes.ts');
+  const displayWebglQuakesSrc = loadExtracted('display-webgl-quakes.ts');
   // WebGL2 presenter subtree (Phase 5 slice 12): display-webgl.ts reaches
   // the stage through webgl/composer.ts (batched GL compositor) fed by
   // webgl/frame-clock.ts snapshots, with shaders/texture-cache/transforms
@@ -835,6 +841,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
     playerSrc.includes('siglusRenderObjects(') &&
     (displayCompositorSrc.includes('export async function siglusShow(') ||
       displayWebglSrc.includes('export function siglusPresentWebGlScene(') ||
+      displayWebglWipesSrc.includes('export function siglusStartWebGlWipe(') ||
+      displayWebglQuakesSrc.includes('export function siglusResolveWebGlLiveQuakes(') ||
       webglPresenterSeen)
   ) {
     // disp (root 6): object rendering delegates to scene-runner.ts, whose

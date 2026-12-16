@@ -1312,6 +1312,8 @@ function auditStateContracts(sources) {
       ((sources.displayStage ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayCompositor ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayWebgl ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayWebglWipes ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
+      ((sources.displayWebglQuakes ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayMessageFlow ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length +
       ((sources.displayMwnd ?? '').match(new RegExp(`\\.${f}\\b`, 'g')) || []).length;
     if (inPlayer > 0 && inRender === 0) {
@@ -1455,6 +1457,8 @@ function auditStateContracts(sources) {
           sources.displayStage ||
           sources.displayCompositor ||
           sources.displayWebgl ||
+          sources.displayWebglWipes ||
+          sources.displayWebglQuakes ||
           sources.displayMessageFlow)
       ) {
         // Mask/filter fields extracted to display-masks.ts, G00
@@ -1485,6 +1489,8 @@ function auditStateContracts(sources) {
           sources.displayStage,
           sources.displayCompositor,
           sources.displayWebgl,
+          sources.displayWebglWipes,
+          sources.displayWebglQuakes,
           sources.displayMessageFlow,
           sources.displayQuake,
         ].filter(Boolean)) {
@@ -1754,6 +1760,12 @@ const sources = {
   displayStage: fs.readFileSync(path.join(SIGLUS_DIR, 'display-stage.ts'), 'utf8'),
   displayCompositor: fs.readFileSync(path.join(SIGLUS_DIR, 'display-compositor.ts'), 'utf8'),
   displayWebgl: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl.ts'), 'utf8'),
+  // Phase 10 slice 01: GPU wipe session drive and live quake
+  // resolution extracted from display-webgl.ts into focused leaves
+  // (re-exported by display-webgl.ts); loaded so their state-field
+  // reads/writes stay counted instead of escaping as blind spots.
+  displayWebglWipes: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl-wipes.ts'), 'utf8'),
+  displayWebglQuakes: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl-quakes.ts'), 'utf8'),
   // WebGL2 presenter modules (Phase 5 slice 12): loaded so their shader,
   // blend, transform and wipe contracts are audited alongside the DOM
   // display leaves instead of escaping as a blind spot.
