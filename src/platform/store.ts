@@ -65,8 +65,8 @@ const openStores = new Map<string, Set<IndexedDbStore>>();
  * Snapshots are served from the last committed state this instance observed. A commit by any
  * instance invalidates the others: synchronously within this realm, and through a
  * BroadcastChannel for other tabs and workers. Updates always read the database inside their
- * readwrite transaction, so cross-tab writes still serialize. Snapshot values are shared with
- * the cache and must be treated as read-only.
+ * readwrite transaction, so cross-tab writes still serialize. Snapshots isolate their byte
+ * values from the internal cache so callers cannot mutate persisted state.
  */
 export class IndexedDbStore implements RecordStore {
   private closed = false;
@@ -92,7 +92,12 @@ export class IndexedDbStore implements RecordStore {
   /** Runs when a readwrite transaction has committed `records` as the complete database state. */
   private committed(records: Map<string, Uint8Array>): void {
     for (const peer of openStores.get(this.db.name) ?? []) if (peer !== this) peer.invalidate();
-    this.channel?.postMessage(null);
+    if (this.closed) return;
+    try {
+      this.channel?.postMessage(null);
+    } catch {
+      // The channel can close while an in-flight transaction is committing.
+    }
     this.generation++;
     this.cache = records;
   }
@@ -100,23 +105,58 @@ export class IndexedDbStore implements RecordStore {
     namespace: readonly string[],
     factory: IDBFactory = globalThis.indexedDB,
   ): Promise<IndexedDbStore> {
-    if (!namespace.length || namespace.some((s) => !s || s.includes('\0')))
+    if (
+      !Array.isArray(namespace) ||
+      !namespace.length ||
+      namespace.some((s) => typeof s !== 'string' || !s || s.includes('\0'))
+    )
       return Promise.reject(new Error('Invalid storage namespace'));
     if (!factory) return Promise.reject(new Error('Persistent browser storage is unavailable'));
     return new Promise((resolve, reject) => {
       const request = factory.open(`vn-runtime:${JSON.stringify(namespace)}`, 1);
-      let rejected = false;
+      let rejected = false,
+        upgradeFailure: unknown;
       request.onupgradeneeded = () => {
-        request.result.createObjectStore('records');
+        try {
+          if (!request.result.objectStoreNames.contains('records'))
+            request.result.createObjectStore('records');
+        } catch (error) {
+          upgradeFailure = error;
+          try {
+            request.transaction?.abort();
+          } catch {
+            // The open request's error event reports the failed upgrade.
+          }
+        }
       };
       request.onblocked = () => {
         rejected = true;
         reject(new Error('Storage upgrade blocked by another open page'));
       };
-      request.onerror = () => reject(request.error ?? new Error('Cannot open persistent storage'));
+      request.onerror = () =>
+        reject(upgradeFailure ?? request.error ?? new Error('Cannot open persistent storage'));
       request.onsuccess = () => {
-        if (rejected) request.result.close();
-        else resolve(new IndexedDbStore(request.result));
+        const db = request.result;
+        if (rejected) {
+          db.close();
+          return;
+        }
+        if (upgradeFailure) {
+          db.close();
+          reject(upgradeFailure);
+          return;
+        }
+        if (!db.objectStoreNames.contains('records')) {
+          db.close();
+          reject(new Error('Persistent storage is missing its records store'));
+          return;
+        }
+        try {
+          resolve(new IndexedDbStore(db));
+        } catch (error) {
+          db.close();
+          reject(error);
+        }
       };
     });
   }
@@ -129,6 +169,7 @@ export class IndexedDbStore implements RecordStore {
     return new Promise((resolve, reject) => {
       const records = new Map<string, Uint8Array>();
       let failure: unknown,
+        finished = false,
         result = records,
         readBytes = 0,
         copiedBytes = 0,
@@ -137,6 +178,8 @@ export class IndexedDbStore implements RecordStore {
         writeBytes = 0,
         deletes = 0;
       const finish = (aborted: boolean): void => {
+        if (finished) return;
+        finished = true;
         if (!finishTransaction) return;
         finishTransaction({
           update: !!change,
@@ -167,7 +210,7 @@ export class IndexedDbStore implements RecordStore {
           finish(false);
           if (change) this.committed(result);
           else if (generation === this.generation && !this.closed) this.cache = result;
-          resolve(change || this.cache !== result ? result : new Map(result));
+          resolve(change ? result : copy(result));
         };
         const cursor = store.openCursor();
         cursor.onsuccess = () => {
@@ -229,7 +272,12 @@ export class IndexedDbStore implements RecordStore {
             }
           } catch (error) {
             failure = error;
-            tx.abort();
+            try {
+              tx.abort();
+            } catch {
+              finish(true);
+              reject(failure);
+            }
           }
         };
       } catch (error) {
@@ -242,7 +290,7 @@ export class IndexedDbStore implements RecordStore {
     if (this.closed) return Promise.reject(new Error('Storage is closed'));
     if (this.cache !== null) {
       recordRuntimeMetric('storage.idb.cached-snapshots', 1);
-      return Promise.resolve(new Map(this.cache));
+      return Promise.resolve(copy(this.cache));
     }
     return this.transaction();
   }

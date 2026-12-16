@@ -63,8 +63,35 @@ function stringRecord(value: unknown): value is Record<string, string> {
   return record(value) && Object.values(value).every((entry) => typeof entry === 'string');
 }
 function cacheName(key: string): string {
-  if (!key) throw new Error('An installation cache key is required');
-  return `installation-${encodeURIComponent(key)}`;
+  if (typeof key !== 'string' || !key) throw new Error('An installation cache key is required');
+  let encoded = '';
+  for (let i = 0; i < key.length; i++) {
+    const unit = key.charCodeAt(i);
+    if (unit >= 0xd800 && unit <= 0xdbff && i + 1 < key.length) {
+      const next = key.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        encoded += encodeURIComponent(key.slice(i, i + 2));
+        i++;
+        continue;
+      }
+    }
+    encoded +=
+      unit >= 0xd800 && unit <= 0xdfff
+        ? '%u' + unit.toString(16).padStart(4, '0')
+        : encodeURIComponent(key[i]!);
+  }
+  return `installation-${encoded}`;
+}
+/** Existing caches may use relative file paths; reject traversal, drives, NUL and empty segments. */
+function filePathFromCache(path: string): string {
+  if (!path || path === '/' || path.endsWith('/'))
+    throw new Error('Invalid browser installation cache file');
+  try {
+    filePath(path.startsWith('/') ? path : '/' + path);
+  } catch {
+    throw new Error('Invalid browser installation cache file');
+  }
+  return path;
 }
 function abort(signal?: AbortSignal): void {
   if (signal?.aborted) throw signal.reason ?? new DOMException('Cancelled', 'AbortError');
@@ -131,14 +158,22 @@ function manifest(value: unknown, key: string): Manifest {
       !record(file) ||
       typeof file.path !== 'string' ||
       !file.path ||
-      paths.has(file.path) ||
       file.id !== `file-${index}` ||
       !byteSize(file.size) ||
       typeof file.lastModifiedMs !== 'number' ||
       !Number.isFinite(file.lastModifiedMs)
     )
       throw new Error('Invalid browser installation cache file');
-    paths.add(file.path);
+    const path = filePathFromCache(file.path),
+      lookup = path.startsWith('/') ? path : '/' + path;
+    if (paths.has(lookup)) throw new Error('Invalid browser installation cache file');
+    if (
+      [...paths].some(
+        (existing) => existing.startsWith(lookup + '/') || lookup.startsWith(existing + '/'),
+      )
+    )
+      throw new Error('Conflicting browser installation cache paths');
+    paths.add(lookup);
   }
   if (value.directories !== undefined) {
     if (!Array.isArray(value.directories))
@@ -378,7 +413,8 @@ export class BrowserInstallationCache {
           );
           committed = true;
         } finally {
-          if (!committed) await directory.removeEntry(generation, {recursive: true});
+          if (!committed)
+            await directory.removeEntry(generation, {recursive: true}).catch(() => {});
         }
         // Cleanup failures must not turn a committed installation into a reported failure.
         if (previous) await directory.removeEntry(previous, {recursive: true}).catch(() => {});
@@ -389,9 +425,11 @@ export class BrowserInstallationCache {
   }
 
   private async cleanup(directory: FileSystemDirectoryHandle, keep: string | null): Promise<void> {
+    const stale: string[] = [];
     for await (const [name, handle] of directory.entries())
       if (handle.kind === 'directory' && name.startsWith('generation-') && name !== keep)
-        await directory.removeEntry(name, {recursive: true});
+        stale.push(name);
+    for (const name of stale) await directory.removeEntry(name, {recursive: true});
   }
 
   remove(key: string): Promise<void> {

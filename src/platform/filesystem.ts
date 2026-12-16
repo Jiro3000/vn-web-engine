@@ -28,6 +28,7 @@ export interface FileSystem {
   commit(changes: readonly FileChange[]): Promise<void>;
 }
 export function filePath(path: string): string {
+  if (typeof path !== 'string') throw new FileError('INVALID_PATH', String(path));
   if (path === '/') return path;
   if (
     !path.startsWith('/') ||
@@ -76,6 +77,29 @@ function noParents(files: ReadonlyMap<string, unknown>, path: string): void {
   for (let i = path.indexOf('/', 1); i !== -1; i = path.indexOf('/', i + 1))
     if (files.has(path.slice(0, i))) throw new FileError('NOT_DIRECTORY', path.slice(0, i));
 }
+interface StoredRecord {
+  data: Uint8Array;
+  keys: string[];
+}
+/** Canonicalize stored record paths and retain every raw alias for deletion. */
+function storedRecords(
+  records: ReadonlyMap<string, Uint8Array>,
+  prefix: string,
+  pathOf: (path: string) => string,
+): Map<string, StoredRecord> {
+  const result = new Map<string, StoredRecord>();
+  for (const [key, data] of records) {
+    if (!key.startsWith(prefix)) continue;
+    if (!(data instanceof Uint8Array)) throw new Error('Invalid storage record');
+    const path = pathOf(key.slice(prefix.length));
+    const entry = result.get(path);
+    if (entry) {
+      entry.data = data;
+      entry.keys.push(key);
+    } else result.set(path, {data, keys: [key]});
+  }
+  return result;
+}
 /** Range sources stay intact, including their worker-transferable HTTP/Blob identity. */
 export class SourceFileSystem implements FileSystem {
   private files = new Map<string, ByteSource>();
@@ -118,8 +142,9 @@ export class SourceFileSystem implements FileSystem {
     return listing(this.files, this.canonical(filePath(path)), this.directories);
   }
   async open(path: string): Promise<ByteSource> {
-    path = this.canonical(filePath(path));
-    if ((await this.stat(path)).kind === 'directory') throw new FileError('IS_DIRECTORY', path);
+    path = filePath(this.canonical(filePath(path)));
+    if (info(this.files, path, this.directories).kind === 'directory')
+      throw new FileError('IS_DIRECTORY', path);
     return this.files.get(path)!;
   }
   async commit(changes: readonly FileChange[]): Promise<void> {
@@ -136,12 +161,23 @@ export class OverlayFileSystem implements FileSystem {
   private path(path: string): string {
     return filePath(this.canonical(filePath(path)));
   }
+  private installedFiles(): Map<string, ByteSource> {
+    const files = new Map<string, ByteSource>();
+    for (const [path, source] of this.installed.entries()) files.set(this.path(path), source);
+    return files;
+  }
+  private installedDirectories(): Set<string> {
+    const directories = new Set<string>();
+    for (const path of this.installed.directoryEntries()) {
+      const canonical = this.path(path);
+      if (canonical !== '/') directories.add(canonical);
+    }
+    return directories;
+  }
   private directories(records: ReadonlyMap<string, Uint8Array>): ReadonlySet<string> {
-    const directories = new Set(
-      [...this.installed.directoryEntries()].map((path) => this.path(path)),
-    );
-    for (const key of records.keys())
-      if (key.startsWith('directory:')) directories.add(key.slice('directory:'.length));
+    const directories = this.installedDirectories();
+    for (const [path] of storedRecords(records, 'directory:', (value) => this.path(value)))
+      if (path !== '/') directories.add(path);
     return directories;
   }
   /** Install a verified virtual directory layout in browser storage, without device writes. */
@@ -159,12 +195,11 @@ export class OverlayFileSystem implements FileSystem {
   }
   private visible(records: ReadonlyMap<string, Uint8Array>): Map<string, {size: number}> {
     const files = new Map<string, {size: number}>();
-    for (const [path, source] of this.installed.entries())
-      files.set(this.path(path), {size: source.size});
-    for (const key of records.keys())
-      if (key.startsWith('tombstone:')) files.delete(key.slice('tombstone:'.length));
-    for (const [key, data] of records)
-      if (key.startsWith('file:')) files.set(key.slice('file:'.length), {size: data.length});
+    for (const [path, source] of this.installedFiles()) files.set(path, {size: source.size});
+    for (const [path] of storedRecords(records, 'tombstone:', (value) => this.path(value)))
+      files.delete(path);
+    for (const [path, {data}] of storedRecords(records, 'file:', (value) => this.path(value)))
+      files.set(path, {size: data.length});
     return files;
   }
   async stat(path: string): Promise<FileInfo> {
@@ -180,9 +215,11 @@ export class OverlayFileSystem implements FileSystem {
     const records = await this.store.snapshot();
     if (info(this.visible(records), path, this.directories(records)).kind === 'directory')
       throw new FileError('IS_DIRECTORY', path);
-    const data = records.get('file:' + path);
+    const data = storedRecords(records, 'file:', (value) => this.path(value)).get(path)?.data;
     if (data) return new BlobSource(new Blob([data.slice().buffer]));
-    return this.installed.open(path);
+    const source = this.installedFiles().get(path);
+    if (!source) throw new FileError('NOT_FOUND', path);
+    return source;
   }
   async commit(changes: readonly FileChange[]): Promise<void> {
     const captured = changes.map((change) => {
@@ -192,10 +229,12 @@ export class OverlayFileSystem implements FileSystem {
         : {...change, path};
     });
     if (!captured.length) return;
-    const installed = this.installed.entries();
+    const installed = new Set(this.installedFiles().keys());
     await this.store.update((records) => {
       const files = this.visible(records);
       const directories = this.directories(records);
+      const stored = storedRecords(records, 'file:', (value) => this.path(value));
+      const tombstones = storedRecords(records, 'tombstone:', (value) => this.path(value));
       for (const change of captured) {
         const path = change.path;
         noParents(files, path);
@@ -206,14 +245,30 @@ export class OverlayFileSystem implements FileSystem {
         )
           throw new FileError('IS_DIRECTORY', path);
         if (change.kind === 'write') {
+          const previous = stored.get(path);
+          if (previous) for (const key of previous.keys) records.delete(key);
           records.set('file:' + path, change.data);
+          const tombstone = tombstones.get(path);
+          if (tombstone) for (const key of tombstone.keys) records.delete(key);
           records.delete('tombstone:' + path);
+          tombstones.delete(path);
+          stored.set(path, {data: change.data, keys: ['file:' + path]});
           files.set(path, {size: change.data.length});
         } else {
+          const previous = stored.get(path);
           if (!files.has(path)) throw new FileError('NOT_FOUND', path);
+          if (previous) {
+            for (const key of previous.keys) records.delete(key);
+            stored.delete(path);
+          }
           records.delete('file:' + path);
-          if (installed.has(path)) records.set('tombstone:' + path, new Uint8Array());
-          else records.delete('tombstone:' + path);
+          const tombstone = tombstones.get(path);
+          if (tombstone) for (const key of tombstone.keys) records.delete(key);
+          if (installed.has(path)) {
+            const marker = new Uint8Array();
+            records.set('tombstone:' + path, marker);
+            tombstones.set(path, {data: marker, keys: ['tombstone:' + path]});
+          } else tombstones.delete(path);
           files.delete(path);
         }
       }
@@ -225,47 +280,49 @@ export class StoredFileSystem implements FileSystem {
     private readonly store: RecordStore,
     private readonly canonical: (path: string) => string = filePath,
   ) {}
+  private path(path: string): string {
+    return filePath(this.canonical(filePath(path)));
+  }
   private files(records: ReadonlyMap<string, Uint8Array>): Map<string, BlobSource> {
-    return new Map(
-      Array.from(records)
-        .filter(([k]) => k.startsWith('file:'))
-        .map(([k, v]) => [k.slice(5), new BlobSource(new Blob([v.slice().buffer]))]),
-    );
+    const files = new Map<string, BlobSource>();
+    for (const [path, {data}] of storedRecords(records, 'file:', (value) => this.path(value)))
+      files.set(path, new BlobSource(new Blob([data.slice().buffer])));
+    return files;
   }
   async stat(path: string): Promise<FileInfo> {
-    return info(this.files(await this.store.snapshot()), this.canonical(filePath(path)));
+    return info(this.files(await this.store.snapshot()), this.path(path));
   }
   async list(path: string): Promise<FileInfo[]> {
-    return listing(this.files(await this.store.snapshot()), this.canonical(filePath(path)));
+    return listing(this.files(await this.store.snapshot()), this.path(path));
   }
   async open(path: string): Promise<ByteSource> {
-    path = this.canonical(filePath(path));
+    path = this.path(path);
     const files = this.files(await this.store.snapshot());
     if (info(files, path).kind === 'directory') throw new FileError('IS_DIRECTORY', path);
     return files.get(path)!; // Immutable snapshot; later writes do not change an open source.
   }
   async commit(changes: readonly FileChange[]): Promise<void> {
     const captured = changes.map((c) => {
-      const path = filePath(this.canonical(filePath(c.path)));
+      const path = this.path(c.path);
       return c.kind === 'write' ? {...c, path, data: c.data.slice()} : {...c, path};
     });
     if (!captured.length) return;
     await this.store.update((records) => {
-      const files = new Map(
-        Array.from(records)
-          .filter(([k]) => k.startsWith('file:'))
-          .map(([k, v]) => [k.slice(5), {size: v.length}]),
-      );
+      const files = storedRecords(records, 'file:', (value) => this.path(value));
       for (const change of captured) {
         const path = change.path;
         noParents(files, path);
         if (path === '/' || Array.from(files.keys()).some((p) => p.startsWith(path + '/')))
           throw new FileError('IS_DIRECTORY', path);
         if (change.kind === 'write') {
+          const previous = files.get(path);
+          if (previous) for (const key of previous.keys) records.delete(key);
           records.set('file:' + path, change.data);
-          files.set(path, {size: change.data.length});
+          files.set(path, {data: change.data, keys: ['file:' + path]});
         } else {
-          if (!files.has(path)) throw new FileError('NOT_FOUND', path);
+          const previous = files.get(path);
+          if (!previous) throw new FileError('NOT_FOUND', path);
+          for (const key of previous.keys) records.delete(key);
           records.delete('file:' + path);
           files.delete(path);
         }
@@ -316,8 +373,8 @@ export class MountedFileSystem implements FileSystem {
     if (!changes.length) return;
     const resolved = changes.map((c) => ({change: c, ...this.resolve(c.path)})),
       first = resolved[0]!;
-    if (resolved.some((r) => r.root !== first.root))
-      throw new FileError('CROSS_MOUNT', changes[0]!.path);
+    const mismatch = resolved.find((r) => r.root !== first.root);
+    if (mismatch) throw new FileError('CROSS_MOUNT', mismatch.change.path);
     await first.fs.commit(resolved.map((r) => ({...r.change, path: r.path})));
   }
 }
