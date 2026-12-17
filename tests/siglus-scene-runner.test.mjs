@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {siglusPageControls} from '../dist/engines/siglus/display-ui.js';
 import {
   siglusBackground,
   siglusCallSystemScene,
@@ -518,6 +519,113 @@ test('scene-runner: waitAtPage qsave menu snapshots thumbnail and updates quick 
   assert.equal(snapshot.attached, true);
   assert.equal(snapshot.thumbnail, 'thumb');
   assert.deepEqual(se, [4]);
+});
+
+function attachWakuControls(state, onCapture) {
+  const controls = {hidden: true, inert: false};
+  const entry = {
+    action: {id: 1, type: 'save'},
+    decorative: false,
+    button: {disabled: false},
+    pointerState: 'normal',
+    refresh() {},
+  };
+  const display = state.display;
+  Object.assign(display, {
+    controls,
+    message: {hidden: false},
+    frameIndex: 0,
+    activeFrameActions: [entry],
+    systemInput: false,
+    updateWaitIcon() {},
+    pageControls(activate, resolver, waitIcon, visible) {
+      siglusPageControls(display, activate, resolver, waitIcon, visible);
+    },
+    captureThumbnail() {
+      onCapture?.({
+        hidden: controls.hidden,
+        inert: controls.inert,
+        active: Boolean(display.activateFrameAction),
+        label: entry.button.disabled ? 'disabled' : 'normal',
+      });
+      return 'thumb';
+    },
+  });
+  return {controls, display};
+}
+
+test('scene-runner: qsave capture sees visible inert WAKU controls', async () => {
+  const state = waitState();
+  const captures = [];
+  const {controls} = attachWakuControls(state, (snapshot) => captures.push(snapshot));
+  let armed = false;
+  state.showMessageControls = (pageWait = false) => {
+    if (!pageWait) {
+      state.display.pageControls();
+      return;
+    }
+    state.display.pageControls(
+      () => {},
+      () => 'enabled',
+      true,
+    );
+    if (!armed) {
+      armed = true;
+      state.requestedFrameAction = {type: 'qsave', sound: 4, call: undefined};
+    }
+  };
+  state.delay = async () => 1;
+  state.saveAvailable = () => true;
+  state.saveStore = {};
+  state.savePoint = {marker: 'point'};
+  state.attachHistoryToSave = (base) => ({...base});
+  state.updateSlots = async () => {};
+  state.playSystemSound = async () => {};
+  state.playButtonSound = async () => {};
+  await siglusWaitAtPage(state);
+  assert.equal(captures.length, 1);
+  assert.deepEqual(captures[0], {hidden: false, inert: true, active: false, label: 'normal'});
+  assert.equal(controls.hidden, true, 'normal page advance hides the controls again');
+});
+
+test('scene-runner: SAVE_SCENE capture sees visible inert WAKU controls', async () => {
+  const state = waitState();
+  const captures = [];
+  const {controls, display} = attachWakuControls(state, (snapshot) => captures.push(snapshot));
+  let armed = false;
+  state.showMessageControls = (pageWait = false) => {
+    if (!pageWait) {
+      state.display.pageControls();
+      return;
+    }
+    display.pageControls(
+      () => {},
+      () => 'enabled',
+      true,
+    );
+    if (!armed) {
+      armed = true;
+      state.requestedFrameAction = {type: 'save', sound: 3, call: undefined};
+    }
+  };
+  state.delay = async () => 1;
+  state.playButtonSound = async () => {};
+  const scenes = [];
+  state.callSystemScene = async (key) => {
+    scenes.push(key);
+    // Native runSystemScene makes the game layers inert without hiding the
+    // message window; SAVE_SCENE then runs the capture global opcode.
+    display.systemInput = true;
+    display.controls.inert = true;
+    display.captureThumbnail();
+    display.systemInput = false;
+    display.controls.inert = false;
+  };
+  await siglusWaitAtPage(state);
+  assert.deepEqual(scenes, ['SAVE_SCENE']);
+  assert.equal(captures.length, 1);
+  assert.deepEqual(captures[0], {hidden: false, inert: true, active: false, label: 'normal'});
+  assert.equal(controls.hidden, true, 'normal page advance hides the controls again');
 });
 
 test('scene-runner: waitAtPage auto mode waits for voice end then uses the raw minimum (0x67daec)', async () => {

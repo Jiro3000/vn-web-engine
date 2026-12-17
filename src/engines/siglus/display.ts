@@ -641,10 +641,7 @@ export {
 };
 import type {SiglusTextureCache} from './webgl/texture-cache.js';
 import type {SiglusWebGl2WipePresenter} from './webgl/wipes.js';
-import type {
-  SiglusComposerSceneResolvers,
-  SiglusWebGl2Compositor,
-} from './webgl/composer.js';
+import type {SiglusComposerSceneResolvers, SiglusWebGl2Compositor} from './webgl/composer.js';
 import type {SiglusRenderScene} from './webgl/types.js';
 import {
   siglusHitButtonInfoForObject,
@@ -1246,27 +1243,13 @@ export class SiglusDisplay {
    * compositor. Returns false in DOM mode or on GL failure, with the
    * DOM page left fully visible.
    */
-  presentWebGlScene(
-    objects: Iterable<DrawObject>,
-    options?: SiglusPresentWebGlOptions,
-  ): boolean {
-    return siglusPresentWebGlScene(
-      this as unknown as SiglusDisplayWebGlState,
-      objects,
-      options,
-    );
+  presentWebGlScene(objects: Iterable<DrawObject>, options?: SiglusPresentWebGlOptions): boolean {
+    return siglusPresentWebGlScene(this as unknown as SiglusDisplayWebGlState, objects, options);
   }
 
   /** Render a pre-evaluated frame-clock snapshot through the presenter. */
-  renderWebGlScene(
-    scene: SiglusRenderScene,
-    resolvers: SiglusComposerSceneResolvers,
-  ): boolean {
-    return siglusRenderWebGlScene(
-      this as unknown as SiglusDisplayWebGlState,
-      scene,
-      resolvers,
-    );
+  renderWebGlScene(scene: SiglusRenderScene, resolvers: SiglusComposerSceneResolvers): boolean {
+    return siglusRenderWebGlScene(this as unknown as SiglusDisplayWebGlState, scene, resolvers);
   }
 
   /**
@@ -1554,11 +1537,19 @@ export class SiglusDisplay {
   }
 
   async setMessageFilterFile(windowIndex: number, file: string): Promise<void> {
-    return siglusDisplaySetMessageFilterFile(this as unknown as SiglusDisplayMessageTextState, windowIndex, file);
+    return siglusDisplaySetMessageFilterFile(
+      this as unknown as SiglusDisplayMessageTextState,
+      windowIndex,
+      file,
+    );
   }
 
   async setMessageFrameFile(windowIndex: number, file: string): Promise<void> {
-    return siglusDisplaySetMessageFrameFile(this as unknown as SiglusDisplayMessageTextState, windowIndex, file);
+    return siglusDisplaySetMessageFrameFile(
+      this as unknown as SiglusDisplayMessageTextState,
+      windowIndex,
+      file,
+    );
   }
 
   clearMessageFilterFiles(): void {
@@ -1708,7 +1699,10 @@ export class SiglusDisplay {
   }
 
   async showMessageObjects(objects: Iterable<DrawObject>): Promise<void> {
-    return siglusDisplayShowMessageObjects(this as unknown as SiglusDisplayMessageTextState, objects);
+    return siglusDisplayShowMessageObjects(
+      this as unknown as SiglusDisplayMessageTextState,
+      objects,
+    );
   }
 
   async showMessageFaces(objects: Iterable<DrawObject>): Promise<void> {
@@ -1728,7 +1722,12 @@ export class SiglusDisplay {
   }
 
   setMessageFont(name?: string, bold = false, shadow = 2): void {
-    siglusDisplaySetMessageFont(this as unknown as SiglusDisplayMessageTextState, name, bold, shadow);
+    siglusDisplaySetMessageFont(
+      this as unknown as SiglusDisplayMessageTextState,
+      name,
+      bold,
+      shadow,
+    );
   }
 
   private async resource(name: string): Promise<G00Image> {
@@ -2028,10 +2027,7 @@ export class SiglusDisplay {
   }
 
   private async preloadObjectGraphics(objects: Iterable<DrawObject>): Promise<void> {
-    return siglusPreloadObjectGraphics(
-      this as unknown as SiglusDisplayCompositorState,
-      objects,
-    );
+    return siglusPreloadObjectGraphics(this as unknown as SiglusDisplayCompositorState, objects);
   }
 
   private async drawObjects(
@@ -2542,11 +2538,7 @@ export class SiglusDisplay {
 
   /** Plays a `SHAKE.NNN` step pattern `(dx, dy, ms)` via the stage quake channel. */
   startShakeSteps(slot: number, steps: readonly (readonly [number, number, number])[]): number {
-    const duration = siglusStartShakeSteps(
-      this as unknown as SiglusDisplayQuakeState,
-      slot,
-      steps,
-    );
+    const duration = siglusStartShakeSteps(this as unknown as SiglusDisplayQuakeState, slot, steps);
     siglusMarkWebGlQuakesDirty(this as unknown as SiglusDisplayWebGlState);
     return duration;
   }
@@ -2590,11 +2582,7 @@ export class SiglusDisplay {
 
   /** Rebuild saved quakes on the restored page (display-quake.ts). */
   restoreQuakes(saved: readonly SiglusQuakeCheckpoint[] | undefined): void {
-    siglusRestoreQuakes(
-      this as unknown as SiglusDisplayQuakeState,
-      saved,
-      this.presenterNow(),
-    );
+    siglusRestoreQuakes(this as unknown as SiglusDisplayQuakeState, saved, this.presenterNow());
     siglusMarkWebGlQuakesDirty(this as unknown as SiglusDisplayWebGlState);
   }
 
@@ -2642,11 +2630,7 @@ export class SiglusDisplay {
   }
 
   async preloadCastFaces(codes: readonly string[], signal?: AbortSignal): Promise<void> {
-    return siglusPreloadCastFaces(
-      this as unknown as SiglusDisplayMessageFlowState,
-      codes,
-      signal,
-    );
+    return siglusPreloadCastFaces(this as unknown as SiglusDisplayMessageFlowState, codes, signal);
   }
 
   private rememberCastAtlasBytes(file: ByteSource, bytes: Promise<Uint8Array>): void {
@@ -2693,7 +2677,11 @@ export class SiglusDisplay {
   }
 
   setMessageTextColor(color: number, windowIndex = this.windowIndex): void {
-    siglusDisplaySetMessageTextColor(this as unknown as SiglusDisplayMessageTextState, color, windowIndex);
+    siglusDisplaySetMessageTextColor(
+      this as unknown as SiglusDisplayMessageTextState,
+      color,
+      windowIndex,
+    );
   }
 
   restoreMessageTextColors(colors: SiglusMessageSnapshot['textColors']): void {
@@ -2733,7 +2721,10 @@ export class SiglusDisplay {
   }
 
   private playMessageOpenAnimation(anime: MwndAnimation): Promise<void> | undefined {
-    return siglusDisplayPlayMessageOpenAnimation(this as unknown as SiglusDisplayMessageTextState, anime);
+    return siglusDisplayPlayMessageOpenAnimation(
+      this as unknown as SiglusDisplayMessageTextState,
+      anime,
+    );
   }
 
   prepareOpenAnimation(anime?: MwndAnimation): void {
@@ -2776,11 +2767,17 @@ export class SiglusDisplay {
   }
 
   async closeMessageWithAnimation(anime: MwndAnimation): Promise<void> {
-    return siglusDisplayCloseMessageWithAnimation(this as unknown as SiglusDisplayMessageTextState, anime);
+    return siglusDisplayCloseMessageWithAnimation(
+      this as unknown as SiglusDisplayMessageTextState,
+      anime,
+    );
   }
 
   async closeMessageWithFade(duration: number): Promise<void> {
-    return siglusDisplayCloseMessageWithFade(this as unknown as SiglusDisplayMessageTextState, duration);
+    return siglusDisplayCloseMessageWithFade(
+      this as unknown as SiglusDisplayMessageTextState,
+      duration,
+    );
   }
 
   saveMessage(): SiglusMessageSnapshot {
@@ -2814,8 +2811,9 @@ export class SiglusDisplay {
     activate?: (action: SiglusFrameAction) => void,
     state?: (action: SiglusFrameAction) => 'hidden' | 'disabled' | 'enabled',
     waitIcon = Boolean(activate),
+    visible = Boolean(activate),
   ): void {
-    siglusPageControls(this as unknown as SiglusDisplayUiState, activate, state, waitIcon);
+    siglusPageControls(this as unknown as SiglusDisplayUiState, activate, state, waitIcon, visible);
   }
 
   sepia(active: boolean): void {

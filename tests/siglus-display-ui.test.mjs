@@ -300,7 +300,13 @@ test('display-ui: MSGBK DISP_MARGIN is left,right,top,bottom and backlog lines h
     [0, 26, 0],
     'continuation line indents under ご and resets after the closing 」',
   );
-  assert.equal(lines[1].pieces.map((piece) => piece.text).join('').startsWith('では、'), true);
+  assert.equal(
+    lines[1].pieces
+      .map((piece) => piece.text)
+      .join('')
+      .startsWith('では、'),
+    true,
+  );
 
   const wrapped = layoutSiglusHistoryLines(
     [{text: '「あいうえおかきくけこさしすせそ'}],
@@ -386,7 +392,11 @@ test('display-ui: showHistory applies asymmetric DISP_MARGIN and per-line hangin
   );
   const lineNodes = created.filter((el) => el.dataset.siglusHistoryLine !== undefined);
   assert.equal(lineNodes.length, 2);
-  assert.match(lineNodes[1].style.cssText, /margin-left:26px/, 'continuation line indents by one char');
+  assert.match(
+    lineNodes[1].style.cssText,
+    /margin-left:26px/,
+    'continuation line indents by one char',
+  );
   assert.equal(lineNodes[1].children.join('').startsWith('では、'), true);
   assert.doesNotMatch(lineNodes[0].style.cssText, /margin-left/);
   overlay.onkeydown({key: 'Escape', stopPropagation() {}});
@@ -809,6 +819,61 @@ test('display-ui: pageControls show/hide, resolver disabling, wait-icon default'
   state.frameIndex = -1;
   siglusPageControls(state, activate, () => 'enabled');
   assert.equal(state.controls.hidden, true);
+});
+
+test('display-ui: pageControls keeps suspended WAKU controls visible and inert without a handler', () => {
+  const entry = {
+    action: {id: 1, type: 'save'},
+    decorative: false,
+    button: {disabled: false},
+    pointerState: 'hit',
+    refreshed: 0,
+    refresh() {
+      this.refreshed++;
+    },
+  };
+  const controls = {hidden: true, inert: false};
+  const state = {
+    controls,
+    message: {hidden: false},
+    frameIndex: 0,
+    activeFrameActions: [entry],
+    systemInput: false,
+    updateWaitIcon() {},
+  };
+
+  // Keep controls drawn while detaching the page-wait action handler.
+  siglusPageControls(state, undefined, undefined, false, true);
+  assert.equal(controls.hidden, false);
+  assert.equal(controls.inert, true);
+  assert.equal(state.activateFrameAction, undefined);
+  assert.equal(entry.pointerState, 'normal');
+  assert.equal(entry.refreshed, 1);
+  assert.equal(entry.button.disabled, false, 'suspended buttons keep normal artwork');
+
+  // Re-arming restores interactivity; system input still forces inert.
+  state.systemInput = true;
+  siglusPageControls(
+    state,
+    () => {},
+    () => 'enabled',
+  );
+  assert.equal(controls.hidden, false);
+  assert.equal(controls.inert, true);
+  assert.equal(typeof state.activateFrameAction, 'function');
+  state.systemInput = false;
+  siglusPageControls(
+    state,
+    () => {},
+    () => 'enabled',
+  );
+  assert.equal(controls.inert, false);
+
+  // The visible override never keeps controls alive when the message hides.
+  state.message.hidden = true;
+  siglusPageControls(state, undefined, undefined, false, true);
+  assert.equal(controls.hidden, true);
+  assert.equal(controls.inert, true);
 });
 
 test('display-ui: display.ts re-exports are identical and prototype delegates work on plain receivers', (t) => {

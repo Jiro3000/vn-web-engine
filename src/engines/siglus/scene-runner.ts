@@ -995,7 +995,13 @@ export async function siglusWaitAtPage(state: SiglusSceneRunnerState): Promise<v
     } finally {
       preload?.abort();
       state.waitingForPage = false;
-      if (state.requestedFrameAction || result === 3 || result === 5 || result === 7) {
+      if (state.requestedFrameAction || result === 3 || result === 7) {
+        // Native WAKU buttons belong to the message window layer and stay drawn
+        // during qsave / EXCALL (SAVE_SCENE, LOAD_SCENE, CANCEL_SCENE, capture)
+        // while system input makes them inert. Keep them visible but detached
+        // from the page-wait action handler until the loop re-arms them.
+        state.display.pageControls(undefined, undefined, false, true);
+      } else if (result === 5) {
         state.display.pageControls();
       } else if (!readSkipping || result !== 0) {
         showMessageControlsOf(state, false, readSkipping);

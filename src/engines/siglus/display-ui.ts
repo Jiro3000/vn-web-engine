@@ -114,6 +114,7 @@ export interface SiglusDisplayUiState {
   activateFrameAction?: (action: SiglusFrameAction) => void;
   frameActionStateResolver?: (action: SiglusFrameAction) => 'hidden' | 'disabled' | 'enabled';
   waitIconRequested?: boolean;
+  systemInput?: boolean;
   onButtonSound?: (seNo: number, kind: 'hit' | 'push' | 'decide') => void;
   /** Display-private seams supplied by SiglusDisplay (or own-property
    * stubs on plain receivers); extracted siblings are called directly. */
@@ -355,20 +356,13 @@ export function siglusSelectionHitAt(
   if (!rects?.length) return undefined;
   for (let i = rects.length - 1; i >= 0; i--) {
     const rect = rects[i]!;
-    if (
-      x >= rect.left &&
-      x < rect.left + rect.width &&
-      y >= rect.top &&
-      y < rect.top + rect.height
-    )
+    if (x >= rect.left && x < rect.left + rect.width && y >= rect.top && y < rect.top + rect.height)
       return rect.index;
   }
   return undefined;
 }
 
-export function siglusSelectionHitAtPointer(
-  state: SiglusDisplayUiState,
-): number | undefined {
+export function siglusSelectionHitAtPointer(state: SiglusDisplayUiState): number | undefined {
   const pointer = state.pointer;
   if (pointer && pointer[0] >= 0 && pointer[1] >= 0)
     return siglusSelectionHitAt(state, pointer[0], pointer[1]);
@@ -621,7 +615,14 @@ export async function siglusShowSelectionButtons(
     const label = document.createElement('span');
     const hitLeft = x - originX;
     const hitTop = y - originY;
-    if (!isDisabled) hitRects.push({index: item.index, left: hitLeft, top: hitTop, width: itemWidth, height: itemHeight});
+    if (!isDisabled)
+      hitRects.push({
+        index: item.index,
+        left: hitLeft,
+        top: hitTop,
+        width: itemWidth,
+        height: itemHeight,
+      });
     label.textContent = item.text;
     label.style.cssText = usePositionedLabel
       ? `position:absolute;left:${labelAnchorX}px;top:${labelAnchorY}px;transform:translate(${labelTx},${labelTy});font-size:${template.fontSize}px;line-height:1;color:${itemNormalColor};pointer-events:none;${wrapStyle}`
@@ -1055,12 +1056,7 @@ export async function siglusShowHistory(
     body.style.cssText = `position:relative;margin-left:${textLeft}px;min-height:${fontSize + lineSpace!}px`;
     if (name && !msgBackInsertNl) body.append(name);
     const contentWidth = Math.max(0, scrollWidth - textLeft);
-    for (const line of layoutSiglusHistoryLines(
-      entry.text,
-      contentWidth,
-      fontSize,
-      letterSpace,
-    )) {
+    for (const line of layoutSiglusHistoryLines(entry.text, contentWidth, fontSize, letterSpace)) {
       const lineNode = document.createElement('div');
       lineNode.dataset.siglusHistoryLine = '';
       lineNode.style.cssText = `position:relative;white-space:pre-wrap;overflow-wrap:anywhere${line.indent > 0 ? `;margin-left:${line.indent}px` : ''}`;
@@ -1263,6 +1259,7 @@ export function siglusPageControls(
   activate?: (action: SiglusFrameAction) => void,
   resolver?: (action: SiglusFrameAction) => 'hidden' | 'disabled' | 'enabled',
   waitIcon = Boolean(activate),
+  visible = Boolean(activate),
 ): void {
   state.activateFrameAction = activate;
   state.frameActionStateResolver = resolver;
@@ -1271,13 +1268,25 @@ export function siglusPageControls(
   const activeFrameActions = activeFrameActionsOf(state);
   if (state.controls) {
     state.controls.hidden =
-      !activate ||
+      !visible ||
       (state.frameIndex ?? 0) < 0 ||
       !activeFrameActions.length ||
       !state.message ||
       state.message.hidden;
+    state.controls.inert = Boolean(state.systemInput) || !activate;
   }
   if (state.controls?.hidden) {
+    for (const entry of activeFrameActions) {
+      if (entry.pointerState !== 'normal') {
+        entry.pointerState = 'normal';
+        entry.refresh();
+      }
+    }
+    return;
+  }
+  if (!activate) {
+    // WAKU buttons stay drawn while the message window is visible, but a
+    // suspended page wait (qsave / EXCALL) leaves them without an action handler.
     for (const entry of activeFrameActions) {
       if (entry.pointerState !== 'normal') {
         entry.pointerState = 'normal';
