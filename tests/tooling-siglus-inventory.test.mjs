@@ -897,12 +897,13 @@ test('Phase 3 accurate attribution: concrete test paths credit only entries actu
   );
   for (const p of ['63.21', '63.26', '63.42', '63.43']) assert.ok(loopRows.has(p), p);
 
-  // Dotted paths in quoted test titles and explicit cmd: ledger ids.
+  // Dotted paths in quoted test titles and explicit cmd: ledger ids (incl. single-segment roots).
   const dotted = evidenceOf(
-    "test('bgm 42.10 pause defaults to 100ms', () => {});\n// cmd:65.-1.*.1.2.-1.*.55 stage object order\n",
+    "test('bgm 42.10 pause defaults to 100ms', () => {});\n// cmd:65.-1.*.1.2.-1.*.55 stage object order\n// cmd:22 root command\n",
   );
   assert.ok(dotted.has('42.10'));
   assert.ok(dotted.has('65.-1.*.1.2.-1.*.55'));
+  assert.ok(dotted.has('22'));
 
   // Negative cases: unresolved variables, handler import without a call,
   // and single-int argument arrays must earn no credit.
@@ -943,6 +944,12 @@ test('Phase 3 accurate attribution: concrete test paths credit only entries actu
       },
       {id: 'm.killed-catalog', status: 'killed', description: 'end game', killedBy: ''},
       {id: 'm.notkilled-catalog', status: 'surviving', description: '', killedBy: ''},
+      {
+        id: 'm.killed-root-and-gx',
+        status: 'killed',
+        description: 'cmd:22 and gameexe:MSGBK.DISP_MARGIN order check',
+        killedBy: '✖ grouped test mentioning OTHER.KEY.SHOULD_NOT_CREDIT (1ms)',
+      },
     ],
     [
       {
@@ -964,6 +971,9 @@ test('Phase 3 accurate attribution: concrete test paths credit only entries actu
   assert.deepEqual([...(byPath.get('42.10') ?? [])], ['m.killed-dotted']);
   assert.equal(byPath.has('64.52'), false);
   assert.deepEqual([...(byPath.get('63.242') ?? [])], ['m.killed-catalog']);
+  assert.deepEqual([...(byPath.get('22') ?? [])], ['m.killed-root-and-gx']);
+  assert.deepEqual([...(byPath.get('gameexe:MSGBK.DISP_MARGIN') ?? [])], ['m.killed-root-and-gx']);
+  assert.equal(byPath.has('gameexe:OTHER.KEY.SHOULD_NOT_CREDIT'), false);
   assert.equal(byPath.has('0.814792'), false);
 
   // Real mutation report: dotted killedBy paths land on ledger entries.

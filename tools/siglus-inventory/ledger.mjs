@@ -2035,8 +2035,9 @@ export function extractTestEvidencePaths(text) {
     }
   };
 
-  // Tier 4a: explicit cmd:/prop: ledger ids anywhere (comments included).
-  for (const m of text.matchAll(new RegExp(`\\b(?:cmd|prop):(${DOTTED_PATH_RE_SRC})`, 'g'))) {
+  // Tier 4a: explicit cmd:/prop: ledger ids anywhere (comments included,
+  // including single-segment root ids like cmd:22 or cmd:111).
+  for (const m of text.matchAll(/\b(?:cmd|prop):(-?\d+(?:\.(?:-?\d+|\*))*)\b/g)) {
     paths.add(m[1]);
   }
   // Tier 4b: dotted paths inside quoted strings (test titles, messages).
@@ -2161,6 +2162,18 @@ export function extractKilledMutantPaths(
       // killedBy test names end with a duration like "(0.814792ms)".
       const cleaned = txt.replace(/\s*\(\d+(?:\.\d+)?ms\)\s*$/, '');
       for (const m of cleaned.matchAll(new RegExp(DOTTED_PATH_RE_SRC, 'g'))) add(m[0], r.id);
+      for (const m of cleaned.matchAll(/\b(?:cmd|prop):(-?\d+(?:\.(?:-?\d+|\*))*)\b/g)) {
+        add(m[1], r.id);
+      }
+    }
+    // Credit explicit gameexe:<SCHEMA> or exact schema tokens mentioned in
+    // the mutant's OWN description (never killedBy, which may group multiple keys).
+    const desc = r.description ?? '';
+    for (const m of desc.matchAll(/\bgameexe:([A-Z][A-Z0-9_.]*)\b/g)) {
+      add(`gameexe:${m[1]}`, r.id);
+    }
+    for (const m of desc.matchAll(/(?<![A-Za-z0-9_.])([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)+|[A-Z][A-Z0-9]*_[A-Z0-9_]+)(?![A-Za-z0-9_.])/g)) {
+      add(`gameexe:${m[1]}`, r.id);
     }
   }
   for (const mut of catalog) {
@@ -2500,6 +2513,16 @@ export function buildLedger({
     MUTATION_CATALOG,
     sourceText,
   );
+  const killedMutantPathsList = [...killedMutantPathsByPath.keys()].filter(
+    (k) => !k.startsWith('gameexe:'),
+  );
+  const hasKilledMutantPath = (pathStr) => {
+    if (killedMutantPathsByPath.has(pathStr)) return true;
+    for (const p of killedMutantPathsList) {
+      if (testEvidenceMatchesPath(p, pathStr)) return true;
+    }
+    return false;
+  };
 
   // Per-file concrete test evidence, indexed for command/property lookup.
   const testEvidenceByFile = new Map();
@@ -2592,7 +2615,10 @@ export function buildLedger({
     if (Array.isArray(ev.mutants) && ev.mutants.some((id) => killedMutantIds.has(id))) {
       entry.status.mutation_tested = true;
     }
-    if (entry.path && killedMutantPathsByPath.has(entry.path)) {
+    if (entry.path && hasKilledMutantPath(entry.path)) {
+      entry.status.mutation_tested = true;
+    }
+    if (entry.keySchema && killedMutantPathsByPath.has(`gameexe:${entry.keySchema}`)) {
       entry.status.mutation_tested = true;
     }
     const {stale, staleReasons} = evaluateStaleness(entry, sourcePins, binaries, sourceText);
