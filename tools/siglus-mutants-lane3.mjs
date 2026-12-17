@@ -633,4 +633,321 @@ export const LANE3_MUTANTS = [
     target: 'opcode === 13 ? n(0) : opcode === 14 ? 255 : 0,',
     replacement: 'opcode === 13 ? n(0) : opcode === 14 ? 254 : 0,',
   },
+  // --- Lane 3 slice 4 (interaction + semantic mutation coverage) ---
+  {
+    id: 'l3s4.mov-switch-set-true',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom MOV sound switch setter cmd:63.266 must store Boolean(n(0)) for the MOV channel',
+    target: '      state.audio.setEnabled(kind, member === reset ? undefined : Boolean(n(0)));',
+    replacement:
+      "      state.audio.setEnabled(kind, member === reset ? undefined : kind === 'MOV' ? true : Boolean(n(0)));",
+  },
+  {
+    id: 'l3s4.mov-switch-reset-disabled',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom MOV sound switch reset cmd:63.267 must restore the enabled default via undefined, not Boolean(n(0))',
+    target: '      state.audio.setEnabled(kind, member === reset ? undefined : Boolean(n(0)));',
+    replacement:
+      "      state.audio.setEnabled(kind, member === reset ? (kind === 'MOV' ? Boolean(n(0)) : undefined) : Boolean(n(0)));",
+  },
+  {
+    id: 'l3s4.koe-switch-set-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom KOE sound switch setter cmd:63.36 must store the supplied on/off value',
+    target: '      state.audio.setEnabled(kind, member === reset ? undefined : Boolean(n(0)));',
+    replacement:
+      "      state.audio.setEnabled(kind, member === reset ? undefined : kind === 'KOE' ? !Boolean(n(0)) : Boolean(n(0)));",
+  },
+  {
+    id: 'l3s4.pcm-switch-set-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom PCM sound switch setter cmd:63.37 must store the supplied on/off value',
+    target: '      state.audio.setEnabled(kind, member === reset ? undefined : Boolean(n(0)));',
+    replacement:
+      "      state.audio.setEnabled(kind, member === reset ? undefined : kind === 'PCM' ? !Boolean(n(0)) : Boolean(n(0)));",
+  },
+  {
+    id: 'l3s4.se-switch-set-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom SE sound switch setter cmd:63.38 must store the supplied on/off value',
+    target: '      state.audio.setEnabled(kind, member === reset ? undefined : Boolean(n(0)));',
+    replacement:
+      "      state.audio.setEnabled(kind, member === reset ? undefined : kind === 'SE' ? !Boolean(n(0)) : Boolean(n(0)));",
+  },
+  {
+    id: 'l3s4.all-switch-set-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom ALL sound switch setter cmd:63.60 must store the supplied on/off value',
+    target: '      state.audio.setEnabled(kind, member === reset ? undefined : Boolean(n(0)));',
+    replacement:
+      "      state.audio.setEnabled(kind, member === reset ? undefined : kind === 'ALL' ? !Boolean(n(0)) : Boolean(n(0)));",
+  },
+  {
+    id: 'l3s4.capture-size-zero-allowed',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom capture sizing cmd:63.286 must reject non-positive width and height dimensions',
+    target:
+      '      width > 0 && height > 0 && width * height <= 16_777_216 ? [width, height] : undefined;',
+    replacement:
+      '      width >= 0 && height >= 0 && width * height <= 16_777_216 ? [width, height] : undefined;',
+  },
+  {
+    id: 'l3s4.capture-reset-keeps-buffer',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom capture reset cmd:63.287 must clear captureBuffer as well as captureSize',
+    target: `  if (member === 287) {
+    state.captureSize = undefined;
+    state.captureBuffer = undefined;
+    return 0;
+  }`,
+    replacement: `  if (member === 287) {
+    state.captureSize = undefined;
+    return 0;
+  }`,
+  },
+  {
+    id: 'l3s4.message-speed-reset-zero',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom message speed reset cmd:63.47 must copy playbackDefaults.messageSpeed, not 0',
+    target: `  if (member === 46 || member === 47) {
+    setPlaybackOptionOf(
+      state,
+      'messageSpeed',
+      member === 46
+        ? Math.max(0, Math.min(playbackLimits.messageSpeed, n(0)))
+        : state.playbackDefaults.messageSpeed,
+    );
+    return 0;
+  }`,
+    replacement: `  if (member === 46 || member === 47) {
+    setPlaybackOptionOf(
+      state,
+      'messageSpeed',
+      member === 46
+        ? Math.max(0, Math.min(playbackLimits.messageSpeed, n(0)))
+        : 0,
+    );
+    return 0;
+  }`,
+  },
+  {
+    id: 'l3s4.nowait-reset-false',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom message_nowait reset cmd:63.107 must copy playbackDefaults.messageNowait, not false',
+    target: `  if (member === 49 || member === 107) {
+    setPlaybackOptionOf(
+      state,
+      'messageNowait',
+      member === 49 ? Boolean(n(0)) : state.playbackDefaults.messageNowait,
+    );
+    return 0;
+  }`,
+    replacement: `  if (member === 49 || member === 107) {
+    setPlaybackOptionOf(
+      state,
+      'messageNowait',
+      member === 49 ? Boolean(n(0)) : false,
+    );
+    return 0;
+  }`,
+  },
+  {
+    id: 'l3s4.filter-alpha-reset-zero',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom filter alpha reset cmd:63.90 must restore filterDefaults[index], not use n(0)',
+    target: '          : state.filterDefaults[index]!;',
+    replacement: '          : Math.max(0, Math.min(255, n(0) | 0));',
+  },
+  {
+    id: 'l3s4.font-name-reset-default',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom font name setter cmd:63.283 must store s(0), not the default font name',
+    target: '    state.messageFont.name = s(0);',
+    replacement: '    state.messageFont.name = state.defaultMessageFont.name;',
+  },
+  {
+    id: 'l3s4.custom-values-zeroed',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom custom-values writer cmd:63.182 must copy VM intlist values into the slot customValues',
+    target: '      for (let i = 0; i < values.length; i++) custom[i] = values[i]!;',
+    replacement: '      for (let i = 0; i < values.length; i++) custom[i] = 0;',
+  },
+  {
+    id: 'l3s4.no-mwnd-set-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom NO_MWND_ANIME setter cmd:63.8 must store Boolean(n(0)) for NO_MWND_ANIME_ONOFF',
+    target: '        member === set ? Boolean(n(0)) : resetValue,',
+    replacement:
+      "        member === set ? (option === 'NO_MWND_ANIME_ONOFF' ? !Boolean(n(0)) : Boolean(n(0))) : resetValue,",
+  },
+  {
+    id: 'l3s4.script-message-hidden-inverted',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'script messageHidden getter cmd:64.17 must return state.messageHidden, not its inverse',
+    target: '  if (member === 17) return Number(state.messageHidden); // 0x5636e0 (+0x37f get)',
+    replacement:
+      '  if (member === 17) return Number(!state.messageHidden); // 0x5636e0 (+0x37f get)',
+  },
+  {
+    id: 'l3s4.system-files-case-sensitive',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'system file existence cmd:92.6 must lowercase the requested path before the game-folder lookup',
+    target: '          .toLowerCase(),',
+    replacement: '          .toUpperCase(),',
+  },
+  {
+    id: 'l3s4.bgm-play-fade-swapped',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description: 'bgm play cmd:42.2 must pass fadeIn then fadeOut to audio.bgmStart, not swapped',
+    target: '    state.audio.bgmStart(name, false, fadeIn, fadeOut);',
+    replacement: '    state.audio.bgmStart(name, false, fadeOut, fadeIn);',
+  },
+  {
+    id: 'l3s4.bgm-resume-wait-skippable',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description: 'bgm resume cmd:42.12 must wait on the bgm channel non-skippably',
+    target: `  if (member === 12) {
+    const name = state.audio.bgmName?.();
+    if (name) recordBgmListenedForState(state, name);
+    state.audio.resumeBgm(positional ? Math.max(0, n(0)) : 0);
+    return waitForAudio(state, 'bgm', false);
+  }`,
+    replacement: `  if (member === 12) {
+    const name = state.audio.bgmName?.();
+    if (name) recordBgmListenedForState(state, name);
+    state.audio.resumeBgm(positional ? Math.max(0, n(0)) : 0);
+    return waitForAudio(state, 'bgm', true);
+  }`,
+  },
+  {
+    id: 'l3s4.bgm-position-wrong-source',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'bgm position getter cmd:42.13 must return audio.bgmPlayPosition, not channelLevel(bgm)',
+    target: '  if (member === 13) return state.audio.bgmPlayPosition();',
+    replacement: "  if (member === 13) return state.audio.channelLevel('bgm');",
+  },
+  {
+    id: 'l3s4.koe-mute-level-full',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description: 'koe volume mute cmd:154 (root 154) must set the voice channel level to 0',
+    target: `  if (root === 152 || root === 153 || root === 154) {
+    state.audio.setChannelLevel(
+      'voice',
+      root === 152 ? n(0) : root === 153 ? 255 : 0,
+      n(root === 152 ? 1 : 0),
+    );
+    return 0;
+  }`,
+    replacement: `  if (root === 152 || root === 153 || root === 154) {
+    state.audio.setChannelLevel(
+      'voice',
+      root === 152 ? n(0) : root === 153 ? 255 : 255,
+      n(root === 152 ? 1 : 0),
+    );
+    return 0;
+  }`,
+  },
+  {
+    id: 'l3s4.pcmch-state-wrong-source',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'pcmch channel state cmd:44.-1.*.4 must return audio.channelState, not audio.channelLevel',
+    target: '  if (opcode === 4) return state.audio.channelState(key);',
+    replacement: '  if (opcode === 4) return state.audio.channelLevel(key);',
+  },
+  {
+    id: 'l3s4.pcmch-fade-wait-swapped',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'pcmch fade wait cmd:44.-1.*.8 must wait non-skippably while opcode 7 is skippable',
+    target: `  if (opcode === 7 || opcode === 8)
+    return state.delay!(state.audio.fadeRemaining(key), opcode === 7);`,
+    replacement: `  if (opcode === 7 || opcode === 8)
+    return state.delay!(state.audio.fadeRemaining(key), opcode === 8);`,
+  },
+  {
+    id: 'l3s4.bgm-enable-level-254',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description: 'bgm channel enable cmd:42.7 must set the bgm channel level to 255',
+    target: `  if (member === 6 || member === 7 || member === 8) {
+    // Fade follows the positional form (al_id), not raw args[]:
+    // member6 al1 fade=arg1, members7/8 al1 fade=arg0, al0 fade=0.
+    state.audio.setChannelLevel(
+      'bgm',
+      member === 6 ? n(0) : member === 7 ? 255 : 0,
+      member === 6 ? (positional > 1 ? n(1) : 0) : positional > 0 ? n(0) : 0,
+    );
+    return 0;
+  }`,
+    replacement: `  if (member === 6 || member === 7 || member === 8) {
+    // Fade follows the positional form (al_id), not raw args[]:
+    // member6 al1 fade=arg1, members7/8 al1 fade=arg0, al0 fade=0.
+    state.audio.setChannelLevel(
+      'bgm',
+      member === 6 ? n(0) : member === 7 ? 254 : 0,
+      member === 6 ? (positional > 1 ? n(1) : 0) : positional > 0 ? n(0) : 0,
+    );
+    return 0;
+  }`,
+  },
+  {
+    id: 'l3s4.bgm-mute-level-1',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description: 'bgm channel mute cmd:42.8 must set the bgm channel level to 0',
+    target: `  if (member === 6 || member === 7 || member === 8) {
+    // Fade follows the positional form (al_id), not raw args[]:
+    // member6 al1 fade=arg1, members7/8 al1 fade=arg0, al0 fade=0.
+    state.audio.setChannelLevel(
+      'bgm',
+      member === 6 ? n(0) : member === 7 ? 255 : 0,
+      member === 6 ? (positional > 1 ? n(1) : 0) : positional > 0 ? n(0) : 0,
+    );
+    return 0;
+  }`,
+    replacement: `  if (member === 6 || member === 7 || member === 8) {
+    // Fade follows the positional form (al_id), not raw args[]:
+    // member6 al1 fade=arg1, members7/8 al1 fade=arg0, al0 fade=0.
+    state.audio.setChannelLevel(
+      'bgm',
+      member === 6 ? n(0) : member === 7 ? 255 : 1,
+      member === 6 ? (positional > 1 ? n(1) : 0) : positional > 0 ? n(0) : 0,
+    );
+    return 0;
+  }`,
+  },
 ];

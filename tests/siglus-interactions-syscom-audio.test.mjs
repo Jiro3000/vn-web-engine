@@ -1426,3 +1426,429 @@ test('syscom save slot comment write (cmd:63.180) round-trips through real save 
   assert.equal(await cmd(player, [63, 132], [1]), 'quick-comment');
   assert.equal(await cmd(player, [63, 131], [1]), '', 'quick comment does not alias normal slot');
 });
+
+/**
+ * Lane 3 slice 4 multi-subsystem interaction suite:
+ *   cmd:63.36 cmd:63.37 cmd:63.38 cmd:63.60 cmd:63.266 cmd:63.267
+ *   cmd:63.47 cmd:63.107 cmd:63.90 cmd:63.283 cmd:63.182 cmd:63.286 cmd:63.287
+ *   cmd:63.8 cmd:64.17 cmd:92.6
+ *   cmd:42.2 cmd:42.12 cmd:42.7 cmd:42.8 cmd:42.13 cmd:154
+ *   cmd:44.-1.*.4 cmd:44.-1.*.8
+ */
+
+test('syscom channel switches (cmd:63.36 cmd:63.37 cmd:63.38 cmd:63.60 cmd:63.266 cmd:63.267) gate KOE/PCM/SE/ALL/MOV and restore MOV defaults', async () => {
+  const {player} = makePlayer();
+
+  assert.equal(await cmd(player, [63, 43]), 1, 'KOE enabled default');
+  assert.equal(await cmd(player, [63, 36], [0]), 0);
+  assert.equal(player.audio.enabled('KOE'), false, '63.36 disables KOE');
+  assert.equal(await cmd(player, [63, 43]), 0, '63.43 reads KOE disabled');
+  assert.equal(player.audio.enabled('BGM'), true, '63.36 leaves BGM enabled');
+
+  assert.equal(await cmd(player, [63, 37], [0]), 0);
+  assert.equal(player.audio.enabled('PCM'), false, '63.37 disables PCM');
+  assert.equal(await cmd(player, [63, 44]), 0, '63.44 reads PCM disabled');
+
+  assert.equal(await cmd(player, [63, 38], [0]), 0);
+  assert.equal(player.audio.enabled('SE'), false, '63.38 disables SE');
+  assert.equal(await cmd(player, [63, 45]), 0, '63.45 reads SE disabled');
+
+  assert.equal(await cmd(player, [63, 60], [0]), 0);
+  assert.equal(player.audio.enabled('ALL'), false, '63.60 disables ALL');
+  assert.equal(await cmd(player, [63, 61]), 0, '63.61 reads ALL disabled');
+  assert.equal(player.audio.enabled('KOE'), false, 'ALL switch leaves per-kind bytes alone');
+
+  assert.equal(await cmd(player, [63, 266], [0]), 0);
+  assert.equal(player.audio.enabled('MOV'), false, '63.266 disables MOV');
+  assert.equal(await cmd(player, [63, 268]), 0, '63.268 reads MOV disabled');
+  assert.equal(await cmd(player, [63, 267]), 0);
+  assert.equal(player.audio.enabled('MOV'), true, '63.267 resets MOV to enabled default');
+  assert.equal(await cmd(player, [63, 268]), 1, '63.268 reads MOV re-enabled');
+});
+
+test('syscom message speed reset (cmd:63.47) and nowait reset (cmd:63.107) restore playback defaults across MWND reveal and option persistence', async () => {
+  const {player, calls} = makePlayer();
+  assert.equal(player.playbackDefaults.messageSpeed, 33);
+  assert.equal(player.playbackDefaults.messageNowait, true);
+
+  assert.equal(await cmd(player, [63, 46], [200]), 0);
+  assert.equal(await cmd(player, [63, 48]), 100, '63.46 clamps to playbackLimits.messageSpeed');
+  assert.equal(siglusMessageRevealSpeed(player), 100);
+
+  player.playbackDefaults.messageSpeed = 80;
+  const persisted = calls.persistOptions;
+  assert.equal(await cmd(player, [63, 47]), 0);
+  assert.equal(await cmd(player, [63, 48]), 80, '63.47 copies playbackDefaults.messageSpeed');
+  assert.equal(siglusMessageRevealSpeed(player), 80, '63.47 reaches MWND reveal speed');
+  assert.equal(calls.persistOptions > persisted, true, '63.47 persists the restored option');
+
+  player.playbackDefaults.messageSpeed = 150;
+  assert.equal(await cmd(player, [63, 47]), 0);
+  assert.equal(await cmd(player, [63, 48]), 150, '63.47 is a raw default copy');
+
+  assert.equal(await cmd(player, [63, 50]), 0, 'messageNowait starts false');
+  assert.equal(await cmd(player, [63, 49], [0]), 0);
+  assert.equal(await cmd(player, [63, 107]), 0);
+  assert.equal(await cmd(player, [63, 50]), 1, '63.107 restores playbackDefaults.messageNowait');
+  assert.equal(siglusMessageRevealSpeed(player), 0, 'restored nowait forces instant reveal');
+
+  player.playbackDefaults.messageNowait = false;
+  assert.equal(await cmd(player, [63, 49], [1]), 0);
+  assert.equal(await cmd(player, [63, 50]), 1);
+  assert.equal(await cmd(player, [63, 107]), 0);
+  assert.equal(await cmd(player, [63, 50]), 0, '63.107 follows the current defaultValue');
+  assert.equal(siglusMessageRevealSpeed(player), player.playback.messageSpeed);
+});
+
+test('syscom filter alpha reset (cmd:63.90) and font name (cmd:63.283) propagate through display callbacks and persisted options', async () => {
+  const {player, calls} = makePlayer();
+  player.filterDefaults = [1, 2, 3, 77];
+  player.filterColor = [1, 2, 3, 77];
+  const filterCalls = [];
+  player.display.setMessageFilter = (color) => filterCalls.push([...color]);
+
+  assert.equal(await cmd(player, [63, 87], [42]), 0);
+  assert.deepEqual(player.filterColor, [1, 2, 3, 42]);
+  assert.deepEqual(filterCalls.at(-1), [1, 2, 3, 42]);
+  assert.equal(await cmd(player, [63, 93]), 42);
+
+  const persistedFilter = calls.persistOptions;
+  assert.equal(await cmd(player, [63, 90]), 0);
+  assert.equal(await cmd(player, [63, 93]), 77, '63.90 restores filterDefaults alpha');
+  assert.deepEqual(player.filterColor, [1, 2, 3, 77]);
+  assert.deepEqual(filterCalls.at(-1), [1, 2, 3, 77]);
+  assert.equal(calls.persistOptions > persistedFilter, true);
+
+  const fontCalls = [];
+  player.display.fontChoices = [{name: 'Yu Gothic'}, {name: 'Serif'}];
+  player.display.setMessageFont = (name, bold, shadow) => fontCalls.push([name, bold, shadow]);
+  const persistedFont = calls.persistOptions;
+  assert.equal(await cmd(player, [63, 283], ['Yu Gothic']), 0);
+  assert.equal(player.messageFont.name, 'Yu Gothic');
+  assert.deepEqual(fontCalls.at(-1), ['Yu Gothic', false, 0], '63.283 applies the font');
+  assert.equal(await cmd(player, [63, 284]), 'Yu Gothic');
+  assert.equal(await cmd(player, [63, 285], ['Yu Gothic']), 1, '63.285 finds the registered font');
+  assert.equal(await cmd(player, [63, 285], ['yu gothic']), 0, '63.285 search is exact');
+  assert.equal(calls.persistOptions > persistedFont, true);
+
+  assert.equal(await cmd(player, [63, 326]), 0);
+  assert.equal(await cmd(player, [63, 284]), 'Default', '63.326 restores default font name');
+  assert.deepEqual(fontCalls.at(-1), ['Default', false, 0]);
+});
+
+test('syscom custom-values writer (cmd:63.182) round-trips save slots through the VM intlist reader and writer (63.183)', async () => {
+  const {player} = makePlayer();
+  player.saves.set(2, {title: 'slot-two', customValues: [1, 2, 3]});
+  const writes = [];
+  player.writeSlot = async (slots, index, save) => {
+    slots.set(index, save);
+    writes.push([slots, index, save]);
+  };
+  const listData = [10, 20, 30];
+  const readCalls = [];
+  player.vm.readIntList = (ref, ofs, cnt) => {
+    readCalls.push([ref, ofs, cnt]);
+    return listData.slice(ofs, ofs + cnt);
+  };
+  const intWrites = [];
+  player.vm.writeIntList = (ref, ofs, values) => {
+    intWrites.push([ref, ofs, values]);
+  };
+
+  assert.equal(await cmd(player, [63, 182], [2, ['intlist'], 0, 2]), 0);
+  assert.equal(readCalls.length, 1);
+  assert.equal(readCalls[0][1], 0, '63.182 passes the raw offset');
+  assert.equal(readCalls[0][2], 2, '63.182 passes the clamped count');
+  assert.deepEqual(
+    player.saves.get(2).customValues,
+    [10, 20, 3],
+    '63.182 overwrites the prefix and keeps the tail',
+  );
+  assert.equal(player.saves.get(2).title, 'slot-two', '63.182 preserves slot metadata');
+  assert.equal(writes.length, 1, '63.182 writes through the real slot writer');
+
+  assert.equal(await cmd(player, [63, 183], [2, ['folder'], 1, 2]), 0);
+  assert.deepEqual(
+    intWrites,
+    [[['folder'], 1, [10, 20]]],
+    '63.183 reads the values written by 63.182 through the VM list',
+  );
+});
+
+test('syscom capture sizing (cmd:63.286) and reset (cmd:63.287) compose with capture_to_file storage and existence checks', async () => {
+  const {player} = makePlayer();
+  const png = Uint8Array.from([9, 8, 7, 6]);
+  const captures = [];
+  player.display.capturePng = async (x, y, options) => {
+    captures.push([x, y, options]);
+    return png;
+  };
+
+  assert.equal(await cmd(player, [63, 286], [0, 100]), 0);
+  assert.equal(player.captureSize, undefined, '63.286 rejects zero width');
+  assert.equal(await cmd(player, [63, 286], [-10, 20]), 0);
+  assert.equal(player.captureSize, undefined, '63.286 rejects negative height');
+  assert.equal(await cmd(player, [63, 286], [5000, 5000]), 0);
+  assert.equal(player.captureSize, undefined, '63.286 rejects >16M pixel targets');
+
+  assert.equal(await cmd(player, [63, 286], [640, 360]), 0);
+  assert.deepEqual(player.captureSize, [640, 360]);
+  assert.equal(await cmd(player, [63, 290], [-3, 2, 'Album/Test']), 0);
+  assert.deepEqual(
+    captures.at(-1),
+    [-3, 2, {size: [640, 360]}],
+    '63.286 size feeds 63.290 capture options',
+  );
+  assert.equal(player.captureBuffer, png);
+  assert.equal(
+    await cmd(player, [92, 12], ['ALBUM\\TEST.PNG']),
+    1,
+    'capture exists in capture store',
+  );
+
+  assert.equal(await cmd(player, [63, 287]), 0);
+  assert.equal(player.captureSize, undefined, '63.287 clears captureSize');
+  assert.equal(player.captureBuffer, undefined, '63.287 clears captureBuffer');
+
+  assert.equal(await cmd(player, [63, 290], [0, 0, 'Album/Test']), 0);
+  assert.deepEqual(captures.at(-1), [0, 0, undefined], '63.287 cleared the target size');
+  assert.equal(player.captureBuffer, png, '63.290 repopulates captureBuffer');
+});
+
+test('syscom NO_MWND_ANIME option (cmd:63.8) feeds system option reset (63.109) and readback (63.81) over Gameexe defaults', async () => {
+  const {player} = makePlayer({'CONFIG.NO_MWND_ANIME.ONOFF': '1'});
+  assert.equal(await cmd(player, [63, 81]), 1, 'Gameexe default enables NO_MWND_ANIME');
+
+  assert.equal(await cmd(player, [63, 8], [0]), 0);
+  assert.equal(player.options.get('NO_MWND_ANIME_ONOFF'), false, '63.8 stores the set flag');
+  assert.equal(await cmd(player, [63, 81]), 0, '63.81 reads the value stored by 63.8');
+
+  assert.equal(await cmd(player, [63, 109]), 0);
+  assert.equal(player.options.has('NO_MWND_ANIME_ONOFF'), false, '63.109 clears the override');
+  assert.equal(await cmd(player, [63, 81]), 1, '63.109 falls back to the Gameexe default');
+
+  assert.equal(await cmd(player, [63, 8], [7]), 0);
+  assert.equal(await cmd(player, [63, 81]), 1, '63.8 setne maps nonzero args to true');
+});
+
+test('system file existence (cmd:92.6) normalizes separators and case across game files and capture store namespaces', async () => {
+  const {player} = makePlayer();
+  player.game.files = new Map([
+    ['album/mixed.sub/test.png', {}],
+    ['wav/se.wav', {}],
+  ]);
+  assert.equal(
+    await cmd(player, [92, 6], ['ALBUM\\MIXED.SUB/TEST.PNG']),
+    1,
+    '92.6 normalizes backslashes and case',
+  );
+  assert.equal(
+    await cmd(player, [92, 6], ['wav//se.wav']),
+    1,
+    '92.6 collapses repeated separators',
+  );
+  assert.equal(await cmd(player, [92, 6], ['wav\\missing.wav']), 0, '92.6 reports missing files');
+  assert.equal(
+    await cmd(player, [92, 6], ['Album/Mixed.Sub/Test.PNG']),
+    1,
+    '92.6 is case-insensitive',
+  );
+
+  player.display.capturePng = async () => Uint8Array.from([1]);
+  assert.equal(await cmd(player, [63, 286], [320, 180]), 0);
+  assert.equal(await cmd(player, [63, 290], [0, 0, 'Album/Test']), 0);
+  assert.equal(
+    await cmd(player, [92, 12], ['ALBUM\\TEST.PNG']),
+    1,
+    'capture store sees 63.290 output',
+  );
+  assert.equal(
+    await cmd(player, [92, 6], ['Album/Test.png']),
+    0,
+    '92.6 checks game files, not the capture store',
+  );
+});
+
+test('script messageHidden getter (cmd:64.17) round-trips script setter and syscom user hide across display visibility', async () => {
+  const {player, calls} = makePlayer();
+  const shown = [];
+  player.display.setMessageDisplayed = (value) => {
+    shown.push(Boolean(value));
+    calls.messageDisplayed.push(Boolean(value));
+  };
+  assert.equal(await cmd(player, [64, 17]), 0, '64.17 initially false');
+
+  assert.equal(await cmd(player, [64, 8], [1]), 0);
+  assert.equal(player.messageHidden, true);
+  assert.equal(await cmd(player, [64, 17]), 1, '64.17 reads messageHidden set by 64.8');
+  assert.equal(shown.at(-1), false, '64.8 hides the message display');
+
+  assert.equal(await cmd(player, [63, 221], [1]), 0);
+  assert.equal(player.userMessageHidden, true);
+  assert.equal(await cmd(player, [64, 8], [0]), 0);
+  assert.equal(player.messageHidden, false);
+  assert.equal(await cmd(player, [64, 17]), 0, '64.17 tracks the script flag after 64.8 clear');
+  assert.equal(shown.at(-1), false, 'syscom 63.221 keeps the display hidden');
+
+  assert.equal(await cmd(player, [64, 8], [1]), 0);
+  assert.equal(await cmd(player, [64, 17]), 1, '64.17 still reads true while user hide is set');
+  assert.equal(await cmd(player, [63, 221], [0]), 0);
+  assert.equal(await cmd(player, [64, 17]), 1);
+  assert.equal(shown.at(-1), false, '64.8 messageHidden blocks visibility after 63.221 clears');
+
+  assert.equal(await cmd(player, [64, 8], [0]), 0);
+  assert.equal(await cmd(player, [64, 17]), 0);
+  assert.equal(shown.at(-1), true, 'clearing both flags restores display');
+});
+
+test('bgm play (cmd:42.2) and resume (cmd:42.12) waits compose with fade args, listened-track persistence and syscom BGM mix', async () => {
+  const {player} = makePlayer();
+  const ops = [];
+  const delayCalls = [];
+  const trackStates = new Map();
+  player.bgmListened = new Set();
+  player.game.config.set('BGM.000', '"Theme", "theme", 48000, 480000, 96000');
+  Object.assign(player.audio, {
+    hasBgmTrack: (name) => ['theme', 'rain'].includes(String(name).toLowerCase()),
+    isLoopingBgm: () => false,
+    bgmName: () => 'theme',
+    bgmStart: (...args) => ops.push(['bgmStart', ...args]),
+    resumeBgm: (...args) => ops.push(['resumeBgm', ...args]),
+    channelState: (channel) => trackStates.get(channel) ?? 0,
+    channelRemainingMs: () => 75,
+    isPending: () => false,
+  });
+  player.delay = async (ms, skippable) => {
+    delayCalls.push([ms, skippable]);
+    trackStates.set('bgm', 0);
+    return 0;
+  };
+
+  assert.equal(await cmd(player, [63, 21], [77]), 0);
+  assert.equal(player.audio.level('BGM'), 77, 'syscom 63.21 sets the BGM mix level');
+
+  trackStates.set('bgm', 1);
+  assert.equal(await cmd(player, [42, 2], ['theme', 250, 500]), 0);
+  assert.deepEqual(
+    ops.at(-1),
+    ['bgmStart', 'theme', false, 250, 500],
+    '42.2 forwards fade-in/fade-out without loop',
+  );
+  assert.deepEqual(delayCalls, [[75, false]], '42.2 waits non-skippably for the bgm channel');
+  assert.equal(player.bgmListened.has('theme'), true, '42.2 records the listened track');
+
+  const saved = JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':bgmtable'));
+  assert.deepEqual(saved, ['theme'], 'listened track persisted to game storage');
+
+  delayCalls.length = 0;
+  trackStates.set('bgm', 1);
+  assert.equal(await cmd(player, [42, 12], [120]), 0);
+  assert.deepEqual(ops.at(-1), ['resumeBgm', 120], '42.12 forwards the positional fade');
+  assert.deepEqual(delayCalls, [[75, false]], '42.12 waits non-skippably on the bgm channel');
+
+  ops.length = 0;
+  assert.equal(await cmd(player, [42, 12], []), 0);
+  assert.deepEqual(ops.at(-1), ['resumeBgm', 0], '42.12 defaults the fade to 0');
+});
+
+test('bgm channel volume (cmd:42.7 cmd:42.8), position (cmd:42.13) and koe voice mute (cmd:154) drive shared mixer channel state', async () => {
+  const {player} = makePlayer();
+  const ops = [];
+  const levels = new Map([
+    ['bgm', 100],
+    ['voice', 200],
+  ]);
+  Object.assign(player.audio, {
+    setChannelLevel: (channel, level, fade) => {
+      ops.push(['setChannelLevel', channel, level, fade]);
+      levels.set(channel, level);
+    },
+    channelLevel: (channel) => levels.get(channel) ?? 0,
+    bgmPlayPosition: () => 4321,
+    channelState: () => 0,
+  });
+
+  assert.equal(await cmd(player, [63, 21], [77]), 0);
+  assert.equal(player.audio.level('BGM'), 77);
+
+  assert.equal(await cmd(player, [42, 7], [500]), 0);
+  assert.deepEqual(
+    ops.at(-1),
+    ['setChannelLevel', 'bgm', 255, 500],
+    '42.7 enables bgm at 255 with fade',
+  );
+  assert.equal(await cmd(player, [42, 9]), 255, '42.9 reads back the enabled bgm channel');
+
+  assert.equal(await cmd(player, [42, 8], [250]), 0);
+  assert.deepEqual(ops.at(-1), ['setChannelLevel', 'bgm', 0, 250], '42.8 mutes bgm at 0 with fade');
+  assert.equal(await cmd(player, [42, 9]), 0, '42.9 reads back the muted bgm channel');
+
+  assert.equal(await cmd(player, [42, 7], [], [0]), 0);
+  assert.deepEqual(ops.at(-1), ['setChannelLevel', 'bgm', 255, 0], '42.7 named-only fade is 0');
+  assert.equal(await cmd(player, [42, 8], [], [0]), 0);
+  assert.deepEqual(ops.at(-1), ['setChannelLevel', 'bgm', 0, 0], '42.8 named-only fade is 0');
+
+  assert.equal(
+    await cmd(player, [42, 13]),
+    4321,
+    '42.13 returns bgmPlayPosition, not channel level',
+  );
+
+  // cmd:154 mutes the voice channel shared with koe_set_volume 152/153 and readback 155.
+  levels.set('voice', 200);
+  assert.equal(
+    await player.command({path: [154], args: [80], named: [], scene: 'main', line: 1}),
+    0,
+  );
+  assert.deepEqual(ops.at(-1), ['setChannelLevel', 'voice', 0, 80], '154 mutes the voice channel');
+  assert.equal(await cmd(player, [155]), 0, '155 reads the voice channel muted by 154');
+  assert.equal(await cmd(player, [152], [180, 25]), 0);
+  assert.deepEqual(ops.at(-1), ['setChannelLevel', 'voice', 180, 25]);
+  assert.equal(await cmd(player, [155]), 180);
+  assert.equal(await cmd(player, [153], [0]), 0);
+  assert.deepEqual(ops.at(-1), ['setChannelLevel', 'voice', 255, 0]);
+  assert.equal(await cmd(player, [155]), 255);
+});
+
+test('pcmch channel state (cmd:44.-1.*.4) and fade wait (cmd:44.-1.*.8) compose pcm channel state with syscom PCM mix and delay scheduling', async () => {
+  const {player} = makePlayer();
+  const delayCalls = [];
+  const fadeChannels = [];
+  const channelStates = new Map([['pcm2', 1]]);
+  const channelLevels = new Map([['pcm2', 77]]);
+  Object.assign(player.audio, {
+    channelState: (channel) => channelStates.get(channel) ?? 0,
+    channelLevel: (channel) => channelLevels.get(channel) ?? 0,
+    fadeRemaining: (channel) => {
+      fadeChannels.push(channel);
+      return 90;
+    },
+  });
+  player.delay = async (ms, skippable) => {
+    delayCalls.push([ms, skippable]);
+    return 0;
+  };
+
+  assert.equal(await cmd(player, [63, 29], [91]), 0);
+  assert.equal(player.audio.level('PCM'), 91, 'syscom 63.29 sets the PCM mix level');
+
+  assert.equal(
+    await cmd(player, [44, -1, 2, 4]),
+    1,
+    '44.-1.*.4 returns the pcm channel play state, not its level',
+  );
+  assert.equal(channelLevels.get('pcm2'), 77, 'channel level stays distinct from play state');
+  assert.equal(await cmd(player, [44, -1, 2, 12]), 77, 'pcmch 12 reads the same channel level');
+
+  assert.equal(await cmd(player, [44, -1, 2, 8]), 0);
+  assert.deepEqual(
+    fadeChannels,
+    ['pcm2'],
+    '44.-1.*.8 queries fadeRemaining for the indexed pcm channel',
+  );
+  assert.deepEqual(delayCalls, [[90, false]], '44.-1.*.8 waits on the fade non-skippably');
+
+  delayCalls.length = 0;
+  assert.equal(await cmd(player, [44, -1, 2, 7]), 0);
+  assert.deepEqual(delayCalls, [[90, true]], 'pcmch 7 is the skippable fade wait counterpart');
+});
