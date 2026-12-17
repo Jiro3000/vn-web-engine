@@ -1039,4 +1039,203 @@ export const W2_LANE2_MUTANTS = [
     target: '    const active = field === \'SPACE_HIDE\' ? value !== 0 : value === 0;',
     replacement: '    const active = value !== 0;',
   },
+
+  // --- Wave 2 Lane 2 slice 6: OBJECT flags, capacity/count keys, SE -------
+  {
+    id: 'w2l2s6.object-000-127-use',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:OBJECT.000-127.USE later single-slot USE=1 restores the slot instead of being re-added to no-use',
+    target: 'else ids.delete(id);',
+    replacement: 'else ids.add(id);',
+  },
+  {
+    id: 'w2l2s6.object-000-309-save',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:OBJECT.000-309.SAVE inclusive range end stays at 309 and is not shifted past the 310-slot CNT boundary',
+    target: 'const last = parseNativeInt(match[2], first);',
+    replacement: 'const last = parseNativeInt(match[2], first) + 1;',
+  },
+  {
+    id: 'w2l2s6.object-000-309-use',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:OBJECT.000-309.USE range writes USE=0 into the no-use set rather than the no-save set',
+    target:
+      "const ids = field === 'USE' ? flags.noUse : field === 'SAVE' ? flags.noSave : flags.spaceHide;",
+    replacement:
+      "const ids = field === 'USE' ? flags.noSave : field === 'SAVE' ? flags.noSave : flags.spaceHide;",
+  },
+  {
+    id: 'w2l2s6.object-000-399-save',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:OBJECT.000-399.SAVE inclusive loop includes the final slot 399',
+    target: 'for (let id = first; id <= last; id++) {',
+    replacement: 'for (let id = first; id < last; id++) {',
+  },
+  {
+    id: 'w2l2s6.object-000-399-use',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:OBJECT.000-399.USE value 0 marks USE slots no-use (USE/SAVE active when value === 0)',
+    target: "const active = field === 'SPACE_HIDE' ? value !== 0 : value === 0;",
+    replacement: "const active = field === 'SPACE_HIDE' ? value !== 0 : value !== 0;",
+  },
+  {
+    id: 'w2l2s6.object-000-511-save',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:OBJECT.000-511.SAVE accepts OBJECT.CNT=512 so the 512-slot range parses',
+    target: 'if (value >= 0 && value <= 1024) count = value;',
+    replacement: 'if (value >= 0 && value <= 256) count = value;',
+  },
+  {
+    id: 'w2l2s6.object-000-511-use',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:OBJECT.000-511.USE rejects an out-of-range range ending at OBJECT.CNT instead of accepting last==count',
+    target: 'if (first < 0 || last < first || last >= count) continue;',
+    replacement: 'if (first < 0 || last < first || last > count) continue;',
+  },
+  {
+    id: 'w2l2s6.object-35-38-space-hide',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:OBJECT.35-38.SPACE_HIDE range SPACE_HIDE directives are parsed alongside USE/SAVE',
+    target:
+      'const match = /^OBJECT\\.([+-]?\\d+)(?:\\s*-\\s*([+-]?\\d+))?\\.(USE|SAVE|SPACE_HIDE)$/.exec(key);',
+    replacement:
+      'const match = /^OBJECT\\.([+-]?\\d+)(?:\\s*-\\s*([+-]?\\d+))?\\.(USE|SAVE)$/.exec(key);',
+  },
+  {
+    id: 'w2l2s6.object-60-62-space-hide',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      "gameexe:OBJECT.60-62.SPACE_HIDE compositor tags stage slots with data-siglus-space-hide='1'",
+    target: "el.dataset.siglusSpaceHide = '1';",
+    replacement: "el.dataset.siglusSpaceHide = '0';",
+  },
+  {
+    id: 'w2l2s6.object-nnn-save',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:OBJECT.NNN.SAVE single-slot key starts at its parsed id instead of slot 0',
+    target: 'const first = parseNativeInt(match[1], -1);',
+    replacement: 'const first = 0;',
+  },
+  {
+    id: 'w2l2s6.object-nnn-space-hide',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:OBJECT.NNN.SPACE_HIDE=1 adds the slot to space-hide while =0 removes it',
+    target: 'if (active) ids.add(id);',
+    replacement: 'if (!active) ids.add(id);',
+  },
+  {
+    id: 'w2l2s6.gameexe-pcmch-cnt',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:PCMCH.CNT capacity hint does not bound pcmch channels; pcmch stop on channel pcm99 defaults fade to 100ms',
+    target: 'state.audio.stop(key, positionalCount >= 1 ? Math.max(0, n(0)) : 100);',
+    replacement: 'state.audio.stop(key, positionalCount >= 1 ? Math.max(0, n(0)) : 0);',
+  },
+  {
+    id: 'w2l2s6.gameexe-pcmevent-cnt',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:PCMEVENT.CNT capacity hint does not bound pcmevent slots; op 5 reports whether the slot is active',
+    target: 'if (op === 5) return Number(state.pcmEvents.has(slot));',
+    replacement: 'if (op === 5) return Number(!state.pcmEvents.has(slot));',
+  },
+  {
+    id: 'w2l2s6.gameexe-quake-cnt',
+    file: 'src/engines/siglus/display-quake.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:QUAKE.CNT capacity hint does not bound quake slots; quakeCheck reports active quake 1 and ending fade 2',
+    target: 'return q.ending ? 2 : 1;',
+    replacement: 'return q.ending ? 1 : 2;',
+  },
+  {
+    id: 'w2l2s6.gameexe-save-history-cnt',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SAVE_HISTORY.CNT bounds the debug save-history ring to exactly the configured capacity',
+    target: "const capacity = saveCountOf(state, 'SAVE_HISTORY.CNT', 100, 10000);",
+    replacement: "const capacity = saveCountOf(state, 'SAVE_HISTORY.CNT', 100, 10000) + 1;",
+  },
+  {
+    id: 'w2l2s6.gameexe-save-thumb-size',
+    file: 'src/engines/siglus/display-graphics.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SAVE_THUMB.SIZE accepts a thumbnail exactly matching the stage width',
+    target: 'if (!width || !height || width > state.width! || height > state.height!) return;',
+    replacement:
+      'if (!width || !height || width >= state.width! || height > state.height!) return;',
+  },
+  {
+    id: 'w2l2s6.gameexe-save-thumb-type',
+    file: 'src/engines/siglus/display-graphics.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SAVE_THUMB.TYPE=1 selects the PNG data URL and 0 selects JPEG',
+    target: "return configIntPrefix(state.config?.get('SAVE_THUMB.TYPE'), 0) === 1",
+    replacement: "return configIntPrefix(state.config?.get('SAVE_THUMB.TYPE'), 0) !== 1",
+  },
+  {
+    id: 'w2l2s6.gameexe-save-thumb-use',
+    file: 'src/engines/siglus/display-graphics.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SAVE_THUMB.USE=1 enables thumbnail capture while 0 suppresses it',
+    target: "if (configIntPrefix(state.config?.get('SAVE_THUMB.USE'), 0) === 0) return;",
+    replacement: "if (configIntPrefix(state.config?.get('SAVE_THUMB.USE'), 0) !== 0) return;",
+  },
+  {
+    id: 'w2l2s6.gameexe-screen-size',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SCREEN_SIZE supplies stage dimensions consumed by extending MWND window sizing',
+    target:
+      "const [screenW, screenH] = parseNumbers(config, 'SCREEN_SIZE', [1920, 1080]) as [number, number];",
+    replacement:
+      "const [screenW, screenH] = parseNumbers(config, 'SCREEN_SIZE.INVALID', [1920, 1080]) as [number, number];",
+  },
+  {
+    id: 'w2l2s6.gameexe-se-cnt',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SE.CNT capacity hint does not bound SE.NNN lookup; selection fallback plays SE.001/SE.002',
+    target: "if (name) state.audio?.effectStart?.('se', name);",
+    replacement: "if (!name) state.audio?.effectStart?.('se', name);",
+  },
+  {
+    id: 'w2l2s6.gameexe-se-nnn',
+    file: 'src/engines/siglus/player.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SE.NNN zero-pads the sound id key (SE.005) for Player.playSystemSound',
+    target:
+      "    const name = this.game.config.get(`SE.${String(id).padStart(3, '0')}`)?.split('\"')[1];",
+    replacement: "    const name = this.game.config.get(`SE.${String(id)}`)?.split('\"')[1];",
+  },
 ];

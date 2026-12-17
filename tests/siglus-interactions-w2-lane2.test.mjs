@@ -31,8 +31,17 @@ import {
   parseMwndColors,
   parseMwndLayout,
   parseNoSaveObjectIds,
+  parseObjectFlags,
+  parseSpaceHideObjectIds,
   parseWakuConfig,
 } from '../dist/engines/siglus/mwnd.js';
+import {SiglusDisplay} from '../dist/engines/siglus/display.js';
+import {siglusDrawObjects} from '../dist/engines/siglus/display-compositor.js';
+import {siglusCaptureThumbnail} from '../dist/engines/siglus/display-graphics.js';
+import {siglusDisplayPrepareToneCurves} from '../dist/engines/siglus/display-message-text.js';
+import {siglusObjectPersisted} from '../dist/engines/siglus/save-slots.js';
+import {siglusPageInput} from '../dist/engines/siglus/scene-runner.js';
+import {siglusRunSelbtn} from '../dist/engines/siglus/mwnd-commands.js';
 import {
   siglusDisplayHasSeparateSpeaker,
   siglusDisplayName,
@@ -3238,4 +3247,836 @@ test('w2-lane2-s5 Gameexe containers and runtime flags: gameexe:NAMAE gameexe:OB
     [0, 0, 255, 128],
     'partial FILTER_COLOR retains the full preset quad',
   );
+});
+
+// --- Wave 2 Lane 2 slice 6: OBJECT flags / capacity / SE / history / UI -----
+
+function installW2CaptureGlobals(t) {
+  const ops = [];
+  class CaptureCanvas {
+    constructor() {
+      this.width = 0;
+      this.height = 0;
+      this.style = {};
+      this.context = {
+        clearRect() {},
+        fillRect() {},
+        drawImage(...args) {
+          ops.push(['drawImage', ...args]);
+        },
+        save() {},
+        restore() {},
+      };
+    }
+    getContext() {
+      return this.context;
+    }
+    toDataURL(type, quality) {
+      return `data:${type};q=${quality ?? ''};${this.width}x${this.height}`;
+    }
+  }
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      createElement: (tag) => (tag === 'canvas' ? new CaptureCanvas() : new FakeW2El(tag)),
+      createTextNode: (text) => ({data: text, nodeType: 3, parent: null}),
+    },
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else delete globalThis.document;
+  });
+  return {CaptureCanvas, ops};
+}
+
+function makeW2HistoryFixture(config) {
+  const appended = [];
+  const sounds = [];
+  const drawn = [];
+  const played = [];
+  const graphicCalls = [];
+  const controller = new AbortController();
+  const state = {
+    config,
+    files: new Map([
+      ['g00/bg_hist.g00', {}],
+      ['g00/slider.g00', {}],
+    ]),
+    width: 1920,
+    height: 1080,
+    signal: controller.signal,
+    stage: {ownerDocument: {getSelection: () => ({isCollapsed: true})}},
+    systemLayer: {append: (el) => appended.push(el)},
+    message: {style: {fontFamily: 'sans-serif'}},
+    setSystemInput() {},
+    preserveStageFocus(fn) {
+      fn();
+    },
+    tableColor: (index) => `c${index}`,
+    onButtonSound: (se, kind) => sounds.push([se, kind]),
+    node: () => fakeW2Canvas(drawn),
+    graphic: async (name, cut = 0) => {
+      graphicCalls.push([name, cut]);
+      return {
+        image: {name, cut},
+        width: 10,
+        height: 20,
+        x: 0,
+        y: 0,
+        centerX: 0,
+        centerY: 0,
+        name,
+        cut,
+      };
+    },
+    resource: async () => ({count: 8}),
+  };
+  return {state, appended, sounds, drawn, played, graphicCalls, controller};
+}
+
+function syntheticToneCurveBytes() {
+  const offset = 8 + 256 * 4;
+  const plainSize = 0x40 + 3 * 256;
+  const bytes = new Uint8Array(offset + plainSize);
+  const view = new DataView(bytes.buffer);
+  view.setInt32(4, 1, true);
+  view.setUint32(8, offset, true);
+  view.setUint32(offset, 0, true);
+  const first = offset + 0x40;
+  for (let i = 0; i < 256; i++) {
+    bytes[first + i] = i;
+    bytes[first + 256 + i] = 255 - i;
+    bytes[first + 512 + i] = (i * 2) & 0xff;
+  }
+  return bytes;
+}
+
+function makeHistoryPageState(config) {
+  let serial = 0;
+  const state = {
+    game: {config, saveKey: 'w2-lane2-history-page', files: new Map(), pack: {propertyNames: []}},
+    root: {dataset: {}, dispatchEvent: () => true},
+    controller: new AbortController(),
+    display: {
+      messageWindow: 0,
+      finishMessageSlide() {},
+      saveMessage: () => ({index: 0, text: [{text: 'hi'}], textColors: []}),
+      captureThumbnail: () => 'thumb',
+    },
+    audio: {stop() {}},
+    vm: {frames: []},
+    objectsDirty: false,
+    pendingText: false,
+    pageReadFlags: [],
+    pageAlreadyRead: false,
+    pageVoices: [],
+    readFlags: new Map(),
+    readFlagsDirty: false,
+    skipping: false,
+    skipUnread: false,
+    skipTriggerArmed: false,
+    messageFaces: new Map(),
+    backlog: [],
+    historyPoints: new WeakMap(),
+    historyNext: false,
+    saveHistory: [],
+    lastSaveHistoryTime: -Infinity,
+    pages: 0,
+    syscomMenus: {SAVE: [true, true], LOAD: [true, true]},
+    scriptAutoSavePointDisabled: false,
+    scriptHistoryRecordingDisabled: false,
+    scriptKoeDontStopOn: false,
+    scriptKoeDontStopOff: true,
+    keyWaitDisabled: true,
+    autoModeMojiCnt: 0,
+    lastKoeNo: -1,
+    lastKoeChar: -1,
+    replayGeneration: 0,
+    trace: () => {},
+    tracePage: () => {},
+    captureSave: () => ({vm: {frames: []}, marker: ++serial}),
+    attachHistoryToSave: (base) => ({...base, attached: true}),
+  };
+  return state;
+}
+
+test('w2-lane2-s6 OBJECT use/save/space_hide Gameexe flags drive persistence and display: gameexe:OBJECT.000-127.USE gameexe:OBJECT.000-309.SAVE gameexe:OBJECT.000-309.USE gameexe:OBJECT.000-399.SAVE gameexe:OBJECT.000-399.USE gameexe:OBJECT.000-511.SAVE gameexe:OBJECT.000-511.USE gameexe:OBJECT.35-38.SPACE_HIDE gameexe:OBJECT.60-62.SPACE_HIDE gameexe:OBJECT.NNN.SAVE gameexe:OBJECT.NNN.SPACE_HIDE', async (t) => {
+  // OBJECT.000-127.USE: range no-use, later single-slot USE=1 removes slot 10.
+  const use127Config = parseGameexe(
+    [
+      '#OBJECT.CNT=128',
+      '#OBJECT.000-127.USE=0',
+      '#OBJECT.010.USE=1',
+    ].join('\r\n') + '\r\n',
+  );
+  const use127 = parseObjectFlags(use127Config);
+  assert.equal(use127.noUse.size, 127, 'gameexe:OBJECT.000-127.USE hides 127 slots');
+  assert.equal(use127.noUse.has(0), true, 'range start 0 is no-use');
+  assert.equal(use127.noUse.has(10), false, 'later OBJECT.010.USE=1 restores slot 10');
+  assert.equal(use127.noUse.has(127), true, 'range end 127 is no-use');
+  const use127State = {game: {config: use127Config}};
+  assert.equal(siglusObjectPersisted(use127State, 0), false, 'USE=0 blocks save capture');
+  assert.equal(siglusObjectPersisted(use127State, 10), true, 'USE=1 override persists');
+
+  // OBJECT.000-309.SAVE: save-slot persistence gate for the 310-slot range.
+  const save309Config = parseGameexe(
+    [
+      '#OBJECT.CNT=310',
+      '#OBJECT.000-309.SAVE=0',
+      '#OBJECT.005.SAVE=1',
+    ].join('\r\n') + '\r\n',
+  );
+  const save309 = parseObjectFlags(save309Config);
+  assert.equal(save309.noSave.size, 309, 'gameexe:OBJECT.000-309.SAVE hides 309 slots');
+  assert.equal(save309.noSave.has(0), true);
+  assert.equal(save309.noSave.has(5), false, 'single-slot SAVE=1 override persists');
+  assert.equal(save309.noSave.has(309), true, 'range end 309 is no-save');
+  assert.equal(siglusObjectPersisted({game: {config: save309Config}}, 309), false);
+  assert.equal(siglusObjectPersisted({game: {config: save309Config}}, 5), true);
+
+  // OBJECT.000-309.USE: USE=0 writes no-use, not no-save, for 310 slots.
+  const use309Config = parseGameexe(
+    [
+      '#OBJECT.CNT=310',
+      '#OBJECT.000-309.USE=0',
+    ].join('\r\n') + '\r\n',
+  );
+  const use309 = parseObjectFlags(use309Config);
+  assert.equal(use309.noUse.size, 310, 'gameexe:OBJECT.000-309.USE marks 310 slots no-use');
+  assert.equal(use309.noSave.size, 0, 'USE range does not populate no-save');
+  assert.equal(use309.noUse.has(309), true, 'range end 309 is no-use');
+  assert.equal(siglusObjectPersisted({game: {config: use309Config}}, 123), false);
+
+  // OBJECT.000-399.SAVE: inclusive 400-slot range includes slot 399.
+  const save399Config = parseGameexe(
+    [
+      '#OBJECT.CNT=400',
+      '#OBJECT.000-399.SAVE=0',
+      '#OBJECT.005.SAVE=1',
+    ].join('\r\n') + '\r\n',
+  );
+  const save399 = parseObjectFlags(save399Config);
+  assert.equal(save399.noSave.size, 399, 'gameexe:OBJECT.000-399.SAVE yields 399 no-save slots');
+  assert.equal(save399.noSave.has(0), true);
+  assert.equal(save399.noSave.has(5), false);
+  assert.equal(save399.noSave.has(398), true);
+  assert.equal(save399.noSave.has(399), true, 'inclusive loop includes final slot 399');
+
+  // OBJECT.000-399.USE: USE=0 range parsed into no-use for all 400 slots.
+  const use399Config = parseGameexe(
+    [
+      '#OBJECT.CNT=400',
+      '#OBJECT.000-399.USE=0',
+    ].join('\r\n') + '\r\n',
+  );
+  const use399 = parseObjectFlags(use399Config);
+  assert.equal(use399.noUse.size, 400, 'gameexe:OBJECT.000-399.USE marks 400 slots no-use');
+  assert.equal(use399.noUse.has(0), true);
+  assert.equal(use399.noUse.has(399), true);
+  assert.equal(use399.noSave.size, 0);
+
+  // OBJECT.000-511.SAVE: OBJECT.CNT=512 is accepted and 512 slots cached.
+  const save511Config = parseGameexe(
+    [
+      '#OBJECT.CNT=512',
+      '#OBJECT.000-511.SAVE=0',
+    ].join('\r\n') + '\r\n',
+  );
+  const save511 = parseObjectFlags(save511Config);
+  assert.equal(save511.noSave.size, 512, 'gameexe:OBJECT.000-511.SAVE yields 512 no-save slots');
+  assert.equal(save511.noSave.has(0), true);
+  assert.equal(save511.noSave.has(511), true, 'range end 511 is no-save');
+  assert.equal(siglusObjectPersisted({game: {config: save511Config}}, 511), false);
+
+  // OBJECT.000-511.USE: valid range covers 512 slots, while last==CNT is rejected.
+  const use511Config = parseGameexe(
+    [
+      '#OBJECT.CNT=512',
+      '#OBJECT.000-511.USE=0',
+    ].join('\r\n') + '\r\n',
+  );
+  const use511 = parseObjectFlags(use511Config);
+  assert.equal(use511.noUse.size, 512, 'gameexe:OBJECT.000-511.USE marks 512 slots no-use');
+  assert.equal(use511.noUse.has(0), true);
+  assert.equal(use511.noUse.has(511), true);
+  const oobUse = parseObjectFlags(
+    parseGameexe(
+      [
+        '#OBJECT.CNT=512',
+        '#OBJECT.000-512.USE=0',
+      ].join('\r\n') + '\r\n',
+    ),
+  );
+  assert.equal(oobUse.noUse.size, 0, 'range ending at OBJECT.CNT (512) is rejected');
+  const oobNoSave = parseNoSaveObjectIds(
+    parseGameexe(
+      [
+        '#OBJECT.CNT=128',
+        '#OBJECT.000-128.SAVE=0',
+      ].join('\r\n') + '\r\n',
+    ),
+  );
+  assert.equal(oobNoSave.size, 0, 'range ending at OBJECT.CNT (128) is rejected for SAVE');
+
+  // OBJECT.35-38.SPACE_HIDE and OBJECT.60-62.SPACE_HIDE range parsing + overrides.
+  const spaceConfig = parseGameexe(
+    [
+      '#OBJECT.CNT=128',
+      '#OBJECT.35-38.SPACE_HIDE=1',
+      '#OBJECT.036.SPACE_HIDE=0',
+      '#OBJECT.60-62.SPACE_HIDE=1',
+      '#OBJECT.062.SPACE_HIDE=0',
+    ].join('\r\n') + '\r\n',
+  );
+  const spaceIds = parseSpaceHideObjectIds(spaceConfig);
+  assert.deepEqual(
+    [...spaceIds].sort((a, b) => a - b),
+    [35, 37, 38, 60, 61],
+    'gameexe:OBJECT.35-38.SPACE_HIDE and gameexe:OBJECT.60-62.SPACE_HIDE ranges with overrides',
+  );
+
+  // Real compositor consumer: space-hide slots stay hidden while message hidden
+  // and become visible when message display returns; DOM tags are observable.
+  installFakeW2Document(t);
+  const previousButton = Object.getOwnPropertyDescriptor(globalThis, 'HTMLButtonElement');
+  Object.defineProperty(globalThis, 'HTMLButtonElement', {
+    configurable: true,
+    value: class FakeButtonElement {},
+  });
+  t.after(() => {
+    if (previousButton) Object.defineProperty(globalThis, 'HTMLButtonElement', previousButton);
+    else delete globalThis.HTMLButtonElement;
+  });
+  const compositorState = {
+    config: spaceConfig,
+    spaceHideIds: spaceIds,
+    messageDisplayed: false,
+    width: 200,
+    height: 100,
+    root: {dataset: {}},
+    signal: new AbortController().signal,
+    node: () => fakeW2Canvas(),
+    tableColor: () => undefined,
+    fontFamily: () => 'sans-serif',
+    preserveStageFocus(fn) {
+      fn();
+    },
+    clearStageEffects() {},
+    presentStage: async () => {},
+    placeStageRectangles() {},
+    replaceLayer: async () => {},
+  };
+  const frame = {image: {}, width: 20, height: 20, x: 0, y: 0, centerX: 0, centerY: 0};
+  const drawSlots = [34, 35, 36, 37, 38, 59, 60, 61, 62];
+  const page = await siglusDrawObjects(
+    compositorState,
+    drawSlots.map((slotId) => ({
+      name: `sprite-${slotId}`,
+      frames: [frame],
+      visible: true,
+      pattern: 0,
+      slotId,
+    })),
+    () => {},
+  );
+  const hiddenSlots = page.children
+    .filter((el) => el.style.visibility === 'hidden')
+    .map((el) => Number(el.dataset.siglusObjectId));
+  assert.deepEqual(
+    hiddenSlots.sort((a, b) => a - b),
+    [35, 37, 38, 60, 61],
+    'space-hide slots hidden through real compositor while message hidden',
+  );
+  const slot60 = page.children.find((el) => Number(el.dataset.siglusObjectId) === 60);
+  assert.equal(slot60.dataset.siglusSpaceHide, '1', 'static space-hide slot tags dataset');
+  assert.equal(
+    page.children.find((el) => Number(el.dataset.siglusObjectId) === 36).dataset.siglusSpaceHide,
+    undefined,
+    'override-disabled slot is not space-hide tagged',
+  );
+
+  // OBJECT.NNN.SAVE: single-slot key and override ordering.
+  const singleSaveConfig = parseGameexe(
+    [
+      '#OBJECT.010.SAVE=0',
+      '#OBJECT.011.SAVE=1',
+      '#OBJECT.012.SAVE=0',
+    ].join('\r\n') + '\r\n',
+  );
+  const singleSave = parseObjectFlags(singleSaveConfig);
+  assert.deepEqual(
+    [...singleSave.noSave].sort((a, b) => a - b),
+    [10, 12],
+    'gameexe:OBJECT.NNN.SAVE single-slot keys apply only to their own ids',
+  );
+  assert.equal(singleSave.noSave.has(0), false, 'single key slot 10 does not affect slot 0');
+  assert.equal(siglusObjectPersisted({game: {config: singleSaveConfig}}, 0), true);
+
+  // OBJECT.NNN.SPACE_HIDE: value 1 adds, value 0 removes single slot.
+  const singleSpaceConfig = parseGameexe(
+    [
+      '#OBJECT.005.SPACE_HIDE=1',
+      '#OBJECT.006.SPACE_HIDE=0',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.deepEqual(
+    [...parseSpaceHideObjectIds(singleSpaceConfig)],
+    [5],
+    'gameexe:OBJECT.NNN.SPACE_HIDE toggles exact slots',
+  );
+});
+
+test('w2-lane2-s6 capacity and history Gameexe keys drive runtime: gameexe:PCMCH.CNT gameexe:PCMEVENT.CNT gameexe:QUAKE.CNT gameexe:SAVE_HISTORY.CNT gameexe:SCREEN_SIZE', async (t) => {
+  const config = parseGameexe(
+    [
+      '#SCREEN_SIZE=1280, 720',
+      '#PCMCH.CNT=0',
+      '#PCMEVENT.CNT=0',
+      '#QUAKE.CNT=0',
+      '#SAVE_HISTORY.CNT=2',
+      '#MWND.CNT=1',
+      '#MWND.000.WINDOW_POS=100, 50',
+      '#MWND.000.EXTEND_TYPE=1',
+    ].join('\r\n') + '\r\n',
+  );
+
+  // SCREEN_SIZE feeds extending MWND window dimensions through parseMwndLayout.
+  const layout = parseMwndLayout(config, 0);
+  assert.deepEqual(
+    layout.windowSize,
+    [1180, 670],
+    'gameexe:SCREEN_SIZE supplies screen W/H for EXTEND_TYPE=1 window size',
+  );
+  assert.deepEqual(
+    parseMwndLayout(new Map(), 0).windowSize,
+    [1906, 353],
+    'absent SCREEN_SIZE keeps the fixed 1920x1080-derived fallback',
+  );
+  const extendedSize = parseMwndLayout(
+    parseGameexe(
+      [
+        '#SCREEN_SIZE=1600, 900',
+        '#MWND.CNT=1',
+        '#MWND.000.WINDOW_POS=200, 100',
+        '#MWND.000.EXTEND_TYPE=1',
+      ].join('\r\n') + '\r\n',
+    ),
+    0,
+  );
+  assert.deepEqual(extendedSize.windowSize, [1400, 800], 'SCREEN_SIZE override drives size');
+
+  // PCMCH.CNT=0 does not bound pcmchannel maps/commands: root 44 pcmch.stop and
+  // channel level state still address pcm99.
+  const {player, calls} = makePlayer(Object.fromEntries(config));
+  const levelCalls = [];
+  player.audio.setChannelLevel = (...args) => levelCalls.push(args);
+  assert.equal(await cmd(player, [44, -1, 99, 5]), 0, 'pcmch.stop handled on channel 99');
+  assert.deepEqual(
+    calls.audioStops.at(-1),
+    ['pcm99', 100],
+    'gameexe:PCMCH.CNT=0 leaves pcmch channel 99 and default stop fade 100ms intact',
+  );
+  assert.equal(await cmd(player, [44, -1, 99, 14]), 0, 'pcmch full volume opcode handled');
+  assert.deepEqual(levelCalls.at(-1), ['pcm99', 255, 0], 'pcm99 level set despite PCMCH.CNT=0');
+
+  // PCMEVENT.CNT=0 does not bound pcmevent slots: root 52 starts/stops slot 3.
+  player.pcmEvents = new Map();
+  player.audio.pcm = async () => {};
+  player.audio.effect = async () => {};
+  player.audio.effectDurationMs = async () => 0;
+  assert.equal(
+    await cmd(player, [52, -1, 3, 0], [3, ['amb', 10000, 10000]]),
+    0,
+    'pcmevent start slot 3 with PCMEVENT.CNT=0',
+  );
+  try {
+    assert.equal(
+      player.pcmEvents.get(3)?.config?.pcmchNo,
+      3,
+      'gameexe:PCMEVENT.CNT=0 leaves pcmevent slot 3 dynamic',
+    );
+    assert.equal(await cmd(player, [52, -1, 3, 5]), 1, 'pcmevent slot 3 reports active');
+  } finally {
+    assert.equal(await cmd(player, [52, -1, 3, 3]), 0, 'pcmevent stop slot 3');
+  }
+  assert.equal(await cmd(player, [52, -1, 3, 5]), 0, 'pcmevent slot 3 reports inactive after stop');
+
+  // QUAKE.CNT=0 does not bound quake containers: root 70 screen quake slot 2
+  // runs real SiglusDisplay quake state and check/end operations.
+  const quakeDisplay = Object.create(SiglusDisplay.prototype);
+  const quakeAnimations = [];
+  const quakeTarget = {
+    style: {},
+    animate(_keyframes, options) {
+      const animation = {
+        playState: 'running',
+        currentTime: 0,
+        onfinish: null,
+        cancel() {
+          animation.playState = 'finished';
+        },
+        pause() {},
+        play() {},
+      };
+      quakeAnimations.push({animation, options});
+      return animation;
+    },
+  };
+  Object.assign(quakeDisplay, {
+    width: 1280,
+    height: 720,
+    quakes: new Map(),
+    sceneLayers: quakeTarget,
+    stageContent: quakeTarget,
+    layers: quakeTarget,
+    message: quakeTarget,
+    webglNow: () => 1000,
+  });
+  for (const method of [
+    'startQuake',
+    'startZoomQuake',
+    'endShake',
+    'quakeCheck',
+    'quakeRemainingMs',
+    'clearQuakes',
+  ]) {
+    player.display[method] = (...args) => quakeDisplay[method](...args);
+  }
+  assert.equal(
+    await cmd(player, [70, 25, -1, 2, 0], [0, 100, 1, [25, 2]]),
+    0,
+    'screen quake start on slot 2 with QUAKE.CNT=0',
+  );
+  assert.equal(quakeDisplay.quakeCheck(2, 'screen'), 1, 'active quake checks 1');
+  assert.equal(await cmd(player, [70, 25, -1, 2, 9]), 1, 'quake check command returns 1');
+  assert.equal(
+    await cmd(player, [70, 25, -1, 2, 8], [300]),
+    0,
+    'quake end with fade duration starts ending state',
+  );
+  assert.equal(quakeDisplay.quakeCheck(2, 'screen'), 2, 'ending quake checks 2');
+  assert.equal(
+    await cmd(player, [70, 25, -1, 2, 8], [0]),
+    0,
+    'quake end with zero duration cancels ending state',
+  );
+  assert.equal(quakeDisplay.quakeCheck(2, 'screen'), 0, 'ended quake checks 0');
+  assert.ok(quakeAnimations.length > 0, 'real display quake animation started');
+
+  // SAVE_HISTORY.CNT=2 bounds the debug save-history ring recorded by pageInput.
+  let now = 10_000;
+  t.mock.method(performance, 'now', () => now);
+  const pageState = makeHistoryPageState(config);
+  await siglusPageInput(pageState);
+  now += 4000;
+  await siglusPageInput(pageState);
+  now += 4000;
+  await siglusPageInput(pageState);
+  assert.equal(
+    pageState.saveHistory.length,
+    2,
+    'gameexe:SAVE_HISTORY.CNT=2 caps recorded page save history at 2 entries',
+  );
+  assert.deepEqual(
+    pageState.saveHistory.map((entry) => entry.marker),
+    [2, 3],
+    'oldest save history entry is shifted out at the configured capacity',
+  );
+});
+
+test('w2-lane2-s6 thumbnail capture Gameexe keys: gameexe:SAVE_THUMB.USE gameexe:SAVE_THUMB.SIZE gameexe:SAVE_THUMB.TYPE', (t) => {
+  const {CaptureCanvas, ops} = installW2CaptureGlobals(t);
+  const stage = new CaptureCanvas();
+  stage.width = 200;
+  stage.height = 150;
+  const config = parseGameexe(
+    [
+      '#SAVE_THUMB.USE=1',
+      '#SAVE_THUMB.SIZE=120, 80',
+      '#SAVE_THUMB.TYPE=1',
+    ].join('\r\n') + '\r\n',
+  );
+  const state = {
+    config,
+    width: 120,
+    height: 80,
+    captureStage: () => stage,
+  };
+  const png = siglusCaptureThumbnail(state);
+  assert.equal(
+    png,
+    'data:image/png;q=;120x80',
+    'gameexe:SAVE_THUMB.SIZE matches stage width boundary and SAVE_THUMB.TYPE=1 selects PNG',
+  );
+  assert.deepEqual(ops.at(-1), ['drawImage', stage, 0, 0, 120, 80], 'thumbnail uses configured size');
+
+  config.set('SAVE_THUMB.TYPE', '0');
+  assert.equal(
+    siglusCaptureThumbnail(state),
+    'data:image/jpeg;q=0.8;120x80',
+    'gameexe:SAVE_THUMB.TYPE=0 selects JPEG quality 0.8',
+  );
+  config.set('SAVE_THUMB.USE', '0');
+  assert.equal(
+    siglusCaptureThumbnail(state),
+    undefined,
+    'gameexe:SAVE_THUMB.USE=0 suppresses thumbnail capture',
+  );
+  config.set('SAVE_THUMB.USE', '1');
+  config.set('SAVE_THUMB.SIZE', '121, 80');
+  assert.equal(siglusCaptureThumbnail(state), undefined, 'oversize width is rejected');
+
+  const defaults = parseGameexe('#SAVE_THUMB.USE=1\r\n');
+  const defaultState = {
+    config: defaults,
+    width: 200,
+    height: 150,
+    captureStage: () => stage,
+  };
+  assert.equal(
+    siglusCaptureThumbnail(defaultState),
+    'data:image/jpeg;q=0.8;200x150',
+    'absent SAVE_THUMB.SIZE defaults to 200x150 JPEG',
+  );
+});
+
+test('w2-lane2-s6 SE system sounds and capacity Gameexe keys: gameexe:SE.CNT gameexe:SE.NNN', async () => {
+  const config = parseGameexe(
+    [
+      '#SE.CNT=0',
+      '#SE.001="se1.wav"',
+      '#SE.002="se2.wav"',
+      '#SE.005="se5.wav"',
+    ].join('\r\n') + '\r\n',
+  );
+  // Player.playSystemSound consumes SE.NNN through real root 45 dispatch.
+  const {player, calls} = makePlayer(Object.fromEntries(config));
+  delete player.playSystemSound;
+  assert.equal(await cmd(player, [45, 0], [5]), 0, 'root 45 se.play dispatch');
+  assert.deepEqual(
+    calls.effects.at(-1),
+    ['se', 'se5.wav'],
+    'gameexe:SE.NNN zero-padded SE.005 resolves despite SE.CNT=0',
+  );
+  assert.equal(await cmd(player, [45, 9], [1]), 0, 'root 45 member 9 se.play dispatch');
+  assert.deepEqual(calls.effects.at(-1), ['se', 'se1.wav'], 'SE.001 resolves for member 9');
+
+  // Selection fallback uses SE.001/SE.002 with no playSystemSound method.
+  const sounds = [];
+  const state = {
+    game: {config, saveKey: 'w2-lane2-selbtn-se'},
+    namaeValues: new Map(),
+    controller: new AbortController(),
+    display: {
+      stage: {addEventListener() {}, removeEventListener() {}},
+      showSelectionButtons: async (call, onChoose) => {
+        onChoose(0);
+      },
+      finishSelectionButtons: async () => {},
+      clearSelectionButtons() {},
+      selectionInputReady: () => true,
+    },
+    audio: {effectStart: (channel, name) => sounds.push([channel, name])},
+    readFlags: new Map(),
+    options: new Map(),
+    scriptMessageAnimationsDisabled: true,
+    skipping: false,
+    lastSelectionMessage: '',
+    pageVoices: [],
+    scriptKoeDontStopOn: false,
+    scriptKoeDontStopOff: true,
+  };
+  const chosen = await siglusRunSelbtn(
+    state,
+    {path: [76], args: [0, 'Alpha', 1], named: [], scene: 'main', line: 1},
+    false,
+  );
+  assert.equal(chosen, 0, 'selbtn chooses item 0');
+  assert.deepEqual(
+    sounds,
+    [['se', 'se1.wav']],
+    'gameexe:SE.CNT=0 does not bound SE.001 in selection fallback sound',
+  );
+});
+
+test('w2-lane2-s6 history UI Gameexe keys: gameexe:MSGBK_ITEM.SLIDER.SE gameexe:MSGBK.MOJI_SPACE', async (t) => {
+  installFakeW2Document(t);
+  const config = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MSGBK.BACK_FILE="bg_hist"',
+      '#MSGBK.WINDOW_POS=10, 10',
+      '#MSGBK.WINDOW_SIZE=780, 580',
+      '#MSGBK.MOJI_SIZE=24',
+      '#MSGBK.MOJI_CNT=20, 15',
+      '#MSGBK.MOJI_SPACE=2, 14',
+      '#MSGBK_ITEM.SLIDER.FILE="slider"',
+      '#MSGBK_ITEM.SLIDER.POS=700, 100, 400',
+      '#MSGBK_ITEM.SLIDER.SE=12',
+      '#MSGBK_ITEM.SLIDER.ACTION=0',
+      '#BUTTON.ACTION.000.NORMAL=0,0,0,255,0,0',
+      '#BUTTON.ACTION.000.HIT=1,0,0,255,0,0',
+      '#BUTTON.ACTION.000.PUSH=2,0,0,255,0,0',
+    ].join('\r\n') + '\r\n',
+  );
+  const layout = siglusHistoryLayout(config, (index) => `c${index}`);
+  assert.equal(layout.letterSpace, 2, 'gameexe:MSGBK.MOJI_SPACE letter spacing parsed');
+  assert.equal(layout.lineSpace, 14, 'gameexe:MSGBK.MOJI_SPACE line spacing parsed');
+  assert.equal(
+    layout.scrollWidth,
+    550,
+    'MOJI_SPACE letter spacing widens scroll width (30 + 20*(24+2))',
+  );
+  assert.equal(layout.lineHeight ?? layout.fontSize + layout.lineSpace, 38);
+
+  const {state, appended, sounds, played} = makeW2HistoryFixture(config);
+  const entries = [{name: 'A', text: [{text: 'one'}], voices: []}];
+  const promise = siglusShowHistory(
+    state,
+    entries,
+    (selected, se) => played.push([selected, se]),
+    () => true,
+  );
+  for (let i = 0; i < 40 && !appended[0]; i++) await new Promise((r) => setTimeout(r, 0));
+  const overlay = appended[0];
+  assert.ok(overlay, 'history overlay built for MSGBK.MOJI_SPACE/SLIDER.SE test');
+  const all = collectAllW2(overlay);
+  const scroll = all.find((el) => String(el.style.cssText ?? '').includes('overflow:auto'));
+  assert.ok(scroll, 'history scroll built');
+  assert.match(scroll.style.cssText, /line-height:38px/, 'MOJI_SPACE drives line-height');
+  assert.match(scroll.style.cssText, /letter-spacing:2px/, 'MOJI_SPACE drives letter-spacing');
+  const rowBody = all.find((el) => el.dataset?.siglusHistoryText === '');
+  assert.match(
+    rowBody.style.cssText,
+    /min-height:38px/,
+    'history row min-height consumes MOJI_SPACE',
+  );
+  const scrollSteps = [];
+  scroll.scrollBy = (x, y) => scrollSteps.push([x, y]);
+  overlay.onkeydown({key: 'ArrowUp', preventDefault() {}, stopPropagation() {}});
+  assert.deepEqual(scrollSteps, [[0, -38]], 'ArrowUp scrolls by fontSize + lineSpace');
+
+  const track = all.find((el) =>
+    String(el.style?.cssText ?? '').includes('touch-action:none'),
+  );
+  assert.ok(track, 'gameexe:MSGBK_ITEM.SLIDER.FILE builds slider track');
+  track.listeners.get('pointerenter')();
+  assert.deepEqual(
+    sounds,
+    [[12, 'hit']],
+    'gameexe:MSGBK_ITEM.SLIDER.SE plays hover SE 12 on slider thumb',
+  );
+  sounds.length = 0;
+  track.onpointerdown({stopPropagation() {}, button: 0, pointerId: 1});
+  assert.deepEqual(
+    sounds,
+    [[12, 'push']],
+    'gameexe:MSGBK_ITEM.SLIDER.SE plays push SE 12 on slider pointerdown',
+  );
+  overlay.onkeydown({key: 'Escape', preventDefault() {}, stopPropagation() {}});
+  assert.equal(await promise, undefined, 'Escape closes history overlay');
+  assert.equal(overlay.removed, true, 'history overlay removed after close');
+});
+
+test('w2-lane2-s6 open animation Gameexe key drives stage.mwnd: gameexe:MWND.NNN.OPEN_ANIME_TYPE', async () => {
+  const config = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.OPEN_ANIME_TYPE=4',
+      '#MWND.000.OPEN_ANIME_TIME=650',
+      '#MWND.000.CLOSE_ANIME_TYPE=2',
+      '#MWND.000.CLOSE_ANIME_TIME=200',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.deepEqual(
+    parseMwndAnimation(config, 0, 'open'),
+    {type: 4, time: 650},
+    'gameexe:MWND.NNN.OPEN_ANIME_TYPE parses into open animation type',
+  );
+  assert.deepEqual(
+    parseMwndAnimation(config, 0, 'open', {type: 9}),
+    {type: 9, time: 650},
+    'runtime open type override keeps configured OPEN_ANIME_TIME',
+  );
+  assert.deepEqual(parseMwndAnimation(new Map(), 0, 'open'), {type: 0, time: 0});
+
+  const {player, calls} = makePlayer(Object.fromEntries(config));
+  assert.equal(await cmd(player, [38, 3, -1, 0, 36]), 4, 'default open type getter returns 4');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 48]), 4, 'active open type getter returns 4');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 47]), 650, 'active open time getter returns 650');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 37], [7]), 0, 'set open type override');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 48]), 7, 'active open type override wins');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 41]), 0, 'init open type override');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 48]), 4, 'init restores OPEN_ANIME_TYPE');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 1]), 0, 'open current mwnd command');
+  assert.deepEqual(
+    calls.openMessage.at(-1),
+    {type: 4, time: 650},
+    'stage.mwnd open command animates with configured OPEN_ANIME_TYPE/TIME',
+  );
+});
+
+test('w2-lane2-s6 tone curve Gameexe key drives preparation: gameexe:TONECURVE_FILE', async () => {
+  const config = parseGameexe('#TONECURVE_FILE="TCDATA.TCR"\r\n');
+  const bytes = syntheticToneCurveBytes();
+  const files = new Map([
+    [
+      'dat/tcdata.tcr',
+      {
+        size: bytes.length,
+        read: async (offset = 0, length = bytes.length - offset) =>
+          bytes.subarray(offset, offset + Math.max(0, length)),
+      },
+    ],
+  ]);
+  const state = {
+    config,
+    files,
+    signal: new AbortController().signal,
+  };
+  await siglusDisplayPrepareToneCurves(state);
+  assert.ok(state.toneCurves, 'gameexe:TONECURVE_FILE loads dat/<quoted lowercase file>');
+  assert.equal(state.toneCurves.size, 1, 'one tone curve table parsed from TCR bytes');
+  const curve = state.toneCurves.get(0);
+  assert.equal(curve.channels[0][0], 0, 'R channel first entry');
+  assert.equal(curve.channels[0][10], 10, 'R channel tenth entry');
+  assert.equal(curve.channels[1][10], 245, 'G channel inverted table entry');
+  assert.equal(curve.channels[2][10], 20, 'B channel doubled table entry');
+  assert.equal(curve.monochrome, 0, 'mode 0 identity tone curve has zero monochrome mix');
+
+  const missing = {config: new Map([['TONECURVE_FILE', '"missing.tcr"']]), files, signal: state.signal};
+  await siglusDisplayPrepareToneCurves(missing);
+  assert.equal(missing.toneCurves, undefined, 'absent dat file leaves toneCurves unset');
+});
+
+test('w2-lane2-s6 parser.gameexe.extended anchor feeds extended syscom getters: anchor parser.gameexe.extended', async () => {
+  const config = parseGameexe(
+    [
+      '#SYSTEM.EXTRA_INT_VALUE.CNT = 3',
+      '#SYSTEM . EXTRA_INT_VALUE . 000 = 12abc',
+      '#SYSTEM.EXTRA_INT_VALUE.001 = abc',
+      '#SYSTEM.EXTRA_STR_VALUE.000 = "hello" trailing',
+      '#SYSTEM.EXTRA_STR_VALUE.001 = noquotes',
+      '#SE.CNT=0',
+      '#SE.005="se5.wav"',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.equal(
+    config.get('SYSTEM.EXTRA_INT_VALUE.000'),
+    '12abc',
+    'extended parser canonicalizes spaced-dot extended keys',
+  );
+  const {state} = makeSyscomState(config);
+  const sys = (member, ...args) =>
+    siglusSyscomCommand(state, member, {path: [63, member], args, named: []});
+  assert.equal(await sys(330, 0), 12, 'extended parser feeds syscom 330 int value prefix');
+  assert.equal(await sys(330, 1), 0, 'non-numeric extended int row reads 0');
+  assert.equal(await sys(330, 2), 0, 'missing extended int row inside CNT reads 0');
+  assert.equal(await sys(330, 3), 0, 'extended int index == CNT is out of bounds');
+  assert.equal(await sys(331, 0), 'hello', 'extended parser feeds syscom 331 quoted string');
+  assert.equal(await sys(331, 1), '', 'unquoted extended string row reads empty');
 });
