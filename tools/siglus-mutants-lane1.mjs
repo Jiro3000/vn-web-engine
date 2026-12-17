@@ -455,4 +455,235 @@ export const LANE1_MUTANTS = [
     target: '    if (path[1] === 1) page = state.systemObjects ??= new Map();',
     replacement: '    if (path[1] === 1) page = state.systemBackObjects ??= new Map();',
   },
+  {
+    id: 'l1s3.center-158-back-rep',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Back-stage child set_center 37.2.-1.*.93.-1.*.158 stores center_rep instead of center',
+    target: '    if (command === 158) {\n      object.center = center;',
+    replacement: '    if (command === 158) {\n      object.centerRep = center;',
+  },
+  {
+    id: 'l1s3.center-swap-xy',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Front-stage flat set_center 38.2.-1.*.158 swaps the x and y center coordinates',
+    target: '    const center: [number, number] = [n(0) | 0, n(1) | 0];',
+    replacement: '    const center: [number, number] = [n(1) | 0, n(0) | 0];',
+  },
+  {
+    id: 'l1s3.scale-y-event-keep-x',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Back-stage child scale_y event 37.2.-1.*.93.-1.*.68.0 overwrites the x scale with the y target',
+    target:
+      '        object.scale = axisIdx === 0 ? [target, previousScale[1]] : [previousScale[0], target];',
+    replacement: '        object.scale = [target, target];',
+  },
+  {
+    id: 'l1s3.scale-y-event-axis',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Front-stage child scale_y event 38.2.-1.*.93.-1.*.68.0 writes the x axis instead of y',
+    target: "      const axis = command === 51 || command === 67 ? 'x' : 'y';",
+    replacement: "      const axis = 'x';",
+  },
+  {
+    id: 'l1s3.excall-back-alias-route',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'EXCALL alias back flat create 65.0.-1.*.2.-1.*.38 routes to the front system page',
+    target: '      if (path[3] === 0) return [65, 2, ...path.slice(4)];',
+    replacement: '      if (path[3] === 0) return [65, 1, ...path.slice(4)];',
+  },
+  {
+    id: 'l1s3.button-97-normal',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'EXCALL alias child button disable command 65.0.-1.*.2.-1.*.93.-1.*.97 stores normal state',
+    target:
+      "  if (command === 97) {\n    object.disabled = true;\n    object.buttonState = 'disable';",
+    replacement:
+      "  if (command === 97) {\n    object.disabled = false;\n    object.buttonState = 'normal';",
+  },
+  {
+    id: 'l1s3.opacity-72-from-arg',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'EXCALL front child opacity event 65.1.2.-1.*.93.-1.*.72.0 ignores the from argument and defaults to 255',
+    target: '      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);',
+    replacement: '      const from = 255;',
+  },
+  {
+    id: 'l1s3.child-resize-boundary',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Story alias child vector resize 65.-1.*.1.2.-1.*.93.4 keeps the child at the new length boundary',
+    target: '      if (key >= length) {',
+    replacement: '      if (key > length) {',
+  },
+  {
+    id: 'l1s3.prop-tonecurve-store-zero',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Back-stage tonecurve_no property 37.2.-1.*.109 stores 0 instead of the written value',
+    target: '      object.tonecurveNo = Number(value) | 0;',
+    replacement: '      object.tonecurveNo = 0;',
+  },
+  {
+    id: 'l1s3.child-rect-width-clamp',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Back-stage child create_rect 37.2.-1.*.93.-1.*.40 drops the zero clamp on reversed rectangle extents',
+    target:
+      '    const width = Math.max(0, right - left);\n    const height = Math.max(0, bottom - top);',
+    replacement:
+      '    const width = right - left;\n    const height = bottom - top;',
+  },
+  {
+    id: 'l1s3.rect-color-byte-wrap',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Front-stage flat create_rect 38.2.-1.*.40 stores the raw red argument instead of wrapping it to a byte',
+    target: '    const r = n(4) & 0xff;',
+    replacement: '    const r = n(4);',
+  },
+  {
+    id: 'l1s3.child-113-resize-count',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Front-stage child y-offset event reserve 38.2.-1.*.93.-1.*.113.1 stores count + 1 instead of the requested count',
+    target: '      (object.offsetEventCounts ??= {})[axis] = count;',
+    replacement: '      (object.offsetEventCounts ??= {})[axis] = count + 1;',
+  },
+  {
+    id: 'l1s3.child-size-default',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Front-stage child vector size query 38.2.-1.*.93.3 returns the max child id instead of max id + 1 when childCount is unset',
+    target: '    return parent?.childCount ?? Math.max(-1, ...page.keys()) + 1;',
+    replacement: '    return parent?.childCount ?? Math.max(-1, ...page.keys());',
+  },
+  {
+    id: 'l1s3.alias-centerrep-y-store',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Story alias flat center_rep_y property 65.-1.*.1.2.-1.*.10 overwrites the x center_rep with the y value',
+    target:
+      '        object.centerRep = property === 9 ? [next, cur[1]] : [cur[0], next];',
+    replacement:
+      '        object.centerRep = property === 9 ? [next, cur[1]] : [next, cur[1]];',
+  },
+  {
+    id: 'l1s3.alias-centerrep-x-read',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Story alias flat center_rep_x property 65.-1.*.1.2.-1.*.9 reads the y center_rep axis',
+    target: '    return (object.centerRep ?? [0, 0])[property === 9 ? 0 : 1];',
+    replacement: '    return (object.centerRep ?? [0, 0])[property === 9 ? 1 : 0];',
+  },
+  {
+    id: 'l1s3.excall-flags-bound',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'EXCALL front object.f[] property 65.1.2.-1.*.111.-1.* allows an out-of-range index equal to the vector length',
+    target: '    if (idx < 0 || idx >= flags.length) return 0;',
+    replacement: '    if (idx < 0 || idx > flags.length) return 0;',
+  },
+  {
+    id: 'l1s3.all-eve-int-events',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Front-stage child all_eve.end 38.2.-1.*.93.-1.*.91.0 leaves intEvents installed',
+    target: '  object.intEvents?.clear();',
+    replacement: '  void object.intEvents;',
+  },
+  {
+    id: 'l1s3.grandchild-create-pattern',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Front-stage grandchild create 38.2.-1.*.93.-1.*.93.-1.*.38 loads frame 0 instead of the requested pattern frame',
+    target:
+      '    const frames = [];\n    frames[pattern] = await state.display.objectGraphic(name, pattern);',
+    replacement:
+      '    const frames = [];\n    frames[0] = await state.display.objectGraphic(name, 0);',
+  },
+  {
+    id: 'l1s3.excall-grandchild-number-type',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'EXCALL alias grandchild create_number 65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.132 stores graphic type 2 instead of number type 5',
+    target:
+      '    const frame = await state.display.numberGraphic(name, spec);\n    page.set(id!, {\n      type: 5,',
+    replacement:
+      '    const frame = await state.display.numberGraphic(name, spec);\n    page.set(id!, {\n      type: 2,',
+  },
+  {
+    id: 'l1s3.grandchild-number-param-keta',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'EXCALL alias grandchild set_number_param 65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.134 stores ketaMax + 1 instead of the requested width',
+    target: '      spec.ketaMax = nextKeta;\n      spec.dispZero = nextZero;',
+    replacement: '      spec.ketaMax = nextKeta + 1;\n      spec.dispZero = nextZero;',
+  },
+  {
+    id: 'l1s3.back-xrep-index-zero',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Back-stage x_rep offset property 37.2.-1.*.54.-1.* rejects writes to index 0',
+    target: '    if (value !== undefined && offsets && index >= 0 && index < offsets.length) {',
+    replacement: '    if (value !== undefined && offsets && index > 0 && index < offsets.length) {',
+  },
+  {
+    id: 'l1s3.front-scale-x-event-type',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Front-stage flat scale_x event 38.2.-1.*.67.0 is routed as a position event instead of a scale event',
+    target: '      const scale = command === 67 || command === 68;',
+    replacement: '      const scale = command === 68;',
+  },
+  {
+    id: 'l1s3.nested-alias-back-route',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Nested EXCALL alias back branch 65.-1.*.0.-1.*.2.-1.*.93.-1.*.93.-1.*.38 routes grandchild creates to the front stage',
+    target:
+      '        if (rest[0] === 0 && rest[1] === -1) {\n          if (rest[2] === 0) return [37, ...rest.slice(3)];\n          if (rest[2] === 1) return [38, ...rest.slice(3)];\n        }',
+    replacement:
+      '        if (rest[0] === 0 && rest[1] === -1) {\n          if (rest[2] === 0) return [38, ...rest.slice(3)];\n          if (rest[2] === 1) return [38, ...rest.slice(3)];\n        }',
+  },
+  {
+    id: 'l1s3.alias-event-end-cleanup',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Story alias flat scale_x event end 65.-1.*.1.2.-1.*.67.0 leaves scaleEvents.x installed',
+    target:
+      '      if (command === 51) {\n        object.horizontalMotion = undefined;\n        if (object.positionEvents) delete object.positionEvents.x;\n      } else if (command === 64 && object.positionEvents) delete object.positionEvents.y;\n      else if (command === 67 && object.scaleEvents) delete object.scaleEvents.x;\n      else if (command === 68 && object.scaleEvents) delete object.scaleEvents.y;',
+    replacement:
+      '      if (command === 51) {\n        object.horizontalMotion = undefined;\n        if (object.positionEvents) delete object.positionEvents.x;\n      } else if (command === 64 && object.positionEvents) delete object.positionEvents.y;\n      else if (command === 67 && object.scaleEvents) void object.scaleEvents.x;\n      else if (command === 68 && object.scaleEvents) delete object.scaleEvents.y;',
+  },
 ];

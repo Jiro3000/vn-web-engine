@@ -1763,3 +1763,621 @@ test('slice2: weather type_a bounds, back color_rate, bright event, alias create
   assert.equal(player.objects[0].get(11)?.x, 70);
   assert.ok(calls.wipeShow.length >= 1, 'wipe handed page to display');
 });
+
+// --- Lane 1 slice 3: remaining high-priority object interaction coverage ---
+
+test('slice3: stage/back child rects, centers, scale events, all_eve and nested alias creates compose with audio, save/restore and wipe promotion (cmd:37.2.-1.*.93.-1.*.158 cmd:37.2.-1.*.93.-1.*.68.0 cmd:37.2.-1.*.93.-1.*.40 cmd:38.2.-1.*.40 cmd:38.2.-1.*.158 cmd:38.2.-1.*.93.-1.*.68.0 cmd:38.2.-1.*.93.-1.*.91.0 cmd:38.2.-1.*.93.-1.*.93.-1.*.38 cmd:38.2.-1.*.67.0 cmd:65.-1.*.1.2.-1.*.67.0 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.93.-1.*.38)', async () => {
+  const {player, calls} = makePlayer();
+  const front = player.objects[0];
+  const back = player.objects[1];
+
+  // cmd:37.2.-1.*.93.-1.*.40: back child create_rect byte-wraps colors and clamps reversed size.
+  assert.equal(
+    await cmd(
+      player,
+      [37, 2, -1, 5, 93, -1, 8, 40],
+      [100, 200, 50, 20, 300, -1, 0x123, 0x1ff, 1, 7, 9],
+    ),
+    0,
+  );
+  const backRect = back.get(5).children.get(8);
+  assert.ok(backRect, 'back child rect materialized');
+  assert.equal(backRect.type, 1);
+  assert.deepEqual(backRect.rect, {
+    left: 100,
+    top: 200,
+    right: 50,
+    bottom: 20,
+    r: 44,
+    g: 255,
+    b: 35,
+    a: 255,
+  });
+  assert.deepEqual(
+    backRect.frames[0].rgba,
+    [44, 255, 35, 255],
+    'rect color bytes wrap modulo 256',
+  );
+  assert.equal(backRect.frames[0].width, 0, 'reversed rect width clamped to 0');
+  assert.equal(backRect.frames[0].height, 0, 'reversed rect height clamped to 0');
+  assert.equal(backRect.x, 7);
+  assert.equal(backRect.y, 9);
+  assert.equal(backRect.visible, true);
+
+  // cmd:38.2.-1.*.40: front flat create_rect wraps color bytes and honors 9-arg visible form.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 9, 40], [10, 20, 110, 220, 266, -2, 30, 40, 1]),
+    0,
+  );
+  const frontRect = front.get(9);
+  assert.ok(frontRect, 'front rect materialized');
+  assert.equal(frontRect.type, 1);
+  assert.deepEqual(frontRect.rect, {
+    left: 10,
+    top: 20,
+    right: 110,
+    bottom: 220,
+    r: 10,
+    g: 254,
+    b: 30,
+    a: 40,
+  });
+  assert.deepEqual(frontRect.frames[0].rgba, [10, 254, 30, 40]);
+  assert.equal(frontRect.frames[0].width, 100);
+  assert.equal(frontRect.frames[0].height, 200);
+  assert.equal(frontRect.visible, true);
+  assert.equal(frontRect.x, 0, 'short create_rect keeps x default 0');
+  assert.equal(frontRect.y, 0);
+
+  // cmd:37.2.-1.*.93.-1.*.158: back child set_center (x, y, z) materializes and stores center.
+  assert.equal(await cmd(player, [37, 2, -1, 5, 93, -1, 10, 158], [111, 222, 333]), 0);
+  const backChild10 = back.get(5).children.get(10);
+  assert.ok(backChild10, 'set_center materialized missing back child');
+  assert.deepEqual(backChild10.center, [111, 222]);
+  assert.equal(backChild10.centerZ, 333);
+  assert.equal(prop(player, [37, 2, -1, 5, 93, -1, 10, 6]), 111);
+  assert.equal(prop(player, [37, 2, -1, 5, 93, -1, 10, 7]), 222);
+  assert.equal(prop(player, [37, 2, -1, 5, 93, -1, 10, 8]), 333);
+  assert.equal(backChild10.centerRep, undefined, 'set_center did not touch center_rep');
+
+  // cmd:38.2.-1.*.158: front flat set_center stores [x, y] and z.
+  assert.equal(await cmd(player, [38, 2, -1, 12, 158], [77, 88, 99]), 0);
+  const frontCenter = front.get(12);
+  assert.deepEqual(frontCenter.center, [77, 88]);
+  assert.equal(frontCenter.centerZ, 99);
+  assert.equal(prop(player, [38, 2, -1, 12, 6]), 77);
+  assert.equal(prop(player, [38, 2, -1, 12, 7]), 88);
+  assert.equal(prop(player, [38, 2, -1, 12, 8]), 99);
+
+  // cmd:37.2.-1.*.93.-1.*.68.0: back child scale_y event updates y and keeps x.
+  assert.equal(await cmd(player, [37, 2, -1, 5, 93, -1, 8, 49], [700, 800]), 0);
+  assert.equal(await cmd(player, [37, 2, -1, 5, 93, -1, 8, 68, 0], [300, 1000, 0, 0]), 0);
+  assert.deepEqual(backRect.scale, [700, 300], 'scale_y event preserved x scale');
+  assert.equal(backRect.scaleEvents?.y?.from, 800);
+  assert.equal(backRect.scaleEvents?.y?.time?.duration, 1000);
+  assert.equal(backRect.scaleEvents?.x, undefined);
+  assert.equal(backRect.intEvents?.get('ch:68')?.target, 300);
+  assert.equal(backRect.intEvents?.get('ch:68')?.mode, 0);
+
+  // cmd:38.2.-1.*.93.-1.*.68.0: front child scale_y event writes the y channel.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 5, 93, -1, 3, 38], ['front_child3', 1, 10, 20, 0]),
+    0,
+  );
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 3, 49], [650, 750]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 3, 68, 0], [250, 1000, 0, 0]), 0);
+  const frontChild3 = front.get(5).children.get(3);
+  assert.ok(frontChild3);
+  assert.deepEqual(frontChild3.scale, [650, 250]);
+  assert.equal(frontChild3.scaleEvents?.y?.from, 750);
+  assert.equal(frontChild3.scaleEvents?.x, undefined);
+  assert.equal(frontChild3.intEvents?.get('ch:68')?.target, 250);
+  assert.equal(frontChild3.x, 10, 'scale event did not move x');
+  assert.equal(frontChild3.y, 20, 'scale event did not move y');
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 3, 68, 5]), 1, 'scale_y event active');
+
+  // cmd:38.2.-1.*.93.-1.*.91.0: all_eve.end clears opacity/events/scale events.
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 3, 72, 0], [128, 500, 0, 0, 255]), 0);
+  assert.ok(frontChild3.opacity, 'child opacity installed before all_eve');
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 3, 91, 0]), 0);
+  assert.equal(frontChild3.opacity, undefined, 'all_eve cleared opacity');
+  assert.equal(frontChild3.scaleEvents, undefined, 'all_eve cleared scale events');
+  assert.equal(frontChild3.positionEvents, undefined);
+  assert.equal(frontChild3.intEvents?.size ?? 0, 0, 'all_eve cleared intEvents');
+  assert.deepEqual(frontChild3.scale, [650, 250], 'all_eve preserved base scale');
+
+  // cmd:38.2.-1.*.67.0: front flat scale_x event updates x and keeps y.
+  assert.equal(await cmd(player, [38, 2, -1, 6, 38], ['front_flat6', 1, 5, 6, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 6, 49], [800, 900]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 6, 67, 0], [500, 1000, 0, 0]), 0);
+  const frontFlat6 = front.get(6);
+  assert.deepEqual(frontFlat6.scale, [500, 900]);
+  assert.equal(frontFlat6.scaleEvents?.x?.from, 800);
+  assert.equal(frontFlat6.scaleEvents?.y, undefined);
+  assert.equal(
+    frontFlat6.positionEvents,
+    undefined,
+    'scale_x event did not become a position event',
+  );
+  assert.equal(frontFlat6.intEvents?.get('ch:67')?.target, 500);
+  assert.equal(frontFlat6.x, 5);
+
+  // cmd:65.-1.*.1.2.-1.*.67.0: story alias flat scale_x event + op 3 ends the x event.
+  assert.equal(await cmd(player, [38, 2, -1, 7, 38], ['alias_scale7', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 7, 49], [400, 500]), 0);
+  assert.equal(await cmd(player, [65, -1, 0, 1, 2, -1, 7, 67, 0], [120, 1000, 0, 0]), 0);
+  const aliasScale7 = front.get(7);
+  assert.deepEqual(aliasScale7.scale, [120, 500]);
+  assert.equal(aliasScale7.scaleEvents?.x?.from, 400);
+  assert.equal(aliasScale7.intEvents?.has('ch:67'), true);
+  assert.equal(await cmd(player, [65, -1, 0, 1, 2, -1, 7, 67, 3]), 0);
+  assert.equal(aliasScale7.scaleEvents?.x, undefined, 'event end cleared scaleEvents.x');
+  assert.equal(aliasScale7.intEvents?.has('ch:67') ?? false, false, 'event end cleared ch:67');
+  assert.deepEqual(aliasScale7.scale, [120, 500], 'event end preserved base scale');
+  // A loop op (1) also replaces the DOM scale event before starting the channel.
+  assert.equal(await cmd(player, [65, -1, 0, 1, 2, -1, 7, 67, 0], [150, 1000, 0, 0]), 0);
+  assert.equal(aliasScale7.scaleEvents?.x?.from, 120);
+  assert.deepEqual(aliasScale7.scale, [150, 500]);
+  assert.equal(
+    await cmd(player, [65, -1, 0, 1, 2, -1, 7, 67, 1], [150, 300, 500, 0, 0]),
+    0,
+  );
+  assert.equal(aliasScale7.scaleEvents?.x, undefined, 'loop op cleared scaleEvents.x');
+  assert.equal(aliasScale7.intEvents?.get('ch:67')?.mode, 1);
+  assert.equal(aliasScale7.intEvents?.get('ch:67')?.target, 300);
+  assert.equal(await cmd(player, [65, -1, 0, 1, 2, -1, 7, 67, 3]), 0);
+  assert.equal(aliasScale7.intEvents?.has('ch:67') ?? false, false, 'loop end cleared ch:67');
+  assert.deepEqual(aliasScale7.scale, [150, 500], 'loop end preserved base scale');
+
+  // cmd:38.2.-1.*.93.-1.*.93.-1.*.38: grandchild create loads requested pattern frame.
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 0, 38], ['child0', 1, 1, 2, 0]), 0);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 5, 93, -1, 0, 93, -1, 4, 38], ['grand4', 1, 31, 32, 4]),
+    0,
+  );
+  const grand4 = front.get(5).children.get(0).children.get(4);
+  assert.ok(grand4, 'grandchild 4 materialized');
+  assert.equal(grand4.type, 2);
+  assert.equal(grand4.name, 'grand4');
+  assert.equal(grand4.x, 31);
+  assert.equal(grand4.y, 32);
+  assert.equal(grand4.visible, true);
+  assert.equal(grand4.pattern, 4);
+  assert.equal(grand4.frames[0], undefined, 'grandchild pattern 4 did not load frame 0');
+  assert.equal(grand4.frames[4]?.pattern, 4, 'grandchild loaded pattern 4 frame');
+  assert.equal(grand4.frames[4]?.name, 'grand4');
+
+  // cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.93.-1.*.38: nested alias routes back/front grandchild creates.
+  assert.equal(await cmd(player, [37, 2, -1, 5, 93, -1, 0, 38], ['back_child0', 1, 3, 4, 0]), 0);
+  assert.equal(
+    await cmd(
+      player,
+      [65, -1, 0, 0, -1, 0, 2, -1, 5, 93, -1, 0, 93, -1, 2, 38],
+      ['alias_back_gc', 1, 21, 22, 1],
+    ),
+    0,
+  );
+  const backChild0 = back.get(5).children.get(0);
+  const aliasBackGc = backChild0.children.get(2);
+  assert.ok(aliasBackGc, 'nested alias routed back grandchild create to back page');
+  assert.equal(aliasBackGc.name, 'alias_back_gc');
+  assert.equal(aliasBackGc.x, 21);
+  assert.equal(aliasBackGc.y, 22);
+  assert.equal(aliasBackGc.pattern, 1);
+  assert.equal(aliasBackGc.frames[1]?.pattern, 1);
+  assert.equal(
+    front.get(5).children.get(0).children.get(2),
+    undefined,
+    'back grandchild did not leak to front',
+  );
+  assert.equal(await cmd(player, [38, 2, -1, 6, 93, -1, 0, 38], ['front6_child0', 1, 0, 0, 0]), 0);
+  assert.equal(
+    await cmd(
+      player,
+      [65, -1, 0, 0, -1, 1, 2, -1, 6, 93, -1, 0, 93, -1, 3, 38],
+      ['alias_front_gc', 1, 41, 42, 3],
+    ),
+    0,
+  );
+  const aliasFrontGc = front.get(6).children.get(0).children.get(3);
+  assert.ok(aliasFrontGc, 'nested alias routed front grandchild create to front page');
+  assert.equal(aliasFrontGc.name, 'alias_front_gc');
+  assert.equal(aliasFrontGc.pattern, 3);
+  assert.equal(
+    back.get(6)?.children?.get(0)?.children?.get(3),
+    undefined,
+    'front grandchild did not leak to back',
+  );
+
+  // Cross-subsystem: audio + save/restore + wipe promotion over the authored state.
+  assert.equal(await cmd(player, [42, 1], ['slice3_a']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 'slice3_a', 'audio command reached real audio mock');
+  assert.equal(prop(player, [38, 2, -1, 11, 56], 1), 1, 'front slot 11 wipe_copy on');
+  assert.equal(await cmd(player, [37, 2, -1, 11, 38], ['wipe_back', 1, 70, 80, 1]), 0);
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 'slice3_a', 'bgm checkpoint serialized');
+  assert.ok(snap.stageObjects, 'stage objects serialized');
+  const restoredFront = player.objects[0];
+  const restoredBack = player.objects[1];
+  assert.deepEqual(restoredBack.get(5).children.get(8).rect, {
+    left: 100,
+    top: 200,
+    right: 50,
+    bottom: 20,
+    r: 44,
+    g: 255,
+    b: 35,
+    a: 255,
+  });
+  assert.deepEqual(restoredBack.get(5).children.get(8).scale, [700, 300]);
+  assert.deepEqual(restoredBack.get(5).children.get(10).center, [111, 222]);
+  assert.equal(restoredBack.get(5).children.get(10).centerZ, 333);
+  assert.deepEqual(restoredFront.get(12).center, [77, 88]);
+  assert.deepEqual(restoredFront.get(9).frames[0].rgba, [10, 254, 30, 40]);
+  assert.deepEqual(restoredFront.get(6).scale, [500, 900]);
+  assert.deepEqual(restoredFront.get(7).scale, [150, 500]);
+  assert.equal(restoredFront.get(5).children.get(0).children.get(4).pattern, 4);
+  assert.equal(restoredBack.get(5).children.get(0).children.get(2).name, 'alias_back_gc');
+  assert.equal(restoredFront.get(6).children.get(0).children.get(3).name, 'alias_front_gc');
+  await cmd(player, [7], [0, 300]);
+  assert.equal(player.objects[0].get(11)?.name, 'wipe_back', 'back object promoted over wipe_copy');
+  assert.equal(player.objects[0].get(11)?.x, 70);
+  assert.ok(calls.wipeShow.length >= 1, 'wipe handed page to display');
+});
+
+test('slice3: EXCALL alias stage create, button disable, child opacity event, object.f flags and grandchild number params compose with alloc/free save round-trip (cmd:65.0.-1.*.2.-1.*.38 cmd:65.0.-1.*.2.-1.*.93.-1.*.97 cmd:65.1.2.-1.*.93.-1.*.72.0 prop:65.1.2.-1.*.111.-1.* cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.132 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.134)', async () => {
+  const {player} = makePlayer();
+  const delays = [];
+  player.delay = async (ms, skippable) => {
+    delays.push([ms, skippable]);
+    return 0;
+  };
+  assert.equal(await cmd(player, [65, 4]), 0, 'excall alloc');
+  assert.equal(player.excallAllocated, true);
+
+  // cmd:65.0.-1.*.2.-1.*.38: EXCALL alias back and front flat creates.
+  assert.equal(
+    await cmd(player, [65, 0, -1, 0, 2, -1, 5, 38], ['ex_back_obj', 1, 40, 50, 2]),
+    0,
+  );
+  const exBack = player.systemBackObjects.get(5);
+  assert.ok(exBack, 'EXCALL alias back create landed on systemBackObjects');
+  assert.equal(exBack.name, 'ex_back_obj');
+  assert.equal(exBack.x, 40);
+  assert.equal(exBack.y, 50);
+  assert.equal(exBack.pattern, 2);
+  assert.equal(exBack.frames[2]?.pattern, 2);
+  assert.equal(player.systemObjects.has(5), false, 'back alias create did not touch front system page');
+  assert.equal(
+    await cmd(player, [65, 0, -1, 1, 2, -1, 6, 38], ['ex_front_obj', 1, 60, 70, 3]),
+    0,
+  );
+  const exFront = player.systemObjects.get(6);
+  assert.ok(exFront, 'EXCALL alias front create landed on systemObjects');
+  assert.equal(exFront.name, 'ex_front_obj');
+  assert.equal(exFront.x, 60);
+  assert.equal(exFront.y, 70);
+  assert.equal(exFront.pattern, 3);
+  assert.equal(exFront.frames[3]?.pattern, 3);
+  assert.equal(
+    player.systemBackObjects.has(6),
+    false,
+    'front alias create did not touch back system page',
+  );
+  assert.equal(player.objects[0].get(5).name === 'ex_front_obj', false);
+
+  // cmd:65.0.-1.*.2.-1.*.93.-1.*.97: EXCALL alias child button disable form.
+  assert.equal(
+    await cmd(player, [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 38], ['ex_child7', 1, 1, 2, 0]),
+    0,
+  );
+  const exChild7 = exFront.children.get(7);
+  assert.ok(exChild7, 'EXCALL alias child materialized');
+  assert.equal(await cmd(player, [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 97]), 0);
+  assert.equal(exChild7.disabled, true, 'button 97 disabled the child');
+  assert.equal(exChild7.buttonState, 'disable');
+  assert.equal(await cmd(player, [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 118]), 4);
+  assert.equal(await cmd(player, [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 96]), 0);
+  assert.equal(await cmd(player, [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 118]), 3);
+  assert.equal(exChild7.disabled, false);
+  assert.equal(await cmd(player, [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 95]), 0);
+  assert.equal(await cmd(player, [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 118]), 0);
+  assert.equal(await cmd(player, [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 97]), 0);
+
+  // cmd:65.1.2.-1.*.93.-1.*.72.0: EXCALL front child opacity set + wait.
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 6, 93, -1, 7, 72, 0], [64, 1000, 0, 0, 200]),
+    0,
+  );
+  assert.equal(exChild7.transparency, 64, 'EXCALL child opacity target stored');
+  assert.deepEqual(exChild7.opacity, [64, 1000, 0, 0, 200], 'opacity tuple kept from value 200');
+  assert.equal(exChild7.intEvents?.get('ch:72')?.from, 200);
+  const delaysBefore = delays.length;
+  assert.equal(await cmd(player, [65, 1, 2, -1, 6, 93, -1, 7, 72, 4]), 0);
+  assert.equal(delays.length, delaysBefore + 1, 'EXCALL child opacity wait delayed');
+  assert.ok(delays.at(-1)[0] > 0 && delays.at(-1)[0] <= 1000, 'wait used remaining time');
+  assert.equal(exChild7.opacity, undefined, 'EXCALL child opacity wait cleared animation');
+  assert.equal(exChild7.transparency, 64, 'EXCALL child opacity wait kept target');
+  assert.equal(exChild7.intEvents?.has('ch:72') ?? false, false, 'EXCALL child wait cleared ch:72');
+
+  // prop:65.1.2.-1.*.111.-1.*: EXCALL front object.f[] bound reads/writes.
+  assert.equal(await cmd(player, [65, 1, 2, -1, 6, 111, 2], [2]), 0, 'flags resize');
+  assert.deepEqual(exFront.flags, [0, 0]);
+  assert.equal(prop(player, [65, 1, 2, -1, 6, 111, -1, 1], 77), 77);
+  assert.equal(prop(player, [65, 1, 2, -1, 6, 111, -1, 1]), 77);
+  assert.equal(exFront.flags[1], 77);
+  assert.equal(prop(player, [65, 1, 2, -1, 6, 111, -1, 2], 99), 0, 'out-of-range write rejected');
+  assert.equal(prop(player, [65, 1, 2, -1, 6, 111, -1, -1], 99), 0, 'negative index rejected');
+  assert.equal(prop(player, [65, 1, 2, -1, 6, 111, -1, 2]), 0);
+  assert.deepEqual(exFront.flags, [0, 77], 'flags vector did not expand past its bound');
+  assert.equal(prop(player, [65, 1, 2, -1, 6, 111, -1, 0], 12), 12);
+  assert.deepEqual(exFront.flags, [12, 77]);
+
+  // cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.132: EXCALL alias grandchild create_number.
+  assert.equal(
+    await cmd(
+      player,
+      [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 93, -1, 2, 132],
+      ['digits', 1, 12, 34],
+    ),
+    0,
+  );
+  const exGrandchild = exChild7.children.get(2);
+  assert.ok(exGrandchild, 'EXCALL alias grandchild create_number materialized');
+  assert.equal(exGrandchild.type, 5);
+  assert.equal(exGrandchild.name, 'digits');
+  assert.equal(exGrandchild.x, 12);
+  assert.equal(exGrandchild.y, 34);
+  assert.equal(exGrandchild.visible, true);
+  assert.deepEqual(exGrandchild.number, {
+    value: 0,
+    ketaMax: 0,
+    dispZero: 0,
+    dispSign: 0,
+    tumeruSign: 0,
+    spaceMod: 0,
+    space: 0,
+  });
+  assert.equal(exGrandchild.frames[0]?.name, 'digits');
+
+  // cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.134: EXCALL alias grandchild set_number_param.
+  assert.equal(
+    await cmd(
+      player,
+      [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 93, -1, 2, 134],
+      [4, 1, 0, 0, 0, 2],
+    ),
+    0,
+  );
+  assert.equal(exGrandchild.number.ketaMax, 4, 'set_number_param stored ketaMax');
+  assert.equal(exGrandchild.number.dispZero, 1);
+  assert.equal(exGrandchild.number.space, 2);
+  assert.equal(exGrandchild.number.value, 0, 'param form did not change value');
+  assert.equal(exGrandchild.frames[0]?.name, 'digits', 'number graphic rebuilt');
+  assert.equal(exGrandchild.pattern, 0);
+
+  // set_number (133) via the same grandchild path and read (136).
+  assert.equal(
+    await cmd(
+      player,
+      [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 93, -1, 2, 133],
+      [456],
+    ),
+    0,
+  );
+  assert.equal(exGrandchild.number.value, 456);
+  assert.equal(
+    await cmd(player, [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 93, -1, 2, 136]),
+    456,
+  );
+
+  // Story save discards EXCALL partition; re-allocation starts empty.
+  const snap = await saveRoundTrip(player);
+  assert.ok(snap.stageObjects, 'story objects serialized');
+  assert.equal(player.excallAllocated, false, 'load reinit frees EXCALL');
+  assert.equal(player.systemBackObjects, undefined, 'EXCALL back page discarded');
+  assert.equal(player.systemObjects, undefined, 'EXCALL front page discarded');
+  assert.equal(await cmd(player, [65, 4]), 0, 'excall can re-allocate after load');
+  assert.equal(player.systemObjects.has(6), false, 'fresh EXCALL front page is empty');
+});
+
+test('slice3: child resize/size query, back tonecurve, y-offset event resize, alias center_rep props and x_rep offsets compose with save/restore and wipe (cmd:65.-1.*.1.2.-1.*.93.4 prop:37.2.-1.*.109 cmd:38.2.-1.*.93.-1.*.113.1 cmd:38.2.-1.*.93.3 prop:65.-1.*.1.2.-1.*.10 prop:65.-1.*.1.2.-1.*.9 prop:37.2.-1.*.54.-1.*)', async () => {
+  const {player, calls} = makePlayer();
+  const front = player.objects[0];
+  const back = player.objects[1];
+
+  // cmd:65.-1.*.1.2.-1.*.93.4: story alias child vector resize (shrink removes tail children).
+  for (let i = 0; i <= 4; i++) {
+    assert.equal(
+      await cmd(player, [38, 2, -1, 5, 93, -1, i, 38], [`child${i}`, 1, i, 0, 0]),
+      0,
+    );
+  }
+  assert.equal(await cmd(player, [65, -1, 0, 1, 2, -1, 5, 93, 4], [3]), 0);
+  const front5 = front.get(5);
+  assert.equal(front5.childCount, 3);
+  assert.equal(front5.children.get(2)?.name, 'child2');
+  assert.equal(front5.children.has(3), false, 'resize removed child at boundary index 3');
+  assert.equal(front5.children.has(4), false, 'resize removed child 4');
+  assert.equal(
+    await cmd(player, [38, 2, -1, 5, 93, 3]),
+    3,
+    'child vector size query uses childCount',
+  );
+
+  // cmd:38.2.-1.*.93.3: child vector size query default max-key+1 and childCount paths.
+  assert.equal(await cmd(player, [38, 2, -1, 14, 38], ['count_src', 1, 0, 0, 0]), 0);
+  const countSrc = front.get(14);
+  assert.equal(await cmd(player, [38, 2, -1, 14, 93, 3]), 0, 'empty child map size is 0');
+  assert.equal(await cmd(player, [38, 2, -1, 14, 93, -1, 0, 38], ['c0', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 14, 93, -1, 2, 38], ['c2', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 14, 93, 3]), 3, 'size from max sparse key + 1');
+  assert.equal(await cmd(player, [38, 2, -1, 14, 93, 4], [6]), 0);
+  assert.equal(countSrc.childCount, 6);
+  assert.equal(await cmd(player, [38, 2, -1, 14, 93, 3]), 6, 'size uses stored childCount');
+  assert.equal(await cmd(player, [38, 2, -1, 14, 93, 4], [1]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 14, 93, 3]), 1);
+  assert.equal(countSrc.children.has(0), true);
+  assert.equal(countSrc.children.has(2), false);
+
+  // prop:37.2.-1.*.109: back object tonecurve_no raw default -1 and stored int.
+  assert.equal(prop(player, [37, 2, -1, 5, 109]), -1, 'tonecurve default -1');
+  assert.equal(prop(player, [37, 2, -1, 5, 109], 7), 7);
+  assert.equal(prop(player, [37, 2, -1, 5, 109]), 7);
+  assert.equal(prop(player, [37, 2, -1, 5, 109], -2), -2);
+  assert.equal(prop(player, [37, 2, -1, 5, 109]), -2);
+  assert.equal(back.get(5).tonecurveNo, -2);
+  assert.equal(prop(player, [37, 2, -1, 5, 109], 300), 300, 'tonecurve is raw int32, not clamped');
+  assert.equal(prop(player, [37, 2, -1, 5, 109]), 300);
+
+  // prop:65.-1.*.1.2.-1.*.9 / .10: alias story flat center_rep_x/y isolated axes.
+  assert.equal(prop(player, [65, -1, 0, 1, 2, -1, 5, 9]), 0);
+  assert.equal(prop(player, [65, -1, 0, 1, 2, -1, 5, 10]), 0);
+  assert.equal(prop(player, [65, -1, 0, 1, 2, -1, 5, 9], 111), 111);
+  assert.equal(prop(player, [65, -1, 0, 1, 2, -1, 5, 9]), 111);
+  assert.equal(prop(player, [65, -1, 0, 1, 2, -1, 5, 10]), 0, 'center_rep_x untouched y');
+  assert.equal(prop(player, [65, -1, 0, 1, 2, -1, 5, 10], 222), 222);
+  assert.equal(prop(player, [65, -1, 0, 1, 2, -1, 5, 10]), 222);
+  assert.equal(prop(player, [65, -1, 0, 1, 2, -1, 5, 9]), 111, 'center_rep_y untouched x');
+  assert.deepEqual(front.get(5).centerRep, [111, 222]);
+  assert.equal(prop(player, [38, 2, -1, 5, 9]), 111, 'alias write landed on story front object');
+  assert.equal(prop(player, [38, 2, -1, 5, 10]), 222);
+  assert.equal(back.get(5).centerRep, undefined, 'story alias center_rep did not touch back object');
+
+  // prop:37.2.-1.*.54.-1.*: back x_rep offsets + property write clears offset event.
+  assert.equal(await cmd(player, [37, 2, -1, 5, 54, 2], [3]), 0, 'x_rep resize');
+  const back5 = back.get(5);
+  assert.equal(back5.positionOffsets.x.length, 3);
+  assert.equal(prop(player, [37, 2, -1, 5, 54, -1, 0]), 0);
+  assert.equal(prop(player, [37, 2, -1, 5, 54, -1, 0], 55), 55);
+  assert.equal(prop(player, [37, 2, -1, 5, 54, -1, 0]), 55);
+  assert.equal(prop(player, [37, 2, -1, 5, 54, -1, 2], -9), -9);
+  assert.equal(prop(player, [37, 2, -1, 5, 54, -1, 2]), -9);
+  assert.equal(prop(player, [37, 2, -1, 5, 54, -1, 3], 99), 0, 'out-of-range offset write rejected');
+  assert.equal(back5.positionOffsets.x.length, 3, 'x_rep did not expand');
+  // 112.0 event at slot 0 then property write clears the event.
+  assert.equal(await cmd(player, [37, 2, -1, 5, 112, -1, 0, 0], [123, 1000, 0, 0]), 0);
+  assert.equal(back5.offsetEvents?.x?.has(0), true);
+  assert.equal(back5.positionOffsets.x[0], 123);
+  assert.equal(prop(player, [37, 2, -1, 5, 54, -1, 0], 77), 77);
+  assert.equal(back5.offsetEvents?.x?.has(0) ?? false, false, 'property write cleared offset event');
+  assert.equal(back5.positionOffsets.x[0], 77);
+
+  // cmd:38.2.-1.*.93.-1.*.113.1: child y-offset event list resize purges tail events.
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 1, 38], ['event_child', 1, 0, 0, 0]), 0);
+  const eventChild = front.get(5).children.get(1);
+  assert.ok(eventChild);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 5, 93, -1, 1, 113, -1, 0, 0], [90, 1000, 0, 0]),
+    0,
+  );
+  assert.equal(
+    await cmd(player, [38, 2, -1, 5, 93, -1, 1, 113, -1, 1, 0], [180, 1000, 3, 0]),
+    0,
+  );
+  assert.equal(eventChild.positionOffsets.y[0], 90);
+  assert.equal(eventChild.positionOffsets.y[1], 180);
+  assert.equal(eventChild.offsetEvents.y.has(0), true);
+  assert.equal(eventChild.offsetEvents.y.has(1), true);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 5, 93, -1, 1, 112, -1, 0, 0], [40, 1000, 0, 0]),
+    0,
+  );
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 1, 113, 1], [1]), 0);
+  assert.equal(eventChild.offsetEventCounts.y, 1);
+  assert.equal(eventChild.offsetEvents.y.has(0), true);
+  assert.equal(eventChild.offsetEvents.y.has(1), false, '113.1 resize purged event index 1');
+  assert.equal(eventChild.offsetEvents.x?.has(0), true, '113.1 resize left x events intact');
+  assert.equal(
+    await cmd(player, [38, 2, -1, 5, 93, -1, 1, 113, -1, 1, 5]),
+    0,
+    'purged slot not active',
+  );
+  assert.equal(
+    await cmd(player, [38, 2, -1, 5, 93, -1, 1, 113, -1, 0, 5]),
+    1,
+    'kept slot still active',
+  );
+
+  // Cross-subsystem: audio + save/restore + wipe promotion.
+  assert.equal(await cmd(player, [42, 1], ['slice3_c']), 0);
+  assert.equal(prop(player, [38, 2, -1, 11, 56], 1), 1);
+  assert.equal(await cmd(player, [37, 2, -1, 11, 38], ['wipe_back_c', 1, 20, 30, 0]), 0);
+  const snap = await saveRoundTrip(player);
+  assert.ok(snap.stageObjects, 'stage objects serialized');
+  assert.equal(snap.bgm, 'slice3_c', 'bgm checkpoint serialized');
+  const restoredFront = player.objects[0];
+  const restoredBack = player.objects[1];
+  assert.equal(restoredFront.get(5).childCount, 3);
+  assert.equal(restoredFront.get(5).children.has(3), false);
+  assert.equal(restoredFront.get(14).childCount, 1);
+  assert.equal(restoredFront.get(14).children.has(2), false);
+  assert.equal(restoredBack.get(5).tonecurveNo, 300);
+  assert.deepEqual(restoredFront.get(5).centerRep, [111, 222]);
+  assert.equal(restoredBack.get(5).positionOffsets.x[0], 77);
+  assert.equal(restoredBack.get(5).positionOffsets.x[2], -9);
+  assert.equal(restoredFront.get(5).children.get(1).offsetEventCounts.y, 1);
+  assert.equal(restoredFront.get(5).children.get(1).offsetEvents.y.has(0), true);
+  assert.equal(restoredFront.get(5).children.get(1).offsetEvents.y.has(1), false);
+  assert.equal(restoredFront.get(5).children.get(1).offsetEvents.x?.has(0), true);
+  await cmd(player, [7], [0, 300]);
+  assert.equal(
+    player.objects[0].get(11)?.name,
+    'wipe_back_c',
+    'back object promoted over wipe_copy',
+  );
+  assert.equal(player.objects[0].get(11)?.x, 20);
+  assert.ok(calls.wipeShow.length >= 1, 'wipe handed page to display');
+});
+
+test('slice3: VM-driven rect create, alias center_rep/tonecurve property writes and 67.0 event paths drive Player dispatch with audio and save/restore', async () => {
+  const {player, calls} = makePlayer();
+  assert.equal(await cmd(player, [38, 2, -1, 6, 38], ['vm_flat6', 1, 5, 6, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 7, 38], ['vm_alias7', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 7, 49], [400, 500]), 0);
+  const code = [
+    ...l1s2Call(
+      [38, 2, -1, 9, 40],
+      [10, 20, 110, 220, 266, -2, 30, 40, 1].flatMap(l1s2PushInt),
+      [10, 10, 10, 10, 10, 10, 10, 10, 10],
+    ),
+    ...l1s2Assign([65, -1, 0, 1, 2, -1, 5, 9], l1s2PushInt(111), 10),
+    ...l1s2Assign([65, -1, 0, 1, 2, -1, 5, 10], l1s2PushInt(222), 10),
+    ...l1s2Assign([37, 2, -1, 5, 109], l1s2PushInt(5), 10),
+    ...l1s2Call(
+      [38, 2, -1, 6, 67, 0],
+      [500, 1000, 0, 0].flatMap(l1s2PushInt),
+      [10, 10, 10, 10],
+    ),
+    ...l1s2Call(
+      [65, -1, 0, 1, 2, -1, 7, 67, 0],
+      [120, 1000, 0, 0].flatMap(l1s2PushInt),
+      [10, 10, 10, 10],
+    ),
+    ...l1s2Call([42, 1], l1s2PushStr(0), [20]),
+  ];
+  await l1s2RunVm(player, code, ['vm_bgm']);
+  const frontRect = player.objects[0].get(9);
+  assert.ok(frontRect, 'VM create_rect materialized');
+  assert.equal(frontRect.frames[0].width, 100);
+  assert.equal(frontRect.frames[0].height, 200);
+  assert.deepEqual(frontRect.frames[0].rgba, [10, 254, 30, 40]);
+  assert.deepEqual(player.objects[0].get(5).centerRep, [111, 222]);
+  assert.equal(player.objects[1].get(5).tonecurveNo, 5);
+  const vmFlat6 = player.objects[0].get(6);
+  assert.deepEqual(vmFlat6.scale, [500, 1000]);
+  assert.equal(vmFlat6.scaleEvents?.x?.from, 1000);
+  assert.equal(vmFlat6.intEvents?.get('ch:67')?.target, 500);
+  const vmAlias7 = player.objects[0].get(7);
+  assert.deepEqual(vmAlias7.scale, [120, 500]);
+  assert.equal(vmAlias7.scaleEvents?.x?.from, 400);
+  assert.equal(vmAlias7.intEvents?.get('ch:67')?.target, 120);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 'vm_bgm', 'VM audio command reached audio mock');
+  const snap = await saveRoundTrip(player);
+  assert.ok(snap.stageObjects, 'stage objects serialized');
+  assert.equal(snap.bgm, 'vm_bgm', 'bgm checkpoint serialized');
+  assert.deepEqual(player.objects[0].get(5).centerRep, [111, 222]);
+  assert.equal(player.objects[1].get(5).tonecurveNo, 5);
+  assert.deepEqual(player.objects[0].get(6).scale, [500, 1000]);
+  assert.deepEqual(player.objects[0].get(7).scale, [120, 500]);
+});
