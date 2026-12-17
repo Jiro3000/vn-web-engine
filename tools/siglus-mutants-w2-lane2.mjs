@@ -631,4 +631,192 @@ export const W2_LANE2_MUTANTS = [
     target: "    msgbkOrder: num('MSGBK.ORDER', 90),",
     replacement: "    msgbkOrder: num('MWND.ORDER', 90),",
   },
+
+  // --- Wave 2 slice 4: history separators/window + MWND layout/animation ---
+  {
+    id: 'w2l2s4.separator-file',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.SEPARATOR_FILE loads the between-entry history separator graphic',
+    target: "const separator = await loadSeparator('MSGBK.SEPARATOR_FILE');",
+    replacement: 'const separator = undefined;',
+  },
+  {
+    id: 'w2l2s4.separator-top-file',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.SEPARATOR_TOP_FILE loads the leading history separator graphic',
+    target: "const separatorTop = await loadSeparator('MSGBK.SEPARATOR_TOP_FILE');",
+    replacement: 'const separatorTop = undefined;',
+  },
+  {
+    id: 'w2l2s4.separator-bottom-file',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.SEPARATOR_BOTTOM_FILE loads the trailing history separator graphic',
+    target: "const separatorBottom = await loadSeparator('MSGBK.SEPARATOR_BOTTOM_FILE');",
+    replacement: 'const separatorBottom = undefined;',
+  },
+  {
+    id: 'w2l2s4.msgbk-window-pos',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description: 'gameexe:MSGBK.WINDOW_POS positions the history clip rectangle',
+    target: "const windowPos = numbers('MSGBK.WINDOW_POS', [10, 10]);",
+    replacement: 'const windowPos = [10, 10];',
+  },
+  {
+    id: 'w2l2s4.msgbk-window-size',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description: 'gameexe:MSGBK.WINDOW_SIZE sizes the history clip rectangle',
+    target: "const windowSize = numbers('MSGBK.WINDOW_SIZE', [780, 580]);",
+    replacement: 'const windowSize = [780, 580];',
+  },
+  {
+    id: 'w2l2s4.msgtbn-cnt-spaced',
+    file: 'src/formats/siglus/scene-pack.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      "gameexe:MSGBTN.CNT resolves the native spaced-dot declaration '#MSGBTN . CNT = 0'",
+    target: '.map((part) => part.trim())',
+    replacement: '.map((part) => part)',
+  },
+  {
+    id: 'w2l2s4.mwnd-cnt-trim',
+    file: 'src/formats/siglus/scene-pack.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description: "gameexe:MWND.CNT declaration value is trimmed ('#MWND.CNT= 2 ' -> '2')",
+    target: 'const value = match[2]!.trim();',
+    replacement: 'const value = match[2]!;',
+  },
+  {
+    id: 'w2l2s4.mwnd-default-mwnd-no',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.DEFAULT_MWND_NO selects the default message window via parseDefaultMwndNo',
+    target: "const n = parseNativeInt(config.get('MWND.DEFAULT_MWND_NO'), 0);",
+    replacement: "const n = parseNativeInt(config.get('MWND.DEFAULT_SEL_MWND_NO'), 0);",
+  },
+  {
+    id: 'w2l2s4.mwnd-default-sel-mwnd-no',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.DEFAULT_SEL_MWND_NO selects the selection message window via parseDefaultSelMwndNo',
+    target: "const n = parseNativeInt(config.get('MWND.DEFAULT_SEL_MWND_NO'), 0);",
+    replacement: "const n = parseNativeInt(config.get('MWND.DEFAULT_MWND_NO'), 0);",
+  },
+  {
+    id: 'w2l2s4.mwnd-fuchi-color-global',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.FUCHI_COLOR is the global outline fallback in parseMwndColors',
+    target: "return perWin >= 0 ? perWin : readInt('MWND.' + suffix);",
+    replacement: "return perWin >= 0 ? perWin : readInt('MWND.MOJI_COLOR');",
+  },
+  {
+    id: 'w2l2s4.mwnd-fuchi-layer-rep',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description: 'gameexe:MWND.FUCHI_LAYER_REP resolves the outline layer offset',
+    target: "    fuchiLayerRep: num('MWND.FUCHI_LAYER_REP', 40),",
+    replacement: "    fuchiLayerRep: num('MWND.SHADOW_LAYER_REP', 40),",
+  },
+  {
+    id: 'w2l2s4.mwnd-moji-layer-rep',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description: 'gameexe:MWND.MOJI_LAYER_REP resolves the glyph layer offset',
+    target: "    mojiLayerRep: num('MWND.MOJI_LAYER_REP', 50),",
+    replacement: "    mojiLayerRep: num('MWND.FUCHI_LAYER_REP', 50),",
+  },
+  {
+    id: 'w2l2s4.mwnd-close-anime-time',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description: 'gameexe:MWND.NNN.CLOSE_ANIME_TIME resolves the close animation duration',
+    target: "  const configTime = parseNativeInt(config.get(prefix + 'TIME'), 0);",
+    replacement: "  const configTime = parseNativeInt(config.get(prefix + 'TYPE'), 0);",
+  },
+  {
+    id: 'w2l2s4.mwnd-close-anime-type',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description: 'gameexe:MWND.NNN.CLOSE_ANIME_TYPE resolves the close animation type',
+    target: "  const configType = parseNativeInt(config.get(prefix + 'TYPE'), 0);",
+    replacement: "  const configType = parseNativeInt(config.get(prefix + 'TIME'), 0);",
+  },
+  {
+    id: 'w2l2s4.mwnd-extend-type',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.EXTEND_TYPE switches extending windows to screen-minus-pos size and MESSAGE_MARGIN text origin',
+    target: "  const extendType = parseNativeInt(config.get(prefix + 'EXTEND_TYPE'), 0) | 0;",
+    replacement: '  const extendType = 0;',
+  },
+  {
+    id: 'w2l2s4.mwnd-face-hide-name',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.FACE_HIDE_NAME hides the separate speaker name while faces are visible',
+    target:
+      "  const faceHideName = parseNativeInt(config.get(prefix + 'FACE_HIDE_NAME'), 0) !== 0;",
+    replacement: '  const faceHideName = false;',
+  },
+  {
+    id: 'w2l2s4.mwnd-fuchi-color-window',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description: 'gameexe:MWND.NNN.FUCHI_COLOR overrides the per-window outline palette',
+    target: "  const fuchiColor = read('FUCHI_COLOR');",
+    replacement: "  const fuchiColor = read('MOJI_COLOR');",
+  },
+  {
+    id: 'w2l2s4.mwnd-message-margin',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.MESSAGE_MARGIN supplies the extending-window text origin margins',
+    target:
+      "  const margin = parseNumbers(\n    config,\n    prefix + 'MESSAGE_MARGIN',\n    index === 0 ? [32, 32, 0, 0] : [0, 0, 0, 0],\n  );",
+    replacement:
+      "  const margin = parseNumbers(\n    config,\n    prefix + 'NAME_MESSAGE_MARGIN',\n    index === 0 ? [32, 32, 0, 0] : [0, 0, 0, 0],\n  );",
+  },
+  {
+    id: 'w2l2s4.mwnd-message-pos',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.MESSAGE_POS supplies the fixed-window text origin position',
+    target:
+      "  const [msgX, msgY] = parseNumbers(config, prefix + 'MESSAGE_POS', defaultMsgPos) as [",
+    replacement:
+      "  const [msgX, msgY] = parseNumbers(config, prefix + 'NAME_MESSAGE_POS', defaultMsgPos) as [",
+  },
+  {
+    id: 'w2l2s4.mwnd-moji-cnt',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description: 'gameexe:MWND.NNN.MOJI_CNT supplies the message columns and rows',
+    target:
+      "  const [columns, rows] = parseNumbers(config, prefix + 'MOJI_CNT', [32, 3]) as [number, number];",
+    replacement:
+      "  const [columns, rows] = parseNumbers(config, prefix + 'NAME_MOJI_CNT', [32, 3]) as [number, number];",
+  },
+  {
+    id: 'w2l2s4.mwnd-moji-color',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description: 'gameexe:MWND.NNN.MOJI_COLOR overrides the per-window text palette',
+    target: "  const mojiColor = read('MOJI_COLOR');",
+    replacement: "  const mojiColor = read('FUCHI_COLOR');",
+  },
 ];
