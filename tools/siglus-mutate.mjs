@@ -15263,6 +15263,7 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 60000} 
       cwd: workDir,
       encoding: 'utf8',
       timeout: timeoutMs * 2,
+      maxBuffer: 16 * 1024 * 1024,
       env: {...process.env, SIGLUS_MUTATION_RUN: '1'},
     });
     if (base.status !== 0) {
@@ -15338,7 +15339,7 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 60000} 
 if (import.meta.url === `file://${process.argv[1]}`) {
   let ids = null;
   let force = false;
-  let timeoutMs = 20000;
+  let timeoutMs = 60000;
   for (let i = 2; i < process.argv.length; i++) {
     const a = process.argv[i];
     if (a === '--ids')
