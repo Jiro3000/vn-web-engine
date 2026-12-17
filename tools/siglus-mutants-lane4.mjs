@@ -243,4 +243,250 @@ export const LANE4_MUTANTS = [
     replacement:
       '      if (command === 5) {\n        state.lastGroupResults?.delete(group);',
   },
+
+  // --- Slice 1: vm-router high-priority interaction + mutation coverage ------
+  {
+    id: 'l4s1.router-message84-returns-success',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global message-block boundary 84 must fall through to the success return 0; returning 1 breaks cmd:84',
+    target:
+      '      case 84:\n        break; // Message-block boundaries delimit CD_NAME / CD_TEXT.',
+    replacement:
+      '      case 84:\n        return 1; // Message-block boundaries delimit CD_NAME / CD_TEXT.',
+  },
+  {
+    id: 'l4s1.router-global13-misroute',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 13 and 115 share the continuing pageInput(true) branch; dropping case 13 breaks cmd:13',
+    target:
+      '      case 13:\n      case 115: // global.pp / mwnd 0x36 (0x54b340 -> 0x54f140 -> 0x650bd0)',
+    replacement:
+      '      case 115: // global.pp / mwnd 0x36 (0x54b340 -> 0x54f140 -> 0x650bd0)',
+  },
+  {
+    id: 'l4s1.vm-bank27-init-no-clear',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global intlist 27 init ([27,10]) must delete the bank 27 keys; skipping the clear breaks prop:27.-1.*',
+    target: '              if (path[1] === 10 && path[0]! <= 30) {',
+    replacement: '              if (path[1] === 10 && path[0]! < 25) {',
+  },
+  {
+    id: 'l4s1.router-scene131-return',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 131 returns the current command scene string; returning empty breaks cmd:131',
+    target: '      case 131:\n        return command.scene;',
+    replacement: "      case 131:\n        return '';",
+  },
+  {
+    id: 'l4s1.router-line158-offset',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 158 returns the command line number; returning line+1 breaks cmd:158',
+    target:
+      '      case 158: // global.get_line_no (0x54cd14)\n        return command.line;',
+    replacement:
+      '      case 158: // global.get_line_no (0x54cd14)\n        return command.line + 1;',
+  },
+  {
+    id: 'l4s1.router-ruby61-skip-begin',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 61 ruby annotation must begin a message for nonempty ruby; inverting the guard breaks cmd:61',
+    target:
+      '        const ruby = s(0);\n        if (ruby) state.beginMessage();\n        state.queueMessageAction(() => state.display.annotate(ruby));',
+    replacement:
+      '        const ruby = s(0);\n        if (!ruby) state.beginMessage();\n        state.queueMessageAction(() => state.display.annotate(ruby));',
+  },
+  {
+    id: 'l4s1.cursor-pointer-y-ignored',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Cursor idle tracking must reset on any pointer position, including y-only movement reported by 46.1; ignoring y breaks cmd:46.1',
+    target: '  if (px !== undefined && py !== undefined) {',
+    replacement: '  if (px !== undefined && py === 0) {',
+  },
+  {
+    id: 'l4s1.framaction-realtime-inverted',
+    file: 'src/engines/siglus/frame-actions.ts',
+    area: 'lane4-vm-router',
+    description:
+      'frame_action start at 53.-1.*.1 stores the real-time bit from its path suffix; inverting it breaks cmd:53.-1.*.1',
+    target: '    endTime,\n    realTime,\n    started: now,',
+    replacement: '    endTime,\n    realTime: !realTime,\n    started: now,',
+  },
+  {
+    id: 'l4s1.router-savetitle74-dropped',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 74 stores the save title read back by global 75; dropping the store breaks cmd:74',
+    target: '      case 74:\n        state.saveTitle = s(0);\n        break;',
+    replacement: '      case 74:\n        break;',
+  },
+  {
+    id: 'l4s1.vm-bank26-setlist-receiver',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Intlist set ([26,1]) writes into the bank receiver [26], not the truncated path [26,1]; keeping member 1 breaks prop:26.-1.*',
+    target: 'this.setList(frame, path.slice(0, 1), args);',
+    replacement: 'this.setList(frame, path, args);',
+  },
+  {
+    id: 'l4s1.router-pen151-reset-set-swap',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 151 resets the pen offset with no args and sets it with two args; swapping the branches breaks cmd:151',
+    target:
+      '        if (args.length === 0) state.display.resetMwndPenOffset?.();\n        else if (args.length === 2) state.display.setMwndPenOffset?.(n(0) | 0, n(1) | 0);',
+    replacement:
+      '        if (args.length === 2) state.display.resetMwndPenOffset?.();\n        else if (args.length === 0) state.display.setMwndPenOffset?.(n(0) | 0, n(1) | 0);',
+  },
+  {
+    id: 'l4s1.router-image114-coord-source',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 114 backlog image entry reads imageX from argument 1 when present; using argument 0 breaks cmd:114',
+    target:
+      "        const imageX = args.length >= 2 ? n(1) | 0 : 0;\n        state.appendHistory({name: '', text: [{text: '', image: s(0), imageX}], voices: []});",
+    replacement:
+      "        const imageX = args.length >= 2 ? n(0) | 0 : 0;\n        state.appendHistory({name: '', text: [{text: '', image: s(0), imageX}], voices: []});",
+  },
+  {
+    id: 'l4s1.router-selection162-empty',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 162 returns the last selection message; returning empty breaks cmd:162',
+    target: '      case 162:\n        return state.lastSelectionMessage;',
+    replacement: "      case 162:\n        return '';",
+  },
+  {
+    id: 'l4s1.router-face72-clear-face-skipped',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 72 clears the active message face and invokes display.clearFace; skipping clearFace breaks cmd:72',
+    target:
+      '      case 72:\n        state.messageFaces.delete(state.display.messageWindow);\n        state.display.clearFace();\n        break;',
+    replacement:
+      '      case 72:\n        state.messageFaces.delete(state.display.messageWindow);\n        break;',
+  },
+  {
+    id: 'l4s1.router-return3-drop-menu-fallback',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'VM global 3 with no arguments returns to the configured menu scene/entry; dropping the fallback breaks cmd:3',
+    target:
+      '            if (id === 3) {\n              if (args.length) this.returnToMenu(String(args[0]), Number(args[1] ?? 0));\n              this.returnToMenu();\n            }',
+    replacement:
+      '            if (id === 3) {\n              if (args.length) this.returnToMenu(String(args[0]), Number(args[1] ?? 0));\n            }',
+  },
+  {
+    id: 'l4s1.router-jump4-default-entry',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'VM global 4 jump with a scene-only argument defaults to target entry 0; defaulting to entry 1 breaks cmd:4',
+    target:
+      '            if (id === 4) {\n              frame = this.entry(String(args[0]), Number(args[1] ?? 0), args.slice(2));\n              this.sceneJumps.set(initial, frame);\n              break;\n            }',
+    replacement:
+      '            if (id === 4) {\n              frame = this.entry(String(args[0]), Number(args[1] ?? 1), args.slice(2));\n              this.sceneJumps.set(initial, frame);\n              break;\n            }',
+  },
+  {
+    id: 'l4s1.router-window8-dirty-flag',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 8 select_message_window marks message objects dirty before rendering; clearing the flag breaks cmd:8',
+    target:
+      '      case 8:\n        state.display.selectMessageWindow(n(0));\n        state.messageObjectsDirty = true;\n        await state.renderMessageObjects();\n        break;',
+    replacement:
+      '      case 8:\n        state.display.selectMessageWindow(n(0));\n        state.messageObjectsDirty = false;\n        await state.renderMessageObjects();\n        break;',
+  },
+  {
+    id: 'l4s1.router-nextmsg93-returns-error',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 93 next_msg message-block boundary is a no-op returning 0; returning 1 breaks cmd:93',
+    target:
+      '      case 93: // global.next_msg (0x5da150: multi-message sub-block advance)\n        break;',
+    replacement:
+      '      case 93: // global.next_msg (0x5da150: multi-message sub-block advance)\n        return 1;',
+  },
+  {
+    id: 'l4s1.router-asyncmsg95-cleared',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 95 sets the async-message reveal byte msgAsyncMode377; clearing it breaks cmd:95',
+    target: 'state.msgAsyncMode377 = true;',
+    replacement: 'state.msgAsyncMode377 = false;',
+  },
+  {
+    id: 'l4s1.router-selpoint1-drop-remember',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 1 selpoint captures a savepoint into selection history when SAVE is enabled; dropping rememberSelection breaks cmd:1',
+    target:
+      "if (state.syscomMenuFlags('SAVE')[1]) state.rememberSelection(state.captureSave());",
+    replacement: "if (state.syscomMenuFlags('SAVE')[1]) state.captureSave();",
+  },
+  {
+    id: 'l4s1.input86-clear-leaves-sampled',
+    file: 'src/engines/siglus/input-state.ts',
+    area: 'lane4-vm-router',
+    description:
+      'keylist.clear (cmd:86.2) must clear sampled keyboard edges as well as pending ones; leaving sampledPressed breaks cmd:86.2',
+    target:
+      'export function clearSiglusKeyBank(bank: SiglusKeyBankState, reset = false): void {\n  bank.vkPressed.clear();\n  bank.vkReleased.clear();\n  bank.vkSampledPressed.clear();',
+    replacement:
+      'export function clearSiglusKeyBank(bank: SiglusKeyBankState, reset = false): void {\n  bank.vkPressed.clear();\n  bank.vkReleased.clear();',
+  },
+  {
+    id: 'l4s1.input86-next-drops-key-press',
+    file: 'src/engines/siglus/input-state.ts',
+    area: 'lane4-vm-router',
+    description:
+      'keylist.next promotes pending vkPressed into vkSampledPressed; dropping the promotion breaks cmd:86.3',
+    target:
+      '  bank.vkSampledPressed.clear();\n  for (const vk of bank.vkPressed) bank.vkSampledPressed.add(vk);\n  bank.vkPressed.clear();',
+    replacement:
+      '  bank.vkSampledPressed.clear();\n  bank.vkPressed.clear();',
+  },
+  {
+    id: 'l4s1.vm-curcall-list-decl-index',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Declared cur_call intlist element bounds resolve size by their declaration slot; off-by-one breaks prop:83.2097152004.-1.*',
+    target: 'const declKey = [...frame.declarations.keys()][elementIndex(receiver[1]!)];',
+    replacement:
+      'const declKey = [...frame.declarations.keys()][elementIndex(receiver[1]!) + 1];',
+  },
+  {
+    id: 'l4s1.vm-curcall-scalar16-form-index',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Declared cur_call scalar property form lookup uses the declaration slot; off-by-one breaks prop:83.2097152016',
+    target: 'return [...frame.declarations.values()][elementIndex(member)];',
+    replacement: 'return [...frame.declarations.values()][elementIndex(member) + 1];',
+  },
 ];

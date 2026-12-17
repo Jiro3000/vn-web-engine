@@ -265,9 +265,24 @@ function makePlayerHarness(configOverrides = {}) {
     syncButtonGroups: [],
     clearExcallQuakes: 0,
     captureThumbnail: 0,
+    annotate: [],
+    clearFace: 0,
+    selectMessageWindow: [],
+    renderMessageObjects: 0,
+    penOffset: [],
+    selectionFinish: [],
   };
   const config = new Map([
     ['SCREEN_SIZE', '1920,1080'],
+    ['MWND.CNT', '2'],
+    ['MWND.000.WAKU_NO', '0'],
+    ['MWND.000.WINDOW_POS', '10,20'],
+    ['MWND.000.WINDOW_SIZE', '800,200'],
+    ['MWND.000.MOJI_CNT', '40,5'],
+    ['SAVE.CNT', '10'],
+    ['SEL_SAVE.CNT', '2'],
+    ['MSGBK.HISTORY_CNT', '16'],
+    ['MESSAGE_BACK_SAVE.CNT', '4'],
     ['COUNTER.CNT', '2'],
     ['MASK.CNT', '4'],
     ['FLAG.CNT', '4'],
@@ -288,6 +303,8 @@ function makePlayerHarness(configOverrides = {}) {
       getBoundingClientRect: () => ({left: 0, top: 0, width: 1920, height: 1080}),
       ownerDocument: {elementFromPoint: () => null},
       contains: () => false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
     },
     keys: [createSiglusMouseKeyState(), createSiglusMouseKeyState()],
     vkDown: new Set(),
@@ -324,6 +341,45 @@ function makePlayerHarness(configOverrides = {}) {
     buttonState: () => -1,
     graphic: async (name) => ({name, width: 4, height: 4, image: {}}),
     node: () => ({toDataURL: () => 'data:mask'}),
+    annotate: (value) => {
+      calls.annotate.push(value);
+    },
+    clearText: () => {},
+    prepareOpenAnimation: () => {},
+    finishMessageSlide: () => {},
+    clearFace: () => {
+      calls.clearFace++;
+    },
+    selectMessageWindow: (index) => {
+      calls.selectMessageWindow.push(index);
+      display.windowIndex = index;
+    },
+    setMessageFrame: () => {},
+    setMwndPenOffset: (x, y) => {
+      calls.penOffset.push(['set', x, y]);
+    },
+    resetMwndPenOffset: () => {
+      calls.penOffset.push(['reset']);
+    },
+    saveMessage: () => ({
+      index: display.windowIndex ?? 0,
+      frame: 0,
+      open: false,
+      hidden: false,
+      name: '',
+      text: [],
+    }),
+    saveObjectMasks: () => [],
+    clearPreloadedMovie: () => {},
+    showSelectionButtons: async (call, onChoose) => {
+      calls.selectionCall = call;
+      onChoose(1);
+    },
+    finishSelectionButtons: async (chosen, animate) => {
+      calls.selectionFinish.push([chosen, animate]);
+    },
+    clearSelectionButtons: () => {},
+    selectionInputReady: () => true,
   });
   const levels = new Map([
     ['bgm', 200],
@@ -430,6 +486,7 @@ function makePlayerHarness(configOverrides = {}) {
     sceneCounters: new Map(),
     systemCounters: new Map(),
     system: new Map(),
+    options: new Map(),
     worldsByPage: new Map(),
     btnSelItemsByPage: new Map(),
     frameActions: new Map(),
@@ -452,6 +509,60 @@ function makePlayerHarness(configOverrides = {}) {
     namaeAliases: new Map(),
     pendingText: false,
     pageVoices: [],
+    backlog: [],
+    historyNext: false,
+    historyPoints: new WeakMap(),
+    historyTarget: undefined,
+    msgbackCurrentPoint: undefined,
+    pageCharacters: 0,
+    revealWholePage: false,
+    currentCast: [],
+    currentCastCostumes: [],
+    speed: -1,
+    systemMenuEnabled: true,
+    messageButtonsEnabled: true,
+    disabledMessageButtons: new Set(),
+    skipAllowed: true,
+    skipUnreadOverride: undefined,
+    localExtraSwitches: new Map(),
+    localExtraSwitchEnable: new Map(),
+    localExtraSwitchExist: new Map(),
+    localExtraModeValues: new Map(),
+    localExtraModeEnable: new Map(),
+    localExtraModeExist: new Map(),
+    scriptMsgBackDisabled: false,
+    scriptHistoryRecordingDisabled: false,
+    scriptAutoSavePointDisabled: false,
+    shortcutDisabled: false,
+    scriptHideMwndDisabled: false,
+    mwndBtnTouchEnabled: true,
+    endMsgByKeyDisabled: false,
+    scriptMessageNowait: false,
+    scriptKoeDontStopOn: false,
+    scriptKoeDontStopOff: false,
+    scriptMwndOpenAnimeForce: false,
+    keyWaitDisabled: true,
+    scriptFlag10: false,
+    scriptAutoMode: false,
+    msgAsyncMode: false,
+    msgAsyncModeOnce: false,
+    skipTriggerArmed: false,
+    mouseMoveByKeyDisabled: false,
+    messageHidden: false,
+    quakeStopped: false,
+    systemSkipDisabled: false,
+    cgTableDisabled: false,
+    scriptBgmFade: false,
+    scriptMsgBackDispOff: false,
+    scriptMouseCursorForceHidden: false,
+    lastKoeNo: -1,
+    lastKoeChar: -1,
+    scriptFont: undefined,
+    noSaveObjectIds: new Set(),
+    pcmEvents: new Map(),
+    saveTitle: '',
+    lastSelectionMessage: '',
+    pageAlreadyRead: false,
     inputSampled: false,
     readFlags: new Map(),
     pageReadFlags: [],
@@ -483,6 +594,9 @@ function makePlayerHarness(configOverrides = {}) {
     },
     renderObjects: async () => {
       calls.renderObjects++;
+    },
+    renderMessageObjects: async () => {
+      calls.renderMessageObjects++;
     },
     tickFrameActions: async () => {
       calls.tickFrameActions++;
@@ -775,4 +889,431 @@ test('global capture/free, page wait, frame tick and counter commands compose th
   // id == COUNTER.CNT (2) is out of range and must not start a counter.
   assert.equal(await cmd([40, -1, 2, 9]), 0, 'counter id == limit rejected');
   assert.equal(player.sceneCounters.has(2), false, 'rejected id leaves counters untouched');
+});
+
+// --- Shared VM -> real player-router bridge -----------------------------------
+
+function makePlayerVm(player, scenesByName, sceneNames, options = {}) {
+  const commandPaths = [];
+  const pack = {
+    sceneNames,
+    properties: [],
+    propertyNames: [],
+    commands: [],
+    commandNames: [],
+    commandScenes: [],
+    scene: (name) => scenesByName[name],
+  };
+  const vm = new SiglusVm(
+    pack,
+    {
+      command: async (command) => {
+        commandPaths.push(command.path.join('.'));
+        const result = await player.command(command);
+        if (result === undefined)
+          throw new Error(`Unsupported Siglus command ${command.path.join('.')}`);
+        return result;
+      },
+      property: (path, value) => {
+        const root = path[0];
+        if (root === undefined || root === 83 || (root >= 25 && root <= 35)) return undefined;
+        return player.property(path, value);
+      },
+      message: () => {},
+      trace: () => {},
+      resetStageForMenu: () => {},
+    },
+    new AbortController().signal,
+    options.menu,
+    options.flagCounts,
+  );
+  player.vm = vm;
+  return {vm, commandPaths, pack};
+}
+
+// --- VM globals/cur_call + player router/savepoint interaction ---------------
+
+test('VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 cmd:84 cmd:93 cmd:95 cmd:131 cmd:158 prop:26.-1.* prop:27.-1.* prop:83.2097152004.-1.* prop:83.2097152016)', async () => {
+  const {player, calls} = makePlayerHarness();
+  const specs = {
+    lineNo: {path: [158]},
+    sceneName: {path: [131]},
+    saveTitle: {path: [74]},
+    getSaveTitle: {path: [75]},
+    messageBoundary: {path: [84]},
+    nextMsg: {path: [93]},
+    asyncMsg: {path: [95]},
+    pagePause: {path: [13]},
+    ruby: {path: [61]},
+    selpoint: {path: [1]},
+    set27: {path: [27, 1]},
+    clear27: {path: [27, 10]},
+    set26: {path: [26, 1]},
+  };
+  const b = makeBuilder();
+  // Declarations: slot 4 intlist (size 3), slot 16 string scalar, others int.
+  const forms = Array.from({length: 17}, (_, index) =>
+    index === 4 ? 11 : index === 16 ? 20 : 10,
+  );
+  b.declSlots(forms, {4: 3});
+
+  b.code.push(0x01, ...vmI32(77)); // line marker for global 158
+  b.execInto(0, specs.lineNo.path, [], [], 10);
+  b.execInto(1, specs.sceneName.path, [], [], 20);
+  b.execInto(2, specs.saveTitle.path, vmPushStr(0), [20], 10);
+  b.execInto(3, specs.getSaveTitle.path, [], [], 20);
+  b.execInto(4, specs.messageBoundary.path, [], [], 10);
+  b.execInto(5, specs.nextMsg.path, [], [], 10);
+  b.execInto(6, specs.asyncMsg.path, [], [], 10);
+  b.execInto(7, specs.pagePause.path, [], [], 10);
+  b.execInto(8, specs.ruby.path, vmPushStr(1), [20], 10);
+
+  // Bank 27: consecutive set [27,1], single element write, element reads.
+  b.execVoid(
+    specs.set27.path,
+    [...vmPushInt(0), ...vmPushInt(10), ...vmPushInt(20), ...vmPushInt(30)],
+    [10, 10, 10, 10],
+  );
+  b.readInto(9, [27, -1, 2]);
+  b.assignInt([27, -1, 1], 99);
+  b.readInto(10, [27, -1, 1]);
+
+  // Bank 26: consecutive set [26,1], in-bounds element read.
+  b.execVoid(
+    specs.set26.path,
+    [...vmPushInt(0), ...vmPushInt(5), ...vmPushInt(6)],
+    [10, 10, 10],
+  );
+  b.readInto(11, [26, -1, 1]);
+
+  // cur_call local intlist at slot 4: in-bounds elements and size bound.
+  b.assignInt([83, 2097152004, -1, 0], 40);
+  b.assignInt([83, 2097152004, -1, 1], 41);
+  b.readInto(12, [83, 2097152004, -1, 0]);
+  b.readInto(13, [83, 2097152004, -1, 1]);
+  b.assignInt([83, 2097152004, -1, 3], 99);
+  b.readInto(14, [83, 2097152004, -1, 3]);
+
+  // cur_call string scalar at slot 16: default then store/read.
+  b.readInto(15, [83, 2097152016], 20);
+  b.assignStr([83, 2097152016], 1);
+  b.readInto(16, [83, 2097152016], 20);
+
+  // Real router selpoint (global 1) captures a real VM checkpoint.
+  b.execInto(17, specs.selpoint.path, [], [], 10);
+  // Clear bank 27 after capture so live state and captured checkpoint diverge.
+  b.execVoid(specs.clear27.path, [], []);
+  b.code.push(0x16);
+
+  const scene = vmScene('lane4_main', b.code, ['Chapter 7', 'ruby_text']);
+  const {vm, commandPaths} = makePlayerVm(player, {lane4_main: scene}, ['lane4_main']);
+  await vm.run('lane4_main', 0);
+
+  const got = (slot) => vm.globals.get(`25.-1.${slot}`);
+  assert.equal(got(0), 77, 'cmd 158 returns the VM line number');
+  assert.equal(got(1), 'lane4_main', 'cmd 131 returns the command scene');
+  assert.equal(got(2), 0, 'cmd 74 succeeds');
+  assert.equal(got(3), 'Chapter 7', 'cmd 75 reads the title stored by cmd 74');
+  assert.equal(got(4), 0, 'cmd 84 message-block boundary returns 0');
+  assert.equal(got(5), 0, 'cmd 93 next_msg boundary returns 0');
+  assert.equal(got(6), 0, 'cmd 95 async-message boundary returns 0');
+  assert.equal(got(7), 0, 'cmd 13 page pause returns 0');
+  assert.equal(got(8), 0, 'cmd 61 ruby returns 0');
+  assert.equal(got(9), 30, 'prop:27.-1.2 set via [27,1] reads back');
+  assert.equal(got(10), 99, 'prop:27.-1.1 single element write reads back');
+  assert.equal(got(11), 6, 'prop:26.-1.1 set via [26,1] reads back');
+  assert.equal(got(12), 40, 'prop:83.2097152004.-1.0 in-bounds element reads back');
+  assert.equal(got(13), 41, 'prop:83.2097152004.-1.1 in-bounds element reads back');
+  assert.equal(got(14), 0, 'prop:83.2097152004.-1.3 rejected by declared size 3');
+  assert.equal(got(15), '', 'prop:83.2097152016 string default is empty');
+  assert.equal(got(16), 'ruby_text', 'prop:83.2097152016 stores and reads the string');
+  assert.equal(got(17), 0, 'cmd 1 selpoint succeeds');
+
+  assert.deepEqual(calls.pageInput, [true], 'cmd 13 continues the message page');
+  assert.deepEqual(calls.annotate, ['ruby_text'], 'cmd 61 annotates the ruby text');
+  assert.equal(player.pendingText, true);
+  assert.equal(player.msgAsyncMode377, true, 'cmd 95 enables the async reveal byte');
+  assert.equal(player.saveTitle, 'Chapter 7');
+  assert.equal(
+    [...vm.globals.keys()].some((key) => key.startsWith('27.')),
+    false,
+    '[27,10] clears the live bank 27 keys',
+  );
+  assert.equal(
+    [...vm.globals.keys()].some((key) => key.startsWith('26.')),
+    true,
+    'bank 26 keys remain after clearing only bank 27',
+  );
+
+  // The captured checkpoint preserves VM globals/locals independently of the
+  // later live clear, and carries the player-visible title.
+  assert.equal(player.selectionSaves.length, 1);
+  const save = player.selectionSaves[0];
+  assert.equal(save.title, 'Chapter 7');
+  const savedGlobals = new Map(save.vm.globals);
+  assert.equal(savedGlobals.get('27.-1.2'), 30);
+  assert.equal(savedGlobals.get('26.-1.1'), 6);
+  assert.equal(savedGlobals.get('25.-1.0'), 77);
+  const frameLocals = new Map(save.vm.frames[0].locals);
+  assert.equal(frameLocals.get('83.2097152004.-1.0'), 40);
+  assert.equal(frameLocals.get('83.2097152016'), 'ruby_text');
+  assert.ok(commandPaths.includes('1'));
+  assert.ok(commandPaths.includes('131'));
+  assert.ok(commandPaths.includes('158'));
+});
+
+// --- Player router display/backlog/selection interactions --------------------
+
+test('router message window, ruby, face, backlog image, pen offset, title and selection state interact through real player/display state (cmd:8 cmd:61 cmd:72 cmd:74 cmd:75 cmd:114 cmd:151 cmd:162)', async () => {
+  const {player, display, calls, cmd} = makePlayerHarness();
+
+  // cmd 8 selects the message window, marks message objects dirty, renders.
+  player.messageObjectsDirty = false;
+  assert.equal(await cmd([8], [1]), 0);
+  assert.equal(display.windowIndex, 1);
+  assert.deepEqual(calls.selectMessageWindow, [1]);
+  assert.equal(calls.renderMessageObjects, 1);
+  assert.equal(player.messageObjectsDirty, true);
+
+  // cmd 61 annotates ruby and begins a message only when ruby is nonempty.
+  player.pendingText = false;
+  calls.annotate.length = 0;
+  assert.equal(await cmd([61], ['ruby alpha']), 0);
+  assert.equal(player.pendingText, true, 'nonempty ruby begins the message');
+  assert.deepEqual(calls.annotate, ['ruby alpha']);
+  player.pendingText = false;
+  assert.equal(await cmd([61], ['']), 0);
+  assert.equal(player.pendingText, false, 'empty ruby does not begin a message');
+  assert.deepEqual(calls.annotate, ['ruby alpha', '']);
+
+  // cmd 72 clears only the active window face and invokes display.clearFace.
+  display.windowIndex = 1;
+  player.messageFaces.set(1, new Map([[0, {name: 'active'}]]));
+  player.messageFaces.set(0, new Map([[0, {name: 'other'}]]));
+  calls.clearFace = 0;
+  assert.equal(await cmd([72]), 0);
+  assert.equal(player.messageFaces.has(1), false, 'active message face removed');
+  assert.equal(player.messageFaces.has(0), true, 'other window face retained');
+  assert.equal(calls.clearFace, 1, 'display.clearFace invoked');
+
+  // cmd 114 appends typed backlog image entries with explicit/default x.
+  player.backlog.length = 0;
+  assert.equal(await cmd([114], ['backlog.png', 12]), 0);
+  assert.equal(player.backlog.length, 1);
+  assert.deepEqual(player.backlog[0].text, [{text: '', image: 'backlog.png', imageX: 12}]);
+  assert.equal(await cmd([114], ['second.png']), 0);
+  assert.equal(player.backlog.length, 2);
+  assert.deepEqual(player.backlog[1].text, [{text: '', image: 'second.png', imageX: 0}]);
+
+  // cmd 151 maps no-arg/2-arg forms to reset/set pen offset, ignoring 1 arg.
+  calls.penOffset.length = 0;
+  assert.equal(await cmd([151]), 0);
+  assert.equal(await cmd([151], [10, -20]), 0);
+  assert.equal(await cmd([151], [5]), 0);
+  assert.deepEqual(calls.penOffset, [['reset'], ['set', 10, -20]]);
+
+  // cmd 74/75 title round-trip feeds the selection save title.
+  assert.equal(await cmd([74], ['Save Title']), 0);
+  assert.equal(player.saveTitle, 'Save Title');
+  assert.equal(await cmd([75]), 'Save Title');
+
+  // Real selbtn flow (cmd 76) sets lastSelectionMessage read by cmd 162.
+  assert.equal(await cmd([76], [0, 'Choice A', 1, 'Choice B', 1]), 1);
+  assert.equal(player.lastSelectionMessage, 'Choice B');
+  assert.deepEqual(calls.selectionFinish.at(-1), [1, true]);
+  assert.equal(await cmd([162]), 'Choice B');
+  assert.equal(await cmd([76], [0, 'First', 1, 'Second', 1]), 1);
+  assert.equal(await cmd([162]), 'Second');
+});
+
+// --- Input clear/next and frame_action start ---------------------------------
+
+test('input clear/next drive real mouse/key sampling and frame_action start records channel state (cmd:86.2 cmd:86.3 cmd:53.-1.*.1)', async () => {
+  // cmd 86.2 input.clear clears sampled keyboard edges and pending mouse input.
+  const {display, calls, cmd} = makePlayerHarness();
+  display.recordKeyInput({target: null, keyCode: 13, type: 'keydown'});
+  assert.equal(await cmd([24, 5]), 0, 'keylist.next samples the pending press');
+  assert.equal(display.virtualKeyState(13, 1), 1, 'sampled key press visible');
+  display.keys[0].pending.push(true);
+  assert.equal(await cmd([46, 8]), 0, 'mouse.next samples pending mouse press');
+  assert.equal(display.inputState(0, 6), 1, 'mouse is_down set');
+  display.keys[0].pending.push(false);
+  assert.equal(await cmd([86, 2]), 0, 'input.clear');
+  assert.equal(display.virtualKeyState(13, 1), 0, 'sampled key press cleared');
+  assert.equal(display.keys[0].pending.length, 0, 'pending mouse event cleared');
+  assert.equal(display.inputState(0, 5), 0, 'mouse down_up phase cleared');
+  assert.equal(calls.sampleInputNow, 0);
+
+  // cmd 86.3 input.next yields, samples real display input, marks inputSampled.
+  const {
+    player: player2,
+    display: display2,
+    calls: calls2,
+    cmd: cmd2,
+  } = makePlayerHarness();
+  player2.sampleInputNow = () => {
+    calls2.sampleInputNow++;
+    display2.sampleInput();
+  };
+  display2.recordKeyInput({target: null, keyCode: 13, type: 'keydown'});
+  assert.equal(display2.virtualKeyState(13, 1), 0, 'key press unsampled before 86.3');
+  assert.equal(await cmd2([86, 3]), 0);
+  assert.deepEqual(calls2.nextInput, [true], 'input.next forces a yield');
+  assert.equal(calls2.sampleInputNow, 1);
+  assert.equal(player2.inputSampled, true);
+  assert.equal(display2.virtualKeyState(13, 1), 1, '86.3 samples the key press edge');
+  assert.equal(display2.virtualKeyState(13, 6), 1, '86.3 samples key is_down');
+  display2.recordKeyInput({target: null, keyCode: 13, type: 'keyup'});
+  assert.equal(await cmd2([86, 3]), 0);
+  assert.equal(display2.virtualKeyState(13, 4), 1, 'key release sampled');
+  assert.equal(display2.virtualKeyState(13, 5), 1, 'down_up completes on release');
+  assert.equal(display2.virtualKeyState(13, 6), 0, 'key is_up after release');
+  assert.equal(await cmd2([86, 2]), 0);
+  assert.equal(display2.virtualKeyState(13, 4), 0, 'input.clear clears sampled release');
+
+  // cmd 53.-1.*.1 frame_action start stores path/command/args/timing.
+  const {player: player3, calls: calls3, cmd: cmd3} = makePlayerHarness();
+  player3.game.pack = {
+    commandNames: [],
+    commandScenes: [],
+    sceneNames: ['main'],
+    propertyNames: [],
+    scene: () => ({commandNames: ['frame_cb', 't_mwnd_btn_check']}),
+  };
+  assert.equal(await cmd3([53, -1, 6, 1], [-1, 'frame_cb', 7]), 0);
+  const active = player3.frameActions.get('53.-1.6');
+  assert.ok(active, 'frame action slot 6 registered');
+  assert.deepEqual(active.path, [53, -1, 6]);
+  assert.equal(active.command, 'frame_cb');
+  assert.deepEqual(active.args, [7]);
+  assert.equal(active.endTime, -1);
+  assert.equal(active.realTime, false);
+  assert.equal(player3.frameActionCounters.has('53.-1.6'), true);
+  assert.equal(await cmd3([53, -1, 7, 3], [-1, 'frame_cb']), 0);
+  assert.equal(player3.frameActions.get('53.-1.7').realTime, true);
+
+  // Message pointer watcher uses the same 53.-1.*.1 release, without starting a
+  // frame action, and 53.-1.*.2 releases it when the channel matches.
+  assert.equal(await cmd3([53, -1, 5, 1], [-1, 't_mwnd_btn_check']), 0);
+  assert.deepEqual(player3.messagePointerAction, {
+    channel: 5,
+    scene: 'main',
+    command: 't_mwnd_btn_check',
+  });
+  assert.equal(player3.messagePointerChanged, true);
+  assert.equal(player3.frameActions.has('53.-1.5'), false);
+  assert.equal(await cmd3([53, -1, 5, 2]), 0);
+  assert.equal(player3.messagePointerAction, undefined);
+  assert.equal(player3.messagePointerChanged, false);
+  assert.equal(calls3.penOffset.length, 0);
+});
+
+// --- Pointer root + cursor idle tracking -------------------------------------
+
+test('mouse pointer y root 46.1 drives cursor idle tracking on y-axis moves (cmd:46.1 cmd:46.0)', async () => {
+  const {player, display, cmd} = makePlayerHarness({
+    'CONFIG.MOUSE_CURSOR_HIDE_ONOFF': '1',
+    'CONFIG.MOUSE_CURSOR_HIDE_TIME': '5000',
+  });
+  player.mouseCursorTable = {count: 2, def: 0, entries: new Map(), speeds: new Map()};
+  display.pointer = [100, 200];
+  assert.equal(await cmd([46, 1]), 200, 'root 46.1 reads pointer y');
+  assert.equal(await cmd([46, 0]), 100, 'root 46.0 reads pointer x');
+  updateMouseCursor(player, 1000);
+  assert.equal(player.mouseCursorLastMoveAt, 1000);
+  assert.deepEqual(player.mouseCursorLastPointer, [100, 200]);
+  display.pointer = [100, 201];
+  assert.equal(await cmd([46, 1]), 201, 'root 46.1 observes the moved pointer y');
+  updateMouseCursor(player, 1200);
+  assert.equal(player.mouseCursorLastMoveAt, 1200, 'y-only movement resets lastMoveAt');
+  assert.deepEqual(player.mouseCursorLastPointer, [100, 201]);
+  updateMouseCursor(player, 6199);
+  assert.notEqual(display.stage.style.cursor, 'none', '4999ms idle is below hide time');
+  updateMouseCursor(player, 6200);
+  assert.equal(display.stage.style.cursor, 'none', '5000ms idle hides the cursor');
+});
+
+// --- VM return (cmd:3) and jump (cmd:4) across player router scenes ----------
+
+test('VM return/jump control flow reloads scenes and routes title/ruby through the player (cmd:3 cmd:4 cmd:61 cmd:74)', async () => {
+  // cmd 4: jump with explicit entry binds parameters and replaces the frame.
+  const jumpSpec = {path: [4], args: ['target', 1, 777], named: []};
+  const {player: playerA, calls: callsA} = makePlayerHarness();
+  const targetA0 = makeBuilder();
+  targetA0.execVoid([74], vmPushStr(0), [20]);
+  targetA0.execVoid([61], vmPushStr(1), [20]);
+  targetA0.code.push(0x16);
+  const targetA1 = makeBuilder();
+  targetA1.readInto(3, [83, 0, -1, 0]);
+  targetA1.execVoid([74], vmPushStr(2), [20]);
+  targetA1.execVoid([61], vmPushStr(3), [20]);
+  targetA1.code.push(0x16);
+  const targetA = vmScene(
+    'targetA',
+    [...targetA0.code, ...targetA1.code],
+    ['zero_title', 'zero_ruby', 'one_title', 'one_ruby'],
+    [0, targetA0.code.length],
+  );
+  const mainJump = makeBuilder();
+  mainJump.execInto(2, jumpSpec.path, [...vmPushStr(0), ...vmPushInt(1), ...vmPushInt(777)], [20, 10, 10], 10);
+  mainJump.assignInt([25, -1, 1], 111); // tail must never execute after jump
+  mainJump.code.push(0x16);
+  const mainScene = vmScene('mainJump', mainJump.code, ['targetA'], [0]);
+  const runA = makePlayerVm(playerA, {mainJump: mainScene, targetA}, ['mainJump', 'targetA']);
+  await runA.vm.run('mainJump', 0);
+  assert.equal(runA.vm.globals.get('25.-1.3'), 777, 'jump binds the int parameter');
+  assert.equal(runA.vm.globals.has('25.-1.1'), false, 'tail after cmd 4 never runs');
+  assert.equal(playerA.saveTitle, 'one_title');
+  assert.deepEqual(callsA.annotate, ['one_ruby']);
+  assert.equal(runA.commandPaths.includes('4'), false, 'cmd 4 is handled by the VM');
+
+  // cmd 4 scene-only form defaults entry to 0.
+  const {player: playerB, calls: callsB} = makePlayerHarness();
+  const targetB0 = makeBuilder();
+  targetB0.execVoid([74], vmPushStr(0), [20]);
+  targetB0.execVoid([61], vmPushStr(1), [20]);
+  targetB0.assignInt([25, -1, 4], 222);
+  targetB0.code.push(0x16);
+  const targetB1 = makeBuilder();
+  targetB1.execVoid([61], vmPushStr(2), [20]);
+  targetB1.code.push(0x16);
+  const targetB = vmScene(
+    'targetB',
+    [...targetB0.code, ...targetB1.code],
+    ['zero_title', 'zero_ruby', 'one_ruby'],
+    [0, targetB0.code.length],
+  );
+  const mainZero = makeBuilder();
+  mainZero.execInto(5, jumpSpec.path, vmPushStr(0), [20], 10);
+  mainZero.code.push(0x16);
+  const mainZeroScene = vmScene('mainZero', mainZero.code, ['targetB'], [0]);
+  const runB = makePlayerVm(playerB, {mainZero: mainZeroScene, targetB}, ['mainZero', 'targetB']);
+  await runB.vm.run('mainZero', 0);
+  assert.equal(playerB.saveTitle, 'zero_title');
+  assert.deepEqual(callsB.annotate, ['zero_ruby']);
+  assert.equal(runB.vm.globals.get('25.-1.4'), 222, 'omitted entry defaults to 0');
+
+  // cmd 3 form 0 returns to the configured menu scene/entry through the router.
+  const returnSpec = {path: [3], args: [], named: []};
+  const {player: playerC, calls: callsC} = makePlayerHarness();
+  const menuBuilder = makeBuilder();
+  menuBuilder.execVoid([74], vmPushStr(0), [20]);
+  menuBuilder.execVoid([61], vmPushStr(1), [20]);
+  menuBuilder.assignInt([25, -1, 6], 333);
+  menuBuilder.code.push(0x16);
+  const menu = vmScene('menu', menuBuilder.code, ['menu_title', 'menu_ruby'], [0, 0]);
+  const callerBuilder = makeBuilder();
+  callerBuilder.code.push(...vmElm(...returnSpec.path), ...vmCmd(0, [], [], 0));
+  callerBuilder.assignInt([25, -1, 7], 999); // tail after return must never execute
+  callerBuilder.code.push(0x16);
+  const caller = vmScene('caller', callerBuilder.code, [], [0]);
+  const runC = makePlayerVm(playerC, {caller, menu}, ['caller', 'menu'], {
+    menu: {scene: 'menu', entry: 0},
+  });
+  await runC.vm.run('caller', 0);
+  assert.equal(playerC.saveTitle, 'menu_title');
+  assert.deepEqual(callsC.annotate, ['menu_ruby']);
+  assert.equal(runC.vm.globals.get('25.-1.6'), 333, 'menu entry executed');
+  assert.equal(runC.vm.globals.has('25.-1.7'), false, 'caller tail after cmd 3 dropped');
+  assert.equal(runC.commandPaths.includes('3'), false, 'cmd 3 is handled by the VM');
 });
