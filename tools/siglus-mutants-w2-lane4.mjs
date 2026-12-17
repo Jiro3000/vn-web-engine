@@ -293,4 +293,149 @@ export const W2_LANE4_MUTANTS = [
     target: '        case 91:\n          font.bold = undefined;\n          return 0;',
     replacement: '        case 91:\n          return 0;',
   },
+  {
+    id: 'w2l4s3.excall-font-shadow-set-zero',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:65.13.93 EXCALL.set_font_shadow must store the supplied shadow value (op 93), not force zero',
+    target: '        case 93:\n          font.shadow = n(0) | 0;\n          return 0;',
+    replacement: '        case 93:\n          font.shadow = 0;\n          return 0;',
+  },
+  {
+    id: 'w2l4s3.excall-font-shadow-init-dropped',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:65.13.94 EXCALL.init_font_shadow must clear systemFont.shadow back to undefined, not keep the prior override',
+    target: '        case 94:\n          font.shadow = undefined;\n          return 0;',
+    replacement: '        case 94:\n          return 0;',
+  },
+  {
+    id: 'w2l4s3.excall-joypad-override-set-zero',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:65.13.98 EXCALL.set_joypad_mode_override must store the supplied override value, not always zero',
+    target: 'state.excallJoypadModeOverride = operation === 98 ? n(0) | 0 : -1;',
+    replacement: 'state.excallJoypadModeOverride = operation === 98 ? 0 : -1;',
+  },
+  {
+    id: 'w2l4s3.excall-joypad-override-reset-dropped',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:65.13.99 EXCALL.init_joypad_mode_override must reset the override to -1, not leave the stored value',
+    target: 'if (operation === 98 || operation === 99) {',
+    replacement: 'if (operation === 98) {',
+  },
+  {
+    id: 'w2l4s3.excall-counter-get-redirected',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:65.6.-1.*.1 cmd:65.6.-1.0.1 cmd:65.6.-1.2.1 EXCALL counter get (operation 1) must read the elapsed counter value, not reset it',
+    target: '      return state.counter(state.systemCounters, id, operation, args);',
+    replacement:
+      '      return state.counter(state.systemCounters, id, operation === 1 ? 2 : operation, args);',
+  },
+  {
+    id: 'w2l4s3.excall-counter-start-redirected',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:65.6.-1.*.3 cmd:65.6.-1.0.3 cmd:65.6.-1.2.3 EXCALL counter start (operation 3) must start the counter, not reset it',
+    target:
+      '      if (state.excallAllocated === false) return 0;\n      const id = path[3]! | 0;\n      const operation = path[4]!;',
+    replacement:
+      '      if (state.excallAllocated === false) return 0;\n      const id = path[3]! | 0;\n      const operation = path[4] === 3 ? 2 : path[4]!;',
+  },
+  {
+    id: 'w2l4s3.selbtn-cancelable-inverted',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:76 global.selbtn must keep cancelable=false; a disabled-only choice list must return -1 without opening the selection UI',
+    target: 'return state.runSelbtn(command, root === 77);',
+    replacement: 'return state.runSelbtn(command, root === 76);',
+  },
+  {
+    id: 'w2l4s3.cgtable-look-percent-denominator',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:78.6 cgtable.get_look_percent must divide viewed rows by the table row count, not row count plus one',
+    target:
+      '      return Math.max(1, Math.trunc(Math.imul(viewed, 100) / flags.length));',
+    replacement:
+      '      return Math.max(1, Math.trunc(Math.imul(viewed, 100) / (flags.length + 1)));',
+  },
+  {
+    id: 'w2l4s3.cgtable-set-all-zero',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:78.9 cgtable.set_all_flag_value must store the supplied value into every row flag, not zero',
+    target:
+      '        if (flagNo !== undefined && flagNo >= 0 && flagNo < count) state.cgFlags.set(flagNo, value);',
+    replacement:
+      '        if (flagNo !== undefined && flagNo >= 0 && flagNo < count) state.cgFlags.set(flagNo, 0);',
+  },
+  {
+    id: 'w2l4s3.mask-x-y-axis-swapped',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: AREA,
+    description:
+      'prop:135.-1.*.4 prop:135.-1.1.4 prop:135.-1.2.4 global.mask[].x must address the x offset, not swap x and y',
+    target: "    const axis = path[3] === 4 ? 'x' : 'y';",
+    replacement: "    const axis = path[3] === 4 ? 'y' : 'x';",
+  },
+  {
+    id: 'w2l4s3.mouse-clear-drops-mouse-state',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:46.4 mouse.clear must clear mouse button edges/wheel through display.clearMouseInput, not clear keyboard state',
+    target: '    state.display.clearMouseInput();',
+    replacement: '    state.display.clearKeyInput();',
+  },
+  {
+    id: 'w2l4s3.mouse-angle-zero',
+    file: 'src/engines/siglus/input-state.ts',
+    area: AREA,
+    description:
+      'cmd:46.7.0 mouse button op 0 must return the flick angle mapping (1800 unset, 900 at 90 degrees), not zero',
+    target:
+      '      return Math.trunc((180 - ((key.flick?.angle ?? 0) / Math.fround(Math.PI)) * 180) * 10);',
+    replacement: '      return 0;',
+  },
+  {
+    id: 'w2l4s3.mouse-on-down-inverted',
+    file: 'src/engines/siglus/input-state.ts',
+    area: AREA,
+    description:
+      'cmd:46.7.1 mouse button op 1 must report the on_down edge, not the on_up edge',
+    target: '      return Number(key.edge === true);',
+    replacement: '      return Number(key.edge === false);',
+  },
+  {
+    id: 'w2l4s3.mouse-flick-active-zero',
+    file: 'src/engines/siglus/input-state.ts',
+    area: AREA,
+    description:
+      'cmd:46.7.10 mouse button op 10 must report the flickActive flag set by the mm/s threshold, not zero',
+    target: '      return Number(key.flickActive ?? false);',
+    replacement: '      return 0;',
+  },
+  {
+    id: 'w2l4s3.mouse-flick-op14-swapped',
+    file: 'src/engines/siglus/input-state.ts',
+    area: AREA,
+    description:
+      'cmd:46.7.14 mouse button op 14 must return pixelsPerSecond flick velocity, not millimetresPerSecond',
+    target:
+      '      const value = Math.trunc(\n        (command === 14 ? key.flick?.pixelsPerSecond : key.flick?.millimetresPerSecond) ?? 0,\n      );',
+    replacement:
+      '      const value = Math.trunc(\n        (command === 14 ? key.flick?.millimetresPerSecond : key.flick?.pixelsPerSecond) ?? 0,\n      );',
+  },
 ];

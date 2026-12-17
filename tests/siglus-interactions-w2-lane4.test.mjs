@@ -11,6 +11,9 @@ import test from 'node:test';
 import {SiglusAudio} from '../dist/engines/siglus/audio.js';
 import {SiglusDisplay} from '../dist/engines/siglus/display.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
+import {SiglusJoypad} from '../dist/engines/siglus/joypad.js';
+import {createSiglusMouseKeyState} from '../dist/engines/siglus/input-state.js';
+import {measureSiglusFlick} from '../dist/engines/siglus/flick.js';
 import {SiglusVm} from '../dist/engines/siglus/vm.js';
 import {SiglusScenePack} from '../dist/formats/siglus/scene-pack.js';
 import {decodeOwp, ovkIndex, readOvk} from '../dist/formats/siglus/sound.js';
@@ -1355,4 +1358,375 @@ test('anchor:decoder.ovk voice bank and anchor:decoder.owp OWP effect decode end
   assert.equal(audio.channelLevel('voice'), 255);
   audio.stop('voice', 0);
   assert.equal(audio.channelState('voice'), 0);
+});
+
+// --- Wave 2 lane 4 slice 3: EXCALL script/counter, selbtn, cgtable, masks,
+// screen effect init, SE check/play, mouse input and joypad release state ----
+
+test('EXCALL shadow font, joypad override and counter start/get compose through real router/cursor-shortcuts/joypad state (cmd:65.13.93 cmd:65.13.94 cmd:65.13.98 cmd:65.13.99 cmd:65.6.-1.*.1 cmd:65.6.-1.*.3)', async (t) => {
+  let now = 3000;
+  t.mock.method(performance, 'now', () => now);
+  const {player, cmd} = makeHarness({'JOYPAD.ALLOW_JOYPAD_MODE': '0'});
+  player.joypad = new SiglusJoypad();
+
+  // EXCALL.script font shadow override: set (93), query (95), init (94).
+  assert.equal(await cmd([65, 13, 95]), -1, 'shadow defaults to -1');
+  assert.equal(await cmd([65, 13, 87], ['ShadowFont']), 0);
+  assert.equal(await cmd([65, 13, 90], [4]), 0);
+  assert.equal(await cmd([65, 13, 93], [7]), 0);
+  assert.equal(await cmd([65, 13, 95]), 7, 'set_font_shadow stores the supplied value');
+  assert.equal(await cmd([65, 13, 88]), 'ShadowFont');
+  assert.equal(await cmd([65, 13, 92]), 4);
+  assert.equal(await cmd([65, 13, 94]), 0);
+  assert.equal(await cmd([65, 13, 95]), -1, 'init_font_shadow resets the shadow override');
+  assert.equal(await cmd([65, 13, 88]), 'ShadowFont', 'init_font_shadow leaves the name intact');
+  assert.equal(await cmd([65, 13, 92]), 4, 'init_font_shadow leaves bold intact');
+
+  // EXCALL joypad-mode override (98 set / 99 reset) drives real
+  // cursor-shortcuts joypadModeActive under an active system call.
+  player.joypad.active = true;
+  player.systemCallDepth = 1;
+  assert.equal(await cmd([65, 13, 100]), -1);
+  assert.equal(player.joypadModeActive(), false, 'default config level 0 disables joypad mode');
+  assert.equal(await cmd([65, 13, 98], [1]), 0);
+  assert.equal(await cmd([65, 13, 100]), 1);
+  assert.equal(player.joypadModeActive(), true, 'EXCALL override 1 enables joypad mode');
+  assert.equal(await cmd([65, 13, 99]), 0);
+  assert.equal(await cmd([65, 13, 100]), -1);
+  assert.equal(player.joypadModeActive(), false, 'override reset restores config gating');
+  assert.equal(await cmd([65, 13, 98], [0]), 0);
+  assert.equal(player.joypadModeActive(), false, 'EXCALL override 0 forces joypad mode off');
+
+  // EXCALL counter start (op 3) and get (op 1) through concrete wildcard slots.
+  assert.equal(await cmd([65, 4]), 0);
+  assert.equal(player.excallAllocated, true);
+  player.systemCounters.clear();
+  assert.equal(await cmd([65, 6, -1, 0, 3]), 0);
+  assert.deepEqual(player.systemCounters.get(0), {start: 3000, from: 0});
+  assert.equal(await cmd([65, 6, -1, 0, 1]), 0);
+  now = 3250;
+  assert.equal(await cmd([65, 6, -1, 0, 1]), 250, 'start then get elapsed counter value');
+  assert.equal(await cmd([65, 6, -1, 2, 3]), 0);
+  now = 3750;
+  assert.equal(await cmd([65, 6, -1, 2, 1]), 500);
+  assert.equal(await cmd([65, 6, -1, 0, 1]), 750);
+  assert.equal(await cmd([65, 6, -1, 0, 2]), 0);
+  assert.equal(player.systemCounters.has(0), false);
+  assert.equal(await cmd([65, 6, -1, 0, 1]), 0);
+  assert.equal(await cmd([65, 6, -1, 0, 3]), 0);
+  now = 4250;
+  assert.equal(await cmd([65, 6, -1, 0, 1]), 500);
+});
+
+test('screen effect init and end_layer property compose with real screen-effects/display aggregates (cmd:70.31.-1.*.30 prop:70.31.-1.*.34)', async (t) => {
+  t.mock.method(performance, 'now', () => 7000);
+  const {player, display, cmd} = makeHarness();
+  const applied = [];
+  const ranged = [];
+  display.setScreenEffect = (agg) => applied.push(agg);
+  display.setRangedEffects = (effects, message) => ranged.push({effects, message: message(0)});
+
+  assert.equal(player.property([70, 31, -1, 1, 33]), -2147483648);
+  assert.equal(player.property([70, 31, -1, 1, 34]), 2147483647);
+  assert.equal(player.property([70, 31, -1, 1, 34], 500), 500);
+  assert.equal(player.property([70, 31, -1, 1, 34]), 500);
+  assert.equal(player.property([70, 31, -1, 2, 34]), 2147483647, 'sibling slot default');
+  assert.equal(player.property([70, 31, -1, 2, 34], -300), -300);
+  assert.equal(player.property([70, 31, -1, 2, 34]), -300, 'raw signed layer prop stores unclamped');
+
+  assert.equal(player.property([70, 31, -1, 0, 5], 40), 40);
+  assert.equal(player.property([70, 31, -1, 1, 5], 200), 200);
+  assert.equal(player.stageEffects.get('70.0').props.get(5), 40);
+  assert.equal(player.stageEffects.get('70.1').props.get(5), 200);
+  assert.equal(await cmd([70, 31, -1, 1, 14, 0], [100, 1000, 0, 0]), 0);
+  assert.equal(player.stageEffects.get('70.1').props.get(0), 100);
+  assert.equal(player.stageEffects.get('70.1').events.has(14), true);
+
+  assert.equal(await cmd([70, 31, -1, 1, 30]), 0);
+  assert.equal(player.stageEffects.get('70.1').props.size, 0, 'init clears slot properties');
+  assert.equal(player.stageEffects.get('70.1').events.size, 0, 'init clears slot intEvents');
+  assert.equal(player.property([70, 31, -1, 1, 34]), 2147483647, 'init restores end_layer default');
+  assert.equal(player.property([70, 31, -1, 1, 33]), -2147483648);
+  assert.equal(player.stageEffects.get('70.0').props.get(5), 40, 'sibling slot untouched');
+  assert.equal(applied.at(-1).bright, 40, 'screen aggregate shows only the sibling bright effect');
+  assert.equal(ranged.at(-1).message[0], 200, 'message layer resolver remains wired');
+});
+
+test('cgtable set_all and look-percent compose with real CGTABLE parsing and localStorage persistence (cmd:78.9 cmd:78.6)', async () => {
+  const rows = [
+    ['CG_A', 0],
+    ['CG_B', 1],
+    ['CG_C', 2],
+    ['CG_D', 3],
+  ];
+  const bytes = new Uint8Array(32 + rows.length * 36);
+  const view = new DataView(bytes.buffer);
+  const encoder = new TextEncoder();
+  bytes.set(encoder.encode('CGTABLE'));
+  view.setInt32(16, rows.length, true);
+  for (const [index, [name, flag]] of rows.entries()) {
+    bytes.set(encoder.encode(name), 32 + index * 36);
+    view.setInt32(64 + index * 36, flag, true);
+  }
+  const {player, cmd} = makeHarness({
+    CGTABLE_FILE: '"table.cgm"',
+    CGTABLE_FLAG_CNT: '32',
+  });
+  player.game.files.set('dat/table.cgm', {
+    size: bytes.length,
+    read: async () => bytes,
+  });
+
+  await withLocalStorage(async (store) => {
+    assert.equal(await cmd([78, 9], [1]), 0);
+    assert.equal(await cmd([78, 5]), 4);
+    assert.equal(await cmd([78, 6]), 100, 'all four rows viewed is 100 percent');
+    assert.deepEqual(
+      new Map(JSON.parse(store.get('w2-lane4-vm-router:cgtable') ?? '[]')),
+      new Map([
+        [0, 1],
+        [1, 1],
+        [2, 1],
+        [3, 1],
+      ]),
+    );
+    assert.equal(await cmd([78, 9], [0]), 0);
+    assert.equal(await cmd([78, 6]), 0);
+    assert.equal(await cmd([78, 3], ['CG_A', 1]), 0);
+    assert.equal(await cmd([78, 6]), 25, 'one of four viewed rounds to 25 percent');
+    assert.equal(await cmd([78, 3], ['CG_B', 2]), 0);
+    assert.equal(await cmd([78, 6]), 25, 'raw value 2 is not counted as viewed');
+    assert.equal(await cmd([78, 2], ['CG_B']), 2);
+    assert.equal(await cmd([78, 3], ['CG_B', 1]), 0);
+    assert.equal(await cmd([78, 6]), 50, 'two of four viewed is 50 percent');
+    assert.equal(await cmd([78, 2], ['CG_B']), 1);
+  });
+});
+
+test('mask x offset property and x_eve command share real display mask state and save snapshot (prop:135.-1.*.4 cmd:135.-1.*.2.3)', async (t) => {
+  t.mock.method(performance, 'now', () => 4000);
+  const {player, display, cmd} = makeHarness({'MASK.CNT': '4'});
+
+  player.objectsDirty = false;
+  assert.equal(player.property([135, -1, 1, 4], 33), 33);
+  assert.equal(display.objectMasks.get(1).x, 33);
+  assert.equal(player.objectsDirty, true);
+  assert.equal(player.property([135, -1, 1, 4]), 33);
+  assert.equal(player.property([135, -1, 1, 5], 44), 44);
+  assert.equal(player.property([135, -1, 1, 5]), 44);
+  assert.equal(player.property([135, -1, 1, 4]), 33, 'x and y offsets stay independent');
+  assert.equal(player.property([135, -1, 2, 4], 55), 55);
+  assert.equal(display.objectMasks.get(2).x, 55);
+
+  const saved = display.saveObjectMasks();
+  assert.ok(saved.some(([slot, entry]) => slot === 1 && entry.x === 33 && entry.y === 44));
+  assert.ok(saved.some(([slot, entry]) => slot === 2 && entry.x === 55));
+  assert.equal(player.property([135, -1, 9, 4], 77), 0, 'out-of-range slot rejected');
+  assert.equal(display.objectMasks.has(9), false);
+
+  player.objectsDirty = false;
+  assert.equal(await cmd([135, -1, 1, 2, 0], [100, 500, 0, 0]), 0);
+  assert.equal(player.maskEvents.get('1.x').from, 33, 'x_eve starts from the property offset');
+  assert.equal(player.maskEvents.get('1.x').target, 100);
+  assert.equal(display.objectMasks.get(1).x, 100);
+  assert.equal(player.objectsDirty, true);
+  assert.equal(await cmd([135, -1, 1, 2, 3]), 0);
+  assert.equal(player.maskEvents.has('1.x'), false);
+  assert.equal(player.property([135, -1, 1, 4]), 100);
+});
+
+test('selbtn choice resolves through real router/player config, namae expansion and read-flag persistence (cmd:76)', async () => {
+  const {player, display, audio, cmd} = makeHarness({
+    'SE.000': '"hover"',
+    'SE.001': '"decide"',
+    'SE.002': '"cancel"',
+  });
+  const calls = [];
+  const sounds = [];
+  audio.effectStart = (channel, name) => sounds.push([channel, name]);
+  display.showSelectionButtons = async (call, onChoose, onHover) => {
+    calls.push(call);
+    onHover?.();
+    const enabled = call.items.filter((item) => item.dispFlag === 1).length;
+    onChoose(enabled >= 2 ? 1 : enabled === 1 ? 0 : -1);
+  };
+  display.finishSelectionButtons = async (chosen, animate) => {
+    calls.push({finished: chosen, animate});
+  };
+  display.clearSelectionButtons = () => {};
+
+  await withLocalStorage(async (store) => {
+    player.namaeValues.set(0, 'Alice');
+    player.skip = true;
+    const chosen = await cmd([76], ['％Ａ', 1, 'Opt B', 1], [], {readFlag: 7});
+    assert.equal(chosen, 1);
+    assert.equal(player.lastSelectionMessage, 'Opt B');
+    assert.equal(player.skip, false);
+    assert.equal(calls[0].items[0].text, 'Alice', 'choice text expands the namae token');
+    assert.deepEqual(sounds, [
+      ['se', 'hover'],
+      ['se', 'decide'],
+    ]);
+    assert.equal(player.readFlags.get('main').has(7), true);
+    assert.equal(
+      store.get('w2-lane4-vm-router:read'),
+      JSON.stringify([['main', [7]]]),
+    );
+    assert.equal(calls.at(-1).finished, 1);
+
+    const callCount = calls.length;
+    const disabled = await cmd([76], ['Disabled', 2]);
+    assert.equal(disabled, -1);
+    assert.equal(calls.length, callCount, 'disabled-only selbtn never opens the selection UI');
+    assert.equal(player.lastSelectionMessage, 'Opt B', 'disabled-only early reject keeps prior choice');
+  });
+});
+
+test('mouse clear/next, pointer coordinates, button edges and flick ops compose through real router/display input state (cmd:46.4 cmd:46.7.0 cmd:46.7.1 cmd:46.7.10 cmd:46.7.14)', async (t) => {
+  t.mock.method(performance, 'now', () => 1000);
+  const {display, cmd} = makeHarness();
+  display.keys = [createSiglusMouseKeyState(), createSiglusMouseKeyState()];
+  display.pointer = [120, 240];
+  display.wheelDelta = 0;
+  display.sampledWheel = 0;
+  display.buttonPointers = new Map();
+
+  assert.equal(await cmd([46, 0]), 120);
+  assert.equal(await cmd([46, 1]), 240);
+  assert.equal(await cmd([46, 7, 0]), 1800, 'unset flick angle returns 1800');
+
+  display.keys[0].pending.push(true);
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([46, 7, 1]), 1, 'left on_down after mouse.next');
+  assert.equal(await cmd([46, 7, 6]), 1);
+  assert.equal(await cmd([46, 7, 7]), 0);
+  assert.equal(await cmd([46, 7, 10]), 0, 'no flick measurement yet');
+  assert.equal(await cmd([46, 6, 6]), 0, 'right button bank stays independent');
+
+  const measurement = measureSiglusFlick(100, 0, 100);
+  assert.ok(measurement.millimetresPerSecond >= 180);
+  assert.equal(Math.trunc(measurement.pixelsPerSecond), 1000);
+  display.keys[0].pending.push(measurement);
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([46, 7, 4]), 1, 'left on_up release edge');
+  assert.equal(await cmd([46, 7, 5]), 1, 'down_up phase completed');
+  assert.equal(await cmd([46, 7, 10]), 1, 'flickActive from the mm/s threshold');
+  assert.equal(await cmd([46, 7, 14]), 1000, 'pixelsPerSecond flick velocity');
+  assert.equal(await cmd([46, 7, 0]), 900, '90 degree flick angle maps to 900');
+
+  display.keys[0].pending.push(true);
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([46, 7, 1]), 1);
+  display.wheelDelta = 77;
+  assert.equal(await cmd([46, 4]), 0);
+  assert.equal(await cmd([46, 7, 1]), 0, 'mouse.clear drops the on_down edge');
+  assert.equal(await cmd([46, 7, 4]), 0);
+  assert.equal(await cmd([46, 7, 5]), 0);
+  assert.equal(await cmd([46, 7, 6]), 1, 'mouse.clear keeps the physical down flag');
+  assert.deepEqual(display.keys[0].pending, []);
+  assert.equal(display.wheelDelta, 0);
+  assert.equal(display.sampledWheel, 0);
+  assert.equal(await cmd([46, 5]), 0);
+});
+
+test('SE play_wait and SE check compose through real router/player config and audio lifecycle state (cmd:45.9 cmd:45.11)', async () => {
+  const {player, audio, cmd} = makeHarness({
+    'SE.005': '"hilite"',
+    'SE.006': '"confirm"',
+  });
+  const effects = [];
+  let seState = 0;
+  audio.effectStart = (channel, name) => {
+    effects.push([channel, name]);
+    seState = 1;
+  };
+  audio.channelState = (channel) => {
+    assert.equal(channel, 'se');
+    return seState;
+  };
+  assert.equal(await cmd([45, 11]), 0);
+  assert.equal(await cmd([45, 9], [5]), 0);
+  assert.deepEqual(effects, [['se', 'hilite']], '45.9 plays the configured SE id');
+  assert.equal(await cmd([45, 11]), 1, '45.11 reports the busy SE channel');
+  seState = 2;
+  assert.equal(await cmd([45, 11]), 2);
+  seState = 0;
+  assert.equal(await cmd([45, 11]), 0);
+
+  effects.length = 0;
+  assert.equal(await cmd([45, 9], [-1]), 0, 'negative SE id is silent');
+  assert.deepEqual(effects, []);
+  assert.equal(await cmd([45, 9], [6]), 0);
+  assert.deepEqual(effects, [['se', 'confirm']]);
+  assert.equal(await cmd([45, 11]), 1);
+});
+
+test('joypad released-cycle flag and analog/trigger state compose through real SiglusJoypad sampling (cmd:188.0.-1.*.5)', async (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const {player, cmd} = makeHarness();
+  player.joypad = new SiglusJoypad();
+  const buttons = Array.from({length: 16}, () => ({pressed: false, value: 0}));
+  const pad = {mapping: 'standard', buttons, axes: [0, 0, 0, 0]};
+  const op = (code, operation) => cmd([188, 0, -1, code, operation]);
+
+  player.joypad.sample(pad);
+  assert.equal(await op(4, 5), 0);
+  assert.equal(await op(4, 6), 0);
+  buttons[0] = {pressed: true, value: 1};
+  player.joypad.sample(pad);
+  assert.equal(await op(4, 1), 1, 'pad A press edge');
+  assert.equal(await op(4, 5), 0, 'held button is not a completed release cycle');
+  now = 1100;
+  player.joypad.sample(pad);
+  assert.equal(await op(4, 5), 0, 'still held across samples');
+  buttons[0] = {pressed: false, value: 0};
+  now = 1200;
+  player.joypad.sample(pad);
+  assert.equal(await op(4, 4), 1, 'released edge');
+  assert.equal(await op(4, 5), 1, 'press-cycle completed flag op5');
+  assert.equal(await op(5, 5), 0, 'other code stays clear');
+  now = 1300;
+  player.joypad.sample(pad);
+  assert.equal(await op(4, 5), 0, 'next sample clears the released flag');
+
+  pad.axes = [0.25, -0.25, 0, 0];
+  buttons[6] = {pressed: false, value: 0.5};
+  player.joypad.sample(pad);
+  assert.equal(await cmd([188, 1, 0]), 8192);
+  assert.equal(await cmd([188, 1, 1]), -8192);
+  assert.equal(await cmd([188, 3, 0]), 128);
+});
+
+test('story counter start_frame_loop_real wraps through direct and stage alias paths with real player counters (cmd:40.-1.*.13)', async (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const {player, cmd} = makeHarness({'COUNTER.CNT': '16'});
+
+  assert.equal(await cmd([40, -1, 0, 13], [10, 20, 1000]), 0);
+  assert.deepEqual(player.sceneCounters.get(0), {
+    start: 1000,
+    from: 10,
+    range: {to: 20, duration: 1000, loop: true},
+  });
+  now = 1250;
+  assert.equal(await cmd([40, -1, 0, 1]), 12);
+  now = 3500;
+  assert.equal(await cmd([40, -1, 0, 1]), 15, 'loop mode wraps instead of clamping at 20');
+
+  now = 4000;
+  assert.equal(await cmd([65, -1, 0, 6, -1, 1, 13], [0, 100, 1000]), 0);
+  assert.deepEqual(player.sceneCounters.get(1), {
+    start: 4000,
+    from: 0,
+    range: {to: 100, duration: 1000, loop: true},
+  });
+  now = 4500;
+  assert.equal(await cmd([40, -1, 1, 1]), 50);
+  assert.equal(await cmd([65, -1, 0, 6, -1, 1, 1]), 50);
+  assert.equal(await cmd([65, -1, 0, 6, -1, 1, 2]), 0);
+  assert.equal(player.sceneCounters.has(1), false);
+  assert.equal(await cmd([40, -1, 1, 1]), 0);
+  assert.equal(await cmd([40, -1, 32, 13], [1, 2, 3]), 0);
+  assert.equal(player.sceneCounters.has(32), false);
 });
