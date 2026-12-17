@@ -13,6 +13,8 @@ import {
   siglusHistoryTextShadow,
   siglusPageControls,
   siglusSelectionDecideOffset,
+  siglusSelectionHitAt,
+  siglusSelectionHitAtPointer,
   siglusSelectionInputReady,
   siglusSelectionTextShadow,
   siglusShowHistory,
@@ -166,6 +168,27 @@ test('display-ui: EditBox style and selection/history text-shadow pure helpers',
   assert.ok(!siglusHistoryTextShadow('red').endsWith(','));
 });
 
+test('display-ui: selbtn confirm hit-test uses pointer geometry, last match, and hovered fallback', () => {
+  const state = {
+    selectionHitRects: [
+      {index: 0, left: 399, top: 280, width: 482, height: 55},
+      {index: 1, left: 399, top: 345, width: 482, height: 55},
+    ],
+    pointer: [640, 360],
+  };
+  // Enter at the order-form pointer decides the second item (0x5b4e60 scan).
+  assert.equal(siglusSelectionHitAt(state, 640, 360), 1);
+  assert.equal(siglusSelectionHitAtPointer(state), 1);
+  assert.equal(siglusSelectionHitAt(state, 640, 700), undefined);
+  // Overlapping rects: last matching item wins like the native decide scan.
+  state.selectionHitRects.push({index: 2, left: 400, top: 350, width: 10, height: 10});
+  assert.equal(siglusSelectionHitAt(state, 405, 355), 2);
+  // Without a live pointer position, pointerenter hover is the fallback.
+  state.pointer = [-1, -1];
+  state.selectionHoveredIndex = 1;
+  assert.equal(siglusSelectionHitAtPointer(state), 1);
+});
+
 test('display-ui: decide type 2 convergence offset matches draw 0x5c1243 ease-out math', () => {
   // offset = trunc(dx * (1 - ((dur-t)/dur)^2)), t clamped to [0, dur].
   assert.deepEqual([...siglusSelectionDecideOffset(100, -50, 0, 100)], [0, 0]);
@@ -213,11 +236,34 @@ test('display-ui: history layout presets (0x6979b1) and MSGBK color presets (0x6
     ]),
     (index) => `c${index}`,
   );
-  assert.equal(colored.textColor, 'c1', 'MSGBK.MOJI_COLOR preset 1 (0x697a47), not MWND palette');
+  assert.equal(
+    colored.textColor,
+    'c3',
+    'absent MSGBK.MOJI_COLOR inherits the global MWND palette index',
+  );
   assert.equal(colored.activeTextColor, 'c7', 'ACTIVE_MOJI_COLOR preset default 7');
   assert.equal(colored.fuchiColor, 'c0', 'MSGBK.MOJI_FUCHI_COLOR preset 0 (0x697a5b)');
   assert.equal(colored.fontSize, 28, '%d prefix grammar');
   assert.equal(colored.scrollWidth, 30 + 20 * (28 - 1));
+
+  // Rikka/CrossOver: MSGBK has no color keys, MWND palette is white fill
+  // (0), black fuchi (1), black shadow (1); active outline/shadow inherit.
+  const rikka = siglusHistoryLayout(
+    new Map([
+      ['MWND.MOJI_COLOR', '0'],
+      ['MWND.FUCHI_COLOR', '1'],
+      ['MWND.SHADOW_COLOR', '1'],
+    ]),
+    (index) => (index === 0 ? 'white' : index === 1 ? 'black' : undefined),
+  );
+  assert.equal(rikka.textColor, 'white', 'MWND.MOJI_COLOR=0 white fill');
+  assert.equal(rikka.fuchiColor, 'black', 'MWND.FUCHI_COLOR=1 black outline');
+  assert.equal(rikka.shadowColor, 'black', 'MWND.SHADOW_COLOR=1 black shadow');
+  assert.equal(rikka.activeTextColor, 'white', 'ACTIVE_MOJI_COLOR=7 missing -> fill');
+  assert.equal(rikka.activeFuchiColor, 'black', 'absent active fuchi inherits normal fuchi');
+  assert.equal(rikka.activeShadowColor, 'black', 'absent active shadow inherits normal shadow');
+  assert.match(rikka.normalShadow, /1px 0 0 black/);
+  assert.match(rikka.normalShadow, /2px 2px 0 black/);
 });
 
 test('display-ui: history slider track/top clamp inside [from, to]', () => {
@@ -563,6 +609,18 @@ test('display-ui: showHistory returns immediately without BACK_FILE and resolves
   await new Promise((resolve) => setTimeout(resolve, 0));
   const overlay = appended[0];
   assert.ok(overlay, 'history overlay appended to the system layer');
+  const clip = created.find((el) => el.dataset.siglusHistoryClip !== undefined);
+  const scroll = created.find((el) => el.style.cssText.includes('overflow:auto'));
+  assert.ok(clip, 'explicit message-back clip viewport');
+  assert.match(clip.style.cssText, /overflow:hidden/);
+  assert.match(
+    clip.style.cssText,
+    /left:30px;top:30px;width:490px;height:540px/,
+    'clip rect = WINDOW_POS(10,10)+DISP_MARGIN(20) and WINDOW_SIZE(780,580) margins',
+  );
+  assert.ok(clip.children.includes(scroll), 'scrollable history is nested inside the clip rect');
+  assert.match(scroll.style.cssText, /color:white/);
+  assert.match(scroll.style.cssText, /1px 0 0 black/);
   assert.deepEqual(systemInputs, [true]);
   overlay.onkeydown({key: 'Escape', stopPropagation() {}});
   assert.equal(await promise, undefined);

@@ -319,6 +319,7 @@ import {
   siglusHistoryTextShadow,
   siglusPageControls,
   siglusSelectionDecideOffset,
+  siglusSelectionHitAtPointer,
   siglusSelectionInputReady,
   siglusSelectionTextShadow,
   siglusShowHistory,
@@ -397,6 +398,7 @@ export {
   siglusHistoryTextShadow,
   siglusPageControls,
   siglusSelectionDecideOffset,
+  siglusSelectionHitAtPointer,
   siglusSelectionInputReady,
   siglusSelectionTextShadow,
   siglusShowHistory,
@@ -1933,6 +1935,10 @@ export class SiglusDisplay {
 
   selectionInputReady(): boolean {
     return siglusSelectionInputReady(this as unknown as SiglusDisplayUiState);
+  }
+
+  selectionHitAtPointer(): number | undefined {
+    return siglusSelectionHitAtPointer(this as unknown as SiglusDisplayUiState);
   }
 
   clearSelectionButtons(): void {

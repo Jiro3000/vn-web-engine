@@ -709,6 +709,59 @@ test('runSelbtn cancelable Escape and context-menu play SE2; gated input ignored
   assert.deepEqual(sounds, [2]);
 });
 
+test('runSelbtn native confirm keys choose the pointer-hovered item and respect open/repeat gates', async (t) => {
+  const prevWindow = globalThis.window;
+  let keyHandler;
+  globalThis.window = {
+    addEventListener: (type, listener) => {
+      if (type === 'keydown') keyHandler = listener;
+    },
+    removeEventListener: () => {},
+  };
+  t.after(() => {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  });
+  const {state} = makeState();
+  let hit = 1;
+  state.display.showSelectionButtons = async () => {};
+  state.display.selectionHitAtPointer = () => hit;
+  const pending = siglusRunSelbtn(
+    state,
+    {path: [76], args: ['これでいい', '書き違えた'], named: [], scene: 'main', line: 28},
+    false,
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  // Enter at the stationary pointer selects item 1 (0x5b4e60 hover+decide).
+  let prevented = false;
+  keyHandler({key: 'Enter', keyCode: 13, repeat: false, preventDefault() { prevented = true; }});
+  assert.equal(await pending, 1);
+  assert.equal(prevented, true);
+
+  // Repeat/opening/no-hit confirm events never decide the choice.
+  const gated = siglusRunSelbtn(
+    state,
+    {path: [76], args: ['A', 'B'], named: [], scene: 'main', line: 29},
+    false,
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  state.display.selectionInputReady = () => false;
+  keyHandler({key: 'Enter', keyCode: 13, repeat: false, preventDefault() {}});
+  state.display.selectionInputReady = () => true;
+  keyHandler({key: 'Enter', keyCode: 13, repeat: true, preventDefault() {}});
+  hit = undefined;
+  keyHandler({key: 'x', keyCode: 88, repeat: false, preventDefault() {}});
+  assert.equal(
+    await Promise.race([gated.then(() => 'resolved'), Promise.resolve('pending')]),
+    'pending',
+  );
+  hit = 0;
+  keyHandler({key: 'x', keyCode: 88, repeat: false, preventDefault() {}});
+  assert.equal(await gated, 0);
+});
+
 test('runSelbtn abort rejects and clears the selection layer', async () => {
   const {state, calls} = makeState();
   state.display.showSelectionButtons = async () => {};

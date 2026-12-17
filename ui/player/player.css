@@ -250,6 +250,17 @@ a {
 }
 #sidebar.collapsed {
   width: auto;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  max-height: none;
+}
+#sidebar.collapsed #sidebar-toggle {
+  border: 1px solid #39414c;
+  border-radius: 14px;
+  background: #141920f5;
+  box-shadow: 0 12px 44px #0006;
 }
 #sidebar.collapsed #sidebar-toggle span {
   display: none;

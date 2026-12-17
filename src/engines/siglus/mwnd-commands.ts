@@ -25,6 +25,7 @@ import {
   type SiglusObjectPropertiesState,
 } from './object-properties.js';
 import {parseSelbtnArgs, selbtnPresentation, type SelbtnCall} from './selbtn.js';
+import {SIGLUS_CONFIRM_KEYS} from './input-state.js';
 import {configIntPrefix} from './syscom-state.js';
 import {eventEasing} from './timing.js';
 import type {Argument, SiglusCommand, Value} from './vm.js';
@@ -152,6 +153,7 @@ export interface SiglusMwndCommandsDisplay {
   finishSelectionButtons(chosenIndex: number, animate?: boolean): Promise<void>;
   clearSelectionButtons(): void;
   selectionInputReady?(): boolean;
+  selectionHitAtPointer?(): number | undefined;
 }
 
 export interface SiglusMwndWindowOverride {
@@ -900,6 +902,20 @@ export async function siglusRunSelbtn(
       if (cancelable && (event.key === 'Escape' || event.key === 'Backspace')) {
         event.preventDefault();
         finish(-1);
+        return;
+      }
+      const keyCode =
+        event.key === 'Enter'
+          ? 13
+          : typeof event.key === 'string' && event.key.length === 1
+            ? event.key.toUpperCase().charCodeAt(0)
+            : (event.keyCode ?? 0);
+      if (!event.repeat && SIGLUS_CONFIRM_KEYS.includes(keyCode)) {
+        const hit = display?.selectionHitAtPointer?.();
+        if (hit !== undefined && hit >= 0) {
+          event.preventDefault();
+          finish(hit);
+        }
       }
     };
     const onContextMenu = (event: MouseEvent): void => {

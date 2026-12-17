@@ -78,6 +78,14 @@ export interface SiglusEditBoxEntry {
   destroyed?: boolean;
 }
 
+export interface SiglusSelectionHitRect {
+  index: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export interface SiglusDisplayUiState {
   config: ReadonlyMap<string, string>;
   files?: ReadonlyMap<string, ByteSource>;
@@ -94,6 +102,9 @@ export interface SiglusDisplayUiState {
   selectionLayer?: HTMLElement;
   selectionTemplate?: SelbtnTemplate;
   selectionOpenUntil?: number;
+  selectionHitRects?: SiglusSelectionHitRect[];
+  selectionHoveredIndex?: number;
+  pointer?: readonly [number, number];
   frameIndex?: number;
   activeFrameActions?: SiglusFrameActionEntry[];
   activateFrameAction?: (action: SiglusFrameAction) => void;
@@ -319,7 +330,45 @@ export function siglusClearSelectionButtons(state: SiglusDisplayUiState): void {
   state.selectionLayer = undefined;
   state.selectionTemplate = undefined;
   state.selectionOpenUntil = 0;
+  state.selectionHitRects = undefined;
+  state.selectionHoveredIndex = undefined;
   if (hadLayer) state.stage?.focus?.({preventScroll: true});
+}
+
+/**
+ * Native SELBTN input tick 0x5c1980 scans every item through 0x5b4e60
+ * against the global button manager (hover hit_btn_no +0x00, decide +0x2a);
+ * the confirm inputs {VK_RETURN, 'X'} therefore decide the item under the
+ * pointer rather than requiring a DOM click. Hit-test in rendered stage
+ * coordinates, last matching enabled item wins like the native decide scan.
+ */
+export function siglusSelectionHitAt(
+  state: SiglusDisplayUiState,
+  x: number,
+  y: number,
+): number | undefined {
+  const rects = state.selectionHitRects;
+  if (!rects?.length) return undefined;
+  for (let i = rects.length - 1; i >= 0; i--) {
+    const rect = rects[i]!;
+    if (
+      x >= rect.left &&
+      x < rect.left + rect.width &&
+      y >= rect.top &&
+      y < rect.top + rect.height
+    )
+      return rect.index;
+  }
+  return undefined;
+}
+
+export function siglusSelectionHitAtPointer(
+  state: SiglusDisplayUiState,
+): number | undefined {
+  const pointer = state.pointer;
+  if (pointer && pointer[0] >= 0 && pointer[1] >= 0)
+    return siglusSelectionHitAt(state, pointer[0], pointer[1]);
+  return state.selectionHoveredIndex;
 }
 
 /** SELBTN label text-shadow: 1px fuchi cross plus a soft shadow offset. */
@@ -526,6 +575,7 @@ export async function siglusShowSelectionButtons(
   const labelTx = template.textAlignX === 1 ? '-50%' : template.textAlignX === 2 ? '-100%' : '0%';
   const labelTy = template.textAlignY === 1 ? '-50%' : template.textAlignY === 2 ? '-100%' : '0%';
   const usePositionedLabel = Boolean(normal);
+  const hitRects: SiglusSelectionHitRect[] = [];
   for (const {item, x, y} of placements) {
     const presentation = selbtnPresentation(item.dispFlag);
     if (presentation === 'hidden') continue;
@@ -565,6 +615,9 @@ export async function siglusShowSelectionButtons(
     const itemNormalColor =
       (item.colorMode >= 0 ? tableColorOf(state, item.colorMode) : undefined) ?? normalColor;
     const label = document.createElement('span');
+    const hitLeft = x - originX;
+    const hitTop = y - originY;
+    if (!isDisabled) hitRects.push({index: item.index, left: hitLeft, top: hitTop, width: itemWidth, height: itemHeight});
     label.textContent = item.text;
     label.style.cssText = usePositionedLabel
       ? `position:absolute;left:${labelAnchorX}px;top:${labelAnchorY}px;transform:translate(${labelTx},${labelTy});font-size:${template.fontSize}px;line-height:1;color:${itemNormalColor};pointer-events:none;${wrapStyle}`
@@ -575,12 +628,14 @@ export async function siglusShowSelectionButtons(
     if (!isDisabled) {
       button.addEventListener('pointerenter', () => {
         if (performance.now() < (state.selectionOpenUntil ?? 0)) return;
+        state.selectionHoveredIndex = item.index;
         onHover?.();
         paintState(hover, actionStates.hit);
         label.style.color = hitColor;
         if (hitShadow) label.style.textShadow = hitShadow;
       });
       button.addEventListener('pointerleave', () => {
+        if (state.selectionHoveredIndex === item.index) state.selectionHoveredIndex = undefined;
         paintState(normal, actionStates.normal);
         label.style.color = itemNormalColor;
         label.style.textShadow = normalShadow;
@@ -606,6 +661,7 @@ export async function siglusShowSelectionButtons(
     layer.append(button);
   }
   state.selectionLayer = layer;
+  state.selectionHitRects = hitRects;
   state.stage.append(layer);
   // Native tick (0x5c19ba): while the open counter (+0x1ac) is positive,
   // all input (hover/push/cancel) is ignored until the open anime ends.
@@ -694,11 +750,14 @@ export interface SiglusHistoryLayout {
  * The MSGBK color fields carry their own presets (MOJI_COLOR 1 at
  * 0x697a47, MOJI_SHADOW_COLOR 0 at 0x697a51, MOJI_FUCHI_COLOR 0 at
  * 0x697a5b, ACTIVE_MOJI_COLOR 7 at 0x697a65, ACTIVE_MOJI_SHADOW_COLOR 0
- * at 0x697a6f, ACTIVE_MOJI_FUCHI_COLOR 0 at 0x697a79); the MWND palette
- * is NOT consulted for absent MSGBK keys (loader stores at
- * 0x69f576..0x69f67f fire only on present keys). FILTER_COLOR is a
- * zero-initialized packed dword (+0xa4c914): preset [0,0,0,0], and each
- * %d component is truncated to a byte by the loader pack (0x69f89a).
+ * at 0x697a6f, ACTIVE_MOJI_FUCHI_COLOR 0 at 0x697a79). The global
+ * MWND.{MOJI,SHADOW,FUCHI}_COLOR palette is the fallback for absent
+ * MSGBK color keys (when a Gameexe defines MWND.{MOJI,FUCHI,SHADOW}_COLOR
+ * without MSGBK color keys), while the MSGBK presets apply when MWND keys are absent
+ * too. Active outline/shadow fields inherit the resolved normal
+ * outline/shadow when absent. FILTER_COLOR is a zero-initialized packed
+ * dword (+0xa4c914): preset [0,0,0,0], and each %d component is
+ * truncated to a byte by the loader pack (0x69f89a).
  */
 export function siglusHistoryLayout(
   config: ReadonlyMap<string, string>,
@@ -717,12 +776,23 @@ export function siglusHistoryLayout(
   const fontSize = num('MSGBK.MOJI_SIZE', 24);
   const textLeft = num('MSGBK.MESSAGE_POS', 30);
   const defaultMwndPrefix = `MWND.${String(num('MWND.DEFAULT_MWND_NO', 0)).padStart(3, '0')}.`;
-  const textColor = resolveColor(num('MSGBK.MOJI_COLOR', 1)) ?? 'white';
+  const mwndMojiColor = num('MWND.MOJI_COLOR', 1);
+  const mwndFuchiColor = num('MWND.FUCHI_COLOR', 0);
+  const mwndShadowColor = num('MWND.SHADOW_COLOR', 0);
+  const textColor = resolveColor(num('MSGBK.MOJI_COLOR', mwndMojiColor)) ?? 'white';
   const activeTextColor = resolveColor(num('MSGBK.ACTIVE_MOJI_COLOR', 7)) ?? textColor;
-  const fuchiColor = resolveColor(num('MSGBK.MOJI_FUCHI_COLOR', 0)) ?? 'black';
-  const shadowColor = resolveColor(num('MSGBK.MOJI_SHADOW_COLOR', 0));
-  const activeFuchiColor = resolveColor(num('MSGBK.ACTIVE_MOJI_FUCHI_COLOR', 0)) ?? fuchiColor;
-  const activeShadowColor = resolveColor(num('MSGBK.ACTIVE_MOJI_SHADOW_COLOR', 0)) ?? shadowColor;
+  const fuchiColor = resolveColor(num('MSGBK.MOJI_FUCHI_COLOR', mwndFuchiColor)) ?? 'black';
+  const shadowColor = resolveColor(num('MSGBK.MOJI_SHADOW_COLOR', mwndShadowColor));
+  const activeFuchiRaw = config.get('MSGBK.ACTIVE_MOJI_FUCHI_COLOR');
+  const activeFuchiColor =
+    activeFuchiRaw !== undefined
+      ? (resolveColor(num('MSGBK.ACTIVE_MOJI_FUCHI_COLOR', 0)) ?? fuchiColor)
+      : fuchiColor;
+  const activeShadowRaw = config.get('MSGBK.ACTIVE_MOJI_SHADOW_COLOR');
+  const activeShadowColor =
+    activeShadowRaw !== undefined
+      ? (resolveColor(num('MSGBK.ACTIVE_MOJI_SHADOW_COLOR', 0)) ?? shadowColor)
+      : shadowColor;
   const normalShadow = siglusHistoryTextShadow(fuchiColor, shadowColor);
   const activeShadow = siglusHistoryTextShadow(activeFuchiColor, activeShadowColor);
   // 1.1.141.3 0x69d250: MSGBK.MSG_CLICK_ACTION (0=none, 1=replay voice, 2=load checkpoint).
@@ -839,10 +909,18 @@ export async function siglusShowHistory(
   const activeShadow = layout.activeShadow;
   const scrollHeight = layout.scrollHeight;
   const scrollWidth = layout.scrollWidth;
+  // Clip the scrollable history strictly to the message-back content rect
+  // (WINDOW_POS + DISP_MARGIN, WINDOW_SIZE - margins). The viewport is an
+  // explicit overflow:hidden box so rows, text shadows and positioned item
+  // buttons cannot paint outside the MSGBK message-back rectangle.
+  const clip = document.createElement('div');
+  clip.dataset.siglusHistoryClip = '';
+  clip.style.cssText = `position:absolute;left:${x! + left!}px;top:${y! + top!}px;width:${scrollWidth}px;height:${scrollHeight}px;overflow:hidden`;
   const scroll = document.createElement('div');
-  scroll.style.cssText = `position:absolute;left:${x! + left!}px;top:${y! + top!}px;width:${scrollWidth}px;height:${scrollHeight}px;overflow:auto;scrollbar-width:none;user-select:text;color:${textColor};text-shadow:${normalShadow};font-size:${fontSize}px;line-height:${fontSize + lineSpace!}px;letter-spacing:${letterSpace}px`;
+  scroll.style.cssText = `position:absolute;inset:0;overflow:auto;scrollbar-width:none;user-select:text;color:${textColor};text-shadow:${normalShadow};font-size:${fontSize}px;line-height:${fontSize + lineSpace!}px;letter-spacing:${letterSpace}px`;
   scroll.style.fontFamily = state.message?.style?.fontFamily ?? '';
-  overlay.append(scroll);
+  clip.append(scroll);
+  overlay.append(clip);
   const loadButtonSpec = async (kind: string) => {
     const key = 'MSGBK_ITEM.' + kind + '.';
     const file = quoted(key + 'FILE');

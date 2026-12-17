@@ -8077,10 +8077,12 @@ test('Wave-6 Batch 9 (#177): MSGBK.HISTORY_CNT %d grammar & showHistory native M
   await new Promise((resolve) => setTimeout(resolve, 0));
   const overlay = stage.children[0];
   assert.ok(overlay, 'history overlay appended');
-  const scroll = overlay.children[1];
+  const clip = overlay.children[1];
+  const scroll = clip.children[0];
   // left = 10 + 20 = 30px, top = 10 + 20 = 30px, font-size = 28px (%d parsed), line-height = 28 + 10 = 38px, letter-spacing = -1px
-  assert.match(scroll.style.cssText, /left:30px/);
-  assert.match(scroll.style.cssText, /top:30px/);
+  assert.match(clip.style.cssText, /left:30px/);
+  assert.match(clip.style.cssText, /top:30px/);
+  assert.match(clip.style.cssText, /overflow:hidden/);
   assert.match(scroll.style.cssText, /font-size:28px/);
   assert.match(scroll.style.cssText, /line-height:38px/);
   assert.match(scroll.style.cssText, /letter-spacing:-1px/);
@@ -9293,13 +9295,13 @@ test('Pillar1: MSGBK backlog color presets (0x697a47), place speaker in message 
     assert.ok(scroll);
     assert.match(
       scroll.style.cssText,
-      /color:rgb\(0, 0, 0\)/,
-      'MSGBK.MOJI_COLOR preset 1 (tableColor(1) black, 0x697a47)',
+      /color:rgb\(255, 255, 255\)/,
+      'absent MSGBK.MOJI_COLOR inherits MWND.MOJI_COLOR=0 (tableColor(0) white)',
     );
     assert.match(
       scroll.style.cssText,
-      /1px 0 0 rgb\(255, 255, 255\)/,
-      'MSGBK.MOJI_FUCHI_COLOR preset 0 (tableColor(0) white, 0x697a5b)',
+      /1px 0 0 rgb\(0, 0, 0\)/,
+      'absent MSGBK.MOJI_FUCHI_COLOR inherits MWND.FUCHI_COLOR=1 (tableColor(1) black)',
     );
 
     const speaker = created.find((el) => el.dataset.siglusHistorySpeaker !== undefined);

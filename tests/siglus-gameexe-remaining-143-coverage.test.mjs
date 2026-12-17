@@ -1415,8 +1415,11 @@ test('gameexe MSGBK.ACTIVE_MOJI_COLOR/MOJI_FUCHI_COLOR/MOJI_SHADOW_COLOR/ACTIVE_
     cfg({'MWND.MOJI_COLOR': '3', 'MWND.FUCHI_COLOR': '4', 'MWND.SHADOW_COLOR': '5'}),
     resolve,
   );
-  assert.equal(inherited.textColor, 'c1', 'MWND palette NOT inherited for absent MSGBK keys');
-  assert.equal(inherited.fuchiColor, 'c0');
+  assert.equal(inherited.textColor, 'c3', 'absent MSGBK color key inherits MWND palette');
+  assert.equal(inherited.fuchiColor, 'c4');
+  assert.equal(inherited.shadowColor, 'c5');
+  assert.equal(inherited.activeFuchiColor, 'c4', 'active fuchi inherits normal fuchi');
+  assert.equal(inherited.activeShadowColor, 'c5', 'active shadow inherits normal shadow');
 
   const custom = siglusHistoryLayout(
     cfg({
