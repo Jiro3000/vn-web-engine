@@ -538,4 +538,257 @@ export const W2_LANE1_MUTANTS = [
     replacement:
       '      const events = object.offsetEvents?.[axis];\n      for (const index of events?.keys() ?? []) if (index > offsets.length) events?.delete(index);',
   },
+  {
+    id: 'w2l1s3.file-name-62-return-empty',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'get_file_name cmd:38.2.-1.*.62 cmd:37.2.-1.*.62 cmd:65.-1.*.1.2.-1.*.62 must return the object name field',
+    target: "  if (command === 62) return object?.name ?? '';",
+    replacement: "  if (command === 62) return '';",
+  },
+  {
+    id: 'w2l1s3.yrep-63-2-axis',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'y_rep.resize cmd:37.2.-1.*.63.2 must resize the y position-offset vector, not x',
+    target:
+      "  if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {\n    const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);",
+    replacement:
+      "  if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {\n    const axis = command === 54 ? 'x' : command === 63 ? 'x' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);",
+  },
+  {
+    id: 'w2l1s3.yeve-64-0-axis',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'y_eve.set cmd:37.2.-1.*.64.0 cmd:38.2.-1.*.64.0 must animate the y axis, not x',
+    target:
+      "      const axis = command === 51 || command === 67 ? 'x' : 'y';\n      const scale = command === 67 || command === 68;",
+    replacement:
+      "      const axis = command === 51 || command === 67 || command === 64 ? 'x' : 'y';\n      const scale = command === 67 || command === 68;",
+  },
+  {
+    id: 'w2l1s3.yeve-64-1-loop-branch',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'y_eve.loop cmd:37.2.-1.*.64.1 must create the mode-1 loop event',
+    target: '  if (op === 1 || op === 8 || op === 2 || op === 9) {',
+    replacement: '  if (op === 8 || op === 2 || op === 9) {',
+  },
+  {
+    id: 'w2l1s3.yeve-64-10-wait-key-skip',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'y_eve.wait_key cmd:38.2.-1.*.64.10 must return 1 when a skipped wait completes',
+    target:
+      '        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);',
+    replacement: '        skipped = state.skipping ? 0 : await state.delay(rem, op === 10);',
+  },
+  {
+    id: 'w2l1s3.yeve-64-2-turn-mode',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'y_eve.turn cmd:37.2.-1.*.64.2 cmd:38.2.-1.*.64.2 must store mode 2',
+    target: '      mode: op === 1 || op === 8 ? 1 : 2,',
+    replacement: '      mode: op === 2 || op === 9 ? 1 : 2,',
+  },
+  {
+    id: 'w2l1s3.yeve-64-4-wait-gate',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'y_eve.wait cmd:38.2.-1.*.64.4 must delay for and clear the one-shot event',
+    target:
+      '  if (op === 4 || op === 10) {\n    // intevent.wait (4) / wait_key (10) (0x67dd50): only waits/clears one-shot (mode=0) events;',
+    replacement:
+      '  if (op === 10) {\n    // intevent.wait (4) / wait_key (10) (0x67dd50): only waits/clears one-shot (mode=0) events;',
+  },
+  {
+    id: 'w2l1s3.scalex-67-0-assignment',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'scale_x_eve.set cmd:37.2.-1.*.67.0 must store scale x in slot 0 and preserve slot 1',
+    target:
+      '        object.scale = axisIdx === 0 ? [target, previousScale[1]] : [previousScale[0], target];',
+    replacement:
+      '        object.scale = axisIdx === 0 ? [previousScale[1], target] : [target, previousScale[0]];',
+  },
+  {
+    id: 'w2l1s3.scalex-67-5-check-expiry',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'scale_x_eve.check cmd:38.2.-1.*.67.5 must return 1 while the one-shot is active and 0 once expired',
+    target: '    if (ev.mode === 0 && performance.now() >= ev.endAt) {',
+    replacement: '    if (ev.mode === 0 && performance.now() < ev.endAt) {',
+  },
+  {
+    id: 'w2l1s3.scaley-68-0-scale-gate',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'scale_y_eve.set cmd:37.2.-1.*.68.0 cmd:65.-1.*.1.2.-1.*.68.0 cmd:38.2.-1.*.68.0 must take the scale-event path',
+    target: '      const scale = command === 67 || command === 68;',
+    replacement: '      const scale = command === 67;',
+  },
+  {
+    id: 'w2l1s3.rotatez-71-0-setter',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'rotate_z_eve.set cmd:38.2.-1.*.71.0 cmd:37.2.-1.*.71.0 must store the exact target in rotateZ',
+    target: '      else if (command === 71) object.rotateZ = v;',
+    replacement: '      else if (command === 71) object.rotateZ = v + 1;',
+  },
+  {
+    id: 'w2l1s3.rotatez-71-4-wait-clear',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'rotate_z_eve.wait cmd:65.-1.*.1.2.-1.*.71.4 must delete the completed one-shot event',
+    target:
+      '        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);\n      }\n      events.delete(key);',
+    replacement:
+      '        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);\n      }',
+  },
+  {
+    id: 'w2l1s3.treve-72-0-from-default',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'tr_eve.set cmd:38.2.-1.*.72.0 cmd:37.2.-1.*.72.0 cmd:65.0.-1.*.2.-1.*.72.0 cmd:49.-1.*.2.-1.*.72.0 must default the start transparency to the native 255',
+    target: '      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);',
+    replacement: '      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 0);',
+  },
+  {
+    id: 'w2l1s3.treve-72-10-wait-key-skip',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'tr_eve.wait_key cmd:65.1.2.-1.*.72.10 cmd:38.2.-1.*.72.10 must return 1 when a skipped wait completes',
+    target:
+      '          skipped = state.skipping ? (event === 10 ? 1 : 0) : await state.delay(rem, event === 10);',
+    replacement:
+      '          skipped = state.skipping ? (event === 4 ? 1 : 0) : await state.delay(rem, event === 10);',
+  },
+  {
+    id: 'w2l1s3.treve-72-2-turn-clear-opacity',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'tr_eve.turn cmd:37.2.-1.*.72.2 cmd:38.2.-1.*.72.2 must drop the one-shot opacity animation tuple',
+    target:
+      '    if (event === 3 || event === 1 || event === 2 || event === 8 || event === 9) {\n      // Native 0x55db90: end/loop/turn replaces any prior one-shot opacity event.\n      object.opacity = undefined;',
+    replacement:
+      '    if (event === 3 || event === 1 || event === 8 || event === 9) {\n      // Native 0x55db90: end/loop/turn replaces any prior one-shot opacity event.\n      object.opacity = undefined;',
+  },
+  {
+    id: 'w2l1s3.treve-72-4-clear-channel',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'tr_eve.wait cmd:38.2.-1.*.72.4 cmd:65.1.2.-1.*.72.4 cmd:65.0.-1.*.2.-1.*.72.4 cmd:49.-1.*.2.-1.*.72.4 must delete the completed ch:72 event',
+    target:
+      "        if (object.intEvents?.get('ch:72')?.mode === 0) object.intEvents.delete('ch:72');",
+    replacement: '        void 0;',
+  },
+  {
+    id: 'w2l1s3.treve-72-7-set-real-gate',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'tr_eve.set_real cmd:38.2.-1.*.72.7 cmd:37.2.-1.*.72.7 must use the canonical opacity-tuple path',
+    target: '    if (\n      (event === 0 || event === 7) &&',
+    replacement: '    if (\n      (event === 0 || event === 8) &&',
+  },
+  {
+    id: 'w2l1s3.bright-75-0-setter',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'bright_eve.set cmd:38.2.-1.*.75.0 must store colorProps.bright',
+    target: '      else if (command === 75) (object.colorProps ??= {}).bright = v;',
+    replacement: '      else if (command === 75) (object.colorProps ??= {}).dark = v;',
+  },
+  {
+    id: 'w2l1s3.bright-75-10-wait-gate',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'bright_eve.wait_key cmd:38.2.-1.*.75.10 must wait for and delete the one-shot mode-0 event',
+    target: '    if (ev && ev.mode === 0) {',
+    replacement: '    if (ev && ev.mode !== 0) {',
+  },
+  {
+    id: 'w2l1s3.bright-75-2-turn-axes',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'bright_eve.turn cmd:38.2.-1.*.75.2 cmd:37.2.-1.*.75.2 must read start before target from args 0/1',
+    target:
+      '    const from = n(0) | 0;\n    const target = n(1) | 0;\n    const duration = n(2) | 0;\n    const waitDelay = n(3) | 0;\n    const easing = n(4) | 0;',
+    replacement:
+      '    const from = n(1) | 0;\n    const target = n(0) | 0;\n    const duration = n(2) | 0;\n    const waitDelay = n(3) | 0;\n    const easing = n(4) | 0;',
+  },
+  {
+    id: 'w2l1s3.bright-75-3-end-gate',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'bright_eve.end cmd:38.2.-1.*.75.3 must delete the ch:75 event while preserving settled bright',
+    target:
+      '  if (op === 3) {\n    // intevent.end (0x55db90 case 3): marks loop_type=-1 without overwriting base_value (+0x04).\n    events.delete(key);',
+    replacement:
+      '  if (op === 6) {\n    // intevent.end (0x55db90 case 3): marks loop_type=-1 without overwriting base_value (+0x04).\n    events.delete(key);',
+  },
+  {
+    id: 'w2l1s3.dark-76-0-setter',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'dark_eve.set cmd:38.2.-1.*.76.0 cmd:65.-1.*.1.2.-1.*.76.0 must store colorProps.dark',
+    target: '      else if (command === 76) (object.colorProps ??= {}).dark = v;',
+    replacement: '      else if (command === 76) (object.colorProps ??= {}).bright = v;',
+  },
+  {
+    id: 'w2l1s3.colorrate-83-0-setter',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'color_rate_eve.set cmd:38.2.-1.*.83.0 must store colorProps.colorRate',
+    target: '      else if (command === 83) (object.colorProps ??= {}).colorRate = v;',
+    replacement: '      else if (command === 83) (object.colorProps ??= {}).bright = v;',
+  },
+  {
+    id: 'w2l1s3.colorrate-83-2-turn-mode',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'color_rate_eve.turn cmd:38.2.-1.*.83.2 must store mode 2 for turn events',
+    target:
+      '    events.set(key, {\n      mode: op === 1 || op === 8 ? 1 : 2,\n      from,\n      target,\n      duration,\n      delay: waitDelay,\n      easing,\n      started: now,\n      endAt: Infinity,',
+    replacement:
+      '    events.set(key, {\n      mode: op === 1 || op === 8 ? 1 : 1,\n      from,\n      target,\n      duration,\n      delay: waitDelay,\n      easing,\n      started: now,\n      endAt: Infinity,',
+  },
+  {
+    id: 'w2l1s3.addr-84-0-setter',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'add_r_eve.set cmd:38.2.-1.*.84.0 must store colorProps.addR',
+    target: '      else if (command === 84) (object.colorProps ??= {}).addR = v;',
+    replacement: '      else if (command === 84) (object.colorProps ??= {}).addG = v;',
+  },
+  {
+    id: 'w2l1s3.addg-85-0-setter',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'add_g_eve.set cmd:38.2.-1.*.85.0 must store colorProps.addG',
+    target: '      else if (command === 85) (object.colorProps ??= {}).addG = v;',
+    replacement: '      else if (command === 85) (object.colorProps ??= {}).addB = v;',
+  },
+  {
+    id: 'w2l1s3.addb-86-0-setter',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'add_b_eve.set cmd:38.2.-1.*.86.0 must store colorProps.addB',
+    target: '      else if (command === 86) (object.colorProps ??= {}).addB = v;',
+    replacement: '      else if (command === 86) (object.colorProps ??= {}).addR = v;',
+  },
 ];

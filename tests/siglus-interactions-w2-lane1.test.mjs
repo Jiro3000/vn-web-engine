@@ -2367,3 +2367,609 @@ test('button call 26, set_button 42 and alpha_test 175 across story and EXCALL a
   assert.equal(front(6).button.group, 7);
   assert.equal(front(30).buttonCall.command, 'missing_call');
 });
+
+// --- Wave 2 lane1 slice 3: object scalar channels and file names ----------
+
+test('get_file_name 62, y_rep.resize 63.2, y_eve 64, scale_x_eve 67 and scale_y_eve 68 across story and EXCALL aliases (cmd:38.2.-1.*.62 cmd:37.2.-1.*.62 cmd:65.-1.*.1.2.-1.*.62 cmd:37.2.-1.*.63.2 cmd:37.2.-1.*.64.0 cmd:38.2.-1.*.64.0 cmd:37.2.-1.*.64.1 cmd:38.2.-1.*.64.10 cmd:37.2.-1.*.64.2 cmd:38.2.-1.*.64.2 cmd:38.2.-1.*.64.4 cmd:37.2.-1.*.67.0 cmd:38.2.-1.*.67.5 cmd:38.2.-1.*.67.2 cmd:37.2.-1.*.68.0 cmd:65.-1.*.1.2.-1.*.68.0 cmd:38.2.-1.*.68.0) with delay, save/restore and audio', async () => {
+  const {player, calls} = makePlayer();
+  const front = () => player.objects[0].get(5);
+  const back = () => player.objects[1].get(5);
+  assert.equal(await cmd(player, [65, 4]), 0, 'EXCALL alloc');
+  assert.equal(await cmd(player, [65, 1, 2, -1, 6, 38], ['ex62', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [65, 1, 2, -1, 7, 38], ['ex68', 1, 0, 0, 0]), 0);
+  const ex7 = () => player.systemObjects.get(7);
+
+  // 62 get_file_name across story front/back and the EXCALL alias.
+  front().name = 'front_name';
+  back().name = 'back_name';
+  assert.equal(await cmd(player, [38, 2, -1, 5, 62]), 'front_name');
+  assert.equal(await cmd(player, [37, 2, -1, 5, 62]), 'back_name');
+  assert.equal(await cmd(player, [65, -1, 1, 1, 2, -1, 6, 62]), 'ex62');
+  assert.equal(await cmd(player, [65, -1, 0, 1, 2, -1, 5, 62]), 'front_name');
+  assert.equal(await cmd(player, [38, 2, -1, 99, 62]), '', 'missing slot reads empty');
+  assert.equal(await cmd(player, [38, 2, -1, 99, 93, -1, 0, 62]), '', 'missing parent reads empty');
+  assert.equal(player.objects[0].has(99), false, '62 does not materialize');
+
+  // 63.2 y_rep.resize grows/shrinks y offsets and prunes y slot events.
+  back().positionOffsets = {x: [5], y: [20, 21]};
+  back().offsetEvents = {
+    x: new Map([[0, {from: 0, started: 0, time: {duration: 10, delay: 0}}]]),
+    y: new Map([
+      [0, {from: 0, started: 0, time: {duration: 10, delay: 0}}],
+      [1, {from: 0, started: 0, time: {duration: 10, delay: 0}}],
+    ]),
+  };
+  assert.equal(await cmd(player, [37, 2, -1, 5, 63, 2], [4]), 0);
+  assert.equal(back().positionOffsets.y.length, 4);
+  assert.equal(back().positionOffsets.x.length, 1, '63.2 leaves x rep untouched');
+  assert.equal(back().positionOffsets.y[2] ?? 0, 0);
+  assert.equal(back().offsetEvents.y.has(1), true);
+  assert.equal(await cmd(player, [37, 2, -1, 5, 63, 2], [1]), 0);
+  assert.deepEqual(back().positionOffsets.y, [20]);
+  assert.equal(back().offsetEvents.y.has(1), false, '63.2 shrink prunes y lane 1');
+  assert.equal(back().offsetEvents.x.has(0), true, '63.2 leaves x lane events');
+  assert.equal(prop(player, [37, 2, -1, 5, 63, -1, 0]), 20);
+
+  // 64.0 y_eve.set front/back: target y, mirror event, from and anchoring.
+  front().y = 40;
+  assert.equal(await cmd(player, [38, 2, -1, 5, 64, 0], [90, 1000, 10, 2]), 0);
+  assert.equal(front().y, 90);
+  assert.equal(front().positionEvents.y.from, 40);
+  assert.equal(front().positionEvents.y.time.duration, 1000);
+  assert.equal(front().positionEvents.y.time.delay, 10);
+  assert.equal(front().positionEvents.y.anchored, true);
+  assert.deepEqual(
+    [
+      front().intEvents.get('ch:64').mode,
+      front().intEvents.get('ch:64').from,
+      front().intEvents.get('ch:64').target,
+      front().intEvents.get('ch:64').duration,
+      front().intEvents.get('ch:64').delay,
+      front().intEvents.get('ch:64').easing,
+    ],
+    [0, 40, 90, 1000, 10, 2],
+  );
+  assert.equal(prop(player, [38, 2, -1, 5, 4]), 90);
+  back().y = 45;
+  assert.equal(await cmd(player, [37, 2, -1, 5, 64, 0], [95, 500, 0, 0]), 0);
+  assert.equal(back().y, 95);
+  assert.equal(back().positionEvents.y.from, 45);
+  assert.equal(back().positionEvents.y.anchored, undefined, 'back y event unanchored');
+  assert.equal(back().intEvents.get('ch:64').anchored, undefined);
+
+  // 64.1 y_eve.loop on story back preserves base y and clears the y mirror.
+  back().y = 44;
+  back().positionEvents = {
+    x: {from: 1, started: 0, time: {duration: 10}},
+    y: {from: 0, started: 0, time: {duration: 10}},
+  };
+  assert.equal(await cmd(player, [37, 2, -1, 5, 64, 1], [10, 80, 1000, 0, 0]), 0);
+  assert.equal(back().y, 44, 'loop preserves base y');
+  assert.equal(back().positionEvents.y, undefined, 'loop drops y mirror');
+  assert.equal(back().positionEvents.x.from, 1, 'loop keeps x mirror');
+  assert.deepEqual(
+    [
+      back().intEvents.get('ch:64').mode,
+      back().intEvents.get('ch:64').from,
+      back().intEvents.get('ch:64').target,
+      back().intEvents.get('ch:64').endAt,
+    ],
+    [1, 10, 80, Infinity],
+  );
+  assert.equal(await cmd(player, [37, 2, -1, 5, 64, 5]), 1, 'loop check stays active');
+
+  // 64.2 y_eve.turn front and back: mode 2 preserves base y.
+  front().y = 55;
+  front().positionEvents = {
+    x: {from: 1, started: 0, time: {duration: 10}},
+    y: {from: 0, started: 0, time: {duration: 10}},
+  };
+  assert.equal(await cmd(player, [38, 2, -1, 5, 64, 2], [10, 80, 1000, 0, 0]), 0);
+  assert.equal(front().y, 55, 'front turn preserves base y');
+  assert.equal(front().positionEvents.y, undefined);
+  assert.equal(front().positionEvents.x.from, 1);
+  const frontTurn = front().intEvents.get('ch:64');
+  assert.deepEqual(
+    [frontTurn.mode, frontTurn.from, frontTurn.target, frontTurn.anchored],
+    [2, 10, 80, true],
+  );
+  back().y = 44;
+  assert.equal(await cmd(player, [37, 2, -1, 5, 64, 2], [11, 81, 1000, 0, 0]), 0);
+  assert.equal(back().y, 44, 'back turn preserves base y');
+  const backTurn = back().intEvents.get('ch:64');
+  assert.deepEqual(
+    [backTurn.mode, backTurn.from, backTurn.target, backTurn.anchored],
+    [2, 11, 81, undefined],
+  );
+
+  // 64.4 y_eve.wait: delays non-skippably, clears channel/mirror, keeps target.
+  assert.equal(await cmd(player, [38, 2, -1, 5, 64, 0], [99, 60000, 0, 0]), 0);
+  const d0 = calls.delay.length;
+  assert.equal(await cmd(player, [38, 2, -1, 5, 64, 4]), 0);
+  assert.ok(calls.delay.length > d0, '64.4 wait delayed');
+  assert.equal(calls.delay.at(-1)?.[1], false, '64.4 wait non-skippable');
+  assert.ok(calls.delay.at(-1)[0] > 0 && calls.delay.at(-1)[0] <= 60000);
+  assert.equal(front().intEvents.has('ch:64'), false);
+  assert.equal(front().positionEvents.y, undefined);
+  assert.equal(front().y, 99, '64.4 wait preserves settled y');
+
+  // 64.10 y_eve.wait_key: skipped fast-path returns 1, normal path returns 0.
+  assert.equal(await cmd(player, [38, 2, -1, 5, 64, 0], [70, 60000, 0, 0]), 0);
+  player.skipping = true;
+  const dSkip = calls.delay.length;
+  assert.equal(await cmd(player, [38, 2, -1, 5, 64, 10]), 1, '64.10 skipped wait_key');
+  assert.equal(calls.delay.length, dSkip, '64.10 skip avoids delay');
+  assert.equal(front().intEvents.has('ch:64'), false);
+  assert.equal(front().positionEvents.y, undefined);
+  assert.equal(front().y, 70);
+  player.skipping = false;
+  assert.equal(await cmd(player, [38, 2, -1, 5, 64, 0], [71, 60000, 0, 0]), 0);
+  const d1 = calls.delay.length;
+  assert.equal(await cmd(player, [38, 2, -1, 5, 64, 10]), 0, '64.10 unskipped returns 0');
+  assert.ok(calls.delay.length > d1);
+  assert.equal(calls.delay.at(-1)?.[1], true, '64.10 wait_key is skippable');
+  assert.equal(front().intEvents.has('ch:64'), false);
+  assert.equal(front().y, 71);
+
+  // 67.0 scale_x_eve.set on story back preserves scale_y.
+  back().scale = [1000, 1000];
+  assert.equal(await cmd(player, [37, 2, -1, 5, 67, 0], [2000, 1000, 0, 0]), 0);
+  assert.deepEqual(back().scale, [2000, 1000]);
+  assert.equal(back().scaleEvents.x.from, 1000);
+  assert.equal(back().scaleEvents.x.anchored, undefined);
+  assert.equal(back().intEvents.get('ch:67').target, 2000);
+
+  // 67.5 scale_x_eve.check on story front: active -> 1, expired -> 0.
+  front().scale = [1000, 1000];
+  assert.equal(await cmd(player, [38, 2, -1, 5, 67, 0], [1500, 60000, 0, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 5, 67, 5]), 1, '67.5 active check');
+  front().intEvents.get('ch:67').endAt = performance.now() - 1000;
+  assert.equal(await cmd(player, [38, 2, -1, 5, 67, 5]), 0, '67.5 expired check');
+  assert.equal(front().intEvents.has('ch:67'), false);
+
+  // 67.2 scale_x_eve.turn on story front: mode 2 preserves base scale.
+  front().scale = [500, 800];
+  front().scaleEvents = {y: {from: 1, started: 0, time: {duration: 10}}};
+  assert.equal(await cmd(player, [38, 2, -1, 5, 67, 2], [10, 200, 1000, 0, 0]), 0);
+  assert.deepEqual(front().scale, [500, 800], 'turn preserves base scale');
+  assert.equal(front().scaleEvents.x, undefined, 'turn drops x scale mirror');
+  assert.equal(front().scaleEvents.y.from, 1, 'turn keeps y scale mirror');
+  const xTurn = front().intEvents.get('ch:67');
+  assert.deepEqual([xTurn.mode, xTurn.from, xTurn.target, xTurn.anchored], [2, 10, 200, true]);
+
+  // 68.0 scale_y_eve.set across story front/back and EXCALL front alias.
+  front().scale = [1200, 1000];
+  assert.equal(await cmd(player, [38, 2, -1, 5, 68, 0], [250, 1000, 0, 0]), 0);
+  assert.deepEqual(front().scale, [1200, 250]);
+  assert.equal(front().scaleEvents.y.from, 1000);
+  assert.equal(front().scaleEvents.y.anchored, true);
+  assert.equal(front().intEvents.get('ch:68').target, 250);
+  back().scale = [1500, 1000];
+  assert.equal(await cmd(player, [37, 2, -1, 5, 68, 0], [350, 1000, 0, 0]), 0);
+  assert.deepEqual(back().scale, [1500, 350]);
+  assert.equal(back().scaleEvents.y.anchored, undefined);
+  assert.equal(back().intEvents.get('ch:68').anchored, undefined);
+  ex7().scale = [700, 800];
+  assert.equal(await cmd(player, [65, -1, 1, 1, 2, -1, 7, 68, 0], [900, 1000, 0, 0]), 0);
+  assert.deepEqual(ex7().scale, [700, 900]);
+  assert.equal(ex7().scaleEvents.y.anchored, true);
+  assert.equal(ex7().intEvents.get('ch:68').anchored, true);
+  assert.deepEqual(front().scale, [1200, 250], 'EXCALL alias isolated from story front');
+
+  // Cross-subsystem: audio checkpoint + save/restore preserve events/state.
+  assert.equal(await cmd(player, [42, 1], ['scalar_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 'scalar_bgm');
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 'scalar_bgm');
+  front().y = 0;
+  front().scale = [0, 0];
+  back().scale = [0, 0];
+  back().positionOffsets.y = [99];
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(front().y, 71, 'front y restored');
+  assert.deepEqual(front().scale, [1200, 250], 'front scale restored');
+  assert.deepEqual(back().scale, [1500, 350], 'back scale restored');
+  assert.deepEqual(back().positionOffsets.y, [20], 'y rep offsets restored');
+  assert.equal(front().intEvents.get('ch:67')?.mode, 2, 'front turn event restored');
+});
+
+// --- rotate_z_eve 71 set and EXCALL wait -----------------------------------
+
+test('rotate_z_eve 71.0 set front/back and 71.4 EXCALL wait (cmd:38.2.-1.*.71.0 cmd:37.2.-1.*.71.0 cmd:65.-1.*.1.2.-1.*.71.4) with delay, save/restore and audio', async () => {
+  const {player, calls} = makePlayer();
+  const front = () => player.objects[0].get(5);
+  const back = () => player.objects[1].get(5);
+  assert.equal(await cmd(player, [65, 4]), 0, 'EXCALL alloc');
+  assert.equal(await cmd(player, [65, 1, 2, -1, 6, 38], ['ex71', 1, 0, 0, 0]), 0);
+  const ex6 = () => player.systemObjects.get(6);
+
+  front().rotateZ = 10;
+  front().rotateY = 3;
+  assert.equal(await cmd(player, [38, 2, -1, 5, 71, 0], [45.9, 60000, 10, 2]), 0);
+  assert.equal(front().rotateZ, 45);
+  assert.equal(front().rotateY, 3, 'rotate_y untouched by rotate_z set');
+  const frontEv = front().intEvents.get('ch:71');
+  assert.deepEqual(
+    [frontEv.mode, frontEv.from, frontEv.target, frontEv.anchored],
+    [0, 10, 45, true],
+  );
+  assert.equal(await cmd(player, [38, 2, -1, 5, 71, 5]), 1, 'front rotate event active');
+
+  back().rotateZ = 20;
+  assert.equal(await cmd(player, [37, 2, -1, 5, 71, 0], [55, 1000, 0, 0]), 0);
+  assert.equal(back().rotateZ, 55);
+  const backEv = back().intEvents.get('ch:71');
+  assert.deepEqual(
+    [backEv.mode, backEv.from, backEv.target, backEv.anchored],
+    [0, 20, 55, undefined],
+  );
+
+  ex6().rotateZ = 30;
+  assert.equal(await cmd(player, [65, -1, 1, 1, 2, -1, 6, 71, 0], [65.9, 60000, 0, 0]), 0);
+  assert.equal(ex6().rotateZ, 65);
+  assert.equal(ex6().intEvents.get('ch:71').anchored, true);
+  const d0 = calls.delay.length;
+  assert.equal(await cmd(player, [65, -1, 1, 1, 2, -1, 6, 71, 4]), 0, 'EXCALL 71.4 wait');
+  assert.ok(calls.delay.length > d0, '71.4 wait delayed');
+  assert.equal(calls.delay.at(-1)?.[1], false, '71.4 wait non-skippable');
+  assert.ok(calls.delay.at(-1)[0] > 0 && calls.delay.at(-1)[0] <= 60000);
+  assert.equal(ex6().intEvents.has('ch:71'), false, '71.4 wait clears EXCALL event');
+  assert.equal(ex6().rotateZ, 65, '71.4 wait preserves settled rotate_z');
+
+  assert.equal(await cmd(player, [42, 1], ['rotate_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 'rotate_bgm');
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 'rotate_bgm');
+  front().rotateZ = 0;
+  back().rotateZ = 0;
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(front().rotateZ, 45, 'front rotate_z restored');
+  assert.equal(back().rotateZ, 55, 'back rotate_z restored');
+  assert.equal(front().intEvents.get('ch:71')?.target, 45, 'front rotate event restored');
+});
+
+// --- tr_eve 72 set/turn/wait/set_real/wait_key -----------------------------
+
+test('tr_eve 72.0/72.2/72.4/72.7/72.10 across story, EXCALL and stage aliases (cmd:38.2.-1.*.72.0 cmd:37.2.-1.*.72.0 cmd:65.0.-1.*.2.-1.*.72.0 cmd:49.-1.*.2.-1.*.72.0 cmd:65.1.2.-1.*.72.10 cmd:38.2.-1.*.72.10 cmd:37.2.-1.*.72.2 cmd:38.2.-1.*.72.2 cmd:38.2.-1.*.72.4 cmd:65.1.2.-1.*.72.4 cmd:65.0.-1.*.2.-1.*.72.4 cmd:49.-1.*.2.-1.*.72.4 cmd:38.2.-1.*.72.7 cmd:37.2.-1.*.72.7) with delay, save/restore and audio', async () => {
+  const {player, calls} = makePlayer();
+  const front = () => player.objects[0].get(5);
+  const back = () => player.objects[1].get(5);
+  assert.equal(await cmd(player, [65, 4]), 0, 'EXCALL alloc');
+  assert.equal(await cmd(player, [65, 1, 2, -1, 6, 38], ['ex72', 1, 0, 0, 0]), 0);
+  const ex6 = () => player.systemObjects.get(6);
+
+  // 72.0 set: fresh transparency defaults from 255 across all aliases.
+  assert.equal(await cmd(player, [38, 2, -1, 5, 72, 0], [120, 1000, 10, 2]), 0);
+  assert.equal(front().transparency, 120);
+  assert.deepEqual(front().opacity.slice(0, 5), [120, 1000, 10, 2, 255]);
+  const frontTr = front().intEvents.get('ch:72');
+  assert.deepEqual(
+    [frontTr.mode, frontTr.from, frontTr.target, frontTr.duration, frontTr.delay, frontTr.easing],
+    [0, 255, 120, 1000, 10, 2],
+  );
+  assert.equal(frontTr.anchored, true);
+  assert.equal(await cmd(player, [37, 2, -1, 5, 72, 0], [220, 900, 5, 1]), 0);
+  assert.equal(back().transparency, 220);
+  assert.deepEqual(back().opacity.slice(0, 5), [220, 900, 5, 1, 255]);
+  assert.equal(back().intEvents.get('ch:72').anchored, undefined);
+  ex6().transparency = 200;
+  assert.equal(await cmd(player, [65, 0, -1, 1, 2, -1, 6, 72, 0], [300, 800, 0, 2]), 0);
+  assert.equal(ex6().transparency, 300);
+  assert.deepEqual(ex6().opacity.slice(0, 5), [300, 800, 0, 2, 200]);
+  assert.equal(ex6().intEvents.get('ch:72').anchored, true);
+  assert.equal(await cmd(player, [49, -1, 1, 2, -1, 5, 72, 0], [88, 1000, 0, 0]), 0);
+  assert.equal(front().transparency, 88);
+  assert.deepEqual(front().opacity.slice(0, 5), [88, 1000, 0, 0, 120]);
+  assert.equal(front().intEvents.get('ch:72').from, 120);
+  assert.equal(front().intEvents.get('ch:72').target, 88);
+
+  // 72.2 turn front/back: mode 2 preserves base transparency and drops opacity.
+  front().transparency = 78;
+  front().opacity = [1, 2, 3, 4, 5];
+  assert.equal(await cmd(player, [38, 2, -1, 5, 72, 2], [10, 200, 1000, 0, 0]), 0);
+  assert.equal(front().transparency, 78, 'front turn preserves base transparency');
+  assert.equal(front().opacity, undefined, 'front turn drops one-shot opacity tuple');
+  const frontTurn = front().intEvents.get('ch:72');
+  assert.deepEqual(
+    [frontTurn.mode, frontTurn.from, frontTurn.target, frontTurn.anchored],
+    [2, 10, 200, true],
+  );
+  back().transparency = 77;
+  back().opacity = [1, 2, 3, 4, 5];
+  assert.equal(await cmd(player, [37, 2, -1, 5, 72, 2], [10, 201, 1000, 0, 0]), 0);
+  assert.equal(back().transparency, 77, 'back turn preserves base transparency');
+  assert.equal(back().opacity, undefined, 'back turn drops one-shot opacity tuple');
+  const backTurn = back().intEvents.get('ch:72');
+  assert.deepEqual(
+    [backTurn.mode, backTurn.from, backTurn.target, backTurn.anchored],
+    [2, 10, 201, undefined],
+  );
+
+  // 72.4 wait across story front, EXCALL front and stage aliases.
+  assert.equal(await cmd(player, [38, 2, -1, 5, 72, 0], [111, 50000, 0, 0]), 0);
+  const d0 = calls.delay.length;
+  assert.equal(await cmd(player, [38, 2, -1, 5, 72, 4]), 0, 'front 72.4 wait');
+  assert.ok(calls.delay.length > d0, 'front 72.4 wait delayed');
+  assert.equal(calls.delay.at(-1)?.[1], false, 'front 72.4 wait non-skippable');
+  assert.ok(calls.delay.at(-1)[0] > 0 && calls.delay.at(-1)[0] <= 50000);
+  assert.equal(front().opacity, undefined, 'front wait clears opacity animation');
+  assert.equal(front().intEvents.has('ch:72'), false, 'front wait clears ch:72');
+  assert.equal(front().transparency, 111, 'front wait preserves settled transparency');
+
+  assert.equal(await cmd(player, [65, 1, 2, -1, 6, 72, 0], [91, 60000, 0, 0]), 0);
+  const d1 = calls.delay.length;
+  assert.equal(await cmd(player, [65, 1, 2, -1, 6, 72, 4]), 0, 'EXCALL direct 72.4 wait');
+  assert.ok(calls.delay.length > d1);
+  assert.equal(ex6().opacity, undefined);
+  assert.equal(ex6().intEvents.has('ch:72'), false);
+  assert.equal(ex6().transparency, 91);
+
+  assert.equal(await cmd(player, [65, 0, -1, 1, 2, -1, 6, 72, 0], [92, 60000, 0, 0]), 0);
+  const d2 = calls.delay.length;
+  assert.equal(await cmd(player, [65, 0, -1, 1, 2, -1, 6, 72, 4]), 0, 'EXCALL alias 72.4 wait');
+  assert.ok(calls.delay.length > d2);
+  assert.equal(ex6().opacity, undefined);
+  assert.equal(ex6().intEvents.has('ch:72'), false);
+  assert.equal(ex6().transparency, 92);
+
+  assert.equal(await cmd(player, [49, -1, 1, 2, -1, 5, 72, 0], [93, 60000, 0, 0]), 0);
+  const d3 = calls.delay.length;
+  assert.equal(await cmd(player, [49, -1, 1, 2, -1, 5, 72, 4]), 0, 'stage alias 72.4 wait');
+  assert.ok(calls.delay.length > d3);
+  assert.equal(front().opacity, undefined);
+  assert.equal(front().intEvents.has('ch:72'), false);
+  assert.equal(front().transparency, 93);
+
+  // 72.7 set_real front/back: raw unclamped target plus opacity tuple.
+  assert.equal(await cmd(player, [38, 2, -1, 5, 72, 7], [300, 1000, 0, 2]), 0);
+  assert.equal(front().transparency, 300, 'set_real stores raw target');
+  assert.deepEqual(front().opacity.slice(0, 5), [300, 1000, 0, 2, 93]);
+  const frontReal = front().intEvents.get('ch:72');
+  assert.deepEqual(
+    [frontReal.mode, frontReal.from, frontReal.target, frontReal.anchored],
+    [0, 93, 300, true],
+  );
+  assert.equal(await cmd(player, [37, 2, -1, 5, 72, 7], [260, 60000, 0, 0]), 0);
+  assert.equal(back().transparency, 260);
+  assert.deepEqual(back().opacity.slice(0, 5), [260, 60000, 0, 0, 77]);
+  assert.equal(back().intEvents.get('ch:72').anchored, undefined);
+
+  // 72.10 wait_key on story front and EXCALL front: skip returns 1.
+  assert.equal(await cmd(player, [38, 2, -1, 5, 72, 0], [112, 60000, 0, 0]), 0);
+  player.skipping = true;
+  const dSkip = calls.delay.length;
+  assert.equal(await cmd(player, [38, 2, -1, 5, 72, 10]), 1, 'front skipped wait_key');
+  assert.equal(calls.delay.length, dSkip, 'front skip avoids delay');
+  assert.equal(front().opacity, undefined);
+  assert.equal(front().intEvents.has('ch:72'), false);
+  assert.equal(front().transparency, 112);
+  player.skipping = false;
+  assert.equal(await cmd(player, [38, 2, -1, 5, 72, 0], [113, 60000, 0, 0]), 0);
+  const d4 = calls.delay.length;
+  assert.equal(await cmd(player, [38, 2, -1, 5, 72, 10]), 0, 'front unskipped wait_key');
+  assert.ok(calls.delay.length > d4);
+  assert.equal(calls.delay.at(-1)?.[1], true, '72.10 wait_key skippable');
+  assert.equal(front().opacity, undefined);
+  assert.equal(front().intEvents.has('ch:72'), false);
+  assert.equal(front().transparency, 113);
+
+  assert.equal(await cmd(player, [65, 1, 2, -1, 6, 72, 0], [114, 60000, 0, 0]), 0);
+  const d5 = calls.delay.length;
+  assert.equal(await cmd(player, [65, 1, 2, -1, 6, 72, 10]), 0, 'EXCALL unskipped wait_key');
+  assert.ok(calls.delay.length > d5);
+  assert.equal(calls.delay.at(-1)?.[1], true);
+  assert.equal(ex6().opacity, undefined);
+  assert.equal(ex6().intEvents.has('ch:72'), false);
+  assert.equal(ex6().transparency, 114);
+  assert.equal(await cmd(player, [65, 1, 2, -1, 6, 72, 0], [115, 60000, 0, 0]), 0);
+  player.skipping = true;
+  const dSkip2 = calls.delay.length;
+  assert.equal(await cmd(player, [65, 1, 2, -1, 6, 72, 10]), 1, 'EXCALL skipped wait_key');
+  assert.equal(calls.delay.length, dSkip2);
+  assert.equal(ex6().opacity, undefined);
+  assert.equal(ex6().intEvents.has('ch:72'), false);
+  assert.equal(ex6().transparency, 115);
+  player.skipping = false;
+
+  // Cross-subsystem: audio checkpoint + save/restore preserve transparency.
+  assert.equal(await cmd(player, [42, 1], ['tr_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 'tr_bgm');
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 'tr_bgm');
+  front().transparency = 0;
+  back().transparency = 0;
+  back().intEvents.delete('ch:72');
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(front().transparency, 113, 'front transparency restored');
+  assert.equal(back().transparency, 260, 'back transparency restored');
+  assert.equal(back().intEvents.get('ch:72')?.target, 260, 'back set_real event restored');
+});
+
+// --- color/mix events 75/76/83/84/85/86 ------------------------------------
+
+test('bright/dark/color_rate/add_r/g/b intevents 75.0 75.10 75.2 75.3 76.0 83.0 83.2 84.0 85.0 86.0 across aliases (cmd:38.2.-1.*.75.0 cmd:38.2.-1.*.75.10 cmd:38.2.-1.*.75.2 cmd:37.2.-1.*.75.2 cmd:38.2.-1.*.75.3 cmd:38.2.-1.*.76.0 cmd:65.-1.*.1.2.-1.*.76.0 cmd:38.2.-1.*.83.0 cmd:38.2.-1.*.83.2 cmd:38.2.-1.*.84.0 cmd:38.2.-1.*.85.0 cmd:38.2.-1.*.86.0) with delay, save/restore and audio', async () => {
+  const {player, calls} = makePlayer();
+  const front = () => player.objects[0].get(5);
+  const back = () => player.objects[1].get(5);
+
+  // 75.0 bright_eve.set defaults from current bright; 75.10 wait_key clears.
+  front().colorProps = {bright: 31};
+  assert.equal(await cmd(player, [38, 2, -1, 5, 75, 0], [200, 60000, 0, 0]), 0);
+  assert.equal(front().colorProps.bright, 200);
+  assert.equal(front().colorProps.dark, undefined, 'bright set leaves dark alone');
+  const brightEv = front().intEvents.get('ch:75');
+  assert.deepEqual(
+    [brightEv.mode, brightEv.from, brightEv.target, brightEv.anchored],
+    [0, 31, 200, true],
+  );
+  const d0 = calls.delay.length;
+  assert.equal(await cmd(player, [38, 2, -1, 5, 75, 10]), 0, '75.10 wait_key');
+  assert.ok(calls.delay.length > d0, '75.10 wait_key delayed');
+  assert.equal(calls.delay.at(-1)?.[1], true, '75.10 wait_key skippable');
+  assert.equal(front().intEvents.has('ch:75'), false, '75.10 clears bright one-shot');
+  assert.equal(front().colorProps.bright, 200, '75.10 preserves settled bright');
+
+  // 75.2 bright_eve.turn front/back: mode 2 preserves base color block.
+  front().colorProps = {bright: 33, colorRate: 44, dark: 55};
+  assert.equal(await cmd(player, [38, 2, -1, 5, 75, 2], [10, 200, 1000, 0, 0]), 0);
+  assert.deepEqual(front().colorProps, {bright: 33, colorRate: 44, dark: 55});
+  const frontTurn = front().intEvents.get('ch:75');
+  assert.deepEqual(
+    [frontTurn.mode, frontTurn.from, frontTurn.target, frontTurn.anchored],
+    [2, 10, 200, true],
+  );
+  back().colorProps = {bright: 66};
+  assert.equal(await cmd(player, [37, 2, -1, 5, 75, 2], [11, 201, 1000, 0, 0]), 0);
+  assert.equal(back().colorProps.bright, 66, 'back turn preserves base bright');
+  const backTurn = back().intEvents.get('ch:75');
+  assert.deepEqual(
+    [backTurn.mode, backTurn.from, backTurn.target, backTurn.anchored],
+    [2, 11, 201, undefined],
+  );
+  assert.equal(front().colorProps.bright, 33, 'front bright untouched by back turn');
+
+  // 75.3 bright_eve.end keeps settled target and clears the channel.
+  front().colorProps = {bright: 31};
+  assert.equal(await cmd(player, [38, 2, -1, 5, 75, 0], [210, 1000, 0, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 5, 75, 3]), 0);
+  assert.equal(front().colorProps.bright, 210, 'bright end preserves settled bright');
+  assert.equal(front().intEvents.has('ch:75'), false, 'bright end clears channel');
+
+  // 76.0 dark_eve.set on story front; bright remains intact.
+  assert.equal(await cmd(player, [38, 2, -1, 5, 76, 0], [300, 1000, 0, 2]), 0);
+  assert.equal(front().colorProps.dark, 300);
+  assert.equal(front().colorProps.bright, 210, 'dark set leaves bright alone');
+  const darkEv = front().intEvents.get('ch:76');
+  assert.deepEqual([darkEv.mode, darkEv.from, darkEv.target, darkEv.anchored], [0, 0, 300, true]);
+
+  // 83.0 color_rate_eve.set; 83.2 turn preserves the whole color block.
+  front().colorProps = {bright: 210, colorRate: 44};
+  assert.equal(await cmd(player, [38, 2, -1, 5, 83, 0], [202, 1000, 0, 0]), 0);
+  assert.equal(front().colorProps.colorRate, 202);
+  assert.equal(front().colorProps.bright, 210, 'color_rate set leaves bright alone');
+  assert.equal(front().intEvents.get('ch:83').from, 44);
+  front().colorProps = {bright: 200, colorRate: 77, dark: 5};
+  assert.equal(await cmd(player, [38, 2, -1, 5, 83, 2], [10, 200, 1000, 0, 0]), 0);
+  assert.deepEqual(front().colorProps, {bright: 200, colorRate: 77, dark: 5});
+  const rateTurn = front().intEvents.get('ch:83');
+  assert.deepEqual([rateTurn.mode, rateTurn.from, rateTurn.target], [2, 10, 200]);
+
+  // 84.0 add_r, 85.0 add_g, 86.0 add_b write only their own field.
+  front().colorProps = {addG: 7};
+  assert.equal(await cmd(player, [38, 2, -1, 5, 84, 0], [55, 1000, 0, 0]), 0);
+  assert.equal(front().colorProps.addR, 55);
+  assert.equal(front().colorProps.addG, 7, 'add_r set leaves add_g alone');
+  assert.equal(front().intEvents.get('ch:84').from, 0);
+  front().colorProps = {addR: 10, addB: 9};
+  assert.equal(await cmd(player, [38, 2, -1, 5, 85, 0], [66, 1000, 0, 0]), 0);
+  assert.equal(front().colorProps.addG, 66);
+  assert.equal(front().colorProps.addR, 10, 'add_g set leaves add_r alone');
+  assert.equal(front().colorProps.addB, 9, 'add_g set leaves add_b alone');
+  assert.equal(await cmd(player, [38, 2, -1, 5, 86, 0], [77, 60000, 0, 0]), 0);
+  assert.equal(front().colorProps.addB, 77);
+  assert.equal(front().colorProps.addR, 10, 'add_b set leaves add_r alone');
+  assert.equal(front().colorProps.addG, 66, 'add_b set leaves add_g alone');
+  assert.equal(front().intEvents.get('ch:86').target, 77);
+
+  // Cross-subsystem: audio checkpoint + save/restore preserve color fields.
+  assert.equal(await cmd(player, [42, 1], ['color_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 'color_bgm');
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 'color_bgm');
+  front().colorProps = {};
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(front().colorProps.addR, 10, 'add_r restored');
+  assert.equal(front().colorProps.addG, 66, 'add_g restored');
+  assert.equal(front().colorProps.addB, 77, 'add_b restored');
+  assert.equal(front().intEvents.get('ch:86')?.target, 77, 'add_b event restored');
+});
+
+// --- dst/source clip edges and nested EXCALL dark event --------------------
+
+test('dst_clip_right 107.0, EXCALL child source_clip_bottom 157.0 and dark 76.0, front grandchild source_clip_right 156.0 (cmd:38.2.-1.*.107.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.157.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.76.0 cmd:38.2.-1.*.93.-1.*.93.-1.*.156.0) with delay, save/restore and audio', async () => {
+  const {player, calls} = makePlayer();
+  const front = () => player.objects[0].get(5);
+
+  // 107.0 dst_clip_right_eve.set writes clip[3] (right edge) only.
+  front().clip = [1, 10, 20, 30, 40];
+  assert.equal(await cmd(player, [38, 2, -1, 5, 107, 0], [77, 60000, 0, 0]), 0);
+  assert.deepEqual(front().clip, [1, 10, 20, 77, 40]);
+  assert.equal(prop(player, [38, 2, -1, 5, 21]), 77, 'clip right property sees 107 write');
+  const clipEv = front().intEvents.get('dstClip:2');
+  assert.deepEqual([clipEv.mode, clipEv.from, clipEv.target, clipEv.anchored], [0, 30, 77, true]);
+
+  // EXCALL front parent/child for 157.0 and 76.0 alias paths.
+  assert.equal(await cmd(player, [65, 4]), 0, 'EXCALL alloc');
+  assert.equal(await cmd(player, [65, 1, 2, -1, 5, 38], ['ex_parent', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [65, 1, 2, -1, 5, 93, -1, 2, 38], ['ex_child', 1, 0, 0, 0]), 0);
+  const parent = () => player.systemObjects.get(5);
+  const child = () => parent().children.get(2);
+
+  child().sourceClipBounds = [1, 2, 3, 4];
+  assert.equal(
+    await cmd(player, [65, -1, 1, 1, 2, -1, 5, 93, -1, 2, 157, 0], [333, 60000, 10, 2]),
+    0,
+    'EXCALL 157.0 source_clip_bottom set',
+  );
+  assert.deepEqual(child().sourceClipBounds, [1, 2, 3, 333]);
+  const sourceEv = child().intEvents.get('sourceClip:3');
+  assert.deepEqual(
+    [sourceEv.mode, sourceEv.from, sourceEv.target, sourceEv.anchored],
+    [0, 4, 333, true],
+  );
+  const d0 = calls.delay.length;
+  assert.equal(
+    await cmd(player, [65, -1, 1, 1, 2, -1, 5, 93, -1, 2, 157, 4]),
+    0,
+    'EXCALL 157.4 wait',
+  );
+  assert.ok(calls.delay.length > d0, '157.4 wait delayed');
+  assert.equal(calls.delay.at(-1)?.[1], false, '157.4 wait non-skippable');
+  assert.equal(child().intEvents.has('sourceClip:3'), false, '157.4 clears one-shot');
+  assert.deepEqual(child().sourceClipBounds, [1, 2, 3, 333], 'settled bound preserved');
+
+  assert.equal(
+    await cmd(player, [65, -1, 1, 1, 2, -1, 5, 93, -1, 2, 76, 0], [300, 1000, 0, 0]),
+    0,
+    'EXCALL child 76.0 dark_eve set',
+  );
+  assert.equal(child().colorProps.dark, 300);
+  assert.equal(child().colorProps.bright, undefined);
+  assert.equal(child().intEvents.get('ch:76').target, 300);
+  assert.equal(parent().colorProps, undefined, 'parent color block untouched');
+
+  // 156.0 front grandchild source_clip_right_eve.set writes bounds[2].
+  assert.equal(await cmd(player, [38, 2, -1, 6, 38], ['f_parent', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 6, 93, -1, 2, 38], ['f_child', 1, 0, 0, 0]), 0);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 6, 93, -1, 2, 93, -1, 3, 38], ['f_grand', 1, 0, 0, 0]),
+    0,
+  );
+  const storyParent = () => player.objects[0].get(6);
+  const grand = () => storyParent().children.get(2).children.get(3);
+  grand().sourceClipBounds = [10, 20, 30, 40];
+  assert.equal(
+    await cmd(player, [38, 2, -1, 6, 93, -1, 2, 93, -1, 3, 156, 0], [99.9, 60000, 0, 0]),
+    0,
+  );
+  assert.deepEqual(grand().sourceClipBounds, [10, 20, 99, 40]);
+  assert.equal(prop(player, [38, 2, -1, 6, 93, -1, 2, 93, -1, 3, 152]), 99);
+  const grandEv = grand().intEvents.get('sourceClip:2');
+  assert.deepEqual(
+    [grandEv.mode, grandEv.from, grandEv.target, grandEv.anchored],
+    [0, 30, 99, true],
+  );
+
+  // Cross-subsystem: audio checkpoint + save/restore preserve story clips.
+  assert.equal(await cmd(player, [42, 1], ['clipedge_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 'clipedge_bgm');
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 'clipedge_bgm');
+  front().clip = [0, 0, 0, 0, 0];
+  grand().sourceClipBounds = [0, 0, 0, 0];
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.deepEqual(front().clip, [1, 10, 20, 77, 40], 'story clip restored');
+  assert.equal(front().intEvents.get('dstClip:2')?.target, 77, 'dst clip event restored');
+  assert.deepEqual(grand().sourceClipBounds, [10, 20, 99, 40], 'grandchild clip restored');
+  assert.equal(grand().intEvents.get('sourceClip:2')?.target, 99, 'source clip event restored');
+});
