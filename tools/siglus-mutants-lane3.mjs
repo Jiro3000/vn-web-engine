@@ -2,4 +2,207 @@
  * Lane 3 (Syscom + System + Audio: syscom-commands.ts + system-commands.ts + audio-dispatch.ts) semantic mutation catalog.
  * Populated by parallel worker 3 and spread into MUTATION_CATALOG in tools/siglus-mutate.mjs.
  */
-export const LANE3_MUTANTS = [];
+export const LANE3_MUTANTS = [
+  {
+    id: 'l3s2.math-abs-negated',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'math.abs (39.5) must negate negative int32 arguments at 0x55ef9f',
+    target: 'if (member === 5) return Math.abs(n(0) | 0) | 0;',
+    replacement: 'if (member === 5) return n(0) | 0;',
+  },
+  {
+    id: 'l3s2.script-autosave-reset',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'script 39 (64.39) must clear scriptAutoSavePointDisabled set by script 38 (0x56321e)',
+    target: 'state.scriptAutoSavePointDisabled = member === 38;',
+    replacement: 'state.scriptAutoSavePointDisabled = true;',
+  },
+  {
+    id: 'l3s2.syscom-message-slot',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom 129 (63.129) must read the normal save-slot message, not the quick slot',
+    target: '(member === 129 || member === 324 ? slot : quick)?.message;',
+    replacement: 'quick?.message;',
+  },
+  {
+    id: 'l3s2.syscom-date-seconds',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom save timestamp getter 76 (63.76) must return seconds',
+    target: 'date.getSeconds(),',
+    replacement: 'date.getMinutes(),',
+  },
+  {
+    id: 'l3s2.syscom-date-weekday',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom save timestamp getter 73 (63.73) must return day of week',
+    target: 'date.getDay(),',
+    replacement: 'date.getDate(),',
+  },
+  {
+    id: 'l3s2.syscom-date-milliseconds',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom save timestamp getter 77 (63.77) must return milliseconds',
+    target: 'date.getMilliseconds(),',
+    replacement: 'date.getMilliseconds() / 1000,',
+  },
+  {
+    id: 'l3s2.syscom-bgm-switch-get',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom BGM sound switch getter 42 (63.42) must return mixer enabled state',
+    target: 'if (member === get) return Number(state.audio.enabled(kind));',
+    replacement:
+      "if (member === get) return Number(kind === 'BGM' ? !state.audio.enabled(kind) : state.audio.enabled(kind));",
+  },
+  {
+    id: 'l3s2.system-unix-seconds',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'system 15 (92.15) must return FILETIME-converted Unix seconds, not minutes',
+    target: 'if (member === 15) return Math.floor(Date.now() / 1000) | 0;',
+    replacement: 'if (member === 15) return Math.floor(Date.now() / 60000) | 0;',
+  },
+  {
+    id: 'l3s2.syscom-koe-switch-get',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom KOE sound switch getter 43 (63.43) must return mixer enabled state',
+    target: 'if (member === get) return Number(state.audio.enabled(kind));',
+    replacement:
+      "if (member === get) return Number(kind === 'KOE' ? !state.audio.enabled(kind) : state.audio.enabled(kind));",
+  },
+  {
+    id: 'l3s2.syscom-bgm-level-get',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom BGM volume getter 25 (63.25) must read the BGM mix slot',
+    target: 'if (member === get) return state.audio.level(kind);',
+    replacement: "if (member === get) return state.audio.level(kind === 'BGM' ? 'SE' : kind);",
+  },
+  {
+    id: 'l3s2.syscom-pcm-switch-get',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom PCM sound switch getter 44 (63.44) must return mixer enabled state',
+    target: 'if (member === get) return Number(state.audio.enabled(kind));',
+    replacement:
+      "if (member === get) return Number(kind === 'PCM' ? !state.audio.enabled(kind) : state.audio.enabled(kind));",
+  },
+  {
+    id: 'l3s2.syscom-se-switch-get',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom SE sound switch getter 45 (63.45) must return mixer enabled state',
+    target: 'if (member === get) return Number(state.audio.enabled(kind));',
+    replacement:
+      "if (member === get) return Number(kind === 'SE' ? !state.audio.enabled(kind) : state.audio.enabled(kind));",
+  },
+  {
+    id: 'l3s2.syscom-nowait-get',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom message_nowait getter 50 (63.50) must return playback.messageNowait',
+    target: 'if (member === 50) return Number(state.playback.messageNowait);',
+    replacement: 'if (member === 50) return Number(state.playback.voiceDuckEnabled);',
+  },
+  {
+    id: 'l3s2.syscom-all-switch-get',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom ALL sound switch getter 61 (63.61) must return mixer enabled state',
+    target: 'if (member === get) return Number(state.audio.enabled(kind));',
+    replacement:
+      "if (member === get) return Number(kind === 'ALL' ? !state.audio.enabled(kind) : state.audio.enabled(kind));",
+  },
+  {
+    id: 'l3s2.syscom-quick-newest-slot',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom quick newest-slot getter 170 (63.170) must scan quickSaves',
+    target: 'member === 79 ? state.saves : state.quickSaves,',
+    replacement: 'state.saves,',
+  },
+  {
+    id: 'l3s2.syscom-all-volume-movie',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom ALL volume setter 39 (63.39) must refresh playing movie attenuation (0x682050)',
+    target: "if (kind === 'ALL' || kind === 'MOV') applyMovieVolumeOf(state);",
+    replacement: "if (kind === 'MOV') applyMovieVolumeOf(state);",
+  },
+  {
+    id: 'l3s2.mov-playwait-skippable',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'mov.play_wait_key 3 (20.3) must run the skippable wait loop',
+    target: 'if (member === 2 || member === 3) return siglusPlayMovie(state, s(0), member === 3);',
+    replacement: 'if (member === 2 || member === 3) return siglusPlayMovie(state, s(0), false);',
+  },
+  {
+    id: 'l3s2.syscom-comment-slot',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom comment getter 131 (63.131) must read the normal save-slot comment',
+    target: "(member === 131 ? slot : quick)?.comment ?? '';",
+    replacement: "(member === 132 ? slot : quick)?.comment ?? '';",
+  },
+  {
+    id: 'l3s2.syscom-load-slot',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom load 256 (63.256) must select the normal slot, not the quick slot',
+    target: 'const save = member === 256 ? slot : quick;',
+    replacement: 'const save = quick;',
+  },
+  {
+    id: 'l3s2.syscom-mov-switch-get',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom MOV sound switch getter 268 (63.268) must return mixer enabled state',
+    target: 'if (member === get) return Number(state.audio.enabled(kind));',
+    replacement:
+      "if (member === get) return Number(kind === 'MOV' ? !state.audio.enabled(kind) : state.audio.enabled(kind));",
+  },
+  {
+    id: 'l3s2.script-message-hidden',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'script 8 (64.8) must gate display visibility on both messageHidden and userMessageHidden',
+    target: 'state.display?.setMessageDisplayed(!state.messageHidden && !state.userMessageHidden);',
+    replacement: 'state.display?.setMessageDisplayed(!state.messageHidden);',
+  },
+  {
+    id: 'l3s2.syscom-window-expanded',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom window expanded getter 9 (63.9) must report windowDisplay.isExpanded',
+    target: 'if (member === 9) return Number(windowDisplayOf(state).isExpanded);',
+    replacement: 'if (member === 9) return Number(!windowDisplayOf(state).isExpanded);',
+  },
+  {
+    id: 'l3s2.pcmch-resume-named-delay',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description: 'pcmch resume 44.-1.*.9 must forward the last named(0) delay to audio.resumePcm',
+    target: 'const delayedIndex = lastNamedIndex(command.named, 0);',
+    replacement: 'const delayedIndex = -1;',
+  },
+  {
+    id: 'l3s2.syscom-koe-level-set',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom KOE volume setter 26 (63.26) must write the KOE mix slot, not SE',
+    target: 'state.audio.setLevel(kind, member === set ? n(0) : undefined);',
+    replacement:
+      "state.audio.setLevel(kind === 'KOE' ? 'SE' : kind, member === set ? n(0) : undefined);",
+  },
+];
