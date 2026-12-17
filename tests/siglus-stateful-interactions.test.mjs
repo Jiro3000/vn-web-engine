@@ -561,7 +561,10 @@ test('slow dialogue exposes the message buttons before showing the page wait ico
     });
   player.playButtonSound = async () => {};
   player.callSystemScene = async (scene) => {
-    assert.equal(display.controls.hidden, true);
+    // Native WAKU controls remain visible (for EXCALL capture) while inert and detached.
+    assert.equal(display.controls.hidden, false);
+    assert.equal(display.controls.inert, true);
+    assert.equal(display.activateFrameAction, undefined);
     menus.push(scene);
   };
 
