@@ -1582,7 +1582,7 @@ function collectAllW2(el, out = []) {
   return out;
 }
 
-test('w2-lane2 WAKU frame action CUT_NO Gameexe key: gameexe:WAKU.NNN.BTN.NNN.CUT_NO', async (t) => {
+test('w2-lane2 WAKU frame action Gameexe keys: gameexe:WAKU.NNN.BTN.NNN.FILE gameexe:WAKU.NNN.BTN.NNN.CUT_NO', async (t) => {
   installFakeW2Document(t);
   const config = parseGameexe(
     [
@@ -1599,6 +1599,7 @@ test('w2-lane2 WAKU frame action CUT_NO Gameexe key: gameexe:WAKU.NNN.BTN.NNN.CU
   const drawn = [];
   const sounds = [];
   const hovers = [];
+  const graphicNames = [];
   const state = {
     config,
     files: new Map([['g00/frame00.g00', {size: 1}]]),
@@ -1611,23 +1612,31 @@ test('w2-lane2 WAKU frame action CUT_NO Gameexe key: gameexe:WAKU.NNN.BTN.NNN.CU
     enterButtonHover: (key, se) => hovers.push([key, se]),
     leaveButtonHover() {},
     resource: async () => ({count: 2}),
-    graphic: async (name, cut) => ({
-      width: 10 + cut,
-      height: 20,
-      x: 100 + cut,
-      y: 2,
-      centerX: 0,
-      centerY: 0,
-      image: {name, cut},
-      name,
-      cut,
-    }),
+    graphic: async (name, cut) => {
+      graphicNames.push(name);
+      return {
+        width: 10 + cut,
+        height: 20,
+        x: 100 + cut,
+        y: 2,
+        centerX: 0,
+        centerY: 0,
+        image: {name, cut},
+        name,
+        cut,
+      };
+    },
     node: () => fakeW2Canvas(drawn),
     stage: new FakeW2El('div'),
   };
   await siglusPrepareFrameActions(state, 0);
   const entries = state.frameActionsByWaku.get(0);
   assert.equal(entries.length, 1, 'WAKU button entry built');
+  assert.deepEqual(
+    graphicNames,
+    ['frame00', 'frame00'],
+    'gameexe:WAKU.NNN.BTN.NNN.FILE loads the configured frame graphic cuts',
+  );
   const entry = entries[0];
   assert.equal(
     entry.baseCut,
@@ -1652,4 +1661,375 @@ test('w2-lane2 WAKU frame action CUT_NO Gameexe key: gameexe:WAKU.NNN.BTN.NNN.CU
   );
   entry.button.listeners.get('pointerdown')({button: 0});
   assert.deepEqual(sounds, [[7, 'push']], 'WAKU button press plays its parsed SE');
+});
+
+test('w2-lane2 MSGBK history layout and DOM Gameexe keys: gameexe:MSGBK.BACK_FILE gameexe:MSGBK.FILTER_FILE gameexe:MSGBK.FILTER_MARGIN gameexe:MSGBK.MESSAGE_POS gameexe:MSGBK.MOJI_SIZE gameexe:MSGBK.MSG_CLICK_ACTION gameexe:MSGBK.ACTIVE_MOJI_COLOR gameexe:MSGBK.ACTIVE_MOJI_FUCHI_COLOR gameexe:MSGBK.ACTIVE_MOJI_SHADOW_COLOR gameexe:MSGBK.MOJI_SHADOW_COLOR gameexe:MSGBK_ITEM.LOAD_BTN.SE gameexe:MSGBK_ITEM.MSG_UP_BTN.ACTION gameexe:MSGBK_ITEM.MSG_UP_BTN.FILE gameexe:MSGBK_ITEM.MSG_UP_BTN.POS gameexe:MSGBK_ITEM.MSG_UP_BTN.SE gameexe:MSGBK_ITEM.MSG_DOWN_BTN.ACTION gameexe:MSGBK_ITEM.MSG_DOWN_BTN.FILE gameexe:MSGBK_ITEM.MSG_DOWN_BTN.POS gameexe:MSGBK_ITEM.MSG_DOWN_BTN.SE gameexe:MSGBK_ITEM.SLIDER.ACTION gameexe:MSGBK_ITEM.SLIDER.FILE gameexe:MSGBK_ITEM.SLIDER.POS', async (t) => {
+  installFakeW2Document(t);
+  const config = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.SHADOW_COLOR=1',
+      '#MSGBK.BACK_FILE="bg_hist"',
+      '#MSGBK.FILTER_FILE="filt"',
+      '#MSGBK.FILTER_MARGIN=7, 8, 0, 0',
+      '#MSGBK.FILTER_COLOR=0, 0, 0, 160',
+      '#MSGBK.MESSAGE_POS=42',
+      '#MSGBK.MOJI_SIZE=28',
+      '#MSGBK.MSG_CLICK_ACTION=1',
+      '#MSGBK.MOJI_COLOR=2',
+      '#MSGBK.ACTIVE_MOJI_COLOR=9',
+      '#MSGBK.MOJI_FUCHI_COLOR=3',
+      '#MSGBK.ACTIVE_MOJI_FUCHI_COLOR=11',
+      '#MSGBK.MOJI_SHADOW_COLOR=4',
+      '#MSGBK.ACTIVE_MOJI_SHADOW_COLOR=12',
+      '#MSGBK_ITEM.KOE_BTN.FILE="koebtn"',
+      '#MSGBK_ITEM.KOE_BTN.POS=3, 4',
+      '#MSGBK_ITEM.KOE_BTN.SE=8',
+      '#MSGBK_ITEM.LOAD_BTN.FILE="loadbtn"',
+      '#MSGBK_ITEM.LOAD_BTN.POS=5, 6',
+      '#MSGBK_ITEM.LOAD_BTN.ACTION=1',
+      '#MSGBK_ITEM.LOAD_BTN.SE=7',
+      '#MSGBK_ITEM.MSG_UP_BTN.FILE="upbtn"',
+      '#MSGBK_ITEM.MSG_UP_BTN.POS=10, 20',
+      '#MSGBK_ITEM.MSG_UP_BTN.ACTION=1',
+      '#MSGBK_ITEM.MSG_UP_BTN.SE=9',
+      '#MSGBK_ITEM.MSG_DOWN_BTN.FILE="downbtn"',
+      '#MSGBK_ITEM.MSG_DOWN_BTN.POS=30, 40',
+      '#MSGBK_ITEM.MSG_DOWN_BTN.ACTION=2',
+      '#MSGBK_ITEM.MSG_DOWN_BTN.SE=10',
+      '#MSGBK_ITEM.SLIDER.FILE="slider"',
+      '#MSGBK_ITEM.SLIDER.POS=1604, 156, 1002',
+      '#MSGBK_ITEM.SLIDER.ACTION=2',
+      '#MSGBK_ITEM.SLIDER.SE=11',
+      '#BUTTON.ACTION.000.NORMAL=0,0,0,255,0,0',
+      '#BUTTON.ACTION.000.HIT=6,0,0,255,0,0',
+      '#BUTTON.ACTION.000.PUSH=7,0,0,255,0,0',
+      '#BUTTON.ACTION.001.NORMAL=1,0,0,255,0,0',
+      '#BUTTON.ACTION.001.HIT=3,0,0,255,0,0',
+      '#BUTTON.ACTION.001.PUSH=4,0,0,255,0,0',
+      '#BUTTON.ACTION.002.NORMAL=2,0,0,255,0,0',
+      '#BUTTON.ACTION.002.HIT=5,0,0,255,0,0',
+      '#BUTTON.ACTION.002.PUSH=6,0,0,255,0,0',
+    ].join('\r\n') + '\r\n',
+  );
+  const layout = siglusHistoryLayout(config, (index) => `c${index}`);
+  assert.equal(layout.backdrop, 'bg_hist', 'gameexe:MSGBK.BACK_FILE unquotes backdrop');
+  assert.equal(layout.filterFile, 'filt', 'gameexe:MSGBK.FILTER_FILE unquotes filter file');
+  assert.deepEqual(layout.filterMargin, [7, 8, 0, 0], 'gameexe:MSGBK.FILTER_MARGIN parsed');
+  assert.equal(layout.textLeft, 42, 'gameexe:MSGBK.MESSAGE_POS sets text inset');
+  assert.equal(layout.fontSize, 28, 'gameexe:MSGBK.MOJI_SIZE sets history font size');
+  assert.equal(layout.msgClickAction, 1, 'gameexe:MSGBK.MSG_CLICK_ACTION parsed');
+  assert.equal(layout.textColor, 'c2', 'normal text color from MSGBK.MOJI_COLOR');
+  assert.equal(
+    layout.activeTextColor,
+    'c9',
+    'gameexe:MSGBK.ACTIVE_MOJI_COLOR resolves active text color',
+  );
+  assert.equal(layout.fuchiColor, 'c3', 'normal outline color from MSGBK.MOJI_FUCHI_COLOR');
+  assert.equal(
+    layout.activeFuchiColor,
+    'c11',
+    'gameexe:MSGBK.ACTIVE_MOJI_FUCHI_COLOR resolves active outline color',
+  );
+  assert.equal(
+    layout.shadowColor,
+    'c4',
+    'gameexe:MSGBK.MOJI_SHADOW_COLOR resolves shadow color instead of MWND.SHADOW_COLOR',
+  );
+  assert.equal(
+    layout.activeShadowColor,
+    'c12',
+    'gameexe:MSGBK.ACTIVE_MOJI_SHADOW_COLOR resolves active shadow color',
+  );
+  assert.match(layout.normalShadow, /2px 2px 0 c4/, 'normal shadow uses MOJI_SHADOW_COLOR');
+  assert.match(layout.activeShadow, /2px 2px 0 c12/, 'active shadow uses ACTIVE_MOJI_SHADOW_COLOR');
+
+  const appended = [];
+  const sounds = [];
+  const drawn = [];
+  const played = [];
+  const graphicCalls = [];
+  const controller = new AbortController();
+  const state = {
+    config,
+    files: new Map([
+      ['g00/bg_hist.g00', {}],
+      ['g00/filt.g00', {}],
+      ['g00/koebtn.g00', {}],
+      ['g00/loadbtn.g00', {}],
+      ['g00/upbtn.g00', {}],
+      ['g00/downbtn.g00', {}],
+      ['g00/slider.g00', {}],
+    ]),
+    width: 1920,
+    height: 1080,
+    signal: controller.signal,
+    stage: {ownerDocument: {getSelection: () => ({isCollapsed: true})}},
+    systemLayer: {append: (el) => appended.push(el)},
+    message: {style: {fontFamily: 'sans-serif'}},
+    setSystemInput() {},
+    preserveStageFocus(fn) {
+      fn();
+    },
+    tableColor: (index) => `c${index}`,
+    onButtonSound: (se, kind) => sounds.push([se, kind]),
+    node: () => fakeW2Canvas(drawn),
+    graphic: async (name, cut = 0) => {
+      graphicCalls.push([name, cut]);
+      return {
+        image: {name, cut},
+        width: 10,
+        height: 20,
+        x: 0,
+        y: 0,
+        centerX: 0,
+        centerY: 0,
+        name,
+        cut,
+      };
+    },
+    resource: async () => ({count: 8}),
+  };
+  const entry = {name: 'N', text: [{text: 'hi'}], voices: [{id: 3}]};
+  const promise = siglusShowHistory(
+    state,
+    [entry],
+    (selected, se) => played.push([selected, se]),
+    () => true,
+  );
+  for (let i = 0; i < 40 && !appended[0]; i++) await new Promise((r) => setTimeout(r, 0));
+  const overlay = appended[0];
+  assert.ok(overlay, 'history overlay appended from MSGBK.BACK_FILE');
+  assert.ok(
+    graphicCalls.some(([name, cut]) => name === 'bg_hist' && cut === 0),
+    'gameexe:MSGBK.BACK_FILE loads unquoted backdrop graphic',
+  );
+
+  const all = collectAllW2(overlay);
+  const filterCanvas = all.find((el) => el.dataset?.siglusHistoryFilter === '');
+  assert.ok(filterCanvas, 'gameexe:MSGBK.FILTER_FILE builds filter canvas');
+  assert.ok(
+    graphicCalls.some(([name]) => name === 'filt'),
+    'gameexe:MSGBK.FILTER_FILE loads filter graphic',
+  );
+  assert.equal(filterCanvas.style.left, '7px', 'gameexe:MSGBK.FILTER_MARGIN left offset');
+  assert.equal(filterCanvas.style.top, '8px', 'gameexe:MSGBK.FILTER_MARGIN top offset');
+  assert.equal(
+    filterCanvas.style.opacity,
+    String(160 / 255),
+    'MSGBK.FILTER_COLOR alpha drives filter canvas opacity',
+  );
+
+  const scroll = all.find((el) => String(el.style.cssText ?? '').includes('overflow:auto'));
+  assert.ok(scroll, 'history scroll region built');
+  assert.match(
+    scroll.style.cssText,
+    /font-size:28px/,
+    'gameexe:MSGBK.MOJI_SIZE drives history scroll font size',
+  );
+  assert.match(
+    scroll.style.cssText,
+    /line-height:38px/,
+    'gameexe:MSGBK.MOJI_SIZE plus line space drives row line height',
+  );
+  assert.match(scroll.style.cssText, /color:c2/, 'history scroll uses MOJI_COLOR');
+  assert.match(
+    scroll.style.cssText,
+    /text-shadow:1px 0 0 c3/,
+    'history scroll uses MOJI_FUCHI_COLOR shadow template',
+  );
+
+  const row = all.find((el) => el.dataset?.siglusHistoryEntry === '');
+  assert.ok(row, 'history row built');
+  assert.equal(row.style.cursor, 'pointer', 'gameexe:MSGBK.MSG_CLICK_ACTION=1 makes voiced row clickable');
+  const body = all.find((el) => el.dataset?.siglusHistoryText === '');
+  assert.ok(body, 'history row body built');
+  assert.match(
+    body.style.cssText,
+    /margin-left:42px/,
+    'gameexe:MSGBK.MESSAGE_POS sets row body left inset',
+  );
+  assert.match(
+    body.style.cssText,
+    /min-height:38px/,
+    'gameexe:MSGBK.MOJI_SIZE sets row body minimum height',
+  );
+  row.listeners.get('pointerenter')();
+  assert.equal(
+    row.style.color,
+    'c9',
+    'gameexe:MSGBK.ACTIVE_MOJI_COLOR applied on row hover',
+  );
+  assert.match(
+    row.style.textShadow,
+    /2px 2px 0 c12/,
+    'gameexe:MSGBK.ACTIVE_MOJI_SHADOW_COLOR applied on row hover',
+  );
+  assert.match(row.style.textShadow, /1px 0 0 c11/, 'gameexe:MSGBK.ACTIVE_MOJI_FUCHI_COLOR applied on row hover');
+  row.listeners.get('pointerleave')();
+  assert.equal(row.style.color, '', 'row hover color cleared on leave');
+
+  const buttons = collectW2Buttons(overlay);
+  const byLabel = new Map(buttons.map((button) => [button.attrs['aria-label'], button]));
+  const replay = byLabel.get('Replay history voice');
+  const load = byLabel.get('Resume from this message');
+  const up = byLabel.get('Scroll history up');
+  const down = byLabel.get('Scroll history down');
+  assert.ok(replay, 'KOE_BTN history replay button built');
+  assert.ok(load, 'LOAD_BTN history jump button built');
+  assert.ok(up, 'gameexe:MSGBK_ITEM.MSG_UP_BTN.FILE builds scroll up button');
+  assert.ok(down, 'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.FILE builds scroll down button');
+  assert.match(
+    up.style.cssText,
+    /left:10px;top:20px/,
+    'gameexe:MSGBK_ITEM.MSG_UP_BTN.POS places scroll up button',
+  );
+  assert.match(
+    down.style.cssText,
+    /left:30px;top:40px/,
+    'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.POS places scroll down button',
+  );
+
+  sounds.length = 0;
+  drawn.length = 0;
+  up.listeners.get('pointerenter')();
+  assert.deepEqual(
+    sounds,
+    [[9, 'hit']],
+    'gameexe:MSGBK_ITEM.MSG_UP_BTN.SE plays hover sound',
+  );
+  assert.ok(
+    drawn.includes(3),
+    'gameexe:MSGBK_ITEM.MSG_UP_BTN.ACTION=1 selects template HIT cut',
+  );
+
+  sounds.length = 0;
+  drawn.length = 0;
+  down.listeners.get('pointerenter')();
+  assert.ok(
+    drawn.includes(5),
+    'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.ACTION=2 selects template HIT cut',
+  );
+  sounds.length = 0;
+  down.listeners.get('pointerdown')({button: 0});
+  assert.deepEqual(
+    sounds,
+    [[10, 'push']],
+    'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.SE plays push sound',
+  );
+  played.length = 0;
+  down.onclick({stopPropagation() {}});
+  assert.deepEqual(
+    played,
+    [[undefined, 10]],
+    'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.SE is replayed on down-button click',
+  );
+
+  const track = overlay.children.find((el) =>
+    String(el.style.cssText ?? '').includes('touch-action:none'),
+  );
+  assert.ok(track, 'gameexe:MSGBK_ITEM.SLIDER.FILE builds slider track');
+  assert.match(track.style.cssText, /left:1604px/, 'gameexe:MSGBK_ITEM.SLIDER.POS x');
+  assert.match(track.style.cssText, /top:156px/, 'gameexe:MSGBK_ITEM.SLIDER.POS from');
+  assert.match(track.style.cssText, /height:846px/, 'gameexe:MSGBK_ITEM.SLIDER.POS to');
+  sounds.length = 0;
+  drawn.length = 0;
+  track.listeners.get('pointerenter')();
+  assert.ok(
+    drawn.includes(5),
+    'gameexe:MSGBK_ITEM.SLIDER.ACTION=2 selects template HIT cut',
+  );
+
+  sounds.length = 0;
+  drawn.length = 0;
+  replay.listeners.get('pointerenter')();
+  assert.deepEqual(sounds, [[8, 'hit']], 'KOE_BTN.SE plays hover sound');
+  assert.ok(drawn.includes(6), 'absent KOE_BTN.ACTION selects template 0 HIT cut');
+
+  sounds.length = 0;
+  drawn.length = 0;
+  load.listeners.get('pointerenter')();
+  assert.deepEqual(
+    sounds,
+    [[7, 'hit']],
+    'gameexe:MSGBK_ITEM.LOAD_BTN.SE plays hover sound',
+  );
+  assert.ok(drawn.includes(3), 'LOAD_BTN.ACTION=1 selects template HIT cut');
+
+  played.length = 0;
+  row.listeners.get('click')({stopPropagation() {}});
+  assert.deepEqual(
+    played,
+    [[entry, 8]],
+    'gameexe:MSGBK.MSG_CLICK_ACTION=1 replays voiced row with KOE_BTN.SE',
+  );
+  played.length = 0;
+  load.onclick({stopPropagation() {}});
+  assert.deepEqual(played, [[undefined, 7]], 'LOAD_BTN click replays its SE and jumps');
+  assert.equal(await promise, entry, 'LOAD_BTN click resolves history with the entry');
+  assert.equal(overlay.removed, true, 'history overlay closed after LOAD_BTN click');
+});
+
+test('w2-lane2 layer orders and mwnd name layout Gameexe keys: gameexe:MSGBK.ORDER gameexe:MWND.WAKU_LAYER_REP gameexe:MWND.NNN.NAME_MOJI_CNT gameexe:MWND.NNN.NAME_MOJI_SIZE gameexe:MWND.NNN.NAME_MOJI_SPACE', (t) => {
+  installFakeW2Document(t);
+  const config = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.ORDER=210',
+      '#MSGBK.ORDER=95',
+      '#EXCALL.ORDER=120',
+      '#MWND.WAKU_LAYER_REP=17',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MOJI_SIZE=30',
+      '#MWND.000.MOJI_CNT=40, 5',
+      '#MWND.000.NAME_MOJI_CNT=12',
+      '#MWND.000.NAME_MOJI_SIZE=24',
+      '#MWND.000.NAME_MOJI_SPACE=2, 4',
+    ].join('\r\n') + '\r\n',
+  );
+  const orders = parseLayerOrders(config);
+  assert.equal(orders.mwndOrder, 210, 'MWND.ORDER parsed');
+  assert.equal(orders.msgbkOrder, 95, 'gameexe:MSGBK.ORDER reaches parseLayerOrders');
+  assert.equal(orders.excallOrder, 120, 'EXCALL.ORDER parsed');
+  assert.equal(
+    orders.wakuLayerRep,
+    17,
+    'gameexe:MWND.WAKU_LAYER_REP reaches parseLayerOrders',
+  );
+  assert.equal(
+    parseLayerOrders(new Map()).msgbkOrder,
+    90,
+    'MSGBK.ORDER defaults to 90',
+  );
+  assert.equal(
+    parseLayerOrders(new Map()).wakuLayerRep,
+    10,
+    'MWND.WAKU_LAYER_REP defaults to 10',
+  );
+
+  const layout = parseMwndLayout(config, 0);
+  assert.equal(
+    layout.nameMojiCnt,
+    12,
+    'gameexe:MWND.NNN.NAME_MOJI_CNT parsed as 12',
+  );
+  assert.equal(layout.nameMojiSize, 24, 'gameexe:MWND.NNN.NAME_MOJI_SIZE parsed as 24');
+  assert.deepEqual(layout.nameMojiSpace, [2, 4], 'gameexe:MWND.NNN.NAME_MOJI_SPACE parsed');
+  assert.equal(
+    parseMwndLayout(new Map(), 0).nameMojiCnt,
+    0,
+    'absent MWND.NNN.NAME_MOJI_CNT defaults to 0',
+  );
+
+  const state = bareW2MessageState(config);
+  siglusSelectMessageWindow(state, 0);
+  assert.equal(
+    state.mwndLayout.nameMojiCnt,
+    12,
+    'message-window selection retains NAME_MOJI_CNT layout',
+  );
+  assert.equal(state.speakerMetrics.size, 24, 'speaker metrics consume NAME_MOJI_SIZE');
+  assert.equal(state.speakerMetrics.spacing, 2, 'speaker metrics consume NAME_MOJI_SPACE');
 });

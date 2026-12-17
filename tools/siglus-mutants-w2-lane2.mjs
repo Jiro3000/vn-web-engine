@@ -416,4 +416,219 @@ export const W2_LANE2_MUTANTS = [
     target: "    const [bx, by] = numbers(key + 'POS', [0, 0]);",
     replacement: '    const [bx, by] = [0, 0];',
   },
+
+  // --- Wave 2 slice 3: MSGBK history layout/backlog/button keys -----------
+  {
+    id: 'w2l2s3.msgbk-item-load-se',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.LOAD_BTN.SE supplies the history jump button hover/press SE index',
+    target: "    se: num(key + 'SE', -1),",
+    replacement: '    se: -1,',
+  },
+  {
+    id: 'w2l2s3.msgbk-item-msg-up-action',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.MSG_UP_BTN.ACTION selects the BUTTON.ACTION template cuts for the history up button',
+    target:
+      '    const actionStates = parseButtonActionStates(\n      config,\n      actionRaw !== undefined ? parseNativeInt(actionRaw, -1) : 0,\n    );',
+    replacement: '    const actionStates = parseButtonActionStates(config, 0);',
+  },
+  {
+    id: 'w2l2s3.msgbk-item-msg-down-action',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.ACTION selects the configured template cut for the history down button',
+    target:
+      '      const g = spec.cuts[Math.max(0, Math.min(spec.cuts.length - 1, st.cutOffset))] ?? spec.frame;',
+    replacement: '      const g = spec.frame;',
+  },
+  {
+    id: 'w2l2s3.msgbk-item-msg-up-file',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.MSG_UP_BTN.FILE builds the history up button from its configured graphic',
+    target:
+      "  const up = await makeButton('MSG_UP_BTN', 'Scroll history up', () => step(-1));",
+    replacement:
+      "  const up = await makeButton('MSG_DOWN_BTN', 'Scroll history up', () => step(-1));",
+  },
+  {
+    id: 'w2l2s3.msgbk-item-msg-down-file',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.FILE builds the history down button from its configured graphic',
+    target:
+      "  const down = await makeButton('MSG_DOWN_BTN', 'Scroll history down', () => step(1));",
+    replacement:
+      "  const down = await makeButton('MSG_UP_BTN', 'Scroll history down', () => step(1));",
+  },
+  {
+    id: 'w2l2s3.msgbk-item-msg-up-pos',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.MSG_UP_BTN.POS places the history up button at its configured coordinates',
+    target: "    const [bx, by] = numbers(key + 'POS', [0, 0]);",
+    replacement: '    const [bx, by] = [0, 0];',
+  },
+  {
+    id: 'w2l2s3.msgbk-item-msg-down-pos',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.POS places the history down button at its configured coordinates',
+    target: '      bx: bx!,\n      by: by!,',
+    replacement: '      bx: 0,\n      by: by!,',
+  },
+  {
+    id: 'w2l2s3.msgbk-item-msg-up-se',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.MSG_UP_BTN.SE plays the configured hover SE for the history up button',
+    target: "      if (spec.se >= 0) state.onButtonSound?.(spec.se, 'hit');",
+    replacement: "      if (spec.se < 0) state.onButtonSound?.(spec.se, 'hit');",
+  },
+  {
+    id: 'w2l2s3.msgbk-item-msg-down-se',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.SE plays the configured press SE for the history down button',
+    target:
+      "      if (event.button === 0 && spec.se >= 0) state.onButtonSound?.(spec.se, 'push');",
+    replacement:
+      "      if (event.button === 0 && spec.se >= 0) state.onButtonSound?.(spec.se, 'hit');",
+  },
+  {
+    id: 'w2l2s3.msgbk-item-slider-action',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.SLIDER.ACTION selects the slider thumb BUTTON.ACTION template states',
+    target:
+      '    const sliderActionStates = parseButtonActionStates(\n      config,\n      sliderActionRaw !== undefined ? parseNativeInt(sliderActionRaw, -1) : 0,\n    );',
+    replacement: '    const sliderActionStates = parseButtonActionStates(config, 0);',
+  },
+  {
+    id: 'w2l2s3.msgbk-item-slider-file',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.SLIDER.FILE unquotes the configured slider thumb graphic before building the track',
+    target: "  const sliderFile = quoted('MSGBK_ITEM.SLIDER.FILE');",
+    replacement: "  const sliderFile = config.get('MSGBK_ITEM.SLIDER.FILE');",
+  },
+  {
+    id: 'w2l2s3.msgbk-item-slider-pos',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.SLIDER.POS positions and sizes the slider track from its configured x/from/to triple',
+    target:
+      "    const [sx, from, to] = numbers('MSGBK_ITEM.SLIDER.POS', [0, 0, 0]);",
+    replacement: '    const [sx, from, to] = [0, 0, 0];',
+  },
+  {
+    id: 'w2l2s3.msgbk-active-moji-color',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.ACTIVE_MOJI_COLOR resolves the hovered history row active text color',
+    target:
+      "  const activeTextColor = resolveColor(num('MSGBK.ACTIVE_MOJI_COLOR', 7)) ?? textColor;",
+    replacement:
+      "  const activeTextColor = resolveColor(num('MSGBK.MOJI_COLOR', mwndMojiColor)) ?? textColor;",
+  },
+  {
+    id: 'w2l2s3.msgbk-active-moji-fuchi-color',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.ACTIVE_MOJI_FUCHI_COLOR resolves the hovered history row active outline color',
+    target:
+      "      ? (resolveColor(num('MSGBK.ACTIVE_MOJI_FUCHI_COLOR', 0)) ?? fuchiColor)",
+    replacement: '      ? fuchiColor',
+  },
+  {
+    id: 'w2l2s3.msgbk-active-moji-shadow-color',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.ACTIVE_MOJI_SHADOW_COLOR resolves the hovered history row active shadow color',
+    target:
+      "      ? (resolveColor(num('MSGBK.ACTIVE_MOJI_SHADOW_COLOR', 0)) ?? shadowColor)",
+    replacement: '      ? shadowColor',
+  },
+  {
+    id: 'w2l2s3.msgbk-back-file',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.BACK_FILE unquotes and loads the history backdrop graphic',
+    target: "    backdrop: quoted('MSGBK.BACK_FILE'),",
+    replacement: '    backdrop: undefined,',
+  },
+  {
+    id: 'w2l2s3.msgbk-filter-margin',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.FILTER_MARGIN offsets the history filter canvas by its left/top margin',
+    target: "  const filterMargin = numbers('MSGBK.FILTER_MARGIN', [0, 0, 0, 0]);",
+    replacement: '  const filterMargin = [0, 0, 0, 0];',
+  },
+  {
+    id: 'w2l2s3.msgbk-message-pos',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.MESSAGE_POS sets the history dialogue/name left inset',
+    target: "  const textLeft = num('MSGBK.MESSAGE_POS', 30);",
+    replacement: '  const textLeft = 30;',
+  },
+  {
+    id: 'w2l2s3.msgbk-moji-shadow-color',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.MOJI_SHADOW_COLOR resolves the normal history text hard shadow color',
+    target:
+      "  const shadowColor = resolveColor(num('MSGBK.MOJI_SHADOW_COLOR', mwndShadowColor));",
+    replacement: '  const shadowColor = resolveColor(mwndShadowColor);',
+  },
+  {
+    id: 'w2l2s3.msgbk-moji-size',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.MOJI_SIZE sets the history font size and row spacing',
+    target: "  const fontSize = num('MSGBK.MOJI_SIZE', 24);",
+    replacement: '  const fontSize = 24;',
+  },
+  {
+    id: 'w2l2s3.msgbk-msg-click-action',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.MSG_CLICK_ACTION enables click-to-replay/load behavior on history rows',
+    target: "  const msgClickAction = num('MSGBK.MSG_CLICK_ACTION', 0);",
+    replacement: '  const msgClickAction = 0;',
+  },
+  {
+    id: 'w2l2s3.msgbk-order',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK.ORDER resolves the message-back layer order in parseLayerOrders',
+    target: "    msgbkOrder: num('MSGBK.ORDER', 90),",
+    replacement: "    msgbkOrder: num('MWND.ORDER', 90),",
+  },
 ];
