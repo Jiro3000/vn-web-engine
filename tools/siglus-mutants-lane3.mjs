@@ -205,4 +205,215 @@ export const LANE3_MUTANTS = [
     replacement:
       "state.audio.setLevel(kind === 'KOE' ? 'SE' : kind, member === set ? n(0) : undefined);",
   },
+  // --- Lane 3 slice 1 (interaction + semantic mutation coverage) ---
+  {
+    id: 'l3s1.timewait-key-skippable',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'global timewait_key cmd:55 (path 55, 0x550057) must pass skippable=true to state.delay so key-skipped waits return early',
+    target: 'const skippedResult = await state.delay(ms, true);',
+    replacement: 'const skippedResult = await state.delay(ms, false);',
+  },
+  {
+    id: 'l3s1.timewait-nonskippable-delay',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'global timewait cmd:54 (path 54, 0x54ffec) must call state.delay(ms) without the skippable flag',
+    target: 'await state.delay(ms);',
+    replacement: 'await state.delay(ms, true);',
+  },
+  {
+    id: 'l3s1.system-active-focus',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'system.is_active cmd:92.0 must require both !doc.hidden and doc.hasFocus() on the ownerDocument',
+    target: 'return doc ? Number(!doc.hidden && doc.hasFocus()) : 0;',
+    replacement: 'return doc ? Number(!doc.hidden) : 0;',
+  },
+  {
+    id: 'l3s1.pcm-stop-100ms',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'pcm.stop cmd:43.1 (path 43.1) must fade the pcm channel out over the native 100ms duration',
+    target: "state.audio.stop('pcm', 100);",
+    replacement: "state.audio.stop('pcm', 0);",
+  },
+  {
+    id: 'l3s1.syscom-290-capture-buffer',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom capture_to_file cmd:63.290 must assign the stored capture to state.captureBuffer',
+    target: 'if (capture) state.captureBuffer = capture;',
+    replacement: 'if (capture) void capture;',
+  },
+  {
+    id: 'l3s1.koe-wait-key-skippable',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'global koe_wait_key cmd:99 (path 99, 0x55165d) must wait skippably on the voice channel',
+    target: "if (root === 99) return waitForAudio(state, 'voice', true);",
+    replacement: "if (root === 99) return waitForAudio(state, 'voice', false);",
+  },
+  {
+    id: 'l3s1.script-history-off',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'script 64.34 (cmd:64.34) must set scriptHistoryRecordingDisabled to suppress page history recording',
+    target: 'state.scriptHistoryRecordingDisabled = member === 34;',
+    replacement: 'state.scriptHistoryRecordingDisabled = member === 35;',
+  },
+  {
+    id: 'l3s1.script-cursor-force-hidden',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'script 64.14 (cmd:64.14) must force-hide the mouse cursor by setting scriptMouseCursorForceHidden',
+    target: 'state.scriptMouseCursorForceHidden = member === 14;',
+    replacement: 'state.scriptMouseCursorForceHidden = member === 15;',
+  },
+  {
+    id: 'l3s1.script-history-on',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'script 64.35 (cmd:64.35) must handle the history-recording re-enable branch',
+    target: 'if (member === 34 || member === 35) {',
+    replacement: 'if (member === 34) {',
+  },
+  {
+    id: 'l3s1.script-skip-disable',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'script 64.6 (cmd:64.6) must clear skipAllowed (ctrl_disable) while 64.7 restores it',
+    target: 'state.skipAllowed = member === 7;',
+    replacement: 'state.skipAllowed = member === 6;',
+  },
+  {
+    id: 'l3s1.script-cursor-show',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'script 64.15 (cmd:64.15) must handle the cursor force-hide clear branch and refresh the cursor',
+    target: 'if (member === 14 || member === 15) {',
+    replacement: 'if (member === 14) {',
+  },
+  {
+    id: 'l3s1.script-speed-reset',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'script 64.27 (cmd:64.27) must reset the message reveal speed override to -1',
+    target: 'if (member === 25 || member === 27) {',
+    replacement: 'if (member === 25) {',
+  },
+  {
+    id: 'l3s1.script-speed-set',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'script 64.25 (cmd:64.25) must store the argument into the message speed override',
+    target: 'state.speed = member === 25 ? n(0) | 0 : -1;',
+    replacement: 'state.speed = member === 25 ? 0 : -1;',
+  },
+  {
+    id: 'l3s1.syscom-joypad-mode',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom joypad_mode_active cmd:63.333 must report joypadModeActive from config, overrides and device state',
+    target: 'if (member === 333) return Number(joypadModeActiveOf(state));',
+    replacement: 'if (member === 333) return Number(!joypadModeActiveOf(state));',
+  },
+  {
+    id: 'l3s1.koe-wait-nonskippable',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'global koe_wait cmd:85 (path 85, 0x55164f) must wait non-skippably on the voice channel',
+    target:
+      "  if (root === 85) {\n    await waitForAudio(state, 'voice', false);\n    return 0;\n  }",
+    replacement:
+      "  if (root === 85) {\n    await waitForAudio(state, 'voice', true);\n    return 0;\n  }",
+  },
+  {
+    id: 'l3s1.editbox-clear-result-dispatch',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'editbox element op 7 (cmd:97.-1.*.7) must forward result-clear to display.editBox rather than set_text',
+    target: '? state.display?.editBox(idx, path[3]!, n, s)',
+    replacement: '? state.display?.editBox(idx, path[3] === 7 ? 2 : path[3]!, n, s)',
+  },
+  {
+    id: 'l3s1.syscom-mov-level-get',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom MOV volume getter cmd:63.265 must read the MOV mix slot from the soundLevels table',
+    target: 'if (member === get) return state.audio.level(kind);',
+    replacement: "if (member === get) return state.audio.level(kind === 'MOV' ? 'SE' : kind);",
+  },
+  {
+    id: 'l3s1.script-autosave-disable',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'script 64.38 (cmd:64.38) must handle the automatic page save-point disable branch',
+    target: 'if (member === 38 || member === 39) {',
+    replacement: 'if (member === 39) {',
+  },
+  {
+    id: 'l3s1.syscom-end-game-confirm',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom end_game cmd:63.242 must abort SE/write/dispose when the confirm prompt is declined',
+    target: 'if (n(0) && state.endGameConfirm && !(await state.endGameConfirm())) return 0;',
+    replacement: 'if (n(0) && state.endGameConfirm && !(await state.endGameConfirm())) { void 0; }',
+  },
+  {
+    id: 'l3s1.syscom-date-year',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom save timestamp getter cmd:63.70 must return the local full year',
+    target: 'date.getFullYear(),',
+    replacement: 'date.getMonth() + 1,',
+  },
+  {
+    id: 'l3s1.syscom-date-month',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom save timestamp getter cmd:63.71 must return the local 1-based month',
+    target: 'date.getMonth() + 1,',
+    replacement: 'date.getMonth(),',
+  },
+  {
+    id: 'l3s1.syscom-date-day',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom save timestamp getter cmd:63.72 must return the local day of month',
+    target: 'date.getDate(),',
+    replacement: 'date.getDay(),',
+  },
+  {
+    id: 'l3s1.syscom-date-hour',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom save timestamp getter cmd:63.74 must return the local hour',
+    target: 'date.getHours(),',
+    replacement: 'date.getMinutes(),',
+  },
+  {
+    id: 'l3s1.syscom-date-minute',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom save timestamp getter cmd:63.75 must return the local minute',
+    target: 'date.getMinutes(),',
+    replacement: 'date.getSeconds(),',
+  },
 ];
