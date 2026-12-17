@@ -686,4 +686,227 @@ export const LANE1_MUTANTS = [
     replacement:
       '      if (command === 51) {\n        object.horizontalMotion = undefined;\n        if (object.positionEvents) delete object.positionEvents.x;\n      } else if (command === 64 && object.positionEvents) delete object.positionEvents.y;\n      else if (command === 67 && object.scaleEvents) void object.scaleEvents.x;\n      else if (command === 68 && object.scaleEvents) delete object.scaleEvents.y;',
   },
+  {
+    id: 'l1s4.deep-back-child-create-visible',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Back-alias third-level child create 65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.-1.*.38 drops the explicit visible flag and always stores hidden',
+    target: '      visible: args.length >= 2 ? Boolean(n(1)) : false,\n      pattern,',
+    replacement: '      visible: false,\n      pattern,',
+  },
+  {
+    id: 'l1s4.alias-child-resize-boundary',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Alias child-vector resize 49.-1.*.2.-1.*.93.4 keeps a child whose id equals the new length',
+    target: 'if (key >= length) {',
+    replacement: 'if (key > length) {',
+  },
+  {
+    id: 'l1s4.excall-grandchild-set-string-arg',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'EXCALL alias grandchild set_string 65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.99 reads argument 1 instead of argument 0',
+    target: "object.text.value = String(args[0] ?? '');",
+    replacement: "object.text.value = String(args[1] ?? '');",
+  },
+  {
+    id: 'l1s4.excall-back-child-create-type',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'EXCALL back child create 65.2.2.-1.*.93.-1.*.38 stores graphic type 1 instead of type 2',
+    target: '    page.set(id!, {\n      type: 2,',
+    replacement: '    page.set(id!, {\n      type: 1,',
+  },
+  {
+    id: 'l1s4.front-child-offset-event-clear',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Front child x-offset property 38.2.-1.*.93.-1.*.54.-1.* stops clearing the matching offset event on write',
+    target:
+      "const hadEvent = axis !== 'z' && Boolean(object.offsetEvents?.[axis]?.delete(index));",
+    replacement: 'const hadEvent = false;',
+  },
+  {
+    id: 'l1s4.front-child-scale-y-axis',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Front child scale_y event 38.2.-1.*.93.-1.*.68.0 writes the x scale axis instead of y',
+    target: "const axis = command === 51 || command === 67 ? 'x' : 'y';",
+    replacement:
+      "const axis = command === 51 || command === 67 || command === 68 ? 'x' : 'y';",
+  },
+  {
+    id: 'l1s4.excall-alias-x-event-motion',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'EXCALL alias x position event 65.0.-1.*.2.-1.*.51.0 requires 5 args and drops horizontalMotion for the 4-arg form',
+    target: 'if (path[0] === 65 && command === 51 && args.length >= 4) {',
+    replacement: 'if (path[0] === 65 && command === 51 && args.length >= 5) {',
+  },
+  {
+    id: 'l1s4.alias-back-layer-route',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Back-alias flat layer 65.-1.*.2.2.-1.*.2 routes root 2 to the front stage instead of back',
+    target: 'if (rest[0] === 2) return [37, ...rest.slice(1)];',
+    replacement: 'if (rest[0] === 2) return [38, ...rest.slice(1)];',
+  },
+  {
+    id: 'l1s4.alias-back-order-setter',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Back-alias flat order property 65.-1.*.2.2.-1.*.55 drops setter writes',
+    target: 'if (property === 55) {',
+    replacement: 'if (property === 55 && value === undefined) {',
+  },
+  {
+    id: 'l1s4.alias-back-wipe-copy-set',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Back-alias flat wipe_copy property 65.-1.*.2.2.-1.*.56 drops setter writes',
+    target: 'if (property === 56) {',
+    replacement: 'if (property === 56 && value === undefined) {',
+  },
+  {
+    id: 'l1s4.excall-alias-child-create-xy',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'EXCALL alias child create 65.0.-1.*.2.-1.*.93.-1.*.38 swaps x and y coordinates',
+    target:
+      '    page.set(id!, {\n      type: 2,\n      name,\n      frames,\n      x: n(2) | 0,\n      y: n(3) | 0,',
+    replacement:
+      '    page.set(id!, {\n      type: 2,\n      name,\n      frames,\n      x: n(3) | 0,\n      y: n(2) | 0,',
+  },
+  {
+    id: 'l1s4.back-flat-y-offset-axis',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Back flat y-offset property 37.2.-1.*.63.-1.* writes the x offset vector instead of y',
+    target: 'const offsets = object.positionOffsets?.[axis];',
+    replacement: 'const offsets = object.positionOffsets?.x;',
+  },
+  {
+    id: 'l1s4.back-add-r-event-set',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Back flat addR event 37.2.-1.*.84.0 stores the target into addG instead of addR',
+    target: 'else if (command === 84) (object.colorProps ??= {}).addR = v;',
+    replacement: 'else if (command === 84) (object.colorProps ??= {}).addG = v;',
+  },
+  {
+    id: 'l1s4.grandchild-layer-field-map',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Front grandchild layer property 38.2.-1.*.93.-1.*.93.-1.*.2 writes order instead of layer',
+    target: "property === 2\n        ? 'layer'",
+    replacement: "property === 2\n        ? 'order'",
+  },
+  {
+    id: 'l1s4.alias-flat-wipe-copy-set',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Alias flat wipe_copy property 49.-1.*.2.-1.*.56 always stores false on write',
+    target: 'if (value !== undefined) object.wipeCopy = Boolean(value);',
+    replacement: 'if (value !== undefined) object.wipeCopy = false;',
+  },
+  {
+    id: 'l1s4.alias-child-center-rep-x',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Alias child center_rep_x property 49.-1.*.2.-1.*.93.-1.*.9 swaps x and y axes on write',
+    target: 'object.centerRep = property === 9 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.centerRep = property === 9 ? [cur[0], next] : [next, cur[1]];',
+  },
+  {
+    id: 'l1s4.front-grandchild-init-command',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Front grandchild init command 38.2.-1.*.93.-1.*.93.-1.*.35 falls through as unhandled',
+    target: 'if (command === 35) {',
+    replacement: 'if (command === 35 && false) {',
+  },
+  {
+    id: 'l1s4.excall-alias-flat-init-delete',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'EXCALL alias flat init 65.0.-1.*.2.-1.*.35 clears the whole page instead of deleting only the target id',
+    target:
+      '// then init_param(0)); the TS slot is dropped wholesale.\n    page.delete(id!);',
+    replacement: '// then init_param(0)); the TS slot is dropped wholesale.\n    page.clear();',
+  },
+  {
+    id: 'l1s4.alias-flat-x-map',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Alias flat x property 49.-1.*.2.-1.*.3 maps the field to y instead of x',
+    target: "property === 3\n          ? 'x'",
+    replacement: "property === 3\n          ? 'y'",
+  },
+  {
+    id: 'l1s4.front-child-opacity-wait-cleanup',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Front child opacity wait 38.2.-1.*.93.-1.*.72.4 leaks the ch:72 intEvent after clearing the animation',
+    target: "if (object.intEvents?.get('ch:72')?.mode === 0) object.intEvents.delete('ch:72');",
+    replacement: "if (false) object.intEvents.delete('ch:72');",
+  },
+  {
+    id: 'l1s4.front-grandchild-wipe-copy-read',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane1-objects',
+    description:
+      'Front grandchild wipe_copy getter 38.2.-1.*.93.-1.*.93.-1.*.56 returns the inverted flag',
+    target: 'return Number(Boolean(object.wipeCopy));',
+    replacement: 'return Number(!object.wipeCopy);',
+  },
+  {
+    id: 'l1s4.back-weather-type-a-bounds',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Back flat weather type_a 37.2.-1.*.130 accepts named ids above 0xe',
+    target: 'const maxNamedId = command === 130 ? 0xe : 0x13;',
+    replacement: 'const maxNamedId = command === 130 ? 0x13 : 0x13;',
+  },
+  {
+    id: 'l1s4.back-add-b-event-set',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Back flat addB event 37.2.-1.*.86.0 stores the target into addG instead of addB',
+    target: 'else if (command === 86) (object.colorProps ??= {}).addB = v;',
+    replacement: 'else if (command === 86) (object.colorProps ??= {}).addG = v;',
+  },
+  {
+    id: 'l1s4.front-child-set-button-args',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'lane1-objects',
+    description:
+      'Front child set_button 38.2.-1.*.93.-1.*.42 swaps action_no and se_no arguments',
+    target:
+      '    actionNo: positional >= 3 ? n(2) | 0 : 0,\n    seNo: positional >= 4 ? n(3) | 0 : 0,',
+    replacement:
+      '    actionNo: positional >= 3 ? n(3) | 0 : 0,\n    seNo: positional >= 4 ? n(2) | 0 : 0,',
+  },
 ];
