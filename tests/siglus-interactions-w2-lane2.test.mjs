@@ -16,12 +16,21 @@ import {
   siglusIsFrameActionEnding,
   tickSiglusFrameActions,
 } from '../dist/engines/siglus/frame-actions.js';
-import {loadSiglusCgTable} from '../dist/engines/siglus/namae-cgtable.js';
-import {parseChrkoeNotLookName} from '../dist/engines/siglus/mwnd.js';
+import {SiglusAudio} from '../dist/engines/siglus/audio.js';
+import {joypadDirectionState, joypadModeActive, mouseCursorHidden} from '../dist/engines/siglus/cursor-shortcuts.js';
+import {siglusSelectMessageWindow, siglusPrepareFrameActions} from '../dist/engines/siglus/display-message-flow.js';
+import {siglusHistoryLayout, siglusShowHistory} from '../dist/engines/siglus/display-ui.js';
+import {loadSiglusCgTable, loadSiglusDatabase} from '../dist/engines/siglus/namae-cgtable.js';
+import {
+  parseChrkoeNotLookName,
+  parseLayerOrders,
+  parseMwndLayout,
+} from '../dist/engines/siglus/mwnd.js';
+import {siglusSyscomCommand} from '../dist/engines/siglus/syscom-commands.js';
 import {emptyDrawObject} from '../dist/engines/siglus/object-events.js';
 import {SiglusScenePack} from '../dist/formats/siglus/scene-pack.js';
 import {xorCycle} from '../dist/formats/siglus/compression.js';
-import {configXor} from '../dist/formats/siglus/tables.js';
+import {configXor, dbsMask} from '../dist/formats/siglus/tables.js';
 
 if (!globalThis.localStorage) {
   const store = new Map();
@@ -117,6 +126,7 @@ function makePlayer(configOverrides = {}) {
     setMessageFrameFile: async (win, file) => calls.frameFiles.push([win, file]),
     setMessageFilterFile: async (win, file) => calls.filterFiles.push([win, file]),
     messageButtonCount: () => 4,
+    editBox: (idx, op) => (op === 3 ? `box-${idx}` : 1),
     messageButtonPointerState: (win, button) => {
       calls.pointerCalls.push([win, button]);
       return 2;
@@ -374,6 +384,292 @@ function cgTableBytes(rows) {
     view.setInt32(64 + index * 36, flag, true);
   }
   return bytes;
+}
+
+// --- Shared interaction harness helpers for extended Gameexe subsystems ----
+
+function syntheticDbsBytes() {
+  const str0 = Buffer.from('Alpha\0', 'utf16le');
+  const rowIdsOff = 28;
+  const colHdrOff = rowIdsOff + 4;
+  const dataOff = colHdrOff + 16;
+  const strOff = dataOff + 8;
+  const rawBodyLen = strOff + str0.length;
+  const bodyLen = Math.ceil(rawBodyLen / 4) * 4;
+  const body = new Uint8Array(bodyLen);
+  const bv = new DataView(body.buffer);
+  bv.setUint32(4, 1, true);
+  bv.setUint32(8, 2, true);
+  bv.setUint32(12, rowIdsOff, true);
+  bv.setUint32(16, colHdrOff, true);
+  bv.setUint32(20, dataOff, true);
+  bv.setUint32(24, strOff, true);
+  bv.setInt32(rowIdsOff, 10, true);
+  bv.setInt32(colHdrOff, 1, true);
+  bv.setUint32(colHdrOff + 4, 'V'.charCodeAt(0), true);
+  bv.setInt32(colHdrOff + 8, 2, true);
+  bv.setUint32(colHdrOff + 12, 'S'.charCodeAt(0), true);
+  bv.setInt32(dataOff, 111, true);
+  bv.setUint32(dataOff + 4, 0, true);
+  body.set(str0, strOff);
+  for (let i = 0; i < bodyLen / 4; i++) {
+    const r = Math.floor(i / 16);
+    const c = i % 16;
+    const key = dbsMask[(r % 5) * 5 + (c % 5)] >= 0x80 ? 0x7190c70e : 0x499bf135;
+    bv.setUint32(i * 4, (bv.getUint32(i * 4, true) ^ key) >>> 0, true);
+  }
+  const lzBody = [];
+  for (let p = 0; p < body.length; p += 8) {
+    lzBody.push(0xff);
+    for (let j = 0; j < 8 && p + j < body.length; j++) lzBody.push(body[p + j]);
+  }
+  const outer = new Uint8Array(8 + lzBody.length);
+  const ov = new DataView(outer.buffer);
+  ov.setUint32(0, outer.length, true);
+  ov.setUint32(4, body.length, true);
+  outer.set(lzBody, 8);
+  for (let i = 0; i + 4 <= outer.length; i += 4)
+    ov.setUint32(i, (ov.getUint32(i, true) ^ 0x89f4622d) >>> 0, true);
+  const fileBuf = new Uint8Array(4 + outer.length);
+  new DataView(fileBuf.buffer).setUint32(0, 1, true);
+  fileBuf.set(outer, 4);
+  return fileBuf;
+}
+
+class FakeW2El {
+  constructor(tag) {
+    this.tagName = String(tag).toUpperCase();
+    this.style = {};
+    this.dataset = {};
+    this.attrs = {};
+    this.children = [];
+    this.listeners = new Map();
+    this.removed = false;
+    this.textContent = '';
+    this.scrollTop = 0;
+    this.scrollHeight = 0;
+    this.clientHeight = 100;
+    this.hidden = false;
+    this.inert = false;
+    this.isConnected = true;
+    this.tabIndex = -1;
+    this.width = 10;
+    this.height = 20;
+  }
+  append(...nodes) {
+    for (const node of nodes) this.children.push(node);
+  }
+  remove() {
+    this.removed = true;
+    this.isConnected = false;
+  }
+  replaceChildren(...nodes) {
+    this.children = [...nodes];
+  }
+  setAttribute(key, value) {
+    this.attrs[key] = value;
+  }
+  getAttribute(key) {
+    return this.attrs[key];
+  }
+  addEventListener(name, fn) {
+    this.listeners.set(name, fn);
+  }
+  removeEventListener(name) {
+    this.listeners.delete(name);
+  }
+  getContext() {
+    return {
+      clearRect() {},
+      drawImage() {},
+      measureText(text) {
+        return {width: String(text).length * 8, alphabeticBaseline: 0};
+      },
+      save() {},
+      restore() {},
+      fillRect() {},
+    };
+  }
+  querySelectorAll() {
+    return [];
+  }
+  scrollIntoView() {}
+  scrollBy() {}
+  focus() {}
+  closest() {
+    return null;
+  }
+  getBoundingClientRect() {
+    return {top: 0, height: 100, left: 0, width: 100};
+  }
+  setPointerCapture() {}
+  hasPointerCapture() {
+    return false;
+  }
+}
+
+function fakeW2Canvas(drawn) {
+  const el = new FakeW2El('canvas');
+  el.getContext = () => ({
+    clearRect() {},
+    drawImage(image) {
+      if (drawn) drawn.push(image?.cut);
+    },
+    measureText(text) {
+      return {width: String(text).length * 8, alphabeticBaseline: 0};
+    },
+    save() {},
+    restore() {},
+  });
+  return el;
+}
+
+function installFakeW2Document(t) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      createElement: (tag) => (tag === 'canvas' ? fakeW2Canvas() : new FakeW2El(tag)),
+      createTextNode: (text) => ({data: text, nodeType: 3, parent: null}),
+    },
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else delete globalThis.document;
+  });
+}
+
+function collectW2Buttons(el, out = []) {
+  for (const child of el.children ?? []) {
+    if (child?.tagName === 'BUTTON') out.push(child);
+    collectW2Buttons(child, out);
+  }
+  return out;
+}
+
+function makeSyscomState(config, extra = {}) {
+  const calls = {scenes: [], sound: []};
+  const state = {
+    game: {
+      config,
+      saveKey: 'w2-lane2-syscom',
+      pack: {sceneNames: ['main'], commandNames: []},
+      files: new Map(),
+    },
+    options: new Map(),
+    audio: {
+      level: () => 255,
+      setLevel: (kind, level) => calls.sound.push([kind, level]),
+      enabled: () => true,
+      setEnabled: () => {},
+    },
+    display: {stage: {style: {}, focus() {}}, setMessageFilter() {}},
+    async callSystemScene(key) {
+      calls.scenes.push(key);
+    },
+    persistOptions() {},
+    ...extra,
+  };
+  return {state, calls};
+}
+
+function makeRealAudio(t, config) {
+  const document = new EventTarget();
+  let context;
+  class Context extends EventTarget {
+    currentTime = 0;
+    destination = {};
+    sampleRate = 48000;
+    state = 'running';
+    constructor() {
+      super();
+      context = this;
+    }
+    createBuffer(channels, length, sampleRate) {
+      return {
+        duration: length / sampleRate,
+        length,
+        numberOfChannels: channels,
+        sampleRate,
+        getChannelData: () => new Float32Array(length),
+      };
+    }
+    createGain() {
+      return {
+        connect() {},
+        disconnect() {},
+        gain: {
+          value: 1,
+          setValueAtTime() {},
+          linearRampToValueAtTime() {},
+          cancelScheduledValues() {},
+          cancelAndHoldAtTime() {},
+        },
+      };
+    }
+    async close() {}
+  }
+  const previous = {};
+  for (const [name, value] of Object.entries({AudioContext: Context, document})) {
+    previous[name] = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, {value, configurable: true});
+  }
+  t.after(() => {
+    for (const [name, desc] of Object.entries(previous)) {
+      if (desc) Object.defineProperty(globalThis, name, desc);
+      else delete globalThis[name];
+    }
+  });
+  const audio = new SiglusAudio(
+    new Map(),
+    new Map(config),
+    {ownerDocument: document, dataset: {}},
+    '',
+  );
+  t.after(() => audio.dispose());
+  void context;
+  return audio;
+}
+
+function bareW2MessageState(config) {
+  return {
+    config,
+    files: new Map(),
+    signal: new AbortController().signal,
+    width: 1920,
+    height: 1080,
+    message: new FakeW2El('div'),
+    text: new FakeW2El('div'),
+    speaker: new FakeW2El('div'),
+    nativeText: fakeW2Canvas(),
+    stage: new FakeW2El('div'),
+    root: new FakeW2El('div'),
+    windowIndex: 0,
+    defaultTextSize: 38,
+    messageTextSize: 38,
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 400,
+      rows: 2,
+      spacing: 0,
+      lineSpace: 4,
+      rubySize: 13,
+      rubySpace: 2,
+    },
+    speakerMetrics: {x: 0, y: 0, align: 0, spacing: 0, size: 20},
+    currentText: [],
+    ruby: '',
+    messageTextColors: new Map(),
+    wakuAssets: new Map(),
+    applyMessageFrame() {},
+    mountNameplate() {},
+    updateSpeakerVisibility() {},
+    positionMessageButtons() {},
+    setTextSize() {},
+    paintMessageText() {},
+    tableColor: () => undefined,
+  };
 }
 
 // --- Button groups (button-groups.ts via real Player command dispatch) ------
@@ -791,4 +1087,569 @@ test('w2-lane2 Gameexe keys drive runtime: gameexe:CGTABLE_FILE gameexe:CHRKOE.N
     'disabled',
     'missing CONFIG_SCENE disables the config button',
   );
+});
+
+// --- Wave 2 slice 2: Gameexe keys through real parser + runtime modules -----
+test('w2-lane2 syscom Gameexe config: gameexe:CONFIG.GLOBAL_EXTRA_MODE.NNN.MODE gameexe:CONFIG.MOUSE_CURSOR_HIDE_ONOFF gameexe:CONFIG.OBJECT_DISP.NNN.ONOFF gameexe:CONFIG.PLAY_SILENT_SOUND.ONOFF gameexe:LOAD_SCENE', async () => {
+  const config = parseGameexe(
+    [
+      '#CONFIG.GLOBAL_EXTRA_MODE.001.MODE=4',
+      '#CONFIG.MOUSE_CURSOR_HIDE_ONOFF=1',
+      '#CONFIG.OBJECT_DISP.002.ONOFF=1',
+      '#CONFIG.PLAY_SILENT_SOUND.ONOFF=1',
+      '#LOAD_SCENE="load_scene_script", 1',
+      '#SAVE_SCENE="save_scene_script", 1',
+      '#CANCEL_SCENE="cancel_scene_script", 0',
+      '#CONFIG_SCENE="config_scene_script", 0',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.equal(config.get('CONFIG.GLOBAL_EXTRA_MODE.001.MODE'), '4');
+  const {state, calls} = makeSyscomState(config);
+  const sys = (member, ...args) =>
+    siglusSyscomCommand(state, member, {path: [63, member], args, named: []});
+
+  // GLOBAL_EXTRA_MODE: configured default, runtime override, reset, OOB.
+  assert.equal(
+    await sys(166, 1),
+    4,
+    'gameexe:CONFIG.GLOBAL_EXTRA_MODE.NNN.MODE default reaches syscom 166',
+  );
+  assert.equal(await sys(166, 0), 0, 'absent GLOBAL_EXTRA_MODE slot defaults to 0');
+  assert.equal(await sys(166, 9), 0, 'OOB GLOBAL_EXTRA_MODE slot returns 0');
+  assert.equal(await sys(164, 1, 7), 0, 'runtime GLOBAL_EXTRA_MODE set 164.1');
+  assert.equal(await sys(166, 1), 7, 'runtime GLOBAL_EXTRA_MODE override wins');
+  assert.equal(await sys(165, 1), 0, 'runtime GLOBAL_EXTRA_MODE reset 165.1');
+  assert.equal(await sys(166, 1), 4, 'reset restores Gameexe GLOBAL_EXTRA_MODE default');
+
+  // OBJECT_DISP: configured default, override, reset, OOB.
+  assert.equal(
+    await sys(191, 2),
+    1,
+    'gameexe:CONFIG.OBJECT_DISP.NNN.ONOFF default reaches syscom 191',
+  );
+  assert.equal(await sys(191, 0), 0, 'absent OBJECT_DISP slot defaults to 0');
+  assert.equal(await sys(191, 9), 0, 'OOB OBJECT_DISP slot returns 0');
+  assert.equal(await sys(189, 2, 0), 0, 'runtime OBJECT_DISP clear 189.2');
+  assert.equal(await sys(191, 2), 0, 'runtime OBJECT_DISP override wins');
+  assert.equal(await sys(190, 2), 0, 'runtime OBJECT_DISP reset 190.2');
+  assert.equal(await sys(191, 2), 1, 'reset restores Gameexe OBJECT_DISP default');
+
+  // MOUSE_CURSOR_HIDE_ONOFF: syscom override/reset + real cursor update tail.
+  assert.equal(
+    await sys(313),
+    1,
+    'gameexe:CONFIG.MOUSE_CURSOR_HIDE_ONOFF default reaches syscom 313',
+  );
+  assert.equal(await sys(311, 0), 0, 'runtime MOUSE_CURSOR_HIDE_ONOFF clear 311');
+  assert.equal(await sys(313), 0, 'runtime MOUSE_CURSOR_HIDE_ONOFF override wins');
+  assert.equal(await sys(312), 0, 'runtime MOUSE_CURSOR_HIDE_ONOFF reset 312');
+  assert.equal(await sys(313), 1, 'reset restores Gameexe MOUSE_CURSOR_HIDE_ONOFF');
+  const hideState = {
+    game: {config},
+    mouseCursorHideTime: 1000,
+    mouseCursorLastMoveAt: 0,
+  };
+  assert.equal(
+    mouseCursorHidden(hideState, 1000),
+    true,
+    'gameexe:CONFIG.MOUSE_CURSOR_HIDE_ONOFF=1 enables timed cursor hide',
+  );
+  const hideOff = parseGameexe('#CONFIG.MOUSE_CURSOR_HIDE_ONOFF=0\r\n');
+  assert.equal(
+    mouseCursorHidden({...hideState, game: {config: hideOff}}, 99999),
+    false,
+    'CONFIG.MOUSE_CURSOR_HIDE_ONOFF=0 keeps the cursor visible',
+  );
+  assert.equal(
+    mouseCursorHidden({...hideState, systemCallActive: true}, 99999),
+    false,
+    'EXCALL skips cursor hiding even when MOUSE_CURSOR_HIDE_ONOFF=1',
+  );
+
+  // PLAY_SILENT_SOUND runtime byte: Gameexe byte not consumed, 250 set, 257 reset.
+  assert.equal(
+    await sys(243),
+    0,
+    'gameexe:CONFIG.PLAY_SILENT_SOUND.ONOFF is not the runtime PLAY_SILENT byte',
+  );
+  assert.equal(await sys(250, 5), 0, '250 sets runtime PLAY_SILENT byte');
+  assert.equal(await sys(243), 1, 'runtime PLAY_SILENT byte reads back nonzero');
+  assert.equal(await sys(250, 0), 0, '250 clears runtime PLAY_SILENT byte');
+  assert.equal(await sys(243), 0);
+  assert.equal(await sys(250, -1), 0, '250 treats negative argument as setne nonzero');
+  assert.equal(await sys(243), 1);
+  assert.equal(await sys(257), 0, '257 resets runtime PLAY_SILENT byte to 0');
+  assert.equal(await sys(243), 0);
+
+  // LOAD_SCENE: member 2 dispatches the configured LOAD_SCENE system scene.
+  assert.equal(await sys(2), 0, 'member 2 handled');
+  assert.deepEqual(calls.scenes, ['LOAD_SCENE'], 'gameexe:LOAD_SCENE drives scene dispatch');
+  assert.equal(await sys(3), 0, 'member 3 handled');
+  assert.deepEqual(calls.scenes, ['LOAD_SCENE', 'CONFIG_SCENE']);
+});
+
+test('w2-lane2 audio volume Gameexe keys: gameexe:CONFIG.VOLUME.ALL gameexe:CONFIG.VOLUME.BGM gameexe:CONFIG.VOLUME.KOE gameexe:CONFIG.VOLUME.PCM gameexe:CONFIG.VOLUME.SE gameexe:CONFIG.VOLUME.MOV', async (t) => {
+  const config = parseGameexe(
+    [
+      '#CONFIG.VOLUME.ALL=210',
+      '#CONFIG.VOLUME.BGM=190',
+      '#CONFIG.VOLUME.KOE=180',
+      '#CONFIG.VOLUME.PCM=170',
+      '#CONFIG.VOLUME.SE=160',
+      '#CONFIG.VOLUME.MOV=150',
+    ].join('\r\n') + '\r\n',
+  );
+  const audio = makeRealAudio(t, config);
+  assert.equal(audio.level('ALL'), 210, 'gameexe:CONFIG.VOLUME.ALL seeds audio.level');
+  assert.equal(audio.level('BGM'), 190, 'gameexe:CONFIG.VOLUME.BGM seeds audio.level');
+  assert.equal(audio.level('KOE'), 180, 'gameexe:CONFIG.VOLUME.KOE seeds audio.level');
+  assert.equal(audio.level('PCM'), 170, 'gameexe:CONFIG.VOLUME.PCM seeds audio.level');
+  assert.equal(audio.level('SE'), 160, 'gameexe:CONFIG.VOLUME.SE seeds audio.level');
+  assert.equal(audio.level('MOV'), 150, 'gameexe:CONFIG.VOLUME.MOV seeds audio.level');
+
+  const {state} = makeSyscomState(config, {audio});
+  const sys = (member, ...args) =>
+    siglusSyscomCommand(state, member, {path: [63, member], args, named: []});
+  for (const [kind, set, reset, get, expected] of [
+    ['ALL', 39, 40, 41, 210],
+    ['BGM', 21, 24, 25, 190],
+    ['KOE', 26, 27, 28, 180],
+    ['PCM', 29, 30, 31, 170],
+    ['SE', 32, 33, 34, 160],
+    ['MOV', 263, 264, 265, 150],
+  ]) {
+    assert.equal(
+      await sys(get),
+      expected,
+      `syscom ${get} reads gameexe:CONFIG.VOLUME.${kind}`,
+    );
+    assert.equal(await sys(set, 77), 0, `syscom ${set} sets ${kind}`);
+    assert.equal(await sys(get), 77, `syscom ${get} reflects runtime ${kind} override`);
+    assert.equal(await sys(reset), 0, `syscom ${reset} resets ${kind}`);
+    assert.equal(
+      await sys(get),
+      expected,
+      `syscom ${get} restores gameexe:CONFIG.VOLUME.${kind}`,
+    );
+  }
+});
+
+test('w2-lane2 editbox and database Gameexe keys: gameexe:EDITBOX.CNT gameexe:DATABASE.NNN', async () => {
+  const dbBytes = syntheticDbsBytes();
+  const config = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#DATABASE.CNT=1',
+      '#DATABASE.000="testdb"',
+      '#EDITBOX.CNT=2',
+    ].join('\r\n') + '\r\n',
+  );
+  const dbState = {
+    game: {
+      saveKey: 'w2-lane2-db',
+      config,
+      files: new Map([
+        ['dat/testdb.dbs', {size: dbBytes.length, read: async () => dbBytes}],
+      ]),
+    },
+    databases: new Map(),
+    cgTable: new Map(),
+    cgNameByFlag: new Map(),
+    cgFlags: new Map(),
+    cgTableLoaded: false,
+    cgTableDisabled: false,
+    namaeValues: new Map(),
+  };
+  const db = await loadSiglusDatabase(dbState, 0);
+  assert.ok(db, 'gameexe:DATABASE.NNN loadSiglusDatabase resolves configured slot');
+  assert.equal(db.getNum(10, 1), 111, 'DATABASE.000 .dbs row numeric value');
+  assert.equal(db.getStr(10, 2), 'Alpha', 'DATABASE.000 .dbs row string value');
+  assert.equal(await loadSiglusDatabase(dbState, 1), undefined, 'missing DATABASE slot is empty');
+
+  const {player} = makePlayer(Object.fromEntries(config));
+  assert.equal(await cmd(player, [97, -1, 1, 3]), 'box-1', 'EDITBOX.CNT=2 allows index 1');
+  assert.equal(await cmd(player, [97, -1, 2, 3]), '', 'EDITBOX.CNT=2 rejects OOB index 2');
+  assert.equal(await cmd(player, [97, -1, 0, 4]), 1, 'EDITBOX.CNT=2 allows index 0');
+  assert.equal(await cmd(player, [97, -1, 4, 4]), 0, 'EDITBOX.CNT=2 rejects OOB index 4');
+  const invalid = parseGameexe('#EDITBOX.CNT=999\r\n');
+  const invalidPlayer = makePlayer(Object.fromEntries(invalid)).player;
+  assert.equal(
+    await cmd(invalidPlayer, [97, -1, 3, 3]),
+    'box-3',
+    'out-of-range EDITBOX.CNT retains preset 4 (index 3 valid)',
+  );
+  assert.equal(
+    await cmd(invalidPlayer, [97, -1, 4, 3]),
+    '',
+    'out-of-range EDITBOX.CNT retains preset 4 (index 4 OOB)',
+  );
+  const defaultPlayer = makePlayer(Object.fromEntries(parseGameexe('\r\n'))).player;
+  assert.equal(
+    await cmd(defaultPlayer, [97, -1, 3, 3]),
+    'box-3',
+    'absent EDITBOX.CNT defaults to 4',
+  );
+});
+
+test('w2-lane2 layer orders and joypad Gameexe keys: gameexe:EXCALL.ORDER gameexe:JOYPAD.ALLOW_JOYPAD_MODE gameexe:JOYPAD.DPAD_CONTROL_MODE gameexe:JOYPAD.LEFT_STICK_CONTROL_MODE', () => {
+  const config = parseGameexe(
+    [
+      '#EXCALL.ORDER=120',
+      '#JOYPAD.ALLOW_JOYPAD_MODE=1',
+      '#JOYPAD.DPAD_CONTROL_MODE=1',
+      '#JOYPAD.LEFT_STICK_CONTROL_MODE=2',
+      '#JOYPAD.MSGBK_DPAD_CONTROL_MODE=2',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.equal(
+    parseLayerOrders(config).excallOrder,
+    120,
+    'gameexe:EXCALL.ORDER reaches parseLayerOrders',
+  );
+  assert.equal(parseLayerOrders(new Map()).excallOrder, 100, 'EXCALL.ORDER default 100');
+
+  const dpadJoypad = {
+    active: true,
+    state: (index, command) => (index === 1 && command === 1 ? 1 : 0),
+    consumeHold: () => 0,
+    stateDirection: (code, command) => (code === 1 && command === 1 ? 1 : 0),
+  };
+  const allowOnly = parseGameexe('#JOYPAD.ALLOW_JOYPAD_MODE=1\r\n');
+  assert.equal(
+    joypadModeActive({game: {config: allowOnly}, joypad: dpadJoypad}),
+    true,
+    'gameexe:JOYPAD.ALLOW_JOYPAD_MODE=1 enables story joypad mode',
+  );
+  const denyOnly = parseGameexe('#JOYPAD.ALLOW_JOYPAD_MODE=0\r\n');
+  assert.equal(
+    joypadModeActive({game: {config: denyOnly}, joypad: dpadJoypad}),
+    false,
+    'JOYPAD.ALLOW_JOYPAD_MODE=0 disables joypad mode',
+  );
+  const prefixOnly = parseGameexe('#JOYPAD.ALLOW_JOYPAD_MODE=0abc\r\n');
+  assert.equal(
+    joypadModeActive({game: {config: prefixOnly}, joypad: dpadJoypad}),
+    false,
+    'JOYPAD.ALLOW_JOYPAD_MODE digit-prefix 0abc is disabled',
+  );
+  assert.equal(
+    joypadDirectionState({game: {config}, joypad: dpadJoypad}, 1, 1),
+    1,
+    'gameexe:JOYPAD.DPAD_CONTROL_MODE=1 enables d-pad direction state',
+  );
+  assert.equal(
+    joypadDirectionState(
+      {game: {config}, joypad: dpadJoypad, historyOpen: true},
+      1,
+      1,
+    ),
+    0,
+    'history JOYPAD.MSGBK_DPAD_CONTROL_MODE=2 disables the d-pad',
+  );
+
+  const stickConfig = parseGameexe(
+    [
+      '#JOYPAD.ALLOW_JOYPAD_MODE=1',
+      '#JOYPAD.DPAD_CONTROL_MODE=2',
+      '#JOYPAD.LEFT_STICK_CONTROL_MODE=1',
+    ].join('\r\n') + '\r\n',
+  );
+  const stickJoypad = {
+    active: true,
+    state: (index, command) => (index === 16 && command === 1 ? 1 : 0),
+    consumeHold: () => 0,
+  };
+  assert.equal(
+    joypadDirectionState({game: {config: stickConfig}, joypad: stickJoypad}, 0, 1),
+    1,
+    'gameexe:JOYPAD.LEFT_STICK_CONTROL_MODE=1 enables left-stick direction state',
+  );
+});
+
+test('w2-lane2 message layout Gameexe keys: gameexe:MWND.NNN.NAME_DISP_MODE gameexe:MWND.NNN.RUBY_SPACE', (t) => {
+  installFakeW2Document(t);
+  const config = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 30',
+      '#MWND.000.NAME_WINDOW_POS=0, 0',
+      '#MWND.000.NAME_MESSAGE_POS=0, -50',
+      '#MWND.000.NAME_DISP_MODE=2',
+      '#MWND.000.RUBY_SPACE=9',
+      '#MWND.000.MOJI_COLOR=2',
+    ].join('\r\n') + '\r\n',
+  );
+  const layout = parseMwndLayout(config, 0);
+  assert.equal(layout.nameDispMode, 2, 'gameexe:MWND.NNN.NAME_DISP_MODE parsed as 2');
+  assert.equal(layout.rubySpace, 9, 'gameexe:MWND.NNN.RUBY_SPACE parsed as 9');
+  const state = bareW2MessageState(config);
+  siglusSelectMessageWindow(state, 0);
+  assert.equal(state.mwndLayout.nameDispMode, 2, 'selectMessageWindow stores NAME_DISP_MODE');
+  assert.equal(state.textMetrics.rubySpace, 9, 'selectMessageWindow consumes RUBY_SPACE');
+  assert.equal(
+    state.nativeTextTop,
+    0,
+    'NAME_DISP_MODE=2 clamps the name top to 0 instead of the -50 anchor',
+  );
+
+  const noMode = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 30',
+      '#MWND.000.NAME_WINDOW_POS=0, 0',
+      '#MWND.000.NAME_MESSAGE_POS=0, -50',
+      '#MWND.000.RUBY_SPACE=9',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.equal(parseMwndLayout(noMode, 0).nameDispMode, 0, 'absent NAME_DISP_MODE defaults 0');
+  const noModeState = bareW2MessageState(noMode);
+  siglusSelectMessageWindow(noModeState, 0);
+  assert.equal(
+    noModeState.nativeTextTop,
+    -50,
+    'NAME_DISP_MODE=0 uses the negative name anchor for the native canvas top',
+  );
+
+  const rubyConfig = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 20',
+      '#MWND.000.NAME_WINDOW_POS=0, 0',
+      '#MWND.000.NAME_MESSAGE_POS=0, 0',
+      '#MWND.000.NAME_DISP_MODE=2',
+      '#MWND.000.RUBY_SIZE=13',
+      '#MWND.000.RUBY_SPACE=9',
+    ].join('\r\n') + '\r\n',
+  );
+  const rubyState = bareW2MessageState(rubyConfig);
+  siglusSelectMessageWindow(rubyState, 0);
+  assert.equal(rubyState.nativeTextTop, -2, 'RUBY_SPACE=9 extends the ruby band to -2');
+  const rubyDefault = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 20',
+      '#MWND.000.NAME_WINDOW_POS=0, 0',
+      '#MWND.000.NAME_MESSAGE_POS=0, 0',
+      '#MWND.000.NAME_DISP_MODE=2',
+      '#MWND.000.RUBY_SIZE=13',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.equal(parseMwndLayout(rubyDefault, 0).rubySpace, 2, 'absent RUBY_SPACE defaults 2');
+  const rubyDefaultState = bareW2MessageState(rubyDefault);
+  siglusSelectMessageWindow(rubyDefaultState, 0);
+  assert.equal(rubyDefaultState.nativeTextTop, 0, 'RUBY_SPACE=2 keeps the ruby band inside top 0');
+});
+
+test('w2-lane2 history DOM Gameexe keys: gameexe:MSGBK.FILTER_COLOR gameexe:MSGBK_ITEM.LOAD_BTN.ACTION gameexe:MSGBK_ITEM.LOAD_BTN.FILE gameexe:MSGBK_ITEM.LOAD_BTN.POS gameexe:MSGBK_ITEM.KOE_BTN.POS gameexe:MSGBK_ITEM.KOE_BTN.SE', async (t) => {
+  installFakeW2Document(t);
+  const config = parseGameexe(
+    [
+      '#MSGBK.BACK_FILE="bg_hist"',
+      '#MSGBK.FILTER_FILE="filt"',
+      '#MSGBK.FILTER_MARGIN=7, 8, 0, 0',
+      '#MSGBK.FILTER_COLOR=0, 0, 0, 160',
+      '#MSGBK_ITEM.KOE_BTN.FILE="koebtn"',
+      '#MSGBK_ITEM.KOE_BTN.POS=3, 4',
+      '#MSGBK_ITEM.KOE_BTN.SE=8',
+      '#MSGBK_ITEM.LOAD_BTN.FILE="loadbtn"',
+      '#MSGBK_ITEM.LOAD_BTN.POS=5, 6',
+      '#MSGBK_ITEM.LOAD_BTN.ACTION=1',
+      '#MSGBK_ITEM.LOAD_BTN.SE=7',
+      '#BUTTON.ACTION.000.NORMAL=1,0,0,255,0,0',
+      '#BUTTON.ACTION.000.HIT=6,0,0,255,0,0',
+      '#BUTTON.ACTION.001.NORMAL=2,0,0,255,0,0',
+      '#BUTTON.ACTION.001.HIT=3,0,0,255,0,0',
+    ].join('\r\n') + '\r\n',
+  );
+  const appended = [];
+  const sounds = [];
+  const drawn = [];
+  const played = [];
+  const controller = new AbortController();
+  const state = {
+    config,
+    files: new Map([
+      ['g00/bg_hist.g00', {}],
+      ['g00/filt.g00', {}],
+      ['g00/koebtn.g00', {}],
+      ['g00/loadbtn.g00', {}],
+    ]),
+    width: 1920,
+    height: 1080,
+    signal: controller.signal,
+    stage: {ownerDocument: {getSelection: () => ({isCollapsed: true})}},
+    systemLayer: {append: (el) => appended.push(el)},
+    message: {style: {fontFamily: 'sans-serif'}},
+    setSystemInput() {},
+    preserveStageFocus(fn) {
+      fn();
+    },
+    tableColor: () => undefined,
+    onButtonSound: (se, kind) => sounds.push([se, kind]),
+    node: () => fakeW2Canvas(drawn),
+    graphic: async (name, cut = 0) => ({
+      image: {name, cut},
+      width: 10,
+      height: 20,
+      x: 0,
+      y: 0,
+      centerX: 0,
+      centerY: 0,
+      name,
+      cut,
+    }),
+    resource: async () => ({count: 8}),
+  };
+  const entry = {name: 'N', text: [{text: 'hi'}], voices: [{id: 3}]};
+  const promise = siglusShowHistory(
+    state,
+    [entry],
+    (selected, se) => played.push([selected, se]),
+    () => true,
+  );
+  for (let i = 0; i < 40 && !appended[0]; i++) await new Promise((r) => setTimeout(r, 0));
+  const overlay = appended[0];
+  assert.ok(overlay, 'history overlay appended');
+  const buttons = collectW2Buttons(overlay);
+  const byLabel = new Map(buttons.map((button) => [button.attrs['aria-label'], button]));
+  const replay = byLabel.get('Replay history voice');
+  const load = byLabel.get('Resume from this message');
+  assert.ok(
+    replay,
+    'gameexe:MSGBK_ITEM.KOE_BTN.FILE builds the replay history button',
+  );
+  assert.ok(
+    load,
+    'gameexe:MSGBK_ITEM.LOAD_BTN.FILE builds the jump history button',
+  );
+  assert.match(
+    replay.style.cssText,
+    /left:3px;top:4px/,
+    'gameexe:MSGBK_ITEM.KOE_BTN.POS places the replay button',
+  );
+  assert.match(
+    load.style.cssText,
+    /left:5px;top:6px/,
+    'gameexe:MSGBK_ITEM.LOAD_BTN.POS places the jump button',
+  );
+  sounds.length = 0;
+  drawn.length = 0;
+  replay.listeners.get('pointerenter')();
+  assert.deepEqual(
+    sounds,
+    [[8, 'hit']],
+    'gameexe:MSGBK_ITEM.KOE_BTN.SE plays the hover sound',
+  );
+  assert.equal(drawn.at(-1), 6, 'absent KOE_BTN.ACTION selects template 0 HIT cut 6');
+  sounds.length = 0;
+  drawn.length = 0;
+  load.listeners.get('pointerenter')();
+  assert.deepEqual(sounds, [[7, 'hit']], 'MSGBK_ITEM.LOAD_BTN.SE plays the hover sound');
+  assert.equal(
+    drawn.at(-1),
+    3,
+    'gameexe:MSGBK_ITEM.LOAD_BTN.ACTION=1 selects BUTTON.ACTION.001.HIT cut 3',
+  );
+  const filterCanvas = collectAllW2(overlay).find(
+    (el) => el.dataset?.siglusHistoryFilter === '',
+  );
+  assert.ok(filterCanvas, 'MSGBK.FILTER_FILE canvas appended');
+  assert.equal(
+    filterCanvas.style.opacity,
+    String(160 / 255),
+    'gameexe:MSGBK.FILTER_COLOR alpha drives filter canvas opacity',
+  );
+  assert.equal(filterCanvas.style.left, '7px', 'MSGBK.FILTER_MARGIN left offset');
+  assert.equal(filterCanvas.style.top, '8px', 'MSGBK.FILTER_MARGIN top offset');
+  played.length = 0;
+  load.onclick({stopPropagation() {}});
+  assert.deepEqual(played, [[undefined, 7]], 'LOAD_BTN click replays its SE and jumps');
+  assert.equal(await promise, entry, 'LOAD_BTN click resolves history with the entry');
+  assert.equal(overlay.removed, true, 'history overlay closed after LOAD_BTN click');
+});
+
+function collectAllW2(el, out = []) {
+  out.push(el);
+  for (const child of el.children ?? []) collectAllW2(child, out);
+  return out;
+}
+
+test('w2-lane2 WAKU frame action CUT_NO Gameexe key: gameexe:WAKU.NNN.BTN.NNN.CUT_NO', async (t) => {
+  installFakeW2Document(t);
+  const config = parseGameexe(
+    [
+      '#WAKU.000.BTN.000.TYPE="save"',
+      '#WAKU.000.BTN.000.FILE="frame00"',
+      '#WAKU.000.BTN.000.POS=2, 50, 60',
+      '#WAKU.000.BTN.000.CUT_NO=2abc',
+      '#WAKU.000.BTN.000.SE=7',
+      '#WAKU.000.BTN.000.ACTION=1',
+      '#BUTTON.ACTION.001.NORMAL=0,0,0,255,0,0',
+      '#BUTTON.ACTION.001.HIT=1,0,0,255,64,0',
+    ].join('\r\n') + '\r\n',
+  );
+  const drawn = [];
+  const sounds = [];
+  const hovers = [];
+  const state = {
+    config,
+    files: new Map([['g00/frame00.g00', {size: 1}]]),
+    signal: new AbortController().signal,
+    frameActionsByWaku: new Map(),
+    messageButtonStates: new Map(),
+    windowIndex: 0,
+    activateFrameAction() {},
+    onButtonSound: (se, kind) => sounds.push([se, kind]),
+    enterButtonHover: (key, se) => hovers.push([key, se]),
+    leaveButtonHover() {},
+    resource: async () => ({count: 2}),
+    graphic: async (name, cut) => ({
+      width: 10 + cut,
+      height: 20,
+      x: 100 + cut,
+      y: 2,
+      centerX: 0,
+      centerY: 0,
+      image: {name, cut},
+      name,
+      cut,
+    }),
+    node: () => fakeW2Canvas(drawn),
+    stage: new FakeW2El('div'),
+  };
+  await siglusPrepareFrameActions(state, 0);
+  const entries = state.frameActionsByWaku.get(0);
+  assert.equal(entries.length, 1, 'WAKU button entry built');
+  const entry = entries[0];
+  assert.equal(
+    entry.baseCut,
+    2,
+    'gameexe:WAKU.NNN.BTN.NNN.CUT_NO uses native %d digit-prefix (2abc -> 2)',
+  );
+  assert.equal(entry.anchor, 2, 'BTN POS anchor 2');
+  assert.equal(entry.posX, 50, 'BTN POS x');
+  assert.equal(entry.posY, 60, 'BTN POS y');
+  assert.equal(entry.action.sound, 7, 'BTN SE parsed');
+  assert.equal(entry.actionStates.hit.bright, 64, 'BTN ACTION template 1 hit bright');
+  assert.equal(
+    entry.frameOrigin.x,
+    101,
+    'CUT_NO 2 clamps the primary frame to the last available cut (cut 1)',
+  );
+  entry.button.listeners.get('pointerenter')();
+  assert.deepEqual(
+    hovers,
+    [['waku:0:0', 7]],
+    'WAKU button hover propagates its parsed SE index',
+  );
+  entry.button.listeners.get('pointerdown')({button: 0});
+  assert.deepEqual(sounds, [[7, 'push']], 'WAKU button press plays its parsed SE');
 });

@@ -211,4 +211,209 @@ export const W2_LANE2_MUTANTS = [
       "Boolean(state.game?.config?.has('CONFIG_SCENE')) && menuFlags('CONFIG').every(Boolean);",
     replacement: "menuFlags('CONFIG').every(Boolean);",
   },
+
+  // --- Wave 2 slice 2: Gameexe key runtime consumers -----------------------
+  {
+    id: 'w2l2s2.gameexe-global-extra-mode',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:CONFIG.GLOBAL_EXTRA_MODE.NNN.MODE syscom member 166 getter falls back to the configured mode, not 0',
+    target:
+      "      const configured = state.game.config.get(\n        `CONFIG.GLOBAL_EXTRA_MODE.${String(idx).padStart(3, '0')}.MODE`,\n      );\n      return map.get(idx) ?? (Number.parseInt(configured ?? '0', 10) || 0);",
+    replacement:
+      "      const configured = state.game.config.get(\n        `CONFIG.GLOBAL_EXTRA_MODE.${String(idx).padStart(3, '0')}.MODE`,\n      );\n      return map.get(idx) ?? 0;",
+  },
+  {
+    id: 'w2l2s2.gameexe-mouse-cursor-hide-onoff',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:CONFIG.MOUSE_CURSOR_HIDE_ONOFF nonzero enables the timed cursor hide tail',
+    target:
+      "  const mainEnabled =\n    state.mouseCursorHideEnabled ??\n    configIntPrefix(state.game?.config?.get('CONFIG.MOUSE_CURSOR_HIDE_ONOFF'), 0) !== 0;",
+    replacement:
+      "  const mainEnabled =\n    state.mouseCursorHideEnabled ??\n    configIntPrefix(state.game?.config?.get('CONFIG.MOUSE_CURSOR_HIDE_ONOFF'), 0) === 0;",
+  },
+  {
+    id: 'w2l2s2.gameexe-object-disp',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:CONFIG.OBJECT_DISP.NNN.ONOFF syscom member 191 getter maps a nonzero ONOFF default to 1',
+    target:
+      "          configIntPrefix(\n            state.game.config.get(`CONFIG.OBJECT_DISP.${String(idx).padStart(3, '0')}.ONOFF`),\n            0,\n          ) !== 0,",
+    replacement:
+      "          configIntPrefix(\n            state.game.config.get(`CONFIG.OBJECT_DISP.${String(idx).padStart(3, '0')}.ONOFF`),\n            0,\n          ) === 0,",
+  },
+  {
+    id: 'w2l2s2.gameexe-volume-all',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:CONFIG.VOLUME.ALL syscom member 41 getter aliases the ALL volume slot',
+    target: "    ['ALL', 39, 40, 41],",
+    replacement: "    ['ALL', 39, 40, 42],",
+  },
+  {
+    id: 'w2l2s2.gameexe-volume-bgm',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:CONFIG.VOLUME.BGM syscom member 25 getter aliases the BGM volume slot',
+    target: "    ['BGM', 21, 24, 25],",
+    replacement: "    ['BGM', 21, 24, 26],",
+  },
+  {
+    id: 'w2l2s2.gameexe-volume-koe',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:CONFIG.VOLUME.KOE syscom member 28 getter aliases the KOE volume slot',
+    target: "    ['KOE', 26, 27, 28],",
+    replacement: "    ['KOE', 26, 27, 29],",
+  },
+  {
+    id: 'w2l2s2.gameexe-volume-pcm',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:CONFIG.VOLUME.PCM syscom member 31 getter aliases the PCM volume slot',
+    target: "    ['PCM', 29, 30, 31],",
+    replacement: "    ['PCM', 29, 30, 32],",
+  },
+  {
+    id: 'w2l2s2.gameexe-volume-se',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:CONFIG.VOLUME.SE syscom member 34 getter aliases the SE volume slot',
+    target: "    ['SE', 32, 33, 34],",
+    replacement: "    ['SE', 32, 33, 35],",
+  },
+  {
+    id: 'w2l2s2.gameexe-volume-mov',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:CONFIG.VOLUME.MOV syscom member 265 getter aliases the MOV volume slot',
+    target: "    ['MOV', 263, 264, 265],",
+    replacement: "    ['MOV', 263, 264, 266],",
+  },
+  {
+    id: 'w2l2s2.gameexe-database',
+    file: 'src/engines/siglus/namae-cgtable.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:DATABASE.NNN indexes zero-padded three-digit slots for .dbs loading',
+    target:
+      "      const entry = state.game.config.get(`DATABASE.${String(index).padStart(3, '0')}`);",
+    replacement: '      const entry = state.game.config.get(`DATABASE.${index}`);',
+  },
+  {
+    id: 'w2l2s2.gameexe-editbox-cnt',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:EDITBOX.CNT validates [0,256], retaining preset 4 for out-of-range counts',
+    target:
+      "export function siglusEditboxCount(state: SiglusSystemCommandsState): number {\n  const parsed = configIntPrefix(state.game?.config?.get('EDITBOX.CNT'), 4);\n  return parsed >= 0 && parsed <= 256 ? parsed : 4;\n}",
+    replacement:
+      "export function siglusEditboxCount(state: SiglusSystemCommandsState): number {\n  const parsed = configIntPrefix(state.game?.config?.get('EDITBOX.CNT'), 4);\n  return parsed >= 0 ? parsed : 4;\n}",
+  },
+  {
+    id: 'w2l2s2.gameexe-excall-order',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:EXCALL.ORDER defaults to 100 when the key is absent',
+    target: "excallOrder: num('EXCALL.ORDER', 100),",
+    replacement: "excallOrder: num('EXCALL.ORDER', 0),",
+  },
+  {
+    id: 'w2l2s2.gameexe-joypad-allow',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:JOYPAD.ALLOW_JOYPAD_MODE is the default mode consulted by joypadModeActive',
+    target:
+      "  const defaultMode = configIntPrefix(config?.get('JOYPAD.ALLOW_JOYPAD_MODE'), 0);",
+    replacement:
+      "  const defaultMode = configIntPrefix(config?.get('JOYPAD.DPAD_CONTROL_MODE'), 0);",
+  },
+  {
+    id: 'w2l2s2.gameexe-joypad-dpad',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:JOYPAD.DPAD_CONTROL_MODE selects the d-pad direction mode resolver',
+    target: "        'DPAD_CONTROL_MODE',\n        state.historyOpen ?? false,",
+    replacement: "        'LEFT_STICK_CONTROL_MODE',\n        state.historyOpen ?? false,",
+  },
+  {
+    id: 'w2l2s2.gameexe-joypad-left-stick',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:JOYPAD.LEFT_STICK_CONTROL_MODE selects the left-stick direction mode resolver',
+    target: "        'LEFT_STICK_CONTROL_MODE',\n        state.historyOpen ?? false,",
+    replacement: "        'DPAD_CONTROL_MODE',\n        state.historyOpen ?? false,",
+  },
+  {
+    id: 'w2l2s2.gameexe-load-scene',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:LOAD_SCENE is the member-2 scene key dispatched by syscom',
+    target:
+      "  const sceneKeys = ['CANCEL_SCENE', 'SAVE_SCENE', 'LOAD_SCENE', 'CONFIG_SCENE'] as const;",
+    replacement:
+      "  const sceneKeys = ['CANCEL_SCENE', 'LOAD_SCENE', 'SAVE_SCENE', 'CONFIG_SCENE'] as const;",
+  },
+  {
+    id: 'w2l2s2.gameexe-msgbk-item-koe-pos',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.KOE_BTN.POS offsets the history replay button vertically from its configured POS',
+    target: '    const offset = computeSpriteOffset(spec.bx, spec.by, spec.frame);',
+    replacement: '    const offset = computeSpriteOffset(spec.bx, 0, spec.frame);',
+  },
+  {
+    id: 'w2l2s2.gameexe-msgbk-item-koe-se',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.KOE_BTN.SE supplies the history replay button hover/press sound index',
+    target: "      se: num(key + 'SE', -1),",
+    replacement: '      se: -1,',
+  },
+  {
+    id: 'w2l2s2.gameexe-msgbk-item-load-action',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.LOAD_BTN.ACTION selects the button action template for the jump button',
+    target:
+      "    const actionStates = parseButtonActionStates(\n      config,\n      actionRaw !== undefined ? parseNativeInt(actionRaw, -1) : 0,\n    );",
+    replacement: '    const actionStates = parseButtonActionStates(config, 0);',
+  },
+  {
+    id: 'w2l2s2.gameexe-msgbk-item-load-file',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.LOAD_BTN.FILE unquotes the configured history jump button graphic file',
+    target: "    const file = quoted(key + 'FILE');",
+    replacement: "    const file = config.get(key + 'FILE');",
+  },
+  {
+    id: 'w2l2s2.gameexe-msgbk-item-load-pos',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MSGBK_ITEM.LOAD_BTN.POS places the history jump button at its configured coordinates',
+    target: "    const [bx, by] = numbers(key + 'POS', [0, 0]);",
+    replacement: '    const [bx, by] = [0, 0];',
+  },
 ];
