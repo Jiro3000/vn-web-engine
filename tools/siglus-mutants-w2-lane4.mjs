@@ -147,4 +147,150 @@ export const W2_LANE4_MUTANTS = [
     target: 'return state.vm.returnToMenu();',
     replacement: 'return 0;',
   },
+  {
+    id: 'w2l4s2.keylist-op1-dropped',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:24.-1.*.1 keylist[key].on_down (operation 1) must read the sampled press edge from display.virtualKeyState, not return zero',
+    target: 'return state.display.virtualKeyState(key, operation);',
+    replacement: 'return state.display.virtualKeyState(key, operation === 1 ? 0 : operation);',
+  },
+  {
+    id: 'w2l4s2.keylist-wait-member0-dropped',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:24.0 keylist.wait (member 0) must enter waitAtPage like member 1 wait_key, not fall through as unhandled',
+    target:
+      '    if (member === 0 || member === 1) {\n      // 1.1.141.3 0x552ff0 lines 463-491: 0=wait, 1=wait_key.\n      await state.waitAtPage();',
+    replacement:
+      '    if (member === 1) {\n      // 1.1.141.3 0x552ff0 lines 463-491: 0=wait, 1=wait_key.\n      await state.waitAtPage();',
+  },
+  {
+    id: 'w2l4s2.story-counter-get-dropped',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:40.-1.*.1 cmd:65.-1.*.6.-1.*.1 scene counter.get (operation 1) must dispatch the getter, not reset the counter',
+    target: 'return state.counter(state.sceneCounters, id, operation, args);',
+    replacement: 'return state.counter(state.sceneCounters, id, operation === 1 ? 2 : operation, args);',
+  },
+  {
+    id: 'w2l4s2.face-visible-dropped',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:41 face command must store visibility Boolean(name) on the active window face object, not force hidden',
+    target: 'object.visible = Boolean(name);',
+    replacement: 'object.visible = false;',
+  },
+  {
+    id: 'w2l4s2.se-wait-key-flag-dropped',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:45.10 se.wait_key must pass skippable=true to waitAudio, not the plain wait flag',
+    target:
+      "if (member === 8 || member === 10) return state.waitAudio('se', member === 10);",
+    replacement: "if (member === 8 || member === 10) return state.waitAudio('se', false);",
+  },
+  {
+    id: 'w2l4s2.se-set-volume-min-nonzero',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:45.3 se.set_volume_min must push level 0 at 0x564e00 case 3, not 255',
+    target: 'member === 1 ? n(0) : member === 2 ? 255 : 0,',
+    replacement: 'member === 1 ? n(0) : member === 2 ? 255 : 255,',
+  },
+  {
+    id: 'w2l4s2.se-play-koe-wrong-channel',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:45.6 se.play_koe must start the voice on the SE mixer channel, not the story voice channel',
+    target: "state.audio.voiceStart(n(0), 'se');",
+    replacement: "state.audio.voiceStart(n(0), 'voice');",
+  },
+  {
+    id: 'w2l4s2.global-close-skips-close-message',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:57 global close must invoke display.closeMessage before clearing the active window face/page state, not clearText',
+    target:
+      '      case 57: // The 1.1.141.3 MWND receiver closes the active message (0x5540df).\n        state.display.closeMessage();',
+    replacement:
+      '      case 57: // The 1.1.141.3 MWND receiver closes the active message (0x5540df).\n        state.display.clearText();',
+  },
+  {
+    id: 'w2l4s2.root60-returns-failure',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:60 global no-op must return success 0 (native 0x551e30), not -1',
+    target:
+      '      case 60: // Native 1.1.141.3 dispatches directly to the success return at 0x551e30.\n        return 0;',
+    replacement:
+      '      case 60: // Native 1.1.141.3 dispatches directly to the success return at 0x551e30.\n        return -1;',
+  },
+  {
+    id: 'w2l4s2.newline-case62-dropped',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:62 global newline must queue display.newline on the shared message-action path, not fall through as unsupported',
+    target:
+      '      case 15:\n      case 62:\n        state.queueMessageAction(() => state.display.newline());',
+    replacement:
+      '      case 15:\n      case 620:\n        state.queueMessageAction(() => state.display.newline());',
+  },
+  {
+    id: 'w2l4s2.excall-counter-get-dropped',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:65.-1.*.6.-1.*.1 cmd:65.6.-1.*.1 EXCALL counter.get must dispatch the getter on systemCounters, not reset the counter',
+    target: 'return state.counter(state.systemCounters, id, operation, args);',
+    replacement:
+      'return state.counter(state.systemCounters, id, operation === 1 ? 2 : operation, args);',
+  },
+  {
+    id: 'w2l4s2.excall-counter-start-real-wrong-op',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:65.-1.*.6.-1.*.9 cmd:65.6.-1.*.9 EXCALL counter.start_real must run operation 9 elapsed clock, not start_frame operation 10',
+    target: 'return state.counter(state.systemCounters, id, operation, args);',
+    replacement:
+      'return state.counter(state.systemCounters, id, operation === 9 ? 10 : operation, args);',
+  },
+  {
+    id: 'w2l4s2.excall-font-name-init-dropped',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:65.13.89 EXCALL init_font_name must clear systemFont.name back to undefined, not retain the prior override',
+    target: '        case 89:\n          font.name = undefined;\n          return 0;',
+    replacement: '        case 89:\n          return 0;',
+  },
+  {
+    id: 'w2l4s2.excall-font-bold-set-zero',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:65.13.90 EXCALL set_font_futoku must store the supplied bold value, not always zero',
+    target: '        case 90:\n          font.bold = n(0) | 0;\n          return 0;',
+    replacement: '        case 90:\n          font.bold = 0;\n          return 0;',
+  },
+  {
+    id: 'w2l4s2.excall-font-bold-init-dropped',
+    file: ROUTER,
+    area: AREA,
+    description:
+      'cmd:65.13.91 EXCALL init_font_futoku must clear systemFont.bold back to undefined, not retain the prior value',
+    target: '        case 91:\n          font.bold = undefined;\n          return 0;',
+    replacement: '        case 91:\n          return 0;',
+  },
 ];

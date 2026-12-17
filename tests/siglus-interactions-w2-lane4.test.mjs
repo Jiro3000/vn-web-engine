@@ -13,6 +13,7 @@ import {SiglusDisplay} from '../dist/engines/siglus/display.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {SiglusVm} from '../dist/engines/siglus/vm.js';
 import {SiglusScenePack} from '../dist/formats/siglus/scene-pack.js';
+import {decodeOwp, ovkIndex, readOvk} from '../dist/formats/siglus/sound.js';
 import {xorCycle} from '../dist/formats/siglus/compression.js';
 import {configXor, dbsMask} from '../dist/formats/siglus/tables.js';
 
@@ -774,4 +775,584 @@ test('loader.scene_pck decodes Scene.pck tables, XOR scene strings, raw gate and
   const config = pack.configuration(configFile);
   assert.equal(config.get('FLAG.CNT'), '7');
   assert.deepEqual(config.nameEntries, ['"a"', '"b"']);
+});
+
+// --- Wave 2 lane 4 slice 2: keylist, face, globals, SE, counters, EXCALL fonts,
+// screen effects, and OVK/OWP decoders ---------------------------------------
+
+test('keylist wait and indexed key edges compose across real router/display input state (cmd:24.-1.*.1 cmd:24.0)', async () => {
+  const {player, display, cmd} = makeHarness();
+  Object.assign(display, {
+    vkDown: new Set(),
+    vkPressed: new Set(),
+    vkReleased: new Set(),
+    vkSampledPressed: new Set(),
+    vkSampledReleased: new Set(),
+    vkDownUpPhase: new Map(),
+    vkSampledDownUp: new Set(),
+    vkHolds: new Map(),
+    pageControls() {},
+  });
+  const delays = [];
+  player.delay = async (ms, skippable) => {
+    delays.push([ms, skippable]);
+    return 0;
+  };
+  player.pruneDeadButtonGroups = () => {};
+
+  // cmd:24.0 keylist.wait and member 1 wait_key both enter waitAtPage.
+  assert.equal(await cmd([24, 0]), 0);
+  assert.equal(delays.length, 1);
+  assert.equal(await cmd([24, 1]), 0);
+  assert.equal(delays.length, 2);
+
+  // Record a press, sample the key bank through cmd:24.5, then read the
+  // keylist[key] edge operations through cmd:24.-1.*.1 concrete paths.
+  display.recordKeyInput({
+    keyCode: 13,
+    type: 'keydown',
+    repeat: false,
+    target: null,
+    preventDefault() {},
+  });
+  assert.equal(await cmd([24, -1, 13, 1]), 0, 'press edge is pending before sample');
+  assert.equal(await cmd([24, 5]), 0);
+  assert.equal(await cmd([24, -1, 13, 1]), 1, 'op1 on_down reads the sampled press');
+  assert.equal(await cmd([24, -1, 13, 6]), 1, 'op6 is_down');
+  assert.equal(await cmd([24, -1, 13, 7]), 0, 'op7 is_up');
+  assert.equal(await cmd([24, -1, 13, 0]), 1800, 'op0 angle default');
+  assert.equal(await cmd([24, -1, 200, 0]), 1800, 'second key wildcard alias');
+  assert.equal(await cmd([24, -1, 200, 6]), 0, 'second key not down');
+  assert.equal(await cmd([24, -1, 256, 1]), 0, 'out-of-range key rejected');
+
+  // cmd:24.3 clears sampled edges while keeping the physical down state.
+  assert.equal(await cmd([24, 3]), 0);
+  assert.equal(await cmd([24, -1, 13, 1]), 0, 'sampled edge cleared');
+  assert.equal(await cmd([24, -1, 13, 6]), 1, 'physical key stays down');
+
+  // Release and resample: op4 on_up, op7 is_up, op5 on_down_up.
+  display.recordKeyInput({
+    keyCode: 13,
+    type: 'keyup',
+    repeat: false,
+    target: null,
+    preventDefault() {},
+  });
+  assert.equal(await cmd([24, 5]), 0);
+  assert.equal(await cmd([24, -1, 13, 4]), 1, 'op4 on_up reads the sampled release');
+  assert.equal(await cmd([24, -1, 13, 5]), 0, 'clear reset the stored down_up phase');
+  assert.equal(await cmd([24, -1, 13, 6]), 0, 'op6 is_down false');
+  assert.equal(await cmd([24, -1, 13, 7]), 1, 'op7 is_up true');
+
+  // A fresh down/up cycle completes the 3-state down_up phase.
+  display.recordKeyInput({
+    keyCode: 13,
+    type: 'keydown',
+    repeat: false,
+    target: null,
+    preventDefault() {},
+  });
+  assert.equal(await cmd([24, 5]), 0);
+  display.recordKeyInput({
+    keyCode: 13,
+    type: 'keyup',
+    repeat: false,
+    target: null,
+    preventDefault() {},
+  });
+  assert.equal(await cmd([24, 5]), 0);
+  assert.equal(await cmd([24, -1, 13, 5]), 1, 'op5 on_down_up after a full cycle');
+});
+
+test('face, global close, no-op, newline and slide reset compose through real router/display state (cmd:41 cmd:57 cmd:60 cmd:62 cmd:122)', async () => {
+  const {player, display, calls, cmd} = makeHarness({
+    'WAKU.000.FACE.000.POS': '24,24',
+    'WAKU.000.FACE.001.POS': '500,80',
+  });
+  const graphics = [];
+  const shown = [];
+  display.objectGraphic = async (name) => {
+    graphics.push(name);
+    return {name};
+  };
+  display.showMessageFaces = async (objects) => shown.push(objects);
+  display.windowIndex = 0;
+
+  // cmd:41 [slot, name] and [name] forms stamp FACE.nnn.POS offsets and
+  // populate the active window face map.
+  assert.equal(
+    await player.command({
+      path: [41],
+      args: [0, 'face-a'],
+      named: [],
+      scene: 'main',
+      line: 1,
+    }),
+    0,
+  );
+  let faces = player.messageFaces.get(0);
+  assert.equal(faces.get(0).name, 'face-a');
+  assert.equal(faces.get(0).visible, true);
+  assert.deepEqual([faces.get(0).x, faces.get(0).y], [24, 24]);
+  assert.deepEqual(faces.get(0).frames[0], {name: 'face-a'});
+  assert.deepEqual(graphics, ['face-a']);
+  assert.equal(shown.at(-1)[0].name, 'face-a');
+
+  assert.equal(
+    await player.command({
+      path: [41],
+      args: [1, 'face-b'],
+      named: [],
+      scene: 'main',
+      line: 2,
+    }),
+    0,
+  );
+  faces = player.messageFaces.get(0);
+  assert.equal(faces.get(1).name, 'face-b');
+  assert.deepEqual([faces.get(1).x, faces.get(1).y], [500, 80]);
+
+  // Single-argument form addresses slot 0; an empty name clears visibility.
+  assert.equal(
+    await player.command({path: [41], args: ['face-c'], named: [], scene: 'main', line: 3}),
+    0,
+  );
+  assert.equal(player.messageFaces.get(0).get(0).name, 'face-c');
+  assert.equal(
+    await player.command({path: [41], args: [''], named: [], scene: 'main', line: 4}),
+    0,
+  );
+  assert.equal(player.messageFaces.get(0).get(0).visible, false);
+  assert.equal(player.messageFaces.get(0).get(0).name, '');
+
+  // Faces are per message window.
+  assert.equal(
+    await player.command({
+      path: [41],
+      args: [0, 'face-w1'],
+      named: [],
+      scene: 'main',
+      line: 5,
+      // window selection via cmd 8 below
+    }),
+    0,
+  );
+  assert.equal(await cmd([8], [1]), 0);
+  assert.equal(
+    await player.command({
+      path: [41],
+      args: [0, 'face-window1'],
+      named: [],
+      scene: 'main',
+      line: 6,
+    }),
+    0,
+  );
+  assert.equal(player.messageFaces.get(1).get(0).name, 'face-window1');
+
+  // cmd:57 closes the active window only and resets page voice/text state.
+  player.pageVoices = [{id: 3}];
+  player.pendingText = true;
+  const closeBefore = calls.closeMessage;
+  assert.equal(
+    await player.command({path: [57], args: [], named: [], scene: 'main', line: 7}),
+    0,
+  );
+  assert.equal(calls.closeMessage, closeBefore + 1);
+  assert.equal(player.messageFaces.has(1), false);
+  assert.equal(player.messageFaces.has(0), true);
+  assert.deepEqual(player.pageVoices, []);
+  assert.equal(player.pendingText, false);
+
+  // cmd:60 is a handled success no-op that leaves the remaining state intact.
+  const closeAfter = calls.closeMessage;
+  const remainingFaces = player.messageFaces.get(0);
+  assert.equal(
+    await player.command({path: [60], args: [], named: [], scene: 'main', line: 8}),
+    0,
+  );
+  assert.equal(calls.closeMessage, closeAfter);
+  assert.equal(player.messageFaces.get(0), remainingFaces);
+
+  // cmd:62 queues display.newline through the same message-action queue.
+  const newlineBefore = calls.newline;
+  assert.equal(
+    await player.command({path: [62], args: [], named: [], scene: 'main', line: 9}),
+    0,
+  );
+  assert.equal(calls.newline, newlineBefore + 1);
+
+  // cmd:122 resets the window slide with no time argument.
+  const slides = [];
+  display.setMessageSlide = (time) => slides.push(time);
+  assert.equal(
+    await player.command({path: [122], args: [], named: [], scene: 'main', line: 10}),
+    0,
+  );
+  assert.deepEqual(slides, [undefined]);
+});
+
+test('SE min volume, play_koe, wait and wait_key share real router/audio state (cmd:45.3 cmd:45.6 cmd:45.8 cmd:45.10)', async () => {
+  const {player, audio, cmd} = makeHarness();
+  const voiceStarts = [];
+  const waits = [];
+  audio.voiceStart = (id, channel) => voiceStarts.push([id, channel]);
+  audio.setChannelLevel('se', 120, 0);
+  assert.equal(audio.channelLevel('se'), 120);
+
+  // cmd:45.3 se.set_volume_min stores level 0 (with optional positional fade).
+  assert.equal(await cmd([45, 3], [250]), 0);
+  assert.equal(audio.channelLevel('se'), 0);
+  audio.setChannelLevel('se', 200, 0);
+  assert.equal(await cmd([45, 3]), 0);
+  assert.equal(audio.channelLevel('se'), 0);
+
+  // cmd:45.6 se.play_koe starts the voice on the SE mixer.
+  assert.equal(await cmd([45, 6], [1234]), 0);
+  assert.deepEqual(voiceStarts, [[1234, 'se']]);
+  assert.equal(await cmd([45, 6], [77]), 0);
+  assert.deepEqual(voiceStarts, [
+    [1234, 'se'],
+    [77, 'se'],
+  ]);
+
+  // cmd:45.8 wait is non-skippable; cmd:45.10 wait_key is skippable.
+  player.waitAudio = async (channel, skippable) => {
+    waits.push([channel, skippable]);
+    return 0;
+  };
+  assert.equal(await cmd([45, 8]), 0);
+  assert.equal(await cmd([45, 10]), 0);
+  assert.deepEqual(waits, [
+    ['se', false],
+    ['se', true],
+  ]);
+});
+
+test('scene and EXCALL counters compose across direct roots and stage alias spellings (cmd:40.-1.*.1 cmd:40.-1.*.6 cmd:40.-1.*.11 cmd:65.-1.*.6.-1.*.1 cmd:65.-1.*.6.-1.*.9)', async (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const {player, calls, cmd} = makeHarness({'COUNTER.CNT': '16'});
+  const delays = [];
+  player.delay = async (ms, skippable) => {
+    delays.push([ms, skippable]);
+    return 0;
+  };
+
+  // cmd:40.-1.*.11 start_frame_real stores from/to/duration on story counter 0.
+  assert.equal(await cmd([40, -1, 0, 11], [10, 20, 1000]), 0);
+  assert.deepEqual(player.sceneCounters.get(0), {
+    start: 1000,
+    from: 10,
+    range: {to: 20, duration: 1000},
+  });
+  now = 1250;
+  assert.equal(await cmd([40, -1, 0, 1]), 12);
+
+  // cmd:40.-1.*.1 get and .9 start_real direct spellings.
+  now = 1300;
+  assert.equal(await cmd([40, -1, 0, 9]), 0);
+  assert.deepEqual(player.sceneCounters.get(0), {start: 1300, from: 0});
+  now = 1800;
+  assert.equal(await cmd([40, -1, 0, 1]), 500);
+
+  // Stage alias [65,-1,0,6,-1,id,op] routes to the story counter partition.
+  now = 1900;
+  assert.equal(await cmd([65, -1, 0, 6, -1, 0, 9]), 0);
+  now = 2400;
+  assert.equal(await cmd([65, -1, 0, 6, -1, 0, 1]), 500);
+  assert.equal(await cmd([65, -1, 0, 6, -1, 1, 11], [10, 20, 1000]), 0);
+  assert.equal(await cmd([40, -1, 1, 1]), 10);
+  now = 2900;
+  assert.equal(await cmd([40, -1, 1, 1]), 15);
+
+  // cmd:40.-1.*.6 wait renders objects and delays target minus elapsed.
+  const rendersBefore = calls.renderObjects;
+  assert.equal(await cmd([40, -1, 1, 6], [25]), 0);
+  assert.equal(calls.renderObjects, rendersBefore + 1);
+  assert.deepEqual(delays.at(-1), [10, false]);
+  assert.equal(await cmd([65, -1, 0, 6, -1, 0, 6], [1500]), 0);
+  assert.equal(calls.renderObjects, rendersBefore + 2);
+  assert.deepEqual(delays.at(-1), [500, false]);
+  assert.equal(await cmd([40, -1, 1, 9]), 0);
+  now = 3000;
+  assert.equal(await cmd([40, -1, 1, 1]), 100);
+
+  // EXCALL partition: allocate, then drive wildcard and member-6 alias forms.
+  assert.equal(await cmd([65, 4]), 0);
+  assert.equal(player.excallAllocated, true);
+  assert.equal(await cmd([65, -1, 1, 6, -1, 0, 9]), 0);
+  assert.deepEqual(player.systemCounters.get(0), {start: 3000, from: 0});
+  assert.equal(await cmd([65, -1, 2, 6, -1, 1, 9]), 0);
+  assert.deepEqual(player.systemCounters.get(1), {start: 3000, from: 0});
+  assert.equal(await cmd([65, 6, -1, 2, 9]), 0);
+  assert.deepEqual(player.systemCounters.get(2), {start: 3000, from: 0});
+  assert.equal(await cmd([65, 6, -1, 3, 11], [10, 20, 1000]), 0);
+  assert.deepEqual(player.systemCounters.get(3), {
+    start: 3000,
+    from: 10,
+    range: {to: 20, duration: 1000},
+  });
+  now = 3500;
+  assert.equal(await cmd([65, -1, 1, 6, -1, 0, 1]), 500);
+  assert.equal(await cmd([65, -1, 2, 6, -1, 0, 1]), 500);
+  assert.equal(await cmd([65, 6, -1, 0, 1]), 500);
+  assert.equal(await cmd([65, -1, 1, 6, -1, 1, 1]), 500);
+  assert.equal(await cmd([65, -1, 2, 6, -1, 1, 1]), 500);
+  assert.equal(await cmd([65, 6, -1, 1, 1]), 500);
+  assert.equal(await cmd([65, 6, -1, 2, 1]), 500);
+  assert.equal(await cmd([65, 6, -1, 3, 1]), 15);
+  assert.equal(await cmd([65, -1, 0, 6, -1, 1, 1]), 600);
+
+  const rendersExcall = calls.renderObjects;
+  assert.equal(await cmd([65, -1, 1, 6, -1, 3, 6], [25]), 0);
+  assert.equal(calls.renderObjects, rendersExcall + 1);
+  assert.deepEqual(delays.at(-1), [10, false]);
+  assert.equal(await cmd([65, 6, -1, 3, 6], [25]), 0);
+  assert.equal(calls.renderObjects, rendersExcall + 2);
+  assert.deepEqual(delays.at(-1), [10, false]);
+
+  assert.equal(await cmd([65, -1, 2, 6, -1, 4, 9]), 0);
+  assert.equal(await cmd([65, 6, -1, 5, 9]), 0);
+  now = 3600;
+  assert.equal(await cmd([65, -1, 1, 6, -1, 4, 1]), 100);
+  now = 3700;
+  assert.equal(await cmd([65, 6, -1, 5, 1]), 200);
+});
+
+test('EXCALL script font name/bold overrides route direct and stage aliases and reset on init (cmd:65.13.89 cmd:65.13.90 cmd:65.13.91)', async () => {
+  const {player, cmd} = makeHarness();
+  assert.equal(await cmd([65, 4]), 0);
+  assert.equal(player.excallAllocated, true);
+
+  const nameSetters = [
+    [65, 13, 87],
+    [65, -1, 0, 13, 87],
+    [65, -1, 1, 13, 87],
+    [65, -1, 2, 13, 87],
+  ];
+  for (let i = 0; i < nameSetters.length; i++) {
+    assert.equal(await cmd(nameSetters[i], [`Font${i}`]), 0);
+    assert.equal(await cmd([65, 13, 88]), `Font${i}`);
+  }
+
+  const nameInits = [
+    [65, 13, 89],
+    [65, -1, 0, 13, 89],
+    [65, -1, 1, 13, 89],
+    [65, -1, 2, 13, 89],
+  ];
+  for (let i = 0; i < nameInits.length; i++) {
+    assert.equal(await cmd(nameSetters[i], [`Reset${i}`]), 0);
+    assert.equal(await cmd([65, 13, 88]), `Reset${i}`);
+    assert.equal(await cmd(nameInits[i]), 0);
+    assert.equal(await cmd([65, 13, 88]), '', `init_font_name alias ${i}`);
+    assert.equal(player.systemFont.name, undefined);
+  }
+
+  const boldSetters = [
+    [65, 13, 90],
+    [65, -1, 0, 13, 90],
+    [65, -1, 1, 13, 90],
+    [65, -1, 2, 13, 90],
+  ];
+  const boldValues = [5, 7, 0, -3];
+  for (let i = 0; i < boldSetters.length; i++) {
+    assert.equal(await cmd(boldSetters[i], [boldValues[i]]), 0);
+    assert.equal(await cmd([65, 13, 92]), boldValues[i]);
+  }
+
+  const boldInits = [
+    [65, 13, 91],
+    [65, -1, 0, 13, 91],
+    [65, -1, 1, 13, 91],
+    [65, -1, 2, 13, 91],
+  ];
+  for (let i = 0; i < boldInits.length; i++) {
+    assert.equal(await cmd(boldSetters[i], [10 + i]), 0);
+    assert.equal(await cmd([65, 13, 92]), 10 + i);
+    assert.equal(await cmd(boldInits[i]), 0);
+    assert.equal(await cmd([65, 13, 92]), -1, `init_font_futoku alias ${i}`);
+    assert.equal(player.systemFont.bold, undefined);
+  }
+});
+
+test('screen effect rate wait and layer props compose through real router/player state (cmd:70.31.-1.*.24.4 prop:70.31.-1.*.33)', async (t) => {
+  let now = 7000;
+  t.mock.method(performance, 'now', () => now);
+  const {player, display, cmd} = makeHarness();
+  const delays = [];
+  const applied = [];
+  player.delay = async (ms, skippable) => {
+    delays.push([ms, skippable]);
+    return 0;
+  };
+  display.setScreenEffect = (agg) => applied.push(agg);
+  display.setRangedEffects = () => {};
+
+  assert.equal(await cmd([70, 31, -1, 1, 24, 0], [255, 60000, 0, 0]), 0);
+  assert.equal(player.stageEffects.has('70.1'), true);
+  assert.equal(player.stageEffects.get('70.1').props.get(10), 255);
+  assert.equal(await cmd([70, 31, -1, 1, 24, 4]), 0);
+  assert.deepEqual(delays, [[60000, false]]);
+  assert.equal(player.stageEffects.get('70.1').events.has(24), false);
+  assert.ok(applied.length > 0);
+
+  now = 8000;
+  assert.equal(await cmd([70, 31, -1, 0, 24, 0], [128, 30000, 0, 0]), 0);
+  assert.equal(player.stageEffects.get('70.0').props.get(10), 128);
+  now = 9000;
+  assert.equal(await cmd([70, 31, -1, 0, 24, 4]), 0);
+  assert.deepEqual(delays.at(-1), [29000, false]);
+  assert.equal(player.stageEffects.get('70.0').events.has(24), false);
+
+  assert.equal(player.property([70, 31, -1, 2, 33]), -2147483648);
+  assert.equal(player.property([70, 31, -1, 2, 34]), 2147483647);
+  assert.equal(player.property([70, 31, -1, 2, 33], 300), 300);
+  assert.equal(player.property([70, 31, -1, 2, 33]), 300);
+  assert.equal(player.property([70, 31, -1, 3, 33]), -2147483648);
+  assert.equal(player.property([70, 31, -1, 3, 34], -300), -300);
+  assert.equal(player.property([70, 31, -1, 3, 33], 10), 10);
+  assert.equal(player.property([70, 31, -1, 32, 33], 42), 42);
+  assert.equal(player.property([70, 31, -1, 2, 33]), 300);
+});
+
+function decodeAudioSource(bytes) {
+  const data = Uint8Array.from(bytes);
+  return {
+    size: data.length,
+    async read(offset, length) {
+      return data.slice(offset, offset + Math.min(length, data.length - offset));
+    },
+  };
+}
+
+function makeDecodeAudioHarness(t, files) {
+  const decodedMagic = [];
+  const document = new EventTarget();
+  document.defaultView = Object.assign(new EventTarget(), {
+    localStorage: {getItem: () => null, setItem() {}, removeItem() {}},
+  });
+  class Context extends EventTarget {
+    currentTime = 10;
+    destination = {};
+    sampleRate = 48000;
+    state = 'running';
+    createBuffer(channels, length, sampleRate) {
+      const data = Array.from({length: channels}, () => new Float32Array(length));
+      return {
+        duration: length / sampleRate,
+        length,
+        numberOfChannels: channels,
+        sampleRate,
+        getChannelData: (index) => data[index],
+      };
+    }
+    async decodeAudioData(data) {
+      const magic = new TextDecoder().decode(new Uint8Array(data, 0, 4));
+      assert.ok(magic === 'OggS' || magic === 'RIFF');
+      decodedMagic.push(magic);
+      return this.createBuffer(1, magic === 'RIFF' ? 240000 : 480000, this.sampleRate);
+    }
+    createBufferSource() {
+      return {
+        connect: (destination) => destination,
+        disconnect() {},
+        start(...args) {
+          this.started = args;
+        },
+        stop(time = 0) {
+          this.stopped = time;
+        },
+      };
+    }
+    createGain() {
+      const events = [];
+      return {
+        connect(destination) {
+          return destination;
+        },
+        disconnect() {},
+        events,
+        gain: {
+          setValueAtTime: (...args) => events.push(['set', ...args]),
+          linearRampToValueAtTime: (...args) => events.push(['ramp', ...args]),
+          cancelScheduledValues: (time) => events.push(['cancel', time]),
+          cancelAndHoldAtTime: (time) => events.push(['hold', time]),
+        },
+      };
+    }
+    async close() {}
+  }
+  const previous = new Map();
+  for (const [name, value] of Object.entries({
+    AudioContext: Context,
+    document,
+    location: {search: ''},
+  })) {
+    previous.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, {value, configurable: true});
+  }
+  t.after(() => {
+    for (const [name, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  });
+  const audio = new SiglusAudio(
+    new Map(files),
+    new Map(),
+    {
+      ownerDocument: document,
+      dataset: {},
+      dispatchEvent() {},
+    },
+    '',
+  );
+  t.after(() => audio.dispose());
+  return {audio, decodedMagic};
+}
+
+test('anchor:decoder.ovk voice bank and anchor:decoder.owp OWP effect decode end-to-end through real SiglusAudio', async (t) => {
+  const plainOgg = Uint8Array.from([
+    0x4f, 0x67, 0x67, 0x53, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x01, 0x02, 0x11,
+  ]);
+  const owpKey = 0x5a;
+  const encodedOwp = plainOgg.map((byte) => byte ^ owpKey);
+  assert.deepEqual(decodeOwp(encodedOwp.slice()), plainOgg);
+
+  const ovkKey = 0x33;
+  const ovkEntryId = 7;
+  const voicePayload = plainOgg.map((byte) => byte ^ ovkKey);
+  const ovkBank = new Uint8Array(20 + voicePayload.length);
+  const bankView = new DataView(ovkBank.buffer);
+  bankView.setInt32(0, 1, true);
+  bankView.setUint32(4, voicePayload.length, true);
+  bankView.setUint32(8, 20, true);
+  bankView.setUint32(12, ovkEntryId, true);
+  ovkBank.set(voicePayload, 20);
+  const bankSource = decodeAudioSource(ovkBank);
+  const index = await ovkIndex(bankSource);
+  assert.deepEqual(index.get(ovkEntryId), {offset: 20, size: voicePayload.length});
+  assert.deepEqual(await readOvk(bankSource, index.get(ovkEntryId)), plainOgg);
+
+  const {audio, decodedMagic} = makeDecodeAudioHarness(t, [
+    ['wav/theme.owp', decodeAudioSource(encodedOwp)],
+    ['koe/z0001.ovk', bankSource],
+  ]);
+  // OWP effect path: wav/theme.owp -> decodeOwp -> OggS decodeAudioData -> SE channel.
+  await audio.effect('se', 'theme');
+  assert.equal(audio.channelState('se'), 1);
+  assert.deepEqual(decodedMagic, ['OggS']);
+  audio.stop('se', 0);
+  assert.equal(audio.channelState('se'), 0);
+
+  // OVK voice path: koe/z0001.ovk -> ovkIndex/readOvk -> OggS decodeAudioData -> voice channel.
+  await audio.voice(100000 + ovkEntryId, 'voice');
+  assert.equal(audio.channelState('voice'), 1);
+  assert.deepEqual(decodedMagic, ['OggS', 'OggS']);
+  assert.equal(audio.channelLevel('voice'), 255);
+  audio.stop('voice', 0);
+  assert.equal(audio.channelState('voice'), 0);
 });
