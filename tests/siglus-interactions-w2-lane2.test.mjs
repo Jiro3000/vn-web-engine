@@ -30,9 +30,12 @@ import {
   parseMwndAnimation,
   parseMwndColors,
   parseMwndLayout,
+  parseNoSaveObjectIds,
+  parseWakuConfig,
 } from '../dist/engines/siglus/mwnd.js';
 import {
   siglusDisplayHasSeparateSpeaker,
+  siglusDisplayName,
   siglusDisplayPrepare,
   siglusDisplayUpdateSpeakerVisibility,
 } from '../dist/engines/siglus/display-message-text.js';
@@ -2602,4 +2605,637 @@ test('w2-lane2-s4 runtime dispatch keys: gameexe:SELBTN.NNN.LINE_WIDTH gameexe:W
   assert.equal(historyState.readSkipEnabled, false, 'opening history disables read skip');
   assert.equal(historyState.autoEnabled, false, 'opening history disables auto mode');
   assert.equal(historyState.historyOpen, false);
+});
+
+// --- Wave 2 Lane 2 slice 5: MWND layout primitives -------------------------
+test('w2-lane2-s5 MWND layout primitives: gameexe:MWND.NNN.MOJI_SIZE gameexe:MWND.NNN.MOJI_SPACE gameexe:MWND.NNN.TALK_MARGIN gameexe:MWND.NNN.WAKU_NO gameexe:MWND.NNN.WINDOW_POS gameexe:MWND.NNN.WINDOW_SIZE', async () => {
+  const config = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.DEFAULT_MWND_NO=0',
+      '#MWND.000.WINDOW_POS=45, 720',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MOJI_SIZE=31',
+      '#MWND.000.MOJI_SPACE=3, 12',
+      '#MWND.000.MOJI_CNT=10, 4',
+      '#MWND.000.MESSAGE_POS=100, 120',
+      '#MWND.000.TALK_MARGIN=11, 12, 13, 14',
+      '#MWND.000.WAKU_NO=0',
+      '#WAKU.000.WAKU_FILE="waku_layout"',
+    ].join('\r\n') + '\r\n',
+  );
+  const layout = parseMwndLayout(config, 0);
+  assert.equal(layout.mojiSize, 31, 'gameexe:MWND.NNN.MOJI_SIZE feeds layout.mojiSize');
+  assert.deepEqual(
+    layout.mojiSpace,
+    [3, 12],
+    'gameexe:MWND.NNN.MOJI_SPACE feeds letter/line spacing',
+  );
+  assert.equal(layout.textWidth, 340, 'MOJI_SPACE letter spacing widens inline text width');
+  assert.equal(layout.textHeight, 172, 'MOJI_SPACE line spacing scales row block height');
+  assert.deepEqual(
+    layout.talkMargin,
+    [11, 12, 13, 14],
+    'gameexe:MWND.NNN.TALK_MARGIN feeds layout.talkMargin',
+  );
+  assert.equal(layout.wakuNo, 0, 'gameexe:MWND.NNN.WAKU_NO feeds layout.wakuNo');
+  assert.deepEqual(layout.windowPos, [45, 720], 'gameexe:MWND.NNN.WINDOW_POS feeds layout');
+  assert.deepEqual(layout.windowSize, [800, 200], 'gameexe:MWND.NNN.WINDOW_SIZE feeds layout');
+
+  // Runtime display selection consumes the parsed layout and applies styles.
+  const state = bareW2MessageState(config);
+  siglusSelectMessageWindow(state, 0);
+  assert.equal(state.defaultTextSize, 31, 'selectMessageWindow consumes MOJI_SIZE');
+  assert.equal(state.textMetrics.spacing, 3, 'text metrics consume MOJI_SPACE spacing');
+  assert.equal(state.textMetrics.lineSpace, 12, 'text metrics consume MOJI_SPACE line space');
+  assert.equal(state.textMetrics.width, 340, 'text metrics consume computed MOJI_SPACE width');
+  assert.equal(state.textMetrics.rows, 4);
+  assert.equal(state.text.style.letterSpacing, '3px', 'CSS letterSpacing follows MOJI_SPACE');
+  assert.equal(state.message.style.left, '45px', 'window left follows WINDOW_POS.x');
+  assert.equal(state.message.style.top, '720px', 'window top follows WINDOW_POS.y');
+  assert.equal(state.message.style.width, '800px', 'window width follows WINDOW_SIZE.w');
+  assert.equal(state.message.style.height, '200px', 'window height follows WINDOW_SIZE.h');
+
+  // Absent keys retain native presets and drive the same runtime path.
+  const defaults = parseMwndLayout(new Map(), 0);
+  assert.equal(defaults.mojiSize, 38, 'gameexe:MWND.NNN.MOJI_SIZE absent default 38');
+  assert.deepEqual(defaults.mojiSpace, [0, 18], 'gameexe:MWND.NNN.MOJI_SPACE absent default [0,18]');
+  assert.deepEqual(defaults.talkMargin, [0, 0, 0, 0], 'TALK_MARGIN absent default all zero');
+  assert.equal(defaults.wakuNo, -1, 'gameexe:MWND.NNN.WAKU_NO absent default -1');
+  assert.deepEqual(defaults.windowPos, [7, 727], 'gameexe:MWND.NNN.WINDOW_POS absent default [7,727]');
+  assert.deepEqual(
+    defaults.windowSize,
+    [1906, 353],
+    'gameexe:MWND.NNN.WINDOW_SIZE absent default [1906,353]',
+  );
+  const defaultState = bareW2MessageState(new Map());
+  siglusSelectMessageWindow(defaultState, 0);
+  assert.equal(defaultState.defaultTextSize, 38);
+  assert.equal(defaultState.textMetrics.lineSpace, 18);
+  assert.equal(defaultState.message.style.left, '7px');
+  assert.equal(defaultState.message.style.top, '727px');
+  assert.equal(defaultState.message.style.width, '1906px');
+  assert.equal(defaultState.message.style.height, '353px');
+
+  // Real stage.mwnd commands read the same Gameexe layout/WAKU selection.
+  const {player} = makePlayer(Object.fromEntries(config));
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 80]),
+    'waku_layout',
+    'gameexe:MWND.NNN.WAKU_NO selects WAKU config for get_waku_file',
+  );
+  assert.equal(await cmd(player, [38, 3, -1, 0, 70]), 45, 'window_pos.x getter');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 71]), 720, 'window_pos.y getter');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 72]), 800, 'window_size.w getter');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 73]), 200, 'window_size.h getter');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 76]), 4, 'moji_cnt rows getter');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 77]), 10, 'moji_cnt columns getter');
+});
+
+// --- Wave 2 Lane 2 slice 5: MWND name layout and open animation ------------
+test('w2-lane2-s5 MWND name layout and animation: gameexe:MWND.NNN.NAME_BRACKET gameexe:MWND.NNN.NAME_EXTEND_TYPE gameexe:MWND.NNN.NAME_MESSAGE_MARGIN gameexe:MWND.NNN.NAME_MESSAGE_POS gameexe:MWND.NNN.NAME_MESSAGE_POS_REP gameexe:MWND.NNN.NAME_MOJI_SIZE gameexe:MWND.NNN.NAME_MOJI_SPACE gameexe:MWND.NNN.NAME_NEWLINE gameexe:MWND.NNN.OPEN_ANIME_TIME', async () => {
+  // Fixed-anchor name layout: NAME_MESSAGE_POS_REP shifts the origin and
+  // NAME_MESSAGE_POS applies by alignment; TALK/MESSAGE margins stay distinct.
+  const fixedConfig = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 30',
+      '#MWND.000.MOJI_SIZE=20',
+      '#MWND.000.MOJI_CNT=40, 5',
+      '#MWND.000.MESSAGE_MARGIN=1, 2, 3, 4',
+      '#MWND.000.NAME_WINDOW_POS=33, 44',
+      '#MWND.000.NAME_WINDOW_SIZE=571, 52',
+      '#MWND.000.NAME_WINDOW_ALIGN=0',
+      '#MWND.000.NAME_MESSAGE_POS=10, 20',
+      '#MWND.000.NAME_MESSAGE_MARGIN=11, 12, 13, 14',
+      '#MWND.000.NAME_MESSAGE_POS_REP=5, 7',
+      '#MWND.000.NAME_EXTEND_TYPE=0',
+      '#MWND.000.NAME_MOJI_SIZE=25',
+      '#MWND.000.NAME_MOJI_SPACE=3, 5',
+      '#MWND.000.NAME_WAKU_NO=0',
+    ].join('\r\n') + '\r\n',
+  );
+  const fixed = parseMwndLayout(fixedConfig, 0);
+  assert.equal(fixed.nameExtendType, 0, 'gameexe:MWND.NNN.NAME_EXTEND_TYPE=0 fixed anchor');
+  assert.deepEqual(
+    fixed.nameMessageMargin,
+    [11, 12, 13, 14],
+    'gameexe:MWND.NNN.NAME_MESSAGE_MARGIN override distinct from MESSAGE_MARGIN',
+  );
+  assert.equal(fixed.nameAnchorX, 48, 'NAME_WINDOW_POS + NAME_MESSAGE_POS_REP + NAME_MESSAGE_POS.x');
+  assert.equal(fixed.nameAnchorY, 71, 'NAME_WINDOW_POS + NAME_MESSAGE_POS_REP + NAME_MESSAGE_POS.y');
+  assert.equal(fixed.nameMojiSize, 25, 'gameexe:MWND.NNN.NAME_MOJI_SIZE parsed');
+  assert.deepEqual(fixed.nameMojiSpace, [3, 5], 'gameexe:MWND.NNN.NAME_MOJI_SPACE parsed');
+
+  const fixedState = bareW2MessageState(fixedConfig);
+  siglusSelectMessageWindow(fixedState, 0);
+  assert.deepEqual(
+    fixedState.speakerMetrics,
+    {x: 48, y: 71, align: 0, spacing: 3, size: 25},
+    'selectMessageWindow consumes name anchor, NAME_MOJI_SIZE and NAME_MOJI_SPACE',
+  );
+  assert.equal(fixedState.speaker.style.left, '48px');
+  assert.equal(fixedState.speaker.style.top, '71px');
+  assert.equal(fixedState.speaker.style.letterSpacing, '3px');
+
+  // NAME_MESSAGE_POS absent and no NAME_WINDOW_POS falls back to
+  // [MESSAGE_POS.x, MESSAGE_POS.y - MOJI_SIZE] relative to the window origin.
+  const fallbackConfig = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 30',
+      '#MWND.000.MOJI_SIZE=20',
+      '#MWND.000.NAME_DISP_MODE=1',
+    ].join('\r\n') + '\r\n',
+  );
+  const fallback = parseMwndLayout(fallbackConfig, 0);
+  assert.equal(fallback.nameAnchorX, 10, 'NAME_MESSAGE_POS default x follows MESSAGE_POS.x');
+  assert.equal(
+    fallback.nameAnchorY,
+    10,
+    'gameexe:MWND.NNN.NAME_MESSAGE_POS default y is MESSAGE_POS.y - MOJI_SIZE',
+  );
+  const fallbackState = bareW2MessageState(fallbackConfig);
+  siglusSelectMessageWindow(fallbackState, 0);
+  assert.equal(fallbackState.speaker.style.top, '10px');
+
+  // Extending name layout: NAME_EXTEND_TYPE=1 uses NAME_MESSAGE_MARGIN for the
+  // anchor instead of NAME_MESSAGE_POS, and speaker placement uses measured
+  // name width minus the margin.
+  const extendConfig = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 30',
+      '#MWND.000.MOJI_SIZE=20',
+      '#MWND.000.MESSAGE_MARGIN=1, 2, 3, 4',
+      '#MWND.000.NAME_WINDOW_POS=33, 44',
+      '#MWND.000.NAME_WINDOW_SIZE=571, 52',
+      '#MWND.000.NAME_WINDOW_ALIGN=0',
+      '#MWND.000.NAME_MESSAGE_POS=999, 888',
+      '#MWND.000.NAME_MESSAGE_MARGIN=11, 12, 13, 14',
+      '#MWND.000.NAME_EXTEND_TYPE=1',
+      '#MWND.000.NAME_MOJI_SIZE=24',
+      '#MWND.000.NAME_WAKU_NO=0',
+    ].join('\r\n') + '\r\n',
+  );
+  const extend = parseMwndLayout(extendConfig, 0);
+  assert.equal(extend.nameExtendType, 1, 'gameexe:MWND.NNN.NAME_EXTEND_TYPE=1');
+  assert.equal(extend.nameAnchorX, 44, 'extending name anchor uses NAME_MESSAGE_MARGIN.left');
+  assert.equal(extend.nameAnchorY, 56, 'extending name anchor uses NAME_MESSAGE_MARGIN.top');
+  assert.deepEqual(extend.nameMessageMargin, [11, 12, 13, 14]);
+  const extendState = bareW2MessageState(extendConfig);
+  siglusSelectMessageWindow(extendState, 0);
+  extendState.currentName = 'Speaker';
+  extendState.hasMessageFaces = false;
+  extendState.nameplate = new FakeW2El('div');
+  extendState.nameplateFilter = fakeW2Canvas();
+  extendState.nameplateFrame = fakeW2Canvas();
+  const frame = {x: 0, y: 0, centerX: 0, centerY: 0};
+  extendState.wakuAssets = new Map([
+    [0, {config: {}, filterFrame: frame, wakuFrame: frame}],
+  ]);
+  siglusDisplayUpdateSpeakerVisibility(extendState);
+  assert.equal(
+    extendState.nameplateFilter.style.left,
+    '22px',
+    'NAME_EXTEND_TYPE=1 places nameplate with measured width minus NAME_MESSAGE_MARGIN.left',
+  );
+  assert.equal(
+    extendState.nameplateFrame.style.top,
+    '32px',
+    'NAME_EXTEND_TYPE=1 shifts nameplate top by NAME_MESSAGE_MARGIN.top',
+  );
+
+  // Inline NAME_DISP_MODE=2 name formatting: bracket wrappers and trailing newline.
+  const displayConfig = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 30',
+      '#MWND.000.MOJI_SIZE=20',
+      '#MWND.000.NAME_WINDOW_POS=0, 0',
+      '#MWND.000.NAME_MESSAGE_POS=0, 0',
+      '#MWND.000.NAME_DISP_MODE=2',
+      '#MWND.000.NAME_BRACKET=1',
+      '#MWND.000.NAME_NEWLINE=1',
+    ].join('\r\n') + '\r\n',
+  );
+  const displayLayout = parseMwndLayout(displayConfig, 0);
+  assert.equal(displayLayout.nameBracket, true, 'gameexe:MWND.NNN.NAME_BRACKET=1');
+  assert.equal(displayLayout.nameNewline, true, 'gameexe:MWND.NNN.NAME_NEWLINE=1');
+  const displayState = bareW2MessageState(displayConfig);
+  const appended = [];
+  displayState.append = (text) => appended.push(text);
+  siglusSelectMessageWindow(displayState, 0);
+  siglusDisplayName(displayState, 'Alice');
+  assert.equal(displayState.speaker.textContent, '', 'NAME_DISP_MODE=2 emits inline name');
+  assert.deepEqual(
+    appended,
+    ['【Alice】\n'],
+    'NAME_BRACKET/NAME_NEWLINE wrap and terminate the inline speaker name',
+  );
+  const bareNameConfig = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 30',
+      '#MWND.000.MOJI_SIZE=20',
+      '#MWND.000.NAME_WINDOW_POS=0, 0',
+      '#MWND.000.NAME_MESSAGE_POS=0, 0',
+      '#MWND.000.NAME_DISP_MODE=2',
+      '#MWND.000.NAME_BRACKET=0',
+      '#MWND.000.NAME_NEWLINE=0',
+    ].join('\r\n') + '\r\n',
+  );
+  const bareNameState = bareW2MessageState(bareNameConfig);
+  const bareAppended = [];
+  bareNameState.append = (text) => bareAppended.push(text);
+  siglusSelectMessageWindow(bareNameState, 0);
+  siglusDisplayName(bareNameState, 'Alice');
+  assert.deepEqual(bareAppended, ['Alice'], 'NAME_BRACKET=0/NAME_NEWLINE=0 emit plain name');
+
+  // Name layout defaults.
+  const nameDefaults = parseMwndLayout(new Map(), 0);
+  assert.equal(nameDefaults.nameMojiSize, 36, 'gameexe:MWND.NNN.NAME_MOJI_SIZE absent default 36');
+  assert.deepEqual(
+    nameDefaults.nameMojiSpace,
+    [0, 0],
+    'gameexe:MWND.NNN.NAME_MOJI_SPACE absent default [0,0]',
+  );
+  assert.equal(nameDefaults.nameExtendType, 0, 'NAME_EXTEND_TYPE absent default 0');
+  assert.equal(nameDefaults.nameBracket, false, 'NAME_BRACKET absent default false');
+  assert.equal(nameDefaults.nameNewline, false, 'NAME_NEWLINE absent default false');
+  assert.deepEqual(nameDefaults.nameMessageMargin, [0, 0, 0, 0]);
+
+  // OPEN_ANIME_TIME/TYPE via parseMwndAnimation and real stage.mwnd dispatch.
+  const animeConfig = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 30',
+      '#MWND.000.MOJI_SIZE=20',
+      '#MWND.000.OPEN_ANIME_TYPE=2',
+      '#MWND.000.OPEN_ANIME_TIME=420',
+      '#MWND.000.CLOSE_ANIME_TYPE=3',
+      '#MWND.000.CLOSE_ANIME_TIME=275',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.deepEqual(
+    parseMwndAnimation(animeConfig, 0, 'open'),
+    {type: 2, time: 420},
+    'gameexe:MWND.NNN.OPEN_ANIME_TIME/TYPE parse into open animation',
+  );
+  assert.deepEqual(parseMwndAnimation(animeConfig, 0, 'close'), {type: 3, time: 275});
+  assert.deepEqual(
+    parseMwndAnimation(animeConfig, 0, 'open', {type: 9}),
+    {type: 9, time: 420},
+    'runtime open override preserves OPEN_ANIME_TIME',
+  );
+  assert.deepEqual(parseMwndAnimation(new Map(), 0, 'open'), {type: 0, time: 0});
+  const {player, calls} = makePlayer(Object.fromEntries(animeConfig));
+  assert.equal(await cmd(player, [38, 3, -1, 0, 33]), 420, 'default open anime time getter');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 36]), 2, 'default open anime type getter');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 47]), 420, 'active open anime time getter');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 39]), 275, 'default close anime time getter');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 1]), 0, 'open current mwnd');
+  assert.deepEqual(
+    calls.openMessage.at(-1),
+    {type: 2, time: 420},
+    'mwnd open command animates with OPEN_ANIME_TYPE/TIME',
+  );
+});
+
+// --- Wave 2 Lane 2 slice 5: colors/layers/backlog/novel/vertical/MSGBK ----
+test('w2-lane2-s5 MWND colors, layers, backlog and history: gameexe:MWND.NNN.SHADOW_COLOR gameexe:MWND.SHADOW_COLOR gameexe:MWND.SHADOW_LAYER_REP gameexe:MWND.NNN.MSG_BACK_INSERT_NL gameexe:MWND.NNN.NOVEL_MODE gameexe:TATEYOKO_MODE gameexe:MSGBK.MOJI_CNT', () => {
+  const config = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.DEFAULT_MWND_NO=0',
+      '#MWND.MOJI_COLOR=4',
+      '#MWND.SHADOW_COLOR=6',
+      '#MWND.FUCHI_COLOR=5',
+      '#MWND.000.MOJI_COLOR=7',
+      '#MWND.000.SHADOW_COLOR=8',
+      '#MWND.000.FUCHI_COLOR=9',
+      '#MWND.SHADOW_LAYER_REP=35',
+      '#MWND.FUCHI_LAYER_REP=45',
+      '#MWND.MOJI_LAYER_REP=55',
+      '#MWND.WAKU_LAYER_REP=17',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 30',
+      '#MWND.000.MOJI_SIZE=20',
+      '#MWND.000.MOJI_CNT=10, 4',
+      '#MWND.000.MSG_BACK_INSERT_NL=0',
+      '#MWND.000.NOVEL_MODE=1',
+      '#TATEYOKO_MODE=0',
+      '#MSGBK.WINDOW_POS=44, 55',
+      '#MSGBK.WINDOW_SIZE=1280, 720',
+      '#MSGBK.DISP_MARGIN=000, 40, 160, 40',
+      '#MSGBK.MOJI_CNT=29, 18',
+      '#MSGBK.MOJI_SIZE=26',
+      '#MSGBK.MOJI_SPACE=0, 10',
+      '#MSGBK.MESSAGE_POS=240',
+    ].join('\r\n') + '\r\n',
+  );
+  const palette = parseMwndColors(config, 0);
+  assert.equal(palette.mojiColor, 7);
+  assert.equal(palette.shadowColor, 8, 'gameexe:MWND.NNN.SHADOW_COLOR overrides shadow palette');
+  assert.equal(palette.fuchiColor, 9);
+  assert.equal(palette.nameMojiColor, 4, 'name color falls back to global MWND.MOJI_COLOR');
+  assert.equal(palette.nameShadowColor, 6, 'name shadow falls back to global MWND.SHADOW_COLOR');
+  assert.equal(palette.nameFuchiColor, 5);
+  const colorState = bareW2MessageState(config);
+  colorState.tableColor = (index) => `c${index}`;
+  siglusSelectMessageWindow(colorState, 0);
+  assert.equal(colorState.messageColors.text, 'c7');
+  assert.equal(
+    colorState.messageColors.shadow,
+    'c8',
+    'selectMessageWindow consumes per-window SHADOW_COLOR',
+  );
+  assert.equal(colorState.messageColors.fuchi, 'c9');
+  assert.equal(colorState.messageColors.nameText, 'c4');
+  assert.equal(colorState.messageColors.nameShadow, 'c6');
+  const globalOnly = parseGameexe(
+    ['#MWND.MOJI_COLOR=4', '#MWND.SHADOW_COLOR=6', '#MWND.FUCHI_COLOR=5'].join('\r\n') + '\r\n',
+  );
+  assert.equal(
+    parseMwndColors(globalOnly, 0).shadowColor,
+    6,
+    'gameexe:MWND.SHADOW_COLOR global fallback palette',
+  );
+  // History layout fallback also consumes global MWND.SHADOW_COLOR.
+  const historyColorLayout = siglusHistoryLayout(globalOnly, (index) => `c${index}`);
+  assert.equal(
+    historyColorLayout.shadowColor,
+    'c6',
+    'gameexe:MWND.SHADOW_COLOR supplies MSGBK shadow fallback palette',
+  );
+  assert.match(
+    historyColorLayout.normalShadow,
+    /2px 2px 0 c6/,
+    'global MWND.SHADOW_COLOR reaches history text-shadow',
+  );
+
+  const orders = parseLayerOrders(config);
+  assert.equal(
+    orders.shadowLayerRep,
+    35,
+    'gameexe:MWND.SHADOW_LAYER_REP resolves shadow layer offset distinct from FUCHI_LAYER_REP',
+  );
+  assert.equal(orders.fuchiLayerRep, 45);
+  assert.equal(orders.mojiLayerRep, 55);
+  assert.equal(
+    parseLayerOrders(new Map()).shadowLayerRep,
+    30,
+    'gameexe:MWND.SHADOW_LAYER_REP absent default 30',
+  );
+
+  // MSG_BACK_INSERT_NL parser default/override + history layout + backlog merge.
+  const layout = parseMwndLayout(config, 0);
+  assert.equal(
+    layout.msgBackInsertNl,
+    false,
+    'gameexe:MWND.NNN.MSG_BACK_INSERT_NL=0 disables backlog newline insertion',
+  );
+  assert.equal(
+    parseMwndLayout(new Map(), 0).msgBackInsertNl,
+    true,
+    'gameexe:MWND.NNN.MSG_BACK_INSERT_NL absent default true',
+  );
+  assert.equal(parseMwndLayout(parseGameexe('#MWND.000.MSG_BACK_INSERT_NL=2\r\n'), 0).msgBackInsertNl, true);
+  assert.equal(
+    siglusHistoryLayout(config, () => undefined).msgBackInsertNl,
+    false,
+    'history layout consumes MWND.000.MSG_BACK_INSERT_NL via MWND.DEFAULT_MWND_NO',
+  );
+  const {player: mergePlayer} = makePlayer(Object.fromEntries(config));
+  mergePlayer.addHistory({name: 'Alice', text: [{text: 'L1'}], voices: []});
+  mergePlayer.addHistory({name: 'Alice', text: [{text: 'L2'}], voices: []});
+  assert.equal(
+    mergePlayer.backlog.length,
+    1,
+    'MSG_BACK_INSERT_NL=0 merges consecutive same-speaker backlog entries',
+  );
+  assert.equal(mergePlayer.backlog[0].text.length, 2);
+  const {player: newlinePlayer} = makePlayer();
+  newlinePlayer.addHistory({name: 'Alice', text: [{text: 'L1'}], voices: []});
+  newlinePlayer.addHistory({name: 'Alice', text: [{text: 'L2'}], voices: []});
+  assert.equal(
+    newlinePlayer.backlog.length,
+    2,
+    'default MSG_BACK_INSERT_NL=true keeps separate same-speaker entries',
+  );
+
+  // NOVEL_MODE=1 preserves prior page text in beginMessage; =0 clears it.
+  assert.equal(layout.novelMode, true, 'gameexe:MWND.NNN.NOVEL_MODE=1');
+  assert.equal(parseMwndLayout(new Map(), 0).novelMode, false, 'NOVEL_MODE absent default false');
+  const {player: novelPlayer, display: novelDisplay, calls: novelCalls} = makePlayer(
+    Object.fromEntries(config),
+  );
+  let novelClears = 0;
+  novelDisplay.clearText = () => {
+    novelClears++;
+  };
+  novelDisplay.prepareOpenAnimation = (anime) => novelCalls.openMessage.push(anime);
+  novelPlayer.beginMessage();
+  assert.equal(novelClears, 0, 'NOVEL_MODE=1 preserves prior text in beginMessage');
+  assert.equal(novelPlayer.pendingText, true);
+  assert.equal(novelPlayer.pageCharacters, 0);
+  assert.equal(novelPlayer.revealWholePage, false);
+  const clearConfig = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 30',
+      '#MWND.000.MOJI_SIZE=20',
+      '#MWND.000.NOVEL_MODE=0',
+    ].join('\r\n') + '\r\n',
+  );
+  const {player: clearPlayer, display: clearDisplay} = makePlayer(
+    Object.fromEntries(clearConfig),
+  );
+  let clearCalls = 0;
+  clearDisplay.clearText = () => {
+    clearCalls++;
+  };
+  clearDisplay.prepareOpenAnimation = () => {};
+  clearPlayer.beginMessage();
+  assert.equal(clearCalls, 1, 'NOVEL_MODE=0 clears prior text in beginMessage');
+
+  // TATEYOKO_MODE=1 swaps text width/height and writes vertical-rl; =0/2 is horizontal.
+  const verticalConfig = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 30',
+      '#MWND.000.MOJI_SIZE=20',
+      '#MWND.000.MOJI_SPACE=2, 5',
+      '#MWND.000.MOJI_CNT=10, 4',
+      '#TATEYOKO_MODE=1',
+    ].join('\r\n') + '\r\n',
+  );
+  const vertical = parseMwndLayout(verticalConfig, 0);
+  assert.equal(vertical.vertical, true, 'gameexe:TATEYOKO_MODE=1 enables vertical flow');
+  assert.equal(vertical.textWidth, 100, 'vertical text width is the row block (4*(20+5))');
+  assert.equal(vertical.textHeight, 220, 'vertical text height is the inline column (10*(20+2))');
+  const verticalState = bareW2MessageState(verticalConfig);
+  siglusSelectMessageWindow(verticalState, 0);
+  assert.equal(verticalState.text.style.writingMode, 'vertical-rl');
+  assert.equal(verticalState.text.style.width, '100px');
+  assert.equal(verticalState.text.style.height, '220px');
+  const horizontalConfig = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.CNT=1',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MESSAGE_POS=10, 30',
+      '#MWND.000.MOJI_SIZE=20',
+      '#MWND.000.MOJI_SPACE=2, 5',
+      '#MWND.000.MOJI_CNT=10, 4',
+      '#TATEYOKO_MODE=2',
+    ].join('\r\n') + '\r\n',
+  );
+  const horizontal = parseMwndLayout(horizontalConfig, 0);
+  assert.equal(horizontal.vertical, false, 'TATEYOKO_MODE=2 remains horizontal');
+  assert.equal(horizontal.textWidth, 220);
+  assert.equal(horizontal.textHeight, 100);
+  const horizontalState = bareW2MessageState(horizontalConfig);
+  siglusSelectMessageWindow(horizontalState, 0);
+  assert.equal(horizontalState.text.style.writingMode, '');
+  assert.equal(horizontalState.text.style.width, '220px');
+  assert.equal(horizontalState.text.style.height, '100px');
+
+  // MSGBK.MOJI_CNT drives history layout columns/rows and scroll extent.
+  const history = siglusHistoryLayout(config, () => undefined);
+  assert.equal(history.columns, 29, 'gameexe:MSGBK.MOJI_CNT columns parsed');
+  assert.equal(history.rows, 18, 'gameexe:MSGBK.MOJI_CNT rows parsed');
+  assert.equal(history.scrollWidth, 994, 'MSGBK.MOJI_CNT columns widen history scroll width');
+  assert.equal(history.scrollHeight, 520, 'MSGBK DISP_MARGIN/height drive scroll height');
+  const historyDefaults = siglusHistoryLayout(new Map(), () => undefined);
+  assert.equal(historyDefaults.columns, 20, 'MSGBK.MOJI_CNT absent default columns 20');
+  assert.equal(historyDefaults.rows, 15, 'MSGBK.MOJI_CNT absent default rows 15');
+});
+
+// --- Wave 2 Lane 2 slice 5: NAMAE / OBJBTNGROUP.CNT / OBJECT range / WAKU --
+test('w2-lane2-s5 Gameexe containers and runtime flags: gameexe:NAMAE gameexe:OBJBTNGROUP.CNT gameexe:OBJECT.000-127.SAVE gameexe:WAKU.NNN.FILTER_COLOR', async () => {
+  // NAMAE is repeatable; every NAMAE / NAMAE.nnn declaration is preserved in
+  // config.nameEntries while the raw map keeps the latest exact-key value.
+  const namesConfig = parseGameexe(
+    [
+      '#NAMAE = "？？？／甲", "？？？"',
+      '#NAMAE.1 = "？？？／乙", "乙"',
+      '#NAMAE = "？？？／丙", "丙"',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.deepEqual(
+    namesConfig.nameEntries,
+    ['"？？？／甲", "？？？"', '"？？？／乙", "乙"', '"？？？／丙", "丙"'],
+    'gameexe:NAMAE preserves repeated NAMAE/NAMAE.nnn alias declarations',
+  );
+  assert.equal(namesConfig.get('NAMAE'), '"？？？／丙", "丙"');
+  assert.equal(namesConfig.get('NAMAE.1'), '"？？？／乙", "乙"');
+
+  // OBJBTNGROUP.CNT parses case-insensitively/spaced-dot and is a capacity
+  // hint: dynamic button group state still starts and activates normally.
+  const groupConfig = parseGameexe('#objbtngroup . cnt = 4\r\n');
+  assert.equal(
+    groupConfig.get('OBJBTNGROUP.CNT'),
+    '4',
+    'gameexe:OBJBTNGROUP.CNT resolves canonical upper-case key from Gameexe text',
+  );
+  const {player: groupPlayer} = makePlayer(Object.fromEntries(parseGameexe('#OBJBTNGROUP.CNT=0\r\n')));
+  assert.equal(await cmd(groupPlayer, [38, 6, -1, 2, 2]), 0, 'objbtngroup start op handled');
+  assert.equal(
+    groupPlayer.activeGroups.has(2),
+    true,
+    'OBJBTNGROUP.CNT=0 capacity hint still allows dynamic group activation',
+  );
+
+  // OBJECT.000-127.SAVE inclusive range plus later single-key overrides, and
+  // real save-slot object persistence filtering via SiglusPlayer.prototype.
+  const objectConfig = parseGameexe(
+    [
+      '#OBJECT.CNT=128',
+      '#OBJECT.000-127.SAVE=0',
+      '#OBJECT.127.SAVE=1',
+      '#OBJECT.005.SAVE=1',
+      '#OBJECT.005.SAVE=0',
+      '#OBJECT.010-012.SAVE=1',
+      '#OBJECT.011.SAVE=0',
+    ].join('\r\n') + '\r\n',
+  );
+  const noSave = parseNoSaveObjectIds(objectConfig);
+  assert.equal(
+    noSave.size,
+    125,
+    'gameexe:OBJECT.000-127.SAVE range plus single-slot overrides yield 125 no-save slots',
+  );
+  assert.equal(noSave.has(127), false, 'later OBJECT.127.SAVE=1 restores slot 127');
+  assert.equal(noSave.has(5), true, 'later OBJECT.005.SAVE=0 re-marks slot 5 no-save');
+  assert.equal(noSave.has(10), false, 'later OBJECT.010-012.SAVE=1 removes slot 10');
+  assert.equal(noSave.has(11), true, 'later OBJECT.011.SAVE=0 re-marks slot 11 no-save');
+  assert.equal(noSave.has(12), false, 'slots 10..12 range removal applied');
+  assert.equal(noSave.has(0), true, 'range start 0 is in no-save set');
+  const objectPlayer = Object.assign(Object.create(SiglusPlayer.prototype), {
+    game: {config: objectConfig},
+  });
+  assert.equal(objectPlayer.objectPersisted(0), false, 'range no-save hides slot 0');
+  assert.equal(objectPlayer.objectPersisted(5), false, 're-marked no-save slot 5 hidden');
+  assert.equal(objectPlayer.objectPersisted(10), true, 'overridden slot 10 persisted');
+  assert.equal(objectPlayer.objectPersisted(11), false, 're-marked no-save slot 11 hidden');
+  assert.equal(objectPlayer.objectPersisted(12), true, 'slot 12 persisted');
+  assert.equal(objectPlayer.objectPersisted(126), false, 'range end 126 hidden');
+  assert.equal(objectPlayer.objectPersisted(127), true, 'restored slot 127 persisted');
+
+  // WAKU.NNN.FILTER_COLOR quad preset and byte truncation.
+  const wakuConfig = parseGameexe(
+    [
+      '#WAKU.000.FILTER_FILE="filter0"',
+      '#WAKU.000.WAKU_FILE="waku0"',
+      '#WAKU.000.FILTER_COLOR=300, -1, 10, 40',
+      '#WAKU.001.FILTER_COLOR=1, 2',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.deepEqual(
+    parseWakuConfig(new Map(), 0).filterColor,
+    [0, 0, 255, 128],
+    'gameexe:WAKU.NNN.FILTER_COLOR absent preset [0,0,255,128]',
+  );
+  const waku = parseWakuConfig(wakuConfig, 0);
+  assert.deepEqual(
+    waku.filterColor,
+    [44, 255, 10, 40],
+    'gameexe:WAKU.NNN.FILTER_COLOR byte-truncates each written quad component',
+  );
+  assert.equal(waku.filterFile, 'filter0');
+  assert.equal(waku.wakuFile, 'waku0');
+  assert.deepEqual(
+    parseWakuConfig(wakuConfig, 1).filterColor,
+    [0, 0, 255, 128],
+    'partial FILTER_COLOR retains the full preset quad',
+  );
 });

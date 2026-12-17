@@ -819,4 +819,224 @@ export const W2_LANE2_MUTANTS = [
     target: "  const mojiColor = read('MOJI_COLOR');",
     replacement: "  const mojiColor = read('FUCHI_COLOR');",
   },
+
+  // --- Wave 2 slice 5: MWND layout/name/color/animation keys --------------
+  {
+    id: 'w2l2s5.gameexe-mwnd-moji-size',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.MOJI_SIZE absent key retains native default 38, not 0',
+    target: "const mojiSize = parseNativeInt(config.get(prefix + 'MOJI_SIZE'), 38);",
+    replacement: "const mojiSize = parseNativeInt(config.get(prefix + 'MOJI_SIZE'), 0);",
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-moji-space',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.MOJI_SPACE absent key retains native line spacing 18, not 0',
+    target:
+      "const [spacing, lineSpace] = parseNumbers(config, prefix + 'MOJI_SPACE', [0, 18]) as [",
+    replacement:
+      "const [spacing, lineSpace] = parseNumbers(config, prefix + 'MOJI_SPACE', [0, 0]) as [",
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-msg-back-insert-nl',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.MSG_BACK_INSERT_NL absent key defaults to inserting a newline (true), not false',
+    target:
+      '    msgBackInsertNlRaw === undefined ? true : parseNativeInt(msgBackInsertNlRaw, 0) !== 0;',
+    replacement:
+      '    msgBackInsertNlRaw === undefined ? false : parseNativeInt(msgBackInsertNlRaw, 0) !== 0;',
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-name-bracket',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.NAME_BRACKET=1 wraps the inline NAME_DISP_MODE=2 speaker name as 【name】',
+    target:
+      "const nameBracket = parseNativeInt(config.get(prefix + 'NAME_BRACKET'), 0) !== 0;",
+    replacement: 'const nameBracket = false;',
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-name-extend-type',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.NAME_EXTEND_TYPE selects extending name anchor margins and measured-width placement',
+    target:
+      "const nameExtendType = parseNativeInt(config.get(prefix + 'NAME_EXTEND_TYPE'), 0) | 0;",
+    replacement: 'const nameExtendType = 0;',
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-name-message-margin',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.NAME_MESSAGE_MARGIN feeds the extending name anchor/placement, not MESSAGE_MARGIN',
+    target: "    prefix + 'NAME_MESSAGE_MARGIN',",
+    replacement: "    prefix + 'MESSAGE_MARGIN',",
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-name-message-pos',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.NAME_MESSAGE_POS fallback without NAME_WINDOW_POS anchors y at MESSAGE_POS.y - MOJI_SIZE',
+    target: '    hasNameWindowPos ? [0, 0] : [msgX, msgY - mojiSize],',
+    replacement: '    hasNameWindowPos ? [0, 0] : [msgX, msgY],',
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-name-message-pos-rep',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.NAME_MESSAGE_POS_REP offsets the name window origin by its repeat delta',
+    target:
+      "  const [nameRepX, nameRepY] = parseNumbers(config, prefix + 'NAME_MESSAGE_POS_REP', [0, 0]) as [\n    number,\n    number,\n  ];",
+    replacement: '  const nameRepX = 0;\n  const nameRepY = 0;',
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-name-moji-size',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.NAME_MOJI_SIZE absent key retains native default 36, not 0',
+    target:
+      "const nameMojiSize = parseNativeInt(config.get(prefix + 'NAME_MOJI_SIZE'), 36);",
+    replacement:
+      "const nameMojiSize = parseNativeInt(config.get(prefix + 'NAME_MOJI_SIZE'), 0);",
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-name-moji-space',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.NAME_MOJI_SPACE supplies the speaker spacing pair instead of zero',
+    target:
+      "  const nameMojiSpace = parseNumbers(config, prefix + 'NAME_MOJI_SPACE', [0, 0]) as [\n    number,\n    number,\n  ];",
+    replacement: '  const nameMojiSpace = [0, 0] as [number, number];',
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-name-newline',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.NAME_NEWLINE=1 appends a newline after the inline NAME_DISP_MODE=2 name',
+    target:
+      "const nameNewline = parseNativeInt(config.get(prefix + 'NAME_NEWLINE'), 0) !== 0;",
+    replacement: 'const nameNewline = false;',
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-open-anime-time',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.OPEN_ANIME_TIME/TYPE parse OPEN_ANIME_* for open animations, not CLOSE_*',
+    target:
+      "  const prefix = `MWND.${String(Math.max(0, mwndIndex)).padStart(3, '0')}.${kind === 'open' ? 'OPEN' : 'CLOSE'}_ANIME_`;",
+    replacement:
+      "  const prefix = `MWND.${String(Math.max(0, mwndIndex)).padStart(3, '0')}.${kind === 'open' ? 'CLOSE' : 'OPEN'}_ANIME_`;",
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-per-window-shadow-color',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.SHADOW_COLOR overrides the per-window shadow palette instead of reusing MOJI_COLOR',
+    target: "  const shadowColor = read('SHADOW_COLOR');",
+    replacement: "  const shadowColor = read('MOJI_COLOR');",
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-talk-margin',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.TALK_MARGIN parses the TALK_MARGIN quad into layout.talkMargin, not MESSAGE_MARGIN',
+    target: "  const talkMargin = parseNumbers(config, prefix + 'TALK_MARGIN', [0, 0, 0, 0]) as [",
+    replacement:
+      "  const talkMargin = parseNumbers(config, prefix + 'MESSAGE_MARGIN', [0, 0, 0, 0]) as [",
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-waku-no',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.WAKU_NO absent key defaults to -1 (no WAKU binding), not 0',
+    target: "  const wakuNo = parseNativeInt(config.get(prefix + 'WAKU_NO'), -1);",
+    replacement: "  const wakuNo = parseNativeInt(config.get(prefix + 'WAKU_NO'), 0);",
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-window-pos',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.WINDOW_POS absent key retains native default [7,727], not [0,0]',
+    target:
+      "  const [wx, wy] = parseNumbers(config, prefix + 'WINDOW_POS', [7, 727]) as [number, number];",
+    replacement:
+      "  const [wx, wy] = parseNumbers(config, prefix + 'WINDOW_POS', [0, 0]) as [number, number];",
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-window-size',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.NNN.WINDOW_SIZE absent fixed window retains native height 353, not 0',
+    target:
+      '    extendType === 1 ? [Math.max(0, screenW - wx), Math.max(0, screenH - wy)] : [1906, 353];',
+    replacement:
+      '    extendType === 1 ? [Math.max(0, screenW - wx), Math.max(0, screenH - wy)] : [1906, 0];',
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-global-shadow-color',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.SHADOW_COLOR supplies the history fallback shadow palette when MSGBK shadow colors are absent',
+    target: "  const mwndShadowColor = num('MWND.SHADOW_COLOR', 0);",
+    replacement: "  const mwndShadowColor = num('MWND.MOJI_COLOR', 0);",
+  },
+  {
+    id: 'w2l2s5.gameexe-mwnd-shadow-layer-rep',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:MWND.SHADOW_LAYER_REP resolves the shadow layer offset, not FUCHI_LAYER_REP',
+    target: "    shadowLayerRep: num('MWND.SHADOW_LAYER_REP', 30),",
+    replacement: "    shadowLayerRep: num('MWND.FUCHI_LAYER_REP', 30),",
+  },
+
+  // --- Wave 2 slice 5: NAMAE / OBJBTNGROUP.CNT / OBJECT.SAVE / WAKU --------
+  {
+    id: 'w2l2s5.gameexe-namae-repeatable',
+    file: 'src/formats/siglus/scene-pack.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:NAMAE preserves repeatable NAMAE and NAMAE.nnn alias declarations in config.nameEntries',
+    target: '      if (/^NAMAE(?:\\.\\d+)?$/.test(key)) names.push(value);',
+    replacement: '      if (/^NAMAE$/.test(key)) names.push(value);',
+  },
+  {
+    id: 'w2l2s5.gameexe-objbtngroup-cnt',
+    file: 'src/formats/siglus/scene-pack.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:OBJBTNGROUP.CNT resolves case-insensitive/spaced-dot Gameexe declarations into canonical upper-case keys',
+    target: "        .join('.')\n        .toUpperCase();",
+    replacement: "        .join('.');",
+  },
+  {
+    id: 'w2l2s5.gameexe-object-save-range',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:OBJECT.000-127.SAVE=0 marks the inclusive range no-save and later SAVE=1 restores persistence',
+    target: '    const active = field === \'SPACE_HIDE\' ? value !== 0 : value === 0;',
+    replacement: '    const active = value !== 0;',
+  },
 ];
