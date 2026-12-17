@@ -950,3 +950,431 @@ test('Gameexe BUTTON.SE table (gameexe:BUTTON.SE.CNT gameexe:BUTTON.SE.NNN.HIT g
     ['se', 'se30.wav'],
   ]);
 });
+
+// --- Lane 2 slice 1 targets ------------------------------------------------
+
+test('stage.mwnd open animation state (cmd:38.3.-1.*.33 cmd:38.3.-1.*.42 cmd:38.3.-1.*.1) reads Gameexe defaults, init resets the time override, and op 1 joins the open wait', async () => {
+  const {player} = makePlayer();
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 33]),
+    222,
+    'op 33 returns the default open time from MWND.000',
+  );
+  assert.equal(await cmd(player, [38, 3, -1, 0, 36]), 3, 'op 36 returns the default open type');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 34], [450]), 0, 'set open time override');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 37], [5]), 0, 'set open type override');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 47]), 450, 'active open time override');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 48]), 5, 'active open type override');
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 33]),
+    222,
+    'default getter ignores runtime overrides',
+  );
+  const snap = await saveRoundTrip(player);
+  assert.ok(snap.messageOpenAnimations, 'open animation overrides serialized');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 47]), 450, 'open time override restored');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 48]), 5, 'open type override restored');
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 33]),
+    222,
+    'Gameexe default still read after restore',
+  );
+  assert.equal(await cmd(player, [38, 3, -1, 0, 42]), 0, 'init_open_anime_time');
+  assert.deepEqual(
+    player.messageOpenAnimations.get(0),
+    {type: 5},
+    'op 42 drops only the time override',
+  );
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 47]),
+    222,
+    'active time falls back to Gameexe after init',
+  );
+  assert.equal(await cmd(player, [38, 3, -1, 0, 48]), 5, 'type override survives time init');
+  await saveRoundTrip(player);
+  assert.deepEqual(player.messageOpenAnimations.get(0), {type: 5});
+  // op 1 (open with wait) joins the real open animation promise and passes
+  // the active Gameexe+override animation tuple to the display edge.
+  const openAnimations = [];
+  let finishOpen;
+  let settled = false;
+  player.display.openMessage = (anime) => {
+    openAnimations.push(anime);
+    return new Promise((resolve) => {
+      finishOpen = resolve;
+    });
+  };
+  const waiting = cmd(player, [38, 3, -1, 0, 1]).then((value) => {
+    settled = true;
+    return value;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(settled, false, 'op 1 waits for the open animation promise');
+  assert.deepEqual(
+    openAnimations,
+    [{type: 5, time: 222}],
+    'op 1 sends the active open animation tuple',
+  );
+  finishOpen();
+  assert.equal(await waiting, 0, 'op 1 returns 0 after the open animation completes');
+  assert.equal(settled, true);
+});
+
+test('stage.mwnd button receiver state (prop:38.3.-1.*.32.-1.*.4 cmd:38.3.-1.*.32.-1.*.64.0 cmd:38.3.-1.*.32.-1.*.54.2 prop:38.3.-1.*.32.-1.*.54.-1.* cmd:38.3.-1.*.32.-1.*.112.-1.*.0) drives display offsets, events, and save/restore', async () => {
+  const {player, calls} = makePlayer();
+  assert.equal(
+    prop(player, [38, 3, -1, 0, 32, -1, 2, 4], 77),
+    77,
+    'button property 4 stores through display',
+  );
+  assert.equal(prop(player, [38, 3, -1, 0, 32, -1, 2, 4]), 77, 'button property 4 reads back');
+  // Resize the x_rep list (54.2), then write an element via 54.-1.*.
+  calls.buttonOffsets.length = 0;
+  assert.equal(await cmd(player, [38, 3, -1, 0, 32, -1, 2, 54, 2], [3]), 0, 'x_rep resize');
+  assert.equal(player.messageButtonOffsets.get('0.2.54').length, 3, 'x_rep list length');
+  assert.deepEqual(
+    calls.buttonOffsets.at(-1),
+    [0, 2, 'x', 0, undefined, 'rep'],
+    'resize refreshes the display rep sum',
+  );
+  calls.buttonOffsets.length = 0;
+  assert.equal(
+    prop(player, [38, 3, -1, 0, 32, -1, 2, 54, -1, 1], 12.9),
+    12,
+    'x_rep element write truncates to int32',
+  );
+  assert.equal(player.messageButtonOffsets.get('0.2.54')[1], 12, 'x_rep element stored');
+  assert.equal(prop(player, [38, 3, -1, 0, 32, -1, 2, 54, -1, 1]), 12, 'x_rep element reads back');
+  assert.deepEqual(
+    calls.buttonOffsets.at(-1),
+    [0, 2, 'x', 12, undefined, 'rep'],
+    'element write updates the display rep sum',
+  );
+  calls.buttonOffsets.length = 0;
+  assert.equal(
+    prop(player, [38, 3, -1, 0, 32, -1, 2, 54, -1, 3], 99),
+    0,
+    'out-of-range x_rep write returns 0',
+  );
+  assert.equal(
+    player.messageButtonOffsets.get('0.2.54').length,
+    3,
+    'out-of-range x_rep write must not grow the list',
+  );
+  assert.equal(calls.buttonOffsets.length, 0, 'out-of-range x_rep write skips display update');
+  // y-axis position event set (64.0), active check (64.5), and end (64.3).
+  calls.buttonOffsets.length = 0;
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 32, -1, 2, 64, 0], [12.9, 250.7, -50.8, 1.9]),
+    0,
+    'y position event set',
+  );
+  assert.deepEqual(
+    calls.buttonOffsets.at(-1),
+    [
+      0,
+      2,
+      'y',
+      12,
+      {
+        duration: 250,
+        delay: -50,
+        easing: 'cubic-bezier(0.3333333333, 0, 0.6666666667, 0.3333333333)',
+        fill: 'backwards',
+      },
+      undefined,
+    ],
+    'y event trims target/duration and keeps the signed delay',
+  );
+  const eventQueries = [];
+  const previousActive = player.display.messageButtonPositionEventActive;
+  const previousEnd = player.display.endMessageButtonPositionEvent;
+  player.display.messageButtonPositionEventActive = (w, b, axis) => {
+    eventQueries.push(['active', w, b, axis]);
+    return 1;
+  };
+  player.display.endMessageButtonPositionEvent = (w, b, axis) => {
+    eventQueries.push(['end', w, b, axis]);
+  };
+  assert.equal(await cmd(player, [38, 3, -1, 0, 32, -1, 2, 64, 5]), 1, 'y event active');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 32, -1, 2, 64, 3]), 0, 'y event end');
+  assert.deepEqual(eventQueries, [
+    ['active', 0, 2, 'y'],
+    ['end', 0, 2, 'y'],
+  ]);
+  player.display.messageButtonPositionEventActive = previousActive;
+  player.display.endMessageButtonPositionEvent = previousEnd;
+  // 112.-1.*.0 x_rep_eve sets the x list slot and refreshes the display sum.
+  calls.buttonOffsets.length = 0;
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 32, -1, 2, 112, -1, 1, 0], [7.9, 100.8, -50.7, 1.9]),
+    0,
+    'x_rep_eve slot set',
+  );
+  assert.equal(player.messageButtonOffsets.get('0.2.54')[1], 7, '112 writes the x list slot');
+  assert.deepEqual(
+    calls.buttonOffsets.at(-1),
+    [
+      0,
+      2,
+      'x',
+      7,
+      {
+        duration: 100,
+        delay: -50,
+        easing: 'cubic-bezier(0.3333333333, 0, 0.6666666667, 0.3333333333)',
+        fill: 'backwards',
+      },
+      'rep',
+    ],
+    '112 maps to the x list and keeps the signed delay',
+  );
+  const beforeNegative = calls.buttonOffsets.length;
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 32, -1, 2, 112, -1, -1, 0], [1]),
+    0,
+    'negative event slot is rejected',
+  );
+  assert.equal(
+    calls.buttonOffsets.length,
+    beforeNegative,
+    'negative event slot skips display update',
+  );
+  // Save/restore round-trips messageButtonOffsets and replays display sums.
+  const snap = await saveRoundTrip(player);
+  assert.ok(snap.messageButtonOffsets, 'button offsets serialized');
+  player.messageButtonOffsets.get('0.2.54')[1] = -5;
+  calls.buttonOffsets.length = 0;
+  await player.restoreSave({...snap, waitsForInput: false});
+  const restoredList = player.messageButtonOffsets.get('0.2.54');
+  assert.equal(restoredList.length, 3, 'x_rep list length restored');
+  assert.equal(restoredList[1], 7, 'x_rep element restored');
+  assert.ok(
+    calls.buttonOffsets.some(
+      (entry) =>
+        entry[0] === 0 &&
+        entry[1] === 2 &&
+        entry[2] === 'x' &&
+        entry[3] === 7 &&
+        entry[5] === 'rep',
+    ),
+    'restore replays the display rep sum',
+  );
+});
+
+test('stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 cmd:38.3.-1.*.30.-1.*.35) creates, clamps, queries and frees through save/restore', async () => {
+  const {player} = makePlayer();
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 30, -1, 2, 38], ['ev.png', 1, 10.9, 20.8, 0]),
+    0,
+    'create message object',
+  );
+  const obj = player.messageObjects.get(0).get(2);
+  assert.ok(obj, 'message object slot 2 created');
+  assert.deepEqual(
+    {type: obj.type, name: obj.name, x: obj.x, y: obj.y, visible: obj.visible},
+    {type: 2, name: 'ev.png', x: 10, y: 20, visible: true},
+  );
+  assert.equal(obj.frames[0].pattern, 0, 'frame decoded through display.objectGraphic');
+  // pattern (property 1)
+  player.messageObjectsDirty = false;
+  assert.equal(
+    prop(player, [38, 3, -1, 0, 30, -1, 2, 1], 5.9),
+    5,
+    'pattern property truncates to int32',
+  );
+  assert.equal(obj.pattern, 5);
+  assert.equal(prop(player, [38, 3, -1, 0, 30, -1, 2, 1]), 5, 'pattern property reads back');
+  assert.equal(player.messageObjectsDirty, true, 'pattern write dirties message objects');
+  // layer (property 2)
+  player.messageObjectsDirty = false;
+  assert.equal(
+    prop(player, [38, 3, -1, 0, 30, -1, 2, 2], 44.9),
+    44,
+    'layer property stores raw int32',
+  );
+  assert.equal(obj.layer, 44);
+  assert.equal(prop(player, [38, 3, -1, 0, 30, -1, 2, 2]), 44, 'layer property reads back');
+  assert.equal(obj.x, 10, 'layer write leaves x intact');
+  assert.equal(player.messageObjectsDirty, true, 'layer write dirties message objects');
+  // transparency (property 27) clamps to [0, 255]
+  player.messageObjectsDirty = false;
+  assert.equal(prop(player, [38, 3, -1, 0, 30, -1, 2, 27], 300), 255, 'transparency high clamp');
+  assert.equal(obj.transparency, 255);
+  assert.equal(prop(player, [38, 3, -1, 0, 30, -1, 2, 27], -7), 0, 'transparency low clamp');
+  assert.equal(prop(player, [38, 3, -1, 0, 30, -1, 2, 27], 40), 40, 'transparency store');
+  assert.equal(prop(player, [38, 3, -1, 0, 30, -1, 2, 27]), 40, 'transparency reads back');
+  assert.equal(player.messageObjectsDirty, true, 'transparency write dirties message objects');
+  // type query (174)
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 30, -1, 2, 174]),
+    1,
+    'type query reports drawable type 2',
+  );
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 30, -1, 9, 174]),
+    0,
+    'missing message object type query is 0',
+  );
+  player.messageObjects.get(0).set(3, {...emptyDrawObject(), type: 0});
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 30, -1, 3, 174]),
+    0,
+    'typed type 0 object reports 0',
+  );
+  // Arm a real frame action, snapshot, then free the message object (35).
+  player.game.pack.commandNames = ['cb_obj'];
+  player.game.pack.commandScenes = [0];
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 30, -1, 2, 52, 1], [100, 'cb_obj']),
+    0,
+    'message object frame action start',
+  );
+  assert.ok(
+    player.frameActions.has('38.3.-1.0.30.-1.2.52'),
+    'frame action stored on message object path',
+  );
+  const snap = JSON.parse(JSON.stringify(player.captureSave(false, false)));
+  assert.equal(await cmd(player, [38, 3, -1, 0, 30, -1, 2, 35]), 0, 'message object free');
+  assert.equal(player.messageObjects.get(0).has(2), false, 'free removes message object slot');
+  assert.equal(
+    player.frameActions.has('38.3.-1.0.30.-1.2.52'),
+    false,
+    'free clears message object frame actions',
+  );
+  assert.equal(await cmd(player, [38, 3, -1, 0, 30, -1, 2, 174]), 0, 'freed slot type query is 0');
+  // Restore brings back the pre-free object state.
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(prop(player, [38, 3, -1, 0, 30, -1, 2, 1]), 5, 'pattern restored');
+  assert.equal(prop(player, [38, 3, -1, 0, 30, -1, 2, 2]), 44, 'layer restored');
+  assert.equal(prop(player, [38, 3, -1, 0, 30, -1, 2, 27]), 40, 'transparency restored');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 30, -1, 2, 174]), 1, 'restored object type query');
+});
+
+test('stage.mwnd face receiver lifecycle (cmd:38.3.-1.*.53.-1.*.38 prop:38.3.-1.*.53.-1.*.0 prop:38.3.-1.*.53.-1.*.3 prop:38.3.-1.*.53.-1.*.4 prop:38.3.-1.*.53.-1.*.109 prop:38.3.-1.*.53.-1.*.145 cmd:38.3.-1.*.53.-1.*.35) creates, marks dirty and frees faces', async () => {
+  const {player} = makePlayer();
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 53, -1, 2, 38], ['face.png', 1, 5.9, 6.8, 1.9]),
+    0,
+    'face create graphic',
+  );
+  const face = player.messageFaces.get(0).get(2);
+  assert.ok(face, 'face slot 2 created');
+  assert.deepEqual(
+    {
+      type: face.type,
+      name: face.name,
+      x: face.x,
+      y: face.y,
+      visible: face.visible,
+      pattern: face.pattern,
+    },
+    {type: 2, name: 'face.png', x: 5, y: 6, visible: true, pattern: 1},
+    'face create stores type/name/x/y/visible/pattern',
+  );
+  assert.equal(face.frames[1]?.pattern, 1, 'face frame decoded through display.objectGraphic');
+  // visible property 0 toggles and marks message objects dirty
+  player.messageObjectsDirty = false;
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 0], 0), 0, 'face visible hide');
+  assert.equal(face.visible, false);
+  assert.equal(player.messageObjectsDirty, true, 'visible write dirties message objects');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 0], 1), 1, 'face visible show');
+  assert.equal(face.visible, true);
+  // x/y raw int32 stores
+  player.messageObjectsDirty = false;
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 3], 12.9), 12, 'face x truncates');
+  assert.equal(face.x, 12);
+  assert.equal(player.messageObjectsDirty, true, 'x write dirties message objects');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 4], 20.8), 20, 'face y truncates');
+  assert.equal(face.y, 20);
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 3]), 12, 'face x reads back');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 4]), 20, 'face y reads back');
+  // tonecurve_no (109) and mask (145) defaults/setters
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 109]), -1, 'face tonecurve default');
+  player.messageObjectsDirty = false;
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 109], 3.9), 3, 'face tonecurve store');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 109]), 3, 'face tonecurve reads back');
+  assert.equal(player.messageObjectsDirty, true, 'tonecurve write dirties message objects');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 145]), -1, 'face mask default');
+  player.messageObjectsDirty = false;
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 145], 17.9), 17, 'face mask store');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 145]), 17, 'face mask reads back');
+  assert.equal(player.messageObjectsDirty, true, 'mask write dirties message objects');
+  // Save/restore preserves face properties
+  const snap = JSON.parse(JSON.stringify(player.captureSave(false, false)));
+  prop(player, [38, 3, -1, 0, 53, -1, 2, 3], 1);
+  prop(player, [38, 3, -1, 0, 53, -1, 2, 4], 2);
+  prop(player, [38, 3, -1, 0, 53, -1, 2, 109], 99);
+  prop(player, [38, 3, -1, 0, 53, -1, 2, 145], 88);
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 0]), 1, 'face visible restored');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 3]), 12, 'face x restored');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 4]), 20, 'face y restored');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 109]), 3, 'face tonecurve restored');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 2, 145]), 17, 'face mask restored');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 53, -1, 2, 35]), 0, 'face free');
+  assert.equal(player.messageFaces.get(0).has(2), false, 'face free drops the slot');
+});
+
+test('stage.mwnd face rep lists (cmd:38.3.-1.*.53.-1.*.54.2 cmd:38.3.-1.*.53.-1.*.63.2 prop:38.3.-1.*.53.-1.*.54.-1.* prop:38.3.-1.*.53.-1.*.63.-1.*) resize, store elements, clear events and survive save/load', async () => {
+  const {player} = makePlayer();
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 53, -1, 1, 38], ['face_rep.png', 1, 0, 0, 0]),
+    0,
+    'create face for rep lists',
+  );
+  const face = player.messageFaces.get(0).get(1);
+  assert.equal(await cmd(player, [38, 3, -1, 0, 53, -1, 1, 54, 2], [2.9]), 0, 'face x_rep resize');
+  assert.equal(face.positionOffsets.x.length, 2, 'x_rep resize truncates to int32 count');
+  assert.equal(face.positionOffsets.y, undefined, 'x_rep resize leaves y list untouched');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 53, -1, 1, 63, 2], [3.7]), 0, 'face y_rep resize');
+  assert.equal(face.positionOffsets.y.length, 3, 'y_rep resize truncates to int32 count');
+  assert.equal(face.positionOffsets.x.length, 2, 'y_rep resize leaves x list untouched');
+  // Property 54.-1.* stores x rep elements; index === length is out of range.
+  player.messageObjectsDirty = false;
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 1, 54, -1, 1], 42.9), 42, 'x_rep element store');
+  assert.equal(face.positionOffsets.x[1], 42, 'x_rep element written to x list');
+  assert.equal(face.positionOffsets.y[1] ?? 0, 0, 'x_rep element does not touch y list');
+  assert.equal(player.messageObjectsDirty, true, 'x_rep write dirties message objects');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 1, 54, -1, 1]), 42, 'x_rep element reads back');
+  assert.equal(
+    prop(player, [38, 3, -1, 0, 53, -1, 1, 54, -1, 2], 99),
+    0,
+    'x_rep out-of-range write rejected',
+  );
+  assert.equal(face.positionOffsets.x.length, 2, 'x_rep out-of-range write does not grow list');
+  // Property 63.-1.* stores y rep elements; out-of-range reads return 0.
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 1, 63, -1, 1], 77.8), 77, 'y_rep element store');
+  assert.equal(face.positionOffsets.y[1], 77, 'y_rep element written to y list');
+  assert.equal(face.positionOffsets.x[1], 42, 'y_rep element leaves x list untouched');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 1, 63, -1, 1]), 77, 'y_rep element reads back');
+  assert.equal(
+    prop(player, [38, 3, -1, 0, 53, -1, 1, 63, -1, 5]),
+    0,
+    'y_rep out-of-range read is 0',
+  );
+  // An active x_rep event on slot 1 is cleared by the 54.-1.* write.
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 53, -1, 1, 112, -1, 1, 0], [5, 100, 0, 0]),
+    0,
+    'x_rep_eve set on face',
+  );
+  assert.ok(face.offsetEvents?.x?.has(1), 'face x_rep event armed');
+  assert.equal(
+    prop(player, [38, 3, -1, 0, 53, -1, 1, 54, -1, 1], 21.9),
+    21,
+    'x_rep write clears slot event',
+  );
+  assert.equal(face.positionOffsets.x[1], 21, 'x_rep updated after event clear');
+  assert.equal(face.offsetEvents.x.has(1), false, 'x_rep write deletes the slot event');
+  // Save/restore round-trips both rep lists and their elements.
+  const snap = await saveRoundTrip(player);
+  assert.ok(snap.messageFaces, 'message faces serialized');
+  const restored = player.messageFaces.get(0).get(1);
+  assert.equal(restored.positionOffsets.x.length, 2, 'x_rep length restored');
+  assert.equal(restored.positionOffsets.x[1], 21, 'x_rep element restored');
+  assert.equal(restored.positionOffsets.y.length, 3, 'y_rep length restored');
+  assert.equal(restored.positionOffsets.y[1], 77, 'y_rep element restored');
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 1, 54, -1, 1]), 21);
+  assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 1, 63, -1, 1]), 77);
+});

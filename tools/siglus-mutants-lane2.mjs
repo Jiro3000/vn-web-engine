@@ -226,4 +226,230 @@ export const LANE2_MUTANTS = [
     target: "    decide: read('DECIDE'),",
     replacement: "    decide: read('PUSH'),",
   },
+
+  // --- Lane 2 slice 1 targets (stage.mwnd receiver families) ---
+  {
+    id: 'l2s1.button-prop-4-guard',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane2-mwnd',
+    description:
+      'prop:38.3.-1.*.32.-1.*.4 button property 4 must stay in the mwnd button property guard alongside 0/1/3',
+    target: '    (path[7] === 0 || path[7] === 1 || path[7] === 3 || path[7] === 4)',
+    replacement: '    (path[7] === 0 || path[7] === 1 || path[7] === 3)',
+  },
+  {
+    id: 'l2s1.button-y-offset-axis',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'cmd:38.3.-1.*.32.-1.*.64.0 command 64 must target the y button axis, not invert x/y',
+    target: "    const axis = path[7] === 51 ? 'x' : 'y';",
+    replacement: "    const axis = path[7] === 51 ? 'y' : 'x';",
+  },
+  {
+    id: 'l2s1.mwnd-op42-init-time-type',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'cmd:38.3.-1.*.42 init_open_anime_time deletes the time override, not the type override',
+    target: '      if (op === 42) delete settings.time;',
+    replacement: '      if (op === 42) delete settings.type;',
+  },
+  {
+    id: 'l2s1.msgobj-transparency-map',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane2-mwnd',
+    description:
+      'prop:38.3.-1.*.30.-1.*.27 message object transparency maps to transparency, not blend',
+    target: "            : property === 27\n              ? 'transparency'",
+    replacement: "            : property === 27\n              ? 'blend'",
+  },
+  {
+    id: 'l2s1.msgobj-pattern-map',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane2-mwnd',
+    description:
+      'prop:38.3.-1.*.30.-1.*.1 message object pattern property maps to pattern, not layer',
+    target: "    property === 1\n      ? 'pattern'",
+    replacement: "    property === 1\n      ? 'layer'",
+  },
+  {
+    id: 'l2s1.mwnd-op33-open-time-kind',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'cmd:38.3.-1.*.33 default open anime time (op 33) must parse the open kind, not close',
+    target: "        op === 33 || op === 36 ? 'open' : 'close',",
+    replacement: "        op === 36 ? 'open' : 'close',",
+  },
+  {
+    id: 'l2s1.face-free-drop-slot',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'cmd:38.3.-1.*.53.-1.*.35 face free command 35 must delete the face slot from the map',
+    target:
+      '  if (command === 35) {\n    // Native JT[35] 0x55abc3 -> 0x5f5010(1): full init (children/graphic/text freed,\n    // then init_param(0)); the TS slot is dropped wholesale.\n    page.delete(id!);\n    clearObjectFrameActionsOf(state, objectPath);\n    return 0;\n  }',
+    replacement:
+      '  if (command === 35) {\n    // Native JT[35] 0x55abc3 -> 0x5f5010(1): full init (children/graphic/text freed,\n    // then init_param(0)); the TS slot is dropped wholesale.\n    clearObjectFrameActionsOf(state, objectPath);\n    return 0;\n  }',
+  },
+  {
+    id: 'l2s1.face-tonecurve-default',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane2-mwnd',
+    description: 'prop:38.3.-1.*.53.-1.*.109 face tonecurve_no default remains -1, not 0',
+    target: '    return object.tonecurveNo ?? -1;',
+    replacement: '    return object.tonecurveNo ?? 0;',
+  },
+  {
+    id: 'l2s1.face-xrep-property-axis',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane2-mwnd',
+    description:
+      'prop:38.3.-1.*.53.-1.*.54.-1.* face x_rep property 54 must address the x offset list',
+    target: "    const axis = property === 54 ? 'x' : property === 63 ? 'y' : 'z';",
+    replacement: "    const axis = property === 54 ? 'y' : property === 63 ? 'x' : 'z';",
+  },
+  {
+    id: 'l2s1.face-yrep-property-default',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane2-mwnd',
+    description: 'prop:38.3.-1.*.53.-1.*.63.-1.* face y_rep out-of-range reads return 0, not 1',
+    target: '    return offsets?.[index] ?? 0;',
+    replacement: '    return offsets?.[index] ?? 1;',
+  },
+  {
+    id: 'l2s1.button-xrep-eve-axis-map',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'cmd:38.3.-1.*.32.-1.*.112.-1.*.0 button x_rep_eve (112) must map to the 54 x list, not 63 y',
+    target: '    const offsetPath = [...path.slice(0, 7), path[7] === 112 ? 54 : 63];',
+    replacement: '    const offsetPath = [...path.slice(0, 7), path[7] === 112 ? 63 : 54];',
+  },
+  {
+    id: 'l2s1.msgobj-layer-map',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane2-mwnd',
+    description: 'prop:38.3.-1.*.30.-1.*.2 message object layer property maps to layer, not x',
+    target: "      : property === 2\n        ? 'layer'",
+    replacement: "      : property === 2\n        ? 'x'",
+  },
+  {
+    id: 'l2s1.button-xrep-offset-bounds',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane2-mwnd',
+    description:
+      'prop:38.3.-1.*.32.-1.*.54.-1.* button x_rep element write rejects index === length without growing the list',
+    target: '      if (value !== undefined && index >= 0 && index < offsets.length) {',
+    replacement: '      if (value !== undefined && index >= 0 && index <= offsets.length) {',
+  },
+  {
+    id: 'l2s1.face-mask-default',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane2-mwnd',
+    description: 'prop:38.3.-1.*.53.-1.*.145 face mask default remains -1, not 0',
+    target: '    return object.mask ?? -1;',
+    replacement: '    return object.mask ?? 0;',
+  },
+  {
+    id: 'l2s1.mwnd-op1-open-wait',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'cmd:38.3.-1.*.1 open (op 1) must await the message open animation promise like op 15',
+    target: '        if (op !== 16) await opening;',
+    replacement: '        if (op === 15) await opening;',
+  },
+  {
+    id: 'l2s1.face-create-xy-swap',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'cmd:38.3.-1.*.53.-1.*.38 face create stores x from arg 2 and y from arg 3, not swapped',
+    target:
+      '      x: n(2) | 0,\n      y: n(3) | 0,\n      visible: args.length >= 2 ? Boolean(n(1)) : false,\n      pattern,',
+    replacement:
+      '      x: n(3) | 0,\n      y: n(2) | 0,\n      visible: args.length >= 2 ? Boolean(n(1)) : false,\n      pattern,',
+  },
+  {
+    id: 'l2s1.face-visible-dirty',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane2-mwnd',
+    description:
+      'prop:38.3.-1.*.53.-1.*.0 face visible property change must mark message objects dirty',
+    target:
+      '  if (property === 0) {\n    if (value !== undefined && object.visible !== Boolean(value)) {\n      object.visible = Boolean(value);\n      markObjectsDirtyOf(state, path, canPatchSprite(object) ? object : undefined);\n    }\n    return Number(object.visible);\n  }',
+    replacement:
+      '  if (property === 0) {\n    if (value !== undefined && object.visible !== Boolean(value)) {\n      object.visible = Boolean(value);\n    }\n    return Number(object.visible);\n  }',
+  },
+  {
+    id: 'l2s1.face-x-map',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane2-mwnd',
+    description: 'prop:38.3.-1.*.53.-1.*.3 face x property maps to x, not y',
+    target: "        : property === 3\n          ? 'x'",
+    replacement: "        : property === 3\n          ? 'y'",
+  },
+  {
+    id: 'l2s1.face-y-map',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'lane2-mwnd',
+    description: 'prop:38.3.-1.*.53.-1.*.4 face y property maps to y, not x',
+    target: "          : property === 4\n            ? 'y'",
+    replacement: "          : property === 4\n            ? 'x'",
+  },
+  {
+    id: 'l2s1.button-xrep-resize-offbyone',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'cmd:38.3.-1.*.32.-1.*.54.2 button x_rep resize keeps the full int32 count, not count minus one',
+    target:
+      '      // Native object y_rep/x_rep resize (0x55d9f0 -> 0x561640) stores an int32 count.\n      offsets.length = Math.max(0, n(0) | 0);',
+    replacement:
+      '      // Native object y_rep/x_rep resize (0x55d9f0 -> 0x561640) stores an int32 count.\n      offsets.length = Math.max(0, (n(0) | 0) - 1);',
+  },
+  {
+    id: 'l2s1.face-xrep-resize-axis',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'cmd:38.3.-1.*.53.-1.*.54.2 face x_rep resize axis must map command 54 to x, not y',
+    target:
+      "  if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {\n    const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';",
+    replacement:
+      "  if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {\n    const axis = command === 54 ? 'y' : command === 63 ? 'x' : 'z';",
+  },
+  {
+    id: 'l2s1.face-yrep-resize-count',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'cmd:38.3.-1.*.53.-1.*.63.2 face y_rep resize stores the exact int32 count, not count plus one',
+    target:
+      '    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    offsets.length = Math.max(0, n(0) | 0);',
+    replacement:
+      '    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    offsets.length = Math.max(0, (n(0) | 0) + 1);',
+  },
+  {
+    id: 'l2s1.msgobj-type-invert',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'cmd:38.3.-1.*.30.-1.*.174 message object type query reports nonzero types as 1, not inverted',
+    target: '    if (existing.type !== undefined) return Number(existing.type !== 0);',
+    replacement: '    if (existing.type !== undefined) return Number(existing.type === 0);',
+  },
+  {
+    id: 'l2s1.msgobj-free-framaction-clear',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'cmd:38.3.-1.*.30.-1.*.35 message object free command 35 must clear its frame actions',
+    target:
+      '    // then init_param(0)); the TS slot is dropped wholesale.\n    page.delete(id!);\n    clearObjectFrameActionsOf(state, objectPath);',
+    replacement:
+      '    // then init_param(0)); the TS slot is dropped wholesale.\n    page.delete(id!);\n    void objectPath;',
+  },
 ];
