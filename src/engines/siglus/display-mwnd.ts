@@ -1221,7 +1221,11 @@ export function siglusSetMessageButtonProperty(
   return prop === 3 ? btnState.posX : btnState.posY;
 }
 
-export function siglusPositionMessageButtons(state: SiglusDisplayMwndState): void {
+/** Positions one WAKU button element from its current G00 cut pivot. */
+export function siglusPositionFrameActionEntry(
+  state: SiglusDisplayMwndState,
+  entry: SiglusFrameActionEntry,
+): void {
   const windowPos = state.mwndLayout?.windowPos ?? [
     Number.parseFloat(state.message.style.left) || 0,
     Number.parseFloat(state.message.style.top) || 0,
@@ -1230,25 +1234,31 @@ export function siglusPositionMessageButtons(state: SiglusDisplayMwndState): voi
     Number.parseFloat(state.message.style.width) || state.width,
     Number.parseFloat(state.message.style.height) || state.height,
   ];
+  const {action, element} = entry;
+  entry.motion?.cancel();
+  entry.motion = undefined;
+  const origin = computeWakuButtonOrigin(
+    entry.anchor,
+    windowPos,
+    windowSize,
+    entry.posX,
+    entry.posY,
+    entry.frameOrigin,
+  );
+  element.style.left = `${origin.left}px`;
+  element.style.top = `${origin.top}px`;
+  const btnState = messageButtonStatesOf(state).get(`${state.windowIndex}.${action.id}`);
+  const tx = (btnState?.posX ?? 0) + (btnState?.repX ?? 0);
+  const ty = (btnState?.posY ?? 0) + (btnState?.repY ?? 0);
+  element.style.translate = `${tx}px ${ty}px`;
+  if (btnState) element.dataset.patno = String(btnState.patno);
+}
+
+export function siglusPositionMessageButtons(state: SiglusDisplayMwndState): void {
   for (const entry of activeFrameActionsOf(state)) {
-    const {action, element} = entry;
-    entry.motion?.cancel();
-    entry.motion = undefined;
-    const origin = computeWakuButtonOrigin(
-      entry.anchor,
-      windowPos,
-      windowSize,
-      entry.posX,
-      entry.posY,
-      entry.frameOrigin,
-    );
-    element.style.left = `${origin.left}px`;
-    element.style.top = `${origin.top}px`;
-    const btnState = messageButtonStatesOf(state).get(`${state.windowIndex}.${action.id}`);
-    const tx = (btnState?.posX ?? 0) + (btnState?.repX ?? 0);
-    const ty = (btnState?.posY ?? 0) + (btnState?.repY ?? 0);
-    element.style.translate = `${tx}px ${ty}px`;
-    if (btnState) element.dataset.patno = String(btnState.patno);
+    // The active G00 cut (hover/push/disabled/patno) can carry a different
+    // pivot and size; refresh first so the anchor math uses that cut.
     entry.refresh();
+    siglusPositionFrameActionEntry(state, entry);
   }
 }

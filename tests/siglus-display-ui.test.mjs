@@ -29,6 +29,7 @@ import {
   siglusShowSelectionButtons as displayShowSelectionButtons,
 } from '../dist/engines/siglus/display.js';
 import {readSelbtnTemplate} from '../dist/engines/siglus/selbtn.js';
+import {layoutSiglusHistoryLines} from '../dist/engines/siglus/text-layout.js';
 
 class FakeAnimation {
   constructor() {
@@ -264,6 +265,132 @@ test('display-ui: history layout presets (0x6979b1) and MSGBK color presets (0x6
   assert.equal(rikka.activeShadowColor, 'black', 'absent active shadow inherits normal shadow');
   assert.match(rikka.normalShadow, /1px 0 0 black/);
   assert.match(rikka.normalShadow, /2px 2px 0 black/);
+});
+
+test('display-ui: MSGBK DISP_MARGIN is left,right,top,bottom and backlog lines hang under open quotes', () => {
+  const layout = siglusHistoryLayout(
+    new Map([
+      ['MSGBK.WINDOW_POS', '000, 000'],
+      ['MSGBK.WINDOW_SIZE', '1280, 720'],
+      ['MSGBK.DISP_MARGIN', '000, 40, 160, 40'],
+      ['MSGBK.MOJI_CNT', '29, 18'],
+      ['MSGBK.MOJI_SIZE', '26'],
+      ['MSGBK.MOJI_SPACE', '0, 10'],
+      ['MSGBK.MESSAGE_POS', '240'],
+    ]),
+    () => undefined,
+  );
+  assert.equal(layout.scrollHeight, 520, '720 - top 160 - bottom 40');
+  assert.equal(layout.scrollWidth, 994, '240 + 29 * 26 column width');
+
+  const lines = layoutSiglusHistoryLines(
+    [
+      {text: '「ご予約ありがとうございます～。'},
+      {text: '\n'},
+      {text: 'では、こちらの注文書にお名前をご記入いただけますか？」'},
+      {text: '\n'},
+      {text: '通常の行。'},
+    ],
+    754,
+    26,
+    0,
+  );
+  assert.deepEqual(
+    lines.map((line) => line.indent),
+    [0, 26, 0],
+    'continuation line indents under ご and resets after the closing 」',
+  );
+  assert.equal(lines[1].pieces.map((piece) => piece.text).join('').startsWith('では、'), true);
+
+  const wrapped = layoutSiglusHistoryLines(
+    [{text: '「あいうえおかきくけこさしすせそ'}],
+    26 * 5,
+    26,
+    0,
+  );
+  assert.ok(wrapped.length > 1, 'long quoted line wraps');
+  assert.equal(wrapped[0].indent, 0);
+  assert.equal(wrapped[1].indent, 26, 'wrapped continuation hangs under the opening 「');
+});
+
+test('display-ui: showHistory applies asymmetric DISP_MARGIN and per-line hanging indent', async (t) => {
+  const created = [];
+  const previousDocument = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => {
+      const el = new FakeEl(tag);
+      created.push(el);
+      return el;
+    },
+  };
+  t.after(() => {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  });
+  const appended = [];
+  const state = {
+    config: new Map([
+      ['MSGBK.BACK_FILE', '"bg_hist"'],
+      ['MSGBK.WINDOW_POS', '000, 000'],
+      ['MSGBK.WINDOW_SIZE', '1280, 720'],
+      ['MSGBK.DISP_MARGIN', '000, 40, 160, 40'],
+      ['MSGBK.MOJI_CNT', '29, 18'],
+      ['MSGBK.MOJI_SIZE', '26'],
+      ['MSGBK.MOJI_SPACE', '0, 10'],
+      ['MSGBK.MESSAGE_POS', '240'],
+    ]),
+    files: new Map([['g00/bg_hist.g00', {}]]),
+    width: 1280,
+    height: 720,
+    signal: new AbortController().signal,
+    stage: {ownerDocument: {getSelection: () => ({isCollapsed: true})}},
+    systemLayer: {append: (el) => appended.push(el)},
+    message: {style: {fontFamily: 'sans-serif'}},
+    setSystemInput: () => {},
+    preserveStageFocus: (fn) => fn(),
+    tableColor: () => undefined,
+    node: () => new FakeEl('canvas'),
+    graphic: async () => ({
+      image: {},
+      width: 1280,
+      height: 720,
+      x: 0,
+      y: 0,
+      centerX: 0,
+      centerY: 0,
+    }),
+  };
+  const promise = siglusShowHistory(
+    state,
+    [
+      {
+        name: 'ケーキ屋店員',
+        text: [
+          {text: '「ご予約ありがとうございます～。'},
+          {text: '\n'},
+          {text: 'では、こちらの注文書にお名前をご記入いただけますか？」'},
+        ],
+        voices: [],
+      },
+    ],
+    () => {},
+    () => false,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const overlay = appended[0];
+  const clip = created.find((el) => el.dataset.siglusHistoryClip !== undefined);
+  assert.match(
+    clip.style.cssText,
+    /left:0px;top:160px;width:994px;height:520px/,
+    'clip = WINDOW_POS(0,0)+DISP_MARGIN left/right/top/bottom (0,40,160,40)',
+  );
+  const lineNodes = created.filter((el) => el.dataset.siglusHistoryLine !== undefined);
+  assert.equal(lineNodes.length, 2);
+  assert.match(lineNodes[1].style.cssText, /margin-left:26px/, 'continuation line indents by one char');
+  assert.equal(lineNodes[1].children.join('').startsWith('では、'), true);
+  assert.doesNotMatch(lineNodes[0].style.cssText, /margin-left/);
+  overlay.onkeydown({key: 'Escape', stopPropagation() {}});
+  assert.equal(await promise, undefined);
 });
 
 test('display-ui: history slider track/top clamp inside [from, to]', () => {

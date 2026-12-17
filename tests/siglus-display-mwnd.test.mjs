@@ -691,6 +691,34 @@ test('positionMessageButtons places entries by anchor and applies pos+rep transl
   assert.deepEqual(refreshed, [4]);
 });
 
+test('positionMessageButtons refreshes the active G00 cut before anchor math', () => {
+  const element = {style: {}, dataset: {}};
+  const order = [];
+  const entry = {
+    action: {id: 5},
+    decorative: false,
+    element,
+    anchor: 0,
+    posX: 282,
+    posY: 127,
+    frameOrigin: {x: 0, y: 0, centerX: 99, centerY: 99},
+    pointerState: 'normal',
+    refresh: () => {
+      order.push('refresh');
+      entry.frameOrigin = {x: 0, y: 0, centerX: 0, centerY: 0};
+    },
+  };
+  const state = bareState({
+    windowIndex: 0,
+    mwndLayout: {windowPos: [0, 560], windowSize: [1280, 207]},
+    activeFrameActions: [entry],
+  });
+  siglusPositionMessageButtons(state);
+  assert.deepEqual(order, ['refresh']);
+  assert.equal(element.style.left, '282px', 'uses the refreshed cut pivot, not the stale primary pivot');
+  assert.equal(element.style.top, '687px');
+});
+
 test('overflow gate: margin<=0 always allows; horizontal/vertical margins against the pen (0x5e9ec0)', () => {
   const lines = [{cells: [{width: 10, size: 20}], width: 10}];
   const state = bareState({

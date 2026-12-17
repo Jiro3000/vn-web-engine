@@ -70,7 +70,11 @@ import {
   type SelbtnCall,
   type SelbtnTemplate,
 } from './selbtn.js';
-import {selectionOpenAnimation, type SiglusHistoryEntry} from './text-layout.js';
+import {
+  layoutSiglusHistoryLines,
+  selectionOpenAnimation,
+  type SiglusHistoryEntry,
+} from './text-layout.js';
 
 export interface SiglusEditBoxEntry {
   input: HTMLInputElement;
@@ -801,7 +805,9 @@ export function siglusHistoryLayout(
   // column (above the dialogue when MWND.nnn.MSG_BACK_INSERT_NL != 0, default 1).
   const msgBackInsertNl = num(defaultMwndPrefix + 'MSG_BACK_INSERT_NL', 1) !== 0;
   const [ww = 780, wh = 580] = windowSize;
-  const [left = 20, top = 20, right = 20, bottom = 20] = dispMargin;
+  // Native MSGBK.DISP_MARGIN order is left, right, top, bottom (e.g.
+  // "000, 40, 160, 40" => 40px right inset, 160px top inset, 40px bottom inset).
+  const [left = 20, right = 20, top = 20, bottom = 20] = dispMargin;
   const scrollHeight = Math.max(100, wh - top - bottom);
   const scrollWidth = Math.min(
     Math.max(100, ww - left - right),
@@ -901,7 +907,7 @@ export async function siglusShowHistory(
   backCanvas.style.top = `${backOff.top}px`;
   backCanvas.style.pointerEvents = 'none';
   overlay.append(backCanvas);
-  const [left, top] = layout.dispMargin;
+  const [left, , top] = layout.dispMargin;
   const {letterSpace, lineSpace, fontSize, textLeft} = layout;
   const textColor = layout.textColor;
   const activeTextColor = layout.activeTextColor;
@@ -1048,33 +1054,45 @@ export async function siglusShowHistory(
     body.dataset.siglusHistoryText = '';
     body.style.cssText = `position:relative;margin-left:${textLeft}px;min-height:${fontSize + lineSpace!}px`;
     if (name && !msgBackInsertNl) body.append(name);
-    for (const {text, ruby, image, imageX} of entry.text) {
-      if (image) {
-        // Native backlog image entry (0x680ee0): drawn graphic, not text.
-        let imageNode: HTMLElement | undefined;
-        try {
-          imageNode = nodeOf(state, await graphicOf(state, image));
-        } catch {
-          imageNode = undefined;
+    const contentWidth = Math.max(0, scrollWidth - textLeft);
+    for (const line of layoutSiglusHistoryLines(
+      entry.text,
+      contentWidth,
+      fontSize,
+      letterSpace,
+    )) {
+      const lineNode = document.createElement('div');
+      lineNode.dataset.siglusHistoryLine = '';
+      lineNode.style.cssText = `position:relative;white-space:pre-wrap;overflow-wrap:anywhere${line.indent > 0 ? `;margin-left:${line.indent}px` : ''}`;
+      for (const {text, ruby, image, imageX} of line.pieces) {
+        if (image) {
+          // Native backlog image entry (0x680ee0): drawn graphic, not text.
+          let imageNode: HTMLElement | undefined;
+          try {
+            imageNode = nodeOf(state, await graphicOf(state, image));
+          } catch {
+            imageNode = undefined;
+          }
+          if (imageNode) {
+            imageNode.dataset.siglusHistoryImage = '';
+            imageNode.style.position = 'relative';
+            imageNode.style.left = '0px';
+            imageNode.style.top = '0px';
+            if (imageX) imageNode.style.marginLeft = `${imageX}px`;
+            lineNode.append(imageNode);
+            continue;
+          }
         }
-        if (imageNode) {
-          imageNode.dataset.siglusHistoryImage = '';
-          imageNode.style.position = 'relative';
-          imageNode.style.left = '0px';
-          imageNode.style.top = '0px';
-          if (imageX) imageNode.style.marginLeft = `${imageX}px`;
-          body.append(imageNode);
-          continue;
+        if (!ruby) lineNode.append(text);
+        else {
+          const annotation = document.createElement('ruby');
+          const reading = document.createElement('rt');
+          reading.textContent = ruby;
+          annotation.append(text, reading);
+          lineNode.append(annotation);
         }
       }
-      if (!ruby) body.append(text);
-      else {
-        const annotation = document.createElement('ruby');
-        const reading = document.createElement('rt');
-        reading.textContent = ruby;
-        annotation.append(text, reading);
-        body.append(annotation);
-      }
+      body.append(lineNode);
     }
     if (replaySpec && entry.voices.length) {
       const button = buildHistoryButton(replaySpec, 'Replay history voice', () => {});

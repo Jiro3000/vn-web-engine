@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as displayModule from '../dist/engines/siglus/display.js';
+import * as mwndModule from '../dist/engines/siglus/display-mwnd.js';
 import * as flowModule from '../dist/engines/siglus/display-message-flow.js';
 import {SiglusDisplay} from '../dist/engines/siglus/display.js';
 
@@ -622,6 +623,54 @@ test('siglusPrepareFrameActions builds decorative and interactive WAKU buttons i
 
   await siglusPrepareFrameActions(state, 0);
   assert.deepEqual(resourceCalls, ['frame00', 'frame01', 'frame02'], 'second prepare is a no-op');
+});
+
+test('frame action state changes adopt the active G00 cut pivot and bounds', async (t) => {
+  installFakeDom(t);
+  const state = bareState({
+    config: new Map([
+      ['WAKU.000.BTN.001.TYPE', '"save"'],
+      ['WAKU.000.BTN.001.FILE', '"frame01"'],
+      ['WAKU.000.BTN.001.POS', '0,282,127'],
+    ]),
+    files: new Map([['g00/frame01.g00', {size: 1}]]),
+    mwndLayout: {windowPos: [0, 560], windowSize: [1280, 207]},
+    frameActionsByWaku: new Map(),
+    messageButtonStates: new Map(),
+    activateFrameAction: () => {},
+    onButtonSound: () => {},
+    enterButtonHover: () => {},
+    leaveButtonHover: () => {},
+    resource: async () => ({count: 3}),
+    graphic: async (name, cut) => ({
+      width: 74 + cut * 10,
+      height: 30,
+      x: 0,
+      y: 0,
+      centerX: cut * 4,
+      centerY: cut * 2,
+      image: {},
+      name,
+      cut,
+    }),
+    node: () => fakeCanvasEl(),
+  });
+  await siglusPrepareFrameActions(state, 0);
+  const entries = state.frameActionsByWaku.get(0);
+  state.activeFrameActions = entries;
+  mwndModule.siglusPositionMessageButtons(state);
+  const entry = entries[0];
+  assert.equal(entry.element.style.left, '282px');
+  assert.equal(entry.element.style.top, '687px');
+  assert.equal(entry.element.style.width, '74px');
+  assert.equal(entry.element.style.height, '30px');
+
+  entry.button.listeners.pointerenter();
+  assert.deepEqual(entry.frameOrigin, {x: 0, y: 0, centerX: 4, centerY: 2});
+  assert.equal(entry.element.style.left, '278px', 'hover cut centerX shifts the anchor');
+  assert.equal(entry.element.style.top, '685px', 'hover cut centerY shifts the anchor');
+  assert.equal(entry.element.style.width, '84px');
+  assert.equal(entry.canvas.width, 84, 'canvas backing store resized to the active cut');
 });
 
 function minimalFontBytes() {

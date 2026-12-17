@@ -44,6 +44,7 @@ import {
 } from './display-graphics.js';
 import {
   siglusApplyMessageFrame,
+  siglusPositionFrameActionEntry,
   siglusPositionMessageButtons,
   type SiglusDisplayMwndState,
   type SiglusFrameActionEntry,
@@ -117,6 +118,7 @@ export interface SiglusDisplayMessageFlowState {
   fontNames?: Map<string, string>;
   fontChoices?: SiglusFontChoice[];
   frameActionsByWaku?: Map<number, SiglusFrameActionEntry[]>;
+  activeFrameActions?: SiglusFrameActionEntry[];
   messageButtonStates?: Map<string, SiglusMessageButtonState>;
   activateFrameAction?: (action: SiglusFrameAction) => void;
   frameActionStateResolver?: (action: SiglusFrameAction) => 'hidden' | 'disabled' | 'enabled';
@@ -1039,17 +1041,20 @@ export async function siglusPrepareFrameActions(
       const graphic = frames[cutIndex] ?? primaryFrame;
       if (graphic !== paintedGraphic) {
         const context = canvas.getContext('2d')!;
+        if (canvas.width !== graphic.width) canvas.width = graphic.width;
+        if (canvas.height !== graphic.height) canvas.height = graphic.height;
         context.clearRect(0, 0, canvas.width, canvas.height);
         context.drawImage(graphic.image, 0, 0);
         paintedGraphic = graphic;
       }
-      if (spec === paintedState) return;
+      if (spec === paintedState) return graphic;
       paintedState = spec;
       canvas.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
       canvas.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
       const brightness = 1 + spec.bright / 255 - spec.dark / 255;
       canvas.style.filter =
         Math.abs(brightness - 1) > 0.005 ? `brightness(${Math.max(0, brightness).toFixed(3)})` : '';
+      return graphic;
     };
 
     let element: HTMLElement;
@@ -1110,18 +1115,35 @@ export async function siglusPrepareFrameActions(
           btnState?.visible === false ||
           (!decorative && state.frameActionStateResolver?.(action) === 'hidden');
         if (element.hidden) return;
-        if (decorative) {
-          applyState(actionStates.normal, patno);
-          return;
-        }
-        const spec = button!.disabled
-          ? actionStates.disable
-          : entry.pointerState === 'push'
-            ? actionStates.push
-            : entry.pointerState === 'hit'
-              ? actionStates.hit
-              : actionStates.normal;
-        applyState(spec, patno);
+        const spec = decorative
+          ? actionStates.normal
+          : button!.disabled
+            ? actionStates.disable
+            : entry.pointerState === 'push'
+              ? actionStates.push
+              : entry.pointerState === 'hit'
+                ? actionStates.hit
+                : actionStates.normal;
+        const graphic = applyState(spec, patno);
+        const frameOrigin = {
+          x: graphic.x,
+          y: graphic.y,
+          centerX: graphic.centerX,
+          centerY: graphic.centerY,
+        };
+        const previous = entry.frameOrigin;
+        const moved =
+          previous.x !== frameOrigin.x ||
+          previous.y !== frameOrigin.y ||
+          previous.centerX !== frameOrigin.centerX ||
+          previous.centerY !== frameOrigin.centerY ||
+          element.style.width !== `${graphic.width}px` ||
+          element.style.height !== `${graphic.height}px`;
+        entry.frameOrigin = frameOrigin;
+        element.style.width = `${graphic.width}px`;
+        element.style.height = `${graphic.height}px`;
+        if (moved && state.activeFrameActions?.includes(entry))
+          siglusPositionFrameActionEntry(state as unknown as SiglusDisplayMwndState, entry);
       },
     };
 

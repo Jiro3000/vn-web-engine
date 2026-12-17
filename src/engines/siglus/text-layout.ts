@@ -112,6 +112,108 @@ export function stepSiglusHangingIndent(
   }
 }
 
+export interface SiglusHistoryLinePiece {
+  text: string;
+  ruby?: string;
+  image?: string;
+  imageX?: number;
+  emoji?: {index: number; flag: number; size: number};
+}
+
+export interface SiglusHistoryLine {
+  indent: number;
+  pieces: SiglusHistoryLinePiece[];
+}
+
+/**
+ * Lays out a backlog entry with the same character advances, kinsoku holds,
+ * and hanging-quote indentation as the native message layout (0x5ee9aa
+ * state machine). Continuation lines after a line-leading 「/『/（ start at
+ * the opening bracket's advance until the matching closer is consumed.
+ */
+export function layoutSiglusHistoryLines(
+  fragments: readonly SiglusTextFragment[],
+  width: number,
+  size: number,
+  spacing: number,
+): SiglusHistoryLine[] {
+  const indentState = createSiglusHangingIndentState();
+  const lines: SiglusHistoryLine[] = [];
+  let line = {indent: 0, width: 0, cells: 0, pieces: [] as SiglusHistoryLinePiece[]};
+  const nextLine = () => {
+    lines.push({indent: line.indent, pieces: line.pieces});
+    line = {
+      indent: indentState.indentPos,
+      width: indentState.indentPos,
+      cells: 0,
+      pieces: [],
+    };
+    indentState.lineHead = indentState.indentCnt === 0;
+  };
+  const pushPiece = (piece: SiglusHistoryLinePiece) => {
+    const last = line.pieces.at(-1);
+    if (
+      last &&
+      last.ruby === piece.ruby &&
+      !last.image &&
+      !last.emoji &&
+      !piece.image &&
+      !piece.emoji
+    ) {
+      last.text += piece.text;
+      return;
+    }
+    line.pieces.push(piece);
+  };
+  const advance = (character: string, fragSize: number) => {
+    const unit = character.codePointAt(0)!;
+    return (
+      (unit <= 0x7f || (unit >= 0xff61 && unit <= 0xff9f) ? Math.trunc(fragSize / 2) : fragSize) +
+      spacing
+    );
+  };
+  for (const frag of fragments) {
+    if (frag.image) {
+      line.pieces.push({text: '', image: frag.image, imageX: frag.imageX});
+      line.cells++;
+      indentState.lineHead = false;
+      continue;
+    }
+    const fragSize = frag.size ?? size;
+    if (frag.emoji) {
+      const cellWidth = fragSize + spacing;
+      if (line.cells && line.width + cellWidth > width) nextLine();
+      line.pieces.push({text: frag.text, emoji: frag.emoji});
+      line.cells++;
+      line.width += cellWidth;
+      indentState.lineHead = false;
+      continue;
+    }
+    for (const character of frag.text) {
+      if (character === '\n') {
+        nextLine();
+        continue;
+      }
+      const cellWidth = advance(character, fragSize);
+      if (line.cells && line.width + cellWidth > width) {
+        const code = character.codePointAt(0)!;
+        const prohibited = SIGLUS_KINSOKU_CODES.has(code & 0xffff);
+        if (!(prohibited && line.width + cellWidth <= width + fragSize + spacing)) {
+          nextLine();
+          if (character === ' ' || character === '\u3000') continue;
+        }
+      }
+      const pen = line.width + cellWidth;
+      pushPiece({text: character, ruby: frag.ruby});
+      line.cells++;
+      line.width = pen;
+      stepSiglusHangingIndent(indentState, character.codePointAt(0)!, pen);
+    }
+  }
+  nextLine();
+  return lines;
+}
+
 /**
  * Merges enumerated system fonts into the registered choices, mirroring
  * native 0x6beb80's final list: SHIFTJIS (0x80) charsets only, no '@'

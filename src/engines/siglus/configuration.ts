@@ -63,6 +63,22 @@ export interface SiglusFontChoice {
 
 const shadowLabels = ['影なし', '影あり', '縁取る', '縁＋影'];
 
+/** Template-dialog radio/checkbox labels: native single-line rows that never wrap mid-label. */
+export const siglusDialogChoiceStyle =
+  'display:flex;align-items:center;gap:2px;white-space:nowrap;line-height:1.2';
+export const siglusDialogChoiceInputStyle = 'flex:none;margin:0';
+/** Disabled template-dialog select: light Win32 dialog face with muted border/ink. */
+export const siglusDialogSelectStyle =
+  'background-color:#f0f0f0;color:#666;-webkit-text-fill-color:#666;border:1px solid #a0a0a0;border-radius:0;padding:0 2px;font:inherit;color-scheme:light;opacity:1';
+
+export function siglusDialogSelect(document: Document, caption: string): HTMLSelectElement {
+  const select = document.createElement('select');
+  select.style.cssText = siglusDialogSelectStyle;
+  select.add(new Option(caption));
+  select.disabled = true;
+  return select;
+}
+
 export function siglusFontShadow(shadow: number, outline = '#000', shade = '#000'): string {
   if (shadow === 1) return `1px 1px 3px ${shade}`;
   if (shadow !== 2 && shadow !== 3) return 'none';
@@ -277,7 +293,8 @@ export class SiglusConfiguration {
         radio.name = 'method';
         radio.value = method;
         radio.checked = method === current;
-        radio.style.cssText = 'margin:0 3px 0 0;vertical-align:middle';
+        radio.style.cssText = siglusDialogChoiceInputStyle;
+        label.style.cssText = siglusDialogChoiceStyle;
         label.append(radio, item.title);
         element = label;
       } else if (item.id === 1026) {
@@ -313,6 +330,8 @@ export class SiglusConfiguration {
         const label = document.createElement('label');
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
+        checkbox.style.cssText = siglusDialogChoiceInputStyle;
+        label.style.cssText = siglusDialogChoiceStyle;
         checkbox.checked = settings[field];
         checkbox.addEventListener('change', () => {
           settings[field] = checkbox.checked;
@@ -436,7 +455,8 @@ export class SiglusConfiguration {
       const input = document.createElement('input');
       input.type = group === 'sync' ? 'checkbox' : 'radio';
       input.name = group;
-      input.style.cssText = 'margin:0 2px 0 0;vertical-align:middle';
+      input.style.cssText = siglusDialogChoiceInputStyle;
+      label.style.cssText = siglusDialogChoiceStyle;
       label.append(input, title);
       refresh.push(() => {
         input.checked = checked();
@@ -544,13 +564,15 @@ export class SiglusConfiguration {
         const control = document.createElement('input');
         control.type = 'checkbox';
         control.disabled = true;
+        control.style.cssText = siglusDialogChoiceInputStyle;
+        label.style.cssText = siglusDialogChoiceStyle;
         label.append(control, title);
         element = label;
       } else if (id === 1240 || id === 1239) {
-        const select = document.createElement('select');
-        select.add(new Option(id === 1240 ? '現在のディスプレイ' : `${width} × ${height}`));
-        select.disabled = true;
-        element = select;
+        element = siglusDialogSelect(
+          document,
+          id === 1240 ? '現在のディスプレイ' : `${width} × ${height}`,
+        );
       } else {
         const frame = item.className === 128 && (item.style & 15) === 7;
         const field = [...sliders.values()].find(({display}) => display === id);
@@ -689,7 +711,7 @@ export class SiglusConfiguration {
     dialog.dataset.siglusConfiguration = kind;
     dialog.setAttribute('aria-label', caption);
     dialog.style.cssText =
-      'padding:0;border:1px solid #666;background:#f0f0f0;color:#000;font:11px sans-serif';
+      'padding:0;border:1px solid #666;background:#f0f0f0;color:#000;font:11px sans-serif;color-scheme:light';
     const title = document.createElement('div');
     title.textContent = caption;
     title.style.cssText = 'padding:4px 6px;background:#fff;border-bottom:1px solid #ccc';
