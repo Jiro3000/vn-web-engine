@@ -1730,3 +1730,705 @@ test('story counter start_frame_loop_real wraps through direct and stage alias p
   assert.equal(await cmd([40, -1, 32, 13], [1, 2, 3]), 0);
   assert.equal(player.sceneCounters.has(32), false);
 });
+
+// --- Wave 2 lane 4 slice 4: mouse, input, namae, syscom capture/history,
+// anchor dispatchers (bgmtable, btnselitem*, group, key), intlist_event,
+// pcmchlist and decoder.g00_loader -----------------------------------------
+
+function lane4I32(value) {
+  return [value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, value >>> 24];
+}
+
+function lane4Push(form, value) {
+  return [0x02, ...lane4I32(form), ...lane4I32(value)];
+}
+
+function lane4PushInt(value) {
+  return lane4Push(10, value);
+}
+
+function lane4PushStr(index) {
+  return lane4Push(20, index);
+}
+
+function lane4Elm(...segments) {
+  return [0x08, ...segments.flatMap((s) => lane4PushInt(s))];
+}
+
+function lane4EncodeArgList(forms) {
+  const out = [...lane4I32(forms.length)];
+  for (let i = forms.length - 1; i >= 0; i--) {
+    const form = forms[i];
+    if (Array.isArray(form)) out.push(...lane4I32(-1), ...lane4EncodeArgList(form));
+    else out.push(...lane4I32(form));
+  }
+  return out;
+}
+
+function lane4VmCommand(forms = [], namedIds = [], retForm = 0) {
+  return [
+    0x30,
+    ...lane4I32(0),
+    ...lane4EncodeArgList(forms),
+    ...lane4I32(namedIds.length),
+    ...namedIds.toReversed().flatMap(lane4I32),
+    ...lane4I32(retForm),
+  ];
+}
+
+function lane4VmScene(name, code, strings = []) {
+  return {
+    name,
+    code: Uint8Array.from(code),
+    strings,
+    labels: [],
+    entries: [0],
+    properties: [],
+    commands: [],
+    commandNames: [],
+  };
+}
+
+function lane4VmPack(scenesByName, names = Object.keys(scenesByName)) {
+  return {
+    sceneNames: names,
+    properties: [],
+    propertyNames: [],
+    commands: [],
+    commandNames: [],
+    commandScenes: [],
+    scene: (name) => scenesByName[name],
+  };
+}
+
+test('mouse pointer axes, wheel sampling, left/right down_up phases and set_pos refs compose through real router/display/VM state (cmd:46.3 cmd:46.5 cmd:46.6.5 cmd:46.7.5 cmd:46.8 cmd:46.9)', async (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const {player, display, cmd} = makeHarness();
+  display.keys = [createSiglusMouseKeyState(), createSiglusMouseKeyState()];
+  display.pointer = [120, 240];
+  display.wheelDelta = 0;
+  display.sampledWheel = 0;
+  display.buttonPointers = new Map();
+
+  // cmd:46.3 / cmd:46.2 read the live display pointer axes (y / x).
+  assert.equal(await cmd([46, 3]), 240);
+  assert.equal(await cmd([46, 2]), 120);
+  display.pointer = [512, 384];
+  assert.equal(await cmd([46, 3]), 384);
+
+  // cmd:46.5 reads the sampled wheel; cmd:46.8 mouse.next moves wheelDelta
+  // into sampledWheel and clears the accumulator.
+  display.wheelDelta = 3;
+  assert.equal(await cmd([46, 5]), 0);
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([46, 5]), 3);
+  assert.equal(display.wheelDelta, 0);
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([46, 5]), 0, 'next sample clears the sampled wheel');
+
+  // Left button bank: op6 is_down, op7 is_up, op5 down_up_phase completion.
+  display.keys[0].pending.push(true);
+  now = 1100;
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([46, 7, 6]), 1);
+  assert.equal(await cmd([46, 7, 7]), 0);
+  assert.equal(await cmd([46, 7, 5]), 0, 'held left button has not completed down_up');
+  display.keys[0].pending.push(false);
+  now = 1200;
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([46, 7, 5]), 1, 'left release completes down_up');
+  assert.equal(await cmd([46, 7, 4]), 1);
+  now = 1300;
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([46, 7, 5]), 0, 'phase 2 clears on the following frame');
+
+  // Right button bank is independent: cmd:46.6.5 down_up after release.
+  display.keys[1].pending.push(true);
+  now = 1400;
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([46, 6, 5]), 0, 'right button held');
+  display.keys[1].pending.push(false);
+  now = 1500;
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([46, 6, 5]), 1, 'right release completes down_up');
+  assert.equal(await cmd([46, 7, 5]), 0, 'left bank stays untouched');
+
+  // cmd:46.9 writes the display pointer axes through VM reference args.
+  display.pointer = [321, 654];
+  const assigned = [];
+  const scene = lane4VmScene(
+    'main',
+    [
+      ...lane4Elm(46, 9),
+      ...lane4Elm(26, -1, 0),
+      ...lane4Elm(26, -1, 1),
+      ...lane4VmCommand([13, 13], [], 0),
+      0x16,
+    ],
+  );
+  const vm = new SiglusVm(
+    lane4VmPack({main: scene}, ['main']),
+    {
+      command: async (command) => player.command(command),
+      property: (path, value) => {
+        if (value !== undefined) assigned.push([[...path], value]);
+        return undefined;
+      },
+      message: () => {},
+      trace: () => {},
+    },
+    new AbortController().signal,
+  );
+  player.vm = vm;
+  await vm.run('main', 0);
+  assert.deepEqual(assigned, [
+    [[26, -1, 0], 321],
+    [[26, -1, 1], 654],
+  ]);
+});
+
+test('input decide/cancel mouse, keyboard and joypad aggregates with key state queries compose through real router/display/joypad state (cmd:86.0.1 cmd:86.0.6 cmd:86.1.1 anchor:dispatcher.key)', async () => {
+  const {player, display, cmd} = makeHarness();
+  Object.assign(display, {
+    vkDown: new Set(),
+    vkPressed: new Set(),
+    vkReleased: new Set(),
+    vkSampledPressed: new Set(),
+    vkSampledReleased: new Set(),
+    vkDownUpPhase: new Map(),
+    vkSampledDownUp: new Set(),
+    vkHolds: new Map(),
+    disabledShortcutKeys: new Set(),
+    keys: [createSiglusMouseKeyState(), createSiglusMouseKeyState()],
+  });
+  player.joypad = new SiglusJoypad();
+  const keyEvent = (type, keyCode) => ({
+    keyCode,
+    type,
+    repeat: false,
+    target: null,
+    preventDefault() {},
+  });
+
+  // Keyboard VK_RETURN drives the real display key bank sampled by keylist.next.
+  display.recordKeyInput(keyEvent('keydown', 13));
+  assert.equal(await cmd([24, 5]), 0);
+  assert.equal(await cmd([24, -1, 13, 6]), 1, 'dispatcher.key is_down');
+  assert.equal(await cmd([24, -1, 13, 7]), 0, 'dispatcher.key is_up');
+  assert.equal(await cmd([86, 0, 1]), 1, 'decide on_down via VK_RETURN');
+  assert.equal(await cmd([86, 0, 6]), 1, 'decide is_down via VK_RETURN');
+  assert.equal(await cmd([86, 1, 1]), 0, 'cancel unaffected by confirm key');
+  display.recordKeyInput(keyEvent('keyup', 13));
+  assert.equal(await cmd([24, 5]), 0);
+  assert.equal(await cmd([24, -1, 13, 6]), 0);
+  assert.equal(await cmd([24, -1, 13, 7]), 1);
+  assert.equal(await cmd([86, 0, 1]), 0);
+  assert.equal(await cmd([86, 0, 6]), 0);
+
+  // Keyboard 'X' confirm and VK_ESCAPE cancel.
+  display.recordKeyInput(keyEvent('keydown', 88));
+  display.recordKeyInput(keyEvent('keydown', 27));
+  assert.equal(await cmd([24, 5]), 0);
+  assert.equal(await cmd([86, 0, 1]), 1, 'X is confirm');
+  assert.equal(await cmd([86, 1, 1]), 1, 'Escape is cancel');
+  display.recordKeyInput(keyEvent('keyup', 88));
+  display.recordKeyInput(keyEvent('keyup', 27));
+  assert.equal(await cmd([24, 5]), 0);
+  assert.equal(await cmd([86, 0, 1]), 0);
+  assert.equal(await cmd([86, 1, 1]), 0);
+
+  // Left mouse button confirm / right mouse button cancel through cmd:46.8.
+  display.keys[0].pending.push(true);
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([86, 0, 1]), 1, 'left mouse confirms');
+  assert.equal(await cmd([86, 1, 1]), 0);
+  display.keys[1].pending.push(true);
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([86, 1, 1]), 1, 'right mouse cancels');
+  assert.equal(await cmd([46, 4]), 0);
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([86, 0, 1]), 0);
+  assert.equal(await cmd([86, 1, 1]), 0);
+
+  // Joypad A (code 4) confirms, B (code 5) cancels; both banks stay separate.
+  const buttons = Array.from({length: 16}, () => ({pressed: false, value: 0}));
+  const pad = {mapping: 'standard', buttons, axes: [0, 0, 0, 0]};
+  buttons[0] = {pressed: true, value: 1};
+  player.joypad.sample(pad);
+  assert.equal(await cmd([86, 0, 1]), 1, 'pad A confirms');
+  assert.equal(await cmd([86, 1, 1]), 0);
+  buttons[0] = {pressed: false, value: 0};
+  buttons[1] = {pressed: true, value: 1};
+  player.joypad.sample(pad);
+  assert.equal(await cmd([86, 0, 1]), 0);
+  assert.equal(await cmd([86, 1, 1]), 1, 'pad B cancels');
+});
+
+test('global namae resolution and namae strlist values compose through real player property/router/selbtn expansion (cmd:108)', async () => {
+  const {player, display, cmd} = makeHarness();
+  // Real player property paths back the two 702-entry namae strlists.
+  assert.equal(player.property([106, -1, 0], 'Alice'), 'Alice');
+  assert.equal(player.property([107, 1], 'Bob'), 'Bob');
+
+  assert.deepEqual(await cmd([108], ['％Ａ']), [106, 0]);
+  assert.deepEqual(await cmd([108], ['＊Ｂ']), [107, 1]);
+  assert.deepEqual(await cmd([108], ['％ＡＢ']), [106, 27]);
+  assert.deepEqual(await cmd([108], ['％Ｚ']), [106, 25]);
+  assert.deepEqual(await cmd([108], ['Ｘ']), [108, 0], 'missing second letter falls back');
+  assert.deepEqual(await cmd([108], ['abc']), [108, 0], 'non-fullwidth prefix falls back');
+  assert.equal(player.property([106, -1, 0]), 'Alice');
+  assert.equal(player.property([107, 1]), 'Bob');
+
+  // Selbtn resolves the same namae tokens through real expansion state.
+  const calls = [];
+  display.showSelectionButtons = async (call, onChoose) => {
+    calls.push(call);
+    onChoose(0);
+  };
+  display.finishSelectionButtons = async () => {};
+  display.clearSelectionButtons = () => {};
+  assert.equal(await cmd([76], ['％Ａ', 1, '＊Ｂ', 1]), 0);
+  assert.deepEqual(
+    calls[0].items.map((item) => item.text),
+    ['Alice', 'Bob'],
+  );
+});
+
+test('history open via syscom 192 composes with real player bootstrap, display pause/cursor state and backlog guard (cmd:63.192)', async () => {
+  const {player, display, calls: hostCalls, cmd} = makeHarness();
+  const history = [];
+  const paused = [];
+  display.stage = {style: {cursor: 'crosshair'}, focus() {}};
+  display.setScenePaused = (value) => paused.push(value);
+  display.showHistory = async (backlog, play, canJump, focus) => {
+    history.push({
+      len: backlog.length,
+      focus,
+      cursor: display.stage.style.cursor,
+      open: player.historyOpen,
+    });
+    return undefined;
+  };
+  const entry = {name: 'A', text: [{text: 'one'}], voices: []};
+  player.backlog = [entry];
+  player.readSkipEnabled = true;
+  player.autoEnabled = true;
+  player.replayGeneration = 5;
+  player.scriptMsgBackDisabled = true;
+  assert.equal(await cmd([63, 192]), 0);
+  assert.equal(history.length, 0, 'script-disabled backlog open returns early');
+  assert.equal(player.replayGeneration, 5);
+  assert.equal(player.readSkipEnabled, true);
+
+  player.scriptMsgBackDisabled = false;
+  player.backlog = [];
+  assert.equal(await cmd([63, 192]), 0);
+  assert.equal(history.length, 0, 'empty backlog open returns early');
+  assert.equal(player.replayGeneration, 5);
+
+  player.backlog = [entry];
+  const stopsBefore = hostCalls.stop.length;
+  assert.equal(await cmd([63, 192]), 0);
+  assert.deepEqual(history, [{len: 1, focus: undefined, cursor: '', open: true}]);
+  assert.equal(player.readSkipEnabled, false);
+  assert.equal(player.autoEnabled, false);
+  assert.equal(player.replayGeneration, 6);
+  assert.equal(display.stage.style.cursor, 'crosshair', 'cursor restored on close');
+  assert.deepEqual(paused, [true, false]);
+  assert.ok(hostCalls.stop.slice(stopsBefore).some(([channel]) => channel === 'history-voice'));
+});
+
+test('capture file syscom 314/315 writes and re-reads BMP trailer flags through real router/player-bootstrap/VM/save store (cmd:63.314 cmd:63.315)', async () => {
+  const {encodeCaptureBmp} = await import('../dist/engines/siglus/capture.js');
+  const {player, display, cmd} = makeHarness();
+  const store = new Map();
+  let focused = 0;
+  display.stage = {
+    style: {},
+    focus() {
+      focused++;
+    },
+  };
+  display.captureBmp = async (png, flags) =>
+    encodeCaptureBmp(
+      {width: 1, height: 1, data: new Uint8ClampedArray([9, 8, 7, 255])},
+      flags,
+    );
+  player.captureBuffer = new Uint8Array([1, 2, 3]);
+  player.saveStore = {
+    snapshot: async () => store,
+    update: async (fn) => fn(store),
+  };
+
+  const outcomes = {};
+  const scene = lane4VmScene(
+    'main',
+    [...lane4Elm(74), ...lane4PushStr(0), ...lane4VmCommand([20], [], 0), 0x16],
+    ['capture-run'],
+  );
+  let vm;
+  vm = new SiglusVm(
+    lane4VmPack({main: scene}, ['main']),
+    {
+      command: async (command) => {
+        if (command.path[0] !== 74) return player.command(command);
+        vm.writeIntList([29], 0, [11, 22]);
+        outcomes.before = vm.readIntList([29], 0, 2);
+        outcomes.result314 = await player.command({
+          path: [63, 314],
+          args: ['capBmp', 'bmp', [29], 0, 2],
+          named: [2, 3, 4],
+          scene: 'main',
+          line: 1,
+        });
+        outcomes.consumed = vm.readIntList([29], 0, 2);
+        outcomes.result315 = await player.command({
+          path: [63, 315],
+          args: ['capBmp', 'bmp', [28], 0, 2],
+          named: [2, 3, 4],
+          scene: 'main',
+          line: 1,
+        });
+        outcomes.written = vm.readIntList([28], 0, 2);
+        return 0;
+      },
+      property: () => undefined,
+      message: () => {},
+      trace: () => {},
+    },
+    new AbortController().signal,
+  );
+  player.vm = vm;
+  await vm.run('main', 0);
+
+  assert.deepEqual(outcomes.before, [11, 22]);
+  assert.equal(outcomes.result314, 1);
+  assert.equal(outcomes.result315, 1);
+  assert.deepEqual(outcomes.consumed, [11, 22]);
+  assert.deepEqual(outcomes.written, [11, 22]);
+  const stored = store.get('capture:capbmp.bmp');
+  assert.ok(stored);
+  assert.deepEqual([...stored.subarray(0, 2)], [0x42, 0x4d]);
+  assert.equal(focused, 0, 'non-dialog captures never focus the stage');
+  // Non-BMP/PNG formats are rejected by the real syscom path.
+  const result = await player.command({
+    path: [63, 314],
+    args: ['capGif', 'gif'],
+    named: [],
+    scene: 'main',
+    line: 1,
+  });
+  assert.equal(result, 0);
+  assert.equal(store.has('capture:capgif.gif'), false);
+});
+
+test('anchor:dispatcher.bgmtable persisted listened state composes through real router/player/audio data (anchor:dispatcher.bgmtable)', async () => {
+  const {player, audio, cmd} = makeHarness();
+  player.bgmListened = new Set();
+  audio.bgmTable = new Map([
+    ['tracka', true],
+    ['trackb', true],
+    ['trackc', true],
+  ]);
+  await withLocalStorage(async (store) => {
+    assert.equal(await cmd([123, 1], ['tracka']), 0, 'known track unlistened');
+    assert.equal(await cmd([123, 1], ['missing']), -1, 'unknown track lookup fails');
+    assert.equal(await cmd([123, 2], ['tracka', 1]), 0);
+    assert.equal(player.bgmListened.has('tracka'), true);
+    assert.equal(await cmd([123, 1], ['tracka']), 1);
+    assert.deepEqual(JSON.parse(store.get('w2-lane4-vm-router:bgmtable')), ['tracka']);
+    assert.equal(await cmd([123, 2], ['TRACKB', 1]), 0);
+    assert.equal(player.bgmListened.has('trackb'), true, 'listened keys lower-cased');
+    assert.equal(await cmd([123, 1], ['trackb']), 1);
+    assert.equal(await cmd([123, 2], ['tracka', 0]), 0);
+    assert.equal(player.bgmListened.has('tracka'), false);
+    assert.equal(await cmd([123, 1], ['tracka']), 0);
+    assert.deepEqual(JSON.parse(store.get('w2-lane4-vm-router:bgmtable')), ['trackb']);
+  });
+});
+
+test('stage btnselitem and btnselitem_list alloc, indexed delegation and EXCALL page isolation compose through real router/player/object/display state', async () => {
+  const {player, display, cmd} = makeHarness();
+  display.objectGraphic = async (name, pattern = 0) => ({
+    name,
+    pattern,
+    width: 4,
+    height: 3,
+    x: 0,
+    y: 0,
+    centerX: 0,
+    centerY: 0,
+    image: null,
+  });
+  assert.equal(await cmd([38, 5, 1], [2]), 0);
+  assert.equal(player.btnSelItemsByPage.get(38).length, 2);
+  assert.equal(await cmd([38, 5, -1, 0, 0, -1, 3, 38], ['zero', 1, 5, 6]), 0);
+  assert.equal(await cmd([38, 5, -1, 1, 0, -1, 3, 38], ['spr', 1, 10, 20]), 0);
+  assert.equal(await cmd([38, 5, -1, 0, 0, -1, 3, 62]), 'zero');
+  assert.equal(await cmd([38, 5, -1, 1, 0, -1, 3, 62]), 'spr');
+  assert.equal(await cmd([38, 5, -1, 9, 0, -1, 3, 62]), '', 'missing item reads empty');
+  assert.equal(await cmd([38, 5, -1, 9, 0, -1, 3, 4]), 0, 'missing item non-object form');
+  assert.equal(await cmd([38, 5, -1, 1, 4]), undefined, 'existing item non-object form is unhandled');
+  assert.equal(await cmd([38, 5, -1, 9, 4]), 0, 'missing item non-object form returns 0');
+  assert.equal(await cmd([38, 5, 2]), 0);
+  assert.equal(player.btnSelItemsByPage.get(38).length, 0);
+
+  // EXCALL stage member 5 owns pages 651/652, not the front page 38.
+  assert.equal(await cmd([65, 4]), 0);
+  assert.equal(await cmd([65, 1, 5, 1], [1]), 0);
+  assert.equal(await cmd([65, 2, 5, 1], [1]), 0);
+  assert.equal(player.btnSelItemsByPage.get(651).length, 1);
+  assert.equal(player.btnSelItemsByPage.get(652).length, 1);
+  assert.equal(player.btnSelItemsByPage.get(38).length, 0);
+  assert.equal(await cmd([65, 1, 5, 2]), 0);
+  assert.equal(player.btnSelItemsByPage.get(651).length, 0);
+  assert.equal(player.btnSelItemsByPage.get(652).length, 1);
+});
+
+test('dispatcher.group lifecycle, sticky hits, decided/result, properties and EXCALL partition compose through real router/button-groups/player/display state', async () => {
+  const {player, display, cmd} = makeHarness();
+  const syncs = [];
+  display.syncObjectButtonGroups = (groups) => syncs.push([...groups]);
+  assert.equal(await cmd([38, 6, -1, 2, 2]), 0);
+  assert.equal(player.activeGroups.has(2), true);
+  assert.equal(syncs.length, 1);
+  assert.equal(await cmd([38, 6, -1, 2, 3]), -2, 'start clears decided to -2');
+
+  display.hovered = {group: 2, id: 9};
+  assert.equal(await cmd([38, 6, -1, 2, 6]), 9, 'hit read captures live hover');
+  display.hovered = undefined;
+  assert.equal(await cmd([38, 6, -1, 2, 6]), 9, 'hit number stays sticky');
+  display.pressed = {group: 2, id: 11};
+  assert.equal(await cmd([38, 6, -1, 2, 7]), 11, 'pushed number read');
+  display.pressed = undefined;
+
+  assert.equal(await cmd([38, 6, -1, 2, 8], [42]), undefined);
+  assert.equal(await cmd([38, 6, -1, 2, 8]), 42);
+  player.property([38, 6, -1, 2, 13], 77);
+  assert.equal(await cmd([38, 6, -1, 2, 13]), 77);
+  assert.equal(await cmd([38, 6, -1, 2, 14], [5]), undefined);
+  assert.equal(await cmd([38, 6, -1, 2, 14]), 5);
+
+  player.choose({id: 3, group: 2});
+  assert.equal(player.activeGroups.has(2), false);
+  assert.equal(await cmd([38, 6, -1, 2, 3]), 3);
+  assert.equal(await cmd([38, 6, -1, 2, 15]), 1);
+  assert.equal(await cmd([38, 6, -1, 2, 16]), 3);
+  assert.equal(await cmd([38, 6, -1, 2, 4]), 0);
+  assert.equal(await cmd([38, 6, -1, 2, 8]), 0, 'init clears order property');
+  assert.equal(await cmd([38, 6, -1, 2, 15]), 0);
+
+  assert.equal(await cmd([38, 6, -1, 2, 10], [0]), 0);
+  assert.equal(player.cancelGroups.has(2), true);
+  assert.equal(player.groupCancelSe.get(2), 0, 'cancel sound zero retained');
+  assert.equal(await cmd([38, 6, -1, 2, 5]), 0);
+  assert.equal(player.activeGroups.has(2), false);
+
+  assert.equal(await cmd([37, 6, -1, 4, 10], [0]), 0);
+  assert.deepEqual(player.backButtonGroups.get(4), {cancelSe: 0});
+  assert.equal(await cmd([37, 6, -1, 4, 3]), -2);
+
+  assert.equal(await cmd([65, 4]), 0);
+  assert.equal(await cmd([65, 1, 6, -1, 5, 2]), 0);
+  assert.equal(player.activeGroups.has(100005), true);
+  assert.equal(await cmd([65, 1, 6, -1, 5, 3]), -2);
+  assert.equal(await cmd([65, 1, 6, 2]), 0, 'EXCALL objbtngroup.free resets the EXCALL partition');
+  assert.equal(player.activeGroups.has(100005), false);
+  assert.equal(await cmd([38, 6, -1, 7, 2]), 0);
+  assert.equal(player.activeGroups.has(7), true);
+  assert.equal(await cmd([38, 6, 1]), 0);
+  assert.equal(player.activeGroups.has(7), false);
+});
+
+test('intlist_event anchor: stage.object.f intlist sets, resize, clear, bit views and init compose through real router/object-commands/display state (anchor:dispatcher.intlist_event)', async () => {
+  const {emptyDrawObject} = await import('../dist/engines/siglus/object-events.js');
+  const {player, cmd} = makeHarness();
+  const front = Object.assign(emptyDrawObject(), {type: 2, name: 'spr', visible: true});
+  player.objects[0].set(4, front);
+  const obj = (tail, args = []) => cmd([38, 2, -1, 4, ...tail], args);
+  const prop = (tail, value) => player.property([38, 2, -1, 4, ...tail], value);
+
+  assert.equal(await cmd([38, 2, -1, 4, 111, 2], [2]), 0);
+  assert.equal(front.flags.length, 2);
+  assert.equal(await cmd([38, 2, -1, 4, 111, 1], [0, 5, 10]), 0);
+  assert.deepEqual(front.flags, [5, 10]);
+  assert.equal(await cmd([38, 2, -1, 4, 111, 9]), 2);
+
+  // 1-bit view member 3: sets(8, 1) sets bit 8 of word 0.
+  assert.equal(await cmd([38, 2, -1, 4, 111, 3, 1], [8, 1]), 0);
+  assert.equal(front.flags[0], 0x105);
+  assert.equal(prop([111, 3, -1, 8]), 1);
+  assert.equal(prop([111, -1, 0]), 0x105);
+  // bit-view clear op8 over bits 0..2.
+  assert.equal(await cmd([38, 2, -1, 4, 111, 3, 8], [0, 2, 0]), 0);
+  assert.equal(front.flags[0], 0x100);
+  assert.equal(await cmd([38, 2, -1, 4, 111, 3, 10]), 0);
+  assert.deepEqual(front.flags, [0, 0]);
+
+  // Plain sets stops at the vector size; clear fills within bounds; init zeroes.
+  assert.equal(await cmd([38, 2, -1, 4, 111, 1], [1, 99, 100]), 0);
+  assert.deepEqual(front.flags, [0, 99]);
+  assert.equal(await cmd([38, 2, -1, 4, 111, 8], [1, 1, 77]), 0);
+  assert.deepEqual(front.flags, [0, 77]);
+  assert.equal(await cmd([38, 2, -1, 4, 111, 10]), 0);
+  assert.deepEqual(front.flags, [0, 0]);
+
+  // Router intlist init branches clear the system and gallery stores.
+  player.system.set(1, 3);
+  player.galleryFlags.set(1, 3);
+  await withLocalStorage(async (store) => {
+    assert.equal(await cmd([31, 10]), 0);
+    assert.equal(player.system.size, 0);
+    assert.equal(store.get('w2-lane4-vm-router:system'), '[]');
+    assert.equal(await cmd([32, 10]), 0);
+    assert.equal(player.galleryFlags.size, 0);
+    assert.equal(store.get('w2-lane4-vm-router:gallery'), '[]');
+  });
+});
+
+test('pcmchlist indexed pcmch dispatch drives real router/player/audio channel state and named play options (anchor:dispatcher.pcmchlist)', async () => {
+  const {player, audio, cmd} = makeHarness();
+  Object.assign(audio, {
+    pendingPromises: new Set(),
+    fading: new Map(),
+    fadeEnds: new Map(),
+    pausedChannels: new Set(),
+    preparedPcm: new Map(),
+    context: {currentTime: 0},
+  });
+  const pcmStarts = [];
+  const stops = [];
+  audio.pcmStart = (...args) => pcmStarts.push(args);
+  audio.stop = (channel, fade) => stops.push([channel, fade]);
+
+  // Root 44 indexed channel 2 play with positional fade and named(3) volumeType.
+  assert.equal(await cmd([44, -1, 2, 0], ['rain.wav', 150, 7], [3]), 0);
+  assert.equal(pcmStarts.length, 1);
+  const [channel, source, ready, fade] = pcmStarts[0];
+  assert.equal(channel, 2);
+  assert.equal(source.resource, 'rain.wav');
+  assert.equal(source.loop, false);
+  assert.equal(source.volumeType, 7);
+  assert.equal(ready, false);
+  assert.equal(fade, 150);
+
+  // Channel level set/get and stop defaults share the real SiglusAudio fields.
+  assert.equal(await cmd([44, -1, 2, 13], [200, 0]), 0);
+  assert.equal(audio.channelLevel('pcm2'), 200);
+  assert.equal(await cmd([44, -1, 2, 12]), 200);
+  assert.equal(await cmd([44, -1, 2, 5]), 0);
+  assert.deepEqual(stops.at(-1), ['pcm2', 100]);
+  assert.equal(await cmd([44, -1, 2, 5], [-5]), 0);
+  assert.deepEqual(stops.at(-1), ['pcm2', 0]);
+
+  // channelState reflects pendingPromises and channel 3 stays isolated.
+  audio.pendingPromises.add('pcm2');
+  assert.equal(await cmd([44, -1, 2, 4]), 1);
+  audio.pendingPromises.delete('pcm2');
+  assert.equal(await cmd([44, -1, 2, 4]), 0);
+
+  pcmStarts.length = 0;
+  assert.equal(await cmd([44, -1, 3, 2], ['loop.wav', 1, 1], [0, 4]), 0);
+  assert.equal(pcmStarts.length, 1);
+  const [loopChannel, loopSource] = pcmStarts[0];
+  assert.equal(loopChannel, 3);
+  assert.equal(loopSource.resource, 'loop.wav');
+  assert.equal(loopSource.loop, true);
+  assert.equal(loopSource.applyAllVolume, true);
+});
+
+test('anchor:decoder.g00_loader resolves split/base/loose graphics and decodes real G00 palette pixels end-to-end', async () => {
+  const {decodeG00, G00Image} = await import('../dist/formats/siglus/g00.js');
+  const {siglusObjectGraphic, siglusResource} = await import(
+    '../dist/engines/siglus/display-graphics.js'
+  );
+  const paletteG00 = (entries) => {
+    const raw = new Uint8Array(2 + entries.length * 4 + 4);
+    const rv = new DataView(raw.buffer);
+    rv.setUint16(0, entries.length, true);
+    entries.forEach((value, index) => rv.setUint32(2 + index * 4, value, true));
+    raw.set([0, 1, 1, 0], 2 + entries.length * 4);
+    const lz = literalLz(raw);
+    const bytes = new Uint8Array(5 + lz.length);
+    bytes[0] = 1; // palette G00
+    const bv = new DataView(bytes.buffer);
+    bv.setUint16(1, 2, true);
+    bv.setUint16(3, 2, true);
+    bytes.set(lz, 5);
+    return bytes;
+  };
+  const sourceOf = (tag, bytes) => ({
+    tag,
+    size: bytes.length,
+    read: async (offset = 0, length = bytes.length) => bytes.subarray(offset, offset + length),
+  });
+  const redBytes = paletteG00([0xff0000ff, 0xff00ff00]); // BGRA red, green
+  const blueBytes = paletteG00([0xffff0000, 0xffffffff]); // BGRA blue, white
+  assert.equal(decodeG00(redBytes).type, 1);
+
+  const makeLoader = (files) => {
+    const decoded = [];
+    const graphics = [];
+    const state = {
+      signal: new AbortController().signal,
+      config: new Map(),
+      width: 1920,
+      height: 1080,
+      files,
+      readG00: async (file) => {
+        decoded.push(file.tag);
+        return new G00Image(await file.read(0, file.size));
+      },
+      graphic: async (name, pattern = 0) => {
+        const resource = await siglusResource(state, name);
+        const frame = resource.frame(pattern ?? 0);
+        graphics.push([name, pattern, frame.width, frame.height, [...frame.bgra.slice(0, 4)]]);
+        return {name, pattern, width: frame.width, height: frame.height, image: null};
+      },
+      looseGraphic: async (name) => {
+        graphics.push(['loose', name]);
+        return {width: 1, height: 1, image: null};
+      },
+    };
+    return {state, decoded, graphics};
+  };
+
+  // Split atlas g00/atlas___001.g00 shadows the base atlas and decodes real pixels.
+  const split = makeLoader(
+    new Map([
+      ['g00/atlas.g00', sourceOf('base', redBytes)],
+      ['g00/atlas___001.g00', sourceOf('split', blueBytes)],
+    ]),
+  );
+  const splitGraphic = await siglusObjectGraphic(split.state, 'Atlas', 1);
+  assert.equal(splitGraphic.name, 'Atlas___001');
+  assert.deepEqual(split.decoded, ['split']);
+  assert.deepEqual(split.graphics, [['Atlas___001', 0, 2, 2, [0, 0, 255, 255]]]);
+
+  // Base resource decode and media-cache reuse.
+  const resource = await siglusResource(split.state, 'ATLAS');
+  assert.equal(resource.count, 1);
+  assert.equal(resource.width, 2);
+  assert.equal(resource.height, 2);
+  assert.deepEqual(
+    [...resource.frame(0).bgra],
+    [255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 255, 0, 0, 255],
+  );
+  await siglusResource(split.state, 'atlas');
+  assert.deepEqual(split.decoded, ['split', 'base'], 'decoded resource cached per g00 path');
+
+  // Embedded cut suffix rewrites to the base atlas when no split file exists.
+  const base = makeLoader(new Map([['g00/atlas.g00', sourceOf('base', redBytes)]]));
+  const cut = await siglusObjectGraphic(base.state, 'atlas___000', 0);
+  assert.equal(cut.name, 'atlas');
+  assert.deepEqual(base.graphics, [['atlas', 0, 2, 2, [255, 0, 0, 255]]]);
+  assert.equal(await siglusObjectGraphic(base.state, 'atlas', 1), undefined, 'pattern >= cut count');
+
+  // Loose bmp fallback and missing g00.
+  const loose = makeLoader(new Map());
+  const looseGraphic = await siglusObjectGraphic(loose.state, 'X.BMP', 0);
+  assert.equal(looseGraphic.width, 1);
+  assert.deepEqual(loose.graphics, [['loose', 'X.BMP']]);
+  assert.equal(await siglusObjectGraphic(loose.state, 'missing', 0), undefined);
+});

@@ -438,4 +438,151 @@ export const W2_LANE4_MUTANTS = [
     replacement:
       '      const value = Math.trunc(\n        (command === 14 ? key.flick?.millimetresPerSecond : key.flick?.pixelsPerSecond) ?? 0,\n      );',
   },
+  {
+    id: 'w2l4s4.mouse-left-down-up-phase-one',
+    file: 'src/engines/siglus/input-state.ts',
+    area: AREA,
+    description:
+      'cmd:46.7.5 left mouse button op 5 must report completed down_up phase 2, not the held phase 1',
+    target:
+      '    case 5: // on_down_up ([edx+0x0c] == 2)\n      return Number(key.downUpPhase !== undefined ? key.downUpPhase === 2 : key.edge === false);',
+    replacement:
+      '    case 5: // on_down_up ([edx+0x0c] == 2)\n      return Number(key.downUpPhase !== undefined ? key.downUpPhase === 1 : key.edge === false);',
+  },
+  {
+    id: 'w2l4s4.mouse-next-samples-keys',
+    file: 'src/engines/siglus/command-router.ts',
+    area: AREA,
+    description:
+      'cmd:46.8 mouse.next must sample the mouse buttons and wheel through display.sampleMouseInput, not the keyboard bank',
+    target: 'state.display.sampleMouseInput();',
+    replacement: 'state.display.sampleKeyInput();',
+  },
+  {
+    id: 'w2l4s4.mouse-set-position-axes-swapped',
+    file: 'src/engines/siglus/command-router.ts',
+    area: AREA,
+    description:
+      'cmd:46.9 mouse.set_pos reference assignment must write pointer axis 0 to ref0 and axis 1 to ref1, not swap them',
+    target:
+      'state.vm.assign(ref as readonly number[], state.display.pointerPosition(axis));',
+    replacement:
+      'state.vm.assign(ref as readonly number[], state.display.pointerPosition(1 - axis));',
+  },
+  {
+    id: 'w2l4s4.input-confirm-cancel-keys-swapped',
+    file: 'src/engines/siglus/input-state.ts',
+    area: AREA,
+    description:
+      'cmd:86.0.1 input.decide.on_down must query the confirm key table (VK_RETURN, X), not the cancel key table',
+    target: 'const rawKeys = member === 0 ? SIGLUS_CONFIRM_KEYS : SIGLUS_CANCEL_KEYS;',
+    replacement: 'const rawKeys = member === 0 ? SIGLUS_CANCEL_KEYS : SIGLUS_CONFIRM_KEYS;',
+  },
+  {
+    id: 'w2l4s4.input-decide-is-down-reads-is-up',
+    file: 'src/engines/siglus/input-state.ts',
+    area: AREA,
+    description:
+      'cmd:86.0.6 input.decide.is_down must evaluate operation 6 (is_down), not redirect it to operation 7 (is_up)',
+    target:
+      '  return Number(\n    reader.mouseState(member, operation) === 1 ||\n      keys.some((vk) => reader.virtualKeyState(vk, operation) === 1) ||\n      reader.joypadState(padCode, operation) === 1,\n  );',
+    replacement:
+      '  return Number(\n    reader.mouseState(member, operation === 6 ? 7 : operation) === 1 ||\n      keys.some((vk) => reader.virtualKeyState(vk, operation === 6 ? 7 : operation) === 1) ||\n      reader.joypadState(padCode, operation === 6 ? 7 : operation) === 1,\n  );',
+  },
+  {
+    id: 'w2l4s4.input-cancel-pad-code-swapped',
+    file: 'src/engines/siglus/input-state.ts',
+    area: AREA,
+    description:
+      'cmd:86.1.1 input.cancel.on_down must aggregate pad B (code 5), not pad A (code 4)',
+    target: 'const padCode = member === 0 ? 4 : 5;',
+    replacement: 'const padCode = member === 0 ? 5 : 4;',
+  },
+  {
+    id: 'w2l4s4.namae-resolve-hit-miss-inverted',
+    file: 'src/engines/siglus/namae-cgtable.ts',
+    area: AREA,
+    description:
+      'cmd:108 global.namae must resolve a valid token to [root, id] and a miss to [108, 0], not invert them',
+    target: 'return parsed ? [parsed.root, parsed.id] : [108, 0];',
+    replacement: 'return parsed ? [108, 0] : [parsed.root, parsed.id];',
+  },
+  {
+    id: 'w2l4s4.history-open-guard-uses-and',
+    file: 'src/engines/siglus/player-bootstrap.ts',
+    area: AREA,
+    description:
+      'cmd:63.192 syscom open_history must return early when script-disabled OR backlog is empty, not only when both hold',
+    target: 'if (state.scriptMsgBackDisabled || !state.backlog.length) return;',
+    replacement: 'if (state.scriptMsgBackDisabled && !state.backlog.length) return;',
+  },
+  {
+    id: 'w2l4s4.capture-314-bmp-format-inverted',
+    file: 'src/engines/siglus/player-bootstrap.ts',
+    area: AREA,
+    description:
+      'cmd:63.314 syscom capture_to_file must treat format bmp as the BMP flag-capable path, not invert the format test',
+    target: "const bmp = format === 'bmp';",
+    replacement: "const bmp = format !== 'bmp';",
+  },
+  {
+    id: 'w2l4s4.capture-315-offset-one',
+    file: 'src/engines/siglus/player-bootstrap.ts',
+    area: AREA,
+    description:
+      'cmd:63.315 syscom load_bmp_flags must write imported BMP trailer flags starting at the clamped offset, not offset plus one',
+    target: 'state.vm.writeIntList(reference as readonly number[], offset, flags);',
+    replacement: 'state.vm.writeIntList(reference as readonly number[], offset + 1, flags);',
+  },
+  {
+    id: 'w2l4s4.bgmtable-set-listened-inverted',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'dispatcher.bgmtable',
+    description:
+      'bgmtable member 2 set_listened must add the track when the flag is nonzero and delete it when zero, not invert the branch',
+    target:
+      '    if (n(1)) state.bgmListened.add(key);\n    else state.bgmListened.delete(key);',
+    replacement:
+      '    if (!n(1)) state.bgmListened.add(key);\n    else state.bgmListened.delete(key);',
+  },
+  {
+    id: 'w2l4s4.btnselitem-index-always-zero',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'dispatcher.btnselitem',
+    description:
+      'btnselitem indexed member -1 must resolve the addressed item slot, not always item zero',
+    target: 'const item = items[path[3]!];',
+    replacement: 'const item = items[0];',
+  },
+  {
+    id: 'w2l4s4.btnselitem-list-resize-off-by-one',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'dispatcher.btnselitem_list',
+    description:
+      'btnselitem_list alloc/resize must create exactly the requested item count, not count plus one',
+    target:
+      "      byPage.set(\n        page,\n        Array.from({length: count}, () => ({name: ''})),\n      );",
+    replacement:
+      "      byPage.set(\n        page,\n        Array.from({length: count + 1}, () => ({name: ''})),\n      );",
+  },
+  {
+    id: 'w2l4s4.group-decided-default-one',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'dispatcher.group',
+    description:
+      'objbtngroup get_decided_no must default to -2 before any decision, not -1',
+    target: 'return {value: state.decisions.get(group) ?? -2, syncActive: false};',
+    replacement: 'return {value: state.decisions.get(group) ?? -1, syncActive: false};',
+  },
+  {
+    id: 'w2l4s4.key-is-down-inverted',
+    file: 'src/engines/siglus/input-state.ts',
+    area: 'dispatcher.key',
+    description:
+      'dispatcher.key key[vk] is_down operation 6 must report whether the sampled key is down, not its inverse',
+    target:
+      '    case 6: // is_down ([edx+0x00] == 1)\n      return Number(bank.vkDown.has(vk));',
+    replacement:
+      '    case 6: // is_down ([edx+0x00] == 1)\n      return Number(!bank.vkDown.has(vk));',
+  },
 ];
