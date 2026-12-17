@@ -489,4 +489,256 @@ export const LANE4_MUTANTS = [
     target: 'return [...frame.declarations.values()][elementIndex(member)];',
     replacement: 'return [...frame.declarations.values()][elementIndex(member) + 1];',
   },
+
+  // --- Slice 3: vm-router high-priority interaction + mutation coverage ------
+  {
+    id: 'l4s3.curcall-slot0-cnt-len',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared slot 0 string cnt (member 6) returns the UTF-16 code-unit length; adding one breaks cmd:83.2097152000.6',
+    target:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length;',
+    replacement:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length + 1;',
+  },
+  {
+    id: 'l4s3.curcall-slot2-mid-clamp',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared slot 2 string mid (member 3) clamps a negative raw start to zero; retaining the negative start breaks cmd:83.2097152002.3',
+    target: '        const clampedStart = Math.max(0, rawStart);',
+    replacement: '        const clampedStart = rawStart;',
+  },
+  {
+    id: 'l4s3.curcall-slot3-left-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared slot 3 string left (member 2) clamps the count to receiver.length; admitting one extra unit breaks cmd:83.2097152003.2',
+    target:
+      '        return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0)));',
+    replacement:
+      '        return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0 + 1)));',
+  },
+  {
+    id: 'l4s3.curcall-slot4-setlist-shift',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared intlist slot 4 set-list (member 1) takes its start index from args[0]; dropping the start argument drops all writes past the declared size for cmd:83.2097152004.1',
+    target:
+      '              if (member === 1 && form !== 21) {\n                this.setList(frame, receiverPath, args, form);',
+    replacement:
+      '              if (member === 1 && form !== 21) {\n                this.setList(frame, receiverPath, args.slice(1), form);',
+  },
+  {
+    id: 'l4s3.curcall-slot5-lower-fold',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared slot 5 string lower (member 1) folds ASCII letters to lowercase; returning the receiver unchanged breaks cmd:83.2097152005.1',
+    target:
+      "      case 1:\n        // Native 1.1.141.3 0x6bbaf0: folds ASCII 'A'..'Z' only (not fullwidth/Unicode).\n        return foldAscii(receiver);",
+    replacement:
+      "      case 1:\n        // Native 1.1.141.3 0x6bbaf0: folds ASCII 'A'..'Z' only (not fullwidth/Unicode).\n        return receiver;",
+  },
+  {
+    id: 'l4s3.curcall-slot20-form-shift',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared scalar local slot 20 property uses the declaration form at its own slot index; shifting the form lookup breaks prop:83.2097152020 defaults',
+    target:
+      '    if (root === localRoot) {\n      if (elementOwner(member) === callProperty)\n        return [...frame.declarations.values()][elementIndex(member)];',
+    replacement:
+      '    if (root === localRoot) {\n      if (elementOwner(member) === callProperty)\n        return [...frame.declarations.values()][elementIndex(member) + 1];',
+  },
+  {
+    id: 'l4s3.curcall-slot24-store-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared scalar local slot 24 stores its exact int value in frame locals; incrementing numeric stores breaks prop:83.2097152024',
+    target: '      store.set(key, value);',
+    replacement: "      store.set(key, typeof value === 'number' ? value + 1 : value);",
+  },
+  {
+    id: 'l4s3.curcall-slot25-default-form-swap',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared scalar local slot 25 defaults to 0 for form 10; swapping string/int defaults breaks prop:83.2097152025',
+    target:
+      "    const stringRoot = root === 34 || root === 35 || root === 106 || root === 107;\n    const form = this.propertyForm(frame, path) ?? (stringRoot ? 20 : 0);\n    return form === 20 || form === 21 ? '' : 0;",
+    replacement:
+      "    const stringRoot = root === 34 || root === 35 || root === 106 || root === 107;\n    const form = this.propertyForm(frame, path) ?? (stringRoot ? 20 : 0);\n    return form === 20 || form === 21 ? 0 : '';",
+  },
+  {
+    id: 'l4s3.curcall-slot26-store-type-key',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared string local slot 26 stores under its path key independent of the stored value type; appending typeof value breaks prop:83.2097152026 readback',
+    target:
+      '    const key = sceneProperty ? `${frame.scene.name}:${pathKey}` : pathKey;\n    if (value !== undefined) {',
+    replacement:
+      '    const key = sceneProperty\n      ? `${frame.scene.name}:${pathKey}`\n      : `${pathKey}:${typeof value}`;\n    if (value !== undefined) {',
+  },
+  {
+    id: 'l4s3.curcall-slot27-locals-globals-swap',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared scalar local slot 27 stores into frame locals so the checkpoint captures it; routing locals to globals breaks prop:83.2097152027',
+    target: '    const store = root === localRoot ? frame.locals : this.globals;',
+    replacement: '    const store = root === localRoot ? this.globals : frame.locals;',
+  },
+  {
+    id: 'l4s3.curcall-slot28-form-truncated-path',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared scalar local slot 28 default form lookup uses the full local member path; truncating the path breaks prop:83.2097152028 and sibling form-20 defaults',
+    target: '    const form = this.propertyForm(frame, path) ?? (stringRoot ? 20 : 0);',
+    replacement:
+      '    const form = this.propertyForm(frame, path.slice(0, -1)) ?? (stringRoot ? 20 : 0);',
+  },
+  {
+    id: 'l4s3.curcall-slot29-string-store-dropped',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared string local slot 29 must persist string writes in frame locals; skipping string stores breaks prop:83.2097152029',
+    target:
+      '    if (value !== undefined) {\n      store.set(key, value);\n      return value;\n    }',
+    replacement:
+      "    if (value !== undefined) {\n      if (typeof value === 'string') return value;\n      store.set(key, value);\n      return value;\n    }",
+  },
+  {
+    id: 'l4s3.curcall-slot30-pathkey-member-shift',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared scalar local slot 30 path key includes its exact member id; shifting the member id aliases slot 31 and breaks prop:83.2097152030',
+    target:
+      "    const pathKey =\n      path.length === 2\n        ? `${root}.${path[1]}`\n        : path.length === 3\n          ? `${root}.${path[1]}.${path[2]}`\n          : path.join('.');",
+    replacement:
+      "    const pathKey =\n      path.length === 2\n        ? `${root}.${(path[1]! + 1) | 0}`\n        : path.length === 3\n          ? `${root}.${path[1]}.${path[2]}`\n          : path.join('.');",
+  },
+  {
+    id: 'l4s3.curcall-slot31-stored-int-plus-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call declared scalar local slot 31 reads back its stored int value; adding one on read breaks prop:83.2097152031',
+    target:
+      '    const stored = store.get(key);\n    if (stored !== undefined) return stored;\n    const stringRoot = root === 34 || root === 35 || root === 106 || root === 107;',
+    replacement:
+      '    const stored = store.get(key);\n    if (stored !== undefined)\n      return typeof stored === \'number\' ? (stored | 0) + 1 : stored;\n    const stringRoot = root === 34 || root === 35 || root === 106 || root === 107;',
+  },
+  {
+    id: 'l4s3.btngroup-excall-init-keeps-active',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'lane4-vm-router',
+    description:
+      'EXCALL raw front route 65.0.-1.*.6.-1.*.4 group init (command 4) must clear the active group flag; keeping it active breaks cmd:65.0.-1.*.6.-1.*.4',
+    target:
+      '    case 4: // init (0x5668e0 -> 0x5d1860: also resets order/layer/cancel_priority +0x124..+0x12c)\n    case 5: // end (0x566a7e: only clears active flag and decision)\n      state.activeGroups.delete(group);',
+    replacement:
+      '    case 4: // init (0x5668e0 -> 0x5d1860: also resets order/layer/cancel_priority +0x124..+0x12c)\n    case 5: // end (0x566a7e: only clears active flag and decision)\n      if (command === 5) state.activeGroups.delete(group);',
+  },
+  {
+    id: 'l4s3.btngroup-excall-init-order-prop',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'lane4-vm-router',
+    description:
+      'EXCALL group init must delete the order property member 8; dropping member 8 from initGroupProperties leaves prop:65.-1.*.1.6.-1.*.8 stale',
+    target:
+      '  for (const member of [8, 13, 14]) state.groupProps?.delete(`${prefix}.${member}`);',
+    replacement:
+      '  for (const member of [13, 14]) state.groupProps?.delete(`${prefix}.${member}`);',
+  },
+  {
+    id: 'l4s3.router-excall-counter-route-reset',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'EXCALL system counter (root 65 member 6) routes operation 2 reset through the counter dispatcher; hardcoding get breaks cmd:65.6.-1.*.2',
+    target:
+      '      return state.counter(state.systemCounters, id, operation, args);',
+    replacement: '      return state.counter(state.systemCounters, id, 1, args);',
+  },
+  {
+    id: 'l4s3.router-excall-systemcall-query-invert',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'EXCALL system-call query 65.12 returns the live system-call flag; inverting it breaks cmd:65.12',
+    target:
+      '    if (path.length === 2 && member === 12) {\n      // 1.1.102.1 (0x522300): the system-call flag differs from EXCALL allocation.\n      return Number(state.systemCallActive);\n    }',
+    replacement:
+      '    if (path.length === 2 && member === 12) {\n      // 1.1.102.1 (0x522300): the system-call flag differs from EXCALL allocation.\n      return Number(!state.systemCallActive);\n    }',
+  },
+  {
+    id: 'l4s3.router-se-stop-clamp',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'SE stop 45.7 defaults the fade to 100ms and clamps an explicit fade to >=0; dropping the clamp breaks cmd:45.7',
+    target:
+      "      state.audio.stop('se', sePositional >= 1 ? Math.max(0, n(0)) : 100);",
+    replacement: "      state.audio.stop('se', sePositional >= 1 ? n(0) : 100);",
+  },
+  {
+    id: 'l4s3.router-history-clear-noop',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 118 clears backlog entries, historyNext and the current point via clearHistory; making it a no-op breaks cmd:118',
+    target: '      case 118:\n        state.clearHistory();\n        break;',
+    replacement: '      case 118:\n        break;',
+  },
+  {
+    id: 'l4s3.router-counter-scene-route-get',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Scene counter operations (root 40) route the requested operation to the counter dispatcher; hardcoding get breaks cmd:40.-1.*.3 start',
+    target: '    return state.counter(state.sceneCounters, id, operation, args);',
+    replacement: '    return state.counter(state.sceneCounters, id, 1, args);',
+  },
+  {
+    id: 'l4s3.router-savepoint-presence-invert',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 112 returns 1 iff a save point exists; inverting the presence check breaks cmd:112',
+    target:
+      '      case 112:\n        return Number(Boolean(state.savePoint));',
+    replacement:
+      '      case 112:\n        return Number(!state.savePoint);',
+  },
+  {
+    id: 'l4s3.router-message-slide-option-guard',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 120 forces slide time 0 when message animations are disabled or CONFIG.NO_MWND_ANIME is on; weakening OR to AND breaks cmd:120',
+    target:
+      "          state.scriptMessageAnimationsDisabled || state.systemOption('NO_MWND_ANIME_ONOFF')",
+    replacement:
+      "          state.scriptMessageAnimationsDisabled && state.systemOption('NO_MWND_ANIME_ONOFF')",
+  },
+  {
+    id: 'l4s3.router-capture164-overlay-dropped',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 164 mode-5 capture passes the configured TWITTER.OVERLAP_IMAGE overlay to capturePng; dropping the overlay breaks cmd:164',
+    target:
+      "          overlay: state.game.config.get('TWITTER.OVERLAP_IMAGE')?.split('\"')[1],",
+    replacement: '          overlay: undefined,',
+  },
 ];

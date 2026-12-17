@@ -1317,3 +1317,369 @@ test('VM return/jump control flow reloads scenes and routes title/ruby through t
   assert.equal(runC.vm.globals.has('25.-1.7'), false, 'caller tail after cmd 3 dropped');
   assert.equal(runC.commandPaths.includes('3'), false, 'cmd 3 is handled by the VM');
 });
+
+// --- Slice 3: cur_call slots, EXCALL groups/system paths, router roots ------
+
+test('VM cur_call string/list slot members compose with player title/ruby/savepoint capture (cmd:83.2097152000.6 cmd:83.2097152002.3 cmd:83.2097152003.2 cmd:83.2097152004.1 cmd:83.2097152005.1)', async () => {
+  const {player, calls} = makePlayerHarness();
+  const b = makeBuilder();
+  // Slot 0/2/3/5 are string scalars; slot 4 is a declared intlist of size 2.
+  const forms = Array.from({length: 12}, (_, index) =>
+    index === 0 || index === 2 || index === 3 || index === 5
+      ? 20
+      : index === 4
+        ? 11
+        : 10,
+  );
+  b.declSlots(forms, {4: 2});
+
+  // cmd:83.2097152000.6: string cnt counts UTF-16 code units (surrogate pair = 2).
+  b.assignStr([83, 2097152000], 0);
+  b.execInto(0, [83, 2097152000, 6], [], [], 10);
+  // cmd:83.2097152002.3: string mid with positive and clamped-negative raw starts.
+  b.assignStr([83, 2097152002], 1);
+  b.execInto(
+    1,
+    [83, 2097152002, 3],
+    [...vmPushInt(2), ...vmPushInt(3)],
+    [10, 10],
+    20,
+  );
+  b.execInto(
+    2,
+    [83, 2097152002, 3],
+    [...vmPushInt(-2), ...vmPushInt(4)],
+    [10, 10],
+    20,
+  );
+  // cmd:83.2097152003.2: string left clamps both negative and overlong counts.
+  b.assignStr([83, 2097152003], 2);
+  b.execInto(3, [83, 2097152003, 2], vmPushInt(5), [10], 20);
+  b.execInto(4, [83, 2097152003, 2], vmPushInt(-1), [10], 20);
+  // cmd:83.2097152004.1: declared intlist set-list writes in bounds and drops index 2.
+  b.execInto(
+    5,
+    [83, 2097152004, 1],
+    [...vmPushInt(0), ...vmPushInt(41), ...vmPushInt(42), ...vmPushInt(99)],
+    [10, 10, 10, 10],
+    10,
+  );
+  b.readInto(6, [83, 2097152004, -1, 0]);
+  b.readInto(7, [83, 2097152004, -1, 1]);
+  b.readInto(8, [83, 2097152004, -1, 2]);
+  // cmd:83.2097152005.1: string lower folds ASCII only.
+  b.assignStr([83, 2097152005], 3);
+  b.execInto(9, [83, 2097152005, 1], [], [], 20);
+
+  // Interleave real player router + savepoint capture while locals are live.
+  b.execVoid([74], vmPushStr(4), [20]);
+  b.execVoid([61], vmPushStr(5), [20]);
+  b.execInto(10, [1], [], [], 10);
+  // Mutate live element after capture: saved locals must keep element 0 = 41.
+  b.assignInt([83, 2097152004, -1, 0], 777);
+  b.readInto(11, [83, 2097152004, -1, 0]);
+  b.code.push(0x16);
+
+  const scene = vmScene('lane4_curcall_cmds', b.code, [
+    'ab😀',
+    'あいうえおabc',
+    'Hello World',
+    'AbCあ',
+    'VM Slot Title',
+    'ruby_slot',
+  ]);
+  const {vm, commandPaths} = makePlayerVm(
+    player,
+    {lane4_curcall_cmds: scene},
+    ['lane4_curcall_cmds'],
+  );
+  await vm.run('lane4_curcall_cmds', 0);
+  const got = (slot) => vm.globals.get(`25.-1.${slot}`);
+
+  assert.equal(got(0), 4, 'slot 0 string cnt counts UTF-16 units including surrogate pair');
+  assert.equal(got(1), 'うえお', 'slot 2 string mid(2,3)');
+  assert.equal(got(2), 'あい', 'slot 2 string mid(-2,4) clamps start and end');
+  assert.equal(got(3), 'Hello', 'slot 3 string left(5)');
+  assert.equal(got(4), '', 'slot 3 string left(-1) clamps to empty');
+  assert.equal(got(5), 0, 'slot 4 intlist set-list returns 0');
+  assert.equal(got(6), 41, 'slot 4 set-list wrote element 0');
+  assert.equal(got(7), 42, 'slot 4 set-list wrote element 1');
+  assert.equal(got(8), 0, 'slot 4 set-list dropped element 2 past declared size');
+  assert.equal(got(9), 'abcあ', 'slot 5 string lower folds ASCII only');
+  assert.equal(got(10), 0, 'selpoint command returns success');
+  assert.equal(got(11), 777, 'live slot 4 element 0 overwritten after checkpoint');
+  assert.equal(player.saveTitle, 'VM Slot Title');
+  assert.deepEqual(calls.annotate, ['ruby_slot']);
+  assert.equal(player.selectionSaves.length, 1);
+  const save = player.selectionSaves[0];
+  assert.equal(save.title, 'VM Slot Title');
+  const savedLocals = new Map(save.vm.frames[0].locals);
+  assert.equal(savedLocals.get('83.2097152000'), 'ab😀');
+  assert.equal(savedLocals.get('83.2097152004.-1.0'), 41);
+  assert.equal(savedLocals.get('83.2097152004.-1.1'), 42);
+  assert.equal(savedLocals.get('83.2097152005'), 'AbCあ');
+  assert.ok(commandPaths.includes('74'));
+  assert.ok(commandPaths.includes('61'));
+  assert.ok(commandPaths.includes('1'));
+  assert.equal(
+    commandPaths.some((p) => p.startsWith('83.')),
+    false,
+    'cur_call slot member commands never fall through to host router',
+  );
+});
+
+test('VM cur_call declared scalar locals slots 20 and 24-31 round-trip beside player mask and selection checkpoint (prop:83.2097152020 prop:83.2097152024 prop:83.2097152025 prop:83.2097152026 prop:83.2097152027 prop:83.2097152028 prop:83.2097152029 prop:83.2097152030 prop:83.2097152031)', async () => {
+  const {player, display} = makePlayerHarness();
+  const b = makeBuilder();
+  // 32 declarations: slot 21 is a string filler; 26/29 are string scalars,
+  // all target scalar slots are ints except 26/29.
+  const forms = Array.from({length: 32}, (_, index) =>
+    index === 21 || index === 26 || index === 29 ? 20 : 10,
+  );
+  b.declSlots(forms);
+
+  const targets = [
+    [0, 2097152020, 10],
+    [1, 2097152024, 10],
+    [2, 2097152025, 10],
+    [3, 2097152026, 20],
+    [4, 2097152027, 10],
+    [5, 2097152028, 10],
+    [6, 2097152029, 20],
+    [7, 2097152030, 10],
+    [8, 2097152031, 10],
+  ];
+  for (const [slot, code, form] of targets) b.readInto(slot, [83, code], form);
+  b.assignInt([83, 2097152020], 2020);
+  b.assignInt([83, 2097152024], 2401);
+  b.assignInt([83, 2097152025], -2502);
+  b.assignStr([83, 2097152026], 0);
+  b.assignInt([83, 2097152027], 2707);
+  b.assignInt([83, 2097152028], 2808);
+  b.assignStr([83, 2097152029], 1);
+  b.assignInt([83, 2097152030], 2147483647);
+  b.assignInt([83, 2097152031], -2147483648);
+  for (const [slot, code, form] of targets) b.readInto(9 + slot, [83, code], form);
+
+  // Real router display mask + title state while cur_call locals live.
+  b.execVoid([135, -1, 2, 0], vmPushStr(2), [20]);
+  b.execVoid([74], vmPushStr(3), [20]);
+  b.execInto(18, [1], [], [], 10);
+  b.assignInt([83, 2097152024], 999);
+  b.readInto(19, [83, 2097152024]);
+  b.code.push(0x16);
+
+  const scene = vmScene('lane4_curcall_scalars', b.code, [
+    'twentysix',
+    'twentynine',
+    'mask_scalar',
+    'Scalar Locals Title',
+  ]);
+  const {vm, commandPaths} = makePlayerVm(
+    player,
+    {lane4_curcall_scalars: scene},
+    ['lane4_curcall_scalars'],
+  );
+  await vm.run('lane4_curcall_scalars', 0);
+  const got = (slot) => vm.globals.get(`25.-1.${slot}`);
+
+  assert.deepEqual(
+    targets.map(([slot]) => got(slot)),
+    [0, 0, 0, '', 0, 0, '', 0, 0],
+    'scalar defaults follow declaration forms including string slot 26/29',
+  );
+  assert.deepEqual(
+    targets.map(([slot]) => got(9 + slot)),
+    [2020, 2401, -2502, 'twentysix', 2707, 2808, 'twentynine', 2147483647, -2147483648],
+    'slots 20 and 24-31 round-trip independently',
+  );
+  assert.equal(got(18), 0, 'selpoint succeeds');
+  assert.equal(got(19), 999, 'live slot 24 overwritten after checkpoint');
+  assert.equal(display.objectMasks.get(2)?.name, 'mask_scalar');
+  assert.equal(player.saveTitle, 'Scalar Locals Title');
+  assert.equal(player.selectionSaves.length, 1);
+  const save = player.selectionSaves[0];
+  const savedLocals = new Map(save.vm.frames[0].locals);
+  assert.equal(savedLocals.get('83.2097152020'), 2020);
+  assert.equal(savedLocals.get('83.2097152024'), 2401);
+  assert.equal(savedLocals.get('83.2097152025'), -2502);
+  assert.equal(savedLocals.get('83.2097152026'), 'twentysix');
+  assert.equal(savedLocals.get('83.2097152027'), 2707);
+  assert.equal(savedLocals.get('83.2097152028'), 2808);
+  assert.equal(savedLocals.get('83.2097152029'), 'twentynine');
+  assert.equal(savedLocals.get('83.2097152030'), 2147483647);
+  assert.equal(savedLocals.get('83.2097152031'), -2147483648);
+  assert.equal(
+    commandPaths.some((p) => p.startsWith('83.')),
+    false,
+    'cur_call scalar locals never fall through to host router',
+  );
+});
+
+test('EXCALL raw front group init, order property, system counter reset and system-call query compose with VM property/command dispatch (cmd:65.0.-1.*.6.-1.*.4 prop:65.-1.*.1.6.-1.*.8 cmd:65.6.-1.*.2 cmd:65.12)', async () => {
+  const {player, calls, cmd} = makePlayerHarness();
+  assert.equal(await cmd([65, 4]), 0, 'EXCALL alloc');
+  assert.equal(player.excallAllocated, true);
+  // Start cancel group index 2 (partition group 100002) via raw excall front.
+  assert.equal(await cmd([65, 0, -1, 1, 6, -1, 2, 10], [7]), 0, 'EXCALL front start_cancel');
+  assert.equal(player.activeGroups.has(100002), true);
+  assert.equal(player.cancelGroups.has(100002), true);
+  assert.equal(player.groupCancelSe.get(100002), 7);
+  // Seed retained fields that raw init must clear.
+  player.decisions.set(100002, 123);
+  player.lastGroupResults.set(100002, 1);
+  player.lastGroupActions.set(100002, 55);
+  player.groupHitNos.set(100002, 7);
+  player.groupPushedNos.set(100002, 8);
+
+  const b = makeBuilder();
+  let out = 0;
+  b.assignInt([65, -1, 1, 1, 6, -1, 2, 8], 42);
+  b.readInto(out++, [65, -1, 1, 1, 6, -1, 2, 8]);
+  // Raw front init path 65.0.-1.1... normalizes to stage member 1 group command 4.
+  b.execVoid([65, 0, -1, 1, 6, -1, 2, 4], [], []);
+  b.readInto(out++, [65, -1, 1, 1, 6, -1, 2, 8]);
+  // EXCALL system counter start_real, active, reset, active again, get.
+  b.execInto(out++, [65, 6, -1, 1, 9], [], [], 10);
+  b.execInto(out++, [65, 6, -1, 1, 14], [], [], 10);
+  // 65.12 reports systemCallActive (false outside a system call).
+  b.execInto(out++, [65, 12], [], [], 10);
+  b.code.push(0x16);
+
+  const scene = vmScene('lane4_excall', b.code, []);
+  const {vm, commandPaths} = makePlayerVm(player, {lane4_excall: scene}, ['lane4_excall']);
+  await vm.run('lane4_excall', 0);
+  const got = (slot) => vm.globals.get(`25.-1.${slot}`);
+
+  assert.equal(
+    got(0),
+    42,
+    'order property 65.-1.*.1.6.-1.*.8 stores through object-properties after stagePath',
+  );
+  assert.equal(player.groupProps.has('65.1.6.-1.2.8'), false, 'raw init cleared order prop');
+  assert.equal(got(1), 0, 'order property reads 0 after raw init');
+  assert.equal(player.activeGroups.has(100002), false, 'raw init clears active group');
+  assert.equal(player.cancelGroups.has(100002), false);
+  assert.equal(player.groupCancelSe.has(100002), false);
+  assert.equal(player.decisions.has(100002), false);
+  assert.equal(player.lastGroupResults.has(100002), false);
+  assert.equal(player.lastGroupActions.has(100002), false);
+  assert.equal(player.groupHitNos.has(100002), false);
+  assert.equal(player.groupPushedNos.has(100002), false);
+  assert.equal(
+    calls.syncButtonGroups.at(-1).includes(100002),
+    false,
+    'display sync reflects cleared active groups',
+  );
+  assert.equal(got(2), 0, 'start_real returns 0');
+  assert.equal(player.systemCounters.has(1), true, 'EXCALL counter 1 started');
+  assert.equal(got(3), 1, 'counter check_active after start');
+  assert.equal(got(4), 0, '65.12 reports systemCallActive false');
+
+  // Reset the same EXCALL system counter (operation 2) and observe it cleared.
+  assert.equal(await cmd([65, 6, -1, 1, 2]), 0, 'counter reset op 2 returns 0');
+  assert.equal(player.systemCounters.has(1), false, 'reset deletes EXCALL counter');
+  assert.equal(await cmd([65, 6, -1, 1, 14]), 0, 'check_active after reset');
+  assert.equal(await cmd([65, 6, -1, 1, 1]), 0, 'get after reset');
+  assert.equal(player.systemCallDepth, 0);
+
+  // Inside a system call the same query differs from excallAllocated.
+  player.systemCallDepth = 1;
+  const b2 = makeBuilder();
+  b2.execInto(0, [65, 12], [], [], 10);
+  b2.code.push(0x16);
+  const scene2 = vmScene('lane4_excall_syscall', b2.code, []);
+  const run2 = makePlayerVm(player, {lane4_excall_syscall: scene2}, ['lane4_excall_syscall']);
+  await run2.vm.run('lane4_excall_syscall', 0);
+  assert.equal(run2.vm.globals.get('25.-1.0'), 1, '65.12 reports systemCallActive true');
+  player.systemCallDepth = 0;
+  assert.ok(commandPaths.includes('65.12'));
+});
+
+test('SE stop, history clear, scene counter start, savepoint query, message slide and mode-5 capture compose through player, audio, backlog and display state (cmd:45.7 cmd:118 cmd:40.-1.*.3 cmd:112 cmd:120 cmd:164)', async (t) => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const {player, display, calls, config, cmd} = makePlayerHarness({
+    'TWITTER.OVERLAP_IMAGE': '"overlay.png"',
+  });
+
+  // cmd:45.7 SE stop fade forms: default 100ms, explicit, negative clamp,
+  // and named-only argument staying non-positional.
+  const stops = [];
+  player.audio.stop = (channel, fade) => stops.push([channel, fade]);
+  assert.equal(await cmd([45, 7]), 0);
+  assert.equal(await cmd([45, 7], [250]), 0);
+  assert.equal(await cmd([45, 7], [-15]), 0);
+  assert.equal(
+    await player.command({path: [45, 7], args: [5], named: [0], scene: 'main', line: 1}),
+    0,
+  );
+  assert.deepEqual(stops, [
+    ['se', 100],
+    ['se', 250],
+    ['se', 0],
+    ['se', 100],
+  ]);
+
+  // cmd:118 clears real backlog entries, historyNext and the current point.
+  player.backlog.length = 0;
+  assert.equal(await cmd([114], ['one.png', 3]), 0);
+  assert.equal(await cmd([114], ['two.png', 4]), 0);
+  player.historyNext = true;
+  player.msgbackCurrentPoint = {scene: 'main', line: 9};
+  assert.equal(player.backlog.length, 2);
+  assert.equal(await cmd([118]), 0);
+  assert.equal(player.backlog.length, 0);
+  assert.equal(player.historyNext, false);
+  assert.equal(player.msgbackCurrentPoint, undefined);
+  assert.equal(await cmd([114], ['after.png']), 0);
+  assert.equal(player.backlog.length, 1);
+
+  // cmd:40.-1.*.3 starts the scene counter at zero; get/check_value observe it.
+  assert.equal(player.sceneCounters.has(0), false);
+  assert.equal(await cmd([40, -1, 0, 3]), 0);
+  assert.deepEqual(player.sceneCounters.get(0), {start: 1000, from: 0});
+  now = 1400;
+  assert.equal(await cmd([40, -1, 0, 1]), 400);
+  assert.equal(await cmd([40, -1, 0, 7], [350]), 1);
+  assert.equal(await cmd([40, -1, 0, 7], [500]), 0);
+
+  // cmd:112 savepoint presence interacts with capture (80) and free (113).
+  assert.equal(await cmd([112]), 0);
+  player.savePoint = {title: 'saved'};
+  assert.equal(await cmd([112]), 1);
+  assert.equal(await cmd([80]), 0);
+  assert.equal(player.savePoint.thumbnail, 'thumb-url');
+  assert.equal(await cmd([112]), 1);
+  assert.equal(await cmd([113]), 0);
+  assert.equal(player.savePoint, undefined);
+  assert.equal(await cmd([112]), 0);
+
+  // cmd:120 message slide is forced to 0 when animations are disabled or
+  // CONFIG.NO_MWND_ANIME.ONOFF is enabled.
+  const slides = [];
+  display.setMessageSlide = (value) => slides.push(value);
+  assert.equal(await cmd([120], [250]), 0);
+  player.scriptMessageAnimationsDisabled = true;
+  assert.equal(await cmd([120], [300]), 0);
+  player.scriptMessageAnimationsDisabled = false;
+  config.set('CONFIG.NO_MWND_ANIME.ONOFF', '1');
+  assert.equal(await cmd([120], [180]), 0);
+  assert.deepEqual(slides, [250, 0, 0]);
+
+  // cmd:164 renders dirty objects then captures with the configured overlay.
+  const captureCalls = [];
+  const captureBytes = Uint8Array.from([1, 2, 3]);
+  display.capturePng = async (x, y, options) => {
+    captureCalls.push([x, y, options]);
+    return captureBytes;
+  };
+  player.objectsDirty = true;
+  calls.renderObjects = 0;
+  assert.equal(await cmd([164]), 0);
+  assert.equal(calls.renderObjects, 1, 'dirty objects render before mode-5 capture');
+  assert.deepEqual(captureCalls, [[0, 0, {overlay: 'overlay.png'}]]);
+  assert.equal(player.shareCapture, captureBytes);
+  assert.equal(await cmd([165]), 0);
+  assert.equal(player.shareCapture, undefined);
+});
