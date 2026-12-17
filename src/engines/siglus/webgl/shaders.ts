@@ -345,6 +345,11 @@ function blendState(
  * NORMAL = ONE/INVSRCALPHA, ADD/REVSUBTRACT = ONE/ONE,
  * MULTIPLY = ZERO/SRCCOLOR (dstA*srcA), SCREEN = ONE/INVSRCCOLOR
  * (srcA + dstA*(1-srcA)).
+ * MULTIPLY's RGB factors only multiply by the source colour, so a
+ * straight-alpha source must have its RGB lerped toward white by its
+ * coverage alpha (`mix(vec3(1.0), rgb, a)`) in the fragment shader
+ * before these factors run; otherwise every texel with alpha > 0 would
+ * paint full-strength `dst*src.rgb` instead of fading out to a no-op.
  */
 export const SIGLUS_BLEND_GL_STATES: Readonly<Record<SiglusBlendMode, SiglusBlendGlState>> =
   Object.freeze({
@@ -489,6 +494,7 @@ export const SIGLUS_SHADER_UNIFORMS: readonly SiglusShaderUniform[] = Object.fre
   {name: 'uAlphaTest', glslType: 'bool'},
   {name: 'uAlphaRef', glslType: 'float'},
   {name: 'uUnpremultiply', glslType: 'bool'},
+  {name: 'uMultiply', glslType: 'bool'},
 ]);
 
 /** GLSL ES 3.00 vertex shader: stage-space position + uv + diffuse colour. */
@@ -516,7 +522,9 @@ void main() {
  * tonecurve LUT (mono mix, then per-channel 256-entry lookup, alpha
  * retained) -> mask alpha -> alpha test (native defaults: enabled,
  * ref 1/255, GREATEREQUAL — see header). Output is straight alpha;
- * blending is GL state (SIGLUS_BLEND_GL_STATES), not shader math.
+ * blending is GL state (SIGLUS_BLEND_GL_STATES), except `uMultiply`
+ * pre-lerps RGB toward white by coverage alpha so the native
+ * ZERO/SRCCOLOR MULTIPLY factors fade out with source alpha.
  */
 export const SIGLUS_FRAGMENT_SHADER_SOURCE = `#version 300 es
 precision highp float;
@@ -538,6 +546,7 @@ uniform vec2 uMaskUvOffset;
 uniform bool uAlphaTest;
 uniform float uAlphaRef;
 uniform bool uUnpremultiply;
+uniform bool uMultiply;
 in vec2 vUv;
 in vec4 vColor;
 out vec4 outColor;
@@ -579,6 +588,7 @@ void main() {
   }
   color.a = alpha;
   if (uUnpremultiply && color.a > 0.0) color.rgb /= color.a;
+  if (uMultiply) color.rgb = mix(vec3(1.0), color.rgb, color.a);
   if (uAlphaTest && color.a < uAlphaRef) discard;
   outColor = color;
 }
@@ -785,7 +795,33 @@ export function siglusBlendPixel(
   src: SiglusByte4,
   mode: SiglusBlendMode | number,
 ): SiglusByte4 {
+  return siglusBlendChannels(dst, src, siglusBlendGlState(mode), false);
+}
+
+/**
+ * Full-pipeline sprite blend oracle: the fragment shader's straight-alpha
+ * coverage adjustment followed by the native blend factors. MULTIPLY's
+ * native ZERO/SRCCOLOR factors only read RGB, so the shader pre-lerps
+ * straight RGB toward white by coverage alpha (`mix(vec3(1.0), rgb, a)`)
+ * before multiplying; alpha 0 is a no-op and partial alpha scales the
+ * multiply toward the destination, matching CSS mix-blend-mode multiply.
+ * Other modes are identical to `siglusBlendPixel`.
+ */
+export function siglusBlendCoveragePixel(
+  dst: SiglusByte4,
+  src: SiglusByte4,
+  mode: SiglusBlendMode | number,
+): SiglusByte4 {
   const state = siglusBlendGlState(mode);
+  return siglusBlendChannels(dst, src, state, state.mode === 'MULTIPLY');
+}
+
+function siglusBlendChannels(
+  dst: SiglusByte4,
+  src: SiglusByte4,
+  state: SiglusBlendGlState,
+  multiplyCoverage: boolean,
+): SiglusByte4 {
   const factor = (glEnum: number, srcF: number, dstF: number, srcA: number): number => {
     switch (glEnum) {
       case GL_ZERO:
@@ -806,7 +842,10 @@ export function siglusBlendPixel(
   };
   const srcA = src[3] / 255;
   const channel = (ch: number, srcEnum: number, dstEnum: number, equation: number): number => {
-    const s = src[ch]! / 255;
+    const raw = src[ch]! / 255;
+    // MULTIPLY's coverage pre-lerp only applies to RGB; alpha keeps the
+    // native ZERO/SRCCOLOR coverage factors.
+    const s = multiplyCoverage && ch < 3 ? 1 + (raw - 1) * srcA : raw;
     const d = dst[ch]! / 255;
     const sf = factor(srcEnum, s, d, srcA);
     const df = factor(dstEnum, s, d, srcA);

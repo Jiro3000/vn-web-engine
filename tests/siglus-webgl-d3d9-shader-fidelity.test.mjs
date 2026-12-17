@@ -626,8 +626,10 @@ test('composer mock GL: nested FBOs unpremultiply on resolve, coverage alpha, tr
   const tex = texRef(gl);
   // Setup uploads the new identity uniform.
   assert.equal(gl.uniformValues.get('uUnpremultiply'), 0);
+  assert.equal(gl.uniformValues.get('uMultiply'), 0);
   assert.ok(SIGLUS_FRAGMENT_SHADER_SOURCE.includes('if (uUnpremultiply && color.a > 0.0) color.rgb /= color.a;'));
   assert.ok(SIGLUS_SHADER_UNIFORMS.some((u) => u.name === 'uUnpremultiply' && u.glslType === 'bool'));
+  assert.ok(SIGLUS_SHADER_UNIFORMS.some((u) => u.name === 'uMultiply' && u.glslType === 'bool'));
   comp.beginFrame(100, 50);
   assert.ok(gl.disabledCaps.includes(gl.CULL_FACE), 'flipped/3D-tilted quads cannot be culled');
   assert.ok(gl.disabledCaps.includes(gl.DEPTH_TEST), 'painter-ordered stage disables depth');
@@ -637,6 +639,7 @@ test('composer mock GL: nested FBOs unpremultiply on resolve, coverage alpha, tr
   assert.deepEqual(direct.blendFunc, [0x0302, 0x0303, 0x0001, 0x0303], 'canvas NORMAL factors');
   assert.deepEqual(direct.blendEquation, [0x8006, 0x8006]);
   assert.equal(direct.uniforms.uUnpremultiply, 0);
+  assert.equal(direct.uniforms.uMultiply, 0);
 
   // Nested dst_clip groups: both group quad draws and resolves use
   // coverage alpha; clears are transparent black; resolves unpremultiply.
@@ -659,11 +662,17 @@ test('composer mock GL: nested FBOs unpremultiply on resolve, coverage alpha, tr
   assert.deepEqual(groupDraws[1].blendFunc, [0x0302, 0x0001, 0x0001, 0x0001]);
   assert.deepEqual(groupDraws[2].blendFunc, [0x0000, 0x0300, 0x0000, 0x0300]);
   assert.ok(groupDraws.every((d) => d.uniforms.uUnpremultiply === 0));
+  assert.deepEqual(
+    groupDraws.map((d) => d.uniforms.uMultiply),
+    [0, 0, 1],
+    'only the MULTIPLY draw sets the shader coverage-lerp uniform',
+  );
   const resolves = gl.draws.filter((d) => d.uniforms.uUnpremultiply === 1);
   assert.equal(resolves.length, 2, 'inner + outer group resolve both unpremultiply');
   for (const resolve of resolves) {
     assert.deepEqual(resolve.blendFunc, [0x0302, 0x0303, 0x0001, 0x0303]);
     assert.deepEqual(resolve.blendEquation, [0x8006, 0x8006]);
+    assert.equal(resolve.uniforms.uMultiply, 0);
   }
   // Inner resolve targets outer FBO, outer resolve targets canvas.
   assert.notEqual(resolves[0].target, null);

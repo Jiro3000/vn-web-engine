@@ -515,7 +515,7 @@ async function pageMain(fixture, _options) {
     const spriteTexel = (sx, sy) => texelOf(fixture.sprite.data, 32, sx, sy);
     const shadeExpected = (texel, shadeInput, clear, blendMode = 'NORMAL') => {
       const shaded = shaders.siglusShadePixel({texel, ...shadeInput});
-      return shaded ? shaders.siglusBlendPixel(clear, shaded, blendMode) : [...clear];
+      return shaded ? shaders.siglusBlendCoveragePixel(clear, shaded, blendMode) : [...clear];
     };
 
     // --- 2. 0xa83fa0 stage chain (mono/reverse/bright/dark/tint/adds) -------

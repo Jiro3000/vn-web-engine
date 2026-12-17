@@ -1574,6 +1574,7 @@ export class SiglusWebGl2Compositor {
     gl.uniform1f(this.loc('uToneMono'), state.toneMono);
     gl.uniform1i(this.loc('uMaskEnabled'), state.maskTexture ? 1 : 0);
     gl.uniform1i(this.loc('uUnpremultiply'), state.unpremultiply ? 1 : 0);
+    gl.uniform1i(this.loc('uMultiply'), state.blend.mode === 'MULTIPLY' ? 1 : 0);
     gl.uniform2f(this.loc('uMaskUvScale'), state.maskScale[0]!, state.maskScale[1]!);
     gl.uniform2f(this.loc('uMaskUvOffset'), state.maskOffset[0]!, state.maskOffset[1]!);
     gl.uniformMatrix4fv(
@@ -1816,6 +1817,7 @@ export class SiglusWebGl2Compositor {
     gl.uniform1i(this.loc('uAlphaTest'), 1);
     gl.uniform1f(this.loc('uAlphaRef'), 1 / 255);
     gl.uniform1i(this.loc('uUnpremultiply'), 0);
+    gl.uniform1i(this.loc('uMultiply'), 0);
 
     const vao = gl.createVertexArray();
     if (!vao) throw new Error('Siglus compositor VAO allocation failed');
