@@ -1157,4 +1157,239 @@ export const W2_LANE3_MUTANTS = [
     target: 'if (operation === 1) return Number(enabled);',
     replacement: 'if (operation === 1) return Number(exists);',
   },
+  // Wave 2 Lane 3 slice 6 semantic mutants (syscom-commands.ts, syscom-state.ts)
+  {
+    id: 'w2l3s6.syscom-228-select-oldest',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.228 syscom return_to_sel selects the oldest selection checkpoint instead of the newest',
+    target: 'const target = state.selectionSaves.at(-1);\n    if (!target) return 0;',
+    replacement: 'const target = state.selectionSaves[0];\n    if (!target) return 0;',
+  },
+  {
+    id: 'w2l3s6.syscom-235-return-menu-sound-id',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.235 syscom return_to_menu plays SE.005 instead of SE.006',
+    target: 'if (n(1)) await playSystemSoundOf(state, 6);',
+    replacement: 'if (n(1)) await playSystemSoundOf(state, 5);',
+  },
+  {
+    id: 'w2l3s6.syscom-241-return-menu-table-shift',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.241 syscom menu table shifts RETURN_MENU off the member 241 availability check',
+    target: 'RETURN_MENU: 237,',
+    replacement: 'RETURN_MENU: 236,',
+  },
+  {
+    id: 'w2l3s6.syscom-251-save-set-enable-shift',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.251 syscom SAVE menu table shifts set-enable off member 251',
+    target: 'SAVE: 251,',
+    replacement: 'SAVE: 250,',
+  },
+  {
+    id: 'w2l3s6.syscom-252-save-get-enable-shift',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.252 syscom SAVE menu table shifts get-enable off member 252',
+    target: 'SAVE: 251,',
+    replacement: 'SAVE: 252,',
+  },
+  {
+    id: 'w2l3s6.syscom-258-load-set-enable-shift',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.258 syscom LOAD menu table shifts set-enable off member 258',
+    target: 'LOAD: 258,',
+    replacement: 'LOAD: 257,',
+  },
+  {
+    id: 'w2l3s6.syscom-259-load-get-enable-shift',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.259 syscom LOAD menu table shifts get-enable off member 259',
+    target: 'LOAD: 258,',
+    replacement: 'LOAD: 259,',
+  },
+  {
+    id: 'w2l3s6.syscom-263-mov-set-reset-swap',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.263 syscom MOV volume set/reset opcodes are swapped',
+    target: "['MOV', 263, 264, 265],",
+    replacement: "['MOV', 264, 263, 265],",
+  },
+  {
+    id: 'w2l3s6.syscom-269-end-load-flags-swapped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.269 syscom end_load swaps the sound and wipe flag arguments',
+    target:
+      '    state.pendingLoadSound = Boolean(n(1));\n' +
+      '    state.pendingLoadWipe = args.length >= 3 && Boolean(n(2));\n' +
+      '    if (state.systemCallActive) {\n' +
+      '      state.selectedSave = endSave;',
+    replacement:
+      '    state.pendingLoadSound = Boolean(n(2));\n' +
+      '    state.pendingLoadWipe = args.length >= 3 && Boolean(n(1));\n' +
+      '    if (state.systemCallActive) {\n' +
+      '      state.selectedSave = endSave;',
+  },
+  {
+    id: 'w2l3s6.syscom-271-end-save-sound-id',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.271 syscom end_save plays SE.005 instead of SE.004',
+    target: 'if (n(1)) await playSystemSoundOf(state, 4);',
+    replacement: 'if (n(1)) await playSystemSoundOf(state, 5);',
+  },
+  {
+    id: 'w2l3s6.syscom-28-koe-getter-shift',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.28 syscom KOE volume getter loses member 28',
+    target: "['KOE', 26, 27, 28],",
+    replacement: "['KOE', 26, 27, 27],",
+  },
+  {
+    id: 'w2l3s6.syscom-284-font-name-default',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.284 syscom font name getter returns the Gameexe default instead of the current font',
+    target: 'if (member === 284) return state.messageFont.name;',
+    replacement: 'if (member === 284) return state.defaultMessageFont.name;',
+  },
+  {
+    id: 'w2l3s6.syscom-29-pcm-set-reset-swap',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.29 syscom PCM volume set/reset opcodes are swapped',
+    target: "['PCM', 29, 30, 31],",
+    replacement: "['PCM', 30, 29, 31],",
+  },
+  {
+    id: 'w2l3s6.syscom-298-font-bold-reset-zero',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.298 syscom font bold reset forces false instead of the Gameexe default',
+    target: 'state.messageFont.bold = state.defaultMessageFont.bold;',
+    replacement: 'state.messageFont.bold = false;',
+  },
+  {
+    id: 'w2l3s6.syscom-299-font-shadow-reset-zero',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.299 syscom font shadow reset forces 0 instead of the Gameexe default',
+    target: 'state.messageFont.shadow = state.defaultMessageFont.shadow;',
+    replacement: 'state.messageFont.shadow = 0;',
+  },
+  {
+    id: 'w2l3s6.syscom-30-pcm-reset-get-swap',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.30 syscom PCM volume reset/get opcodes are swapped',
+    target: "['PCM', 29, 30, 31],",
+    replacement: "['PCM', 29, 31, 30],",
+  },
+  {
+    id: 'w2l3s6.syscom-300-local-switch-bound',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.300 syscom local extra switch setter rejects valid index 3',
+    target:
+      'if (idx >= 0 && idx <= 3) state.localExtraSwitches.set(idx, Number(Boolean(n(1))));',
+    replacement:
+      'if (idx >= 0 && idx <= 2) state.localExtraSwitches.set(idx, Number(Boolean(n(1))));',
+  },
+  {
+    id: 'w2l3s6.syscom-301-local-switch-default-field',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.301 syscom local extra switch getter reads the exist field instead of default_onoff',
+    target: 'return state.localExtraSwitches.get(idx) ?? cfgField(2);',
+    replacement: 'return state.localExtraSwitches.get(idx) ?? cfgField(0);',
+  },
+  {
+    id: 'w2l3s6.syscom-31-pcm-getter-shift',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.31 syscom PCM volume getter loses member 31',
+    target: "['PCM', 29, 30, 31],",
+    replacement: "['PCM', 29, 30, 25],",
+  },
+  {
+    id: 'w2l3s6.syscom-310-msgbk-current-point-dropped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.310 syscom msg_back_load does not update the current history point on load',
+    target:
+      '      if (state.historyTargetPoint !== undefined) {\n' +
+      '        state.msgbackCurrentPoint = state.historyTargetPoint;\n' +
+      '      }',
+    replacement:
+      '      if (state.historyTargetPoint !== undefined) {\n' +
+      '        void state.msgbackCurrentPoint;\n' +
+      '      }',
+  },
+  {
+    id: 'w2l3s6.syscom-316-capture-xy-swapped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.316 syscom capture passes swapped x/y coordinates to display.capturePng',
+    target: 'state.captureBuffer = await state.display.capturePng(n(0) | 0, n(1) | 0, {',
+    replacement: 'state.captureBuffer = await state.display.capturePng(n(1) | 0, n(0) | 0, {',
+  },
+  {
+    id: 'w2l3s6.syscom-32-se-set-reset-swap',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.32 syscom SE volume set/reset opcodes are swapped',
+    target: "['SE', 32, 33, 34],",
+    replacement: "['SE', 33, 32, 34],",
+  },
+  {
+    id: 'w2l3s6.syscom-33-se-reset-get-swap',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.33 syscom SE volume reset/get opcodes are swapped',
+    target: "['SE', 32, 33, 34],",
+    replacement: "['SE', 32, 34, 33],",
+  },
+  {
+    id: 'w2l3s6.syscom-4-fullscreen-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.4 syscom fullscreen setter maps arg 1 to windowed and arg 0 to fullscreen',
+    target: 'state.screenSettings.fullscreen = arg === 1;',
+    replacement: 'state.screenSettings.fullscreen = arg === 0;',
+  },
+  {
+    id: 'w2l3s6.syscom-52-autowait-reset-clamp',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.52 syscom auto-character-wait reset clamps with the 5000ms minimum-wait limit',
+    target:
+      '        Math.min(\n' +
+      '          playbackLimits.autoCharacterWait,\n' +
+      '          member === 51 ? n(0) : state.playbackDefaults.autoCharacterWait,\n' +
+      '        ),',
+    replacement:
+      '        Math.min(\n' +
+      '          playbackLimits.autoMinimumWait,\n' +
+      '          member === 51 ? n(0) : state.playbackDefaults.autoCharacterWait,\n' +
+      '        ),',
+  },
 ];

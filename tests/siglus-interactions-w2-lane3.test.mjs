@@ -2479,3 +2479,434 @@ test('syscom extra switches, voice speed, BGM mix and chrkoe (cmd:63.14 cmd:63.1
   assert.equal(await cmd(player, [63, 187], [2]), 0);
   assert.equal(await cmd(player, [63, 188], [2]), 255);
 });
+
+// Wave 2 Lane 3 slice 6: syscom menu/return/end-save flows compose save slots,
+// confirm prompts, selection/history stacks and host-scene transitions.
+test('syscom menu/return/end-save flows (cmd:63.228 cmd:63.235 cmd:63.241 cmd:63.251 cmd:63.252 cmd:63.258 cmd:63.259 cmd:63.269 cmd:63.271 cmd:63.310) compose save slots, confirm prompts, selection/history stacks and host-scene returns', async () => {
+  const {player, config} = makePlayer({'END_SAVE.CNT': '1'});
+  const sounds = [];
+  player.playSystemSound = async (id) => {
+    sounds.push(id);
+  };
+  const loaded = [];
+  player.loadSave = (save) => {
+    loaded.push(save);
+  };
+  const hostReturns = [];
+  player.vm.returnFromHostScene = () => {
+    hostReturns.push('return');
+  };
+
+  // SAVE enable get/set (252 / 251) and LOAD enable get/set (259 / 258)
+  // route through the shared five-member syscom menu table.
+  assert.equal(await cmd(player, [63, 252]), 1, 'SAVE enable defaults on');
+  assert.equal(await cmd(player, [63, 251], [0]), 0);
+  assert.equal(await cmd(player, [63, 252]), 0, 'SAVE enable cleared');
+  assert.equal(await cmd(player, [63, 259]), 1, 'LOAD enable defaults on');
+  assert.equal(await cmd(player, [63, 258], [0]), 0);
+  assert.equal(await cmd(player, [63, 259]), 0, 'LOAD enable cleared');
+  assert.equal(await cmd(player, [63, 251], [1]), 0);
+  assert.equal(await cmd(player, [63, 252]), 1);
+  assert.equal(await cmd(player, [63, 258], [1]), 0);
+  assert.equal(await cmd(player, [63, 259]), 1);
+  // Clearing SAVE enable must not disturb the independently stored LOAD flag.
+  assert.equal(await cmd(player, [63, 251], [0]), 0);
+  assert.equal(await cmd(player, [63, 252]), 0);
+  assert.equal(await cmd(player, [63, 259]), 1);
+  assert.equal(await cmd(player, [63, 251], [1]), 0);
+  assert.equal(await cmd(player, [63, 252]), 1);
+
+  // RETURN_MENU availability check (241) requires exist && enable (237 / 239).
+  assert.equal(await cmd(player, [63, 241]), 1);
+  assert.equal(await cmd(player, [63, 237], [0]), 0);
+  assert.equal(await cmd(player, [63, 241]), 0);
+  assert.equal(await cmd(player, [63, 237], [1]), 0);
+  assert.equal(await cmd(player, [63, 241]), 1);
+  assert.equal(await cmd(player, [63, 239], [0]), 0);
+  assert.equal(await cmd(player, [63, 241]), 0);
+  assert.equal(await cmd(player, [63, 239], [1]), 0);
+  assert.equal(await cmd(player, [63, 241]), 1);
+
+  // end_save (271) writes the end slot, plays SE.004 and honors overwrite
+  // confirmation before replacing the existing end save.
+  player.savePoint = {
+    version: 1,
+    title: 'EndTarget',
+    timestamp: 1000,
+    customValues: [4, 5],
+  };
+  sounds.length = 0;
+  assert.equal(await cmd(player, [63, 271], [0, 1]), 1);
+  assert.equal(player.endSaves.get(0)?.title, 'EndTarget');
+  assert.ok((player.endSaves.get(0)?.timestamp ?? 0) > 0);
+  assert.deepEqual(sounds, [4]);
+  const priorEnd = {...player.endSaves.get(0)};
+  player.savePoint = {version: 1, title: 'Replacement', timestamp: 2000};
+  player.saveOverwriteConfirm = async () => false;
+  sounds.length = 0;
+  assert.equal(await cmd(player, [63, 271], [1, 1]), 0);
+  assert.equal(player.endSaves.get(0)?.title, 'EndTarget');
+  assert.equal(player.endSaves.get(0)?.timestamp, priorEnd.timestamp);
+  assert.deepEqual(sounds, []);
+  player.saveOverwriteConfirm = async () => true;
+  assert.equal(await cmd(player, [63, 271], [1, 1]), 1);
+  assert.equal(player.endSaves.get(0)?.title, 'Replacement');
+
+  // end_load (269) confirm decline preserves flags, then host load sets
+  // sound/wipe from args[1]/args[2] and returns the end save to the VM.
+  player.systemCallDepth = 1;
+  player.pendingLoadSound = false;
+  player.pendingLoadWipe = false;
+  player.loadConfirm = async () => false;
+  hostReturns.length = 0;
+  assert.equal(await cmd(player, [63, 269], [1, 1, 1]), 0);
+  assert.equal(player.pendingLoadSound, false);
+  assert.equal(player.pendingLoadWipe, false);
+  assert.equal(hostReturns.length, 0);
+  player.loadConfirm = async () => true;
+  assert.equal(await cmd(player, [63, 269], [0, 1, 0]), 0);
+  assert.equal(player.pendingLoadSound, true);
+  assert.equal(player.pendingLoadWipe, false);
+  assert.equal(player.selectedSave?.title, 'Replacement');
+  assert.equal(hostReturns.length, 1);
+  // Direct (non-host-scene) load dispatches through player.loadSave.
+  player.systemCallDepth = 0;
+  loaded.length = 0;
+  assert.equal(await cmd(player, [63, 269], [0, 0, 1]), 0);
+  assert.equal(loaded.at(-1)?.title, 'Replacement');
+  assert.equal(player.pendingLoadSound, false);
+  assert.equal(player.pendingLoadWipe, true);
+  // END_SAVE.CNT=0 disables both end_save (271) and end_load (269).
+  const endCount = config.get('END_SAVE.CNT');
+  config.set('END_SAVE.CNT', '0');
+  hostReturns.length = 0;
+  assert.equal(await cmd(player, [63, 269], [0, 1, 1]), 0);
+  assert.equal(hostReturns.length, 0);
+  assert.equal(await cmd(player, [63, 271], [0, 0]), 0);
+  config.set('END_SAVE.CNT', endCount);
+
+  // return_sel (228) declines without popping, then pops the newest
+  // selection checkpoint, plays SE.007 and returns it to the host scene.
+  const selA = {version: 1, title: 'SelA', timestamp: 10};
+  const selB = {version: 1, title: 'SelB', timestamp: 20};
+  player.selectionSaves = [selA, selB];
+  player.systemCallDepth = 1;
+  player.returnSelConfirm = async () => false;
+  sounds.length = 0;
+  hostReturns.length = 0;
+  player.pendingLoadWipe = false;
+  assert.equal(await cmd(player, [63, 228], [1, 1, 1]), 0);
+  assert.deepEqual(player.selectionSaves, [selA, selB]);
+  assert.deepEqual(sounds, []);
+  assert.equal(hostReturns.length, 0);
+  player.returnSelConfirm = async () => true;
+  assert.equal(await cmd(player, [63, 228], [1, 1, 0]), 0);
+  assert.deepEqual(player.selectionSaves, [selA]);
+  assert.equal(player.selectedSave?.title, 'SelB');
+  assert.deepEqual(sounds, [7]);
+  assert.equal(player.pendingLoadWipe, false);
+  assert.equal(hostReturns.length, 1);
+  sounds.length = 0;
+  assert.equal(await cmd(player, [63, 228], [0, 0, 1]), 0);
+  assert.deepEqual(player.selectionSaves, []);
+  assert.equal(player.selectedSave?.title, 'SelA');
+  assert.equal(player.pendingLoadWipe, true);
+  assert.deepEqual(sounds, []);
+  assert.equal(hostReturns.length, 2);
+  assert.equal(await cmd(player, [63, 228], [0, 1, 1]), 0, 'empty selection stack');
+  assert.equal(hostReturns.length, 2);
+
+  // msg_back_load (310): same-point no-op, confirm decline, then history
+  // load updates the current point, sets load flags and selects the snapshot.
+  const hist = {version: 1, title: 'HistTarget', timestamp: 30};
+  const pointNext = {scene: 'main', line: 9};
+  const pointNow = {scene: 'main', line: 3};
+  player.historyTarget = hist;
+  player.historyTargetPoint = pointNext;
+  player.msgbackCurrentPoint = pointNow;
+  player.systemCallDepth = 1;
+  player.pendingLoadSound = false;
+  player.pendingLoadWipe = false;
+  player.loadConfirm = async () => false;
+  hostReturns.length = 0;
+  assert.equal(await cmd(player, [63, 310], [1, 1, 1]), 1);
+  assert.equal(player.pendingLoadSound, false);
+  assert.equal(player.pendingLoadWipe, false);
+  assert.equal(player.msgbackCurrentPoint, pointNow);
+  assert.equal(hostReturns.length, 0);
+  player.loadConfirm = async () => true;
+  assert.equal(await cmd(player, [63, 310], [0, 1, 0]), 1);
+  assert.equal(player.pendingLoadSound, true);
+  assert.equal(player.pendingLoadWipe, false);
+  assert.equal(player.msgbackCurrentPoint, pointNext);
+  assert.equal(player.selectedSave?.title, 'HistTarget');
+  assert.equal(hostReturns.length, 1);
+  player.pendingLoadSound = false;
+  player.historyTargetPoint = pointNext;
+  player.msgbackCurrentPoint = pointNext;
+  assert.equal(await cmd(player, [63, 310], [0, 1, 1]), 1);
+  assert.equal(player.pendingLoadSound, false);
+  assert.equal(player.pendingLoadWipe, false);
+  assert.equal(hostReturns.length, 1);
+  player.historyTarget = undefined;
+  assert.equal(await cmd(player, [63, 310], [0, 0, 0]), 0);
+
+  // return_to_menu (235) decline preserves live state; acceptance plays
+  // SE.006, clears pcm events/frame actions/button calls/menu gates, releases
+  // system objects and returns the VM to the menu.
+  let cancelled = 0;
+  player.pcmEvents = new Map([[9, {cancel: () => cancelled++}]]);
+  player.frameActions = new Map([['fa', {path: [63]}]]);
+  player.frameActionCounters = new Map([['fa', 1]]);
+  player.pendingButtonCalls = [{scene: 'main', command: 'btn'}];
+  player.activeGroups = new Set([1]);
+  player.timeStopped = true;
+  player.userMessageHidden = true;
+  player.readSkipEnabled = true;
+  player.autoSkipEnabled = true;
+  player.autoEnabled = true;
+  player.pendingLoadWipe = false;
+  player.savePoint = {version: 1, title: 'Point'};
+  let released = 0;
+  player.releaseSystemObjects = async () => {
+    released++;
+  };
+  let menuReturns = 0;
+  player.vm.returnToMenu = () => {
+    menuReturns++;
+  };
+  player.returnMenuConfirm = async () => false;
+  sounds.length = 0;
+  assert.equal(await cmd(player, [63, 235], [1, 1, 1]), 0);
+  assert.equal(cancelled, 0);
+  assert.equal(player.pcmEvents.size, 1);
+  assert.equal(released, 0);
+  assert.equal(menuReturns, 0);
+  assert.equal(sounds.length, 0);
+  player.returnMenuConfirm = async () => true;
+  await cmd(player, [63, 235], [1, 1, 0]);
+  assert.equal(cancelled, 1);
+  assert.equal(player.pcmEvents.size, 0);
+  assert.equal(player.frameActions.size, 0);
+  assert.equal(player.frameActionCounters.size, 0);
+  assert.equal(player.pendingButtonCalls.length, 0);
+  assert.equal(player.activeGroups.size, 0);
+  assert.equal(player.readSkipEnabled, false);
+  assert.equal(player.autoSkipEnabled, false);
+  assert.equal(player.autoEnabled, false);
+  assert.equal(player.userMessageHidden, false);
+  assert.equal(player.timeStopped, false);
+  assert.equal(player.savePoint, undefined);
+  assert.equal(released, 1);
+  assert.equal(menuReturns, 1);
+  assert.deepEqual(sounds, [6]);
+  assert.equal(player.pendingLoadWipe, false);
+  await cmd(player, [63, 235], [0, 0, 1]);
+  assert.equal(player.pendingLoadWipe, true);
+  assert.equal(released, 2);
+  assert.equal(menuReturns, 2);
+});
+
+// Wave 2 Lane 3 slice 6: syscom mixer/font/screen/switch/capture chain across
+// audio mixer state, movie playback attenuation, option persistence and display.
+test('syscom mixer/font/screen/switch/capture chain (cmd:63.28 cmd:63.29 cmd:63.30 cmd:63.31 cmd:63.32 cmd:63.33 cmd:63.263 cmd:63.4 cmd:63.52 cmd:63.284 cmd:63.298 cmd:63.299 cmd:63.300 cmd:63.301 cmd:63.316 cmd:63.112 cmd:63.115 cmd:63.123 cmd:63.127 cmd:63.243) composes sound levels, movie volume, font/screen settings, local switches, capture and option persistence', async () => {
+  const {player, calls, audio} = makePlayer({
+    'CONFIG.SLEEP.ONOFF': '0',
+    'CONFIG.NO_WIPE_ANIME.ONOFF': '1',
+    'CONFIG.KOE_DONT_STOP.ONOFF': '1',
+    'CONFIG.SKIP_UNREAD_MESSAGE.ONOFF': '1',
+    'SYSCOMMENU.LOCAL_EXTRA_SWITCH.000': '1, 1, 0, "off"',
+    'SYSCOMMENU.LOCAL_EXTRA_SWITCH.003': '1, 1, 1, "on"',
+  });
+  const persisted = () =>
+    JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options'));
+  const persistedPlayback = () => persisted().playback;
+
+  // KOE getter 28, PCM set/reset/get 29/30/31 and SE set/reset 32/33 route
+  // through the shared soundLevels mixer table.
+  assert.equal(await cmd(player, [63, 28]), 180);
+  assert.equal(await cmd(player, [63, 26], [111]), 0);
+  assert.equal(await cmd(player, [63, 28]), 111);
+  assert.equal(await cmd(player, [63, 27]), 0);
+  assert.equal(await cmd(player, [63, 28]), 180);
+
+  assert.equal(await cmd(player, [63, 31]), 140);
+  assert.equal(await cmd(player, [63, 29], [80]), 0);
+  assert.equal(audio.level('PCM'), 80);
+  assert.equal(await cmd(player, [63, 31]), 80);
+  assert.equal(await cmd(player, [63, 30]), 0);
+  assert.equal(audio.level('PCM'), 140);
+  assert.equal(await cmd(player, [63, 31]), 140);
+
+  assert.equal(await cmd(player, [63, 32], [120]), 0);
+  assert.equal(audio.level('SE'), 120);
+  assert.equal(await cmd(player, [63, 34]), 120);
+  assert.equal(await cmd(player, [63, 33]), 0);
+  assert.equal(audio.level('SE'), 160);
+  assert.equal(await cmd(player, [63, 34]), 160);
+
+  // MOV set 263 updates the movie mix slot and re-applies attenuation to a
+  // playing movie; reset 264 restores the default level.
+  const movieVolumes = [];
+  player.movies.playing = true;
+  player.movies.setVolume = (value) => movieVolumes.push(value);
+  audio.volume = (kind) => (audio.level(kind) ?? 255) / 255;
+  assert.equal(await cmd(player, [63, 263], [150]), 0);
+  assert.equal(audio.level('MOV'), 150);
+  assert.ok(
+    calls.mixOps.some(([op, kind, level]) => op === 'setLevel' && kind === 'MOV' && level === 150),
+  );
+  assert.equal(movieVolumes.length, 1);
+  assert.ok(movieVolumes[0] < 0 && movieVolumes[0] > -10000);
+  assert.equal(await cmd(player, [63, 264]), 0);
+  assert.equal(audio.level('MOV'), 120);
+  assert.equal(movieVolumes.length, 2);
+
+  // Font name getter 284, bold reset 298 and shadow reset 299 restore the
+  // Gameexe defaults after 283/296/297 runtime overrides.
+  player.defaultMessageFont = {
+    name: 'Default Face',
+    bold: true,
+    shadow: 2,
+    showProportional: false,
+  };
+  player.messageFont = {
+    name: 'Initial Face',
+    bold: false,
+    shadow: 0,
+    showProportional: false,
+  };
+  assert.equal(await cmd(player, [63, 283], ['Chosen Face']), 0);
+  assert.equal(await cmd(player, [63, 284]), 'Chosen Face');
+  assert.equal(persisted().font, 'Chosen Face');
+  assert.equal(await cmd(player, [63, 296], [1]), 0);
+  assert.equal(await cmd(player, [63, 307]), 1);
+  assert.equal(await cmd(player, [63, 296], [0]), 0);
+  assert.equal(await cmd(player, [63, 307]), 0);
+  assert.equal(await cmd(player, [63, 298]), 0);
+  assert.equal(await cmd(player, [63, 307]), 1, 'bold reset restores default true');
+  assert.equal(persisted().fontBold, true);
+  assert.equal(await cmd(player, [63, 297], [1]), 0);
+  assert.equal(await cmd(player, [63, 308]), 1);
+  assert.equal(await cmd(player, [63, 299]), 0);
+  assert.equal(await cmd(player, [63, 308]), 2);
+  assert.equal(persisted().fontShadow, 2);
+
+  // Local extra switch set 300 / get 301 read config defaults (fields
+  // exist, enable, default_onoff) and reject out-of-range indices.
+  assert.equal(await cmd(player, [63, 301], [0]), 0, 'idx 0 default_onoff=0');
+  assert.equal(await cmd(player, [63, 301], [3]), 1, 'idx 3 default_onoff=1');
+  assert.equal(await cmd(player, [63, 300], [3, 0]), 0);
+  assert.equal(await cmd(player, [63, 301], [3]), 0, 'idx 3 set off');
+  assert.equal(await cmd(player, [63, 300], [3, 1]), 0);
+  assert.equal(await cmd(player, [63, 301], [3]), 1);
+  assert.equal(await cmd(player, [63, 300], [4, 1]), 0);
+  assert.equal(await cmd(player, [63, 301], [4]), 0);
+  assert.equal(await cmd(player, [63, 300], [-1, 1]), 0);
+  assert.equal(await cmd(player, [63, 301], [-1]), 0);
+
+  // Fullscreen set 4 applies/persists only for args 0/1; out-of-range args
+  // are handled no-ops without touching presentation or stored options.
+  const presentations = [];
+  const fullscreenCalls = [];
+  player.display.windowDisplay.setPresentation = (settings) => {
+    presentations.push({...settings});
+  };
+  player.display.windowDisplay.setFullscreen = (v) => {
+    player.display.windowDisplay.isExpanded = Boolean(v);
+    fullscreenCalls.push(Boolean(v));
+  };
+  player.screenSettings.fullscreen = false;
+  player.display.windowDisplay.isExpanded = false;
+  assert.equal(await cmd(player, [63, 4], [1]), 0);
+  assert.equal(player.screenSettings.fullscreen, true);
+  assert.equal(player.display.windowDisplay.isExpanded, true);
+  assert.equal(presentations.at(-1)?.fullscreen, true);
+  assert.equal(persisted().fullscreen, true);
+  assert.equal(await cmd(player, [63, 4], [0]), 0);
+  assert.equal(player.screenSettings.fullscreen, false);
+  assert.equal(presentations.at(-1)?.fullscreen, false);
+  assert.equal(persisted().fullscreen, false);
+  const presentationCount = presentations.length;
+  const fullscreenCount = fullscreenCalls.length;
+  assert.equal(await cmd(player, [63, 4], [2]), 0, 'out-of-range arg ignored');
+  assert.equal(player.screenSettings.fullscreen, false);
+  assert.equal(presentations.length, presentationCount);
+  assert.equal(fullscreenCalls.length, fullscreenCount);
+  assert.equal(persisted().fullscreen, false);
+  assert.equal(await cmd(player, [63, 4], [-1]), 0);
+  assert.equal(player.screenSettings.fullscreen, false);
+
+  // Auto-character-wait reset 52 restores/clamps the configured default to
+  // the 500ms limit and persists it alongside explicit 51 sets.
+  player.playbackDefaults.autoCharacterWait = 900;
+  player.playback.autoCharacterWait = 100;
+  assert.equal(await cmd(player, [63, 52]), 0);
+  assert.equal(await cmd(player, [63, 53]), 500, 'reset clamps default to 500');
+  assert.equal(player.playback.autoCharacterWait, 500);
+  assert.equal(persistedPlayback().autoCharacterWait, 500);
+  assert.equal(await cmd(player, [63, 51], [260]), 0);
+  assert.equal(await cmd(player, [63, 53]), 260);
+  assert.equal(await cmd(player, [63, 52]), 0);
+  assert.equal(await cmd(player, [63, 53]), 500);
+
+  // Capture 316 renders dirty objects first, forwards the requested x/y and
+  // the pre-allocated capture size from 286, and stores the returned PNG.
+  let rendered = 0;
+  const captures = [];
+  player.objectsDirty = true;
+  player.renderObjects = async () => {
+    rendered++;
+    player.objectsDirty = false;
+  };
+  player.display.capturePng = async (x, y, options) => {
+    captures.push([x, y, options]);
+    return new Uint8Array([137, 80, 78, 71, 1]);
+  };
+  assert.equal(await cmd(player, [63, 286], [640, 360]), 0);
+  assert.equal(player.captureSize?.[0], 640);
+  assert.equal(player.captureSize?.[1], 360);
+  player.objectsDirty = true;
+  assert.equal(await cmd(player, [63, 316], [12, 34]), 0);
+  assert.equal(rendered, 1);
+  assert.equal(captures.at(-1)?.[0], 12);
+  assert.equal(captures.at(-1)?.[1], 34);
+  assert.deepEqual(captures.at(-1)?.[2], {size: [640, 360]});
+  assert.deepEqual([...player.captureBuffer], [137, 80, 78, 71, 1]);
+
+  // System options: SLEEP get 112, NO_WIPE_ANIME get 115, KOE_DONT_STOP
+  // reset 123, SKIP_UNREAD get 127 and PLAY_SILENT get 243 compose Gameexe
+  // defaults, runtime options and persisted overrides.
+  assert.equal(await cmd(player, [63, 112]), 0);
+  assert.equal(await cmd(player, [63, 110], [1]), 0);
+  assert.equal(await cmd(player, [63, 112]), 1);
+  assert.equal(persisted().SLEEP_ONOFF, true);
+  assert.equal(await cmd(player, [63, 111]), 0);
+  assert.equal(await cmd(player, [63, 112]), 0);
+
+  assert.equal(await cmd(player, [63, 115]), 1);
+  assert.equal(await cmd(player, [63, 113], [0]), 0);
+  assert.equal(await cmd(player, [63, 115]), 0);
+  assert.equal(await cmd(player, [63, 114]), 0);
+  assert.equal(await cmd(player, [63, 115]), 1);
+
+  assert.equal(await cmd(player, [63, 124]), 1);
+  assert.equal(await cmd(player, [63, 122], [0]), 0);
+  assert.equal(await cmd(player, [63, 124]), 0);
+  assert.equal(await cmd(player, [63, 123]), 0);
+  assert.equal(await cmd(player, [63, 124]), 1);
+
+  assert.equal(await cmd(player, [63, 127]), 1);
+  assert.equal(await cmd(player, [63, 125], [0]), 0);
+  assert.equal(await cmd(player, [63, 127]), 0);
+  assert.equal(await cmd(player, [63, 126]), 0);
+  assert.equal(await cmd(player, [63, 127]), 1);
+
+  assert.equal(await cmd(player, [63, 243]), 0);
+  assert.equal(await cmd(player, [63, 250], [1]), 0);
+  assert.equal(await cmd(player, [63, 243]), 1);
+  assert.equal(persisted().PLAY_SILENT_SOUND_ONOFF, true);
+  assert.equal(await cmd(player, [63, 257]), 0);
+  assert.equal(await cmd(player, [63, 243]), 0);
+  assert.equal(persisted().PLAY_SILENT_SOUND_ONOFF, false);
+});
