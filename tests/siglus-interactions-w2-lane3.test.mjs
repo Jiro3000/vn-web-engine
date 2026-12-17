@@ -2078,3 +2078,404 @@ test('syscom commands 63.0/63.1/63.11/63.12/63.106/63.117/63.119/63.125/63.207/6
   player.historyOpen = 1;
   assert.equal(await cmd(player, [63, 329]), 1);
 });
+
+// Wave 2 Lane 3 slice 5: syscom-commands / audio-dispatch stateful interaction
+// and targeted semantic mutation coverage for the objprop-syscom-audio lane.
+test('syscom quick-save family (cmd:63.168 cmd:63.169 cmd:63.18 cmd:63.249 cmd:63.19 cmd:63.65 cmd:63.22 cmd:63.66 cmd:63.128 cmd:63.20 cmd:63.256 cmd:63.78 cmd:63.179 cmd:63.185 cmd:63.182 cmd:63.183) composes save slots, VM intlists and host-scene loads', async () => {
+  const {player} = makePlayer();
+  assert.equal(await cmd(player, [63, 168]), 5, 'QUICK_SAVE.CNT=5');
+
+  // Normal slot 2 via save (249), quick slot 0 via quick_save (18).
+  player.savePoint = {
+    version: 1,
+    title: 'NormalPoint',
+    customValues: [5, 6, 7],
+    timestamp: 1000,
+  };
+  assert.equal(await cmd(player, [63, 249], [2, 0, 0]), 1);
+  assert.equal(player.saves.get(2)?.title, 'NormalPoint');
+  player.savePoint = {
+    version: 1,
+    title: 'QuickPoint',
+    customValues: [1, 2, 3, 4],
+    timestamp: 2000,
+  };
+  assert.equal(await cmd(player, [63, 18], [0, 0, 0]), 1);
+  assert.equal(player.quickSaves.get(0)?.title, 'QuickPoint');
+  // Both records are committed through the real save-store transaction.
+  const stored = await player.saveStore.snapshot();
+  assert.ok(stored.has('saves:2'), 'normal slot record committed');
+  assert.ok(stored.has('quick-saves:0'), 'quick slot record committed');
+
+  // Existence probes: 169 checks quick slots, 69 the unified save view.
+  assert.equal(await cmd(player, [63, 169], [0]), 1, 'quick slot 0 exists');
+  assert.equal(await cmd(player, [63, 169], [1]), 0, 'quick slot 1 missing');
+  assert.equal(await cmd(player, [63, 69], [0]), 0, 'normal slot 0 missing');
+  assert.equal(await cmd(player, [63, 69], [2]), 1, 'normal slot 2 exists');
+
+  // Titles: 78 reads unified slots, 179 reads quick slots directly.
+  assert.equal(await cmd(player, [63, 78], [2]), 'NormalPoint');
+  assert.equal(await cmd(player, [63, 78], [10]), 'QuickPoint', 'slot 10 is quick slot 0');
+  assert.equal(await cmd(player, [63, 78], [3]), '');
+  assert.equal(await cmd(player, [63, 179], [0]), 'QuickPoint');
+  assert.equal(await cmd(player, [63, 179], [1]), '');
+
+  // quick_copy (128): quick[0] -> quick[1], then same-index/OOB rejects.
+  assert.equal(await cmd(player, [63, 128], [0, 1]), 1);
+  assert.equal(player.quickSaves.get(1)?.title, 'QuickPoint');
+  assert.equal(await cmd(player, [63, 169], [1]), 1, 'copied quick slot exists');
+  assert.equal(await cmd(player, [63, 128], [0, 0]), 0, 'same slot rejected');
+  assert.equal(await cmd(player, [63, 128], [0, 99]), 0, 'OOB destination rejected');
+  assert.equal(await cmd(player, [63, 128], [3, 4]), 0, 'missing source rejected');
+
+  // Normal save at slot 0 then swap (22) across regular slots; same-index/OOB.
+  player.savePoint = {version: 1, title: 'ZeroPoint', timestamp: 3000};
+  assert.equal(await cmd(player, [63, 249], [0, 0, 0]), 1);
+  assert.equal(await cmd(player, [63, 22], [0, 2]), 1);
+  assert.equal(player.saves.get(0)?.title, 'NormalPoint');
+  assert.equal(player.saves.get(2)?.title, 'ZeroPoint');
+  assert.equal(await cmd(player, [63, 22], [0, 0]), 0, 'same index swap rejected');
+  assert.equal(await cmd(player, [63, 22], [0, 99]), 0, 'OOB swap rejected');
+  // Quick swap (66): make quick[1] distinct, then exchange quick[0]/quick[1].
+  player.savePoint = {version: 1, title: 'AuxQuick', timestamp: 3500};
+  assert.equal(await cmd(player, [63, 18], [1, 0, 0]), 1);
+  assert.equal(await cmd(player, [63, 66], [0, 1]), 1);
+  assert.equal(player.quickSaves.get(0)?.title, 'AuxQuick');
+  assert.equal(player.quickSaves.get(1)?.title, 'QuickPoint');
+  assert.equal(await cmd(player, [63, 66], [0, 0]), 0);
+  assert.equal(await cmd(player, [63, 66], [0, 99]), 0);
+
+  // Delete (19 regular unified / 65 quick): missing slot rejected, live slot removed.
+  assert.equal(await cmd(player, [63, 19], [7]), 0, 'missing normal slot rejected');
+  assert.equal(await cmd(player, [63, 19], [2]), 1);
+  assert.equal(player.saves.has(2), false);
+  assert.equal(await cmd(player, [63, 78], [2]), '');
+  assert.equal(await cmd(player, [63, 19], [2]), 0, 'deleted normal slot rejects');
+  assert.equal(await cmd(player, [63, 65], [1]), 1);
+  assert.equal(player.quickSaves.has(1), false);
+  assert.equal(await cmd(player, [63, 169], [1]), 0);
+  assert.equal(await cmd(player, [63, 65], [1]), 0, 'deleted quick slot rejects');
+  assert.equal(await cmd(player, [63, 19], [99]), 0, 'OOB normal delete rejected');
+  assert.equal(await cmd(player, [63, 65], [99]), 0, 'OOB quick delete rejected');
+
+  // Create distinct quick slot 2 and normal slot 3 for custom values and loads.
+  player.savePoint = {
+    version: 1,
+    title: 'QuickLoadTarget',
+    customValues: [1, 2, 3, 4],
+    timestamp: 4000,
+  };
+  assert.equal(await cmd(player, [63, 18], [2, 0, 0]), 1);
+  player.savePoint = {
+    version: 1,
+    title: 'NormalLoadTarget',
+    customValues: [5, 6, 7],
+    timestamp: 5000,
+  };
+  assert.equal(await cmd(player, [63, 249], [3, 0, 0]), 1);
+
+  // VM intlist bridge for syscom 185 (quick) / 182 (regular) / 183 (read out).
+  const lists = new Map([['ints', [10, 20, 30, 40]]]);
+  player.vm.readIntList = (ref, ofs, cnt) =>
+    (lists.get(ref[0]) ?? []).slice(ofs, ofs + cnt);
+  player.vm.writeIntList = (ref, ofs, values) => {
+    const list = [...(lists.get(ref[0]) ?? [])];
+    for (let i = 0; i < values.length; i++) list[ofs + i] = values[i];
+    lists.set(ref[0], list);
+  };
+  assert.equal(await cmd(player, [63, 185], [2, ['ints'], 0, 2]), 0);
+  assert.deepEqual(player.quickSaves.get(2)?.customValues, [10, 20, 3, 4]);
+  assert.equal(await cmd(player, [63, 182], [3, ['ints'], 1, 2]), 0);
+  assert.deepEqual(player.saves.get(3)?.customValues, [20, 30, 7]);
+  assert.equal(await cmd(player, [63, 183], [3, ['ints'], 0, 2]), 0);
+  assert.deepEqual(lists.get('ints'), [20, 30, 30, 40]);
+
+  // Host-scene load dispatch: 20 targets quick[2], 256 targets normal[3].
+  player.systemCallDepth = 1;
+  let hostReturns = 0;
+  player.vm.returnFromHostScene = () => {
+    hostReturns++;
+  };
+  player.pendingLoadSound = false;
+  player.pendingLoadWipe = false;
+  assert.equal(await cmd(player, [63, 20], [2, 0, 1, 1]), 0);
+  assert.equal(player.selectedSave?.title, 'QuickLoadTarget');
+  assert.equal(player.pendingLoadSound, true);
+  assert.equal(player.pendingLoadWipe, true);
+  assert.equal(hostReturns, 1);
+  player.pendingLoadSound = false;
+  player.pendingLoadWipe = false;
+  assert.equal(await cmd(player, [63, 256], [3, 0, 0, 1]), 0);
+  assert.equal(player.selectedSave?.title, 'NormalLoadTarget');
+  assert.equal(player.pendingLoadSound, false);
+  assert.equal(player.pendingLoadWipe, true);
+  assert.equal(hostReturns, 2);
+});
+
+test('syscom menu flags, read-skip/auto gates and user-hidden state (cmd:63.194 cmd:63.195 cmd:63.196 cmd:63.197 cmd:63.198 cmd:63.209 cmd:63.210 cmd:63.211 cmd:63.212 cmd:63.213 cmd:63.216 cmd:63.217 cmd:63.218 cmd:63.219 cmd:63.220 cmd:63.223 cmd:63.224 cmd:63.225 cmd:63.226 cmd:63.227 cmd:63.200 cmd:63.201 cmd:63.206 cmd:63.207 cmd:63.208 cmd:63.214 cmd:63.215 cmd:63.221 cmd:63.222 cmd:63.5) compose menu availability, save/restore and display message state', async () => {
+  const {player} = makePlayer();
+  const messageShown = [];
+  player.display.setMessageDisplayed = (shown) => messageShown.push(Boolean(shown));
+  player.backlog.push({name: 'n', text: [{text: 'line'}], voices: []});
+
+  // MSG_BACK (194..198): enable and existence flags update independently.
+  assert.equal(await cmd(player, [63, 195]), 1);
+  assert.equal(await cmd(player, [63, 197]), 1);
+  assert.equal(await cmd(player, [63, 198]), 1);
+  assert.equal(await cmd(player, [63, 194], [0]), 0);
+  assert.equal(await cmd(player, [63, 195]), 0, 'enable cleared, exist preserved');
+  assert.equal(await cmd(player, [63, 197]), 1);
+  assert.equal(await cmd(player, [63, 198]), 0);
+  assert.equal(await cmd(player, [63, 196], [0]), 0);
+  assert.equal(await cmd(player, [63, 197]), 0, 'exist cleared');
+  assert.equal(await cmd(player, [63, 194], [1]), 0);
+  assert.equal(await cmd(player, [63, 195]), 1);
+  assert.equal(await cmd(player, [63, 197]), 0, 'enable set keeps existence false');
+  assert.equal(await cmd(player, [63, 198]), 0);
+  assert.equal(await cmd(player, [63, 196], [1]), 0);
+  assert.equal(await cmd(player, [63, 198]), 1);
+  player.scriptMsgBackDisabled = true;
+  assert.equal(await cmd(player, [63, 198]), 0);
+  player.scriptMsgBackDisabled = false;
+  assert.equal(await cmd(player, [63, 198]), 1);
+
+  // AUTO_SKIP (209..213): check availability is exist && enable.
+  assert.equal(await cmd(player, [63, 213]), 1);
+  assert.equal(await cmd(player, [63, 209], [0]), 0);
+  assert.equal(await cmd(player, [63, 210]), 0);
+  assert.equal(await cmd(player, [63, 212]), 1);
+  assert.equal(await cmd(player, [63, 213]), 0);
+  assert.equal(await cmd(player, [63, 209], [1]), 0);
+  assert.equal(await cmd(player, [63, 213]), 1);
+  assert.equal(await cmd(player, [63, 211], [0]), 0);
+  assert.equal(await cmd(player, [63, 212]), 0);
+  assert.equal(await cmd(player, [63, 213]), 0);
+  assert.equal(await cmd(player, [63, 211], [1]), 0);
+  assert.equal(await cmd(player, [63, 213]), 1);
+
+  // AUTO_MODE (216..220): same five-member menu shape.
+  assert.equal(await cmd(player, [63, 220]), 1);
+  assert.equal(await cmd(player, [63, 216], [0]), 0);
+  assert.equal(await cmd(player, [63, 217]), 0);
+  assert.equal(await cmd(player, [63, 220]), 0);
+  assert.equal(await cmd(player, [63, 216], [1]), 0);
+  assert.equal(await cmd(player, [63, 220]), 1);
+  assert.equal(await cmd(player, [63, 218], [0]), 0);
+  assert.equal(await cmd(player, [63, 219]), 0);
+  assert.equal(await cmd(player, [63, 220]), 0);
+  assert.equal(await cmd(player, [63, 218], [1]), 0);
+  assert.equal(await cmd(player, [63, 220]), 1);
+
+  // HIDE_MWND (223..227): setting a menu preserves other stored menu flags,
+  // get enable reads enable (not exist), availability follows script flags.
+  assert.equal(await cmd(player, [63, 194], [0]), 0);
+  assert.equal(await cmd(player, [63, 195]), 0);
+  assert.equal(await cmd(player, [63, 224]), 1);
+  assert.equal(await cmd(player, [63, 226]), 1);
+  assert.equal(await cmd(player, [63, 227]), 1);
+  assert.equal(await cmd(player, [63, 223], [0]), 0);
+  assert.equal(await cmd(player, [63, 224]), 0);
+  assert.equal(await cmd(player, [63, 227]), 0);
+  assert.equal(await cmd(player, [63, 195]), 0, 'HIDE_MWND write preserves MSG_BACK flags');
+  assert.equal(await cmd(player, [63, 223], [1]), 0);
+  assert.equal(await cmd(player, [63, 224]), 1);
+  assert.equal(await cmd(player, [63, 227]), 1);
+  player.scriptHideMwndDisabled = true;
+  assert.equal(await cmd(player, [63, 227]), 0);
+  player.scriptHideMwndDisabled = false;
+  assert.equal(await cmd(player, [63, 227]), 1);
+  assert.equal(await cmd(player, [63, 225], [0]), 0);
+  assert.equal(await cmd(player, [63, 226]), 0);
+  assert.equal(await cmd(player, [63, 227]), 0);
+  assert.equal(await cmd(player, [63, 224]), 1, 'exist clear preserves enable');
+  assert.equal(await cmd(player, [63, 225], [1]), 0);
+  assert.equal(await cmd(player, [63, 227]), 1);
+
+  // Save/restore carries menu enable/exist overrides through captureSave.
+  assert.equal(await cmd(player, [63, 194], [0]), 0);
+  assert.equal(await cmd(player, [63, 195]), 0);
+  assert.equal(await cmd(player, [63, 223], [0]), 0);
+  assert.equal(await cmd(player, [63, 224]), 0);
+  const snap = JSON.parse(JSON.stringify(player.captureSave(false, false)));
+  assert.equal(await cmd(player, [63, 194], [1]), 0);
+  assert.equal(await cmd(player, [63, 195]), 1);
+  assert.equal(await cmd(player, [63, 223], [1]), 0);
+  assert.equal(await cmd(player, [63, 224]), 1);
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(await cmd(player, [63, 195]), 0, 'MSG_BACK enable restored from save');
+  assert.equal(await cmd(player, [63, 224]), 0, 'HIDE_MWND enable restored from save');
+
+  // Read-skip availability (206) gates the setter (200) and getter (201).
+  assert.equal(player.pageAlreadyRead, false);
+  assert.equal(await cmd(player, [63, 206]), 0);
+  assert.equal(await cmd(player, [63, 200], [1]), 0);
+  assert.equal(await cmd(player, [63, 201]), 0, 'unavailable read-skip stays off');
+  player.pageAlreadyRead = true;
+  assert.equal(await cmd(player, [63, 206]), 1);
+  assert.equal(await cmd(player, [63, 200], [1]), 0);
+  assert.equal(await cmd(player, [63, 201]), 1);
+  assert.equal(await cmd(player, [63, 200], [0]), 0);
+  assert.equal(await cmd(player, [63, 201]), 0);
+
+  // Auto-mode setter (214) / getter (215).
+  assert.equal(await cmd(player, [63, 215]), 0);
+  assert.equal(await cmd(player, [63, 214], [1]), 0);
+  assert.equal(await cmd(player, [63, 215]), 1);
+  assert.equal(await cmd(player, [63, 214], [0]), 0);
+  assert.equal(await cmd(player, [63, 215]), 0);
+
+  // Auto-skip set (207) / get (208) and reset command 5 clearing gates.
+  assert.equal(await cmd(player, [63, 207], [1]), 0);
+  assert.equal(await cmd(player, [63, 208]), 1);
+  assert.equal(await cmd(player, [63, 214], [1]), 0);
+  assert.equal(await cmd(player, [63, 200], [1]), 0);
+  assert.equal(await cmd(player, [63, 201]), 1);
+
+  // User-hidden (221 set / 222 get) drives display visibility and is cleared by 5.
+  assert.equal(await cmd(player, [63, 222]), 0);
+  messageShown.length = 0;
+  assert.equal(await cmd(player, [63, 221], [1]), 0);
+  assert.equal(player.userMessageHidden, true);
+  assert.equal(messageShown.at(-1), false, 'hidden message notified display');
+  assert.equal(await cmd(player, [63, 222]), 1);
+  assert.equal(await cmd(player, [63, 221], [0]), 0);
+  assert.equal(messageShown.at(-1), true);
+  assert.equal(await cmd(player, [63, 222]), 0);
+  assert.equal(await cmd(player, [63, 221], [1]), 0);
+  assert.equal(await cmd(player, [63, 222]), 1);
+
+  // Reset command 5 clears read-skip, auto-skip, user hidden and menu overrides.
+  assert.equal(await cmd(player, [63, 5]), 0);
+  assert.equal(await cmd(player, [63, 201]), 0, 'read-skip cleared');
+  assert.equal(await cmd(player, [63, 208]), 0, 'auto-skip cleared');
+  assert.equal(await cmd(player, [63, 222]), 0, 'user hidden cleared');
+  assert.equal(await cmd(player, [63, 224]), 1, 'menu overrides reset to config defaults');
+  assert.equal(await cmd(player, [63, 195]), 1, 'MSG_BACK reset to config default');
+});
+
+test('syscom system options (cmd:63.110 cmd:63.111 cmd:63.112 cmd:63.113 cmd:63.114 cmd:63.115 cmd:63.122 cmd:63.123 cmd:63.124 cmd:63.125 cmd:63.126 cmd:63.127 cmd:63.206) compose Gameexe defaults, option persistence and read-skip availability', async () => {
+  const {player} = makePlayer({
+    'CONFIG.SLEEP.ONOFF': '0',
+    'CONFIG.NO_WIPE_ANIME.ONOFF': '1',
+    'CONFIG.KOE_DONT_STOP.ONOFF': '1',
+    'CONFIG.SKIP_UNREAD_MESSAGE.ONOFF': '1',
+  });
+  const persisted = () =>
+    JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options'));
+
+  // SLEEP set (110) / reset (111) / get (112) with options persistence.
+  assert.equal(await cmd(player, [63, 112]), 0);
+  assert.equal(await cmd(player, [63, 110], [1]), 0);
+  assert.equal(await cmd(player, [63, 112]), 1);
+  assert.equal(persisted().SLEEP_ONOFF, true);
+  assert.equal(await cmd(player, [63, 111]), 0);
+  assert.equal(await cmd(player, [63, 112]), 0);
+  assert.equal(persisted().SLEEP_ONOFF, undefined);
+
+  // NO_WIPE_ANIME set (113) / reset (114) / get (115): reset restores config.
+  assert.equal(await cmd(player, [63, 115]), 1);
+  assert.equal(await cmd(player, [63, 113], [0]), 0);
+  assert.equal(await cmd(player, [63, 115]), 0);
+  assert.equal(persisted().NO_WIPE_ANIME_ONOFF, false);
+  assert.equal(await cmd(player, [63, 114]), 0);
+  assert.equal(await cmd(player, [63, 115]), 1);
+  assert.equal(persisted().NO_WIPE_ANIME_ONOFF, undefined);
+
+  // KOE_DONT_STOP set (122) / reset (123) / get (124).
+  assert.equal(await cmd(player, [63, 124]), 1);
+  assert.equal(await cmd(player, [63, 122], [0]), 0);
+  assert.equal(await cmd(player, [63, 124]), 0);
+  assert.equal(await cmd(player, [63, 123]), 0);
+  assert.equal(await cmd(player, [63, 124]), 1);
+
+  // SKIP_UNREAD_MESSAGE set (125) / reset (126) / get (127) gates READ_SKIP.
+  assert.equal(await cmd(player, [63, 127]), 1);
+  assert.equal(await cmd(player, [63, 206]), 1);
+  assert.equal(await cmd(player, [63, 200], [1]), 0);
+  assert.equal(await cmd(player, [63, 201]), 1);
+  assert.equal(await cmd(player, [63, 125], [0]), 0);
+  assert.equal(await cmd(player, [63, 127]), 0);
+  assert.equal(await cmd(player, [63, 206]), 0);
+  assert.equal(await cmd(player, [63, 200], [1]), 0);
+  assert.equal(await cmd(player, [63, 201]), 0);
+  assert.equal(await cmd(player, [63, 126]), 0);
+  assert.equal(await cmd(player, [63, 127]), 1);
+  assert.equal(await cmd(player, [63, 206]), 1);
+  assert.equal(await cmd(player, [63, 200], [1]), 0);
+  assert.equal(await cmd(player, [63, 201]), 1);
+});
+
+test('syscom extra switches, voice speed, BGM mix and chrkoe (cmd:63.14 cmd:63.15 cmd:63.17 cmd:63.152 cmd:63.153 cmd:63.154 cmd:63.155 cmd:63.156 cmd:63.157 cmd:63.158 cmd:63.159 cmd:63.160 cmd:63.161 cmd:63.162 cmd:63.163 cmd:63.21 cmd:63.24 cmd:63.25 cmd:63.143 cmd:63.144 cmd:63.145 cmd:63.186 cmd:63.187 cmd:63.188) compose option persistence, audio mixer state and voice rate/clamp transitions', async () => {
+  const {player, calls, audio} = makePlayer();
+
+  // Global extra switches 14 set / 15 reset / 17 get with bounds + persistence.
+  assert.equal(await cmd(player, [63, 17], [0]), 0);
+  assert.equal(await cmd(player, [63, 14], [0, 1]), 0);
+  assert.equal(await cmd(player, [63, 17], [0]), 1);
+  const stored = JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options'));
+  assert.equal(stored.globalExtraSwitches['0'], true);
+  assert.equal(await cmd(player, [63, 14], [4, 1]), 0, 'OOB set ignored');
+  assert.equal(await cmd(player, [63, 17], [4]), 0, 'OOB get false');
+  assert.equal(await cmd(player, [63, 15], [0]), 0);
+  assert.equal(await cmd(player, [63, 17], [0]), 0);
+
+  // Voice speed rate 152/162/163 with [100, 300] clamp.
+  assert.equal(await cmd(player, [63, 163]), 100);
+  assert.equal(await cmd(player, [63, 152], [250]), 0);
+  assert.equal(await cmd(player, [63, 163]), 250);
+  assert.equal(await cmd(player, [63, 152], [50]), 0);
+  assert.equal(await cmd(player, [63, 163]), 100);
+  assert.equal(await cmd(player, [63, 152], [400]), 0);
+  assert.equal(await cmd(player, [63, 163]), 300);
+  assert.equal(await cmd(player, [63, 162]), 0);
+  assert.equal(await cmd(player, [63, 163]), 100);
+
+  // Voice speed switches 153..161: set, get and reset each switch slot.
+  assert.equal(await cmd(player, [63, 155]), 0);
+  assert.equal(await cmd(player, [63, 158]), 0);
+  assert.equal(await cmd(player, [63, 161]), 0);
+  assert.equal(await cmd(player, [63, 153], [1]), 0);
+  assert.equal(await cmd(player, [63, 155]), 1);
+  assert.equal(await cmd(player, [63, 158]), 0);
+  assert.equal(await cmd(player, [63, 156], [1]), 0);
+  assert.equal(await cmd(player, [63, 158]), 1);
+  assert.equal(await cmd(player, [63, 154], [0]), 0);
+  assert.equal(await cmd(player, [63, 155]), 0);
+  assert.equal(await cmd(player, [63, 157], [0]), 0);
+  assert.equal(await cmd(player, [63, 158]), 0);
+  assert.equal(await cmd(player, [63, 159], [1]), 0);
+  assert.equal(await cmd(player, [63, 161]), 1);
+  assert.equal(await cmd(player, [63, 159], [0]), 0);
+  assert.equal(await cmd(player, [63, 161]), 0);
+  assert.equal(await cmd(player, [63, 160], [0]), 0);
+  assert.equal(await cmd(player, [63, 161]), 0);
+
+  // BGM volume 21 set / 24 reset / 25 get touches only the BGM mix slot.
+  assert.equal(await cmd(player, [63, 25]), 200);
+  assert.equal(await cmd(player, [63, 21], [90]), 0);
+  assert.equal(await cmd(player, [63, 25]), 90);
+  assert.equal(audio.level('BGM'), 90);
+  assert.equal(audio.level('KOE'), 180);
+  assert.equal(audio.level('SE'), 160);
+  assert.equal(audio.level('PCM'), 140);
+  assert.ok(
+    calls.mixOps.some(([op, kind, level]) => op === 'setLevel' && kind === 'BGM' && level === 90),
+  );
+  assert.equal(await cmd(player, [63, 24]), 0);
+  assert.equal(await cmd(player, [63, 25]), 200, 'reset restores BGM default');
+
+  // chrkoe enable get (145), set (143) and reset (144).
+  assert.equal(await cmd(player, [63, 145], [2]), 1);
+  assert.equal(await cmd(player, [63, 143], [2, 0]), 0);
+  assert.equal(await cmd(player, [63, 145], [2]), 0);
+  assert.equal(await cmd(player, [63, 144], [2]), 0);
+  assert.equal(await cmd(player, [63, 145], [2]), 1);
+
+  // chrkoe level get (188), set (186) and reset (187).
+  assert.equal(await cmd(player, [63, 188], [2]), 255);
+  assert.equal(await cmd(player, [63, 186], [2, 77]), 0);
+  assert.equal(await cmd(player, [63, 188], [2]), 77);
+  assert.equal(await cmd(player, [63, 188], [3]), 255);
+  assert.equal(await cmd(player, [63, 187], [2]), 0);
+  assert.equal(await cmd(player, [63, 188], [2]), 255);
+});

@@ -924,4 +924,237 @@ export const W2_LANE3_MUTANTS = [
     target: 'if (id >= 0 && id < 256) {',
     replacement: 'if (id >= 0 && id <= 256) {',
   },
+  // Wave 2 Lane 3 slice 5 semantic mutants (syscom save slots, menu gates,
+  // voice/mix/character controls).
+  {
+    id: 'w2l3s5.syscom-128-quick-copy-source',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.128 syscom copy_quick_save reads the destination quick slot as the copy source',
+    target: 'const save = srcSlots.get(srcIndex);',
+    replacement: 'const save = dstSlots.get(dstIndex);',
+  },
+  {
+    id: 'w2l3s5.syscom-14-global-switch-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.14 cmd:63.15 cmd:63.17 syscom global extra-switch set stores the inverted flag',
+    target: 'else state.globalExtraSwitches.set(slot, Boolean(n(1)));',
+    replacement: 'else state.globalExtraSwitches.set(slot, !Boolean(n(1)));',
+  },
+  {
+    id: 'w2l3s5.chrkoe-145-enabled-inverted',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.145 syscom chrkoe enabled getter inverts the per-character mixer flag',
+    target: 'if (member === 145) return Number(state.audio.characterEnabled(n(0)));',
+    replacement: 'if (member === 145) return Number(!state.audio.characterEnabled(n(0)));',
+  },
+  {
+    id: 'w2l3s5.voice-speed-155-index-divisor',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.155 cmd:63.161 syscom voice-speed switch getter maps members 155/161 to the wrong switch slot',
+    target: 'const index = Math.trunc((member - 153) / 3);',
+    replacement: 'const index = Math.trunc((member - 153) / 2);',
+  },
+  {
+    id: 'w2l3s5.voice-speed-161-op-modulus',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.155 cmd:63.161 syscom voice-speed switch operation mapping treats getters 155/161 as setters',
+    target: 'const op = (member - 153) % 3;',
+    replacement: 'const op = (member - 153) % 2;',
+  },
+  {
+    id: 'w2l3s5.voice-speed-163-rate-shifted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.163 syscom voice speed rate getter reports an off-by-one rate',
+    target: 'if (member === 163) return state.voiceSpeedRate;',
+    replacement: 'if (member === 163) return state.voiceSpeedRate + 1;',
+  },
+  {
+    id: 'w2l3s5.syscom-168-quick-count-key',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.168 syscom quick save count reads the regular save count key instead of the quick save count key',
+    target: "if (member === 168) return saveCountOf(state, 'QUICK_SAVE.CNT', 3, 10000);",
+    replacement: "if (member === 168) return saveCountOf(state, 'SAVE.CNT', 3, 10000);",
+  },
+  {
+    id: 'w2l3s5.syscom-169-quick-exists-swapped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.169 cmd:63.69 syscom slot existence probes swap quick-slot and unified-save lookups',
+    target:
+      'if (member === 69 || member === 169)\n' +
+      '    return Number(Boolean(member === 69 ? saveSlotOf(state, n(0)) : quickSlotAt(n(0))));',
+    replacement:
+      'if (member === 69 || member === 169)\n' +
+      '    return Number(Boolean(member === 69 ? quickSlotAt(n(0)) : saveSlotOf(state, n(0))));',
+  },
+  {
+    id: 'w2l3s5.syscom-18-quick-save-address',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.18 cmd:63.249 syscom quick_save resolves the quick range through regular unified addressing',
+    target: 'const addr = member === 249 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));',
+    replacement: 'const addr = member === 249 ? unifiedSlot(n(0)) : unifiedSlot(n(0));',
+  },
+  {
+    id: 'w2l3s5.syscom-185-quick-custom-address',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.185 cmd:63.182 syscom quick custom-values writer resolves the regular save address instead of the quick slot',
+    target: 'const addr = member === 185 ? quickUnifiedSlot(n(0)) : unifiedSlot(n(0));',
+    replacement: 'const addr = member === 185 ? unifiedSlot(n(0)) : unifiedSlot(n(0));',
+  },
+  {
+    id: 'w2l3s5.chrkoe-188-level-wrong-char',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.188 syscom chrkoe level getter reads character 0 instead of the requested character',
+    target: 'if (member === 188) return state.audio.characterLevel(n(0));',
+    replacement: 'if (member === 188) return state.audio.characterLevel(0);',
+  },
+  {
+    id: 'w2l3s5.syscom-19-delete-missing-returns-one',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.19 cmd:63.65 syscom delete reports success for absent save slots',
+    target: 'if (!slots.has(index)) return 0;',
+    replacement: 'if (!slots.has(index)) return 1;',
+  },
+  {
+    id: 'w2l3s5.syscom-194-menu-enable-exist-swap',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.194 syscom set menu enable writes the existence flag instead of the enabled flag',
+    target:
+      'const flags: SyscomMenuFlags =\n' +
+      '        operation === 0 ? [exists, Boolean(n(0))] : [Boolean(n(0)), enabled];',
+    replacement:
+      'const flags: SyscomMenuFlags =\n' +
+      '        operation === 0 ? [Boolean(n(0)), enabled] : [exists, Boolean(n(0))];',
+  },
+  {
+    id: 'w2l3s5.syscom-20-quick-load-wrong-map',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.20 cmd:63.256 syscom quick_load selects the regular save slot instead of the quick slot',
+    target: 'const save = member === 256 ? slot : quick;',
+    replacement: 'const save = member === 256 ? slot : slot;',
+  },
+  {
+    id: 'w2l3s5.syscom-200-readskip-drops-gate',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.200 cmd:63.201 syscom read-skip setter stores the flag without the availability gate',
+    target: 'state.readSkipEnabled = Boolean(n(0)) && readSkipAvailableOf(state);',
+    replacement: 'state.readSkipEnabled = Boolean(n(0));',
+  },
+  {
+    id: 'w2l3s5.syscom-201-readskip-getter-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.201 syscom read-skip getter inverts the stored flag',
+    target: 'if (member === 201) return Number(state.readSkipEnabled);',
+    replacement: 'if (member === 201) return Number(!state.readSkipEnabled);',
+  },
+  {
+    id: 'w2l3s5.syscom-208-autoskip-getter-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.208 syscom auto-skip getter inverts the stored flag',
+    target: 'if (member === 208) return Number(state.autoSkipEnabled);',
+    replacement: 'if (member === 208) return Number(!state.autoSkipEnabled);',
+  },
+  {
+    id: 'w2l3s5.syscom-21-bgm-level-dropped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.21 cmd:63.24 cmd:63.25 syscom BGM volume setter resets to default instead of applying the level',
+    target: 'state.audio.setLevel(kind, member === set ? n(0) : undefined);',
+    replacement: 'state.audio.setLevel(kind, member === set ? undefined : undefined);',
+  },
+  {
+    id: 'w2l3s5.syscom-213-check-uses-or',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.213 syscom auto-skip availability check returns exists OR enable instead of exists AND enable',
+    target:
+      "if (menu === 'LOAD') return Number(loadAvailableOf(state));\n" +
+      '        return Number(exists && enabled);',
+    replacement:
+      "if (menu === 'LOAD') return Number(loadAvailableOf(state));\n" +
+      '        return Number(exists || enabled);',
+  },
+  {
+    id: 'w2l3s5.syscom-214-auto-set-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.214 syscom auto-mode setter stores the inverted flag',
+    target: 'state.autoEnabled = Boolean(n(0));',
+    replacement: 'state.autoEnabled = !Boolean(n(0));',
+  },
+  {
+    id: 'w2l3s5.syscom-215-auto-getter-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.215 syscom auto-mode getter returns the inverse flag',
+    target: 'if (member === 215) return Number(state.autoEnabled);',
+    replacement: 'if (member === 215) return Number(!state.autoEnabled);',
+  },
+  {
+    id: 'w2l3s5.syscom-22-swap-same-guard-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.22 cmd:63.66 syscom swap rejects distinct slots that share the same save map',
+    target: 'if (slots === other && first === second) return 0;',
+    replacement: 'if (slots === other && first !== second) return 0;',
+  },
+  {
+    id: 'w2l3s5.syscom-220-menu-block-boundary',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.220 syscom auto-mode availability check falls outside the five-member menu block',
+    target: ').find(([, first]) => member >= first && member <= first + 4);',
+    replacement: ').find(([, first]) => member >= first && member <= first + 3);',
+  },
+  {
+    id: 'w2l3s5.syscom-223-menu-state-spread-dropped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.223 cmd:63.194 syscom menu write replaces the stored menu map and drops prior menu flags',
+    target: 'state.syscomMenus = {...state.syscomMenus, [menu]: flags};',
+    replacement: 'state.syscomMenus = {[menu]: flags};',
+  },
+  {
+    id: 'w2l3s5.syscom-224-get-enable-reads-exist',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.224 syscom get menu enable returns the existence flag instead of the enabled flag',
+    target: 'if (operation === 1) return Number(enabled);',
+    replacement: 'if (operation === 1) return Number(exists);',
+  },
 ];
