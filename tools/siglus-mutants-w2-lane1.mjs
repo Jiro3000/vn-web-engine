@@ -791,4 +791,268 @@ export const W2_LANE1_MUTANTS = [
     target: '      else if (command === 86) (object.colorProps ??= {}).addB = v;',
     replacement: '      else if (command === 86) (object.colorProps ??= {}).addR = v;',
   },
+  {
+    id: 'w2l1s4.pattern-loop-90-mode',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'pattern loop cmd:38.2.-1.*.90.1 cmd:37.2.-1.*.90.1 cmd:65.1.2.-1.*.90.1 must create a mode-1 loop event',
+    target: '      mode: op === 1 || op === 8 ? 1 : 2,',
+    replacement: '      mode: op === 1 || op === 8 ? 2 : 1,',
+  },
+  {
+    id: 'w2l1s4.pattern-end-90-clears',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'pattern loop end cmd:65.1.2.-1.*.90.3 must delete the ch:90 event channel',
+    target:
+      '  if (op === 3) {\n    // intevent.end (0x55db90 case 3): marks loop_type=-1 without overwriting base_value (+0x04).\n    events.delete(key);\n    clearDomAnim();\n    return 0;\n  }',
+    replacement:
+      '  if (op === 3) {\n    // intevent.end (0x55db90 case 3): marks loop_type=-1 without overwriting base_value (+0x04).\n    clearDomAnim();\n    return 0;\n  }',
+  },
+  {
+    id: 'w2l1s4.all-eve-end-91-clears',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'object.all_eve.end cmd:38.2.-1.*.91.0 cmd:37.2.-1.*.91.0 must clear event channels on both stage pages',
+    target: '  object.intEvents?.clear();',
+    replacement: '  void object.intEvents;',
+  },
+  {
+    id: 'w2l1s4.all-eve-check-91-2',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description: 'object.all_eve.check cmd:38.2.-1.*.91.2 must report active events with 1',
+    target: '      if (op === 2) return Number(maxRem > 0);',
+    replacement: '      if (op === 2) return Number(maxRem <= 0);',
+  },
+  {
+    id: 'w2l1s4.child-string-param-104',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'object.set_string_param cmd:65.1.2.-1.*.93.-1.*.104 cmd:38.2.-1.*.93.-1.*.104 cmd:49.-1.*.2.-1.*.93.-1.*.104 must read outline color from argument 7',
+    target:
+      '  object.text.outlineColor = args.length >= 8 ? n(7) | 0 : defaults.fuchiColor;',
+    replacement:
+      '  object.text.outlineColor = args.length >= 8 ? n(6) | 0 : defaults.fuchiColor;',
+  },
+  {
+    id: 'w2l1s4.xrep-child-set-offset-112-0',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child x_rep_eve set cmd:38.2.-1.*.93.-1.*.112.-1.*.0 cmd:65.0.-1.*.2.-1.*.93.-1.*.112.-1.*.0 cmd:49.-1.*.2.-1.*.93.-1.*.112.-1.*.0 must settle the target offset',
+    target: '    offsets[indexInList] = target;',
+    replacement: '    offsets[indexInList] = offsets[indexInList] ?? 0;',
+  },
+  {
+    id: 'w2l1s4.xrep-child-wait-112-4',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child x_rep_eve wait cmd:38.2.-1.*.93.-1.*.112.-1.*.4 cmd:65.0.-1.*.2.-1.*.93.-1.*.112.-1.*.4 must delay and clear the one-shot event',
+    target: '    if (operation === 4 || operation === 10) {',
+    replacement: '    if (operation === 10) {',
+  },
+  {
+    id: 'w2l1s4.yrep-child-axis-113-0',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child y_rep_eve set cmd:65.-1.*.1.2.-1.*.93.-1.*.113.-1.*.0 must target the y offset vector',
+    target: "    const axis = command === 112 ? 'x' : 'y';",
+    replacement: "    const axis = command === 112 ? 'y' : 'x';",
+  },
+  {
+    id: 'w2l1s4.yrep-child-wait-skip-113-4',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child y_rep_eve wait cmd:38.2.-1.*.93.-1.*.113.-1.*.4 cmd:65.-1.*.1.2.-1.*.93.-1.*.113.-1.*.4 must await the remaining duration',
+    target:
+      '        skipped = state.skipping\n          ? operation === 10\n            ? 1\n            : 0\n          : await state.delay(effectiveRemaining, operation === 10);',
+    replacement: '        skipped = 0;',
+  },
+  {
+    id: 'w2l1s4.frame-action-child-start-115',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child frame_action_ch start cmd:38.2.-1.*.93.-1.*.115.-1.*.1 cmd:37.2.-1.*.93.-1.*.115.-1.*.1 must pass argument 1 as the callback command',
+    target:
+      '      if (op === 1 || op === 3) {\n        await startFrameActionOf(\n          state,\n          faPath,\n          scene,\n          n(0),\n          String(args[1] ?? \'\'),\n          args.slice(2),\n          op === 3,\n        );\n        return 0;\n      }',
+    replacement:
+      '      if (op === 1 || op === 3) {\n        await startFrameActionOf(\n          state,\n          faPath,\n          scene,\n          n(0),\n          String(args[0] ?? \'\'),\n          args.slice(2),\n          op === 3,\n        );\n        return 0;\n      }',
+  },
+  {
+    id: 'w2l1s4.frame-action-child-resize-115-1',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child frame_action_ch resize cmd:37.2.-1.*.93.-1.*.115.1 cmd:38.2.-1.*.93.-1.*.115.1 must prune actions at channel >= new count',
+    target: '        if (ch >= size) {',
+    replacement: '        if (ch > size) {',
+  },
+  {
+    id: 'w2l1s4.movie-child-create-120',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child movie create cmd:38.2.-1.*.93.-1.*.120 cmd:37.2.-1.*.93.-1.*.120 must start playback when not ready-only',
+    target: '    if (!readyOnly) movie.play();',
+    replacement: '    if (readyOnly) movie.play();',
+  },
+  {
+    id: 'w2l1s4.movie-child-resume-126',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child movie resume cmd:38.2.-1.*.93.-1.*.126 cmd:37.2.-1.*.93.-1.*.126 must resume playback',
+    target: '  object.movie?.play();',
+    replacement: '  object.movie?.pause();',
+  },
+  {
+    id: 'w2l1s4.weather-child-create-129',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child weather create cmd:38.2.-1.*.93.-1.*.129 cmd:37.2.-1.*.93.-1.*.129 must start in mode 0',
+    target: '      weather: {mode: 0, params: {}, started: performance.now()},',
+    replacement: '      weather: {mode: 1, params: {}, started: performance.now()},',
+  },
+  {
+    id: 'w2l1s4.weather-child-mode-130',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child weather type A cmd:37.2.-1.*.93.-1.*.130 cmd:38.2.-1.*.93.-1.*.130 must set mode 1',
+    target: '  weather.mode = command === 130 ? 1 : 2;',
+    replacement: '  weather.mode = command === 130 ? 2 : 1;',
+  },
+  {
+    id: 'w2l1s4.weather-child-named-bound-131',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child weather cmd:37.2.-1.*.93.-1.*.131 cmd:38.2.-1.*.93.-1.*.131 must bound named ids at 0x13 for type B and 0xe for type A',
+    target: '  const maxNamedId = command === 130 ? 0xe : 0x13;',
+    replacement: '  const maxNamedId = command === 130 ? 0x13 : 0xe;',
+  },
+  {
+    id: 'w2l1s4.number-child-create-132',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child number create cmd:38.2.-1.*.93.-1.*.132 cmd:37.2.-1.*.93.-1.*.132 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.132 must store the number spec',
+    target: '      number: spec,',
+    replacement: '      number: undefined,',
+  },
+  {
+    id: 'w2l1s4.number-child-value-133',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child set_number cmd:38.2.-1.*.93.-1.*.133 cmd:37.2.-1.*.93.-1.*.133 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.133 must read the value from argument 0',
+    target: '    const nextVal = n(0) | 0;',
+    replacement: '    const nextVal = n(1) | 0;',
+  },
+  {
+    id: 'w2l1s4.number-child-param-keta-134',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child set_number_param cmd:38.2.-1.*.93.-1.*.134 cmd:37.2.-1.*.93.-1.*.134 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.134 must store ketaMax from argument 0',
+    target: '      spec.ketaMax = nextKeta;',
+    replacement: '      spec.ketaMax = nextKeta + 1;',
+  },
+  {
+    id: 'w2l1s4.trrep-child-set-140',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child tr_rep_eve set cmd:38.2.-1.*.93.-1.*.140.-1.*.0 cmd:37.2.-1.*.93.-1.*.140.-1.*.0 must settle the target transparency slot',
+    target: '      (v) => {\n        trs[slot] = v;\n      },',
+    replacement: '      (v) => {\n        trs[slot] = v + 1;\n      },',
+  },
+  {
+    id: 'w2l1s4.trrep-child-resize-prune-141',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child tr_rep resize cmd:37.2.-1.*.93.-1.*.141.2 must prune slot events at index >= new size',
+    target:
+      "      if (key.startsWith('tr_rep:') && Number(key.slice(7)) >= size) object.intEvents?.delete(key);",
+    replacement:
+      "      if (key.startsWith('tr_rep:') && Number(key.slice(7)) > size) object.intEvents?.delete(key);",
+  },
+  {
+    id: 'w2l1s4.source-clip-child-wait-157-4',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child source clip cmd:65.-1.*.1.2.-1.*.93.-1.*.157.4 must dispatch command 157 to source clip edge 3',
+    target: '    const edge = command - 154;',
+    replacement: '    const edge = command - 155;',
+  },
+  {
+    id: 'w2l1s4.child-center-rep-159',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child set_center_rep cmd:38.2.-1.*.93.-1.*.159 cmd:37.2.-1.*.93.-1.*.159 must be dispatched by the center handler',
+    target: '  if (command === 158 || command === 159) {',
+    replacement: '  if (command === 158 || command === 160) {',
+  },
+  {
+    id: 'w2l1s4.child-set-clip-160',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child set_clip cmd:38.2.-1.*.93.-1.*.160 cmd:49.-1.*.2.-1.*.93.-1.*.160 cmd:37.2.-1.*.93.-1.*.160 must store LTRB clip bounds in argument order',
+    target:
+      '    object.clip = [Number(Boolean(n(0))), n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];',
+    replacement:
+      '    object.clip = [Number(Boolean(n(0))), n(2) | 0, n(1) | 0, n(3) | 0, n(4) | 0];',
+  },
+  {
+    id: 'w2l1s4.child-source-clip-161',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child set_source_clip cmd:38.2.-1.*.93.-1.*.161 cmd:49.-1.*.2.-1.*.93.-1.*.161 cmd:37.2.-1.*.93.-1.*.161 must store the source clip enabled flag',
+    target: '    object.sourceClipEnabled = Boolean(n(0));',
+    replacement: '    object.sourceClipEnabled = !Boolean(n(0));',
+  },
+  {
+    id: 'w2l1s4.child-load-gan-16777216',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child load_gan cmd:38.2.-1.*.93.-1.*.16777216 cmd:65.-1.*.1.2.-1.*.93.-1.*.16777216 cmd:65.-1.*.2.2.-1.*.93.-1.*.16777216 must store the GAN filename from argument 0',
+    target: "  object.gan = {file: String(args[0] ?? '')};",
+    replacement: "  object.gan = {file: String(args[1] ?? '')};",
+  },
+  {
+    id: 'w2l1s4.child-cut-count-169',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child get_cut_count cmd:65.-1.*.1.2.-1.*.93.-1.*.169 cmd:65.-1.*.2.2.-1.*.93.-1.*.169 must return the graphic cut count',
+    target: '      ? state.display.graphicCutCount(object.name)\n      : 0;',
+    replacement: '      ? 0\n      : 0;',
+  },
+  {
+    id: 'w2l1s4.child-type-query-174',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child require_type cmd:38.2.-1.*.93.-1.*.174 must return 0 for a missing nested slot',
+    target:
+      '  if (command === 174) {\n    // Siglus 1.1.134.0 tests the type field with SETNZ at 0x557448.\n    const existing = page.get(id!);\n    if (!existing) return 0;',
+    replacement:
+      '  if (command === 174) {\n    // Siglus 1.1.134.0 tests the type field with SETNZ at 0x557448.\n    const existing = page.get(id!);\n    if (!existing) return 1;',
+  },
 ];
