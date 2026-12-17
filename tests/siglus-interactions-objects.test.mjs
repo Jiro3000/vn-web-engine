@@ -1,6 +1,1000 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {emptyDrawObject} from '../dist/engines/siglus/object-events.js';
+import {MemoryStore} from '../dist/platform/store.js';
+import {SiglusJoypad} from '../dist/engines/siglus/joypad.js';
+import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 
-test('siglus-interactions-objects: suite harness ready', () => {
-  assert.ok(true);
+/**
+ * Lane 1 objects (object-commands.ts + object-properties.ts) multi-subsystem
+ * stateful interaction suite: stage/back/front child object chains, EXCALL
+ * system-page routing and allocation/free, alias (49.-1.z / 65.-1.z) routing,
+ * display property/command dispatch, save/restore round-trips and wipe
+ * promotion all run through the production SiglusPlayer dispatch over the
+ * synthetic display/audio host below. Every concrete integer path array is
+ * exercised end-to-end, not through direct leaf mocks.
+ *
+ * Native 1.1.141.3 ground truth: object dispatcher jump table 0x55ca08
+ * (index <= 0xc1), set_pos JT[48]=0x55972b, set_scale JT[49]=0x559a25,
+ * set_string 99 0x55bae7, weather type_a/b 130 0x55bdc8 / 131 0x55bfda,
+ * button state 95/96/97 0x55c4ec.., bright intevent 75 0x55db90, opacity
+ * event 72 0x55a67e, clip setters 0x559c8e.., blend clamp 0x558d10,
+ * transparency clamp 0x558ad0, color_rate clamp 0x558c50, wipe_copy 0x55947d.
+ */
+
+// --- Mock player host ------------------------------------------------------
+// Real SiglusPlayer prototype dispatch over synthetic display/audio edges,
+// following the siglus-anemoi-scene-sweep / siglus-stateful-interactions
+// idiom. Display/graphics and audio playback IO are recorded stubs; every
+// command/property decision under test is the production dispatch.
+
+if (!globalThis.localStorage) {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+}
+
+function frontObject(overrides = {}) {
+  return {
+    ...emptyDrawObject(),
+    type: 2,
+    name: 'sprite_a',
+    visible: true,
+    children: new Map([[0, {...emptyDrawObject(), visible: true}]]),
+    ...overrides,
+  };
+}
+
+function makePlayer(configOverrides = {}) {
+  const config = new Map([
+    ['SCREEN_SIZE', '1920, 1080'],
+    ['OBJECT.CNT', '64'],
+    ['MWND.CNT', '2'],
+    ['MWND.000.WAKU_NO', '0'],
+    ['MWND.000.WINDOW_POS', '10, 20'],
+    ['MWND.000.WINDOW_SIZE', '800, 200'],
+    ['MWND.000.MOJI_CNT', '40, 5'],
+    ['MWND.000.CLOSE_ANIME_TIME', '111'],
+    ['MWND.000.CLOSE_ANIME_TYPE', '2'],
+    ['MWND.000.OPEN_ANIME_TIME', '222'],
+    ['MWND.000.OPEN_ANIME_TYPE', '3'],
+    ['MWND.ORDER', '200'],
+    ['SAVE.CNT', '10'],
+    ['QUICK_SAVE.CNT', '5'],
+    ['END_SAVE.CNT', '2'],
+    ['SE.000', '"se0.wav"'],
+    ['SE.001', '"se1.wav"'],
+    ['CONFIG.NO_WIPE_ANIME.ONOFF', '0'],
+    ['CONFIG.NO_MWND_ANIME.ONOFF', '0'],
+    ['CONFIG.KOE_DONT_STOP.ONOFF', '0'],
+    ...Object.entries(configOverrides),
+  ]);
+  const calls = {
+    bgmStart: [],
+    bgmLevel: [],
+    bgmPause: [],
+    bgmStop: [],
+    voiceDuck: [],
+    chrkoeEnabled: [],
+    chrkoeLevel: [],
+    color: [],
+    textSize: [],
+    wipeShow: [],
+    closeMessage: 0,
+    pageInput: [],
+    maskOffsets: [],
+    buttonOffsets: [],
+    screenEffects: [],
+    ranged: [],
+    pcmStart: [],
+    stops: [],
+    effectStarts: [],
+  };
+  const levels = new Map([
+    ['bgm', 200],
+    ['voice', 180],
+    ['se', 160],
+    ['pcm', 140],
+  ]);
+  const chrEnabled = new Map();
+  const chrLevel = new Map();
+  const buttonProps = new Map();
+  let bgmName = '';
+  const display = {
+    messageWindow: 0,
+    config,
+    width: 1920,
+    height: 1080,
+    stage: {style: {}},
+    sceneCovered: false,
+    presenterNow: () => 1000,
+    virtualKeyState: () => 0,
+    clearKeyInput() {},
+    sampleKeyInput() {},
+    sampleInput() {},
+    clearInput() {},
+    setMessageTextColor(c) {
+      calls.color.push(c);
+    },
+    setTextSize(s) {
+      calls.textSize.push(s);
+    },
+    clearText() {},
+    prepareOpenAnimation() {},
+    finishMessageSlide() {},
+    openMessage() {},
+    async openMessageWithAnimation() {},
+    closeMessage() {
+      calls.closeMessage++;
+    },
+    async closeMessageWithAnimation() {
+      calls.closeMessage++;
+    },
+    clearFace() {},
+    face() {},
+    name() {},
+    append() {},
+    appendRun() {},
+    newline() {},
+    setScreenEffect(s) {
+      calls.screenEffects.push(s);
+    },
+    setScreenEffects(effects) {
+      calls.screenEffects.push(...(effects ?? []));
+    },
+    setRangedEffects(effects) {
+      calls.ranged.push(effects);
+    },
+    refreshRangedEffects() {},
+    buttonState: () => -1,
+    messageButtonCount: () => 3,
+    messageButtonPointerState: () => 0,
+    messageButtonPositionEventActive: () => 0,
+    endMessageButtonPositionEvent() {},
+    setMessageButtonProperty(win, btn, p, value) {
+      const key = `${win}.${btn}.${p}`;
+      if (value !== undefined) buttonProps.set(key, value);
+      return buttonProps.get(key) ?? 0;
+    },
+    offsetMessageButton(w, b, axis, val, timing, kind) {
+      calls.buttonOffsets.push([w, b, axis, val, timing, kind]);
+    },
+    syncObjectButtonGroups() {},
+    setObjectMaskOffset(slot, axis, value) {
+      calls.maskOffsets.push([slot, axis, value]);
+      return 0;
+    },
+    getObjectMaskOffset: () => 0,
+    setObjectMaskEvent() {},
+    saveObjectMasks: () => [],
+    async restoreObjectMasks() {},
+    async setObjectMask() {},
+    async objectGraphic(name, pat = 0) {
+      return {name, width: 640, height: 480, pattern: pat, centerX: 320, centerY: 240};
+    },
+    async graphic(name) {
+      return {name, width: 640, height: 480, centerX: 320, centerY: 240, cutCount: 1};
+    },
+    async graphicCutCount() {
+      return 4;
+    },
+    async numberGraphic(name) {
+      return {name, width: 32, height: 32};
+    },
+    async numberedLooseGraphic() {
+      return null;
+    },
+    async openMovie(name, loop) {
+      return {name, loop: Boolean(loop), width: 1920, height: 1080, play() {}, close() {}};
+    },
+    preloadMovie() {},
+    clearPreloadedMovie() {},
+    finishWipe: () => false,
+    endEffect() {},
+    endLayerEffects() {},
+    fadeStageEffects() {},
+    retireStageEffects() {},
+    hasStageEffectChanges: () => false,
+    stageGan() {},
+    stageMovieEffect() {},
+    stageRectangleEffect() {},
+    startQuake() {},
+    startZoomQuake() {},
+    startShakeSteps() {},
+    shake() {},
+    endShake() {},
+    quakeCheck: () => 0,
+    quakeRemainingMs: () => 0,
+    dizzy() {},
+    sepia() {},
+    throb() {},
+    saveQuakes: () => undefined,
+    clearQuakes() {},
+    clearExcallQuakes() {},
+    restoreQuakes() {},
+    async loadStageEffects() {},
+    async setBackground() {},
+    async show(objs, duration, _choose, spec, speedMode) {
+      calls.wipeShow.push({count: objs?.length ?? objs?.size ?? 0, duration, spec, speedMode, objs});
+    },
+    async showCast() {},
+    async showSystemObjects(objs, _choose, _a, duration, speedMode) {
+      calls.wipeShow.push({system: true, count: objs?.length ?? 0, duration, speedMode, objs});
+    },
+    clearSystemObjects() {},
+    clearSystemFrontObjects() {},
+    async showMessageObjects() {},
+    async showMessageFaces() {},
+    refreshObjects() {},
+    updateStageObjectPositions() {},
+    updateSystemObjectPositions() {},
+    showHistory() {},
+    setScenePaused() {},
+    setMessageDisplayed() {},
+    setSystemInput() {},
+    setMessageFont() {},
+    setTextMode() {},
+    setScreenSettings() {},
+    setMessageFilter() {},
+    hideMessage() {},
+    setMessageHidden() {},
+    autosaveNotice() {},
+    pageControls() {},
+    async setMessageFilterFile() {},
+    clearMessageFilterFiles() {},
+    async setMessageFrameFile() {},
+    clearMessageFrameFiles() {},
+    fontChoices: () => [],
+    sampleMouseInput() {},
+    clearMouseInput() {},
+    clearKeyInput() {},
+    movePointer() {},
+    pointerPosition: () => 0,
+    inputState: () => 0,
+    inputWheel: () => 0,
+    editBox: () => 0,
+    clearEdits() {},
+    clearEditBoxInputs() {},
+    selectionInputReady: () => true,
+    clearSelectionButtons() {},
+    finishSelectionButtons() {},
+    async loadMaskWipe(name) {
+      return {name, softness: 0, width: 4, height: 4, values: new Uint8Array(16)};
+    },
+    async setG00Buffer() {},
+    clearG00Buffers() {},
+    async capturePng() {
+      return new Uint8Array([137, 80, 78, 71]);
+    },
+    async captureBmp() {
+      return new Uint8Array([66, 77, 0, 0]);
+    },
+    async captureThumbnail() {
+      return new Uint8Array([137, 80, 78, 71]);
+    },
+    async savedThumbnail() {
+      return {width: 320, height: 180, name: 'thumb'};
+    },
+    async capturedGraphic() {
+      return {width: 1920, height: 1080, name: 'capture'};
+    },
+    rectangle(w, h, r, g, b, a, x = 0, y = 0) {
+      return {width: w, height: h, x, y, centerX: 0, centerY: 0, rgba: [r, g, b, a]};
+    },
+    graphicPixelChannel: () => 255,
+    saveMessage() {
+      return {index: 0, frame: 0, open: false, hidden: false, name: '', text: []};
+    },
+    async loadMessage() {},
+    restoreMessageTextColors() {},
+    repPosition() {},
+    setMessageSlide() {},
+    setMwndPenOffset() {},
+    resetMwndPenOffset() {},
+    setMwndLayerTuple() {},
+    clearMwndLayerTupleFlag() {},
+    saveGans: () => [],
+    saveMovieEffects: () => [],
+    saveRectangleEffects: () => [],
+    selectMessageWindow() {},
+    isMessageOpen: () => false,
+    disabledShortcutKeys: new Set(),
+    setShortcutKeyDisabled() {},
+    isShortcutKeyDisabled: () => false,
+    windowDisplay: {
+      isExpanded: false,
+      setPresentation() {},
+      setFullscreen(v) {
+        this.isExpanded = Boolean(v);
+      },
+    },
+  };
+  const audio = {
+    setChannelLevel(ch, level, fade) {
+      levels.set(ch, level);
+      calls.bgmLevel.push([ch, level, fade]);
+    },
+    channelLevel(ch) {
+      return levels.get(ch) ?? 255;
+    },
+    pauseBgm(f) {
+      calls.bgmPause.push(f);
+    },
+    resumeBgm(fade, delay) {
+      calls.bgmPause.push(['resume', fade, delay]);
+    },
+    stop(ch, fade) {
+      calls.stops.push([ch, fade]);
+      if (ch === 'bgm') {
+        calls.bgmStop.push(fade);
+        bgmName = '';
+      }
+      levels.delete(ch);
+    },
+    bgmName: () => bgmName,
+    channelState: () => (bgmName ? 1 : 0),
+    hasBgmTrack: () => false,
+    isLoopingBgm: () => false,
+    bgmStart(name, loop, fadeIn, fadeOut, _zero, start) {
+      bgmName = name;
+      calls.bgmStart.push([name, loop, fadeIn, fadeOut, start]);
+    },
+    async readyBgm(name, loop, fadeOut, start) {
+      calls.bgmStart.push(['ready', name, loop, fadeOut, start]);
+    },
+    bgmPlayPosition: () => 0,
+    fadeRemaining: () => 0,
+    setVoiceDuck(level) {
+      calls.voiceDuck.push(level);
+    },
+    characterEnabled(ch) {
+      calls.chrkoeEnabled.push(ch);
+      return chrEnabled.get(ch) ?? true;
+    },
+    setCharacterEnabled(ch, enabled) {
+      chrEnabled.set(ch, enabled === undefined ? true : Boolean(enabled));
+    },
+    characterLevel(ch) {
+      calls.chrkoeLevel.push(ch);
+      return chrLevel.get(ch) ?? 255;
+    },
+    setCharacterLevel(ch, level) {
+      chrLevel.set(ch, level === undefined ? 255 : level);
+    },
+    soundLevel: () => 255,
+    setSoundLevel() {},
+    soundEnabled: () => true,
+    setSoundEnabled() {},
+    volume: () => 1,
+    resetPlayback() {
+      bgmName = '';
+    },
+    bgmCheckpoint: () => (bgmName ? {name: bgmName, loop: true} : undefined),
+    async restoreBgm(saved, level) {
+      bgmName = saved?.name ?? '';
+      if (level !== undefined) levels.set('bgm', level);
+    },
+    pcmCheckpoint: () => [],
+    async restorePcm() {},
+    setScriptBgmFade() {},
+    effectStart(ch, name) {
+      calls.effectStarts.push([ch, name]);
+    },
+    async effect() {},
+    voiceStart() {},
+    async voice() {},
+    pcmStart(channel, source, ready, fade) {
+      calls.pcmStart.push([channel, source, ready, fade]);
+    },
+    async pcm() {},
+    pausePcm() {},
+    resumePcm() {},
+    stopPcmChannels() {},
+    stopEffects() {},
+    prefetchSound() {},
+    prefetchVoice() {},
+    waitForEnd: async () => {},
+    channelRemainingMs: () => 0,
+    isPending: () => false,
+  };
+  const player = Object.create(SiglusPlayer.prototype);
+  Object.assign(player, {
+    root: {dataset: {}},
+    game: {
+      config,
+      saveKey: 'cross-subsystem-test',
+      pack: {commandNames: [], commandScenes: [], sceneNames: ['main'], propertyNames: []},
+    },
+    display,
+    audio,
+    controller: new AbortController(),
+    objects: [new Map([[5, frontObject()]]), new Map([[5, frontObject()]])],
+    systemObjects: new Map(),
+    systemBackObjects: new Map(),
+    messageObjects: new Map(),
+    messageFaces: new Map([[0, new Map()]]),
+    messageButtonOffsets: new Map(),
+    messageCloseAnimations: new Map(),
+    messageOpenAnimations: new Map(),
+    messageFilterFiles: new Map(),
+    messageFrameFiles: new Map(),
+    mwndWindowOverrides: new Map(),
+    stageEffects: new Map(),
+    maskEvents: new Map(),
+    messageObjectsDirty: false,
+    systemObjectsDirty: false,
+    systemFrontObjectsDirty: false,
+    excallAllocated: false,
+    excallFlags: new Map(),
+    groupProps: new Map(),
+    selectionSaves: [],
+    lastKoeNo: -1,
+    lastKoeChar: -1,
+    scriptMsgBackDisabled: false,
+    scriptHistoryRecordingDisabled: false,
+    scriptAutoSavePointDisabled: false,
+    shortcutDisabled: false,
+    scriptHideMwndDisabled: false,
+    mwndBtnTouchEnabled: true,
+    endMsgByKeyDisabled: false,
+    scriptMessageNowait: false,
+    scriptKoeDontStopOn: false,
+    scriptKoeDontStopOff: false,
+    scriptMwndOpenAnimeForce: false,
+    keyWaitDisabled: false,
+    scriptFlag10: false,
+    skipTriggerArmed: false,
+    skipTriggerFired: false,
+    msgAsyncMode: false,
+    msgAsyncModeOnce: false,
+    msgAsyncMode377: false,
+    scriptAutoMode: false,
+    scriptAutoModeMojiWait: -1,
+    scriptAutoModeMinWait: -1,
+    autoSkipEnabled: false,
+    mouseMoveByKeyDisabled: false,
+    autoModeMojiCnt: 0,
+    wipeKeyWaitMode: -1,
+    messageHidden: false,
+    quakeStopped: false,
+    timeStopped: false,
+    joypad: new SiglusJoypad(),
+    joypadModeOverride: -1,
+    excallJoypadModeOverride: -1,
+    scriptFlag96: false,
+    scriptBgmFade: false,
+    scriptMsgBackDispOff: false,
+    scriptFlag68: false,
+    scriptFlag69: false,
+    scriptFlag70: false,
+    scriptMouseCursorHideOnoff: -1,
+    scriptMouseCursorHideTime: -1,
+    mouseCursorNo: 0,
+    mouseCursorUrls: new Map(),
+    systemSkipDisabled: false,
+    systemCallDepth: 0,
+    readSkipEnabled: false,
+    playTimeBase: 0n,
+    globalExtraSwitches: new Map(),
+    localExtraSwitches: new Map(),
+    localExtraSwitchEnable: new Map(),
+    localExtraSwitchExist: new Map(),
+    localExtraModeValues: new Map(),
+    localExtraModeEnable: new Map(),
+    localExtraModeExist: new Map(),
+    pendingFrameWatchers: new Set(),
+    messagePointerChanged: false,
+    scriptMessageAnimationsDisabled: false,
+    pageReadFlags: [],
+    readFlags: new Map(),
+    pageAlreadyRead: false,
+    autoEnabled: false,
+    pageCharacters: 0,
+    voiceMode: 0,
+    voiceSpeedSwitches: [false, false, false],
+    voiceSpeedRate: 100,
+    dialogConfirmEnabled: true,
+    playbackDefaults: {
+      messageSpeed: 50,
+      autoCharacterWait: 50,
+      autoMinimumWait: 500,
+      voiceDuckLevel: 128,
+      messageNowait: false,
+      voiceDuckEnabled: true,
+    },
+    playback: {
+      messageSpeed: 50,
+      autoCharacterWait: 50,
+      autoMinimumWait: 500,
+      voiceDuckLevel: 128,
+      messageNowait: false,
+      voiceDuckEnabled: true,
+    },
+    options: new Map(),
+    messageFont: {name: '', bold: false, shadow: 0, showProportional: false},
+    defaultMessageFont: {name: '', bold: false, shadow: 0, showProportional: false},
+    scriptFont: undefined,
+    movies: {
+      playing: false,
+      progress: null,
+      async play() {
+        return true;
+      },
+      stop() {},
+      close() {},
+      setVolume() {},
+    },
+    moviePlayer: 'wmp',
+    configuration: {
+      openScreen: async () => undefined,
+      openFont: async () => undefined,
+      openMovie: async () => undefined,
+    },
+    screenSettings: {
+      fullscreen: false,
+      windowScale: 1,
+      fullscreenLayout: 'fit',
+      scaleX: 1,
+      scaleY: 1,
+      offsetX: 0,
+      offsetY: 0,
+      syncScale: true,
+    },
+    systemCounters: new Map(),
+    sceneCounters: new Map(),
+    waitingForPage: false,
+    systemMenuEnabled: true,
+    userMessageHidden: false,
+    inputSampled: false,
+    pointerFlicks: [undefined, undefined],
+    pointerFlickPending: [false, false],
+    pointerFlickActive: [false, false],
+    filterDefaults: [0, 0, 0, 255],
+    filterColor: [0, 0, 0, 255],
+    activeGroups: new Set(),
+    cancelGroups: new Set(),
+    groupCancelSe: new Map(),
+    backButtonGroups: new Map(),
+    decisions: new Map(),
+    lastGroupResults: new Map(),
+    lastGroupActions: new Map(),
+    groupHitNos: new Map(),
+    groupPushedNos: new Map(),
+    objectsDirty: false,
+    objectMovies: new Set(),
+    messageButtonsEnabled: true,
+    disabledMessageButtons: new Set(),
+    saveStore: new MemoryStore(),
+    saves: new Map(),
+    quickSaves: new Map(),
+    endSaves: new Map(),
+    innerSaves: new Map(),
+    saveHistory: [],
+    lastSaveHistoryTime: -Infinity,
+    dayStage: false,
+    lastSelectionMessage: '',
+    system: new Map(),
+    galleryFlags: new Map(),
+    unhandledCommands: new Map(),
+    unhandledProperties: new Map(),
+    stageProperties: new Map(),
+    castAnchors: new Map(),
+    usesLegacyIncludes: false,
+    databases: new Map(),
+    bgmListened: new Set(),
+    cgTable: new Map(),
+    cgNameByFlag: new Map(),
+    cgFlags: new Map(),
+    worldsByPage: new Map(),
+    btnSelItemsByPage: new Map(),
+    cgFlagLimit: 10000,
+    cgTableLoaded: false,
+    cgTableDisabled: false,
+    noSaveObjectIds: new Set(),
+    namaeIds: new Map(),
+    namaeValues: new Map(),
+    namaeAliases: new Map(),
+    frameActions: new Map(),
+    frameActionCounters: new Map(),
+    endingFrameActions: new Set(),
+    pendingButtonCalls: [],
+    flushingButtonCalls: false,
+    tickingFrameActions: false,
+    pcmEvents: new Map(),
+    currentCast: [],
+    currentCastCostumes: [],
+    backlog: [],
+    historyPoints: new WeakMap(),
+    pageVoices: [],
+    speed: -1,
+    pages: 0,
+    pendingText: false,
+    pendingLoadSound: false,
+    pendingLoadWipe: false,
+    printing: false,
+    revealWholePage: false,
+    startScene: '_start',
+    skip: false,
+    skipAllowed: true,
+    historyNext: false,
+    renderObjects: async () => {},
+    delay: async () => 0,
+    nextInput: async () => {},
+    waitAtPage: async () => {},
+    waitAudio: async () => 0,
+    waitObjectMovie: async () => 0,
+    playMovie: async () => 0,
+    sampleInputNow() {},
+    pruneDeadButtonGroups() {},
+    releaseUnusedObjectMovies() {},
+    pageInput: async (continues) => {
+      calls.pageInput.push(continues);
+    },
+    printMessage: async (text) => {
+      player.display.appendRun?.(text);
+    },
+    runSelbtn: async () => 0,
+    awaitDecision: async () => 0,
+    vm: {
+      checkpoint: () => ({globals: [], frames: [], declaredListSizes: []}),
+      currentPosition: () => ({scene: 'main', line: 1}),
+      callStackCount: () => 1,
+    },
+  });
+  for (const [name, value] of [
+    ['skipping', false],
+    ['skipUnread', false],
+  ]) {
+    Object.defineProperty(player, name, {value, writable: true, configurable: true});
+  }
+  return {player, calls, config, audio, display};
+}
+
+const cmd = (player, path, args = [], named = []) =>
+  player.command({path, args, named, scene: 'main', line: 1});
+const prop = (player, path, value) => player.property(path, value);
+
+async function saveRoundTrip(player) {
+  const snap = JSON.parse(JSON.stringify(player.captureSave(false, false)));
+  await player.restoreSave({...snap, waitsForInput: false});
+  return snap;
+}
+
+test('stage child chains and object props (cmd:37.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.49 cmd:38.2.-1.*.93.-1.*.99 prop:37.2.-1.*.93.-1.*.46 prop:38.2.-1.*.93.-1.*.93.-1.*.1 prop:38.2.-1.*.93.-1.*.56 prop:37.2.-1.*.23 prop:49.-1.*.2.-1.*.93.-1.*.27) survive save/restore and feed wipe promotion', async () => {
+  const {player, calls} = makePlayer();
+  const back = player.objects[1];
+  const front = player.objects[0];
+
+  // cmd:37.2.-1.*.93.-1.*.48: missing back child 9 materializes and takes set_pos.
+  assert.equal(await cmd(player, [37, 2, -1, 5, 93, -1, 9, 48], [111, 222, 333]), 0);
+  const backChild9 = back.get(5).children.get(9);
+  assert.ok(backChild9, 'command 48 materialized the missing child slot');
+  assert.deepEqual([backChild9.x, backChild9.y, backChild9.z], [111, 222, 333]);
+  assert.equal(back.get(5).x, 0, 'back parent x untouched by child set_pos');
+
+  // cmd:38.2.-1.*.93.-1.*.49: missing front child 2 materializes and scales.
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 2, 49], [700, 800, 900]), 0);
+  const frontChild2 = front.get(5).children.get(2);
+  assert.ok(frontChild2, 'command 49 materialized the missing child slot');
+  assert.deepEqual(
+    [frontChild2.scale[0], frontChild2.scale[1], frontChild2.scaleZ],
+    [700, 800, 900],
+    'child scale x/y/z from set_scale',
+  );
+  assert.equal(prop(player, [38, 2, -1, 5, 12]), 1000, 'front parent scale_x untouched');
+
+  // cmd:38.2.-1.*.93.-1.*.99: text child create_string(39) then set_string(99).
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 1, 39], ['before', 1, 0, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 1, 99], ['after']), 0);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 5, 93, -1, 1, 135]),
+    'after',
+    'set_string updated the child text value',
+  );
+  assert.equal(front.get(5).children.get(1).text.value, 'after');
+
+  // prop:38.2.-1.*.93.-1.*.93.-1.*.1: grandchild create + pattern property 1.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 5, 93, -1, 0, 93, -1, 2, 38], ['grand', 1, 31, 32, 4]),
+    0,
+  );
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 0, 93, -1, 2, 1], 7), 7);
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 0, 93, -1, 2, 1]), 7);
+  const frontChild0 = front.get(5).children.get(0);
+  const grand2 = frontChild0.children.get(2);
+  assert.equal(grand2.pattern, 7, 'grandchild pattern field stored');
+  assert.equal(grand2.x, 31, 'pattern write left grandchild create x intact');
+  assert.equal(frontChild0.pattern, 0, 'child pattern untouched by grandchild write');
+  assert.equal(front.get(5).pattern, 0, 'parent pattern untouched by grandchild write');
+
+  // prop:37.2.-1.*.93.-1.*.46: blend clamps [0,4] and truncates to int32.
+  assert.equal(prop(player, [37, 2, -1, 5, 93, -1, 3, 46]), 0, 'blend default');
+  assert.equal(prop(player, [37, 2, -1, 5, 93, -1, 3, 46], 99), 4, 'blend high clamp');
+  assert.equal(prop(player, [37, 2, -1, 5, 93, -1, 3, 46], -1), 0, 'blend low clamp');
+  assert.equal(prop(player, [37, 2, -1, 5, 93, -1, 3, 46], 2.9), 2, 'blend int truncation');
+
+  // prop:38.2.-1.*.93.-1.*.56: child wipe_copy normalizes non-zero to 1.
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 0, 56]), 0, 'wipe_copy default');
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 0, 56], 5), 1, 'wipe_copy setne');
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 0, 56]), 1);
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 0, 56], 0), 0, 'wipe_copy clear');
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 0, 56], -3), 1, 'negative normalizes to 1');
+
+  // prop:37.2.-1.*.23: color_rate clamps [0,255] on back object 5.
+  assert.equal(prop(player, [37, 2, -1, 5, 23]), 0, 'color_rate default');
+  assert.equal(prop(player, [37, 2, -1, 5, 23], 300), 255, 'color_rate high clamp');
+  assert.equal(prop(player, [37, 2, -1, 5, 23], -12), 0, 'color_rate low clamp');
+  assert.equal(prop(player, [37, 2, -1, 5, 23], 42.9), 42, 'color_rate int truncation');
+
+  // prop:49.-1.*.2.-1.*.93.-1.*.27: child transparency via next-stage alias.
+  assert.equal(
+    prop(player, [49, -1, 1, 2, -1, 5, 93, -1, 0, 27]),
+    255,
+    'child transparency default 255',
+  );
+  assert.equal(
+    prop(player, [49, -1, 1, 2, -1, 5, 93, -1, 0, 27], 300),
+    255,
+    'transparency high clamp',
+  );
+  assert.equal(
+    prop(player, [49, -1, 1, 2, -1, 5, 93, -1, 0, 27], -9),
+    0,
+    'transparency low clamp',
+  );
+  assert.equal(prop(player, [49, -1, 1, 2, -1, 5, 93, -1, 0, 27], 88), 88);
+  assert.equal(front.get(5).transparency ?? 255, 255, 'parent transparency untouched');
+  // Leave the child at the non-empty text value so the round-trip asserts it.
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 1, 99], ['persisted']), 0);
+
+  const snap = await saveRoundTrip(player);
+  assert.ok(snap.stageObjects, 'stage objects serialized');
+  const front2 = player.objects[0];
+  const back2 = player.objects[1];
+  assert.equal(back2.get(5).children.get(9).z, 333, 'back child set_pos restored');
+  assert.equal(front2.get(5).children.get(2).scale[1], 800, 'front child scale restored');
+  assert.equal(front2.get(5).children.get(1).text.value, 'persisted', 'child text restored');
+  assert.equal(
+    front2.get(5).children.get(0).children.get(2).pattern,
+    7,
+    'grandchild pattern restored',
+  );
+  assert.equal(
+    front2.get(5).children.get(0).children.get(2).x,
+    31,
+    'grandchild create x restored',
+  );
+  assert.equal(back2.get(5).children.get(3).blend, 2, 'child blend restored');
+  assert.equal(front2.get(5).children.get(0).wipeCopy, true, 'child wipe_copy restored');
+  assert.equal(back2.get(5).colorProps.colorRate, 42, 'color_rate restored');
+  assert.equal(front2.get(5).children.get(0).transparency, 88, 'child transparency restored');
+  assert.equal(front2.get(5).children.get(0).order ?? 0, 0, 'child order untouched');
+
+  // Wipe promotion: typed back object installs over a wipe_copy front slot.
+  assert.equal(await cmd(player, [37, 2, -1, 11, 38], ['wipe_back', 1, 50, 60, 1]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 11, 38], ['wipe_front', 1, 0, 0, 0]), 0);
+  assert.equal(prop(player, [38, 2, -1, 11, 56], 1), 1, 'front slot wipe_copy on');
+  await cmd(player, [7], [0, 300]);
+  assert.equal(
+    player.objects[0].get(11)?.name,
+    'wipe_back',
+    'back object promoted over wipe_copy front',
+  );
+  assert.equal(player.objects[0].get(11)?.x, 50, 'promoted back object keeps x');
+  assert.ok(calls.wipeShow.length >= 1, 'wipe handed the new page to the display');
+});
+
+test('alias create paths and child button state (cmd:49.-1.*.2.-1.*.38 cmd:49.-1.*.2.-1.*.93.-1.*.38 cmd:49.-1.*.2.-1.*.93.-1.*.96) mark dirty and persist select state', async () => {
+  const {player} = makePlayer();
+  // cmd:49.-1.*.2.-1.*.38: alias index 1 maps to front root 38.
+  player.objectsDirty = false;
+  assert.equal(
+    await cmd(player, [49, -1, 1, 2, -1, 5, 38], ['alias_front', 1, 12, 34, 2]),
+    0,
+  );
+  assert.equal(player.objectsDirty, true, 'front create marks main objects dirty');
+  assert.equal(player.objects[0].get(5).name, 'alias_front');
+  assert.equal(player.objects[0].get(5).x, 12);
+  assert.equal(player.objects[0].get(5).pattern, 2);
+  // Alias index 0 maps to back root 37.
+  assert.equal(
+    await cmd(player, [49, -1, 0, 2, -1, 6, 38], ['alias_back', 1, 5, 6, 1]),
+    0,
+  );
+  assert.equal(player.objects[1].get(6)?.name, 'alias_back');
+  assert.equal(player.objects[0].get(6), undefined, 'back alias did not create front slot');
+
+  // cmd:49.-1.*.2.-1.*.93.-1.*.38: nested child create through alias.
+  player.objectsDirty = false;
+  assert.equal(
+    await cmd(player, [49, -1, 1, 2, -1, 5, 93, -1, 7, 38], ['alias_child', 1, 21, 22, 3]),
+    0,
+  );
+  assert.equal(player.objectsDirty, true, 'nested create marks main objects dirty');
+  const child7 = player.objects[0].get(5).children.get(7);
+  assert.equal(child7?.name, 'alias_child');
+  assert.equal(child7?.x, 21);
+
+  // cmd:49.-1.*.2.-1.*.93.-1.*.96: select button state 96 -> getter 118 returns 3.
+  assert.equal(
+    await cmd(player, [49, -1, 1, 2, -1, 5, 93, -1, 7, 96]),
+    0,
+    'button state 96 select',
+  );
+  assert.equal(
+    await cmd(player, [49, -1, 1, 2, -1, 5, 93, -1, 7, 118]),
+    3,
+    'get_button_state reports select 3',
+  );
+  assert.equal(await cmd(player, [49, -1, 1, 2, -1, 5, 93, -1, 7, 97]), 0);
+  assert.equal(await cmd(player, [49, -1, 1, 2, -1, 5, 93, -1, 7, 118]), 4);
+  // Return to select so save/restore can round-trip the state.
+  assert.equal(await cmd(player, [49, -1, 1, 2, -1, 5, 93, -1, 7, 96]), 0);
+  const snap = await saveRoundTrip(player);
+  assert.ok(snap.stageObjects, 'stage objects serialized');
+  assert.equal(
+    await cmd(player, [49, -1, 1, 2, -1, 5, 93, -1, 7, 118]),
+    3,
+    'select state restored after load',
+  );
+  assert.equal(player.objects[0].get(5).children.get(7)?.x, 21);
+});
+
+test('weather type_a params and bright intevent (cmd:38.2.-1.*.130 cmd:37.2.-1.*.75.0) compose with save/restore and missing-object guard', async () => {
+  const {player} = makePlayer();
+  // cmd:38.2.-1.*.130: create_weather(129) then set_weather_param_type_a(130).
+  assert.equal(await cmd(player, [38, 2, -1, 9, 129], ['rain', 1, 0, 0]), 0);
+  const weather = player.objects[0].get(9);
+  assert.equal(weather.type, 4);
+  assert.equal(weather.weather.mode, 0, 'fresh weather object mode 0');
+  assert.equal(
+    await cmd(player, [38, 2, -1, 9, 130], [40, 7, 99], [0, 1, 15]),
+    0,
+    'weather type_a params',
+  );
+  assert.equal(weather.weather.mode, 1);
+  assert.deepEqual(weather.weather.params, {0: 40, 1: 7}, 'type_a caps named ids above 0xe');
+  assert.ok(Number.isFinite(weather.weather.started), 'weather spawn clock set');
+  // Type B re-initializes params, skips id 6, and accepts id 15.
+  assert.equal(await cmd(player, [38, 2, -1, 9, 131], [12, 34], [6, 15]), 0);
+  assert.equal(weather.weather.mode, 2);
+  assert.deepEqual(weather.weather.params, {15: 34});
+  const snap = await saveRoundTrip(player);
+  assert.ok(snap.stageObjects, 'weather object serialized in stage objects');
+  const restored = player.objects[0].get(9);
+  assert.equal(restored.weather.mode, 2, 'weather mode restored');
+  assert.deepEqual(restored.weather.params, {15: 34}, 'weather params restored');
+
+  // cmd:37.2.-1.*.75.0: bright intevent (75.0), check (75.5), wait_key (75.10).
+  assert.equal(await cmd(player, [37, 2, -1, 5, 75, 0], [200, 1000, 0, 0]), 0);
+  const back5 = player.objects[1].get(5);
+  assert.equal(back5.colorProps.bright, 200, 'bright target stored immediately');
+  assert.equal(back5.intEvents.has('ch:75'), true, 'ch:75 one-shot event recorded');
+  // Missing target object: command 75 must stay a handled no-op (no throw).
+  assert.equal(await cmd(player, [37, 2, -1, 77, 75, 0], [200, 1000, 0, 0]), 0);
+  assert.equal(player.objects[1].has(77), false, 'missing object command 75 creates nothing');
+  assert.equal(await cmd(player, [37, 2, -1, 5, 75, 5]), 1, 'active bright event checks 1');
+  player.skipping = true;
+  assert.equal(await cmd(player, [37, 2, -1, 5, 75, 10]), 1, 'skipped wait_key reports 1');
+  assert.equal(back5.intEvents.has('ch:75'), false, 'wait_key clears the one-shot event');
+  assert.equal(back5.colorProps.bright, 200, 'event clear keeps the base value');
+});
+
+test('EXCALL alloc/free, back set_pos and alias child/opacity/clip props (cmd:65.2.2.-1.*.93.-1.*.48 prop:65.-1.*.1.2.-1.*.93.-1.*.2 prop:65.-1.*.1.2.-1.*.93.-1.*.55 prop:65.-1.*.1.2.-1.*.93.-1.*.1 cmd:65.-1.*.1.2.-1.*.72.4 cmd:65.-1.*.1.2.-1.*.93.-1.*.72.4 prop:65.1.2.-1.*.2 prop:65.1.2.-1.*.93.-1.*.18 prop:65.1.2.-1.*.93.-1.*.19 prop:65.1.2.-1.*.93.-1.*.20 prop:65.1.2.-1.*.93.-1.*.22)', async () => {
+  const {player} = makePlayer();
+  assert.equal(await cmd(player, [65, 4]), 0, 'excall alloc');
+  assert.equal(player.excallAllocated, true);
+
+  // cmd:65.2.2.-1.*.93.-1.*.48: EXCALL back parent + missing child set_pos.
+  assert.equal(await cmd(player, [65, 2, 2, -1, 5, 38], ['sys_back', 1, 0, 0, 0]), 0);
+  assert.equal(player.systemBackObjects.get(5)?.name, 'sys_back');
+  assert.equal(await cmd(player, [65, 2, 2, -1, 5, 93, -1, 9, 48], [321, 654, 77]), 0);
+  const backChild = player.systemBackObjects.get(5).children.get(9);
+  assert.ok(backChild, 'EXCALL back child materialized');
+  assert.deepEqual([backChild.x, backChild.y, backChild.z], [321, 654, 77]);
+  assert.equal(player.systemObjects?.has(5) ?? false, false, 'front system page untouched');
+
+  // Story save excludes the EXCALL partition; restore frees the allocation.
+  const snap = await saveRoundTrip(player);
+  assert.ok(snap.stageObjects, 'stage objects serialized');
+  assert.equal(player.excallAllocated, false, 'load reinit frees EXCALL');
+  assert.equal(player.systemBackObjects, undefined, 'EXCALL back page discarded by story save');
+
+  // Re-allocate and populate the EXCALL system-front page.
+  assert.equal(await cmd(player, [65, 4]), 0, 're-alloc excall');
+  assert.equal(await cmd(player, [65, 1, 2, -1, 5, 38], ['ex_p', 1, 10, 20, 0]), 0);
+  assert.equal(await cmd(player, [65, 1, 2, -1, 5, 93, -1, 0, 38], ['ex_c', 1, 1, 2, 3]), 0);
+  const storyChild0 = player.objects[0].get(5).children.get(0);
+  const exChild0 = player.systemObjects.get(5).children.get(0);
+
+  // prop:65.-1.*.1.2.-1.*.93.-1.*.1: pattern 1 via story alias (z=0) and excall alias (z=1).
+  assert.equal(prop(player, [65, -1, 0, 1, 2, -1, 5, 93, -1, 0, 1], 6), 6);
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 0, 1]), 6);
+  assert.equal(storyChild0.pattern, 6, 'story alias child pattern field');
+  assert.equal(storyChild0.x, 0, 'pattern write did not touch story child x');
+  assert.equal(prop(player, [65, -1, 1, 1, 2, -1, 5, 93, -1, 0, 1], 8), 8);
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 1]), 8);
+  assert.equal(exChild0.pattern, 8, 'EXCALL alias child pattern field');
+  assert.equal(exChild0.x, 1, 'pattern write did not touch EXCALL child x');
+  assert.equal(storyChild0.pattern, 6, 'story child pattern untouched by EXCALL write');
+
+  // prop:65.-1.*.1.2.-1.*.93.-1.*.2: child layer 2 via both alias routes.
+  assert.equal(prop(player, [65, -1, 0, 1, 2, -1, 5, 93, -1, 0, 2], 21), 21);
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 0, 2]), 21);
+  assert.equal(storyChild0.layer, 21, 'story child layer stored');
+  assert.equal(storyChild0.order ?? 0, 0, 'layer write did not touch child order');
+  assert.equal(prop(player, [65, -1, 1, 1, 2, -1, 5, 93, -1, 0, 2], 22), 22);
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 2]), 22);
+  assert.equal(exChild0.layer, 22);
+  assert.equal(storyChild0.layer, 21, 'story child layer untouched by EXCALL alias');
+
+  // prop:65.-1.*.1.2.-1.*.93.-1.*.55: child order 55 via both alias routes.
+  assert.equal(prop(player, [65, -1, 0, 1, 2, -1, 5, 93, -1, 0, 55], 31), 31);
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 0, 55]), 31);
+  assert.equal(storyChild0.order, 31);
+  assert.equal(prop(player, [65, -1, 1, 1, 2, -1, 5, 93, -1, 0, 55], 63), 63);
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 55]), 63);
+  assert.equal(exChild0.order, 63);
+  assert.equal(storyChild0.order, 31, 'story child order untouched by EXCALL alias');
+
+  // prop:65.1.2.-1.*.2: EXCALL front flat object layer and front dirty tracking.
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 2]), 0, 'EXCALL front layer default');
+  player.systemObjectsDirty = false;
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 2], 9), 9);
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 2]), 9);
+  assert.equal(player.systemObjects.get(5).layer, 9, 'EXCALL front layer field stored');
+  assert.equal(
+    player.systemObjectsDirty,
+    true,
+    'EXCALL front edit marks systemObjectsDirty (65.1 member 1)',
+  );
+  assert.equal(player.objects[0].get(5).layer ?? 0, 0, 'story front layer untouched');
+
+  // prop:65.1.2.-1.*.93.-1.*.18/19/20/22: clip_use + bounds on EXCALL front child.
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 18]), 0, 'clip_use default');
+  assert.equal(
+    prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 18], 7),
+    1,
+    'clip_use setne normalizes to 1',
+  );
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 18], 0), 0, 'clip_use zero clears');
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 18], -3), 1);
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 19]), 0, 'clip bound 19 default');
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 19], -12), -12, 'clip bound 19 raw');
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 20]), 0, 'clip bound 20 default');
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 20], 34), 34, 'clip bound 20 raw');
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 22]), 0, 'clip bound 22 default');
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 22], -7), -7, 'clip bound 22 raw');
+  assert.deepEqual(exChild0.clip, [1, -12, 34, 0, -7], 'clip vector fields independent');
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 18]), 1);
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 19]), -12);
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 20]), 34);
+  assert.equal(prop(player, [65, 1, 2, -1, 5, 93, -1, 0, 22]), -7);
+
+  // cmd:65.-1.*.1.2.-1.*.72.4: flat opacity event wait via story alias (z=0).
+  assert.equal(await cmd(player, [65, -1, 0, 1, 2, -1, 5, 72, 0], [64, 1000, 0, 0, 255]), 0);
+  const story5 = player.objects[0].get(5);
+  assert.equal(story5.transparency, 64, 'opacity target stored immediately');
+  assert.ok(story5.opacity, 'opacity animation installed');
+  player.objectsDirty = false;
+  assert.equal(await cmd(player, [65, -1, 0, 1, 2, -1, 5, 72, 4]), 0);
+  assert.equal(player.objectsDirty, false, 'opacity wait is read-only (no dirty re-mark)');
+  assert.equal(story5.opacity, undefined, 'wait clears the opacity animation');
+  assert.equal(story5.transparency, 64, 'target transparency remains after wait');
+
+  // cmd:65.-1.*.1.2.-1.*.93.-1.*.72.4: nested child opacity wait via alias chain.
+  assert.equal(
+    await cmd(player, [65, -1, 0, 1, 2, -1, 5, 93, -1, 0, 72, 0], [96, 1000, 0, 0, 255]),
+    0,
+  );
+  assert.equal(storyChild0.transparency, 96);
+  assert.ok(storyChild0.opacity);
+  player.objectsDirty = false;
+  assert.equal(await cmd(player, [65, -1, 0, 1, 2, -1, 5, 93, -1, 0, 72, 4]), 0);
+  assert.equal(player.objectsDirty, false, 'child opacity wait is read-only');
+  assert.equal(storyChild0.opacity, undefined);
+  assert.equal(story5.transparency, 64, 'parent opacity untouched by child wait');
 });
