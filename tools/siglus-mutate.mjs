@@ -15147,7 +15147,7 @@ function prepareIsolatedWorkspace() {
   return workDir;
 }
 
-export function runSingleMutant(mutant, workDir, {timeoutMs = 20000} = {}) {
+export function runSingleMutant(mutant, workDir, {timeoutMs = 20000, testFiles = FAST_SIGLUS_TESTS} = {}) {
   const absTs = path.join(REPO_ROOT, mutant.file);
   if (!fs.existsSync(absTs)) {
     return {id: mutant.id, status: 'invalid', reason: `Missing source file ${mutant.file}`};
@@ -15193,7 +15193,7 @@ export function runSingleMutant(mutant, workDir, {timeoutMs = 20000} = {}) {
     }
 
     const t0 = Date.now();
-    const testRun = spawnSync(process.execPath, ['--test', ...FAST_SIGLUS_TESTS], {
+    const testRun = spawnSync(process.execPath, ['--test', ...testFiles], {
       cwd: workDir,
       encoding: 'utf8',
       timeout: timeoutMs,
@@ -15236,10 +15236,11 @@ export function runSingleMutant(mutant, workDir, {timeoutMs = 20000} = {}) {
   }
 }
 
-export function runMutationSuite({ids = null, force = false, timeoutMs = 60000} = {}) {
+export function runMutationSuite({ids = null, force = false, timeoutMs = 60000, testFiles = null} = {}) {
+  const activeTests = testFiles && testFiles.length ? testFiles : FAST_SIGLUS_TESTS;
   // Compute suite + source fingerprint for resumable caching
   const testFingerprint = sha256(
-    FAST_SIGLUS_TESTS.map((f) => `${f}:${sha256(fs.readFileSync(path.join(REPO_ROOT, f)))}`).join(
+    activeTests.map((f) => `${f}:${sha256(fs.readFileSync(path.join(REPO_ROOT, f)))}`).join(
       '\n',
     ),
   );
@@ -15258,8 +15259,8 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 60000} 
   const results = [];
 
   try {
-    // Baseline sanity check: unmutated isolated workspace MUST pass 100% of fast tests!
-    const base = spawnSync(process.execPath, ['--test', ...FAST_SIGLUS_TESTS], {
+    // Baseline sanity check: unmutated isolated workspace MUST pass 100% of active tests!
+    const base = spawnSync(process.execPath, ['--test', ...activeTests], {
       cwd: workDir,
       encoding: 'utf8',
       timeout: timeoutMs * 2,
@@ -15279,7 +15280,7 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 60000} 
       if (res) {
         console.log(`  [cached] ${m.id.padEnd(38)} -> ${res.status}`);
       } else {
-        res = runSingleMutant(m, workDir, {timeoutMs});
+        res = runSingleMutant(m, workDir, {timeoutMs, testFiles: activeTests});
         checkpoint.results[cacheKey] = res;
         try {
           fs.mkdirSync(path.dirname(CHECKPOINT_PATH), {recursive: true});
@@ -15328,7 +15329,7 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 60000} 
     summary: counts,
     results,
   };
-  if (selected.length === MUTATION_CATALOG.length) {
+  if (selected.length === MUTATION_CATALOG.length && !testFiles) {
     fs.mkdirSync(path.dirname(REPORT_OUT_PATH), {recursive: true});
     fs.writeFileSync(REPORT_OUT_PATH, JSON.stringify(report, null, 2) + '\n');
   }
@@ -15340,6 +15341,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   let ids = null;
   let force = false;
   let timeoutMs = 60000;
+  let testFiles = null;
   for (let i = 2; i < process.argv.length; i++) {
     const a = process.argv[i];
     if (a === '--ids')
@@ -15349,6 +15351,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         .filter(Boolean);
     else if (a === '--force') force = true;
     else if (a === '--timeout-ms') timeoutMs = Number(process.argv[++i]);
+    else if (a === '--test-file')
+      testFiles = process.argv[++i]
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
   }
-  runMutationSuite({ids, force, timeoutMs});
+  runMutationSuite({ids, force, timeoutMs, testFiles});
 }
