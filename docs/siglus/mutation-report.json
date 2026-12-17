@@ -1,6 +1,6 @@
 {
   "schema": "siglus-mutation-report/v1",
-  "generatedAt": "2026-12-16T23:26:31.429Z",
+  "generatedAt": "2026-12-17T22:01:20.060Z",
   "testSuites": [
     "tests/siglus-namae-cgtable.test.mjs",
     "tests/siglus-frame-actions.test.mjs",
@@ -135,11 +135,15 @@
     "tests/audio-mixer-transport.test.mjs",
     "tests/audio-codecs-pcm.test.mjs",
     "tests/text-fonts-and-layout.test.mjs",
-    "tests/ui-player-controls.test.mjs"
+    "tests/ui-player-controls.test.mjs",
+    "tests/siglus-interactions-objects.test.mjs",
+    "tests/siglus-interactions-mwnd.test.mjs",
+    "tests/siglus-interactions-syscom-audio.test.mjs",
+    "tests/siglus-interactions-vm-router.test.mjs"
   ],
   "summary": {
-    "total": 1714,
-    "killed": 1714,
+    "total": 2093,
+    "killed": 2093,
     "surviving": 0,
     "equivalent": 0,
     "invalid": 0,
@@ -15572,6 +15576,3417 @@
       "status": "killed",
       "durationMs": 322,
       "killedBy": "✖ display mid-wipe context loss/restore reuses the same wipe presenter and leaks nothing (7.354208ms)"
+    },
+    {
+      "id": "l1s1.prop-54-offset-axis",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL alias child x-offset property 65.0.-1.*.2.-1.*.93.-1.*.54.-1.* writes the y vector instead of x",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ stage.mwnd face rep lists (cmd:38.3.-1.*.53.-1.*.54.2 cmd:38.3.-1.*.53.-1.*.63.2 prop:38.3.-1.*.53.-1.*.54.-1.* prop:38.3.-1.*.53.-1.*.63."
+    },
+    {
+      "id": "l1s1.cmd-38-grandchild-pattern",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL alias grandchild create 65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.38 drops the frame pattern argument and always loads pattern 0",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ stage.mwnd face receiver lifecycle (cmd:38.3.-1.*.53.-1.*.38 prop:38.3.-1.*.53.-1.*.0 prop:38.3.-1.*.53.-1.*.3 prop:38.3.-1.*.53.-1.*.4 pr"
+    },
+    {
+      "id": "l1s1.cmd-120-movie-readyonly",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Back-stage movie create 37.2.-1.*.120 defaults ready_only to true instead of starting playback",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ movie create/resume and alias init paths compose across object media and stage aliases (cmd:37.2.-1.*.120 cmd:38.2.-1.*.126 cmd:65.-1.*.1."
+    },
+    {
+      "id": "l1s1.cmd-35-excall-back-delete",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL-back child init 65.-1.*.2.2.-1.*.93.-1.*.35 keeps the freed child slot instead of deleting it",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l1s1.cmd-4-childcount",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "lane1-objects",
+      "description": "Back-stage child-vector resize 37.2.-1.*.93.4 reports childCount 0 instead of the requested length",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ stage child chains, field setters, resize/init and 63.2/64.0/113.0 events (cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.38 cmd:65.-1.*.2.2.-1.*.93"
+    },
+    {
+      "id": "l1s1.prop-38-child-layer-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Front-stage child layer property 38.2.-1.*.93.-1.*.2 aliases order instead of layer",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l1s1.prop-37-child-layer-write",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Back-stage child layer property 37.2.-1.*.93.-1.*.2 drops the stored field write",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l1s1.cmd-49-back-scale-swap",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Back-stage child set_scale 37.2.-1.*.93.-1.*.49 swaps x and y scale axes",
+      "status": "killed",
+      "durationMs": 199,
+      "killedBy": "✖ stage child chains and object props (cmd:37.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.49 cmd:38.2.-1.*.93.-1.*.99 prop:37.2.-1.*.93.-1.*.46 "
+    },
+    {
+      "id": "l1s1.cmd-126-resume-pause",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front-stage movie resume command 38.2.-1.*.126 pauses the playback instead of calling play",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ movie create/resume and alias init paths compose across object media and stage aliases (cmd:37.2.-1.*.120 cmd:38.2.-1.*.126 cmd:65.-1.*.1."
+    },
+    {
+      "id": "l1s1.cmd-95-media-normal",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL alias child button state 95 (65.0.-1.*.2.-1.*.93.-1.*.95) stores select instead of normal",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ EXCALL stage aliases route child offsets/button state/layer and 71.0/72.0 events (prop:65.0.-1.*.2.-1.*.93.-1.*.54.-1.* cmd:65.0.-1.*.2.-1"
+    },
+    {
+      "id": "l1s1.prop-excall-child-offset-drop",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL front child y-offset property 65.1.2.-1.*.93.-1.*.63.-1.* drops all offset writes",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ stage.mwnd face rep lists (cmd:38.3.-1.*.53.-1.*.54.2 cmd:38.3.-1.*.53.-1.*.63.2 prop:38.3.-1.*.53.-1.*.54.-1.* prop:38.3.-1.*.53.-1.*.63."
+    },
+    {
+      "id": "l1s1.prop-excall-grandchild-offset-index0",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL grandchild y-offset property 65.1.2.-1.*.93.-1.*.93.-1.*.63.-1.* rejects index 0 writes",
+      "status": "killed",
+      "durationMs": 196,
+      "killedBy": "✖ EXCALL stage aliases route child offsets/button state/layer and 71.0/72.0 events (prop:65.0.-1.*.2.-1.*.93.-1.*.54.-1.* cmd:65.0.-1.*.2.-1"
+    },
+    {
+      "id": "l1s1.cmd-72-opacity-transparency",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL front opacity event 65.1.2.-1.*.72.0 stores the from transparency instead of the target transparency",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ EXCALL alloc/free, back set_pos and alias child/opacity/clip props (cmd:65.2.2.-1.*.93.-1.*.48 prop:65.-1.*.1.2.-1.*.93.-1.*.2 prop:65.-1."
+    },
+    {
+      "id": "l1s1.prop-55-order-off-by-one",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Front-stage order property 38.2.-1.*.55 stores an off-by-one order value",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ EXCALL alloc/free, back set_pos and alias child/opacity/clip props (cmd:65.2.2.-1.*.93.-1.*.48 prop:65.-1.*.1.2.-1.*.93.-1.*.2 prop:65.-1."
+    },
+    {
+      "id": "l1s1.cmd-95-dispatch-drop",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "lane1-objects",
+      "description": "Alias child button state 95 (49.-1.*.2.-1.*.93.-1.*.95) falls through as unhandled",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ EXCALL stage aliases route child offsets/button state/layer and 71.0/72.0 events (prop:65.0.-1.*.2.-1.*.93.-1.*.54.-1.* cmd:65.0.-1.*.2.-1"
+    },
+    {
+      "id": "l1s1.cmd-49-flat-scaled-mutation",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front-stage flat set_scale 38.2.-1.*.49 ignores the z scale argument and stores 1000",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ stage child chains and object props (cmd:37.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.49 cmd:38.2.-1.*.93.-1.*.99 prop:37.2.-1.*.93.-1.*.46 "
+    },
+    {
+      "id": "l1s1.cmd-63-resize-off-by-one",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front child y-offset resize 38.2.-1.*.93.-1.*.63.2 keeps one extra element and stale offset event",
+      "status": "killed",
+      "durationMs": 223,
+      "killedBy": "✖ stage.mwnd face rep lists (cmd:38.3.-1.*.53.-1.*.54.2 cmd:38.3.-1.*.53.-1.*.63.2 prop:38.3.-1.*.53.-1.*.54.-1.* prop:38.3.-1.*.53.-1.*.63."
+    },
+    {
+      "id": "l1s1.cmd-71-rotatez-dropped",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Alias object rotate_z event 65.-1.*.1.2.-1.*.71.0 writes 0 instead of the target angle",
+      "status": "killed",
+      "durationMs": 267,
+      "killedBy": "✖ EXCALL stage aliases route child offsets/button state/layer and 71.0/72.0 events (prop:65.0.-1.*.2.-1.*.93.-1.*.54.-1.* cmd:65.0.-1.*.2.-1"
+    },
+    {
+      "id": "l1s1.cmd-64-child-event-y",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front child y event 38.2.-1.*.93.-1.*.64.0 drops the DOM position event record",
+      "status": "killed",
+      "durationMs": 256,
+      "killedBy": "✖ stage child chains, field setters, resize/init and 63.2/64.0/113.0 events (cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.38 cmd:65.-1.*.2.2.-1.*.93"
+    },
+    {
+      "id": "l1s1.prop-alias-child-offset-value",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Alias child y-offset property 65.-1.*.1.2.-1.*.93.-1.*.63.-1.* stores an off-by-one offset value",
+      "status": "killed",
+      "durationMs": 234,
+      "killedBy": "✖ stage.mwnd face rep lists (cmd:38.3.-1.*.53.-1.*.54.2 cmd:38.3.-1.*.53.-1.*.63.2 prop:38.3.-1.*.53.-1.*.54.-1.* prop:38.3.-1.*.53.-1.*.63."
+    },
+    {
+      "id": "l1s1.cmd-35-requires-arg",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Alias object init command 65.-1.*.1.2.-1.*.35 requires an argument and becomes unhandled for the normal no-arg form",
+      "status": "killed",
+      "durationMs": 203,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l1s1.prop-excall-child-layer-dirty",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL front child layer property 65.1.2.-1.*.93.-1.*.2 drops the systemObjectsDirty mark",
+      "status": "killed",
+      "durationMs": 198,
+      "killedBy": "✖ EXCALL alloc/free, back set_pos and alias child/opacity/clip props (cmd:65.2.2.-1.*.93.-1.*.48 prop:65.-1.*.1.2.-1.*.93.-1.*.2 prop:65.-1."
+    },
+    {
+      "id": "l1s1.cmd-113-offset-event-zero",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front child y-offset event 38.2.-1.*.93.-1.*.113.-1.*.0 stores offset 0 instead of the target value",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ stage child chains, field setters, resize/init and 63.2/64.0/113.0 events (cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.38 cmd:65.-1.*.2.2.-1.*.93"
+    },
+    {
+      "id": "l1s1.cmd-35-front-child-clear-all",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front child init 38.2.-1.*.93.-1.*.35 clears every sibling child instead of only the target slot",
+      "status": "killed",
+      "durationMs": 206,
+      "killedBy": "✖ stage child chains, field setters, resize/init and 63.2/64.0/113.0 events (cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.38 cmd:65.-1.*.2.2.-1.*.93"
+    },
+    {
+      "id": "l1s2.obj-back-child-set-pos-z",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Back child set_pos command 37.2.-1.*.93.-1.*.48 ignores the z argument and keeps the previous z value",
+      "status": "killed",
+      "durationMs": 192,
+      "killedBy": "✖ stage child chains and object props (cmd:37.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.49 cmd:38.2.-1.*.93.-1.*.99 prop:37.2.-1.*.93.-1.*.46 "
+    },
+    {
+      "id": "l1s2.obj-set-string-drop",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front child set_string command 38.2.-1.*.93.-1.*.99 stores an empty string instead of the argument",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ stage child chains and object props (cmd:37.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.49 cmd:38.2.-1.*.93.-1.*.99 prop:37.2.-1.*.93.-1.*.46 "
+    },
+    {
+      "id": "l1s2.prop-alias-child-pattern",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Alias child pattern property 65.-1.*.1.2.-1.*.93.-1.*.1 writes the layer field instead of the pattern field",
+      "status": "killed",
+      "durationMs": 183,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l1s2.cmd-bright-75-zero",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Back-stage bright intevent set 37.2.-1.*.75.0 stores 0 instead of the target brightness",
+      "status": "killed",
+      "durationMs": 194,
+      "killedBy": "✖ weather type_a params and bright intevent (cmd:38.2.-1.*.130 cmd:37.2.-1.*.75.0) compose with save/restore and missing-object guard (1.430"
+    },
+    {
+      "id": "l1s2.alias-story-front-route",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Story alias 65.-1.*.1.2.-1.*.2 routes the front stage to the back object page",
+      "status": "killed",
+      "durationMs": 243,
+      "killedBy": "✖ EXCALL alloc/free, back set_pos and alias child/opacity/clip props (cmd:65.2.2.-1.*.93.-1.*.48 prop:65.-1.*.1.2.-1.*.93.-1.*.2 prop:65.-1."
+    },
+    {
+      "id": "l1s2.prop-alias-order-getter-zero",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Alias flat object order property 65.-1.*.1.2.-1.*.55 returns 0 instead of the stored order",
+      "status": "killed",
+      "durationMs": 274,
+      "killedBy": "✖ EXCALL alloc/free, back set_pos and alias child/opacity/clip props (cmd:65.2.2.-1.*.93.-1.*.48 prop:65.-1.*.1.2.-1.*.93.-1.*.2 prop:65.-1."
+    },
+    {
+      "id": "l1s2.weather-type-a-id-bound",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "lane1-objects",
+      "description": "Weather type_a command 38.2.-1.*.130 accepts named ids above 0xe (type_b bound) instead of capping at 0xe",
+      "status": "killed",
+      "durationMs": 242,
+      "killedBy": "✖ weather type_a params and bright intevent (cmd:38.2.-1.*.130 cmd:37.2.-1.*.75.0) compose with save/restore and missing-object guard (1.146"
+    },
+    {
+      "id": "l1s2.prop-child-blend-clamp",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Child blend property 37.2.-1.*.93.-1.*.46 clamps to 5 instead of 4",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l1s2.btn-select-state-normal",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "lane1-objects",
+      "description": "Alias child button state command 49.-1.*.2.-1.*.93.-1.*.96 stores normal instead of select",
+      "status": "killed",
+      "durationMs": 199,
+      "killedBy": "✖ alias create paths and child button state (cmd:49.-1.*.2.-1.*.38 cmd:49.-1.*.2.-1.*.93.-1.*.38 cmd:49.-1.*.2.-1.*.93.-1.*.96) mark dirty a"
+    },
+    {
+      "id": "l1s2.opacity-wait-zero-rem",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Story alias flat opacity wait 65.-1.*.1.2.-1.*.72.4 computes zero remaining time and skips the delay",
+      "status": "killed",
+      "durationMs": 235,
+      "killedBy": "✖ slice2: child chains, alias create/pattern/scale/opacity and EXCALL clip properties compose with authored delays and save/restore (cmd:38."
+    },
+    {
+      "id": "l1s2.child-scale-z-zero",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front child set_scale 38.2.-1.*.93.-1.*.49 stores z scale 0 instead of the third argument",
+      "status": "killed",
+      "durationMs": 272,
+      "killedBy": "✖ stage child chains and object props (cmd:37.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.49 cmd:38.2.-1.*.93.-1.*.99 prop:37.2.-1.*.93.-1.*.46 "
+    },
+    {
+      "id": "l1s2.next-alias-front-route-back",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Next-stage alias 49.-1.*.2.-1.*.38 routes front alias creates to the back stage page",
+      "status": "killed",
+      "durationMs": 247,
+      "killedBy": "✖ stage child chains and object props (cmd:37.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.49 cmd:38.2.-1.*.93.-1.*.99 prop:37.2.-1.*.93.-1.*.46 "
+    },
+    {
+      "id": "l1s2.prop-grandchild-detached-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Grandchild property path 38.2.-1.*.93.-1.*.93.-1.*.1 resolves into a detached child map instead of the parent children map",
+      "status": "killed",
+      "durationMs": 224,
+      "killedBy": "✖ stage child chains and object props (cmd:37.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.49 cmd:38.2.-1.*.93.-1.*.99 prop:37.2.-1.*.93.-1.*.46 "
+    },
+    {
+      "id": "l1s2.excall-clip-use-raw",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL front child clip_use property 65.1.2.-1.*.93.-1.*.18 stores the raw value instead of normalizing to 0/1",
+      "status": "killed",
+      "durationMs": 254,
+      "killedBy": "✖ EXCALL alloc/free, back set_pos and alias child/opacity/clip props (cmd:65.2.2.-1.*.93.-1.*.48 prop:65.-1.*.1.2.-1.*.93.-1.*.2 prop:65.-1."
+    },
+    {
+      "id": "l1s2.excall-clip-index-off",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL front child clip bound property 65.1.2.-1.*.93.-1.*.19 maps to the wrong clip slot",
+      "status": "killed",
+      "durationMs": 239,
+      "killedBy": "✖ EXCALL alloc/free, back set_pos and alias child/opacity/clip props (cmd:65.2.2.-1.*.93.-1.*.48 prop:65.-1.*.1.2.-1.*.93.-1.*.2 prop:65.-1."
+    },
+    {
+      "id": "l1s2.excall-clip-store-zero",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL front child clip bound property 65.1.2.-1.*.93.-1.*.20 stores 0 instead of the bound value",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ EXCALL alloc/free, back set_pos and alias child/opacity/clip props (cmd:65.2.2.-1.*.93.-1.*.48 prop:65.-1.*.1.2.-1.*.93.-1.*.2 prop:65.-1."
+    },
+    {
+      "id": "l1s2.excall-clip-22-unhandled",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL front child clip bound property 65.1.2.-1.*.93.-1.*.22 is rejected by the clip range guard",
+      "status": "killed",
+      "durationMs": 239,
+      "killedBy": "✖ EXCALL alloc/free, back set_pos and alias child/opacity/clip props (cmd:65.2.2.-1.*.93.-1.*.48 prop:65.-1.*.1.2.-1.*.93.-1.*.2 prop:65.-1."
+    },
+    {
+      "id": "l1s2.excall-back-child-setpos-swap",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL back child set_pos 65.2.2.-1.*.93.-1.*.48 swaps x and y coordinates",
+      "status": "killed",
+      "durationMs": 241,
+      "killedBy": "✖ stage child chains and object props (cmd:37.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.49 cmd:38.2.-1.*.93.-1.*.99 prop:37.2.-1.*.93.-1.*.46 "
+    },
+    {
+      "id": "l1s2.prop-color-rate-clamp",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Back object color_rate property 37.2.-1.*.23 clamps to 254 instead of 255",
+      "status": "killed",
+      "durationMs": 305,
+      "killedBy": "✖ stage child chains and object props (cmd:37.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.49 cmd:38.2.-1.*.93.-1.*.99 prop:37.2.-1.*.93.-1.*.46 "
+    },
+    {
+      "id": "l1s2.prop-transparency-clamp",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Alias child transparency property 49.-1.*.2.-1.*.93.-1.*.27 clamps to 254 instead of 255",
+      "status": "killed",
+      "durationMs": 252,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l1s2.opacity-wait-keeps-event",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Alias child opacity wait 65.-1.*.1.2.-1.*.93.-1.*.72.4 leaves the ch:72 one-shot event installed after waiting",
+      "status": "killed",
+      "durationMs": 272,
+      "killedBy": "✖ slice2: child chains, alias create/pattern/scale/opacity and EXCALL clip properties compose with authored delays and save/restore (cmd:38."
+    },
+    {
+      "id": "l1s2.alias-child-create-frames-zero",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Next-stage alias child create 49.-1.*.2.-1.*.93.-1.*.38 loads pattern 0 instead of the requested pattern frame",
+      "status": "killed",
+      "durationMs": 232,
+      "killedBy": "✖ stage.mwnd face receiver lifecycle (cmd:38.3.-1.*.53.-1.*.38 prop:38.3.-1.*.53.-1.*.0 prop:38.3.-1.*.53.-1.*.3 prop:38.3.-1.*.53.-1.*.4 pr"
+    },
+    {
+      "id": "l1s2.prop-child-wipe-copy-invert",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Front child wipe_copy property 38.2.-1.*.93.-1.*.56 stores the inverted boolean",
+      "status": "killed",
+      "durationMs": 288,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l1s2.excall-front-layer-to-back",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL front flat layer property 65.1.2.-1.*.2 routes writes to the EXCALL back object page",
+      "status": "killed",
+      "durationMs": 240,
+      "killedBy": "✖ EXCALL alloc/free, back set_pos and alias child/opacity/clip props (cmd:65.2.2.-1.*.93.-1.*.48 prop:65.-1.*.1.2.-1.*.93.-1.*.2 prop:65.-1."
+    },
+    {
+      "id": "l1s3.center-158-back-rep",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Back-stage child set_center 37.2.-1.*.93.-1.*.158 stores center_rep instead of center",
+      "status": "killed",
+      "durationMs": 329,
+      "killedBy": "✖ slice3: stage/back child rects, centers, scale events, all_eve and nested alias creates compose with audio, save/restore and wipe promotio"
+    },
+    {
+      "id": "l1s3.center-swap-xy",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front-stage flat set_center 38.2.-1.*.158 swaps the x and y center coordinates",
+      "status": "killed",
+      "durationMs": 287,
+      "killedBy": "✖ slice3: stage/back child rects, centers, scale events, all_eve and nested alias creates compose with audio, save/restore and wipe promotio"
+    },
+    {
+      "id": "l1s3.scale-y-event-keep-x",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Back-stage child scale_y event 37.2.-1.*.93.-1.*.68.0 overwrites the x scale with the y target",
+      "status": "killed",
+      "durationMs": 225,
+      "killedBy": "✖ slice3: stage/back child rects, centers, scale events, all_eve and nested alias creates compose with audio, save/restore and wipe promotio"
+    },
+    {
+      "id": "l1s3.scale-y-event-axis",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front-stage child scale_y event 38.2.-1.*.93.-1.*.68.0 writes the x axis instead of y",
+      "status": "killed",
+      "durationMs": 313,
+      "killedBy": "✖ stage child chains, field setters, resize/init and 63.2/64.0/113.0 events (cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.38 cmd:65.-1.*.2.2.-1.*.93"
+    },
+    {
+      "id": "l1s3.excall-back-alias-route",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL alias back flat create 65.0.-1.*.2.-1.*.38 routes to the front system page",
+      "status": "killed",
+      "durationMs": 247,
+      "killedBy": "✖ EXCALL stage aliases route child offsets/button state/layer and 71.0/72.0 events (prop:65.0.-1.*.2.-1.*.93.-1.*.54.-1.* cmd:65.0.-1.*.2.-1"
+    },
+    {
+      "id": "l1s3.button-97-normal",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL alias child button disable command 65.0.-1.*.2.-1.*.93.-1.*.97 stores normal state",
+      "status": "killed",
+      "durationMs": 227,
+      "killedBy": "✖ alias create paths and child button state (cmd:49.-1.*.2.-1.*.38 cmd:49.-1.*.2.-1.*.93.-1.*.38 cmd:49.-1.*.2.-1.*.93.-1.*.96) mark dirty a"
+    },
+    {
+      "id": "l1s3.opacity-72-from-arg",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL front child opacity event 65.1.2.-1.*.93.-1.*.72.0 ignores the from argument and defaults to 255",
+      "status": "killed",
+      "durationMs": 333,
+      "killedBy": "✖ slice3: EXCALL alias stage create, button disable, child opacity event, object.f flags and grandchild number params compose with alloc/fre"
+    },
+    {
+      "id": "l1s3.child-resize-boundary",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "lane1-objects",
+      "description": "Story alias child vector resize 65.-1.*.1.2.-1.*.93.4 keeps the child at the new length boundary",
+      "status": "killed",
+      "durationMs": 264,
+      "killedBy": "✖ stage child chains, field setters, resize/init and 63.2/64.0/113.0 events (cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.38 cmd:65.-1.*.2.2.-1.*.93"
+    },
+    {
+      "id": "l1s3.prop-tonecurve-store-zero",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Back-stage tonecurve_no property 37.2.-1.*.109 stores 0 instead of the written value",
+      "status": "killed",
+      "durationMs": 229,
+      "killedBy": "✖ stage.mwnd face receiver lifecycle (cmd:38.3.-1.*.53.-1.*.38 prop:38.3.-1.*.53.-1.*.0 prop:38.3.-1.*.53.-1.*.3 prop:38.3.-1.*.53.-1.*.4 pr"
+    },
+    {
+      "id": "l1s3.child-rect-width-clamp",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Back-stage child create_rect 37.2.-1.*.93.-1.*.40 drops the zero clamp on reversed rectangle extents",
+      "status": "killed",
+      "durationMs": 282,
+      "killedBy": "✖ slice3: stage/back child rects, centers, scale events, all_eve and nested alias creates compose with audio, save/restore and wipe promotio"
+    },
+    {
+      "id": "l1s3.rect-color-byte-wrap",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front-stage flat create_rect 38.2.-1.*.40 stores the raw red argument instead of wrapping it to a byte",
+      "status": "killed",
+      "durationMs": 252,
+      "killedBy": "✖ slice3: stage/back child rects, centers, scale events, all_eve and nested alias creates compose with audio, save/restore and wipe promotio"
+    },
+    {
+      "id": "l1s3.child-113-resize-count",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front-stage child y-offset event reserve 38.2.-1.*.93.-1.*.113.1 stores count + 1 instead of the requested count",
+      "status": "killed",
+      "durationMs": 312,
+      "killedBy": "✖ slice3: child resize/size query, back tonecurve, y-offset event resize, alias center_rep props and x_rep offsets compose with save/restore"
+    },
+    {
+      "id": "l1s3.child-size-default",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front-stage child vector size query 38.2.-1.*.93.3 returns the max child id instead of max id + 1 when childCount is unset",
+      "status": "killed",
+      "durationMs": 231,
+      "killedBy": "✖ slice3: child resize/size query, back tonecurve, y-offset event resize, alias center_rep props and x_rep offsets compose with save/restore"
+    },
+    {
+      "id": "l1s3.alias-centerrep-y-store",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Story alias flat center_rep_y property 65.-1.*.1.2.-1.*.10 overwrites the x center_rep with the y value",
+      "status": "killed",
+      "durationMs": 224,
+      "killedBy": "✖ slice3: child resize/size query, back tonecurve, y-offset event resize, alias center_rep props and x_rep offsets compose with save/restore"
+    },
+    {
+      "id": "l1s3.alias-centerrep-x-read",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Story alias flat center_rep_x property 65.-1.*.1.2.-1.*.9 reads the y center_rep axis",
+      "status": "killed",
+      "durationMs": 271,
+      "killedBy": "✖ slice3: child resize/size query, back tonecurve, y-offset event resize, alias center_rep props and x_rep offsets compose with save/restore"
+    },
+    {
+      "id": "l1s3.excall-flags-bound",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL front object.f[] property 65.1.2.-1.*.111.-1.* allows an out-of-range index equal to the vector length",
+      "status": "killed",
+      "durationMs": 238,
+      "killedBy": "✖ slice3: EXCALL alias stage create, button disable, child opacity event, object.f flags and grandchild number params compose with alloc/fre"
+    },
+    {
+      "id": "l1s3.all-eve-int-events",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front-stage child all_eve.end 38.2.-1.*.93.-1.*.91.0 leaves intEvents installed",
+      "status": "killed",
+      "durationMs": 216,
+      "killedBy": "✖ slice3: stage/back child rects, centers, scale events, all_eve and nested alias creates compose with audio, save/restore and wipe promotio"
+    },
+    {
+      "id": "l1s3.grandchild-create-pattern",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front-stage grandchild create 38.2.-1.*.93.-1.*.93.-1.*.38 loads frame 0 instead of the requested pattern frame",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ stage.mwnd face receiver lifecycle (cmd:38.3.-1.*.53.-1.*.38 prop:38.3.-1.*.53.-1.*.0 prop:38.3.-1.*.53.-1.*.3 prop:38.3.-1.*.53.-1.*.4 pr"
+    },
+    {
+      "id": "l1s3.excall-grandchild-number-type",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL alias grandchild create_number 65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.132 stores graphic type 2 instead of number type 5",
+      "status": "killed",
+      "durationMs": 198,
+      "killedBy": "✖ slice3: EXCALL alias stage create, button disable, child opacity event, object.f flags and grandchild number params compose with alloc/fre"
+    },
+    {
+      "id": "l1s3.grandchild-number-param-keta",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL alias grandchild set_number_param 65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.134 stores ketaMax + 1 instead of the requested width",
+      "status": "killed",
+      "durationMs": 206,
+      "killedBy": "✖ slice3: EXCALL alias stage create, button disable, child opacity event, object.f flags and grandchild number params compose with alloc/fre"
+    },
+    {
+      "id": "l1s3.back-xrep-index-zero",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Back-stage x_rep offset property 37.2.-1.*.54.-1.* rejects writes to index 0",
+      "status": "killed",
+      "durationMs": 218,
+      "killedBy": "✖ EXCALL stage aliases route child offsets/button state/layer and 71.0/72.0 events (prop:65.0.-1.*.2.-1.*.93.-1.*.54.-1.* cmd:65.0.-1.*.2.-1"
+    },
+    {
+      "id": "l1s3.front-scale-x-event-type",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front-stage flat scale_x event 38.2.-1.*.67.0 is routed as a position event instead of a scale event",
+      "status": "killed",
+      "durationMs": 450,
+      "killedBy": "✖ slice3: stage/back child rects, centers, scale events, all_eve and nested alias creates compose with audio, save/restore and wipe promotio"
+    },
+    {
+      "id": "l1s3.nested-alias-back-route",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Nested EXCALL alias back branch 65.-1.*.0.-1.*.2.-1.*.93.-1.*.93.-1.*.38 routes grandchild creates to the front stage",
+      "status": "killed",
+      "durationMs": 381,
+      "killedBy": "✖ slice3: stage/back child rects, centers, scale events, all_eve and nested alias creates compose with audio, save/restore and wipe promotio"
+    },
+    {
+      "id": "l1s3.alias-event-end-cleanup",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Story alias flat scale_x event end 65.-1.*.1.2.-1.*.67.0 leaves scaleEvents.x installed",
+      "status": "killed",
+      "durationMs": 294,
+      "killedBy": "✖ slice3: stage/back child rects, centers, scale events, all_eve and nested alias creates compose with audio, save/restore and wipe promotio"
+    },
+    {
+      "id": "l1s4.deep-back-child-create-visible",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Back-alias third-level child create 65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.-1.*.38 drops the explicit visible flag and always stores hidden",
+      "status": "killed",
+      "durationMs": 426,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l1s4.alias-child-resize-boundary",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "lane1-objects",
+      "description": "Alias child-vector resize 49.-1.*.2.-1.*.93.4 keeps a child whose id equals the new length",
+      "status": "killed",
+      "durationMs": 269,
+      "killedBy": "✖ stage child chains, field setters, resize/init and 63.2/64.0/113.0 events (cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.38 cmd:65.-1.*.2.2.-1.*.93"
+    },
+    {
+      "id": "l1s4.excall-grandchild-set-string-arg",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL alias grandchild set_string 65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.99 reads argument 1 instead of argument 0",
+      "status": "killed",
+      "durationMs": 208,
+      "killedBy": "✖ stage child chains and object props (cmd:37.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.49 cmd:38.2.-1.*.93.-1.*.99 prop:37.2.-1.*.93.-1.*.46 "
+    },
+    {
+      "id": "l1s4.excall-back-child-create-type",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL back child create 65.2.2.-1.*.93.-1.*.38 stores graphic type 1 instead of type 2",
+      "status": "killed",
+      "durationMs": 268,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l1s4.front-child-offset-event-clear",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Front child x-offset property 38.2.-1.*.93.-1.*.54.-1.* stops clearing the matching offset event on write",
+      "status": "killed",
+      "durationMs": 199,
+      "killedBy": "✖ stage.mwnd face rep lists (cmd:38.3.-1.*.53.-1.*.54.2 cmd:38.3.-1.*.53.-1.*.63.2 prop:38.3.-1.*.53.-1.*.54.-1.* prop:38.3.-1.*.53.-1.*.63."
+    },
+    {
+      "id": "l1s4.front-child-scale-y-axis",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front child scale_y event 38.2.-1.*.93.-1.*.68.0 writes the x scale axis instead of y",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ slice3: stage/back child rects, centers, scale events, all_eve and nested alias creates compose with audio, save/restore and wipe promotio"
+    },
+    {
+      "id": "l1s4.excall-alias-x-event-motion",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL alias x position event 65.0.-1.*.2.-1.*.51.0 requires 5 args and drops horizontalMotion for the 4-arg form",
+      "status": "killed",
+      "durationMs": 192,
+      "killedBy": "✖ slice4: EXCALL back/alias child create, grandchild set_string, flat x event and alias init compose with VM, audio and alloc/free save roun"
+    },
+    {
+      "id": "l1s4.alias-back-layer-route",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Back-alias flat layer 65.-1.*.2.2.-1.*.2 routes root 2 to the front stage instead of back",
+      "status": "killed",
+      "durationMs": 198,
+      "killedBy": "✖ stage child chains, field setters, resize/init and 63.2/64.0/113.0 events (cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.38 cmd:65.-1.*.2.2.-1.*.93"
+    },
+    {
+      "id": "l1s4.alias-back-order-setter",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Back-alias flat order property 65.-1.*.2.2.-1.*.55 drops setter writes",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ EXCALL alloc/free, back set_pos and alias child/opacity/clip props (cmd:65.2.2.-1.*.93.-1.*.48 prop:65.-1.*.1.2.-1.*.93.-1.*.2 prop:65.-1."
+    },
+    {
+      "id": "l1s4.alias-back-wipe-copy-set",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Back-alias flat wipe_copy property 65.-1.*.2.2.-1.*.56 drops setter writes",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l1s4.excall-alias-child-create-xy",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL alias child create 65.0.-1.*.2.-1.*.93.-1.*.38 swaps x and y coordinates",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l1s4.back-flat-y-offset-axis",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Back flat y-offset property 37.2.-1.*.63.-1.* writes the x offset vector instead of y",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ stage.mwnd face rep lists (cmd:38.3.-1.*.53.-1.*.54.2 cmd:38.3.-1.*.53.-1.*.63.2 prop:38.3.-1.*.53.-1.*.54.-1.* prop:38.3.-1.*.53.-1.*.63."
+    },
+    {
+      "id": "l1s4.back-add-r-event-set",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Back flat addR event 37.2.-1.*.84.0 stores the target into addG instead of addR",
+      "status": "killed",
+      "durationMs": 179,
+      "killedBy": "✖ slice4: front child scale/opacity/offset/button, back y-offset/addR/addB/weather and VM property routing compose with audio, save/restore "
+    },
+    {
+      "id": "l1s4.grandchild-layer-field-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Front grandchild layer property 38.2.-1.*.93.-1.*.93.-1.*.2 writes order instead of layer",
+      "status": "killed",
+      "durationMs": 201,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l1s4.alias-flat-wipe-copy-set",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Alias flat wipe_copy property 49.-1.*.2.-1.*.56 always stores false on write",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l1s4.alias-child-center-rep-x",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Alias child center_rep_x property 49.-1.*.2.-1.*.93.-1.*.9 swaps x and y axes on write",
+      "status": "killed",
+      "durationMs": 183,
+      "killedBy": "✖ slice3: child resize/size query, back tonecurve, y-offset event resize, alias center_rep props and x_rep offsets compose with save/restore"
+    },
+    {
+      "id": "l1s4.front-grandchild-init-command",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front grandchild init command 38.2.-1.*.93.-1.*.93.-1.*.35 falls through as unhandled",
+      "status": "killed",
+      "durationMs": 181,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l1s4.excall-alias-flat-init-delete",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane1-objects",
+      "description": "EXCALL alias flat init 65.0.-1.*.2.-1.*.35 clears the whole page instead of deleting only the target id",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ stage child chains, field setters, resize/init and 63.2/64.0/113.0 events (cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.38 cmd:65.-1.*.2.2.-1.*.93"
+    },
+    {
+      "id": "l1s4.alias-flat-x-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Alias flat x property 49.-1.*.2.-1.*.3 maps the field to y instead of x",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ stage.mwnd face receiver lifecycle (cmd:38.3.-1.*.53.-1.*.38 prop:38.3.-1.*.53.-1.*.0 prop:38.3.-1.*.53.-1.*.3 prop:38.3.-1.*.53.-1.*.4 pr"
+    },
+    {
+      "id": "l1s4.front-child-opacity-wait-cleanup",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front child opacity wait 38.2.-1.*.93.-1.*.72.4 leaks the ch:72 intEvent after clearing the animation",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ slice2: child chains, alias create/pattern/scale/opacity and EXCALL clip properties compose with authored delays and save/restore (cmd:38."
+    },
+    {
+      "id": "l1s4.front-grandchild-wipe-copy-read",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane1-objects",
+      "description": "Front grandchild wipe_copy getter 38.2.-1.*.93.-1.*.93.-1.*.56 returns the inverted flag",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l1s4.back-weather-type-a-bounds",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "lane1-objects",
+      "description": "Back flat weather type_a 37.2.-1.*.130 accepts named ids above 0xe",
+      "status": "killed",
+      "durationMs": 180,
+      "killedBy": "✖ weather type_a params and bright intevent (cmd:38.2.-1.*.130 cmd:37.2.-1.*.75.0) compose with save/restore and missing-object guard (0.966"
+    },
+    {
+      "id": "l1s4.back-add-b-event-set",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane1-objects",
+      "description": "Back flat addB event 37.2.-1.*.86.0 stores the target into addG instead of addB",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ slice4: front child scale/opacity/offset/button, back y-offset/addR/addB/weather and VM property routing compose with audio, save/restore "
+    },
+    {
+      "id": "l1s4.front-child-set-button-args",
+      "file": "src/engines/siglus/object-media-commands.ts",
+      "area": "lane1-objects",
+      "description": "Front child set_button 38.2.-1.*.93.-1.*.42 swaps action_no and se_no arguments",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ slice4: front child scale/opacity/offset/button, back y-offset/addR/addB/weather and VM property routing compose with audio, save/restore "
+    },
+    {
+      "id": "l2s2.face-layer-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.2 face layer property must map to object.layer, not object.order",
+      "status": "killed",
+      "durationMs": 194,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l2s2.face-mono-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.28 face mono property must store colorProps.mono, not colorProps.reverse",
+      "status": "killed",
+      "durationMs": 181,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l2s2.face-dark-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.31 face dark property must store colorProps.dark, not colorProps.bright",
+      "status": "killed",
+      "durationMs": 181,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l2s2.face-blend-clamp",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.46 face blend clamps to [0,4] (0x558d10), not [0,5]",
+      "status": "killed",
+      "durationMs": 181,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l2s2.face-add-r-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.57 face addR property must store colorProps.addR, not colorProps.addG",
+      "status": "killed",
+      "durationMs": 181,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l2s2.face-add-g-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.58 face addG property must store colorProps.addG, not colorProps.addB",
+      "status": "killed",
+      "durationMs": 178,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l2s2.face-add-b-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.59 face addB property must store colorProps.addB, not colorProps.addR",
+      "status": "killed",
+      "durationMs": 183,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l2s2.msgobj-sysmark-duration",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.30.-1.*.52.1 message-object $sys_change_mark patternCycle keeps duration 1000ms, not 900ms",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ stage.mwnd message object $sys_change_mark frame_action (cmd:38.3.-1.*.30.-1.*.52.1) arms patternCycle and dirties the mwnd layer (1.09475"
+    },
+    {
+      "id": "l2s2.mwnd-init-filter-keeps-override",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.82 init_filter_file must drop the runtime filter override so get_filter_file falls back to the WAKU Gameexe file",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ stage.mwnd filter-file set/init chain (cmd:38.3.-1.*.81 cmd:38.3.-1.*.83 cmd:38.3.-1.*.82) restores the WAKU Gameexe default across save/l"
+    },
+    {
+      "id": "l2s2.bgm-cnt-admitted-track",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BGM.CNT capacity key must never be registered as a BGM.NNN track even when its value carries quoted text",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ Gameexe BGM and fade config (gameexe:BGM.CNT gameexe:BGM.NNN gameexe:BGMFADE2.IN_START_TIME gameexe:BGMFADE2.IN_TIME_LEN gameexe:BGMFADE2."
+    },
+    {
+      "id": "l2s2.bgm-nnn-name-case",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BGM.NNN track names are lower-cased from the first quoted field; upper-casing breaks hasBgmTrack lookups",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ Gameexe BGM and fade config (gameexe:BGM.CNT gameexe:BGM.NNN gameexe:BGMFADE2.IN_START_TIME gameexe:BGMFADE2.IN_TIME_LEN gameexe:BGMFADE2."
+    },
+    {
+      "id": "l2s2.bgmfade2-in-start-key",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BGMFADE2.IN_START_TIME drives bgmFadeInStart, not the IN_TIME_LEN length",
+      "status": "killed",
+      "durationMs": 208,
+      "killedBy": "✖ Gameexe BGM and fade config (gameexe:BGM.CNT gameexe:BGM.NNN gameexe:BGMFADE2.IN_START_TIME gameexe:BGMFADE2.IN_TIME_LEN gameexe:BGMFADE2."
+    },
+    {
+      "id": "l2s2.bgmfade2-in-len-default",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BGMFADE2.IN_TIME_LEN absent retains the 500ms preset, not 250ms",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ Gameexe BGM and fade config (gameexe:BGM.CNT gameexe:BGM.NNN gameexe:BGMFADE2.IN_START_TIME gameexe:BGMFADE2.IN_TIME_LEN gameexe:BGMFADE2."
+    },
+    {
+      "id": "l2s2.bgmfade2-out-start-key",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BGMFADE2.OUT_START_TIME drives bgmFadeOutStart, not IN_START_TIME",
+      "status": "killed",
+      "durationMs": 251,
+      "killedBy": "✖ Gameexe BGM and fade config (gameexe:BGM.CNT gameexe:BGM.NNN gameexe:BGMFADE2.IN_START_TIME gameexe:BGMFADE2.IN_TIME_LEN gameexe:BGMFADE2."
+    },
+    {
+      "id": "l2s2.bgmfade2-out-len-key",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BGMFADE2.OUT_TIME_LEN drives bgmFadeOutLen, not IN_TIME_LEN",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ Gameexe BGM and fade config (gameexe:BGM.CNT gameexe:BGM.NNN gameexe:BGMFADE2.IN_START_TIME gameexe:BGMFADE2.IN_TIME_LEN gameexe:BGMFADE2."
+    },
+    {
+      "id": "l2s2.btnaction-cnt-bounds-template",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BUTTON.ACTION.CNT is a native capacity key and must not bound BUTTON.ACTION.NNN.NORMAL template lookup",
+      "status": "killed",
+      "durationMs": 180,
+      "killedBy": "✖ Gameexe BUTTON.ACTION table (gameexe:BUTTON.ACTION.CNT gameexe:BUTTON.ACTION.NNN.NORMAL gameexe:BUTTON.ACTION.NNN.HIT gameexe:BUTTON.ACTIO"
+    },
+    {
+      "id": "l2s2.btnaction-normal-reads-hit",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BUTTON.ACTION.NNN.NORMAL must parse the NORMAL row, not the HIT row",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ Gameexe BUTTON.ACTION table (gameexe:BUTTON.ACTION.CNT gameexe:BUTTON.ACTION.NNN.NORMAL gameexe:BUTTON.ACTION.NNN.HIT gameexe:BUTTON.ACTIO"
+    },
+    {
+      "id": "l2s2.btnaction-hit-reads-push",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BUTTON.ACTION.NNN.HIT must parse the HIT row, not the PUSH row",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ Gameexe BUTTON.ACTION table (gameexe:BUTTON.ACTION.CNT gameexe:BUTTON.ACTION.NNN.NORMAL gameexe:BUTTON.ACTION.NNN.HIT gameexe:BUTTON.ACTIO"
+    },
+    {
+      "id": "l2s2.btnaction-push-reads-disable",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BUTTON.ACTION.NNN.PUSH must parse the PUSH row, not the DISABLE row",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ Gameexe BUTTON.ACTION table (gameexe:BUTTON.ACTION.CNT gameexe:BUTTON.ACTION.NNN.NORMAL gameexe:BUTTON.ACTION.NNN.HIT gameexe:BUTTON.ACTIO"
+    },
+    {
+      "id": "l2s2.btnaction-disable-reads-hit",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BUTTON.ACTION.NNN.DISABLE must parse the DISABLE row, not the HIT row",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ Gameexe BUTTON.ACTION table (gameexe:BUTTON.ACTION.CNT gameexe:BUTTON.ACTION.NNN.NORMAL gameexe:BUTTON.ACTION.NNN.HIT gameexe:BUTTON.ACTIO"
+    },
+    {
+      "id": "l2s2.btnaction-select-reads-push",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BUTTON.ACTION.NNN.SELECT must parse the SELECT row, not the PUSH row",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ Gameexe BUTTON.ACTION table (gameexe:BUTTON.ACTION.CNT gameexe:BUTTON.ACTION.NNN.NORMAL gameexe:BUTTON.ACTION.NNN.HIT gameexe:BUTTON.ACTIO"
+    },
+    {
+      "id": "l2s2.btnse-cnt-bounds-index",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BUTTON.SE.CNT is a capacity key and must not bound BUTTON.SE.NNN.HIT/PUSH/DECIDE index lookup",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ Gameexe BUTTON.SE table (gameexe:BUTTON.SE.CNT gameexe:BUTTON.SE.NNN.HIT gameexe:BUTTON.SE.NNN.DECIDE) resolves hit/push/decide and drives"
+    },
+    {
+      "id": "l2s2.btnse-hit-reads-push",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BUTTON.SE.NNN.HIT must resolve the HIT row, not the PUSH row",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ Gameexe BUTTON.SE table (gameexe:BUTTON.SE.CNT gameexe:BUTTON.SE.NNN.HIT gameexe:BUTTON.SE.NNN.DECIDE) resolves hit/push/decide and drives"
+    },
+    {
+      "id": "l2s2.btnse-decide-reads-push",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BUTTON.SE.NNN.DECIDE must resolve the DECIDE row, not the PUSH row",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ Gameexe BUTTON.SE table (gameexe:BUTTON.SE.CNT gameexe:BUTTON.SE.NNN.HIT gameexe:BUTTON.SE.NNN.DECIDE) resolves hit/push/decide and drives"
+    },
+    {
+      "id": "l2s1.button-prop-4-guard",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.32.-1.*.4 button property 4 must stay in the mwnd button property guard alongside 0/1/3",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ stage.mwnd button receiver state (prop:38.3.-1.*.32.-1.*.4 cmd:38.3.-1.*.32.-1.*.64.0 cmd:38.3.-1.*.32.-1.*.54.2 prop:38.3.-1.*.32.-1.*.54"
+    },
+    {
+      "id": "l2s1.button-y-offset-axis",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.32.-1.*.64.0 command 64 must target the y button axis, not invert x/y",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ stage.mwnd button receiver state (prop:38.3.-1.*.32.-1.*.4 cmd:38.3.-1.*.32.-1.*.64.0 cmd:38.3.-1.*.32.-1.*.54.2 prop:38.3.-1.*.32.-1.*.54"
+    },
+    {
+      "id": "l2s1.mwnd-op42-init-time-type",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.42 init_open_anime_time deletes the time override, not the type override",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ stage.mwnd open animation state (cmd:38.3.-1.*.33 cmd:38.3.-1.*.42 cmd:38.3.-1.*.1) reads Gameexe defaults, init resets the time override,"
+    },
+    {
+      "id": "l2s1.msgobj-transparency-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.30.-1.*.27 message object transparency maps to transparency, not blend",
+      "status": "killed",
+      "durationMs": 181,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l2s1.msgobj-pattern-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.30.-1.*.1 message object pattern property maps to pattern, not layer",
+      "status": "killed",
+      "durationMs": 180,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l2s1.mwnd-op33-open-time-kind",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.33 default open anime time (op 33) must parse the open kind, not close",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ stage.mwnd open animation state (cmd:38.3.-1.*.33 cmd:38.3.-1.*.42 cmd:38.3.-1.*.1) reads Gameexe defaults, init resets the time override,"
+    },
+    {
+      "id": "l2s1.face-free-drop-slot",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.53.-1.*.35 face free command 35 must delete the face slot from the map",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l2s1.face-tonecurve-default",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.109 face tonecurve_no default remains -1, not 0",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ stage.mwnd face receiver lifecycle (cmd:38.3.-1.*.53.-1.*.38 prop:38.3.-1.*.53.-1.*.0 prop:38.3.-1.*.53.-1.*.3 prop:38.3.-1.*.53.-1.*.4 pr"
+    },
+    {
+      "id": "l2s1.face-xrep-property-axis",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.54.-1.* face x_rep property 54 must address the x offset list",
+      "status": "killed",
+      "durationMs": 180,
+      "killedBy": "✖ stage.mwnd face rep lists (cmd:38.3.-1.*.53.-1.*.54.2 cmd:38.3.-1.*.53.-1.*.63.2 prop:38.3.-1.*.53.-1.*.54.-1.* prop:38.3.-1.*.53.-1.*.63."
+    },
+    {
+      "id": "l2s1.face-yrep-property-default",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.63.-1.* face y_rep out-of-range reads return 0, not 1",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ stage.mwnd face rep lists (cmd:38.3.-1.*.53.-1.*.54.2 cmd:38.3.-1.*.53.-1.*.63.2 prop:38.3.-1.*.53.-1.*.54.-1.* prop:38.3.-1.*.53.-1.*.63."
+    },
+    {
+      "id": "l2s1.button-xrep-eve-axis-map",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.32.-1.*.112.-1.*.0 button x_rep_eve (112) must map to the 54 x list, not 63 y",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ stage.mwnd button receiver state (prop:38.3.-1.*.32.-1.*.4 cmd:38.3.-1.*.32.-1.*.64.0 cmd:38.3.-1.*.32.-1.*.54.2 prop:38.3.-1.*.32.-1.*.54"
+    },
+    {
+      "id": "l2s1.msgobj-layer-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.30.-1.*.2 message object layer property maps to layer, not x",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ stage.mwnd face properties (prop:38.3.-1.*.53.-1.*.2 prop:38.3.-1.*.53.-1.*.28 prop:38.3.-1.*.53.-1.*.31 prop:38.3.-1.*.53.-1.*.46 prop:38"
+    },
+    {
+      "id": "l2s1.button-xrep-offset-bounds",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.32.-1.*.54.-1.* button x_rep element write rejects index === length without growing the list",
+      "status": "killed",
+      "durationMs": 179,
+      "killedBy": "✖ stage.mwnd button receiver state (prop:38.3.-1.*.32.-1.*.4 cmd:38.3.-1.*.32.-1.*.64.0 cmd:38.3.-1.*.32.-1.*.54.2 prop:38.3.-1.*.32.-1.*.54"
+    },
+    {
+      "id": "l2s1.face-mask-default",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.145 face mask default remains -1, not 0",
+      "status": "killed",
+      "durationMs": 179,
+      "killedBy": "✖ stage.mwnd face receiver lifecycle (cmd:38.3.-1.*.53.-1.*.38 prop:38.3.-1.*.53.-1.*.0 prop:38.3.-1.*.53.-1.*.3 prop:38.3.-1.*.53.-1.*.4 pr"
+    },
+    {
+      "id": "l2s1.mwnd-op1-open-wait",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.1 open (op 1) must await the message open animation promise like op 15",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ stage.mwnd open animation state (cmd:38.3.-1.*.33 cmd:38.3.-1.*.42 cmd:38.3.-1.*.1) reads Gameexe defaults, init resets the time override,"
+    },
+    {
+      "id": "l2s1.face-create-xy-swap",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.53.-1.*.38 face create stores x from arg 2 and y from arg 3, not swapped",
+      "status": "killed",
+      "durationMs": 183,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l2s1.face-visible-dirty",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.0 face visible property change must mark message objects dirty",
+      "status": "killed",
+      "durationMs": 180,
+      "killedBy": "✖ stage.mwnd face receiver lifecycle (cmd:38.3.-1.*.53.-1.*.38 prop:38.3.-1.*.53.-1.*.0 prop:38.3.-1.*.53.-1.*.3 prop:38.3.-1.*.53.-1.*.4 pr"
+    },
+    {
+      "id": "l2s1.face-x-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.3 face x property maps to x, not y",
+      "status": "killed",
+      "durationMs": 181,
+      "killedBy": "✖ stage.mwnd face receiver lifecycle (cmd:38.3.-1.*.53.-1.*.38 prop:38.3.-1.*.53.-1.*.0 prop:38.3.-1.*.53.-1.*.3 prop:38.3.-1.*.53.-1.*.4 pr"
+    },
+    {
+      "id": "l2s1.face-y-map",
+      "file": "src/engines/siglus/object-properties.ts",
+      "area": "lane2-mwnd",
+      "description": "prop:38.3.-1.*.53.-1.*.4 face y property maps to y, not x",
+      "status": "killed",
+      "durationMs": 183,
+      "killedBy": "✖ stage.mwnd face receiver lifecycle (cmd:38.3.-1.*.53.-1.*.38 prop:38.3.-1.*.53.-1.*.0 prop:38.3.-1.*.53.-1.*.3 prop:38.3.-1.*.53.-1.*.4 pr"
+    },
+    {
+      "id": "l2s1.button-xrep-resize-offbyone",
+      "file": "src/engines/siglus/mwnd-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.32.-1.*.54.2 button x_rep resize keeps the full int32 count, not count minus one",
+      "status": "killed",
+      "durationMs": 180,
+      "killedBy": "✖ stage.mwnd button receiver state (prop:38.3.-1.*.32.-1.*.4 cmd:38.3.-1.*.32.-1.*.64.0 cmd:38.3.-1.*.32.-1.*.54.2 prop:38.3.-1.*.32.-1.*.54"
+    },
+    {
+      "id": "l2s1.face-xrep-resize-axis",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.53.-1.*.54.2 face x_rep resize axis must map command 54 to x, not y",
+      "status": "killed",
+      "durationMs": 180,
+      "killedBy": "✖ stage.mwnd face rep lists (cmd:38.3.-1.*.53.-1.*.54.2 cmd:38.3.-1.*.53.-1.*.63.2 prop:38.3.-1.*.53.-1.*.54.-1.* prop:38.3.-1.*.53.-1.*.63."
+    },
+    {
+      "id": "l2s1.face-yrep-resize-count",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.53.-1.*.63.2 face y_rep resize stores the exact int32 count, not count plus one",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ stage.mwnd face rep lists (cmd:38.3.-1.*.53.-1.*.54.2 cmd:38.3.-1.*.53.-1.*.63.2 prop:38.3.-1.*.53.-1.*.54.-1.* prop:38.3.-1.*.53.-1.*.63."
+    },
+    {
+      "id": "l2s1.msgobj-type-invert",
+      "file": "src/engines/siglus/object-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.30.-1.*.174 message object type query reports nonzero types as 1, not inverted",
+      "status": "killed",
+      "durationMs": 180,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l2s1.msgobj-free-framaction-clear",
+      "file": "src/engines/siglus/object-create-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "cmd:38.3.-1.*.30.-1.*.35 message object free command 35 must clear its frame actions",
+      "status": "killed",
+      "durationMs": 183,
+      "killedBy": "✖ stage.mwnd message object receiver (prop:38.3.-1.*.30.-1.*.1 prop:38.3.-1.*.30.-1.*.2 prop:38.3.-1.*.30.-1.*.27 cmd:38.3.-1.*.30.-1.*.174 "
+    },
+    {
+      "id": "l2s3.btnse-push-row",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:BUTTON.SE.NNN.PUSH must resolve the PUSH row, not the HIT row",
+      "status": "killed",
+      "durationMs": 180,
+      "killedBy": "✖ Gameexe BUTTON.SE table (gameexe:BUTTON.SE.CNT gameexe:BUTTON.SE.NNN.HIT gameexe:BUTTON.SE.NNN.DECIDE) resolves hit/push/decide and drives"
+    },
+    {
+      "id": "l2s3.cancel-scene-dispatch",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CANCEL_SCENE system-menu member 0 must dispatch the configured CANCEL_SCENE, not SAVE_SCENE",
+      "status": "killed",
+      "durationMs": 181,
+      "killedBy": "✖ Gameexe system-menu scene keys (gameexe:CANCEL_SCENE) dispatch through Player.callSystemScene into the VM stack (2.040166ms)"
+    },
+    {
+      "id": "l2s3.chrkoe-default-enabled",
+      "file": "src/engines/siglus/audio.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CHRKOE.NNN default enabled flag must treat nonzero as enabled, not inverted",
+      "status": "killed",
+      "durationMs": 181,
+      "killedBy": "✖ Gameexe CHRKOE.NNN groups (gameexe:CHRKOE.NNN) parse into SiglusAudio and drive syscom chrkoe 143..145/186..188 (1.008541ms)"
+    },
+    {
+      "id": "l2s3.color-table-cnt-bounds",
+      "file": "src/engines/siglus/display-message-text.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:COLOR_TABLE.CNT is a capacity key and must not bound COLOR_TABLE.NNN palette lookups",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ Gameexe COLOR_TABLE (gameexe:COLOR_TABLE.CNT gameexe:COLOR_TABLE.NNN) resolves palette entries without CNT bounds through Display.tableCol"
+    },
+    {
+      "id": "l2s3.color-table-channel-order",
+      "file": "src/engines/siglus/display-message-text.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:COLOR_TABLE.NNN parses the component list in r,g,b channel order",
+      "status": "killed",
+      "durationMs": 179,
+      "killedBy": "✖ Gameexe COLOR_TABLE (gameexe:COLOR_TABLE.CNT gameexe:COLOR_TABLE.NNN) resolves palette entries without CNT bounds through Display.tableCol"
+    },
+    {
+      "id": "l2s3.config-bgmfade-onoff-invert",
+      "file": "src/engines/siglus/syscom-state.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CONFIG.BGMFADE_ONOFF maps nonzero to voiceDuckEnabled true and absent retains preset 1",
+      "status": "killed",
+      "durationMs": 263,
+      "killedBy": "✖ Gameexe CONFIG.BGMFADE_ONOFF and CONFIG.BGMFADE_VOLUME (gameexe:CONFIG.BGMFADE_ONOFF gameexe:CONFIG.BGMFADE_VOLUME) initialize voice-duck "
+    },
+    {
+      "id": "l2s3.config-bgmfade-volume-bound",
+      "file": "src/engines/siglus/syscom-state.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CONFIG.BGMFADE_VOLUME accepts 255 and rejects out-of-range values to preset 192",
+      "status": "killed",
+      "durationMs": 221,
+      "killedBy": "✖ Gameexe CONFIG.BGMFADE_ONOFF and CONFIG.BGMFADE_VOLUME (gameexe:CONFIG.BGMFADE_ONOFF gameexe:CONFIG.BGMFADE_VOLUME) initialize voice-duck "
+    },
+    {
+      "id": "l2s3.config-filter-color-reset",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CONFIG.FILTER_COLOR parsed defaults must feed the syscom filter reset instead of hardcoded [0,0,0,128]",
+      "status": "killed",
+      "durationMs": 244,
+      "killedBy": "✖ Gameexe CONFIG.FILTER_COLOR parses through parseNumbers and drives syscom filter set/reset 82..93 and Display.setMessageFilter (0.748583ms"
+    },
+    {
+      "id": "l2s3.config-font-name-prepare",
+      "file": "src/engines/siglus/display-message-text.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CONFIG.FONT.NAME quoted name must drive siglusDisplayPrepare setMessageFont",
+      "status": "killed",
+      "durationMs": 218,
+      "killedBy": "✖ Gameexe CONFIG.FONT.NAME and CONFIG.FONT.TYPE (gameexe:CONFIG.FONT.NAME gameexe:CONFIG.FONT.TYPE) drive display prepare and keep TYPE non-"
+    },
+    {
+      "id": "l2s3.config-font-futoku-invert",
+      "file": "src/engines/siglus/syscom-state.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CONFIG.FONT.FUTOKU nonzero sets fontBold true and absent retains preset false",
+      "status": "killed",
+      "durationMs": 208,
+      "killedBy": "✖ Gameexe CONFIG.FONT.FUTOKU and CONFIG.FONT.SHADOW (gameexe:CONFIG.FONT.FUTOKU gameexe:CONFIG.FONT.SHADOW) initialize font defaults and dri"
+    },
+    {
+      "id": "l2s3.config-font-shadow-range",
+      "file": "src/engines/siglus/syscom-state.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CONFIG.FONT.SHADOW accepts 0..3 and falls back to preset 2 outside range",
+      "status": "killed",
+      "durationMs": 201,
+      "killedBy": "✖ Gameexe CONFIG.FONT.FUTOKU and CONFIG.FONT.SHADOW (gameexe:CONFIG.FONT.FUTOKU gameexe:CONFIG.FONT.SHADOW) initialize font defaults and dri"
+    },
+    {
+      "id": "l2s3.config-font-type-no-consumer",
+      "file": "src/engines/siglus/syscom-state.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CONFIG.FONT.TYPE has no runtime consumer and must not gate CONFIG.WINDOW_MODE fullscreen defaults",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ Gameexe CONFIG.FONT.NAME and CONFIG.FONT.TYPE (gameexe:CONFIG.FONT.NAME gameexe:CONFIG.FONT.TYPE) drive display prepare and keep TYPE non-"
+    },
+    {
+      "id": "l2s3.global-extra-switch-read",
+      "file": "src/engines/siglus/player.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CONFIG.GLOBAL_EXTRA_SWITCH.NNN.ONOFF nonzero config default must read as enabled (setne)",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ Gameexe CONFIG.GLOBAL_EXTRA_SWITCH.NNN.ONOFF (gameexe:CONFIG.GLOBAL_EXTRA_SWITCH.NNN.ONOFF) setne defaults drive syscom 14/15/17 and frame"
+    },
+    {
+      "id": "l2s3.message-chrcolor-option",
+      "file": "src/engines/siglus/player.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CONFIG.MESSAGE_CHRCOLOR.ONOFF setne read through player systemOption must map nonzero to true",
+      "status": "killed",
+      "durationMs": 183,
+      "killedBy": "✖ stage.mwnd open animation state (cmd:38.3.-1.*.33 cmd:38.3.-1.*.42 cmd:38.3.-1.*.1) reads Gameexe defaults, init resets the time override,"
+    },
+    {
+      "id": "l2s3.config-message-speed-raw",
+      "file": "src/engines/siglus/syscom-state.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CONFIG.MESSAGE_SPEED raw loader store (preset 20) must not clamp or alter the preset at load",
+      "status": "killed",
+      "durationMs": 182,
+      "killedBy": "✖ Gameexe CONFIG.MESSAGE_SPEED and CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF (gameexe:CONFIG.MESSAGE_SPEED gameexe:CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF"
+    },
+    {
+      "id": "l2s3.config-nowait-onoff-invert",
+      "file": "src/engines/siglus/syscom-state.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF setne nonzero true and absent preset false",
+      "status": "killed",
+      "durationMs": 232,
+      "killedBy": "✖ Gameexe CONFIG.MESSAGE_SPEED and CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF (gameexe:CONFIG.MESSAGE_SPEED gameexe:CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF"
+    },
+    {
+      "id": "l2s3.config-window-mode-fullscreen",
+      "file": "src/engines/siglus/syscom-state.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:CONFIG.WINDOW_MODE stores fullscreen only for value 1, not any nonzero value",
+      "status": "killed",
+      "durationMs": 290,
+      "killedBy": "✖ Gameexe CONFIG.WINDOW_MODE (gameexe:CONFIG.WINDOW_MODE) sets fullscreen default and drives syscom 4/9/99 with window presentation (1.06104"
+    },
+    {
+      "id": "l2s3.effect-cnt-capacity-bounds",
+      "file": "src/engines/siglus/screen-effects.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:EFFECT.CNT is a capacity key and must not block dynamic stage effect slot allocation",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ Gameexe EFFECT.CNT (gameexe:EFFECT.CNT) is a capacity key and does not bound stage effect slot allocation or property writes (0.621959ms)"
+    },
+    {
+      "id": "l2s3.emoji-count-offbyone",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:EMOJI.NNN entries at index >= EMOJI.CNT (preset 16) must be rejected",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ Gameexe EMOJI.NNN (gameexe:EMOJI.NNN) table honors CNT preset bound, complete-entry gate and Display.emojiSpec (0.756292ms)"
+    },
+    {
+      "id": "l2s3.flick-scene-cnt-bound",
+      "file": "src/engines/siglus/flick.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:FLICK_SCENE.CNT out of [0,256] retains preset 0 and scans no entries",
+      "status": "killed",
+      "durationMs": 193,
+      "killedBy": "✖ Gameexe FLICK_SCENE.CNT/ANGLE/SCENE (gameexe:FLICK_SCENE.CNT gameexe:FLICK_SCENE.NNN.ANGLE gameexe:FLICK_SCENE.NNN.SCENE) sampler gesture "
+    },
+    {
+      "id": "l2s3.flick-scene-angle-offset",
+      "file": "src/engines/siglus/flick.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:FLICK_SCENE.NNN.ANGLE values 5/6/7/8 index the up/right/down/left region table by angle-1",
+      "status": "killed",
+      "durationMs": 203,
+      "killedBy": "✖ Gameexe FLICK_SCENE.CNT/ANGLE/SCENE (gameexe:FLICK_SCENE.CNT gameexe:FLICK_SCENE.NNN.ANGLE gameexe:FLICK_SCENE.NNN.SCENE) sampler gesture "
+    },
+    {
+      "id": "l2s3.flick-scene-region-match",
+      "file": "src/engines/siglus/flick.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:FLICK_SCENE.NNN.SCENE matches the inside/outside region predicate and last match wins",
+      "status": "killed",
+      "durationMs": 294,
+      "killedBy": "✖ Gameexe FLICK_SCENE.CNT/ANGLE/SCENE (gameexe:FLICK_SCENE.CNT gameexe:FLICK_SCENE.NNN.ANGLE gameexe:FLICK_SCENE.NNN.SCENE) sampler gesture "
+    },
+    {
+      "id": "l2s3.font-file-cnt-bounds",
+      "file": "src/engines/siglus/display-message-flow.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:FONT_FILE.CNT bounds FONT_FILE.NNN.NAME loads; index >= CNT must be dropped",
+      "status": "killed",
+      "durationMs": 219,
+      "killedBy": "✖ Gameexe FONT_FILE.CNT and FONT_FILE.NNN.NAME (gameexe:FONT_FILE.CNT gameexe:FONT_FILE.NNN.NAME) bound font loads, lower-case dat lookup an"
+    },
+    {
+      "id": "l2s3.font-file-name-case",
+      "file": "src/engines/siglus/display-message-flow.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:FONT_FILE.NNN.NAME quoted file name must be lower-cased for dat/ lookup",
+      "status": "killed",
+      "durationMs": 251,
+      "killedBy": "✖ Gameexe FONT_FILE.CNT and FONT_FILE.NNN.NAME (gameexe:FONT_FILE.CNT gameexe:FONT_FILE.NNN.NAME) bound font loads, lower-case dat lookup an"
+    },
+    {
+      "id": "l2s4.frame-action-ch-count-offbyone",
+      "file": "src/engines/siglus/object-event-commands.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:FRAME_ACTION_CH.CNT capacity key leaves object.frame_action_ch channel count dynamic; resize to 2 must store 2, not size-1",
+      "status": "killed",
+      "durationMs": 270,
+      "killedBy": "✖ Gameexe FRAME_ACTION_CH.CNT (gameexe:FRAME_ACTION_CH.CNT) leaves object frame_action_ch allocation dynamic through resize, shrink purge an"
+    },
+    {
+      "id": "l2s4.gameid-quoted-value",
+      "file": "src/engines/siglus/player-bootstrap.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:GAMEID quoted value must drop surrounding quotes when opening the game",
+      "status": "killed",
+      "durationMs": 211,
+      "killedBy": "✖ Gameexe GAMENAME and GAMEID (gameexe:GAMENAME gameexe:GAMEID) open a real Gameexe container and feed player bootstrap defaults (7.625625ms"
+    },
+    {
+      "id": "l2s4.gamename-nfkc-normalized",
+      "file": "src/engines/siglus/player-bootstrap.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:GAMENAME title must be NFKC-normalized after quote extraction and keep the SiglusEngine fallback",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ Gameexe GAMENAME and GAMEID (gameexe:GAMENAME gameexe:GAMEID) open a real Gameexe container and feed player bootstrap defaults (8.810208ms"
+    },
+    {
+      "id": "l2s4.icon-cnt-bounds-index",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:ICON.CNT capacity key must not bound parseIconConfig index lookup for ICON.NNN.FILE/SPEED/CNT",
+      "status": "killed",
+      "durationMs": 307,
+      "killedBy": "✖ Gameexe ICON.CNT and ICON.NNN.* (gameexe:ICON.CNT gameexe:ICON.NNN.FILE gameexe:ICON.NNN.SPEED gameexe:ICON.NNN.CNT) prepare wait-icon fra"
+    },
+    {
+      "id": "l2s4.icon-nnn-cnt-default",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:ICON.NNN.CNT <=0 retains the 1-frame preset instead of 2",
+      "status": "killed",
+      "durationMs": 258,
+      "killedBy": "✖ Gameexe ICON.CNT and ICON.NNN.* (gameexe:ICON.CNT gameexe:ICON.NNN.FILE gameexe:ICON.NNN.SPEED gameexe:ICON.NNN.CNT) prepare wait-icon fra"
+    },
+    {
+      "id": "l2s4.icon-nnn-file-quoted",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:ICON.NNN.FILE quoted filename must be unquoted by parseIconConfig",
+      "status": "killed",
+      "durationMs": 237,
+      "killedBy": "✖ Gameexe ICON.CNT and ICON.NNN.* (gameexe:ICON.CNT gameexe:ICON.NNN.FILE gameexe:ICON.NNN.SPEED gameexe:ICON.NNN.CNT) prepare wait-icon fra"
+    },
+    {
+      "id": "l2s4.icon-nnn-speed-default",
+      "file": "src/engines/siglus/mwnd.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:ICON.NNN.SPEED zero or negative retains preset 120, not 0",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ Gameexe ICON.CNT and ICON.NNN.* (gameexe:ICON.CNT gameexe:ICON.NNN.FILE gameexe:ICON.NNN.SPEED gameexe:ICON.NNN.CNT) prepare wait-icon fra"
+    },
+    {
+      "id": "l2s4.msgback-allow-digit-prefix",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:JOYPAD.MSGBK_ALLOW_JOYPAD_MODE uses %d digit-prefix grammar so 0abc disables history joypad mode",
+      "status": "killed",
+      "durationMs": 244,
+      "killedBy": "✖ Gameexe JOYPAD.MSGBK_ALLOW_JOYPAD_MODE and MSGBK direction modes (gameexe:JOYPAD.MSGBK_ALLOW_JOYPAD_MODE gameexe:JOYPAD.MSGBK_DPAD_CONTROL"
+    },
+    {
+      "id": "l2s4.msgback-dpad-excall-bypass",
+      "file": "src/engines/siglus/input-state.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:JOYPAD.MSGBK_DPAD_CONTROL_MODE is bypassed while EXCALL/systemCallActive is active",
+      "status": "killed",
+      "durationMs": 313,
+      "killedBy": "✖ Gameexe JOYPAD.MSGBK_ALLOW_JOYPAD_MODE and MSGBK direction modes (gameexe:JOYPAD.MSGBK_ALLOW_JOYPAD_MODE gameexe:JOYPAD.MSGBK_DPAD_CONTROL"
+    },
+    {
+      "id": "l2s4.msgback-stick-explicit-zero",
+      "file": "src/engines/siglus/input-state.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:JOYPAD.MSGBK_LEFT_STICK_CONTROL_MODE explicit 0 is selected in history and rewritten to 1",
+      "status": "killed",
+      "durationMs": 311,
+      "killedBy": "✖ Gameexe JOYPAD.MSGBK_ALLOW_JOYPAD_MODE and MSGBK direction modes (gameexe:JOYPAD.MSGBK_ALLOW_JOYPAD_MODE gameexe:JOYPAD.MSGBK_DPAD_CONTROL"
+    },
+    {
+      "id": "l2s4.joypad-shortcut-cnt-range",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:JOYPAD.SHORTCUT.CNT outside [0,256] retains preset 0 and scans no entries",
+      "status": "killed",
+      "durationMs": 211,
+      "killedBy": "✖ Gameexe JOYPAD.SHORTCUT.CNT/NNN.KEY/NNN.COND/NNN.SCENE (gameexe:JOYPAD.SHORTCUT.CNT gameexe:JOYPAD.SHORTCUT.NNN.KEY gameexe:JOYPAD.SHORTCU"
+    },
+    {
+      "id": "l2s4.joypad-shortcut-cond-op",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:JOYPAD.SHORTCUT.NNN.COND 0 queries press op 1 and 1 queries click op 5",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ Gameexe JOYPAD.SHORTCUT.CNT/NNN.KEY/NNN.COND/NNN.SCENE (gameexe:JOYPAD.SHORTCUT.CNT gameexe:JOYPAD.SHORTCUT.NNN.KEY gameexe:JOYPAD.SHORTCU"
+    },
+    {
+      "id": "l2s4.joypad-shortcut-key-bound",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:JOYPAD.SHORTCUT.NNN.KEY accepts button 255 and skips values above 0xff",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ Gameexe JOYPAD.SHORTCUT.CNT/NNN.KEY/NNN.COND/NNN.SCENE (gameexe:JOYPAD.SHORTCUT.CNT gameexe:JOYPAD.SHORTCUT.NNN.KEY gameexe:JOYPAD.SHORTCU"
+    },
+    {
+      "id": "l2s4.joypad-shortcut-scene-key",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:JOYPAD.SHORTCUT.NNN.SCENE resolves to the ledger key path, not the raw Gameexe value",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ Gameexe JOYPAD.SHORTCUT.CNT/NNN.KEY/NNN.COND/NNN.SCENE (gameexe:JOYPAD.SHORTCUT.CNT gameexe:JOYPAD.SHORTCUT.NNN.KEY gameexe:JOYPAD.SHORTCU"
+    },
+    {
+      "id": "l2s4.load-after-call-entry-label",
+      "file": "src/engines/siglus/save-restore.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:LOAD_AFTER_CALL restores and calls the configured scene with its numeric entry label",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ Gameexe LOAD_AFTER_CALL (gameexe:LOAD_AFTER_CALL) runs the configured VM scene with its entry after restore (0.904959ms)"
+    },
+    {
+      "id": "l2s4.menu-scene-string-entry",
+      "file": "src/engines/siglus/scene-runner.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:MENU_SCENE quoted scene and quoted string entry label resolve through siglusCallSystemScene",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ Gameexe MENU_SCENE (gameexe:MENU_SCENE) resolves through Player.callSystemScene into the VM stack (0.908666ms)"
+    },
+    {
+      "id": "l2s4.message-back-save-cnt-slice",
+      "file": "src/engines/siglus/save-slots.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:MESSAGE_BACK_SAVE.CNT trims saved backlog history to the configured row count",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ Gameexe MESSAGE_BACK_SAVE.CNT and MESSAGE_BACK_SAVE.INTERVAL (gameexe:MESSAGE_BACK_SAVE.CNT gameexe:MESSAGE_BACK_SAVE.INTERVAL) thin backl"
+    },
+    {
+      "id": "l2s4.message-back-save-interval-clamp",
+      "file": "src/engines/siglus/backlog-state.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:MESSAGE_BACK_SAVE.INTERVAL clamps values <=0 to 1 so every page captures a history point",
+      "status": "killed",
+      "durationMs": 245,
+      "killedBy": "✖ Gameexe MESSAGE_BACK_SAVE.CNT and MESSAGE_BACK_SAVE.INTERVAL (gameexe:MESSAGE_BACK_SAVE.CNT gameexe:MESSAGE_BACK_SAVE.INTERVAL) thin backl"
+    },
+    {
+      "id": "l2s4.close-btn-action-template",
+      "file": "src/engines/siglus/display-ui.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:MSGBK_ITEM.CLOSE_BTN.ACTION selects its BUTTON.ACTION template index for history close button states",
+      "status": "killed",
+      "durationMs": 221,
+      "killedBy": "✖ Gameexe MSGBK_ITEM.CLOSE_BTN and KOE_BTN (gameexe:MSGBK_ITEM.CLOSE_BTN.ACTION gameexe:MSGBK_ITEM.CLOSE_BTN.FILE gameexe:MSGBK_ITEM.CLOSE_B"
+    },
+    {
+      "id": "l2s4.close-btn-file-lookup",
+      "file": "src/engines/siglus/display-ui.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:MSGBK_ITEM.CLOSE_BTN.FILE must resolve the button graphic file instead of dropping the button",
+      "status": "killed",
+      "durationMs": 224,
+      "killedBy": "✖ Gameexe MSGBK_ITEM.CLOSE_BTN and KOE_BTN (gameexe:MSGBK_ITEM.CLOSE_BTN.ACTION gameexe:MSGBK_ITEM.CLOSE_BTN.FILE gameexe:MSGBK_ITEM.CLOSE_B"
+    },
+    {
+      "id": "l2s4.close-btn-pos-offset",
+      "file": "src/engines/siglus/display-ui.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:MSGBK_ITEM.CLOSE_BTN.POS drives the history close button stage placement",
+      "status": "killed",
+      "durationMs": 217,
+      "killedBy": "✖ Gameexe MSGBK_ITEM.CLOSE_BTN and KOE_BTN (gameexe:MSGBK_ITEM.CLOSE_BTN.ACTION gameexe:MSGBK_ITEM.CLOSE_BTN.FILE gameexe:MSGBK_ITEM.CLOSE_B"
+    },
+    {
+      "id": "l2s4.close-btn-se-grammar",
+      "file": "src/engines/siglus/display-ui.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:MSGBK_ITEM.CLOSE_BTN.SE uses %d digit-prefix parsing for the hover/push SE index",
+      "status": "killed",
+      "durationMs": 292,
+      "killedBy": "✖ Gameexe MSGBK_ITEM.CLOSE_BTN and KOE_BTN (gameexe:MSGBK_ITEM.CLOSE_BTN.ACTION gameexe:MSGBK_ITEM.CLOSE_BTN.FILE gameexe:MSGBK_ITEM.CLOSE_B"
+    },
+    {
+      "id": "l2s4.koe-btn-action-preset-zero",
+      "file": "src/engines/siglus/display-ui.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:MSGBK_ITEM.KOE_BTN.ACTION absent selects BUTTON.ACTION.000 template preset 0, not legacy cuts",
+      "status": "killed",
+      "durationMs": 284,
+      "killedBy": "✖ Gameexe MSGBK_ITEM.CLOSE_BTN and KOE_BTN (gameexe:MSGBK_ITEM.CLOSE_BTN.ACTION gameexe:MSGBK_ITEM.CLOSE_BTN.FILE gameexe:MSGBK_ITEM.CLOSE_B"
+    },
+    {
+      "id": "l2s4.koe-btn-file-spec",
+      "file": "src/engines/siglus/display-ui.ts",
+      "area": "lane2-mwnd",
+      "description": "gameexe:MSGBK_ITEM.KOE_BTN.FILE feeds the history replay button spec",
+      "status": "killed",
+      "durationMs": 415,
+      "killedBy": "✖ Gameexe MSGBK_ITEM.CLOSE_BTN and KOE_BTN (gameexe:MSGBK_ITEM.CLOSE_BTN.ACTION gameexe:MSGBK_ITEM.CLOSE_BTN.FILE gameexe:MSGBK_ITEM.CLOSE_B"
+    },
+    {
+      "id": "l3s2.math-abs-negated",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "math.abs (39.5) must negate negative int32 arguments at 0x55ef9f",
+      "status": "killed",
+      "durationMs": 294,
+      "killedBy": "✖ math.abs (cmd:39.5) + script flags (cmd:64.39) + message hidden (cmd:64.8) + system seconds (cmd:92.15) compose across script, syscom and "
+    },
+    {
+      "id": "l3s2.script-autosave-reset",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script 39 (64.39) must clear scriptAutoSavePointDisabled set by script 38 (0x56321e)",
+      "status": "killed",
+      "durationMs": 304,
+      "killedBy": "✖ math.abs (cmd:39.5) + script flags (cmd:64.39) + message hidden (cmd:64.8) + system seconds (cmd:92.15) compose across script, syscom and "
+    },
+    {
+      "id": "l3s2.syscom-message-slot",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom 129 (63.129) must read the normal save-slot message, not the quick slot",
+      "status": "killed",
+      "durationMs": 258,
+      "killedBy": "✖ syscom save-slot messages/dates/comments/newest (cmd:63.129 cmd:63.130 cmd:63.131 cmd:63.73 cmd:63.76 cmd:63.77 cmd:63.170) round-trip thr"
+    },
+    {
+      "id": "l3s2.syscom-date-seconds",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom save timestamp getter 76 (63.76) must return seconds",
+      "status": "killed",
+      "durationMs": 345,
+      "killedBy": "✖ syscom save-slot messages/dates/comments/newest (cmd:63.129 cmd:63.130 cmd:63.131 cmd:63.73 cmd:63.76 cmd:63.77 cmd:63.170) round-trip thr"
+    },
+    {
+      "id": "l3s2.syscom-date-weekday",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom save timestamp getter 73 (63.73) must return day of week",
+      "status": "killed",
+      "durationMs": 348,
+      "killedBy": "✖ syscom save-slot messages/dates/comments/newest (cmd:63.129 cmd:63.130 cmd:63.131 cmd:63.73 cmd:63.76 cmd:63.77 cmd:63.170) round-trip thr"
+    },
+    {
+      "id": "l3s2.syscom-date-milliseconds",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom save timestamp getter 77 (63.77) must return milliseconds",
+      "status": "killed",
+      "durationMs": 524,
+      "killedBy": "✖ syscom save-slot messages/dates/comments/newest (cmd:63.129 cmd:63.130 cmd:63.131 cmd:63.73 cmd:63.76 cmd:63.77 cmd:63.170) round-trip thr"
+    },
+    {
+      "id": "l3s2.syscom-bgm-switch-get",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom BGM sound switch getter 42 (63.42) must return mixer enabled state",
+      "status": "killed",
+      "durationMs": 266,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s2.system-unix-seconds",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "system 15 (92.15) must return FILETIME-converted Unix seconds, not minutes",
+      "status": "killed",
+      "durationMs": 313,
+      "killedBy": "✖ math.abs (cmd:39.5) + script flags (cmd:64.39) + message hidden (cmd:64.8) + system seconds (cmd:92.15) compose across script, syscom and "
+    },
+    {
+      "id": "l3s2.syscom-koe-switch-get",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom KOE sound switch getter 43 (63.43) must return mixer enabled state",
+      "status": "killed",
+      "durationMs": 297,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s2.syscom-bgm-level-get",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom BGM volume getter 25 (63.25) must read the BGM mix slot",
+      "status": "killed",
+      "durationMs": 281,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s2.syscom-pcm-switch-get",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom PCM sound switch getter 44 (63.44) must return mixer enabled state",
+      "status": "killed",
+      "durationMs": 312,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s2.syscom-se-switch-get",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom SE sound switch getter 45 (63.45) must return mixer enabled state",
+      "status": "killed",
+      "durationMs": 281,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s2.syscom-nowait-get",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom message_nowait getter 50 (63.50) must return playback.messageNowait",
+      "status": "killed",
+      "durationMs": 243,
+      "killedBy": "✖ Gameexe CONFIG.MESSAGE_SPEED and CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF (gameexe:CONFIG.MESSAGE_SPEED gameexe:CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF"
+    },
+    {
+      "id": "l3s2.syscom-all-switch-get",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom ALL sound switch getter 61 (63.61) must return mixer enabled state",
+      "status": "killed",
+      "durationMs": 225,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s2.syscom-quick-newest-slot",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom quick newest-slot getter 170 (63.170) must scan quickSaves",
+      "status": "killed",
+      "durationMs": 237,
+      "killedBy": "✖ syscom save-slot messages/dates/comments/newest (cmd:63.129 cmd:63.130 cmd:63.131 cmd:63.73 cmd:63.76 cmd:63.77 cmd:63.170) round-trip thr"
+    },
+    {
+      "id": "l3s2.syscom-all-volume-movie",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom ALL volume setter 39 (63.39) must refresh playing movie attenuation (0x682050)",
+      "status": "killed",
+      "durationMs": 311,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s2.mov-playwait-skippable",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "mov.play_wait_key 3 (20.3) must run the skippable wait loop",
+      "status": "killed",
+      "durationMs": 304,
+      "killedBy": "✖ mov.play_wait_key (cmd:20.3) honors the skippable delay loop and movie lifecycle (2.118834ms)"
+    },
+    {
+      "id": "l3s2.syscom-comment-slot",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom comment getter 131 (63.131) must read the normal save-slot comment",
+      "status": "killed",
+      "durationMs": 299,
+      "killedBy": "✖ syscom save-slot messages/dates/comments/newest (cmd:63.129 cmd:63.130 cmd:63.131 cmd:63.73 cmd:63.76 cmd:63.77 cmd:63.170) round-trip thr"
+    },
+    {
+      "id": "l3s2.syscom-load-slot",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom load 256 (63.256) must select the normal slot, not the quick slot",
+      "status": "killed",
+      "durationMs": 267,
+      "killedBy": "✖ syscom load (cmd:63.256) selects the normal slot and queues host-scene load without quick-slot aliasing (0.859083ms)"
+    },
+    {
+      "id": "l3s2.syscom-mov-switch-get",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom MOV sound switch getter 268 (63.268) must return mixer enabled state",
+      "status": "killed",
+      "durationMs": 263,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s2.script-message-hidden",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script 8 (64.8) must gate display visibility on both messageHidden and userMessageHidden",
+      "status": "killed",
+      "durationMs": 244,
+      "killedBy": "✖ math.abs (cmd:39.5) + script flags (cmd:64.39) + message hidden (cmd:64.8) + system seconds (cmd:92.15) compose across script, syscom and "
+    },
+    {
+      "id": "l3s2.syscom-window-expanded",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom window expanded getter 9 (63.9) must report windowDisplay.isExpanded",
+      "status": "killed",
+      "durationMs": 222,
+      "killedBy": "✖ Gameexe CONFIG.WINDOW_MODE (gameexe:CONFIG.WINDOW_MODE) sets fullscreen default and drives syscom 4/9/99 with window presentation (0.7685m"
+    },
+    {
+      "id": "l3s2.pcmch-resume-named-delay",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "pcmch resume 44.-1.*.9 must forward the last named(0) delay to audio.resumePcm",
+      "status": "killed",
+      "durationMs": 203,
+      "killedBy": "✖ pcmch resume (cmd:44.-1.*.9) honors fade and last named delay across audio-dispatch and syscom PCM volume (0.946459ms)"
+    },
+    {
+      "id": "l3s2.syscom-koe-level-set",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom KOE volume setter 26 (63.26) must write the KOE mix slot, not SE",
+      "status": "killed",
+      "durationMs": 192,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s1.timewait-key-skippable",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "global timewait_key cmd:55 (path 55, 0x550057) must pass skippable=true to state.delay so key-skipped waits return early",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ timewait (cmd:54) and timewait_key (cmd:55) compose render, frame-tick and skippable delay state (0.921917ms)"
+    },
+    {
+      "id": "l3s1.timewait-nonskippable-delay",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "global timewait cmd:54 (path 54, 0x54ffec) must call state.delay(ms) without the skippable flag",
+      "status": "killed",
+      "durationMs": 183,
+      "killedBy": "✖ timewait (cmd:54) and timewait_key (cmd:55) compose render, frame-tick and skippable delay state (1.426083ms)"
+    },
+    {
+      "id": "l3s1.system-active-focus",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "system.is_active cmd:92.0 must require both !doc.hidden and doc.hasFocus() on the ownerDocument",
+      "status": "killed",
+      "durationMs": 193,
+      "killedBy": "✖ system active focus state (cmd:92.0) reads the ownerDocument visibility and focus pair (0.577291ms)"
+    },
+    {
+      "id": "l3s1.pcm-stop-100ms",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "pcm.stop cmd:43.1 (path 43.1) must fade the pcm channel out over the native 100ms duration",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ pcm play/stop (cmd:43.1) composes with the syscom PCM mix level and retains the 100ms fade (0.738542ms)"
+    },
+    {
+      "id": "l3s1.syscom-290-capture-buffer",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom capture_to_file cmd:63.290 must assign the stored capture to state.captureBuffer",
+      "status": "killed",
+      "durationMs": 209,
+      "killedBy": "✖ syscom capture_to_file (cmd:63.290) stores the stage PNG in the capture folder and captureBuffer (0.856083ms)"
+    },
+    {
+      "id": "l3s1.koe-wait-key-skippable",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "global koe_wait_key cmd:99 (path 99, 0x55165d) must wait skippably on the voice channel",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ koe_wait (cmd:85) and koe_wait_key (cmd:99) poll the voice channel with distinct skippability (0.708792ms)"
+    },
+    {
+      "id": "l3s1.script-history-off",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script 64.34 (cmd:64.34) must set scriptHistoryRecordingDisabled to suppress page history recording",
+      "status": "killed",
+      "durationMs": 202,
+      "killedBy": "✖ script flags (cmd:64.34 cmd:64.35 cmd:64.38 cmd:64.6) steer page history, autosave and skip gating (0.596417ms)"
+    },
+    {
+      "id": "l3s1.script-cursor-force-hidden",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script 64.14 (cmd:64.14) must force-hide the mouse cursor by setting scriptMouseCursorForceHidden",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ script cursor force-hide (cmd:64.14 cmd:64.15) refreshes the display stage cursor (1.137833ms)"
+    },
+    {
+      "id": "l3s1.script-history-on",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script 64.35 (cmd:64.35) must handle the history-recording re-enable branch",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ script flags (cmd:64.34 cmd:64.35 cmd:64.38 cmd:64.6) steer page history, autosave and skip gating (0.752958ms)"
+    },
+    {
+      "id": "l3s1.script-skip-disable",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script 64.6 (cmd:64.6) must clear skipAllowed (ctrl_disable) while 64.7 restores it",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ script flags (cmd:64.34 cmd:64.35 cmd:64.38 cmd:64.6) steer page history, autosave and skip gating (1.31525ms)"
+    },
+    {
+      "id": "l3s1.script-cursor-show",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script 64.15 (cmd:64.15) must handle the cursor force-hide clear branch and refresh the cursor",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ script cursor force-hide (cmd:64.14 cmd:64.15) refreshes the display stage cursor (0.996792ms)"
+    },
+    {
+      "id": "l3s1.script-speed-reset",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script 64.27 (cmd:64.27) must reset the message reveal speed override to -1",
+      "status": "killed",
+      "durationMs": 226,
+      "killedBy": "✖ script speed override (cmd:64.25 cmd:64.27) composes with MWND reveal speed and 64.26 readback (0.420708ms)"
+    },
+    {
+      "id": "l3s1.script-speed-set",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script 64.25 (cmd:64.25) must store the argument into the message speed override",
+      "status": "killed",
+      "durationMs": 208,
+      "killedBy": "✖ script speed override (cmd:64.25 cmd:64.27) composes with MWND reveal speed and 64.26 readback (0.487667ms)"
+    },
+    {
+      "id": "l3s1.syscom-joypad-mode",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom joypad_mode_active cmd:63.333 must report joypadModeActive from config, overrides and device state",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ syscom joypad_mode_active (cmd:63.333) composes config, joypad sampling and script override (0.516166ms)"
+    },
+    {
+      "id": "l3s1.koe-wait-nonskippable",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "global koe_wait cmd:85 (path 85, 0x55164f) must wait non-skippably on the voice channel",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ koe_wait (cmd:85) and koe_wait_key (cmd:99) poll the voice channel with distinct skippability (0.849208ms)"
+    },
+    {
+      "id": "l3s1.editbox-clear-result-dispatch",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "editbox element op 7 (cmd:97.-1.*.7) must forward result-clear to display.editBox rather than set_text",
+      "status": "killed",
+      "durationMs": 195,
+      "killedBy": "✖ editbox clear-result op 7 (cmd:97.-1.*.7) routes through real display-ui state to clear Enter/Escape results (1.11125ms)"
+    },
+    {
+      "id": "l3s1.syscom-mov-level-get",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom MOV volume getter cmd:63.265 must read the MOV mix slot from the soundLevels table",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ syscom MOV volume (cmd:63.265) reads back set/reset levels and refreshes playing movies (0.509084ms)"
+    },
+    {
+      "id": "l3s1.script-autosave-disable",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script 64.38 (cmd:64.38) must handle the automatic page save-point disable branch",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ math.abs (cmd:39.5) + script flags (cmd:64.39) + message hidden (cmd:64.8) + system seconds (cmd:92.15) compose across script, syscom and "
+    },
+    {
+      "id": "l3s1.syscom-end-game-confirm",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom end_game cmd:63.242 must abort SE/write/dispose when the confirm prompt is declined",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ syscom end_game (cmd:63.242) gates confirm, SE.004, end-slot write and dispose across subsystems (0.720834ms)"
+    },
+    {
+      "id": "l3s1.syscom-date-year",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom save timestamp getter cmd:63.70 must return the local full year",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ syscom save-slot messages/dates/comments/newest (cmd:63.129 cmd:63.130 cmd:63.131 cmd:63.73 cmd:63.76 cmd:63.77 cmd:63.170) round-trip thr"
+    },
+    {
+      "id": "l3s1.syscom-date-month",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom save timestamp getter cmd:63.71 must return the local 1-based month",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ syscom save timestamp getters (cmd:63.70 cmd:63.71 cmd:63.72 cmd:63.74 cmd:63.75) read real save-slot dates (0.555458ms)"
+    },
+    {
+      "id": "l3s1.syscom-date-day",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom save timestamp getter cmd:63.72 must return the local day of month",
+      "status": "killed",
+      "durationMs": 198,
+      "killedBy": "✖ syscom save timestamp getters (cmd:63.70 cmd:63.71 cmd:63.72 cmd:63.74 cmd:63.75) read real save-slot dates (0.577208ms)"
+    },
+    {
+      "id": "l3s1.syscom-date-hour",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom save timestamp getter cmd:63.74 must return the local hour",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ syscom save timestamp getters (cmd:63.70 cmd:63.71 cmd:63.72 cmd:63.74 cmd:63.75) read real save-slot dates (0.560917ms)"
+    },
+    {
+      "id": "l3s1.syscom-date-minute",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom save timestamp getter cmd:63.75 must return the local minute",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ syscom save timestamp getters (cmd:63.70 cmd:63.71 cmd:63.72 cmd:63.74 cmd:63.75) read real save-slot dates (0.582083ms)"
+    },
+    {
+      "id": "l3s3.filter-alpha-set-branch",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom filter alpha setter cmd:63.87 must apply the clamped argument, not reset to filterDefaults",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ Gameexe CONFIG.FILTER_COLOR parses through parseNumbers and drives syscom filter set/reset 82..93 and Display.setMessageFilter (0.83475ms)"
+    },
+    {
+      "id": "l3s3.filter-red-getter-alias",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom filter red getter cmd:63.84 must read filterColor[0], not the alpha lane",
+      "status": "killed",
+      "durationMs": 209,
+      "killedBy": "✖ Gameexe CONFIG.FILTER_COLOR parses through parseNumbers and drives syscom filter set/reset 82..93 and Display.setMessageFilter (0.668708ms"
+    },
+    {
+      "id": "l3s3.global-extra-switch-getter-inverted",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom global extra switch getter cmd:63.17 must return the slot state, not its inverse",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ Gameexe CONFIG.GLOBAL_EXTRA_SWITCH.NNN.ONOFF (gameexe:CONFIG.GLOBAL_EXTRA_SWITCH.NNN.ONOFF) setne defaults drive syscom 14/15/17 and frame"
+    },
+    {
+      "id": "l3s3.all-level-getter-wrong-slot",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom ALL volume getter cmd:63.41 must read the ALL mix slot, not SE",
+      "status": "killed",
+      "durationMs": 195,
+      "killedBy": "✖ syscom mix level matrix (cmd:63.41 cmd:63.34 cmd:63.24 cmd:63.27 cmd:63.264 cmd:63.40) drives audio levels and playing movie attenuation ("
+    },
+    {
+      "id": "l3s3.se-level-getter-wrong-slot",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom SE volume getter cmd:63.34 must read the SE mix slot, not KOE",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ syscom mix level matrix (cmd:63.41 cmd:63.34 cmd:63.24 cmd:63.27 cmd:63.264 cmd:63.40) drives audio levels and playing movie attenuation ("
+    },
+    {
+      "id": "l3s3.bgm-level-reset-wrong-value",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom BGM volume reset cmd:63.24 must restore the mixer default, not a hardcoded 1",
+      "status": "killed",
+      "durationMs": 193,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s3.koe-level-reset-wrong-value",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom KOE volume reset cmd:63.27 must restore the mixer default, not a hardcoded 1",
+      "status": "killed",
+      "durationMs": 286,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s3.mov-level-reset-wrong-value",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom MOV volume reset cmd:63.264 must restore the mixer default, not a hardcoded 1",
+      "status": "killed",
+      "durationMs": 192,
+      "killedBy": "✖ syscom MOV volume (cmd:63.265) reads back set/reset levels and refreshes playing movies (0.515375ms)"
+    },
+    {
+      "id": "l3s3.all-level-reset-wrong-value",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom ALL volume reset cmd:63.40 must restore the mixer default, not a hardcoded 1",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ syscom mix level matrix (cmd:63.41 cmd:63.34 cmd:63.24 cmd:63.27 cmd:63.264 cmd:63.40) drives audio levels and playing movie attenuation ("
+    },
+    {
+      "id": "l3s3.bgm-switch-set-inverted",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom BGM sound switch setter cmd:63.35 must store the supplied on/off value",
+      "status": "killed",
+      "durationMs": 200,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s3.bgm-switch-reset-disabled",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom BGM sound switch reset cmd:63.102 must restore the enabled default",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s3.pcm-switch-reset-disabled",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom PCM sound switch reset cmd:63.104 must restore the enabled default",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s3.se-switch-reset-disabled",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom SE sound switch reset cmd:63.105 must restore the enabled default",
+      "status": "killed",
+      "durationMs": 192,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s3.nowait-set-inverted",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom message_nowait setter cmd:63.49 must store the supplied flag, not negate it",
+      "status": "killed",
+      "durationMs": 200,
+      "killedBy": "✖ Gameexe CONFIG.MESSAGE_SPEED and CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF (gameexe:CONFIG.MESSAGE_SPEED gameexe:CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF"
+    },
+    {
+      "id": "l3s3.run-system-scene-params-unfiltered",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom call_scene cmd:63.236 must forward only int/string scene parameters to runSystemScene",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ syscom run_system_scene (cmd:63.236) resolves scene names and filters host parameters (0.815375ms)"
+    },
+    {
+      "id": "l3s3.comment-write-dropped",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom save comment writer cmd:63.180 must store s(1) as the slot comment (not drop it)",
+      "status": "killed",
+      "durationMs": 201,
+      "killedBy": "✖ syscom save-slot messages/dates/comments/newest (cmd:63.129 cmd:63.130 cmd:63.131 cmd:63.73 cmd:63.76 cmd:63.77 cmd:63.170) round-trip thr"
+    },
+    {
+      "id": "l3s3.math-max-min",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "math.max cmd:39.3 must return the larger signed int32 argument, not the smaller",
+      "status": "killed",
+      "durationMs": 211,
+      "killedBy": "✖ math.max (cmd:39.3) feeds syscom filter alpha (cmd:63.87) and filter readback (cmd:63.84) across math, syscom and display (0.53425ms)"
+    },
+    {
+      "id": "l3s3.script-quake-stopped-inverted",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script quake-stop setter cmd:64.11 must store Boolean(n(0)) into quakeStopped, not its inverse",
+      "status": "killed",
+      "durationMs": 301,
+      "killedBy": "✖ script quake and pause flags (cmd:64.11 cmd:64.23 cmd:64.66) steer quake command execution and display scene pause (1.286458ms)"
+    },
+    {
+      "id": "l3s3.script-quake-stopped-get-inverted",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script quake-stop getter cmd:64.23 must return quakeStopped, not its inverse",
+      "status": "killed",
+      "durationMs": 260,
+      "killedBy": "✖ script quake and pause flags (cmd:64.11 cmd:64.23 cmd:64.66) steer quake command execution and display scene pause (1.752709ms)"
+    },
+    {
+      "id": "l3s3.script-time-stopped-pause-dropped",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script time-stop setter cmd:64.66 must also pause the display via setScenePaused(timeStopped)",
+      "status": "killed",
+      "durationMs": 248,
+      "killedBy": "✖ script quake and pause flags (cmd:64.11 cmd:64.23 cmd:64.66) steer quake command execution and display scene pause (3.22ms)"
+    },
+    {
+      "id": "l3s3.script-save-flag31-ignored",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script save-state flag cmd:64.31 must clear scriptFlag30 rather than leaving it set",
+      "status": "killed",
+      "durationMs": 240,
+      "killedBy": "✖ script flag 30/31 (cmd:64.31) round-trips through real save controls capture (0.980584ms)"
+    },
+    {
+      "id": "l3s3.script-joypad-override-reset-zero",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script joypad override reset cmd:64.99 must restore the -1 Gameexe sentinel, not 0",
+      "status": "killed",
+      "durationMs": 240,
+      "killedBy": "✖ syscom joypad_mode_active (cmd:63.333) composes config, joypad sampling and script override (1.185667ms)"
+    },
+    {
+      "id": "l3s3.mov-playwait-member2-dropped",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "mov.play_wait cmd:20.2 must dispatch the non-skippable play-wait movie member",
+      "status": "killed",
+      "durationMs": 248,
+      "killedBy": "✖ mov.play_wait_key (cmd:20.3) honors the skippable delay loop and movie lifecycle (1.196209ms)"
+    },
+    {
+      "id": "l3s3.pcmch-enable-level-254",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "pcmch channel enable cmd:44.-1.*.14 must set the channel level to 255",
+      "status": "killed",
+      "durationMs": 237,
+      "killedBy": "✖ pcmch channel on/off/set (cmd:44.-1.*.14) composes channel level state with syscom PCM mix control (1.037834ms)"
+    },
+    {
+      "id": "l3s4.mov-switch-set-true",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom MOV sound switch setter cmd:63.266 must store Boolean(n(0)) for the MOV channel",
+      "status": "killed",
+      "durationMs": 240,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s4.mov-switch-reset-disabled",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom MOV sound switch reset cmd:63.267 must restore the enabled default via undefined, not Boolean(n(0))",
+      "status": "killed",
+      "durationMs": 241,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s4.koe-switch-set-inverted",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom KOE sound switch setter cmd:63.36 must store the supplied on/off value",
+      "status": "killed",
+      "durationMs": 237,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s4.pcm-switch-set-inverted",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom PCM sound switch setter cmd:63.37 must store the supplied on/off value",
+      "status": "killed",
+      "durationMs": 252,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s4.se-switch-set-inverted",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom SE sound switch setter cmd:63.38 must store the supplied on/off value",
+      "status": "killed",
+      "durationMs": 232,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s4.all-switch-set-inverted",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom ALL sound switch setter cmd:63.60 must store the supplied on/off value",
+      "status": "killed",
+      "durationMs": 214,
+      "killedBy": "✖ syscom audio levels/switches/nowait (cmd:63.39 cmd:63.42 cmd:63.43 cmd:63.44 cmd:63.45 cmd:63.61 cmd:63.268 cmd:63.25 cmd:63.26 cmd:63.50)"
+    },
+    {
+      "id": "l3s4.capture-size-zero-allowed",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom capture sizing cmd:63.286 must reject non-positive width and height dimensions",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ syscom capture sizing (cmd:63.286) and reset (cmd:63.287) compose with capture_to_file storage and existence checks (0.652291ms)"
+    },
+    {
+      "id": "l3s4.capture-reset-keeps-buffer",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom capture reset cmd:63.287 must clear captureBuffer as well as captureSize",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ syscom capture_to_file (cmd:63.290) stores the stage PNG in the capture folder and captureBuffer (0.971333ms)"
+    },
+    {
+      "id": "l3s4.message-speed-reset-zero",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom message speed reset cmd:63.47 must copy playbackDefaults.messageSpeed, not 0",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ Gameexe CONFIG.MESSAGE_SPEED and CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF (gameexe:CONFIG.MESSAGE_SPEED gameexe:CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF"
+    },
+    {
+      "id": "l3s4.nowait-reset-false",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom message_nowait reset cmd:63.107 must copy playbackDefaults.messageNowait, not false",
+      "status": "killed",
+      "durationMs": 195,
+      "killedBy": "✖ Gameexe CONFIG.MESSAGE_SPEED and CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF (gameexe:CONFIG.MESSAGE_SPEED gameexe:CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF"
+    },
+    {
+      "id": "l3s4.filter-alpha-reset-zero",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom filter alpha reset cmd:63.90 must restore filterDefaults[index], not use n(0)",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ Gameexe CONFIG.FILTER_COLOR parses through parseNumbers and drives syscom filter set/reset 82..93 and Display.setMessageFilter (0.776708ms"
+    },
+    {
+      "id": "l3s4.font-name-reset-default",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom font name setter cmd:63.283 must store s(0), not the default font name",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ syscom filter alpha reset (cmd:63.90) and font name (cmd:63.283) propagate through display callbacks and persisted options (0.688917ms)"
+    },
+    {
+      "id": "l3s4.custom-values-zeroed",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom custom-values writer cmd:63.182 must copy VM intlist values into the slot customValues",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ syscom custom-values writer (cmd:63.182) round-trips save slots through the VM intlist reader and writer (63.183) (0.695333ms)"
+    },
+    {
+      "id": "l3s4.no-mwnd-set-inverted",
+      "file": "src/engines/siglus/syscom-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "syscom NO_MWND_ANIME setter cmd:63.8 must store Boolean(n(0)) for NO_MWND_ANIME_ONOFF",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ syscom NO_MWND_ANIME option (cmd:63.8) feeds system option reset (63.109) and readback (63.81) over Gameexe defaults (0.621958ms)"
+    },
+    {
+      "id": "l3s4.script-message-hidden-inverted",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "script messageHidden getter cmd:64.17 must return state.messageHidden, not its inverse",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ math.abs (cmd:39.5) + script flags (cmd:64.39) + message hidden (cmd:64.8) + system seconds (cmd:92.15) compose across script, syscom and "
+    },
+    {
+      "id": "l3s4.system-files-case-sensitive",
+      "file": "src/engines/siglus/system-commands.ts",
+      "area": "lane3-syscom-audio",
+      "description": "system file existence cmd:92.6 must lowercase the requested path before the game-folder lookup",
+      "status": "killed",
+      "durationMs": 209,
+      "killedBy": "✖ system file existence (cmd:92.6) normalizes separators and case across game files and capture store namespaces (1.5975ms)"
+    },
+    {
+      "id": "l3s4.bgm-play-fade-swapped",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "bgm play cmd:42.2 must pass fadeIn then fadeOut to audio.bgmStart, not swapped",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ bgm play (cmd:42.2) and resume (cmd:42.12) waits compose with fade args, listened-track persistence and syscom BGM mix (0.937917ms)"
+    },
+    {
+      "id": "l3s4.bgm-resume-wait-skippable",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "bgm resume cmd:42.12 must wait on the bgm channel non-skippably",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ bgm play (cmd:42.2) and resume (cmd:42.12) waits compose with fade args, listened-track persistence and syscom BGM mix (1.006709ms)"
+    },
+    {
+      "id": "l3s4.bgm-position-wrong-source",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "bgm position getter cmd:42.13 must return audio.bgmPlayPosition, not channelLevel(bgm)",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ bgm channel volume (cmd:42.7 cmd:42.8), position (cmd:42.13) and koe voice mute (cmd:154) drive shared mixer channel state (0.561959ms)"
+    },
+    {
+      "id": "l3s4.koe-mute-level-full",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "koe volume mute cmd:154 (root 154) must set the voice channel level to 0",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ bgm channel volume (cmd:42.7 cmd:42.8), position (cmd:42.13) and koe voice mute (cmd:154) drive shared mixer channel state (0.8155ms)"
+    },
+    {
+      "id": "l3s4.pcmch-state-wrong-source",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "pcmch channel state cmd:44.-1.*.4 must return audio.channelState, not audio.channelLevel",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ pcmch channel state (cmd:44.-1.*.4) and fade wait (cmd:44.-1.*.8) compose pcm channel state with syscom PCM mix and delay scheduling (0.52"
+    },
+    {
+      "id": "l3s4.pcmch-fade-wait-swapped",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "pcmch fade wait cmd:44.-1.*.8 must wait non-skippably while opcode 7 is skippable",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ pcmch channel state (cmd:44.-1.*.4) and fade wait (cmd:44.-1.*.8) compose pcm channel state with syscom PCM mix and delay scheduling (0.68"
+    },
+    {
+      "id": "l3s4.bgm-enable-level-254",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "bgm channel enable cmd:42.7 must set the bgm channel level to 255",
+      "status": "killed",
+      "durationMs": 285,
+      "killedBy": "✖ bgm channel volume (cmd:42.7 cmd:42.8), position (cmd:42.13) and koe voice mute (cmd:154) drive shared mixer channel state (0.750083ms)"
+    },
+    {
+      "id": "l3s4.bgm-mute-level-1",
+      "file": "src/engines/siglus/audio-dispatch.ts",
+      "area": "lane3-syscom-audio",
+      "description": "bgm channel mute cmd:42.8 must set the bgm channel level to 0",
+      "status": "killed",
+      "durationMs": 193,
+      "killedBy": "✖ bgm channel volume (cmd:42.7 cmd:42.8), position (cmd:42.13) and koe voice mute (cmd:154) drive shared mixer channel state (0.873125ms)"
+    },
+    {
+      "id": "l4s2.cur-call-string-mid-single-arg",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "string.mid single-arg form must slice from the clamped start; returning the whole receiver breaks cmd:83.2097152000.3",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s2.cur-call-element-bound-off-by-one",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "List element bound leaf rejects idx >= size; admitting idx == size leaks OOB writes for prop:83.2097152003.-1.*",
+      "status": "killed",
+      "durationMs": 198,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s2.cur-call-strlist-oob-zero",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "OOB strlist (form 21) element getters return the empty string, not int 0, for prop:83.2097152005.-1.*",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s2.cur-call-declared-list-size-receiver",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Declared local intlist/strlist receiver sizing must recognize localRoot 83 so prop:83.2097152007.-1.* enforces the declared size",
+      "status": "killed",
+      "durationMs": 198,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s2.cur-call-element-size-slice",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Element bound resolution must strip the -1 index segment (path.slice(0,-2)) so prop:83.2097152008.-1.* sees its declared size",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s2.cur-call-scalar-store-dropped",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Scalar local property writes must persist in frame locals, not only return the value, for prop:83.2097152017",
+      "status": "killed",
+      "durationMs": 201,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s2.cur-call-scalar-path-key-collision",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Two-segment scalar local property keys must include the member id; collapsing them to the root aliases prop:83.2097152018 with sibling slots",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s2.cur-call-stored-scalar-read",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Stored scalar local properties must read back the stored value; returning 0 breaks prop:83.2097152019",
+      "status": "killed",
+      "durationMs": 205,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s2.cur-call-set-list-index-shift",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Intlist set-list writes consecutive indices from start; shifting by +1 corrupts cmd:83.2097152003.1",
+      "status": "killed",
+      "durationMs": 193,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s2.input-confirm-cancel-pad-swap",
+      "file": "src/engines/siglus/input-state.ts",
+      "area": "lane4-vm-router",
+      "description": "Confirm member 0 aggregates pad A (code 4) and cancel member 1 pad B (code 5); swapping them breaks cmd:86.0.5",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ confirm/cancel input aggregation and joypad state compose with mouse/key edges (cmd:86.0.5 cmd:86.1.5 cmd:188.0.-1.*.6) (5.35075ms)"
+    },
+    {
+      "id": "l4s2.input-confirm-cancel-key-swap",
+      "file": "src/engines/siglus/input-state.ts",
+      "area": "lane4-vm-router",
+      "description": "Confirm member 0 uses the confirm VK table and member 1 the cancel VK table; swapping them breaks cmd:86.1.5",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ confirm/cancel input aggregation and joypad state compose with mouse/key edges (cmd:86.0.5 cmd:86.1.5 cmd:188.0.-1.*.6) (3.356333ms)"
+    },
+    {
+      "id": "l4s2.router-mask-set-clear-inverted",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Mask op 0 installs the named mask and op 1 clears it; inverting the name argument breaks cmd:135.-1.*.0",
+      "status": "killed",
+      "durationMs": 206,
+      "killedBy": "✖ mask list set and clear update display masks, events and main-object dirty state (cmd:135.-1.*.0 cmd:135.-1.*.1) (0.806417ms)"
+    },
+    {
+      "id": "l4s2.router-mask-clear-event-retention",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Mask clear (op 1) deletes the router x/y intEvents; inverted guard leaves stale events for cmd:135.-1.*.1",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ mask list set and clear update display masks, events and main-object dirty state (cmd:135.-1.*.0 cmd:135.-1.*.1) (0.903959ms)"
+    },
+    {
+      "id": "l4s2.router-global-pp-drops-continue",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global pp (root 115) enters pageInput(true) like mwnd 0x36; dropping the continue flag breaks cmd:115",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ global capture/free, page wait, frame tick and counter commands compose through one player (cmd:80 cmd:81 cmd:115 cmd:96 cmd:40.-1.*.8 cmd"
+    },
+    {
+      "id": "l4s2.router-excall-allocated-inverted",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "EXCALL allocation query (root 65 member 8) returns the live allocated flag; inverting it breaks cmd:65.8",
+      "status": "killed",
+      "durationMs": 194,
+      "killedBy": "✖ EXCALL allocation query and button-group start_cancel/init transitions share the partition lifecycle (cmd:65.8 cmd:65.-1.*.1.6.-1.*.10 cmd"
+    },
+    {
+      "id": "l4s2.router-counter-wait-skippable-flag",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Counter op 8 is the skippable wait_key twin while op 6 is the blocking wait; mislabeling it breaks cmd:40.-1.*.8",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ global capture/free, page wait, frame tick and counter commands compose through one player (cmd:80 cmd:81 cmd:115 cmd:96 cmd:40.-1.*.8 cmd"
+    },
+    {
+      "id": "l4s2.router-capture-free-result",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "capture_free (root 81) resolves 0 without touching the save point; returning -1 breaks cmd:81",
+      "status": "killed",
+      "durationMs": 183,
+      "killedBy": "✖ global capture/free, page wait, frame tick and counter commands compose through one player (cmd:80 cmd:81 cmd:115 cmd:96 cmd:40.-1.*.8 cmd"
+    },
+    {
+      "id": "l4s2.router-capture-system-call-branch-inverted",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "capture (root 80) refreshes only the thumbnail outside a system call and rebuilds the save point inside one; inverting the branch breaks cmd:80",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ global capture/free, page wait, frame tick and counter commands compose through one player (cmd:80 cmd:81 cmd:115 cmd:96 cmd:40.-1.*.8 cmd"
+    },
+    {
+      "id": "l4s2.router-counter-id-bound-off-by-one",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Scene counter ids must reject id >= COUNTER.CNT before starting real/frame counters; admitting id == limit breaks cmd:40.-1.*.9",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ global capture/free, page wait, frame tick and counter commands compose through one player (cmd:80 cmd:81 cmd:115 cmd:96 cmd:40.-1.*.8 cmd"
+    },
+    {
+      "id": "l4s2.router-joypad-state-args-swapped",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Joypad indexed state (188.0.-1.code.op) passes the code then operation to the sampler; swapping them breaks cmd:188.0.-1.*.6",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ confirm/cancel input aggregation and joypad state compose with mouse/key edges (cmd:86.0.5 cmd:86.1.5 cmd:188.0.-1.*.6) (3.855084ms)"
+    },
+    {
+      "id": "l4s2.router-frame-root-misroute",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Only disp (root 6) samples input; frame (root 96) never calls nextInput/sampleInputNow, so misrouting the root breaks cmd:96",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ global capture/free, page wait, frame tick and counter commands compose through one player (cmd:80 cmd:81 cmd:115 cmd:96 cmd:40.-1.*.8 cmd"
+    },
+    {
+      "id": "l4s2.cursor-pointer-x-only-move-ignored",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "lane4-vm-router",
+      "description": "Pointer movement on either axis must reset the cursor idle timestamp; requiring both axes to change hides early after an x-only move for cmd:46.2",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ mouse pointer root 46.2 feeds the cursor auto-hide idle tracker (cmd:46.2) (0.911833ms)"
+    },
+    {
+      "id": "l4s2.btngroup-start-cancel-absent-se-zero",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "lane4-vm-router",
+      "description": "start_cancel with no SE argument stores no cancel SE (sentinel -1), not sound 0, for cmd:65.-1.*.1.6.-1.*.10",
+      "status": "killed",
+      "durationMs": 199,
+      "killedBy": "✖ EXCALL allocation query and button-group start_cancel/init transitions share the partition lifecycle (cmd:65.8 cmd:65.-1.*.1.6.-1.*.10 cmd"
+    },
+    {
+      "id": "l4s2.btngroup-init-retains-results-props",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "lane4-vm-router",
+      "description": "Group init (command 4) clears retained results/actions/sticky fields and order/layer/cancel-priority props; treating it as end retains them for cmd:65.-1.*.1.6.-1.*.4",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ EXCALL allocation query and button-group start_cancel/init transitions share the partition lifecycle (cmd:65.8 cmd:65.-1.*.1.6.-1.*.10 cmd"
+    },
+    {
+      "id": "l4s1.router-message84-returns-success",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global message-block boundary 84 must fall through to the success return 0; returning 1 breaks cmd:84",
+      "status": "killed",
+      "durationMs": 201,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s1.router-global13-misroute",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 13 and 115 share the continuing pageInput(true) branch; dropping case 13 breaks cmd:13",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s1.vm-bank27-init-no-clear",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Global intlist 27 init ([27,10]) must delete the bank 27 keys; skipping the clear breaks prop:27.-1.*",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s1.router-scene131-return",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 131 returns the current command scene string; returning empty breaks cmd:131",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s1.router-line158-offset",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 158 returns the command line number; returning line+1 breaks cmd:158",
+      "status": "killed",
+      "durationMs": 196,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s1.router-ruby61-skip-begin",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 61 ruby annotation must begin a message for nonempty ruby; inverting the guard breaks cmd:61",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s1.cursor-pointer-y-ignored",
+      "file": "src/engines/siglus/cursor-shortcuts.ts",
+      "area": "lane4-vm-router",
+      "description": "Cursor idle tracking must reset on any pointer position, including y-only movement reported by 46.1; ignoring y breaks cmd:46.1",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ mouse pointer root 46.2 feeds the cursor auto-hide idle tracker (cmd:46.2) (0.981833ms)"
+    },
+    {
+      "id": "l4s1.framaction-realtime-inverted",
+      "file": "src/engines/siglus/frame-actions.ts",
+      "area": "lane4-vm-router",
+      "description": "frame_action start at 53.-1.*.1 stores the real-time bit from its path suffix; inverting it breaks cmd:53.-1.*.1",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ input clear/next drive real mouse/key sampling and frame_action start records channel state (cmd:86.2 cmd:86.3 cmd:53.-1.*.1) (3.708083ms)"
+    },
+    {
+      "id": "l4s1.router-savetitle74-dropped",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 74 stores the save title read back by global 75; dropping the store breaks cmd:74",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s1.vm-bank26-setlist-receiver",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Intlist set ([26,1]) writes into the bank receiver [26], not the truncated path [26,1]; keeping member 1 breaks prop:26.-1.*",
+      "status": "killed",
+      "durationMs": 194,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s1.router-pen151-reset-set-swap",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 151 resets the pen offset with no args and sets it with two args; swapping the branches breaks cmd:151",
+      "status": "killed",
+      "durationMs": 184,
+      "killedBy": "✖ router message window, ruby, face, backlog image, pen offset, title and selection state interact through real player/display state (cmd:8 "
+    },
+    {
+      "id": "l4s1.router-image114-coord-source",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 114 backlog image entry reads imageX from argument 1 when present; using argument 0 breaks cmd:114",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ router message window, ruby, face, backlog image, pen offset, title and selection state interact through real player/display state (cmd:8 "
+    },
+    {
+      "id": "l4s1.router-selection162-empty",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 162 returns the last selection message; returning empty breaks cmd:162",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ router message window, ruby, face, backlog image, pen offset, title and selection state interact through real player/display state (cmd:8 "
+    },
+    {
+      "id": "l4s1.router-face72-clear-face-skipped",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 72 clears the active message face and invokes display.clearFace; skipping clearFace breaks cmd:72",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ router message window, ruby, face, backlog image, pen offset, title and selection state interact through real player/display state (cmd:8 "
+    },
+    {
+      "id": "l4s1.router-return3-drop-menu-fallback",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "VM global 3 with no arguments returns to the configured menu scene/entry; dropping the fallback breaks cmd:3",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ VM return/jump control flow reloads scenes and routes title/ruby through the player (cmd:3 cmd:4 cmd:61 cmd:74) (0.868375ms)"
+    },
+    {
+      "id": "l4s1.router-jump4-default-entry",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "VM global 4 jump with a scene-only argument defaults to target entry 0; defaulting to entry 1 breaks cmd:4",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ VM return/jump control flow reloads scenes and routes title/ruby through the player (cmd:3 cmd:4 cmd:61 cmd:74) (0.997833ms)"
+    },
+    {
+      "id": "l4s1.router-window8-dirty-flag",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 8 select_message_window marks message objects dirty before rendering; clearing the flag breaks cmd:8",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ router message window, ruby, face, backlog image, pen offset, title and selection state interact through real player/display state (cmd:8 "
+    },
+    {
+      "id": "l4s1.router-nextmsg93-returns-error",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 93 next_msg message-block boundary is a no-op returning 0; returning 1 breaks cmd:93",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s1.router-asyncmsg95-cleared",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 95 sets the async-message reveal byte msgAsyncMode377; clearing it breaks cmd:95",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s1.router-selpoint1-drop-remember",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 1 selpoint captures a savepoint into selection history when SAVE is enabled; dropping rememberSelection breaks cmd:1",
+      "status": "killed",
+      "durationMs": 192,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s1.input86-clear-leaves-sampled",
+      "file": "src/engines/siglus/input-state.ts",
+      "area": "lane4-vm-router",
+      "description": "keylist.clear (cmd:86.2) must clear sampled keyboard edges as well as pending ones; leaving sampledPressed breaks cmd:86.2",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ input clear/next drive real mouse/key sampling and frame_action start records channel state (cmd:86.2 cmd:86.3 cmd:53.-1.*.1) (0.82875ms)"
+    },
+    {
+      "id": "l4s1.input86-next-drops-key-press",
+      "file": "src/engines/siglus/input-state.ts",
+      "area": "lane4-vm-router",
+      "description": "keylist.next promotes pending vkPressed into vkSampledPressed; dropping the promotion breaks cmd:86.3",
+      "status": "killed",
+      "durationMs": 203,
+      "killedBy": "✖ input clear/next drive real mouse/key sampling and frame_action start records channel state (cmd:86.2 cmd:86.3 cmd:53.-1.*.1) (0.783625ms)"
+    },
+    {
+      "id": "l4s1.vm-curcall-list-decl-index",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Declared cur_call intlist element bounds resolve size by their declaration slot; off-by-one breaks prop:83.2097152004.-1.*",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s1.vm-curcall-scalar16-form-index",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Declared cur_call scalar property form lookup uses the declaration slot; off-by-one breaks prop:83.2097152016",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s3.curcall-slot0-cnt-len",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared slot 0 string cnt (member 6) returns the UTF-16 code-unit length; adding one breaks cmd:83.2097152000.6",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ VM cur_call string/list slot members compose with player title/ruby/savepoint capture (cmd:83.2097152000.6 cmd:83.2097152002.3 cmd:83.2097"
+    },
+    {
+      "id": "l4s3.curcall-slot2-mid-clamp",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared slot 2 string mid (member 3) clamps a negative raw start to zero; retaining the negative start breaks cmd:83.2097152002.3",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ VM cur_call string/list slot members compose with player title/ruby/savepoint capture (cmd:83.2097152000.6 cmd:83.2097152002.3 cmd:83.2097"
+    },
+    {
+      "id": "l4s3.curcall-slot3-left-off-by-one",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared slot 3 string left (member 2) clamps the count to receiver.length; admitting one extra unit breaks cmd:83.2097152003.2",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ VM cur_call string/list slot members compose with player title/ruby/savepoint capture (cmd:83.2097152000.6 cmd:83.2097152002.3 cmd:83.2097"
+    },
+    {
+      "id": "l4s3.curcall-slot4-setlist-shift",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared intlist slot 4 set-list (member 1) takes its start index from args[0]; dropping the start argument drops all writes past the declared size for cmd:83.2097152004.1",
+      "status": "killed",
+      "durationMs": 192,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s3.curcall-slot5-lower-fold",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared slot 5 string lower (member 1) folds ASCII letters to lowercase; returning the receiver unchanged breaks cmd:83.2097152005.1",
+      "status": "killed",
+      "durationMs": 183,
+      "killedBy": "✖ VM cur_call string/list slot members compose with player title/ruby/savepoint capture (cmd:83.2097152000.6 cmd:83.2097152002.3 cmd:83.2097"
+    },
+    {
+      "id": "l4s3.curcall-slot20-form-shift",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared scalar local slot 20 property uses the declaration form at its own slot index; shifting the form lookup breaks prop:83.2097152020 defaults",
+      "status": "killed",
+      "durationMs": 209,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s3.curcall-slot24-store-off-by-one",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared scalar local slot 24 stores its exact int value in frame locals; incrementing numeric stores breaks prop:83.2097152024",
+      "status": "killed",
+      "durationMs": 185,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s3.curcall-slot25-default-form-swap",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared scalar local slot 25 defaults to 0 for form 10; swapping string/int defaults breaks prop:83.2097152025",
+      "status": "killed",
+      "durationMs": 194,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s3.curcall-slot26-store-type-key",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared string local slot 26 stores under its path key independent of the stored value type; appending typeof value breaks prop:83.2097152026 readback",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s3.curcall-slot27-locals-globals-swap",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared scalar local slot 27 stores into frame locals so the checkpoint captures it; routing locals to globals breaks prop:83.2097152027",
+      "status": "killed",
+      "durationMs": 195,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s3.curcall-slot28-form-truncated-path",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared scalar local slot 28 default form lookup uses the full local member path; truncating the path breaks prop:83.2097152028 and sibling form-20 defaults",
+      "status": "killed",
+      "durationMs": 196,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s3.curcall-slot29-string-store-dropped",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared string local slot 29 must persist string writes in frame locals; skipping string stores breaks prop:83.2097152029",
+      "status": "killed",
+      "durationMs": 193,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s3.curcall-slot30-pathkey-member-shift",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared scalar local slot 30 path key includes its exact member id; shifting the member id aliases slot 31 and breaks prop:83.2097152030",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ VM intlist banks 26/27 and cur_call slots compose with player router globals and selection savepoint capture (cmd:1 cmd:13 cmd:61 cmd:74 c"
+    },
+    {
+      "id": "l4s3.curcall-slot31-stored-int-plus-one",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call declared scalar local slot 31 reads back its stored int value; adding one on read breaks prop:83.2097152031",
+      "status": "killed",
+      "durationMs": 197,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s3.btngroup-excall-init-keeps-active",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "lane4-vm-router",
+      "description": "EXCALL raw front route 65.0.-1.*.6.-1.*.4 group init (command 4) must clear the active group flag; keeping it active breaks cmd:65.0.-1.*.6.-1.*.4",
+      "status": "killed",
+      "durationMs": 183,
+      "killedBy": "✖ EXCALL allocation query and button-group start_cancel/init transitions share the partition lifecycle (cmd:65.8 cmd:65.-1.*.1.6.-1.*.10 cmd"
+    },
+    {
+      "id": "l4s3.btngroup-excall-init-order-prop",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "lane4-vm-router",
+      "description": "EXCALL group init must delete the order property member 8; dropping member 8 from initGroupProperties leaves prop:65.-1.*.1.6.-1.*.8 stale",
+      "status": "killed",
+      "durationMs": 199,
+      "killedBy": "✖ EXCALL allocation query and button-group start_cancel/init transitions share the partition lifecycle (cmd:65.8 cmd:65.-1.*.1.6.-1.*.10 cmd"
+    },
+    {
+      "id": "l4s3.router-excall-counter-route-reset",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "EXCALL system counter (root 65 member 6) routes operation 2 reset through the counter dispatcher; hardcoding get breaks cmd:65.6.-1.*.2",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ EXCALL raw front group init, order property, system counter reset and system-call query compose with VM property/command dispatch (cmd:65."
+    },
+    {
+      "id": "l4s3.router-excall-systemcall-query-invert",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "EXCALL system-call query 65.12 returns the live system-call flag; inverting it breaks cmd:65.12",
+      "status": "killed",
+      "durationMs": 193,
+      "killedBy": "✖ EXCALL raw front group init, order property, system counter reset and system-call query compose with VM property/command dispatch (cmd:65."
+    },
+    {
+      "id": "l4s3.router-se-stop-clamp",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "SE stop 45.7 defaults the fade to 100ms and clamps an explicit fade to >=0; dropping the clamp breaks cmd:45.7",
+      "status": "killed",
+      "durationMs": 188,
+      "killedBy": "✖ SE stop, history clear, scene counter start, savepoint query, message slide and mode-5 capture compose through player, audio, backlog and "
+    },
+    {
+      "id": "l4s3.router-history-clear-noop",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 118 clears backlog entries, historyNext and the current point via clearHistory; making it a no-op breaks cmd:118",
+      "status": "killed",
+      "durationMs": 198,
+      "killedBy": "✖ SE stop, history clear, scene counter start, savepoint query, message slide and mode-5 capture compose through player, audio, backlog and "
+    },
+    {
+      "id": "l4s3.router-counter-scene-route-get",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Scene counter operations (root 40) route the requested operation to the counter dispatcher; hardcoding get breaks cmd:40.-1.*.3 start",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ global capture/free, page wait, frame tick and counter commands compose through one player (cmd:80 cmd:81 cmd:115 cmd:96 cmd:40.-1.*.8 cmd"
+    },
+    {
+      "id": "l4s3.router-savepoint-presence-invert",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 112 returns 1 iff a save point exists; inverting the presence check breaks cmd:112",
+      "status": "killed",
+      "durationMs": 196,
+      "killedBy": "✖ SE stop, history clear, scene counter start, savepoint query, message slide and mode-5 capture compose through player, audio, backlog and "
+    },
+    {
+      "id": "l4s3.router-message-slide-option-guard",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 120 forces slide time 0 when message animations are disabled or CONFIG.NO_MWND_ANIME is on; weakening OR to AND breaks cmd:120",
+      "status": "killed",
+      "durationMs": 194,
+      "killedBy": "✖ SE stop, history clear, scene counter start, savepoint query, message slide and mode-5 capture compose through player, audio, backlog and "
+    },
+    {
+      "id": "l4s3.router-capture164-overlay-dropped",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 164 mode-5 capture passes the configured TWITTER.OVERLAP_IMAGE overlay to capturePng; dropping the overlay breaks cmd:164",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ SE stop, history clear, scene counter start, savepoint query, message slide and mode-5 capture compose through player, audio, backlog and "
+    },
+    {
+      "id": "l4s4.router-165-capture-keeps-share",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 165 frees the separate mode-5 share capture by clearing shareCapture to undefined; storing an empty buffer breaks cmd:165",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ SE stop, history clear, scene counter start, savepoint query, message slide and mode-5 capture compose through player, audio, backlog and "
+    },
+    {
+      "id": "l4s4.router-22-frame-index-zero",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 22 selects the message frame index from argument 0; hardcoding frame 0 breaks cmd:22",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ router message frame, joypad pressed edge, keylist is_down and EXCALL group hit/init compose through real display and input state (cmd:22 "
+    },
+    {
+      "id": "l4s4.router-111-staged-save-retained",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Global 111 clear_selpoint clears selectionSaves and stagedSelectionSave; leaving the staged save breaks cmd:111",
+      "status": "killed",
+      "durationMs": 204,
+      "killedBy": "✖ router clear_selpoint and capture free clear live selection/share state composed with selpoint, staging and capture (cmd:111 cmd:165) (0.9"
+    },
+    {
+      "id": "l4s4.router-188-joypad-member0-route",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Joypad member-0 state query 188.0.-1.code.op must accept the -1 index segment; rejecting it breaks cmd:188.0.-1.*.1",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ confirm/cancel input aggregation and joypad state compose with mouse/key edges (cmd:86.0.5 cmd:86.1.5 cmd:188.0.-1.*.6) (3.981042ms)"
+    },
+    {
+      "id": "l4s4.router-24-key-is-down-inverted",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Keylist indexed state (24.-1.key.op) reads operation 6 is_down directly from display.virtualKeyState; mapping op 6 to is_up breaks cmd:24.-1.*.6",
+      "status": "killed",
+      "durationMs": 192,
+      "killedBy": "✖ router message frame, joypad pressed edge, keylist is_down and EXCALL group hit/init compose through real display and input state (cmd:22 "
+    },
+    {
+      "id": "l4s4.router-excall-group-init-as-end",
+      "file": "src/engines/siglus/command-router.ts",
+      "area": "lane4-vm-router",
+      "description": "Indirect EXCALL group command 65.-1.*.6.-1.*.4 init must dispatch command 4 (clearing results/sticky/props); routing init to end leaves stale state for cmd:65.-1.*.6.-1.*.4",
+      "status": "killed",
+      "durationMs": 186,
+      "killedBy": "✖ EXCALL allocation query and button-group start_cancel/init transitions share the partition lifecycle (cmd:65.8 cmd:65.-1.*.1.6.-1.*.10 cmd"
+    },
+    {
+      "id": "l4s4.btngroup-hit-no-not-sticky",
+      "file": "src/engines/siglus/button-groups.ts",
+      "area": "lane4-vm-router",
+      "description": "Button-group get_hit_no (65.-1.*.1.6.-1.*.6) returns the sticky hit number recorded from live buttons; returning only the live read drops stickiness after hover ends",
+      "status": "killed",
+      "durationMs": 196,
+      "killedBy": "✖ router message frame, joypad pressed edge, keylist is_down and EXCALL group hit/init compose through real display and input state (cmd:22 "
+    },
+    {
+      "id": "l4s4.string-slot2-left-minus-one",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "String left member 2 clamps count to [0, length]; returning arg0-1 units breaks cmd:83.2097152002.2",
+      "status": "killed",
+      "durationMs": 195,
+      "killedBy": "✖ VM cur_call string/list slot members compose with player title/ruby/savepoint capture (cmd:83.2097152000.6 cmd:83.2097152002.3 cmd:83.2097"
+    },
+    {
+      "id": "l4s4.string-mid-end-plus-one",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "String mid member 3 clamps end to receiver length (rawStart+len); adding one unit breaks cmd:83.2097152003.3",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ VM cur_call string/list slot members compose with player title/ruby/savepoint capture (cmd:83.2097152000.6 cmd:83.2097152002.3 cmd:83.2097"
+    },
+    {
+      "id": "l4s4.string-case5-width-code-units",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "String len member 5 returns display-column width (halfwidth 1/fullwidth 2); returning UTF-16 code-unit length breaks cmd:83.2097152000.5 cmd:83.2097152001.5",
+      "status": "killed",
+      "durationMs": 195,
+      "killedBy": "✖ VM cur_call string members compose with player mask/title/selection capture across width, mid, left, right, find and parse ops (cmd:83.209"
+    },
+    {
+      "id": "l4s4.string-charwidth-halfwidth-kana-two",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "String display width counts halfwidth katakana (0xff61..0xff9f) as one column; treating them as fullwidth breaks cmd:83.2097152002.5 cmd:83.2097152003.5",
+      "status": "killed",
+      "durationMs": 189,
+      "killedBy": "✖ VM cur_call string members compose with player mask/title/selection capture across width, mid, left, right, find and parse ops (cmd:83.209"
+    },
+    {
+      "id": "l4s4.string-right-drops-first-char",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "String right member 9 returns the trailing display-column slice; skipping the first scanned character breaks cmd:83.2097152002.9 cmd:83.2097152003.9 cmd:83.2097152005.9",
+      "status": "killed",
+      "durationMs": 187,
+      "killedBy": "✖ VM cur_call string members compose with player mask/title/selection capture across width, mid, left, right, find and parse ops (cmd:83.209"
+    },
+    {
+      "id": "l4s4.string-find-case-sensitive",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "String find member 10 folds ASCII case on the receiver as well as the needle; leaving the receiver unfolded breaks cmd:83.2097152003.10",
+      "status": "killed",
+      "durationMs": 193,
+      "killedBy": "✖ VM cur_call string members compose with player mask/title/selection capture across width, mid, left, right, find and parse ops (cmd:83.209"
+    },
+    {
+      "id": "l4s4.string-parse-int-sign-ignored",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "String parse-int member 12 applies the leading minus sign; ignoring it breaks cmd:83.2097152002.12",
+      "status": "killed",
+      "durationMs": 195,
+      "killedBy": "✖ VM cur_call string members compose with player mask/title/selection capture across width, mid, left, right, find and parse ops (cmd:83.209"
+    },
+    {
+      "id": "l4s4.intlist-resize-keeps-boundary-element",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Declared intlist resize member 2 drops elements at and past the new size; retaining index == nextSize breaks cmd:83.2097152004.2 cmd:83.2097152007.2 cmd:83.2097152008.2",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ VM cur_call intlist resize/get_size, cur_call.L set-list and story flag bank 29 clear compose with router mask/title/capture (cmd:83.20971"
+    },
+    {
+      "id": "l4s4.intlist-resize-size-plus-one",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Declared intlist resize member 2 stores the requested new size; storing nextSize+1 breaks cmd:83.2097152008.2 cmd:83.2097152008.9",
+      "status": "killed",
+      "durationMs": 190,
+      "killedBy": "✖ VM cur_call intlist resize/get_size, cur_call.L set-list and story flag bank 29 clear compose with router mask/title/capture (cmd:83.20971"
+    },
+    {
+      "id": "l4s4.intlist-get-size-plus-one",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Declared intlist get_size member 9 returns the declared local size; adding one breaks cmd:83.2097152008.9",
+      "status": "killed",
+      "durationMs": 191,
+      "killedBy": "✖ VM cur_call intlist resize/get_size, cur_call.L set-list and story flag bank 29 clear compose with router mask/title/capture (cmd:83.20971"
+    },
+    {
+      "id": "l4s4.cur-call-L-setlist-shift",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "cur_call.L set-list member 1 (83.0.1) passes the start index and values to setList; dropping the start shifts every write and breaks cmd:83.0.1",
+      "status": "killed",
+      "durationMs": 194,
+      "killedBy": "✖ VM cur_call locals round-trip with string mid, set-list, element bounds and scalars (cmd:83.2097152000.3 cmd:83.2097152003.1 prop:83.20971"
+    },
+    {
+      "id": "l4s4.flag-bank29-clear-skipped",
+      "file": "src/engines/siglus/vm.ts",
+      "area": "lane4-vm-router",
+      "description": "Story flag bank 29 clear ([29,10]) removes all root-29 globals while keeping siblings; excluding root 29 from clear breaks cmd:29.10",
+      "status": "killed",
+      "durationMs": 193,
+      "killedBy": "✖ VM cur_call intlist resize/get_size, cur_call.L set-list and story flag bank 29 clear compose with router mask/title/capture (cmd:83.20971"
     }
   ]
 }
