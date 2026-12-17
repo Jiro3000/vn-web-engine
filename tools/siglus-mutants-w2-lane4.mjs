@@ -585,4 +585,194 @@ export const W2_LANE4_MUTANTS = [
     replacement:
       '    case 6: // is_down ([edx+0x00] == 1)\n      return Number(!bank.vkDown.has(vk));',
   },
+
+  // --- Wave 2 lane 4 slice 5: cur_call routing, cmd:6 render flow and
+  // mouse/pcm/quake/stage/world_list anchor mutants --------------------------
+  {
+    id: 'w2l4s5.curcall-l-clear-keeps-size',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.0.10 cur_call.L clear-all must drop stored L entries and restore the default CALL_FLAG.CNT size (50), not retain a prior resize',
+    target: '                frame.callIntListSize = undefined;',
+    replacement:
+      '                frame.callIntListSize = frame.callIntListSize ?? this.callFlagCount;',
+  },
+  {
+    id: 'w2l4s5.curcall-k-left-clamp-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.1.-1.*.2 cur_call.K element str.left must clamp to the requested code-unit count, not one fewer',
+    target: 'return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0)));',
+    replacement: 'return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0 - 1)));',
+  },
+  {
+    id: 'w2l4s5.curcall-k-mid-end-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.1.-1.*.3 cur_call.K element str.mid must end at rawStart+len, not one code unit later',
+    target:
+      'const end = Math.max(clampedStart, Math.min(receiver.length, (rawStart + len) | 0));',
+    replacement:
+      'const end = Math.max(clampedStart, Math.min(receiver.length, (rawStart + len + 1) | 0));',
+  },
+  {
+    id: 'w2l4s5.curcall-k-right-start-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.1.-1.*.4 cur_call.K element str.right must start at len-count, not len-count+1',
+    target: `        const pos = Math.max(0, Math.min(receiver.length, (receiver.length - arg0) | 0));
+        return receiver.slice(pos);`,
+    replacement: `        const pos = Math.max(0, Math.min(receiver.length, (receiver.length - arg0 + 1) | 0));
+        return receiver.slice(pos);`,
+  },
+  {
+    id: 'w2l4s5.curcall-slot1-right-return-shift',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152001.4 declared slot1 str.right must return receiver from pos, not skip one more unit',
+    target: 'return receiver.slice(pos);',
+    replacement: 'return receiver.slice(Math.min(receiver.length, pos + 1));',
+  },
+  {
+    id: 'w2l4s5.curcall-k-cnt-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.1.-1.*.6 cur_call.K element str.cnt must return the UTF-16 code-unit count, not count plus one',
+    target: `      case 6:
+        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.
+        return receiver.length;`,
+    replacement: `      case 6:
+        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.
+        return receiver.length + 1;`,
+  },
+  {
+    id: 'w2l4s5.curcall-slot1-cnt-off-by-two',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152001.6 declared slot1 str.cnt must return receiver.length, not add two code units',
+    target: 'return receiver.length;',
+    replacement: 'return receiver.length + 2;',
+  },
+  {
+    id: 'w2l4s5.curcall-slot0-rightcol-limit-inclusive',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152000.9 declared slot0 str.right-by-column must include a unit landing exactly on the limit column (width > limit break)',
+    target: `        const limit = arg0;
+        const chars = receiver.split('');
+        let width = 0;
+        let begin = chars.length;
+        while (begin > 0) {
+          width += charWidth(chars[begin - 1]!);
+          if (width > limit) break;
+          begin--;
+        }`,
+    replacement: `        const limit = arg0;
+        const chars = receiver.split('');
+        let width = 0;
+        let begin = chars.length;
+        while (begin > 0) {
+          width += charWidth(chars[begin - 1]!);
+          if (width >= limit) break;
+          begin--;
+        }`,
+  },
+  {
+    id: 'w2l4s5.curcall-slot1-rfind-first',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152001.11 declared slot1 str.rfind must return the last case-folded match index, not the first',
+    target: `        const needle = foldAscii(typeof args[0] === 'string' ? args[0] : '');
+        return foldAscii(receiver).lastIndexOf(needle);`,
+    replacement: `        const needle = foldAscii(typeof args[0] === 'string' ? args[0] : '');
+        return foldAscii(receiver).indexOf(needle);`,
+  },
+  {
+    id: 'w2l4s5.curcall-slot1-toint-drops-minus',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152001.12 declared slot1 str.toInt must apply the optional minus sign, not discard it',
+    target: `        else if (receiver.charCodeAt(i) === 0x2d) {
+          i++;
+          sign = -1;
+        }`,
+    replacement: `        else if (receiver.charCodeAt(i) === 0x2d) {
+          i++;
+          sign = 1;
+        }`,
+  },
+  {
+    id: 'w2l4s5.scene-runner-time-stop-guard-dropped',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: AREA,
+    description:
+      'cmd:6 disp/frame renderObjects must stay frozen under time_stop instead of refreshing stage objects while timeStopped',
+    target: 'if (state.objectsDirty && !state.timeStopped) {',
+    replacement: 'if (state.objectsDirty) {',
+  },
+  {
+    id: 'w2l4s5.mouse-pointer-axes-swapped',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'dispatcher.mouse',
+    description:
+      'dispatcher.mouse root 46 pointer axes must map member 0/1 to x/y in order, not swap pointerPosition axes',
+    target: 'return state.display.pointerPosition(member % 2);',
+    replacement: 'return state.display.pointerPosition(1 - (member % 2));',
+  },
+  {
+    id: 'w2l4s5.pcm-stop-fade-zero',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'dispatcher.pcm',
+    description:
+      'dispatcher.pcm root 43 member 1 stop must use the native 100ms fade, not an instant zero-fade stop',
+    target: `  if (member === 1) {
+    state.audio.stop('pcm', 100);
+    return 0;
+  }`,
+    replacement: `  if (member === 1) {
+    state.audio.stop('pcm', 0);
+    return 0;
+  }`,
+  },
+  {
+    id: 'w2l4s5.quake-front-container-swapped',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'dispatcher.quake',
+    description:
+      'dispatcher.quake root 38 stage quake container must route front (member 7) quakes to the front list, not the back list; quakelist slot namespace stays separate',
+    target: `      : (root === 37 || root === 38) && member === 7 && path[2] === -1 && path.length === 5
+        ? {container: root === 37 ? 'back' : 'front', slot: path[3]!, operation: path[4]!}`,
+    replacement: `      : (root === 37 || root === 38) && member === 7 && path[2] === -1 && path.length === 5
+        ? {container: root === 37 ? 'back' : 'back', slot: path[3]!, operation: path[4]!}`,
+  },
+  {
+    id: 'w2l4s5.stage-member2-route-dropped',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'dispatcher.stage',
+    description:
+      'dispatcher.stage must route root 37/38 member 2 objectlist/object commands to objectCommand, not fall through as unhandled',
+    target:
+      '  if ((root === 37 || root === 38) && member === 2) return state.objectCommand({...command, path});',
+    replacement:
+      '  if ((root === 37 || root === 38) && member === 20) return state.objectCommand({...command, path});',
+  },
+  {
+    id: 'w2l4s5.world-list-free-pops-front',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'dispatcher.world_list',
+    description:
+      'dispatcher.world_list free (member 8 elem 2) must pop the last world from the page list, not shift away world 0',
+    target: 'if (worlds.length) worlds.pop();',
+    replacement: 'if (worlds.length) worlds.shift();',
+  },
 ];

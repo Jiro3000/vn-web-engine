@@ -2432,3 +2432,517 @@ test('anchor:decoder.g00_loader resolves split/base/loose graphics and decodes r
   assert.deepEqual(loose.graphics, [['loose', 'X.BMP']]);
   assert.equal(await siglusObjectGraphic(loose.state, 'missing', 0), undefined);
 });
+
+// --- Wave 2 lane 4 slice 5: cur_call routing, stage/objectlist/effectlist/
+// world_list/quake/quakelist/calllist/mouse/pcm anchors and cmd:6 render flow
+
+function lane5Builder() {
+  const code = [];
+  const i32 = lane4I32;
+  const pushInt = lane4PushInt;
+  const pushStr = lane4PushStr;
+  const elm = lane4Elm;
+  const cmd = (forms = [], retForm = 0) => lane4VmCommand(forms, [], retForm);
+  const readInto = (slot, path, form = 10) => {
+    code.push(
+      ...elm(25, -1, slot),
+      ...elm(...path),
+      0x05,
+      0x20,
+      ...i32(13),
+      ...i32(form),
+      ...i32(1),
+    );
+  };
+  const assign = (path, bytes, form) => {
+    code.push(...elm(...path), ...bytes, 0x20, ...i32(13), ...i32(form), ...i32(1));
+  };
+  const assignInt = (path, value) => assign(path, pushInt(value), 10);
+  const assignStr = (path, stringIndex) => assign(path, pushStr(stringIndex), 20);
+  const execInto = (slot, path, argBytes, forms, retForm) => {
+    code.push(
+      ...elm(25, -1, slot),
+      ...elm(...path),
+      ...argBytes,
+      ...cmd(forms, retForm),
+      0x20,
+      ...i32(13),
+      ...i32(retForm),
+      ...i32(1),
+    );
+  };
+  const execVoid = (path, argBytes = [], forms = []) => {
+    code.push(...elm(...path), ...argBytes, ...cmd(forms, 0));
+  };
+  const declSlots = (forms, sizes = {}) => {
+    forms.forEach((form, index) => {
+      if (form === 11 || form === 21) code.push(...pushInt(sizes[index] ?? 0));
+      code.push(0x07, ...i32(form), ...i32(index));
+    });
+  };
+  const copyProp = (dstPath, srcPath, form = 10) => {
+    code.push(
+      ...elm(...dstPath),
+      ...elm(...srcPath),
+      0x05,
+      0x20,
+      ...i32(13),
+      ...i32(form),
+      ...i32(1),
+    );
+  };
+  const out = (slot) => `25.-1.${slot}`;
+  return {code, readInto, assign, assignInt, assignStr, execInto, execVoid, declSlots, copyProp, out};
+}
+
+function lane5RunVm(player, code, strings = []) {
+  let vm;
+  const handled = [];
+  const scene = lane4VmScene('main', code, strings);
+  const pack = lane4VmPack({main: scene}, ['main']);
+  vm = new SiglusVm(
+    pack,
+    {
+      command: async (command) => {
+        handled.push(command.path.join('.'));
+        return player.command(command);
+      },
+      property: (path, value) => player.property(path, value),
+      message: () => {},
+      trace: () => {},
+    },
+    new AbortController().signal,
+  );
+  player.vm = vm;
+  return {vm, handled, pack, scene};
+}
+
+test('cur_call L/K/declared-local string ops drive real VM, player persistence, audio and world state (cmd:83.0.10 cmd:83.1.-1.*.2 cmd:83.1.-1.*.3 cmd:83.1.-1.*.4 cmd:83.1.-1.*.6 cmd:83.2097152000.4 cmd:83.2097152000.9 cmd:83.2097152001.10 cmd:83.2097152001.11 cmd:83.2097152001.12 cmd:83.2097152001.4 cmd:83.2097152001.6 cmd:83.2097152003.11 cmd:83.2097152005.-1.*.2 cmd:83.2097152006.9 cmd:83.2097152010.1)', async () => {
+  const {player, audio, cmd} = makeHarness({'CALL_FLAG.CNT': '50'});
+  const effects = [];
+  audio.effectStart = (channel, name) => effects.push([channel, name]);
+  await withLocalStorage(async (store) => {
+    const b = lane5Builder();
+    // Declared locals: slot0/1/3/6/10 are string scalars (form 20),
+    // slot5 is a 4-entry strlist (form 21); the rest are int fillers.
+    const forms = Array.from({length: 11}, (_, i) =>
+      i === 5 ? 21 : [2, 4, 7, 8, 9].includes(i) ? 10 : 20,
+    );
+    b.declSlots(forms, {5: 4});
+
+    // cur_call.L clear-all (83.0.10): shrink L to 3, then clear restores the
+    // default CALL_FLAG.CNT size (50) and drops stored entries.
+    b.assignInt([83, 0, -1, 0], 11);
+    b.assignInt([83, 0, -1, 1], 22);
+    b.execVoid([83, 0, 2], lane4PushInt(3), [10]);
+    b.execInto(0, [83, 0, 9], [], [], 10);
+    b.execVoid([83, 0, 10], [], []);
+    b.execInto(1, [83, 0, 9], [], [], 10);
+    b.readInto(2, [83, 0, -1, 0]);
+    b.copyProp([32, -1, 0], [25, -1, 1], 10);
+
+    // cur_call.K element string commands (83.1.-1.*.2/.3/.4/.6) on K[0].
+    b.assignStr([83, 1, -1, 0], 0); // 'AbCdef'
+    b.execInto(3, [83, 1, -1, 0, 2], lane4PushInt(3), [10], 20);
+    b.execInto(4, [83, 1, -1, 0, 3], [...lane4PushInt(2), ...lane4PushInt(3)], [10, 10], 20);
+    b.execInto(5, [83, 1, -1, 0, 4], lane4PushInt(3), [10], 20);
+    b.execInto(6, [83, 1, -1, 0, 6], [], [], 10);
+    b.copyProp([32, -1, 1], [25, -1, 6], 10);
+
+    // Declared slot0 string right (2000.4) and right-by-column (2000.9).
+    b.assignStr([83, 2097152000], 7); // 'Hello World'
+    b.execInto(7, [83, 2097152000, 4], lane4PushInt(5), [10], 20);
+    b.assignStr([83, 2097152000], 8); // 'あいうえおabc'
+    b.execInto(8, [83, 2097152000, 9], lane4PushInt(5), [10], 20);
+
+    // Declared slot1 string find/rfind/cnt/right/toInt (2001.10/.11/.6/.4/.12).
+    b.assignStr([83, 2097152001], 1); // 'abcabc'
+    b.execInto(9, [83, 2097152001, 10], lane4PushStr(11), [20], 10); // 'bc'
+    b.execInto(10, [83, 2097152001, 11], lane4PushStr(11), [20], 10);
+    b.execInto(11, [83, 2097152001, 6], [], [], 10);
+    b.execInto(12, [83, 2097152001, 4], lane4PushInt(2), [10], 20);
+    b.assignStr([83, 2097152001], 2); // '-37abc'
+    b.execInto(13, [83, 2097152001, 12], [], [], 10);
+    b.copyProp([32, -1, 2], [25, -1, 11], 10);
+    b.copyProp([32, -1, 3], [25, -1, 13], 10);
+
+    // Declared slot3 rfind (2003.11) and slot10 ASCII-only lower (2010.1).
+    b.assignStr([83, 2097152003], 3); // '0123-456-456'
+    b.execInto(14, [83, 2097152003, 11], lane4PushStr(12), [20], 10); // '456'
+    b.assignStr([83, 2097152010], 6); // 'ÄÖÜABC'
+    b.execInto(17, [83, 2097152010, 1], [], [], 20);
+
+    // Declared slot5 strlist element string left (2005.-1.*.2) and slot6
+    // right-by-column (2006.9).
+    b.assignStr([83, 2097152005, -1, 1], 4); // 'Kappa'
+    b.execInto(15, [83, 2097152005, -1, 1, 2], lane4PushInt(2), [10], 20);
+    b.assignStr([83, 2097152006], 5); // 'AbCあDEF'
+    b.execInto(16, [83, 2097152006, 9], lane4PushInt(5), [10], 20);
+
+    // Same VM frame also dispatches real player commands through the router.
+    b.execVoid([45, 5], lane4PushStr(9), [20]); // audio SE play
+    b.execVoid([38, 8, 1], [], []); // stage.world_list alloc
+    b.code.push(0x16);
+
+    const {vm} = lane5RunVm(
+      player,
+      b.code,
+      [
+        'AbCdef',
+        'abcabc',
+        '-37abc',
+        '0123-456-456',
+        'Kappa',
+        'AbCあDEF',
+        'ÄÖÜABC',
+        'Hello World',
+        'あいうえおabc',
+        'cur_call_se',
+        'unused',
+        'bc',
+        '456',
+      ],
+    );
+    await vm.run('main', 0);
+    const got = (slot) => vm.globals.get(b.out(slot));
+    assert.equal(got(0), 3, 'L size after resize');
+    assert.equal(got(1), 50, 'L clear restores default CALL_FLAG.CNT size');
+    assert.equal(got(2), 0, 'L clear drops stored element');
+    assert.equal(got(3), 'AbC', 'K element left(3)');
+    assert.equal(got(4), 'Cde', 'K element mid(2,3)');
+    assert.equal(got(5), 'def', 'K element right(3)');
+    assert.equal(got(6), 6, 'K element cnt');
+    assert.equal(got(7), 'World', 'slot0 right(5)');
+    assert.equal(got(8), 'おabc', 'slot0 right-by-column(5)');
+    assert.equal(got(9), 1, 'slot1 find folds ASCII');
+    assert.equal(got(10), 4, 'slot1 rfind returns last index');
+    assert.equal(got(11), 6, 'slot1 cnt');
+    assert.equal(got(12), 'bc', 'slot1 right(2)');
+    assert.equal(got(13), -37, 'slot1 toInt keeps the minus sign');
+    assert.equal(got(14), 9, 'slot3 rfind(456)');
+    assert.equal(got(15), 'Ka', 'strlist slot5 element left(2)');
+    assert.equal(got(16), 'あDEF', 'slot6 right-by-column(5)');
+    assert.equal(got(17), 'ÄÖÜabc', 'slot10 lower folds ASCII only');
+
+    // cur_call integer results were written back through real player root 32
+    // gallery persistence, and the same VM run played audio and alloc'd a world.
+    assert.equal(player.galleryFlags.get(0), 50);
+    assert.equal(player.galleryFlags.get(1), 6);
+    assert.equal(player.galleryFlags.get(2), 6);
+    assert.equal(player.galleryFlags.get(3), -37);
+    const storedGallery = new Map(JSON.parse(store.get('w2-lane4-vm-router:gallery')));
+    assert.equal(storedGallery.get(0), 50);
+    assert.equal(storedGallery.get(3), -37);
+    assert.deepEqual(effects, [['se', 'cur_call_se']]);
+    assert.equal(player.worldsByPage.get(38).length, 1);
+  });
+});
+
+test('cur_call element and scalar properties compose with real VM, player namae expansion and gallery persistence (prop:83.2097152001.-1.* prop:83.2097152011.-1.* prop:83.2097152023)', async () => {
+  const {player, display, cmd} = makeHarness();
+  await withLocalStorage(async (store) => {
+    const b = lane5Builder();
+    const forms = Array.from({length: 24}, (_, i) =>
+      i === 1 ? 21 : i === 11 ? 11 : i === 23 ? 20 : 10,
+    );
+    b.declSlots(forms, {1: 4, 11: 5});
+    b.readInto(0, [83, 2097152023], 20); // scalar default ''
+    b.assignStr([83, 2097152001, -1, 1], 0); // strlist element 'alpha'
+    b.assignInt([83, 2097152011, -1, 2], 42); // intlist element 42
+    b.assignInt([83, 2097152011, -1, 5], 999); // OOB dropped
+    b.assignInt([83, 2097152011, -1, -1], 999); // negative dropped
+    b.assignStr([83, 2097152023], 1); // scalar 'slot23'
+    b.readInto(2, [83, 2097152001, -1, 1], 20);
+    b.readInto(3, [83, 2097152011, -1, 2], 10);
+    b.readInto(4, [83, 2097152011, -1, 5], 10);
+    b.readInto(5, [83, 2097152011, -1, -1], 10);
+    b.readInto(6, [83, 2097152023], 20);
+    b.assignStr([83, 2097152023], 2); // overwrite scalar 'beta'
+    b.readInto(7, [83, 2097152023], 20);
+    // Copy VM-owned element/scalar values into player-owned root 32 gallery
+    // and root 106 namae strlist to exercise cross-subsystem property state.
+    b.copyProp([32, -1, 4], [83, 2097152011, -1, 2], 10);
+    b.copyProp([106, -1, 0], [83, 2097152001, -1, 1], 20);
+    // Also exercise a real player command through the same VM run.
+    b.execVoid([38, 8, 1], [], []);
+    b.code.push(0x16);
+    const {vm} = lane5RunVm(player, b.code, ['alpha', 'slot23', 'beta']);
+    await vm.run('main', 0);
+    const got = (slot) => vm.globals.get(b.out(slot));
+    assert.equal(got(0), '', 'slot23 string default before store');
+    assert.equal(got(2), 'alpha', 'slot1 strlist element property round-trip');
+    assert.equal(got(3), 42, 'slot11 intlist element property round-trip');
+    assert.equal(got(4), 0, 'slot11 OOB element stays default 0');
+    assert.equal(got(5), 0, 'slot11 negative element stays default 0');
+    assert.equal(got(6), 'slot23', 'slot23 scalar property round-trip');
+    assert.equal(got(7), 'beta', 'slot23 scalar overwrite wins');
+    assert.equal(player.galleryFlags.get(4), 42);
+    assert.equal(
+      new Map(JSON.parse(store.get('w2-lane4-vm-router:gallery'))).get(4),
+      42,
+      'gallery flag persisted from VM property copy',
+    );
+    assert.equal(player.property([106, -1, 0]), 'alpha', 'namae strlist copied through player state');
+    assert.deepEqual(await cmd([108], ['％Ａ']), [106, 0], 'namae lookup reaches the real resolver');
+    assert.equal(player.property([106, -1, 0]), 'alpha', 'namae entry still readable');
+    assert.equal(player.worldsByPage.get(38).length, 1);
+    assert.equal(display.windowIndex, 0);
+  });
+});
+
+test('anchor:dispatcher.stage routes stage objectlist/effectlist/world_list/quake/quakelist through real player/display/world-state/effects (anchor:dispatcher.stage anchor:dispatcher.objectlist anchor:dispatcher.effectlist anchor:dispatcher.world_list anchor:dispatcher.quake anchor:dispatcher.quakelist)', async (t) => {
+  t.mock.method(performance, 'now', () => 5000);
+  const {player, display, cmd} = makeHarness({'OBJECT.CNT': '8'});
+  const applied = [];
+  const ranged = [];
+  display.setScreenEffect = (agg) => applied.push(agg);
+  display.setRangedEffects = (effects, message) => ranged.push({effects, message: message(0)});
+
+  // stage.objectlist (objectlist): get_size 3 reads OBJECT.CNT; resize 4
+  // purges objects at/after the new length and marks main objects dirty.
+  player.objects[0].set(0, {visible: true, name: 'o0'});
+  player.objects[0].set(1, {visible: true, name: 'o1'});
+  player.objects[0].set(3, {visible: true, name: 'o3'});
+  player.objectsDirty = false;
+  assert.equal(await cmd([38, 2, 3]), 8);
+  assert.equal(await cmd([38, 2, 4], [2]), 0);
+  assert.deepEqual([...player.objects[0].keys()], [0, 1]);
+  assert.equal(player.objectsDirty, true);
+
+  // stage.effectlist (effectlist): property clamps and intevent channels drive
+  // real screen-effects slots and display aggregate callbacks.
+  assert.equal(player.property([38, 4, -1, 0, 3], 180), 180);
+  assert.equal(player.property([38, 4, -1, 0, 3]), 180);
+  assert.equal(player.property([38, 4, -1, 0, 4], 300), 255, 'prop clamp [0,255]');
+  assert.ok(applied.length > 0);
+  assert.equal(await cmd([38, 4, -1, 0, 14, 0], [128, 1000, 0, 0]), 0);
+  assert.equal(player.stageEffects.get('38.0').props.get(0), 128);
+  assert.equal(player.stageEffects.get('38.0').events.has(14), true);
+  assert.equal(await cmd([38, 4, -1, 0, 14, 5]), 1);
+  assert.equal(await cmd([38, 4, -1, 0, 14, 3]), 0);
+  assert.equal(player.stageEffects.get('38.0').events.has(14), false);
+  assert.equal(await cmd([38, 4, -1, 0, 30]), 0);
+  assert.equal(player.stageEffects.get('38.0').props.size, 0);
+  assert.equal(await cmd([65, 4]), 0);
+  assert.equal(await cmd([65, 1, 4, -1, 0, 14, 0], [64, 500, 0, 0]), 0);
+  assert.equal(player.stageEffects.has('65.1.0'), true, 'EXCALL effectlist slot');
+
+  // stage.world_list (world_list): alloc/index/free with real world-state eval.
+  assert.equal(await cmd([38, 8, 1]), 0);
+  assert.equal(await cmd([38, 8, 1]), 1);
+  assert.equal(await cmd([38, 8, -1, 0, 14]), 0);
+  assert.equal(await cmd([38, 8, -1, 1, 14]), 1);
+  assert.equal(player.property([38, 8, -1, 0, 17], 300), 255);
+  assert.equal(player.property([38, 8, -1, 0, 0], -12345), -12345);
+  assert.equal(await cmd([38, 8, 2]), 0);
+  assert.equal(player.worldsByPage.get(38).length, 1);
+  assert.equal(await cmd([38, 8, -1, 0, 14]), 0, 'world0 survives pop');
+  assert.equal(await cmd([38, 8, -1, 1, 14]), 0, 'freed world1 OOB reads 0');
+  assert.equal(await cmd([38, 8, -1, 0, 0]), -12345);
+  assert.equal(await cmd([65, 1, 8, 1]), 0);
+  assert.equal(player.worldsByPage.get(651).length, 1);
+  assert.equal(player.property([65, 1, 8, -1, 0, 14]), 0);
+
+  // Real display quake / quakelist state over fake DOM animation targets.
+  const quakeTarget = {
+    style: {},
+    animate(keyframes, options) {
+      return {
+        keyframes,
+        options,
+        playState: 'running',
+        currentTime: 0,
+        onfinish: null,
+        cancel() {
+          this.playState = 'idle';
+        },
+        pause() {
+          this.playState = 'paused';
+        },
+      };
+    },
+  };
+  display.sceneLayers = quakeTarget;
+  display.stageContent = quakeTarget;
+  display.quakes = new Map();
+  // front quake (dispatcher.quake): start vec, check, cancel end.
+  assert.equal(await cmd([38, 7, -1, 0, 0], [0, 100, 3, [25, 2]]), 0);
+  assert.equal(display.quakes.has('front:0'), true);
+  assert.equal(display.quakes.has('back:0'), false);
+  assert.equal(display.quakeCheck(0, 'front'), 1);
+  assert.equal(await cmd([38, 7, -1, 0, 9]), 1);
+  assert.equal(await cmd([38, 7, -1, 0, 8], [0]), 0);
+  assert.equal(display.quakes.has('front:0'), false);
+  assert.equal(await cmd([38, 7, -1, 0, 9]), 0);
+  // front quakelist zoom: start, ending fade check returns 2, cancel.
+  assert.equal(await cmd([38, 7, -1, 1, 0], [2, 100, 2, [64, 0, 0]]), 0);
+  assert.equal(display.quakes.has('front:1'), true);
+  assert.equal(display.quakes.get('front:1').kind, 'zoom');
+  assert.equal(await cmd([38, 7, -1, 1, 8], [100]), 0);
+  assert.equal(await cmd([38, 7, -1, 1, 9]), 2);
+  assert.equal(await cmd([38, 7, -1, 1, 8], [0]), 0);
+  assert.equal(await cmd([38, 7, -1, 1, 9]), 0);
+  // back container separation and screen quakelist start/check/end.
+  assert.equal(await cmd([37, 7, -1, 0, 0], [0, 100, 2, [25, 4]]), 0);
+  assert.equal(display.quakes.has('back:0'), true);
+  assert.equal(display.quakes.has('front:0'), false);
+  assert.equal(await cmd([70, 25, -1, 2, 0], [0, 100, 2, [20, 4]]), 0);
+  assert.equal(display.quakes.has('screen:2'), true);
+  assert.equal(await cmd([70, 25, -1, 2, 9]), 1);
+  assert.equal(await cmd([70, 25, -1, 2, 8], [0]), 0);
+  assert.equal(display.quakes.has('screen:2'), false);
+  // stage button-group dispatch remains reachable through the same dispatcher.
+  display.syncObjectButtonGroups = () => {};
+  assert.equal(await cmd([38, 6, -1, 2, 2]), 0);
+  assert.equal(player.activeGroups.has(2), true);
+  assert.equal(await cmd([38, 6, 1]), 0);
+  assert.equal(player.activeGroups.has(2), false);
+});
+
+test('anchor:dispatcher.calllist VM depth and router gating compose with mouse and pcm anchors across real VM/player/display/audio state (anchor:dispatcher.calllist anchor:dispatcher.mouse anchor:dispatcher.pcm)', async (t) => {
+  t.mock.method(performance, 'now', () => 1000);
+  const {player, display, audio, calls, cmd} = makeHarness();
+
+  // calllist (138-141): nested gosub reads depth 2; set/del gates prune callers.
+  const save = (slot, path, argBytes = [], forms = [], retForm = 10) => [
+    ...lane4Elm(25, -1, slot),
+    ...lane4Elm(...path),
+    ...argBytes,
+    ...lane4VmCommand(forms, [], retForm),
+    0x20,
+    ...lane4I32(13),
+    ...lane4I32(retForm),
+    ...lane4I32(1),
+  ];
+  const execVoid = (path, argBytes = [], forms = []) => [
+    ...lane4Elm(...path),
+    ...argBytes,
+    ...lane4VmCommand(forms, [], 0),
+  ];
+  const callee = [
+    ...save(0, [139]),
+    ...execVoid([38, 8, 1]),
+    ...execVoid([140], lane4PushInt(9), [10]),
+    ...save(1, [139]),
+    ...execVoid([140], lane4PushInt(0), [10]),
+    ...save(2, [139]),
+    ...execVoid([138], lane4PushInt(0), [10]),
+    ...save(3, [139]),
+    ...execVoid([138], lane4PushInt(1), [10]),
+    ...save(4, [139]),
+    ...execVoid([141]),
+    ...save(5, [139]),
+    22,
+  ];
+  const entry = [19, ...lane4I32(1), ...lane4I32(0), 22];
+  const code = [...entry, ...callee];
+  const scene = lane4VmScene('main', code, []);
+  scene.labels = [0, entry.length];
+  scene.entries = [0];
+  let vm;
+  vm = new SiglusVm(
+    lane4VmPack({main: scene}, ['main']),
+    {
+      command: async (command) => player.command(command),
+      property: (path, value) => player.property(path, value),
+      message: () => {},
+      trace: () => {},
+    },
+    new AbortController().signal,
+  );
+  player.vm = vm;
+  await vm.run('main', 0);
+  assert.equal(vm.globals.get('25.-1.0'), 2, 'depth inside one gosub');
+  assert.equal(vm.globals.get('25.-1.1'), 2, 'set_call_stack_cnt(9) cannot grow');
+  assert.equal(vm.globals.get('25.-1.2'), 2, 'set_call_stack_cnt(0) is a no-op');
+  assert.equal(vm.globals.get('25.-1.3'), 2, 'del_call_stack(0) gated off');
+  assert.equal(vm.globals.get('25.-1.4'), 1, 'del_call_stack(1) prunes caller');
+  assert.equal(vm.globals.get('25.-1.5'), 1, 'clear_call_stack keeps executing frame');
+  assert.equal(player.worldsByPage.get(38).length, 1, 'calllist VM dispatched real player command');
+
+  // mouse dispatcher (root 46): pointer axes, movePointer, wheel/edges sample/clear.
+  display.keys = [createSiglusMouseKeyState(), createSiglusMouseKeyState()];
+  display.pointer = [120, 340];
+  display.wheelDelta = 0;
+  display.sampledWheel = 0;
+  display.buttonPointers = new Map();
+  const moves = [];
+  display.movePointer = (x, y) => {
+    display.pointer = [x | 0, y | 0];
+    moves.push([x, y]);
+  };
+  assert.equal(await cmd([46, 0]), 120);
+  assert.equal(await cmd([46, 1]), 340);
+  assert.equal(await cmd([46, 10], [333, 444]), 0);
+  assert.deepEqual(moves, [[333, 444]]);
+  assert.deepEqual(display.pointer, [333, 444]);
+  display.wheelDelta = 5;
+  display.keys[0].pending.push(true);
+  assert.equal(await cmd([46, 8]), 0);
+  assert.equal(await cmd([46, 5]), 5);
+  assert.equal(await cmd([46, 7, 1]), 1);
+  assert.equal(await cmd([46, 4]), 0);
+  assert.equal(await cmd([46, 7, 1]), 0);
+  assert.equal(await cmd([46, 5]), 0);
+
+  // pcm dispatcher (root 43): play and stop(100ms) drive the audio channel edge.
+  const pcmEffects = [];
+  audio.effectStart = (channel, name) => pcmEffects.push([channel, name]);
+  assert.equal(await cmd([43, 0], ['rain.ogg']), 0);
+  assert.deepEqual(pcmEffects, [['pcm', 'rain.ogg']]);
+  assert.equal(await cmd([43, 1]), 0);
+  assert.deepEqual(calls.stop.at(-1), ['pcm', 100]);
+});
+
+test('cmd:6 disp/frame composes real router frame-action tick, scene-runner object render and input sampling (cmd:6)', async () => {
+  const {player, display, calls, cmd} = makeHarness();
+  delete player.renderObjects;
+  delete player.renderMessageObjects;
+  const refreshes = [];
+  display.refreshObjects = async (objects) => refreshes.push(objects.map((o) => o.name));
+  player.objects[0].set(0, {visible: true, order: 0, layer: 0, name: 'stage-sprite'});
+  player.objectsDirty = true;
+  player.timeStopped = false;
+  player.inputSampled = false;
+  const samplesStart = calls.sampleInputNow;
+  assert.equal(await cmd([6]), 0);
+  assert.equal(refreshes.length, 1);
+  assert.deepEqual(refreshes[0], ['stage-sprite']);
+  assert.equal(player.objectsDirty, false);
+  assert.equal(calls.sampleInputNow, samplesStart + 1);
+  assert.equal(player.inputSampled, false);
+
+  // time_stop freezes scene-runner refreshObjects; cmd:6 still samples input.
+  player.timeStopped = true;
+  player.objectsDirty = true;
+  const refreshesBefore = refreshes.length;
+  const samplesBefore = calls.sampleInputNow;
+  assert.equal(await cmd([6]), 0);
+  assert.equal(refreshes.length, refreshesBefore, 'timeStopped freezes refreshObjects');
+  assert.equal(player.objectsDirty, true);
+  assert.equal(calls.sampleInputNow, samplesBefore + 1);
+
+  // inputSampled true suppresses the redundant root-6 sample and clears it.
+  player.timeStopped = false;
+  player.objectsDirty = false;
+  player.inputSampled = true;
+  const samplesSuppressed = calls.sampleInputNow;
+  assert.equal(await cmd([6]), 0);
+  assert.equal(calls.sampleInputNow, samplesSuppressed);
+  assert.equal(player.inputSampled, false);
+
+  // active button group causes nextInput yield before sampling.
+  let nextInputCalls = 0;
+  player.nextInput = async () => {
+    nextInputCalls++;
+    return 0;
+  };
+  player.activeGroups.add(1);
+  player.objectsDirty = true;
+  const samplesSubmit = calls.sampleInputNow;
+  assert.equal(await cmd([6]), 0);
+  assert.equal(nextInputCalls, 1);
+  assert.equal(refreshes.length, refreshesBefore + 1);
+  assert.equal(calls.sampleInputNow, samplesSubmit + 1);
+  player.activeGroups.delete(1);
+});
