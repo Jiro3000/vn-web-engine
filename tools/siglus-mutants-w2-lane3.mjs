@@ -465,4 +465,229 @@ export const W2_LANE3_MUTANTS = [
     target: 'if (property === 9 || property === 10) {',
     replacement: 'if (property === 10) {',
   },
+  {
+    id: "w2l3s3.nested-child-pattern-maps-layer",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.1.2.-1.*.93.-1.*.1 prop:38.2.-1.*.93.-1.*.1 prop:65.0.-1.*.2.-1.*.93.-1.*.1 prop:37.2.-1.*.93.-1.*.1 prop:49.-1.*.2.-1.*.93.-1.*.1 prop:65.-1.*.2.2.-1.*.93.-1.*.1 nested child pattern writes/reads layer instead of pattern",
+    target: "property === 1\n      ? 'pattern'",
+    replacement: "property === 1\n      ? 'layer'",
+  },
+  {
+    id: "w2l3s3.nested-child-tonecurve-store-zero",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:38.2.-1.*.93.-1.*.109 prop:37.2.-1.*.93.-1.*.109 nested child tonecurve_no stores 0 instead of the value",
+    target: "object.tonecurveNo = Number(value) | 0;",
+    replacement: "object.tonecurveNo = 0;",
+  },
+  {
+    id: "w2l3s3.nested-child-scale-x-read-y",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:49.-1.*.2.-1.*.93.-1.*.12 prop:38.2.-1.*.93.-1.*.12 prop:65.-1.*.1.2.-1.*.93.-1.*.12 prop:37.2.-1.*.93.-1.*.12 nested child scale_x reads the y axis back",
+    target: "return (object.scale ?? [1000, 1000])[property === 12 ? 0 : 1];",
+    replacement: "return (object.scale ?? [1000, 1000])[property === 12 ? 1 : 0];",
+  },
+  {
+    id: "w2l3s3.nested-child-scale-y-dropped",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:38.2.-1.*.93.-1.*.13 prop:37.2.-1.*.93.-1.*.13 nested child scale_y property falls through as unhandled",
+    target: "if (property === 12 || property === 13) {",
+    replacement: "if (property === 12) {",
+  },
+  {
+    id: "w2l3s3.nested-child-mask-dropped",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:38.2.-1.*.93.-1.*.145 nested child mask property falls through as unhandled",
+    target: "if (property === 145) {",
+    replacement: "if (property === 245) {",
+  },
+  {
+    id: "w2l3s3.nested-child-source-clip-dropped",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.-1.*.1.2.-1.*.93.-1.*.149 nested child source_clip property falls through as unhandled",
+    target: "if (property === 149) {",
+    replacement: "if (property === 249) {",
+  },
+  {
+    id: "w2l3s3.nested-child-rotate-x-dropped",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:38.2.-1.*.93.-1.*.15 prop:37.2.-1.*.93.-1.*.15 nested child rotate_x property falls through as unhandled",
+    target: "if (property === 15 || property === 16 || property === 17) {",
+    replacement: "if (property === 16 || property === 17) {",
+  },
+  {
+    id: "w2l3s3.nested-child-source-clip-bounds-index-shift",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.-1.*.1.2.-1.*.93.-1.*.152 nested child source_clip bounds index shifts by one slot",
+    target: "const idx = property - 150;",
+    replacement: "const idx = property - 151;",
+  },
+  {
+    id: "w2l3s3.nested-child-source-clip-bound153-off-by-one",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.-1.*.1.2.-1.*.93.-1.*.153 nested child source_clip bound 153 rejected by off-by-one upper bound",
+    target: "property !== undefined && property >= 150 && property <= 153",
+    replacement: "property !== undefined && property >= 150 && property <= 152",
+  },
+  {
+    id: "w2l3s3.nested-child-rotate-z-maps-y",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:37.2.-1.*.93.-1.*.17 prop:38.2.-1.*.93.-1.*.17 nested child rotate_z writes/reads rotate_y instead",
+    target: "property === 16 ? 'rotateY' : 'rotateZ';",
+    replacement: "property === 16 ? 'rotateY' : 'rotateY';",
+  },
+  {
+    id: "w2l3s3.nested-child-clip-use-unnormalized",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.0.-1.*.2.-1.*.93.-1.*.18 prop:37.2.-1.*.93.-1.*.18 nested child clip_use stores raw value instead of Boolean normalization",
+    target: "const next = index === 0 ? Number(Boolean(value)) : Number(value) | 0;",
+    replacement: "const next = index === 0 ? Number(value) | 0 : Number(value) | 0;",
+  },
+  {
+    id: "w2l3s3.nested-child-clip-left-index-shift",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.0.-1.*.2.-1.*.93.-1.*.19 prop:37.2.-1.*.93.-1.*.19 nested child clip left bound addresses clip[2] instead of clip[1]",
+    target: "const index = property - 18;",
+    replacement: "const index = property - 17;",
+  },
+  {
+    id: "w2l3s3.nested-child-clip-top-index-shift",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.0.-1.*.2.-1.*.93.-1.*.20 prop:37.2.-1.*.93.-1.*.20 nested child clip top bound addresses clip[1] instead of clip[2]",
+    target: "const index = property - 18;",
+    replacement: "const index = property - 19;",
+  },
+  {
+    id: "w2l3s3.nested-child-clip-right-index-shift",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.0.-1.*.2.-1.*.93.-1.*.21 prop:37.2.-1.*.93.-1.*.21 prop:38.2.-1.*.93.-1.*.21 nested child clip right bound addresses clip[1] instead of clip[3]",
+    target: "const index = property - 18;",
+    replacement: "const index = property - 20;",
+  },
+  {
+    id: "w2l3s3.nested-child-clip-bottom-index-shift",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.0.-1.*.2.-1.*.93.-1.*.22 prop:37.2.-1.*.93.-1.*.22 nested child clip bottom bound addresses clip[1] instead of clip[4]",
+    target: "const index = property - 18;",
+    replacement: "const index = property - 21;",
+  },
+  {
+    id: "w2l3s3.nested-child-x-maps-y",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.1.2.-1.*.93.-1.*.3 prop:38.2.-1.*.93.-1.*.3 prop:65.0.-1.*.2.-1.*.93.-1.*.3 prop:65.-1.*.1.2.-1.*.93.-1.*.3 prop:49.-1.*.2.-1.*.93.-1.*.3 prop:65.2.2.-1.*.93.-1.*.3 nested child x writes/reads y instead",
+    target: ": property === 3\n          ? 'x'",
+    replacement: ": property === 3\n          ? 'y'",
+  },
+  {
+    id: "w2l3s3.nested-child-y-maps-x",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.1.2.-1.*.93.-1.*.4 prop:38.2.-1.*.93.-1.*.4 prop:49.-1.*.2.-1.*.93.-1.*.4 prop:65.-1.*.1.2.-1.*.93.-1.*.4 prop:37.2.-1.*.93.-1.*.4 prop:65.2.2.-1.*.93.-1.*.4 nested child y writes/reads x instead",
+    target: ": property === 4\n            ? 'y'",
+    replacement: ": property === 4\n            ? 'x'",
+  },
+  {
+    id: "w2l3s3.nested-child-blend-unclamped",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:38.2.-1.*.93.-1.*.46 prop:65.1.2.-1.*.93.-1.*.46 prop:49.-1.*.2.-1.*.93.-1.*.46 nested child blend drops the [0,4] clamp",
+    target: "field === 'blend'\n        ? Math.min(4, Math.max(0, raw))",
+    replacement: "field === 'blend'\n        ? raw",
+  },
+  {
+    id: "w2l3s3.nested-child-x-rep-maps-y",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.-1.*.1.2.-1.*.93.-1.*.54.-1.* prop:49.-1.*.2.-1.*.93.-1.*.54.-1.* prop:37.2.-1.*.93.-1.*.54.-1.* prop:65.1.2.-1.*.93.-1.*.54.-1.* nested child x_rep routes to the y axis",
+    target: "const axis = property === 54 ? 'x' : property === 63 ? 'y' : 'z';",
+    replacement: "const axis = property === 54 ? 'y' : property === 63 ? 'y' : 'z';",
+  },
+  {
+    id: "w2l3s3.nested-child-center-x-dropped",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:37.2.-1.*.93.-1.*.6 prop:38.2.-1.*.93.-1.*.6 nested child center_x property falls through as unhandled",
+    target: "if (property === 6 || property === 7) {",
+    replacement: "if (property === 7) {",
+  },
+  {
+    id: "w2l3s3.nested-child-y-rep-dropped",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.-1.*.2.2.-1.*.93.-1.*.63.-1.* prop:49.-1.*.2.-1.*.93.-1.*.63.-1.* nested child y_rep property falls through as unhandled",
+    target: "if ((property === 54 || property === 63 || property === 110) && path[address.index + 3] === -1) {",
+    replacement: "if ((property === 54 || property === 110) && path[address.index + 3] === -1) {",
+  },
+  {
+    id: "w2l3s3.nested-child-center-rep-x-dropped",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.-1.*.1.2.-1.*.93.-1.*.9 nested child center_rep_x property falls through as unhandled",
+    target: "if (property === 9 || property === 10) {",
+    replacement: "if (property === 10) {",
+  },
+  {
+    id: "w2l3s3.nested-grandchild-visible-dropped",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:49.-1.*.2.-1.*.93.-1.*.93.-1.*.0 nested grandchild visible property falls through as unhandled",
+    target: "if (property === 0) {",
+    replacement: "if (property === 100) {",
+  },
+  {
+    id: "w2l3s3.nested-grandchild-pattern-maps-x",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.1 prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.1 prop:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.1 prop:37.2.-1.*.93.-1.*.93.-1.*.1 nested grandchild pattern writes/reads x instead",
+    target: "property === 1\n      ? 'pattern'",
+    replacement: "property === 1\n      ? 'x'",
+  },
+  {
+    id: "w2l3s3.nested-grandchild-center-rep-y-dropped",
+    file: "src/engines/siglus/object-properties.ts",
+    area: "w2-lane3-objprop-syscom-audio",
+    description:
+      "prop:38.2.-1.*.93.-1.*.93.-1.*.10 nested grandchild center_rep_y property falls through as unhandled",
+    target: "if (property === 9 || property === 10) {",
+    replacement: "if (property === 9) {",
+  },
 ];
