@@ -244,4 +244,225 @@ export const W2_LANE3_MUTANTS = [
       '    const limit = excallFlagCountOf(state);\n' +
       '    if (slot < 0 || slot > limit) return 0;',
   },
+  {
+    id: 'w2l3s2.obj-pattern-maps-layer',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.1 prop:37.2.-1.*.1 prop:65.-1.*.1.2.-1.*.1 object.pattern writes/reads layer instead of pattern',
+    target: "property === 1\n      ? 'pattern'",
+    replacement: "property === 1\n      ? 'layer'",
+  },
+  {
+    id: 'w2l3s2.obj-center-rep-y-writes-x',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:37.2.-1.*.10 prop:38.2.-1.*.10 object.center_rep_y stores the x axis instead of y',
+    target: 'object.centerRep = property === 9 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.centerRep = property === 9 ? [next, cur[1]] : [next, cur[1]];',
+  },
+  {
+    id: 'w2l3s2.obj-tonecurve-default-zero',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'prop:38.2.-1.*.109 object.tonecurve_no default is 0 instead of -1',
+    target: 'return object.tonecurveNo ?? -1;',
+    replacement: 'return object.tonecurveNo ?? 0;',
+  },
+  {
+    id: 'w2l3s2.obj-flags-bound-off-by-one',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.111.-1.* prop:65.-1.*.1.2.-1.*.111.-1.* prop:65.-1.*.2.2.-1.*.111.-1.* object.f bound allows index == length',
+    target: 'if (idx < 0 || idx >= flags.length) return 0;',
+    replacement: 'if (idx < 0 || idx > flags.length) return 0;',
+  },
+  {
+    id: 'w2l3s2.obj-scale-x-writes-y',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.12 prop:37.2.-1.*.12 object.scale_x stores the y axis instead of x',
+    target: 'object.scale = property === 12 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.scale = property === 12 ? [cur[0], next] : [cur[0], next];',
+  },
+  {
+    id: 'w2l3s2.obj-scale-y-writes-x',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.13 prop:37.2.-1.*.13 object.scale_y stores the x axis instead of y',
+    target: 'object.scale = property === 12 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.scale = property === 12 ? [next, cur[1]] : [next, cur[1]];',
+  },
+  {
+    id: 'w2l3s2.obj-tr-rep-bound-off-by-one',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.141.-1.* object.tr_rep bound allows index == length and expands the vector',
+    target: 'if (value !== undefined && idx >= 0 && idx < trs.length) {',
+    replacement: 'if (value !== undefined && idx >= 0 && idx <= trs.length) {',
+  },
+  {
+    id: 'w2l3s2.obj-mask-default-zero',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'prop:37.2.-1.*.145 prop:38.2.-1.*.145 object.mask default is 0 instead of -1',
+    target: 'return object.mask ?? -1;',
+    replacement: 'return object.mask ?? 0;',
+  },
+  {
+    id: 'w2l3s2.obj-rotate-z-maps-y',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.17 prop:37.2.-1.*.17 prop:65.-1.*.1.2.-1.*.17 object.rotate_z writes/reads rotateY instead of rotateZ',
+    target: "const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateY' : 'rotateZ';",
+    replacement:
+      "const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateY' : 'rotateY';",
+  },
+  {
+    id: 'w2l3s2.obj-clip-use-unnormalized',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:65.-1.*.1.2.-1.*.18 prop:49.-1.*.2.-1.*.18 object.clip_use stores raw value instead of Boolean normalization',
+    target: 'const next = index === 0 ? Number(Boolean(value)) : Number(value) | 0;',
+    replacement: 'const next = index === 0 ? Number(value) | 0 : Number(value) | 0;',
+  },
+  {
+    id: 'w2l3s2.obj-clip-index-shift',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'prop:38.2.-1.*.19 object.clip left bound addresses clip[2] instead of clip[1]',
+    target: 'const index = property - 18;',
+    replacement: 'const index = property - 17;',
+  },
+  {
+    id: 'w2l3s2.obj-layer-maps-pattern',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.2 prop:49.-1.*.2.-1.*.2 prop:65.-1.*.0.-1.*.2.-1.*.2 prop:65.2.2.-1.*.2 object.layer writes/reads pattern instead of layer',
+    target: ": property === 2\n        ? 'layer'",
+    replacement: ": property === 2\n        ? 'pattern'",
+  },
+  {
+    id: 'w2l3s2.obj-clip-right-excluded',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.21 object.clip right bound (property 21) falls through as unhandled',
+    target: 'if (property !== undefined && property >= 18 && property <= 22) {',
+    replacement: 'if (property !== undefined && property >= 18 && property <= 20) {',
+  },
+  {
+    id: 'w2l3s2.obj-color-rate-negative-unclamped',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.23 prop:37.2.-1.*.23 object.color_rate accepts negative values instead of clamping to zero',
+    target:
+      'const next = Math.min(255, Math.max(0, Number(value) | 0));\n      if ((cp.colorRate ?? 0) !== next)',
+    replacement:
+      'const next = Math.min(255, Number(value) | 0);\n      if ((cp.colorRate ?? 0) !== next)',
+  },
+  {
+    id: 'w2l3s2.obj-color-mono-maps-bright',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'prop:49.-1.*.2.-1.*.28 object.color mono property writes/reads the bright slot',
+    target: "28: 'mono',",
+    replacement: "28: 'bright',",
+  },
+  {
+    id: 'w2l3s2.obj-color-bright-maps-mono',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'prop:49.-1.*.2.-1.*.30 object.color bright property writes/reads the mono slot',
+    target: "30: 'bright',",
+    replacement: "30: 'mono',",
+  },
+  {
+    id: 'w2l3s2.obj-color-dark-maps-bright',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'prop:49.-1.*.2.-1.*.31 object.color dark property writes/reads the bright slot',
+    target: "31: 'dark',",
+    replacement: "31: 'bright',",
+  },
+  {
+    id: 'w2l3s2.obj-x-maps-y',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.3 prop:37.2.-1.*.3 prop:65.0.-1.*.2.-1.*.3 prop:65.1.2.-1.*.3 prop:65.-1.*.2.2.-1.*.3 prop:65.-1.*.1.2.-1.*.3 object.x writes/reads y instead of x',
+    target: ": property === 3\n          ? 'x'",
+    replacement: ": property === 3\n          ? 'y'",
+  },
+  {
+    id: 'w2l3s2.obj-y-maps-x',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.4 prop:49.-1.*.2.-1.*.4 prop:65.1.2.-1.*.4 prop:65.-1.*.2.2.-1.*.4 prop:65.-1.*.1.2.-1.*.4 object.y writes/reads x instead of y',
+    target: ": property === 4\n            ? 'y'",
+    replacement: ": property === 4\n            ? 'x'",
+  },
+  {
+    id: 'w2l3s2.obj-x-rep-bound-off-by-one',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.54.-1.* prop:49.-1.*.2.-1.*.54.-1.* prop:65.1.2.-1.*.54.-1.* object.x_rep bound allows index == length and expands the vector',
+    target: 'if (value !== undefined && offsets && index >= 0 && index < offsets.length) {',
+    replacement: 'if (value !== undefined && offsets && index >= 0 && index <= offsets.length) {',
+  },
+  {
+    id: 'w2l3s2.obj-order-drops-write',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:65.-1.*.0.-1.*.2.-1.*.55 prop:65.1.2.-1.*.55 object.order write stores zero instead of the value',
+    target: 'object.order = Number(value) | 0;',
+    replacement: 'object.order = 0;',
+  },
+  {
+    id: 'w2l3s2.obj-wipe-copy-inverted',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.56 prop:37.2.-1.*.56 prop:65.-1.*.0.-1.*.2.-1.*.56 prop:65.1.2.-1.*.56 prop:65.2.2.-1.*.56 object.wipe_copy stores the inverse boolean',
+    target: 'object.wipeCopy = Boolean(value);',
+    replacement: 'object.wipeCopy = !Boolean(value);',
+  },
+  {
+    id: 'w2l3s2.obj-center-x-writes-y',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'prop:38.2.-1.*.6 object.center_x stores the y axis instead of x',
+    target: 'object.center = property === 6 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.center = property === 6 ? [cur[0], next] : [cur[0], next];',
+  },
+  {
+    id: 'w2l3s2.obj-y-rep-axis-swap',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:49.-1.*.2.-1.*.63.-1.* prop:38.2.-1.*.63.-1.* object.y_rep axes swaps y to x',
+    target: "const axis = property === 54 ? 'x' : property === 63 ? 'y' : 'z';",
+    replacement: "const axis = property === 54 ? 'x' : property === 63 ? 'x' : 'z';",
+  },
+  {
+    id: 'w2l3s2.obj-center-rep-x-dropped',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:37.2.-1.*.9 prop:38.2.-1.*.9 object.center_rep_x property falls through as unhandled',
+    target: 'if (property === 9 || property === 10) {',
+    replacement: 'if (property === 10) {',
+  },
 ];

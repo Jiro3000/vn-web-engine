@@ -1066,3 +1066,333 @@ test('property flag views (prop:31.-1.* prop:32.-1.* prop:32.3.-1.* prop:65.7.-1
   assert.equal(prop(player, [65, 7, -1, 3]), 5, 'excall.f restored from snapshot');
   assert.equal(player.excallAllocated, false, 'story load frees EXCALL partition');
 });
+
+// Wave 2 Lane 3 slice 2: stage.object / excall.stage.object property coverage
+// across main front/back and EXCALL front/back paths, sublists (f[], tr_rep,
+// x_rep, y_rep) and nested child/grandchild objects.
+async function objectInteractionPlayer() {
+  const ctx = makePlayer();
+  const {player} = ctx;
+  assert.equal(await cmd(player, [65, 4]), 0, 'EXCALL allocation');
+  assert.equal(await cmd(player, [65, 1, 2, -1, 6, 38], ['sprite_ef', 1, 10, 20]), 0);
+  assert.equal(await cmd(player, [65, 2, 2, -1, 6, 38], ['sprite_eb', 1, 10, 20]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 7, 38], ['child', 1, 30, 40]), 0);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 38], ['grand', 1, 50, 60]),
+    0,
+  );
+  return ctx;
+}
+
+async function allocateObjectSubLists(player) {
+  const bases = [
+    [38, 2, -1, 5],
+    [37, 2, -1, 5],
+    [65, 1, 2, -1, 6],
+    [65, 2, 2, -1, 6],
+  ];
+  for (const base of bases) {
+    assert.equal(await cmd(player, [...base, 111, 2], [4]), 0);
+    assert.equal(await cmd(player, [...base, 141, 2], [4]), 0);
+    assert.equal(await cmd(player, [...base, 54, 2], [4]), 0);
+    assert.equal(await cmd(player, [...base, 63, 2], [4]), 0);
+  }
+}
+
+test('stage/EXCALL object pattern/layer/x/y (prop:38.2.-1.*.1 prop:37.2.-1.*.1 prop:65.-1.*.1.2.-1.*.1 prop:38.2.-1.*.2 prop:49.-1.*.2.-1.*.2 prop:65.-1.*.0.-1.*.2.-1.*.2 prop:65.2.2.-1.*.2 prop:38.2.-1.*.3 prop:37.2.-1.*.3 prop:65.0.-1.*.2.-1.*.3 prop:65.1.2.-1.*.3 prop:65.-1.*.2.2.-1.*.3 prop:65.-1.*.1.2.-1.*.3 prop:38.2.-1.*.4 prop:49.-1.*.2.-1.*.4 prop:65.1.2.-1.*.4 prop:65.-1.*.2.2.-1.*.4 prop:65.-1.*.1.2.-1.*.4) compose front/back stage and EXCALL object state', async () => {
+  const {player} = await objectInteractionPlayer();
+  const mainFront = () => player.objects[0].get(5);
+  const mainBack = () => player.objects[1].get(5);
+  const excallFront = () => player.systemObjects.get(6);
+  const excallBack = () => player.systemBackObjects.get(6);
+
+  const patternCases = [
+    {path: [38, 2, -1, 5, 1], object: mainFront, value: 11},
+    {path: [37, 2, -1, 5, 1], object: mainBack, value: 22},
+    {path: [65, -1, 0, 1, 2, -1, 5, 1], object: mainFront, value: 33},
+    {path: [65, -1, 1, 1, 2, -1, 6, 1], object: excallFront, value: 44},
+  ];
+  for (const {path, object, value} of patternCases) {
+    assert.equal(prop(player, path, value), value);
+    const target = object();
+    assert.ok(target);
+    assert.equal(target.pattern, value);
+    assert.equal(target.layer ?? 0, 0);
+    assert.equal(prop(player, path), value);
+  }
+
+  const layerCases = [
+    {path: [38, 2, -1, 5, 2], object: mainFront, value: 55},
+    {path: [49, -1, 1, 2, -1, 5, 2], object: mainFront, value: 66},
+    {path: [65, -1, 1, 0, -1, 1, 2, -1, 6, 2], object: excallFront, value: 77},
+    {path: [65, 2, 2, -1, 6, 2], object: excallBack, value: 88},
+  ];
+  for (const {path, object, value} of layerCases) {
+    const beforePattern = object().pattern ?? 0;
+    assert.equal(prop(player, path, value), value);
+    assert.equal(object().layer, value);
+    assert.equal(object().pattern ?? 0, beforePattern);
+    assert.equal(prop(player, path), value);
+  }
+
+  const xCases = [
+    {path: [38, 2, -1, 5, 3], object: mainFront, value: 101},
+    {path: [37, 2, -1, 5, 3], object: mainBack, value: 102},
+    {path: [65, 0, -1, 1, 2, -1, 6, 3], object: excallFront, value: 103},
+    {path: [65, 1, 2, -1, 6, 3], object: excallFront, value: 104},
+    {path: [65, -1, 1, 2, 2, -1, 6, 3], object: excallBack, value: 105},
+    {path: [65, -1, 0, 1, 2, -1, 5, 3], object: mainFront, value: 106},
+  ];
+  for (const {path, object, value} of xCases) {
+    const beforeY = object().y ?? 0;
+    assert.equal(prop(player, path, value), value);
+    assert.equal(object().x, value);
+    assert.equal(object().y ?? 0, beforeY);
+    assert.equal(prop(player, path), value);
+  }
+
+  const yCases = [
+    {path: [38, 2, -1, 5, 4], object: mainFront, value: 201},
+    {path: [49, -1, 0, 2, -1, 5, 4], object: mainBack, value: 202},
+    {path: [49, -1, 1, 2, -1, 5, 4], object: mainFront, value: 203},
+    {path: [65, 1, 2, -1, 6, 4], object: excallFront, value: 204},
+    {path: [65, -1, 1, 2, 2, -1, 6, 4], object: excallBack, value: 205},
+    {path: [65, -1, 1, 1, 2, -1, 6, 4], object: excallFront, value: 206},
+  ];
+  for (const {path, object, value} of yCases) {
+    const beforeX = object().x ?? 0;
+    assert.equal(prop(player, path, value), value);
+    assert.equal(object().y, value);
+    assert.equal(object().x ?? 0, beforeX);
+    assert.equal(prop(player, path), value);
+  }
+});
+
+test('stage/EXCALL object wipe_copy/order/mask/rotateZ (prop:38.2.-1.*.56 prop:37.2.-1.*.56 prop:65.-1.*.0.-1.*.2.-1.*.56 prop:65.1.2.-1.*.56 prop:65.2.2.-1.*.56 prop:65.-1.*.0.-1.*.2.-1.*.55 prop:65.1.2.-1.*.55 prop:37.2.-1.*.145 prop:38.2.-1.*.145 prop:38.2.-1.*.17 prop:37.2.-1.*.17 prop:65.-1.*.1.2.-1.*.17) compose flag views and transform fields', async () => {
+  const {player} = await objectInteractionPlayer();
+  const mainFront = () => player.objects[0].get(5);
+  const mainBack = () => player.objects[1].get(5);
+  const excallFront = () => player.systemObjects.get(6);
+  const excallBack = () => player.systemBackObjects.get(6);
+
+  const wipeCases = [
+    {path: [38, 2, -1, 5, 56], object: mainFront},
+    {path: [37, 2, -1, 5, 56], object: mainBack},
+    {path: [65, -1, 1, 0, -1, 0, 2, -1, 6, 56], object: excallBack},
+    {path: [65, 1, 2, -1, 6, 56], object: excallFront},
+    {path: [65, 2, 2, -1, 6, 56], object: excallBack},
+  ];
+  for (const {path, object} of wipeCases) {
+    assert.equal(prop(player, path, 1), 1);
+    assert.equal(object().wipeCopy, true);
+    assert.equal(prop(player, path), 1);
+    assert.equal(prop(player, path, 0), 0);
+    assert.equal(object().wipeCopy, false);
+    assert.equal(prop(player, path), 0);
+  }
+
+  // Organic object default mask is -1 on both stage pages, then stores raw int32.
+  assert.equal(prop(player, [38, 2, -1, 5, 145]), -1);
+  assert.equal(prop(player, [37, 2, -1, 5, 145]), -1);
+  assert.equal(prop(player, [37, 2, -1, 5, 145], 7), 7);
+  assert.equal(mainBack().mask, 7);
+  assert.equal(prop(player, [37, 2, -1, 5, 145]), 7);
+  assert.equal(prop(player, [38, 2, -1, 5, 145], 9), 9);
+  assert.equal(mainFront().mask, 9);
+  assert.equal(prop(player, [38, 2, -1, 5, 145]), 9);
+
+  // order through both indexed EXCALL and explicit EXCALL front paths.
+  assert.equal(prop(player, [65, -1, 0, 0, -1, 1, 2, -1, 5, 55], 42), 42);
+  assert.equal(mainFront().order, 42);
+  assert.equal(prop(player, [65, -1, 0, 0, -1, 1, 2, -1, 5, 55]), 42);
+  assert.equal(prop(player, [65, 1, 2, -1, 6, 55], 43), 43);
+  assert.equal(excallFront().order, 43);
+  assert.equal(prop(player, [65, 1, 2, -1, 6, 55]), 43);
+
+  const rotateCases = [
+    {path: [38, 2, -1, 5, 17], object: mainFront, value: 31},
+    {path: [37, 2, -1, 5, 17], object: mainBack, value: 32},
+    {path: [65, -1, 1, 1, 2, -1, 6, 17], object: excallFront, value: 33},
+  ];
+  for (const {path, object, value} of rotateCases) {
+    assert.equal(prop(player, path, value), value);
+    assert.equal(object().rotateZ, value);
+    assert.equal(prop(player, path), value);
+  }
+});
+
+test('stage/EXCALL object scale/center/center_rep/clip/color/tonecurve/transparency (prop:38.2.-1.*.12 prop:37.2.-1.*.12 prop:38.2.-1.*.13 prop:37.2.-1.*.13 prop:38.2.-1.*.6 prop:37.2.-1.*.9 prop:38.2.-1.*.9 prop:37.2.-1.*.10 prop:38.2.-1.*.10 prop:38.2.-1.*.23 prop:37.2.-1.*.23 prop:49.-1.*.2.-1.*.28 prop:49.-1.*.2.-1.*.30 prop:49.-1.*.2.-1.*.31 prop:65.-1.*.1.2.-1.*.18 prop:49.-1.*.2.-1.*.18 prop:38.2.-1.*.19 prop:38.2.-1.*.21 prop:38.2.-1.*.109 prop:49.-1.*.2.-1.*.27) compose clamps, axes and color state', async () => {
+  const {player} = await objectInteractionPlayer();
+  const mainFront = () => player.objects[0].get(5);
+  const mainBack = () => player.objects[1].get(5);
+  const excallFront = () => player.systemObjects.get(6);
+
+  assert.equal(prop(player, [38, 2, -1, 5, 12], 1500), 1500);
+  assert.deepEqual(mainFront().scale, [1500, 1000]);
+  assert.equal(prop(player, [38, 2, -1, 5, 12]), 1500);
+  assert.equal(prop(player, [37, 2, -1, 5, 12], 1600), 1600);
+  assert.deepEqual(mainBack().scale, [1600, 1000]);
+  assert.equal(prop(player, [38, 2, -1, 5, 13], 500), 500);
+  assert.deepEqual(mainFront().scale, [1500, 500]);
+  assert.equal(prop(player, [37, 2, -1, 5, 13], 600), 600);
+  assert.deepEqual(mainBack().scale, [1600, 600]);
+
+  assert.equal(prop(player, [38, 2, -1, 5, 6], 123), 123);
+  assert.deepEqual(mainFront().center, [123, 0]);
+  assert.equal(prop(player, [38, 2, -1, 5, 6]), 123);
+  assert.equal(prop(player, [38, 2, -1, 5, 7], 456), 456);
+  assert.deepEqual(mainFront().center, [123, 456]);
+
+  assert.equal(prop(player, [37, 2, -1, 5, 9], 111), 111);
+  assert.deepEqual(mainBack().centerRep, [111, 0]);
+  assert.equal(prop(player, [38, 2, -1, 5, 9], 222), 222);
+  assert.deepEqual(mainFront().centerRep, [222, 0]);
+  assert.equal(prop(player, [37, 2, -1, 5, 10], 333), 333);
+  assert.deepEqual(mainBack().centerRep, [111, 333]);
+  assert.equal(prop(player, [38, 2, -1, 5, 10], 444), 444);
+  assert.deepEqual(mainFront().centerRep, [222, 444]);
+
+  for (const path of [
+    [38, 2, -1, 5, 23],
+    [37, 2, -1, 5, 23],
+  ]) {
+    const page = path[0] === 38 ? mainFront : mainBack;
+    assert.equal(prop(player, path), 0);
+    assert.equal(prop(player, path, 400), 255);
+    assert.equal(page().colorProps.colorRate, 255);
+    assert.equal(prop(player, path), 255);
+    assert.equal(prop(player, path, -10), 0);
+    assert.equal(page().colorProps.colorRate, 0);
+    assert.equal(prop(player, path), 0);
+    assert.equal(prop(player, path, 123), 123);
+    assert.equal(page().colorProps.colorRate, 123);
+  }
+
+  assert.equal(prop(player, [49, -1, 0, 2, -1, 5, 28], 77), 77);
+  assert.equal(mainBack().colorProps.mono, 77);
+  assert.equal(prop(player, [49, -1, 0, 2, -1, 5, 30], 88), 88);
+  assert.equal(mainBack().colorProps.bright, 88);
+  assert.equal(prop(player, [49, -1, 0, 2, -1, 5, 28]), 77);
+  assert.equal(prop(player, [49, -1, 0, 2, -1, 5, 31], 99), 99);
+  assert.equal(mainBack().colorProps.dark, 99);
+  assert.equal(prop(player, [49, -1, 0, 2, -1, 5, 30]), 88);
+
+  const clipCases = [
+    {path: [65, -1, 0, 1, 2, -1, 5, 18], object: mainFront},
+    {path: [65, -1, 1, 1, 2, -1, 6, 18], object: excallFront},
+    {path: [49, -1, 0, 2, -1, 5, 18], object: mainBack},
+    {path: [49, -1, 1, 2, -1, 5, 18], object: mainFront},
+  ];
+  for (const {path, object} of clipCases) {
+    assert.equal(prop(player, path, 5), 1);
+    assert.equal(object().clip[0], 1);
+    assert.equal(prop(player, path), 1);
+    assert.equal(prop(player, path, 0), 0);
+    assert.equal(object().clip[0], 0);
+    assert.equal(prop(player, path), 0);
+  }
+  assert.equal(prop(player, [38, 2, -1, 5, 19], 321), 321);
+  assert.equal(mainFront().clip[1], 321);
+  assert.equal(prop(player, [38, 2, -1, 5, 19]), 321);
+  assert.equal(prop(player, [38, 2, -1, 5, 21], 654), 654);
+  assert.equal(mainFront().clip[3], 654);
+  assert.equal(prop(player, [38, 2, -1, 5, 21]), 654);
+
+  assert.equal(prop(player, [38, 2, -1, 5, 109]), -1);
+  assert.equal(prop(player, [38, 2, -1, 5, 109], 4567), 4567);
+  assert.equal(mainFront().tonecurveNo, 4567);
+  assert.equal(prop(player, [38, 2, -1, 5, 109]), 4567);
+
+  for (const path of [
+    [49, -1, 0, 2, -1, 5, 27],
+    [49, -1, 1, 2, -1, 5, 27],
+  ]) {
+    const page = path[2] === 0 ? mainBack : mainFront;
+    assert.equal(prop(player, path), 255);
+    assert.equal(prop(player, path, 300), 255);
+    assert.equal(page().transparency, 255);
+    assert.equal(prop(player, path, -5), 0);
+    assert.equal(page().transparency, 0);
+    assert.equal(prop(player, path, 128), 128);
+    assert.equal(page().transparency, 128);
+    assert.equal(prop(player, path), 128);
+  }
+});
+
+test('stage/EXCALL object f[]/tr_rep/x_rep/y_rep sublists (prop:38.2.-1.*.111.-1.* prop:65.-1.*.1.2.-1.*.111.-1.* prop:65.-1.*.2.2.-1.*.111.-1.* prop:38.2.-1.*.141.-1.* prop:38.2.-1.*.54.-1.* prop:49.-1.*.2.-1.*.54.-1.* prop:65.1.2.-1.*.54.-1.* prop:49.-1.*.2.-1.*.63.-1.* prop:38.2.-1.*.63.-1.*) compose allocation, bounds and per-axis storage', async () => {
+  const {player} = await objectInteractionPlayer();
+  await allocateObjectSubLists(player);
+  const mainFront = () => player.objects[0].get(5);
+  const mainBack = () => player.objects[1].get(5);
+  const excallFront = () => player.systemObjects.get(6);
+  const excallBack = () => player.systemBackObjects.get(6);
+
+  const flagsCases = [
+    {path: [38, 2, -1, 5, 111, -1, 0], object: mainFront, index: 0, value: 31},
+    {path: [65, -1, 0, 1, 2, -1, 5, 111, -1, 1], object: mainFront, index: 1, value: 32},
+    {path: [65, -1, 1, 1, 2, -1, 6, 111, -1, 2], object: excallFront, index: 2, value: 33},
+    {path: [65, -1, 0, 2, 2, -1, 5, 111, -1, 0], object: mainBack, index: 0, value: 34},
+    {path: [65, -1, 1, 2, 2, -1, 6, 111, -1, 1], object: excallBack, index: 1, value: 35},
+  ];
+  for (const {path, object, index, value} of flagsCases) {
+    assert.equal(prop(player, path, value), value);
+    assert.equal(object().flags[index], value);
+    assert.equal(prop(player, path), value);
+    const outOfBounds = [...path.slice(0, -1), 4];
+    assert.equal(prop(player, outOfBounds, 9), 0, 'f[] bounds rejects index == length');
+    assert.equal(object().flags.length, 4);
+    assert.equal(prop(player, outOfBounds), 0);
+  }
+
+  assert.equal(prop(player, [38, 2, -1, 5, 141, -1, 0]), 255);
+  assert.equal(prop(player, [38, 2, -1, 5, 141, -1, 0], 321), 321);
+  assert.equal(mainFront().trOffsets[0], 321);
+  assert.equal(prop(player, [38, 2, -1, 5, 141, -1, 0]), 321);
+  assert.equal(prop(player, [38, 2, -1, 5, 141, -1, 4], 9), 0);
+  assert.equal(mainFront().trOffsets.length, 4);
+  assert.equal(prop(player, [38, 2, -1, 5, 141, -1, 4]), 0);
+
+  const xCases = [
+    {path: [38, 2, -1, 5, 54, -1, 0], object: mainFront, index: 0, value: 51},
+    {path: [49, -1, 0, 2, -1, 5, 54, -1, 1], object: mainBack, index: 1, value: 52},
+    {path: [49, -1, 1, 2, -1, 5, 54, -1, 2], object: mainFront, index: 2, value: 53},
+    {path: [65, 1, 2, -1, 6, 54, -1, 0], object: excallFront, index: 0, value: 54},
+  ];
+  for (const {path, object, index, value} of xCases) {
+    assert.equal(prop(player, path, value), value);
+    assert.equal(object().positionOffsets.x[index], value);
+    assert.equal(prop(player, path), value);
+    const outOfBounds = [...path.slice(0, -1), 4];
+    assert.equal(prop(player, outOfBounds, 9), 0);
+    assert.equal(object().positionOffsets.x.length, 4);
+  }
+
+  const yCases = [
+    {path: [49, -1, 0, 2, -1, 5, 63, -1, 0], object: mainBack, index: 0, value: 61},
+    {path: [49, -1, 1, 2, -1, 5, 63, -1, 1], object: mainFront, index: 1, value: 62},
+    {path: [38, 2, -1, 5, 63, -1, 2], object: mainFront, index: 2, value: 63},
+  ];
+  for (const {path, object, index, value} of yCases) {
+    assert.equal(prop(player, path, value), value);
+    assert.equal(object().positionOffsets.y[index], value);
+    assert.equal(prop(player, path), value);
+  }
+});
+
+test('nested stage child/grandchild properties (prop:38.2.-1.*.93.-1.*.23 prop:38.2.-1.*.93.-1.*.93.-1.*.9) compose restore and clamping', async () => {
+  const {player} = await objectInteractionPlayer();
+  const parent = player.objects[0].get(5);
+  const child = parent.children.get(7);
+  assert.ok(child);
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 7, 23], 300), 255);
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 7, 23]), 255);
+  assert.equal(child.colorProps.colorRate, 255);
+
+  const grand = child.children.get(8);
+  assert.ok(grand);
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 9], 777), 777);
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 9]), 777);
+  assert.equal(grand.centerRep[0], 777);
+  assert.equal(prop(player, [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 10], 888), 888);
+  assert.deepEqual(grand.centerRep, [777, 888]);
+});
