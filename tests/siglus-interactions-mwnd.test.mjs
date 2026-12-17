@@ -2,29 +2,48 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readSiglusBgmTable, SiglusAudio} from '../dist/engines/siglus/audio.js';
 import {
+  executeSiglusMsgbkCommand,
+  siglusMessageBackSaveInterval,
+  siglusShouldCaptureHistoryPoint,
+} from '../dist/engines/siglus/backlog-state.js';
+import {
+  joypadDirectionConsume,
+  joypadDirectionState,
+  joypadModeActive,
+  joypadShortcut,
+} from '../dist/engines/siglus/cursor-shortcuts.js';
+import {
   computeColorMatrix,
   parseButtonActionStates,
   parseButtonSe,
   parseEmojiTable,
+  parseIconConfig,
   parseNumbers,
 } from '../dist/engines/siglus/mwnd.js';
 import {SiglusDisplay} from '../dist/engines/siglus/display.js';
+import {siglusUpdateWaitIcon} from '../dist/engines/siglus/display-mwnd.js';
 import {siglusPrepareFonts} from '../dist/engines/siglus/display-message-flow.js';
 import {
   siglusDisplayPrepare,
+  siglusDisplayPrepareWakuLayers,
   siglusDisplayTableColor,
 } from '../dist/engines/siglus/display-message-text.js';
+import {siglusShowHistory} from '../dist/engines/siglus/display-ui.js';
 import {
   measureSiglusFlick,
   SiglusFlickSampler,
   siglusFlickScene,
 } from '../dist/engines/siglus/flick.js';
 import {siglusFrameActionState} from '../dist/engines/siglus/frame-actions.js';
+import {resolveSiglusJoypadControlMode} from '../dist/engines/siglus/input-state.js';
 import {emptyDrawObject} from '../dist/engines/siglus/object-events.js';
 import {SiglusJoypad} from '../dist/engines/siglus/joypad.js';
+import {openSiglusGame} from '../dist/engines/siglus/player-bootstrap.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {siglusEffectProperty} from '../dist/engines/siglus/screen-effects.js';
 import {siglusInitDefaults, systemOptions} from '../dist/engines/siglus/syscom-state.js';
+import {xorCycle} from '../dist/formats/siglus/compression.js';
+import {configXor} from '../dist/formats/siglus/tables.js';
 import {MemoryStore} from '../dist/platform/store.js';
 
 /**
@@ -2082,4 +2101,771 @@ test('Gameexe FONT_FILE.CNT and FONT_FILE.NNN.NAME (gameexe:FONT_FILE.CNT gameex
     'FONT_FILE.000.NAME': '"font0.ttf"',
   });
   assert.equal(invalid.loadedFonts.length, 0, 'CNT>256 fails validator and retains preset 0');
+});
+
+// --- Lane 2 slice 4 targets ------------------------------------------------
+
+function mwndByteSource(bytes) {
+  return {
+    size: bytes.byteLength,
+    read: async (offset, length) => bytes.subarray(offset, offset + length),
+  };
+}
+
+function mwndGameexeContainer(text) {
+  const plain = Buffer.from(text, 'utf16le');
+  const stream = [];
+  for (let i = 0; i < plain.length; i += 8) stream.push(0xff, ...plain.subarray(i, i + 8));
+  const lz = new Uint8Array(8 + stream.length);
+  const lzView = new DataView(lz.buffer);
+  lzView.setUint32(0, lz.length, true);
+  lzView.setUint32(4, plain.length, true);
+  lz.set(stream, 8);
+  const container = new Uint8Array(8 + lz.length);
+  container.set(lz, 8);
+  xorCycle(container.subarray(8), configXor);
+  return container;
+}
+
+function mwndMinimalScenePack() {
+  const header = new Uint8Array(92);
+  new DataView(header.buffer).setUint32(0, 92, true);
+  return header;
+}
+
+test('Gameexe GAMENAME and GAMEID (gameexe:GAMENAME gameexe:GAMEID) open a real Gameexe container and feed player bootstrap defaults', async () => {
+  const sceneBytes = mwndMinimalScenePack();
+  const configBytes = mwndGameexeContainer(
+    '#GAMENAME="Ｂｏｏｔ　Ｇａｍｅ"\r\n#GAMEID="boot-24"\r\n#SCREEN_SIZE=1280,720\r\n#CONFIG.WINDOW_MODE=1\r\n',
+  );
+  const files = new Map([
+    ['scene.pck', mwndByteSource(sceneBytes)],
+    ['gameexe.dat', mwndByteSource(configBytes)],
+  ]);
+  const game = await openSiglusGame(files);
+  assert.equal(game.title, 'Boot Game', 'gameexe:GAMENAME quote extraction + NFKC normalization');
+  assert.equal(game.gameId, 'boot-24', 'gameexe:GAMEID quote extraction');
+  assert.equal(game.config.get('GAMENAME'), '"Ｂｏｏｔ　Ｇａｍｅ"');
+  assert.equal(game.config.get('GAMEID'), '"boot-24"');
+  assert.equal(
+    siglusInitDefaults(game.config).fullscreen,
+    true,
+    'opened Gameexe config feeds the syscom defaults consumer',
+  );
+  const hash = await crypto.subtle.digest('SHA-256', sceneBytes);
+  const expectedSaveKey =
+    'siglus:' + Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+  assert.equal(game.saveKey, expectedSaveKey);
+  const fallback = await openSiglusGame(
+    new Map([
+      ['scene.pck', mwndByteSource(sceneBytes)],
+      ['gameexe.dat', mwndByteSource(mwndGameexeContainer('#SCREEN_SIZE=1280,720\r\n'))],
+    ]),
+  );
+  assert.equal(fallback.title, 'SiglusEngine', 'absent gameexe:GAMENAME falls back');
+  assert.equal(fallback.gameId, undefined, 'absent gameexe:GAMEID stays undefined');
+});
+
+test('Gameexe ICON.CNT and ICON.NNN.* (gameexe:ICON.CNT gameexe:ICON.NNN.FILE gameexe:ICON.NNN.SPEED gameexe:ICON.NNN.CNT) prepare wait-icon frames and drive display wait-icon cycling', async () => {
+  const config = new Map([
+    ['ICON.CNT', '0'],
+    ['ICON.002.FILE', '"wait"'],
+    ['ICON.002.SPEED', '55'],
+    ['ICON.002.CNT', '2'],
+    ['ICON.004.FILE', '""'],
+    ['ICON.004.SPEED', '0'],
+    ['ICON.004.CNT', '0'],
+    ['WAKU.000.ICON_NO', '2'],
+  ]);
+  assert.deepEqual(
+    parseIconConfig(config, 2),
+    {index: 2, file: 'wait', speed: 55, count: 2},
+    'gameexe:ICON.NNN.FILE strips quotes while ICON.CNT=0 bounds nothing',
+  );
+  assert.deepEqual(
+    parseIconConfig(config, 4),
+    {index: 4, file: undefined, speed: 120, count: 1},
+    'gameexe:ICON.NNN.SPEED<=0 retains 120 and ICON.NNN.CNT<=0 retains 1',
+  );
+  assert.deepEqual(
+    parseIconConfig(
+      new Map([
+        ['ICON.CNT', '0'],
+        ['ICON.007.FILE', '"wait"'],
+        ['ICON.007.SPEED', '0'],
+        ['ICON.007.CNT', '0'],
+      ]),
+      7,
+    ),
+    {index: 7, file: 'wait', speed: 120, count: 1},
+    'ICON.CNT=0 must not bound parseIconConfig index lookup',
+  );
+  const graphicCalls = [];
+  const appended = [];
+  const state = {
+    config,
+    files: new Map([['g00/wait.g00', {}]]),
+    signal: new AbortController().signal,
+    width: 800,
+    height: 600,
+    message: {hidden: false, style: {}, prepend() {}, append(node) { appended.push(node); }},
+    frameIndex: 0,
+    mwndLayout: {windowSize: [800, 600]},
+    textMetrics: {x: 0, y: 0, width: 400, rows: 1, spacing: 0, lineSpace: 0, rubySize: 10, rubySpace: 2},
+    messageTextSize: 38,
+    textMode: 'dom',
+    node: (frame) => ({
+      style: {},
+      dataset: {},
+      width: frame.width,
+      height: frame.height,
+      isConnected: true,
+      getContext: () => ({clearRect() {}, drawImage() {}}),
+      append() {},
+      remove() {
+        this.removed = true;
+      },
+    }),
+    graphic: async (name, cut = 0) => {
+      graphicCalls.push([name, cut]);
+      return {
+        name,
+        cut,
+        width: 10,
+        height: 8,
+        x: 0,
+        y: 0,
+        centerX: 0,
+        centerY: 0,
+        image: {},
+      };
+    },
+    resource: async () => ({count: 8}),
+  };
+  await siglusDisplayPrepareWakuLayers(state);
+  const icon = state.waitIcons.get(2);
+  assert.ok(icon, 'ICON.NNN.FILE loads the icon into display waitIcons');
+  assert.equal(icon.config.speed, 55);
+  assert.equal(icon.config.count, 2);
+  assert.deepEqual(
+    graphicCalls,
+    [
+      ['wait', 0],
+      ['wait', 1],
+    ],
+    'ICON.NNN.CNT clamps frame decode count against the G00 resource count',
+  );
+  assert.equal(state.wakuAssets.get(0).config.iconNo, 2);
+  siglusUpdateWaitIcon(state, true, true);
+  assert.equal(state.waitIconElement?.dataset?.siglusWaitIcon, '2');
+  assert.equal(appended.length, 1, 'wait icon canvas appended to the message window');
+  assert.ok(state.waitIconTimer !== undefined, 'multi-frame icon speed/count arms the cycle timer');
+  siglusUpdateWaitIcon(state, false);
+  assert.equal(state.waitIconElement, undefined, 'hide removes the wait icon element');
+  assert.equal(state.waitIconTimer, undefined, 'hide clears the cycle timer');
+});
+
+function mwndShortcutState(configEntries, overrides = {}) {
+  return {
+    game: {config: new Map(configEntries)},
+    display: {
+      stage: {style: {cursor: ''}},
+      virtualKeyState: () => 0,
+      isShortcutKeyDisabled: () => false,
+    },
+    joypad: {active: false, state: () => 0, consumeHold: () => 0},
+    shortcutDisabled: false,
+    joypadModeOverride: -1,
+    excallJoypadModeOverride: -1,
+    systemCallActive: false,
+    historyOpen: false,
+    ...overrides,
+  };
+}
+
+test('Gameexe JOYPAD.MSGBK_ALLOW_JOYPAD_MODE and MSGBK direction modes (gameexe:JOYPAD.MSGBK_ALLOW_JOYPAD_MODE gameexe:JOYPAD.MSGBK_DPAD_CONTROL_MODE gameexe:JOYPAD.MSGBK_LEFT_STICK_CONTROL_MODE) drive joypad mode and direction dispatch', () => {
+  const allow = (entries, overrides = {}) =>
+    joypadModeActive(
+      mwndShortcutState(entries, {
+        joypad: {active: true, state: () => 0, consumeHold: () => 0},
+        ...overrides,
+      }),
+    );
+  assert.equal(
+    allow(
+      [
+        ['JOYPAD.ALLOW_JOYPAD_MODE', '1'],
+        ['JOYPAD.MSGBK_ALLOW_JOYPAD_MODE', '-1'],
+      ],
+      {historyOpen: true},
+    ),
+    true,
+    'history MSGBK_ALLOW=-1 defers to JOYPAD.ALLOW_JOYPAD_MODE',
+  );
+  assert.equal(
+    allow(
+      [
+        ['JOYPAD.ALLOW_JOYPAD_MODE', '1'],
+        ['JOYPAD.MSGBK_ALLOW_JOYPAD_MODE', '0'],
+      ],
+      {historyOpen: true},
+    ),
+    false,
+    'history MSGBK_ALLOW=0 disables',
+  );
+  assert.equal(
+    allow(
+      [
+        ['JOYPAD.ALLOW_JOYPAD_MODE', '0'],
+        ['JOYPAD.MSGBK_ALLOW_JOYPAD_MODE', '1'],
+      ],
+      {historyOpen: true},
+    ),
+    true,
+    'history MSGBK_ALLOW=1 enables',
+  );
+  assert.equal(
+    allow(
+      [
+        ['JOYPAD.ALLOW_JOYPAD_MODE', '1'],
+        ['JOYPAD.MSGBK_ALLOW_JOYPAD_MODE', '0abc'],
+      ],
+      {historyOpen: true},
+    ),
+    false,
+    'MSGBK_ALLOW uses %d digit-prefix grammar (0abc is disabled)',
+  );
+  assert.equal(
+    allow(
+      [
+        ['JOYPAD.ALLOW_JOYPAD_MODE', '0'],
+        ['JOYPAD.MSGBK_ALLOW_JOYPAD_MODE', '1'],
+      ],
+      {systemCallActive: true},
+    ),
+    false,
+    'EXCALL ignores the history MSGBK_ALLOW override',
+  );
+
+  const directionConfig = new Map([
+    ['JOYPAD.DPAD_CONTROL_MODE', '1'],
+    ['JOYPAD.LEFT_STICK_CONTROL_MODE', '2'],
+    ['JOYPAD.MSGBK_DPAD_CONTROL_MODE', '2'],
+    ['JOYPAD.MSGBK_LEFT_STICK_CONTROL_MODE', '0'],
+  ]);
+  assert.equal(
+    resolveSiglusJoypadControlMode(directionConfig, 'DPAD_CONTROL_MODE', true, false),
+    2,
+    'history MSGBK_DPAD_CONTROL_MODE=2 disables the d-pad',
+  );
+  assert.equal(
+    resolveSiglusJoypadControlMode(directionConfig, 'LEFT_STICK_CONTROL_MODE', true, false),
+    1,
+    'history MSGBK_LEFT_STICK_CONTROL_MODE=0 is rewritten to 1',
+  );
+  assert.equal(
+    resolveSiglusJoypadControlMode(directionConfig, 'DPAD_CONTROL_MODE', true, true),
+    1,
+    'EXCALL bypasses MSGBK_DPAD_CONTROL_MODE',
+  );
+  assert.equal(
+    resolveSiglusJoypadControlMode(directionConfig, 'LEFT_STICK_CONTROL_MODE', true, true),
+    2,
+    'EXCALL bypasses MSGBK_LEFT_STICK_CONTROL_MODE',
+  );
+  assert.equal(resolveSiglusJoypadControlMode(new Map(), 'DPAD_CONTROL_MODE', true, false), 1);
+
+  const joypad = new SiglusJoypad();
+  const pad = {
+    mapping: 'standard',
+    axes: [0, -0.8, 0, 0],
+    buttons: Array.from({length: 16}, () => ({pressed: false, value: 0})),
+  };
+  pad.buttons[12] = {pressed: true, value: 1};
+  joypad.sample(pad);
+  assert.equal(joypad.state(0, 6), 1, 'real SiglusJoypad holds d-pad up');
+  assert.equal(joypad.state(16, 6), 1, 'real SiglusJoypad holds left stick up');
+  const hist = mwndShortcutState(directionConfig, {historyOpen: true, joypad});
+  assert.equal(
+    joypadDirectionState(hist, 0, 6),
+    1,
+    'history stick mode 0 stays active while d-pad mode 2 is disabled',
+  );
+  const consumed = [];
+  const consumeState = mwndShortcutState(
+    [
+      ['JOYPAD.DPAD_CONTROL_MODE', '1'],
+      ['JOYPAD.LEFT_STICK_CONTROL_MODE', '2'],
+    ],
+    {
+      joypad: {
+        active: true,
+        state: () => 0,
+        consumeHold: (code) => {
+          consumed.push(code);
+          return code === 0 ? 1 : 0;
+        },
+      },
+    },
+  );
+  assert.equal(joypadDirectionConsume(consumeState, 0), 1);
+  assert.deepEqual(consumed, [0], 'disabled stick is not probed by consume');
+});
+
+function mwndFakeGamepad(pressedCodes = [], axes = [0, 0, 0, 0]) {
+  const standardButtons = [12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 9, 8];
+  const buttons = Array.from({length: 16}, () => ({pressed: false, value: 0}));
+  for (const code of pressedCodes) {
+    const buttonIndex = standardButtons[code];
+    if (buttonIndex !== undefined) buttons[buttonIndex] = {pressed: true, value: 1};
+  }
+  return {mapping: 'standard', buttons, axes};
+}
+
+test('Gameexe JOYPAD.SHORTCUT.CNT/NNN.KEY/NNN.COND/NNN.SCENE (gameexe:JOYPAD.SHORTCUT.CNT gameexe:JOYPAD.SHORTCUT.NNN.KEY gameexe:JOYPAD.SHORTCUT.NNN.COND gameexe:JOYPAD.SHORTCUT.NNN.SCENE) resolve joypad shortcuts and feed Player.pollPageShortcuts', () => {
+  const entries = [
+    ['JOYPAD.SHORTCUT.CNT', '2'],
+    ['JOYPAD.SHORTCUT.000.KEY', '4'],
+    ['JOYPAD.SHORTCUT.000.COND', '0'],
+    ['JOYPAD.SHORTCUT.000.SCENE', '"pad_press"'],
+    ['JOYPAD.SHORTCUT.001.KEY', '6'],
+    ['JOYPAD.SHORTCUT.001.COND', '1'],
+    ['JOYPAD.SHORTCUT.001.SCENE', '"pad_click"'],
+  ];
+  const joypad = new SiglusJoypad();
+  joypad.sample(mwndFakeGamepad([4]));
+  assert.equal(joypad.state(4, 1), 1, 'COND=0 sees press edge');
+  const state = mwndShortcutState(entries, {joypad});
+  assert.equal(joypadShortcut(state), 'JOYPAD.SHORTCUT.000.SCENE');
+  joypad.sample(mwndFakeGamepad([6]));
+  joypad.sample(mwndFakeGamepad([]));
+  assert.equal(joypad.state(6, 5), 1, 'COND=1 sees release/click edge');
+  assert.equal(joypadShortcut(state), 'JOYPAD.SHORTCUT.001.SCENE');
+
+  const skipped = mwndShortcutState(
+    [
+      ['JOYPAD.SHORTCUT.CNT', '1'],
+      ['JOYPAD.SHORTCUT.000.KEY', '4'],
+      ['JOYPAD.SHORTCUT.000.COND', '2'],
+      ['JOYPAD.SHORTCUT.000.SCENE', '"skipped"'],
+    ],
+    {joypad: {active: true, state: () => 1, consumeHold: () => 0}},
+  );
+  assert.equal(joypadShortcut(skipped), undefined, 'COND other than 0/1 skipped');
+
+  const edgeKey = mwndShortcutState(
+    [
+      ['JOYPAD.SHORTCUT.CNT', '1'],
+      ['JOYPAD.SHORTCUT.000.KEY', '255'],
+      ['JOYPAD.SHORTCUT.000.COND', '0'],
+      ['JOYPAD.SHORTCUT.000.SCENE', '"edge"'],
+    ],
+    {
+      joypad: {
+        active: true,
+        state: (button, op) => (button === 255 && op === 1 ? 1 : 0),
+        consumeHold: () => 0,
+      },
+    },
+  );
+  assert.equal(
+    joypadShortcut(edgeKey),
+    'JOYPAD.SHORTCUT.000.SCENE',
+    'KEY=255 is inside the unsigned <=0xff bound',
+  );
+  const key256 = mwndShortcutState(
+    [
+      ['JOYPAD.SHORTCUT.CNT', '1'],
+      ['JOYPAD.SHORTCUT.000.KEY', '256'],
+      ['JOYPAD.SHORTCUT.000.COND', '0'],
+      ['JOYPAD.SHORTCUT.000.SCENE', '"past"'],
+    ],
+    {joypad: {active: true, state: () => 1, consumeHold: () => 0}},
+  );
+  assert.equal(joypadShortcut(key256), undefined, 'KEY>0xff is skipped');
+
+  const overRange = mwndShortcutState(
+    [
+      ['JOYPAD.SHORTCUT.CNT', '300'],
+      ['JOYPAD.SHORTCUT.000.KEY', '4'],
+      ['JOYPAD.SHORTCUT.000.COND', '0'],
+      ['JOYPAD.SHORTCUT.000.SCENE', '"never"'],
+    ],
+    {joypad: {active: true, state: () => 1, consumeHold: () => 0}},
+  );
+  assert.equal(
+    joypadShortcut(overRange),
+    undefined,
+    'gameexe:JOYPAD.SHORTCUT.CNT>256 retains preset 0 and scans nothing',
+  );
+  const emptyScene = mwndShortcutState(
+    [
+      ['JOYPAD.SHORTCUT.CNT', '1'],
+      ['JOYPAD.SHORTCUT.000.KEY', '4'],
+      ['JOYPAD.SHORTCUT.000.COND', '0'],
+      ['JOYPAD.SHORTCUT.000.SCENE', '""'],
+    ],
+    {joypad: {active: true, state: () => 1, consumeHold: () => 0}},
+  );
+  assert.equal(joypadShortcut(emptyScene), undefined, 'empty SCENE string never fires');
+
+  const {player} = makePlayer(Object.fromEntries(entries));
+  const playerPad = new SiglusJoypad();
+  playerPad.sample(mwndFakeGamepad([4]));
+  player.joypad = playerPad;
+  player.waitingForPage = true;
+  player.sampleJoypad = () => {};
+  const waits = [];
+  player.wait = (value) => waits.push(value);
+  SiglusPlayer.prototype.pollPageShortcuts.call(player);
+  assert.equal(player.pendingSystemShortcut, 'JOYPAD.SHORTCUT.000.SCENE');
+  assert.deepEqual(waits, [7]);
+});
+
+test('Gameexe FRAME_ACTION_CH.CNT (gameexe:FRAME_ACTION_CH.CNT) leaves object frame_action_ch allocation dynamic through resize, shrink purge and save/restore', async () => {
+  const {player} = makePlayer({'FRAME_ACTION_CH.CNT': '0'});
+  const countPath = [38, 2, -1, 5, 115, 2];
+  const resizePath = [38, 2, -1, 5, 115, 1];
+  assert.equal(await cmd(player, countPath), 0, 'unresized object reports 0 channels');
+  assert.equal(await cmd(player, resizePath, [2]), 0, 'resize command 115.1');
+  assert.equal(
+    await cmd(player, countPath),
+    2,
+    'FRAME_ACTION_CH.CNT=0 does not bound channel allocation',
+  );
+  assert.equal(player.objects[0].get(5).frameActionChannelCount, 2);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 5, 115, -1, 5, 1], [100, 'nope']),
+    0,
+    'out-of-range channel start is a no-op',
+  );
+  assert.equal(player.frameActions.has('38.2.-1.5.115.-1.5'), false);
+  player.frameActions.set('38.2.-1.5.115.-1.0', {path: [38, 2, -1, 5, 115, -1, 0]});
+  player.frameActions.set('38.2.-1.5.115.-1.1', {path: [38, 2, -1, 5, 115, -1, 1]});
+  player.frameActionCounters.set('38.2.-1.5.115.-1.1', {});
+  assert.equal(await cmd(player, resizePath, [1]), 0);
+  assert.equal(await cmd(player, countPath), 1);
+  assert.equal(
+    player.frameActions.has('38.2.-1.5.115.-1.1'),
+    false,
+    'shrinking purges removed channel actions',
+  );
+  assert.equal(player.frameActions.has('38.2.-1.5.115.-1.0'), true);
+  assert.equal(await cmd(player, resizePath, [2]), 0);
+  const snap = await saveRoundTrip(player);
+  assert.ok(snap.stage, 'stage objects serialized');
+  player.objects[0].get(5).frameActionChannelCount = 0;
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(await cmd(player, countPath), 2, 'channel count survives save/restore');
+});
+
+test('Gameexe MESSAGE_BACK_SAVE.CNT and MESSAGE_BACK_SAVE.INTERVAL (gameexe:MESSAGE_BACK_SAVE.CNT gameexe:MESSAGE_BACK_SAVE.INTERVAL) thin backlog capture and save history slicing', async () => {
+  assert.equal(siglusMessageBackSaveInterval(new Map()), 1, 'preset 1');
+  assert.equal(
+    siglusMessageBackSaveInterval(new Map([['MESSAGE_BACK_SAVE.INTERVAL', '3']])),
+    3,
+  );
+  assert.equal(
+    siglusMessageBackSaveInterval(new Map([['MESSAGE_BACK_SAVE.INTERVAL', '0']])),
+    1,
+    'INTERVAL<=0 clamps to 1',
+  );
+  assert.equal(
+    siglusMessageBackSaveInterval(new Map([['MESSAGE_BACK_SAVE.INTERVAL', '2abc']])),
+    2,
+    '%d digit-prefix grammar',
+  );
+  const captureState = {backlog: [], historyNext: false, historyPoints: new WeakMap()};
+  const every3 = new Map([['MESSAGE_BACK_SAVE.INTERVAL', '3']]);
+  assert.deepEqual(
+    Array.from({length: 7}, () => siglusShouldCaptureHistoryPoint(captureState, every3)),
+    [true, false, false, true, false, false, true],
+  );
+  assert.equal(captureState.messageBackSaveCounter, 7);
+  const everyPage = new Map([['MESSAGE_BACK_SAVE.INTERVAL', '0']]);
+  const zeroState = {backlog: [], historyNext: false, historyPoints: new WeakMap()};
+  assert.deepEqual(
+    Array.from({length: 4}, () => siglusShouldCaptureHistoryPoint(zeroState, everyPage)),
+    [true, true, true, true],
+    'INTERVAL=0 captures every page after clamping',
+  );
+
+  const {player} = makePlayer({'MESSAGE_BACK_SAVE.CNT': '2'});
+  for (let i = 0; i < 4; i++) {
+    executeSiglusMsgbkCommand(player, 3, [`msg${i}`], [], ['main'], 10);
+    executeSiglusMsgbkCommand(player, 2, [], [], ['main'], 10);
+  }
+  assert.deepEqual(
+    player.backlog.map((entry) => entry.text.map((fragment) => fragment.text).join('')),
+    ['msg0', 'msg1', 'msg2', 'msg3'],
+  );
+  const point2 = {marker: 2};
+  const point3 = {marker: 3};
+  player.historyPoints.set(player.backlog[2], point2);
+  player.historyPoints.set(player.backlog[3], point3);
+  player.msgbackCurrentPoint = point3;
+  const saved = player.captureSave(false, true);
+  assert.equal(saved.history.length, 2, 'MESSAGE_BACK_SAVE.CNT trims saved history rows');
+  assert.deepEqual(
+    saved.history.map((entry) => entry.text[0].text),
+    ['msg2', 'msg3'],
+  );
+  assert.deepEqual(saved.historyPoints, [
+    [0, point2],
+    [1, point3],
+  ]);
+  assert.equal(saved.historyCurrentIndex, 1);
+  await player.restoreSave({...JSON.parse(JSON.stringify(saved)), waitsForInput: false});
+  assert.deepEqual(
+    player.backlog.map((entry) => entry.text[0].text),
+    ['msg2', 'msg3'],
+    'restored backlog keeps only the saved CNT slice',
+  );
+  player.game.config.set('MESSAGE_BACK_SAVE.CNT', '0');
+  const empty = player.captureSave(false, true);
+  assert.equal(empty.history.length, 0, 'MESSAGE_BACK_SAVE.CNT=0 omits history');
+  assert.deepEqual(empty.historyPoints, []);
+});
+
+test('Gameexe LOAD_AFTER_CALL (gameexe:LOAD_AFTER_CALL) runs the configured VM scene with its entry after restore', async () => {
+  const {player} = makePlayer({LOAD_AFTER_CALL: '"__sys_load_after", 7'});
+  const calls = [];
+  player.vm.callScene = async (scene, entry) => {
+    calls.push([scene, entry]);
+  };
+  const snap = await saveRoundTrip(player);
+  assert.deepEqual(
+    calls,
+    [['__sys_load_after', 7]],
+    'restore calls LOAD_AFTER_CALL scene with its numeric entry label',
+  );
+  calls.length = 0;
+  await player.restoreSave({...JSON.parse(JSON.stringify(snap)), waitsForInput: false});
+  assert.deepEqual(calls, [['__sys_load_after', 7]]);
+  const empty = makePlayer({LOAD_AFTER_CALL: '"", 5'});
+  const emptyCalls = [];
+  empty.player.vm.callScene = async (scene, entry) => {
+    emptyCalls.push([scene, entry]);
+  };
+  await saveRoundTrip(empty.player);
+  assert.deepEqual(emptyCalls, [], 'empty LOAD_AFTER_CALL scene is not called');
+});
+
+test('Gameexe MENU_SCENE (gameexe:MENU_SCENE) resolves through Player.callSystemScene into the VM stack', async () => {
+  const {player} = makePlayer({MENU_SCENE: '"_menu", "_top"'});
+  const calls = [];
+  const inputFlags = [];
+  player.vm.callScene = async (scene, entry, params) => {
+    calls.push([scene, entry, params]);
+  };
+  player.display.setSystemInput = (value) => inputFlags.push(value);
+  await SiglusPlayer.prototype.callSystemScene.call(player, 'MENU_SCENE');
+  assert.deepEqual(
+    calls,
+    [['_menu', '_top', []]],
+    'quoted MENU_SCENE label reaches the VM as a string entry',
+  );
+  assert.deepEqual(inputFlags, [true, false], 'system scene toggles display system input');
+  assert.equal(player.systemCallDepth, 0);
+  player.game.config.set('MENU_SCENE', '"_menu", 4');
+  calls.length = 0;
+  inputFlags.length = 0;
+  await SiglusPlayer.prototype.callSystemScene.call(player, 'MENU_SCENE');
+  assert.deepEqual(calls, [['_menu', 4, []]], 'numeric MENU_SCENE entry resolves as a number');
+  player.game.config.delete('MENU_SCENE');
+  await assert.rejects(
+    () => SiglusPlayer.prototype.callSystemScene.call(player, 'MENU_SCENE'),
+    /Missing Siglus MENU_SCENE/,
+  );
+});
+
+class FakeMwndHistoryEl {
+  constructor(tag) {
+    this.tagName = String(tag).toUpperCase();
+    this.style = {};
+    this.dataset = {};
+    this.attrs = {};
+    this.children = [];
+    this.listeners = new Map();
+    this.removed = false;
+    this.textContent = '';
+    this.scrollTop = 0;
+    this.scrollHeight = 0;
+    this.clientHeight = 0;
+    this.hidden = false;
+    this.inert = false;
+    this.tabIndex = -1;
+  }
+  append(...nodes) {
+    for (const node of nodes) this.children.push(node);
+  }
+  remove() {
+    this.removed = true;
+  }
+  replaceChildren(...nodes) {
+    this.children = [...nodes];
+  }
+  setAttribute(key, value) {
+    this.attrs[key] = value;
+  }
+  getAttribute(key) {
+    return this.attrs[key];
+  }
+  addEventListener(name, fn) {
+    this.listeners.set(name, fn);
+  }
+  removeEventListener(name) {
+    this.listeners.delete(name);
+  }
+  getContext() {
+    return {clearRect() {}, drawImage() {}};
+  }
+  querySelectorAll() {
+    return [];
+  }
+  scrollIntoView() {}
+  scrollBy() {}
+  focus() {}
+  getBoundingClientRect() {
+    return {top: 0, height: 100};
+  }
+  setPointerCapture() {}
+  hasPointerCapture() {
+    return false;
+  }
+}
+
+function collectMwndHistoryButtons(el, out = []) {
+  for (const child of el.children ?? []) {
+    if (child.tagName === 'BUTTON') out.push(child);
+    collectMwndHistoryButtons(child, out);
+  }
+  return out;
+}
+
+test('Gameexe MSGBK_ITEM.CLOSE_BTN and KOE_BTN (gameexe:MSGBK_ITEM.CLOSE_BTN.ACTION gameexe:MSGBK_ITEM.CLOSE_BTN.FILE gameexe:MSGBK_ITEM.CLOSE_BTN.POS gameexe:MSGBK_ITEM.CLOSE_BTN.SE gameexe:MSGBK_ITEM.KOE_BTN.ACTION gameexe:MSGBK_ITEM.KOE_BTN.FILE) build history buttons with template states, positions and sounds', async (t) => {
+  const previousDocument = globalThis.document;
+  globalThis.document = {createElement: (tag) => new FakeMwndHistoryEl(tag)};
+  t.after(() => {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  });
+  const appended = [];
+  const sounds = [];
+  const drawn = [];
+  const played = [];
+  const inputFlags = [];
+  const graphicCalls = [];
+  const state = {
+    config: new Map([
+      ['MSGBK.BACK_FILE', '"bg_hist"'],
+      ['MSGBK_ITEM.CLOSE_BTN.FILE', '"closebtn"'],
+      ['MSGBK_ITEM.CLOSE_BTN.POS', '12, 34'],
+      ['MSGBK_ITEM.CLOSE_BTN.ACTION', '1'],
+      ['MSGBK_ITEM.CLOSE_BTN.SE', '7abc'],
+      ['MSGBK_ITEM.KOE_BTN.FILE', '"koebtn"'],
+      ['MSGBK_ITEM.KOE_BTN.POS', '5, 6'],
+      ['BUTTON.ACTION.000.NORMAL', '1,0,0,255,0,0'],
+      ['BUTTON.ACTION.000.HIT', '5,0,0,255,0,0'],
+      ['BUTTON.ACTION.001.NORMAL', '2,0,0,255,0,0'],
+      ['BUTTON.ACTION.001.HIT', '4,0,0,255,0,0'],
+    ]),
+    files: new Map([
+      ['g00/bg_hist.g00', {}],
+      ['g00/closebtn.g00', {}],
+      ['g00/koebtn.g00', {}],
+    ]),
+    width: 1920,
+    height: 1080,
+    signal: new AbortController().signal,
+    stage: {ownerDocument: {getSelection: () => ({isCollapsed: true})}},
+    systemLayer: {append: (el) => appended.push(el)},
+    message: {style: {fontFamily: 'sans-serif'}},
+    setSystemInput: (value) => inputFlags.push(value),
+    preserveStageFocus: (fn) => fn(),
+    tableColor: () => undefined,
+    onButtonSound: (se, kind) => sounds.push([se, kind]),
+    node: (frame) => {
+      const el = new FakeMwndHistoryEl('canvas');
+      el.width = 10;
+      el.height = 10;
+      el.graphicName = frame?.name;
+      el.graphicCut = frame?.cut;
+      el.getContext = () => ({
+        clearRect() {},
+        drawImage(image) {
+          drawn.push(image?.cut);
+        },
+      });
+      return el;
+    },
+    graphic: async (name, cut = 0) => {
+      graphicCalls.push([name, cut]);
+      return {
+        image: {name, cut},
+        width: 10,
+        height: 10,
+        x: 0,
+        y: 0,
+        centerX: 0,
+        centerY: 0,
+        name,
+        cut,
+      };
+    },
+    resource: async () => ({count: 8}),
+  };
+  const entry = {name: 'N', text: [{text: 'hi'}], voices: [{id: 3}]};
+  const promise = siglusShowHistory(
+    state,
+    [entry],
+    (selected, se) => played.push([selected, se]),
+    () => true,
+  );
+  for (let i = 0; i < 40 && !appended[0]; i++) await new Promise((r) => setTimeout(r, 0));
+  const overlay = appended[0];
+  assert.ok(overlay, 'history overlay appended');
+  const buttons = collectMwndHistoryButtons(overlay);
+  const byLabel = new Map(buttons.map((button) => [button.attrs['aria-label'], button]));
+  const close = byLabel.get('Close message history');
+  assert.ok(close, 'MSGBK_ITEM.CLOSE_BTN.FILE builds the close button');
+  const replay = byLabel.get('Replay history voice');
+  assert.ok(replay, 'MSGBK_ITEM.KOE_BTN.FILE builds the replay button');
+  assert.match(
+    close.style.cssText,
+    /left:12px;top:34px/,
+    'MSGBK_ITEM.CLOSE_BTN.POS drives the close button placement',
+  );
+  assert.ok(
+    graphicCalls.some(([name, cut]) => name === 'closebtn' && cut === 0),
+    'MSGBK_ITEM.CLOSE_BTN.FILE uses its quoted file name',
+  );
+  sounds.length = 0;
+  drawn.length = 0;
+  close.listeners.get('pointerenter')();
+  assert.deepEqual(
+    sounds,
+    [[7, 'hit']],
+    'MSGBK_ITEM.CLOSE_BTN.SE parses the %d index and plays the hover sound',
+  );
+  assert.equal(
+    drawn.at(-1),
+    4,
+    'MSGBK_ITEM.CLOSE_BTN.ACTION=1 selects BUTTON.ACTION.001.HIT cut 4',
+  );
+  sounds.length = 0;
+  drawn.length = 0;
+  replay.listeners.get('pointerenter')();
+  assert.equal(
+    drawn.at(-1),
+    5,
+    'MSGBK_ITEM.KOE_BTN.ACTION absent selects BUTTON.ACTION.000.HIT cut 5',
+  );
+  assert.deepEqual(sounds, [], 'absent MSGBK_ITEM.KOE_BTN.SE stays silent');
+  played.length = 0;
+  close.onclick({stopPropagation() {}});
+  assert.deepEqual(played, [[undefined, 7]], 'CLOSE_BTN click plays its SE and closes history');
+  assert.equal(await promise, undefined);
+  assert.equal(overlay.removed, true);
+  assert.deepEqual(inputFlags, [true, false], 'history overlay toggles system input');
 });

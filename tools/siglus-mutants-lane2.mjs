@@ -694,4 +694,238 @@ export const LANE2_MUTANTS = [
     target: `    const name = value.split('"')[1]?.toLowerCase();`,
     replacement: `    const name = value.split('"')[1];`,
   },
+
+  // --- Lane 2 slice 4: remaining 24 high-priority Gameexe key mutants ---
+  {
+    id: 'l2s4.frame-action-ch-count-offbyone',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:FRAME_ACTION_CH.CNT capacity key leaves object.frame_action_ch channel count dynamic; resize to 2 must store 2, not size-1',
+    target:
+      "      const size = siglusResizeCount(n(0), 0x5b87dd, 'object.frame_action_ch');\n      object.frameActionChannelCount = size;",
+    replacement:
+      "      const size = siglusResizeCount(n(0), 0x5b87dd, 'object.frame_action_ch');\n      object.frameActionChannelCount = Math.max(0, size - 1);",
+  },
+  {
+    id: 'l2s4.gameid-quoted-value',
+    file: 'src/engines/siglus/player-bootstrap.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:GAMEID quoted value must drop surrounding quotes when opening the game',
+    target: "  const gameId = config.get('GAMEID')?.split('\"')[1];",
+    replacement: "  const gameId = config.get('GAMEID');",
+  },
+  {
+    id: 'l2s4.gamename-nfkc-normalized',
+    file: 'src/engines/siglus/player-bootstrap.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:GAMENAME title must be NFKC-normalized after quote extraction and keep the SiglusEngine fallback',
+    target:
+      "  const title = config.get('GAMENAME')?.split('\"')[1]?.normalize('NFKC') ?? 'SiglusEngine';",
+    replacement: "  const title = config.get('GAMENAME')?.split('\"')[1] ?? 'SiglusEngine';",
+  },
+  {
+    id: 'l2s4.icon-cnt-bounds-index',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:ICON.CNT capacity key must not bound parseIconConfig index lookup for ICON.NNN.FILE/SPEED/CNT',
+    target: "  const prefix = `ICON.${String(Math.max(0, index)).padStart(3, '0')}.`;",
+    replacement:
+      "  if (config.has('ICON.CNT') && index >= parseNativeInt(config.get('ICON.CNT'), 0))\n" +
+      "    return {index, file: undefined, speed: 120, count: 1};\n" +
+      "  const prefix = `ICON.${String(Math.max(0, index)).padStart(3, '0')}.`;",
+  },
+  {
+    id: 'l2s4.icon-nnn-cnt-default',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:ICON.NNN.CNT <=0 retains the 1-frame preset instead of 2',
+    target: '    count: Number.isFinite(count) && count > 0 ? count | 0 : 1,',
+    replacement: '    count: Number.isFinite(count) && count > 0 ? count | 0 : 2,',
+  },
+  {
+    id: 'l2s4.icon-nnn-file-quoted',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:ICON.NNN.FILE quoted filename must be unquoted by parseIconConfig',
+    target: "    file: parseQuoted(config, prefix + 'FILE'),",
+    replacement: "    file: config.get(prefix + 'FILE'),",
+  },
+  {
+    id: 'l2s4.icon-nnn-speed-default',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:ICON.NNN.SPEED zero or negative retains preset 120, not 0',
+    target: '    speed: Number.isFinite(speed) && speed > 0 ? speed : 120,',
+    replacement: '    speed: Number.isFinite(speed) && speed >= 0 ? speed : 120,',
+  },
+  {
+    id: 'l2s4.msgback-allow-digit-prefix',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:JOYPAD.MSGBK_ALLOW_JOYPAD_MODE uses %d digit-prefix grammar so 0abc disables history joypad mode',
+    target:
+      "  const historyMode = configIntPrefix(config?.get('JOYPAD.MSGBK_ALLOW_JOYPAD_MODE'), -1);",
+    replacement:
+      "  const historyMode = Number(config?.get('JOYPAD.MSGBK_ALLOW_JOYPAD_MODE') ?? -1);",
+  },
+  {
+    id: 'l2s4.msgback-dpad-excall-bypass',
+    file: 'src/engines/siglus/input-state.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:JOYPAD.MSGBK_DPAD_CONTROL_MODE is bypassed while EXCALL/systemCallActive is active',
+    target:
+      '  const resolved = historyOpen && !systemCallActive && history !== -1 ? history : normal;',
+    replacement: '  const resolved = historyOpen && history !== -1 ? history : normal;',
+  },
+  {
+    id: 'l2s4.msgback-stick-explicit-zero',
+    file: 'src/engines/siglus/input-state.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:JOYPAD.MSGBK_LEFT_STICK_CONTROL_MODE explicit 0 is selected in history and rewritten to 1',
+    target:
+      '  const resolved = historyOpen && !systemCallActive && history !== -1 ? history : normal;',
+    replacement:
+      '  const resolved = historyOpen && !systemCallActive && history > 0 ? history : normal;',
+  },
+  {
+    id: 'l2s4.joypad-shortcut-cnt-range',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:JOYPAD.SHORTCUT.CNT outside [0,256] retains preset 0 and scans no entries',
+    target: '  const count = parsedCount >= 0 && parsedCount <= 256 ? parsedCount : 0;',
+    replacement: '  const count = parsedCount >= 0 ? parsedCount : 0;',
+  },
+  {
+    id: 'l2s4.joypad-shortcut-cond-op',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:JOYPAD.SHORTCUT.NNN.COND 0 queries press op 1 and 1 queries click op 5',
+    target: '      state.joypad?.state(button, condition === 0 ? 1 : 5)',
+    replacement: '      state.joypad?.state(button, condition === 0 ? 5 : 1)',
+  },
+  {
+    id: 'l2s4.joypad-shortcut-key-bound',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:JOYPAD.SHORTCUT.NNN.KEY accepts button 255 and skips values above 0xff',
+    target: '    if (!(button >= 0 && button <= 255)) continue;',
+    replacement: '    if (!(button >= 0 && button < 255)) continue;',
+  },
+  {
+    id: 'l2s4.joypad-shortcut-scene-key',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:JOYPAD.SHORTCUT.NNN.SCENE resolves to the ledger key path, not the raw Gameexe value',
+    target:
+      "      sceneRaw !== '\"\"' &&\n      state.joypad?.state(button, condition === 0 ? 1 : 5)\n    )\n      return scene;",
+    replacement:
+      "      sceneRaw !== '\"\"' &&\n      state.joypad?.state(button, condition === 0 ? 1 : 5)\n    )\n      return sceneRaw;",
+  },
+  {
+    id: 'l2s4.load-after-call-entry-label',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:LOAD_AFTER_CALL restores and calls the configured scene with its numeric entry label',
+    target: '      await state.vm.callScene(scene, Number(label || 0));',
+    replacement: '      await state.vm.callScene(scene, 0);',
+  },
+  {
+    id: 'l2s4.menu-scene-string-entry',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:MENU_SCENE quoted scene and quoted string entry label resolve through siglusCallSystemScene',
+    target:
+      '  await runSystemSceneOf(state, name, label?.split(\'"\')[1] ?? Number(label ?? 0));',
+    replacement: '  await runSystemSceneOf(state, name, Number(label ?? 0));',
+  },
+  {
+    id: 'l2s4.message-back-save-cnt-slice',
+    file: 'src/engines/siglus/save-slots.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:MESSAGE_BACK_SAVE.CNT trims saved backlog history to the configured row count',
+    target:
+      "    Math.max(0, backlog.length - siglusSaveCount(state, 'MESSAGE_BACK_SAVE.CNT', 0, 10000)),",
+    replacement: '    Math.max(0, backlog.length),',
+  },
+  {
+    id: 'l2s4.message-back-save-interval-clamp',
+    file: 'src/engines/siglus/backlog-state.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:MESSAGE_BACK_SAVE.INTERVAL clamps values <=0 to 1 so every page captures a history point',
+    target: '  return value < 1 ? 1 : value;',
+    replacement: '  return value < 1 ? 2 : value;',
+  },
+  {
+    id: 'l2s4.close-btn-action-template',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:MSGBK_ITEM.CLOSE_BTN.ACTION selects its BUTTON.ACTION template index for history close button states',
+    target:
+      '    const actionStates = parseButtonActionStates(\n      config,\n      actionRaw !== undefined ? parseNativeInt(actionRaw, -1) : 0,\n    );',
+    replacement: '    const actionStates = parseButtonActionStates(config, 0);',
+  },
+  {
+    id: 'l2s4.close-btn-file-lookup',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:MSGBK_ITEM.CLOSE_BTN.FILE must resolve the button graphic file instead of dropping the button',
+    target: "    const file = quoted(key + 'FILE');",
+    replacement: "    const file = '';",
+  },
+  {
+    id: 'l2s4.close-btn-pos-offset',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:MSGBK_ITEM.CLOSE_BTN.POS drives the history close button stage placement',
+    target: "    const [bx, by] = numbers(key + 'POS', [0, 0]);",
+    replacement: '    const [bx, by] = [0, 0];',
+  },
+  {
+    id: 'l2s4.close-btn-se-grammar',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:MSGBK_ITEM.CLOSE_BTN.SE uses %d digit-prefix parsing for the hover/push SE index',
+    target: "      se: num(key + 'SE', -1),",
+    replacement: "      se: Number(config.get(key + 'SE') ?? -1),",
+  },
+  {
+    id: 'l2s4.koe-btn-action-preset-zero',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:MSGBK_ITEM.KOE_BTN.ACTION absent selects BUTTON.ACTION.000 template preset 0, not legacy cuts',
+    target: '      actionRaw !== undefined ? parseNativeInt(actionRaw, -1) : 0,',
+    replacement: '      actionRaw !== undefined ? parseNativeInt(actionRaw, -1) : -1,',
+  },
+  {
+    id: 'l2s4.koe-btn-file-spec',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:MSGBK_ITEM.KOE_BTN.FILE feeds the history replay button spec',
+    target: "  const replaySpec = await loadButtonSpec('KOE_BTN');",
+    replacement: "  const replaySpec = await loadButtonSpec('LOAD_BTN');",
+  },
 ];
