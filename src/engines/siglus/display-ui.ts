@@ -1016,10 +1016,18 @@ export async function siglusShowHistory(
   const msgBackInsertNl = layout.msgBackInsertNl;
   let closeHistory: (entry?: SiglusHistoryEntry) => void = () => {};
   let focusedRow: HTMLElement | undefined;
+  // Native calc_msg_pos (1.1.141.3 0x5e4df7): without MSGBK.SEPARATOR_FILE,
+  // consecutive entries advance by entry height + MSGBK.MOJI_SIZE. Because CSS
+  // line-height (fontSize + lineSpace) already reserves lineSpace after the
+  // last line, the extra gap between entries is max(0, fontSize - lineSpace).
+  const entryGap = Math.max(0, fontSize - lineSpace!);
+  const topLead = Math.max(0, Math.floor(lineSpace! / 2));
   for (const [entryIndex, entry] of entries.entries()) {
     const row = document.createElement('div');
-    row.style.cssText =
-      'position:relative;white-space:pre-wrap;overflow-wrap:anywhere;padding:6px 0';
+    const rowSpacing = separator
+      ? 'padding:6px 0'
+      : `${entryIndex === 0 ? `padding-top:${topLead}px;` : ''}${entryIndex < entries.length - 1 ? `margin-bottom:${entryGap}px` : ''}`;
+    row.style.cssText = `position:relative;white-space:pre-wrap;overflow-wrap:anywhere${rowSpacing ? `;${rowSpacing}` : ''}`;
     row.dataset.siglusHistoryEntry = '';
     if (msgClickAction === 1 && entry.voices.length) {
       row.style.cursor = 'pointer';

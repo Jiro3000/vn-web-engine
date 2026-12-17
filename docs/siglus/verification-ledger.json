@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-17T16:31:48.670Z",
+  "generatedAt": "2026-12-17T19:48:00.635Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -100,7 +100,7 @@
     "src/engines/siglus/display-quake.ts": "61f8debcd52548b3f574a58c826d4b66338c5956def732da8bde13f89a71a918",
     "src/engines/siglus/display-ranged-effects.ts": "5f164e2cb22464c2aeccb0f2e3f57abbdccbf2db739b7aae1440f73896a17af6",
     "src/engines/siglus/display-stage.ts": "293bea702754e091ffff0b95ab469977e0eea9e5e7f398bd076a00669823d12b",
-    "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+    "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
     "src/engines/siglus/display-webgl-dom-skip.ts": "176257f259ef6d878dc6829ac0de698512d4439585eff2bbecd11cc403b597db",
     "src/engines/siglus/display-webgl-effects.ts": "8941a225f47af578f8229ec44f5624399adb998bf40bc31fc809c8a176182d9a",
     "src/engines/siglus/display-webgl-hit.ts": "bf2de15729495b56592dada0a5de1872aad81823c6adccf57ec0719ffe5c3867",
@@ -1883,7 +1883,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83"
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -2066,7 +2066,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83"
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -6234,7 +6234,7 @@
         },
         "dependencyHashes": {
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83"
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -14986,7 +14986,7 @@
         "dependencyHashes": {
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -15708,7 +15708,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a",
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
           "src/engines/siglus/display-mwnd.ts": "d79919a036f4514056168e2514e752ef92011004b44a92a1d290877882dd74e1",
@@ -35897,7 +35897,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -38595,7 +38595,7 @@
         },
         "dependencyHashes": {
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -38715,7 +38715,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -41715,7 +41715,7 @@
         },
         "dependencyHashes": {
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -47893,7 +47893,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -54016,7 +54016,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -55115,7 +55115,7 @@
         },
         "dependencyHashes": {
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -57399,7 +57399,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -63928,7 +63928,7 @@
         "dependencyHashes": {
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83"
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -68831,7 +68831,7 @@
         },
         "dependencyHashes": {
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -70431,7 +70431,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -71773,7 +71773,7 @@
         },
         "dependencyHashes": {
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -76770,7 +76770,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -84878,7 +84878,7 @@
         ],
         "dependencyHashes": {
           "src/engines/siglus/display.ts": "d166d1f584675586216d3a3ca35d247260efdd15cac8d332b8baaa3653516d8c",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/vm.ts": "544478d65fa69393e0ee06ea9a516e321ff5824cb15a2cd892168fa5502de82a"
         },
         "binaryHashes": {
@@ -232057,7 +232057,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/system-commands.ts": "d089b0da8bedc29a0c73b5898ca09d32f9acda6074bddce7fff5dc4da2a33276",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83"
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -236929,7 +236929,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -237022,7 +237022,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -237115,7 +237115,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -237208,7 +237208,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -237300,7 +237300,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -237393,7 +237393,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -237486,7 +237486,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -237579,7 +237579,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -237670,7 +237670,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -237761,7 +237761,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -237852,7 +237852,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -237943,7 +237943,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -238035,7 +238035,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -238127,7 +238127,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -238219,7 +238219,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -238311,7 +238311,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -238403,7 +238403,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -238495,7 +238495,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -238587,7 +238587,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -238679,7 +238679,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -238771,7 +238771,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -238865,7 +238865,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -238958,7 +238958,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -239050,7 +239050,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -239139,7 +239139,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -239228,7 +239228,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -239317,7 +239317,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -239412,7 +239412,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -239501,7 +239501,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -239590,7 +239590,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -239679,7 +239679,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -239772,7 +239772,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -239863,7 +239863,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -239956,7 +239956,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -240047,7 +240047,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -240174,7 +240174,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -240273,7 +240273,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -240366,7 +240366,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -240459,7 +240459,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -240550,7 +240550,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -240641,7 +240641,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -240730,7 +240730,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -240823,7 +240823,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -240916,7 +240916,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -241003,7 +241003,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -241091,7 +241091,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -241178,7 +241178,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -241265,7 +241265,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -241352,7 +241352,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -241445,7 +241445,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -241538,7 +241538,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/backlog-state.ts": "f484d9a40f03252395eef5b8aab312ccd36304eb81a15dbd5720f295f1b1080d",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/syscom-state.ts": "7a1fe4795b745d3b3655eef75484e068d4fb78099655143260f3febe56f1ddd8"
         },
         "binaryHashes": {
@@ -251337,7 +251337,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -251429,7 +251429,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -251520,7 +251520,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -251612,7 +251612,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -251704,7 +251704,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -251795,7 +251795,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -251886,7 +251886,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -251977,7 +251977,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -252063,7 +252063,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -252149,7 +252149,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -252240,7 +252240,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -252331,7 +252331,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -252416,7 +252416,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -252507,7 +252507,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -252592,7 +252592,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -252677,7 +252677,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -252768,7 +252768,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -252853,7 +252853,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -252944,7 +252944,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -253035,7 +253035,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {
@@ -253127,7 +253127,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "aa901a942ed4995f7915d6d1b42e8130d6ca5d274d364976f522a721be8a52e8",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
-          "src/engines/siglus/display-ui.ts": "1feeb8fbc55dc0dff134140c5474ea8e805f6a7c299406efff3333721ca99f83",
+          "src/engines/siglus/display-ui.ts": "702c5cf34bd5106620a2b8c119ed45771fcf0b7e0130b63d2d9781df347aca8e",
           "src/engines/siglus/mwnd-commands.ts": "8ac9ff6ce474b94681c5fdc9702e20527370ae2e03b0927306fe63dc589f2735"
         },
         "binaryHashes": {

@@ -378,6 +378,11 @@ test('display-ui: showHistory applies asymmetric DISP_MARGIN and per-line hangin
         ],
         voices: [],
       },
+      {
+        name: '',
+        text: [{text: '店員さんから、ペンと紙を手渡される。'}],
+        voices: [],
+      },
     ],
     () => {},
     () => false,
@@ -390,8 +395,16 @@ test('display-ui: showHistory applies asymmetric DISP_MARGIN and per-line hangin
     /left:0px;top:160px;width:994px;height:520px/,
     'clip = WINDOW_POS(0,0)+DISP_MARGIN left/right/top/bottom (0,40,160,40)',
   );
+  const entryNodes = created.filter((el) => el.dataset.siglusHistoryEntry !== undefined);
+  assert.equal(entryNodes.length, 2);
+  assert.match(
+    entryNodes[0].style.cssText,
+    /padding-top:5px;margin-bottom:16px/,
+    'native 0x5e4df7: without separator, inter-entry extra gap = MOJI_SIZE(26) - lineSpace(10) = 16px',
+  );
+  assert.doesNotMatch(entryNodes[1].style.cssText, /margin-bottom/);
   const lineNodes = created.filter((el) => el.dataset.siglusHistoryLine !== undefined);
-  assert.equal(lineNodes.length, 2);
+  assert.equal(lineNodes.length, 3);
   assert.match(
     lineNodes[1].style.cssText,
     /margin-left:26px/,
