@@ -690,4 +690,238 @@ export const W2_LANE3_MUTANTS = [
     target: "if (property === 9 || property === 10) {",
     replacement: "if (property === 9) {",
   },
+  {
+    id: 'w2l3s4.grandchild-scale-x-writes-y',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.93.-1.*.93.-1.*.12 grandchild scale_x writes the y axis instead of x',
+    target: 'object.scale = property === 12 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.scale = property === 12 ? [cur[0], next] : [cur[0], next];',
+  },
+  {
+    id: 'w2l3s4.grandchild-scale-y-dropped',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.93.-1.*.93.-1.*.13 grandchild scale_y property falls through as unhandled',
+    target: 'if (property === 12 || property === 13) {',
+    replacement: 'if (property === 12) {',
+  },
+  {
+    id: 'w2l3s4.grandchild-layer-maps-pattern',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.2 grandchild layer writes and reads pattern instead',
+    target: ": property === 2\n        ? 'layer'",
+    replacement: ": property === 2\n        ? 'pattern'",
+  },
+  {
+    id: 'w2l3s4.grandchild-transparency-unclamped',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:49.-1.*.2.-1.*.93.-1.*.93.-1.*.27 grandchild transparency drops its [0,255] clamp',
+    target: "field === 'transparency'\n          ? Math.min(255, Math.max(0, raw))",
+    replacement: "field === 'transparency'\n          ? raw",
+  },
+  {
+    id: 'w2l3s4.grandchild-x-maps-y',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.3 prop:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.3 prop:38.2.-1.*.93.-1.*.93.-1.*.3 prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.3 grandchild x writes and reads y instead',
+    target: ": property === 3\n          ? 'x'",
+    replacement: ": property === 3\n          ? 'y'",
+  },
+  {
+    id: 'w2l3s4.grandchild-y-maps-x',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.93.-1.*.93.-1.*.4 prop:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.4 prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.4 grandchild y writes and reads x instead',
+    target: ": property === 4\n            ? 'y'",
+    replacement: ": property === 4\n            ? 'x'",
+  },
+  {
+    id: 'w2l3s4.grandchild-blend-unclamped',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.93.-1.*.93.-1.*.46 grandchild blend drops its [0,4] clamp',
+    target: "field === 'blend'\n        ? Math.min(4, Math.max(0, raw))",
+    replacement: "field === 'blend'\n        ? raw",
+  },
+  {
+    id: 'w2l3s4.child-x-rep-maps-y',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:65.0.-1.*.2.-1.*.93.-1.*.54.-1.* child x_rep routes to the y axis',
+    target: "const axis = property === 54 ? 'x' : property === 63 ? 'y' : 'z';",
+    replacement: "const axis = property === 54 ? 'y' : property === 63 ? 'y' : 'z';",
+  },
+  {
+    id: 'w2l3s4.grandchild-wipe-copy-inverted',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.56 grandchild wipe_copy stores the inverse boolean',
+    target: 'object.wipeCopy = Boolean(value);',
+    replacement: 'object.wipeCopy = !Boolean(value);',
+  },
+  {
+    id: 'w2l3s4.grandchild-center-x-writes-y',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.6 grandchild center_x writes the y axis instead of x',
+    target: 'object.center = property === 6 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.center = property === 6 ? [cur[0], next] : [cur[0], next];',
+  },
+  {
+    id: 'w2l3s4.child-y-rep-maps-x',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.93.-1.*.63.-1.* child y_rep routes to the x axis',
+    target: "const axis = property === 54 ? 'x' : property === 63 ? 'y' : 'z';",
+    replacement: "const axis = property === 54 ? 'x' : property === 63 ? 'x' : 'z';",
+  },
+  {
+    id: 'w2l3s4.great-grandchild-visible-dropped',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.0 great-grandchild visible property falls through as unhandled',
+    target: 'if (property === 0) {',
+    replacement: 'if (property === 100) {',
+  },
+  {
+    id: 'w2l3s4.great-grandchild-pattern-maps-layer',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.1 prop:37.2.-1.*.93.-1.*.93.-1.*.93.-1.*.1 great-grandchild pattern writes and reads layer instead',
+    target: "property === 1\n      ? 'pattern'",
+    replacement: "property === 1\n      ? 'layer'",
+  },
+  {
+    id: 'w2l3s4.great-grandchild-scale-x-read-y',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.12 great-grandchild scale_x reads the y axis back',
+    target: 'return (object.scale ?? [1000, 1000])[property === 12 ? 0 : 1];',
+    replacement: 'return (object.scale ?? [1000, 1000])[property === 12 ? 1 : 0];',
+  },
+  {
+    id: 'w2l3s4.great-grandchild-scale-y-writes-x',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.13 great-grandchild scale_y writes the x axis instead of y',
+    target: 'object.scale = property === 12 ? [next, cur[1]] : [cur[0], next];',
+    replacement: 'object.scale = property === 12 ? [next, cur[1]] : [next, cur[1]];',
+  },
+  {
+    id: 'w2l3s4.great-grandchild-layer-maps-x',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.2 great-grandchild layer writes and reads x instead',
+    target: ": property === 2\n        ? 'layer'",
+    replacement: ": property === 2\n        ? 'x'",
+  },
+  {
+    id: 'w2l3s4.great-grandchild-blend-upper-clamp',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.-1.*.46 great-grandchild blend drops its upper [0,4] clamp',
+    target: "field === 'blend'\n        ? Math.min(4, Math.max(0, raw))",
+    replacement: "field === 'blend'\n        ? Math.max(0, raw)",
+  },
+  {
+    id: 'w2l3s4.grandchild-front-wipe-copy-dropped',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'prop:38.2.-1.*.93.-1.*.93.-1.*.56 grandchild wipe_copy drops stored true values',
+    target: 'object.wipeCopy = Boolean(value);',
+    replacement: 'object.wipeCopy = false;',
+  },
+  {
+    id: 'w2l3s4.syscom-cancel-scene-routes-save',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.0 syscom system-menu scene key 0 routes CANCEL_SCENE to SAVE_SCENE',
+    target: 'const sceneKey = member === undefined ? undefined : sceneKeys[member];',
+    replacement:
+      'const sceneKey = member === undefined ? undefined : sceneKeys[member === 0 ? 1 : member];',
+  },
+  {
+    id: 'w2l3s4.syscom-save-scene-routes-cancel',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.1 syscom system-menu scene key 1 routes SAVE_SCENE to CANCEL_SCENE',
+    target: 'const sceneKey = member === undefined ? undefined : sceneKeys[member];',
+    replacement:
+      'const sceneKey = member === undefined ? undefined : sceneKeys[member === 1 ? 0 : member];',
+  },
+  {
+    id: 'w2l3s4.syscom-106-voice-duck-reset-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.106 syscom voice-duck enabled reset inverts the configured default',
+    target:
+      "  if (member === 97 || member === 106) {\n" +
+      '    setPlaybackOptionOf(\n' +
+      '      state,\n' +
+      "      'voiceDuckEnabled',\n" +
+      '      member === 97 ? Boolean(n(0)) : state.playbackDefaults.voiceDuckEnabled,\n' +
+      '    );',
+    replacement:
+      "  if (member === 97 || member === 106) {\n" +
+      '    setPlaybackOptionOf(\n' +
+      '      state,\n' +
+      "      'voiceDuckEnabled',\n" +
+      '      member === 97 ? Boolean(n(0)) : !state.playbackDefaults.voiceDuckEnabled,\n' +
+      '    );',
+  },
+  {
+    id: 'w2l3s4.syscom-11-message-buttons-global-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.11 syscom message-buttons global enable stores the inverse flag',
+    target: 'state.messageButtonsEnabled = member === 11;',
+    replacement: 'state.messageButtonsEnabled = member !== 11;',
+  },
+  {
+    id: 'w2l3s4.syscom-119-wheel-next-set-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.119 syscom WHEEL_NEXT_MESSAGE_ONOFF set stores the inverted flag',
+    target:
+      '      setSystemOptionOf(\n' +
+      '        state,\n' +
+      '        option,\n' +
+      '        member === set ? Boolean(n(0)) : resetValue,\n' +
+      '      );',
+    replacement:
+      '      setSystemOptionOf(\n' +
+      '        state,\n' +
+      '        option,\n' +
+      '        member === set ? !Boolean(n(0)) : resetValue,\n' +
+      '      );',
+  },
+  {
+    id: 'w2l3s4.syscom-12-message-button-id-bound',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.12 syscom per-button disable accepts out-of-range id 256',
+    target: 'if (id >= 0 && id < 256) {',
+    replacement: 'if (id >= 0 && id <= 256) {',
+  },
 ];

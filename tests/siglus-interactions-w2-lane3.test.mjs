@@ -1733,3 +1733,348 @@ test('nested stage/EXCALL grandchild properties compose save/restore (prop:49.-1
   );
   assert.ok(mainFrontChild().children.get(8), 'nested grandchild survives restore');
 });
+
+// Wave 2 Lane 3 slice 4: deep nested (great-grandchild) stage/EXCALL object
+// properties across direct/aliased stage paths composed with object creation,
+// sublist allocation, clamping, descriptor preservation and save/restore.
+async function deepNestedPropertyPlayer() {
+  const ctx = await nestedPropertyPlayer();
+  const {player} = ctx;
+  for (const base of [
+    [38, 2, -1, 5],
+    [37, 2, -1, 5],
+    [65, 1, 2, -1, 6],
+    [65, 2, 2, -1, 6],
+  ]) {
+    assert.equal(
+      await cmd(player, [...base, 93, -1, 7, 93, -1, 8, 93, -1, 9, 38], ['deep', 1, 70, 80]),
+      0,
+      'great-grandchild create',
+    );
+  }
+  assert.equal(
+    await cmd(player, [37, 2, -1, 5, 93, -1, 7, 141, 2], [4]),
+    0,
+    'child tr_rep resize',
+  );
+  return ctx;
+}
+
+test('deep stage/EXCALL grandchild properties (prop:38.2.-1.*.93.-1.*.93.-1.*.12 prop:38.2.-1.*.93.-1.*.93.-1.*.13 prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.2 prop:49.-1.*.2.-1.*.93.-1.*.93.-1.*.27 prop:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.3 prop:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.3 prop:38.2.-1.*.93.-1.*.93.-1.*.3 prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.3 prop:38.2.-1.*.93.-1.*.93.-1.*.4 prop:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.4 prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.4 prop:38.2.-1.*.93.-1.*.93.-1.*.46 prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.56 prop:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.6 prop:38.2.-1.*.93.-1.*.63.-1.* prop:38.2.-1.*.93.-1.*.93.-1.*.56) compose aliases, clamping and reads', async () => {
+  const {player} = await deepNestedPropertyPlayer();
+  const mainFrontChild = () => player.objects[0].get(5).children.get(7);
+  const mainFrontGrand = () => mainFrontChild().children.get(8);
+  const excallFrontGrand = () => player.systemObjects.get(6).children.get(7).children.get(8);
+  const excallBackGrand = () => player.systemBackObjects.get(6).children.get(7).children.get(8);
+
+  const grandScaleX = [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 12];
+  assert.equal(prop(player, grandScaleX, 1234), 1234);
+  assert.deepEqual(mainFrontGrand().scale, [1234, 1000]);
+  assert.equal(prop(player, grandScaleX), 1234);
+
+  const grandScaleY = [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 13];
+  assert.equal(prop(player, grandScaleY, 567), 567);
+  assert.deepEqual(mainFrontGrand().scale, [1234, 567]);
+  assert.equal(prop(player, grandScaleY), 567);
+
+  const grandLayer = [65, -1, 1, 2, 2, -1, 6, 93, -1, 7, 93, -1, 8, 2];
+  const layerPatternBefore = excallBackGrand().pattern ?? 0;
+  assert.equal(prop(player, grandLayer, 333), 333);
+  assert.equal(excallBackGrand().layer, 333);
+  assert.equal(excallBackGrand().pattern ?? 0, layerPatternBefore);
+  assert.equal(prop(player, grandLayer), 333);
+
+  const grandTransparency = [49, -1, 1, 2, -1, 5, 93, -1, 7, 93, -1, 8, 27];
+  assert.equal(prop(player, grandTransparency, 300), 255);
+  assert.equal(mainFrontGrand().transparency, 255);
+  assert.equal(prop(player, grandTransparency), 255);
+  assert.equal(prop(player, grandTransparency, -7), 0);
+  assert.equal(mainFrontGrand().transparency, 0);
+  assert.equal(prop(player, grandTransparency), 0);
+
+  const grandXCases = [
+    {
+      path: [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 93, -1, 8, 3],
+      get: excallFrontGrand,
+      value: 310,
+    },
+    {
+      path: [65, -1, 1, 1, 2, -1, 6, 93, -1, 7, 93, -1, 8, 3],
+      get: excallFrontGrand,
+      value: 311,
+    },
+    {
+      path: [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 3],
+      get: mainFrontGrand,
+      value: 312,
+    },
+    {
+      path: [65, -1, 1, 2, 2, -1, 6, 93, -1, 7, 93, -1, 8, 3],
+      get: excallBackGrand,
+      value: 313,
+    },
+  ];
+  for (const {path, get, value} of grandXCases) {
+    const yBefore = get().y ?? 0;
+    assert.equal(prop(player, path, value), value);
+    assert.equal(get().x, value);
+    assert.equal(get().y ?? 0, yBefore);
+    assert.equal(prop(player, path), value);
+  }
+
+  const grandYCases = [
+    {
+      path: [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 4],
+      get: mainFrontGrand,
+      value: 401,
+    },
+    {
+      path: [65, -1, 1, 1, 2, -1, 6, 93, -1, 7, 93, -1, 8, 4],
+      get: excallFrontGrand,
+      value: 402,
+    },
+    {
+      path: [65, -1, 1, 2, 2, -1, 6, 93, -1, 7, 93, -1, 8, 4],
+      get: excallBackGrand,
+      value: 403,
+    },
+  ];
+  for (const {path, get, value} of grandYCases) {
+    const xBefore = get().x ?? 0;
+    assert.equal(prop(player, path, value), value);
+    assert.equal(get().y, value);
+    assert.equal(get().x ?? 0, xBefore);
+    assert.equal(prop(player, path), value);
+  }
+
+  const grandBlend = [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 46];
+  assert.equal(prop(player, grandBlend, 9), 4);
+  assert.equal(mainFrontGrand().blend, 4);
+  assert.equal(prop(player, grandBlend), 4);
+  assert.equal(prop(player, grandBlend, -3), 0);
+  assert.equal(mainFrontGrand().blend, 0);
+  assert.equal(prop(player, grandBlend), 0);
+
+  const grandWipeBack = [65, -1, 1, 2, 2, -1, 6, 93, -1, 7, 93, -1, 8, 56];
+  assert.equal(prop(player, grandWipeBack, 1), 1);
+  assert.equal(excallBackGrand().wipeCopy, true);
+  assert.equal(prop(player, grandWipeBack), 1);
+  assert.equal(prop(player, grandWipeBack, 0), 0);
+  assert.equal(excallBackGrand().wipeCopy, false);
+  assert.equal(prop(player, grandWipeBack), 0);
+
+  const grandWipeFront = [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 56];
+  assert.equal(prop(player, grandWipeFront, 1), 1);
+  assert.equal(mainFrontGrand().wipeCopy, true);
+  assert.equal(prop(player, grandWipeFront), 1);
+  assert.equal(prop(player, grandWipeFront, 0), 0);
+  assert.equal(mainFrontGrand().wipeCopy, false);
+  assert.equal(prop(player, grandWipeFront), 0);
+
+  const grandCenterX = [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 93, -1, 8, 6];
+  const grandCenterYBefore = excallFrontGrand().center?.[1] ?? 0;
+  assert.equal(prop(player, grandCenterX, 456), 456);
+  assert.equal(excallFrontGrand().center?.[0], 456);
+  assert.equal(excallFrontGrand().center?.[1] ?? 0, grandCenterYBefore);
+  assert.equal(prop(player, grandCenterX), 456);
+
+  const childYRep = [38, 2, -1, 5, 93, -1, 7, 63, -1, 0];
+  const childXRepBefore = mainFrontChild().positionOffsets?.x?.[0] ?? 0;
+  assert.equal(prop(player, childYRep, 631), 631);
+  assert.equal(mainFrontChild().positionOffsets.y[0], 631);
+  assert.equal(mainFrontChild().positionOffsets.x?.[0] ?? 0, childXRepBefore);
+  assert.equal(prop(player, childYRep), 631);
+});
+
+test('deep stage/EXCALL great-grandchild properties and sublists (prop:65.0.-1.*.2.-1.*.93.-1.*.54.-1.* prop:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.0 prop:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.1 prop:37.2.-1.*.93.-1.*.93.-1.*.93.-1.*.1 prop:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.12 prop:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.13 prop:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.2 prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.-1.*.46 prop:49.-1.*.2.-1.*.0 prop:37.2.-1.*.93.-1.*.141.-1.* prop:38.2.-1.*.93.-1.*.93.-1.*.152) compose allocation, axes and restoration', async () => {
+  const {player} = await deepNestedPropertyPlayer();
+  const mainFront = () => player.objects[0].get(5);
+  const mainBack = () => player.objects[1].get(5);
+  const mainFrontChild = () => mainFront().children.get(7);
+  const mainFrontGrand = () => mainFrontChild().children.get(8);
+  const mainFrontGreat = () => mainFrontGrand().children.get(9);
+  const mainBackChild = () => mainBack().children.get(7);
+  const mainBackGrand = () => mainBackChild().children.get(8);
+  const mainBackGreat = () => mainBackGrand().children.get(9);
+  const excallFrontChild = () => player.systemObjects.get(6).children.get(7);
+  const excallFrontGreat = () =>
+    excallFrontChild().children.get(8).children.get(9);
+  const excallBackGreat = () =>
+    player.systemBackObjects.get(6).children.get(7).children.get(8).children.get(9);
+
+  const childXRep = [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 54, -1, 0];
+  assert.equal(prop(player, childXRep, 541), 541);
+  assert.equal(excallFrontChild().positionOffsets.x[0], 541);
+  assert.equal(prop(player, childXRep), 541);
+
+  const greatVisible = [49, -1, 1, 2, -1, 5, 93, -1, 7, 93, -1, 8, 93, -1, 9, 0];
+  assert.equal(prop(player, greatVisible, 0), 0);
+  assert.equal(mainFrontGreat().visible, false);
+  assert.equal(prop(player, greatVisible, 7), 1);
+  assert.equal(mainFrontGreat().visible, true);
+  assert.equal(prop(player, greatVisible), 1);
+
+  const greatPatternCases = [
+    {
+      path: [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 93, -1, 9, 1],
+      get: mainFrontGreat,
+      value: 811,
+    },
+    {
+      path: [37, 2, -1, 5, 93, -1, 7, 93, -1, 8, 93, -1, 9, 1],
+      get: mainBackGreat,
+      value: 812,
+    },
+  ];
+  for (const {path, get, value} of greatPatternCases) {
+    const layerBefore = get().layer ?? 0;
+    assert.equal(prop(player, path, value), value);
+    assert.equal(get().pattern, value);
+    assert.equal(get().layer ?? 0, layerBefore);
+    assert.equal(prop(player, path), value);
+  }
+
+  const greatScaleX = [65, -1, 0, 1, 2, -1, 5, 93, -1, 7, 93, -1, 8, 93, -1, 9, 12];
+  assert.equal(prop(player, greatScaleX, 1212), 1212);
+  assert.equal(mainFrontGreat().scale?.[0], 1212);
+  assert.equal(prop(player, greatScaleX), 1212);
+
+  const greatScaleY = [65, -1, 1, 1, 2, -1, 6, 93, -1, 7, 93, -1, 8, 93, -1, 9, 13];
+  assert.equal(prop(player, greatScaleY, 1313), 1313);
+  assert.equal(excallFrontGreat().scale?.[1], 1313);
+  assert.equal(prop(player, greatScaleY), 1313);
+
+  const greatLayer = [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 93, -1, 9, 2];
+  const greatPatternBefore = mainFrontGreat().pattern ?? 0;
+  assert.equal(prop(player, greatLayer, 902), 902);
+  assert.equal(mainFrontGreat().layer, 902);
+  assert.equal(mainFrontGreat().pattern ?? 0, greatPatternBefore);
+  assert.equal(prop(player, greatLayer), 902);
+
+  const greatBlend = [
+    65, -1, 1, 2, 2, -1, 6, 93, -1, 7, 93, -1, 8, 93, -1, 9, 46,
+  ];
+  assert.equal(prop(player, greatBlend, 99), 4);
+  assert.equal(excallBackGreat().blend, 4);
+  assert.equal(prop(player, greatBlend), 4);
+  assert.equal(prop(player, greatBlend, -8), 0);
+  assert.equal(excallBackGreat().blend, 0);
+  assert.equal(prop(player, greatBlend), 0);
+
+  const mainFrontVisible = [49, -1, 1, 2, -1, 5, 0];
+  assert.equal(prop(player, mainFrontVisible, 0), 0);
+  assert.equal(mainFront().visible, false);
+  assert.equal(prop(player, mainFrontVisible, 5), 1);
+  assert.equal(mainFront().visible, true);
+  assert.equal(prop(player, mainFrontVisible), 1);
+
+  const mainBackVisible = [49, -1, 0, 2, -1, 5, 0];
+  assert.equal(prop(player, mainBackVisible, 0), 0);
+  assert.equal(mainBack().visible, false);
+  assert.equal(prop(player, mainBackVisible, 3), 1);
+  assert.equal(mainBack().visible, true);
+  assert.equal(prop(player, mainBackVisible), 1);
+
+  const childTrRep = [37, 2, -1, 5, 93, -1, 7, 141, -1, 0];
+  assert.equal(prop(player, childTrRep), 255);
+  assert.equal(prop(player, childTrRep, 7321), 7321);
+  assert.equal(mainBackChild().trOffsets[0], 7321);
+  assert.equal(prop(player, childTrRep), 7321);
+  assert.equal(prop(player, [37, 2, -1, 5, 93, -1, 7, 141, -1, 4], 9), 0);
+  assert.equal(mainBackChild().trOffsets.length, 4);
+  assert.equal(prop(player, [37, 2, -1, 5, 93, -1, 7, 141, -1, 4]), 0);
+
+  const childBounds2 = [38, 2, -1, 5, 93, -1, 7, 152];
+  assert.equal(prop(player, childBounds2), 0);
+  assert.equal(prop(player, childBounds2, 1522), 1522);
+  assert.equal(mainFrontChild().sourceClipBounds?.[2], 1522);
+  assert.equal(mainFrontChild().sourceClipBounds?.[1], 0);
+  assert.equal(prop(player, childBounds2), 1522);
+});
+
+test('syscom commands 63.0/63.1/63.11/63.12/63.106/63.117/63.119/63.125/63.207/63.329 compose system scenes, toggles, message buttons and history state (cmd:63.0 cmd:63.1 cmd:63.11 cmd:63.12 cmd:63.106 cmd:63.117 cmd:63.119 cmd:63.125 cmd:63.207 cmd:63.329)', async () => {
+  const {player, calls} = makePlayer({
+    CANCEL_SCENE: '"sys_cancel", 5',
+    SAVE_SCENE: '"sys_save", 3',
+    'CONFIG.SKIP_WIPE_ANIME.ONOFF': '1',
+    'CONFIG.WHEEL_NEXT_MESSAGE.ONOFF': '0',
+    'CONFIG.SKIP_UNREAD_MESSAGE.ONOFF': '0',
+  });
+  const scenes = [];
+  player.vm.callScene = async (scene, entry) => {
+    scenes.push([scene, entry]);
+  };
+  assert.equal(await cmd(player, [63, 0]), 0);
+  assert.equal(await cmd(player, [63, 1]), 0);
+  assert.deepEqual(scenes, [
+    ['sys_cancel', 5],
+    ['sys_save', 3],
+  ]);
+  assert.equal(player.systemCallDepth, 0);
+
+  // Message button global enables (11) and disables (12), plus bounded ids.
+  assert.equal(await cmd(player, [63, 12]), 0);
+  assert.equal(player.messageButtonsEnabled, false);
+  assert.equal(await cmd(player, [63, 11]), 0);
+  assert.equal(player.messageButtonsEnabled, true);
+  player.disabledMessageButtons.clear();
+  assert.equal(await cmd(player, [63, 12], [5]), 0);
+  assert.equal(player.disabledMessageButtons.has(5), true);
+  assert.equal(await cmd(player, [63, 12], [256]), 0);
+  assert.equal(player.disabledMessageButtons.has(256), false);
+  assert.equal(await cmd(player, [63, 11], [5]), 0);
+  assert.equal(player.disabledMessageButtons.has(5), false);
+
+  // Voice duck enabled reset (106) restores the configured default and re-applies.
+  assert.equal(await cmd(player, [63, 97], [0]), 0);
+  assert.equal(await cmd(player, [63, 98]), 0);
+  assert.equal(player.playback.voiceDuckEnabled, false);
+  player.playbackDefaults.voiceDuckEnabled = true;
+  calls.voiceDuck.length = 0;
+  assert.equal(await cmd(player, [63, 106]), 0);
+  assert.equal(await cmd(player, [63, 98]), 1);
+  assert.equal(player.playback.voiceDuckEnabled, true);
+  assert.equal(calls.voiceDuck.at(-1), player.playback.voiceDuckLevel);
+
+  // WHEEL_NEXT_MESSAGE_ONOFF (119 set / 120 reset / 121 get).
+  assert.equal(await cmd(player, [63, 121]), 0);
+  assert.equal(await cmd(player, [63, 119], [1]), 0);
+  assert.equal(await cmd(player, [63, 121]), 1);
+  const storedAfterWheel = JSON.parse(
+    globalThis.localStorage.getItem(player.game.saveKey + ':options'),
+  );
+  assert.equal(storedAfterWheel.WHEEL_NEXT_MESSAGE_ONOFF, true);
+  assert.equal(await cmd(player, [63, 120]), 0);
+  assert.equal(await cmd(player, [63, 121]), 0);
+
+  // SKIP_WIPE_ANIME_ONOFF (117 reset restores Gameexe default).
+  assert.equal(await cmd(player, [63, 118]), 1);
+  assert.equal(await cmd(player, [63, 116], [0]), 0);
+  assert.equal(await cmd(player, [63, 118]), 0);
+  assert.equal(await cmd(player, [63, 117]), 0);
+  assert.equal(await cmd(player, [63, 118]), 1);
+
+  // SKIP_UNREAD_MESSAGE_ONOFF (125 set / 126 reset / 127 get).
+  assert.equal(await cmd(player, [63, 127]), 0);
+  assert.equal(await cmd(player, [63, 125], [1]), 0);
+  assert.equal(await cmd(player, [63, 127]), 1);
+  assert.equal(await cmd(player, [63, 126]), 0);
+  assert.equal(await cmd(player, [63, 127]), 0);
+
+  // Auto-skip flag set (207) and queried (208); reset member 5 clears it.
+  assert.equal(await cmd(player, [63, 207], [1]), 0);
+  assert.equal(await cmd(player, [63, 208]), 1);
+  assert.equal(await cmd(player, [63, 207], [0]), 0);
+  assert.equal(await cmd(player, [63, 208]), 0);
+  assert.equal(await cmd(player, [63, 207], [1]), 0);
+  assert.equal(await cmd(player, [63, 5]), 0);
+  assert.equal(await cmd(player, [63, 208]), 0);
+
+  // History-open query (329) mirrors the live history flag.
+  player.historyOpen = true;
+  assert.equal(await cmd(player, [63, 329]), 1);
+  player.historyOpen = false;
+  assert.equal(await cmd(player, [63, 329]), 0);
+  player.historyOpen = 1;
+  assert.equal(await cmd(player, [63, 329]), 1);
+});
