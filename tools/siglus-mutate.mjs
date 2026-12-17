@@ -26,6 +26,10 @@ import {LANE1_MUTANTS} from './siglus-mutants-lane1.mjs';
 import {LANE2_MUTANTS} from './siglus-mutants-lane2.mjs';
 import {LANE3_MUTANTS} from './siglus-mutants-lane3.mjs';
 import {LANE4_MUTANTS} from './siglus-mutants-lane4.mjs';
+import {W2_LANE1_MUTANTS} from './siglus-mutants-w2-lane1.mjs';
+import {W2_LANE2_MUTANTS} from './siglus-mutants-w2-lane2.mjs';
+import {W2_LANE3_MUTANTS} from './siglus-mutants-w2-lane3.mjs';
+import {W2_LANE4_MUTANTS} from './siglus-mutants-w2-lane4.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const CHECKPOINT_PATH = path.join(
@@ -173,6 +177,10 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-interactions-mwnd.test.mjs',
   'tests/siglus-interactions-syscom-audio.test.mjs',
   'tests/siglus-interactions-vm-router.test.mjs',
+  'tests/siglus-interactions-w2-lane1.test.mjs',
+  'tests/siglus-interactions-w2-lane2.test.mjs',
+  'tests/siglus-interactions-w2-lane3.test.mjs',
+  'tests/siglus-interactions-w2-lane4.test.mjs',
 ];
 
 /**
@@ -15084,6 +15092,10 @@ export const MUTATION_CATALOG = [
   ...LANE2_MUTANTS,
   ...LANE3_MUTANTS,
   ...LANE4_MUTANTS,
+  ...W2_LANE1_MUTANTS,
+  ...W2_LANE2_MUTANTS,
+  ...W2_LANE3_MUTANTS,
+  ...W2_LANE4_MUTANTS,
 ];
 
 function sha256(bufOrStr) {

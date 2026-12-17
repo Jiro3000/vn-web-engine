@@ -2435,6 +2435,10 @@ export function buildLedger({
     'tests/siglus-interactions-mwnd.test.mjs',
     'tests/siglus-interactions-syscom-audio.test.mjs',
     'tests/siglus-interactions-vm-router.test.mjs',
+    'tests/siglus-interactions-w2-lane1.test.mjs',
+    'tests/siglus-interactions-w2-lane2.test.mjs',
+    'tests/siglus-interactions-w2-lane3.test.mjs',
+    'tests/siglus-interactions-w2-lane4.test.mjs',
   ];
   const hasInteractionSuite = INTERACTION_SUITE_FILES.some((f) => testFiles.includes(f));
   const interactionText = INTERACTION_SUITE_FILES.filter((f) => testFiles.includes(f))
