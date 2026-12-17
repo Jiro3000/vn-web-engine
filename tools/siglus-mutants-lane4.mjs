@@ -741,4 +741,213 @@ export const LANE4_MUTANTS = [
       "          overlay: state.game.config.get('TWITTER.OVERLAP_IMAGE')?.split('\"')[1],",
     replacement: '          overlay: undefined,',
   },
+
+  // --- Slice 4: vm-router high-priority interaction + mutation coverage ------
+  {
+    id: 'l4s4.router-165-capture-keeps-share',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 165 frees the separate mode-5 share capture by clearing shareCapture to undefined; storing an empty buffer breaks cmd:165',
+    target:
+      '      case 165: // 1.1.102.1 (0x635b30) frees the separate mode-5 capture.\n        state.shareCapture = undefined;\n        break;',
+    replacement:
+      '      case 165: // 1.1.102.1 (0x635b30) frees the separate mode-5 capture.\n        state.shareCapture = new Uint8Array(0);\n        break;',
+  },
+  {
+    id: 'l4s4.router-22-frame-index-zero',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 22 selects the message frame index from argument 0; hardcoding frame 0 breaks cmd:22',
+    target:
+      '      case 22:\n        state.display.setMessageFrame(n(0));\n        break;',
+    replacement:
+      '      case 22:\n        state.display.setMessageFrame(0);\n        break;',
+  },
+  {
+    id: 'l4s4.router-111-staged-save-retained',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Global 111 clear_selpoint clears selectionSaves and stagedSelectionSave; leaving the staged save breaks cmd:111',
+    target:
+      '      case 111: // global.clear_selpoint (0x54cdcf)\n        state.selectionSaves.length = 0;\n        state.stagedSelectionSave = undefined;\n        break;',
+    replacement:
+      '      case 111: // global.clear_selpoint (0x54cdcf)\n        state.selectionSaves.length = 0;\n        break;',
+  },
+  {
+    id: 'l4s4.router-188-joypad-member0-route',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Joypad member-0 state query 188.0.-1.code.op must accept the -1 index segment; rejecting it breaks cmd:188.0.-1.*.1',
+    target:
+      '  if (root === 188 && member === 0 && path.length === 5 && path[2] === -1)\n    return state.joypad.state(path[3]!, path[4]!);',
+    replacement:
+      '  if (root === 188 && member === 0 && path.length === 5 && path[2] === 0)\n    return state.joypad.state(path[3]!, path[4]!);',
+  },
+  {
+    id: 'l4s4.router-24-key-is-down-inverted',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Keylist indexed state (24.-1.key.op) reads operation 6 is_down directly from display.virtualKeyState; mapping op 6 to is_up breaks cmd:24.-1.*.6',
+    target:
+      '      // 1.1.141.3 0x552ff0 0x55302d–0x55304c rejects any key index above 0xFF; only the\n      // input receiver (root 86) resolves 0x400..0x405 through 0x645a20.\n      if (key < 0 || key >= 256) return 0;\n      return state.display.virtualKeyState(key, operation);',
+    replacement:
+      '      // 1.1.141.3 0x552ff0 0x55302d–0x55304c rejects any key index above 0xFF; only the\n      // input receiver (root 86) resolves 0x400..0x405 through 0x645a20.\n      if (key < 0 || key >= 256) return 0;\n      return state.display.virtualKeyState(key, operation === 6 ? 7 : operation);',
+  },
+  {
+    id: 'l4s4.router-excall-group-init-as-end',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Indirect EXCALL group command 65.-1.*.6.-1.*.4 init must dispatch command 4 (clearing results/sticky/props); routing init to end leaves stale state for cmd:65.-1.*.6.-1.*.4',
+    target:
+      '      if (path[5] === 0 || path[5] === 1)\n        return state.selectGroup(group, path[5] === 1, args, propKeyPrefix);\n      return state.groupCommand(group, path[5]!, args, propKeyPrefix);',
+    replacement:
+      '      if (path[5] === 0 || path[5] === 1)\n        return state.selectGroup(group, path[5] === 1, args, propKeyPrefix);\n      return state.groupCommand(group, path[5] === 4 ? 5 : path[5]!, args, propKeyPrefix);',
+  },
+  {
+    id: 'l4s4.btngroup-hit-no-not-sticky',
+    file: 'src/engines/siglus/button-groups.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Button-group get_hit_no (65.-1.*.1.6.-1.*.6) returns the sticky hit number recorded from live buttons; returning only the live read drops stickiness after hover ends',
+    target:
+      '    case 6: // get_hit_no (+0x1cc sticky field read at 0x566a94)\n      return {\n        value: stickySiglusGroupHitNo(state, group, readLiveButton(group, false)),\n        syncActive: false,\n      };',
+    replacement:
+      '    case 6: // get_hit_no (+0x1cc sticky field read at 0x566a94)\n      return {\n        value: readLiveButton(group, false),\n        syncActive: false,\n      };',
+  },
+  {
+    id: 'l4s4.string-slot2-left-minus-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'String left member 2 clamps count to [0, length]; returning arg0-1 units breaks cmd:83.2097152002.2',
+    target:
+      '      case 2:\n        // Native 1.1.141.3 0x55e2b9..0x55e2cf: clamp int32 count to [0, len].\n        return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0)));',
+    replacement:
+      '      case 2:\n        // Native 1.1.141.3 0x55e2b9..0x55e2cf: clamp int32 count to [0, len].\n        return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0 - 1)));',
+  },
+  {
+    id: 'l4s4.string-mid-end-plus-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'String mid member 3 clamps end to receiver length (rawStart+len); adding one unit breaks cmd:83.2097152003.3',
+    target:
+      '        const len = Number(args[1] ?? 0) | 0;\n        const end = Math.max(clampedStart, Math.min(receiver.length, (rawStart + len) | 0));\n        return receiver.slice(clampedStart, end);',
+    replacement:
+      '        const len = Number(args[1] ?? 0) | 0;\n        const end = Math.max(clampedStart, Math.min(receiver.length, (rawStart + len + 1) | 0));\n        return receiver.slice(clampedStart, end);',
+  },
+  {
+    id: 'l4s4.string-case5-width-code-units',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'String len member 5 returns display-column width (halfwidth 1/fullwidth 2); returning UTF-16 code-unit length breaks cmd:83.2097152000.5 cmd:83.2097152001.5',
+    target:
+      '      case 5: {\n        // 1.1.80.8 0x645ac3: str.len returns halfwidth(1)/fullwidth(2) display-column width.\n        // Native iterates UTF-16 code units (0x55e284 `add esi,2` loop), so a\n        // surrogate pair contributes 2+2 rather than one code point\'s width.\n        let width = 0;\n        for (let index = 0; index < receiver.length; index++) width += charWidth(receiver[index]!);\n        return width;\n      }',
+    replacement:
+      '      case 5: {\n        // 1.1.80.8 0x645ac3: str.len returns halfwidth(1)/fullwidth(2) display-column width.\n        // Native iterates UTF-16 code units (0x55e284 `add esi,2` loop), so a\n        // surrogate pair contributes 2+2 rather than one code point\'s width.\n        return receiver.length;\n      }',
+  },
+  {
+    id: 'l4s4.string-charwidth-halfwidth-kana-two',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'String display width counts halfwidth katakana (0xff61..0xff9f) as one column; treating them as fullwidth breaks cmd:83.2097152002.5 cmd:83.2097152003.5',
+    target: '      return code <= 0x7f || (code >= 0xff61 && code <= 0xff9f) ? 1 : 2;',
+    replacement: '      return code <= 0x7f ? 1 : 2;',
+  },
+  {
+    id: 'l4s4.string-right-drops-first-char',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'String right member 9 returns the trailing display-column slice; skipping the first scanned character breaks cmd:83.2097152002.9 cmd:83.2097152003.9 cmd:83.2097152005.9',
+    target:
+      "        let width = 0;\n        let begin = chars.length;\n        while (begin > 0) {\n          width += charWidth(chars[begin - 1]!);\n          if (width > limit) break;\n          begin--;\n        }\n        return chars.slice(begin).join('');",
+    replacement:
+      "        let width = 0;\n        let begin = chars.length;\n        while (begin > 0) {\n          width += charWidth(chars[begin - 1]!);\n          if (width > limit) break;\n          begin--;\n        }\n        return chars.slice(begin + 1).join('');",
+  },
+  {
+    id: 'l4s4.string-find-case-sensitive',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'String find member 10 folds ASCII case on the receiver as well as the needle; leaving the receiver unfolded breaks cmd:83.2097152003.10',
+    target:
+      "        return foldAscii(receiver).indexOf(foldAscii(typeof args[0] === 'string' ? args[0] : ''));",
+    replacement:
+      "        return receiver.indexOf(foldAscii(typeof args[0] === 'string' ? args[0] : ''));",
+  },
+  {
+    id: 'l4s4.string-parse-int-sign-ignored',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'String parse-int member 12 applies the leading minus sign; ignoring it breaks cmd:83.2097152002.12',
+    target:
+      '        if (receiver.charCodeAt(i) === 0x2b) i++;\n        else if (receiver.charCodeAt(i) === 0x2d) {\n          i++;\n          sign = -1;\n        }',
+    replacement:
+      '        if (receiver.charCodeAt(i) === 0x2b) i++;\n        else if (receiver.charCodeAt(i) === 0x2d) {\n          i++;\n          sign = 1;\n        }',
+  },
+  {
+    id: 'l4s4.intlist-resize-keeps-boundary-element',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Declared intlist resize member 2 drops elements at and past the new size; retaining index == nextSize breaks cmd:83.2097152004.2 cmd:83.2097152007.2 cmd:83.2097152008.2',
+    target:
+      "                const store = receiverPath[0] === localRoot ? frame.locals : this.globals;\n                const prefix = (listKey ?? receiverPath.join('.')) + '.-1.';\n                for (const key of store.keys()) {\n                  if (!key.startsWith(prefix)) continue;\n                  const idx = Number(key.slice(prefix.length));\n                  if (idx >= nextSize) store.delete(key);\n                }",
+    replacement:
+      "                const store = receiverPath[0] === localRoot ? frame.locals : this.globals;\n                const prefix = (listKey ?? receiverPath.join('.')) + '.-1.';\n                for (const key of store.keys()) {\n                  if (!key.startsWith(prefix)) continue;\n                  const idx = Number(key.slice(prefix.length));\n                  if (idx > nextSize) store.delete(key);\n                }",
+  },
+  {
+    id: 'l4s4.intlist-resize-size-plus-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Declared intlist resize member 2 stores the requested new size; storing nextSize+1 breaks cmd:83.2097152008.2 cmd:83.2097152008.9',
+    target:
+      '                if (localDeclaration !== undefined)\n                  frame.localListSizes.set(localDeclaration, nextSize);',
+    replacement:
+      '                if (localDeclaration !== undefined)\n                  frame.localListSizes.set(localDeclaration, nextSize + 1);',
+  },
+  {
+    id: 'l4s4.intlist-get-size-plus-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Declared intlist get_size member 9 returns the declared local size; adding one breaks cmd:83.2097152008.9',
+    target:
+      '            if (\n              declaredSize !== undefined &&\n              ((form === 11 && member === 9) || (form === 21 && member === 4))\n            ) {\n              // 1.1.102.1 local declaration 0x64a2f0 uses the usual list\n              // dispatchers. Intlist member 9 (0x531241) and strlist member 4 return its length.\n              pushResult(declaredSize);\n              break;\n            }',
+    replacement:
+      '            if (\n              declaredSize !== undefined &&\n              ((form === 11 && member === 9) || (form === 21 && member === 4))\n            ) {\n              // 1.1.102.1 local declaration 0x64a2f0 uses the usual list\n              // dispatchers. Intlist member 9 (0x531241) and strlist member 4 return its length.\n              pushResult(declaredSize + 1);\n              break;\n            }',
+  },
+  {
+    id: 'l4s4.cur-call-L-setlist-shift',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'cur_call.L set-list member 1 (83.0.1) passes the start index and values to setList; dropping the start shifts every write and breaks cmd:83.0.1',
+    target:
+      '              if (member === 1 && form !== 21) {\n                this.setList(frame, receiverPath, args, form);\n                pushResult(0);\n                break;\n              }',
+    replacement:
+      '              if (member === 1 && form !== 21) {\n                this.setList(frame, receiverPath, args.slice(1), form);\n                pushResult(0);\n                break;\n              }',
+  },
+  {
+    id: 'l4s4.flag-bank29-clear-skipped',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'lane4-vm-router',
+    description:
+      'Story flag bank 29 clear ([29,10]) removes all root-29 globals while keeping siblings; excluding root 29 from clear breaks cmd:29.10',
+    target:
+      '              if (path[1] === 10 && path[0]! <= 30) {\n                for (const key of this.globals.keys()) {\n                  if (key.startsWith(path[0] + \'.\')) this.globals.delete(key);\n                }\n                pushResult(0);\n                break;\n              }',
+    replacement:
+      '              if (path[1] === 10 && path[0]! <= 28) {\n                for (const key of this.globals.keys()) {\n                  if (key.startsWith(path[0] + \'.\')) this.globals.delete(key);\n                }\n                pushResult(0);\n                break;\n              }',
+  },
 ];

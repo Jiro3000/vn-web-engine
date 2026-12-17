@@ -1683,3 +1683,434 @@ test('SE stop, history clear, scene counter start, savepoint query, message slid
   assert.equal(await cmd([165]), 0);
   assert.equal(player.shareCapture, undefined);
 });
+
+// --- Slice 4: remaining high-priority vm-router interaction coverage --------
+
+test('VM cur_call string members compose with player mask/title/selection capture across width, mid, left, right, find and parse ops (cmd:83.2097152000.5 cmd:83.2097152001.5 cmd:83.2097152002.2 cmd:83.2097152002.5 cmd:83.2097152002.9 cmd:83.2097152002.12 cmd:83.2097152003.3 cmd:83.2097152003.5 cmd:83.2097152003.9 cmd:83.2097152003.10 cmd:83.2097152005.9)', async () => {
+  const {player, display} = makePlayerHarness();
+  const b = makeBuilder();
+  const local = (slot) => 2097152000 + slot;
+  const forms = Array.from({length: 32}, (_, index) =>
+    index === 0 || index === 1 || index === 2 || index === 3 || index === 5 ? 20 : 10,
+  );
+  b.declSlots(forms);
+
+  // Display-column widths: ASCII/fullwidth, surrogate pair, halfwidth kana.
+  b.assignStr([83, local(0)], 0);
+  b.execInto(10, [83, local(0), 5], [], [], 10);
+  b.assignStr([83, local(1)], 1);
+  b.execInto(11, [83, local(1), 5], [], [], 10);
+
+  b.assignStr([83, local(2)], 2);
+  b.execInto(12, [83, local(2), 5], [], [], 10);
+  b.execInto(13, [83, local(2), 9], vmPushInt(3), [10], 20);
+  b.execInto(14, [83, local(2), 2], vmPushInt(3), [10], 20);
+  b.execInto(15, [83, local(2), 2], vmPushInt(-1), [10], 20);
+
+  b.assignStr([83, local(3)], 3);
+  b.execInto(16, [83, local(3), 3], [...vmPushInt(1), ...vmPushInt(3)], [10, 10], 20);
+  b.execInto(17, [83, local(3), 3], [...vmPushInt(-1), ...vmPushInt(3)], [10, 10], 20);
+  b.assignStr([83, local(3)], 2);
+  b.execInto(18, [83, local(3), 5], [], [], 10);
+  b.assignStr([83, local(3)], 4);
+  b.execInto(19, [83, local(3), 10], vmPushStr(13), [20], 10);
+  b.execInto(20, [83, local(3), 10], vmPushStr(14), [20], 10);
+  b.execInto(21, [83, local(3), 10], [], [], 10);
+  b.assignStr([83, local(3)], 5);
+  b.execInto(22, [83, local(3), 9], vmPushInt(4), [10], 20);
+
+  b.assignStr([83, local(5)], 5);
+  b.execInto(23, [83, local(5), 9], vmPushInt(4), [10], 20);
+
+  b.assignStr([83, local(2)], 6);
+  b.execInto(24, [83, local(2), 12], [], [], 10);
+  b.assignStr([83, local(2)], 7);
+  b.execInto(25, [83, local(2), 12], [], [], 10);
+
+  // Reset the parsed slot and interleave real router/display state plus a
+  // selection savepoint; then mutate slot 0 so saved locals diverge from live.
+  b.assignStr([83, local(2)], 2);
+  b.execVoid([135, -1, 2, 0], vmPushStr(8), [20]);
+  b.execVoid([74], vmPushStr(9), [20]);
+  b.execInto(26, [1], [], [], 10);
+  b.assignStr([83, local(0)], 11);
+  b.readInto(27, [83, local(0)], 20);
+  b.code.push(0x16);
+
+  const scene = vmScene('lane4_slice4_strings', b.code, [
+    'AあB',
+    '😀A',
+    'ｱｲAあ',
+    'あいうえおabc',
+    'AbCあ',
+    'abあい',
+    '-17',
+    '+42x9',
+    'mask_string',
+    'String Slot Title',
+    '',
+    'changed',
+    '',
+    'B',
+    'c',
+  ]);
+  const {vm, commandPaths} = makePlayerVm(
+    player,
+    {lane4_slice4_strings: scene},
+    ['lane4_slice4_strings'],
+  );
+  await vm.run('lane4_slice4_strings', 0);
+  const got = (slot) => vm.globals.get(`25.-1.${slot}`);
+
+  assert.equal(got(10), 4, 'slot 0 display width counts fullwidth chars as 2');
+  assert.equal(got(11), 5, 'slot 1 display width counts surrogate pair as 2+2 plus ASCII');
+  assert.equal(got(12), 5, 'slot 2 display width counts halfwidth kana as 1');
+  assert.equal(got(13), 'Aあ', 'slot 2 right(3) clamps on display width');
+  assert.equal(got(14), 'ｱｲA', 'slot 2 left(3) slices to the requested count');
+  assert.equal(got(15), '', 'slot 2 left(-1) clamps to empty');
+  assert.equal(got(16), 'いうえ', 'slot 3 mid(1,3) returns the requested slice');
+  assert.equal(got(17), 'あい', 'slot 3 mid(-1,3) clamps the negative start');
+  assert.equal(got(18), 5, 'slot 3 display width counts halfwidth kana as 1');
+  assert.equal(got(19), 1, 'slot 3 find folds ASCII receiver and needle case');
+  assert.equal(got(20), 2, 'slot 3 find folds uppercase receiver letters');
+  assert.equal(got(21), 0, 'slot 3 find with no needle returns 0');
+  assert.equal(got(22), 'あい', 'slot 3 right(4) returns the trailing width-4 slice');
+  assert.equal(got(23), 'あい', 'slot 5 right(4) returns the trailing width-4 slice');
+  assert.equal(got(24), -17, 'slot 2 parse_int keeps the negative sign');
+  assert.equal(got(25), 42, 'slot 2 parse_int stops at the first non-digit');
+  assert.equal(got(26), 0, 'selpoint succeeds');
+  assert.equal(got(27), 'changed', 'live slot 0 overwritten after capture');
+  assert.equal(display.objectMasks.get(2)?.name, 'mask_string');
+  assert.equal(player.saveTitle, 'String Slot Title');
+  assert.equal(player.selectionSaves.length, 1);
+  const save = player.selectionSaves[0];
+  assert.equal(save.title, 'String Slot Title');
+  const savedLocals = new Map(save.vm.frames[0].locals);
+  assert.equal(savedLocals.get('83.2097152000'), 'AあB');
+  assert.equal(savedLocals.get('83.2097152002'), 'ｱｲAあ');
+  assert.equal(savedLocals.get('83.2097152003'), 'abあい');
+  assert.equal(savedLocals.get('83.2097152005'), 'abあい');
+  assert.ok(commandPaths.includes('135.-1.2.0'));
+  assert.ok(commandPaths.includes('74'));
+  assert.ok(commandPaths.includes('1'));
+  assert.equal(
+    commandPaths.some((p) => p.startsWith('83.')),
+    false,
+    'cur_call string slot commands never fall through to the host router',
+  );
+});
+
+test('VM cur_call intlist resize/get_size, cur_call.L set-list and story flag bank 29 clear compose with router mask/title/capture (cmd:83.2097152004.2 cmd:83.2097152007.2 cmd:83.2097152008.2 cmd:83.2097152008.9 cmd:83.0.1 cmd:29.10)', async () => {
+  const {player, display} = makePlayerHarness();
+  const b = makeBuilder();
+  const local = (slot) => 2097152000 + slot;
+  const forms = Array.from({length: 32}, () => 10);
+  forms[4] = 11;
+  forms[7] = 11;
+  forms[8] = 11;
+  b.declSlots(forms, {4: 3, 7: 3, 8: 3});
+
+  // Slot 4: resize 3 -> 1 drops elements at and past the new size.
+  b.assignInt([83, local(4), -1, 0], 40);
+  b.assignInt([83, local(4), -1, 1], 41);
+  b.assignInt([83, local(4), -1, 2], 42);
+  b.execInto(10, [83, local(4), 2], vmPushInt(1), [10], 10);
+  b.readInto(11, [83, local(4), -1, 0]);
+  b.readInto(12, [83, local(4), -1, 1]);
+  // Re-expanding the list must not resurrect the element dropped at index 1.
+  b.execInto(9, [83, local(4), 2], vmPushInt(3), [10], 10);
+  b.readInto(8, [83, local(4), -1, 1]);
+
+  // Slot 7: resize 3 -> 2 keeps index 1 and drops index 2.
+  b.assignInt([83, local(7), -1, 0], 70);
+  b.assignInt([83, local(7), -1, 1], 71);
+  b.assignInt([83, local(7), -1, 2], 72);
+  b.execInto(13, [83, local(7), 2], vmPushInt(2), [10], 10);
+  b.readInto(14, [83, local(7), -1, 1]);
+  b.readInto(15, [83, local(7), -1, 2]);
+
+  // Slot 8: get_size reports declared size, resize updates it and drops index 2.
+  b.assignInt([83, local(8), -1, 0], 80);
+  b.assignInt([83, local(8), -1, 1], 81);
+  b.assignInt([83, local(8), -1, 2], 82);
+  b.execInto(16, [83, local(8), 9], [], [], 10);
+  b.execInto(17, [83, local(8), 2], vmPushInt(2), [10], 10);
+  b.execInto(18, [83, local(8), 9], [], [], 10);
+  b.readInto(19, [83, local(8), -1, 1]);
+  b.readInto(20, [83, local(8), -1, 2]);
+
+  // cur_call.L: set-list member 1 writes consecutive elements in bounds.
+  b.execInto(
+    21,
+    [83, 0, 1],
+    [...vmPushInt(0), ...vmPushInt(5), ...vmPushInt(6), ...vmPushInt(7)],
+    [10, 10, 10, 10],
+    10,
+  );
+  b.readInto(22, [83, 0, -1, 1]);
+  b.readInto(23, [83, 0, -1, 2]);
+  b.execInto(24, [83, 0, 9], [], [], 10);
+
+  // Story flag bank 29 clear ([29,10]) removes only bank 29 keys.
+  b.assignInt([29, -1, 0], 290);
+  b.assignInt([29, -1, 3], 293);
+  b.assignInt([30, -1, 0], 300);
+  b.assignInt([26, -1, 0], 260);
+  b.execInto(25, [29, 10], [], [], 10);
+  b.readInto(26, [29, -1, 0]);
+  b.readInto(27, [29, -1, 3]);
+  b.readInto(28, [30, -1, 0]);
+  b.readInto(29, [26, -1, 0]);
+
+  // Real router mask/title/capture while the resized locals are live.
+  b.execVoid([135, -1, 2, 0], vmPushStr(0), [20]);
+  b.execVoid([74], vmPushStr(1), [20]);
+  b.execInto(30, [1], [], [], 10);
+  b.assignInt([83, local(8), -1, 0], 888);
+  b.readInto(31, [83, local(8), -1, 0]);
+  b.code.push(0x16);
+
+  const scene = vmScene('lane4_slice4_lists', b.code, [
+    'intlist_mask',
+    'Intlist Slot Title',
+  ]);
+  const {vm, commandPaths} = makePlayerVm(player, {lane4_slice4_lists: scene}, ['lane4_slice4_lists'], {
+    flagCounts: {flag: 32, globalFlag: 7, callFlag: 8},
+  });
+  await vm.run('lane4_slice4_lists', 0);
+  const got = (slot) => vm.globals.get(`25.-1.${slot}`);
+
+  assert.equal(got(10), 0, 'slot 4 resize returns 0');
+  assert.equal(got(11), 40, 'slot 4 element 0 survives resize to 1');
+  assert.equal(got(12), 0, 'slot 4 element 1 dropped when resized to 1');
+  assert.equal(got(8), 0, 'slot 4 element 1 stays dropped after re-expanding to 3');
+  assert.equal(got(9), 0, 'slot 4 re-expansion resize returns 0');
+  assert.equal(got(13), 0, 'slot 7 resize returns 0');
+  assert.equal(got(14), 71, 'slot 7 element 1 survives resize to 2');
+  assert.equal(got(15), 0, 'slot 7 element 2 dropped when resized to 2');
+  assert.equal(got(16), 3, 'slot 8 initial get_size is the declared size');
+  assert.equal(got(17), 0, 'slot 8 resize returns 0');
+  assert.equal(got(18), 2, 'slot 8 get_size reflects the resized length');
+  assert.equal(got(19), 81, 'slot 8 in-bounds element 1 survives resize');
+  assert.equal(got(20), 0, 'slot 8 element 2 dropped when resized to 2');
+  assert.equal(got(21), 0, 'cur_call.L set-list returns 0');
+  assert.equal(got(22), 6, 'cur_call.L set-list wrote element 1');
+  assert.equal(got(23), 7, 'cur_call.L set-list wrote element 2');
+  assert.equal(got(24), 8, 'cur_call.L get_size reports CALL_FLAG.CNT');
+  assert.equal(got(25), 0, 'flag bank 29 clear returns 0');
+  assert.equal(got(26), 0, 'flag bank 29 element 0 cleared by [29,10]');
+  assert.equal(got(27), 0, 'flag bank 29 element 3 cleared by [29,10]');
+  assert.equal(got(28), 300, 'flag bank 30 untouched by [29,10]');
+  assert.equal(got(29), 260, 'flag bank 26 untouched by [29,10]');
+  assert.equal(got(30), 0, 'selpoint succeeds');
+  assert.equal(got(31), 888, 'live slot 8 element 0 overwritten after capture');
+  assert.equal(display.objectMasks.get(2)?.name, 'intlist_mask');
+  assert.equal(player.saveTitle, 'Intlist Slot Title');
+  assert.equal(player.selectionSaves.length, 1);
+  const save = player.selectionSaves[0];
+  const savedLocals = new Map(save.vm.frames[0].locals);
+  assert.equal(savedLocals.get('83.2097152004.-1.0'), 40);
+  assert.equal(savedLocals.get('83.2097152007.-1.0'), 70);
+  assert.equal(savedLocals.get('83.2097152008.-1.0'), 80);
+  assert.equal(savedLocals.get('83.0.-1.1'), 6);
+  assert.equal(savedLocals.get('83.0.-1.2'), 7);
+  const savedGlobals = new Map(save.vm.globals);
+  assert.equal(savedGlobals.has('29.-1.0'), false, 'cleared flag bank 29 is absent from the checkpoint');
+  assert.equal(savedGlobals.get('30.-1.0'), 300);
+  assert.ok(commandPaths.includes('135.-1.2.0'));
+  assert.ok(commandPaths.includes('74'));
+  assert.ok(commandPaths.includes('1'));
+  assert.equal(
+    commandPaths.some((p) => p.startsWith('83.')),
+    false,
+    'cur_call intlist commands never fall through to the host router',
+  );
+});
+
+test('router message frame, joypad pressed edge, keylist is_down and EXCALL group hit/init compose through real display and input state (cmd:22 cmd:188.0.-1.*.1 cmd:24.-1.*.6 cmd:65.-1.*.6.-1.*.4 cmd:65.-1.*.1.6.-1.*.6)', async () => {
+  const {player, display, calls, cmd} = makePlayerHarness();
+
+  // Real SiglusDisplay.setMessageFrame -> siglusApplyMessageFrame.
+  delete display.setMessageFrame;
+  display.frameIndex = 0;
+  display.portrait = {style: {}};
+  display.controls = {hidden: false, style: {}, replaceChildren() {}};
+  display.mwndLayout = {windowSize: [820, 210]};
+  const filterLayer = {hidden: true};
+  const wakuLayer = {hidden: true};
+  display.wakuAssets = new Map([
+    [
+      4,
+      {
+        config: {filterConfigColor: false, filterConfigTr: false},
+        filterLayer,
+        filterFrame: undefined,
+        wakuLayer,
+      },
+    ],
+  ]);
+  display.messageFilterOverrides = new Map();
+  display.messageFrameOverrides = new Map();
+  display.frameActionsByWaku = new Map();
+  display.activeFrameActions = [];
+  assert.equal(
+    await player.command({path: [22], args: [4], named: [], scene: 'main', line: 1}),
+    0,
+  );
+  assert.equal(display.frameIndex, 4, '22 applies the requested waku frame');
+  assert.equal(wakuLayer.hidden, false, 'frame asset layer is shown');
+  assert.equal(filterLayer.hidden, true, 'filter layer stays hidden');
+  assert.equal(display.portrait.style.width, '820px');
+  assert.equal(
+    await player.command({path: [22], args: [], named: [], scene: 'main', line: 1}),
+    0,
+  );
+  assert.equal(display.frameIndex, 0, '22 without args selects frame 0');
+
+  // Joypad pressed edge (op 1) vs held (op 6) across real samplers.
+  const buttons = Array.from({length: 16}, () => ({pressed: false, value: 0}));
+  const padWith = (pressedIndex) => ({
+    mapping: 'standard',
+    axes: [0, 0, 0, 0],
+    buttons: buttons.map((b, i) => ({
+      ...b,
+      pressed: i === pressedIndex,
+      value: i === pressedIndex ? 1 : 0,
+    })),
+  });
+  player.joypad.sample(padWith(0));
+  assert.equal(await cmd([188, 0, -1, 4, 1]), 1, 'pad A press edge visible at 188.0.-1.*.1');
+  assert.equal(await cmd([188, 0, -1, 4, 6]), 1, 'pad A held visible at op 6');
+  player.joypad.sample(padWith(0));
+  assert.equal(await cmd([188, 0, -1, 4, 1]), 0, 'pressed edge clears on the next sample');
+  assert.equal(await cmd([188, 0, -1, 4, 6]), 1, 'still held after the edge clears');
+  player.joypad.sample(padWith(-1));
+  assert.equal(await cmd([188, 0, -1, 4, 1]), 0);
+  assert.equal(await cmd([188, 0, -1, 4, 6]), 0, 'held clears after release');
+  // Sample once more so the one-frame joypad release edge does not leak into
+  // the keyboard confirm aggregation below.
+  player.joypad.sample(padWith(-1));
+
+  // Keyboard is_down (op 6) through real key edges plus confirm aggregation.
+  display.recordKeyInput({target: null, keyCode: 13, type: 'keydown'});
+  assert.equal(await cmd([24, 5]), 0, 'keylist.next samples the pending press');
+  assert.equal(await cmd([24, -1, 13, 6]), 1, 'keylist is_down via 24.-1.*.6');
+  assert.equal(await cmd([24, -1, 13, 1]), 1, 'keylist on_down edge');
+  assert.equal(await cmd([86, 0, 5]), 0, 'held Return has not completed confirm down_up');
+  display.recordKeyInput({target: null, keyCode: 13, type: 'keyup'});
+  assert.equal(await cmd([24, 5]), 0);
+  assert.equal(await cmd([24, -1, 13, 6]), 0, 'keylist is_down clears on release');
+  assert.equal(await cmd([24, -1, 13, 4]), 1, 'keylist on_up edge');
+  assert.equal(await cmd([86, 0, 5]), 1, 'Return release completes confirm op5');
+
+  // EXCALL group sticky hit_no and indirect init lifecycle with real display
+  // buttonState driven by hovered/pressed groups.
+  delete display.buttonState;
+  display.pressed = undefined;
+  display.hovered = {group: 100002, id: 9};
+  assert.equal(await cmd([65, 4]), 0, 'EXCALL alloc');
+  assert.equal(player.excallAllocated, true);
+  assert.equal(await cmd([65, -1, 9, 1, 6, -1, 2, 10], [7]), 0);
+  assert.equal(player.activeGroups.has(100002), true);
+  assert.equal(player.cancelGroups.has(100002), true);
+  assert.equal(player.groupCancelSe.get(100002), 7);
+  assert.equal(
+    await cmd([65, -1, 9, 1, 6, -1, 2, 6]),
+    9,
+    'indirect get_hit_no records the live hovered id',
+  );
+  display.hovered = undefined;
+  assert.equal(
+    await cmd([65, -1, 9, 1, 6, -1, 2, 6]),
+    9,
+    'sticky hit_no survives hover release',
+  );
+  assert.equal(await cmd([65, 1, 6, -1, 2, 6]), 9, 'direct get_hit_no reads the sticky field');
+
+  assert.equal(await cmd([65, 1, 6, -1, 2, 8], [33]), undefined);
+  assert.equal(await cmd([65, 1, 6, -1, 2, 13], [34]), undefined);
+  assert.equal(await cmd([65, 1, 6, -1, 2, 14], [35]), undefined);
+  player.decisions.set(100002, 12);
+  player.lastGroupResults.set(100002, 1);
+  player.lastGroupActions.set(100002, 55);
+  player.groupHitNos.set(100002, 9);
+  player.groupPushedNos.set(100002, 8);
+  display.hovered = {group: 100002, id: 9};
+  assert.equal(await cmd([65, -1, 9, 1, 6, -1, 2, 4]), 0, 'indirect EXCALL group init');
+  assert.equal(player.activeGroups.has(100002), false);
+  assert.equal(player.cancelGroups.has(100002), false);
+  assert.equal(player.groupCancelSe.has(100002), false);
+  assert.equal(player.decisions.has(100002), false);
+  assert.equal(player.lastGroupResults.has(100002), false, 'init clears the last result');
+  assert.equal(player.lastGroupActions.has(100002), false, 'init clears the last action');
+  assert.equal(player.groupHitNos.has(100002), false, 'init clears the sticky hit');
+  assert.equal(player.groupPushedNos.has(100002), false, 'init clears the sticky pushed');
+  assert.equal(player.groupProps.has('65.1.6.-1.2.8'), false);
+  assert.equal(player.groupProps.has('65.1.6.-1.2.13'), false);
+  assert.equal(player.groupProps.has('65.1.6.-1.2.14'), false);
+  display.hovered = undefined;
+  assert.equal(await cmd([65, 1, 6, -1, 2, 6]), -1, 'post-init get_hit_no has no sticky value');
+  assert.equal(calls.syncButtonGroups.at(-1).includes(100002), false);
+});
+
+test('router clear_selpoint and capture free clear live selection/share state composed with selpoint, staging and capture (cmd:111 cmd:165)', async () => {
+  const {player, display, calls, cmd} = makePlayerHarness();
+
+  player.savePoint = {title: 'checkpoint'};
+  const b = makeBuilder();
+  b.execInto(0, [1], [], [], 10);
+  b.execInto(1, [149], [], [], 10);
+  b.execInto(2, [110], [], [], 10);
+  b.code.push(0x16);
+  const scene = vmScene('lane4_slice4_clear', b.code, []);
+  const {vm} = makePlayerVm(player, {lane4_slice4_clear: scene}, ['lane4_slice4_clear']);
+  await vm.run('lane4_slice4_clear', 0);
+  const got = (slot) => vm.globals.get(`25.-1.${slot}`);
+
+  assert.equal(got(0), 0, 'selpoint captures a real selection save');
+  assert.equal(got(1), 0, '149 stages a checkpoint copy');
+  assert.equal(got(2), 1, 'check_selpoint reports a stored selection save');
+  assert.equal(player.selectionSaves.length, 1);
+  assert.notEqual(player.stagedSelectionSave, player.savePoint);
+  assert.equal(player.stagedSelectionSave.title, 'checkpoint');
+  assert.equal(
+    await player.command({path: [111], args: [], named: [], scene: 'main', line: 1}),
+    0,
+  );
+  assert.equal(player.selectionSaves.length, 0, '111 clears selection saves');
+  assert.equal(player.stagedSelectionSave, undefined, '111 clears the staged selection save');
+  assert.equal(await cmd([110]), 0, 'check_selpoint reports empty after 111');
+  assert.equal(
+    await player.command({path: [111], args: [], named: [], scene: 'main', line: 1}),
+    0,
+  );
+
+  const bytes = Uint8Array.from([9, 8, 7]);
+  const captured = [];
+  display.capturePng = async (x, y, options) => {
+    captured.push([x, y, options]);
+    return bytes;
+  };
+  player.objectsDirty = false;
+  calls.renderObjects = 0;
+  assert.equal(await cmd([80]), 0, 'capture updates the save point thumbnail');
+  assert.equal(player.savePoint.thumbnail, 'thumb-url');
+  assert.equal(await cmd([164]), 0, 'mode-5 capture stores shareCapture');
+  assert.equal(player.shareCapture, bytes);
+  assert.deepEqual(captured, [[0, 0, {overlay: undefined}]]);
+  player.objectsDirty = true;
+  assert.equal(await cmd([164]), 0, 'dirty objects render before mode-5 capture');
+  assert.equal(calls.renderObjects, 1);
+  assert.equal(player.shareCapture, bytes);
+  assert.equal(
+    await player.command({path: [165], args: [], named: [], scene: 'main', line: 1}),
+    0,
+  );
+  assert.equal(player.shareCapture, undefined, '165 frees shareCapture');
+  assert.equal(player.savePoint.thumbnail, 'thumb-url', '165 leaves the save point intact');
+  assert.equal(
+    await player.command({path: [165], args: [], named: [], scene: 'main', line: 1}),
+    0,
+  );
+  assert.equal(player.shareCapture, undefined);
+});
