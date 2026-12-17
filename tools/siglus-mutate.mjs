@@ -22,6 +22,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
+import {LANE1_MUTANTS} from './siglus-mutants-lane1.mjs';
+import {LANE2_MUTANTS} from './siglus-mutants-lane2.mjs';
+import {LANE3_MUTANTS} from './siglus-mutants-lane3.mjs';
+import {LANE4_MUTANTS} from './siglus-mutants-lane4.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const CHECKPOINT_PATH = path.join(
@@ -165,6 +169,10 @@ export const FAST_SIGLUS_TESTS = [
   'tests/audio-codecs-pcm.test.mjs',
   'tests/text-fonts-and-layout.test.mjs',
   'tests/ui-player-controls.test.mjs',
+  'tests/siglus-interactions-objects.test.mjs',
+  'tests/siglus-interactions-mwnd.test.mjs',
+  'tests/siglus-interactions-syscom-audio.test.mjs',
+  'tests/siglus-interactions-vm-router.test.mjs',
 ];
 
 /**
@@ -15072,6 +15080,10 @@ export const MUTATION_CATALOG = [
     replacement:
       '  const existing = presenter.wipePresenter;\n  if (existing && !existing.isDisposed && !existing.contextLost) return existing;\n  if (existing?.isDisposed) return undefined;',
   },
+  ...LANE1_MUTANTS,
+  ...LANE2_MUTANTS,
+  ...LANE3_MUTANTS,
+  ...LANE4_MUTANTS,
 ];
 
 function sha256(bufOrStr) {

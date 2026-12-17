@@ -2418,6 +2418,10 @@ export function buildLedger({
   const INTERACTION_SUITE_FILES = [
     'tests/siglus-stateful-interactions.test.mjs',
     'tests/siglus-cross-subsystem-interactions.test.mjs',
+    'tests/siglus-interactions-objects.test.mjs',
+    'tests/siglus-interactions-mwnd.test.mjs',
+    'tests/siglus-interactions-syscom-audio.test.mjs',
+    'tests/siglus-interactions-vm-router.test.mjs',
   ];
   const hasInteractionSuite = INTERACTION_SUITE_FILES.some((f) => testFiles.includes(f));
   const interactionText = INTERACTION_SUITE_FILES.filter((f) => testFiles.includes(f))
