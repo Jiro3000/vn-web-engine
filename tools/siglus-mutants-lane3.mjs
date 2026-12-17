@@ -416,4 +416,221 @@ export const LANE3_MUTANTS = [
     target: 'date.getMinutes(),',
     replacement: 'date.getSeconds(),',
   },
+  // --- Lane 3 slice 3 (multi-subsystem interaction + semantic mutation coverage) ---
+  {
+    id: 'l3s3.filter-alpha-set-branch',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom filter alpha setter cmd:63.87 must apply the clamped argument, not reset to filterDefaults',
+    target:
+      '      const value =\n        member === set\n          ? Math.max(0, Math.min(255, n(0) | 0))\n          : state.filterDefaults[index]!;',
+    replacement:
+      '      const value =\n        member === reset\n          ? Math.max(0, Math.min(255, n(0) | 0))\n          : state.filterDefaults[index]!;',
+  },
+  {
+    id: 'l3s3.filter-red-getter-alias',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom filter red getter cmd:63.84 must read filterColor[0], not the alpha lane',
+    target: 'if (member === get) return state.filterColor[index]!;',
+    replacement: 'if (member === get) return state.filterColor[index === 0 ? 3 : index]!;',
+  },
+  {
+    id: 'l3s3.global-extra-switch-getter-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom global extra switch getter cmd:63.17 must return the slot state, not its inverse',
+    target: 'return Number(slot >= 0 && slot <= 3 ? globalExtraSwitchOf(state, slot) : false);',
+    replacement:
+      'return Number(slot >= 0 && slot <= 3 ? !globalExtraSwitchOf(state, slot) : false);',
+  },
+  {
+    id: 'l3s3.all-level-getter-wrong-slot',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom ALL volume getter cmd:63.41 must read the ALL mix slot, not SE',
+    target: 'if (member === get) return state.audio.level(kind);',
+    replacement: "if (member === get) return state.audio.level(kind === 'ALL' ? 'SE' : kind);",
+  },
+  {
+    id: 'l3s3.se-level-getter-wrong-slot',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom SE volume getter cmd:63.34 must read the SE mix slot, not KOE',
+    target: 'if (member === get) return state.audio.level(kind);',
+    replacement: "if (member === get) return state.audio.level(kind === 'SE' ? 'KOE' : kind);",
+  },
+  {
+    id: 'l3s3.bgm-level-reset-wrong-value',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom BGM volume reset cmd:63.24 must restore the mixer default, not a hardcoded 1',
+    target: 'state.audio.setLevel(kind, member === set ? n(0) : undefined);',
+    replacement:
+      "state.audio.setLevel(kind, member === set ? n(0) : kind === 'BGM' ? 1 : undefined);",
+  },
+  {
+    id: 'l3s3.koe-level-reset-wrong-value',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom KOE volume reset cmd:63.27 must restore the mixer default, not a hardcoded 1',
+    target: 'state.audio.setLevel(kind, member === set ? n(0) : undefined);',
+    replacement:
+      "state.audio.setLevel(kind, member === set ? n(0) : kind === 'KOE' ? 1 : undefined);",
+  },
+  {
+    id: 'l3s3.mov-level-reset-wrong-value',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom MOV volume reset cmd:63.264 must restore the mixer default, not a hardcoded 1',
+    target: 'state.audio.setLevel(kind, member === set ? n(0) : undefined);',
+    replacement:
+      "state.audio.setLevel(kind, member === set ? n(0) : kind === 'MOV' ? 1 : undefined);",
+  },
+  {
+    id: 'l3s3.all-level-reset-wrong-value',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom ALL volume reset cmd:63.40 must restore the mixer default, not a hardcoded 1',
+    target: 'state.audio.setLevel(kind, member === set ? n(0) : undefined);',
+    replacement:
+      "state.audio.setLevel(kind, member === set ? n(0) : kind === 'ALL' ? 1 : undefined);",
+  },
+  {
+    id: 'l3s3.bgm-switch-set-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom BGM sound switch setter cmd:63.35 must store the supplied on/off value',
+    target: 'state.audio.setEnabled(kind, member === reset ? undefined : Boolean(n(0)));',
+    replacement: 'state.audio.setEnabled(kind, member === reset ? undefined : !Boolean(n(0)));',
+  },
+  {
+    id: 'l3s3.bgm-switch-reset-disabled',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom BGM sound switch reset cmd:63.102 must restore the enabled default',
+    target: 'state.audio.setEnabled(kind, member === reset ? undefined : Boolean(n(0)));',
+    replacement:
+      "state.audio.setEnabled(kind, member === reset ? (kind === 'BGM' ? false : undefined) : Boolean(n(0)));",
+  },
+  {
+    id: 'l3s3.pcm-switch-reset-disabled',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom PCM sound switch reset cmd:63.104 must restore the enabled default',
+    target: 'state.audio.setEnabled(kind, member === reset ? undefined : Boolean(n(0)));',
+    replacement:
+      "state.audio.setEnabled(kind, member === reset ? (kind === 'PCM' ? false : undefined) : Boolean(n(0)));",
+  },
+  {
+    id: 'l3s3.se-switch-reset-disabled',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'syscom SE sound switch reset cmd:63.105 must restore the enabled default',
+    target: 'state.audio.setEnabled(kind, member === reset ? undefined : Boolean(n(0)));',
+    replacement:
+      "state.audio.setEnabled(kind, member === reset ? (kind === 'SE' ? false : undefined) : Boolean(n(0)));",
+  },
+  {
+    id: 'l3s3.nowait-set-inverted',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom message_nowait setter cmd:63.49 must store the supplied flag, not negate it',
+    target: 'member === 49 ? Boolean(n(0)) : state.playbackDefaults.messageNowait,',
+    replacement: 'member === 49 ? !Boolean(n(0)) : state.playbackDefaults.messageNowait,',
+  },
+  {
+    id: 'l3s3.run-system-scene-params-unfiltered',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom call_scene cmd:63.236 must forward only int/string scene parameters to runSystemScene',
+    target: "? values.filter((value) => typeof value === 'number' || typeof value === 'string')",
+    replacement: '? values',
+  },
+  {
+    id: 'l3s3.comment-write-dropped',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'syscom save comment writer cmd:63.180 must store s(1) as the slot comment (not drop it)',
+    target: 'if (addr) await writeSlotOf(state, addr[0], addr[1], {...save, comment: s(1)});',
+    replacement: 'if (addr) await writeSlotOf(state, addr[0], addr[1], {...save});',
+  },
+  {
+    id: 'l3s3.math-max-min',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'math.max cmd:39.3 must return the larger signed int32 argument, not the smaller',
+    target: 'if (member === 3) return Math.max(n(0) | 0, n(1) | 0); // 0x55ef25',
+    replacement: 'if (member === 3) return Math.min(n(0) | 0, n(1) | 0); // 0x55ef25',
+  },
+  {
+    id: 'l3s3.script-quake-stopped-inverted',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'script quake-stop setter cmd:64.11 must store Boolean(n(0)) into quakeStopped, not its inverse',
+    target: 'state.quakeStopped = Boolean(n(0)); // 0x563784 (+0x494 set)',
+    replacement: 'state.quakeStopped = !Boolean(n(0)); // 0x563784 (+0x494 set)',
+  },
+  {
+    id: 'l3s3.script-quake-stopped-get-inverted',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'script quake-stop getter cmd:64.23 must return quakeStopped, not its inverse',
+    target: 'if (member === 23) return Number(state.quakeStopped); // 0x56379e (+0x494 get)',
+    replacement: 'if (member === 23) return Number(!state.quakeStopped); // 0x56379e (+0x494 get)',
+  },
+  {
+    id: 'l3s3.script-time-stopped-pause-dropped',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'script time-stop setter cmd:64.66 must also pause the display via setScenePaused(timeStopped)',
+    target:
+      '    state.timeStopped = Boolean(n(0));\n    state.display?.setScenePaused(state.timeStopped);',
+    replacement: '    state.timeStopped = Boolean(n(0));',
+  },
+  {
+    id: 'l3s3.script-save-flag31-ignored',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'script save-state flag cmd:64.31 must clear scriptFlag30 rather than leaving it set',
+    target: 'state.scriptFlag30 = member === 30;',
+    replacement: 'state.scriptFlag30 = true;',
+  },
+  {
+    id: 'l3s3.script-joypad-override-reset-zero',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description:
+      'script joypad override reset cmd:64.99 must restore the -1 Gameexe sentinel, not 0',
+    target: 'state.joypadModeOverride = member === 98 ? n(0) | 0 : -1;',
+    replacement: 'state.joypadModeOverride = member === 98 ? n(0) | 0 : 0;',
+  },
+  {
+    id: 'l3s3.mov-playwait-member2-dropped',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'lane3-syscom-audio',
+    description: 'mov.play_wait cmd:20.2 must dispatch the non-skippable play-wait movie member',
+    target: 'if (member === 2 || member === 3) return siglusPlayMovie(state, s(0), member === 3);',
+    replacement: 'if (member === 3) return siglusPlayMovie(state, s(0), member === 3);',
+  },
+  {
+    id: 'l3s3.pcmch-enable-level-254',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'lane3-syscom-audio',
+    description: 'pcmch channel enable cmd:44.-1.*.14 must set the channel level to 255',
+    target: 'opcode === 13 ? n(0) : opcode === 14 ? 255 : 0,',
+    replacement: 'opcode === 13 ? n(0) : opcode === 14 ? 254 : 0,',
+  },
 ];

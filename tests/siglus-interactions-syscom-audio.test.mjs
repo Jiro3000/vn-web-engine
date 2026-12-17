@@ -5,6 +5,7 @@ import {SiglusJoypad} from '../dist/engines/siglus/joypad.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 import {siglusEditBox} from '../dist/engines/siglus/display-ui.js';
 import {siglusMessageRevealSpeed} from '../dist/engines/siglus/mwnd-flow.js';
+import {siglusMovieAttenuation} from '../dist/engines/siglus/system-commands.js';
 
 /**
  * Lane 3 slice 2 multi-subsystem interaction suite for syscom / script /
@@ -1029,4 +1030,399 @@ test('syscom save timestamp getters (cmd:63.70 cmd:63.71 cmd:63.72 cmd:63.74 cmd
   player.quickSaves.get(1).timestamp = stamp.getTime();
   assert.equal(await cmd(player, [63, 172], [1]), 11, 'quick month getter matches the same date');
   assert.equal(await cmd(player, [63, 175], [1]), 13, 'quick hour getter matches the same date');
+});
+
+/**
+ * Lane 3 slice 3 multi-subsystem interaction suite:
+ *   cmd:63.87 cmd:64.11 cmd:39.3 cmd:63.17 cmd:63.41 cmd:63.34 cmd:63.84
+ *   cmd:64.31 cmd:64.66 cmd:64.99 cmd:44.-1.*.14 cmd:63.236 cmd:63.49
+ *   cmd:63.24 cmd:63.264 cmd:63.27 cmd:63.35 cmd:63.40 cmd:64.23 cmd:20.2
+ *   cmd:63.102 cmd:63.104 cmd:63.105 cmd:63.180
+ */
+
+test('math.max (cmd:39.3) feeds syscom filter alpha (cmd:63.87) and filter readback (cmd:63.84) across math, syscom and display', async () => {
+  const {player, calls} = makePlayer();
+  const filterCalls = [];
+  player.filterDefaults = [1, 2, 3, 77];
+  player.filterColor = [1, 2, 3, 77];
+  player.display.setMessageFilter = (color) => {
+    filterCalls.push([...color]);
+  };
+
+  // math.max (39.3) resolves the alpha value from two signed int32 arguments.
+  assert.equal(await cmd(player, [39, 3], [-7, 64]), 64, '39.3 max picks the larger int32');
+  assert.equal(await cmd(player, [39, 3], [9, -2]), 9, '39.3 max keeps the first when larger');
+  assert.equal(await cmd(player, [39, 3], [-10, -20]), -10, '39.3 max handles negative pairs');
+  const alpha = await cmd(player, [39, 3], [-7, 64]);
+
+  // The computed alpha drives the syscom filter setter (63.87) into display state.
+  assert.equal(await cmd(player, [63, 87], [alpha]), 0);
+  assert.deepEqual(player.filterColor, [1, 2, 3, 64]);
+  assert.deepEqual(filterCalls.at(-1), [1, 2, 3, 64]);
+  assert.equal(await cmd(player, [63, 93]), 64, 'filter alpha getter reads the 63.87 value');
+
+  // Set R and read it back through 63.84 while alpha differs from R.
+  assert.equal(await cmd(player, [63, 82], [123]), 0);
+  assert.equal(await cmd(player, [63, 84]), 123, '63.84 filter red getter sees 63.82');
+  assert.equal(await cmd(player, [63, 84]), 123, '63.84 does not alias filter alpha');
+
+  // Clamp through 63.87 [0..255] and observe the display callback and persistence.
+  const persisted = calls.persistOptions;
+  assert.equal(await cmd(player, [63, 87], [999]), 0);
+  assert.equal(player.filterColor[3], 255, '63.87 clamps high alpha to 255');
+  assert.deepEqual(filterCalls.at(-1), [123, 2, 3, 255]);
+  assert.equal(calls.persistOptions > persisted, true);
+
+  // Reset alpha (63.90) restores filterDefaults; reset R (63.83) restores its default.
+  assert.equal(await cmd(player, [63, 90]), 0);
+  assert.equal(await cmd(player, [63, 93]), 77, '63.90 restores alpha default');
+  assert.deepEqual(filterCalls.at(-1), [123, 2, 3, 77]);
+  assert.equal(await cmd(player, [63, 83]), 0);
+  assert.equal(await cmd(player, [63, 84]), 1, '63.83 restores filter red default');
+});
+
+test('syscom mix level matrix (cmd:63.41 cmd:63.34 cmd:63.24 cmd:63.27 cmd:63.264 cmd:63.40) drives audio levels and playing movie attenuation', async () => {
+  const {player, calls} = makePlayer();
+  player.audio.volume = (kind) => (kind === 'MOV' ? player.audio.level('MOV') / 255 : 1);
+  player.movies.playing = true;
+
+  // ALL volume setter 63.39 refreshes the playing movie, getter 63.41 reads it back.
+  assert.equal(await cmd(player, [63, 41]), 255, '63.41 ALL default level');
+  assert.equal(await cmd(player, [63, 39], [200]), 0);
+  assert.equal(await cmd(player, [63, 41]), 200, '63.41 reads the 63.39 ALL level');
+  assert.equal(calls.movieVolumes.length, 1);
+  assert.equal(calls.movieVolumes.at(-1), siglusMovieAttenuation(player));
+  assert.equal(await cmd(player, [63, 40]), 0);
+  assert.equal(await cmd(player, [63, 41]), 255, '63.40 resets ALL to 255');
+  assert.equal(calls.movieVolumes.length, 2, '63.40 reset also refreshes the movie');
+  assert.equal(calls.movieVolumes.at(-1), siglusMovieAttenuation(player));
+
+  // BGM level set/reset/get (21/24/25).
+  assert.equal(await cmd(player, [63, 21], [77]), 0);
+  assert.equal(await cmd(player, [63, 25]), 77);
+  assert.equal(await cmd(player, [63, 24]), 0);
+  assert.equal(await cmd(player, [63, 25]), 200, '63.24 restores the BGM default');
+
+  // KOE level set/reset/get (26/27/28).
+  assert.equal(await cmd(player, [63, 26], [88]), 0);
+  assert.equal(await cmd(player, [63, 28]), 88);
+  assert.equal(await cmd(player, [63, 27]), 0);
+  assert.equal(await cmd(player, [63, 28]), 180, '63.27 restores the KOE default');
+
+  // PCM level set/reset/get (29/30/31).
+  assert.equal(await cmd(player, [63, 29], [91]), 0);
+  assert.equal(await cmd(player, [63, 31]), 91);
+  assert.equal(await cmd(player, [63, 30]), 0);
+  assert.equal(await cmd(player, [63, 31]), 140);
+
+  // SE level set/reset/get (32/33/34), distinct from KOE (180) and PCM (140).
+  assert.equal(await cmd(player, [63, 32], [66]), 0);
+  assert.equal(await cmd(player, [63, 34]), 66, '63.34 reads the SE mix slot');
+  assert.equal(player.audio.level('KOE'), 180, '63.34 does not read KOE');
+  assert.equal(await cmd(player, [63, 33]), 0);
+  assert.equal(await cmd(player, [63, 34]), 160, '63.33 restores the SE default');
+
+  // MOV level set/reset/get (263/264/265) refreshes the playing movie.
+  assert.equal(await cmd(player, [63, 263], [77]), 0);
+  assert.equal(await cmd(player, [63, 265]), 77);
+  assert.equal(calls.movieVolumes.length, 3);
+  assert.equal(await cmd(player, [63, 264]), 0);
+  assert.equal(await cmd(player, [63, 265]), 120, '63.264 restores the MOV default');
+  assert.equal(calls.movieVolumes.length, 4);
+  assert.equal(calls.movieVolumes.at(-1), siglusMovieAttenuation(player));
+});
+
+test('syscom sound switches (cmd:63.35 cmd:63.102 cmd:63.104 cmd:63.105) gate BGM/PCM/SE channels and reset to defaults', async () => {
+  const {player} = makePlayer();
+
+  assert.equal(await cmd(player, [63, 42]), 1, 'BGM enabled default');
+  assert.equal(await cmd(player, [63, 35], [0]), 0);
+  assert.equal(await cmd(player, [63, 42]), 0, '63.35 disables BGM');
+  assert.equal(player.audio.enabled('BGM'), false);
+  assert.equal(await cmd(player, [63, 102]), 0);
+  assert.equal(await cmd(player, [63, 42]), 1, '63.102 resets BGM to enabled');
+  assert.equal(player.audio.enabled('BGM'), true);
+
+  assert.equal(await cmd(player, [63, 44]), 1, 'PCM enabled default');
+  assert.equal(await cmd(player, [63, 37], [0]), 0);
+  assert.equal(await cmd(player, [63, 44]), 0, 'PCM switch setter disables PCM');
+  assert.equal(await cmd(player, [63, 104]), 0);
+  assert.equal(await cmd(player, [63, 44]), 1, '63.104 resets PCM to enabled');
+  assert.equal(player.audio.enabled('PCM'), true);
+
+  assert.equal(await cmd(player, [63, 45]), 1, 'SE enabled default');
+  assert.equal(await cmd(player, [63, 38], [0]), 0);
+  assert.equal(await cmd(player, [63, 45]), 0, 'SE switch setter disables SE');
+  assert.equal(await cmd(player, [63, 105]), 0);
+  assert.equal(await cmd(player, [63, 45]), 1, '63.105 resets SE to enabled');
+  assert.equal(player.audio.enabled('SE'), true);
+});
+
+test('syscom global extra switch getter (cmd:63.17) composes Gameexe defaults, set/reset writes and message-frame watcher queue', async () => {
+  const {player, calls} = makePlayer({
+    'CONFIG.GLOBAL_EXTRA_SWITCH.002.ONOFF': '1',
+    'CONFIG.GLOBAL_EXTRA_SWITCH.003.ONOFF': '0',
+    'CONFIG.GLOBAL_EXTRA_SWITCH.004.ONOFF': '1',
+  });
+  player.game.pack.commandNames = ['$msg_btn_watch01', '$msg_btn_watch02'];
+
+  assert.equal(await cmd(player, [63, 17], [2]), 1, '63.17 reads Gameexe default for slot 2');
+  assert.equal(await cmd(player, [63, 17], [3]), 0, '63.17 reads Gameexe default for slot 3');
+  assert.equal(await cmd(player, [63, 17], [4]), 0, '63.17 rejects out-of-range slot 4');
+  assert.equal(await cmd(player, [63, 17], [-1]), 0, '63.17 rejects negative slots');
+
+  const persisted = calls.persistOptions;
+  assert.equal(await cmd(player, [63, 14], [2, 0]), 0);
+  assert.equal(await cmd(player, [63, 17], [2]), 0, '63.14 set overrides the Gameexe default');
+  assert.equal(player.globalExtraSwitches.get(2), false);
+  assert.equal(calls.persistOptions > persisted, true);
+  assert.deepEqual(
+    [...player.pendingFrameWatchers],
+    [{flag: 1010, slot: 2, command: '$msg_btn_watch01'}],
+    'setting slot 2 queues its message-frame watcher when the script defines it',
+  );
+
+  assert.equal(await cmd(player, [63, 15], [2]), 0);
+  assert.equal(player.globalExtraSwitches.has(2), false);
+  assert.equal(await cmd(player, [63, 17], [2]), 1, '63.15 reset falls back to Gameexe');
+
+  player.pendingFrameWatchers.clear();
+  assert.equal(await cmd(player, [63, 14], [3, 1]), 0);
+  assert.equal(await cmd(player, [63, 17], [3]), 1);
+  assert.deepEqual(
+    [...player.pendingFrameWatchers],
+    [{flag: 1011, slot: 3, command: '$msg_btn_watch02'}],
+  );
+
+  // A slot whose watcher command is absent from the pack does not queue.
+  player.game.pack.commandNames = ['$msg_btn_watch01'];
+  player.pendingFrameWatchers.clear();
+  assert.equal(await cmd(player, [63, 14], [3, 0]), 0);
+  assert.equal(player.pendingFrameWatchers.size, 0, 'unknown watcher command stays unqueued');
+});
+
+test('script quake and pause flags (cmd:64.11 cmd:64.23 cmd:64.66) steer quake command execution and display scene pause', async () => {
+  const {player} = makePlayer({
+    'SHAKE.CNT': '1',
+    'SHAKE.000': '(20, 10, 5)',
+  });
+  player.quakeStopped = false;
+  const shakeCalls = [];
+  const pauseCalls = [];
+  player.display.startShakeSteps = (slot, steps) => {
+    shakeCalls.push([slot, steps]);
+    return 0;
+  };
+  player.display.setScenePaused = (paused) => {
+    pauseCalls.push(Boolean(paused));
+  };
+
+  assert.equal(await cmd(player, [64, 23]), 0, '64.23 starts with quakeStopped false');
+  assert.equal(await cmd(player, [64, 11], [1]), 0);
+  assert.equal(player.quakeStopped, true);
+  assert.equal(await cmd(player, [64, 23]), 1, '64.23 reads quakeStopped set by 64.11');
+
+  // Command router 70.9 suppresses screen shake while script 64.11 is active.
+  assert.equal(await cmd(player, [70, 9], [0]), 0);
+  assert.equal(shakeCalls.length, 0, 'quakeStopped suppresses startShakeSteps');
+
+  assert.equal(await cmd(player, [64, 11], [0]), 0);
+  assert.equal(await cmd(player, [64, 23]), 0);
+  assert.equal(await cmd(player, [70, 9], [0]), 0);
+  assert.deepEqual(shakeCalls, [[-1, [[20, 10, 5]]]], 'cleared quake flag lets shake run');
+
+  // Script 64.66 synchronizes timeStopped with display.setScenePaused and 64.67 reads it.
+  assert.equal(await cmd(player, [64, 67]), 0);
+  assert.equal(await cmd(player, [64, 66], [1]), 0);
+  assert.equal(player.timeStopped, true);
+  assert.equal(await cmd(player, [64, 67]), 1);
+  assert.deepEqual(pauseCalls, [true]);
+  assert.equal(await cmd(player, [64, 66], [0]), 0);
+  assert.equal(player.timeStopped, false);
+  assert.equal(await cmd(player, [64, 67]), 0);
+  assert.deepEqual(pauseCalls, [true, false], '64.66 pauses and resumes the display');
+});
+
+test('script flag 30/31 (cmd:64.31) round-trips through real save controls capture', async () => {
+  const {player} = makePlayer();
+  // Complete the minimal host edges the real save-restore module reads.
+  Object.assign(player, {
+    objects: [new Map(), new Map()],
+    noSaveObjectIds: new Set(),
+    excallFlags: new Map(),
+    namaeValues: new Map(),
+    namaeIds: new Map(),
+    messageButtonOffsets: new Map(),
+    stageProperties: new Map(),
+    currentCast: [],
+    currentCastCostumes: [],
+  });
+  player.display.saveMessage = () => ({
+    index: 0,
+    frame: 0,
+    open: false,
+    hidden: false,
+    name: '',
+    text: [],
+  });
+  player.display.saveGans = () => [];
+  player.display.saveMovieEffects = () => [];
+  player.display.saveRectangleEffects = () => [];
+  player.display.saveObjectMasks = () => [];
+  player.audio.bgmCheckpoint = () => undefined;
+  player.audio.pcmCheckpoint = () => [];
+
+  assert.equal(await cmd(player, [64, 30]), 0);
+  assert.equal(player.scriptFlag30, true, '64.30 arms the save-state-only flag');
+  const armed = player.captureSave(false, false);
+  assert.equal(armed.controls.scriptFlag30, true, 'captureSave serializes scriptFlag30');
+
+  assert.equal(await cmd(player, [64, 31]), 0);
+  assert.equal(player.scriptFlag30, false, '64.31 clears the save-state-only flag');
+  const cleared = player.captureSave(false, false);
+  assert.equal(
+    cleared.controls.scriptFlag30,
+    undefined,
+    'cleared flag is omitted from save controls',
+  );
+});
+
+test('syscom message_nowait (cmd:63.49) and script reveal override compose through MWND reveal speed', async () => {
+  const {player} = makePlayer();
+
+  assert.equal(await cmd(player, [63, 50]), 0, 'messageNowait default false');
+  assert.equal(await cmd(player, [63, 49], [1]), 0);
+  assert.equal(await cmd(player, [63, 50]), 1, '63.49 sets messageNowait');
+  assert.equal(siglusMessageRevealSpeed(player), 0, 'nowait forces instant reveal speed');
+
+  // Script speed override 64.25 takes precedence over messageNowait until reset.
+  assert.equal(await cmd(player, [64, 25], [30]), 0);
+  assert.equal(siglusMessageRevealSpeed(player), 30);
+  assert.equal(await cmd(player, [64, 27]), 0);
+  assert.equal(siglusMessageRevealSpeed(player), 0, 'nowait resumes after override reset');
+
+  assert.equal(await cmd(player, [63, 49], [0]), 0);
+  assert.equal(await cmd(player, [63, 50]), 0);
+  assert.equal(
+    siglusMessageRevealSpeed(player),
+    player.playback.messageSpeed,
+    'clearing 63.49 restores configured message speed',
+  );
+  assert.equal(await cmd(player, [63, 107]), 0);
+  assert.equal(await cmd(player, [63, 50]), 1, '63.107 resets to playbackDefaults');
+  assert.equal(siglusMessageRevealSpeed(player), 0);
+});
+
+test('syscom run_system_scene (cmd:63.236) resolves scene names and filters host parameters', async () => {
+  const {player} = makePlayer();
+  player.game.pack.sceneNames = ['main', 'SysConfig'];
+  const callsSeen = [];
+  player.runSystemScene = async (scene, entry, parameters) => {
+    callsSeen.push([scene, entry, parameters]);
+    return 99;
+  };
+
+  assert.equal(
+    await cmd(player, [63, 236], ['sysconfig', 3, ['name', 7, true, null, {a: 1}, 'x']]),
+    1,
+    '63.236 resolves case-insensitively and reports success',
+  );
+  assert.deepEqual(callsSeen.at(-1), ['SysConfig', 3, ['name', 7, 'x']]);
+  assert.equal(await cmd(player, [63, 236], ['MISSING', 0, []]), 0);
+  assert.equal(callsSeen.length, 1, 'unknown scene never reaches runSystemScene');
+  assert.equal(await cmd(player, [63, 236], ['SYSCONFIG', 0, 'not-an-array']), 1);
+  assert.deepEqual(callsSeen.at(-1), ['SysConfig', 0, []]);
+});
+
+test('script joypad override reset (cmd:64.99) composes Gameexe joypad gating and readback (cmd:64.100)', async () => {
+  const {player} = makePlayer({'JOYPAD.ALLOW_JOYPAD_MODE': '0'});
+  const buttons = Array.from({length: 17}, (_, index) => ({
+    pressed: index === 0,
+    value: index === 0 ? 1 : 0,
+  }));
+  player.joypad.sample({mapping: 'standard', buttons, axes: [0, 0, 0, 0]});
+  assert.equal(player.joypad.active, true);
+
+  assert.equal(await cmd(player, [64, 98], [1]), 0);
+  assert.equal(await cmd(player, [64, 100]), 1, '64.98 stores the override');
+  assert.equal(await cmd(player, [63, 333]), 1, 'override enables joypad mode despite config 0');
+
+  assert.equal(await cmd(player, [64, 99]), 0);
+  assert.equal(await cmd(player, [64, 100]), -1, '64.99 resets the override sentinel');
+  assert.equal(await cmd(player, [63, 333]), 0, 'config 0 blocks mode after 64.99');
+  player.game.config.set('JOYPAD.ALLOW_JOYPAD_MODE', '1');
+  assert.equal(await cmd(player, [63, 333]), 1, 'config 1 re-enables mode after 64.99');
+});
+
+test('mov.play_wait (cmd:20.2) runs non-skippably with syscom MOV volume and movie attenuation lifecycle', async () => {
+  const {player, calls} = makePlayer();
+  player.audio.volume = (kind) => (kind === 'MOV' ? player.audio.level('MOV') / 255 : 1);
+  assert.equal(await cmd(player, [63, 263], [51]), 0);
+
+  const delayCalls = [];
+  player.movies.playing = true;
+  player.delay = async (ms, skippable) => {
+    delayCalls.push([ms, skippable]);
+    player.movies.playing = false;
+    return 0;
+  };
+
+  assert.equal(await cmd(player, [20, 2], ['op2.wmv']), 0);
+  assert.deepEqual(delayCalls, [[40, false]], '20.2 play_wait is non-skippable');
+  assert.equal(calls.moviePlays.at(-1).path, 'op2.wmv');
+  assert.equal(calls.moviePlays.at(-1).attenuation, siglusMovieAttenuation(player));
+  assert.equal(calls.movieClose >= 1, true, 'movie closed in finally');
+  assert.equal('movie' in player.root.dataset, false, 'movie dataset cleaned in finally');
+});
+
+test('pcmch channel on/off/set (cmd:44.-1.*.14) composes channel level state with syscom PCM mix control', async () => {
+  const {player} = makePlayer();
+  const channelLevels = new Map([['pcm2', 0]]);
+  const levelCalls = [];
+  player.audio.setChannelLevel = (channel, level, fade) => {
+    levelCalls.push([channel, level, fade]);
+    channelLevels.set(channel, level);
+  };
+  player.audio.channelLevel = (channel) => channelLevels.get(channel) ?? 0;
+
+  assert.equal(await cmd(player, [63, 29], [91]), 0);
+  assert.equal(player.audio.level('PCM'), 91, 'syscom PCM mix level set before pcmch commands');
+
+  assert.equal(await cmd(player, [44, -1, 2, 14], [50]), 0);
+  assert.deepEqual(levelCalls.at(-1), ['pcm2', 255, 50], '44.-1.*.14 enables at 255 with fade');
+  assert.equal(await cmd(player, [44, -1, 2, 12]), 255, 'pcmch level getter sees the enable');
+
+  assert.equal(await cmd(player, [44, -1, 2, 15], [25]), 0);
+  assert.deepEqual(levelCalls.at(-1), ['pcm2', 0, 25], 'opcode 15 mutes with positional fade');
+  assert.equal(await cmd(player, [44, -1, 2, 12]), 0);
+
+  assert.equal(await cmd(player, [44, -1, 2, 13], [123, 75]), 0);
+  assert.deepEqual(levelCalls.at(-1), ['pcm2', 123, 75], 'opcode 13 sets level and fade');
+  assert.equal(await cmd(player, [44, -1, 2, 12]), 123);
+});
+
+test('syscom save slot comment write (cmd:63.180) round-trips through real save slots and quick-slot 63.181', async () => {
+  const {player} = makePlayer();
+  player.savePoint = {
+    title: 'normal-title',
+    message: {text: [{text: 'normal message'}]},
+    vm: {scene: 'main'},
+  };
+  assert.equal(await cmd(player, [63, 249], [2]), 1, 'normal save writes slot 2');
+  assert.equal(await cmd(player, [63, 180], [2, 'normal-comment']), 0);
+  assert.equal(player.saves.get(2).comment, 'normal-comment');
+  assert.equal(await cmd(player, [63, 131], [2]), 'normal-comment');
+  assert.equal(player.saves.get(2).title, 'normal-title', '63.180 preserves slot metadata');
+  assert.equal(player.saves.get(2).message.text[0].text, 'normal message');
+
+  player.savePoint = {
+    title: 'quick-title',
+    message: {text: [{text: 'quick message'}]},
+    vm: {scene: 'main'},
+  };
+  assert.equal(await cmd(player, [63, 18], [1]), 1, 'quick save writes quick slot 1');
+  assert.equal(await cmd(player, [63, 181], [1, 'quick-comment']), 0);
+  assert.equal(player.quickSaves.get(1).comment, 'quick-comment');
+  assert.equal(await cmd(player, [63, 132], [1]), 'quick-comment');
+  assert.equal(await cmd(player, [63, 131], [1]), '', 'quick comment does not alias normal slot');
 });
