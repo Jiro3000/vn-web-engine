@@ -452,4 +452,246 @@ export const LANE2_MUTANTS = [
     replacement:
       '    // then init_param(0)); the TS slot is dropped wholesale.\n    page.delete(id!);\n    void objectPath;',
   },
+
+  // --- Lane 2 slice 3: Gameexe key interaction + semantic mutation targets ---
+  {
+    id: 'l2s3.btnse-push-row',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:BUTTON.SE.NNN.PUSH must resolve the PUSH row, not the HIT row',
+    target: "    push: read('PUSH'),",
+    replacement: "    push: read('HIT'),",
+  },
+  {
+    id: 'l2s3.cancel-scene-dispatch',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CANCEL_SCENE system-menu member 0 must dispatch the configured CANCEL_SCENE, not SAVE_SCENE',
+    target: '  const sceneKey = member === undefined ? undefined : sceneKeys[member];',
+    replacement:
+      '  const sceneKey = member === undefined ? undefined : sceneKeys[member === 0 ? 1 : member];',
+  },
+  {
+    id: 'l2s3.chrkoe-default-enabled',
+    file: 'src/engines/siglus/audio.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CHRKOE.NNN default enabled flag must treat nonzero as enabled, not inverted',
+    target: '          enabled: Number(defaults[1]) !== 0,',
+    replacement: '          enabled: Number(defaults[1]) === 0,',
+  },
+  {
+    id: 'l2s3.color-table-cnt-bounds',
+    file: 'src/engines/siglus/display-message-text.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:COLOR_TABLE.CNT is a capacity key and must not bound COLOR_TABLE.NNN palette lookups',
+    target:
+      'export function siglusDisplayTableColor(\n  state: MessageTextState,\n  index: number,\n): string | undefined {\n  if (index < 0) return undefined;',
+    replacement:
+      "export function siglusDisplayTableColor(\n  state: MessageTextState,\n  index: number,\n): string | undefined {\n  if (index < 0) return undefined;\n  if (\n    state.config.has('COLOR_TABLE.CNT') &&\n    index >= Number(state.config.get('COLOR_TABLE.CNT'))\n  )\n    return undefined;",
+  },
+  {
+    id: 'l2s3.color-table-channel-order',
+    file: 'src/engines/siglus/display-message-text.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:COLOR_TABLE.NNN parses the component list in r,g,b channel order',
+    target: '  return m ? `rgb(${m[1]},${m[2]},${m[3]})` : undefined;',
+    replacement: '  return m ? `rgb(${m[3]},${m[2]},${m[1]})` : undefined;',
+  },
+  {
+    id: 'l2s3.config-bgmfade-onoff-invert',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CONFIG.BGMFADE_ONOFF maps nonzero to voiceDuckEnabled true and absent retains preset 1',
+    target: "      voiceDuckEnabled: configIntPrefix(config.get('CONFIG.BGMFADE_ONOFF'), 1) !== 0,",
+    replacement: "      voiceDuckEnabled: configIntPrefix(config.get('CONFIG.BGMFADE_ONOFF'), 1) === 0,",
+  },
+  {
+    id: 'l2s3.config-bgmfade-volume-bound',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CONFIG.BGMFADE_VOLUME accepts 255 and rejects out-of-range values to preset 192',
+    target:
+      '      voiceDuckLevel: bgmFadeVolume >= 0 && bgmFadeVolume <= 255 ? bgmFadeVolume : 192,',
+    replacement:
+      '      voiceDuckLevel: bgmFadeVolume >= 0 && bgmFadeVolume < 255 ? bgmFadeVolume : 192,',
+  },
+  {
+    id: 'l2s3.config-filter-color-reset',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CONFIG.FILTER_COLOR parsed defaults must feed the syscom filter reset instead of hardcoded [0,0,0,128]',
+    target:
+      '      const value =\n        member === set\n          ? Math.max(0, Math.min(255, n(0) | 0))\n          : state.filterDefaults[index]!;',
+    replacement:
+      '      const value =\n        member === set\n          ? Math.max(0, Math.min(255, n(0) | 0))\n          : [0, 0, 0, 128][index]!;',
+  },
+  {
+    id: 'l2s3.config-font-name-prepare',
+    file: 'src/engines/siglus/display-message-text.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CONFIG.FONT.NAME quoted name must drive siglusDisplayPrepare setMessageFont',
+    target: `  if (typeof state.setMessageFont === 'function')
+    state.setMessageFont(state.config.get('CONFIG.FONT.NAME')?.split('"')[1]);
+  else siglusDisplaySetMessageFont(state, state.config.get('CONFIG.FONT.NAME')?.split('"')[1]);`,
+    replacement: `  if (typeof state.setMessageFont === 'function')
+    state.setMessageFont(state.config.get('CONFIG.FONT.NAME')?.split('"')[0]);
+  else siglusDisplaySetMessageFont(state, state.config.get('CONFIG.FONT.NAME')?.split('"')[0]);`,
+  },
+  {
+    id: 'l2s3.config-font-futoku-invert',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CONFIG.FONT.FUTOKU nonzero sets fontBold true and absent retains preset false',
+    target: "    fontBold: configIntPrefix(config.get('CONFIG.FONT.FUTOKU'), 0) !== 0,",
+    replacement: "    fontBold: configIntPrefix(config.get('CONFIG.FONT.FUTOKU'), 0) === 0,",
+  },
+  {
+    id: 'l2s3.config-font-shadow-range',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CONFIG.FONT.SHADOW accepts 0..3 and falls back to preset 2 outside range',
+    target: '    fontShadow: shadowValue >= 0 && shadowValue <= 3 ? shadowValue : 2,',
+    replacement: '    fontShadow: shadowValue >= 0 && shadowValue < 3 ? shadowValue : 2,',
+  },
+  {
+    id: 'l2s3.config-font-type-no-consumer',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CONFIG.FONT.TYPE has no runtime consumer and must not gate CONFIG.WINDOW_MODE fullscreen defaults',
+    target: "    fullscreen: configIntPrefix(config.get('CONFIG.WINDOW_MODE'), 0) === 1,",
+    replacement:
+      "    fullscreen: configIntPrefix(config.get('CONFIG.WINDOW_MODE'), 0) === 1 && configIntPrefix(config.get('CONFIG.FONT.TYPE'), 0) === 0,",
+  },
+  {
+    id: 'l2s3.global-extra-switch-read',
+    file: 'src/engines/siglus/player.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CONFIG.GLOBAL_EXTRA_SWITCH.NNN.ONOFF nonzero config default must read as enabled (setne)',
+    target:
+      "      configIntPrefix(\n        this.game.config.get(`CONFIG.GLOBAL_EXTRA_SWITCH.${String(slot).padStart(3, '0')}.ONOFF`),\n        0,\n      ) !== 0",
+    replacement:
+      "      configIntPrefix(\n        this.game.config.get(`CONFIG.GLOBAL_EXTRA_SWITCH.${String(slot).padStart(3, '0')}.ONOFF`),\n        0,\n      ) === 0",
+  },
+  {
+    id: 'l2s3.message-chrcolor-option',
+    file: 'src/engines/siglus/player.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CONFIG.MESSAGE_CHRCOLOR.ONOFF setne read through player systemOption must map nonzero to true',
+    target:
+      "    return (\n      this.options.get(option) ??\n      configIntPrefix(\n        this.game.config.get(configKey) ?? this.game.config.get('CONFIG.' + option),\n        0,\n      ) !== 0\n    );",
+    replacement:
+      "    return (\n      this.options.get(option) ??\n      configIntPrefix(\n        this.game.config.get(configKey) ?? this.game.config.get('CONFIG.' + option),\n        0,\n      ) === 0\n    );",
+  },
+  {
+    id: 'l2s3.config-message-speed-raw',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CONFIG.MESSAGE_SPEED raw loader store (preset 20) must not clamp or alter the preset at load',
+    target:
+      "      messageSpeed: configIntPrefix(config.get('CONFIG.MESSAGE_SPEED'), 20),",
+    replacement:
+      "      messageSpeed: Math.max(0, Math.min(playbackLimits.messageSpeed, configIntPrefix(config.get('CONFIG.MESSAGE_SPEED'), 20))),",
+  },
+  {
+    id: 'l2s3.config-nowait-onoff-invert',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF setne nonzero true and absent preset false',
+    target:
+      "      messageNowait: configIntPrefix(config.get('CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF'), 0) !== 0,",
+    replacement:
+      "      messageNowait: configIntPrefix(config.get('CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF'), 0) === 0,",
+  },
+  {
+    id: 'l2s3.config-window-mode-fullscreen',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:CONFIG.WINDOW_MODE stores fullscreen only for value 1, not any nonzero value',
+    target: "    fullscreen: configIntPrefix(config.get('CONFIG.WINDOW_MODE'), 0) === 1,",
+    replacement: "    fullscreen: configIntPrefix(config.get('CONFIG.WINDOW_MODE'), 0) !== 0,",
+  },
+  {
+    id: 'l2s3.effect-cnt-capacity-bounds',
+    file: 'src/engines/siglus/screen-effects.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:EFFECT.CNT is a capacity key and must not block dynamic stage effect slot allocation',
+    target:
+      '  state.stageEffects ??= new Map<string, SiglusStageEffectSlot>();\n  let slot = state.stageEffects.get(key);',
+    replacement:
+      "  state.stageEffects ??= new Map<string, SiglusStageEffectSlot>();\n  if (Number(state.game?.config?.get('EFFECT.CNT') ?? 1) <= 0)\n    return {props: new Map(), events: new Map()};\n  let slot = state.stageEffects.get(key);",
+  },
+  {
+    id: 'l2s3.emoji-count-offbyone',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:EMOJI.NNN entries at index >= EMOJI.CNT (preset 16) must be rejected',
+    target: '    if (index < 0 || index >= count) continue;',
+    replacement: '    if (index < 0 || index > count) continue;',
+  },
+  {
+    id: 'l2s3.flick-scene-cnt-bound',
+    file: 'src/engines/siglus/flick.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:FLICK_SCENE.CNT out of [0,256] retains preset 0 and scans no entries',
+    target: '  const count = parsedCount >= 0 && parsedCount <= 256 ? parsedCount : 0;',
+    replacement: '  const count = parsedCount >= 0 ? parsedCount : 0;',
+  },
+  {
+    id: 'l2s3.flick-scene-angle-offset',
+    file: 'src/engines/siglus/flick.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:FLICK_SCENE.NNN.ANGLE values 5/6/7/8 index the up/right/down/left region table by angle-1',
+    target: '    const region = regions[flickInt(config.get(`${prefix}.ANGLE`)) - 1];',
+    replacement: '    const region = regions[flickInt(config.get(`${prefix}.ANGLE`)) - 2];',
+  },
+  {
+    id: 'l2s3.flick-scene-region-match',
+    file: 'src/engines/siglus/flick.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:FLICK_SCENE.NNN.SCENE matches the inside/outside region predicate and last match wins',
+    target: '    if ((angle >= start && angle < end) !== outside) result = key;',
+    replacement: '    if ((angle >= start && angle < end) === outside) result = key;',
+  },
+  {
+    id: 'l2s3.font-file-cnt-bounds',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:FONT_FILE.CNT bounds FONT_FILE.NNN.NAME loads; index >= CNT must be dropped',
+    target:
+      '    if (fontFileCount !== undefined && (fontIndex < 0 || fontIndex >= fontFileCount)) continue;',
+    replacement:
+      '    if (fontFileCount !== undefined && (fontIndex < 0 || fontIndex > fontFileCount)) continue;',
+  },
+  {
+    id: 'l2s3.font-file-name-case',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'lane2-mwnd',
+    description:
+      'gameexe:FONT_FILE.NNN.NAME quoted file name must be lower-cased for dat/ lookup',
+    target: `    const name = value.split('"')[1]?.toLowerCase();`,
+    replacement: `    const name = value.split('"')[1];`,
+  },
 ];

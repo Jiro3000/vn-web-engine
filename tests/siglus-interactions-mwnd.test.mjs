@@ -5,10 +5,26 @@ import {
   computeColorMatrix,
   parseButtonActionStates,
   parseButtonSe,
+  parseEmojiTable,
+  parseNumbers,
 } from '../dist/engines/siglus/mwnd.js';
+import {SiglusDisplay} from '../dist/engines/siglus/display.js';
+import {siglusPrepareFonts} from '../dist/engines/siglus/display-message-flow.js';
+import {
+  siglusDisplayPrepare,
+  siglusDisplayTableColor,
+} from '../dist/engines/siglus/display-message-text.js';
+import {
+  measureSiglusFlick,
+  SiglusFlickSampler,
+  siglusFlickScene,
+} from '../dist/engines/siglus/flick.js';
+import {siglusFrameActionState} from '../dist/engines/siglus/frame-actions.js';
 import {emptyDrawObject} from '../dist/engines/siglus/object-events.js';
 import {SiglusJoypad} from '../dist/engines/siglus/joypad.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
+import {siglusEffectProperty} from '../dist/engines/siglus/screen-effects.js';
+import {siglusInitDefaults, systemOptions} from '../dist/engines/siglus/syscom-state.js';
 import {MemoryStore} from '../dist/platform/store.js';
 
 /**
@@ -1377,4 +1393,693 @@ test('stage.mwnd face rep lists (cmd:38.3.-1.*.53.-1.*.54.2 cmd:38.3.-1.*.53.-1.
   assert.equal(restored.positionOffsets.y[1], 77, 'y_rep element restored');
   assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 1, 54, -1, 1]), 21);
   assert.equal(prop(player, [38, 3, -1, 0, 53, -1, 1, 63, -1, 1]), 77);
+});
+
+// --- Lane 2 slice 3 targets ------------------------------------------------
+
+test('Gameexe BUTTON.SE.NNN.PUSH resolves the PUSH row into Player.playButtonSound and the audio SE channel', async () => {
+  const {player} = makePlayer({
+    'BUTTON.SE.CNT': '1',
+    'BUTTON.SE.007.HIT': '10',
+    'BUTTON.SE.007.PUSH': '20',
+    'BUTTON.SE.007.DECIDE': '30',
+    'SE.010': '"se10.wav"',
+    'SE.020': '"se20.wav"',
+    'SE.030': '"se30.wav"',
+  });
+  assert.deepEqual(parseButtonSe(player.game.config, 7), {hit: 10, push: 20, decide: 30});
+  const played = [];
+  player.audio.effectStart = (channel, name) => played.push([channel, name]);
+  await SiglusPlayer.prototype.playButtonSound.call(player, 7, 'push');
+  await SiglusPlayer.prototype.playButtonSound.call(player, 7, 'hit');
+  await SiglusPlayer.prototype.playButtonSound.call(player, 7, 'decide');
+  assert.deepEqual(
+    played,
+    [
+      ['se', 'se20.wav'],
+      ['se', 'se10.wav'],
+      ['se', 'se30.wav'],
+    ],
+    'gameexe:BUTTON.SE.NNN.PUSH selects the PUSH sound, distinct from HIT/DECIDE',
+  );
+});
+
+test('Gameexe system-menu scene keys (gameexe:CANCEL_SCENE) dispatch through Player.callSystemScene into the VM stack', async () => {
+  const {player} = makePlayer({
+    CANCEL_SCENE: '"sys_cancel", 5',
+    SAVE_SCENE: '"sys_save", 3',
+    LOAD_SCENE: '"sys_load", 2',
+    CONFIG_SCENE: '"sys_config", 1',
+  });
+  const scenes = [];
+  const inputFlags = [];
+  player.vm.callScene = async (scene, entry) => {
+    scenes.push([scene, entry]);
+  };
+  player.display.setSystemInput = (value) => inputFlags.push(value);
+  assert.equal(await cmd(player, [63, 0]), 0);
+  assert.equal(await cmd(player, [63, 1]), 0);
+  assert.equal(await cmd(player, [63, 2]), 0);
+  assert.equal(await cmd(player, [63, 3]), 0);
+  assert.deepEqual(scenes, [
+    ['sys_cancel', 5],
+    ['sys_save', 3],
+    ['sys_load', 2],
+    ['sys_config', 1],
+  ]);
+  assert.deepEqual(
+    inputFlags,
+    [true, false, true, false, true, false, true, false],
+    'each system scene enters and leaves EXCALL input state',
+  );
+  assert.equal(player.systemCallDepth, 0);
+  // An absent CANCEL_SCENE key is a handled no-op (never a throw or call).
+  const missing = makePlayer({});
+  let called = false;
+  missing.player.vm.callScene = async () => {
+    called = true;
+  };
+  assert.equal(await cmd(missing.player, [63, 0]), 0);
+  assert.equal(called, false);
+});
+
+test('Gameexe CHRKOE.NNN groups (gameexe:CHRKOE.NNN) parse into SiglusAudio and drive syscom chrkoe 143..145/186..188', async (t) => {
+  const entries = [
+    ['CHRKOE.CNT', '4'],
+    ['CHRKOE.001', '"Hero", 1, "", 1, 180, (10, 11)'],
+    ['CHRKOE.002', '"Muted", 1, "", 0, 200, (10)'],
+    ['CHRKOE.003', '"Clip", 1, "", 1, 999, (12)'],
+  ];
+  const audio = mockAudioConfig(t, entries);
+  assert.equal(audio.characterGroupCount, 4);
+  assert.equal(audio.characterEnabled(1), true, 'CHRKOE.NNN nonzero enabled default');
+  assert.equal(audio.characterEnabled(2), false, 'CHRKOE.NNN zero enabled default');
+  assert.equal(audio.characterLevel(1), 180);
+  assert.equal(audio.characterLevel(3), 255, 'CHRKOE.NNN level clamps [0,255]');
+  const {player} = makePlayer(Object.fromEntries(entries));
+  player.audio = audio;
+  assert.equal(await cmd(player, [63, 145], [1]), 1);
+  assert.equal(await cmd(player, [63, 188], [1]), 180);
+  assert.equal(await cmd(player, [63, 143], [1, 0]), 0);
+  assert.equal(await cmd(player, [63, 145], [1]), 0);
+  assert.equal(await cmd(player, [63, 144], [1]), 0, 'chrkoe init drops runtime switch override');
+  assert.equal(await cmd(player, [63, 145], [1]), 1, 'init restores CHRKOE.NNN enabled default');
+  assert.equal(await cmd(player, [63, 186], [1, 77]), 0);
+  assert.equal(await cmd(player, [63, 188], [1]), 77);
+  assert.equal(await cmd(player, [63, 187], [1]), 0, 'chrkoe init drops runtime level override');
+  assert.equal(await cmd(player, [63, 188], [1]), 180, 'init restores CHRKOE.NNN level default');
+});
+
+test('Gameexe COLOR_TABLE (gameexe:COLOR_TABLE.CNT gameexe:COLOR_TABLE.NNN) resolves palette entries without CNT bounds through Display.tableColor', () => {
+  const {player} = makePlayer({
+    'COLOR_TABLE.CNT': '1',
+    'COLOR_TABLE.007': '10, 20, 30',
+    'COLOR_TABLE.8': '1, 2, 3',
+    'COLOR_TABLE.009': 'bad',
+  });
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {
+    config: player.game.config,
+  });
+  assert.equal(display.tableColor(7), 'rgb(10,20,30)', 'zero-padded COLOR_TABLE.007 first');
+  assert.equal(display.tableColor(8), 'rgb(1,2,3)', 'unpadded COLOR_TABLE.8 fallback');
+  assert.equal(display.tableColor(9), undefined, 'malformed COLOR_TABLE.NNN entry');
+  assert.equal(display.tableColor(10), undefined);
+  assert.equal(display.tableColor(-1), undefined, 'negative index rejected before lookup');
+  assert.equal(
+    siglusDisplayTableColor({config: player.game.config}, 7),
+    'rgb(10,20,30)',
+    'COLOR_TABLE.CNT=1 must not bound dynamic palette lookup',
+  );
+});
+
+test('Gameexe CONFIG.BGMFADE_ONOFF and CONFIG.BGMFADE_VOLUME (gameexe:CONFIG.BGMFADE_ONOFF gameexe:CONFIG.BGMFADE_VOLUME) initialize voice-duck defaults and drive syscom 94..98/106', async () => {
+  const empty = siglusInitDefaults(new Map());
+  assert.equal(empty.playbackDefaults.voiceDuckEnabled, true, 'BGMFADE_ONOFF preset 1');
+  assert.equal(empty.playbackDefaults.voiceDuckLevel, 192, 'VOLUME preset 192');
+  const onoff = (raw) =>
+    siglusInitDefaults(new Map(raw === undefined ? [] : [['CONFIG.BGMFADE_ONOFF', raw]]))
+      .playbackDefaults.voiceDuckEnabled;
+  assert.equal(onoff(undefined), true);
+  assert.equal(onoff('0'), false);
+  assert.equal(onoff('2'), true, 'setne nonzero');
+  const volume = (raw) =>
+    siglusInitDefaults(new Map([['CONFIG.BGMFADE_VOLUME', raw]])).playbackDefaults
+      .voiceDuckLevel;
+  assert.equal(volume('204'), 204);
+  assert.equal(volume('255'), 255);
+  assert.equal(volume('256'), 192, 'out-of-range value retains preset 192');
+  assert.equal(volume('-1'), 192);
+
+  const {player, calls} = makePlayer({
+    'CONFIG.BGMFADE_ONOFF': '0',
+    'CONFIG.BGMFADE_VOLUME': '204',
+  });
+  const init = siglusInitDefaults(player.game.config);
+  player.playbackDefaults = {...init.playbackDefaults};
+  player.playback = {...init.playbackDefaults};
+  assert.equal(await cmd(player, [63, 96]), 204);
+  assert.equal(await cmd(player, [63, 98]), 0, 'BGMFADE_ONOFF=0 disables voice ducking');
+  calls.voiceDuck.length = 0;
+  assert.equal(await cmd(player, [63, 97], [1]), 0);
+  assert.equal(calls.voiceDuck.at(-1), 204, 'enabling ducking applies configured level');
+  assert.equal(await cmd(player, [63, 98]), 1);
+  calls.voiceDuck.length = 0;
+  assert.equal(await cmd(player, [63, 94], [300]), 0);
+  assert.equal(await cmd(player, [63, 96]), 255, 'syscom 94 clamps [0..255]');
+  assert.equal(calls.voiceDuck.at(-1), 255);
+  assert.equal(await cmd(player, [63, 95]), 0);
+  assert.equal(await cmd(player, [63, 96]), 204, 'syscom 95 restores BGMFADE_VOLUME default');
+  calls.voiceDuck.length = 0;
+  assert.equal(await cmd(player, [63, 106]), 0);
+  assert.equal(await cmd(player, [63, 98]), 0, 'syscom 106 restores BGMFADE_ONOFF default');
+  assert.equal(calls.voiceDuck.at(-1), 255, 'disabled ducking settles at 255');
+  const stored = JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options'));
+  assert.equal(stored.playback.voiceDuckEnabled, false);
+  assert.equal(stored.playback.voiceDuckLevel, 204);
+});
+
+test('Gameexe CONFIG.FILTER_COLOR parses through parseNumbers and drives syscom filter set/reset 82..93 and Display.setMessageFilter', async () => {
+  const {player} = makePlayer({'CONFIG.FILTER_COLOR': '056, 099, 190, 204'});
+  const defaults = parseNumbers(player.game.config, 'CONFIG.FILTER_COLOR', [0, 0, 0, 128]);
+  assert.deepEqual(defaults, [56, 99, 190, 204]);
+  assert.deepEqual(
+    parseNumbers(
+      new Map([['CONFIG.FILTER_COLOR', '10, 20']]),
+      'CONFIG.FILTER_COLOR',
+      [0, 0, 0, 128],
+    ),
+    [0, 0, 0, 128],
+    'partial CONFIG.FILTER_COLOR retains every preset component',
+  );
+  assert.deepEqual(
+    parseNumbers(new Map(), 'CONFIG.FILTER_COLOR', [0, 0, 0, 128]),
+    [0, 0, 0, 128],
+  );
+  player.filterDefaults = [...defaults];
+  player.filterColor = [...defaults];
+  const filters = [];
+  player.display.setMessageFilter = (color) => filters.push([...color]);
+  assert.equal(await cmd(player, [63, 84]), 56);
+  assert.equal(await cmd(player, [63, 91]), 99);
+  assert.equal(await cmd(player, [63, 92]), 190);
+  assert.equal(await cmd(player, [63, 93]), 204);
+  assert.equal(await cmd(player, [63, 82], [42]), 0);
+  assert.deepEqual(player.filterColor, [42, 99, 190, 204]);
+  assert.deepEqual(filters.at(-1), [42, 99, 190, 204]);
+  assert.equal(await cmd(player, [63, 83]), 0);
+  assert.equal(await cmd(player, [63, 84]), 56, 'reset restores CONFIG.FILTER_COLOR red');
+  assert.deepEqual(filters.at(-1), [56, 99, 190, 204]);
+  assert.equal(await cmd(player, [63, 85], [1]), 0);
+  assert.equal(await cmd(player, [63, 86], [2]), 0);
+  assert.equal(await cmd(player, [63, 87], [3]), 0);
+  assert.equal(await cmd(player, [63, 88]), 0);
+  assert.equal(await cmd(player, [63, 89]), 0);
+  assert.equal(await cmd(player, [63, 90]), 0);
+  assert.deepEqual(player.filterColor, [56, 99, 190, 204]);
+  const stored = JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options'));
+  assert.deepEqual(stored.filter, [56, 99, 190, 204]);
+});
+
+test('Gameexe CONFIG.FONT.NAME and CONFIG.FONT.TYPE (gameexe:CONFIG.FONT.NAME gameexe:CONFIG.FONT.TYPE) drive display prepare and keep TYPE non-runtime', async () => {
+  const config = new Map([
+    ['CONFIG.FONT.NAME', '"CustomFont"'],
+    ['CONFIG.FONT.TYPE', '1'],
+  ]);
+  const prepared = {};
+  const state = {
+    config,
+    prepareToneCurves: async () => {},
+    prepareFonts: async () => {},
+    prepareWakuLayers: async () => {},
+    prepareFrameActions: async () => {},
+    setMessageFont: (name) => {
+      prepared.font = name;
+    },
+    selectMessageWindow: (index) => {
+      prepared.window = index;
+    },
+  };
+  await siglusDisplayPrepare(state);
+  assert.equal(prepared.font, 'CustomFont', 'quoted CONFIG.FONT.NAME drives setMessageFont');
+  assert.equal(prepared.window, 0, 'MWND.DEFAULT_MWND_NO default selects window 0');
+  assert.deepEqual(
+    siglusInitDefaults(new Map([['CONFIG.FONT.TYPE', '1']])),
+    siglusInitDefaults(new Map()),
+    'CONFIG.FONT.TYPE has no runtime consumer',
+  );
+  const withMode = siglusInitDefaults(
+    new Map([
+      ['CONFIG.WINDOW_MODE', '1'],
+      ['CONFIG.FONT.TYPE', '1'],
+    ]),
+  );
+  const withoutType = siglusInitDefaults(new Map([['CONFIG.WINDOW_MODE', '1']]));
+  assert.equal(withMode.fullscreen, true);
+  assert.deepEqual(
+    withMode,
+    withoutType,
+    'CONFIG.FONT.TYPE must not alter fullscreen/font/playback defaults',
+  );
+});
+
+test('Gameexe CONFIG.FONT.FUTOKU and CONFIG.FONT.SHADOW (gameexe:CONFIG.FONT.FUTOKU gameexe:CONFIG.FONT.SHADOW) initialize font defaults and drive syscom 296..308', async () => {
+  const defaults = siglusInitDefaults(new Map());
+  assert.equal(defaults.fontBold, false);
+  assert.equal(defaults.fontShadow, 2);
+  const bold = (raw) =>
+    siglusInitDefaults(new Map(raw === undefined ? [] : [['CONFIG.FONT.FUTOKU', raw]])).fontBold;
+  assert.equal(bold(undefined), false);
+  assert.equal(bold('0'), false);
+  assert.equal(bold('2'), true, 'setne nonzero');
+  assert.equal(bold('abc'), false);
+  const shadow = (raw) =>
+    siglusInitDefaults(new Map([['CONFIG.FONT.SHADOW', raw]])).fontShadow;
+  assert.equal(shadow('0'), 0);
+  assert.equal(shadow('3'), 3);
+  assert.equal(shadow('5'), 2, 'out-of-range shadow retains preset 2');
+  assert.equal(shadow('-1'), 2);
+  assert.equal(shadow('2abc'), 2);
+
+  const {player} = makePlayer({
+    'CONFIG.FONT.FUTOKU': '2',
+    'CONFIG.FONT.SHADOW': '3',
+  });
+  const init = siglusInitDefaults(player.game.config);
+  player.defaultMessageFont = {
+    name: 'Font',
+    bold: init.fontBold,
+    shadow: init.fontShadow,
+    showProportional: false,
+  };
+  player.messageFont = {...player.defaultMessageFont};
+  const applied = [];
+  player.display.setMessageFont = (name, boldValue, shadowValue) =>
+    applied.push([name, boldValue, shadowValue]);
+  assert.equal(await cmd(player, [63, 307]), 1);
+  assert.equal(await cmd(player, [63, 308]), 3);
+  assert.equal(await cmd(player, [63, 296], [0]), 0);
+  assert.equal(await cmd(player, [63, 307]), 0);
+  assert.deepEqual(applied.at(-1), ['Font', false, 3]);
+  assert.equal(await cmd(player, [63, 298]), 0);
+  assert.equal(await cmd(player, [63, 307]), 1, 'syscom 298 restores FUTOKU bold default');
+  assert.equal(await cmd(player, [63, 297], [1]), 0);
+  assert.equal(await cmd(player, [63, 308]), 1);
+  assert.equal(await cmd(player, [63, 299]), 0);
+  assert.equal(await cmd(player, [63, 308]), 3, 'syscom 299 restores SHADOW default');
+  assert.deepEqual(applied.at(-1), ['Font', true, 3]);
+});
+
+test('Gameexe CONFIG.GLOBAL_EXTRA_SWITCH.NNN.ONOFF (gameexe:CONFIG.GLOBAL_EXTRA_SWITCH.NNN.ONOFF) setne defaults drive syscom 14/15/17 and frame-action gating', async () => {
+  const {player} = makePlayer({
+    'CONFIG.GLOBAL_EXTRA_SWITCH.000.ONOFF': '0',
+    'CONFIG.GLOBAL_EXTRA_SWITCH.001.ONOFF': '2',
+    'CONFIG.GLOBAL_EXTRA_SWITCH.003.ONOFF': '-1',
+    'CONFIG.GLOBAL_EXTRA_SWITCH.004.ONOFF': '1',
+  });
+  assert.equal(await cmd(player, [63, 17], [0]), 0);
+  assert.equal(await cmd(player, [63, 17], [1]), 1, 'setne ignores trailing value');
+  assert.equal(await cmd(player, [63, 17], [3]), 1, 'negative nonzero is on');
+  assert.equal(await cmd(player, [63, 17], [4]), 0, 'slot >= fixed vector size 4');
+  assert.equal(await cmd(player, [63, 17], [-1]), 0);
+  const action = (stateValue) => ({
+    id: 1,
+    sound: 0,
+    type: 'global_switch',
+    state: stateValue,
+    slot: 1,
+    call: 'x',
+  });
+  assert.equal(siglusFrameActionState(player, action(1), false), 'enabled');
+  assert.equal(siglusFrameActionState(player, action(0), false), 'hidden');
+  assert.equal(await cmd(player, [63, 14], [1, 0]), 0);
+  assert.equal(await cmd(player, [63, 17], [1]), 0);
+  assert.equal(siglusFrameActionState(player, action(1), false), 'hidden');
+  assert.equal(siglusFrameActionState(player, action(0), false), 'enabled');
+  let stored = JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options'));
+  assert.deepEqual(stored.globalExtraSwitches, {'1': false});
+  assert.equal(await cmd(player, [63, 15], [1]), 0);
+  assert.equal(await cmd(player, [63, 17], [1]), 1);
+  assert.equal(siglusFrameActionState(player, action(1), false), 'enabled');
+  stored = JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options'));
+  assert.deepEqual(stored.globalExtraSwitches, {});
+  assert.equal(await cmd(player, [63, 14], [4, 1]), 0);
+  assert.equal(player.globalExtraSwitches.has(4), false, 'out-of-range set is a no-op');
+});
+
+test('Gameexe CONFIG.MESSAGE_CHRCOLOR.ONOFF (gameexe:CONFIG.MESSAGE_CHRCOLOR.ONOFF) setne read via Player.systemOption and options persistence', async () => {
+  const {player} = makePlayer({'CONFIG.MESSAGE_CHRCOLOR.ONOFF': '2'});
+  const read = () =>
+    SiglusPlayer.prototype.systemOption.call(player, 'MESSAGE_CHRCOLOR_ONOFF');
+  assert.equal(read(), true);
+  player.game.config.set('CONFIG.MESSAGE_CHRCOLOR.ONOFF', '01');
+  assert.equal(read(), true);
+  player.game.config.set('CONFIG.MESSAGE_CHRCOLOR.ONOFF', '0');
+  assert.equal(read(), false);
+  player.game.config.set('CONFIG.MESSAGE_CHRCOLOR.ONOFF', '4294967296');
+  assert.equal(read(), false, '%d wraps to 0 before setne');
+  player.game.config.delete('CONFIG.MESSAGE_CHRCOLOR.ONOFF');
+  player.game.config.set('CONFIG.MESSAGE_CHRCOLOR_ONOFF', '1');
+  assert.equal(read(), true, 'underscore fallback key');
+  player.options.set('MESSAGE_CHRCOLOR_ONOFF', false);
+  assert.equal(read(), false, 'runtime option wins over config');
+  player.options.delete('MESSAGE_CHRCOLOR_ONOFF');
+  player.game.config.set('CONFIG.MESSAGE_CHRCOLOR.ONOFF', '1');
+  assert.equal(read(), true);
+  SiglusPlayer.prototype.setSystemOption.call(player, 'MESSAGE_CHRCOLOR_ONOFF', false);
+  assert.equal(read(), false);
+  let stored = JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options'));
+  assert.equal(stored.MESSAGE_CHRCOLOR_ONOFF, false);
+  SiglusPlayer.prototype.setSystemOption.call(player, 'MESSAGE_CHRCOLOR_ONOFF', undefined);
+  assert.equal(read(), true, 'clearing the override falls back to config');
+  stored = JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options'));
+  assert.equal(Object.hasOwn(stored, 'MESSAGE_CHRCOLOR_ONOFF'), false);
+  assert.deepEqual(
+    systemOptions.find((row) => row[0] === 'MESSAGE_CHRCOLOR_ONOFF'),
+    ['MESSAGE_CHRCOLOR_ONOFF', -1, -1, -1],
+    'syscom table sentinel: no script set/get member',
+  );
+});
+
+test('Gameexe CONFIG.MESSAGE_SPEED and CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF (gameexe:CONFIG.MESSAGE_SPEED gameexe:CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF) initialize playback defaults and drive syscom 46..50/107', async () => {
+  const empty = siglusInitDefaults(new Map()).playbackDefaults;
+  assert.equal(empty.messageSpeed, 20);
+  assert.equal(empty.messageNowait, false);
+  const raw = siglusInitDefaults(
+    new Map([
+      ['CONFIG.MESSAGE_SPEED', '150abc'],
+      ['CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF', '2'],
+    ]),
+  ).playbackDefaults;
+  assert.equal(raw.messageSpeed, 150, 'raw loader store, not clamped to 100');
+  assert.equal(raw.messageNowait, true);
+  assert.equal(
+    siglusInitDefaults(new Map([['CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF', '4294967296']]))
+      .playbackDefaults.messageNowait,
+    false,
+    '%d wraps to 0 before setne',
+  );
+  const {player} = makePlayer({
+    'CONFIG.MESSAGE_SPEED': '150',
+    'CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF': '2',
+  });
+  const init = siglusInitDefaults(player.game.config);
+  player.playbackDefaults = {...init.playbackDefaults};
+  player.playback = {...init.playbackDefaults};
+  assert.equal(await cmd(player, [63, 48]), 150);
+  assert.equal(await cmd(player, [63, 50]), 1);
+  assert.equal(await cmd(player, [63, 46], [300]), 0);
+  assert.equal(await cmd(player, [63, 48]), 100, 'syscom 46 clamps [0..100]');
+  assert.equal(await cmd(player, [63, 47]), 0);
+  assert.equal(
+    await cmd(player, [63, 48]),
+    150,
+    'syscom 47 resets to raw CONFIG.MESSAGE_SPEED default',
+  );
+  assert.equal(await cmd(player, [63, 49], [0]), 0);
+  assert.equal(await cmd(player, [63, 50]), 0);
+  assert.equal(await cmd(player, [63, 49], [1]), 0);
+  assert.equal(await cmd(player, [63, 50]), 1);
+  assert.equal(await cmd(player, [63, 107]), 0);
+  assert.equal(
+    await cmd(player, [63, 50]),
+    1,
+    'syscom 107 resets to CONFIG.MESSAGE_SPEED_NOWAIT.ONOFF default',
+  );
+  const stored = JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options'));
+  assert.equal(stored.playback.messageSpeed, 150);
+  assert.equal(stored.playback.messageNowait, true);
+});
+
+test('Gameexe CONFIG.WINDOW_MODE (gameexe:CONFIG.WINDOW_MODE) sets fullscreen default and drives syscom 4/9/99 with window presentation', async () => {
+  assert.equal(siglusInitDefaults(new Map()).fullscreen, false);
+  assert.equal(siglusInitDefaults(new Map([['CONFIG.WINDOW_MODE', '1']])).fullscreen, true);
+  assert.equal(
+    siglusInitDefaults(new Map([['CONFIG.WINDOW_MODE', '2']])).fullscreen,
+    false,
+    'only exact 1 enters fullscreen',
+  );
+  assert.equal(siglusInitDefaults(new Map([['CONFIG.WINDOW_MODE', '0']])).fullscreen, false);
+  const {player} = makePlayer({'CONFIG.WINDOW_MODE': '1'});
+  const init = siglusInitDefaults(player.game.config);
+  player.defaultScreenSettings = {...player.screenSettings, fullscreen: init.fullscreen};
+  player.screenSettings = {...player.defaultScreenSettings};
+  const presentations = [];
+  const fulls = [];
+  player.display.windowDisplay = {
+    isExpanded: false,
+    fullscreenLayout: 'fit',
+    setPresentation(settings) {
+      presentations.push(settings.fullscreen);
+    },
+    setFullscreen(value) {
+      fulls.push(Boolean(value));
+      this.isExpanded = Boolean(value);
+    },
+  };
+  assert.equal(await cmd(player, [63, 99]), 0);
+  assert.equal(await cmd(player, [63, 9]), 1, 'syscom 9 reads fullscreen after init');
+  assert.deepEqual(presentations, [true]);
+  assert.deepEqual(fulls, [true]);
+  assert.equal(await cmd(player, [63, 4], [0]), 0);
+  assert.equal(await cmd(player, [63, 9]), 0);
+  assert.deepEqual(fulls, [true, false]);
+  const before = presentations.length;
+  assert.equal(await cmd(player, [63, 4], [2]), 0);
+  assert.equal(await cmd(player, [63, 9]), 0, 'out-of-range 4(2) is a no-op');
+  assert.equal(presentations.length, before);
+  assert.equal(await cmd(player, [63, 4], [1]), 0);
+  assert.equal(await cmd(player, [63, 9]), 1);
+  const stored = JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options'));
+  assert.equal(stored.fullscreen, true);
+});
+
+test('Gameexe EFFECT.CNT (gameexe:EFFECT.CNT) is a capacity key and does not bound stage effect slot allocation or property writes', () => {
+  const {player} = makePlayer({'EFFECT.CNT': '0'});
+  const notifications = [];
+  const state = {
+    stageEffects: new Map(),
+    game: player.game,
+    applyScreenEffects: () => notifications.push(state.stageEffects.size),
+  };
+  assert.equal(siglusEffectProperty(state, 'stage.effect[7]', 0, 5), 5);
+  assert.equal(state.stageEffects.size, 1);
+  const slot = state.stageEffects.get('stage.effect[7]');
+  assert.equal(slot.props.get(0), 5);
+  assert.equal(siglusEffectProperty(state, 'stage.effect[7]', 31, 2), 1, 'wipe_copy clamps setne');
+  assert.equal(siglusEffectProperty(state, 'stage.effect[7]', 33), -2147483648);
+  assert.equal(notifications.length, 2);
+  assert.equal(
+    siglusEffectProperty(state, 'stage.effect[8]', 0, 9),
+    9,
+    'EFFECT.CNT=0 bounds no second effect slot',
+  );
+  assert.equal(state.stageEffects.size, 2);
+});
+
+test('Gameexe EMOJI.NNN (gameexe:EMOJI.NNN) table honors CNT preset bound, complete-entry gate and Display.emojiSpec', () => {
+  const {player} = makePlayer({
+    'EMOJI.000': '"ef00", 26',
+    'EMOJI.001': '"ef01",12abc',
+    'EMOJI.015': '"ef15",9',
+    'EMOJI.016': '"ef16",9',
+  });
+  const table = parseEmojiTable(player.game.config);
+  assert.equal(table.size, 3, 'absent EMOJI.CNT retains preset 16: index 16 rejected');
+  assert.equal(table.has(16), false);
+  assert.deepEqual(table.get(0), {index: 0, file: 'ef00', size: 26});
+  assert.deepEqual(table.get(1), {index: 1, file: 'ef01', size: 12});
+  assert.deepEqual(table.get(15), {index: 15, file: 'ef15', size: 9});
+  const gated = parseEmojiTable(
+    new Map([
+      ['EMOJI.CNT', '3'],
+      ['EMOJI.000', '"nosize"'],
+      ['EMOJI.001', '"badsize", abc'],
+      ['EMOJI.002', '"a,b", 12'],
+    ]),
+  );
+  assert.equal(gated.size, 1, 'missing/non-numeric size drops the whole entry');
+  assert.deepEqual(gated.get(2), {index: 2, file: 'a,b', size: 12});
+  assert.equal(
+    parseEmojiTable(new Map([['EMOJI.CNT', '0'], ['EMOJI.000', '"f", 26']])).size,
+    0,
+  );
+  assert.equal(
+    parseEmojiTable(new Map([['EMOJI.CNT', '999'], ['EMOJI.000', '"f", 26']])).size,
+    1,
+    'CNT=999 retains preset 16',
+  );
+  const display = Object.assign(Object.create(SiglusDisplay.prototype), {emojiTable: table});
+  assert.deepEqual(display.emojiSpec(15), {index: 15, file: 'ef15', size: 9});
+  assert.equal(display.emojiSpec(16), undefined);
+});
+
+test('Gameexe FLICK_SCENE.CNT/ANGLE/SCENE (gameexe:FLICK_SCENE.CNT gameexe:FLICK_SCENE.NNN.ANGLE gameexe:FLICK_SCENE.NNN.SCENE) sampler gesture resolves regions with CNT validation and last-match precedence', () => {
+  const {player} = makePlayer({
+    'FLICK_SCENE.CNT': '4',
+    'FLICK_SCENE.000.ANGLE': '5',
+    'FLICK_SCENE.000.SCENE': '"up"',
+    'FLICK_SCENE.001.ANGLE': '6',
+    'FLICK_SCENE.001.SCENE': '"right"',
+    'FLICK_SCENE.002.ANGLE': '7',
+    'FLICK_SCENE.002.SCENE': '"down"',
+    'FLICK_SCENE.003.ANGLE': '8',
+    'FLICK_SCENE.003.SCENE': '"left"',
+  });
+  const config = player.game.config;
+  const flick = (dx, dy) => {
+    const sampler = new SiglusFlickSampler();
+    sampler.sample(0, 0, 1000);
+    sampler.sample(dx, dy, 1040);
+    return siglusFlickScene(config, sampler.release(1));
+  };
+  assert.equal(flick(300, 0), 'FLICK_SCENE.001.SCENE', 'right region');
+  assert.equal(flick(0, 300), 'FLICK_SCENE.002.SCENE', 'down region');
+  assert.equal(flick(-300, 0), 'FLICK_SCENE.003.SCENE', 'left region');
+  assert.equal(flick(0, -300), 'FLICK_SCENE.000.SCENE', 'up region');
+  assert.equal(
+    siglusFlickScene(config, {angle: 0, millimetresPerSecond: 100}),
+    undefined,
+    'velocity < 180 mm/s never fires',
+  );
+  const measured = measureSiglusFlick(0, 300, 40);
+  assert.equal(siglusFlickScene(config, measured), 'FLICK_SCENE.002.SCENE');
+  const overRange = makePlayer({
+    'FLICK_SCENE.CNT': '300',
+    'FLICK_SCENE.000.ANGLE': '7',
+    'FLICK_SCENE.000.SCENE': '"down"',
+  }).player.game.config;
+  assert.equal(
+    siglusFlickScene(overRange, {angle: 0, millimetresPerSecond: 200}),
+    undefined,
+    'CNT>256 retains preset 0 and scans nothing',
+  );
+  const lastWins = makePlayer({
+    'FLICK_SCENE.CNT': '2',
+    'FLICK_SCENE.000.ANGLE': '7',
+    'FLICK_SCENE.000.SCENE': '"first"',
+    'FLICK_SCENE.001.ANGLE': '7',
+    'FLICK_SCENE.001.SCENE': '"second"',
+  }).player.game.config;
+  assert.equal(
+    siglusFlickScene(lastWins, {angle: 0, millimetresPerSecond: 200}),
+    'FLICK_SCENE.001.SCENE',
+    'last matching entry wins',
+  );
+});
+
+function minimalSfntFontBytes() {
+  const head = new Uint8Array(54);
+  const hhea = new Uint8Array(12);
+  const nameBytes = new Uint8Array(6 + 12 + 4);
+  const hv = new DataView(head.buffer);
+  hv.setUint32(0, 0x00010000);
+  hv.setUint32(12, 0x5f0f3cf5);
+  hv.setUint16(18, 1000);
+  new DataView(hhea.buffer).setUint32(0, 0x00010000);
+  const nv = new DataView(nameBytes.buffer);
+  nv.setUint16(2, 1);
+  nv.setUint16(4, 18);
+  nv.setUint16(6, 3);
+  nv.setUint16(8, 1);
+  nv.setUint16(12, 16);
+  nv.setUint16(14, 4);
+  nv.setUint8(19, 65);
+  nv.setUint8(21, 98);
+  const tables = [
+    ['head', head],
+    ['hhea', hhea],
+    ['name', nameBytes],
+  ];
+  let offset = 12 + tables.length * 16;
+  const font = new Uint8Array(offset + tables.reduce((total, [, b]) => total + b.length, 0));
+  const fv = new DataView(font.buffer);
+  fv.setUint32(0, 0x00010000);
+  fv.setUint16(4, tables.length);
+  for (const [index, [tag, bytes]] of tables.entries()) {
+    const record = 12 + index * 16;
+    font.set(new TextEncoder().encode(tag), record);
+    fv.setUint32(record + 8, offset);
+    fv.setUint32(record + 12, bytes.length);
+    font.set(bytes, offset);
+    offset += bytes.length;
+  }
+  return font;
+}
+
+test('Gameexe FONT_FILE.CNT and FONT_FILE.NNN.NAME (gameexe:FONT_FILE.CNT gameexe:FONT_FILE.NNN.NAME) bound font loads, lower-case dat lookup and register faces through siglusPrepareFonts', async (t) => {
+  const added = [];
+  class FakeFontFace {
+    constructor(family) {
+      this.family = family;
+    }
+    async load() {
+      return this;
+    }
+  }
+  const previousFontFace = Object.getOwnPropertyDescriptor(globalThis, 'FontFace');
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'FontFace', {value: FakeFontFace, configurable: true});
+  Object.defineProperty(globalThis, 'document', {
+    value: {fonts: {add: (font) => added.push(font)}},
+    configurable: true,
+  });
+  t.after(() => {
+    if (previousFontFace) Object.defineProperty(globalThis, 'FontFace', previousFontFace);
+    else delete globalThis.FontFace;
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
+  });
+  const fontBytes = minimalSfntFontBytes();
+  const source = {
+    size: fontBytes.length,
+    async read(offset, length) {
+      return fontBytes.subarray(offset, offset + length);
+    },
+  };
+  const files = new Map([
+    ['dat/font0.ttf', source],
+    ['dat/font1.ttf', source],
+  ]);
+  const run = async (entries) => {
+    const state = {
+      config: new Map(Object.entries(entries)),
+      files,
+      signal: new AbortController().signal,
+      loadedFonts: [],
+      fontNames: new Map(),
+      fontChoices: [],
+      nativeText: {
+        getContext: () => ({
+          font: '',
+          measureText: (text) => ({width: text === 'iiii' ? 10 : 40}),
+        }),
+      },
+    };
+    await siglusPrepareFonts(state);
+    return state;
+  };
+  const bounded = await run({
+    'FONT_FILE.CNT': '1',
+    'FONT_FILE.000.NAME': '"font0.ttf"',
+    'FONT_FILE.001.NAME': '"font1.ttf"',
+  });
+  assert.equal(bounded.loadedFonts.length, 1, 'index >= FONT_FILE.CNT is dropped');
+  assert.equal(bounded.loadedFonts[0].family, 'SiglusGame0');
+  assert.ok(added.length >= 1);
+  const upper = await run({
+    'FONT_FILE.CNT': '1',
+    'FONT_FILE.000.NAME': '"Font0.TTF"',
+  });
+  assert.equal(upper.loadedFonts.length, 1, 'quoted NAME is lower-cased for dat/ lookup');
+  assert.equal(upper.loadedFonts[0].family, 'SiglusGame0');
+  const legacy = await run({
+    'FONT_FILE.000.NAME': '"font0.ttf"',
+    'FONT_FILE.001.NAME': '"font1.ttf"',
+  });
+  assert.equal(legacy.loadedFonts.length, 2, 'absent CNT keeps legacy all-entry fixture mode');
+  const invalid = await run({
+    'FONT_FILE.CNT': '999',
+    'FONT_FILE.000.NAME': '"font0.ttf"',
+  });
+  assert.equal(invalid.loadedFonts.length, 0, 'CNT>256 fails validator and retains preset 0');
 });
