@@ -1055,4 +1055,276 @@ export const W2_LANE1_MUTANTS = [
     replacement:
       '  if (command === 174) {\n    // Siglus 1.1.134.0 tests the type field with SETNZ at 0x557448.\n    const existing = page.get(id!);\n    if (!existing) return 1;',
   },
+  {
+    id: 'w2l1s5.size-width-swap-24',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'size width cmd:65.1.2.-1.*.93.-1.*.24 cmd:38.2.-1.*.93.-1.*.24 cmd:37.2.-1.*.93.-1.*.24 must read frame.width for command 24',
+    target: '    return (command === 24 ? frame?.width : frame?.height) ?? 0;',
+    replacement: '    return (command === 24 ? frame?.height : frame?.width) ?? 0;',
+  },
+  {
+    id: 'w2l1s5.size-height-rect-gate-25',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'size height cmd:38.2.-1.*.93.-1.*.25 cmd:37.2.-1.*.93.-1.*.25 cmd:65.-1.*.1.2.-1.*.93.-1.*.25 must return 0 for rect type 1 objects',
+    target: '    if (object.type === 1 || object.type === 7) return 0;',
+    replacement: '    if (object.type === 7) return 0;',
+  },
+  {
+    id: 'w2l1s5.button-call-arg-26',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'button call cmd:38.2.-1.*.93.-1.*.26 cmd:37.2.-1.*.93.-1.*.26 must store the call command name from argument 0',
+    target: "  const cmdName = String(args[0] ?? '');",
+    replacement: "  const cmdName = String(args[1] ?? '');",
+  },
+  {
+    id: 'w2l1s5.free-child-delete-35',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'init/free cmd:65.-1.*.1.2.-1.*.93.-1.*.35 cmd:37.2.-1.*.93.-1.*.35 cmd:49.-1.*.2.-1.*.93.-1.*.35 cmd:65.1.2.-1.*.93.-1.*.35 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.35 must drop the addressed child slot',
+    target:
+      '    // then init_param(0)); the TS slot is dropped wholesale.\n    page.delete(id!);',
+    replacement:
+      '    // then init_param(0)); the TS slot is dropped wholesale.\n    void id;',
+  },
+  {
+    id: 'w2l1s5.free-resource-type-36',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'free resource cmd:38.2.-1.*.93.-1.*.36 cmd:65.1.2.-1.*.93.-1.*.36 must reset the resource type to 0',
+    target: '  object.type = 0;',
+    replacement: '  object.type = 3;',
+  },
+  {
+    id: 'w2l1s5.create-child-type-38',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'create child cmd:65.1.2.-1.*.93.-1.*.38 cmd:38.2.-1.*.93.-1.*.38 cmd:37.2.-1.*.93.-1.*.38 cmd:65.-1.*.1.2.-1.*.93.-1.*.38 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.38 cmd:65.-1.*.2.2.-1.*.93.-1.*.38 must create type 2 graphic objects',
+    target: '    page.set(id!, {\n      type: 2,\n      name,\n      frames,',
+    replacement: '    page.set(id!, {\n      type: 1,\n      name,\n      frames,',
+  },
+  {
+    id: 'w2l1s5.create-text-value-39',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'create text cmd:49.-1.*.2.-1.*.93.-1.*.39 must store argument 0 as the text value',
+    target: "        value: String(args[0] ?? ''),",
+    replacement: "        value: String(args[1] ?? ''),",
+  },
+  {
+    id: 'w2l1s5.rect-green-wrap-40',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'create rect cmd:38.2.-1.*.93.-1.*.40 cmd:65.-1.*.1.2.-1.*.93.-1.*.40 cmd:65.0.-1.*.2.-1.*.93.-1.*.40 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.40 must wrap the green color byte modulo 256',
+    target: '    const g = n(5) & 0xff;',
+    replacement: '    const g = n(5);',
+  },
+  {
+    id: 'w2l1s5.copy-self-guard-41',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'copy cmd:38.2.-1.*.93.-1.*.41 cmd:37.2.-1.*.93.-1.*.41 must drop the target on a self-copy',
+    target: '    if (object && object !== page.get(id!)) {',
+    replacement: '    if (object) {',
+  },
+  {
+    id: 'w2l1s5.set-button-groupno-42',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'set button cmd:65.2.2.-1.*.93.-1.*.42 cmd:65.0.-1.*.2.-1.*.93.-1.*.42 cmd:65.-1.*.1.2.-1.*.93.-1.*.42 cmd:37.2.-1.*.93.-1.*.42 must store the raw group number from argument 1',
+    target: '    groupNo: n(1) | 0,',
+    replacement: '    groupNo: (n(1) | 0) + 1,',
+  },
+  {
+    id: 'w2l1s5.set-pos-z-arg-48',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'set pos cmd:65.-1.*.2.2.-1.*.93.-1.*.48 cmd:65.-1.*.1.2.-1.*.93.-1.*.48 cmd:65.1.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.48 cmd:65.0.-1.*.2.-1.*.93.-1.*.48 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.48 must store z from argument 2',
+    target: '    const nextZ = args.length >= 3 ? n(2) | 0 : object.z;',
+    replacement: '    const nextZ = args.length >= 3 ? n(1) | 0 : object.z;',
+  },
+  {
+    id: 'w2l1s5.x-eve-excall-from-51-0',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'x eve set cmd:38.2.-1.*.93.-1.*.51.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.51.0 cmd:65.1.2.-1.*.93.-1.*.51.0 cmd:37.2.-1.*.93.-1.*.51.0 must read the explicit from value from argument 4',
+    target: '        const from = args.length === 5 ? n(4) | 0 : object.x;',
+    replacement: '        const from = args.length === 5 ? 0 : object.x;',
+  },
+  {
+    id: 'w2l1s5.x-eve-wait-51-4',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'x eve wait cmd:65.-1.*.1.2.-1.*.93.-1.*.51.4 must delay for positive remaining time',
+    target:
+      '      if (rem > 0) {\n        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);\n      }',
+    replacement:
+      '      if (rem < 0) {\n        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);\n      }',
+  },
+  {
+    id: 'w2l1s5.frame-action-start-gate-52-1',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'frame action start cmd:38.2.-1.*.93.-1.*.52.1 cmd:65.1.2.-1.*.93.-1.*.52.1 cmd:37.2.-1.*.93.-1.*.52.1 must dispatch on path length index + 4',
+    target: '  if (command === 52 && path.length === index + 4) {',
+    replacement: '  if (command === 52 && path.length === index + 5) {',
+  },
+  {
+    id: 'w2l1s5.frame-action-end-path-52-2',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'frame action end cmd:65.1.2.-1.*.93.-1.*.52.2 cmd:38.2.-1.*.93.-1.*.52.2 must end the action at the full object path including command 52',
+    target:
+      '  if (command === 52 && path.length === index + 4) {\n    const faPath = path.slice(0, index + 3);',
+    replacement:
+      '  if (command === 52 && path.length === index + 4) {\n    const faPath = path.slice(0, index + 2);',
+  },
+  {
+    id: 'w2l1s5.frame-action-real-flag-52-3',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'frame action start_real cmd:38.2.-1.*.93.-1.*.52.3 must pass realTime=true for op 3',
+    target:
+      "        String(args[1] ?? ''),\n        args.slice(2),\n        op === 3,\n      );\n      return 0;\n    }\n    return undefined;\n  }\n  return SIGLUS_OBJECT_EVENT_UNHANDLED;",
+    replacement:
+      "        String(args[1] ?? ''),\n        args.slice(2),\n        false,\n      );\n      return 0;\n    }\n    return undefined;\n  }\n  return SIGLUS_OBJECT_EVENT_UNHANDLED;",
+  },
+  {
+    id: 'w2l1s5.change-file-pattern-53',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'change file cmd:38.2.-1.*.93.-1.*.53 cmd:65.-1.*.1.2.-1.*.93.-1.*.53 cmd:65.2.2.-1.*.93.-1.*.53 cmd:37.2.-1.*.93.-1.*.53 must reload the stored pattern frame',
+    target:
+      '      object.frames[pattern] = await state.display.objectGraphic(name, pattern);',
+    replacement:
+      '      object.frames[0] = await state.display.objectGraphic(name, 0);',
+  },
+  {
+    id: 'w2l1s5.xrep-resize-zero-54-2',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'x rep resize cmd:49.-1.*.2.-1.*.93.-1.*.54.2 cmd:37.2.-1.*.93.-1.*.54.2 cmd:65.-1.*.1.2.-1.*.93.-1.*.54.2 cmd:65.0.-1.*.2.-1.*.93.-1.*.54.2 must clamp a non-positive count to zero',
+    target: '    offsets.length = Math.max(0, n(0) | 0);',
+    replacement: '    offsets.length = Math.max(1, n(0) | 0);',
+  },
+  {
+    id: 'w2l1s5.reset-button-61',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'reset button cmd:38.2.-1.*.93.-1.*.61 must clear the child button record fields',
+    target: '    siglusResetObjectButton(object);',
+    replacement: '    void object;',
+  },
+  {
+    id: 'w2l1s5.file-name-missing-62',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'get file name cmd:38.2.-1.*.93.-1.*.62 cmd:37.2.-1.*.93.-1.*.62 must return an empty string when the parent is missing',
+    target: "    return path.at(-1) === 62 ? '' : 0;",
+    replacement: '    return 0;',
+  },
+  {
+    id: 'w2l1s5.yrep-resize-axis-63-2',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'y rep resize cmd:65.-1.*.1.2.-1.*.93.-1.*.63.2 cmd:65.0.-1.*.2.-1.*.93.-1.*.63.2 cmd:37.2.-1.*.93.-1.*.63.2 cmd:65.-1.*.2.2.-1.*.93.-1.*.63.2 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.63.2 cmd:49.-1.*.2.-1.*.93.-1.*.63.2 must resize the y position-offset vector',
+    target:
+      "  if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {\n    const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    offsets.length = Math.max(0, n(0) | 0);",
+    replacement:
+      "  if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {\n    const axis = command === 54 ? 'x' : command === 63 ? 'z' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    offsets.length = Math.max(0, n(0) | 0);",
+  },
+  {
+    id: 'w2l1s5.yeve-from-x-64-0',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'y eve set cmd:37.2.-1.*.93.-1.*.64.0 must default the event start value from the y axis',
+    target:
+      '        from: args.length === 5 ? n(4) | 0 : scale ? previousScale[axisIdx] : object[axis],',
+    replacement:
+      '        from: args.length === 5 ? n(4) | 0 : scale ? previousScale[axisIdx] : object.x,',
+  },
+  {
+    id: 'w2l1s5.yeve-end-mirror-64-3',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'y eve end cmd:38.2.-1.*.93.-1.*.64.3 must delete the y position mirror, not the x mirror',
+    target:
+      '      } else if (command === 64 && object.positionEvents) delete object.positionEvents.y;',
+    replacement:
+      '      } else if (command === 64 && object.positionEvents) delete object.positionEvents.x;',
+  },
+  {
+    id: 'w2l1s5.yeve-wait-skippable-64-4',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'y eve wait cmd:38.2.-1.*.93.-1.*.64.4 must await a non-skippable delay',
+    target:
+      '        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);',
+    replacement:
+      '        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, true);',
+  },
+  {
+    id: 'w2l1s5.yeve-check-expiry-64-5',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'y eve check cmd:38.2.-1.*.93.-1.*.64.5 must report 1 while the one-shot event has not expired',
+    target: '    if (ev.mode === 0 && performance.now() >= ev.endAt) {',
+    replacement: '    if (ev.mode === 0 && performance.now() <= ev.endAt) {',
+  },
+  {
+    id: 'w2l1s5.scalex-axis-index-67-0',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'scale x eve set cmd:37.2.-1.*.93.-1.*.67.0 cmd:38.2.-1.*.93.-1.*.67.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.67.0 cmd:49.-1.*.2.-1.*.93.-1.*.67.0 must write scale slot 0',
+    target: "      const axisIdx = axis === 'x' ? 0 : 1;",
+    replacement: "      const axisIdx = axis === 'x' ? 1 : 0;",
+  },
+  {
+    id: 'w2l1s5.scalex-wait-mirror-67-4',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'scale x eve wait cmd:65.-1.*.1.2.-1.*.93.-1.*.67.4 cmd:49.-1.*.2.-1.*.93.-1.*.67.4 must clear the x scale mirror',
+    target:
+      "    else if (key === 'ch:67' && object.scaleEvents) delete object.scaleEvents.x;",
+    replacement:
+      "    else if (key === 'ch:67' && object.scaleEvents) delete object.scaleEvents.y;",
+  },
+  {
+    id: 'w2l1s5.scaley-previous-scale-68-0',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'scale y eve set cmd:65.-1.*.1.2.-1.*.93.-1.*.68.0 must preserve the previous x scale when writing slot 1',
+    target: '      const previousScale = object.scale ?? ([1000, 1000] as const);',
+    replacement: '      const previousScale = [0, 0] as const;',
+  },
 ];

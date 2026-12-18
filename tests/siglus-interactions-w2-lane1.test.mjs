@@ -3639,3 +3639,666 @@ test('nested child movie 120/126, weather 129/130/131, number 132/133/134, GAN 1
   assert.equal(front(70).children.get(71).movieMeta.loop, false, 'nested movie meta restored');
   assert.equal(front(70).children.get(78).gan.file, 'story_child.gan', 'nested gan restored');
 });
+
+// --- Wave 2 lane 1 slice 5: canonical obj-cmd family sweep ------------------
+
+test('w2l1s5 create/free/query/button families across story and EXCALL child aliases (cmd:65.1.2.-1.*.93.-1.*.24 cmd:38.2.-1.*.93.-1.*.24 cmd:37.2.-1.*.93.-1.*.24 cmd:38.2.-1.*.93.-1.*.25 cmd:37.2.-1.*.93.-1.*.25 cmd:65.-1.*.1.2.-1.*.93.-1.*.25 cmd:38.2.-1.*.93.-1.*.26 cmd:37.2.-1.*.93.-1.*.26 cmd:65.-1.*.1.2.-1.*.93.-1.*.35 cmd:37.2.-1.*.93.-1.*.35 cmd:49.-1.*.2.-1.*.93.-1.*.35 cmd:65.1.2.-1.*.93.-1.*.35 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.35 cmd:38.2.-1.*.93.-1.*.36 cmd:65.1.2.-1.*.93.-1.*.36 cmd:65.1.2.-1.*.93.-1.*.38 cmd:38.2.-1.*.93.-1.*.38 cmd:37.2.-1.*.93.-1.*.38 cmd:65.-1.*.1.2.-1.*.93.-1.*.38 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.38 cmd:65.-1.*.2.2.-1.*.93.-1.*.38 cmd:49.-1.*.2.-1.*.93.-1.*.39 cmd:38.2.-1.*.93.-1.*.40 cmd:65.-1.*.1.2.-1.*.93.-1.*.40 cmd:65.0.-1.*.2.-1.*.93.-1.*.40 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.40 cmd:38.2.-1.*.93.-1.*.41 cmd:37.2.-1.*.93.-1.*.41 cmd:65.2.2.-1.*.93.-1.*.42 cmd:65.0.-1.*.2.-1.*.93.-1.*.42 cmd:65.-1.*.1.2.-1.*.93.-1.*.42 cmd:37.2.-1.*.93.-1.*.42 cmd:38.2.-1.*.93.-1.*.61 cmd:38.2.-1.*.93.-1.*.62 cmd:37.2.-1.*.93.-1.*.62) with display geometry, audio and save/restore', async () => {
+  const {player, calls, display} = makePlayer();
+  const front = (id) => player.objects[0].get(id);
+  const back = (id) => player.objects[1].get(id);
+  const exFront = (id) => player.systemObjects.get(id);
+  const exBack = (id) => player.systemBackObjects.get(id);
+  const f = (id) => front(10).children.get(id);
+  const b = (id) => back(20).children.get(id);
+  const ef = (id) => exFront(30).children.get(id);
+  const eb = (id) => exBack(40).children.get(id);
+  const graphics = [];
+  display.objectGraphic = async (name, pat = 0) => {
+    graphics.push([name, pat]);
+    return {name, width: 300 + pat, height: 200 + pat, pattern: pat, centerX: 0, centerY: 0};
+  };
+  const rects = [];
+  const originalRect = display.rectangle.bind(display);
+  display.rectangle = (width, height, r, g, b, a, x, y) => {
+    rects.push([width, height, r, g, b, a, x, y]);
+    return originalRect(width, height, r, g, b, a, x, y);
+  };
+  assert.equal(await cmd(player, [65, 4]), 0);
+
+  // Parents and child trees on all four stage pages.
+  assert.equal(await cmd(player, [38, 2, -1, 10, 38], ['parent_f', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [37, 2, -1, 20, 38], ['parent_b', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [65, 1, 2, -1, 30, 38], ['parent_exf', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [65, 2, 2, -1, 40, 38], ['parent_exb', 1, 0, 0, 0]), 0);
+  const frontChildren = [11, 12, 13, 14, 15, 16, 17, 18, 19, 27, 28, 29, 48];
+  for (const id of frontChildren) {
+    assert.equal(
+      await cmd(player, [38, 2, -1, 10, 93, -1, id, 38], [`child_f_${id}`, 1, 1, 2, 2]),
+      0,
+    );
+  }
+  const backChildren = [21, 22, 23, 24, 25, 26, 29, 46];
+  for (const id of backChildren) {
+    assert.equal(
+      await cmd(player, [37, 2, -1, 20, 93, -1, id, 38], [`child_b_${id}`, 1, 3, 4, 2]),
+      0,
+    );
+  }
+  const exFrontChildren = [31, 32, 33, 34, 35, 36, 37, 38, 39];
+  for (const id of exFrontChildren) {
+    assert.equal(
+      await cmd(player, [65, 1, 2, -1, 30, 93, -1, id, 38], [`child_ef_${id}`, 1, 5, 6, 2]),
+      0,
+    );
+  }
+  const exBackChildren = [42, 43, 44];
+  for (const id of exBackChildren) {
+    assert.equal(
+      await cmd(player, [65, 2, 2, -1, 40, 93, -1, id, 38], [`child_eb_${id}`, 1, 7, 8, 2]),
+      0,
+    );
+  }
+
+  // 24 width aliases on nested children.
+  for (const [path, obj, name] of [
+    [
+      [65, 1, 2, -1, 30, 93, -1, 31, 24],
+      () => ef(31),
+      'child_ef_31',
+    ],
+    [
+      [38, 2, -1, 10, 93, -1, 11, 24],
+      () => f(11),
+      'child_f_11',
+    ],
+    [
+      [37, 2, -1, 20, 93, -1, 21, 24],
+      () => b(21),
+      'child_b_21',
+    ],
+  ]) {
+    assert.equal(await cmd(player, path), 300, `24 width ${path.join('.')}`);
+    assert.equal(obj().name, name);
+  }
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 24], [1]), 301, '24 pattern 1');
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 24], [1, 9]), 0, '24 overload 0');
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 24], [-1]), 0, '24 negative pattern');
+
+  // 25 height aliases on nested children, plus rect type gate.
+  for (const [path, get] of [
+    [
+      [38, 2, -1, 10, 93, -1, 11, 25],
+      () => f(11),
+    ],
+    [
+      [37, 2, -1, 20, 93, -1, 21, 25],
+      () => b(21),
+    ],
+    [
+      [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 25],
+      () => ef(31),
+    ],
+  ]) {
+    assert.equal(await cmd(player, path), 200, `25 height ${path.join('.')}`);
+    assert.equal(get().frames[2].height, 202);
+  }
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 13, 40], [0, 0, 10, 20, 1, 2, 3, 4]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 13, 25]), 0, '25 rect type-1 -> 0');
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 13, 24]), 0, '24 rect type-1 -> 0');
+
+  // 26 button call aliases on nested children, including empty clearing.
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 14, 26], ['go_front']), 0);
+  assert.deepEqual(f(14).buttonCall, {scene: 'main', command: 'go_front'});
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 22, 26], ['go_back']), 0);
+  assert.deepEqual(b(22).buttonCall, {scene: 'main', command: 'go_back'});
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 14, 26], ['']), 0);
+  assert.equal(f(14).buttonCall, undefined, '26 empty clears');
+
+  // 36 free-resource aliases on nested story front / EXCALL front children.
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 16, 48], [55.9, 66.9, 77.9]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 16, 93, -1, 3, 38], ['keep_child', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 16, 36]), 0);
+  assert.equal(f(16).type, 0, '36 clears type on story front child');
+  assert.equal(f(16).name, '', '36 clears name');
+  assert.deepEqual(f(16).frames, [], '36 clears frames');
+  assert.deepEqual([f(16).x, f(16).y, f(16).z], [55, 66, 77], '36 keeps transform');
+  assert.equal(f(16).children?.get(3)?.name, 'keep_child', '36 keeps children');
+  assert.equal(await cmd(player, [65, 1, 2, -1, 30, 93, -1, 34, 36]), 0);
+  assert.equal(ef(34).type, 0, '36 clears type on EXCALL front child');
+  assert.equal(ef(34).name, '');
+  assert.deepEqual(ef(34).frames, []);
+
+  // 38 create aliases on nested children across all four page spellings.
+  const createAliases = [
+    [[65, 1, 2, -1, 30, 93, -1, 35, 38], () => ef(35)],
+    [[38, 2, -1, 10, 93, -1, 17, 38], () => f(17)],
+    [[37, 2, -1, 20, 93, -1, 25, 38], () => b(25)],
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 36, 38], () => ef(36)],
+    [[65, -1, 0, 0, -1, 1, 2, -1, 10, 93, -1, 18, 38], () => f(18)],
+    [[65, -1, 1, 2, 2, -1, 40, 93, -1, 42, 38], () => eb(42)],
+  ];
+  for (let i = 0; i < createAliases.length; i++) {
+    const [path, get] = createAliases[i];
+    assert.equal(await cmd(player, path, [`created_${i}`, 1, 7, 8, 2]), 0);
+    const created = get();
+    assert.equal(created.type, 2, `38 type ${path.join('.')}`);
+    assert.equal(created.name, `created_${i}`);
+    assert.deepEqual([created.x, created.y, created.visible, created.pattern], [7, 8, true, 2]);
+    assert.equal(created.frames[2]?.width, 302);
+    assert.deepEqual(graphics.at(-1), [`created_${i}`, 2]);
+  }
+
+  // 39 create-text alias with EXCALL/root story spellings.
+  assert.equal(await cmd(player, [49, -1, 0, 2, -1, 20, 93, -1, 26, 39], ['hello_text', 1, 30, 40]), 0);
+  assert.equal(b(26).type, 3);
+  assert.equal(b(26).name, '');
+  assert.equal(b(26).text.value, 'hello_text');
+  assert.equal(b(26).text.size, 12);
+  assert.deepEqual([b(26).text.spaceX, b(26).text.spaceY, b(26).text.maxChars], [0, 0, 0]);
+  assert.equal(b(26).text.shadowMode, -1);
+  assert.deepEqual([b(26).x, b(26).y, b(26).visible], [30, 40, true]);
+  assert.equal(await cmd(player, [49, -1, 1, 2, -1, 10, 93, -1, 19, 39], ['front_text', 0, 7, 8]), 0);
+  assert.equal(f(19).text.value, 'front_text');
+  assert.equal(f(19).visible, false);
+
+  // 40 create-rect aliases with byte-wrap colors and clipped geometry.
+  const rectAliases = [
+    [[38, 2, -1, 10, 93, -1, 27, 40], () => f(27)],
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 37, 40], () => ef(37)],
+    [[65, 0, -1, 1, 2, -1, 30, 93, -1, 38, 40], () => ef(38)],
+    [[65, -1, 0, 0, -1, 1, 2, -1, 10, 93, -1, 28, 40], () => f(28)],
+  ];
+  for (const [path, get] of rectAliases) {
+    assert.equal(
+      await cmd(player, path, [0, 0, 10, 20, 1, 300, 5, 259, 1, 30, 40]),
+      0,
+    );
+    const rect = get();
+    assert.equal(rect.type, 1, `40 type ${path.join('.')}`);
+    assert.deepEqual(rect.rect, {left: 0, top: 0, right: 10, bottom: 20, r: 1, g: 44, b: 5, a: 3});
+    assert.deepEqual([rect.x, rect.y, rect.visible], [30, 40, true]);
+    assert.deepEqual(rects.at(-1), [10, 20, 1, 44, 5, 3, 0, 0]);
+  }
+
+  // 41 copy aliases deep-copy story children and drop self-copies.
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 21, 48], [21.9, 22.9]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 29, 41], [[37, 2, -1, 20, 93, -1, 21]]), 0);
+  const copiedFront = f(29);
+  assert.notEqual(copiedFront, b(21));
+  assert.equal(copiedFront.name, 'child_b_21');
+  assert.deepEqual([copiedFront.x, copiedFront.y], [21, 22]);
+  assert.equal(copiedFront.frames[2]?.width, 302);
+  b(21).name = 'mutated_source';
+  b(21).x = 999;
+  assert.equal(copiedFront.name, 'child_b_21', '41 copy independent');
+  assert.equal(copiedFront.x, 21, '41 copy independent position');
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 29, 41], [[38, 2, -1, 10, 93, -1, 11]]), 0);
+  assert.equal(b(29).name, 'child_f_11');
+  assert.notEqual(b(29), f(11));
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 29, 41], [[38, 2, -1, 10, 93, -1, 29]]), 0);
+  assert.equal(front(10).children.has(29), false, '41 self-copy dropped target');
+
+  // 42 set-button aliases on children with EXCALL offset and story back.
+  for (const [path, get, group] of [
+    [
+      [65, 2, 2, -1, 40, 93, -1, 43, 42],
+      () => eb(43),
+      100009,
+    ],
+    [
+      [65, 0, -1, 0, 2, -1, 40, 93, -1, 44, 42],
+      () => eb(44),
+      100009,
+    ],
+    [
+      [65, -1, 1, 1, 2, -1, 30, 93, -1, 39, 42],
+      () => ef(39),
+      100009,
+    ],
+    [
+      [37, 2, -1, 20, 93, -1, 46, 42],
+      () => b(46),
+      9,
+    ],
+  ]) {
+    assert.equal(await cmd(player, path, [7, 9, 2, 1]), 0);
+    assert.deepEqual(
+      get().button,
+      {id: 7, group, groupNo: 9, actionNo: 2, seNo: 1},
+      `42 button ${path.join('.')}`,
+    );
+  }
+
+  // 61 reset-button alias clears the complete child button record.
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 48, 42], [5, 6, 2, 3]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 48, 26], ['call48']), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 48, 175], [9]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 48, 98], [1]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 48, 97]), 0);
+  assert.equal(f(48).disabled, true);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 48, 61]), 0);
+  assert.equal(f(48).button, undefined, '61 clears button');
+  assert.equal(f(48).buttonCall, undefined, '61 clears button call');
+  assert.equal(f(48).pushKeep, undefined, '61 clears push keep');
+  assert.equal(f(48).alphaTest, undefined, '61 clears alpha test');
+  assert.equal(f(48).buttonState, undefined, '61 clears button state');
+  assert.equal(f(48).disabled, undefined, '61 clears disabled');
+
+  // 62 get-file-name aliases read nested names and missing parents safely.
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 62]), 'child_f_11');
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 21, 62]), 'mutated_source');
+  assert.equal(await cmd(player, [38, 2, -1, 99, 93, -1, 5, 62]), '', '62 missing parent -> empty');
+
+  // 35 init/free aliases drop only the addressed children and clear their frame actions.
+  const freeAliases = [
+    {path: [65, -1, 1, 1, 2, -1, 30, 93, -1, 32, 35], parent: () => exFront(30), child: 32},
+    {path: [37, 2, -1, 20, 93, -1, 23, 35], parent: () => back(20), child: 23},
+    {path: [49, -1, 0, 2, -1, 20, 93, -1, 24, 35], parent: () => back(20), child: 24},
+    {path: [65, 1, 2, -1, 30, 93, -1, 33, 35], parent: () => exFront(30), child: 33},
+    {
+      path: [65, -1, 0, 0, -1, 1, 2, -1, 10, 93, -1, 15, 35],
+      parent: () => front(10),
+      child: 15,
+    },
+  ];
+  for (const {path, parent, child} of freeAliases) {
+    const normalized = siglusStagePath(path);
+    const objectPath = normalized.slice(0, -1);
+    const key = `${objectPath.join('.')}.52`;
+    player.frameActions.set(key, {path: [...objectPath, 52]});
+    player.frameActionCounters.set(key, {});
+    assert.equal(await cmd(player, path), 0, `35 ${path.join('.')}`);
+    assert.equal(parent().children.has(child), false, `35 removes child ${child}`);
+    assert.equal(player.frameActions.has(key), false, `35 clears frame action ${key}`);
+    assert.equal(player.frameActionCounters.has(key), false, `35 clears counter ${key}`);
+  }
+  assert.equal(front(10).children.has(11), true, '35 keeps sibling child');
+
+  // Cross-subsystem: audio checkpoint and save/restore preserve the nested trees.
+  b(21).x = 21;
+  assert.equal(await cmd(player, [42, 1], ['w2l1s5_create_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 'w2l1s5_create_bgm');
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 'w2l1s5_create_bgm');
+  f(11).name = 'mutated_after_save';
+  b(21).x = 999;
+  f(27).rect = {left: 9, top: 9, right: 9, bottom: 9, r: 0, g: 0, b: 0, a: 0};
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(f(11).name, 'child_f_11', 'nested story front name restored');
+  assert.equal(b(21).x, 21, 'nested story back position restored');
+  assert.deepEqual(f(27).rect, {left: 0, top: 0, right: 10, bottom: 20, r: 1, g: 44, b: 5, a: 3});
+  assert.equal(front(10).children.has(15), false, 'freed child stays absent after restore');
+});
+
+test('w2l1s5 timed scalar/transform/golden-family aliases across story and EXCALL children (cmd:65.-1.*.2.2.-1.*.93.-1.*.48 cmd:65.-1.*.1.2.-1.*.93.-1.*.48 cmd:65.1.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.48 cmd:65.0.-1.*.2.-1.*.93.-1.*.48 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.48 cmd:38.2.-1.*.93.-1.*.51.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.51.0 cmd:65.1.2.-1.*.93.-1.*.51.0 cmd:37.2.-1.*.93.-1.*.51.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.51.4 cmd:38.2.-1.*.93.-1.*.52.1 cmd:65.1.2.-1.*.93.-1.*.52.1 cmd:37.2.-1.*.93.-1.*.52.1 cmd:65.1.2.-1.*.93.-1.*.52.2 cmd:38.2.-1.*.93.-1.*.52.2 cmd:38.2.-1.*.93.-1.*.52.3 cmd:38.2.-1.*.93.-1.*.53 cmd:65.-1.*.1.2.-1.*.93.-1.*.53 cmd:65.2.2.-1.*.93.-1.*.53 cmd:37.2.-1.*.93.-1.*.53 cmd:49.-1.*.2.-1.*.93.-1.*.54.2 cmd:37.2.-1.*.93.-1.*.54.2 cmd:65.-1.*.1.2.-1.*.93.-1.*.54.2 cmd:65.0.-1.*.2.-1.*.93.-1.*.54.2 cmd:65.-1.*.1.2.-1.*.93.-1.*.63.2 cmd:65.0.-1.*.2.-1.*.93.-1.*.63.2 cmd:37.2.-1.*.93.-1.*.63.2 cmd:65.-1.*.2.2.-1.*.93.-1.*.63.2 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.63.2 cmd:49.-1.*.2.-1.*.93.-1.*.63.2 cmd:37.2.-1.*.93.-1.*.64.0 cmd:38.2.-1.*.93.-1.*.64.3 cmd:38.2.-1.*.93.-1.*.64.4 cmd:38.2.-1.*.93.-1.*.64.5 cmd:37.2.-1.*.93.-1.*.67.0 cmd:38.2.-1.*.93.-1.*.67.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.67.0 cmd:49.-1.*.2.-1.*.93.-1.*.67.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.67.4 cmd:49.-1.*.2.-1.*.93.-1.*.67.4 cmd:65.-1.*.1.2.-1.*.93.-1.*.68.0 cmd:38.2.-1.*.75.4 cmd:38.2.-1.*.93.-1.*.16777217 cmd:65.-1.*.1.2.-1.*.93.-1.*.16777217 cmd:65.-1.*.2.2.-1.*.93.-1.*.16777217 cmd:38.2.-1.*.93.-1.*.83.3 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.90.0) with delay, frame actions, audio and save/restore', async () => {
+  const {player, calls, display} = makePlayer();
+  const front = (id) => player.objects[0].get(id);
+  const back = (id) => player.objects[1].get(id);
+  const exFront = (id) => player.systemObjects.get(id);
+  const exBack = (id) => player.systemBackObjects.get(id);
+  const f = (id) => front(10).children.get(id);
+  const b = (id) => back(20).children.get(id);
+  const ef = (id) => exFront(30).children.get(id);
+  const eb = (id) => exBack(40).children.get(id);
+  const graphics = [];
+  display.objectGraphic = async (name, pat = 0) => {
+    graphics.push([name, pat]);
+    return {name, width: 300 + pat, height: 200 + pat, pattern: pat, centerX: 0, centerY: 0};
+  };
+  player.game.pack.commandNames.push('fa_child', 'fa_real');
+  player.game.pack.commandScenes.push(0, 0, 0, 0);
+  assert.equal(await cmd(player, [65, 4]), 0);
+
+  assert.equal(await cmd(player, [38, 2, -1, 10, 38], ['parent_f', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [37, 2, -1, 20, 38], ['parent_b', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [65, 1, 2, -1, 30, 38], ['parent_exf', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [65, 2, 2, -1, 40, 38], ['parent_exb', 1, 0, 0, 0]), 0);
+  for (const [path, name] of [
+    [[38, 2, -1, 10, 93, -1, 11, 38], 'cf_11'],
+    [[38, 2, -1, 10, 93, -1, 12, 38], 'cf_12'],
+    [[37, 2, -1, 20, 93, -1, 21, 38], 'cb_21'],
+    [[37, 2, -1, 20, 93, -1, 24, 38], 'cb_24'],
+    [[37, 2, -1, 20, 93, -1, 25, 38], 'cb_25'],
+    [[65, 1, 2, -1, 30, 93, -1, 31, 38], 'cef_31'],
+    [[65, 1, 2, -1, 30, 93, -1, 32, 38], 'cef_32'],
+    [[65, 1, 2, -1, 30, 93, -1, 33, 38], 'cef_33'],
+    [[65, 1, 2, -1, 30, 93, -1, 39, 38], 'cef_39'],
+    [[65, 2, 2, -1, 40, 93, -1, 42, 38], 'ceb_42'],
+  ]) {
+    assert.equal(await cmd(player, path, [name, 1, 2, 3, 2]), 0);
+  }
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 93, -1, 31, 93, -1, 50, 38], ['grand_50', 1, 0, 0, 0]),
+    0,
+  );
+  assert.equal(await cmd(player, [38, 2, -1, 60, 38], ['bright_root', 1, 0, 0, 0]), 0);
+
+  // 48 set_pos aliases on nested children (x/y/z store and 2-arg z preserve).
+  const posAliases = [
+    [[65, -1, 1, 2, 2, -1, 40, 93, -1, 42, 48], () => eb(42)],
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 39, 48], () => ef(39)],
+    [[65, 1, 2, -1, 30, 93, -1, 31, 48], () => ef(31)],
+    [[38, 2, -1, 10, 93, -1, 11, 48], () => f(11)],
+    [[65, 0, -1, 1, 2, -1, 30, 93, -1, 33, 48], () => ef(33)],
+    [[65, -1, 0, 0, -1, 1, 2, -1, 10, 93, -1, 12, 48], () => f(12)],
+  ];
+  for (let i = 0; i < posAliases.length; i++) {
+    const [path, get] = posAliases[i];
+    const base = 100 + i * 10;
+    assert.equal(await cmd(player, path, [base + 0.9, base + 20.9, base + 30.9]), 0);
+    assert.deepEqual(
+      [get().x, get().y, get().z],
+      [base, base + 20, base + 30],
+      `48 xyz ${path.join('.')}`,
+    );
+    assert.equal(await cmd(player, path, [base + 1.9, base + 21.9]), 0);
+    assert.deepEqual([get().x, get().y, get().z], [base + 1, base + 21, base + 30]);
+  }
+
+  // 51.0 x_eve set aliases: settle target, from value and channel state.
+  const xEveAliases = [
+    [[38, 2, -1, 10, 93, -1, 11, 51, 0], () => f(11)],
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 51, 0], () => ef(31)],
+    [[65, 1, 2, -1, 30, 93, -1, 32, 51, 0], () => ef(32)],
+    [[37, 2, -1, 20, 93, -1, 21, 51, 0], () => b(21)],
+  ];
+  for (let i = 0; i < xEveAliases.length; i++) {
+    const [path, get] = xEveAliases[i];
+    const target = 400 + i;
+    const from = 70 + i;
+    const obj = get();
+    obj.x = from - 5;
+    assert.equal(await cmd(player, path, [target, 60000, 0, 0, from]), 0);
+    assert.equal(obj.x, target, `51.0 target ${path.join('.')}`);
+    const ev = obj.intEvents.get('ch:51');
+    assert.deepEqual([ev.mode, ev.from, ev.target, ev.duration], [0, from, target, 60000]);
+    if (path[0] === 65) assert.equal(obj.horizontalMotion?.from, from, 'EXCALL from argument');
+    else assert.equal(obj.positionEvents?.x?.from, from, 'story from argument');
+    assert.equal(await cmd(player, [...path.slice(0, -1), 3]), 0);
+    assert.equal(obj.intEvents.has('ch:51'), false, '51.0 cleanup end clears channel');
+  }
+
+  // 51.4 x_eve wait on EXCALL front child delays and clears one-shot state.
+  assert.equal(await cmd(player, [65, 1, 2, -1, 30, 93, -1, 31, 51, 0], [333, 60000, 0, 0]), 0);
+  assert.equal(ef(31).x, 333);
+  const d51 = calls.delay.length;
+  assert.equal(await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 51, 4]), 0);
+  assert.equal(calls.delay.length, d51 + 1, '51.4 delayed');
+  assert.equal(calls.delay.at(-1)?.[1], false, '51.4 non-skippable wait');
+  assert.equal(ef(31).x, 333);
+  assert.equal(ef(31).horizontalMotion, undefined);
+  assert.equal(ef(31).intEvents.has('ch:51'), false);
+
+  // 52.1 frame_action start aliases register per-child actions.
+  const faAliases = [
+    [[38, 2, -1, 10, 93, -1, 11, 52, 1], '38.2.-1.10.93.-1.11.52'],
+    [[65, 1, 2, -1, 30, 93, -1, 31, 52, 1], '65.1.2.-1.30.93.-1.31.52'],
+    [[37, 2, -1, 20, 93, -1, 21, 52, 1], '37.2.-1.20.93.-1.21.52'],
+  ];
+  for (const [path, key] of faAliases) {
+    assert.equal(await cmd(player, path, [500, 'fa_child', 7, 8]), 0);
+    const action = player.frameActions.get(key);
+    assert.ok(action, `52.1 registered ${key}`);
+    assert.deepEqual(
+      [action.command, action.endTime, action.realTime, action.args],
+      ['fa_child', 500, false, [7, 8]],
+    );
+  }
+
+  // 52.2 frame_action end aliases remove actions and invoke the VM callback.
+  for (const [path, key] of [
+    [[65, 1, 2, -1, 30, 93, -1, 31, 52, 2], '65.1.2.-1.30.93.-1.31.52'],
+    [[38, 2, -1, 10, 93, -1, 11, 52, 2], '38.2.-1.10.93.-1.11.52'],
+  ]) {
+    assert.equal(player.frameActions.has(key), true, `52.2 precondition ${key}`);
+    const cb = calls.frameCallbacks.length;
+    assert.equal(await cmd(player, path), 0);
+    assert.equal(player.frameActions.has(key), false, `52.2 removed ${key}`);
+    assert.equal(calls.frameCallbacks.length, cb + 1, `52.2 callback ${key}`);
+  }
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 21, 52, 2]), 0);
+  assert.equal(player.frameActions.size, 0, '52.2 cleared remaining action');
+
+  // 52.3 frame_action start_real alias forwards realTime=true.
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 52, 3], [700, 'fa_real', 9]), 0);
+  const faReal = player.frameActions.get('38.2.-1.10.93.-1.11.52');
+  assert.ok(faReal);
+  assert.deepEqual(
+    [faReal.realTime, faReal.endTime, faReal.command, faReal.args],
+    [true, 700, 'fa_real', [9]],
+  );
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 52, 2]), 0);
+
+  // 53 change_file aliases reload the stored pattern and preserve transforms.
+  const changeAliases = [
+    [[38, 2, -1, 10, 93, -1, 11, 53], () => f(11)],
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 53], () => ef(31)],
+    [[65, 2, 2, -1, 40, 93, -1, 42, 53], () => eb(42)],
+    [[37, 2, -1, 20, 93, -1, 21, 53], () => b(21)],
+  ];
+  for (let i = 0; i < changeAliases.length; i++) {
+    const [path, get] = changeAliases[i];
+    const obj = get();
+    obj.pattern = 2;
+    obj.frames = [{width: 1, height: 1}];
+    const x = obj.x;
+    const y = obj.y;
+    assert.equal(await cmd(player, path, [`changed_${i}`]), 0);
+    assert.equal(obj.name, `changed_${i}`, `53 rename ${path.join('.')}`);
+    assert.equal(obj.frames[0], undefined, '53 cleared old frame slot 0');
+    assert.equal(obj.frames[2]?.width, 302, '53 reloaded pattern 2');
+    assert.deepEqual(graphics.at(-1), [`changed_${i}`, 2]);
+    assert.deepEqual([obj.x, obj.y], [x, y], '53 kept transform');
+  }
+
+  // 54.2 x_rep.resize aliases grow/shrink and clamp negative to zero.
+  const xRepAliases = [
+    [[49, -1, 0, 2, -1, 20, 93, -1, 24, 54, 2], () => b(24)],
+    [[37, 2, -1, 20, 93, -1, 25, 54, 2], () => b(25)],
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 54, 2], () => ef(31)],
+    [[65, 0, -1, 1, 2, -1, 30, 93, -1, 33, 54, 2], () => ef(33)],
+  ];
+  for (const [path, get] of xRepAliases) {
+    const obj = get();
+    const ev = () => ({from: 0, started: 0, time: {duration: 10, delay: 0}});
+    obj.positionOffsets = {x: [7, 8]};
+    obj.offsetEvents = {x: new Map([[0, ev()], [1, ev()], [2, ev()]])};
+    assert.equal(await cmd(player, path, [4]), 0);
+    assert.equal(obj.positionOffsets.x.length, 4, `54.2 grow ${path.join('.')}`);
+    assert.equal(obj.offsetEvents.x.size, 3);
+    assert.equal(await cmd(player, path, [0]), 0);
+    assert.equal(obj.positionOffsets.x.length, 0, `54.2 zero clamp ${path.join('.')}`);
+    assert.equal(obj.offsetEvents.x.size, 0, '54.2 pruned all slot events');
+  }
+
+  // 63.2 y_rep.resize aliases resize y only and prune y slot events.
+  const yRepAliases = [
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 63, 2], () => ef(31)],
+    [[65, 0, -1, 1, 2, -1, 30, 93, -1, 32, 63, 2], () => ef(32)],
+    [[37, 2, -1, 20, 93, -1, 21, 63, 2], () => b(21)],
+    [[65, -1, 1, 2, 2, -1, 40, 93, -1, 42, 63, 2], () => eb(42)],
+    [[65, -1, 0, 0, -1, 1, 2, -1, 10, 93, -1, 11, 63, 2], () => f(11)],
+    [[49, -1, 0, 2, -1, 20, 93, -1, 24, 63, 2], () => b(24)],
+  ];
+  for (const [path, get] of yRepAliases) {
+    const obj = get();
+    const ev = () => ({from: 0, started: 0, time: {duration: 10, delay: 0}});
+    obj.positionOffsets = {x: [9], y: [1, 2]};
+    obj.offsetEvents = {y: new Map([[0, ev()], [1, ev()], [2, ev()]])};
+    assert.equal(await cmd(player, path, [4]), 0);
+    assert.equal(obj.positionOffsets.y.length, 4, `63.2 grow ${path.join('.')}`);
+    assert.deepEqual(obj.positionOffsets.x, [9], '63.2 keeps x rep');
+    assert.equal(obj.offsetEvents.y.size, 3);
+    assert.equal(await cmd(player, path, [1]), 0);
+    assert.deepEqual(obj.positionOffsets.y, [1], `63.2 shrink ${path.join('.')}`);
+    assert.equal(obj.offsetEvents.y.has(0), true);
+    assert.equal(obj.offsetEvents.y.has(1), false, '63.2 pruned y slot 1');
+    assert.equal(obj.offsetEvents.y.has(2), false, '63.2 pruned y slot 2');
+  }
+
+  // 64.0 y_eve set alias chooses y and defaults from the current y.
+  assert.equal(prop(player, [37, 2, -1, 20, 93, -1, 21, 3], 11), 11);
+  assert.equal(prop(player, [37, 2, -1, 20, 93, -1, 21, 4], 40), 40);
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 21, 64, 0], [90, 60000, 10, 2]), 0);
+  assert.equal(b(21).y, 90);
+  assert.equal(b(21).positionEvents.y.from, 40, '64.0 y default from');
+  const ev64 = b(21).intEvents.get('ch:64');
+  assert.deepEqual([ev64.mode, ev64.from, ev64.target, ev64.duration], [0, 40, 90, 60000]);
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 21, 64, 3]), 0);
+  assert.equal(b(21).intEvents.has('ch:64'), false);
+
+  // 64.3 y_eve end alias clears y mirror/event while preserving x mirror.
+  const xBefore64 = f(11).x;
+  const yBefore64 = f(11).y;
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 51, 0], [200, 60000, 0, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 64, 0], [120, 60000, 0, 0]), 0);
+  assert.equal(f(11).positionEvents?.x?.from, xBefore64);
+  assert.equal(f(11).positionEvents?.y?.from, yBefore64);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 64, 3]), 0);
+  assert.equal(f(11).y, 120, '64.3 preserves settled y');
+  assert.equal(f(11).positionEvents?.y, undefined, '64.3 clears y mirror');
+  assert.ok(f(11).positionEvents?.x, '64.3 keeps x mirror');
+  assert.equal(f(11).intEvents.has('ch:64'), false, '64.3 clears y event');
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 51, 3]), 0);
+
+  // 64.4 y_eve wait alias delays non-skippably and clears the one-shot.
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 64, 0], [130, 60000, 0, 0]), 0);
+  const d64 = calls.delay.length;
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 64, 4]), 0);
+  assert.equal(calls.delay.length, d64 + 1);
+  assert.equal(calls.delay.at(-1)?.[1], false, '64.4 non-skippable wait');
+  assert.ok(calls.delay.at(-1)?.[0] > 0 && calls.delay.at(-1)?.[0] <= 60000);
+  assert.equal(f(11).y, 130);
+  assert.equal(f(11).intEvents.has('ch:64'), false);
+  assert.equal(f(11).positionEvents?.y, undefined);
+
+  // 64.5 y_eve check alias reports active events and clears expired ones.
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 64, 5]), 0, '64.5 idle check');
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 64, 0], [140, 60000, 0, 0]), 0);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 64, 5]), 1, '64.5 active check');
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 64, 3]), 0);
+
+  // 67.0 scale_x_eve set aliases store scale slot 0 and preserve slot 1.
+  const scaleXAliases = [
+    [[37, 2, -1, 20, 93, -1, 21, 67, 0], () => b(21)],
+    [[38, 2, -1, 10, 93, -1, 11, 67, 0], () => f(11)],
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 67, 0], () => ef(31)],
+    [[49, -1, 0, 2, -1, 20, 93, -1, 24, 67, 0], () => b(24)],
+  ];
+  for (const [path, get] of scaleXAliases) {
+    const obj = get();
+    obj.scale = [1200, 800];
+    assert.equal(await cmd(player, path, [2000, 1000, 0, 0]), 0);
+    assert.deepEqual(obj.scale, [2000, 800], `67.0 scale ${path.join('.')}`);
+    assert.equal(obj.scaleEvents?.x?.from, 1200);
+    assert.equal(obj.intEvents.get('ch:67').target, 2000);
+    assert.equal(await cmd(player, [...path.slice(0, -1), 3]), 0);
+    assert.equal(obj.intEvents.has('ch:67'), false);
+  }
+
+  // 67.4 scale_x_eve wait aliases delay, clear x mirror and keep settled scale.
+  const waitXAliases = [
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 67, 4], () => ef(31)],
+    [[49, -1, 0, 2, -1, 20, 93, -1, 24, 67, 4], () => b(24)],
+  ];
+  for (const [path, get] of waitXAliases) {
+    const obj = get();
+    obj.scale = [1000, 1000];
+    assert.equal(await cmd(player, [...path.slice(0, -1), 0], [1500, 1000, 0, 0]), 0);
+    assert.equal(obj.scaleEvents?.x?.from, 1000);
+    const d = calls.delay.length;
+    assert.equal(await cmd(player, path), 0);
+    assert.equal(calls.delay.length, d + 1, `67.4 delayed ${path.join('.')}`);
+    assert.equal(calls.delay.at(-1)?.[1], false, '67.4 non-skippable wait');
+    assert.deepEqual(obj.scale, [1500, 1000]);
+    assert.equal(obj.scaleEvents?.x, undefined, '67.4 cleared x scale mirror');
+    assert.equal(obj.intEvents.has('ch:67'), false);
+  }
+
+  // 68.0 scale_y_eve set alias stores scale slot 1 and preserves slot 0.
+  assert.equal(await cmd(player, [65, 1, 2, -1, 30, 93, -1, 31, 49], [700, 800]), 0);
+  assert.equal(
+    await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 68, 0], [900, 1000, 0, 0]),
+    0,
+  );
+  assert.deepEqual(ef(31).scale, [700, 900], '68.0 scale y');
+  assert.equal(ef(31).scaleEvents.y.from, 800);
+  assert.equal(ef(31).intEvents.get('ch:68').target, 900);
+  assert.equal(ef(31).intEvents.get('ch:68').anchored, true);
+  assert.equal(await cmd(player, [65, 1, 2, -1, 30, 93, -1, 31, 68, 3]), 0);
+  assert.equal(ef(31).intEvents.has('ch:68'), false);
+
+  // 75.4 bright wait alias delays and preserves the settled bright value.
+  assert.equal(await cmd(player, [38, 2, -1, 60, 75, 0], [200, 60000, 0, 0]), 0);
+  assert.equal(front(60).colorProps.bright, 200);
+  const d75 = calls.delay.length;
+  assert.equal(await cmd(player, [38, 2, -1, 60, 75, 4]), 0);
+  assert.equal(calls.delay.length, d75 + 1, '75.4 delayed');
+  assert.equal(calls.delay.at(-1)?.[1], false, '75.4 non-skippable wait');
+  assert.equal(front(60).colorProps.bright, 200);
+  assert.equal(front(60).intEvents.has('ch:75'), false);
+
+  // 83.3 color_rate_eve end alias clears channel while preserving color block.
+  f(11).colorProps = {bright: 205, colorRate: 44};
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 83, 0], [202, 60000, 0, 0]), 0);
+  assert.equal(f(11).colorProps.colorRate, 202);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 83, 3]), 0);
+  assert.equal(f(11).colorProps.colorRate, 202, '83.3 preserves settled rate');
+  assert.equal(f(11).colorProps.bright, 205, '83.3 preserves bright');
+  assert.equal(f(11).intEvents.has('ch:83'), false, '83.3 clears channel');
+
+  // 90.0 pattern set alias on grandchild across story page engines.
+  const grand50 = exFront(30).children.get(31).children.get(50);
+  grand50.pattern = 2;
+  assert.equal(
+    await cmd(
+      player,
+      [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 50, 90, 0],
+      [7, 500, 0, 0],
+    ),
+    0,
+  );
+  assert.equal(grand50.pattern, 7, '90.0 sets grandchild pattern');
+  assert.deepEqual(
+    [grand50.intEvents.get('ch:90').mode, grand50.intEvents.get('ch:90').target],
+    [0, 7],
+  );
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 93, -1, 31, 93, -1, 50, 90, 3]),
+    0,
+  );
+  assert.equal(grand50.pattern, 7);
+  assert.equal(grand50.intEvents.has('ch:90'), false);
+
+  // 16777217 start_gan aliases on nested story/EXCALL children.
+  for (const [path, get, file] of [
+    [[38, 2, -1, 10, 93, -1, 11, 16777217], () => f(11), 'front_child.gan'],
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 16777217], () => ef(31), 'exfront_child.gan'],
+    [[65, -1, 1, 2, 2, -1, 40, 93, -1, 42, 16777217], () => eb(42), 'exback_child.gan'],
+  ]) {
+    assert.equal(await cmd(player, [...path.slice(0, -1), 16777216], [file]), 0);
+    assert.equal(await cmd(player, path, [3.9, 1, 1]), 0);
+    const gan = get().gan;
+    assert.equal(gan.file, file);
+    assert.deepEqual([gan.sequence, gan.loop, gan.real], [3, true, true]);
+    assert.ok(Number.isFinite(gan.started));
+  }
+
+  // Cross-subsystem: audio checkpoint and save/restore preserve nested state.
+  assert.equal(await cmd(player, [42, 1], ['w2l1s5_timed_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 'w2l1s5_timed_bgm');
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 'w2l1s5_timed_bgm');
+  f(11).scale = [0, 0];
+  f(11).pattern = 99;
+  f(11).colorProps.colorRate = 1;
+  b(24).positionOffsets.y = [9];
+  f(11).gan.sequence = 99;
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.deepEqual(f(11).scale, [2000, 800], '67 scale restored');
+  assert.equal(f(11).pattern, 2, 'pattern restored');
+  assert.deepEqual(f(11).colorProps, {bright: 205, colorRate: 202}, 'color props restored');
+  assert.deepEqual(b(24).positionOffsets.y, [1], 'y rep restored');
+  assert.equal(f(11).gan.sequence, 3, 'gan sequence restored');
+  assert.equal(f(11).gan.file, 'front_child.gan');
+});
