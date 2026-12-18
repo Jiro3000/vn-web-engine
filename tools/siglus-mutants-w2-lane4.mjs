@@ -775,4 +775,160 @@ export const W2_LANE4_MUTANTS = [
     target: 'if (worlds.length) worlds.pop();',
     replacement: 'if (worlds.length) worlds.shift();',
   },
+  {
+    id: 'w2l4s6.slot1-rightcol-width-unit',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152001.9 declared slot1 str.right_by_column must weight fullwidth characters at 2 display columns, not 1',
+    target: 'width += charWidth(chars[begin - 1]!);',
+    replacement: 'width += 1;',
+  },
+  {
+    id: 'w2l4s6.slot2-find-last-index',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152002.10 declared slot2 str.find must return the first case-folded match index, not the last',
+    target:
+      "return foldAscii(receiver).indexOf(foldAscii(typeof args[0] === 'string' ? args[0] : ''));",
+    replacement:
+      "return foldAscii(receiver).lastIndexOf(foldAscii(typeof args[0] === 'string' ? args[0] : ''));",
+  },
+  {
+    id: 'w2l4s6.slot2-right-start-from-arg',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152002.4 declared slot2 str.right must start at length-arg0, not at arg0',
+    target:
+      'const pos = Math.max(0, Math.min(receiver.length, (receiver.length - arg0) | 0));',
+    replacement: 'const pos = Math.max(0, Math.min(receiver.length, arg0));',
+  },
+  {
+    id: 'w2l4s6.slot2-cnt-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152002.6 declared slot2 str.cnt must return the UTF-16 code-unit count, not count+1',
+    target: 'return receiver.length;',
+    replacement: 'return receiver.length + 1;',
+  },
+  {
+    id: 'w2l4s6.slot2-leftcol-exact-boundary',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152002.7 declared slot2 str.left_by_column must include characters landing exactly on the width limit',
+    target: `          width += charWidth(receiver[index]!);
+          if (width > limit) break;
+          end = index + 1;`,
+    replacement: `          width += charWidth(receiver[index]!);
+          if (width >= limit) break;
+          end = index + 1;`,
+  },
+  {
+    id: 'w2l4s6.slot3-toint-drops-minus',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152003.12 declared slot3 str.toInt must apply the leading minus sign, not discard it',
+    target: `        else if (receiver.charCodeAt(i) === 0x2d) {
+          i++;
+          sign = -1;
+        }`,
+    replacement: `        else if (receiver.charCodeAt(i) === 0x2d) {
+          i++;
+          sign = 1;
+        }`,
+  },
+  {
+    id: 'w2l4s6.slot3-leftcol-drops-last-unit',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152003.7 declared slot3 str.left_by_column must keep the last admitted UTF-16 code unit',
+    target: 'end = index + 1;',
+    replacement: 'end = index;',
+  },
+  {
+    id: 'w2l4s6.slot4-toint-first-digit-dropped',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152004.12 declared slot4 str.toInt must accept an ASCII digit at the current index',
+    target: 'const first = receiver.charCodeAt(i) - 0x30;',
+    replacement: 'const first = receiver.charCodeAt(i) + 0x30;',
+  },
+  {
+    id: 'w2l4s6.slot4-mid-ignores-start',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152004.3 declared slot4 str.mid must compute end from rawStart+len, not just len',
+    target:
+      'const end = Math.max(clampedStart, Math.min(receiver.length, (rawStart + len) | 0));',
+    replacement:
+      'const end = Math.max(clampedStart, Math.min(receiver.length, len));',
+  },
+  {
+    id: 'w2l4s6.slot4-right-returns-prefix',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152004.4 declared slot4 str.right must return the suffix from pos, not the prefix',
+    target: 'return receiver.slice(pos);',
+    replacement: 'return receiver.slice(0, pos);',
+  },
+  {
+    id: 'w2l4s6.slot4-cnt-doubled',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152004.6 declared slot4 str.cnt must return the code-unit count, not twice it',
+    target: `      case 6:
+        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.
+        return receiver.length;`,
+    replacement: `      case 6:
+        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.
+        return receiver.length * 2;`,
+  },
+  {
+    id: 'w2l4s6.slot4-rightcol-returns-prefix',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152004.9 declared slot4 str.right_by_column must return the suffix from begin, not the prefix',
+    target: "return chars.slice(begin).join('');",
+    replacement: "return chars.slice(0, begin).join('');",
+  },
+  {
+    id: 'w2l4s6.slot5-elem-mid-start-zero',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152005.-1.*.3 declared slot5 strlist element str.mid must clamp a positive start to itself, not zero',
+    target: 'const clampedStart = Math.max(0, rawStart);',
+    replacement: 'const clampedStart = Math.min(0, rawStart);',
+  },
+  {
+    id: 'w2l4s6.slot5-toint-subtracts-digits',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152005.12 declared slot5 str.toInt must accumulate digits positively before applying sign',
+    target: '          acc = (Math.imul(acc, 10) + digit) | 0;',
+    replacement: '          acc = (Math.imul(acc, 10) - digit) | 0;',
+  },
+  {
+    id: 'w2l4s6.slot5-left-returns-suffix',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152005.2 declared slot5 str.left must return the prefix of clamped count characters, not the suffix',
+    target:
+      'return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0)));',
+    replacement:
+      'return receiver.slice(Math.max(0, Math.min(receiver.length, arg0)));',
+  },
 ];

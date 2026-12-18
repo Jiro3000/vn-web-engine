@@ -2946,3 +2946,334 @@ test('cmd:6 disp/frame composes real router frame-action tick, scene-runner obje
   assert.equal(calls.sampleInputNow, samplesSubmit + 1);
   player.activeGroups.delete(1);
 });
+
+// --- Wave 2 lane 4 slice 6: remaining cur_call string/list properties and
+// global flag/strlist initialization composed with the real router, display,
+// audio, namae/gallery persistence and save-restore surface.
+
+function lane6ArgFromProp(builder, commandPath, argPath, argForm, retForm = 0) {
+  builder.code.push(
+    ...lane4Elm(...commandPath),
+    ...lane4Elm(...argPath),
+    0x05,
+    ...lane4VmCommand([argForm], [], retForm),
+  );
+}
+
+test('cur_call scalar string ops, L/K lists and flag/strlist clears drive real VM/router/display/audio/persistence state (cmd:83.2097152000.7 cmd:83.2097152000.12 cmd:83.2097152001.3 cmd:83.2097152001.9 cmd:83.2097152002.4 cmd:83.2097152002.6 cmd:83.2097152002.7 cmd:83.2097152002.10 cmd:83.2097152003.4 cmd:83.2097152003.7 cmd:83.2097152003.12 cmd:83.2097152004.3 cmd:83.2097152004.4 cmd:83.2097152004.6 cmd:83.2097152004.9 cmd:83.2097152004.12 cmd:83.2097152005.2 cmd:83.2097152005.3 cmd:83.2097152005.12 cmd:83.2097152007.4 cmd:83.2097152012.1 cmd:25.10 cmd:30.10 cmd:34.-1.*.6 cmd:83.1.-1.*.7)', async () => {
+  const {player, display, audio, cmd} = makeHarness({'OBJECT.CNT': '8'});
+  const effects = [];
+  audio.effectStart = (channel, name) => effects.push([channel, name]);
+  await withLocalStorage(async (store) => {
+    const b = lane5Builder();
+    let nextSlot = 0;
+    const slot = () => nextSlot++;
+    const strings = [
+      'Hello World',
+      'AbCdef',
+      'abあいうえおxyz',
+      '-42x',
+      'あいうえおabc',
+      '-456xyz',
+      'AbCdEfGh',
+      '+0012x',
+      'XYZxyz',
+      '-99-red',
+      'HelloWorld',
+      'ÄÖÜABC',
+      'abcabc',
+      'bc',
+      'a😀b',
+    ];
+    const at = (value) => strings.indexOf(value);
+
+    // Declared string scalars in slots 0..12 (form 20).
+    b.declSlots(Array.from({length: 13}, () => 20));
+
+    // cmd:25.10 / cmd:30.10 clear only their own flag bank while root 29
+    // survives; the cleared slots are then read into the live root-25 bank.
+    b.assignInt([25, -1, 0], 101);
+    b.assignInt([25, -1, 1], 202);
+    b.assignInt([29, -1, 0], 999);
+    b.assignInt([30, -1, 0], 303);
+    b.assignInt([30, -1, 1], 404);
+    b.execVoid([25, 10]);
+    b.execVoid([30, 10]);
+    const sClear25 = slot();
+    b.readInto(sClear25, [25, -1, 0]);
+    const sClear30 = slot();
+    b.readInto(sClear30, [30, -1, 0]);
+    const sKeep29 = slot();
+    b.readInto(sKeep29, [29, -1, 0]);
+
+    // Slot 0: left-by-column(5) and toInt('-42x').
+    b.assignStr([83, 2097152000], at('Hello World'));
+    const s0LeftByColumn = slot();
+    b.execInto(s0LeftByColumn, [83, 2097152000, 7], lane4PushInt(5), [10], 20);
+    b.assignStr([83, 2097152000], at('-42x'));
+    const s0ToInt = slot();
+    b.execInto(s0ToInt, [83, 2097152000, 12], [], [], 10);
+
+    // Slot 1: right-by-column(6) on fullwidth text and mid(2,3).
+    b.assignStr([83, 2097152001], at('abあいうえおxyz'));
+    const s1RightByColumn = slot();
+    b.execInto(s1RightByColumn, [83, 2097152001, 9], lane4PushInt(6), [10], 20);
+    b.assignStr([83, 2097152001], at('AbCdef'));
+    const s1Mid = slot();
+    b.execInto(
+      s1Mid,
+      [83, 2097152001, 3],
+      [...lane4PushInt(2), ...lane4PushInt(3)],
+      [10, 10],
+      20,
+    );
+
+    // Slot 2: right(5), cnt, left-by-column(5) exact boundary, find('bc').
+    b.assignStr([83, 2097152002], at('Hello World'));
+    const s2Right = slot();
+    b.execInto(s2Right, [83, 2097152002, 4], lane4PushInt(5), [10], 20);
+    const s2Cnt = slot();
+    b.execInto(s2Cnt, [83, 2097152002, 6], [], [], 10);
+    const s2LeftByColumn = slot();
+    b.execInto(s2LeftByColumn, [83, 2097152002, 7], lane4PushInt(5), [10], 20);
+    b.assignStr([83, 2097152002], at('abcabc'));
+    const s2Find = slot();
+    b.execInto(s2Find, [83, 2097152002, 10], lane4PushStr(at('bc')), [20], 10);
+
+    // Slot 3: right(3), left-by-column(6) on fullwidth text, toInt('-456xyz').
+    b.assignStr([83, 2097152003], at('あいうえおabc'));
+    const s3Right = slot();
+    b.execInto(s3Right, [83, 2097152003, 4], lane4PushInt(3), [10], 20);
+    const s3LeftByColumn = slot();
+    b.execInto(s3LeftByColumn, [83, 2097152003, 7], lane4PushInt(6), [10], 20);
+    b.assignStr([83, 2097152003], at('-456xyz'));
+    const s3ToInt = slot();
+    b.execInto(s3ToInt, [83, 2097152003, 12], [], [], 10);
+
+    // Slot 4: mid(3,4), right(3), cnt, right-by-column(6), toInt('+0012x').
+    b.assignStr([83, 2097152004], at('AbCdEfGh'));
+    const s4Mid = slot();
+    b.execInto(
+      s4Mid,
+      [83, 2097152004, 3],
+      [...lane4PushInt(3), ...lane4PushInt(4)],
+      [10, 10],
+      20,
+    );
+    const s4Right = slot();
+    b.execInto(s4Right, [83, 2097152004, 4], lane4PushInt(3), [10], 20);
+    const s4Cnt = slot();
+    b.execInto(s4Cnt, [83, 2097152004, 6], [], [], 10);
+    b.assignStr([83, 2097152004], at('あいうえおabc'));
+    const s4RightByColumn = slot();
+    b.execInto(s4RightByColumn, [83, 2097152004, 9], lane4PushInt(6), [10], 20);
+    b.assignStr([83, 2097152004], at('+0012x'));
+    const s4ToInt = slot();
+    b.execInto(s4ToInt, [83, 2097152004, 12], [], [], 10);
+
+    // Slot 5: left(2), mid(1,3), toInt('-99-red').
+    b.assignStr([83, 2097152005], at('XYZxyz'));
+    const s5Left = slot();
+    b.execInto(s5Left, [83, 2097152005, 2], lane4PushInt(2), [10], 20);
+    const s5Mid = slot();
+    b.execInto(
+      s5Mid,
+      [83, 2097152005, 3],
+      [...lane4PushInt(1), ...lane4PushInt(3)],
+      [10, 10],
+      20,
+    );
+    b.assignStr([83, 2097152005], at('-99-red'));
+    const s5ToInt = slot();
+    b.execInto(s5ToInt, [83, 2097152005, 12], [], [], 10);
+
+    // Slot 7 right(5) and slot 12 lower (ASCII-only fold).
+    b.assignStr([83, 2097152007], at('HelloWorld'));
+    const s7Right = slot();
+    b.execInto(s7Right, [83, 2097152007, 4], lane4PushInt(5), [10], 20);
+    b.assignStr([83, 2097152012], at('ÄÖÜABC'));
+    const s12Lower = slot();
+    b.execInto(s12Lower, [83, 2097152012, 1], [], [], 20);
+
+    // cmd:83.1.-1.*.7 K element left-by-column(5).
+    b.assignStr([83, 1, -1, 0], at('HelloWorld'));
+    const sKLeftByColumn = slot();
+    b.execInto(sKLeftByColumn, [83, 1, -1, 0, 7], lane4PushInt(5), [10], 20);
+
+    // cmd:34.-1.*.6 global strlist element cnt (UTF-16 code units).
+    b.assignStr([34, -1, 1], at('a😀b'));
+    const s34Cnt = slot();
+    b.execInto(s34Cnt, [34, -1, 1, 6], [], [], 10);
+
+    // Feed cur_call results into real player persistence (gallery flags,
+    // namae strlist) and audio dispatch through the same VM run.
+    b.copyProp([32, -1, 0], [25, -1, s0ToInt], 10);
+    b.copyProp([32, -1, 1], [25, -1, s3ToInt], 10);
+    b.copyProp([32, -1, 2], [25, -1, s4ToInt], 10);
+    b.copyProp([106, -1, 0], [25, -1, s2LeftByColumn], 20);
+    b.execVoid([38, 8, 1], [], []);
+    lane6ArgFromProp(b, [45, 5], [25, -1, s2LeftByColumn], 20);
+    b.code.push(0x16);
+
+    const {vm} = lane5RunVm(player, b.code, strings);
+    await vm.run('main', 0);
+    const got = (index) => vm.globals.get(b.out(index));
+
+    assert.equal(got(sClear25), 0, 'cmd:25.10 clears root 25');
+    assert.equal(got(sClear30), 0, 'cmd:30.10 clears root 30');
+    assert.equal(got(sKeep29), 999, 'root 29 survives both clears');
+    assert.equal(got(s0LeftByColumn), 'Hello');
+    assert.equal(got(s0ToInt), -42);
+    assert.equal(got(s1RightByColumn), 'おxyz', 'right-by-column weights fullwidth units');
+    assert.equal(got(s1Mid), 'Cde');
+    assert.equal(got(s2Right), 'World');
+    assert.equal(got(s2Cnt), 11);
+    assert.equal(got(s2LeftByColumn), 'Hello', 'exact width boundary included');
+    assert.equal(got(s2Find), 1, 'case-folded first match');
+    assert.equal(got(s3Right), 'abc');
+    assert.equal(got(s3LeftByColumn), 'あいう');
+    assert.equal(got(s3ToInt), -456);
+    assert.equal(got(s4Mid), 'dEfG');
+    assert.equal(got(s4Right), 'fGh');
+    assert.equal(got(s4Cnt), 8);
+    assert.equal(got(s4RightByColumn), 'おabc');
+    assert.equal(got(s4ToInt), 12);
+    assert.equal(got(s5Left), 'XY');
+    assert.equal(got(s5Mid), 'YZx');
+    assert.equal(got(s5ToInt), -99);
+    assert.equal(got(s7Right), 'World');
+    assert.equal(got(s12Lower), 'ÄÖÜabc', 'lower folds ASCII only');
+    assert.equal(got(sKLeftByColumn), 'Hello');
+    assert.equal(got(s34Cnt), 4, 'astral pair counts as two UTF-16 units');
+
+    assert.equal(player.galleryFlags.get(0), -42);
+    assert.equal(player.galleryFlags.get(1), -456);
+    assert.equal(player.galleryFlags.get(2), 12);
+    const storedGallery = new Map(JSON.parse(store.get('w2-lane4-vm-router:gallery')));
+    assert.equal(storedGallery.get(0), -42);
+    assert.equal(storedGallery.get(1), -456);
+    assert.equal(storedGallery.get(2), 12);
+    assert.equal(player.property([106, -1, 0]), 'Hello');
+    assert.equal(player.worldsByPage.get(38).length, 1);
+    assert.deepEqual(effects, [['se', 'Hello']]);
+
+    // The numeric results also drive real router/display state outside the VM.
+    assert.equal(await cmd([8], [1]), 0);
+    assert.equal(display.windowIndex, 1);
+    assert.equal(await cmd([45, 1], [got(s4ToInt)]), 0);
+    assert.equal(audio.channelLevel('se'), 12);
+    assert.equal(await cmd([45, 1], [got(s2Cnt)]), 0);
+    assert.equal(audio.channelLevel('se'), 11);
+    assert.deepEqual(await cmd([108], ['％Ａ']), [106, 0], 'namae entry resolves through real player state');
+  });
+});
+
+test('cur_call declared list/scalar properties and strlist element ops compose with real VM/router/gallery/audio state (prop:83.2097152002.-1.* prop:83.2097152012.-1.* prop:83.2097152033 cmd:83.2097152005.-1.*.3)', async () => {
+  const {player, display, audio, cmd} = makeHarness({'OBJECT.CNT': '8'});
+  const effects = [];
+  audio.effectStart = (channel, name) => effects.push([channel, name]);
+  await withLocalStorage(async (store) => {
+    const b = lane5Builder();
+    let nextSlot = 0;
+    const slot = () => nextSlot++;
+    const strings = ['AbCdEf', 'twelve0', 'twelve2', 'nope'];
+    const at = (value) => strings.indexOf(value);
+
+    // Slot 2 is a 3-entry declared intlist (form 11); slot 5 and slot 12 are
+    // 4-entry declared strlists (form 21); slot 33 is an int scalar (form 10).
+    const forms = Array.from({length: 34}, () => 10);
+    forms[2] = 11;
+    forms[5] = 21;
+    forms[12] = 21;
+    b.declSlots(forms, {2: 3, 5: 4, 12: 4});
+
+    // prop:83.2097152002.-1.* intlist element bounds and round-trip.
+    b.assignInt([83, 2097152002, -1, 0], 11);
+    b.assignInt([83, 2097152002, -1, 1], 77);
+    b.assignInt([83, 2097152002, -1, 3], 999);
+    b.assignInt([83, 2097152002, -1, -1], 999);
+    const s2Elem0 = slot();
+    b.readInto(s2Elem0, [83, 2097152002, -1, 0]);
+    const s2Elem1 = slot();
+    b.readInto(s2Elem1, [83, 2097152002, -1, 1]);
+    const s2Elem3 = slot();
+    b.readInto(s2Elem3, [83, 2097152002, -1, 3]);
+    const s2ElemNeg = slot();
+    b.readInto(s2ElemNeg, [83, 2097152002, -1, -1]);
+
+    // cmd:83.2097152005.-1.*.3 strlist element str.mid(1,3).
+    b.assignStr([83, 2097152005, -1, 1], at('AbCdEf'));
+    const s5ElemMid = slot();
+    b.execInto(
+      s5ElemMid,
+      [83, 2097152005, -1, 1, 3],
+      [...lane4PushInt(1), ...lane4PushInt(3)],
+      [10, 10],
+      20,
+    );
+
+    // prop:83.2097152012.-1.* strlist element bounds and round-trip.
+    b.assignStr([83, 2097152012, -1, 0], at('twelve0'));
+    b.assignStr([83, 2097152012, -1, 2], at('twelve2'));
+    b.assignStr([83, 2097152012, -1, 4], at('nope'));
+    b.assignStr([83, 2097152012, -1, -1], at('nope'));
+    const s12Elem0 = slot();
+    b.readInto(s12Elem0, [83, 2097152012, -1, 0], 20);
+    const s12Elem2 = slot();
+    b.readInto(s12Elem2, [83, 2097152012, -1, 2], 20);
+    const s12Elem4 = slot();
+    b.readInto(s12Elem4, [83, 2097152012, -1, 4], 20);
+    const s12ElemNeg = slot();
+    b.readInto(s12ElemNeg, [83, 2097152012, -1, -1], 20);
+
+    // prop:83.2097152033 scalar local round-trip across overwrite.
+    b.assignInt([83, 2097152033], -33333);
+    const s33Neg = slot();
+    b.readInto(s33Neg, [83, 2097152033]);
+    b.assignInt([83, 2097152033], 2147483647);
+    const s33Max = slot();
+    b.readInto(s33Max, [83, 2097152033]);
+
+    // Compose list/scalar values with player gallery persistence, namae
+    // strlist, world allocation and audio dispatch through the same VM run.
+    b.copyProp([32, -1, 4], [83, 2097152002, -1, 1], 10);
+    b.copyProp([32, -1, 5], [83, 2097152033], 10);
+    b.copyProp([106, -1, 1], [83, 2097152012, -1, 0], 20);
+    b.execVoid([38, 8, 1], [], []);
+    lane6ArgFromProp(b, [45, 5], [83, 2097152012, -1, 2], 20);
+    b.code.push(0x16);
+
+    const {vm} = lane5RunVm(player, b.code, strings);
+    await vm.run('main', 0);
+    const got = (index) => vm.globals.get(b.out(index));
+
+    assert.equal(got(s2Elem0), 11);
+    assert.equal(got(s2Elem1), 77);
+    assert.equal(got(s2Elem3), 0, 'OOB intlist element stays default 0');
+    assert.equal(got(s2ElemNeg), 0, 'negative intlist element stays default 0');
+    assert.equal(got(s5ElemMid), 'bCd');
+    assert.equal(got(s12Elem0), 'twelve0');
+    assert.equal(got(s12Elem2), 'twelve2');
+    assert.equal(got(s12Elem4), '', 'OOB strlist element stays default empty');
+    assert.equal(got(s12ElemNeg), '', 'negative strlist element stays default empty');
+    assert.equal(got(s33Neg), -33333);
+    assert.equal(got(s33Max), 2147483647);
+
+    assert.equal(player.galleryFlags.get(4), 77);
+    assert.equal(player.galleryFlags.get(5), 2147483647);
+    const storedGallery = new Map(JSON.parse(store.get('w2-lane4-vm-router:gallery')));
+    assert.equal(storedGallery.get(4), 77);
+    assert.equal(storedGallery.get(5), 2147483647);
+    assert.equal(player.property([106, -1, 1]), 'twelve0');
+    assert.equal(player.worldsByPage.get(38).length, 1);
+    assert.deepEqual(effects, [['se', 'twelve2']]);
+
+    assert.equal(await cmd([8], [1]), 0);
+    assert.equal(display.windowIndex, 1);
+    assert.equal(await cmd([45, 1], [got(s2Elem1)]), 0);
+    assert.equal(audio.channelLevel('se'), 77);
+    assert.equal(await cmd([45, 1], [got(s2Elem0)]), 0);
+    assert.equal(audio.channelLevel('se'), 11);
+    assert.deepEqual(await cmd([108], ['％Ｂ']), [106, 1], 'namae entry resolves through real player state');
+  });
+});
