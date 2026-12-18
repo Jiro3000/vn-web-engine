@@ -5,7 +5,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {emptyDrawObject} from '../dist/engines/siglus/object-events.js';
-import {siglusStagePath} from '../dist/engines/siglus/object-properties.js';
+import {
+  siglusObjectAddress,
+  siglusStagePath,
+} from '../dist/engines/siglus/object-properties.js';
 import {MemoryStore} from '../dist/platform/store.js';
 import {SiglusJoypad} from '../dist/engines/siglus/joypad.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
@@ -5676,4 +5679,658 @@ test('w2l1s7 deep event/frame-action/number/thumbnail families (cmd:65.-1.*.1.2.
   assert.equal(fc(59).colorProps.bright, before.f59bright, '75 bright restored');
   assert.equal(fd(71).number.value, before.d71val, 'deep 133 number restored');
   assert.equal(bc(54).y, before.b54y, 'back 64.0 y restored');
+});
+
+// --- W2 lane 1 slice 8: canonical deep/count/state families ----------------
+
+function s8Address(player, path) {
+  const resolved = siglusStagePath([...path]);
+  return siglusObjectAddress(player, resolved);
+}
+
+function s8ObjectAt(player, path) {
+  const resolved = siglusStagePath([...path]);
+  const address = siglusObjectAddress(player, resolved);
+  if (!address) return undefined;
+  const id = resolved[address.index + 1];
+  return id === undefined ? undefined : address.page.get(id);
+}
+
+async function makeW2L1S8Player() {
+  const {player, calls, display} = makePlayer({'OBJECT.CNT': '72'});
+  const graphics = [];
+  display.objectGraphic = async (name, pat = 0) => {
+    graphics.push([name, pat]);
+    return {name, width: 300 + pat, height: 200 + pat, pattern: pat, centerX: 0, centerY: 0};
+  };
+  assert.equal(await cmd(player, [65, 4]), 0, 'EXCALL alloc');
+  const createGraphic = async (path, name, x = 0, y = 0, pat = 3) => {
+    assert.equal(await cmd(player, path, [name, 1, x, y, pat]), 0, `create ${name}`);
+  };
+  const pages = [
+    {
+      prefix: [38, 2, -1, 10],
+      root: 10,
+      child: 11,
+      altChild: 12,
+      extraChild: 13,
+      grand: 51,
+      grand2: 52,
+      grand3: 53,
+    },
+    {
+      prefix: [37, 2, -1, 20],
+      root: 20,
+      child: 21,
+      altChild: 22,
+      movieChild: 23,
+      grand: 61,
+      grand2: 62,
+      grand3: 63,
+    },
+    {
+      prefix: [65, 1, 2, -1, 30],
+      root: 30,
+      child: 31,
+      altChild: 32,
+      extraAltChild: 33,
+      grand: 71,
+      grand2: 72,
+      grand3: 73,
+    },
+    {
+      prefix: [65, 2, 2, -1, 40],
+      root: 40,
+      child: 41,
+      altChild: 42,
+      grand: 81,
+      grand2: 82,
+      grand3: 83,
+    },
+  ];
+  for (const p of pages) {
+    await createGraphic([...p.prefix, 38], `s8_root_${p.root}`, 0, 0, 0);
+    await createGraphic([...p.prefix, 93, -1, p.child, 38], `s8_child_${p.child}`);
+    await createGraphic([...p.prefix, 93, -1, p.altChild, 38], `s8_alt_${p.altChild}`);
+    if (p.extraChild !== undefined) {
+      await createGraphic(
+        [...p.prefix, 93, -1, p.extraChild, 38],
+        `s8_extra_${p.extraChild}`,
+      );
+    }
+    if (p.extraAltChild !== undefined) {
+      await createGraphic(
+        [...p.prefix, 93, -1, p.extraAltChild, 38],
+        `s8_alt2_${p.extraAltChild}`,
+      );
+    }
+    if (p.movieChild !== undefined) {
+      await createGraphic(
+        [...p.prefix, 93, -1, p.movieChild, 38],
+        `s8_moviechild_${p.movieChild}`,
+      );
+    }
+    for (const g of [p.grand, p.grand2, p.grand3]) {
+      await createGraphic(
+        [...p.prefix, 93, -1, p.child, 93, -1, g, 38],
+        `s8_grand_${g}`,
+      );
+    }
+    for (let id = 91; id <= 120; id++) {
+      await createGraphic(
+        [...p.prefix, 93, -1, p.child, 93, -1, p.grand, 93, -1, id, 38],
+        `s8_deep_${p.root}_${id}`,
+        0,
+        0,
+        3,
+      );
+    }
+    for (const g of [p.grand2, p.grand3]) {
+      for (const id of [55, 56, 57]) {
+        await createGraphic(
+          [...p.prefix, 93, -1, p.child, 93, -1, g, 93, -1, id, 38],
+          `s8_gchild_${g}_${id}`,
+        );
+      }
+    }
+    for (const c of [p.altChild, p.extraAltChild]) {
+      if (c === undefined) continue;
+      for (const id of [55, 56, 57]) {
+        await createGraphic(
+          [...p.prefix, 93, -1, c, 93, -1, id, 38],
+          `s8_cchild_${c}_${id}`,
+        );
+      }
+    }
+  }
+  // Extra deep objects on the EXCALL back page and text object on EXCALL front.
+  for (const id of [121, 122, 123]) {
+    await createGraphic(
+      [65, 2, 2, -1, 40, 93, -1, 41, 93, -1, 81, 93, -1, id, 38],
+      `s8_deep_eb_${id}`,
+      0,
+      0,
+      3,
+    );
+  }
+  assert.equal(
+    await cmd(
+      player,
+      [65, 1, 2, -1, 30, 93, -1, 31, 93, -1, 71, 93, -1, 117, 39],
+      ['old99', 1, 0, 0],
+    ),
+    0,
+    'create EXCALL deep text',
+  );
+  // Dedicated roots with children for the root-vector resize aliases.
+  const dedicatedRoots = [
+    [38, 2, -1, 16],
+    [38, 2, -1, 17],
+    [65, 1, 2, -1, 34],
+    [65, 1, 2, -1, 35],
+    [65, 2, 2, -1, 44],
+    [65, 2, 2, -1, 45],
+  ];
+  for (const prefix of dedicatedRoots) {
+    const id = prefix[prefix[0] === 38 ? 3 : 4];
+    await createGraphic([...prefix, 38], `s8_resize_root_${id}`, 0, 0, 0);
+    for (const childId of [1, 2, 3]) {
+      await createGraphic(
+        [...prefix, 93, -1, childId, 38],
+        `s8_resize_${id}_${childId}`,
+        0,
+        0,
+        0,
+      );
+    }
+  }
+  return {player, calls, display, graphics};
+}
+
+test('w2l1s8 deep canonical object families across stage/EXCALL aliases (cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.-1.*.159 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.159 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.-1.*.25 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.25 cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.26 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.-1.*.35 cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.35 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.38 cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.38 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.38 cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.42 cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.48 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.49 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.53 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.67.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.68.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.72.0 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.99) compose with display graphics, audio, button groups and save/restore', async () => {
+  const {player, calls, display, graphics} = await makeW2L1S8Player();
+  const objectAt = (path) => s8ObjectAt(player, path);
+
+  // 159 center_rep depth-3 aliases (EXCALL back then front).
+  const p159 = [
+    [65, -1, 1, 2, 2, -1, 40, 93, -1, 41, 93, -1, 81, 93, -1, 121, 159],
+    [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 71, 93, -1, 111, 159],
+  ];
+  for (const path of p159) {
+    assert.equal(await cmd(player, path, [11, 22, 33]), 0);
+    const o = objectAt(path);
+    assert.deepEqual(o.centerRep, [11, 22]);
+    assert.equal(o.centerRepZ, 33);
+    assert.equal(o.center, undefined);
+    assert.equal(await cmd(player, path, [44, 55]), 0);
+    assert.deepEqual(o.centerRep, [44, 55]);
+    assert.equal(o.centerRepZ, 33, '159 2-arg preserves centerRepZ');
+  }
+
+  // 25 height depth-3 aliases (EXCALL back/front), pattern 3 -> 203.
+  for (const path of [
+    [65, -1, 1, 2, 2, -1, 40, 93, -1, 41, 93, -1, 81, 93, -1, 122, 25],
+    [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 71, 93, -1, 112, 25],
+  ]) {
+    assert.equal(await cmd(player, path, [3]), 203);
+    const o = objectAt(path);
+    assert.equal(o.frames[3].width, 303);
+    assert.equal(o.frames[3].height, 203);
+  }
+
+  // 26 set_button_call depth-3 story-front alias, including empty clear.
+  const p26 = [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 93, -1, 93, 26];
+  assert.equal(await cmd(player, p26, ['s8_click']), 0);
+  assert.deepEqual(objectAt(p26).buttonCall, {scene: 'main', command: 's8_click'});
+  assert.equal(await cmd(player, p26, ['']), 0);
+  assert.equal(objectAt(p26).buttonCall, undefined, '26 empty clears');
+  assert.equal(await cmd(player, p26, ['s8_keep']), 0);
+  assert.deepEqual(objectAt(p26).buttonCall, {scene: 'main', command: 's8_keep'});
+
+  // 35 free depth-3 EXCALL back and story-front aliases.
+  for (const path of [
+    [65, -1, 1, 2, 2, -1, 40, 93, -1, 41, 93, -1, 81, 93, -1, 123, 35],
+    [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 93, -1, 94, 35],
+  ]) {
+    assert.ok(objectAt(path), 'target exists before 35');
+    assert.equal(await cmd(player, path), 0);
+    assert.equal(objectAt(path), undefined, '35 removes addressed slot');
+  }
+
+  // 38 create depth-3 aliases: EXCALL front, story front, stage alias.
+  const createCases = [
+    [
+      [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 71, 93, -1, 113, 38],
+      ['s8_ef', 1, 7, 8, 4],
+    ],
+    [
+      [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 93, -1, 95, 38],
+      ['s8_f', 0, 9, 10, 2],
+    ],
+    [
+      [49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 51, 93, -1, 96, 38],
+      ['s8_stage', 1, 11, 12, 1],
+    ],
+  ];
+  for (const [path, args] of createCases) {
+    assert.equal(await cmd(player, path, args), 0);
+    const o = objectAt(path);
+    assert.equal(o.type, 2);
+    assert.equal(o.name, args[0]);
+    assert.deepEqual(
+      [o.x, o.y, o.visible, o.pattern],
+      [args[2], args[3], Boolean(args[1]), args[4]],
+    );
+    assert.equal(o.frames[args[4]].width, 300 + args[4]);
+    assert.deepEqual(graphics.at(-1), [args[0], args[4]]);
+  }
+
+  // 42 set_button depth-3 story-front alias feeds button-group hit query 123.
+  const p42 = [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 93, -1, 98, 42];
+  assert.equal(await cmd(player, p42, [7001, 9, 2, 5]), 0);
+  assert.deepEqual(objectAt(p42).button, {
+    id: 7001,
+    group: 9,
+    groupNo: 9,
+    actionNo: 2,
+    seNo: 5,
+  });
+  player.activeGroups.add(9);
+  const priorButtonState = display.buttonState;
+  display.buttonState = (group, pressed) =>
+    group === 9 ? (pressed ? 7001 : 7000) : -1;
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 93, -1, 98, 123]),
+    2,
+    '42 set_button feeds 123 hit query',
+  );
+  display.buttonState = priorButtonState;
+
+  // 48 set_pos depth-3 story-front alias preserves z for the 2-arg form.
+  const p48 = [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 93, -1, 99, 48];
+  assert.equal(await cmd(player, p48, [333, 444, 555]), 0);
+  assert.deepEqual([objectAt(p48).x, objectAt(p48).y, objectAt(p48).z], [333, 444, 555]);
+  assert.equal(await cmd(player, p48, [111, 222]), 0);
+  assert.deepEqual([objectAt(p48).x, objectAt(p48).y, objectAt(p48).z], [111, 222, 555]);
+
+  // 49 set_scale depth-3 stage alias stores x/y and preserves z on 2-arg form.
+  const p49 = [49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 51, 93, -1, 100, 49];
+  assert.equal(await cmd(player, p49, [500, 600, 700]), 0);
+  assert.deepEqual(objectAt(p49).scale, [500, 600]);
+  assert.equal(objectAt(p49).scaleZ, 700);
+  assert.equal(await cmd(player, p49, [510, 610]), 0);
+  assert.deepEqual(objectAt(p49).scale, [510, 610]);
+  assert.equal(objectAt(p49).scaleZ, 700, '49 2-arg preserves scaleZ');
+
+  // 53 change_file depth-3 stage alias reloads the current pattern frame.
+  const p53 = [49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 51, 93, -1, 101, 53];
+  assert.equal(await cmd(player, p53, ['s8_changed']), 0);
+  const o53 = objectAt(p53);
+  assert.equal(o53.name, 's8_changed');
+  assert.deepEqual(graphics.at(-1), ['s8_changed', 3]);
+  assert.equal(o53.frames[3]?.width, 303);
+
+  // 67.0 / 68.0 scale_x/y_eve set depth-3 EXCALL front aliases.
+  const p67 = [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 71, 93, -1, 114, 67, 0];
+  const p68 = [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 71, 93, -1, 115, 68, 0];
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 93, -1, 31, 93, -1, 71, 93, -1, 114, 49], [
+      500, 600, 700,
+    ]),
+    0,
+  );
+  assert.equal(await cmd(player, p67, [900, 60000, 0, 0]), 0);
+  const o67 = objectAt(p67);
+  assert.deepEqual(o67.scale, [900, 600]);
+  assert.equal(o67.scaleEvents?.x?.from, 500);
+  assert.equal(o67.scaleEvents?.y, undefined);
+  assert.equal(o67.intEvents?.get('ch:67')?.target, 900);
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 93, -1, 31, 93, -1, 71, 93, -1, 115, 49], [
+      400, 700, 800,
+    ]),
+    0,
+  );
+  assert.equal(await cmd(player, p68, [950, 60000, 0, 0]), 0);
+  const o68 = objectAt(p68);
+  assert.deepEqual(o68.scale, [400, 950]);
+  assert.equal(o68.scaleEvents?.y?.from, 700);
+  assert.equal(o68.scaleEvents?.x, undefined);
+
+  // 72.0 tr_eve set depth-3 EXCALL front alias stores transparency/opacity.
+  const p72 = [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 71, 93, -1, 116, 72, 0];
+  assert.equal(await cmd(player, p72, [128, 700, 10, 2]), 0);
+  const o72 = objectAt(p72);
+  assert.equal(o72.transparency, 128);
+  assert.deepEqual(o72.opacity, [128, 700, 10, 2, 255]);
+  assert.equal(o72.intEvents?.get('ch:72')?.from, 255);
+  assert.equal(o72.intEvents?.get('ch:72')?.target, 128);
+
+  // 99 set_string depth-3 EXCALL stage alias (65.0,-1,1,2,-1,...).
+  const p99 = [65, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 71, 93, -1, 117, 99];
+  const o99 = objectAt(p99);
+  assert.equal(o99.type, 3);
+  assert.equal(o99.text.value, 'old99');
+  assert.equal(await cmd(player, p99, ['new99']), 0);
+  assert.equal(o99.text.value, 'new99');
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 93, -1, 31, 93, -1, 71, 93, -1, 117, 135]),
+    'new99',
+  );
+
+  // Cross-subsystem audio checkpoint + save/restore of deep state.
+  assert.equal(await cmd(player, [42, 1], ['s8_a_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 's8_a_bgm');
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 's8_a_bgm');
+  objectAt(p26).buttonCall = {scene: 'bad', command: 'bad'};
+  objectAt(p48).x = -1;
+  objectAt(p49).scale = [1, 1];
+  objectAt(p49).scaleZ = 1;
+  objectAt(p42).button = undefined;
+  objectAt(p53).name = 'clobbered';
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.deepEqual(objectAt(p26).buttonCall, {scene: 'main', command: 's8_keep'});
+  assert.equal(objectAt(p48).x, 111, '48 x restored');
+  assert.deepEqual(objectAt(p49).scale, [510, 610], '49 scale restored');
+  assert.equal(objectAt(p49).scaleZ, 700, '49 scaleZ restored');
+  assert.deepEqual(objectAt(p42).button, {
+    id: 7001,
+    group: 9,
+    groupNo: 9,
+    actionNo: 2,
+    seNo: 5,
+  });
+  assert.equal(objectAt(p53).name, 's8_changed', '53 name restored');
+  assert.equal(objectAt(p159[1]), undefined, 'load reinit drops EXCALL partition state');
+  assert.equal(objectAt(p72), undefined, 'load reinit drops EXCALL deep objects');
+  assert.equal(objectAt(p99), undefined, 'load reinit drops EXCALL text object');
+});
+
+test('w2l1s8 nested array count/resize and button state families across stage/EXCALL aliases (cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:38.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.4 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.4 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.4 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.93.4 cmd:37.2.-1.*.93.-1.*.93.4 cmd:38.2.-1.*.93.4 cmd:65.0.-1.*.2.-1.*.93.4 cmd:65.1.2.-1.*.93.4 cmd:65.-1.*.2.2.-1.*.93.4 cmd:65.-1.*.0.-1.*.2.-1.*.93.4 cmd:65.2.2.-1.*.93.4 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.3 cmd:38.2.-1.*.93.-1.*.93.3 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.3 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.3 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.96 cmd:37.2.-1.*.93.-1.*.93.-1.*.97 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.97 cmd:38.2.-1.*.93.-1.*.95 cmd:65.2.2.-1.*.93.-1.*.97 cmd:37.2.-1.*.93.-1.*.97 cmd:37.2.-1.*.93.-1.*.98 cmd:38.2.-1.*.95 cmd:65.1.2.-1.*.95 cmd:65.1.2.-1.*.96 cmd:38.2.-1.*.96 cmd:65.2.2.-1.*.96 cmd:38.2.-1.*.97 cmd:37.2.-1.*.97 cmd:38.2.3) compose with display geometry, button groups, audio and save/restore', async () => {
+  const {player, calls} = await makeW2L1S8Player();
+  const addressOf = (path) => s8Address(player, path);
+  const objectAt = (path) => s8ObjectAt(player, path);
+
+  // 93.4a grandchild child-vector resize across five aliases.
+  const resizeGrandCases = [
+    [[49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 52, 93, 4], 'front G52'],
+    [[65, -1, 1, 2, 2, -1, 40, 93, -1, 41, 93, -1, 82, 93, 4], 'EXCALL back G82'],
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 72, 93, 4], 'EXCALL front G72'],
+    [[38, 2, -1, 10, 93, -1, 11, 93, -1, 53, 93, 4], 'front G53'],
+    [[65, 0, -1, 0, 2, -1, 40, 93, -1, 41, 93, -1, 83, 93, 4], 'EXCALL back G83'],
+  ];
+  for (const [path, label] of resizeGrandCases) {
+    const target = addressOf(path).parent;
+    assert.ok(target, `${label} exists`);
+    assert.deepEqual(
+      [...target.children.keys()].sort((a, b) => a - b),
+      [55, 56, 57],
+      `${label} pre-resize children`,
+    );
+    assert.equal(await cmd(player, path, [56]), 0);
+    assert.equal(target.childCount, 56, `${label} childCount`);
+    assert.deepEqual([...target.children.keys()], [55], `${label} pruned keys >= 56`);
+  }
+
+  // 93.4b child child-vector resize across five aliases.
+  const resizeChildCases = [
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 32, 93, 4], 'EXCALL front C32'],
+    [[65, -1, 1, 2, 2, -1, 40, 93, -1, 42, 93, 4], 'EXCALL back C42'],
+    [[65, 0, -1, 1, 2, -1, 30, 93, -1, 33, 93, 4], 'EXCALL front C33'],
+    [[65, -1, 0, 0, -1, 1, 2, -1, 10, 93, -1, 12, 93, 4], 'front C12'],
+    [[37, 2, -1, 20, 93, -1, 22, 93, 4], 'back C22'],
+  ];
+  for (const [path, label] of resizeChildCases) {
+    const target = addressOf(path).parent;
+    assert.ok(target, `${label} exists`);
+    assert.deepEqual(
+      [...target.children.keys()].sort((a, b) => a - b),
+      [55, 56, 57],
+      `${label} pre-resize children`,
+    );
+    assert.equal(await cmd(player, path, [56]), 0);
+    assert.equal(target.childCount, 56, `${label} childCount`);
+    assert.deepEqual([...target.children.keys()], [55], `${label} pruned keys >= 56`);
+  }
+
+  // 93.4c root child-vector resize across six aliases on dedicated roots.
+  const resizeRootCases = [
+    [[38, 2, -1, 16, 93, 4], 16],
+    [[65, 0, -1, 1, 2, -1, 34, 93, 4], 34],
+    [[65, 1, 2, -1, 35, 93, 4], 35],
+    [[65, -1, 1, 2, 2, -1, 44, 93, 4], 44],
+    [[65, -1, 0, 0, -1, 1, 2, -1, 17, 93, 4], 17],
+    [[65, 2, 2, -1, 45, 93, 4], 45],
+  ];
+  for (const [path, rootId] of resizeRootCases) {
+    const owner = addressOf(path).parent;
+    assert.ok(owner, `resize root ${rootId} exists`);
+    assert.deepEqual([...owner.children.keys()].sort((a, b) => a - b), [1, 2, 3]);
+    assert.equal(await cmd(player, path, [2]), 0);
+    assert.equal(owner.childCount, 2, `resize root ${rootId} childCount`);
+    assert.deepEqual([...owner.children.keys()], [1], `resize root ${rootId} pruned`);
+  }
+
+  // 93.3a grandchild array count on EXCALL front (keys 91..120 -> 121).
+  assert.equal(
+    await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 71, 93, 3]),
+    121,
+  );
+  // 93.3b child array counts on front, EXCALL back and EXCALL front.
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, 3]), 54);
+  assert.equal(await cmd(player, [65, -1, 1, 2, 2, -1, 40, 93, -1, 41, 93, 3]), 84);
+  assert.equal(await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, 3]), 74);
+
+  // 96a nested (grandchild) select state via stage alias.
+  const p96a = [49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 52, 96];
+  assert.equal(await cmd(player, p96a), 0);
+  assert.equal(objectAt(p96a).buttonState, 'select');
+  assert.equal(objectAt(p96a).disabled, false);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 52, 118]),
+    3,
+    '96 select reads back as 3',
+  );
+
+  // 97a nested grandchild disable states on story back/front stage aliases.
+  for (const path of [
+    [37, 2, -1, 20, 93, -1, 21, 93, -1, 62, 97],
+    [49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 53, 97],
+  ]) {
+    assert.equal(await cmd(player, path), 0);
+    const o = objectAt(path);
+    assert.equal(o.disabled, true);
+    assert.equal(o.buttonState, 'disable');
+  }
+
+  // 95a child normal state on story front.
+  const p95a = [38, 2, -1, 10, 93, -1, 11, 95];
+  assert.equal(await cmd(player, p95a), 0);
+  assert.equal(objectAt(p95a).buttonState, 'normal');
+  assert.equal(objectAt(p95a).disabled, false);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 118]), 0);
+
+  // 97b child disable states on EXCALL back and story back.
+  for (const path of [
+    [65, 2, 2, -1, 40, 93, -1, 42, 97],
+    [37, 2, -1, 20, 93, -1, 22, 97],
+  ]) {
+    assert.equal(await cmd(player, path), 0);
+    const o = objectAt(path);
+    assert.equal(o.disabled, true);
+    assert.equal(o.buttonState, 'disable');
+  }
+
+  // 98 child push_keep on story back.
+  const p98 = [37, 2, -1, 20, 93, -1, 21, 98];
+  assert.equal(await cmd(player, p98, [7]), 0);
+  assert.equal(objectAt(p98).pushKeep, 7);
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 21, 119]), 7);
+
+  // 95b root normal states on story front and EXCALL front.
+  for (const path of [
+    [38, 2, -1, 10, 95],
+    [65, 1, 2, -1, 30, 95],
+  ]) {
+    assert.equal(await cmd(player, path), 0);
+    const o = objectAt(path);
+    assert.equal(o.disabled, false);
+    assert.equal(o.buttonState, 'normal');
+  }
+
+  // 96b root select states on all three root aliases.
+  for (const path of [
+    [65, 1, 2, -1, 30, 96],
+    [38, 2, -1, 10, 96],
+    [65, 2, 2, -1, 40, 96],
+  ]) {
+    assert.equal(await cmd(player, path), 0);
+    const o = objectAt(path);
+    assert.equal(o.disabled, false);
+    assert.equal(o.buttonState, 'select');
+  }
+
+  // 97c root disable states on story front/back.
+  for (const path of [
+    [38, 2, -1, 10, 97],
+    [37, 2, -1, 20, 97],
+  ]) {
+    assert.equal(await cmd(player, path), 0);
+    const o = objectAt(path);
+    assert.equal(o.disabled, true);
+    assert.equal(o.buttonState, 'disable');
+  }
+
+  // 38.2.3 stage object count reads OBJECT.CNT config.
+  assert.equal(await cmd(player, [38, 2, 3]), 72);
+
+  // Cross-subsystem audio checkpoint + save/restore of button state and child vectors.
+  assert.equal(await cmd(player, [42, 1], ['s8_b_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 's8_b_bgm');
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 's8_b_bgm');
+  objectAt(p95a).buttonState = 'select';
+  objectAt(p98).pushKeep = 99;
+  objectAt([38, 2, -1, 10, 97]).buttonState = 'normal';
+  objectAt([38, 2, -1, 10, 97]).disabled = false;
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(objectAt(p95a).buttonState, 'normal', '95a state restored');
+  assert.equal(objectAt(p98).pushKeep, 7, '98 pushKeep restored');
+  assert.equal(objectAt([38, 2, -1, 10, 97]).buttonState, 'disable', '97c state restored');
+  assert.equal(objectAt([38, 2, -1, 10, 97]).disabled, true, '97c disabled restored');
+  const restoredRoot = addressOf([38, 2, -1, 16, 93, 4]).parent;
+  assert.equal(restoredRoot.childCount, 2, '93.4c root childCount restored');
+  assert.deepEqual([...restoredRoot.children.keys()], [1], '93.4c root children restored');
+});
+
+test('w2l1s8 movie/number/event/button-result/stage-string families (cmd:37.2.-1.*.93.-1.*.121 cmd:37.2.-1.*.134 cmd:38.2.-1.*.93.-1.*.51.1 cmd:38.2.-1.*.93.-1.*.93.-1.*.124 cmd:49.-1.*.2.-1.*.93.-1.*.99) compose with movie playback, button groups, events, numbers, audio and save/restore', async () => {
+  const {player, calls, display} = await makeW2L1S8Player();
+  const objectAt = (path) => s8ObjectAt(player, path);
+
+  // 99b depth-1 stage alias set_string on story front child 51.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 51, 39], ['old99b', 1, 5, 6]),
+    0,
+  );
+  const p99b = [49, -1, 1, 2, -1, 10, 93, -1, 51, 99];
+  assert.equal(objectAt(p99b).text.value, 'old99b');
+  assert.equal(await cmd(player, p99b, ['new99b']), 0);
+  assert.equal(objectAt(p99b).text.value, 'new99b');
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 51, 135]), 'new99b');
+
+  // 51.1 x_eve loop on story front child 13 preserves base x.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 13, 51, 0], [120, 1000, 0, 0]),
+    0,
+  );
+  const p51_1 = [38, 2, -1, 10, 93, -1, 13, 51, 1];
+  assert.equal(await cmd(player, p51_1, [50, 200, 400, 10, 2]), 0);
+  const o51 = objectAt(p51_1);
+  const ev51 = o51.intEvents?.get('ch:51');
+  assert.ok(ev51);
+  assert.deepEqual(
+    [ev51.mode, ev51.from, ev51.target, ev51.duration, ev51.delay, ev51.easing],
+    [1, 50, 200, 400, 10, 2],
+  );
+  assert.equal(o51.x, 120, '51.1 loop preserves base x');
+
+  // 134 set_number_param on story back root composes with number create 132.
+  assert.equal(
+    await cmd(player, [37, 2, -1, 20, 132], ['s8_digits', 1, 10, 20]),
+    0,
+  );
+  const p134 = [37, 2, -1, 20, 134];
+  const o134 = objectAt(p134);
+  assert.equal(o134.type, 5);
+  const numberBuilds = calls.numberGraphics.length;
+  assert.equal(await cmd(player, p134, [4, 1, 1, 0, 2, 3]), 0);
+  assert.deepEqual(
+    [
+      o134.number.ketaMax,
+      o134.number.dispZero,
+      o134.number.dispSign,
+      o134.number.tumeruSign,
+      o134.number.spaceMod,
+      o134.number.space,
+    ],
+    [4, 1, 1, 0, 2, 3],
+  );
+  assert.equal(calls.numberGraphics.length, numberBuilds + 1);
+  assert.equal(calls.numberGraphics.at(-1), 's8_digits');
+
+  // 121 loop movie on story back child 23 via display playback stub.
+  const p121 = [37, 2, -1, 20, 93, -1, 23, 121];
+  assert.equal(await cmd(player, p121, ['s8_loop.omv', 1, 33, 44]), 0);
+  const m121 = objectAt(p121);
+  assert.equal(m121.type, 9);
+  assert.equal(m121.name, 's8_loop.omv');
+  assert.equal(m121.visible, true);
+  assert.deepEqual([m121.x, m121.y], [33, 44]);
+  assert.equal(m121.movieMeta.loop, true);
+  assert.equal(m121.movie.loop, true);
+  assert.equal(m121.movie.playing, true);
+  assert.equal(calls.openMovies.at(-1), m121.movie);
+
+  // 124 button result on story front grandchild 51 with button group/state edges.
+  const p124 = [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 124];
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 42], [71, 4, 1, 9]),
+    0,
+  );
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 96]), 0);
+  assert.equal(await cmd(player, p124), 3, '124 select state wins');
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 95]), 0);
+  const priorButtonState = display.buttonState;
+  display.buttonState = (group, pressed) =>
+    group === 4 ? (pressed ? 71 : -1) : -1;
+  assert.equal(await cmd(player, p124), 2, '124 pushed -> 2');
+  display.buttonState = (group, pressed) =>
+    group === 4 ? (pressed ? -1 : 71) : -1;
+  assert.equal(await cmd(player, p124), 1, '124 hovered -> 1');
+  player.decisions.set(4, 71);
+  assert.equal(await cmd(player, p124), 2, '124 decided -> 2');
+  player.decisions.delete(4);
+  display.buttonState = priorButtonState;
+  player.mwndBtnTouchEnabled = false;
+  assert.equal(await cmd(player, p124), 0, '124 touch gate -> 0');
+  player.mwndBtnTouchEnabled = true;
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 97]), 0);
+  assert.equal(await cmd(player, p124), 4, '124 disabled -> 4');
+
+  // Cross-subsystem audio checkpoint + save/restore across all five families.
+  assert.equal(await cmd(player, [42, 1], ['s8_c_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 's8_c_bgm');
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 's8_c_bgm');
+  objectAt(p99b).text.value = 'lost';
+  objectAt(p134).number.ketaMax = 99;
+  objectAt(p51_1).x = -5;
+  objectAt(p121).movie = undefined;
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(objectAt(p99b).text.value, 'new99b', '99b text restored');
+  assert.equal(objectAt(p134).number.ketaMax,4, '134 keta restored');
+  assert.equal(objectAt(p51_1).x, 120, '51 base x restored');
+  assert.equal(objectAt(p121).type, 9, '121 movie object restored');
+  assert.equal(objectAt(p121).name, 's8_loop.omv', '121 movie name restored');
 });

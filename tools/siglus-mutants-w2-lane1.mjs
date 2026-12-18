@@ -1979,4 +1979,265 @@ export const W2_LANE1_MUTANTS = [
     target: '      spec.space = nextSpace;',
     replacement: '      spec.space = nextSpace + 1;',
   },
+  {
+    id: 'w2l1s8.center-rep-159',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep center_rep cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.-1.*.159 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.159 must store object.centerRep rather than object.center',
+    target:
+      '    } else {\n      object.centerRep = center;\n      if (args.length >= 3) object.centerRepZ = n(2) | 0;\n    }',
+    replacement:
+      '    } else {\n      object.center = center;\n      if (args.length >= 3) object.centerRepZ = n(2) | 0;\n    }',
+  },
+  {
+    id: 'w2l1s8.width-height-25',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep height cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.-1.*.25 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.25 must return frame height, not width',
+    target: '    return (command === 24 ? frame?.width : frame?.height) ?? 0;',
+    replacement: '    return (command === 24 ? frame?.height : frame?.width) ?? 0;',
+  },
+  {
+    id: 'w2l1s8.button-call-26',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep set_button_call cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.26 must clear buttonCall on an empty command name',
+    target: '  object.buttonCall = cmdName ? {scene, command: cmdName} : undefined;',
+    replacement: '  object.buttonCall = {scene, command: cmdName};',
+  },
+  {
+    id: 'w2l1s8.free-init-35',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep free cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.-1.*.35 cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.35 must delete the addressed slot',
+    target:
+      '    // then init_param(0)); the TS slot is dropped wholesale.\n    page.delete(id!);\n    clearObjectFrameActionsOf(state, objectPath);',
+    replacement:
+      '    // then init_param(0)); the TS slot is dropped wholesale.\n    clearObjectFrameActionsOf(state, objectPath);',
+  },
+  {
+    id: 'w2l1s8.create-pattern-38',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep create cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.38 cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.38 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.38 must store and load the requested pattern',
+    target:
+      '    const pattern = n(4) | 0;\n    const frames = [];\n    frames[pattern] = await state.display.objectGraphic(name, pattern);',
+    replacement:
+      '    const pattern = 0;\n    const frames = [];\n    frames[pattern] = await state.display.objectGraphic(name, pattern);',
+  },
+  {
+    id: 'w2l1s8.set-button-42',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep set_button cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.42 must read seNo from argument 3, not argument 2',
+    target:
+      '    actionNo: positional >= 3 ? n(2) | 0 : 0,\n    seNo: positional >= 4 ? n(3) | 0 : 0,',
+    replacement:
+      '    actionNo: positional >= 3 ? n(2) | 0 : 0,\n    seNo: positional >= 4 ? n(2) | 0 : 0,',
+  },
+  {
+    id: 'w2l1s8.set-pos-z-48',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep set_pos cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.48 must preserve the existing z on the 2-arg overload',
+    target: '    const nextZ = args.length >= 3 ? n(2) | 0 : object.z;',
+    replacement: '    const nextZ = args.length >= 3 ? n(2) | 0 : 0;',
+  },
+  {
+    id: 'w2l1s8.set-scale-49',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep set_scale cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.49 must store y scale from argument 1',
+    target: '    object.scale = [n(0) | 0, n(1) | 0];',
+    replacement: '    object.scale = [n(0) | 0, n(0) | 0];',
+  },
+  {
+    id: 'w2l1s8.change-file-pattern-53',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep change_file cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.53 must reload the current non-negative pattern',
+    target: '    const pattern = Math.max(0, object.pattern);',
+    replacement: '    const pattern = 0;',
+  },
+  {
+    id: 'w2l1s8.scale-x-eve-axis-67',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep scale_x_eve cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.67.0 must target the x scale axis',
+    target: "      const axis = command === 51 || command === 67 ? 'x' : 'y';",
+    replacement: "      const axis = command === 51 || command === 67 ? 'y' : 'x';",
+  },
+  {
+    id: 'w2l1s8.scale-y-eve-write-68',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep scale_y_eve cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.68.0 must write the y scale slot while preserving x',
+    target:
+      '        object.scale = axisIdx === 0 ? [target, previousScale[1]] : [previousScale[0], target];',
+    replacement:
+      '        object.scale = axisIdx === 0 ? [target, previousScale[1]] : [target, previousScale[1]];',
+  },
+  {
+    id: 'w2l1s8.tr-eve-opacity-72',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep tr_eve set cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.72.0 must store the target transparency',
+    target: '      object.transparency = target;',
+    replacement: '      object.transparency = from;',
+  },
+  {
+    id: 'w2l1s8.set-string-gate-99',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep set_string cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.99 must update type-3 text objects',
+    target: '  if (object.text && (object.type === undefined || object.type === 3))',
+    replacement: '  if (object.text && (object.type === undefined || object.type === 2))',
+  },
+  {
+    id: 'w2l1s8.grandchild-array-count-93-3a',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep grandchild array count cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.3 must include the +1 high-water key bound',
+    target: '    return parent?.childCount ?? Math.max(-1, ...page.keys()) + 1;',
+    replacement: '    return parent?.childCount ?? Math.max(-1, ...page.keys());',
+  },
+  {
+    id: 'w2l1s8.resize-prune-93-4a',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'deep grandchild resize cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:38.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.93.4 must prune children at keys >= length',
+    target:
+      '    for (const key of page.keys())\n      if (key >= length) {\n        clearObjectFrameActionsOf(state, [...path.slice(0, index), -1, key]);\n        page.delete(key);\n      }',
+    replacement:
+      '    for (const key of page.keys())\n      if (key > length) {\n        clearObjectFrameActionsOf(state, [...path.slice(0, index), -1, key]);\n        page.delete(key);\n      }',
+  },
+  {
+    id: 'w2l1s8.child-resize-count-93-4b',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child resize cmd:65.-1.*.1.2.-1.*.93.-1.*.93.4 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.4 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.4 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.93.4 cmd:37.2.-1.*.93.-1.*.93.4 must store the exact childCount length',
+    target: '    if (parent) parent.childCount = length;',
+    replacement: '    if (parent) parent.childCount = length + 1;',
+  },
+  {
+    id: 'w2l1s8.child-array-resize-93-4c',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'root array resize cmd:38.2.-1.*.93.4 cmd:65.0.-1.*.2.-1.*.93.4 cmd:65.1.2.-1.*.93.4 cmd:65.-1.*.2.2.-1.*.93.4 cmd:65.-1.*.0.-1.*.2.-1.*.93.4 cmd:65.2.2.-1.*.93.4 must resize to the exact requested count',
+    target:
+      "    const length = siglusResizeCount(Number(args[0] ?? 0), 0xb9c93, 'object children');",
+    replacement:
+      "    const length = Math.max(0, siglusResizeCount(Number(args[0] ?? 0), 0xb9c93, 'object children') - 1);",
+  },
+  {
+    id: 'w2l1s8.child-array-count-93-3b',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child array count cmd:38.2.-1.*.93.-1.*.93.3 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.3 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.3 must fall back to the high-water key bound',
+    target: '    return parent?.childCount ?? Math.max(-1, ...page.keys()) + 1;',
+    replacement: '    return parent ? (parent.childCount ?? 0) : 0;',
+  },
+  {
+    id: 'w2l1s8.button-normal-95a',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child button state cmd:38.2.-1.*.93.-1.*.95 must set the normal state',
+    target: "    object.disabled = false;\n    object.buttonState = 'normal';",
+    replacement: "    object.disabled = false;\n    object.buttonState = 'select';",
+  },
+  {
+    id: 'w2l1s8.button-normal-root-95b',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'root button state cmd:38.2.-1.*.95 cmd:65.1.2.-1.*.95 must clear disabled in the normal branch',
+    target:
+      "  } else {\n    object.disabled = false;\n    object.buttonState = 'normal';\n  }",
+    replacement:
+      "  } else {\n    object.disabled = true;\n    object.buttonState = 'normal';\n  }",
+  },
+  {
+    id: 'w2l1s8.button-select-96a',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested child button state cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.96 must set the select state',
+    target: "    object.buttonState = 'select';",
+    replacement: "    object.buttonState = 'normal';",
+  },
+  {
+    id: 'w2l1s8.button-select-disable-96b',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'root button state cmd:65.1.2.-1.*.96 cmd:38.2.-1.*.96 cmd:65.2.2.-1.*.96 must clear disabled in the select branch',
+    target:
+      "  } else if (command === 96) {\n    object.disabled = false;\n    object.buttonState = 'select';",
+    replacement:
+      "  } else if (command === 96) {\n    object.disabled = true;\n    object.buttonState = 'select';",
+  },
+  {
+    id: 'w2l1s8.button-disable-97a',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested grandchild button state cmd:37.2.-1.*.93.-1.*.93.-1.*.97 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.97 must dispatch the disable state branch',
+    target: '  if (command === 97) {',
+    replacement: '  if (command === 96) {',
+  },
+  {
+    id: 'w2l1s8.button-disable-flag-97b',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child button state cmd:65.2.2.-1.*.93.-1.*.97 cmd:37.2.-1.*.93.-1.*.97 must mark the object disabled',
+    target: '    object.disabled = true;',
+    replacement: '    object.disabled = false;',
+  },
+  {
+    id: 'w2l1s8.button-disable-state-97c',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'root button state cmd:38.2.-1.*.97 cmd:37.2.-1.*.97 must store the disable script state',
+    target: "    object.buttonState = 'disable';",
+    replacement: "    object.buttonState = 'select';",
+  },
+  {
+    id: 'w2l1s8.button-push-keep-98',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'child set_button_push_keep cmd:37.2.-1.*.93.-1.*.98 must store argument 0',
+    target: '  object.pushKeep = argNumber(args, 0) | 0;',
+    replacement: '  object.pushKeep = argNumber(args, 1) | 0;',
+  },
+  {
+    id: 'w2l1s8.object-count-38-2-3',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'stage object count cmd:38.2.3 must return the configured OBJECT.CNT value',
+    target: '      return Number.isFinite(count) ? count : 256;',
+    replacement: '      return Number.isFinite(count) ? count + 1 : 256;',
+  },
 ];
