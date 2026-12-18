@@ -758,7 +758,7 @@ export const W2_LANE3_MUTANTS = [
     file: 'src/engines/siglus/object-properties.ts',
     area: 'w2-lane3-objprop-syscom-audio',
     description:
-      'prop:65.0.-1.*.2.-1.*.93.-1.*.54.-1.* child x_rep routes to the y axis',
+      'prop:65.0.-1.*.2.-1.*.93.-1.*.54.-1.* prop:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.54.-1.* child/grandchild x_rep routes to the y axis',
     target: "const axis = property === 54 ? 'x' : property === 63 ? 'y' : 'z';",
     replacement: "const axis = property === 54 ? 'y' : property === 63 ? 'y' : 'z';",
   },
@@ -785,7 +785,7 @@ export const W2_LANE3_MUTANTS = [
     file: 'src/engines/siglus/object-properties.ts',
     area: 'w2-lane3-objprop-syscom-audio',
     description:
-      'prop:38.2.-1.*.93.-1.*.63.-1.* child y_rep routes to the x axis',
+      'prop:38.2.-1.*.93.-1.*.63.-1.* prop:38.2.-1.*.93.-1.*.93.-1.*.63.-1.* child/grandchild y_rep routes to the x axis',
     target: "const axis = property === 54 ? 'x' : property === 63 ? 'y' : 'z';",
     replacement: "const axis = property === 54 ? 'x' : property === 63 ? 'x' : 'z';",
   },
@@ -848,7 +848,7 @@ export const W2_LANE3_MUTANTS = [
     file: 'src/engines/siglus/object-properties.ts',
     area: 'w2-lane3-objprop-syscom-audio',
     description:
-      'prop:38.2.-1.*.93.-1.*.93.-1.*.56 grandchild wipe_copy drops stored true values',
+      'prop:38.2.-1.*.93.-1.*.93.-1.*.56 prop:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.56 grandchild/great-grandchild wipe_copy drops stored true values',
     target: 'object.wipeCopy = Boolean(value);',
     replacement: 'object.wipeCopy = false;',
   },

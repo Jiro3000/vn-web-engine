@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-17T22:23:24.971Z`
+Generated: `2026-12-18T01:12:01.318Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -25,17 +25,17 @@ Run `node tools/siglus-inventory/ledger.mjs check --strict-stale` to check the c
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,096 | 2,096 | 2,096 | 2,096 | 2,091 | 2,096 | 2,096 | 1,149 | 1,079 | 1,279 | 1,990 | 0 | 106 | 0 |
-| `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 4 | 7 | 7 | 7 | 0 | 0 | 0 |
-| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 48 | 39 | 37 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 1,266 | 673 | 651 | 791 | 1,254 | 0 | 12 | 0 |
-| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 395 | 272 | 244 | 280 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 380 | 380 | 380 | 380 | 380 | 380 | 380 | 161 | 140 | 171 | 287 | 0 | 93 | 0 |
+| **Overall** | 2,096 | 2,096 | 2,096 | 2,096 | 2,091 | 2,096 | 2,096 | 2,004 | 2,006 | 1,279 | 1,990 | 0 | 106 | 0 |
+| `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 0 | 0 | 0 |
+| `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 48 | 47 | 47 | 30 | 47 | 0 | 1 | 0 |
+| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 1,266 | 1,257 | 1,264 | 791 | 1,254 | 0 | 12 | 0 |
+| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 395 | 395 | 395 | 280 | 395 | 0 | 0 | 0 |
+| `gameexe_key` | 380 | 380 | 380 | 380 | 380 | 380 | 380 | 298 | 293 | 171 | 287 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
-- Generated: `2026-12-17T22:01:20.060Z`
-- Total Mutants: **2093** | Killed: **2093** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
+- Generated: `2026-12-18T01:11:45.307Z`
+- Total Mutants: **2806** | Killed: **2806** | Surviving: **0** | Equivalent: **0** | Invalid: **0** | Timed Out: **0**
 - Effective Kill Rate (killed / (killed + surviving + timed_out)): **100%**
 
 ## Top Priority Burn-Down Queue (Unverified / Stale / Modified in 1.1.141.3)

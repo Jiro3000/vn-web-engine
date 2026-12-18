@@ -2169,10 +2169,10 @@ export function extractKilledMutantPaths(
     // Credit explicit gameexe:<SCHEMA> or exact schema tokens mentioned in
     // the mutant's OWN description (never killedBy, which may group multiple keys).
     const desc = r.description ?? '';
-    for (const m of desc.matchAll(/\bgameexe:([A-Z][A-Z0-9_.]*)\b/g)) {
+    for (const m of desc.matchAll(/\bgameexe:([A-Z][A-Z0-9_.-]*)\b/g)) {
       add(`gameexe:${m[1]}`, r.id);
     }
-    for (const m of desc.matchAll(/(?<![A-Za-z0-9_.])([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)+|[A-Z][A-Z0-9]*_[A-Z0-9_]+)(?![A-Za-z0-9_.])/g)) {
+    for (const m of desc.matchAll(/(?<![A-Za-z0-9_.-])([A-Z][A-Z0-9_-]*(?:\.[A-Z0-9_-]+)+|[A-Z][A-Z0-9]*_[A-Z0-9_]+)(?![A-Za-z0-9_.-])/g)) {
       add(`gameexe:${m[1]}`, r.id);
     }
   }

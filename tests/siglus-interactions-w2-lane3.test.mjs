@@ -1884,6 +1884,14 @@ test('deep stage/EXCALL grandchild properties (prop:38.2.-1.*.93.-1.*.93.-1.*.12
   assert.equal(mainFrontChild().positionOffsets.y[0], 631);
   assert.equal(mainFrontChild().positionOffsets.x?.[0] ?? 0, childXRepBefore);
   assert.equal(prop(player, childYRep), 631);
+
+  assert.equal(await cmd(player, [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 63, 2], [2]), 0);
+  const grandYRep = [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 63, -1, 0];
+  const grandXRepBefore = mainFrontGrand().positionOffsets?.x?.[0] ?? 0;
+  assert.equal(prop(player, grandYRep, 632), 632);
+  assert.equal(mainFrontGrand().positionOffsets.y[0], 632);
+  assert.equal(mainFrontGrand().positionOffsets.x?.[0] ?? 0, grandXRepBefore);
+  assert.equal(prop(player, grandYRep), 632);
 });
 
 test('deep stage/EXCALL great-grandchild properties and sublists (prop:65.0.-1.*.2.-1.*.93.-1.*.54.-1.* prop:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.0 prop:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.1 prop:37.2.-1.*.93.-1.*.93.-1.*.93.-1.*.1 prop:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.12 prop:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.-1.*.13 prop:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.2 prop:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.-1.*.46 prop:49.-1.*.2.-1.*.0 prop:37.2.-1.*.93.-1.*.141.-1.* prop:38.2.-1.*.93.-1.*.93.-1.*.152) compose allocation, axes and restoration', async () => {
@@ -1906,6 +1914,17 @@ test('deep stage/EXCALL great-grandchild properties and sublists (prop:65.0.-1.*
   assert.equal(prop(player, childXRep, 541), 541);
   assert.equal(excallFrontChild().positionOffsets.x[0], 541);
   assert.equal(prop(player, childXRep), 541);
+
+  assert.equal(await cmd(player, [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 93, -1, 8, 54, 2], [2]), 0);
+  const grandExcallXRep = [65, 0, -1, 1, 2, -1, 6, 93, -1, 7, 93, -1, 8, 54, -1, 0];
+  assert.equal(prop(player, grandExcallXRep, 542), 542);
+  assert.equal(excallFrontChild().children.get(8).positionOffsets.x[0], 542);
+  assert.equal(prop(player, grandExcallXRep), 542);
+
+  const greatFrontWipeCopy = [38, 2, -1, 5, 93, -1, 7, 93, -1, 8, 93, -1, 9, 56];
+  assert.equal(prop(player, greatFrontWipeCopy, 1), 1);
+  assert.equal(mainFrontGreat().wipeCopy, true);
+  assert.equal(prop(player, greatFrontWipeCopy), 1);
 
   const greatVisible = [49, -1, 1, 2, -1, 5, 93, -1, 7, 93, -1, 8, 93, -1, 9, 0];
   assert.equal(prop(player, greatVisible, 0), 0);
