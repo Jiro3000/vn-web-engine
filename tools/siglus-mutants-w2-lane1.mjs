@@ -1327,4 +1327,270 @@ export const W2_LANE1_MUTANTS = [
     target: '      const previousScale = object.scale ?? ([1000, 1000] as const);',
     replacement: '      const previousScale = [0, 0] as const;',
   },
+  {
+    id: 'w2l1s6.scaley-68-4-wait-mirror',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'scale_y_eve wait cmd:65.-1.*.1.2.-1.*.93.-1.*.68.4 must clear the y scale mirror event',
+    target:
+      "    else if (key === 'ch:68' && object.scaleEvents) delete object.scaleEvents.y;",
+    replacement:
+      "    else if (key === 'ch:68' && object.scaleEvents) delete object.scaleEvents.x;",
+  },
+  {
+    id: 'w2l1s6.rotatez-71-1-loop-mode',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'rotate_z_eve loop cmd:37.2.-1.*.93.-1.*.71.1 must store mode 1, not turn mode 2',
+    target: '      mode: op === 1 || op === 8 ? 1 : 2,',
+    replacement: '      mode: op === 1 || op === 8 ? 2 : 1,',
+  },
+  {
+    id: 'w2l1s6.treve-72-0-from-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'tr_eve.set cmd:65.0.-1.*.2.-1.*.93.-1.*.72.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.72.0 cmd:49.-1.*.2.-1.*.93.-1.*.72.0 cmd:37.2.-1.*.93.-1.*.72.0 must default the start transparency to native 255',
+    target:
+      '      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);',
+    replacement:
+      '      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 0);',
+  },
+  {
+    id: 'w2l1s6.treve-72-10-wait-key-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'tr_eve.wait_key cmd:65.1.2.-1.*.93.-1.*.72.10 cmd:38.2.-1.*.93.-1.*.72.10 must return 1 when a skipped wait completes',
+    target:
+      '          skipped = state.skipping ? (event === 10 ? 1 : 0) : await state.delay(rem, event === 10);',
+    replacement:
+      '          skipped = state.skipping ? (event === 4 ? 1 : 0) : await state.delay(rem, event === 10);',
+  },
+  {
+    id: 'w2l1s6.treve-72-2-turn-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'tr_eve.turn cmd:38.2.-1.*.93.-1.*.72.2 must drop the one-shot opacity animation tuple',
+    target:
+      '    if (event === 3 || event === 1 || event === 2 || event === 8 || event === 9) {',
+    replacement:
+      '    if (event === 3 || event === 1 || event === 8 || event === 9) {',
+  },
+  {
+    id: 'w2l1s6.treve-72-4-wait-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'tr_eve.wait cmd:65.1.2.-1.*.93.-1.*.72.4 cmd:49.-1.*.2.-1.*.93.-1.*.72.4 must delete the completed ch:72 event',
+    target:
+      "        if (object.intEvents?.get('ch:72')?.mode === 0) object.intEvents.delete('ch:72');",
+    replacement: '        void 0;',
+  },
+  {
+    id: 'w2l1s6.treve-72-7-set-real-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'tr_eve.set_real cmd:37.2.-1.*.93.-1.*.72.7 must use the canonical opacity-tuple path',
+    target: '    if (\n      (event === 0 || event === 7) &&',
+    replacement: '    if (\n      (event === 0 || event === 8) &&',
+  },
+  {
+    id: 'w2l1s6.bright-75-0-setter-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'bright_eve.set cmd:38.2.-1.*.93.-1.*.75.0 must store colorProps.bright, not dark',
+    target: '      else if (command === 75) (object.colorProps ??= {}).bright = v;',
+    replacement: '      else if (command === 75) (object.colorProps ??= {}).dark = v;',
+  },
+  {
+    id: 'w2l1s6.bright-75-2-turn-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'bright_eve.turn cmd:38.2.-1.*.93.-1.*.75.2 must read start before target from args 0/1',
+    target:
+      '    const from = n(0) | 0;\n    const target = n(1) | 0;\n    const duration = n(2) | 0;\n    const waitDelay = n(3) | 0;\n    const easing = n(4) | 0;',
+    replacement:
+      '    const from = n(1) | 0;\n    const target = n(0) | 0;\n    const duration = n(2) | 0;\n    const waitDelay = n(3) | 0;\n    const easing = n(4) | 0;',
+  },
+  {
+    id: 'w2l1s6.dark-76-4-wait-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'dark_eve.wait cmd:65.-1.*.1.2.-1.*.93.-1.*.76.4 must await a non-skippable delay and clear the ch:76 event',
+    target:
+      '        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);',
+    replacement:
+      '        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, true);',
+  },
+  {
+    id: 'w2l1s6.colorrate-83-2-turn-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'color_rate_eve.turn cmd:38.2.-1.*.93.-1.*.83.2 must store mode 2 for turn events',
+    target: '      mode: op === 1 || op === 8 ? 1 : 2,',
+    replacement: '      mode: op === 1 || op === 8 ? 1 : 1,',
+  },
+  {
+    id: 'w2l1s6.colorrate-83-4-wait-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'color_rate_eve.wait cmd:38.2.-1.*.93.-1.*.83.4 must delete the completed ch:83 event after delaying',
+    target:
+      '      events.delete(key);\n      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;',
+    replacement:
+      '      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;',
+  },
+  {
+    id: 'w2l1s6.pattern-90-0-setter-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'pattern_eve.set cmd:38.2.-1.*.93.-1.*.90.0 must store the requested pattern',
+    target: '      else if (command === 90) object.pattern = v;',
+    replacement: '      else if (command === 90) object.pattern = v + 1;',
+  },
+  {
+    id: 'w2l1s6.pattern-90-1-loop-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'pattern_eve.loop cmd:37.2.-1.*.93.-1.*.90.1 cmd:38.2.-1.*.93.-1.*.90.1 must create a mode-1 loop event preserving base pattern',
+    target: '  if (op === 1 || op === 8 || op === 2 || op === 9) {',
+    replacement: '  if (op === 2 || op === 8 || op === 9) {',
+  },
+  {
+    id: 'w2l1s6.text-104-outline-93',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'object.set_string_param cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.104 cmd:38.2.-1.*.93.-1.*.93.-1.*.104 must read outline color from argument 7',
+    target:
+      '  object.text.outlineColor = args.length >= 8 ? n(7) | 0 : defaults.fuchiColor;',
+    replacement:
+      '  object.text.outlineColor = args.length >= 8 ? n(6) | 0 : defaults.fuchiColor;',
+  },
+  {
+    id: 'w2l1s6.yrep-113-0-axis-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested y_rep_eve.set cmd:65.1.2.-1.*.93.-1.*.93.-1.*.113.-1.*.0 cmd:38.2.-1.*.93.-1.*.93.-1.*.113.-1.*.0 must target the y offset vector',
+    target: "    const axis = command === 112 ? 'x' : 'y';",
+    replacement: "    const axis = command === 112 ? 'y' : 'x';",
+  },
+  {
+    id: 'w2l1s6.yrep-113-3-end-93',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested y_rep_eve.end cmd:38.2.-1.*.93.-1.*.93.-1.*.113.-1.*.3 must delete the slot event preserving the settled offset',
+    target:
+      '    if (operation === 3) {\n      object.offsetEvents?.[axis]?.delete(indexInList);\n      return 0;\n    }',
+    replacement: '    if (operation === 3) {\n      return 0;\n    }',
+  },
+  {
+    id: 'w2l1s6.frame-action-115-1-nested',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested frame_action_ch start cmd:38.2.-1.*.93.-1.*.93.-1.*.115.-1.*.1 must pass argument 1 as the callback command',
+    target:
+      '      if (op === 1 || op === 3) {\n        await startFrameActionOf(\n          state,\n          faPath,\n          scene,\n          n(0),\n          String(args[1] ?? \'\'),\n          args.slice(2),\n          op === 3,\n        );\n        return 0;\n      }',
+    replacement:
+      '      if (op === 1 || op === 3) {\n        await startFrameActionOf(\n          state,\n          faPath,\n          scene,\n          n(0),\n          String(args[0] ?? \'\'),\n          args.slice(2),\n          op === 3,\n        );\n        return 0;\n      }',
+  },
+  {
+    id: 'w2l1s6.frame-action-115-2-nested',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested frame_action_ch end cmd:38.2.-1.*.93.-1.*.93.-1.*.115.-1.*.2 must end the registered nested frame action',
+    target:
+      '      if (op === 2) {\n        await endFrameActionOf(state, faPath);\n        return 0;\n      }',
+    replacement: '      if (op === 2) {\n        return 0;\n      }',
+  },
+  {
+    id: 'w2l1s6.number-132-type-93',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested number create cmd:65.2.2.-1.*.93.-1.*.93.-1.*.132 cmd:37.2.-1.*.93.-1.*.93.-1.*.132 must create a type-5 number object',
+    target: '      type: 5,',
+    replacement: '      type: 2,',
+  },
+  {
+    id: 'w2l1s6.number-133-value-93',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested set_number cmd:65.2.2.-1.*.93.-1.*.93.-1.*.133 cmd:37.2.-1.*.93.-1.*.93.-1.*.133 must store argument 0 as the digit value',
+    target: '      spec.value = nextVal;',
+    replacement: '      spec.value = nextVal + 1;',
+  },
+  {
+    id: 'w2l1s6.number-134-param-93',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested set_number_param cmd:65.2.2.-1.*.93.-1.*.93.-1.*.134 cmd:37.2.-1.*.93.-1.*.93.-1.*.134 must store the spacing parameters with the requested values',
+    target: '      spec.space = nextSpace;',
+    replacement: '      spec.space = nextSpace + 1;',
+  },
+  {
+    id: 'w2l1s6.source-clip-161-93',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested set_source_clip cmd:38.2.-1.*.93.-1.*.93.-1.*.161 must store LTRB sourceClipBounds in argument order',
+    target:
+      '    object.sourceClipBounds = [n(1) | 0, n(2) | 0, n(3) | 0, n(4) | 0];',
+    replacement:
+      '    object.sourceClipBounds = [n(2) | 0, n(1) | 0, n(3) | 0, n(4) | 0];',
+  },
+  {
+    id: 'w2l1s6.load-gan-16777216-93',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested load_gan cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.16777216 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.16777216 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.93.-1.*.16777216 must store the GAN filename from argument 0',
+    target: "  object.gan = {file: String(args[0] ?? '')};",
+    replacement: "  object.gan = {file: String(args[1] ?? '')};",
+  },
+  {
+    id: 'w2l1s6.start-gan-16777217-93',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested start_gan cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.16777217 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.16777217 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.93.-1.*.16777217 must store the requested sequence dword',
+    target: '    sequence: argNumber(args, 0) | 0,',
+    replacement: '    sequence: (argNumber(args, 0) | 0) + 1,',
+  },
+  {
+    id: 'w2l1s6.alpha-test-175-93',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested set_button_alpha_test cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.175 cmd:38.2.-1.*.93.-1.*.93.-1.*.175 must store the raw int32 argument',
+    target: '  object.alphaTest = argNumber(args, 0) | 0;',
+    replacement: '  object.alphaTest = (argNumber(args, 0) | 0) + 1;',
+  },
+  {
+    id: 'w2l1s6.size-height-25-93',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'w2-lane1-obj-cmd',
+    description:
+      'nested size height cmd:38.2.-1.*.93.-1.*.93.-1.*.25 must return frame height for 0/1-arg queries and 0 for the >=2 arg overload',
+    target: '    if (args.length >= 2) return 0;',
+    replacement: '    if (args.length >= 3) return 0;',
+  },
 ];

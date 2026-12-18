@@ -4302,3 +4302,624 @@ test('w2l1s5 timed scalar/transform/golden-family aliases across story and EXCAL
   assert.equal(f(11).gan.sequence, 3, 'gan sequence restored');
   assert.equal(f(11).gan.file, 'front_child.gan');
 });
+
+// --- Wave 2 lane 1 slice 6: canonical obj-cmd family sweep ----------------
+
+test('w2l1s6 canonical obj-cmd families across story and EXCALL child/grandchild aliases (cmd:65.-1.*.1.2.-1.*.93.-1.*.68.4 cmd:37.2.-1.*.93.-1.*.71.1 cmd:65.0.-1.*.2.-1.*.93.-1.*.72.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.72.0 cmd:49.-1.*.2.-1.*.93.-1.*.72.0 cmd:37.2.-1.*.93.-1.*.72.0 cmd:65.1.2.-1.*.93.-1.*.72.10 cmd:38.2.-1.*.93.-1.*.72.10 cmd:38.2.-1.*.93.-1.*.72.2 cmd:65.1.2.-1.*.93.-1.*.72.4 cmd:49.-1.*.2.-1.*.93.-1.*.72.4 cmd:37.2.-1.*.93.-1.*.72.7 cmd:38.2.-1.*.93.-1.*.75.0 cmd:38.2.-1.*.93.-1.*.75.2 cmd:65.-1.*.1.2.-1.*.93.-1.*.76.4 cmd:38.2.-1.*.93.-1.*.83.2 cmd:38.2.-1.*.93.-1.*.83.4 cmd:38.2.-1.*.93.-1.*.90.0 cmd:37.2.-1.*.93.-1.*.90.1 cmd:38.2.-1.*.93.-1.*.90.1 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.104 cmd:38.2.-1.*.93.-1.*.93.-1.*.104 cmd:65.1.2.-1.*.93.-1.*.93.-1.*.113.-1.*.0 cmd:38.2.-1.*.93.-1.*.93.-1.*.113.-1.*.0 cmd:38.2.-1.*.93.-1.*.93.-1.*.113.-1.*.3 cmd:38.2.-1.*.93.-1.*.93.-1.*.115.-1.*.1 cmd:38.2.-1.*.93.-1.*.93.-1.*.115.-1.*.2 cmd:65.2.2.-1.*.93.-1.*.93.-1.*.132 cmd:37.2.-1.*.93.-1.*.93.-1.*.132 cmd:65.2.2.-1.*.93.-1.*.93.-1.*.133 cmd:37.2.-1.*.93.-1.*.93.-1.*.133 cmd:65.2.2.-1.*.93.-1.*.93.-1.*.134 cmd:37.2.-1.*.93.-1.*.93.-1.*.134 cmd:38.2.-1.*.93.-1.*.93.-1.*.161 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.16777216 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.16777216 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.93.-1.*.16777216 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.16777217 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.16777217 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.93.-1.*.16777217 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.175 cmd:38.2.-1.*.93.-1.*.93.-1.*.175 cmd:38.2.-1.*.93.-1.*.93.-1.*.25 cmd:38.2.-1.*.112.-1.*.7 cmd:65.1.2.-1.*.91.1 cmd:65.-1.*.1.2.-1.*.91.1 cmd:65.-1.*.1.2.-1.*.93.-1.*.170 cmd:38.2.-1.*.93.-1.*.91.1 cmd:38.2.-1.*.93.-1.*.93.-1.*.91.0) with delay, VM callbacks, display graphics, audio and save/restore', async () => {
+  const {player, calls, display} = makePlayer();
+  const front = (id) => player.objects[0].get(id);
+  const back = (id) => player.objects[1].get(id);
+  const exFront = (id) => player.systemObjects.get(id);
+  const exBack = (id) => player.systemBackObjects.get(id);
+  const f = (id) => front(10).children.get(id);
+  const b = (id) => back(20).children.get(id);
+  const ef = (id) => exFront(30).children.get(id);
+  const eb = (id) => exBack(40).children.get(id);
+  const fGrand = (childId, id) => f(childId).children.get(id);
+  const bGrand = (childId, id) => b(childId).children.get(id);
+  const efGrand = (childId, id) => ef(childId).children.get(id);
+  const ebGrand = (childId, id) => eb(childId).children.get(id);
+  const graphics = [];
+  display.objectGraphic = async (name, pat = 0) => {
+    graphics.push([name, pat]);
+    return {name, width: 300 + pat, height: 200 + pat, pattern: pat, centerX: 0, centerY: 0};
+  };
+  display.numberedLooseGraphic = async (stem) => ({
+    filename: `${stem}.bmp`,
+    graphic: {name: stem, width: 10, height: 20, centerX: 0, centerY: 0},
+  });
+  player.game.pack.commandNames.push('grand_tick', 'grand_real');
+  player.game.pack.commandScenes.push(0, 0, 0, 0);
+
+  assert.equal(await cmd(player, [65, 4]), 0, 'EXCALL alloc');
+
+  // Parent + child + grandchild trees on all four stage pages.
+  assert.equal(await cmd(player, [38, 2, -1, 10, 38], ['parent10', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [37, 2, -1, 20, 38], ['parent20', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [65, 1, 2, -1, 30, 38], ['parent30', 1, 0, 0, 0]), 0);
+  assert.equal(await cmd(player, [65, 2, 2, -1, 40, 38], ['parent40', 1, 0, 0, 0]), 0);
+  for (let id = 11; id <= 18; id++) {
+    assert.equal(
+      await cmd(player, [38, 2, -1, 10, 93, -1, id, 38], [`cf${id}`, 1, 0, 0, 0]),
+      0,
+    );
+  }
+  for (const id of [21, 22, 23, 24]) {
+    assert.equal(
+      await cmd(player, [37, 2, -1, 20, 93, -1, id, 38], [`cb${id}`, 1, 0, 0, 0]),
+      0,
+    );
+  }
+  for (let id = 31; id <= 38; id++) {
+    assert.equal(
+      await cmd(player, [65, 1, 2, -1, 30, 93, -1, id, 38], [`cef${id}`, 1, 0, 0, 0]),
+      0,
+    );
+  }
+  assert.equal(
+    await cmd(player, [65, 2, 2, -1, 40, 93, -1, 42, 38], ['ceb42', 1, 0, 0, 0]),
+    0,
+  );
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 50, 38], ['grand50', 1, 0, 0, 2]),
+    0,
+  );
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 39], ['grand_text', 1, 0, 0]),
+    0,
+  );
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 52, 38], ['grand52', 1, 0, 0, 0]),
+    0,
+  );
+  assert.equal(
+    await cmd(
+      player,
+      [65, 1, 2, -1, 30, 93, -1, 31, 93, -1, 52, 39],
+      ['ex_grand_text', 1, 0, 0],
+    ),
+    0,
+  );
+
+  // 68.4 scale_y_eve wait on an EXCALL child delays, clears the y mirror and preserves scale.
+  assert.equal(await cmd(player, [65, 1, 2, -1, 30, 93, -1, 31, 49], [700, 800]), 0);
+  assert.equal(
+    await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 68, 0], [900, 60000, 0, 0]),
+    0,
+  );
+  assert.deepEqual(ef(31).scale, [700, 900]);
+  assert.equal(ef(31).scaleEvents?.y?.from, 800);
+  assert.equal(ef(31).intEvents.get('ch:68').target, 900);
+  let d = calls.delay.length;
+  assert.equal(await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 68, 4]), 0);
+  assert.equal(calls.delay.length, d + 1, '68.4 delayed');
+  assert.equal(calls.delay.at(-1)?.[1], false, '68.4 non-skippable wait');
+  assert.deepEqual(ef(31).scale, [700, 900]);
+  assert.equal(ef(31).scaleEvents?.y, undefined, '68.4 clears y scale mirror');
+  assert.equal(ef(31).intEvents.has('ch:68'), false);
+
+  // 71.1 rotate_z_eve loop on a story-back child stores mode 1 and preserves base rotateZ.
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 21, 71, 0], [30, 60000, 0, 0]), 0);
+  assert.equal(b(21).rotateZ, 30);
+  assert.equal(
+    await cmd(player, [37, 2, -1, 20, 93, -1, 21, 71, 1], [10, 250, 5000, 0, 0]),
+    0,
+  );
+  let ev = b(21).intEvents.get('ch:71');
+  assert.deepEqual(
+    [ev.mode, ev.from, ev.target, ev.duration, ev.anchored],
+    [1, 10, 250, 5000, undefined],
+  );
+  assert.equal(b(21).rotateZ, 30, '71.1 loop preserves base rotateZ');
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 21, 71, 3]), 0);
+  assert.equal(b(21).intEvents.has('ch:71'), false);
+
+  // 72.0 tr_eve set aliases default from=255 and store the canonical opacity tuple.
+  const trEveSetAliases = [
+    [[65, 0, -1, 1, 2, -1, 30, 93, -1, 35, 72, 0], () => ef(35)],
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 36, 72, 0], () => ef(36)],
+    [[49, -1, 1, 2, -1, 10, 93, -1, 17, 72, 0], () => f(17)],
+    [[37, 2, -1, 20, 93, -1, 22, 72, 0], () => b(22)],
+  ];
+  for (let i = 0; i < trEveSetAliases.length; i++) {
+    const [path, get] = trEveSetAliases[i];
+    const obj = get();
+    const targetVal = 120 + i * 10;
+    assert.equal(await cmd(player, path, [targetVal, 60000, 0, 0]), 0);
+    assert.equal(obj.transparency, targetVal, `72.0 transparency ${path.join('.')}`);
+    assert.deepEqual(
+      obj.opacity,
+      [targetVal, 60000, 0, 0, 255],
+      `72.0 opacity tuple ${path.join('.')}`,
+    );
+    ev = obj.intEvents.get('ch:72');
+    assert.deepEqual(
+      [ev.mode, ev.from, ev.target, ev.duration],
+      [0, 255, targetVal, 60000],
+      `72.0 event ${path.join('.')}`,
+    );
+  }
+
+  // 72.10 tr_eve wait_key aliases: skipped returns 1, normal wait delays skippably and clears.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 12, 72, 0], [110, 60000, 0, 0]),
+    0,
+  );
+  player.skipping = true;
+  try {
+    assert.equal(
+      await cmd(player, [38, 2, -1, 10, 93, -1, 12, 72, 10]),
+      1,
+      '72.10 skipped wait_key returns 1',
+    );
+  } finally {
+    player.skipping = false;
+  }
+  assert.equal(f(12).opacity, undefined);
+  assert.equal(f(12).intEvents.has('ch:72'), false);
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 93, -1, 32, 72, 0], [130, 60000, 5, 0]),
+    0,
+  );
+  d = calls.delay.length;
+  assert.equal(await cmd(player, [65, 1, 2, -1, 30, 93, -1, 32, 72, 10]), 0);
+  assert.equal(calls.delay.length, d + 1, '72.10 EXCALL wait_key delayed');
+  assert.equal(calls.delay.at(-1)?.[1], true, '72.10 wait_key is skippable');
+  assert.equal(ef(32).opacity, undefined);
+  assert.equal(ef(32).intEvents.has('ch:72'), false);
+
+  // 72.2 tr_eve turn drops the one-shot opacity tuple and stores mode 2.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 12, 72, 0], [150, 60000, 0, 0]),
+    0,
+  );
+  assert.ok(f(12).opacity);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 12, 72, 2], [10, 20, 300, 0, 0]), 0);
+  assert.equal(f(12).opacity, undefined, '72.2 turn drops opacity tuple');
+  ev = f(12).intEvents.get('ch:72');
+  assert.deepEqual([ev.mode, ev.from, ev.target], [2, 10, 20]);
+  assert.equal(f(12).transparency, 150, '72.2 preserves settled transparency');
+
+  // 72.4 tr_eve wait aliases clear ch:72 after the non-skippable delay.
+  d = calls.delay.length;
+  assert.equal(await cmd(player, [49, -1, 1, 2, -1, 10, 93, -1, 17, 72, 4]), 0);
+  assert.equal(calls.delay.length, d + 1, '72.4 49 alias delayed');
+  assert.equal(calls.delay.at(-1)?.[1], false, '72.4 non-skippable wait');
+  assert.equal(f(17).opacity, undefined);
+  assert.equal(f(17).intEvents.has('ch:72'), false, '72.4 clears ch:72');
+  assert.equal(f(17).transparency, 140);
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 93, -1, 33, 72, 0], [160, 60000, 0, 0]),
+    0,
+  );
+  d = calls.delay.length;
+  assert.equal(await cmd(player, [65, 1, 2, -1, 30, 93, -1, 33, 72, 4]), 0);
+  assert.equal(calls.delay.length, d + 1, '72.4 EXCALL alias delayed');
+  assert.equal(ef(33).opacity, undefined);
+  assert.equal(ef(33).intEvents.has('ch:72'), false);
+  assert.equal(ef(33).transparency, 160);
+
+  // 72.7 tr_eve set_real uses the canonical opacity-tuple path.
+  assert.equal(
+    await cmd(player, [37, 2, -1, 20, 93, -1, 23, 72, 7], [180, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(b(23).transparency, 180);
+  assert.deepEqual(b(23).opacity, [180, 60000, 0, 0, 255], '72.7 canonical opacity tuple');
+  ev = b(23).intEvents.get('ch:72');
+  assert.deepEqual([ev.mode, ev.from, ev.target, ev.anchored], [0, 255, 180, undefined]);
+
+  // 75.0 bright set and 75.2 bright turn on a story-front child.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 13, 75, 0], [200, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(f(13).colorProps.bright, 200);
+  assert.equal(f(13).colorProps.dark, undefined);
+  ev = f(13).intEvents.get('ch:75');
+  assert.deepEqual([ev.mode, ev.from, ev.target, ev.anchored], [0, 0, 200, true]);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 13, 75, 2], [50, 250, 5000, 0, 0]),
+    0,
+  );
+  ev = f(13).intEvents.get('ch:75');
+  assert.deepEqual(
+    [ev.mode, ev.from, ev.target, ev.duration, ev.anchored],
+    [2, 50, 250, 5000, true],
+  );
+  assert.equal(f(13).colorProps.bright, 200, '75.2 turn preserves base bright');
+
+  // 76.4 dark wait on an EXCALL child delays non-skippably and clears ch:76.
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 93, -1, 34, 76, 0], [90, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(ef(34).colorProps.dark, 90);
+  d = calls.delay.length;
+  assert.equal(await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 34, 76, 4]), 0);
+  assert.equal(calls.delay.length, d + 1, '76.4 delayed');
+  assert.equal(calls.delay.at(-1)?.[1], false, '76.4 non-skippable wait');
+  assert.equal(ef(34).colorProps.dark, 90);
+  assert.equal(ef(34).intEvents.has('ch:76'), false, '76.4 clears ch:76');
+
+  // 83.2 color_rate turn and 83.4 wait on a story-front child.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 14, 83, 0], [55, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(f(14).colorProps.colorRate, 55);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 14, 83, 2], [10, 90, 5000, 0, 0]),
+    0,
+  );
+  ev = f(14).intEvents.get('ch:83');
+  assert.deepEqual([ev.mode, ev.from, ev.target, ev.duration], [2, 10, 90, 5000]);
+  assert.equal(f(14).colorProps.colorRate, 55, '83.2 turn preserves base colorRate');
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 14, 83, 0], [66, 60000, 0, 0]),
+    0,
+  );
+  d = calls.delay.length;
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 14, 83, 4]), 0);
+  assert.equal(calls.delay.length, d + 1, '83.4 delayed');
+  assert.equal(calls.delay.at(-1)?.[1], false, '83.4 non-skippable wait');
+  assert.equal(f(14).colorProps.colorRate, 66);
+  assert.equal(f(14).intEvents.has('ch:83'), false, '83.4 clears ch:83');
+
+  // 90.0 pattern set and 90.1 pattern loop on story-front/back children.
+  f(18).pattern = 2;
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 18, 90, 0], [7, 500, 0, 0]), 0);
+  assert.equal(f(18).pattern, 7, '90.0 sets pattern');
+  ev = f(18).intEvents.get('ch:90');
+  assert.deepEqual([ev.mode, ev.from, ev.target, ev.anchored], [0, 2, 7, true]);
+  b(24).pattern = 33;
+  assert.equal(
+    await cmd(player, [37, 2, -1, 20, 93, -1, 24, 90, 1], [14, 28, 6000, 0, 0]),
+    0,
+  );
+  ev = b(24).intEvents.get('ch:90');
+  assert.deepEqual(
+    [ev.mode, ev.from, ev.target, ev.duration, ev.anchored],
+    [1, 14, 28, 6000, undefined],
+  );
+  assert.equal(b(24).pattern, 33, '37 90.1 preserves base pattern');
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 24, 90, 3]), 0);
+  assert.equal(b(24).intEvents.has('ch:90'), false);
+  assert.equal(b(24).pattern, 33);
+  f(18).pattern = 21;
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 18, 90, 1], [15, 35, 7000, 0, 0]),
+    0,
+  );
+  ev = f(18).intEvents.get('ch:90');
+  assert.deepEqual(
+    [ev.mode, ev.from, ev.target, ev.duration, ev.anchored],
+    [1, 15, 35, 7000, true],
+  );
+  assert.equal(f(18).pattern, 21, '38 90.1 preserves base pattern');
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 18, 90, 3]), 0);
+  assert.equal(f(18).intEvents.has('ch:90'), false);
+
+  // 104 nested set_string_param on story-front and EXCALL-front grandchildren.
+  assert.equal(
+    await cmd(
+      player,
+      [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 104],
+      [22, 3, 4, 5, 111, 222, 7, 333],
+    ),
+    0,
+  );
+  assert.deepEqual(
+    [
+      fGrand(11, 51).text.size,
+      fGrand(11, 51).text.spaceX,
+      fGrand(11, 51).text.spaceY,
+      fGrand(11, 51).text.maxChars,
+      fGrand(11, 51).text.color,
+      fGrand(11, 51).text.shadowColor,
+      fGrand(11, 51).text.shadowMode,
+      fGrand(11, 51).text.outlineColor,
+    ],
+    [22, 3, 4, 5, 111, 222, 7, 333],
+    'nested 104 story front text params',
+  );
+  assert.equal(
+    await cmd(
+      player,
+      [65, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 52, 104],
+      [24, 6, 7, 8, 444, 555, 9, 666],
+    ),
+    0,
+  );
+  assert.deepEqual(
+    [
+      efGrand(31, 52).text.size,
+      efGrand(31, 52).text.spaceX,
+      efGrand(31, 52).text.spaceY,
+      efGrand(31, 52).text.maxChars,
+      efGrand(31, 52).text.color,
+      efGrand(31, 52).text.shadowColor,
+      efGrand(31, 52).text.shadowMode,
+      efGrand(31, 52).text.outlineColor,
+    ],
+    [24, 6, 7, 8, 444, 555, 9, 666],
+    'nested 104 EXCALL front text params',
+  );
+
+  // 112.7 x_rep_eve set_real on the story-front object stages and settles offset slot 0.
+  front(10).x = 50;
+  assert.equal(await cmd(player, [38, 2, -1, 10, 112, -1, 0, 7], [75, 60000, 10, 2, 25]), 0);
+  ev = front(10).offsetEvents.x.get(0);
+  assert.equal(front(10).positionOffsets.x[0], 75);
+  assert.deepEqual([ev.from, ev.time.duration, ev.time.delay, ev.anchored], [25, 60000, 10, true]);
+
+  // 113.0 y_rep_eve set aliases and 113.3 end on nested grandchildren.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 52, 113, -1, 0, 0], [77, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(fGrand(11, 52).positionOffsets.y?.[0], 77);
+  assert.equal(fGrand(11, 52).positionOffsets.x, undefined);
+  ev = fGrand(11, 52).offsetEvents?.y?.get(0);
+  assert.deepEqual([ev?.anchored, ev?.time.duration], [true, 60000]);
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 93, -1, 31, 93, -1, 52, 113, -1, 0, 0], [88, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(efGrand(31, 52).positionOffsets.y?.[0], 88);
+  ev = efGrand(31, 52).offsetEvents?.y?.get(0);
+  assert.equal(ev?.anchored, true);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 52, 113, -1, 0, 3]),
+    0,
+  );
+  assert.equal(fGrand(11, 52).offsetEvents?.y?.has(0), false, '113.3 clears slot event');
+  assert.equal(fGrand(11, 52).positionOffsets.y?.[0], 77, '113.3 preserves settled offset');
+
+  // 115.1 frame_action_ch start and 115.2 end on a nested story-front grandchild.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 52, 115, 1], [2]),
+    0,
+  );
+  assert.equal(fGrand(11, 52).frameActionChannelCount, 2);
+  assert.equal(
+    await cmd(
+      player,
+      [38, 2, -1, 10, 93, -1, 11, 93, -1, 52, 115, -1, 0, 1],
+      [500, 'grand_tick', 'extra'],
+    ),
+    0,
+  );
+  const faKey = '38.2.-1.10.93.-1.11.93.-1.52.115.-1.0';
+  const fa = player.frameActions.get(faKey);
+  assert.ok(fa);
+  assert.deepEqual([fa.command, fa.endTime, fa.args, fa.realTime], ['grand_tick', 500, ['extra'], false]);
+  const cbBefore = calls.frameCallbacks.length;
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 52, 115, -1, 0, 2]),
+    0,
+  );
+  assert.equal(player.frameActions.has(faKey), false, '115.2 nested end removes action');
+  assert.equal(calls.frameCallbacks.length, cbBefore + 1, '115.2 nested end invokes VM callback');
+  assert.equal(calls.frameCallbacks.at(-1)?.[1], 'grand_tick');
+
+  // 132/133/134 number create/value/params on story-back and EXCALL-back grandchildren.
+  assert.equal(
+    await cmd(player, [37, 2, -1, 20, 93, -1, 21, 93, -1, 51, 132], ['num_b', 1, 11, 22]),
+    0,
+  );
+  const bNum = bGrand(21, 51);
+  assert.equal(bNum.type, 5);
+  assert.equal(bNum.name, 'num_b');
+  assert.equal(bNum.number.value, 0);
+  assert.equal(bNum.frames.length, 1);
+  assert.equal(calls.numberGraphics.at(-1), 'num_b');
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 21, 93, -1, 51, 133], [42]), 0);
+  assert.equal(bNum.number.value, 42);
+  assert.equal(
+    await cmd(player, [37, 2, -1, 20, 93, -1, 21, 93, -1, 51, 134], [5, 1, 1, 0, 2, 3]),
+    0,
+  );
+  assert.deepEqual(
+    [
+      bNum.number.ketaMax,
+      bNum.number.dispZero,
+      bNum.number.dispSign,
+      bNum.number.tumeruSign,
+      bNum.number.spaceMod,
+      bNum.number.space,
+    ],
+    [5, 1, 1, 0, 2, 3],
+  );
+  assert.equal(
+    await cmd(player, [65, 2, 2, -1, 40, 93, -1, 42, 93, -1, 53, 132], ['num_eb', 1, 33, 44]),
+    0,
+  );
+  const ebNum = ebGrand(42, 53);
+  assert.equal(ebNum.type, 5);
+  assert.equal(ebNum.name, 'num_eb');
+  assert.equal(ebNum.number.value, 0);
+  assert.equal(ebNum.frames.length, 1);
+  assert.equal(calls.numberGraphics.at(-1), 'num_eb');
+  assert.equal(await cmd(player, [65, 2, 2, -1, 40, 93, -1, 42, 93, -1, 53, 133], [43]), 0);
+  assert.equal(ebNum.number.value, 43);
+  assert.equal(
+    await cmd(player, [65, 2, 2, -1, 40, 93, -1, 42, 93, -1, 53, 134], [6, 0, 1, 1, 0, 4]),
+    0,
+  );
+  assert.deepEqual(
+    [
+      ebNum.number.ketaMax,
+      ebNum.number.dispZero,
+      ebNum.number.dispSign,
+      ebNum.number.tumeruSign,
+      ebNum.number.spaceMod,
+      ebNum.number.space,
+    ],
+    [6, 0, 1, 1, 0, 4],
+  );
+
+  // 161 nested set_source_clip on a story-front grandchild.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 52, 161], [1, 10, 20, 30, 40]),
+    0,
+  );
+  assert.equal(fGrand(11, 52).sourceClipEnabled, true);
+  assert.deepEqual(fGrand(11, 52).sourceClipBounds, [10, 20, 30, 40]);
+
+  // 16777216 load_gan and 16777217 start_gan nested aliases on EXCALL grandchildren.
+  assert.equal(
+    await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 52, 16777216], ['alias1.gan']),
+    0,
+  );
+  assert.equal(efGrand(31, 52).gan.file, 'alias1.gan');
+  assert.equal(
+    await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 52, 16777217], [3.9, 1, 1]),
+    0,
+  );
+  let gan = efGrand(31, 52).gan;
+  assert.equal(gan.file, 'alias1.gan');
+  assert.deepEqual([gan.sequence, gan.loop, gan.real], [3, true, true]);
+  assert.ok(Number.isFinite(gan.started));
+  assert.equal(
+    await cmd(player, [65, -1, 1, 2, 2, -1, 40, 93, -1, 42, 93, -1, 53, 16777216], ['alias2.gan']),
+    0,
+  );
+  assert.equal(ebGrand(42, 53).gan.file, 'alias2.gan');
+  assert.equal(
+    await cmd(player, [65, -1, 1, 2, 2, -1, 40, 93, -1, 42, 93, -1, 53, 16777217], [4, 0, 1]),
+    0,
+  );
+  gan = ebGrand(42, 53).gan;
+  assert.equal(gan.file, 'alias2.gan');
+  assert.deepEqual([gan.sequence, gan.loop, gan.real], [4, false, true]);
+  assert.equal(
+    await cmd(
+      player,
+      [65, -1, 1, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 52, 16777216],
+      ['alias3.gan'],
+    ),
+    0,
+  );
+  assert.equal(efGrand(31, 52).gan.file, 'alias3.gan');
+  assert.equal(
+    await cmd(
+      player,
+      [65, -1, 1, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 52, 16777217],
+      [5, 1, 0],
+    ),
+    0,
+  );
+  gan = efGrand(31, 52).gan;
+  assert.equal(gan.file, 'alias3.gan');
+  assert.deepEqual([gan.sequence, gan.loop, gan.real], [5, true, false]);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 52, 16777216], ['story52.gan']),
+    0,
+  );
+
+  // 175 nested set_button_alpha_test aliases store raw int arguments.
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 52, 175], [321]), 0);
+  assert.equal(fGrand(11, 52).alphaTest, 321);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 52, 176]), 321);
+  assert.equal(
+    await cmd(player, [49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 52, 175], [654]),
+    0,
+  );
+  assert.equal(fGrand(11, 52).alphaTest, 654);
+
+  // 25 nested height query returns frame height and rejects the >=2 arg overload.
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 50, 25], [2]), 202);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 50, 25]), 200);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 50, 25], [1, 9]), 0);
+
+  // 91.1 all_eve wait aliases and 91.0 nested all_eve end.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 15, 51, 0], [200, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 15, 72, 0], [180, 60000, 0, 0]),
+    0,
+  );
+  d = calls.delay.length;
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 15, 91, 1]), 0);
+  assert.equal(calls.delay.length, d + 1, 'nested 91.1 delayed');
+  assert.equal(f(15).x, 200);
+  assert.equal(f(15).horizontalMotion, undefined);
+  assert.equal(f(15).positionEvents, undefined);
+  assert.equal(f(15).opacity, undefined);
+  assert.equal(f(15).intEvents.size, 0);
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 51, 0], [210, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 72, 0], [150, 60000, 0, 0]),
+    0,
+  );
+  d = calls.delay.length;
+  assert.equal(await cmd(player, [65, 1, 2, -1, 30, 91, 1]), 0);
+  assert.equal(calls.delay.length, d + 1, 'EXCALL 91.1 delayed');
+  assert.equal(exFront(30).x, 210);
+  assert.equal(exFront(30).horizontalMotion, undefined);
+  assert.equal(exFront(30).opacity, undefined);
+  assert.equal(exFront(30).intEvents.size, 0);
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 51, 0], [220, 60000, 0, 0]),
+    0,
+  );
+  d = calls.delay.length;
+  assert.equal(await cmd(player, [65, -1, 1, 1, 2, -1, 30, 91, 1]), 0);
+  assert.equal(calls.delay.length, d + 1, 'EXCALL alias 91.1 delayed');
+  assert.equal(exFront(30).x, 220);
+  assert.equal(exFront(30).horizontalMotion, undefined);
+  assert.equal(exFront(30).intEvents.size, 0);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 50, 51, 0], [140, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 50, 72, 0], [190, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 50, 83, 0], [170, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 50, 91, 0]), 0);
+  assert.equal(fGrand(11, 50).x, 140);
+  assert.equal(fGrand(11, 50).positionEvents, undefined);
+  assert.equal(fGrand(11, 50).opacity, undefined);
+  assert.equal(fGrand(11, 50).intEvents.size, 0);
+
+  // 170 nested capture/loose-graphic object creation on an EXCALL child.
+  assert.equal(
+    await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 37, 170], [12, 1, 30, 40]),
+    0,
+  );
+  const captured = ef(37);
+  assert.equal(captured.type, 11);
+  assert.equal(captured.name, '0000000012.bmp');
+  assert.equal(captured.frames.length, 1);
+  assert.equal(captured.frames[0].width, 10);
+  assert.deepEqual([captured.x, captured.y, captured.visible], [30, 40, true]);
+
+  // Cross-subsystem: audio checkpoint and save/restore preserve nested story state;
+  // the load-time EXCALL partition reinit drops EXCALL objects as natively required.
+  assert.equal(await cmd(player, [42, 1], ['w2l1s6_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 'w2l1s6_bgm');
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 'w2l1s6_bgm');
+  fGrand(11, 51).text.outlineColor = 1;
+  bGrand(21, 51).number.value = 999;
+  bGrand(21, 51).number.ketaMax = 99;
+  fGrand(11, 52).alphaTest = 1;
+  fGrand(11, 52).gan.file = 'mutated.gan';
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(fGrand(11, 51).text.outlineColor, 333, 'nested 104 outline restored');
+  assert.equal(bGrand(21, 51).number.value, 42, 'nested 133 value restored');
+  assert.equal(bGrand(21, 51).number.ketaMax, 5, 'nested 134 keta restored');
+  assert.equal(fGrand(11, 52).alphaTest, 654, 'nested 175 alphaTest restored');
+  assert.equal(fGrand(11, 52).gan.file, 'story52.gan', 'nested gan restored');
+});
