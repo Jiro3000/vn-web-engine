@@ -3614,3 +3614,368 @@ test('global flag banks 26/28/31 clear and elements compose through real VM/rout
     assert.equal(display.windowIndex, 1);
   });
 });
+
+// --- Wave 2 lane 4 slice 8: cur_call slot 8-11 string ops, K element len,
+// declared strlist element properties, global flag/strlist properties and
+// wait_wipe key_wait_mode routing -------------------------------------------
+
+test('cur_call slot 8-11 string ops, K element len, global flag/strlist properties and wait_wipe key_wait_mode compose through real VM/router/player/display/audio/persistence state (cmd:83.2097152008.3 cmd:83.2097152008.4 cmd:83.2097152008.6 cmd:83.2097152009.1 cmd:83.2097152009.12 cmd:83.2097152009.6 cmd:83.2097152010.2 cmd:83.2097152011.1 cmd:83.2097152008.-1.*.3 cmd:83.1.-1.*.5 cmd:83.2097152000.10 cmd:83.2097152000.2 cmd:83.2097152001.1 cmd:83.2097152002.1 cmd:83.2097152004.10 cmd:83.2097152006.10 cmd:34.-1.*.2 cmd:28.10 prop:25.-1.* prop:30.-1.* prop:34.-1.* prop:35.-1.* prop:83.0.-1.* prop:83.1.-1.* prop:83.2097152006.-1.* prop:83.2097152010.-1.* prop:83.2097152022)', async () => {
+  const {player, display, audio, cmd} = makeHarness({'CALL_FLAG.CNT': '50'});
+  const effects = [];
+  audio.effectStart = (channel, name) => effects.push([channel, name]);
+
+  await withLocalStorage(async (store) => {
+    const strings = [
+      'AbCdEf',
+      'ÄÖÜABC',
+      '-42x',
+      'Hello World',
+      'abcABC',
+      'ÄÖÜXYZ',
+      'MiXeD',
+      'zzAbCzz',
+      'HelloWorld',
+      'slot22-value',
+      'あa😀',
+      'Bc',
+      'WORLD',
+      'abc',
+      'KZero',
+      'KOOB',
+      'Root34',
+      'MZero',
+      'MOOB',
+      'OOB',
+      'slot10-two',
+    ];
+    const at = (value) => {
+      const index = strings.indexOf(value);
+      assert.notEqual(index, -1, `missing test string ${value}`);
+      return index;
+    };
+
+    const b = lane5Builder();
+    let nextSlot = 0;
+    const slot = () => nextSlot++;
+    // Declared slot indices 0..22 are string scalars (form 20). Slot 8 drives
+    // the scalar string commands, while slot 22 exercises the scalar property.
+    b.declSlots(Array.from({length: 23}, () => 20));
+
+    // Slot 8 scalar string ops: mid (2008.3), right (2008.4), cnt (2008.6).
+    b.assignStr([83, 2097152008], at('AbCdEf'));
+    const s8Mid = slot();
+    b.execInto(
+      s8Mid,
+      [83, 2097152008, 3],
+      [...lane4PushInt(2), ...lane4PushInt(3)],
+      [10, 10],
+      20,
+    );
+    const s8Right = slot();
+    b.execInto(s8Right, [83, 2097152008, 4], lane4PushInt(3), [10], 20);
+    const s8Cnt = slot();
+    b.execInto(s8Cnt, [83, 2097152008, 6], [], [], 10);
+
+    // Slot 9 scalar string ops: lower (2009.1), cnt (2009.6), toInt (2009.12).
+    b.assignStr([83, 2097152009], at('ÄÖÜABC'));
+    const s9Lower = slot();
+    b.execInto(s9Lower, [83, 2097152009, 1], [], [], 20);
+    const s9Cnt = slot();
+    b.execInto(s9Cnt, [83, 2097152009, 6], [], [], 10);
+    b.assignStr([83, 2097152009], at('-42x'));
+    const s9ToInt = slot();
+    b.execInto(s9ToInt, [83, 2097152009, 12], [], [], 10);
+
+    // Slot 10 left (2010.2) and slot 11 lower (2011.1).
+    b.assignStr([83, 2097152010], at('Hello World'));
+    const s10Left = slot();
+    b.execInto(s10Left, [83, 2097152010, 2], lane4PushInt(3), [10], 20);
+    b.assignStr([83, 2097152011], at('AbCdEf'));
+    const s11Lower = slot();
+    b.execInto(s11Lower, [83, 2097152011, 1], [], [], 20);
+
+    // Slots 0/1/2/4/6: find, left-and-lower direct declared string paths.
+    b.assignStr([83, 2097152000], at('abcABC'));
+    const s0Find = slot();
+    b.execInto(s0Find, [83, 2097152000, 10], lane4PushStr(at('Bc')), [20], 10);
+    const s0Left = slot();
+    b.execInto(s0Left, [83, 2097152000, 2], lane4PushInt(4), [10], 20);
+    b.assignStr([83, 2097152001], at('ÄÖÜXYZ'));
+    const s1Lower = slot();
+    b.execInto(s1Lower, [83, 2097152001, 1], [], [], 20);
+    b.assignStr([83, 2097152002], at('MiXeD'));
+    const s2Lower = slot();
+    b.execInto(s2Lower, [83, 2097152002, 1], [], [], 20);
+    b.assignStr([83, 2097152004], at('zzAbCzz'));
+    const s4Find = slot();
+    b.execInto(s4Find, [83, 2097152004, 10], lane4PushStr(at('abc')), [20], 10);
+    b.assignStr([83, 2097152006], at('HelloWorld'));
+    const s6Find = slot();
+    b.execInto(s6Find, [83, 2097152006, 10], lane4PushStr(at('WORLD')), [20], 10);
+
+    // prop:83.2097152022 declared scalar string default and round-trip.
+    const s22Default = slot();
+    b.readInto(s22Default, [83, 2097152022], 20);
+    b.assignStr([83, 2097152022], at('slot22-value'));
+    const s22Value = slot();
+    b.readInto(s22Value, [83, 2097152022], 20);
+
+    // cmd:83.1.-1.*.5 cur_call.K element str.len weighted display columns.
+    b.assignStr([83, 1, -1, 0], at('あa😀'));
+    const sKLen = slot();
+    b.execInto(sKLen, [83, 1, -1, 0, 5], [], [], 10);
+
+    // cmd:28.10 clears only the root-28 bank while roots 27 and 29 survive.
+    b.assignInt([28, -1, 0], 281);
+    b.assignInt([28, -1, 1], 282);
+    b.assignInt([27, -1, 0], 271);
+    b.assignInt([29, -1, 0], 291);
+    b.execVoid([28, 10]);
+    const s28a = slot();
+    b.readInto(s28a, [28, -1, 0]);
+    const s28b = slot();
+    b.readInto(s28b, [28, -1, 1]);
+    const s27 = slot();
+    b.readInto(s27, [27, -1, 0]);
+    const s29 = slot();
+    b.readInto(s29, [29, -1, 0]);
+
+    // prop:25.-1.* A bank element round-trip and FLAG.CNT bounds.
+    b.assignInt([25, -1, 600], 111);
+    const s25 = slot();
+    b.readInto(s25, [25, -1, 600]);
+    b.assignInt([25, -1, 1000], 555);
+    const s25Oob = slot();
+    b.readInto(s25Oob, [25, -1, 1000]);
+    const s25Neg = slot();
+    b.readInto(s25Neg, [25, -1, -1]);
+
+    // prop:30.-1.* F bank element round-trip, OOB bound and EXCALL alias.
+    b.assignInt([30, -1, 0], 222);
+    const s30 = slot();
+    b.readInto(s30, [30, -1, 0]);
+    b.assignInt([30, -1, 1000], 666);
+    const s30Oob = slot();
+    b.readInto(s30Oob, [30, -1, 1000]);
+    b.assignInt([65, -1, 0, 7, -1, 1], 333);
+    const s30Alias = slot();
+    b.readInto(s30Alias, [30, -1, 1]);
+    const s30AliasRead = slot();
+    b.readInto(s30AliasRead, [65, -1, 0, 7, -1, 1]);
+
+    // prop:34.-1.* S strlist bounds, prop:35.-1.* M strlist bounds and
+    // cmd:34.-1.*.2 strlist element str.left.
+    b.assignStr([34, -1, 0], at('Root34'));
+    const s34 = slot();
+    b.readInto(s34, [34, -1, 0], 20);
+    b.assignStr([34, -1, 1000], at('OOB'));
+    const s34Oob = slot();
+    b.readInto(s34Oob, [34, -1, 1000], 20);
+    const s34Left = slot();
+    b.execInto(s34Left, [34, -1, 0, 2], lane4PushInt(3), [10], 20);
+    b.assignStr([35, -1, 0], at('MZero'));
+    const s35 = slot();
+    b.readInto(s35, [35, -1, 0], 20);
+    b.assignStr([35, -1, 1000], at('MOOB'));
+    const s35Oob = slot();
+    b.readInto(s35Oob, [35, -1, 1000], 20);
+
+    // prop:83.0.-1.* cur_call.L and prop:83.1.-1.* cur_call.K default bounds.
+    b.assignInt([83, 0, -1, 0], 101);
+    b.assignInt([83, 0, -1, 1], 202);
+    const sL0 = slot();
+    b.readInto(sL0, [83, 0, -1, 0]);
+    const sL1 = slot();
+    b.readInto(sL1, [83, 0, -1, 1]);
+    b.assignInt([83, 0, -1, 50], 999);
+    const sLOob = slot();
+    b.readInto(sLOob, [83, 0, -1, 50]);
+    b.assignStr([83, 1, -1, 1], at('KZero'));
+    const sK1 = slot();
+    b.readInto(sK1, [83, 1, -1, 1], 20);
+    b.assignStr([83, 1, -1, 50], at('KOOB'));
+    const sKOob = slot();
+    b.readInto(sKOob, [83, 1, -1, 50], 20);
+
+    // Compose VM results with player gallery/namae persistence, audio
+    // playback, world allocation and display window selection.
+    b.copyProp([32, -1, 0], [25, -1, s9ToInt], 10);
+    b.copyProp([32, -1, 1], [25, -1, s8Cnt], 10);
+    b.copyProp([106, -1, 0], [25, -1, s8Mid], 20);
+    b.copyProp([106, -1, 1], [25, -1, s0Left], 20);
+    lane6ArgFromProp(b, [45, 5], [25, -1, s8Mid], 20);
+    b.execVoid([38, 8, 1], [], []);
+    b.execVoid([8], lane4PushInt(1), [10]);
+    b.code.push(0x16);
+
+    const {vm} = lane5RunVm(player, b.code, strings);
+    await vm.run('main', 0);
+    const got = (index) => vm.globals.get(b.out(index));
+
+    assert.equal(got(s8Mid), 'CdE');
+    assert.equal(got(s8Right), 'dEf');
+    assert.equal(got(s8Cnt), 6);
+    assert.equal(got(s9Lower), 'ÄÖÜabc', 'slot9 lower folds ASCII only');
+    assert.equal(got(s9Cnt), 6);
+    assert.equal(got(s9ToInt), -42, 'slot9 toInt keeps the minus sign');
+    assert.equal(got(s10Left), 'Hel');
+    assert.equal(got(s11Lower), 'abcdef');
+    assert.equal(got(s0Find), 1);
+    assert.equal(got(s0Left), 'abcA');
+    assert.equal(got(s1Lower), 'ÄÖÜxyz');
+    assert.equal(got(s2Lower), 'mixed');
+    assert.equal(got(s4Find), 2);
+    assert.equal(got(s6Find), 5);
+    assert.equal(got(s22Default), '');
+    assert.equal(got(s22Value), 'slot22-value');
+    assert.equal(got(sKLen), 7, 'K element str.len weights fullwidth 2 and astral 2+2');
+    assert.equal(got(s28a), 0);
+    assert.equal(got(s28b), 0);
+    assert.equal(got(s27), 271);
+    assert.equal(got(s29), 291);
+    assert.equal(got(s25), 111);
+    assert.equal(got(s25Oob), 0, 'root25 element at FLAG.CNT is out of bounds');
+    assert.equal(got(s25Neg), 0);
+    assert.equal(got(s30), 222);
+    assert.equal(got(s30Oob), 0, 'root30 element at FLAG.CNT is out of bounds');
+    assert.equal(got(s30Alias), 333, 'EXCALL f alias stores into story F bank');
+    assert.equal(got(s30AliasRead), 333);
+    assert.equal(got(s34), 'Root34');
+    assert.equal(got(s34Oob), '', 'root34 strlist element at FLAG.CNT is empty');
+    assert.equal(got(s34Left), 'Roo');
+    assert.equal(got(s35), 'MZero');
+    assert.equal(got(s35Oob), '', 'root35 strlist element at GLOBAL_FLAG.CNT is empty');
+    assert.equal(got(sL0), 101);
+    assert.equal(got(sL1), 202);
+    assert.equal(got(sLOob), 0, 'L element at CALL_FLAG.CNT is out of bounds');
+    assert.equal(got(sK1), 'KZero');
+    assert.equal(got(sKOob), '', 'K element at CALL_FLAG.CNT is empty');
+
+    assert.equal(player.galleryFlags.get(0), -42);
+    assert.equal(player.galleryFlags.get(1), 6);
+    const storedGallery = new Map(JSON.parse(store.get('w2-lane4-vm-router:gallery')));
+    assert.equal(storedGallery.get(0), -42);
+    assert.equal(storedGallery.get(1), 6);
+    assert.equal(player.property([106, -1, 0]), 'CdE');
+    assert.equal(player.property([106, -1, 1]), 'abcA');
+    assert.deepEqual(effects, [['se', 'CdE']]);
+    assert.equal(player.worldsByPage.get(38).length, 1);
+    assert.equal(display.windowIndex, 1);
+
+    // Real router/player commands consume the same VM-computed state.
+    assert.equal(await cmd([45, 1], [got(s8Cnt)]), 0);
+    assert.equal(audio.channelLevel('se'), 6);
+    assert.deepEqual(await cmd([108], ['％Ａ']), [106, 0]);
+    assert.deepEqual(await cmd([108], ['％Ｂ']), [106, 1]);
+
+    // Second VM run declares slot 6/8/10 as 4-entry strlists for the declared
+    // element property and element string-command paths.
+    const strings2 = ['six-one', 'AbCdEf', 'OOB', 'slot10-two'];
+    const at2 = (value) => {
+      const index = strings2.indexOf(value);
+      assert.notEqual(index, -1, `missing test string ${value}`);
+      return index;
+    };
+    const b2 = lane5Builder();
+    let nextSlot2 = 0;
+    const slot2 = () => nextSlot2++;
+    const forms2 = Array.from({length: 11}, (_, index) =>
+      index === 6 || index === 8 || index === 10 ? 21 : 10,
+    );
+    b2.declSlots(forms2, {6: 4, 8: 4, 10: 4});
+
+    // prop:83.2097152006.-1.* declared slot6 strlist element bounds.
+    b2.assignStr([83, 2097152006, -1, 1], at2('six-one'));
+    const s6Elem = slot2();
+    b2.readInto(s6Elem, [83, 2097152006, -1, 1], 20);
+    b2.assignStr([83, 2097152006, -1, 4], at2('OOB'));
+    const s6Oob = slot2();
+    b2.readInto(s6Oob, [83, 2097152006, -1, 4], 20);
+    const s6Neg = slot2();
+    b2.readInto(s6Neg, [83, 2097152006, -1, -1], 20);
+
+    // cmd:83.2097152008.-1.*.3 declared slot8 strlist element str.mid(1,3).
+    b2.assignStr([83, 2097152008, -1, 1], at2('AbCdEf'));
+    const s8ElemMid = slot2();
+    b2.execInto(
+      s8ElemMid,
+      [83, 2097152008, -1, 1, 3],
+      [...lane4PushInt(1), ...lane4PushInt(3)],
+      [10, 10],
+      20,
+    );
+
+    // prop:83.2097152010.-1.* declared slot10 strlist element bounds.
+    b2.assignStr([83, 2097152010, -1, 2], at2('slot10-two'));
+    const s10Elem = slot2();
+    b2.readInto(s10Elem, [83, 2097152010, -1, 2], 20);
+    b2.assignStr([83, 2097152010, -1, 4], at2('OOB'));
+    const s10Oob = slot2();
+    b2.readInto(s10Oob, [83, 2097152010, -1, 4], 20);
+
+    b2.copyProp([106, -1, 2], [25, -1, s8ElemMid], 20);
+    lane6ArgFromProp(b2, [45, 5], [25, -1, s8ElemMid], 20);
+    b2.code.push(0x16);
+
+    const {vm: vm2} = lane5RunVm(player, b2.code, strings2);
+    await vm2.run('main', 0);
+    const got2 = (index) => vm2.globals.get(b2.out(index));
+
+    assert.equal(got2(s6Elem), 'six-one');
+    assert.equal(got2(s6Oob), '');
+    assert.equal(got2(s6Neg), '');
+    assert.equal(got2(s8ElemMid), 'bCd');
+    assert.equal(got2(s10Elem), 'slot10-two');
+    assert.equal(got2(s10Oob), '');
+    assert.equal(player.property([106, -1, 2]), 'bCd');
+    assert.deepEqual(effects, [
+      ['se', 'CdE'],
+      ['se', 'bCd'],
+    ]);
+    assert.deepEqual(await cmd([108], ['％Ｃ']), [106, 2]);
+    assert.equal(new Map(JSON.parse(store.get('w2-lane4-vm-router:gallery'))).get(1), 6);
+  });
+});
+
+test('cmd:103 wait_wipe key_wait_mode overrides the pending wipe skip state through real router/player/wipe-pipeline state (cmd:103)', async () => {
+  const {player, cmd} = makeHarness();
+  player.wipeKeyWaitMode = -1;
+  player.options = new Map([['SKIP_WIPE_ANIME_ONOFF', true]]);
+
+  // A background global.wipe(7) owned by the router tracks pendingWipe.
+  for (const [mode, option, expectedSkip, expectedDuration] of [
+    [0, true, false, 500],
+    [1, false, true, 500],
+  ]) {
+    player.options.set('SKIP_WIPE_ANIME_ONOFF', option);
+    let release;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    const wipeCalls = [];
+    player.wipe = async (ms, spec, speedMode, range, startTime) => {
+      wipeCalls.push({ms, speedMode, range, startTime});
+      await pending;
+    };
+    assert.equal(await cmd([7], [450, 0], [1, 8]), 0);
+    assert.ok(player.pendingWipe, 'background wipe is tracked as pendingWipe');
+    assert.deepEqual(wipeCalls, [
+      {
+        ms: 450,
+        speedMode: 0,
+        range: {startOrder: 0, endOrder: 0, startLayer: -2147483648, endLayer: 2147483647},
+        startTime: 0,
+      },
+    ]);
+
+    const waiting = cmd([103], [mode], [0]);
+    await Promise.resolve();
+    assert.equal(player.wipeKeyWaitMode, mode);
+    assert.equal(player.canSkipWipe(), expectedSkip, `wait_wipe mode ${mode}`);
+    assert.equal(player.wipeDuration(500), expectedDuration);
+    release();
+    assert.equal(await waiting, 0);
+    assert.equal(player.pendingWipe, undefined);
+    assert.equal(player.wipeKeyWaitMode, -1, 'wait_wipe restores the previous mode');
+  }
+});

@@ -1085,4 +1085,158 @@ export const W2_LANE4_MUTANTS = [
     replacement:
       '          if (digit < 0 || digit > 9) break;\n          acc = (Math.imul(acc, 100) + digit) | 0;\n          i++;',
   },
+
+  // --- Wave 2 lane 4 slice 8: cur_call slot 8-11 scalar/element ops,
+  // global flag/strlist element properties and wait_wipe mode ----------------
+  {
+    id: 'w2l4s8.curcall-slot8-mid-start-zero',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152008.3 declared slot8 str.mid must preserve a positive start offset, not clamp it to zero',
+    target: 'const clampedStart = Math.max(0, rawStart);',
+    replacement: 'const clampedStart = Math.min(0, rawStart);',
+  },
+  {
+    id: 'w2l4s8.curcall-slot8-right-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152008.4 declared slot8 str.right must take the final arg0 code units, not start one unit later',
+    target:
+      'const pos = Math.max(0, Math.min(receiver.length, (receiver.length - arg0) | 0));',
+    replacement:
+      'const pos = Math.max(0, Math.min(receiver.length, (receiver.length - arg0 + 1) | 0));',
+  },
+  {
+    id: 'w2l4s8.curcall-slot8-cnt-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152008.6 declared slot8 str.cnt must return the UTF-16 code-unit count, not count plus one',
+    target:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length;',
+    replacement:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length + 1;',
+  },
+  {
+    id: 'w2l4s8.curcall-slot9-lower-unicode',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152009.1 declared slot9 str.lower must fold ASCII uppercase only, not lowercase non-ASCII characters',
+    target: '        return foldAscii(receiver);',
+    replacement: '        return receiver.toLowerCase();',
+  },
+  {
+    id: 'w2l4s8.curcall-slot9-toint-sign-dropped',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152009.12 declared slot9 str.toInt must apply the leading minus sign, not drop the sign',
+    target: 'return Math.imul(acc, sign);',
+    replacement: 'return acc;',
+  },
+  {
+    id: 'w2l4s8.curcall-slot9-cnt-off-by-two',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152009.6 declared slot9 str.cnt must return the UTF-16 code-unit count, not count plus two',
+    target:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length;',
+    replacement:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length + 2;',
+  },
+  {
+    id: 'w2l4s8.curcall-slot10-left-off-by-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152010.2 declared slot10 str.left must take the first arg0 code units, not arg0 plus one',
+    target:
+      '        return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0)));',
+    replacement:
+      '        return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0 + 1)));',
+  },
+  {
+    id: 'w2l4s8.curcall-slot11-lower-dropped',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152011.1 declared slot11 str.lower must fold ASCII uppercase to lowercase, not return the receiver unchanged',
+    target: '        return foldAscii(receiver);',
+    replacement: '        return receiver;',
+  },
+  {
+    id: 'w2l4s8.prop25-element-bound-inclusive',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'prop:25.-1.* root 25 A flag bank element at index FLAG.CNT must be out of bounds, not accepted for writes and reads',
+    target: '      if (size !== undefined && (idx < 0 || idx >= size)) {',
+    replacement: '      if (size !== undefined && (idx < 0 || idx > size)) {',
+  },
+  {
+    id: 'w2l4s8.prop30-list-size-dropped',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'prop:30.-1.* root 30 F flag bank elements must remain bounded by FLAG.CNT through the list-size root range',
+    target:
+      '    if (receiver.length === 1) {\n      const r = receiver[0]!;\n      if (r >= 25 && r <= 30) return this.flagCount;\n      if (r === 31 || r === 32) return this.globalFlagCount;\n      if (r === 34) return this.flagCount;',
+    replacement:
+      '    if (receiver.length === 1) {\n      const r = receiver[0]!;\n      if (r >= 25 && r <= 29) return this.flagCount;\n      if (r === 31 || r === 32) return this.globalFlagCount;\n      if (r === 34) return this.flagCount;',
+  },
+  {
+    id: 'w2l4s8.prop34-list-size-zero',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'prop:34.-1.* root 34 S strlist elements must be bounded by FLAG.CNT, not collapse to a zero-sized list',
+    target: '      if (r === 34) return this.flagCount;',
+    replacement: '      if (r === 34) return 0;',
+  },
+  {
+    id: 'w2l4s8.prop83-l-list-size-zero',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'prop:83.0.-1.* cur_call.L default element count must come from CALL_FLAG.CNT, not collapse to zero',
+    target:
+      '      if (receiver[1] === 0) return frame.callIntListSize ?? this.callFlagCount;',
+    replacement:
+      '      if (receiver[1] === 0) return frame.callIntListSize ?? 0;',
+  },
+  {
+    id: 'w2l4s8.prop83-k-list-size-zero',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'prop:83.1.-1.* cur_call.K default element count must come from CALL_FLAG.CNT, not collapse to zero',
+    target:
+      '      if (receiver[1] === 1) return frame.callStrListSize ?? this.callFlagCount;',
+    replacement:
+      '      if (receiver[1] === 1) return frame.callStrListSize ?? 0;',
+  },
+  {
+    id: 'w2l4s8.prop83-slot6-strlist-declkey-shift',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'prop:83.2097152006.-1.* declared slot6 strlist element bounds must resolve declaration index 6, not the previous slot',
+    target:
+      'const declKey = [...frame.declarations.keys()][elementIndex(receiver[1]!)];',
+    replacement:
+      'const declKey = [...frame.declarations.keys()][elementIndex(receiver[1]!) - 1];',
+  },
+  {
+    id: 'w2l4s8.wait-wipe-mode0-skip-inverted',
+    file: 'src/engines/siglus/wipe-pipeline.ts',
+    area: AREA,
+    description:
+      'cmd:103 wait_wipe key_wait_mode 0 must force the pending wipe skip flag off even when SKIP_WIPE_ANIME_ONOFF is enabled',
+    target: '  if (state.wipeKeyWaitMode === 0) return false;',
+    replacement: '  if (state.wipeKeyWaitMode === 0) return true;',
+  },
 ];
