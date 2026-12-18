@@ -1238,4 +1238,212 @@ export const W2_LANE2_MUTANTS = [
       "    const name = this.game.config.get(`SE.${String(id).padStart(3, '0')}`)?.split('\"')[1];",
     replacement: "    const name = this.game.config.get(`SE.${String(id)}`)?.split('\"')[1];",
   },
+
+  // --- Wave 2 Slice 7/8: SELBTN / SEL_SAVE.CNT / SHAKE.NNN gameexe keys ---
+  {
+    id: 'w2l2s7.gameexe-sel-save-cnt',
+    file: 'src/engines/siglus/player.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SEL_SAVE.CNT bounds the selection checkpoint history to the configured count',
+    target: "const count = this.saveCount('SEL_SAVE.CNT', 1, 100, 1);",
+    replacement: "const count = this.saveCount('SEL_SAVE.CNT', 1, 100, 1) + 1;",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-cnt',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.CNT template slots resolve zero-padded SELBTN.NNN.* keys for NNN 000/001',
+    target: "const prefix = `SELBTN.${String(Math.max(0, templateNo | 0)).padStart(3, '0')}.`;",
+    replacement:
+      "const prefix = `SELBTN.${String(Math.max(0, templateNo | 0)).padStart(2, '0')}.`;",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-align',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.ALIGN x/y alignment offsets choice columns and rows',
+    target: "const [alignX, alignY] = pair('ALIGN', [0, 0]);",
+    replacement: "const [alignY, alignX] = pair('ALIGN', [0, 0]);",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-back-file',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.BACK_FILE extracts the quoted backdrop G00 name for selection rendering',
+    target:
+      "const backFile = backFileRaw?.split('\"')[1] ?? backFileRaw?.trim() ?? '';",
+    replacement: "const backFile = backFileRaw?.trim() ?? '';",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-base-file',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.BASE_FILE extracts the quoted base G00 name for choice cuts',
+    target: "const baseFile = config.get(prefix + 'BASE_FILE')?.split('\"')[1] ?? '';",
+    replacement: "const baseFile = config.get(prefix + 'BASE_FILE') ?? '';",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-base-pos',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.BASE_POS anchors choice layout and rendered button coordinates',
+    target: "const [baseX, baseY] = pair('BASE_POS', [0, 0]);",
+    replacement: "const [baseY, baseX] = pair('BASE_POS', [0, 0]);",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-btn-action',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.BTN_ACTION selects the BUTTON.ACTION.nnn template index',
+    target: "const btnAction = intOpt('BTN_ACTION', 0);",
+    replacement: "const btnAction = (intOpt('BTN_ACTION', 0) + 1) | 0;",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-close-anime',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.CLOSE_ANIME pair orders close animation type and duration',
+    target: "const closeAnime = pair('CLOSE_ANIME', [1, 500]);",
+    replacement:
+      "const closeAnime = pair('CLOSE_ANIME', [1, 500]).reverse() as [number, number];",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-decide-anime',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.DECIDE_ANIME pair orders decide animation type and duration',
+    target: "const decideAnime = pair('DECIDE_ANIME', [1, 500]);",
+    replacement:
+      "const decideAnime = pair('DECIDE_ANIME', [1, 500]).reverse() as [number, number];",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-max-y-cnt',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.MAX_Y_CNT is the exact per-column row count before wrapping',
+    target: "const maxYCount = intOpt('MAX_Y_CNT', 0);",
+    replacement: "const maxYCount = (intOpt('MAX_Y_CNT', 0) + 1) | 0;",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-moji-align',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.MOJI_ALIGN x/y label alignment maps to text-align and transform',
+    target: "const [textAlignX, textAlignY] = pair('MOJI_ALIGN', [0, 0]);",
+    replacement: "const [textAlignY, textAlignX] = pair('MOJI_ALIGN', [0, 0]);",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-moji-color',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.MOJI_COLOR selects the normal label palette index',
+    target: "const textColor = intOpt('MOJI_COLOR', 0);",
+    replacement: "const textColor = (intOpt('MOJI_COLOR', 0) + 1) | 0;",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-moji-fuchi-color',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.MOJI_FUCHI_COLOR selects the normal label outline cross color',
+    target: "const textFuchiColor = intOpt('MOJI_FUCHI_COLOR', -1);",
+    replacement: "const textFuchiColor = (intOpt('MOJI_FUCHI_COLOR', -1) + 1) | 0;",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-moji-hit-color',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.MOJI_HIT_COLOR selects the hover label palette index',
+    target: "const textHitColor = intOpt('MOJI_HIT_COLOR', 5);",
+    replacement: "const textHitColor = (intOpt('MOJI_HIT_COLOR', 5) + 1) | 0;",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-moji-hit-fuchi-color',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.MOJI_HIT_FUCHI_COLOR selects the hover outline cross color',
+    target: "const textHitFuchiColor = intOpt('MOJI_HIT_FUCHI_COLOR', -1);",
+    replacement: "const textHitFuchiColor = (intOpt('MOJI_HIT_FUCHI_COLOR', -1) + 1) | 0;",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-moji-hit-shadow-color',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.MOJI_HIT_SHADOW_COLOR selects the hover label shadow color',
+    target: "const textHitShadowColor = intOpt('MOJI_HIT_SHADOW_COLOR', -1);",
+    replacement:
+      "const textHitShadowColor = (intOpt('MOJI_HIT_SHADOW_COLOR', -1) + 1) | 0;",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-moji-pos',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.MOJI_POS offsets the positioned label x/y from the frame pivot',
+    target: "const [textX, textY] = pair('MOJI_POS', [0, 0]);",
+    replacement: "const [textY, textX] = pair('MOJI_POS', [0, 0]);",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-moji-shadow-color',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.MOJI_SHADOW_COLOR selects the normal label shadow color',
+    target: "const textShadowColor = intOpt('MOJI_SHADOW_COLOR', -1);",
+    replacement: "const textShadowColor = (intOpt('MOJI_SHADOW_COLOR', -1) + 1) | 0;",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-moji-size',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.MOJI_SIZE uses the first component of the 4-int quad as font size',
+    target: "const fontSize = parseNumbers(config, prefix + 'MOJI_SIZE', [25, 0, 0, 0])[0]!;",
+    replacement:
+      "const fontSize = parseNumbers(config, prefix + 'MOJI_SIZE', [25, 0, 0, 0])[1]!;",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-open-anime',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.OPEN_ANIME pair orders open animation type and duration',
+    target: "const openAnime = pair('OPEN_ANIME', [1, 500]);",
+    replacement:
+      "const openAnime = pair('OPEN_ANIME', [1, 500]).reverse() as [number, number];",
+  },
+  {
+    id: 'w2l2s7.gameexe-selbtn-rep-pos',
+    file: 'src/engines/siglus/selbtn.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SELBTN.NNN.REP_POS row/column step controls choice spacing in layoutSelbtnItems',
+    target: "const [repX, repY] = pair('REP_POS', [0, 0]);",
+    replacement: "const [repY, repX] = pair('REP_POS', [0, 0]);",
+  },
+  {
+    id: 'w2l2s7.gameexe-shake-nnn',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:SHAKE.NNN zero-padded step-pattern keys drive screen 70.9 dispatcher startShakeSteps',
+    target:
+      "const raw = state.game.config.get(`SHAKE.${String(idx).padStart(3, '0')}`) ?? '';",
+    replacement: "const raw = state.game.config.get(`SHAKE.${String(idx)}`) ?? '';",
+  },
 ];

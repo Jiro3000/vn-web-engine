@@ -19,9 +19,15 @@ import {
 import {SiglusAudio} from '../dist/engines/siglus/audio.js';
 import {joypadDirectionState, joypadModeActive, mouseCursorHidden} from '../dist/engines/siglus/cursor-shortcuts.js';
 import {siglusSelectMessageWindow, siglusPrepareFrameActions} from '../dist/engines/siglus/display-message-flow.js';
-import {siglusHistoryLayout, siglusShowHistory} from '../dist/engines/siglus/display-ui.js';
+import {
+  siglusFinishSelectionButtons,
+  siglusHistoryLayout,
+  siglusShowHistory,
+  siglusShowSelectionButtons,
+} from '../dist/engines/siglus/display-ui.js';
 import {loadSiglusCgTable, loadSiglusDatabase} from '../dist/engines/siglus/namae-cgtable.js';
 import {
+  parseButtonActionStates,
   computeWakuButtonOrigin,
   parseChrkoeNotLookName,
   parseDefaultMwndNo,
@@ -35,6 +41,7 @@ import {
   parseSpaceHideObjectIds,
   parseWakuConfig,
 } from '../dist/engines/siglus/mwnd.js';
+import {siglusOverflowSlideAllowed} from '../dist/engines/siglus/display-mwnd.js';
 import {SiglusDisplay} from '../dist/engines/siglus/display.js';
 import {siglusDrawObjects} from '../dist/engines/siglus/display-compositor.js';
 import {siglusCaptureThumbnail} from '../dist/engines/siglus/display-graphics.js';
@@ -479,6 +486,12 @@ class FakeW2El {
     this.tabIndex = -1;
     this.width = 10;
     this.height = 20;
+    this.disabled = false;
+    this.type = '';
+    this.value = '';
+    this.offsetLeft = 0;
+    this.offsetTop = 0;
+    this.animations = [];
   }
   append(...nodes) {
     for (const node of nodes) this.children.push(node);
@@ -514,8 +527,34 @@ class FakeW2El {
       fillRect() {},
     };
   }
-  querySelectorAll() {
-    return [];
+  get firstElementChild() {
+    return this.children[0] ?? null;
+  }
+  querySelectorAll(selector) {
+    const out = [];
+    const visit = (node) => {
+      for (const child of node.children ?? []) {
+        if (selector === 'button' ? child?.tagName === 'BUTTON' : true) out.push(child);
+        visit(child);
+      }
+    };
+    visit(this);
+    return out;
+  }
+  animate(keyframes, options = {}) {
+    const record = {
+      keyframes,
+      options,
+      playState: 'running',
+      cancelled: false,
+    };
+    record.finished = Promise.resolve();
+    record.cancel = () => {
+      record.cancelled = true;
+      record.playState = 'idle';
+    };
+    this.animations.push(record);
+    return record;
   }
   scrollIntoView() {}
   scrollBy() {}
@@ -4079,4 +4118,592 @@ test('w2-lane2-s6 parser.gameexe.extended anchor feeds extended syscom getters: 
   assert.equal(await sys(330, 3), 0, 'extended int index == CNT is out of bounds');
   assert.equal(await sys(331, 0), 'hello', 'extended parser feeds syscom 331 quoted string');
   assert.equal(await sys(331, 1), '', 'unquoted extended string row reads empty');
+});
+
+// --- Wave 2 Slice 7/8: SELBTN / SEL_SAVE.CNT / SHAKE / MWND layer reps ------
+
+function installFakeSiglusDisplayDom(t) {
+  const makeEl = () => ({
+    style: {},
+    dataset: {},
+    classList: {add() {}, remove() {}, toggle() {}},
+    attributes: new Map(),
+    setAttribute(key, value) {
+      this.attributes.set(key, value);
+    },
+    append() {},
+    replaceChildren() {},
+    querySelectorAll: () => [],
+    querySelector: () => null,
+    listeners: [],
+    addEventListener(type, fn, options) {
+      this.listeners.push({type, fn, capture: Boolean(options?.capture)});
+    },
+    removeEventListener() {},
+    focus() {},
+    contains: () => false,
+    getBoundingClientRect: () => ({left: 0, top: 0, width: 1280, height: 720}),
+    getClientRects: () => [],
+    getContext: () => ({
+      clearRect() {},
+      drawImage() {},
+      measureText: () => ({width: 0, alphabeticBaseline: 0}),
+      save() {},
+      restore() {},
+    }),
+    ownerDocument: null,
+  });
+  const fakeWin = {
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: () => ({matches: false, addEventListener() {}, removeEventListener() {}}),
+    innerWidth: 1280,
+    innerHeight: 720,
+    screen: {width: 1920, height: 1080},
+    devicePixelRatio: 1,
+  };
+  const fakeDoc = {
+    createElement: () => {
+      const el = makeEl();
+      el.ownerDocument = fakeDoc;
+      return el;
+    },
+    head: makeEl(),
+    getElementById: () => null,
+    addEventListener() {},
+    removeEventListener() {},
+    defaultView: fakeWin,
+    activeElement: null,
+    hasFocus: () => true,
+    getSelection: () => null,
+    createRange: () => ({
+      selectNode() {},
+      getBoundingClientRect: () => ({top: 0, left: 0, right: 0, bottom: 0}),
+    }),
+  };
+  const previousDoc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const previousWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'document', {configurable: true, value: fakeDoc});
+  Object.defineProperty(globalThis, 'window', {configurable: true, value: fakeWin});
+  t.after(() => {
+    if (previousDoc) Object.defineProperty(globalThis, 'document', previousDoc);
+    else delete globalThis.document;
+    if (previousWin) Object.defineProperty(globalThis, 'window', previousWin);
+    else delete globalThis.window;
+  });
+  return {fakeDoc, fakeWin, makeRoot: () => fakeDoc.createElement('div')};
+}
+
+test('w2-lane2-s7 SELBTN template parsing and layout: gameexe:SELBTN.CNT gameexe:SELBTN.NNN.BASE_FILE gameexe:SELBTN.NNN.BACK_FILE gameexe:SELBTN.NNN.BASE_POS gameexe:SELBTN.NNN.REP_POS gameexe:SELBTN.NNN.ALIGN gameexe:SELBTN.NNN.MAX_Y_CNT gameexe:SELBTN.NNN.MOJI_POS gameexe:SELBTN.NNN.MOJI_ALIGN gameexe:SELBTN.NNN.MOJI_SIZE gameexe:SELBTN.NNN.BTN_ACTION gameexe:SELBTN.NNN.OPEN_ANIME gameexe:SELBTN.NNN.CLOSE_ANIME gameexe:SELBTN.NNN.DECIDE_ANIME', () => {
+  const config = parseGameexe(
+    [
+      '#SELBTN.CNT=2',
+      '#SELBTN.000.BASE_FILE="choicebase"',
+      '#SELBTN.000.BACK_FILE="backimg"',
+      '#SELBTN.000.BASE_POS=100, 200',
+      '#SELBTN.000.REP_POS=4, 20',
+      '#SELBTN.000.ALIGN=1, 2',
+      '#SELBTN.000.MAX_Y_CNT=2',
+      '#SELBTN.000.MOJI_POS=5, 7',
+      '#SELBTN.000.MOJI_ALIGN=1, 2',
+      '#SELBTN.000.MOJI_SIZE=36, 1, 2, 3',
+      '#SELBTN.000.BTN_ACTION=1',
+      '#SELBTN.000.MOJI_COLOR=1',
+      '#SELBTN.000.MOJI_SHADOW_COLOR=2',
+      '#SELBTN.000.MOJI_FUCHI_COLOR=3',
+      '#SELBTN.000.MOJI_HIT_COLOR=4',
+      '#SELBTN.000.MOJI_HIT_SHADOW_COLOR=5',
+      '#SELBTN.000.MOJI_HIT_FUCHI_COLOR=6',
+      '#SELBTN.000.OPEN_ANIME=2, 250',
+      '#SELBTN.000.CLOSE_ANIME=1, 80',
+      '#SELBTN.000.DECIDE_ANIME=2, 100',
+      '#SELBTN.001.BASE_FILE="second"',
+      '#SELBTN.001.BACK_FILE=rawback',
+      '#SELBTN.001.BASE_POS=7, 8',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.equal(config.get('SELBTN.CNT'), '2', 'Gameexe parses SELBTN.CNT container count');
+
+  const template = readSelbtnTemplate(config, 0);
+  assert.equal(template.baseFile, 'choicebase', 'SELBTN.NNN.BASE_FILE quoted name');
+  assert.equal(template.backFile, 'backimg', 'SELBTN.NNN.BACK_FILE quoted name');
+  assert.equal(template.baseX, 100, 'SELBTN.NNN.BASE_POS x');
+  assert.equal(template.baseY, 200, 'SELBTN.NNN.BASE_POS y');
+  assert.equal(template.repX, 4, 'SELBTN.NNN.REP_POS x');
+  assert.equal(template.repY, 20, 'SELBTN.NNN.REP_POS y');
+  assert.equal(template.alignX, 1, 'SELBTN.NNN.ALIGN x');
+  assert.equal(template.alignY, 2, 'SELBTN.NNN.ALIGN y');
+  assert.equal(template.maxYCount, 2, 'SELBTN.NNN.MAX_Y_CNT rows');
+  assert.equal(template.textX, 5, 'SELBTN.NNN.MOJI_POS x');
+  assert.equal(template.textY, 7, 'SELBTN.NNN.MOJI_POS y');
+  assert.equal(template.textAlignX, 1, 'SELBTN.NNN.MOJI_ALIGN x');
+  assert.equal(template.textAlignY, 2, 'SELBTN.NNN.MOJI_ALIGN y');
+  assert.equal(template.fontSize, 36, 'SELBTN.NNN.MOJI_SIZE first quad value');
+  assert.equal(template.btnAction, 1, 'SELBTN.NNN.BTN_ACTION template index');
+  assert.equal(template.textColor, 1, 'SELBTN.NNN.MOJI_COLOR');
+  assert.equal(template.textShadowColor, 2, 'SELBTN.NNN.MOJI_SHADOW_COLOR');
+  assert.equal(template.textFuchiColor, 3, 'SELBTN.NNN.MOJI_FUCHI_COLOR');
+  assert.equal(template.textHitColor, 4, 'SELBTN.NNN.MOJI_HIT_COLOR');
+  assert.equal(template.textHitShadowColor, 5, 'SELBTN.NNN.MOJI_HIT_SHADOW_COLOR');
+  assert.equal(template.textHitFuchiColor, 6, 'SELBTN.NNN.MOJI_HIT_FUCHI_COLOR');
+  assert.deepEqual(template.openAnime, [2, 250], 'SELBTN.NNN.OPEN_ANIME pair');
+  assert.deepEqual(template.closeAnime, [1, 80], 'SELBTN.NNN.CLOSE_ANIME pair');
+  assert.deepEqual(template.decideAnime, [2, 100], 'SELBTN.NNN.DECIDE_ANIME pair');
+
+  // SELBTN.CNT sizes the NNN template arena: slot 001 resolves its own keys.
+  const second = readSelbtnTemplate(config, 1);
+  assert.equal(second.baseFile, 'second', 'SELBTN.CNT slot 001 resolves SELBTN.001.BASE_FILE');
+  assert.equal(second.backFile, 'rawback', 'SELBTN.NNN.BACK_FILE unquoted fallback');
+  assert.deepEqual([second.baseX, second.baseY], [7, 8], 'SELBTN.001.BASE_POS');
+
+  const defaults = readSelbtnTemplate(new Map(), 0);
+  assert.equal(defaults.fontSize, 25, 'SELBTN.NNN.MOJI_SIZE malformed/absent preset 25');
+  assert.deepEqual(defaults.openAnime, [1, 500], 'SELBTN.NNN.OPEN_ANIME preset');
+  assert.deepEqual(defaults.closeAnime, [1, 500], 'SELBTN.NNN.CLOSE_ANIME preset');
+  assert.deepEqual(defaults.decideAnime, [1, 500], 'SELBTN.NNN.DECIDE_ANIME preset');
+  assert.equal(defaults.textHitColor, 5, 'SELBTN.NNN.MOJI_HIT_COLOR preset 5');
+  assert.equal(defaults.textFuchiColor, -1, 'SELBTN.NNN.MOJI_FUCHI_COLOR preset -1');
+
+  const items = [0, 1, 2].map((index) => ({
+    index,
+    text: `choice-${index}`,
+    dispFlag: 1,
+    colorMode: -1,
+  }));
+  const laidOut = layoutSelbtnItems(items, template, 100, 40);
+  assert.deepEqual(
+    laidOut.map((placement) => [placement.x, placement.y]),
+    [
+      [0, 140],
+      [4, 160],
+      [100, 140],
+    ],
+    'SELBTN BASE_POS/REP_POS/ALIGN/MAX_Y_CNT drive multi-column placement',
+  );
+});
+
+test('w2-lane2-s7 SELBTN rendered choice DOM/hover and animations: gameexe:SELBTN.NNN.BASE_FILE gameexe:SELBTN.NNN.BACK_FILE gameexe:SELBTN.NNN.BASE_POS gameexe:SELBTN.NNN.REP_POS gameexe:SELBTN.NNN.BTN_ACTION gameexe:SELBTN.NNN.MOJI_POS gameexe:SELBTN.NNN.MOJI_ALIGN gameexe:SELBTN.NNN.MOJI_SIZE gameexe:SELBTN.NNN.MOJI_COLOR gameexe:SELBTN.NNN.MOJI_SHADOW_COLOR gameexe:SELBTN.NNN.MOJI_FUCHI_COLOR gameexe:SELBTN.NNN.MOJI_HIT_COLOR gameexe:SELBTN.NNN.MOJI_HIT_SHADOW_COLOR gameexe:SELBTN.NNN.MOJI_HIT_FUCHI_COLOR gameexe:SELBTN.NNN.OPEN_ANIME', async (t) => {
+  installFakeW2Document(t);
+  const config = parseGameexe(
+    [
+      '#SELBTN.CNT=1',
+      '#SELBTN.000.BASE_FILE="choicebase"',
+      '#SELBTN.000.BACK_FILE="backimg"',
+      '#SELBTN.000.BASE_POS=100, 200',
+      '#SELBTN.000.REP_POS=0, 20',
+      '#SELBTN.000.ALIGN=0, 0',
+      '#SELBTN.000.MAX_Y_CNT=0',
+      '#SELBTN.000.MOJI_POS=5, 7',
+      '#SELBTN.000.MOJI_ALIGN=1, 2',
+      '#SELBTN.000.MOJI_SIZE=36, 0, 0, 0',
+      '#SELBTN.000.BTN_ACTION=1',
+      '#SELBTN.000.MOJI_COLOR=1',
+      '#SELBTN.000.MOJI_SHADOW_COLOR=2',
+      '#SELBTN.000.MOJI_FUCHI_COLOR=3',
+      '#SELBTN.000.MOJI_HIT_COLOR=4',
+      '#SELBTN.000.MOJI_HIT_SHADOW_COLOR=5',
+      '#SELBTN.000.MOJI_HIT_FUCHI_COLOR=6',
+      '#SELBTN.000.OPEN_ANIME=2, 250',
+      '#COLOR_TABLE.001=10, 20, 30',
+      '#COLOR_TABLE.002=40, 50, 60',
+      '#COLOR_TABLE.003=70, 80, 90',
+      '#COLOR_TABLE.004=100, 110, 120',
+      '#COLOR_TABLE.005=130, 140, 150',
+      '#COLOR_TABLE.006=160, 170, 180',
+      '#BUTTON.ACTION.001.NORMAL=2, 0, 0, 255, 0, 0',
+      '#BUTTON.ACTION.001.HIT=3, 12, -4, 128, 32, 0',
+      '#BUTTON.ACTION.002.NORMAL=0, 0, 0, 255, 0, 0',
+    ].join('\r\n') + '\r\n',
+  );
+  const template = readSelbtnTemplate(config, 0);
+  assert.equal(template.btnAction, 1, 'BTN_ACTION selects BUTTON.ACTION.001');
+  assert.equal(
+    parseButtonActionStates(config, template.btnAction).hit.bright,
+    32,
+    'BTN_ACTION template drives hit brightness',
+  );
+
+  const drawn = [];
+  const objectCalls = [];
+  const graphicCalls = [];
+  const state = {
+    config,
+    files: new Map([
+      ['g00/choicebase.g00', {size: 1}],
+      ['g00/backimg.g00', {size: 1}],
+    ]),
+    width: 1280,
+    height: 720,
+    signal: new AbortController().signal,
+    stage: new FakeW2El('div'),
+    message: {style: {fontFamily: 'sans-serif'}},
+    objectGraphic: async (name, cut) => {
+      objectCalls.push([name, cut]);
+      return {
+        name,
+        cut,
+        width: 100,
+        height: 40,
+        x: 0,
+        y: 0,
+        centerX: 10,
+        centerY: 20,
+        image: {name, cut},
+      };
+    },
+    graphic: async (name) => {
+      graphicCalls.push(name);
+      return {
+        name,
+        width: 300,
+        height: 200,
+        x: 0,
+        y: 0,
+        centerX: 5,
+        centerY: 6,
+        image: {name},
+      };
+    },
+    node: () => fakeW2Canvas(drawn),
+  };
+  const chosen = [];
+  const hovers = [];
+  await siglusShowSelectionButtons(
+    state,
+    {
+      templateNo: 0,
+      items: [
+        {index: 0, text: 'Alpha', dispFlag: 1, colorMode: -1},
+        {index: 1, text: 'Beta', dispFlag: 2, colorMode: -1},
+      ],
+    },
+    (index) => chosen.push(index),
+    () => hovers.push(1),
+    true,
+  );
+  const layer = state.selectionLayer;
+  assert.ok(layer, 'selection layer mounted');
+  assert.equal(state.stage.children.at(-1), layer, 'layer appended to stage');
+  assert.deepEqual(graphicCalls, ['backimg'], 'BACK_FILE loads backdrop G00');
+  assert.equal(layer.children[0].tagName, 'CANVAS', 'backdrop canvas is first child');
+  assert.equal(layer.children[0].style.left, '-5px', 'backdrop G00 pivot left offset');
+  assert.equal(layer.children[0].style.top, '-6px', 'backdrop G00 pivot top offset');
+  assert.ok(
+    objectCalls.length > 0 && objectCalls.every(([name]) => name === 'choicebase'),
+    'BASE_FILE drives all objectGraphic cut loads',
+  );
+  assert.ok(
+    objectCalls.some(([, cut]) => cut === 2) && objectCalls.some(([, cut]) => cut === 3),
+    'BTN_ACTION template selects normal cut 2 and hover cut 3',
+  );
+
+  const buttons = layer.querySelectorAll('button');
+  assert.equal(buttons.length, 2, 'enabled and disabled items both mounted');
+  assert.equal(buttons[0].disabled, false, 'flag 1 item enabled');
+  assert.equal(buttons[1].disabled, true, 'flag 2 item disabled');
+  assert.match(buttons[0].style.cssText, /left:90px;top:180px/, 'BASE_POS placement offsets');
+  assert.match(buttons[1].style.cssText, /left:90px;top:200px/, 'REP_POS advances second row');
+
+  const label = buttons[0].children.find((child) => child.tagName === 'SPAN');
+  const disabledLabel = buttons[1].children.find((child) => child.tagName === 'SPAN');
+  assert.ok(label, 'enabled label rendered');
+  assert.match(label.style.cssText, /left:15px;top:27px/, 'MOJI_POS offsets label from pivot');
+  assert.match(
+    label.style.cssText,
+    /transform:translate\(-50%,-100%\)/,
+    'MOJI_ALIGN center/right maps label transform',
+  );
+  assert.match(label.style.cssText, /text-align:center/, 'MOJI_ALIGN x maps text-align');
+  assert.match(label.style.cssText, /font-size:36px/, 'MOJI_SIZE sets label font size');
+  assert.match(label.style.cssText, /color:rgb\(10,20,30\)/, 'MOJI_COLOR picks palette entry 1');
+  assert.equal(
+    label.style.textShadow,
+    '1px 0 0 rgb(70,80,90), -1px 0 0 rgb(70,80,90), 0 1px 0 rgb(70,80,90), 0 -1px 0 rgb(70,80,90), 1px 2px 3px rgb(40,50,60)',
+    'MOJI_FUCHI_COLOR and MOJI_SHADOW_COLOR compose normal text shadow',
+  );
+  assert.match(
+    disabledLabel.style.cssText,
+    /color:rgb\(10,20,30\)/,
+    'disabled item uses normal text color',
+  );
+
+  // Open animation gate from OPEN_ANIME (type 2, 250ms) blocks input.
+  assert.ok(state.selectionOpenUntil > 0, 'OPEN_ANIME arms the input gate');
+  assert.equal(buttons[0].animations.length, 1, 'OPEN_ANIME animates each button');
+  assert.equal(buttons[0].animations[0].options.duration, 250, 'OPEN_ANIME time duration');
+  assert.equal(buttons[0].animations[0].options.easing, 'ease-out', 'OPEN_ANIME type 2 easing');
+  buttons[0].listeners.get('click')({stopPropagation() {}});
+  assert.deepEqual(chosen, [], 'click suppressed while OPEN_ANIME gate is active');
+
+  // Once the open animation ends, hover/push repaint with HIT colors and states.
+  state.selectionOpenUntil = 0;
+  buttons[0].listeners.get('pointerenter')();
+  assert.deepEqual(hovers, [1], 'hover callback runs after open gate');
+  assert.equal(label.style.color, 'rgb(100,110,120)', 'MOJI_HIT_COLOR applied on hover');
+  assert.equal(
+    label.style.textShadow,
+    '1px 0 0 rgb(160,170,180), -1px 0 0 rgb(160,170,180), 0 1px 0 rgb(160,170,180), 0 -1px 0 rgb(160,170,180), 1px 2px 3px rgb(130,140,150)',
+    'MOJI_HIT_FUCHI_COLOR and MOJI_HIT_SHADOW_COLOR compose hover shadow',
+  );
+  const bgCanvas = buttons[0].children.find((child) => child.tagName === 'CANVAS');
+  assert.equal(bgCanvas.style.translate, '12px -4px', 'BTN_ACTION HIT dx/dy applied');
+  assert.equal(bgCanvas.style.opacity, String(128 / 255), 'BTN_ACTION HIT alpha applied');
+  assert.equal(bgCanvas.style.filter, 'brightness(1.125)', 'BTN_ACTION HIT brightness applied');
+  buttons[0].listeners.get('pointerdown')();
+  assert.equal(label.style.color, 'rgb(100,110,120)', 'pointerdown keeps hit color');
+  buttons[0].listeners.get('pointerleave')();
+  assert.equal(label.style.color, 'rgb(10,20,30)', 'pointerleave restores normal color');
+  assert.equal(label.style.textShadow.startsWith('1px 0 0 rgb(70,80,90)'), true);
+  buttons[0].listeners.get('click')({stopPropagation() {}});
+  assert.deepEqual(chosen, [0], 'enabled choice click resolves after open gate');
+});
+
+test('w2-lane2-s7 SELBTN finish decide/close animations: gameexe:SELBTN.NNN.DECIDE_ANIME gameexe:SELBTN.NNN.CLOSE_ANIME', async (t) => {
+  installFakeW2Document(t);
+  const config = parseGameexe(
+    [
+      '#SELBTN.000.DECIDE_ANIME=2, 100',
+      '#SELBTN.000.CLOSE_ANIME=1, 80',
+    ].join('\r\n') + '\r\n',
+  );
+  const template = readSelbtnTemplate(config, 0);
+  assert.deepEqual(template.decideAnime, [2, 100], 'DECIDE_ANIME pair parsed');
+  assert.deepEqual(template.closeAnime, [1, 80], 'CLOSE_ANIME pair parsed');
+
+  const layer = new FakeW2El('div');
+  const chosenButton = new FakeW2El('button');
+  chosenButton.dataset.siglusChoice = '0';
+  chosenButton.offsetLeft = 200;
+  chosenButton.offsetTop = 10;
+  const otherButton = new FakeW2El('button');
+  otherButton.dataset.siglusChoice = '1';
+  otherButton.offsetLeft = 0;
+  otherButton.offsetTop = 30;
+  layer.append(chosenButton, otherButton);
+  const state = {
+    selectionLayer: layer,
+    selectionTemplate: template,
+    signal: new AbortController().signal,
+    stage: {focus() {}},
+  };
+  await siglusFinishSelectionButtons(state, 0, true);
+  assert.equal(chosenButton.animations.length, 0, 'chosen item skips decide animation');
+  assert.equal(otherButton.animations.length, 1, 'non-chosen item animates in decide stage');
+  assert.equal(otherButton.animations[0].options.duration, 100, 'DECIDE_ANIME duration');
+  assert.equal(
+    otherButton.animations[0].keyframes.at(-1).transform,
+    'translate(200px, -20px)',
+    'DECIDE_ANIME type 2 converges non-chosen onto chosen',
+  );
+  assert.equal(layer.animations.length, 1, 'close stage fades the layer');
+  assert.equal(layer.animations[0].options.duration, 80, 'CLOSE_ANIME duration');
+  assert.equal(layer.animations[0].options.easing, 'linear', 'close leaf forces linear fade');
+  assert.equal(layer.removed, true, 'selection layer cleared after close');
+  assert.equal(state.selectionLayer, undefined, 'selection state reset after close');
+});
+
+test('w2-lane2-s7 SEL_SAVE.CNT bounds selection checkpoint history: gameexe:SEL_SAVE.CNT', () => {
+  const {player} = makePlayer(Object.fromEntries(parseGameexe('#SEL_SAVE.CNT=2\r\n')));
+  for (const marker of [1, 2, 3])
+    SiglusPlayer.prototype.rememberSelection.call(player, {marker});
+  assert.deepEqual(
+    player.selectionSaves.map((save) => save.marker),
+    [2, 3],
+    'SEL_SAVE.CNT=2 keeps the two newest selection checkpoints',
+  );
+
+  const {player: invalid} = makePlayer(
+    Object.fromEntries(parseGameexe('#SEL_SAVE.CNT=0\r\n')),
+  );
+  SiglusPlayer.prototype.rememberSelection.call(invalid, {marker: 1});
+  SiglusPlayer.prototype.rememberSelection.call(invalid, {marker: 2});
+  assert.deepEqual(
+    invalid.selectionSaves.map((save) => save.marker),
+    [2],
+    'SEL_SAVE.CNT=0 fails the min=1 validator and retains preset 1',
+  );
+});
+
+test('w2-lane2-s7 SHAKE.NNN step patterns drive screen quake: gameexe:SHAKE.NNN', async () => {
+  const config = parseGameexe(
+    [
+      '#SHAKE.CNT=2',
+      '#SHAKE.000=(1, 0, 10)',
+      '#SHAKE.001=(5, -3, 50) (2, 4, 25)',
+    ].join('\r\n') + '\r\n',
+  );
+  const {player} = makePlayer(Object.fromEntries(config));
+  const shakes = [];
+  const delays = [];
+  player.display.startShakeSteps = (container, steps) => {
+    shakes.push([container, steps]);
+    return steps.reduce((total, step) => total + Math.max(0, step[2]), 0);
+  };
+  player.delay = async (ms, real) => {
+    delays.push([ms, real]);
+  };
+  assert.equal(await cmd(player, [70, 9], [1]), 0, 'screen shake command returns 0');
+  assert.deepEqual(
+    shakes,
+    [[-1, [[5, -3, 50], [2, 4, 25]]]],
+    'SHAKE.NNN zero-padded key drives startShakeSteps step tuples',
+  );
+  assert.deepEqual(delays, [[75, false]], 'shake duration waits for total step time');
+  assert.equal(await cmd(player, [70, 9], [2]), 0, 'idx == CNT is a silent no-op');
+  assert.equal(shakes.length, 1, 'out-of-bounds SHAKE.NNN does not start a quake');
+});
+
+test('w2-lane2-s7 MWND.FACE_LAYER_REP drives display layer orders: gameexe:MWND.FACE_LAYER_REP', (t) => {
+  const dom = installFakeSiglusDisplayDom(t);
+  const config = parseGameexe(
+    [
+      '#MWND.FACE_LAYER_REP=99',
+      '#MWND.WAKU_LAYER_REP=12',
+      '#MWND.SHADOW_LAYER_REP=31',
+    ].join('\r\n') + '\r\n',
+  );
+  const makeDisplay = (cfg) => {
+    const root = dom.makeRoot();
+    return new SiglusDisplay(
+      root,
+      new Map(),
+      cfg,
+      1280,
+      720,
+      new AbortController().signal,
+      () => {},
+      {root, changed() {}, report() {}},
+      () => {},
+      () => false,
+    );
+  };
+  const display = makeDisplay(config);
+  assert.equal(display.orders.faceLayerRep, 99, 'FACE_LAYER_REP parsed into display orders');
+  assert.equal(display.orders.wakuLayerRep, 12, 'WAKU_LAYER_REP parsed alongside');
+  assert.equal(display.orders.shadowLayerRep, 31, 'SHADOW_LAYER_REP parsed alongside');
+  const defaults = makeDisplay(new Map());
+  assert.equal(defaults.orders.faceLayerRep, 20, 'FACE_LAYER_REP default preset 20');
+  assert.equal(defaults.orders.wakuLayerRep, 10, 'WAKU_LAYER_REP default preset 10');
+});
+
+test('w2-lane2-s7 MWND.NNN.OVERFLOW_CHECK_SIZE gates message slide: gameexe:MWND.NNN.OVERFLOW_CHECK_SIZE', () => {
+  const makeConfig = (extra) =>
+    parseGameexe(
+      [
+        '#MWND.CNT=1',
+        '#MWND.000.WINDOW_POS=10, 20',
+        '#MWND.000.WINDOW_SIZE=800, 200',
+        '#MWND.000.MOJI_CNT=20, 1',
+        '#MWND.000.MOJI_SPACE=0, 0',
+        '#MWND.000.MOJI_SIZE=20',
+        ...extra,
+      ].join('\r\n') + '\r\n',
+    );
+  const lines = [{cells: [{width:10, size:20}], width:10}];
+  const stateFor = (config) => {
+    const state = bareW2MessageState(config);
+    state.text.style = {};
+    siglusSelectMessageWindow(state, 0);
+    state.messageTextSize = 20;
+    return state;
+  };
+
+  const blocked = stateFor(makeConfig(['#MWND.000.OVERFLOW_CHECK_SIZE=200']));
+  assert.equal(blocked.mwndLayout.overflowCheckSize, 200, 'OVERFLOW_CHECK_SIZE parsed');
+  assert.equal(
+    siglusOverflowSlideAllowed(blocked, lines),
+    false,
+    'large overflow margin blocks slide beyond one row',
+  );
+
+  const allowed = stateFor(
+    makeConfig(['#MWND.000.MOJI_CNT=20, 2', '#MWND.000.OVERFLOW_CHECK_SIZE=10']),
+  );
+  assert.equal(allowed.mwndLayout.overflowCheckSize, 10, 'small margin parsed');
+  assert.equal(
+    siglusOverflowSlideAllowed(allowed, lines),
+    true,
+    'small margin within two-row box permits slide',
+  );
+
+  const disabled = stateFor(makeConfig(['#MWND.000.OVERFLOW_CHECK_SIZE=-3']));
+  assert.equal(disabled.mwndLayout.overflowCheckSize, -3, 'negative margin stored raw');
+  assert.equal(
+    siglusOverflowSlideAllowed(disabled, lines),
+    true,
+    'non-positive OVERFLOW_CHECK_SIZE disables the gate',
+  );
+});
+
+test('w2-lane2-s7 WAKU.NNN.BTN.NNN.ACTION selects hover/push states: gameexe:WAKU.NNN.BTN.NNN.ACTION', async (t) => {
+  installFakeW2Document(t);
+  const config = parseGameexe(
+    [
+      '#WAKU.CNT=1',
+      '#WAKU.000.BTN.000.TYPE="save"',
+      '#WAKU.000.BTN.000.FILE="frame00"',
+      '#WAKU.000.BTN.000.POS=2, 50, 60',
+      '#WAKU.000.BTN.000.CUT_NO=0',
+      '#WAKU.000.BTN.000.SE=7',
+      '#WAKU.000.BTN.000.ACTION=1abc',
+      '#BUTTON.ACTION.001.NORMAL=0, 0, 0, 255, 0, 0',
+      '#BUTTON.ACTION.001.HIT=1, 5, -2, 200, 32, 4',
+      '#BUTTON.ACTION.001.PUSH=2, 0, 0, 128, 0, 64',
+      '#BUTTON.ACTION.002.NORMAL=0, 0, 0, 255, 0, 0',
+    ].join('\r\n') + '\r\n',
+  );
+  const drawn = [];
+  const sounds = [];
+  const hovers = [];
+  const state = {
+    config,
+    files: new Map([['g00/frame00.g00', {size: 1}]]),
+    signal: new AbortController().signal,
+    frameActionsByWaku: new Map(),
+    messageButtonStates: new Map(),
+    windowIndex: 0,
+    activateFrameAction() {},
+    onButtonSound: (se, kind) => sounds.push([se, kind]),
+    enterButtonHover: (key, se) => hovers.push([key, se]),
+    leaveButtonHover() {},
+    resource: async () => ({count: 3}),
+    graphic: async (name, cut) => ({
+      width: 10 + cut,
+      height: 20,
+      x: 100 + cut,
+      y: 2,
+      centerX: 0,
+      centerY: 0,
+      image: {name, cut},
+      name,
+      cut,
+    }),
+    node: () => fakeW2Canvas(drawn),
+    stage: new FakeW2El('div'),
+  };
+  await siglusPrepareFrameActions(state, 0);
+  const entries = state.frameActionsByWaku.get(0);
+  assert.equal(entries.length, 1, 'WAKU button entry built');
+  const entry = entries[0];
+  assert.equal(entry.actionStates.normal.cutOffset, 0, 'ACTION template normal cut');
+  assert.equal(entry.actionStates.hit.cutOffset, 1, 'ACTION template hit cut');
+  assert.equal(entry.actionStates.hit.bright, 32, 'ACTION template hit brightness');
+  assert.equal(entry.actionStates.push.cutOffset, 2, 'ACTION template push cut');
+  assert.equal(entry.actionStates.push.dark, 64, 'ACTION template push dark');
+
+  entry.button.listeners.get('pointerenter')();
+  assert.deepEqual(hovers, [['waku:0:0', 7]], 'hover propagates parsed SE');
+  assert.equal(drawn.at(-1), 1, 'hover paints ACTION template hit cut');
+  assert.equal(entry.canvas.style.translate, '5px -2px', 'hit dx/dy applied');
+  assert.equal(entry.canvas.style.opacity, String(200 / 255), 'hit alpha applied');
+  assert.equal(entry.canvas.style.filter, 'brightness(1.110)', 'hit bright-dark filter applied');
+
+  entry.button.listeners.get('pointerdown')({button: 0});
+  assert.deepEqual(sounds, [[7, 'push']], 'pointerdown plays parsed SE');
+  assert.equal(drawn.at(-1), 2, 'pointerdown paints ACTION template push cut');
+  assert.equal(entry.canvas.style.opacity, String(128 / 255), 'push alpha applied');
+  assert.equal(entry.canvas.style.filter, 'brightness(0.749)', 'push dark filter applied');
+
+  entry.button.listeners.get('pointerup')();
+  assert.equal(drawn.at(-1), 1, 'pointerup restores hit cut');
 });
