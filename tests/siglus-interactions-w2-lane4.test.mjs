@@ -3277,3 +3277,340 @@ test('cur_call declared list/scalar properties and strlist element ops compose w
     assert.deepEqual(await cmd([108], ['％Ｂ']), [106, 1], 'namae entry resolves through real player state');
   });
 });
+
+// --- Wave 2 lane 4 slice 7: cur_call slot 5-8 string/element ops and
+// global flag banks 26/28/31 ------------------------------------------------
+
+test('cur_call declared-local slot 5-8 string/element ops, K-element find and properties compose through real VM/router/display/audio/persistence state (cmd:83.2097152005.5 cmd:83.2097152005.6 cmd:83.2097152005.7 cmd:83.2097152006.12 cmd:83.2097152006.2 cmd:83.2097152006.3 cmd:83.2097152006.5 cmd:83.2097152006.6 cmd:83.2097152006.7 cmd:83.2097152007.-1.*.6 cmd:83.2097152007.1 cmd:83.2097152007.9 cmd:83.2097152008.1 cmd:83.2097152008.10 cmd:83.2097152008.12 cmd:83.2097152000.1 cmd:83.2097152000.13 cmd:83.2097152000.8 cmd:83.2097152001.7 cmd:83.2097152003.6 cmd:83.2097152006.1 cmd:83.2097152008.-1.*.10 cmd:83.1.-1.*.10 prop:83.2097152009.-1.* prop:83.2097152021)', async () => {
+  const {player, display, audio, cmd} = makeHarness({'CALL_FLAG.CNT': '50'});
+  const effects = [];
+  audio.effectStart = (channel, name) => effects.push([channel, name]);
+  await withLocalStorage(async (store) => {
+    const b = lane5Builder();
+    let nextSlot = 0;
+    const slot = () => nextSlot++;
+    const strings = [
+      'AbCdEf',
+      'あいうえおabc',
+      'a😀b',
+      'あa😀',
+      'AbCあDEF',
+      '-457x',
+      'AaBbCc',
+      'HelloWorld',
+      'ÄÖÜABC',
+      'cd',
+      '123x',
+      'slot21-value',
+    ];
+    const at = (value) => strings.indexOf(value);
+    const forms = Array.from({length: 22}, () => 10);
+    for (const index of [0, 1, 3, 5, 6, 7, 8, 21]) forms[index] = 20;
+    forms[9] = 11;
+    b.declSlots(forms, {9: 4});
+
+    // Slot 0: lower (2000.1), code unit (2000.13), display-column mid_len (2000.8).
+    b.assignStr([83, 2097152000], at('AbCdEf'));
+    const s0Lower = slot();
+    b.execInto(s0Lower, [83, 2097152000, 1], [], [], 20);
+    const s0Code = slot();
+    b.execInto(s0Code, [83, 2097152000, 13], lane4PushInt(1), [10], 10);
+    const s0CodeOob = slot();
+    b.execInto(s0CodeOob, [83, 2097152000, 13], lane4PushInt(99), [10], 10);
+    const s0MidLen = slot();
+    b.execInto(
+      s0MidLen,
+      [83, 2097152000, 8],
+      [...lane4PushInt(2), ...lane4PushInt(4)],
+      [10, 10],
+      20,
+    );
+
+    // Slot 1: str.left_by_column (2001.7) on fullwidth text.
+    b.assignStr([83, 2097152001], at('あいうえおabc'));
+    const s1LeftCol = slot();
+    b.execInto(s1LeftCol, [83, 2097152001, 7], lane4PushInt(5), [10], 20);
+
+    // Slot 3: str.cnt (2003.6) counts UTF-16 code units for an astral pair.
+    b.assignStr([83, 2097152003], at('a😀b'));
+    const s3Cnt = slot();
+    b.execInto(s3Cnt, [83, 2097152003, 6], [], [], 10);
+
+    // Slot 5: str.len (2005.5), str.cnt (2005.6), str.left_by_column (2005.7).
+    b.assignStr([83, 2097152005], at('あa😀'));
+    const s5Len = slot();
+    b.execInto(s5Len, [83, 2097152005, 5], [], [], 10);
+    const s5Cnt = slot();
+    b.execInto(s5Cnt, [83, 2097152005, 6], [], [], 10);
+    b.assignStr([83, 2097152005], at('AbCあDEF'));
+    const s5LeftCol = slot();
+    b.execInto(s5LeftCol, [83, 2097152005, 7], lane4PushInt(5), [10], 20);
+
+    // Slot 6: lower (2006.1), left (2006.2), mid (2006.3), len (2006.5),
+    // cnt (2006.6), left_by_column (2006.7), toInt (2006.12).
+    b.assignStr([83, 2097152006], at('AbCあDEF'));
+    const s6Lower = slot();
+    b.execInto(s6Lower, [83, 2097152006, 1], [], [], 20);
+    const s6Left = slot();
+    b.execInto(s6Left, [83, 2097152006, 2], lane4PushInt(2), [10], 20);
+    const s6LeftNeg = slot();
+    b.execInto(s6LeftNeg, [83, 2097152006, 2], lane4PushInt(-1), [10], 20);
+    const s6Mid = slot();
+    b.execInto(
+      s6Mid,
+      [83, 2097152006, 3],
+      [...lane4PushInt(2), ...lane4PushInt(3)],
+      [10, 10],
+      20,
+    );
+    const s6Len = slot();
+    b.execInto(s6Len, [83, 2097152006, 5], [], [], 10);
+    const s6Cnt = slot();
+    b.execInto(s6Cnt, [83, 2097152006, 6], [], [], 10);
+    const s6LeftCol = slot();
+    b.execInto(s6LeftCol, [83, 2097152006, 7], lane4PushInt(5), [10], 20);
+    b.assignStr([83, 2097152006], at('-457x'));
+    const s6ToInt = slot();
+    b.execInto(s6ToInt, [83, 2097152006, 12], [], [], 10);
+
+    // Slot 7: lower (2007.1), right_by_column (2007.9).
+    b.assignStr([83, 2097152007], at('AaBbCc'));
+    const s7Lower = slot();
+    b.execInto(s7Lower, [83, 2097152007, 1], [], [], 20);
+    b.assignStr([83, 2097152007], at('HelloWorld'));
+    const s7RightCol = slot();
+    b.execInto(s7RightCol, [83, 2097152007, 9], lane4PushInt(5), [10], 20);
+
+    // Slot 8: lower (2008.1), find (2008.10), toInt (2008.12).
+    b.assignStr([83, 2097152008], at('ÄÖÜABC'));
+    const s8Lower = slot();
+    b.execInto(s8Lower, [83, 2097152008, 1], [], [], 20);
+    b.assignStr([83, 2097152008], at('AbCdEf'));
+    const s8Find = slot();
+    b.execInto(s8Find, [83, 2097152008, 10], lane4PushStr(at('cd')), [20], 10);
+    b.assignStr([83, 2097152008], at('123x'));
+    const s8ToInt = slot();
+    b.execInto(s8ToInt, [83, 2097152008, 12], [], [], 10);
+
+    // prop:83.2097152009.-1.* declared intlist element property.
+    b.assignInt([83, 2097152009, -1, 1], 909);
+    const s9Elem = slot();
+    b.readInto(s9Elem, [83, 2097152009, -1, 1], 10);
+    const s9Oob = slot();
+    b.readInto(s9Oob, [83, 2097152009, -1, 4], 10);
+
+    // prop:83.2097152021 declared scalar string property default and round-trip.
+    const s21Default = slot();
+    b.readInto(s21Default, [83, 2097152021], 20);
+    b.assignStr([83, 2097152021], at('slot21-value'));
+    const s21Value = slot();
+    b.readInto(s21Value, [83, 2097152021], 20);
+
+    // cmd:83.1.-1.*.10 cur_call.K element string find.
+    b.assignStr([83, 1, -1, 0], at('AbCdEf'));
+    const sKFind = slot();
+    b.execInto(sKFind, [83, 1, -1, 0, 10], lane4PushStr(at('cd')), [20], 10);
+
+    // Feed VM results into real player gallery/namae persistence, audio
+    // playback, world allocation and display window selection.
+    b.copyProp([32, -1, 0], [25, -1, s5Len], 10);
+    b.copyProp([32, -1, 1], [25, -1, s5Cnt], 10);
+    b.copyProp([32, -1, 2], [25, -1, s6ToInt], 10);
+    b.copyProp([32, -1, 3], [25, -1, s8ToInt], 10);
+    b.copyProp([106, -1, 0], [25, -1, s6Mid], 20);
+    b.copyProp([106, -1, 1], [25, -1, s21Value], 20);
+    lane6ArgFromProp(b, [45, 5], [25, -1, s6Mid], 20);
+    b.execVoid([38, 8, 1], [], []);
+    b.execVoid([8], lane4PushInt(1), [10]);
+    b.code.push(0x16);
+
+    const {vm} = lane5RunVm(player, b.code, strings);
+    await vm.run('main', 0);
+    const got = (index) => vm.globals.get(b.out(index));
+
+    assert.equal(got(s0Lower), 'abcdef', 'slot0 lower folds ASCII');
+    assert.equal(got(s0Code), 98, 'slot0 code(1) is UTF-16 code unit b');
+    assert.equal(got(s0CodeOob), -1, 'slot0 code out of range is -1');
+    assert.equal(got(s0MidLen), 'CdEf', 'slot0 mid_len(2,4) respects column limit');
+    assert.equal(got(s1LeftCol), 'あい', 'slot1 left_by_column(5) takes two fullwidth units');
+    assert.equal(got(s3Cnt), 4, 'slot3 cnt counts astral pair as two code units');
+    assert.equal(got(s5Len), 7, 'slot5 len weights fullwidth 2 and astral pair 2+2');
+    assert.equal(got(s5Cnt), 4, 'slot5 cnt counts UTF-16 code units');
+    assert.equal(got(s5LeftCol), 'AbCあ', 'slot5 left_by_column keeps exact width boundary');
+    assert.equal(got(s6Lower), 'abcあdef', 'slot6 lower folds ASCII only');
+    assert.equal(got(s6Left), 'Ab', 'slot6 left(2)');
+    assert.equal(got(s6LeftNeg), '', 'slot6 left(-1) clamps to empty');
+    assert.equal(got(s6Mid), 'CあD', 'slot6 mid(2,3)');
+    assert.equal(got(s6Len), 8, 'slot6 len counts fullwidth as 2 columns');
+    assert.equal(got(s6Cnt), 7, 'slot6 cnt counts code units');
+    assert.equal(got(s6LeftCol), 'AbCあ', 'slot6 left_by_column(5)');
+    assert.equal(got(s6ToInt), -457, 'slot6 toInt keeps the minus sign');
+    assert.equal(got(s7Lower), 'aabbcc', 'slot7 lower');
+    assert.equal(got(s7RightCol), 'World', 'slot7 right_by_column(5)');
+    assert.equal(got(s8Lower), 'ÄÖÜabc', 'slot8 lower leaves non-ASCII uppercase unchanged');
+    assert.equal(got(s8Find), 2, 'slot8 find folds both receiver and needle');
+    assert.equal(got(s8ToInt), 123, 'slot8 toInt parses decimal digits');
+    assert.equal(got(s9Elem), 909, 'slot9 declared intlist element property');
+    assert.equal(got(s9Oob), 0, 'slot9 out-of-bounds element is 0');
+    assert.equal(got(s21Default), '', 'slot21 declared string scalar default');
+    assert.equal(got(s21Value), 'slot21-value', 'slot21 declared string scalar round-trip');
+    assert.equal(got(sKFind), 2, 'cur_call.K element find folds case');
+
+    assert.equal(player.galleryFlags.get(0), 7);
+    assert.equal(player.galleryFlags.get(1), 4);
+    assert.equal(player.galleryFlags.get(2), -457);
+    assert.equal(player.galleryFlags.get(3), 123);
+    const storedGallery = new Map(
+      JSON.parse(store.get('w2-lane4-vm-router:gallery')),
+    );
+    assert.equal(storedGallery.get(0), 7);
+    assert.equal(storedGallery.get(1), 4);
+    assert.equal(storedGallery.get(2), -457);
+    assert.equal(storedGallery.get(3), 123);
+    assert.equal(player.property([106, -1, 0]), 'CあD');
+    assert.equal(player.property([106, -1, 1]), 'slot21-value');
+    assert.deepEqual(await cmd([108], ['％Ａ']), [106, 0]);
+    assert.deepEqual(await cmd([108], ['％Ｂ']), [106, 1]);
+    assert.deepEqual(effects, [['se', 'CあD']]);
+    assert.equal(player.worldsByPage.get(38).length, 1);
+    assert.equal(display.windowIndex, 1);
+    assert.equal(await cmd([45, 1], [got(s8ToInt)]), 0);
+    assert.equal(audio.channelLevel('se'), 123);
+
+    // Separate VM run for the declared strlist element forms:
+    // cmd:83.2097152007.-1.*.6 (element cnt) and cmd:83.2097152008.-1.*.10
+    // (element find) feed gallery persistence and SE level state.
+    const b2 = lane5Builder();
+    let nextSlot2 = 0;
+    const slot2 = () => nextSlot2++;
+    const strings2 = ['Hello World', 'AbCdEf', 'cd'];
+    const at2 = (value) => strings2.indexOf(value);
+    const forms2 = Array.from({length: 9}, () => 20);
+    forms2[7] = 21;
+    forms2[8] = 21;
+    b2.declSlots(forms2, {7: 3, 8: 3});
+    b2.assignStr([83, 2097152007, -1, 0], at2('Hello World'));
+    const s7ElemCnt = slot2();
+    b2.execInto(s7ElemCnt, [83, 2097152007, -1, 0, 6], [], [], 10);
+    b2.assignStr([83, 2097152008, -1, 1], at2('AbCdEf'));
+    const s8ElemFind = slot2();
+    b2.execInto(s8ElemFind, [83, 2097152008, -1, 1, 10], lane4PushStr(at2('cd')), [20], 10);
+    b2.copyProp([32, -1, 4], [25, -1, s7ElemCnt], 10);
+    b2.copyProp([32, -1, 5], [25, -1, s8ElemFind], 10);
+    b2.code.push(0x16);
+
+    const {vm: vm2} = lane5RunVm(player, b2.code, strings2);
+    await vm2.run('main', 0);
+    const got2 = (index) => vm2.globals.get(b2.out(index));
+    assert.equal(got2(s7ElemCnt), 11, 'slot7 strlist element cnt');
+    assert.equal(got2(s8ElemFind), 2, 'slot8 strlist element find folds case');
+    assert.equal(player.galleryFlags.get(4), 11);
+    assert.equal(player.galleryFlags.get(5), 2);
+    const storedGallery2 = new Map(
+      JSON.parse(store.get('w2-lane4-vm-router:gallery')),
+    );
+    assert.equal(storedGallery2.get(4), 11);
+    assert.equal(storedGallery2.get(5), 2);
+    assert.equal(await cmd([45, 1], [got2(s7ElemCnt)]), 0);
+    assert.equal(audio.channelLevel('se'), 11);
+  });
+});
+
+test('global flag banks 26/28/31 clear and elements compose through real VM/router/player/display/audio state (cmd:26.10 cmd:31.8 prop:28.-1.*)', async () => {
+  const {player, display, audio} = makeHarness();
+  await withLocalStorage(async (store) => {
+    const b = lane5Builder();
+    let nextSlot = 0;
+    const slot = () => nextSlot++;
+
+    // Root 25/27/28 remain live while cmd:26.10 clears only root 26.
+    b.assignInt([25, -1, 0], 251);
+    b.assignInt([26, -1, 0], 261);
+    b.assignInt([26, -1, 1], 262);
+    b.assignInt([27, -1, 0], 271);
+    b.assignInt([28, -1, 0], 280);
+    b.assignInt([28, -1, 1], 281);
+    b.execVoid([26, 10], [], []);
+    const s25 = slot();
+    b.readInto(s25, [25, -1, 0], 10);
+    const s26 = slot();
+    b.readInto(s26, [26, -1, 0], 10);
+    const s27 = slot();
+    b.readInto(s27, [27, -1, 0], 10);
+    const s28 = slot();
+    b.readInto(s28, [28, -1, 0], 10);
+    const s28b = slot();
+    b.readInto(s28b, [28, -1, 1], 10);
+
+    // Root 31 Z bank clear-range: fill 9 then default-zero fill, persisted
+    // through the real player property root 31 and its localStorage store.
+    b.assignInt([31, -1, 0], 7);
+    b.assignInt([31, -1, 1], 7);
+    b.assignInt([31, -1, 2], 7);
+    b.assignInt([31, -1, 3], 7);
+    b.execVoid(
+      [31, 8],
+      [...lane4PushInt(0), ...lane4PushInt(1), ...lane4PushInt(9)],
+      [10, 10, 10],
+    );
+    const s31a = slot();
+    b.readInto(s31a, [31, -1, 0], 10);
+    const s31b = slot();
+    b.readInto(s31b, [31, -1, 2], 10);
+    b.execVoid([31, 8], [...lane4PushInt(2), ...lane4PushInt(3)], [10, 10]);
+    const s31c = slot();
+    b.readInto(s31c, [31, -1, 2], 10);
+    const s31d = slot();
+    b.readInto(s31d, [31, -1, 3], 10);
+
+    // Gallery root 32 stays independent from the Z-bank clear and carries the
+    // VM results into persisted player state / audio / display selection.
+    b.assignInt([32, -1, 0], 333);
+    b.copyProp([32, -1, 1], [25, -1, s28], 10);
+    b.copyProp([32, -1, 2], [25, -1, s28b], 10);
+    b.copyProp([32, -1, 3], [25, -1, s31a], 10);
+    b.copyProp([32, -1, 4], [25, -1, s31b], 10);
+    b.copyProp([32, -1, 5], [25, -1, s26], 10);
+    lane6ArgFromProp(b, [45, 1], [25, -1, s31a], 10);
+    b.execVoid([8], lane4PushInt(1), [10]);
+    b.code.push(0x16);
+
+    const {vm} = lane5RunVm(player, b.code, []);
+    await vm.run('main', 0);
+    const got = (index) => vm.globals.get(b.out(index));
+
+    assert.equal(got(s25), 251, 'root 25 survives cmd:26.10');
+    assert.equal(got(s26), 0, 'cmd:26.10 clears root 26');
+    assert.equal(got(s27), 271, 'root 27 survives cmd:26.10');
+    assert.equal(got(s28), 280, 'prop:28.-1.* element 0 round-trip');
+    assert.equal(got(s28b), 281, 'prop:28.-1.* element 1 round-trip');
+    assert.equal(got(s31a), 9, 'cmd:31.8 3-arg fill writes element 0');
+    assert.equal(got(s31b), 7, 'cmd:31.8 leaves element 2 outside the range');
+    assert.equal(got(s31c), 0, 'cmd:31.8 2-arg fill clears element 2 to 0');
+    assert.equal(got(s31d), 0, 'cmd:31.8 2-arg fill clears element 3 to 0');
+
+    assert.equal(player.system.get(0), 9);
+    assert.equal(player.system.get(1), 9);
+    assert.equal(player.system.get(2), 0);
+    assert.equal(player.system.get(3), 0);
+    const storedSystem = new Map(
+      JSON.parse(store.get('w2-lane4-vm-router:system')),
+    );
+    assert.equal(storedSystem.get(0), 9);
+    assert.equal(storedSystem.get(1), 9);
+    assert.equal(storedSystem.get(2), 0);
+    assert.equal(player.galleryFlags.get(0), 333, 'root 32 stays independent from root 31');
+    assert.equal(player.galleryFlags.get(1), 280);
+    assert.equal(player.galleryFlags.get(2), 281);
+    assert.equal(player.galleryFlags.get(3), 9);
+    assert.equal(player.galleryFlags.get(4), 7);
+    assert.equal(player.galleryFlags.get(5), 0);
+    const storedGallery = new Map(
+      JSON.parse(store.get('w2-lane4-vm-router:gallery')),
+    );
+    assert.equal(storedGallery.get(1), 280);
+    assert.equal(storedGallery.get(3), 9);
+    assert.equal(audio.channelLevel('se'), 9);
+    assert.equal(display.windowIndex, 1);
+  });
+});

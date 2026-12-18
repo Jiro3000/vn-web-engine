@@ -931,4 +931,158 @@ export const W2_LANE4_MUTANTS = [
     replacement:
       'return receiver.slice(Math.max(0, Math.min(receiver.length, arg0)));',
   },
+
+  // --- Wave 2 lane 4 slice 7: cur_call declared-local slot 5-8 string/element
+  // semantics and string helpers ---------------------------------------------
+  {
+    id: 'w2l4s7.slot5-str-len-width',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152005.5 declared slot5 str.len must sum display-column widths (fullwidth 2), not count each UTF-16 code unit as 1',
+    target:
+      'for (let index = 0; index < receiver.length; index++) width += charWidth(receiver[index]!);',
+    replacement: 'for (let index = 0; index < receiver.length; index++) width += 1;',
+  },
+  {
+    id: 'w2l4s7.slot5-str-cnt-offset',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152005.6 declared slot5 str.cnt must return the UTF-16 code-unit count, not count plus three',
+    target:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length;',
+    replacement:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length + 3;',
+  },
+  {
+    id: 'w2l4s7.slot5-str-left-col-boundary',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152005.7 declared slot5 str.left_by_column must include a unit landing exactly on the limit column, not break early',
+    target:
+      '          width += charWidth(receiver[index]!);\n          if (width > limit) break;\n          end = index + 1;',
+    replacement:
+      '          width += charWidth(receiver[index]!);\n          if (width >= limit) break;\n          end = index + 1;',
+  },
+  {
+    id: 'w2l4s7.slot6-str-toint-drops-sign',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152006.12 declared slot6 str.toInt must apply the parsed sign, not return the unsigned accumulator',
+    target: 'return Math.imul(acc, sign);',
+    replacement: 'return acc;',
+  },
+  {
+    id: 'w2l4s7.slot6-str-left-negative-clamp',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152006.2 declared slot6 str.left must clamp negative counts to 0, not pass them to slice',
+    target: 'return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0)));',
+    replacement: 'return receiver.slice(0, Math.min(receiver.length, arg0));',
+  },
+  {
+    id: 'w2l4s7.slot6-str-mid-length-arg',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152006.3 declared slot6 str.mid must read its length from args[1], not args[0]',
+    target: 'const len = Number(args[1] ?? 0) | 0;',
+    replacement: 'const len = Number(args[0] ?? 0) | 0;',
+  },
+  {
+    id: 'w2l4s7.slot6-str-len-code-units',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152006.5 declared slot6 str.len must return display-column width, not code-unit length',
+    target:
+      '        let width = 0;\n        for (let index = 0; index < receiver.length; index++) width += charWidth(receiver[index]!);\n        return width;',
+    replacement: '        return receiver.length;',
+  },
+  {
+    id: 'w2l4s7.slot6-str-cnt-minus-one',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152006.6 declared slot6 str.cnt must return the code-unit count, not count minus one',
+    target:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length;',
+    replacement:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length - 1;',
+  },
+  {
+    id: 'w2l4s7.slot6-str-left-col-extra-unit',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152006.7 declared slot6 str.left_by_column must stop at the computed end, not include one extra code unit',
+    target: 'return receiver.slice(0, end);',
+    replacement: 'return receiver.slice(0, end + 1);',
+  },
+  {
+    id: 'w2l4s7.slot7-element-cnt-offset',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152007.-1.*.6 cmd:83.2097152007.-1.0.6 declared slot7 strlist element str.cnt must return the element length, not length plus five',
+    target:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length;',
+    replacement:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length + 5;',
+  },
+  {
+    id: 'w2l4s7.slot7-str-lower-dropped',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152007.1 declared slot7 str.lower must fold ASCII uppercase to lowercase, not return receiver unchanged',
+    target: 'return foldAscii(receiver);',
+    replacement: 'return receiver;',
+  },
+  {
+    id: 'w2l4s7.slot7-str-right-col-start-short',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152007.9 declared slot7 str.right_by_column must scan from the final code unit, not start one unit short',
+    target:
+      "        const limit = arg0;\n        const chars = receiver.split('');\n        let width = 0;\n        let begin = chars.length;",
+    replacement:
+      "        const limit = arg0;\n        const chars = receiver.split('');\n        let width = 0;\n        let begin = chars.length - 1;",
+  },
+  {
+    id: 'w2l4s7.slot8-str-lower-unicode',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152008.1 declared slot8 str.lower must fold only ASCII uppercase, not lowercase non-ASCII through toLowerCase',
+    target: 'return foldAscii(receiver);',
+    replacement: 'return receiver.toLowerCase();',
+  },
+  {
+    id: 'w2l4s7.slot8-str-find-unfolded-receiver',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152008.10 declared slot8 str.find must fold the receiver as well as the needle case, not search the raw receiver',
+    target:
+      "return foldAscii(receiver).indexOf(foldAscii(typeof args[0] === 'string' ? args[0] : ''));",
+    replacement:
+      "return receiver.indexOf(foldAscii(typeof args[0] === 'string' ? args[0] : ''));",
+  },
+  {
+    id: 'w2l4s7.slot8-str-toint-base-100',
+    file: 'src/engines/siglus/vm.ts',
+    area: AREA,
+    description:
+      'cmd:83.2097152008.12 declared slot8 str.toInt must accumulate decimal digits base 10, not base 100',
+    target:
+      '          if (digit < 0 || digit > 9) break;\n          acc = (Math.imul(acc, 10) + digit) | 0;\n          i++;',
+    replacement:
+      '          if (digit < 0 || digit > 9) break;\n          acc = (Math.imul(acc, 100) + digit) | 0;\n          i++;',
+  },
 ];
