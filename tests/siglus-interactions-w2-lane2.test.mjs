@@ -17,7 +17,12 @@ import {
   tickSiglusFrameActions,
 } from '../dist/engines/siglus/frame-actions.js';
 import {SiglusAudio} from '../dist/engines/siglus/audio.js';
-import {joypadDirectionState, joypadModeActive, mouseCursorHidden} from '../dist/engines/siglus/cursor-shortcuts.js';
+import {
+  joypadDirectionState,
+  joypadModeActive,
+  joypadShortcut,
+  mouseCursorHidden,
+} from '../dist/engines/siglus/cursor-shortcuts.js';
 import {siglusSelectMessageWindow, siglusPrepareFrameActions} from '../dist/engines/siglus/display-message-flow.js';
 import {
   siglusFinishSelectionButtons,
@@ -40,8 +45,13 @@ import {
   parseObjectFlags,
   parseSpaceHideObjectIds,
   parseWakuConfig,
+  listConfiguredWakuIndices,
 } from '../dist/engines/siglus/mwnd.js';
-import {siglusOverflowSlideAllowed} from '../dist/engines/siglus/display-mwnd.js';
+import {
+  siglusOverflowSlideAllowed,
+  siglusPaintMessageFilter,
+  siglusUpdateWaitIcon,
+} from '../dist/engines/siglus/display-mwnd.js';
 import {SiglusDisplay} from '../dist/engines/siglus/display.js';
 import {siglusDrawObjects} from '../dist/engines/siglus/display-compositor.js';
 import {siglusCaptureThumbnail} from '../dist/engines/siglus/display-graphics.js';
@@ -53,6 +63,7 @@ import {
   siglusDisplayHasSeparateSpeaker,
   siglusDisplayName,
   siglusDisplayPrepare,
+  siglusDisplayPrepareWakuLayers,
   siglusDisplayUpdateSpeakerVisibility,
 } from '../dist/engines/siglus/display-message-text.js';
 import {layoutSelbtnItems, readSelbtnTemplate} from '../dist/engines/siglus/selbtn.js';
@@ -4706,4 +4717,695 @@ test('w2-lane2-s7 WAKU.NNN.BTN.NNN.ACTION selects hover/push states: gameexe:WAK
 
   entry.button.listeners.get('pointerup')();
   assert.equal(drawn.at(-1), 1, 'pointerup restores hit cut');
+});
+
+// --- Wave 2 Lane 2 slice 8: startup/tweet/x-menu, WAKU layers/icons/buttons,
+// world capacity, history viewport, layer orders and ruby layout ------------
+test('w2-lane2-s8 scene and cursor Gameexe keys: gameexe:START_SCENE gameexe:TWITTER.INITIAL_TWEET_TEXT gameexe:X_MENU_SCENE', async () => {
+  // START_SCENE drives the first VM scene entered by the real Player.start flow.
+  const startConfig = parseGameexe('#START_SCENE="custom_start", 0\r\n');
+  assert.equal(startConfig.get('START_SCENE'), '"custom_start", 0');
+  const scenes = {
+    custom_start: {name: 'custom_start', code: Uint8Array.from([22]), strings: [], entries: [0]},
+    _start: {name: '_start', code: Uint8Array.from([22]), strings: [], entries: [0]},
+  };
+  const sceneCalls = [];
+  const player = Object.create(SiglusPlayer.prototype);
+  Object.assign(player, {
+    startScene: startConfig.get('START_SCENE')?.split('"')[1] ?? '_start',
+    game: {
+      config: new Map([['MENU_SCENE', '"_start", 0']]),
+      pack: {
+        scene: (name) => {
+          sceneCalls.push(name);
+          const scene = scenes[name];
+          if (!scene) throw new Error('missing scene ' + name);
+          return scene;
+        },
+        commandNames: [],
+      },
+      saveKey: 'w2-lane2-start-scene',
+    },
+    controller: new AbortController(),
+    audio: {resume() {}},
+    display: {
+      prepare() {},
+      warmSceneCastAtlases() {},
+      setMessageFilter() {},
+      finishWipe() {},
+      closeMessage() {},
+      objectGraphic() {},
+      show() {},
+    },
+    objects: [new Map(), new Map()],
+    dayStage: false,
+    cgTable: new Map(),
+    activeGroups: new Set(),
+    cancelGroups: new Set(),
+    backButtonGroups: new Map(),
+    frameActions: new Map(),
+    frameActionCounters: new Map(),
+    objectMovies: new Set(),
+    options: new Map(),
+    openSaveStore() {},
+    applyMessageFont() {},
+    applyScreenSettings() {},
+    loadCgTable() {},
+  });
+  await player.start();
+  assert.deepEqual(
+    sceneCalls,
+    ['custom_start'],
+    'gameexe:START_SCENE runs the configured first scene instead of _start',
+  );
+
+  // TWITTER.INITIAL_TWEET_TEXT feeds syscom 327 shareCapture; missing falls back empty.
+  const tweetConfig = parseGameexe('#TWITTER.INITIAL_TWEET_TEXT="Hello #Siglus"\r\n');
+  assert.equal(tweetConfig.get('TWITTER.INITIAL_TWEET_TEXT'), '"Hello #Siglus"');
+  const shares = [];
+  const focuses = [];
+  const shareDisplay = {
+    stage: {
+      style: {},
+      focus: (options) => focuses.push(options),
+    },
+    setMessageFilter() {},
+  };
+  const {state: shareState} = makeSyscomState(tweetConfig, {
+    shareCapture: 'capture-token',
+    configuration: {
+      shareCapture: async (...args) => {
+        shares.push(args);
+      },
+    },
+    display: shareDisplay,
+  });
+  assert.equal(
+    await siglusSyscomCommand(shareState, 327, {path: [63, 327], args: [], named: []}),
+    0,
+  );
+  assert.deepEqual(
+    shares,
+    [['capture-token', 'Hello #Siglus']],
+    'gameexe:TWITTER.INITIAL_TWEET_TEXT reaches configuration.shareCapture',
+  );
+  assert.deepEqual(focuses, [{preventScroll: true}], 'shareCapture restores stage focus');
+  const {state: emptyTweetState} = makeSyscomState(parseGameexe(''), {
+    shareCapture: 'capture-token',
+    configuration: {
+      shareCapture: async (...args) => {
+        shares.push(args);
+      },
+    },
+    display: shareDisplay,
+  });
+  assert.equal(
+    await siglusSyscomCommand(emptyTweetState, 327, {path: [63, 327], args: [], named: []}),
+    0,
+  );
+  assert.deepEqual(
+    shares.at(-1),
+    ['capture-token', ''],
+    'missing TWITTER.INITIAL_TWEET_TEXT defaults to an empty tweet',
+  );
+
+  // X_MENU_SCENE is the joypad button-6 menu shortcut gated on joypad mode.
+  const xConfig = parseGameexe(
+    ['#X_MENU_SCENE="x_menu_custom", 0', '#JOYPAD.ALLOW_JOYPAD_MODE=1'].join('\r\n') + '\r\n',
+  );
+  assert.equal(xConfig.get('X_MENU_SCENE'), '"x_menu_custom", 0');
+  const pressedJoypad = {
+    active: true,
+    state: (index, command) => (index === 6 && command === 5 ? 1 : 0),
+    consumeHold: () => 0,
+  };
+  const xState = {
+    game: {config: xConfig},
+    display: {stage: {style: {}}},
+    joypad: pressedJoypad,
+    joypadModeOverride: -1,
+    excallJoypadModeOverride: -1,
+    systemCallActive: false,
+    historyOpen: false,
+    shortcutDisabled: false,
+  };
+  assert.equal(joypadShortcut(xState), 'X_MENU_SCENE', 'gameexe:X_MENU_SCENE fires');
+  assert.equal(
+    joypadShortcut({
+      ...xState,
+      game: {
+        config: parseGameexe('#JOYPAD.ALLOW_JOYPAD_MODE=1\r\n'),
+      },
+    }),
+    undefined,
+    'missing X_MENU_SCENE disables the joypad fallback',
+  );
+  assert.equal(
+    joypadShortcut({
+      ...xState,
+      game: {
+        config: parseGameexe(
+          ['#X_MENU_SCENE="x_menu_custom", 0', '#JOYPAD.ALLOW_JOYPAD_MODE=0'].join('\r\n') +
+            '\r\n',
+        ),
+      },
+    }),
+    undefined,
+    'inactive joypad mode ignores X_MENU_SCENE',
+  );
+  assert.equal(
+    joypadShortcut({
+      ...xState,
+      joypad: {...pressedJoypad, state: () => 0},
+    }),
+    undefined,
+    'released button 6 does not fire X_MENU_SCENE',
+  );
+});
+
+test('w2-lane2-s8 WAKU layers, faces and filter keys: gameexe:WAKU.CNT gameexe:WAKU.FACE.CNT gameexe:WAKU.OBJECT.CNT gameexe:WAKU.NNN.EXTEND_TYPE gameexe:WAKU.NNN.FACE.NNN.POS gameexe:WAKU.NNN.FILTER_CONFIG_COLOR gameexe:WAKU.NNN.FILTER_CONFIG_TR gameexe:WAKU.NNN.FILTER_FILE gameexe:WAKU.NNN.FILTER_MARGIN gameexe:WAKU.NNN.WAKU_FILE', async (t) => {
+  installFakeW2Document(t);
+  const config = parseGameexe(
+    [
+      '#WAKU.CNT=1',
+      '#WAKU.FACE.CNT=1',
+      '#WAKU.OBJECT.CNT=0',
+      '#WAKU.000.WAKU_FILE="waku_a"',
+      '#WAKU.000.FILTER_FILE="filter_a"',
+      '#WAKU.000.FILTER_CONFIG_COLOR=0',
+      '#WAKU.000.FILTER_CONFIG_TR=0',
+      '#WAKU.000.FILTER_MARGIN=1, 2, 3, 4',
+      '#WAKU.000.EXTEND_TYPE=1',
+      '#WAKU.000.FACE.000.POS=24, 24',
+      '#WAKU.000.FACE.001.POS=500, 80',
+      '#WAKU.000.FACE.015.POS=9, 9',
+      '#WAKU.001.WAKU_FILE="waku_b"',
+      '#WAKU.001.FILTER_FILE="filter_b"',
+      '#WAKU.001.FILTER_CONFIG_COLOR=1',
+      '#WAKU.001.FILTER_CONFIG_TR=1',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.equal(config.get('WAKU.CNT'), '1');
+  assert.equal(config.get('WAKU.FACE.CNT'), '1');
+  assert.equal(config.get('WAKU.OBJECT.CNT'), '0');
+  assert.deepEqual(
+    listConfiguredWakuIndices(config),
+    [0, 1],
+    'gameexe:WAKU.CNT=1 does not bound the configured WAKU index scan',
+  );
+
+  const waku0 = parseWakuConfig(config, 0);
+  assert.equal(waku0.wakuFile, 'waku_a', 'gameexe:WAKU.NNN.WAKU_FILE unquotes frame file');
+  assert.equal(waku0.filterFile, 'filter_a', 'gameexe:WAKU.NNN.FILTER_FILE unquotes filter file');
+  assert.equal(waku0.extendType, 1, 'gameexe:WAKU.NNN.EXTEND_TYPE parsed raw %d');
+  assert.deepEqual(
+    waku0.filterMargin,
+    [1, 2, 3, 4],
+    'gameexe:WAKU.NNN.FILTER_MARGIN parses the configured quad',
+  );
+  assert.equal(
+    waku0.filterConfigColor,
+    false,
+    'gameexe:WAKU.NNN.FILTER_CONFIG_COLOR=0 disables RGB filter offsets',
+  );
+  assert.equal(
+    waku0.filterConfigTr,
+    false,
+    'gameexe:WAKU.NNN.FILTER_CONFIG_TR=0 disables filter alpha opacity',
+  );
+  assert.equal(
+    waku0.facePosList.length,
+    16,
+    'gameexe:WAKU.FACE.CNT=1 does not truncate the fixed 16 face slots',
+  );
+  assert.deepEqual(waku0.facePosList[0], [24, 24], 'slot 0 from FACE.000.POS');
+  assert.deepEqual(waku0.facePosList[1], [500, 80], 'gameexe:WAKU.NNN.FACE.NNN.POS slot 1');
+  assert.deepEqual(waku0.facePosList[15], [9, 9], 'slot 15 from FACE.015.POS');
+  const waku1 = parseWakuConfig(config, 1);
+  assert.equal(waku1.wakuFile, 'waku_b');
+  assert.equal(waku1.filterFile, 'filter_b');
+  assert.equal(waku1.filterConfigColor, true, 'FILTER_CONFIG_COLOR=1 enables RGB offsets');
+  assert.equal(waku1.filterConfigTr, true, 'FILTER_CONFIG_TR=1 enables alpha opacity');
+
+  // Runtime filter painting consumes FILTER_CONFIG_COLOR / FILTER_CONFIG_TR.
+  const paintFilter = (waku) => {
+    const observed = {};
+    const canvas = {
+      width: 1,
+      height: 1,
+      style: {},
+      getContext: () => ({
+        clearRect() {},
+        drawImage() {},
+        getImageData: () => ({data: new Uint8ClampedArray([10, 20, 30, 200])}),
+        putImageData: (image) => {
+          observed.data = [...image.data];
+        },
+      }),
+    };
+    siglusPaintMessageFilter(waku, canvas, {image: {}}, [10, 20, 30, 128]);
+    return {data: observed.data, opacity: canvas.style.opacity};
+  };
+  assert.deepEqual(
+    paintFilter(waku0),
+    {data: undefined, opacity: '1'},
+    'FILTER_CONFIG_COLOR=0 / FILTER_CONFIG_TR=0 leave pixels and opacity untouched',
+  );
+  assert.deepEqual(
+    paintFilter(waku1),
+    {data: [20, 40, 60, 200], opacity: String(128 / 255)},
+    'FILTER_CONFIG_COLOR=1 / FILTER_CONFIG_TR=1 add RGB and apply alpha',
+  );
+
+  // WAKU layer preparation scans configured indices despite capacity hints.
+  const graphicCalls = [];
+  const layers = {
+    config,
+    files: new Map([
+      ['g00/waku_a.g00', {}],
+      ['g00/waku_b.g00', {}],
+      ['g00/filter_a.g00', {}],
+      ['g00/filter_b.g00', {}],
+    ]),
+    signal: new AbortController().signal,
+    width: 800,
+    height: 600,
+    message: {hidden: false, style: {}, prepend() {}},
+    frameIndex: 0,
+    windowIndex: 0,
+    node: () => {
+      const canvas = new FakeW2El('canvas');
+      canvas.dataset = {};
+      return canvas;
+    },
+    graphic: async (name, cut = 0) => {
+      graphicCalls.push([name, cut]);
+      return {
+        name,
+        cut,
+        width: 10,
+        height: 8,
+        x: 0,
+        y: 0,
+        centerX: 0,
+        centerY: 0,
+        image: {name, cut},
+      };
+    },
+    resource: async () => ({count: 1}),
+  };
+  await siglusDisplayPrepareWakuLayers(layers);
+  assert.deepEqual(
+    [...layers.wakuAssets.keys()],
+    [0, 1],
+    'gameexe:WAKU.OBJECT.CNT=0 does not bound prepared WAKU layer objects',
+  );
+  assert.equal(layers.wakuAssets.get(0).config.wakuFile, 'waku_a');
+  assert.equal(layers.wakuAssets.get(0).config.filterFile, 'filter_a');
+  assert.equal(layers.wakuAssets.get(0).wakuLayer.dataset.siglusWakuFrame, '0');
+  assert.equal(layers.wakuAssets.get(0).filterLayer.dataset.siglusWakuFilter, '0');
+  assert.equal(layers.wakuAssets.get(1).wakuLayer.dataset.siglusWakuFrame, '1');
+  assert.equal(layers.wakuAssets.get(1).filterLayer.dataset.siglusWakuFilter, '1');
+  for (const name of ['waku_a', 'filter_a', 'waku_b', 'filter_b']) {
+    assert.ok(
+      graphicCalls.some(([loaded]) => loaded === name),
+      `WAKU preparation loads ${name}`,
+    );
+  }
+
+  // Real Player stage.mwnd file getters/setters and set_face consume the same keys.
+  const {player} = makePlayer(Object.fromEntries(config));
+  assert.equal(await cmd(player, [38, 3, -1, 0, 80]), 'waku_a', 'get_waku_file Gameexe');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 83]), 'filter_a', 'get_filter_file Gameexe');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 78], ['waku_override']), 0);
+  assert.equal(await cmd(player, [38, 3, -1, 0, 80]), 'waku_override');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 79]), 0);
+  assert.equal(await cmd(player, [38, 3, -1, 0, 80]), 'waku_a');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 81], ['filter_override']), 0);
+  assert.equal(await cmd(player, [38, 3, -1, 0, 83]), 'filter_override');
+  assert.equal(await cmd(player, [38, 3, -1, 0, 82]), 0);
+  assert.equal(await cmd(player, [38, 3, -1, 0, 83]), 'filter_a');
+  await cmd(player, [41], [0, 'face_a']);
+  await cmd(player, [41], [1, 'face_b']);
+  const faces = player.messageFaces.get(0);
+  assert.deepEqual([faces.get(0).x, faces.get(0).y], [24, 24], 'set_face slot 0 offset');
+  assert.deepEqual([faces.get(1).x, faces.get(1).y], [500, 80], 'set_face slot 1 offset');
+});
+
+test('w2-lane2-s8 WAKU wait icon keys: gameexe:WAKU.NNN.ICON_NO gameexe:WAKU.NNN.PAGE_ICON_NO gameexe:WAKU.NNN.ICON_POS gameexe:WAKU.NNN.ICON_POS_TYPE', async (t) => {
+  installFakeW2Document(t);
+  const iconLines = (posType) =>
+    [
+      '#WAKU.000.ICON_NO=3',
+      '#WAKU.000.PAGE_ICON_NO=5',
+      '#WAKU.000.ICON_POS=1, 20, 10',
+      `#WAKU.000.ICON_POS_TYPE=${posType}`,
+      '#ICON.003.FILE="wait_a"',
+      '#ICON.003.SPEED=100',
+      '#ICON.003.CNT=1',
+      '#ICON.005.FILE="wait_b"',
+      '#ICON.005.SPEED=100',
+      '#ICON.005.CNT=1',
+    ].join('\r\n') + '\r\n';
+  const config = parseGameexe(iconLines(0));
+  const graphicCalls = [];
+  const makeState = (cfg) => ({
+    config: cfg,
+    files: new Map([
+      ['g00/wait_a.g00', {}],
+      ['g00/wait_b.g00', {}],
+    ]),
+    signal: new AbortController().signal,
+    width: 800,
+    height: 600,
+    message: {hidden: false, style: {}, prepend() {}, append() {}},
+    frameIndex: 0,
+    windowIndex: 0,
+    mwndLayout: {windowSize: [800, 600]},
+    textMetrics: {
+      x: 0,
+      y: 0,
+      width: 400,
+      rows: 1,
+      spacing: 0,
+      lineSpace: 0,
+      rubySize: 13,
+      rubySpace: 2,
+    },
+    messageTextSize: 38,
+    textMode: 'native',
+    nativeWaitPen: {x: 456, y: 128},
+    graphic: async (name, cut = 0) => {
+      graphicCalls.push([name, cut]);
+      return {
+        name,
+        cut,
+        width: 10,
+        height: 8,
+        x: 0,
+        y: 0,
+        centerX: 0,
+        centerY: 0,
+        image: {name, cut},
+      };
+    },
+    resource: async () => ({count: 1}),
+    node: () => {
+      const canvas = new FakeW2El('canvas');
+      canvas.dataset = {};
+      return canvas;
+    },
+  });
+  const state = makeState(config);
+  await siglusDisplayPrepareWakuLayers(state);
+  const waku = state.wakuAssets.get(0).config;
+  assert.equal(waku.iconNo, 3, 'gameexe:WAKU.NNN.ICON_NO parsed');
+  assert.equal(waku.pageIconNo, 5, 'gameexe:WAKU.NNN.PAGE_ICON_NO parsed');
+  assert.deepEqual(waku.iconPos, [1, 20, 10], 'gameexe:WAKU.NNN.ICON_POS parsed');
+  assert.equal(waku.iconPosType, 0, 'gameexe:WAKU.NNN.ICON_POS_TYPE parsed');
+  assert.ok(state.waitIcons.has(3), 'ICON_NO wait icon frames prepared');
+  assert.ok(state.waitIcons.has(5), 'PAGE_ICON_NO wait icon frames prepared');
+
+  siglusUpdateWaitIcon(state, true, false);
+  assert.equal(
+    state.waitIconElement.dataset.siglusWaitIcon,
+    '3',
+    'non-page wait selects ICON_NO',
+  );
+  assert.equal(state.waitIconElement.style.left, '780px', 'ICON_POS anchor 1 x');
+  assert.equal(state.waitIconElement.style.top, '10px', 'ICON_POS anchor 1 y');
+  siglusUpdateWaitIcon(state, false);
+  siglusUpdateWaitIcon(state, true, true);
+  assert.equal(
+    state.waitIconElement.dataset.siglusWaitIcon,
+    '5',
+    'page wait selects PAGE_ICON_NO over ICON_NO',
+  );
+  assert.equal(state.waitIconElement.style.left, '780px');
+  assert.equal(state.waitIconElement.style.top, '10px');
+  siglusUpdateWaitIcon(state, false);
+
+  // ICON_POS_TYPE=1 anchors the icon at the text pen instead of the window corner.
+  const penState = makeState(parseGameexe(iconLines(1)));
+  await siglusDisplayPrepareWakuLayers(penState);
+  assert.equal(penState.wakuAssets.get(0).config.iconPosType, 1);
+  siglusUpdateWaitIcon(penState, true, false);
+  assert.equal(penState.waitIconElement.dataset.siglusWaitIcon, '3');
+  assert.equal(penState.waitIconElement.style.left, '456px', 'ICON_POS_TYPE=1 text pen x');
+  assert.equal(penState.waitIconElement.style.top, '128px', 'ICON_POS_TYPE=1 text pen y');
+  siglusUpdateWaitIcon(penState, false);
+  assert.ok(
+    graphicCalls.some(([name]) => name === 'wait_a') &&
+      graphicCalls.some(([name]) => name === 'wait_b'),
+    'both configured icon files prepared',
+  );
+});
+
+test('w2-lane2-s8 WAKU frame action buttons: gameexe:WAKU.BTN.CNT gameexe:WAKU.NNN.BTN.NNN.SE gameexe:WAKU.NNN.BTN.NNN.TYPE gameexe:WAKU.NNN.BTN.NNN.CALL', async (t) => {
+  installFakeW2Document(t);
+  const config = parseGameexe(
+    [
+      '#WAKU.BTN.CNT=0',
+      '#WAKU.000.BTN.001.TYPE="save"',
+      '#WAKU.000.BTN.001.FILE="frame01"',
+      '#WAKU.000.BTN.001.POS=1, 30, 40',
+      '#WAKU.000.BTN.001.SE=9',
+      '#WAKU.000.BTN.000.TYPE="none"',
+      '#WAKU.000.BTN.000.CALL="$sys_menu", "$sys_button"',
+      '#WAKU.000.BTN.000.FILE="frame00"',
+      '#WAKU.000.BTN.000.POS=0, 10, 20',
+      '#WAKU.000.BTN.002.TYPE="bogus"',
+      '#WAKU.000.BTN.002.FILE="frame02"',
+      '#WAKU.000.BTN.002.POS=2, 50, 60',
+    ].join('\r\n') + '\r\n',
+  );
+  assert.equal(config.get('WAKU.BTN.CNT'), '0');
+  const drawn = [];
+  const sounds = [];
+  const hovers = [];
+  const activated = [];
+  const state = {
+    config,
+    files: new Map([
+      ['g00/frame00.g00', {size: 1}],
+      ['g00/frame01.g00', {size: 1}],
+      ['g00/frame02.g00', {size: 1}],
+    ]),
+    signal: new AbortController().signal,
+    frameActionsByWaku: new Map(),
+    messageButtonStates: new Map(),
+    windowIndex: 0,
+    activateFrameAction: (action) => activated.push(action),
+    onButtonSound: (se, kind) => sounds.push([se, kind]),
+    enterButtonHover: (key, se) => hovers.push([key, se]),
+    leaveButtonHover() {},
+    resource: async () => ({count: 2}),
+    graphic: async (name, cut) => ({
+      width: 10 + cut,
+      height: 20,
+      x: 1,
+      y: 2,
+      centerX: 5,
+      centerY: 6,
+      image: {name, cut},
+      name,
+      cut,
+    }),
+    node: () => fakeW2Canvas(drawn),
+    stage: new FakeW2El('div'),
+  };
+  await siglusPrepareFrameActions(state, 0);
+  const entries = state.frameActionsByWaku.get(0);
+  assert.deepEqual(
+    entries.map((entry) => entry.action.id),
+    [0, 1],
+    'gameexe:WAKU.BTN.CNT=0 keeps all valid buttons in ascending id order; bogus TYPE skipped',
+  );
+  const called = entries[0];
+  const save = entries[1];
+  assert.equal(called.action.type, 'none', 'type none parsed');
+  assert.equal(
+    called.decorative,
+    false,
+    'gameexe:WAKU.NNN.BTN.NNN.CALL keeps a type-none button interactive',
+  );
+  assert.equal(called.action.call, 'WAKU.000.BTN.000.CALL', 'BTN CALL path bound');
+  assert.ok(called.button, 'CALL button element built');
+  called.button.listeners.get('click')({stopPropagation() {}});
+  assert.equal(activated.length, 1, 'clicking CALL button activates its frame action');
+  assert.equal(activated[0].type, 'none');
+  assert.equal(activated[0].call, 'WAKU.000.BTN.000.CALL');
+  assert.equal(save.action.type, 'save', 'gameexe:WAKU.NNN.BTN.NNN.TYPE save parsed');
+  assert.equal(
+    save.action.sound,
+    9,
+    'gameexe:WAKU.NNN.BTN.NNN.SE supplies the button sound index',
+  );
+  save.button.listeners.get('pointerenter')();
+  assert.deepEqual(hovers, [['waku:0:1', 9]], 'hover propagates BTN SE');
+  save.button.listeners.get('pointerdown')({button: 0});
+  assert.deepEqual(sounds, [[9, 'push']], 'press plays BTN SE');
+});
+
+test('w2-lane2-s8 world capacity Gameexe keys: gameexe:WORLD.CNT', async () => {
+  const config = parseGameexe('#WORLD.CNT=0\r\n');
+  assert.equal(config.get('WORLD.CNT'), '0');
+  const {player} = makePlayer(Object.fromEntries(config));
+  assert.equal(await cmd(player, [38, 8, 1]), 0, 'first stage world alloc returns index 0');
+  assert.equal(
+    await cmd(player, [38, 8, 1]),
+    1,
+    'gameexe:WORLD.CNT=0 capacity hint does not block dynamic world allocation',
+  );
+  assert.equal(prop(player, [38, 8, -1, 0, 14]), 0, 'world 0 id index');
+  assert.equal(prop(player, [38, 8, -1, 1, 14]), 1, 'world 1 id index');
+  prop(player, [38, 8, -1, 1, 0], 777);
+  assert.equal(prop(player, [38, 8, -1, 1, 0]), 777, 'world 1 channel write/read');
+  assert.equal(await cmd(player, [38, 8, 2]), 0, 'free last world');
+  assert.equal(prop(player, [38, 8, -1, 1, 0]), 0, 'freed world reads 0');
+});
+
+test('w2-lane2-s8 history viewport Gameexe keys: gameexe:MSGBK.DISP_MARGIN', async (t) => {
+  installFakeW2Document(t);
+  const config = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MSGBK.BACK_FILE="bg_hist"',
+      '#MSGBK.WINDOW_POS=10, 20',
+      '#MSGBK.WINDOW_SIZE=800, 600',
+      '#MSGBK.DISP_MARGIN=30, 20, 60, 40',
+      '#MSGBK.MOJI_CNT=20, 15',
+      '#MSGBK.MOJI_SPACE=-1, 10',
+      '#MSGBK.MOJI_SIZE=24',
+      '#MSGBK.MESSAGE_POS=30',
+    ].join('\r\n') + '\r\n',
+  );
+  const layout = siglusHistoryLayout(config, () => undefined);
+  assert.deepEqual(
+    layout.dispMargin,
+    [30, 20, 60, 40],
+    'gameexe:MSGBK.DISP_MARGIN order left/right/top/bottom parsed',
+  );
+  assert.equal(layout.scrollWidth, 490, 'DISP_MARGIN left/right subtract from window width');
+  assert.equal(layout.scrollHeight, 500, 'DISP_MARGIN top/bottom subtract from window height');
+
+  const appended = [];
+  const drawn = [];
+  const controller = new AbortController();
+  const state = {
+    config,
+    files: new Map([['g00/bg_hist.g00', {}]]),
+    width: 1920,
+    height: 1080,
+    signal: controller.signal,
+    stage: {ownerDocument: {getSelection: () => ({isCollapsed: true})}},
+    systemLayer: {append: (el) => appended.push(el)},
+    message: {style: {fontFamily: 'sans-serif'}},
+    setSystemInput() {},
+    preserveStageFocus(fn) {
+      fn();
+    },
+    tableColor: () => undefined,
+    onButtonSound() {},
+    node: () => fakeW2Canvas(drawn),
+    graphic: async (name, cut = 0) => ({
+      image: {name, cut},
+      width: 10,
+      height: 20,
+      x: 0,
+      y: 0,
+      centerX: 0,
+      centerY: 0,
+      name,
+      cut,
+    }),
+    resource: async () => ({count: 1}),
+  };
+  const entry = {name: 'N', text: [{text: 'hi'}], voices: []};
+  const promise = siglusShowHistory(
+    state,
+    [entry],
+    () => {},
+    () => true,
+  );
+  for (let i = 0; i < 40 && !appended[0]; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  const overlay = appended[0];
+  assert.ok(overlay, 'history overlay built for DISP_MARGIN layout');
+  const clip = collectAllW2(overlay).find(
+    (el) => el.dataset?.siglusHistoryClip === '',
+  );
+  assert.ok(clip, 'history clip rectangle exists');
+  assert.match(
+    clip.style.cssText,
+    /left:40px;top:80px;width:490px;height:500px/,
+    'history clip uses WINDOW_POS + DISP_MARGIN left/top and reduced size',
+  );
+  overlay.onkeydown({key: 'Escape', stopPropagation() {}});
+  assert.equal(await promise, undefined, 'Escape closes history overlay');
+});
+
+test('w2-lane2-s8 MWND layer/ruby Gameexe keys: gameexe:MWND.FILTER_LAYER_REP gameexe:MWND.NNN.RUBY_SIZE', (t) => {
+  const config = parseGameexe(
+    [
+      '#SCREEN_SIZE=1920, 1080',
+      '#MWND.FILTER_LAYER_REP=7x',
+      '#MWND.WAKU_LAYER_REP=12',
+      '#MWND.000.RUBY_SIZE=9',
+      '#MWND.000.RUBY_SPACE=3',
+      '#MWND.000.MESSAGE_POS=10, 5',
+      '#MWND.000.WINDOW_POS=10, 20',
+      '#MWND.000.WINDOW_SIZE=800, 200',
+      '#MWND.000.MOJI_CNT=20, 2',
+      '#MWND.000.MOJI_SPACE=0, 0',
+      '#MWND.000.NAME_WINDOW_POS=0, 0',
+      '#MWND.000.NAME_MESSAGE_POS=0, 0',
+      '#MWND.000.NAME_DISP_MODE=2',
+    ].join('\r\n') + '\r\n',
+  );
+  const orders = parseLayerOrders(config);
+  assert.equal(
+    orders.filterLayerRep,
+    7,
+    'gameexe:MWND.FILTER_LAYER_REP digit-prefix 7x -> 7',
+  );
+  assert.equal(orders.wakuLayerRep, 12, 'WAKU_LAYER_REP parsed alongside');
+  assert.equal(parseLayerOrders(new Map()).filterLayerRep, 0, 'FILTER_LAYER_REP preset 0');
+  const dom = installFakeSiglusDisplayDom(t);
+  const makeDisplay = (cfg) => {
+    const root = dom.makeRoot();
+    return new SiglusDisplay(
+      root,
+      new Map(),
+      cfg,
+      1280,
+      720,
+      new AbortController().signal,
+      () => {},
+      {root, changed() {}, report() {}},
+      () => {},
+      () => false,
+    );
+  };
+  assert.equal(
+    makeDisplay(config).orders.filterLayerRep,
+    7,
+    'SiglusDisplay orders consume MWND.FILTER_LAYER_REP',
+  );
+  assert.equal(
+    makeDisplay(new Map()).orders.filterLayerRep,
+    0,
+    'absent FILTER_LAYER_REP preset 0',
+  );
+
+  const layout = parseMwndLayout(config, 0);
+  assert.equal(layout.rubySize, 9, 'gameexe:MWND.NNN.RUBY_SIZE parses the ruby font size');
+  const state = bareW2MessageState(config);
+  siglusSelectMessageWindow(state, 0);
+  assert.equal(state.textMetrics.rubySize, 9, 'selectMessageWindow consumes RUBY_SIZE');
+  assert.equal(
+    state.nativeTextTop,
+    -7,
+    'RUBY_SIZE=9 + RUBY_SPACE=3 expands the ruby band to 5 - 9 - 3 = -7',
+  );
+  assert.equal(state.nativeText.style.top, '-7px', 'native canvas top follows ruby band');
 });

@@ -1446,4 +1446,199 @@ export const W2_LANE2_MUTANTS = [
       "const raw = state.game.config.get(`SHAKE.${String(idx).padStart(3, '0')}`) ?? '';",
     replacement: "const raw = state.game.config.get(`SHAKE.${String(idx)}`) ?? '';",
   },
+
+  // --- Wave 2 Lane 2 slice 8: startup/cursor/WAKU/world/history layout ------
+  {
+    id: 'w2l2s8.gameexe-start-scene',
+    file: 'src/engines/siglus/player.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:START_SCENE selects the configured first VM scene entered by Player.start instead of hardcoding _start',
+    target: 'await this.vm.run(this.startScene);',
+    replacement: "await this.vm.run('_start');",
+  },
+  {
+    id: 'w2l2s8.gameexe-twitter-initial-tweet-text',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:TWITTER.INITIAL_TWEET_TEXT unquotes the configured tweet text passed to configuration.shareCapture from syscom 327',
+    target: "state.game.config.get('TWITTER.INITIAL_TWEET_TEXT')?.split('\"')[1] ?? '',",
+    replacement: "'',",
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-btn-cnt',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.BTN.CNT capacity hint does not bound the WAKU button scan; ascending BTN id ordering builds all configured buttons',
+    target: 'buttonConfigs.sort((a, b) => a.id - b.id);',
+    replacement: 'buttonConfigs.sort((a, b) => b.id - a.id);',
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-cnt',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.CNT capacity hint does not bound configured WAKU indices; listConfiguredWakuIndices includes slot 0',
+    target: 'if (index >= 0) indices.add(index);',
+    replacement: 'if (index > 0) indices.add(index);',
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-face-cnt',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.FACE.CNT capacity hint does not truncate the fixed 16-slot WAKU FACE.NNN.POS parse',
+    target: 'for (let slot = 0; slot < 16; slot++) {',
+    replacement: 'for (let slot = 0; slot < 1; slot++) {',
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-btn-se',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.BTN.NNN.SE supplies the WAKU button sound index used on hover/press',
+    target: "sound: parseNativeInt(state.config.get(prefix + 'SE'), -1),",
+    replacement: 'sound: -1,',
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-btn-type',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.BTN.NNN.TYPE must be a known frame-action type; unknown type values are skipped',
+    target: 'if (!type || !Object.hasOwn(labels, type)) continue;',
+    replacement: 'if (!type) continue;',
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-extend-type',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.EXTEND_TYPE parses the raw WAKU extend type instead of forcing 0',
+    target: "extendType: parseNativeInt(config.get(prefix + 'EXTEND_TYPE'), 0) | 0,",
+    replacement: 'extendType: 0,',
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-face-pos',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.FACE.NNN.POS populates per-slot face offsets consumed by set_face',
+    target: '    facePosList.push(parseNumbers(config, key, [0, 0]) as [number, number]);',
+    replacement: '    facePosList.push([0, 0]);',
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-filter-config-color',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.FILTER_CONFIG_COLOR gates whether filter RGB offsets are added to the message filter canvas',
+    target:
+      "filterConfigColor: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_COLOR'), 1) !== 0,",
+    replacement:
+      "filterConfigColor: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_COLOR'), 1) === 0,",
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-filter-config-tr',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.FILTER_CONFIG_TR gates whether filter alpha sets the message filter canvas opacity',
+    target: "filterConfigTr: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_TR'), 1) !== 0,",
+    replacement: "filterConfigTr: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_TR'), 1) === 0,",
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-filter-file',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.FILTER_FILE unquotes the configured filter graphic for WAKU preparation and get_filter_file',
+    target: "filterFile: parseQuoted(config, prefix + 'FILTER_FILE'),",
+    replacement: "filterFile: parseQuoted(config, prefix + 'WAKU_FILE'),",
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-filter-margin',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.FILTER_MARGIN parses the configured quad instead of the zero preset',
+    target: "filterMargin: parseNumbers(config, prefix + 'FILTER_MARGIN', [0, 0, 0, 0]),",
+    replacement: 'filterMargin: [0, 0, 0, 0],',
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-waku-file',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.WAKU_FILE unquotes the configured frame graphic for WAKU preparation and get_waku_file',
+    target: "wakuFile: parseQuoted(config, prefix + 'WAKU_FILE'),",
+    replacement: "wakuFile: parseQuoted(config, prefix + 'FILTER_FILE'),",
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-icon-no',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.ICON_NO selects the non-page wait icon loaded during WAKU preparation',
+    target: "const iconNo = parseNativeInt(config.get(prefix + 'ICON_NO'), -1);",
+    replacement: 'const iconNo = -1;',
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-page-icon-no',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.PAGE_ICON_NO overrides the wait icon on page waits when >= 0',
+    target: "const pageIconNo = parseNativeInt(config.get(prefix + 'PAGE_ICON_NO'), -1);",
+    replacement: 'const pageIconNo = -1;',
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-icon-pos',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.ICON_POS positions the wait icon relative to the configured window anchor',
+    target:
+      "const iconPos = parseNumbers(config, prefix + 'ICON_POS', [0, 0, 0]) as [number, number, number];",
+    replacement: 'const iconPos = [0, 0, 0] as [number, number, number];',
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-icon-pos-type',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.NNN.ICON_POS_TYPE=1 places the wait icon at the text pen instead of the window corner',
+    target: "const iconPosType = parseNativeInt(config.get(prefix + 'ICON_POS_TYPE'), 0);",
+    replacement: 'const iconPosType = 0;',
+  },
+  {
+    id: 'w2l2s8.gameexe-waku-object-cnt',
+    file: 'src/engines/siglus/display-message-text.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WAKU.OBJECT.CNT capacity hint does not bound configured WAKU layer preparation',
+    target: 'for (const wakuIndex of listConfiguredWakuIndices(state.config)) {',
+    replacement: 'for (const wakuIndex of listConfiguredWakuIndices(state.config).slice(0, 1)) {',
+  },
+  {
+    id: 'w2l2s8.gameexe-world-cnt',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:WORLD.CNT capacity hint does not bound the dynamic stage world list; alloc indexes sequentially',
+    target: 'const index = worlds.length;',
+    replacement: 'const index = 0;',
+  },
+  {
+    id: 'w2l2s8.gameexe-x-menu-scene',
+    file: 'src/engines/siglus/cursor-shortcuts.ts',
+    area: 'w2-lane2-mwnd-btn',
+    description:
+      'gameexe:X_MENU_SCENE enables the joypad button-6 menu shortcut only when joypad mode is active',
+    target:
+      "if (config.has('X_MENU_SCENE') && joypadModeActive(state) && state.joypad?.state(6, 5))",
+    replacement: 'if (state.joypad?.state(6, 5))',
+  },
 ];
