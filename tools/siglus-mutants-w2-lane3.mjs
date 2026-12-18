@@ -1623,4 +1623,228 @@ export const W2_LANE3_MUTANTS = [
     target: 'if (member === 4) return Math.min(n(0) | 0, n(1) | 0); // 0x55ef40',
     replacement: 'if (member === 4) return Math.max(n(0) | 0, n(1) | 0); // 0x55ef40',
   },
+  // Wave 2 Lane 3 slice 8 semantic mutants (system-commands.ts script root 64
+  // flags/fonts, system root 92 capture existence, editbox check results).
+  {
+    id: 'w2l3s8.script-64-12-msgback-invert',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.12 script.msg_back_disable inverts the shared 12/13 member check so member 12 clears scriptMsgBackDisabled',
+    target:
+      'if (member === 12 || member === 13) state.scriptMsgBackDisabled = member === 12; // +0x34e',
+    replacement:
+      'if (member === 12 || member === 13) state.scriptMsgBackDisabled = member === 13; // +0x34e',
+  },
+  {
+    id: 'w2l3s8.script-64-13-msgback-drop',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.13 script.msg_back_enable drops member 13 so scriptMsgBackDisabled is never cleared',
+    target:
+      'if (member === 12 || member === 13) state.scriptMsgBackDisabled = member === 12; // +0x34e',
+    replacement: 'if (member === 12) state.scriptMsgBackDisabled = member === 12; // +0x34e',
+  },
+  {
+    id: 'w2l3s8.script-64-19-mousemove-invert',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.19 script.mouse_move_by_key_disable inverts member 19 so it clears instead of setting mouseMoveByKeyDisabled',
+    target: 'state.mouseMoveByKeyDisabled = member === 19;',
+    replacement: 'state.mouseMoveByKeyDisabled = member === 20;',
+  },
+  {
+    id: 'w2l3s8.script-64-28-nowait-invert',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:64.28 script.message_nowait stores the inverted boolean',
+    target: 'state.scriptMessageNowait = Boolean(n(0)); // 0x5634dd (+0x374 set)',
+    replacement: 'state.scriptMessageNowait = !Boolean(n(0)); // 0x5634dd (+0x374 set)',
+  },
+  {
+    id: 'w2l3s8.script-64-32-shortcut-invert',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.32 script.shortcut_disable inverts the shared 32/33 member check so member 32 enables shortcuts',
+    target:
+      'if (member === 32 || member === 33) state.shortcutDisabled = member === 32; // +0x34f',
+    replacement:
+      'if (member === 32 || member === 33) state.shortcutDisabled = member === 33; // +0x34f',
+  },
+  {
+    id: 'w2l3s8.script-64-33-shortcut-drop',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.33 script.shortcut_enable drops member 33 so shortcutDisabled is never cleared',
+    target:
+      'if (member === 32 || member === 33) state.shortcutDisabled = member === 32; // +0x34f',
+    replacement: 'if (member === 32) state.shortcutDisabled = member === 32; // +0x34f',
+  },
+  {
+    id: 'w2l3s8.script-64-37-bgmfade-invert',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.37 script.bgm_fade_off inverts the shared 36/37 member check so member 37 sets scriptBgmFade',
+    target: 'state.scriptBgmFade = member === 36;',
+    replacement: 'state.scriptBgmFade = member === 37;',
+  },
+  {
+    id: 'w2l3s8.script-64-40-perkey-invert',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.40 script.shortcut_key_disable inverts the shared 40/41 member check so member 40 re-enables the key mask',
+    target: 'state.display?.setShortcutKeyDisabled(n(0) | 0, member === 40);',
+    replacement: 'state.display?.setShortcutKeyDisabled(n(0) | 0, member === 41);',
+  },
+  {
+    id: 'w2l3s8.script-64-41-perkey-drop',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.41 script.shortcut_key_enable drops member 41 so the per-key shortcut mask is never cleared',
+    target: 'if (member === 40 || member === 41) {',
+    replacement: 'if (member === 40) {',
+  },
+  {
+    id: 'w2l3s8.script-64-54-endmsg-invert',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.54 script.end_message_by_key_disable inverts the shared 54/55 member check so member 54 clears endMsgByKeyDisabled',
+    target:
+      'if (member === 54 || member === 55) state.endMsgByKeyDisabled = member === 54; // +0x353',
+    replacement:
+      'if (member === 54 || member === 55) state.endMsgByKeyDisabled = member === 55; // +0x353',
+  },
+  {
+    id: 'w2l3s8.script-64-55-endmsg-drop',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.55 script.end_message_by_key_enable drops member 55 so endMsgByKeyDisabled is never cleared',
+    target:
+      'if (member === 54 || member === 55) state.endMsgByKeyDisabled = member === 54; // +0x353',
+    replacement: 'if (member === 54) state.endMsgByKeyDisabled = member === 54; // +0x353',
+  },
+  {
+    id: 'w2l3s8.script-64-67-timestop-invert',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:64.67 script.time_stopped getter returns the inverted paused flag',
+    target: 'if (member === 67) return Number(state.timeStopped); // 0x5638bb',
+    replacement: 'if (member === 67) return Number(!state.timeStopped); // 0x5638bb',
+  },
+  {
+    id: 'w2l3s8.script-64-76-autocount-zero',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:64.76 script.auto_mode_moji_cnt stores zero instead of the argument',
+    target: 'state.autoModeMojiCnt = n(0) | 0; // 0x563407 (+0x360)',
+    replacement: 'state.autoModeMojiCnt = 0; // 0x563407 (+0x360)',
+  },
+  {
+    id: 'w2l3s8.script-64-87-fontname-drop',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.87 script.font_name stores an empty name instead of the requested font',
+    target: 'case 87:\n        font.name = s(0);\n        break;',
+    replacement: "case 87:\n        font.name = '';\n        break;",
+  },
+  {
+    id: 'w2l3s8.script-64-89-fontname-reset-drop',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.89 script.font_name_reset leaves the previous script font name intact',
+    target: 'case 89:\n        font.name = undefined;\n        break;',
+    replacement: 'case 89:\n        break;',
+  },
+  {
+    id: 'w2l3s8.script-64-90-fontbold-zero',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.90 script.font_bold stores zero instead of the requested bold value',
+    target: 'case 90:\n        font.bold = n(0) | 0;\n        break;',
+    replacement: 'case 90:\n        font.bold = 0;\n        break;',
+  },
+  {
+    id: 'w2l3s8.script-64-91-fontbold-reset-drop',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.91 script.font_bold_reset leaves the previous script font bold intact',
+    target: 'case 91:\n        font.bold = undefined;\n        break;',
+    replacement: 'case 91:\n        break;',
+  },
+  {
+    id: 'w2l3s8.script-64-93-fontshadow-zero',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.93 script.font_shadow stores zero instead of the requested shadow value',
+    target: 'case 93:\n        font.shadow = n(0) | 0;\n        break;',
+    replacement: 'case 93:\n        font.shadow = 0;\n        break;',
+  },
+  {
+    id: 'w2l3s8.script-64-94-fontshadow-reset-drop',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:64.94 script.font_shadow_reset leaves the previous script font shadow intact',
+    target: 'case 94:\n        font.shadow = undefined;\n        break;',
+    replacement: 'case 94:\n        break;',
+  },
+  {
+    id: 'w2l3s8.script-64-96-flag96-set-invert',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:64.96 script.flag96_set stores the inverted boolean',
+    target: 'state.scriptFlag96 = Boolean(n(0));',
+    replacement: 'state.scriptFlag96 = !Boolean(n(0));',
+  },
+  {
+    id: 'w2l3s8.script-64-97-flag96-get-invert',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:64.97 script.flag96_get returns the inverted flag',
+    target: 'if (member === 97) return Number(state.scriptFlag96);',
+    replacement: 'if (member === 97) return Number(!state.scriptFlag96);',
+  },
+  {
+    id: 'w2l3s8.system-92-12-capture-exists-invert',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:92.12 system.capture_file_exists returns the inverted capture-store existence result',
+    target:
+      'return key && state.saveStore ? Number((await state.saveStore.snapshot()).has(key)) : 0;',
+    replacement:
+      'return key && state.saveStore ? Number(!(await state.saveStore.snapshot()).has(key)) : 0;',
+  },
+  {
+    id: 'w2l3s8.editbox-97-4-checkenter-escape',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:97.-1.*.4 editbox check_enter reports Escape instead of Enter',
+    target: "return Number(edit.result === 'Enter');",
+    replacement: "return Number(edit.result === 'Escape');",
+  },
+  {
+    id: 'w2l3s8.editbox-97-5-checkescape-enter',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:97.-1.*.5 editbox check_escape reports Enter instead of Escape',
+    target: "return Number(edit.result === 'Escape');",
+    replacement: "return Number(edit.result === 'Enter');",
+  },
 ];

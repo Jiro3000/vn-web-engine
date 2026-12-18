@@ -3195,3 +3195,312 @@ test('syscom options, voice speed replay, math and real editbox DOM (cmd:63.113 
   assert.equal(await cmd(player, [97, -1, 0, 5]), 0);
 });
 
+
+// Wave 2 Lane 3 slice 8: script/system/editbox multi-subsystem interaction
+// tests composing display shortcut masks, BGM fade state, script font
+// overrides, save/restore controls, capture store, calendar VM refs and the
+// real editbox DOM implementation.
+import {SiglusDisplay} from '../dist/engines/siglus/display.js';
+
+test('script root 64 flags, font and input chain (cmd:64.1 cmd:64.2 cmd:64.5 cmd:64.12 cmd:64.13 cmd:64.19 cmd:64.28 cmd:64.32 cmd:64.33 cmd:64.37 cmd:64.40 cmd:64.41 cmd:64.54 cmd:64.55 cmd:64.67 cmd:64.76 cmd:64.87 cmd:64.89 cmd:64.90 cmd:64.91 cmd:64.93 cmd:64.94 cmd:64.96 cmd:64.97) composes display shortcuts, BGM fade, script font and save/restore', async () => {
+  const {player, audio, display} = makePlayer();
+  const scriptFade = [];
+  audio.setScriptBgmFade = (value) => scriptFade.push(value);
+  const paused = [];
+  display.setScenePaused = (value) => paused.push(value);
+  display.disabledShortcutKeys = new Set();
+  display.setShortcutKeyDisabled = SiglusDisplay.prototype.setShortcutKeyDisabled;
+  display.isShortcutKeyDisabled = SiglusDisplay.prototype.isShortcutKeyDisabled;
+  const fontCalls = [];
+  display.setMessageFont = (name, bold, shadow) => fontCalls.push([name, bold, shadow]);
+  player.messageFont = {name: 'Default', bold: true, shadow: 2, showProportional: false};
+
+  // 64.0/64.1 toggle script auto mode; 64.2/64.5 toggle skip disable.
+  assert.equal(await cmd(player, [64, 0]), 0);
+  assert.equal(player.scriptAutoMode, true);
+  assert.equal(await cmd(player, [64, 1]), 0);
+  assert.equal(player.scriptAutoMode, false);
+  assert.equal(await cmd(player, [64, 2]), 0);
+  assert.equal(player.systemSkipDisabled, true);
+  assert.equal(await cmd(player, [64, 5]), 0);
+  assert.equal(player.systemSkipDisabled, false);
+
+  // 64.12/64.13 control message-backlog suppression; 64.19/64.20 disable
+  // mouse-move-by-key; 64.28/64.29 set/read message nowait.
+  assert.equal(await cmd(player, [64, 12]), 0);
+  assert.equal(player.scriptMsgBackDisabled, true);
+  assert.equal(await cmd(player, [64, 13]), 0);
+  assert.equal(player.scriptMsgBackDisabled, false);
+  assert.equal(await cmd(player, [64, 19]), 0);
+  assert.equal(player.mouseMoveByKeyDisabled, true);
+  assert.equal(await cmd(player, [64, 20]), 0);
+  assert.equal(player.mouseMoveByKeyDisabled, false);
+  assert.equal(await cmd(player, [64, 28], [1]), 0);
+  assert.equal(await cmd(player, [64, 29]), 1);
+  assert.equal(player.scriptMessageNowait, true);
+  assert.equal(await cmd(player, [64, 28], [0]), 0);
+  assert.equal(await cmd(player, [64, 29]), 0);
+
+  // 64.32/64.33 control shortcut suppression; 64.40/64.41 toggle a per-vk
+  // shortcut mask through the real SiglusDisplay method.
+  assert.equal(await cmd(player, [64, 32]), 0);
+  assert.equal(player.shortcutDisabled, true);
+  assert.equal(await cmd(player, [64, 33]), 0);
+  assert.equal(player.shortcutDisabled, false);
+  assert.equal(await cmd(player, [64, 40], [27]), 0);
+  assert.equal(display.isShortcutKeyDisabled(27), true);
+  assert.equal(await cmd(player, [64, 41], [27]), 0);
+  assert.equal(display.isShortcutKeyDisabled(27), false);
+
+  // 64.36/64.37 push persistent BGM fade to the audio mixer; 64.54/64.55
+  // control end-message-by-key; 64.66/64.67 pause the scene clock.
+  assert.equal(await cmd(player, [64, 36]), 0);
+  assert.equal(player.scriptBgmFade, true);
+  assert.deepEqual(scriptFade.at(-1), true);
+  assert.equal(await cmd(player, [64, 37]), 0);
+  assert.equal(player.scriptBgmFade, false);
+  assert.deepEqual(scriptFade.at(-1), false);
+  assert.equal(await cmd(player, [64, 54]), 0);
+  assert.equal(player.endMsgByKeyDisabled, true);
+  assert.equal(await cmd(player, [64, 55]), 0);
+  assert.equal(player.endMsgByKeyDisabled, false);
+  assert.equal(await cmd(player, [64, 66], [1]), 0);
+  assert.equal(player.timeStopped, true);
+  assert.deepEqual(paused.at(-1), true);
+  assert.equal(await cmd(player, [64, 67]), 1);
+  assert.equal(await cmd(player, [64, 66], [0]), 0);
+  assert.equal(await cmd(player, [64, 67]), 0);
+  assert.deepEqual(paused.at(-1), false);
+
+  // 64.76 stores the auto-mode character counter.
+  assert.equal(await cmd(player, [64, 76], [33]), 0);
+  assert.equal(player.autoModeMojiCnt, 33);
+
+  // 64.87/64.88, 64.90/64.92 and 64.93/64.95 set/read script font overrides
+  // and apply the resolved story font to the display. 64.89/64.91/64.94
+  // reset name/bold/shadow back to the Gameexe base font.
+  assert.equal(await cmd(player, [64, 87], ['Game font']), 0);
+  assert.equal(await cmd(player, [64, 88]), 'Game font');
+  assert.equal(await cmd(player, [64, 90], [1]), 0);
+  assert.equal(await cmd(player, [64, 92]), 1);
+  assert.equal(await cmd(player, [64, 93], [2]), 0);
+  assert.equal(await cmd(player, [64, 95]), 2);
+  assert.deepEqual(fontCalls.at(-1), ['Game font', true, 2]);
+  assert.equal(await cmd(player, [64, 89]), 0);
+  assert.equal(await cmd(player, [64, 88]), '');
+  assert.equal(await cmd(player, [64, 91]), 0);
+  assert.equal(await cmd(player, [64, 92]), -1);
+  assert.equal(await cmd(player, [64, 94]), 0);
+  assert.equal(await cmd(player, [64, 95]), -1);
+  assert.deepEqual(fontCalls.at(-1), ['Default', true, 2]);
+
+  // 64.96/64.97 set/read script flag 96.
+  assert.equal(await cmd(player, [64, 96], [1]), 0);
+  assert.equal(await cmd(player, [64, 97]), 1);
+
+  // Compose every script flag with a save/restore round-trip. Restore
+  // carries the serialized controls (including scriptFont and BGM fade),
+  // while scriptFlag96 is a native save-stream gap byte that stays live.
+  assert.equal(await cmd(player, [64, 87], ['Story font']), 0);
+  assert.equal(await cmd(player, [64, 90], [0]), 0);
+  assert.equal(await cmd(player, [64, 93], [1]), 0);
+  assert.equal(await cmd(player, [64, 0]), 0);
+  assert.equal(await cmd(player, [64, 2]), 0);
+  assert.equal(await cmd(player, [64, 12]), 0);
+  assert.equal(await cmd(player, [64, 19]), 0);
+  assert.equal(await cmd(player, [64, 28], [1]), 0);
+  assert.equal(await cmd(player, [64, 32]), 0);
+  assert.equal(await cmd(player, [64, 36]), 0);
+  assert.equal(await cmd(player, [64, 40], [27]), 0);
+  assert.equal(await cmd(player, [64, 54]), 0);
+  const snap = JSON.parse(JSON.stringify(player.captureSave(false, false)));
+
+  assert.equal(await cmd(player, [64, 1]), 0);
+  assert.equal(await cmd(player, [64, 5]), 0);
+  assert.equal(await cmd(player, [64, 13]), 0);
+  assert.equal(await cmd(player, [64, 20]), 0);
+  assert.equal(await cmd(player, [64, 28], [0]), 0);
+  assert.equal(await cmd(player, [64, 33]), 0);
+  assert.equal(await cmd(player, [64, 37]), 0);
+  assert.equal(await cmd(player, [64, 41], [27]), 0);
+  assert.equal(await cmd(player, [64, 55]), 0);
+  assert.equal(await cmd(player, [64, 89]), 0);
+  assert.equal(await cmd(player, [64, 91]), 0);
+  assert.equal(await cmd(player, [64, 94]), 0);
+  assert.equal(await cmd(player, [64, 96], [0]), 0);
+  await player.restoreSave({...snap, waitsForInput: false});
+
+  assert.equal(player.scriptAutoMode, true, 'scriptAutoMode restored');
+  assert.equal(player.systemSkipDisabled, true, 'systemSkipDisabled restored');
+  assert.equal(player.scriptMsgBackDisabled, true, 'scriptMsgBackDisabled restored');
+  assert.equal(player.mouseMoveByKeyDisabled, true, 'mouseMoveByKeyDisabled restored');
+  assert.equal(player.scriptMessageNowait, true, 'scriptMessageNowait restored');
+  assert.equal(player.shortcutDisabled, true, 'shortcutDisabled restored');
+  assert.equal(player.scriptBgmFade, true, 'scriptBgmFade restored');
+  assert.equal(scriptFade.at(-1), true, 'BGM fade pushed again on restore');
+  assert.equal(player.endMsgByKeyDisabled, true, 'endMsgByKeyDisabled restored');
+  assert.deepEqual(player.scriptFont, {name: 'Story font', bold: 0, shadow: 1});
+  assert.deepEqual(fontCalls.at(-1), ['Story font', false, 1]);
+  assert.equal(await cmd(player, [64, 97]), 0, 'scriptFlag96 gap byte stays live');
+  assert.equal(await cmd(player, [64, 29]), 1);
+});
+
+test('system root 92 capture existence, debug gate and calendar refs (cmd:92.12 cmd:92.13 cmd:92.14) compose capture store, message box and property refs', async () => {
+  const {player} = makePlayer({'GLOBAL_FLAG.CNT': '8'});
+  await player.saveStore.update((records) => {
+    records.set('capture:album/test.png', Uint8Array.from([137, 80, 78, 71]));
+  });
+  assert.equal(await cmd(player, [92, 12], ['ALBUM\\TEST.PNG']), 1);
+  assert.equal(await cmd(player, [92, 12], ['album\\test.png']), 1);
+  assert.equal(await cmd(player, [92, 12], ['missing.png']), 0);
+  assert.equal(await cmd(player, [92, 12], ['../Outside.png']), 0);
+
+  // Release debug gate returns 0 without opening the message box; real
+  // yes/no prompts still route through the same message box boundary.
+  const boxes = [];
+  player.messageBox = {
+    messageBox: async (...args) => {
+      boxes.push(args);
+      return 2;
+    },
+  };
+  assert.equal(await cmd(player, [92, 13]), 0);
+  assert.deepEqual(boxes, []);
+  assert.equal(await cmd(player, [92, 18], ['Save?']), 1);
+  assert.deepEqual(boxes, [['Save?', '', 1]]);
+
+  // 92.14 writes SYSTEMTIME into VM element refs through the real property
+  // bank, so the values round-trip through Z flags.
+  player.vm.assign = (path, value) => player.property(path, value);
+  const RealDate = globalThis.Date;
+  const fixed = new RealDate(2024, 1, 29, 23, 58, 57, 123);
+  globalThis.Date = class extends RealDate {
+    constructor(...args) {
+      super(...(args.length === 0 ? [fixed.getTime()] : args));
+    }
+    static now() {
+      return fixed.getTime();
+    }
+  };
+  try {
+    const refs = Array.from({length: 8}, (_, i) => [31, -1, i]);
+    assert.equal(await cmd(player, [92, 14], refs), 0);
+    const expected = [2024, 2, 29, 4, 23, 58, 57, 123];
+    for (let i = 0; i < expected.length; i++) {
+      assert.equal(prop(player, [31, -1, i]), expected[i], `calendar slot ${i}`);
+    }
+    // Non-array slots are skipped; valid array refs still update.
+    assert.equal(await cmd(player, [92, 14], [[31, -1, 0], 42, [31, -1, 2]]), 0);
+    assert.equal(prop(player, [31, -1, 0]), 2024);
+    assert.equal(prop(player, [31, -1, 2]), 29);
+  } finally {
+    globalThis.Date = RealDate;
+  }
+});
+
+test('editbox root 97 create/destroy/focus/clear and check_enter/check_escape (cmd:97.-1.*.1 cmd:97.-1.*.4 cmd:97.-1.*.5 cmd:97.-1.*.6) compose real DOM inputs and input results', async (t) => {
+  const {player} = makePlayer();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const makeInput = () => ({
+    style: {},
+    value: '',
+    listeners: new Map(),
+    focusCalls: 0,
+    removed: false,
+    setAttribute() {},
+    addEventListener(name, fn) {
+      this.listeners.set(name, fn);
+    },
+    remove() {
+      this.removed = true;
+    },
+    focus() {
+      this.focusCalls++;
+    },
+    setSelectionRange(a, b) {
+      this.selection = [a, b];
+    },
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {createElement: makeInput},
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else delete globalThis.document;
+  });
+  let stageFocus = 0;
+  const ui = {
+    edits: new Map(),
+    editLayer: {
+      children: [],
+      append(el) {
+        this.children.push(el);
+      },
+      replaceChildren() {
+        this.children = [];
+      },
+    },
+    stage: {
+      focus() {
+        stageFocus++;
+      },
+    },
+    message: {style: {fontFamily: 'Yu Gothic'}},
+  };
+  player.display.editBox = (id, command, n, s) => siglusEditBox(ui, id, command, n, s);
+  player.display.clearEditBoxInputs = () => siglusClearEditBoxInputs(ui);
+
+  // Create box 0 and set/get text with the caret at the end.
+  assert.equal(await cmd(player, [97, -1, 0, 0], [10, 20, 300, 40, 14]), 0);
+  const input = ui.edits.get(0).input;
+  assert.match(input.style.cssText, /left:10px;top:20px;width:300px;height:40px;font-size:14px/);
+  assert.equal(input.style.fontFamily, 'Yu Gothic');
+  assert.equal(await cmd(player, [97, -1, 0, 2], ['Player']), 0);
+  assert.equal(await cmd(player, [97, -1, 0, 3]), 'Player');
+  assert.deepEqual(input.selection, [6, 6]);
+
+  // Focus (op 6) calls the real DOM focus path.
+  input.focusCalls = 0;
+  assert.equal(await cmd(player, [97, -1, 0, 6]), 0);
+  assert.equal(input.focusCalls, 1);
+
+  // Enter and Escape keydown handlers feed check_enter (op 4) and
+  // check_escape (op 5); clear_input resets every box result.
+  input.listeners.get('keydown')({
+    key: 'Enter',
+    isComposing: false,
+    stopPropagation() {},
+    preventDefault() {},
+  });
+  assert.equal(await cmd(player, [97, -1, 0, 4]), 1);
+  assert.equal(await cmd(player, [97, -1, 0, 5]), 0);
+  input.listeners.get('keydown')({
+    key: 'Escape',
+    isComposing: false,
+    stopPropagation() {},
+    preventDefault() {},
+  });
+  assert.equal(await cmd(player, [97, -1, 0, 4]), 0);
+  assert.equal(await cmd(player, [97, -1, 0, 5]), 1);
+  assert.equal(await cmd(player, [97, 1]), 0);
+  assert.equal(await cmd(player, [97, -1, 0, 4]), 0);
+  assert.equal(await cmd(player, [97, -1, 0, 5]), 0);
+
+  // Destroy (op 1) removes the DOM input, clears its text and moves stage
+  // focus; the entry stays in the edit vector with its text empty.
+  assert.equal(await cmd(player, [97, -1, 1, 0], [0, 0, 100, 20, 12]), 0);
+  const input1 = ui.edits.get(1).input;
+  assert.equal(await cmd(player, [97, -1, 1, 2], ['Bye']), 0);
+  assert.equal(input1.value, 'Bye');
+  assert.equal(await cmd(player, [97, -1, 1, 1]), 0);
+  assert.equal(input1.removed, true);
+  assert.equal(input1.value, '');
+  assert.ok(stageFocus >= 1);
+  assert.equal(await cmd(player, [97, -1, 1, 3]), '');
+  assert.equal(await cmd(player, [97, -1, 1, 4]), 0);
+  // Out-of-range box is still bounded by EDITBOX.CNT (preset 4).
+  assert.equal(await cmd(player, [97, -1, 4, 1]), 0);
+  assert.equal(await cmd(player, [97, -1, 4, 4]), 0);
+  assert.equal(await cmd(player, [97, -1, 4, 3]), '');
+});
