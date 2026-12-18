@@ -455,6 +455,62 @@ function drawFilterPixels(canvas: HTMLCanvasElement, pixels: FilterPixels): void
   }
 }
 
+const solidFilterLayers = new WeakMap<HTMLElement, HTMLElement>();
+
+/**
+ * Native C_elm_mwnd_waku::frame_filter fallback (1.1.141.3 0x5f343e..0x5f348c):
+ * when no WAKU.nnn.FILTER_FILE texture is loaded, Siglus fills the inset
+ * rectangle (window_size - FILTER_MARGIN) with WAKU.nnn.FILTER_COLOR, applying
+ * CONFIG.FILTER_COLOR RGB/alpha when FILTER_CONFIG_COLOR / FILTER_CONFIG_TR are set.
+ */
+export function siglusSyncSolidMessageFilter(
+  state: Pick<SiglusDisplayMwndState, 'message' | 'mwndLayout'>,
+  config: WakuConfig,
+  color: readonly number[],
+  active: boolean,
+): void {
+  const existing = state.message ? solidFilterLayers.get(state.message) : undefined;
+  if (!active || !state.message) {
+    if (existing) existing.hidden = true;
+    return;
+  }
+  const [ml = 0, mt = 0, mr = 0, mb = 0] = config.filterMargin;
+  const winW = state.mwndLayout?.windowSize[0] ?? 0;
+  const winH = state.mwndLayout?.windowSize[1] ?? 0;
+  const width = winW - ml - mr;
+  const height = winH - mt - mb;
+  const [r0 = 0, g0 = 0, b0 = 0, a0 = 0] = config.filterColor;
+  if (width <= 0 || height <= 0 || a0 <= 0) {
+    if (existing) existing.hidden = true;
+    return;
+  }
+  let layer = existing;
+  if (!layer) {
+    const doc = state.message.ownerDocument ?? (typeof document !== 'undefined' ? document : undefined);
+    if (!doc?.createElement || typeof state.message.prepend !== 'function') return;
+    layer = doc.createElement('div');
+    layer.style.position = 'absolute';
+    layer.style.zIndex = '-2';
+    layer.style.pointerEvents = 'none';
+    if (layer.dataset) layer.dataset.siglusWakuFilterSolid = '1';
+    state.message.prepend(layer);
+    solidFilterLayers.set(state.message, layer);
+  }
+  const [addR = 0, addG = 0, addB = 0] = config.filterConfigColor ? color : [];
+  const r = Math.min(255, Math.max(0, r0 + addR));
+  const g = Math.min(255, Math.max(0, g0 + addG));
+  const b = Math.min(255, Math.max(0, b0 + addB));
+  layer.style.left = `${ml}px`;
+  layer.style.top = `${mt}px`;
+  layer.style.width = `${width}px`;
+  layer.style.height = `${height}px`;
+  layer.style.backgroundColor = `rgba(${r}, ${g}, ${b}, ${a0 / 255})`;
+  layer.style.opacity = config.filterConfigTr
+    ? String(Math.max(0, Math.min(255, color[3] ?? 255)) / 255)
+    : '1';
+  layer.hidden = false;
+}
+
 export function siglusPaintMessageFilter(
   config: WakuConfig,
   canvas: HTMLCanvasElement,
@@ -497,24 +553,17 @@ export function siglusApplyMessageFrame(state: SiglusDisplayMwndState, index: nu
   const asset = wakuAssetsOf(state).get(index);
   const cfg = asset?.config ?? parseWakuConfig(state.config, Math.max(0, index));
   const override = messageFilterOverridesOf(state).get(state.windowIndex);
+  const filterColor = state.lastFilterColor ?? [0, 0, 0, 255];
   if (override?.layer && override.frame) {
     override.layer.hidden = false;
-    paintMessageFilterOf(
-      state,
-      cfg,
-      override.layer,
-      override.frame,
-      state.lastFilterColor ?? [0, 0, 0, 255],
-    );
+    paintMessageFilterOf(state, cfg, override.layer, override.frame, filterColor);
+    siglusSyncSolidMessageFilter(state, cfg, filterColor, false);
   } else if (asset?.filterLayer && asset.filterFrame) {
     asset.filterLayer.hidden = false;
-    paintMessageFilterOf(
-      state,
-      asset.config,
-      asset.filterLayer,
-      asset.filterFrame,
-      state.lastFilterColor ?? [0, 0, 0, 255],
-    );
+    paintMessageFilterOf(state, asset.config, asset.filterLayer, asset.filterFrame, filterColor);
+    siglusSyncSolidMessageFilter(state, asset.config, filterColor, false);
+  } else {
+    siglusSyncSolidMessageFilter(state, cfg, filterColor, true);
   }
   const frameOverride = messageFrameOverridesOf(state).get(state.windowIndex);
   if (frameOverride?.layer) frameOverride.layer.hidden = false;

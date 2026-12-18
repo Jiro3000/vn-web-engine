@@ -1890,6 +1890,7 @@ export async function siglusSyscomCommand(
     state.savePoint = undefined;
     state.sceneCounters.clear();
     state.vm.returnToMenu();
+    return 0;
   }
   if (member === 11 || member === 12) {
     // Native 0x56a10f/0x56a162: al_id selects the form (0=global byte,

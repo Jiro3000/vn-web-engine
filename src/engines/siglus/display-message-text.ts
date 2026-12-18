@@ -62,6 +62,7 @@ import {
   siglusDrawNativeMessage,
   siglusOverflowSlideAllowed,
   siglusPaintMessageFilter,
+  siglusSyncSolidMessageFilter,
   siglusSyncDomHangingIndent,
   type SiglusDisplayMwndState,
   type SiglusWakuAsset,
@@ -510,10 +511,15 @@ export function siglusDisplaySetMessageFilter(
   const override = state.messageFilterOverrides?.get(state.windowIndex);
   if (override?.layer && override.frame) {
     paintMessageFilterOf(state, cfg, override.layer, override.frame, color);
+    siglusSyncSolidMessageFilter(state, cfg, color, false);
     return;
   }
-  if (!asset?.filterLayer || !asset.filterFrame) return;
-  paintMessageFilterOf(state, asset.config, asset.filterLayer, asset.filterFrame, color);
+  if (asset?.filterLayer && asset.filterFrame) {
+    paintMessageFilterOf(state, asset.config, asset.filterLayer, asset.filterFrame, color);
+    siglusSyncSolidMessageFilter(state, asset.config, color, false);
+    return;
+  }
+  siglusSyncSolidMessageFilter(state, cfg, color, true);
 }
 
 export async function siglusDisplaySetMessageLayerOverride(

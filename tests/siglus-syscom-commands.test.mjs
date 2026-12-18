@@ -602,3 +602,38 @@ test('syscom dispatcher: unhandled members fall through as undefined; plain-obje
   assert.equal(await viaProto(148, 9), 0);
   assert.equal(plain.voiceMode, 0);
 });
+
+test('syscom return_to_menu (235): accepted return returns native 0 instead of falling through as undefined', async () => {
+  const state = makeState();
+  let returnedToMenu = 0;
+  state.vm = {returnToMenu: () => returnedToMenu++};
+  state.display.syncObjectButtonGroups = () => {};
+  state.display.setScenePaused = () => {};
+  state.display.setMessageDisplayed = () => {};
+  state.display.clearMessageFilterFiles = () => {};
+  state.display.clearMessageFrameFiles = () => {};
+  state.display.closeMessage = () => {};
+  state.display.stage = {style: {}};
+  state.pcmEvents = new Map();
+  state.frameActions = new Map();
+  state.frameActionCounters = new Map();
+  state.pendingButtonCalls = [];
+  state.activeGroups = new Map();
+  state.cancelGroups = new Set();
+  state.groupCancelSe = new Map();
+  state.backButtonGroups = new Set();
+  state.decisions = new Map();
+  state.lastGroupResults = new Map();
+  state.groupHitNos = new Map();
+  state.groupPushedNos = new Map();
+  state.lastGroupActions = new Map();
+  state.messageFilterFiles = new Map();
+  state.messageFrameFiles = new Map();
+  state.mwndWindowOverrides = new Map();
+  state.sceneCounters = new Map();
+  state.releaseSystemObjects = async () => {};
+  const result = await cmd(state, 235, 0, 0, 1);
+  assert.equal(result, 0, 'accepted return_to_menu returns 0, never undefined');
+  assert.equal(returnedToMenu, 1);
+  assert.equal(state.pendingLoadWipe, true);
+});

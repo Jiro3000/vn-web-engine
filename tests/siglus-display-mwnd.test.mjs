@@ -882,3 +882,59 @@ test('wait icon follows the final scaled DOM line and expands after a transparen
   assert.deepEqual([canvas.width, canvas.height], [1, 1]);
   siglusUpdateWaitIcon(state, false);
 });
+
+test('applyMessageFrame renders native WAKU.nnn.FILTER_COLOR solid rectangle when no FILTER_FILE exists (0x5f343e)', () => {
+  const prepended = [];
+  const makeEl = () => ({style: {}, dataset: {}, hidden: false});
+  const state = bareState({
+    windowIndex: 0,
+    mwndLayout: {windowSize: [1280, 200]},
+    lastFilterColor: [10, 20, 30, 128],
+    message: {
+      style: {},
+      hidden: false,
+      ownerDocument: {createElement: () => makeEl()},
+      prepend: (el) => prepended.push(el),
+    },
+    wakuAssets: new Map([
+      [
+        0,
+        {
+          config: {
+            filterColor: [40, 50, 60, 200],
+            filterMargin: [10, 20, 30, 40],
+            filterConfigColor: true,
+            filterConfigTr: true,
+          },
+        },
+      ],
+      [
+        1,
+        {
+          config: {
+            filterColor: [0, 0, 0, 0],
+            filterMargin: [0, 0, 0, 0],
+            filterConfigColor: false,
+            filterConfigTr: false,
+          },
+        },
+      ],
+    ]),
+    mountFrameActions() {},
+  });
+
+  siglusApplyMessageFrame(state, 0);
+  assert.equal(prepended.length, 1, 'creates one solid filter layer');
+  const solid = prepended[0];
+  assert.equal(solid.hidden, false);
+  assert.equal(solid.style.left, '10px');
+  assert.equal(solid.style.top, '20px');
+  assert.equal(solid.style.width, '1240px');
+  assert.equal(solid.style.height, '140px');
+  assert.equal(solid.style.backgroundColor, `rgba(50, 70, 90, ${200 / 255})`);
+  assert.equal(solid.style.opacity, String(128 / 255));
+
+  // Transparent WAKU.nnn.FILTER_COLOR (alpha=0) hides the solid layer cleanly.
+  siglusApplyMessageFrame(state, 1);
+  assert.equal(solid.hidden, true);
+});
