@@ -4923,3 +4923,757 @@ test('w2l1s6 canonical obj-cmd families across story and EXCALL child/grandchild
   assert.equal(fGrand(11, 52).alphaTest, 654, 'nested 175 alphaTest restored');
   assert.equal(fGrand(11, 52).gan.file, 'story52.gan', 'nested gan restored');
 });
+
+// --- W2 lane 1 slice 7: deep nested object command families ----------------
+
+async function makeW2L1S7Player() {
+  const {player, calls, display} = makePlayer();
+  const graphics = [];
+  const thumbs = [];
+  display.objectGraphic = async (name, pat = 0) => {
+    graphics.push([name, pat]);
+    return {name, width: 300 + pat, height: 200 + pat, pattern: pat, centerX: 0, centerY: 0};
+  };
+  display.savedThumbnail = async (url) => {
+    thumbs.push(url);
+    return {width: 320, height: 180, name: `thumb:${url}`};
+  };
+  player.game.pack.commandNames.push('w2l1s7_tick', 'w2l1s7_real');
+  player.game.pack.commandScenes.push(0, 0, 0, 0);
+  assert.equal(await cmd(player, [65, 4]), 0, 'EXCALL alloc');
+
+  const create = async (path, id, name, x = 0, y = 0, pat = 0) => {
+    assert.equal(await cmd(player, path, [name, 1, x, y, pat]), 0, `create ${id}`);
+  };
+  const trees = [
+    {root: [38, 2, -1, 10], id: 10, tag: 'f', childId: 11},
+    {root: [37, 2, -1, 20], id: 20, tag: 'b', childId: 21},
+    {root: [65, 1, 2, -1, 30], id: 30, tag: 'ef', childId: 31},
+    {root: [65, 2, 2, -1, 40], id: 40, tag: 'eb', childId: 41},
+  ];
+  for (const t of trees) {
+    await create([...t.root, 38], t.id, `${t.tag}_root`);
+    await create([...t.root, 93, -1, t.childId, 38], t.childId, `${t.tag}_child`);
+    for (let id = 51; id <= 70; id++) {
+      await create(
+        [...t.root, 93, -1, t.childId, 93, -1, id, 38],
+        id,
+        `${t.tag}_c${id}`,
+        id - 50,
+        id - 40,
+        0,
+      );
+    }
+    for (let id = 71; id <= 74; id++) {
+      await create(
+        [...t.root, 93, -1, t.childId, 93, -1, 70, 93, -1, id, 38],
+        id,
+        `${t.tag}_d${id}`,
+        id - 70,
+        id - 60,
+        0,
+      );
+    }
+    for (const id of [75, 76]) {
+      await create([...t.root, 93, -1, id, 38], id, `${t.tag}_child${id}`, id - 70, 0, 0);
+    }
+  }
+  const fc = (id) => player.objects[0].get(10)?.children?.get(11)?.children?.get(id);
+  const bc = (id) => player.objects[1].get(20)?.children?.get(21)?.children?.get(id);
+  const efc = (id) =>
+    player.systemObjects?.get(30)?.children?.get(31)?.children?.get(id);
+  const ebc = (id) =>
+    player.systemBackObjects?.get(40)?.children?.get(41)?.children?.get(id);
+  const fd = (id) => fc(70)?.children?.get(id);
+  const bd = (id) => bc(70)?.children?.get(id);
+  const efd = (id) => efc(70)?.children?.get(id);
+  const ebd = (id) => ebc(70)?.children?.get(id);
+  const fChild2 = (id) => player.objects[0].get(10)?.children?.get(id);
+  const exFrontChild2 = (id) => player.systemObjects?.get(30)?.children?.get(id);
+  return {
+    player,
+    calls,
+    display,
+    graphics,
+    thumbs,
+    fc,
+    bc,
+    efc,
+    ebc,
+    fd,
+    bd,
+    efd,
+    ebd,
+    fChild2,
+    exFrontChild2,
+  };
+}
+
+test('w2l1s7 deep nested create/copy/transform/button object families (cmd:38.2.-1.*.93.-1.*.93.-1.*.26 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.35 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.35 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.35 cmd:37.2.-1.*.93.-1.*.93.-1.*.35 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.38 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.38 cmd:37.2.-1.*.93.-1.*.93.-1.*.38 cmd:38.2.-1.*.93.-1.*.93.-1.*.40 cmd:37.2.-1.*.93.-1.*.93.-1.*.41 cmd:38.2.-1.*.93.-1.*.93.-1.*.41 cmd:38.2.-1.*.93.-1.*.93.-1.*.42 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.42 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.42 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.42 cmd:38.2.-1.*.93.-1.*.93.-1.*.48 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.48 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.48 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.48 cmd:37.2.-1.*.93.-1.*.93.-1.*.48 cmd:37.2.-1.*.93.-1.*.93.-1.*.49 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.49 cmd:38.2.-1.*.93.-1.*.93.-1.*.49) compose with display geometry, button groups, audio and save/restore', async () => {
+  const {player, calls, display, graphics, fc, bc, efc, ebc} = await makeW2L1S7Player();
+
+  // 26 nested set_button_call.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 68, 26], ['w2l1s7_click']),
+    0,
+  );
+  assert.deepEqual(fc(68).buttonCall, {scene: 'main', command: 'w2l1s7_click'});
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 68, 26], ['']), 0);
+  assert.equal(fc(68).buttonCall, undefined, '26 empty call name clears');
+
+  // 35 nested init removes only the addressed depth-3 object for every alias.
+  assert.ok(efc(61));
+  assert.equal(
+    await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 61, 35]),
+    0,
+  );
+  assert.equal(efc(61), undefined, '35 EXCALL-front alias removes grandchild');
+  assert.ok(efc(51), '35 preserves sibling grandchild');
+  assert.ok(ebc(62));
+  assert.equal(
+    await cmd(player, [65, -1, 1, 2, 2, -1, 40, 93, -1, 41, 93, -1, 62, 35]),
+    0,
+  );
+  assert.equal(ebc(62), undefined, '35 EXCALL-back alias removes grandchild');
+  assert.ok(fc(63));
+  assert.equal(
+    await cmd(player, [49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 63, 35]),
+    0,
+  );
+  assert.equal(fc(63), undefined, '35 stage alias removes grandchild');
+  assert.ok(bc(64));
+  assert.equal(await cmd(player, [37, 2, -1, 20, 93, -1, 21, 93, -1, 64, 35]), 0);
+  assert.equal(bc(64), undefined, '35 story-back alias removes grandchild');
+
+  // 38 nested create across EXCALL and story-back aliases.
+  assert.equal(
+    await cmd(
+      player,
+      [65, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 69, 38],
+      ['deep_ef', 1, 7, 8, 2],
+    ),
+    0,
+  );
+  const createdEf = efc(69);
+  assert.equal(createdEf.type, 2);
+  assert.equal(createdEf.name, 'deep_ef');
+  assert.deepEqual([createdEf.x, createdEf.y, createdEf.visible], [7, 8, true]);
+  assert.equal(createdEf.pattern, 2);
+  assert.equal(createdEf.frames[2]?.width, 302);
+  assert.deepEqual(graphics.at(-1), ['deep_ef', 2]);
+
+  assert.equal(
+    await cmd(
+      player,
+      [49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 65, 38],
+      ['deep_f', 0, 9, 10, 1],
+    ),
+    0,
+  );
+  const createdF = fc(65);
+  assert.equal(createdF.type, 2);
+  assert.equal(createdF.name, 'deep_f');
+  assert.deepEqual([createdF.x, createdF.y, createdF.visible], [9, 10, false]);
+  assert.equal(createdF.pattern, 1);
+  assert.equal(createdF.frames[1]?.width, 301);
+
+  assert.equal(
+    await cmd(
+      player,
+      [37, 2, -1, 20, 93, -1, 21, 93, -1, 66, 38],
+      ['deep_b', 1, 11, 12, 3],
+    ),
+    0,
+  );
+  const createdB = bc(66);
+  assert.equal(createdB.type, 2);
+  assert.equal(createdB.name, 'deep_b');
+  assert.deepEqual([createdB.x, createdB.y, createdB.visible], [11, 12, true]);
+  assert.equal(createdB.pattern, 3);
+  assert.equal(createdB.frames[3]?.width, 303);
+
+  // 40 nested create_rect builds right-left / bottom-top dimensions with byte colors.
+  assert.equal(
+    await cmd(
+      player,
+      [38, 2, -1, 10, 93, -1, 11, 93, -1, 69, 40],
+      [5, 6, 25, 36, 300, 1, 2, 259, 1, 7, 8],
+    ),
+    0,
+  );
+  const rectObj = fc(69);
+  assert.equal(rectObj.type, 1);
+  assert.deepEqual(rectObj.rect, {left: 5, top: 6, right: 25, bottom: 36, r: 44, g: 1, b: 2, a: 3});
+  assert.equal(rectObj.frames[0]?.width, 20);
+  assert.equal(rectObj.frames[0]?.height, 30);
+  assert.deepEqual([rectObj.x, rectObj.y, rectObj.visible], [7, 8, true]);
+
+  // 41 nested copy deep-copies from depth-3 source on front and back.
+  const sourceFrontX = fc(51).x;
+  assert.equal(
+    await cmd(
+      player,
+      [38, 2, -1, 10, 93, -1, 11, 93, -1, 67, 41],
+      [[38, 2, -1, 10, 93, -1, 11, 93, -1, 51]],
+    ),
+    0,
+  );
+  const copyFront = fc(67);
+  assert.notEqual(copyFront, fc(51));
+  assert.equal(copyFront.name, 'f_c51');
+  assert.equal(copyFront.x, sourceFrontX);
+  fc(51).x = 999;
+  assert.equal(fc(67).x, sourceFrontX, '41 front copy is independent of source');
+
+  assert.equal(
+    await cmd(
+      player,
+      [37, 2, -1, 20, 93, -1, 21, 93, -1, 67, 41],
+      [[37, 2, -1, 20, 93, -1, 21, 93, -1, 51]],
+    ),
+    0,
+  );
+  const copyBack = bc(67);
+  assert.notEqual(copyBack, bc(51));
+  assert.equal(copyBack.name, 'b_c51');
+  bc(51).name = 'changed_back_source';
+  assert.equal(bc(67).name, 'b_c51', '41 back copy is independent of source');
+
+  // 42 nested set_button aliases store group/action/se and compose with button-group hit testing.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 56, 42], [101, 7, 2, 3]),
+    0,
+  );
+  assert.deepEqual(fc(56).button, {id: 101, group: 7, groupNo: 7, actionNo: 2, seNo: 3});
+  player.activeGroups.add(7);
+  display.buttonState = (group, pressed) => (group === 7 ? (pressed ? 299 : 101) : -1);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 56, 123]),
+    1,
+    'set_button 42 feeds button-group hit query 123',
+  );
+
+  assert.equal(
+    await cmd(
+      player,
+      [65, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 57, 42],
+      [102, 8, 1, 2],
+    ),
+    0,
+  );
+  assert.deepEqual(efc(57).button, {
+    id: 102,
+    group: 100008,
+    groupNo: 8,
+    actionNo: 1,
+    seNo: 2,
+  });
+  assert.equal(
+    await cmd(
+      player,
+      [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 58, 42],
+      [103, 9, 0, 1],
+    ),
+    0,
+  );
+  assert.deepEqual(efc(58).button, {
+    id: 103,
+    group: 100009,
+    groupNo: 9,
+    actionNo: 0,
+    seNo: 1,
+  });
+  assert.equal(
+    await cmd(
+      player,
+      [49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 59, 42],
+      [104, 10, 2, 0],
+    ),
+    0,
+  );
+  assert.deepEqual(fc(59).button, {
+    id: 104,
+    group: 10,
+    groupNo: 10,
+    actionNo: 2,
+    seNo: 0,
+  });
+
+  // 48 nested set_pos aliases store x/y/z and preserve z for the 2-arg form.
+  const posCases = [
+    [[38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 48], [111, 222, 333], fc(51)],
+    [[65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 52, 48], [112, 223, 334], efc(52)],
+    [[65, -1, 1, 2, 2, -1, 40, 93, -1, 41, 93, -1, 53, 48], [113, 224, 335], ebc(53)],
+    [[49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 54, 48], [114, 225, 336], fc(54)],
+    [[37, 2, -1, 20, 93, -1, 21, 93, -1, 55, 48], [115, 226, 337], bc(55)],
+  ];
+  for (const [path, args, object] of posCases) {
+    assert.equal(await cmd(player, path, args), 0);
+    assert.deepEqual([object.x, object.y, object.z], args);
+  }
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 51, 48], [116, 227]),
+    0,
+  );
+  assert.deepEqual([fc(51).x, fc(51).y, fc(51).z], [116, 227, 333], '48 2-arg preserves z');
+
+  // 49 nested set_scale aliases store x/y and optional z.
+  const scaleCases = [
+    [[38, 2, -1, 10, 93, -1, 11, 93, -1, 56, 49], [500, 600, 700], fc(56)],
+    [[65, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 57, 49], [510, 610, 710], efc(57)],
+    [[37, 2, -1, 20, 93, -1, 21, 93, -1, 58, 49], [520, 620, 720], bc(58)],
+  ];
+  for (const [path, args, object] of scaleCases) {
+    assert.equal(await cmd(player, path, args), 0);
+    assert.deepEqual(object.scale, [args[0], args[1]]);
+    assert.equal(object.scaleZ, args[2]);
+  }
+  assert.equal(
+    await cmd(player, [37, 2, -1, 20, 93, -1, 21, 93, -1, 58, 49], [530, 630]),
+    0,
+  );
+  assert.deepEqual(bc(58).scale, [530, 630]);
+  assert.equal(bc(58).scaleZ, 720, '49 2-arg preserves scaleZ');
+
+  // Audio + save/restore across the deep tree fields.
+  assert.equal(await cmd(player, [42, 1], ['w2l1s7_family_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 'w2l1s7_family_bgm');
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 'w2l1s7_family_bgm');
+  fc(51).x = -1;
+  fc(56).scale = [1, 1];
+  fc(56).scaleZ = 1;
+  bc(58).scale = [2, 2];
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(fc(51).x, 116, 'deep set_pos x restored');
+  assert.deepEqual(fc(56).scale, [500, 600], 'deep set_scale restored');
+  assert.equal(fc(56).scaleZ, 700, 'deep set_scale z restored');
+  assert.deepEqual(bc(58).scale, [530, 630], 'deep back scale restored');
+  assert.deepEqual(fc(59).button, {
+    id: 104,
+    group: 10,
+    groupNo: 10,
+    actionNo: 2,
+    seNo: 0,
+  });
+});
+
+test('w2l1s7 deep event/frame-action/number/thumbnail families (cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.51.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.51.4 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.52.2 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.52.3 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.54.2 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.62 cmd:38.2.-1.*.93.-1.*.93.-1.*.62 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.63.2 cmd:37.2.-1.*.93.-1.*.93.-1.*.64.0 cmd:38.2.-1.*.93.-1.*.93.-1.*.64.0 cmd:38.2.-1.*.93.-1.*.93.-1.*.67.2 cmd:38.2.-1.*.93.-1.*.93.-1.*.68.2 cmd:38.2.-1.*.93.-1.*.93.-1.*.71.0 cmd:38.2.-1.*.93.-1.*.93.-1.*.71.1 cmd:65.1.2.-1.*.93.-1.*.93.-1.*.72.0 cmd:38.2.-1.*.93.-1.*.93.-1.*.72.0 cmd:38.2.-1.*.93.-1.*.93.-1.*.75.2 cmd:38.2.-1.*.93.-1.*.93.-1.*.75.3 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.104 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.116 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.132 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.133 cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.134 cmd:65.1.2.-1.*.93.-1.*.116 cmd:38.2.-1.*.93.-1.*.175 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.116 cmd:38.2.-1.*.93.-1.*.93.-1.*.98) with delay, VM callbacks, display graphics, audio and save/restore', async () => {
+  const {player, calls, display, graphics, thumbs, fc, bc, efc, ebc, fd, efd, fChild2, exFrontChild2} =
+    await makeW2L1S7Player();
+
+  // 51.0 x_eve set on EXCALL (horizontalMotion branch) and story front alias.
+  assert.equal(
+    await cmd(
+      player,
+      [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 59, 51, 0],
+      [321, 5000, 10, 2],
+    ),
+    0,
+  );
+  const exObj = efc(59);
+  assert.equal(exObj.x, 321);
+  assert.equal(exObj.horizontalMotion?.from, 9);
+  assert.equal(exObj.horizontalMotion?.duration, 5000);
+  assert.equal(exObj.horizontalMotion?.delay, 10);
+  assert.equal(exObj.horizontalMotion?.easing, 2);
+  assert.equal(exObj.horizontalMotion?.anchored, true);
+  let ev = exObj.intEvents.get('ch:51');
+  assert.deepEqual(
+    [ev.mode, ev.from, ev.target, ev.duration, ev.delay, ev.easing, ev.anchored],
+    [0, 9, 321, 5000, 10, 2, true],
+  );
+
+  assert.equal(
+    await cmd(
+      player,
+      [65, -1, 0, 1, 2, -1, 10, 93, -1, 11, 93, -1, 60, 51, 0],
+      [200, 4000, 5, 1],
+    ),
+    0,
+  );
+  const frontObj = fc(60);
+  assert.equal(frontObj.x, 200);
+  assert.equal(frontObj.positionEvents?.x?.from, 10);
+  assert.equal(frontObj.positionEvents?.x?.anchored, true);
+  assert.equal(frontObj.horizontalMotion, undefined);
+
+  // 51.4 x_eve wait on EXCALL delays non-skippably and clears horizontalMotion.
+  const delay0 = calls.delay.length;
+  assert.equal(
+    await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 59, 51, 4]),
+    0,
+  );
+  assert.equal(calls.delay.length, delay0 + 1);
+  assert.equal(calls.delay.at(-1)?.[1], false);
+  assert.equal(exObj.x, 321);
+  assert.equal(exObj.horizontalMotion, undefined);
+  assert.equal(exObj.intEvents.has('ch:51'), false);
+
+  // 52.3 start_real then 52.2 end on an EXCALL-front depth-3 object.
+  const faKey = '65.1.2.-1.30.93.-1.31.93.-1.55.52';
+  assert.equal(
+    await cmd(
+      player,
+      [65, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 55, 52, 3],
+      [3000, 'w2l1s7_real', 11, 12],
+    ),
+    0,
+  );
+  const fa = player.frameActions.get(faKey);
+  assert.ok(fa, '52.3 registers frame action');
+  assert.equal(fa.realTime, true);
+  assert.equal(fa.command, 'w2l1s7_real');
+  assert.equal(fa.endTime, 3000);
+  assert.deepEqual(fa.args, [11, 12]);
+  const cb0 = calls.frameCallbacks.length;
+  assert.equal(
+    await cmd(player, [65, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 55, 52, 2]),
+    0,
+  );
+  assert.equal(player.frameActions.has(faKey), false, '52.2 removes frame action');
+  assert.equal(calls.frameCallbacks.length, cb0 + 1, '52.2 fires VM end callback');
+  assert.equal(calls.frameCallbacks.at(-1)?.[1], 'w2l1s7_real');
+
+  // 54.2 x_rep resize sizes the offset vector.
+  assert.equal(
+    await cmd(player, [65, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 51, 54, 2], [3]),
+    0,
+  );
+  assert.equal(efc(51).positionOffsets?.x?.length, 3);
+  assert.equal(
+    await cmd(player, [65, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 51, 54, 2], [1]),
+    0,
+  );
+  assert.equal(efc(51).positionOffsets?.x?.length, 1);
+
+  // 62 get_file_name across depth-3 EXCALL and story aliases.
+  assert.equal(
+    await cmd(player, [65, -1, 1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 52, 62]),
+    'ef_c52',
+  );
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 53, 62]),
+    'f_c53',
+  );
+
+  // 63.2 y_rep resize sizes y offsets without touching x.
+  assert.equal(
+    await cmd(player, [65, 0, -1, 0, 2, -1, 40, 93, -1, 41, 93, -1, 52, 63, 2], [2]),
+    0,
+  );
+  assert.equal(ebc(52).positionOffsets?.y?.length, 2);
+  assert.equal(ebc(52).positionOffsets?.x, undefined);
+
+  // 64.0 y_eve set across story front/back depth-3 aliases.
+  assert.equal(
+    await cmd(
+      player,
+      [38, 2, -1, 10, 93, -1, 11, 93, -1, 54, 64, 0],
+      [200, 60000, 0, 0],
+    ),
+    0,
+  );
+  assert.equal(fc(54).y, 200);
+  assert.ok(fc(54).positionEvents?.y);
+  assert.equal(fc(54).positionEvents?.x, undefined);
+  assert.equal(fc(54).intEvents.get('ch:64')?.target, 200);
+  assert.equal(fc(54).intEvents.get('ch:64')?.anchored, true);
+
+  assert.equal(
+    await cmd(
+      player,
+      [37, 2, -1, 20, 93, -1, 21, 93, -1, 54, 64, 0],
+      [250, 60000, 0, 0],
+    ),
+    0,
+  );
+  assert.equal(bc(54).y, 250);
+  assert.ok(bc(54).positionEvents?.y);
+  assert.equal(bc(54).positionEvents?.x, undefined);
+  assert.equal(bc(54).intEvents.get('ch:64')?.anchored, undefined);
+
+  // 67.2 scale_x_eve turn clears x event and preserves settled scale_x.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 55, 67, 0], [800, 60000, 0, 0]),
+    0,
+  );
+  assert.ok(fc(55).scaleEvents?.x);
+  assert.equal(
+    await cmd(
+      player,
+      [38, 2, -1, 10, 93, -1, 11, 93, -1, 55, 67, 2],
+      [100, 900, 5000, 0, 0],
+    ),
+    0,
+  );
+  assert.equal(fc(55).scaleEvents?.x, undefined);
+  assert.deepEqual(fc(55).scale, [800, 1000]);
+  ev = fc(55).intEvents.get('ch:67');
+  assert.deepEqual([ev.mode, ev.from, ev.target, ev.duration], [2, 100, 900, 5000]);
+
+  // 68.2 scale_y_eve turn clears y event and preserves settled scale_y.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 56, 68, 0], [700, 60000, 0, 0]),
+    0,
+  );
+  assert.ok(fc(56).scaleEvents?.y);
+  assert.equal(
+    await cmd(
+      player,
+      [38, 2, -1, 10, 93, -1, 11, 93, -1, 56, 68, 2],
+      [100, 900, 5000, 0, 0],
+    ),
+    0,
+  );
+  assert.equal(fc(56).scaleEvents?.y, undefined);
+  assert.deepEqual(fc(56).scale, [1000, 700]);
+  ev = fc(56).intEvents.get('ch:68');
+  assert.deepEqual([ev.mode, ev.from, ev.target, ev.duration], [2, 100, 900, 5000]);
+
+  // 71.0 set and 71.1 loop on rotate_z_eve.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 57, 71, 0], [45, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(fc(57).rotateZ, 45);
+  ev = fc(57).intEvents.get('ch:71');
+  assert.deepEqual([ev.mode, ev.from, ev.target, ev.duration], [0, 0, 45, 60000]);
+  assert.equal(
+    await cmd(
+      player,
+      [38, 2, -1, 10, 93, -1, 11, 93, -1, 57, 71, 1],
+      [10, 250, 5000, 0, 0],
+    ),
+    0,
+  );
+  assert.equal(fc(57).rotateZ, 45, '71.1 loop preserves base rotateZ');
+  ev = fc(57).intEvents.get('ch:71');
+  assert.deepEqual([ev.mode, ev.from, ev.target, ev.duration], [1, 10, 250, 5000]);
+
+  // 72.0 tr_eve set across EXCALL depth-3 and story-front depth-3 aliases.
+  assert.equal(
+    await cmd(
+      player,
+      [65, 1, 2, -1, 30, 93, -1, 31, 93, -1, 58, 72, 0],
+      [140, 60000, 5, 2],
+    ),
+    0,
+  );
+  assert.equal(efc(58).transparency, 140);
+  assert.deepEqual(efc(58).opacity, [140, 60000, 5, 2, 255]);
+  ev = efc(58).intEvents.get('ch:72');
+  assert.deepEqual(
+    [ev.mode, ev.from, ev.target, ev.duration, ev.delay, ev.easing, ev.anchored],
+    [0, 255, 140, 60000, 5, 2, true],
+  );
+  assert.equal(
+    await cmd(
+      player,
+      [38, 2, -1, 10, 93, -1, 11, 93, -1, 58, 72, 0],
+      [150, 60000, 0, 0],
+    ),
+    0,
+  );
+  assert.deepEqual(fc(58).opacity, [150, 60000, 0, 0, 255]);
+  assert.equal(fc(58).intEvents.get('ch:72')?.from, 255);
+
+  // 75.2 bright turn and 75.3 bright end.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 59, 75, 0], [200, 60000, 0, 0]),
+    0,
+  );
+  assert.equal(fc(59).colorProps.bright, 200);
+  assert.equal(
+    await cmd(
+      player,
+      [38, 2, -1, 10, 93, -1, 11, 93, -1, 59, 75, 2],
+      [50, 250, 5000, 0, 0],
+    ),
+    0,
+  );
+  assert.equal(fc(59).colorProps.bright, 200, '75.2 turn preserves base bright');
+  ev = fc(59).intEvents.get('ch:75');
+  assert.deepEqual([ev.mode, ev.from, ev.target, ev.duration], [2, 50, 250, 5000]);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 59, 75, 0], [210, 60000, 0, 0]),
+    0,
+  );
+  assert.ok(fc(59).intEvents.has('ch:75'));
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 59, 75, 3]),
+    0,
+  );
+  assert.equal(fc(59).intEvents.has('ch:75'), false, '75.3 removes bright event');
+  assert.equal(fc(59).colorProps.bright, 210, '75.3 preserves settled bright');
+
+  // 98 nested set_button_push_keep + getter 119.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 60, 98], [123]),
+    0,
+  );
+  assert.equal(fc(60).pushKeep, 123);
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 11, 93, -1, 60, 119]),
+    123,
+  );
+
+  // 175 depth-2 set_button_alpha_test + getter 176.
+  assert.equal(
+    await cmd(player, [38, 2, -1, 10, 93, -1, 75, 175], [321]),
+    0,
+  );
+  assert.equal(fChild2(75).alphaTest, 321);
+  assert.equal(await cmd(player, [38, 2, -1, 10, 93, -1, 75, 176]), 321);
+
+  // 116 depth-4, depth-3 and depth-2 save-thumbnail creates.
+  player.saves.set(3, {thumbnail: 'thumb3'});
+  assert.equal(
+    await cmd(
+      player,
+      [65, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 70, 93, -1, 73, 116],
+      [3, 1, 70, 80],
+    ),
+    0,
+  );
+  const deepThumb = efd(73);
+  assert.equal(deepThumb.type, 10);
+  assert.equal(deepThumb.name, '');
+  assert.equal(deepThumb.frames.length, 1);
+  assert.equal(deepThumb.frames[0]?.width, 320);
+  assert.deepEqual([deepThumb.x, deepThumb.y, deepThumb.visible], [70, 80, true]);
+  assert.ok(thumbs.includes('thumb3'));
+
+  assert.equal(
+    await cmd(
+      player,
+      [65, 0, -1, 0, 2, -1, 40, 93, -1, 41, 93, -1, 59, 116],
+      [3, 0, 50, 60],
+    ),
+    0,
+  );
+  const midThumb = ebc(59);
+  assert.equal(midThumb.type, 10);
+  assert.equal(midThumb.frames.length, 1);
+  assert.equal(midThumb.frames[0]?.width, 320);
+  assert.deepEqual([midThumb.x, midThumb.y, midThumb.visible], [50, 60, false]);
+
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 93, -1, 75, 116], [3, 1, 30, 40]),
+    0,
+  );
+  const shallowThumb = exFrontChild2(75);
+  assert.equal(shallowThumb.type, 10);
+  assert.equal(shallowThumb.frames.length, 1);
+  assert.equal(shallowThumb.frames[0]?.width, 320);
+  assert.deepEqual([shallowThumb.x, shallowThumb.y, shallowThumb.visible], [30, 40, true]);
+  assert.equal(
+    await cmd(player, [65, 1, 2, -1, 30, 93, -1, 76, 116], [9, 1, 31, 41]),
+    0,
+  );
+  assert.equal(exFrontChild2(76).type, 10);
+  assert.equal(exFrontChild2(76).frames.length, 0, '116 missing save slot has no frame');
+
+  // 104 deep depth-4 set_string_param on an EXCALL grandchild-of-grandchild.
+  assert.equal(
+    await cmd(
+      player,
+      [65, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 70, 93, -1, 71, 39],
+      ['', 1, 0, 0],
+    ),
+    0,
+  );
+  assert.equal(
+    await cmd(
+      player,
+      [65, 0, -1, 1, 2, -1, 30, 93, -1, 31, 93, -1, 70, 93, -1, 71, 104],
+      [22, 3, 4, 5, 111, 222, 7, 333],
+    ),
+    0,
+  );
+  assert.deepEqual(
+    [
+      efd(71).text.size,
+      efd(71).text.spaceX,
+      efd(71).text.spaceY,
+      efd(71).text.maxChars,
+      efd(71).text.color,
+      efd(71).text.shadowColor,
+      efd(71).text.shadowMode,
+      efd(71).text.outlineColor,
+    ],
+    [22, 3, 4, 5, 111, 222, 7, 333],
+  );
+
+  // 132/133/134 depth-4 number create/value/params via 49 alias.
+  assert.equal(
+    await cmd(
+      player,
+      [49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 70, 93, -1, 71, 132],
+      ['deep_num', 1, 11, 22],
+    ),
+    0,
+  );
+  const deepNum = fd(71);
+  assert.equal(deepNum.type, 5);
+  assert.equal(deepNum.name, 'deep_num');
+  assert.equal(deepNum.number.value, 0);
+  assert.equal(deepNum.frames.length, 1);
+  assert.equal(deepNum.frames[0]?.width, 32);
+  assert.ok(calls.numberGraphics.includes('deep_num'));
+  assert.equal(
+    await cmd(
+      player,
+      [49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 70, 93, -1, 71, 133],
+      [42],
+    ),
+    0,
+  );
+  assert.equal(deepNum.number.value, 42);
+  assert.equal(
+    await cmd(
+      player,
+      [49, -1, 1, 2, -1, 10, 93, -1, 11, 93, -1, 70, 93, -1, 71, 134],
+      [5, 1, 1, 0, 2, 3],
+    ),
+    0,
+  );
+  assert.deepEqual(
+    [
+      deepNum.number.ketaMax,
+      deepNum.number.dispZero,
+      deepNum.number.dispSign,
+      deepNum.number.tumeruSign,
+      deepNum.number.spaceMod,
+      deepNum.number.space,
+    ],
+    [5, 1, 1, 0, 2, 3],
+  );
+
+  // Cross-subsystem: delay, VM callbacks, display graphics, audio and save/restore.
+  assert.equal(await cmd(player, [42, 1], ['w2l1s7_event_bgm']), 0);
+  assert.equal(calls.bgmStart.at(-1)?.[0], 'w2l1s7_event_bgm');
+  const before = {
+    f54y: fc(54).y,
+    f55scale: [...fc(55).scale],
+    f57rot: fc(57).rotateZ,
+    f59bright: fc(59).colorProps.bright,
+    d71val: fd(71).number.value,
+    b54y: bc(54).y,
+  };
+  const snap = await saveRoundTrip(player);
+  assert.equal(snap.bgm, 'w2l1s7_event_bgm');
+  fc(54).y = -1;
+  fc(55).scale = [1, 1];
+  fc(57).rotateZ = -3;
+  fc(59).colorProps.bright = -4;
+  fd(71).number.value = -5;
+  bc(54).y = -6;
+  await player.restoreSave({...snap, waitsForInput: false});
+  assert.equal(fc(54).y, before.f54y, '64.0 y restored');
+  assert.deepEqual(fc(55).scale, before.f55scale, '67.2 scale restored');
+  assert.equal(fc(57).rotateZ, before.f57rot, '71 rotate restored');
+  assert.equal(fc(59).colorProps.bright, before.f59bright, '75 bright restored');
+  assert.equal(fd(71).number.value, before.d71val, 'deep 133 number restored');
+  assert.equal(bc(54).y, before.b54y, 'back 64.0 y restored');
+});
