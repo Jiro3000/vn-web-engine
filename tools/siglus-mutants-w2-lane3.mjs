@@ -1392,4 +1392,235 @@ export const W2_LANE3_MUTANTS = [
       '          member === 51 ? n(0) : state.playbackDefaults.autoCharacterWait,\n' +
       '        ),',
   },
+  // Wave 2 Lane 3 slice 7 semantic mutants (syscom-commands.ts, syscom-state.ts, system-commands.ts)
+  {
+    id: 'w2l3s7.syscom-53-auto-character-wait-getter',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.53 syscom auto-character-wait getter returns the default instead of the live playback value',
+    target: 'if (member === 53) return state.playback.autoCharacterWait;',
+    replacement: 'if (member === 53) return state.playbackDefaults.autoCharacterWait;',
+  },
+  {
+    id: 'w2l3s7.syscom-55-auto-minimum-wait-reset',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.55 syscom auto-minimum-wait reset stores arg0 instead of restoring the default',
+    target: 'member === 54 ? n(0) : state.playbackDefaults.autoMinimumWait,',
+    replacement: 'member === 55 ? n(0) : state.playbackDefaults.autoMinimumWait,',
+  },
+  {
+    id: 'w2l3s7.syscom-6-system-menu-enable',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.6 syscom system-menu enable flag is inverted so it disables the menu',
+    target: 'if (member === 6 || member === 7) state.systemMenuEnabled = member === 6;',
+    replacement: 'if (member === 6 || member === 7) state.systemMenuEnabled = member === 7;',
+  },
+  {
+    id: 'w2l3s7.syscom-7-system-menu-disable',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.7 syscom system-menu disable is dropped (member 7 falls through)',
+    target: 'if (member === 6 || member === 7) state.systemMenuEnabled = member === 6;',
+    replacement: 'if (member === 6) state.systemMenuEnabled = member === 6;',
+  },
+  {
+    id: 'w2l3s7.syscom-66-quick-swap-source',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.66 syscom quick_swap resolves its first slot through the normal save table',
+    target:
+      'const firstAddr = member === 22 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));',
+    replacement:
+      'const firstAddr = member === 66 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));',
+  },
+  {
+    id: 'w2l3s7.syscom-67-copy-source',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.67 syscom unified copy reads its source from quick slots instead of normal slots',
+    target: 'const srcAddr = member === 67 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));',
+    replacement:
+      'const srcAddr = member === 128 ? unifiedSlot(n(0)) : quickUnifiedSlot(n(0));',
+  },
+  {
+    id: 'w2l3s7.syscom-69-exists-probe',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.69 syscom normal-slot existence probe checks quick slots instead',
+    target:
+      'return Number(Boolean(member === 69 ? saveSlotOf(state, n(0)) : quickSlotAt(n(0))));',
+    replacement:
+      'return Number(Boolean(member === 169 ? saveSlotOf(state, n(0)) : quickSlotAt(n(0))));',
+  },
+  {
+    id: 'w2l3s7.syscom-83-filter-reset-zero',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.83 syscom filter reset for channel 0 ignores the configured default and writes 0',
+    target: ': state.filterDefaults[index]!;',
+    replacement: ': 0;',
+  },
+  {
+    id: 'w2l3s7.syscom-85-filter-set-channel',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.85 syscom filter set for channel 1 is remapped to the channel 0 getter member 84',
+    target: '[85, 88, 91],',
+    replacement: '[84, 88, 91],',
+  },
+  {
+    id: 'w2l3s7.syscom-86-filter-getter-channel',
+    file: 'src/engines/siglus/syscom-state.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.86 syscom filter channel 2 getter member 92 is shifted to 93',
+    target: '[86, 89, 92],',
+    replacement: '[86, 89, 93],',
+  },
+  {
+    id: 'w2l3s7.syscom-88-filter-reset-channel',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.88 syscom filter reset for channel 1 restores the channel 0 default',
+    target: ': state.filterDefaults[index]!;',
+    replacement: ': state.filterDefaults[0]!;',
+  },
+  {
+    id: 'w2l3s7.syscom-89-filter-reset-channel',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.89 syscom filter reset for channel 2 restores the channel 1 default',
+    target: ': state.filterDefaults[index]!;',
+    replacement: ': state.filterDefaults[1]!;',
+  },
+  {
+    id: 'w2l3s7.syscom-94-duck-level-arg',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.94 syscom voice-duck level setter reads arg1 instead of arg0',
+    target: '? Math.max(0, Math.min(playbackLimits.voiceDuckLevel, n(0)))',
+    replacement: '? Math.max(0, Math.min(playbackLimits.voiceDuckLevel, n(1)))',
+  },
+  {
+    id: 'w2l3s7.syscom-95-duck-reset',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.95 syscom voice-duck reset writes 0 instead of the configured default',
+    target:
+      '      member === 94\n' +
+      '        ? Math.max(0, Math.min(playbackLimits.voiceDuckLevel, n(0)))\n' +
+      '        : state.playbackDefaults.voiceDuckLevel,',
+    replacement:
+      '      member === 94\n' +
+      '        ? Math.max(0, Math.min(playbackLimits.voiceDuckLevel, n(0)))\n' +
+      '        : 0,',
+  },
+  {
+    id: 'w2l3s7.syscom-96-duck-level-getter',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.96 syscom voice-duck level getter returns the default instead of the live level',
+    target: 'if (member === 96) return state.playback.voiceDuckLevel;',
+    replacement: 'if (member === 96) return state.playbackDefaults.voiceDuckLevel;',
+  },
+  {
+    id: 'w2l3s7.syscom-97-duck-enable-set',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.97 syscom voice-duck enabled setter inverts the boolean',
+    target: 'member === 97 ? Boolean(n(0)) : state.playbackDefaults.voiceDuckEnabled,',
+    replacement:
+      'member === 97 ? !Boolean(n(0)) : state.playbackDefaults.voiceDuckEnabled,',
+  },
+  {
+    id: 'w2l3s7.syscom-98-duck-enable-get',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:63.98 syscom voice-duck enabled getter returns the inverted flag',
+    target: 'if (member === 98) return Number(state.playback.voiceDuckEnabled);',
+    replacement: 'if (member === 98) return Number(!state.playback.voiceDuckEnabled);',
+  },
+  {
+    id: 'w2l3s7.syscom-99-fullscreen-reset',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:63.99 syscom fullscreen reset forces windowed instead of restoring the default',
+    target: 'state.screenSettings.fullscreen = state.defaultScreenSettings.fullscreen;',
+    replacement: 'state.screenSettings.fullscreen = false;',
+  },
+  {
+    id: 'w2l3s7.g00buf-slot-bounds',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:124.-1.*.1 g00buf slot setter accepts slot == configured count (off-by-one)',
+    target: 'if (slot >= 0 && slot < count)',
+    replacement: 'if (slot >= 0 && slot <= count)',
+  },
+  {
+    id: 'w2l3s7.g00buf-clear-method',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description:
+      'cmd:124.0 g00buf clear command clears editbox inputs instead of G00 buffers',
+    target: 'state.display?.clearG00Buffers();',
+    replacement: 'state.display?.clearEditBoxInputs();',
+  },
+  {
+    id: 'w2l3s7.math-1-itos-truncation',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:39.1 math itos no longer truncates the numeric argument to int32',
+    target: 'if (args.length === 1) return String(n(0) | 0);',
+    replacement: 'if (args.length === 1) return String(n(0));',
+  },
+  {
+    id: 'w2l3s7.math-11-tostr-pad-zero',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:39.11 math tostr_pad zero-padding uses space instead of zero',
+    target: "if (member === 11) return siglusTostrPad(n(0), n(1), '0');",
+    replacement: "if (member === 11) return siglusTostrPad(n(0), n(1), ' ');",
+  },
+  {
+    id: 'w2l3s7.math-12-tostr-zen-width',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:39.12 math tostr_zen drops the width argument for padded output',
+    target:
+      '    if (args.length === 1) return siglusTostrZen(n(0));\n' +
+      '    if (args.length === 2) return siglusTostrZen(n(0), n(1));',
+    replacement:
+      '    if (args.length === 1) return siglusTostrZen(n(0));\n' +
+      '    if (args.length === 2) return siglusTostrZen(n(0));',
+  },
+  {
+    id: 'w2l3s7.math-15-distance-round',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:39.15 math distance adds one to the truncated sqrt result',
+    target: 'return squared < 0 ? -0x80000000 : Math.trunc(Math.sqrt(squared));',
+    replacement: 'return squared < 0 ? -0x80000000 : Math.trunc(Math.sqrt(squared)) + 1;',
+  },
+  {
+    id: 'w2l3s7.math-4-min-to-max',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'w2-lane3-objprop-syscom-audio',
+    description: 'cmd:39.4 math min returns max instead of min',
+    target: 'if (member === 4) return Math.min(n(0) | 0, n(1) | 0); // 0x55ef40',
+    replacement: 'if (member === 4) return Math.max(n(0) | 0, n(1) | 0); // 0x55ef40',
+  },
 ];

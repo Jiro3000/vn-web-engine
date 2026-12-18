@@ -2910,3 +2910,288 @@ test('syscom mixer/font/screen/switch/capture chain (cmd:63.28 cmd:63.29 cmd:63.
   assert.equal(await cmd(player, [63, 243]), 0);
   assert.equal(persisted().PLAY_SILENT_SOUND_ONOFF, false);
 });
+
+// Wave 2 Lane 3 slice 7: mutation + interaction coverage for syscom option
+// getters/resets, filter channels, voice-duck playback options, save-slot
+// copy/swap/existence, g00buf slot/count dispatch, math payload transforms
+// and editbox DOM set-text composition.
+import {siglusEditBox, siglusClearEditBoxInputs} from '../dist/engines/siglus/display-ui.js';
+import {
+  siglusSetG00Buffer,
+  siglusClearG00Buffers,
+} from '../dist/engines/siglus/display-graphics.js';
+
+test('syscom playback/filter/menu/duck and save-slot chain (cmd:63.53 cmd:63.55 cmd:63.6 cmd:63.7 cmd:63.66 cmd:63.67 cmd:63.69 cmd:63.83 cmd:63.85 cmd:63.86 cmd:63.88 cmd:63.89 cmd:63.94 cmd:63.95 cmd:63.96 cmd:63.97 cmd:63.98 cmd:63.99) composes options, filter channels, duck mix, screen defaults and slot state', async () => {
+  const {player, calls, audio} = makePlayer();
+  player.filterDefaults = [37, 58, 73, 255];
+  player.filterColor = [200, 150, 222, 255];
+
+  // Auto waits: 53 reads the live character wait, 54 sets min wait with
+  // clamp, 55 resets min wait to the configured default.
+  player.playback.autoCharacterWait = 321;
+  player.playbackDefaults.autoCharacterWait = 70;
+  assert.equal(await cmd(player, [63, 53]), 321, 'getter reads live autoCharacterWait');
+  assert.equal(await cmd(player, [63, 53]), 321);
+  player.playback.autoMinimumWait = 800;
+  player.playbackDefaults.autoMinimumWait = 300;
+  assert.equal(await cmd(player, [63, 54], [700]), 0);
+  assert.equal(await cmd(player, [63, 56]), 700);
+  assert.equal(await cmd(player, [63, 55]), 0);
+  assert.equal(await cmd(player, [63, 56]), 300, '55 resets to configured minimum wait');
+
+  // Filter channels: 83 reset ch0, 85 set ch1, 86 set ch2, 88 reset ch1,
+  // 89 reset ch2; each setter clamps and each reset restores its own default.
+  assert.equal(await cmd(player, [63, 83]), 0);
+  assert.equal(await cmd(player, [63, 84]), 37, 'ch0 reset restores configured default');
+  assert.equal(await cmd(player, [63, 85], [450]), 0);
+  assert.equal(await cmd(player, [63, 91]), 255, 'ch1 set clamps above 255');
+  assert.equal(await cmd(player, [63, 85], [150]), 0);
+  assert.equal(await cmd(player, [63, 91]), 150);
+  assert.equal(await cmd(player, [63, 88]), 0);
+  assert.equal(await cmd(player, [63, 91]), 58, 'ch1 reset restores configured default');
+  assert.equal(await cmd(player, [63, 86], [222]), 0);
+  assert.equal(await cmd(player, [63, 92]), 222);
+  assert.equal(await cmd(player, [63, 89]), 0);
+  assert.equal(await cmd(player, [63, 92]), 73, 'ch2 reset restores configured default');
+  assert.equal(await cmd(player, [63, 86], [300]), 0);
+  assert.equal(await cmd(player, [63, 92]), 255);
+
+  // Voice duck: 94 set with [0..255], 95 reset to default, 96 level get,
+  // 97 enabled set, 98 enabled get; every change pushes to audio.setVoiceDuck.
+  player.playback.voiceDuckLevel = 128;
+  player.playbackDefaults.voiceDuckLevel = 111;
+  player.playbackDefaults.voiceDuckEnabled = false;
+  player.playback.voiceDuckEnabled = true;
+  assert.equal(await cmd(player, [63, 96]), 128, 'level getter reads live value');
+  assert.equal(await cmd(player, [63, 98]), 1, 'enabled getter reads live switch');
+  assert.equal(await cmd(player, [63, 94], [100]), 0);
+  assert.equal(await cmd(player, [63, 96]), 100);
+  assert.equal(calls.voiceDuck.at(-1), 100, 'enabled duck applies level 100');
+  assert.equal(await cmd(player, [63, 94], [999]), 0);
+  assert.equal(await cmd(player, [63, 96]), 255, 'duck level clamps to 255');
+  assert.equal(await cmd(player, [63, 95]), 0);
+  assert.equal(await cmd(player, [63, 96]), 111, '95 resets to playback default');
+  assert.equal(calls.voiceDuck.at(-1), 111);
+  assert.equal(await cmd(player, [63, 97], [1]), 0);
+  assert.equal(await cmd(player, [63, 98]), 1);
+  assert.equal(calls.voiceDuck.at(-1), 111);
+  assert.equal(await cmd(player, [63, 97], [0]), 0);
+  assert.equal(await cmd(player, [63, 98]), 0);
+  assert.equal(calls.voiceDuck.at(-1), 255, 'disabled duck raises voice level to 255');
+  assert.equal(audio.level('BGM'), 200);
+
+  // System menu flags: 6 enables, 7 disables.
+  player.systemMenuEnabled = false;
+  assert.equal(await cmd(player, [63, 6]), 0);
+  assert.equal(player.systemMenuEnabled, true);
+  assert.equal(await cmd(player, [63, 7]), 0);
+  assert.equal(player.systemMenuEnabled, false);
+
+  // Fullscreen reset 99 restores defaultScreenSettings.fullscreen and persists.
+  player.defaultScreenSettings = {
+    fullscreen: true,
+    windowScale: 1,
+    fullscreenLayout: 'fit',
+    scaleX: 1,
+    scaleY: 1,
+    offsetX: 0,
+    offsetY: 0,
+    syncScale: true,
+  };
+  player.screenSettings.fullscreen = false;
+  assert.equal(await cmd(player, [63, 99]), 0);
+  assert.equal(player.screenSettings.fullscreen, true, '99 restores default fullscreen');
+  assert.equal(player.display.windowDisplay.isExpanded, true);
+  assert.equal(
+    JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options')).fullscreen,
+    true,
+  );
+
+  // Save-slot chain: save normal slot 4, probe existence with 69, copy 67
+  // to slot 5, then create two quick slots and swap them with 66.
+  player.savePoint = {version: 1, title: 'SlotFour', timestamp: 1000};
+  assert.equal(await cmd(player, [63, 249], [4, 0, 0]), 1);
+  assert.equal(await cmd(player, [63, 69], [4]), 1, '69 sees the normal slot');
+  assert.equal(await cmd(player, [63, 69], [5]), 0);
+  assert.equal(await cmd(player, [63, 67], [4, 5]), 1, '67 copies normal slot 4 to 5');
+  assert.equal(player.saves.get(5)?.title, 'SlotFour');
+  assert.equal(await cmd(player, [63, 69], [5]), 1);
+  player.savePoint = {version: 1, title: 'QuickA', timestamp: 2000};
+  assert.equal(await cmd(player, [63, 18], [0, 0, 0]), 1);
+  player.savePoint = {version: 1, title: 'QuickB', timestamp: 3000};
+  assert.equal(await cmd(player, [63, 18], [1, 0, 0]), 1);
+  assert.equal(await cmd(player, [63, 66], [0, 1]), 1, '66 swaps two quick slots');
+  assert.equal(player.quickSaves.get(0)?.title, 'QuickB');
+  assert.equal(player.quickSaves.get(1)?.title, 'QuickA');
+  assert.equal(await cmd(player, [63, 66], [0, 0]), 0, 'same-slot swap rejected');
+  assert.equal(player.saves.get(5)?.title, 'SlotFour');
+});
+
+test('g00buf slots and math payload transforms (cmd:124.-1.*.1 cmd:124.0 cmd:39.1 cmd:39.11 cmd:39.12 cmd:39.15 cmd:39.4) compose real G00 buffers, padding and geometry', async () => {
+  const {player} = makePlayer({'G00BUF.CNT': '2'});
+  const buffers = new Map();
+  player.display.g00Buffers = buffers;
+  player.display.resource = async (name) => ({name, width: 1, height: 1, patterns: []});
+  player.display.setG00Buffer = (slot, name) =>
+    siglusSetG00Buffer(player.display, slot, name);
+  player.display.clearG00Buffers = () => siglusClearG00Buffers(player.display);
+
+  // Slot set (op 0) and clear (op 1) through the real G00 buffer map.
+  assert.equal(await cmd(player, [124, -1, 0, 0], ['bg_a']), 0);
+  assert.equal(buffers.get(0)?.path, 'g00/bg_a.g00');
+  assert.equal(await cmd(player, [124, -1, 0, 1]), 0);
+  assert.equal(buffers.has(0), false, 'op 1 clears the slot');
+  assert.equal(await cmd(player, [124, -1, 1, 0], ['bg_b']), 0);
+  assert.equal(buffers.get(1)?.path, 'g00/bg_b.g00');
+  // Slot == configured count is out of bounds and must not write.
+  assert.equal(await cmd(player, [124, -1, 2, 0], ['oob']), 0);
+  assert.equal(buffers.has(2), false, 'slot == G00BUF.CNT rejected');
+  assert.equal(buffers.size, 1);
+  // 124.0 clears every G00 buffer slot at once.
+  assert.equal(await cmd(player, [124, 0]), 0);
+  assert.equal(buffers.size, 0, '124.0 clears all configured buffers');
+
+  // Math payload transforms through the player command router.
+  assert.equal(await cmd(player, [39, 1], [7.9]), '7', 'itos truncates to int32');
+  assert.equal(await cmd(player, [39, 1], [12.8, 5]), '   12', '2-arg itos pads spaces');
+  assert.equal(await cmd(player, [39, 11], [42, 4]), '0042', 'tostr_pad zero-pads');
+  assert.equal(await cmd(player, [39, 12], [5]), '５', 'tostr_zen 1-arg zenkaku');
+  assert.equal(await cmd(player, [39, 12], [5, 4]), '\u3000\u3000\u3000５', 'tostr_zen pads');
+  assert.equal(await cmd(player, [39, 15], [0, 0, 3, 4]), 5, 'distance 3-4-5');
+  assert.equal(
+    await cmd(player, [39, 15], [0, 0, 46341, 0]),
+    -0x80000000,
+    'distance wraps negative squared sum to INT32_MIN',
+  );
+  assert.equal(await cmd(player, [39, 4], [9, -2]), -2, 'math min chooses lower');
+});
+
+test('syscom options, voice speed replay, math and real editbox DOM (cmd:63.113 cmd:63.116 cmd:63.124 cmd:63.158 cmd:63.250 cmd:39.15 cmd:39.4 cmd:97.-1.*.2) compose persistence, audio replay and input state', async (t) => {
+  const {player, calls} = makePlayer({
+    'CONFIG.NO_WIPE_ANIME.ONOFF': '1',
+    'CONFIG.SKIP_WIPE_ANIME.ONOFF': '1',
+    'CONFIG.KOE_DONT_STOP.ONOFF': '1',
+    'EDITBOX.CNT': '2',
+  });
+  const persisted = () =>
+    JSON.parse(globalThis.localStorage.getItem(player.game.saveKey + ':options'));
+
+  // 63.113 NO_WIPE_ANIME set; reset 114 restores Gameexe default through 115.
+  assert.equal(await cmd(player, [63, 115]), 1);
+  assert.equal(await cmd(player, [63, 113], [0]), 0);
+  assert.equal(await cmd(player, [63, 115]), 0);
+  assert.equal(persisted().NO_WIPE_ANIME_ONOFF, false);
+  assert.equal(await cmd(player, [63, 114]), 0);
+  assert.equal(await cmd(player, [63, 115]), 1);
+  assert.equal(persisted().NO_WIPE_ANIME_ONOFF, undefined);
+
+  // 63.116 SKIP_WIPE_ANIME set; reset 117 restores Gameexe default via 118.
+  assert.equal(await cmd(player, [63, 118]), 1);
+  assert.equal(await cmd(player, [63, 116], [0]), 0);
+  assert.equal(await cmd(player, [63, 118]), 0);
+  assert.equal(persisted().SKIP_WIPE_ANIME_ONOFF, false);
+  assert.equal(await cmd(player, [63, 117]), 0);
+  assert.equal(await cmd(player, [63, 118]), 1);
+
+  // 63.124 KOE_DONT_STOP getter composes set 122 and reset 123.
+  assert.equal(await cmd(player, [63, 124]), 1);
+  assert.equal(await cmd(player, [63, 122], [0]), 0);
+  assert.equal(await cmd(player, [63, 124]), 0);
+  assert.equal(await cmd(player, [63, 123]), 0);
+  assert.equal(await cmd(player, [63, 124]), 1);
+
+  // 63.250 PLAY_SILENT_SOUND set persists in options; reset 257 clears it.
+  assert.equal(await cmd(player, [63, 243]), 0);
+  assert.equal(await cmd(player, [63, 250], [1]), 0);
+  assert.equal(await cmd(player, [63, 243]), 1);
+  assert.equal(persisted().PLAY_SILENT_SOUND_ONOFF, true);
+  assert.equal(await cmd(player, [63, 257]), 0);
+  assert.equal(await cmd(player, [63, 243]), 0);
+  assert.equal(persisted().PLAY_SILENT_SOUND_ONOFF, false);
+
+  // 63.158 voice-speed switch slot 1 getter composes set 156, persistence
+  // and the 288 replay path scaled by voiceSpeedRate (152).
+  assert.equal(await cmd(player, [63, 156], [1]), 0);
+  assert.equal(await cmd(player, [63, 158]), 1);
+  assert.equal(persisted().voiceSpeedSwitches[1], true);
+  assert.equal(await cmd(player, [63, 156], [0]), 0);
+  assert.equal(await cmd(player, [63, 158]), 0);
+  assert.equal(await cmd(player, [63, 156], [1]), 0);
+  assert.equal(await cmd(player, [63, 159], [1]), 0, 'replay jitan switch slot 2');
+  assert.equal(await cmd(player, [63, 152], [200]), 0, 'voice speed rate 200%');
+  player.lastKoeNo = 12;
+  player.lastKoeChar = 3;
+  assert.equal(await cmd(player, [63, 288]), 0);
+  assert.deepEqual(calls.voiceStart.at(-1), [12, 'voice', 3, 2]);
+
+  // Math distance/min through the player dispatch.
+  assert.equal(await cmd(player, [39, 15], [1, 2, 4, 6]), 5);
+  assert.equal(await cmd(player, [39, 15], [5, 5, 5, 5]), 0);
+  assert.equal(await cmd(player, [39, 4], [9, -2]), -2);
+  assert.equal(await cmd(player, [39, 4], [-7, 3]), -7);
+
+  // 97.-1.*.2 editbox set_text through the real DOM input implementation.
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const makeInput = () => ({
+    style: {},
+    value: '',
+    listeners: new Map(),
+    focusCalls: 0,
+    removed: false,
+    setAttribute() {},
+    addEventListener(name, fn) {
+      this.listeners.set(name, fn);
+    },
+    remove() {
+      this.removed = true;
+    },
+    focus() {
+      this.focusCalls++;
+    },
+    setSelectionRange(a, b) {
+      this.selection = [a, b];
+    },
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {createElement: makeInput},
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else delete globalThis.document;
+  });
+  const ui = {
+    edits: new Map(),
+    editLayer: {
+      children: [],
+      append(el) {
+        this.children.push(el);
+      },
+      replaceChildren() {
+        this.children = [];
+      },
+    },
+    stage: {focus() {}},
+    message: {style: {fontFamily: 'Yu Gothic'}},
+  };
+  player.display.editBox = (id, command, n, s) => siglusEditBox(ui, id, command, n, s);
+  player.display.clearEditBoxInputs = () => siglusClearEditBoxInputs(ui);
+  assert.equal(await cmd(player, [97, -1, 0, 0], [10.9, 20.8, 300.7, 40.6, 14.9]), 0);
+  const input = ui.edits.get(0)?.input;
+  assert.ok(input, 'editbox created');
+  assert.match(input.style.cssText, /left:10px;top:20px;width:300px;height:40px;font-size:14px/);
+  assert.equal(await cmd(player, [97, -1, 0, 2], ['PlayerName']), 0);
+  assert.equal(input.value, 'PlayerName', '97.-1.*.2 writes text to the DOM input');
+  assert.deepEqual(input.selection, [10, 10], 'caret rests at text end');
+  assert.equal(await cmd(player, [97, -1, 0, 3]), 'PlayerName');
+  assert.equal(await cmd(player, [97, -1, 2, 2], ['OOB']), 0, 'out-of-range box is handled');
+  assert.equal(input.value, 'PlayerName');
+  assert.equal(await cmd(player, [97, -1, 0, 6]), 0);
+  assert.equal(input.focusCalls >= 2, true, 'focus op targets input');
+  // Escape result persists until 97.1 clear_input clears every box result.
+  input.listeners.get('keydown')({key: 'Escape', isComposing: false, stopPropagation() {}, preventDefault() {}});
+  assert.equal(await cmd(player, [97, -1, 0, 5]), 1);
+  assert.equal(await cmd(player, [97, 1]), 0);
+  assert.equal(await cmd(player, [97, -1, 0, 5]), 0);
+});
+
