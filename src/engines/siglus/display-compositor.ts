@@ -178,33 +178,39 @@ export interface SiglusDisplayCompositorState {
     bounds: readonly [number, number, number, number],
     width: number,
     height: number,
+    systemLayer?: boolean,
   ): void;
   destinationClipLayer(
     object: DrawObject,
     origin: readonly [number, number],
+    systemLayer?: boolean,
   ): {viewport: HTMLElement; content: HTMLElement} | undefined;
   applyObjectPosition(
     element: HTMLElement,
     object: DrawObject,
     originX?: number,
     originY?: number,
+    systemLayer?: boolean,
   ): void;
   applyObjectScale(
     element: HTMLElement,
     object: DrawObject,
     origin: readonly [number, number],
+    systemLayer?: boolean,
   ): void;
   applyLeafOpacity(
     element: HTMLElement,
     object: DrawObject,
     animate: boolean,
     parentOpacity: readonly string[],
+    systemLayer?: boolean,
   ): void;
   applyObjectOpacity(
     element: HTMLElement,
     object: DrawObject,
     animate: boolean,
     property: string,
+    systemLayer?: boolean,
   ): void;
   trackHoveredButton?(target: Element | null): void;
   preserveStageFocus?(mutate: () => void): void;
@@ -345,6 +351,26 @@ function objectGanLayerOf(
     : siglusObjectGanLayer(state as unknown as SiglusDisplayStageState, object);
 }
 
+function compositorClockNow(
+  state: SiglusDisplayCompositorState,
+  systemLayer = false,
+): number {
+  if (systemLayer) return performance.now();
+  const s = state as unknown as {
+    presenterNow?: () => number;
+    webglNow?: () => number;
+    webglPausedAt?: number;
+    webglPauseOffset?: number;
+  };
+  if (typeof s.presenterNow === 'function') return s.presenterNow();
+  if (s.webglNow || s.webglPausedAt !== undefined || (s.webglPauseOffset ?? 0) !== 0) {
+    const raw = typeof s.webglNow === 'function' ? s.webglNow() : performance.now();
+    const offset = s.webglPauseOffset ?? 0;
+    return s.webglPausedAt === undefined ? raw - offset : s.webglPausedAt - offset;
+  }
+  return performance.now();
+}
+
 function applyObjectClipOf(
   state: SiglusDisplayCompositorState,
   element: HTMLElement,
@@ -353,9 +379,10 @@ function applyObjectClipOf(
   bounds: readonly [number, number, number, number],
   width: number,
   height: number,
+  systemLayer = false,
 ): void {
   const method = methodOf(state, 'applyObjectClip');
-  if (method) method.call(state, element, object, key, bounds, width, height);
+  if (method) method.call(state, element, object, key, bounds, width, height, systemLayer);
   else
     siglusApplyObjectClip(
       state as unknown as SiglusDisplayObjectRenderState,
@@ -365,6 +392,7 @@ function applyObjectClipOf(
       bounds,
       width,
       height,
+      systemLayer,
     );
 }
 
@@ -372,14 +400,16 @@ function destinationClipLayerOf(
   state: SiglusDisplayCompositorState,
   object: DrawObject,
   origin: readonly [number, number],
+  systemLayer = false,
 ): {viewport: HTMLElement; content: HTMLElement} | undefined {
   const method = methodOf(state, 'destinationClipLayer');
   return method
-    ? method.call(state, object, origin)
+    ? method.call(state, object, origin, systemLayer)
     : siglusDestinationClipLayer(
         state as unknown as SiglusDisplayObjectRenderState,
         object,
         origin,
+        systemLayer,
       );
 }
 
@@ -389,9 +419,10 @@ function applyObjectPositionOf(
   object: DrawObject,
   originX = 0,
   originY = 0,
+  systemLayer = false,
 ): void {
   const method = methodOf(state, 'applyObjectPosition');
-  if (method) method.call(state, element, object, originX, originY);
+  if (method) method.call(state, element, object, originX, originY, systemLayer);
   else
     siglusApplyObjectPosition(
       state as unknown as SiglusDisplayObjectRenderState,
@@ -399,6 +430,7 @@ function applyObjectPositionOf(
       object,
       originX,
       originY,
+      systemLayer,
     );
 }
 
@@ -407,15 +439,17 @@ function applyObjectScaleOf(
   element: HTMLElement,
   object: DrawObject,
   origin: readonly [number, number],
+  systemLayer = false,
 ): void {
   const method = methodOf(state, 'applyObjectScale');
-  if (method) method.call(state, element, object, origin);
+  if (method) method.call(state, element, object, origin, systemLayer);
   else
     siglusApplyObjectScale(
       state as unknown as SiglusDisplayObjectRenderState,
       element,
       object,
       origin,
+      systemLayer,
     );
 }
 
@@ -425,9 +459,10 @@ function applyLeafOpacityOf(
   object: DrawObject,
   animate: boolean,
   parentOpacity: readonly string[],
+  systemLayer = false,
 ): void {
   const method = methodOf(state, 'applyLeafOpacity');
-  if (method) method.call(state, element, object, animate, parentOpacity);
+  if (method) method.call(state, element, object, animate, parentOpacity, systemLayer);
   else
     siglusApplyLeafOpacity(
       state as unknown as SiglusDisplayObjectRenderState,
@@ -435,6 +470,7 @@ function applyLeafOpacityOf(
       object,
       animate,
       parentOpacity,
+      systemLayer,
     );
 }
 
@@ -444,9 +480,10 @@ function applyObjectOpacityOf(
   object: DrawObject,
   animate: boolean,
   property: string,
+  systemLayer = false,
 ): void {
   const method = methodOf(state, 'applyObjectOpacity');
-  if (method) method.call(state, element, object, animate, property);
+  if (method) method.call(state, element, object, animate, property, systemLayer);
   else
     siglusApplyObjectOpacity(
       state as unknown as SiglusDisplayObjectRenderState,
@@ -454,6 +491,7 @@ function applyObjectOpacityOf(
       object,
       animate,
       property,
+      systemLayer,
     );
 }
 
@@ -862,7 +900,7 @@ export async function siglusPreloadObjectGraphics(
   objects: Iterable<DrawObject>,
 ): Promise<void> {
   const jobs: Promise<unknown>[] = [];
-  const now = performance.now();
+  const now = compositorClockNow(state, false);
   const queueFrame = (object: DrawObject, pattern: number) => {
     const frames = object.frames;
     // An explicit undefined is a resolved missing cut. A sparse slot still needs lookup.
@@ -1020,13 +1058,14 @@ export async function siglusAppendObjects(
       }
       continue;
     }
+    const systemLayer = layerScope !== 'stage';
     let clip: {viewport: HTMLElement; content: HTMLElement} | undefined;
     let clipResolved = false;
     let targetParent = parent;
     const ensureClip = (): {viewport: HTMLElement; content: HTMLElement} | undefined => {
       if (!clipResolved) {
         clipResolved = true;
-        clip = destinationClipLayerOf(state, object, parentOrigin);
+        clip = destinationClipLayerOf(state, object, parentOrigin, systemLayer);
         if (clip) {
           parent.append(clip.viewport);
           targetParent = clip.content;
@@ -1095,9 +1134,22 @@ export async function siglusAppendObjects(
       } else if (resolvedShadowMode === 1) {
         text.style.textShadow = `1px 1px 2px ${shadowCss}`;
       }
-      applyObjectScaleOf(state, text, object, [textPlacement.pivotX, textPlacement.pivotY]);
-      applyObjectPositionOf(state, text, object, textPlacement.originX, textPlacement.originY);
-      applyLeafOpacityOf(state, text, object, animate, parentOpacity);
+      applyObjectScaleOf(
+        state,
+        text,
+        object,
+        [textPlacement.pivotX, textPlacement.pivotY],
+        systemLayer,
+      );
+      applyObjectPositionOf(
+        state,
+        text,
+        object,
+        textPlacement.originX,
+        textPlacement.originY,
+        systemLayer,
+      );
+      applyLeafOpacityOf(state, text, object, animate, parentOpacity, systemLayer);
       const textBlendTarget = clip && !object.children ? clip.viewport : text;
       if (object.blend === 1) textBlendTarget.style.mixBlendMode = 'plus-lighter';
       if (object.blend === 2) textBlendTarget.style.mixBlendMode = 'multiply';
@@ -1112,6 +1164,7 @@ export async function siglusAppendObjects(
           object.sourceClipBounds,
           maxWidth,
           state.height,
+          systemLayer,
         );
       tagStageSlot(clip?.viewport ?? text, object);
       targetParent.append(text);
@@ -1138,7 +1191,7 @@ export async function siglusAppendObjects(
         layer.dataset.siglusWebglSprite = object.name;
       }
       if (layer) {
-        applyLeafOpacityOf(state, layer, object, animate, parentOpacity);
+        applyLeafOpacityOf(state, layer, object, animate, parentOpacity, systemLayer);
         const weatherBlendTarget = clip && !object.children ? clip.viewport : layer;
         if (object.blend === 1) weatherBlendTarget.style.mixBlendMode = 'plus-lighter';
         if (object.blend === 2) {
@@ -1180,10 +1233,13 @@ export async function siglusAppendObjects(
         if (state.webglPresenter && object.name) {
           ganLayer.dataset.siglusWebglSprite = object.name;
         }
-        applyObjectScaleOf(state, ganLayer, object, [
-          object.centerRep?.[0] ?? 0,
-          object.centerRep?.[1] ?? 0,
-        ]);
+        applyObjectScaleOf(
+          state,
+          ganLayer,
+          object,
+          [object.centerRep?.[0] ?? 0, object.centerRep?.[1] ?? 0],
+          systemLayer,
+        );
         const ganBlendTarget = clip && !object.children ? clip.viewport : ganLayer;
         if (object.blend === 1) ganBlendTarget.style.mixBlendMode = 'plus-lighter';
         if (object.blend === 2) {
@@ -1194,8 +1250,8 @@ export async function siglusAppendObjects(
         }
         if (object.blend === 3) ganBlendTarget.style.mixBlendMode = 'multiply';
         if (object.blend === 4) ganBlendTarget.style.mixBlendMode = 'screen';
-        applyObjectPositionOf(state, ganLayer, object);
-        applyLeafOpacityOf(state, ganLayer, object, animate, parentOpacity);
+        applyObjectPositionOf(state, ganLayer, object, 0, 0, systemLayer);
+        applyLeafOpacityOf(state, ganLayer, object, animate, parentOpacity, systemLayer);
         if (object.sourceClipEnabled && object.sourceClipBounds) {
           // Native source clip is texture-space on each drawn GAN frame
           // graphic; apply it to the frame canvases (and to a childless
@@ -1212,6 +1268,7 @@ export async function siglusAppendObjects(
               object.sourceClipBounds,
               canvas.width || frame?.width || state.width,
               canvas.height || frame?.height || state.height,
+              systemLayer,
             );
             clippedNode = true;
           }
@@ -1224,6 +1281,7 @@ export async function siglusAppendObjects(
               object.sourceClipBounds,
               frame?.width ?? state.width,
               frame?.height ?? state.height,
+              systemLayer,
             );
         }
         tagStageSlot(clip?.viewport ?? ganLayer, object);
@@ -1451,7 +1509,7 @@ export async function siglusAppendObjects(
           );
         if (object.horizontalMotion) {
           const {from, duration, delay, easing, started} = object.horizontalMotion;
-          const elapsed = Math.max(0, performance.now() - started);
+          const elapsed = Math.max(0, compositorClockNow(state, false) - started);
           if (duration >= 0 && elapsed < duration + delay) {
             const animation = marker.animate(
               [
@@ -1469,7 +1527,7 @@ export async function siglusAppendObjects(
           const elapsed =
             object.movementStarted === undefined
               ? 0
-              : Math.max(0, performance.now() - object.movementStarted);
+              : Math.max(0, compositorClockNow(state, false) - object.movementStarted);
           if (
             (animate || object.movementStarted !== undefined) &&
             time >= 0 &&
@@ -1542,7 +1600,13 @@ export async function siglusAppendObjects(
     }
     const placement = computeObjectPlacement(object, frame);
     element.style.cssText = `position:absolute;left:${placement.placedX}px;top:${placement.placedY}px;width:${frame.width}px;height:${frame.height}px;border:0;padding:0;background:none;pointer-events:none`;
-    applyObjectScaleOf(state, element, object, [placement.pivotX, placement.pivotY]);
+    applyObjectScaleOf(
+      state,
+      element,
+      object,
+      [placement.pivotX, placement.pivotY],
+      systemLayer,
+    );
     if (object.name) content.dataset.siglusObject = object.name;
     tagStageSlot(clip?.viewport ?? element, object);
     const blendTarget = clip && !object.children ? clip.viewport : element;
@@ -1550,7 +1614,14 @@ export async function siglusAppendObjects(
     if (object.blend === 2) blendTarget.style.mixBlendMode = 'multiply';
     if (object.blend === 3) blendTarget.style.mixBlendMode = 'multiply';
     if (object.blend === 4) blendTarget.style.mixBlendMode = 'screen';
-    applyObjectPositionOf(state, element, object, placement.originX, placement.originY);
+    applyObjectPositionOf(
+      state,
+      element,
+      object,
+      placement.originX,
+      placement.originY,
+      systemLayer,
+    );
     if (placeholder) content.append(placeholder);
     else if (canvas && !reused) content.append(canvas);
     // Pattern-cycle / ch:90 / button canvases below are only built on
@@ -1558,7 +1629,7 @@ export async function siglusAppendObjects(
     // is always set there; the assertions keep that invariant explicit.
     if (object.patternCycle) {
       const {count, duration, started} = object.patternCycle;
-      const elapsed = performance.now() - started;
+      const elapsed = compositorClockNow(state, systemLayer) - started;
       if (object.pattern < 0 || object.pattern >= count) canvas!.style.opacity = '0';
       for (let index = 0; index < count; index++) {
         const graphic =
@@ -1583,7 +1654,7 @@ export async function siglusAppendObjects(
       }
     } else if (!object.movie && object.name && object.intEvents?.has('ch:90')) {
       const patEv = object.intEvents.get('ch:90')!;
-      const now = performance.now();
+      const now = compositorClockNow(state, systemLayer);
       if (
         patEv.duration > 0 &&
         patEv.from !== patEv.target &&
@@ -1653,6 +1724,7 @@ export async function siglusAppendObjects(
         sourceBounds,
         frame.width,
         frame.height,
+        systemLayer,
       );
     if (content instanceof HTMLButtonElement) {
       const target = object.buttonCall
@@ -1785,7 +1857,7 @@ export async function siglusAppendObjects(
     }
     if (object.horizontalMotion) {
       const {from, duration, delay, easing, started} = object.horizontalMotion;
-      const elapsed = Math.max(0, performance.now() - started);
+      const elapsed = Math.max(0, compositorClockNow(state, systemLayer) - started);
       if (duration >= 0 && elapsed < duration + delay) {
         const animation = element.animate(
           [
@@ -1797,13 +1869,13 @@ export async function siglusAppendObjects(
         animation.currentTime = elapsed;
       }
     }
-    applyLeafOpacityOf(state, element, object, animate, parentOpacity);
+    applyLeafOpacityOf(state, element, object, animate, parentOpacity, systemLayer);
     if (object.movement) {
       const [target, time, delay, mode, start] = object.movement;
       const elapsed =
         object.movementStarted === undefined
           ? 0
-          : Math.max(0, performance.now() - object.movementStarted);
+          : Math.max(0, compositorClockNow(state, systemLayer) - object.movementStarted);
       if (
         (animate || object.movementStarted !== undefined) &&
         time >= 0 &&
@@ -1865,9 +1937,10 @@ export async function siglusAppendChildren(
   ) {
     children.style.visibility = 'hidden';
   }
-  applyObjectPositionOf(state, children, object);
+  const childSystemLayer = layerScope !== 'stage';
+  applyObjectPositionOf(state, children, object, 0, 0, childSystemLayer);
   const childPivot: [number, number] = [object.centerRep?.[0] ?? 0, object.centerRep?.[1] ?? 0];
-  applyObjectScaleOf(state, children, object, childPivot);
+  applyObjectScaleOf(state, children, object, childPivot, childSystemLayer);
   if (
     (object.transparency ?? 255) !== 255 ||
     object.opacity ||
@@ -1876,7 +1949,7 @@ export async function siglusAppendChildren(
   ) {
     const property = '--siglus-group-opacity-' + parentOpacity.length;
     siglusRegisterAnimatedNumber(property);
-    applyObjectOpacityOf(state, children, object, animate, property);
+    applyObjectOpacityOf(state, children, object, animate, property, childSystemLayer);
     parentOpacity = [...parentOpacity, property];
   }
   parent.append(children);

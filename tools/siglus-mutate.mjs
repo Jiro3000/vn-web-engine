@@ -14558,7 +14558,7 @@ export const MUTATION_CATALOG = [
     description:
       'The fallback descriptor recreates the horizontal-motion WAAPI animation deferred while GL carried the movement',
     target:
-      "        if (object.horizontalMotion) {\n          const {from, duration, delay, easing, started} = object.horizontalMotion;\n          const elapsed = Math.max(0, performance.now() - started);\n          if (duration >= 0 && elapsed < duration + delay) {\n            const animation = marker.animate(\n              [\n                {translate: `${from - object.x}px 0px`, composite: 'add'},\n                {translate: '0px 0px', composite: 'add'},\n              ],\n              {duration, delay, easing: eventEasing(easing), fill: 'both'},\n            );\n            animation.currentTime = elapsed;\n          }\n        }",
+      "        if (object.horizontalMotion) {\n          const {from, duration, delay, easing, started} = object.horizontalMotion;\n          const elapsed = Math.max(0, compositorClockNow(state, false) - started);\n          if (duration >= 0 && elapsed < duration + delay) {\n            const animation = marker.animate(\n              [\n                {translate: `${from - object.x}px 0px`, composite: 'add'},\n                {translate: '0px 0px', composite: 'add'},\n              ],\n              {duration, delay, easing: eventEasing(easing), fill: 'both'},\n            );\n            animation.currentTime = elapsed;\n          }\n        }",
     replacement: '        if (object.horizontalMotion) void object.horizontalMotion;',
   },
   {
@@ -14577,7 +14577,7 @@ export const MUTATION_CATALOG = [
     description:
       'The fallback descriptor recreates the vertical movement tuple WAAPI animation deferred while GL owned the sprite',
     target:
-      "        if (object.movement) {\n          const [target, time, delay, mode, start] = object.movement;\n          const elapsed =\n            object.movementStarted === undefined\n              ? 0\n              : Math.max(0, performance.now() - object.movementStarted);\n          if (\n            (animate || object.movementStarted !== undefined) &&\n            time >= 0 &&\n            elapsed < time + delay\n          ) {\n            const animation = marker.animate(\n              [\n                {translate: `0px ${start}px`, composite: 'add'},\n                {translate: `0px ${target}px`, composite: 'add'},\n              ],\n              {duration: time, delay, easing: eventEasing(mode), fill: 'both'},\n            );\n            animation.currentTime = elapsed;\n          }\n        }",
+      "        if (object.movement) {\n          const [target, time, delay, mode, start] = object.movement;\n          const elapsed =\n            object.movementStarted === undefined\n              ? 0\n              : Math.max(0, compositorClockNow(state, false) - object.movementStarted);\n          if (\n            (animate || object.movementStarted !== undefined) &&\n            time >= 0 &&\n            elapsed < time + delay\n          ) {\n            const animation = marker.animate(\n              [\n                {translate: `0px ${start}px`, composite: 'add'},\n                {translate: `0px ${target}px`, composite: 'add'},\n              ],\n              {duration: time, delay, easing: eventEasing(mode), fill: 'both'},\n            );\n            animation.currentTime = elapsed;\n          }\n        }",
     replacement: '        if (object.movement) void object.movement;',
   },
   {

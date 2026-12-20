@@ -2012,17 +2012,20 @@ export class SiglusDisplay {
     return this.updateLayerObjectPositions(
       container.firstElementChild as HTMLElement | null,
       moved,
+      true,
     );
   }
 
   private updateLayerObjectPositions(
     layer: HTMLElement | null | undefined,
     moved: ReadonlySet<DrawObject>,
+    systemLayer = false,
   ): boolean | Promise<boolean> {
     return siglusDisplayUpdateLayerObjectPositions(
       this as unknown as SiglusDisplayPresentState,
       layer,
       moved,
+      systemLayer,
     );
   }
 
@@ -2054,6 +2057,7 @@ export class SiglusDisplay {
     bounds: readonly [number, number, number, number],
     width: number,
     height: number,
+    systemLayer = false,
   ): void {
     siglusApplyObjectClip(
       this as unknown as SiglusDisplayObjectRenderState,
@@ -2063,17 +2067,20 @@ export class SiglusDisplay {
       bounds,
       width,
       height,
+      systemLayer,
     );
   }
 
   private destinationClipLayer(
     object: DrawObject,
     origin: readonly [number, number],
+    systemLayer = false,
   ): {viewport: HTMLElement; content: HTMLElement} | undefined {
     return siglusDestinationClipLayer(
       this as unknown as SiglusDisplayObjectRenderState,
       object,
       origin,
+      systemLayer,
     );
   }
 
@@ -2107,6 +2114,7 @@ export class SiglusDisplay {
     object: DrawObject,
     animate: boolean,
     parentOpacity: readonly string[],
+    systemLayer = false,
   ): void {
     siglusApplyLeafOpacity(
       this as unknown as SiglusDisplayObjectRenderState,
@@ -2114,6 +2122,7 @@ export class SiglusDisplay {
       object,
       animate,
       parentOpacity,
+      systemLayer,
     );
   }
 
@@ -2122,6 +2131,7 @@ export class SiglusDisplay {
     object: DrawObject,
     animate: boolean,
     property: string,
+    systemLayer = false,
   ): void {
     siglusApplyObjectOpacity(
       this as unknown as SiglusDisplayObjectRenderState,
@@ -2129,6 +2139,7 @@ export class SiglusDisplay {
       object,
       animate,
       property,
+      systemLayer,
     );
   }
 
@@ -2160,6 +2171,7 @@ export class SiglusDisplay {
     object: DrawObject,
     originX = 0,
     originY = 0,
+    systemLayer = false,
   ): void {
     siglusApplyObjectPosition(
       this as unknown as SiglusDisplayObjectRenderState,
@@ -2167,6 +2179,7 @@ export class SiglusDisplay {
       object,
       originX,
       originY,
+      systemLayer,
     );
   }
 
@@ -2190,12 +2203,14 @@ export class SiglusDisplay {
     element: HTMLElement,
     object: DrawObject,
     origin: readonly [number, number],
+    systemLayer = false,
   ): void {
     siglusApplyObjectScale(
       this as unknown as SiglusDisplayObjectRenderState,
       element,
       object,
       origin,
+      systemLayer,
     );
   }
 

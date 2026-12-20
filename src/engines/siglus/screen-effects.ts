@@ -41,6 +41,7 @@ export interface SiglusScreenEffectState {
     stageEffects?: ReadonlyMap<string, SiglusStageEffectSlot>;
     excallAllocated?: boolean;
     messageOrderLayer?: readonly [number, number];
+    presenterNow?(): number;
   };
   delay?: (time: number, skippable?: boolean) => Promise<number>;
   // Optional SiglusPlayer helper override for plain-object .call() receivers
@@ -190,6 +191,11 @@ export function siglusPromoteStageEffectsOnWipe(
  * [edi+0x1c] and base [edi+0x04]; the clamp lives only in the direct
  * property setters above).
  */
+function screenEffectNowOf(state: SiglusScreenEffectState, key: string): number {
+  if (key.startsWith('65.')) return performance.now();
+  return state.display?.presenterNow?.() ?? performance.now();
+}
+
 export async function siglusEffectCommand(
   state: SiglusScreenEffectState,
   key: string,
@@ -225,7 +231,7 @@ export async function siglusEffectCommand(
       const waitDelay = Number(args[2] ?? 0) | 0;
       const easing = Number(args[3] ?? 0) | 0;
       const from = args.length >= 5 ? Number(args[4] ?? 0) | 0 : (slot.props.get(prop) ?? 0);
-      const now = performance.now();
+      const now = screenEffectNowOf(state, key);
       const anchored = !(key.startsWith('37.') || key.startsWith('65.2.'));
       slot.props.set(prop, target);
       slot.events.set(channel, {
@@ -252,7 +258,7 @@ export async function siglusEffectCommand(
       const duration = Number(args[2] ?? 0) | 0;
       const waitDelay = Number(args[3] ?? 0) | 0;
       const easing = Number(args[4] ?? 0) | 0;
-      const now = performance.now();
+      const now = screenEffectNowOf(state, key);
       const anchored = !(key.startsWith('37.') || key.startsWith('65.2.'));
       slot.events.set(channel, {
         mode: op === 1 || op === 8 ? 1 : 2,
@@ -289,7 +295,7 @@ export async function siglusEffectCommand(
           notifySiglusScreenEffects(state);
           return op === 10 ? 1 : 0;
         }
-        const remaining = Math.ceil(ev.endAt - performance.now());
+        const remaining = Math.ceil(ev.endAt - screenEffectNowOf(state, key));
         if (remaining > 0) {
           const skipped =
             typeof state.delay === 'function' ? await state.delay(remaining, op === 10) : 0;
@@ -309,7 +315,7 @@ export async function siglusEffectCommand(
       if (!ev.anchored && (key.startsWith('37.') || key.startsWith('65.2.'))) {
         return Number(ev.mode !== 0 || ev.duration + ev.delay > 0);
       }
-      if (ev.mode === 0 && performance.now() >= ev.endAt) {
+      if (ev.mode === 0 && screenEffectNowOf(state, key) >= ev.endAt) {
         slot.events.delete(channel);
         return 0;
       }
@@ -413,7 +419,8 @@ export function siglusComposeEffectTintChannel(
 export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
   const display = state.display;
   if (!display) return;
-  const now = performance.now();
+  const stageNow = display.presenterNow?.() ?? performance.now();
+  const rawNow = performance.now();
   const mwndOrder = parseLayerOrders(state.game?.config ?? new Map()).mwndOrder;
   const message = (index: number): [number, number] => {
     const override = state.mwndWindowOverrides?.get(index);
@@ -441,7 +448,8 @@ export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
     const effects: RangedEffect[] = [];
     for (const entry of slots) {
       if (!isFrontSlot(entry[0])) continue;
-      const value = aggregateEffects([entry], now, coords);
+      const slotNow = entry[0].startsWith('65.') ? rawNow : stageNow;
+      const value = aggregateEffects([entry], slotNow, coords);
       if (value)
         effects.push({
           value,
@@ -453,7 +461,7 @@ export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
     display.setScreenEffect(
       aggregateEffects(
         slots.filter(([key]) => key.startsWith('70.')),
-        now,
+        stageNow,
         coords,
       ) ?? emptyEffect(),
     );
@@ -463,7 +471,7 @@ export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
   display.setScreenEffect(
     aggregateEffects(
       slots.filter(([key]) => isFrontSlot(key) || key.startsWith('70.')),
-      now,
+      stageNow,
       coords,
     ) ?? emptyEffect(),
   );

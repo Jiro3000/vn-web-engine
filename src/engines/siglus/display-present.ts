@@ -385,11 +385,13 @@ export function siglusDisplayUpdateLayerObjectPositions(
   state: SiglusDisplayPresentState,
   layer: HTMLElement | null | undefined,
   moved: ReadonlySet<DrawObject>,
+  systemLayer = false,
 ): boolean | Promise<boolean> {
   const result = siglusUpdateLayerObjectPositions(
     state as unknown as SiglusDisplayObjectRenderState,
     layer,
     moved,
+    systemLayer,
   );
   if (result) {
     for (const object of moved) {

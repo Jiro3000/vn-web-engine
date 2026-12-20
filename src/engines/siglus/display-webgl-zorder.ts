@@ -734,7 +734,13 @@ export function partitionSiglusHybridZOrder(
 ): SiglusHybridZOrderPartition {
   const owned = isGlOwned ?? defaultHybridIsGlOwned;
   const entries: SiglusHybridZOrderEntry[] = [];
-  const visit = (siblings: HybridSibling[], depth: number, childSortType: number): void => {
+  const visit = (
+    siblings: HybridSibling[],
+    depth: number,
+    childSortType: number,
+    parentOrder?: number,
+    parentLayer?: number,
+  ): void => {
     const sorted = siblings
       .filter((sibling) => sibling.object.visible !== false)
       .sort(
@@ -745,18 +751,38 @@ export function partitionSiglusHybridZOrder(
           a.slot - b.slot,
       );
     for (const {slot, object} of sorted) {
+      // Children draw inside their root ancestor's stage (order, layer) slot
+      // in native draw order (0x5fc858/0x6143c0), so a child's local order 0
+      // under a higher-order container (e.g. a sidebar at order 3) never pulls
+      // the global hybrid barrier below its parent's stage slot.
+      const rawOrder = object.order ?? 0;
+      const rawLayer = object.layer ?? 0;
+      const effOrder =
+        parentOrder === undefined || rawOrder > parentOrder ? rawOrder : parentOrder;
+      const effLayer =
+        parentOrder === undefined || rawOrder > parentOrder
+          ? rawLayer
+          : rawOrder === parentOrder
+            ? Math.max(rawLayer, parentLayer ?? 0)
+            : (parentLayer ?? 0);
       entries.push(
         Object.freeze({
           object,
           slotId: slot,
-          order: object.order ?? 0,
-          layer: object.layer ?? 0,
+          order: effOrder,
+          layer: effLayer,
           depth,
           glOwned: Boolean(owned(object)),
         }),
       );
       if (object.children?.size) {
-        visit(hybridSiblings(object.children), depth + 1, object.childSortType ?? 0);
+        visit(
+          hybridSiblings(object.children),
+          depth + 1,
+          object.childSortType ?? 0,
+          effOrder,
+          effLayer,
+        );
       }
     }
   };

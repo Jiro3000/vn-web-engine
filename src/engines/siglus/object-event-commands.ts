@@ -347,6 +347,8 @@ export async function siglusObjectIntEventCommand(
         bounds[edge] = value;
       },
       isBackStagePathOf(state, path),
+      path[0] === 65,
+      named,
     );
   }
   if (command !== undefined && command >= 105 && command <= 108 && path.length === index + 4) {
@@ -364,6 +366,8 @@ export async function siglusObjectIntEventCommand(
         clip[edge + 1] = value;
       },
       isBackStagePathOf(state, path),
+      path[0] === 65,
+      named,
     );
   }
   if (command === 140 && path[index + 3] === 1 && path.length === index + 4) {
@@ -394,6 +398,8 @@ export async function siglusObjectIntEventCommand(
         trs[slot] = v;
       },
       isBackStagePathOf(state, path),
+      path[0] === 65,
+      named,
     );
   }
   if (
@@ -637,6 +643,8 @@ export async function siglusObjectIntEventCommand(
         zs[slot] = v;
       },
       isBackStagePathOf(state, path),
+      path[0] === 65,
+      named,
     );
   }
   if (command === 112 || command === 113) {

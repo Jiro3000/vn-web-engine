@@ -88,12 +88,23 @@ import {
   siglusFinishWebGlWipe,
   siglusRegisterWebGlSkippedGraphic,
   siglusStartWebGlWipe,
+  siglusStopWebGlFrameLoop,
+  siglusWebGlAdjustedNow,
   siglusWebGlDomSkipLive,
   siglusWebGlWipeSourceForStageSpec,
+  syncWebGlDomVisibility,
   type SiglusDisplayWebGlState,
   type SiglusLiveWebGlWipe,
   type SiglusWebGlWipeRequest,
 } from './display-webgl.js';
+
+function stageClockNow(state: SiglusDisplayStageState): number {
+  const webgl = state as unknown as SiglusDisplayWebGlState;
+  if (webgl.webglNow || webgl.webglPausedAt !== undefined || (webgl.webglPauseOffset ?? 0) !== 0) {
+    return siglusWebGlAdjustedNow(webgl);
+  }
+  return performance.now();
+}
 
 export type SiglusStageWipeSpec = FanWipe | CustomMaskWipe;
 
@@ -597,6 +608,11 @@ export async function siglusReplaceLayer(
           );
           animation.currentTime = startTime;
           state.wipe = animation;
+          if (state.webglPresenter) {
+            const webglState = state as unknown as SiglusDisplayWebGlState;
+            siglusStopWebGlFrameLoop(webglState);
+            syncWebGlDomVisibility(webglState, new Set());
+          }
           onWipeMounted?.();
           const stop = () => animation.cancel();
           state.signal?.addEventListener('abort', stop, {once: true});
@@ -704,6 +720,11 @@ export async function siglusAnimateFanWipe(
   const animation = layer.animate([], {duration, fill: 'both'});
   animation.currentTime = startTime;
   state.wipe = animation;
+  if (state.webglPresenter) {
+    const webglState = state as unknown as SiglusDisplayWebGlState;
+    siglusStopWebGlFrameLoop(webglState);
+    syncWebGlDomVisibility(webglState, new Set());
+  }
   const stop = () => animation.cancel();
   state.signal?.addEventListener('abort', stop, {once: true});
   let frame = 0;
@@ -1044,7 +1065,7 @@ export async function siglusObjectGanLayer(
   ganLayerCleanups.set(layer, () => {
     for (const animation of animations) animation.cancel();
   });
-  const now = performance.now();
+  const now = stageClockNow(state);
   gan.started ??= now;
   const position = objectGanElapsed(gan, now);
   const phase = loop ? position % duration : Math.min(duration, position);
@@ -1592,7 +1613,7 @@ export function siglusRenderScreenEffect(
     applyStatic();
     return stop;
   }
-  const now = performance.now();
+  const now = stageClockNow(state);
   const active: [number, ObjectIntEvent][] = [];
   for (const [prop, ev] of events) {
     // A zero-duration one-shot still holds its start value during the delay.
@@ -1670,7 +1691,7 @@ export function siglusRenderScreenEffect(
       stop();
       return;
     }
-    if (!sample(performance.now())) {
+    if (!sample(stageClockNow(state))) {
       stop();
       applyStatic();
       return;

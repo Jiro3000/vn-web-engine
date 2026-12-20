@@ -90,6 +90,28 @@ export interface SiglusDisplayObjectRenderState {
   >;
   colorFilterSvg?: SVGSVGElement;
   dynamicColorFilterId?: number;
+  presenterNow?: () => number;
+  webglNow?: () => number;
+  webglPausedAt?: number;
+  webglPauseOffset?: number;
+}
+
+/**
+ * Clock domain matching object-event-commands.ts (`objectEventNowOf`):
+ * main-stage objects (roots 37/38) stamp `started`/`endAt` with the pause-frozen
+ * presenter clock (`presenterNow()`), while EXCALL system layers (root 65) run
+ * on raw `performance.now()`. Plain test receivers with no presenter clock fall
+ * back to `performance.now()`.
+ */
+function objectRenderNow(state: SiglusDisplayObjectRenderState, systemLayer = false): number {
+  if (systemLayer) return performance.now();
+  if (typeof state.presenterNow === 'function') return state.presenterNow();
+  if (state.webglNow || state.webglPausedAt !== undefined || (state.webglPauseOffset ?? 0) !== 0) {
+    const raw = typeof state.webglNow === 'function' ? state.webglNow() : performance.now();
+    const offset = state.webglPauseOffset ?? 0;
+    return state.webglPausedAt === undefined ? raw - offset : state.webglPausedAt - offset;
+  }
+  return performance.now();
 }
 
 const registeredNumberProperties = new Set<string>();
@@ -108,9 +130,10 @@ export function siglusUpdateLayerObjectPositions(
   state: SiglusDisplayObjectRenderState,
   layer: HTMLElement | null | undefined,
   moved: ReadonlySet<DrawObject>,
+  systemLayer = false,
 ): boolean | Promise<boolean> {
   if (!layer?.isConnected || !state.positionTargets) return false;
-  const now = performance.now();
+  const now = objectRenderNow(state, systemLayer);
   const axisEventActive = (ev?: NonNullable<DrawObject['positionEvents']>['x']): boolean => {
     if (!ev) return false;
     if (ev.time.iterations === Infinity) return true;
@@ -168,7 +191,7 @@ export function siglusUpdateLayerObjectPositions(
       if (object.visible) mounts.push(mount());
       continue;
     }
-    siglusApplyObjectPosition(state, element, object, originX, originY);
+    siglusApplyObjectPosition(state, element, object, originX, originY, systemLayer);
     if (!canPatchSprite(object)) continue;
     // Reuse the mounted bitmap. An unmounted sprite becoming visible was
     // rejected above so it will be inserted in the correct draw order.
@@ -179,21 +202,29 @@ export function siglusUpdateLayerObjectPositions(
       element.style.rotate = object.rotateZ ? `${object.rotateZ / 10}deg` : '';
       if (object.scale) element.style.scale = spriteScale(object.scale);
     }
-    siglusApplyObjectOpacity(state, element, object, false, opacityProperty ?? 'opacity');
+    siglusApplyObjectOpacity(
+      state,
+      element,
+      object,
+      false,
+      opacityProperty ?? 'opacity',
+      systemLayer,
+    );
   }
   return mounts.length ? Promise.all(mounts).then((results) => results.every(Boolean)) : true;
 }
 
 export function siglusApplyObjectClip(
-  _state: SiglusDisplayObjectRenderState,
+  state: SiglusDisplayObjectRenderState,
   element: HTMLElement,
   object: DrawObject,
   key: 'dstClip' | 'sourceClip',
   [left, top, right, bottom]: readonly [number, number, number, number],
   width: number,
   height: number,
+  systemLayer = false,
 ): void {
-  const now = performance.now();
+  const now = objectRenderNow(state, systemLayer);
   const active = [0, 1, 2, 3].map((edge) => {
     const ev = object.intEvents?.get(`${key}:${edge}`);
     return ev && (ev.mode !== 0 || now - ev.started < ev.duration + ev.delay) ? ev : undefined;
@@ -244,6 +275,7 @@ export function siglusDestinationClipLayer(
   state: SiglusDisplayObjectRenderState,
   object: DrawObject,
   [x, y]: readonly [number, number],
+  systemLayer = false,
 ): {viewport: HTMLElement; content: HTMLElement} | undefined {
   const mask = object.mask === undefined ? undefined : state.objectMasks?.get(object.mask);
   if (!object.clip?.[0] && !mask?.url) return;
@@ -255,7 +287,7 @@ export function siglusDestinationClipLayer(
   viewport.style.cssText = `position:absolute;left:${-x}px;top:${-y}px;width:${state.width}px;height:${state.height}px;pointer-events:none`;
   // A scroll row owns its labels and number sprites. Mask the entire subtree once,
   // outside the moving object's transform, so the viewport stays fixed on stage.
-  if (mask?.url) siglusApplyObjectMask(state, viewport, mask, 0, 0);
+  if (mask?.url) siglusApplyObjectMask(state, viewport, mask, 0, 0, systemLayer);
   if (object.clip?.[0]) {
     const [, left, top, right, bottom] = object.clip;
     siglusApplyObjectClip(
@@ -266,6 +298,7 @@ export function siglusDestinationClipLayer(
       [left, top, right, bottom],
       state.width,
       state.height,
+      systemLayer,
     );
   }
   if (!x && !y) return {viewport, content: viewport};
@@ -281,6 +314,7 @@ export function siglusApplyLeafOpacity(
   object: DrawObject,
   animate: boolean,
   parentOpacity: readonly string[],
+  systemLayer = false,
 ): void {
   let property = 'opacity';
   if (parentOpacity.length) {
@@ -291,7 +325,7 @@ export function siglusApplyLeafOpacity(
     const factor = [property, ...parentOpacity].map((name) => `var(${name})`).join(' * ');
     element.style.opacity = `calc(${factor})`;
   }
-  siglusApplyObjectOpacity(state, element, object, animate, property);
+  siglusApplyObjectOpacity(state, element, object, animate, property, systemLayer);
 }
 
 export function siglusApplyObjectOpacity(
@@ -300,8 +334,9 @@ export function siglusApplyObjectOpacity(
   object: DrawObject,
   animate: boolean,
   property: string,
+  systemLayer = false,
 ): void {
-  const now = performance.now();
+  const now = objectRenderNow(state, systemLayer);
   if (object.opacityElapsed !== undefined) {
     object.opacityStarted = now - object.opacityElapsed;
     object.opacityElapsed = undefined;
@@ -477,6 +512,7 @@ export function siglusApplyObjectPosition(
   object: DrawObject,
   originX = 0,
   originY = 0,
+  systemLayer = false,
 ): void {
   const targets = (state.positionTargets ??= new WeakMap());
   if (!targets.has(element)) {
@@ -487,7 +523,7 @@ export function siglusApplyObjectPosition(
   // its stage on every tick. Groups and stage-space effects keep layout motion.
   const useTranslation =
     !object.children && !object.blend && !object.clip?.[0] && object.mask === undefined;
-  const now = performance.now();
+  const now = objectRenderNow(state, systemLayer);
   for (const axis of ['x', 'y'] as const) {
     const property = axis === 'x' ? 'left' : 'top';
     const offsets = object.positionOffsets?.[axis];
@@ -563,8 +599,9 @@ export function siglusApplyObjectScale(
   element: HTMLElement,
   object: DrawObject,
   origin: readonly [number, number],
+  systemLayer = false,
 ): void {
-  const now = performance.now();
+  const now = objectRenderNow(state, systemLayer);
   const activeEvent = (key: string): ObjectIntEvent | undefined => {
     const ev = object.intEvents?.get(key);
     return ev && ev.duration > 0 && (ev.mode !== 0 || now < ev.endAt) ? ev : undefined;
@@ -721,7 +758,7 @@ export function siglusApplyObjectScale(
           cleanup();
           return;
         }
-        if (!sample(performance.now())) {
+        if (!sample(objectRenderNow(state, systemLayer))) {
           cleanup();
           element.style.filter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
             .filter(Boolean)

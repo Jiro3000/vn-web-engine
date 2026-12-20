@@ -252,12 +252,37 @@ export function siglusSetObjectMaskEvent(
   markWebGlMasksDirty(state);
 }
 
+function maskClockNow(
+  state: {
+    presenterNow?: () => number;
+    webglNow?: () => number;
+    webglPausedAt?: number;
+    webglPauseOffset?: number;
+  },
+  systemLayer = false,
+): number {
+  if (systemLayer) return performance.now();
+  if (typeof state.presenterNow === 'function') return state.presenterNow();
+  if (state.webglNow || state.webglPausedAt !== undefined || (state.webglPauseOffset ?? 0) !== 0) {
+    const raw = typeof state.webglNow === 'function' ? state.webglNow() : performance.now();
+    const offset = state.webglPauseOffset ?? 0;
+    return state.webglPausedAt === undefined ? raw - offset : state.webglPausedAt - offset;
+  }
+  return performance.now();
+}
+
 export function siglusApplyObjectMask(
-  state: Pick<SiglusDisplayMaskState, 'signal'>,
+  state: Pick<SiglusDisplayMaskState, 'signal'> & {
+    presenterNow?: () => number;
+    webglNow?: () => number;
+    webglPausedAt?: number;
+    webglPauseOffset?: number;
+  },
   element: HTMLElement,
   mask: {url?: string; x: number; y: number; xEvent?: ObjectIntEvent; yEvent?: ObjectIntEvent},
   baseOffsetX: number,
   baseOffsetY: number,
+  systemLayer = false,
 ): void {
   if (!mask.url) return;
   element.dataset.siglusMasked = '1';
@@ -266,7 +291,7 @@ export function siglusApplyObjectMask(
   element.style.maskRepeat = 'no-repeat';
   const staticPos = `${mask.x - baseOffsetX}px ${mask.y - baseOffsetY}px`;
   element.style.maskPosition = staticPos;
-  const now = performance.now();
+  const now = maskClockNow(state, systemLayer);
   const active = (ev?: ObjectIntEvent) =>
     ev && (ev.mode === 0 ? now < ev.endAt : ev.duration !== 0) ? ev : undefined;
   const xEv = active(mask.xEvent);
@@ -324,7 +349,7 @@ export function siglusApplyObjectMask(
     if (state.signal?.aborted) return;
     if (element.isConnected) mounted = true;
     else if (mounted || ++unmountedTicks > 8) return;
-    if (!sample(performance.now())) {
+    if (!sample(maskClockNow(state, systemLayer))) {
       element.style.maskPosition = staticPos;
       return;
     }

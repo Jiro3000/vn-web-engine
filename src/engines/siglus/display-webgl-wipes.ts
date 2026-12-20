@@ -30,8 +30,11 @@
 import type {DrawObject, Graphic} from './object-events.js';
 import type {CustomMaskWipe, FanWipe} from './wipe.js';
 import {
+  partitionSiglusHybridZOrder,
   renderWebGlSceneInternal,
+  siglusIsGlOwnedForHybridBarrier,
   siglusPresentWebGlScene,
+  siglusStageObjectHasVisualContent,
   siglusWebGlAdjustedNow,
   startWebGlFrameLoop,
   syncWebGlDomVisibility,
@@ -421,6 +424,46 @@ export function siglusFinishWebGlWipe(state: SiglusDisplayWebGlState): boolean {
  * DOM wipe already owns the transition, the source/duration is
  * unsupported, or a capture fails, so callers keep the DOM wipe.
  */
+/**
+ * Compact signature of the visible DOM-surface visuals (DOM-owned objects and
+ * visual hybrid-fallback sprites) on a stage page. When outgoing and incoming
+ * pages have identical DOM-surface overlays (both empty on pure GL scenes, or
+ * unchanged persistent `wipeCopy` chrome like a sidebar/toast above the stage),
+ * a GPU wipe cleanly transitions all GL sprites below the barrier. When the
+ * DOM-surface visuals themselves change (title buttons, movies, DOM text, or
+ * hybrid-fallback sprites appearing/changing), GPU wipe cannot blend the DOM
+ * layer, so callers must fall back to the DOM wipe instead of snapping them.
+ */
+function siglusWipeDomSurfaceSignature(
+  state: SiglusDisplayWebGlState,
+  objects: readonly DrawObject[],
+): string {
+  const partition = partitionSiglusHybridZOrder(objects, (object) =>
+    siglusIsGlOwnedForHybridBarrier(state, object, object.frames?.[object.pattern]),
+  );
+  if (!partition.hasBarrier) return '';
+  const visuals: DrawObject[] = [];
+  for (const obj of partition.domOwned) {
+    if (siglusStageObjectHasVisualContent(obj)) visuals.push(obj);
+  }
+  for (const obj of partition.glAtOrAboveBarrier) {
+    if (siglusStageObjectHasVisualContent(obj)) visuals.push(obj);
+  }
+  if (!visuals.length) return '';
+  return visuals
+    .map((obj) => {
+      const tr = obj.transparency ?? 255;
+      const rect = obj.rect
+        ? `${obj.rect.left},${obj.rect.top},${obj.rect.right},${obj.rect.bottom},${obj.rect.r},${obj.rect.g},${obj.rect.b},${obj.rect.a}`
+        : '';
+      const text = obj.text ? `${obj.text.value}:${obj.text.size}:${obj.text.color ?? ''}` : '';
+      const movie = obj.movie ? 'M' : '';
+      const btn = obj.button ? `B${obj.button.group}:${obj.button.id}` : '';
+      return `${obj.slotId ?? ''}|${obj.name}|${obj.pattern}|${obj.x}|${obj.y}|${obj.order ?? 0}|${obj.layer ?? 0}|${tr}|${text}|${movie}|${btn}|${rect}`;
+    })
+    .join('\n');
+}
+
 export function siglusStartWebGlWipe(
   state: SiglusDisplayWebGlState,
   request: SiglusWebGlWipeRequest,
@@ -471,6 +514,12 @@ export function siglusStartWebGlWipe(
   const incomingBackground = request.background ?? state.webglBackground;
   const outgoingObjects = state.webglObjects ?? [];
   const outgoingBackground = state.webglBackground;
+  if (
+    siglusWipeDomSurfaceSignature(state, outgoingObjects) !==
+    siglusWipeDomSurfaceSignature(state, incomingObjects)
+  ) {
+    return undefined;
+  }
   let pair: SiglusWipeStagePair;
   try {
     pair = wipePresenter.acquireStagePair(state.width, state.height);
