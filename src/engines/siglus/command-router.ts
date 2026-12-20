@@ -11,7 +11,11 @@ import {
   executeSiglusPcmeventCommand,
   type SiglusAudioDispatchState,
 } from './audio-dispatch.js';
-import {executeSiglusMsgbkCommand, type SiglusBacklogState} from './backlog-state.js';
+import {
+  executeSiglusMsgbkCommand,
+  siglusShouldCaptureHistoryPoint,
+  type SiglusBacklogState,
+} from './backlog-state.js';
 import {
   clearGroupPageProperties,
   type SiglusButtonGroupState,
@@ -181,6 +185,11 @@ export interface SiglusCommandRouterState {
   shareCapture?: Uint8Array;
   unhandledCommands: Map<string, {count: number; scene: string; line: number}>;
   scriptMessageAnimationsDisabled: boolean;
+  scriptAutoSavePointDisabled?: boolean;
+  backlog?: SiglusHistoryEntry[];
+  historyNext?: boolean;
+  historyPoints?: WeakMap<SiglusHistoryEntry, HistoryPoint>;
+  msgbackCurrentPoint?: HistoryPoint;
   // Player helpers, invoked through the receiver exactly as the
   // original `this.*` calls did: SiglusPlayer prototype delegates on
   // real players, own-property stubs on plain test doubles.
@@ -801,6 +810,9 @@ export async function siglusDispatchCommand(
         // the backlog instead of literal text.
         const imageX = args.length >= 2 ? n(1) | 0 : 0;
         state.appendHistory({name: '', text: [{text: '', image: s(0), imageX}], voices: []});
+        // Native 0x680ee0 -> 0x680f73 (call 0x5e4070): mark historyNext after an image
+        // entry so subsequent text or msgbk commands open a new backlog row.
+        state.historyNext = true;
         break;
       }
       case 164: // 1.1.102.1 mode 5 (0x635b00 -> 0x5ec770) includes the configured overlay.
@@ -1048,10 +1060,16 @@ export async function siglusDispatchCommand(
       // [65,-1,0,1,5,...] form still aliases main front via siglusStagePath.
       const btnPage = 650 + member;
       const btnPath = [btnPage, 5, ...path.slice(3)];
-      return siglusBtnSelCommand(state as unknown as SiglusMwndCommandsState, btnPage, btnPath, args, {
-        ...command,
-        path: btnPath,
-      });
+      return siglusBtnSelCommand(
+        state as unknown as SiglusMwndCommandsState,
+        btnPage,
+        btnPath,
+        args,
+        {
+          ...command,
+          path: btnPath,
+        },
+      );
     }
     if ((member === 1 || member === 2) && path[2] === 4 && path[3] === -1 && path.length >= 6) {
       // 1.1.141.3 0x54d195/0x54d1c7 -> 0x566580 (member 4 = effect_list -> 0x54e140)
@@ -1180,15 +1198,63 @@ export async function siglusDispatchCommand(
     }
   }
   if (root === 145) {
+    const backlogState = state as unknown as SiglusBacklogState<HistoryPoint>;
+    const prevLast = backlogState.backlog?.at(-1);
+    const wasFreshEntry =
+      Boolean(backlogState.historyNext) || !prevLast || prevLast.text.length === 0;
     const result = executeSiglusMsgbkCommand(
-      state as unknown as SiglusBacklogState<HistoryPoint>,
+      backlogState,
       member,
       args,
       command.named,
       state.game?.pack?.sceneNames,
       state.historyCapacity(),
     );
-    if (result !== undefined) return result;
+    if (result !== undefined) {
+      // Native 0x659a39..0x659a56 & 0x680d40: voices played prior to explicit
+      // msgbk commands belong to those entries and must not leak onto a later
+      // unvoiced message window page.
+      if (member === 1 || member === 2 || member === 3 || member === 4 || member === 6) {
+        state.pageVoices = [];
+      }
+      // Native 0x65a949..0x65a975: tnm_msg_back_add_msg advances the
+      // MESSAGE_BACK_SAVE.INTERVAL counter whenever a new backlog entry
+      // receives its first text (both mwnd pages and msgbk.insert_msg/add_msg).
+      const curLast = backlogState.backlog?.at(-1);
+      const createdNewTextEntry =
+        (member === 1 || member === 3) &&
+        Boolean(curLast?.text.length) &&
+        (member === 1 || wasFreshEntry);
+      if (createdNewTextEntry && curLast) {
+        const positional = args.length - command.named.length;
+        const noSaveIdx = command.named.indexOf(2);
+        const noSave = noSaveIdx >= 0 && Boolean(Number(args[positional + noSaveIdx] ?? 0));
+        // Native 0x65a912: no_save_flag == 1 skips before incrementing the
+        // MESSAGE_BACK_SAVE.INTERVAL counter at 0x65a95f.
+        const shouldCapture = !noSave
+          ? siglusShouldCaptureHistoryPoint(backlogState, state.game?.config)
+          : false;
+        const canSave =
+          !noSave &&
+          !state.scriptAutoSavePointDisabled &&
+          (typeof state.syscomMenuFlags !== 'function' ||
+            (state.syscomMenuFlags('SAVE')[1] && state.syscomMenuFlags('LOAD')[1]));
+        if (
+          shouldCapture &&
+          canSave &&
+          backlogState.historyPoints &&
+          !backlogState.historyPoints.has(curLast) &&
+          typeof state.captureSave === 'function' &&
+          typeof state.vm?.checkpoint === 'function' &&
+          Boolean((state as unknown as {root?: {dataset?: unknown}}).root?.dataset)
+        ) {
+          const snap = state.captureSave(true, false);
+          backlogState.msgbackCurrentPoint = snap;
+          backlogState.historyPoints.set(curLast, snap);
+        }
+      }
+      return result;
+    }
   }
   if (root === 86 && member === 2) {
     state.display.clearInput();

@@ -23,7 +23,10 @@ import {
   joypadShortcut,
   mouseCursorHidden,
 } from '../dist/engines/siglus/cursor-shortcuts.js';
-import {siglusSelectMessageWindow, siglusPrepareFrameActions} from '../dist/engines/siglus/display-message-flow.js';
+import {
+  siglusSelectMessageWindow,
+  siglusPrepareFrameActions,
+} from '../dist/engines/siglus/display-message-flow.js';
 import {
   siglusFinishSelectionButtons,
   siglusHistoryLayout,
@@ -177,8 +180,7 @@ function makePlayer(configOverrides = {}) {
       calls.eventActive.push([win, button, axis]);
       return 1;
     },
-    endMessageButtonPositionEvent: (win, button, axis) =>
-      calls.eventEnd.push([win, button, axis]),
+    endMessageButtonPositionEvent: (win, button, axis) => calls.eventEnd.push([win, button, axis]),
     offsetMessageButton: (win, button, axis, value, timing, kind) =>
       calls.buttonOffsets.push([win, button, axis, value, timing, kind]),
     setMessageButtonProperty: (win, button, prop, value) => {
@@ -979,12 +981,20 @@ test('w2-lane2 stage.mwnd: close/animation/waku/button/object chain (cmd:38.3.-1
   assert.equal(await cmd(player, [38, 3, -1, 0, 38]), 7, 'type override survives time init');
   assert.equal(await cmd(player, [38, 3, -1, 0, 43]), 0, 'init close anime type .43');
   assert.equal(await cmd(player, [38, 3, -1, 0, 38]), 3, 'init type restores Gameexe default');
-  assert.equal(player.messageCloseAnimations.has(0), false, 'empty close animation map entry dropped');
+  assert.equal(
+    player.messageCloseAnimations.has(0),
+    false,
+    'empty close animation map entry dropped',
+  );
 
   // Waku file set/init chain.
   assert.equal(await cmd(player, [38, 3, -1, 0, 78], ['custom_waku']), 0, 'set waku file .78');
   assert.deepEqual(calls.frameFiles.at(-1), [0, 'custom_waku']);
-  assert.equal(await cmd(player, [38, 3, -1, 0, 80]), 'custom_waku', 'waku file override reads back');
+  assert.equal(
+    await cmd(player, [38, 3, -1, 0, 80]),
+    'custom_waku',
+    'waku file override reads back',
+  );
   assert.equal(await cmd(player, [38, 3, -1, 0, 79]), 0, 'init waku file');
   assert.equal(await cmd(player, [38, 3, -1, 0, 80]), 'waku_default', 'init restores WAKU default');
 
@@ -1292,39 +1302,26 @@ test('w2-lane2 audio volume Gameexe keys: gameexe:CONFIG.VOLUME.ALL gameexe:CONF
     ['SE', 32, 33, 34, 160],
     ['MOV', 263, 264, 265, 150],
   ]) {
-    assert.equal(
-      await sys(get),
-      expected,
-      `syscom ${get} reads gameexe:CONFIG.VOLUME.${kind}`,
-    );
+    assert.equal(await sys(get), expected, `syscom ${get} reads gameexe:CONFIG.VOLUME.${kind}`);
     assert.equal(await sys(set, 77), 0, `syscom ${set} sets ${kind}`);
     assert.equal(await sys(get), 77, `syscom ${get} reflects runtime ${kind} override`);
     assert.equal(await sys(reset), 0, `syscom ${reset} resets ${kind}`);
-    assert.equal(
-      await sys(get),
-      expected,
-      `syscom ${get} restores gameexe:CONFIG.VOLUME.${kind}`,
-    );
+    assert.equal(await sys(get), expected, `syscom ${get} restores gameexe:CONFIG.VOLUME.${kind}`);
   }
 });
 
 test('w2-lane2 editbox and database Gameexe keys: gameexe:EDITBOX.CNT gameexe:DATABASE.NNN', async () => {
   const dbBytes = syntheticDbsBytes();
   const config = parseGameexe(
-    [
-      '#SCREEN_SIZE=1920, 1080',
-      '#DATABASE.CNT=1',
-      '#DATABASE.000="testdb"',
-      '#EDITBOX.CNT=2',
-    ].join('\r\n') + '\r\n',
+    ['#SCREEN_SIZE=1920, 1080', '#DATABASE.CNT=1', '#DATABASE.000="testdb"', '#EDITBOX.CNT=2'].join(
+      '\r\n',
+    ) + '\r\n',
   );
   const dbState = {
     game: {
       saveKey: 'w2-lane2-db',
       config,
-      files: new Map([
-        ['dat/testdb.dbs', {size: dbBytes.length, read: async () => dbBytes}],
-      ]),
+      files: new Map([['dat/testdb.dbs', {size: dbBytes.length, read: async () => dbBytes}]]),
     },
     databases: new Map(),
     cgTable: new Map(),
@@ -1412,11 +1409,7 @@ test('w2-lane2 layer orders and joypad Gameexe keys: gameexe:EXCALL.ORDER gameex
     'gameexe:JOYPAD.DPAD_CONTROL_MODE=1 enables d-pad direction state',
   );
   assert.equal(
-    joypadDirectionState(
-      {game: {config}, joypad: dpadJoypad, historyOpen: true},
-      1,
-      1,
-    ),
+    joypadDirectionState({game: {config}, joypad: dpadJoypad, historyOpen: true}, 1, 1),
     0,
     'history JOYPAD.MSGBK_DPAD_CONTROL_MODE=2 disables the d-pad',
   );
@@ -1596,14 +1589,8 @@ test('w2-lane2 history DOM Gameexe keys: gameexe:MSGBK.FILTER_COLOR gameexe:MSGB
   const byLabel = new Map(buttons.map((button) => [button.attrs['aria-label'], button]));
   const replay = byLabel.get('Replay history voice');
   const load = byLabel.get('Resume from this message');
-  assert.ok(
-    replay,
-    'gameexe:MSGBK_ITEM.KOE_BTN.FILE builds the replay history button',
-  );
-  assert.ok(
-    load,
-    'gameexe:MSGBK_ITEM.LOAD_BTN.FILE builds the jump history button',
-  );
+  assert.ok(replay, 'gameexe:MSGBK_ITEM.KOE_BTN.FILE builds the replay history button');
+  assert.ok(load, 'gameexe:MSGBK_ITEM.LOAD_BTN.FILE builds the jump history button');
   assert.match(
     replay.style.cssText,
     /left:3px;top:4px/,
@@ -1617,11 +1604,7 @@ test('w2-lane2 history DOM Gameexe keys: gameexe:MSGBK.FILTER_COLOR gameexe:MSGB
   sounds.length = 0;
   drawn.length = 0;
   replay.listeners.get('pointerenter')();
-  assert.deepEqual(
-    sounds,
-    [[8, 'hit']],
-    'gameexe:MSGBK_ITEM.KOE_BTN.SE plays the hover sound',
-  );
+  assert.deepEqual(sounds, [[8, 'hit']], 'gameexe:MSGBK_ITEM.KOE_BTN.SE plays the hover sound');
   assert.equal(drawn.at(-1), 6, 'absent KOE_BTN.ACTION selects template 0 HIT cut 6');
   sounds.length = 0;
   drawn.length = 0;
@@ -1632,9 +1615,7 @@ test('w2-lane2 history DOM Gameexe keys: gameexe:MSGBK.FILTER_COLOR gameexe:MSGB
     3,
     'gameexe:MSGBK_ITEM.LOAD_BTN.ACTION=1 selects BUTTON.ACTION.001.HIT cut 3',
   );
-  const filterCanvas = collectAllW2(overlay).find(
-    (el) => el.dataset?.siglusHistoryFilter === '',
-  );
+  const filterCanvas = collectAllW2(overlay).find((el) => el.dataset?.siglusHistoryFilter === '');
   assert.ok(filterCanvas, 'MSGBK.FILTER_FILE canvas appended');
   assert.equal(
     filterCanvas.style.opacity,
@@ -1728,11 +1709,7 @@ test('w2-lane2 WAKU frame action Gameexe keys: gameexe:WAKU.NNN.BTN.NNN.FILE gam
     'CUT_NO 2 clamps the primary frame to the last available cut (cut 1)',
   );
   entry.button.listeners.get('pointerenter')();
-  assert.deepEqual(
-    hovers,
-    [['waku:0:0', 7]],
-    'WAKU button hover propagates its parsed SE index',
-  );
+  assert.deepEqual(hovers, [['waku:0:0', 7]], 'WAKU button hover propagates its parsed SE index');
   entry.button.listeners.get('pointerdown')({button: 0});
   assert.deepEqual(sounds, [[7, 'push']], 'WAKU button press plays its parsed SE');
 });
@@ -1915,7 +1892,11 @@ test('w2-lane2 MSGBK history layout and DOM Gameexe keys: gameexe:MSGBK.BACK_FIL
 
   const row = all.find((el) => el.dataset?.siglusHistoryEntry === '');
   assert.ok(row, 'history row built');
-  assert.equal(row.style.cursor, 'pointer', 'gameexe:MSGBK.MSG_CLICK_ACTION=1 makes voiced row clickable');
+  assert.equal(
+    row.style.cursor,
+    'pointer',
+    'gameexe:MSGBK.MSG_CLICK_ACTION=1 makes voiced row clickable',
+  );
   const body = all.find((el) => el.dataset?.siglusHistoryText === '');
   assert.ok(body, 'history row body built');
   assert.match(
@@ -1929,17 +1910,17 @@ test('w2-lane2 MSGBK history layout and DOM Gameexe keys: gameexe:MSGBK.BACK_FIL
     'gameexe:MSGBK.MOJI_SIZE sets row body minimum height',
   );
   row.listeners.get('pointerenter')();
-  assert.equal(
-    row.style.color,
-    'c9',
-    'gameexe:MSGBK.ACTIVE_MOJI_COLOR applied on row hover',
-  );
+  assert.equal(row.style.color, 'c9', 'gameexe:MSGBK.ACTIVE_MOJI_COLOR applied on row hover');
   assert.match(
     row.style.textShadow,
     /2px 2px 0 c12/,
     'gameexe:MSGBK.ACTIVE_MOJI_SHADOW_COLOR applied on row hover',
   );
-  assert.match(row.style.textShadow, /1px 0 0 c11/, 'gameexe:MSGBK.ACTIVE_MOJI_FUCHI_COLOR applied on row hover');
+  assert.match(
+    row.style.textShadow,
+    /1px 0 0 c11/,
+    'gameexe:MSGBK.ACTIVE_MOJI_FUCHI_COLOR applied on row hover',
+  );
   row.listeners.get('pointerleave')();
   assert.equal(row.style.color, '', 'row hover color cleared on leave');
 
@@ -1967,30 +1948,16 @@ test('w2-lane2 MSGBK history layout and DOM Gameexe keys: gameexe:MSGBK.BACK_FIL
   sounds.length = 0;
   drawn.length = 0;
   up.listeners.get('pointerenter')();
-  assert.deepEqual(
-    sounds,
-    [[9, 'hit']],
-    'gameexe:MSGBK_ITEM.MSG_UP_BTN.SE plays hover sound',
-  );
-  assert.ok(
-    drawn.includes(3),
-    'gameexe:MSGBK_ITEM.MSG_UP_BTN.ACTION=1 selects template HIT cut',
-  );
+  assert.deepEqual(sounds, [[9, 'hit']], 'gameexe:MSGBK_ITEM.MSG_UP_BTN.SE plays hover sound');
+  assert.ok(drawn.includes(3), 'gameexe:MSGBK_ITEM.MSG_UP_BTN.ACTION=1 selects template HIT cut');
 
   sounds.length = 0;
   drawn.length = 0;
   down.listeners.get('pointerenter')();
-  assert.ok(
-    drawn.includes(5),
-    'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.ACTION=2 selects template HIT cut',
-  );
+  assert.ok(drawn.includes(5), 'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.ACTION=2 selects template HIT cut');
   sounds.length = 0;
   down.listeners.get('pointerdown')({button: 0});
-  assert.deepEqual(
-    sounds,
-    [[10, 'push']],
-    'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.SE plays push sound',
-  );
+  assert.deepEqual(sounds, [[10, 'push']], 'gameexe:MSGBK_ITEM.MSG_DOWN_BTN.SE plays push sound');
   played.length = 0;
   down.onclick({stopPropagation() {}});
   assert.deepEqual(
@@ -2009,10 +1976,7 @@ test('w2-lane2 MSGBK history layout and DOM Gameexe keys: gameexe:MSGBK.BACK_FIL
   sounds.length = 0;
   drawn.length = 0;
   track.listeners.get('pointerenter')();
-  assert.ok(
-    drawn.includes(5),
-    'gameexe:MSGBK_ITEM.SLIDER.ACTION=2 selects template HIT cut',
-  );
+  assert.ok(drawn.includes(5), 'gameexe:MSGBK_ITEM.SLIDER.ACTION=2 selects template HIT cut');
 
   sounds.length = 0;
   drawn.length = 0;
@@ -2023,11 +1987,7 @@ test('w2-lane2 MSGBK history layout and DOM Gameexe keys: gameexe:MSGBK.BACK_FIL
   sounds.length = 0;
   drawn.length = 0;
   load.listeners.get('pointerenter')();
-  assert.deepEqual(
-    sounds,
-    [[7, 'hit']],
-    'gameexe:MSGBK_ITEM.LOAD_BTN.SE plays hover sound',
-  );
+  assert.deepEqual(sounds, [[7, 'hit']], 'gameexe:MSGBK_ITEM.LOAD_BTN.SE plays hover sound');
   assert.ok(drawn.includes(3), 'LOAD_BTN.ACTION=1 selects template HIT cut');
 
   played.length = 0;
@@ -2067,28 +2027,12 @@ test('w2-lane2 layer orders and mwnd name layout Gameexe keys: gameexe:MSGBK.ORD
   assert.equal(orders.mwndOrder, 210, 'MWND.ORDER parsed');
   assert.equal(orders.msgbkOrder, 95, 'gameexe:MSGBK.ORDER reaches parseLayerOrders');
   assert.equal(orders.excallOrder, 120, 'EXCALL.ORDER parsed');
-  assert.equal(
-    orders.wakuLayerRep,
-    17,
-    'gameexe:MWND.WAKU_LAYER_REP reaches parseLayerOrders',
-  );
-  assert.equal(
-    parseLayerOrders(new Map()).msgbkOrder,
-    90,
-    'MSGBK.ORDER defaults to 90',
-  );
-  assert.equal(
-    parseLayerOrders(new Map()).wakuLayerRep,
-    10,
-    'MWND.WAKU_LAYER_REP defaults to 10',
-  );
+  assert.equal(orders.wakuLayerRep, 17, 'gameexe:MWND.WAKU_LAYER_REP reaches parseLayerOrders');
+  assert.equal(parseLayerOrders(new Map()).msgbkOrder, 90, 'MSGBK.ORDER defaults to 90');
+  assert.equal(parseLayerOrders(new Map()).wakuLayerRep, 10, 'MWND.WAKU_LAYER_REP defaults to 10');
 
   const layout = parseMwndLayout(config, 0);
-  assert.equal(
-    layout.nameMojiCnt,
-    12,
-    'gameexe:MWND.NNN.NAME_MOJI_CNT parsed as 12',
-  );
+  assert.equal(layout.nameMojiCnt, 12, 'gameexe:MWND.NNN.NAME_MOJI_CNT parsed as 12');
   assert.equal(layout.nameMojiSize, 24, 'gameexe:MWND.NNN.NAME_MOJI_SIZE parsed as 24');
   assert.deepEqual(layout.nameMojiSpace, [2, 4], 'gameexe:MWND.NNN.NAME_MOJI_SPACE parsed');
   assert.equal(
@@ -2130,7 +2074,7 @@ test('w2-lane2-s4 history separators and window geometry: gameexe:MSGBK.SEPARATO
   assert.deepEqual(layout.windowPos, [44, 55], 'gameexe:MSGBK.WINDOW_POS parsed');
   assert.deepEqual(layout.windowSize, [900, 700], 'gameexe:MSGBK.WINDOW_SIZE parsed');
   assert.equal(layout.scrollWidth, 490, 'MSGBK.WINDOW_SIZE/MOJI_CNT drive scroll width');
-  assert.equal(layout.scrollHeight, 630, 'MSGBK.WINDOW_SIZE/DISP_MARGIN drive scroll height');
+  assert.equal(layout.scrollHeight, 640, 'MSGBK.WINDOW_SIZE/DISP_MARGIN drive scroll height');
   const defaults = siglusHistoryLayout(new Map(), () => undefined);
   assert.deepEqual(defaults.windowPos, [10, 10], 'absent MSGBK.WINDOW_POS defaults [10,10]');
   assert.deepEqual(defaults.windowSize, [780, 580], 'absent MSGBK.WINDOW_SIZE defaults [780,580]');
@@ -2195,7 +2139,7 @@ test('w2-lane2-s4 history separators and window geometry: gameexe:MSGBK.SEPARATO
   assert.ok(clip, 'history clip rect built');
   assert.match(
     clip.style.cssText,
-    /left:54px;top:85px;width:490px;height:630px/,
+    /left:54px;top:75px;width:490px;height:640px/,
     'gameexe:MSGBK.WINDOW_POS/WINDOW_SIZE place and size the history clip',
   );
   const separators = all
@@ -2348,22 +2292,14 @@ test('w2-lane2-s4 MWND layout, colors and animation keys: gameexe:MSGBTN.CNT gam
   assert.equal(layout0.rows, 5, 'gameexe:MWND.NNN.MOJI_CNT rows');
   assert.equal(layout0.textWidth, 1520, 'MOJI_CNT columns drive width');
   assert.equal(layout0.textHeight, 280, 'MOJI_CNT rows drive height');
-  assert.deepEqual(
-    layout0.nameWindowSize,
-    [571, 52],
-    'gameexe:MWND.NNN.NAME_WINDOW_SIZE parsed',
-  );
+  assert.deepEqual(layout0.nameWindowSize, [571, 52], 'gameexe:MWND.NNN.NAME_WINDOW_SIZE parsed');
   assert.equal(layout0.nameMojiCnt, 12);
   assert.equal(layout0.nameAnchorX, 34, 'NAME_WINDOW_ALIGN=1 anchors at name origin');
   assert.equal(layout0.nameAnchorY, 52, 'name Y includes NAME_WINDOW_POS and NAME_MESSAGE_POS');
 
   const layout1 = parseMwndLayout(config, 1);
   assert.equal(layout1.extendType, 1, 'gameexe:MWND.NNN.EXTEND_TYPE 1');
-  assert.deepEqual(
-    layout1.windowSize,
-    [1820, 1030],
-    'EXTEND_TYPE=1 fills screen from WINDOW_POS',
-  );
+  assert.deepEqual(layout1.windowSize, [1820, 1030], 'EXTEND_TYPE=1 fills screen from WINDOW_POS');
   assert.equal(layout1.textX, 32, 'gameexe:MWND.NNN.MESSAGE_MARGIN.x used for extending window');
   assert.equal(layout1.textY, 33, 'gameexe:MWND.NNN.MESSAGE_MARGIN.y used for extending window');
   assert.equal(layout1.columns, 10);
@@ -2530,11 +2466,7 @@ test('w2-lane2-s4 runtime dispatch keys: gameexe:SELBTN.NNN.LINE_WIDTH gameexe:W
   await siglusPrepareFrameActions(wakuState, 0);
   const wakuEntry = wakuState.frameActionsByWaku.get(0)?.[0];
   assert.ok(wakuEntry, 'WAKU frame action built');
-  assert.equal(
-    wakuEntry.anchor,
-    3,
-    'gameexe:WAKU.NNN.BTN.NNN.POS parses anchor component',
-  );
+  assert.equal(wakuEntry.anchor, 3, 'gameexe:WAKU.NNN.BTN.NNN.POS parses anchor component');
   assert.equal(wakuEntry.posX, 25, 'gameexe:WAKU.NNN.BTN.NNN.POS parses x component');
   assert.equal(wakuEntry.posY, 35, 'gameexe:WAKU.NNN.BTN.NNN.POS parses y component');
   assert.deepEqual(
@@ -2552,11 +2484,7 @@ test('w2-lane2-s4 runtime dispatch keys: gameexe:SELBTN.NNN.LINE_WIDTH gameexe:W
 
   // SELBTN.NNN.LINE_WIDTH drives multi-column choice layout.
   const template = readSelbtnTemplate(config, 0);
-  assert.equal(
-    template.lineWidth,
-    150,
-    'gameexe:SELBTN.NNN.LINE_WIDTH parsed into template',
-  );
+  assert.equal(template.lineWidth, 150, 'gameexe:SELBTN.NNN.LINE_WIDTH parsed into template');
   assert.equal(readSelbtnTemplate(new Map(), 0).lineWidth, 100, 'LINE_WIDTH default 100');
   assert.equal(
     readSelbtnTemplate(new Map([['SELBTN.000.LINE_WIDTH', '-25']]), 0).lineWidth,
@@ -2719,10 +2647,18 @@ test('w2-lane2-s5 MWND layout primitives: gameexe:MWND.NNN.MOJI_SIZE gameexe:MWN
   // Absent keys retain native presets and drive the same runtime path.
   const defaults = parseMwndLayout(new Map(), 0);
   assert.equal(defaults.mojiSize, 38, 'gameexe:MWND.NNN.MOJI_SIZE absent default 38');
-  assert.deepEqual(defaults.mojiSpace, [0, 18], 'gameexe:MWND.NNN.MOJI_SPACE absent default [0,18]');
+  assert.deepEqual(
+    defaults.mojiSpace,
+    [0, 18],
+    'gameexe:MWND.NNN.MOJI_SPACE absent default [0,18]',
+  );
   assert.deepEqual(defaults.talkMargin, [0, 0, 0, 0], 'TALK_MARGIN absent default all zero');
   assert.equal(defaults.wakuNo, -1, 'gameexe:MWND.NNN.WAKU_NO absent default -1');
-  assert.deepEqual(defaults.windowPos, [7, 727], 'gameexe:MWND.NNN.WINDOW_POS absent default [7,727]');
+  assert.deepEqual(
+    defaults.windowPos,
+    [7, 727],
+    'gameexe:MWND.NNN.WINDOW_POS absent default [7,727]',
+  );
   assert.deepEqual(
     defaults.windowSize,
     [1906, 353],
@@ -2785,8 +2721,16 @@ test('w2-lane2-s5 MWND name layout and animation: gameexe:MWND.NNN.NAME_BRACKET 
     [11, 12, 13, 14],
     'gameexe:MWND.NNN.NAME_MESSAGE_MARGIN override distinct from MESSAGE_MARGIN',
   );
-  assert.equal(fixed.nameAnchorX, 48, 'NAME_WINDOW_POS + NAME_MESSAGE_POS_REP + NAME_MESSAGE_POS.x');
-  assert.equal(fixed.nameAnchorY, 71, 'NAME_WINDOW_POS + NAME_MESSAGE_POS_REP + NAME_MESSAGE_POS.y');
+  assert.equal(
+    fixed.nameAnchorX,
+    48,
+    'NAME_WINDOW_POS + NAME_MESSAGE_POS_REP + NAME_MESSAGE_POS.x',
+  );
+  assert.equal(
+    fixed.nameAnchorY,
+    71,
+    'NAME_WINDOW_POS + NAME_MESSAGE_POS_REP + NAME_MESSAGE_POS.y',
+  );
   assert.equal(fixed.nameMojiSize, 25, 'gameexe:MWND.NNN.NAME_MOJI_SIZE parsed');
   assert.deepEqual(fixed.nameMojiSpace, [3, 5], 'gameexe:MWND.NNN.NAME_MOJI_SPACE parsed');
 
@@ -2860,9 +2804,7 @@ test('w2-lane2-s5 MWND name layout and animation: gameexe:MWND.NNN.NAME_BRACKET 
   extendState.nameplateFilter = fakeW2Canvas();
   extendState.nameplateFrame = fakeW2Canvas();
   const frame = {x: 0, y: 0, centerX: 0, centerY: 0};
-  extendState.wakuAssets = new Map([
-    [0, {config: {}, filterFrame: frame, wakuFrame: frame}],
-  ]);
+  extendState.wakuAssets = new Map([[0, {config: {}, filterFrame: frame, wakuFrame: frame}]]);
   siglusDisplayUpdateSpeakerVisibility(extendState);
   assert.equal(
     extendState.nameplateFilter.style.left,
@@ -3080,7 +3022,10 @@ test('w2-lane2-s5 MWND colors, layers, backlog and history: gameexe:MWND.NNN.SHA
     true,
     'gameexe:MWND.NNN.MSG_BACK_INSERT_NL absent default true',
   );
-  assert.equal(parseMwndLayout(parseGameexe('#MWND.000.MSG_BACK_INSERT_NL=2\r\n'), 0).msgBackInsertNl, true);
+  assert.equal(
+    parseMwndLayout(parseGameexe('#MWND.000.MSG_BACK_INSERT_NL=2\r\n'), 0).msgBackInsertNl,
+    true,
+  );
   assert.equal(
     siglusHistoryLayout(config, () => undefined).msgBackInsertNl,
     false,
@@ -3107,9 +3052,11 @@ test('w2-lane2-s5 MWND colors, layers, backlog and history: gameexe:MWND.NNN.SHA
   // NOVEL_MODE=1 preserves prior page text in beginMessage; =0 clears it.
   assert.equal(layout.novelMode, true, 'gameexe:MWND.NNN.NOVEL_MODE=1');
   assert.equal(parseMwndLayout(new Map(), 0).novelMode, false, 'NOVEL_MODE absent default false');
-  const {player: novelPlayer, display: novelDisplay, calls: novelCalls} = makePlayer(
-    Object.fromEntries(config),
-  );
+  const {
+    player: novelPlayer,
+    display: novelDisplay,
+    calls: novelCalls,
+  } = makePlayer(Object.fromEntries(config));
   let novelClears = 0;
   novelDisplay.clearText = () => {
     novelClears++;
@@ -3131,9 +3078,7 @@ test('w2-lane2-s5 MWND colors, layers, backlog and history: gameexe:MWND.NNN.SHA
       '#MWND.000.NOVEL_MODE=0',
     ].join('\r\n') + '\r\n',
   );
-  const {player: clearPlayer, display: clearDisplay} = makePlayer(
-    Object.fromEntries(clearConfig),
-  );
+  const {player: clearPlayer, display: clearDisplay} = makePlayer(Object.fromEntries(clearConfig));
   let clearCalls = 0;
   clearDisplay.clearText = () => {
     clearCalls++;
@@ -3193,7 +3138,7 @@ test('w2-lane2-s5 MWND colors, layers, backlog and history: gameexe:MWND.NNN.SHA
   assert.equal(history.columns, 29, 'gameexe:MSGBK.MOJI_CNT columns parsed');
   assert.equal(history.rows, 18, 'gameexe:MSGBK.MOJI_CNT rows parsed');
   assert.equal(history.scrollWidth, 994, 'MSGBK.MOJI_CNT columns widen history scroll width');
-  assert.equal(history.scrollHeight, 520, 'MSGBK DISP_MARGIN/height drive scroll height');
+  assert.equal(history.scrollHeight, 640, 'MSGBK DISP_MARGIN/height drive scroll height');
   const historyDefaults = siglusHistoryLayout(new Map(), () => undefined);
   assert.equal(historyDefaults.columns, 20, 'MSGBK.MOJI_CNT absent default columns 20');
   assert.equal(historyDefaults.rows, 15, 'MSGBK.MOJI_CNT absent default rows 15');
@@ -3226,7 +3171,9 @@ test('w2-lane2-s5 Gameexe containers and runtime flags: gameexe:NAMAE gameexe:OB
     '4',
     'gameexe:OBJBTNGROUP.CNT resolves canonical upper-case key from Gameexe text',
   );
-  const {player: groupPlayer} = makePlayer(Object.fromEntries(parseGameexe('#OBJBTNGROUP.CNT=0\r\n')));
+  const {player: groupPlayer} = makePlayer(
+    Object.fromEntries(parseGameexe('#OBJBTNGROUP.CNT=0\r\n')),
+  );
   assert.equal(await cmd(groupPlayer, [38, 6, -1, 2, 2]), 0, 'objbtngroup start op handled');
   assert.equal(
     groupPlayer.activeGroups.has(2),
@@ -3454,11 +3401,7 @@ function makeHistoryPageState(config) {
 test('w2-lane2-s6 OBJECT use/save/space_hide Gameexe flags drive persistence and display: gameexe:OBJECT.000-127.USE gameexe:OBJECT.000-309.SAVE gameexe:OBJECT.000-309.USE gameexe:OBJECT.000-399.SAVE gameexe:OBJECT.000-399.USE gameexe:OBJECT.000-511.SAVE gameexe:OBJECT.000-511.USE gameexe:OBJECT.35-38.SPACE_HIDE gameexe:OBJECT.60-62.SPACE_HIDE gameexe:OBJECT.NNN.SAVE gameexe:OBJECT.NNN.SPACE_HIDE', async (t) => {
   // OBJECT.000-127.USE: range no-use, later single-slot USE=1 removes slot 10.
   const use127Config = parseGameexe(
-    [
-      '#OBJECT.CNT=128',
-      '#OBJECT.000-127.USE=0',
-      '#OBJECT.010.USE=1',
-    ].join('\r\n') + '\r\n',
+    ['#OBJECT.CNT=128', '#OBJECT.000-127.USE=0', '#OBJECT.010.USE=1'].join('\r\n') + '\r\n',
   );
   const use127 = parseObjectFlags(use127Config);
   assert.equal(use127.noUse.size, 127, 'gameexe:OBJECT.000-127.USE hides 127 slots');
@@ -3471,11 +3414,7 @@ test('w2-lane2-s6 OBJECT use/save/space_hide Gameexe flags drive persistence and
 
   // OBJECT.000-309.SAVE: save-slot persistence gate for the 310-slot range.
   const save309Config = parseGameexe(
-    [
-      '#OBJECT.CNT=310',
-      '#OBJECT.000-309.SAVE=0',
-      '#OBJECT.005.SAVE=1',
-    ].join('\r\n') + '\r\n',
+    ['#OBJECT.CNT=310', '#OBJECT.000-309.SAVE=0', '#OBJECT.005.SAVE=1'].join('\r\n') + '\r\n',
   );
   const save309 = parseObjectFlags(save309Config);
   assert.equal(save309.noSave.size, 309, 'gameexe:OBJECT.000-309.SAVE hides 309 slots');
@@ -3487,10 +3426,7 @@ test('w2-lane2-s6 OBJECT use/save/space_hide Gameexe flags drive persistence and
 
   // OBJECT.000-309.USE: USE=0 writes no-use, not no-save, for 310 slots.
   const use309Config = parseGameexe(
-    [
-      '#OBJECT.CNT=310',
-      '#OBJECT.000-309.USE=0',
-    ].join('\r\n') + '\r\n',
+    ['#OBJECT.CNT=310', '#OBJECT.000-309.USE=0'].join('\r\n') + '\r\n',
   );
   const use309 = parseObjectFlags(use309Config);
   assert.equal(use309.noUse.size, 310, 'gameexe:OBJECT.000-309.USE marks 310 slots no-use');
@@ -3500,11 +3436,7 @@ test('w2-lane2-s6 OBJECT use/save/space_hide Gameexe flags drive persistence and
 
   // OBJECT.000-399.SAVE: inclusive 400-slot range includes slot 399.
   const save399Config = parseGameexe(
-    [
-      '#OBJECT.CNT=400',
-      '#OBJECT.000-399.SAVE=0',
-      '#OBJECT.005.SAVE=1',
-    ].join('\r\n') + '\r\n',
+    ['#OBJECT.CNT=400', '#OBJECT.000-399.SAVE=0', '#OBJECT.005.SAVE=1'].join('\r\n') + '\r\n',
   );
   const save399 = parseObjectFlags(save399Config);
   assert.equal(save399.noSave.size, 399, 'gameexe:OBJECT.000-399.SAVE yields 399 no-save slots');
@@ -3515,10 +3447,7 @@ test('w2-lane2-s6 OBJECT use/save/space_hide Gameexe flags drive persistence and
 
   // OBJECT.000-399.USE: USE=0 range parsed into no-use for all 400 slots.
   const use399Config = parseGameexe(
-    [
-      '#OBJECT.CNT=400',
-      '#OBJECT.000-399.USE=0',
-    ].join('\r\n') + '\r\n',
+    ['#OBJECT.CNT=400', '#OBJECT.000-399.USE=0'].join('\r\n') + '\r\n',
   );
   const use399 = parseObjectFlags(use399Config);
   assert.equal(use399.noUse.size, 400, 'gameexe:OBJECT.000-399.USE marks 400 slots no-use');
@@ -3528,10 +3457,7 @@ test('w2-lane2-s6 OBJECT use/save/space_hide Gameexe flags drive persistence and
 
   // OBJECT.000-511.SAVE: OBJECT.CNT=512 is accepted and 512 slots cached.
   const save511Config = parseGameexe(
-    [
-      '#OBJECT.CNT=512',
-      '#OBJECT.000-511.SAVE=0',
-    ].join('\r\n') + '\r\n',
+    ['#OBJECT.CNT=512', '#OBJECT.000-511.SAVE=0'].join('\r\n') + '\r\n',
   );
   const save511 = parseObjectFlags(save511Config);
   assert.equal(save511.noSave.size, 512, 'gameexe:OBJECT.000-511.SAVE yields 512 no-save slots');
@@ -3541,31 +3467,18 @@ test('w2-lane2-s6 OBJECT use/save/space_hide Gameexe flags drive persistence and
 
   // OBJECT.000-511.USE: valid range covers 512 slots, while last==CNT is rejected.
   const use511Config = parseGameexe(
-    [
-      '#OBJECT.CNT=512',
-      '#OBJECT.000-511.USE=0',
-    ].join('\r\n') + '\r\n',
+    ['#OBJECT.CNT=512', '#OBJECT.000-511.USE=0'].join('\r\n') + '\r\n',
   );
   const use511 = parseObjectFlags(use511Config);
   assert.equal(use511.noUse.size, 512, 'gameexe:OBJECT.000-511.USE marks 512 slots no-use');
   assert.equal(use511.noUse.has(0), true);
   assert.equal(use511.noUse.has(511), true);
   const oobUse = parseObjectFlags(
-    parseGameexe(
-      [
-        '#OBJECT.CNT=512',
-        '#OBJECT.000-512.USE=0',
-      ].join('\r\n') + '\r\n',
-    ),
+    parseGameexe(['#OBJECT.CNT=512', '#OBJECT.000-512.USE=0'].join('\r\n') + '\r\n'),
   );
   assert.equal(oobUse.noUse.size, 0, 'range ending at OBJECT.CNT (512) is rejected');
   const oobNoSave = parseNoSaveObjectIds(
-    parseGameexe(
-      [
-        '#OBJECT.CNT=128',
-        '#OBJECT.000-128.SAVE=0',
-      ].join('\r\n') + '\r\n',
-    ),
+    parseGameexe(['#OBJECT.CNT=128', '#OBJECT.000-128.SAVE=0'].join('\r\n') + '\r\n'),
   );
   assert.equal(oobNoSave.size, 0, 'range ending at OBJECT.CNT (128) is rejected for SAVE');
 
@@ -3648,11 +3561,7 @@ test('w2-lane2-s6 OBJECT use/save/space_hide Gameexe flags drive persistence and
 
   // OBJECT.NNN.SAVE: single-slot key and override ordering.
   const singleSaveConfig = parseGameexe(
-    [
-      '#OBJECT.010.SAVE=0',
-      '#OBJECT.011.SAVE=1',
-      '#OBJECT.012.SAVE=0',
-    ].join('\r\n') + '\r\n',
+    ['#OBJECT.010.SAVE=0', '#OBJECT.011.SAVE=1', '#OBJECT.012.SAVE=0'].join('\r\n') + '\r\n',
   );
   const singleSave = parseObjectFlags(singleSaveConfig);
   assert.deepEqual(
@@ -3665,10 +3574,7 @@ test('w2-lane2-s6 OBJECT use/save/space_hide Gameexe flags drive persistence and
 
   // OBJECT.NNN.SPACE_HIDE: value 1 adds, value 0 removes single slot.
   const singleSpaceConfig = parseGameexe(
-    [
-      '#OBJECT.005.SPACE_HIDE=1',
-      '#OBJECT.006.SPACE_HIDE=0',
-    ].join('\r\n') + '\r\n',
+    ['#OBJECT.005.SPACE_HIDE=1', '#OBJECT.006.SPACE_HIDE=0'].join('\r\n') + '\r\n',
   );
   assert.deepEqual(
     [...parseSpaceHideObjectIds(singleSpaceConfig)],
@@ -3841,11 +3747,7 @@ test('w2-lane2-s6 thumbnail capture Gameexe keys: gameexe:SAVE_THUMB.USE gameexe
   stage.width = 200;
   stage.height = 150;
   const config = parseGameexe(
-    [
-      '#SAVE_THUMB.USE=1',
-      '#SAVE_THUMB.SIZE=120, 80',
-      '#SAVE_THUMB.TYPE=1',
-    ].join('\r\n') + '\r\n',
+    ['#SAVE_THUMB.USE=1', '#SAVE_THUMB.SIZE=120, 80', '#SAVE_THUMB.TYPE=1'].join('\r\n') + '\r\n',
   );
   const state = {
     config,
@@ -3859,7 +3761,11 @@ test('w2-lane2-s6 thumbnail capture Gameexe keys: gameexe:SAVE_THUMB.USE gameexe
     'data:image/png;q=;120x80',
     'gameexe:SAVE_THUMB.SIZE matches stage width boundary and SAVE_THUMB.TYPE=1 selects PNG',
   );
-  assert.deepEqual(ops.at(-1), ['drawImage', stage, 0, 0, 120, 80], 'thumbnail uses configured size');
+  assert.deepEqual(
+    ops.at(-1),
+    ['drawImage', stage, 0, 0, 120, 80],
+    'thumbnail uses configured size',
+  );
 
   config.set('SAVE_THUMB.TYPE', '0');
   assert.equal(
@@ -3893,12 +3799,8 @@ test('w2-lane2-s6 thumbnail capture Gameexe keys: gameexe:SAVE_THUMB.USE gameexe
 
 test('w2-lane2-s6 SE system sounds and capacity Gameexe keys: gameexe:SE.CNT gameexe:SE.NNN', async () => {
   const config = parseGameexe(
-    [
-      '#SE.CNT=0',
-      '#SE.001="se1.wav"',
-      '#SE.002="se2.wav"',
-      '#SE.005="se5.wav"',
-    ].join('\r\n') + '\r\n',
+    ['#SE.CNT=0', '#SE.001="se1.wav"', '#SE.002="se2.wav"', '#SE.005="se5.wav"'].join('\r\n') +
+      '\r\n',
   );
   // Player.playSystemSound consumes SE.NNN through real root 45 dispatch.
   const {player, calls} = makePlayer(Object.fromEntries(config));
@@ -4007,9 +3909,7 @@ test('w2-lane2-s6 history UI Gameexe keys: gameexe:MSGBK_ITEM.SLIDER.SE gameexe:
   overlay.onkeydown({key: 'ArrowUp', preventDefault() {}, stopPropagation() {}});
   assert.deepEqual(scrollSteps, [[0, -38]], 'ArrowUp scrolls by fontSize + lineSpace');
 
-  const track = all.find((el) =>
-    String(el.style?.cssText ?? '').includes('touch-action:none'),
-  );
+  const track = all.find((el) => String(el.style?.cssText ?? '').includes('touch-action:none'));
   assert.ok(track, 'gameexe:MSGBK_ITEM.SLIDER.FILE builds slider track');
   track.listeners.get('pointerenter')();
   assert.deepEqual(
@@ -4098,7 +3998,11 @@ test('w2-lane2-s6 tone curve Gameexe key drives preparation: gameexe:TONECURVE_F
   assert.equal(curve.channels[2][10], 20, 'B channel doubled table entry');
   assert.equal(curve.monochrome, 0, 'mode 0 identity tone curve has zero monochrome mix');
 
-  const missing = {config: new Map([['TONECURVE_FILE', '"missing.tcr"']]), files, signal: state.signal};
+  const missing = {
+    config: new Map([['TONECURVE_FILE', '"missing.tcr"']]),
+    files,
+    signal: state.signal,
+  };
   await siglusDisplayPrepareToneCurves(missing);
   assert.equal(missing.toneCurves, undefined, 'absent dat file leaves toneCurves unset');
 });
@@ -4472,10 +4376,7 @@ test('w2-lane2-s7 SELBTN rendered choice DOM/hover and animations: gameexe:SELBT
 test('w2-lane2-s7 SELBTN finish decide/close animations: gameexe:SELBTN.NNN.DECIDE_ANIME gameexe:SELBTN.NNN.CLOSE_ANIME', async (t) => {
   installFakeW2Document(t);
   const config = parseGameexe(
-    [
-      '#SELBTN.000.DECIDE_ANIME=2, 100',
-      '#SELBTN.000.CLOSE_ANIME=1, 80',
-    ].join('\r\n') + '\r\n',
+    ['#SELBTN.000.DECIDE_ANIME=2, 100', '#SELBTN.000.CLOSE_ANIME=1, 80'].join('\r\n') + '\r\n',
   );
   const template = readSelbtnTemplate(config, 0);
   assert.deepEqual(template.decideAnime, [2, 100], 'DECIDE_ANIME pair parsed');
@@ -4515,17 +4416,14 @@ test('w2-lane2-s7 SELBTN finish decide/close animations: gameexe:SELBTN.NNN.DECI
 
 test('w2-lane2-s7 SEL_SAVE.CNT bounds selection checkpoint history: gameexe:SEL_SAVE.CNT', () => {
   const {player} = makePlayer(Object.fromEntries(parseGameexe('#SEL_SAVE.CNT=2\r\n')));
-  for (const marker of [1, 2, 3])
-    SiglusPlayer.prototype.rememberSelection.call(player, {marker});
+  for (const marker of [1, 2, 3]) SiglusPlayer.prototype.rememberSelection.call(player, {marker});
   assert.deepEqual(
     player.selectionSaves.map((save) => save.marker),
     [2, 3],
     'SEL_SAVE.CNT=2 keeps the two newest selection checkpoints',
   );
 
-  const {player: invalid} = makePlayer(
-    Object.fromEntries(parseGameexe('#SEL_SAVE.CNT=0\r\n')),
-  );
+  const {player: invalid} = makePlayer(Object.fromEntries(parseGameexe('#SEL_SAVE.CNT=0\r\n')));
   SiglusPlayer.prototype.rememberSelection.call(invalid, {marker: 1});
   SiglusPlayer.prototype.rememberSelection.call(invalid, {marker: 2});
   assert.deepEqual(
@@ -4537,11 +4435,8 @@ test('w2-lane2-s7 SEL_SAVE.CNT bounds selection checkpoint history: gameexe:SEL_
 
 test('w2-lane2-s7 SHAKE.NNN step patterns drive screen quake: gameexe:SHAKE.NNN', async () => {
   const config = parseGameexe(
-    [
-      '#SHAKE.CNT=2',
-      '#SHAKE.000=(1, 0, 10)',
-      '#SHAKE.001=(5, -3, 50) (2, 4, 25)',
-    ].join('\r\n') + '\r\n',
+    ['#SHAKE.CNT=2', '#SHAKE.000=(1, 0, 10)', '#SHAKE.001=(5, -3, 50) (2, 4, 25)'].join('\r\n') +
+      '\r\n',
   );
   const {player} = makePlayer(Object.fromEntries(config));
   const shakes = [];
@@ -4556,7 +4451,15 @@ test('w2-lane2-s7 SHAKE.NNN step patterns drive screen quake: gameexe:SHAKE.NNN'
   assert.equal(await cmd(player, [70, 9], [1]), 0, 'screen shake command returns 0');
   assert.deepEqual(
     shakes,
-    [[-1, [[5, -3, 50], [2, 4, 25]]]],
+    [
+      [
+        -1,
+        [
+          [5, -3, 50],
+          [2, 4, 25],
+        ],
+      ],
+    ],
     'SHAKE.NNN zero-padded key drives startShakeSteps step tuples',
   );
   assert.deepEqual(delays, [[75, false]], 'shake duration waits for total step time');
@@ -4567,11 +4470,9 @@ test('w2-lane2-s7 SHAKE.NNN step patterns drive screen quake: gameexe:SHAKE.NNN'
 test('w2-lane2-s7 MWND.FACE_LAYER_REP drives display layer orders: gameexe:MWND.FACE_LAYER_REP', (t) => {
   const dom = installFakeSiglusDisplayDom(t);
   const config = parseGameexe(
-    [
-      '#MWND.FACE_LAYER_REP=99',
-      '#MWND.WAKU_LAYER_REP=12',
-      '#MWND.SHADOW_LAYER_REP=31',
-    ].join('\r\n') + '\r\n',
+    ['#MWND.FACE_LAYER_REP=99', '#MWND.WAKU_LAYER_REP=12', '#MWND.SHADOW_LAYER_REP=31'].join(
+      '\r\n',
+    ) + '\r\n',
   );
   const makeDisplay = (cfg) => {
     const root = dom.makeRoot();
@@ -4610,7 +4511,7 @@ test('w2-lane2-s7 MWND.NNN.OVERFLOW_CHECK_SIZE gates message slide: gameexe:MWND
         ...extra,
       ].join('\r\n') + '\r\n',
     );
-  const lines = [{cells: [{width:10, size:20}], width:10}];
+  const lines = [{cells: [{width: 10, size: 20}], width: 10}];
   const stateFor = (config) => {
     const state = bareW2MessageState(config);
     state.text.style = {};
@@ -4865,8 +4766,7 @@ test('w2-lane2-s8 scene and cursor Gameexe keys: gameexe:START_SCENE gameexe:TWI
       ...xState,
       game: {
         config: parseGameexe(
-          ['#X_MENU_SCENE="x_menu_custom", 0', '#JOYPAD.ALLOW_JOYPAD_MODE=0'].join('\r\n') +
-            '\r\n',
+          ['#X_MENU_SCENE="x_menu_custom", 0', '#JOYPAD.ALLOW_JOYPAD_MODE=0'].join('\r\n') + '\r\n',
         ),
       },
     }),
@@ -5127,11 +5027,7 @@ test('w2-lane2-s8 WAKU wait icon keys: gameexe:WAKU.NNN.ICON_NO gameexe:WAKU.NNN
   assert.ok(state.waitIcons.has(5), 'PAGE_ICON_NO wait icon frames prepared');
 
   siglusUpdateWaitIcon(state, true, false);
-  assert.equal(
-    state.waitIconElement.dataset.siglusWaitIcon,
-    '3',
-    'non-page wait selects ICON_NO',
-  );
+  assert.equal(state.waitIconElement.dataset.siglusWaitIcon, '3', 'non-page wait selects ICON_NO');
   assert.equal(state.waitIconElement.style.left, '780px', 'ICON_POS anchor 1 x');
   assert.equal(state.waitIconElement.style.top, '10px', 'ICON_POS anchor 1 y');
   siglusUpdateWaitIcon(state, false);
@@ -5236,11 +5132,7 @@ test('w2-lane2-s8 WAKU frame action buttons: gameexe:WAKU.BTN.CNT gameexe:WAKU.N
   assert.equal(activated[0].type, 'none');
   assert.equal(activated[0].call, 'WAKU.000.BTN.000.CALL');
   assert.equal(save.action.type, 'save', 'gameexe:WAKU.NNN.BTN.NNN.TYPE save parsed');
-  assert.equal(
-    save.action.sound,
-    9,
-    'gameexe:WAKU.NNN.BTN.NNN.SE supplies the button sound index',
-  );
+  assert.equal(save.action.sound, 9, 'gameexe:WAKU.NNN.BTN.NNN.SE supplies the button sound index');
   save.button.listeners.get('pointerenter')();
   assert.deepEqual(hovers, [['waku:0:1', 9]], 'hover propagates BTN SE');
   save.button.listeners.get('pointerdown')({button: 0});
@@ -5284,10 +5176,10 @@ test('w2-lane2-s8 history viewport Gameexe keys: gameexe:MSGBK.DISP_MARGIN', asy
   assert.deepEqual(
     layout.dispMargin,
     [30, 20, 60, 40],
-    'gameexe:MSGBK.DISP_MARGIN order left/right/top/bottom parsed',
+    'gameexe:MSGBK.DISP_MARGIN order left/top/right/bottom parsed',
   );
   assert.equal(layout.scrollWidth, 490, 'DISP_MARGIN left/right subtract from window width');
-  assert.equal(layout.scrollHeight, 500, 'DISP_MARGIN top/bottom subtract from window height');
+  assert.equal(layout.scrollHeight, 540, 'DISP_MARGIN top/bottom subtract from window height');
 
   const appended = [];
   const drawn = [];
@@ -5328,16 +5220,15 @@ test('w2-lane2-s8 history viewport Gameexe keys: gameexe:MSGBK.DISP_MARGIN', asy
     () => {},
     () => true,
   );
-  for (let i = 0; i < 40 && !appended[0]; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let i = 0; i < 40 && !appended[0]; i++)
+    await new Promise((resolve) => setTimeout(resolve, 0));
   const overlay = appended[0];
   assert.ok(overlay, 'history overlay built for DISP_MARGIN layout');
-  const clip = collectAllW2(overlay).find(
-    (el) => el.dataset?.siglusHistoryClip === '',
-  );
+  const clip = collectAllW2(overlay).find((el) => el.dataset?.siglusHistoryClip === '');
   assert.ok(clip, 'history clip rectangle exists');
   assert.match(
     clip.style.cssText,
-    /left:40px;top:80px;width:490px;height:500px/,
+    /left:40px;top:40px;width:490px;height:540px/,
     'history clip uses WINDOW_POS + DISP_MARGIN left/top and reduced size',
   );
   overlay.onkeydown({key: 'Escape', stopPropagation() {}});
@@ -5363,11 +5254,7 @@ test('w2-lane2-s8 MWND layer/ruby Gameexe keys: gameexe:MWND.FILTER_LAYER_REP ga
     ].join('\r\n') + '\r\n',
   );
   const orders = parseLayerOrders(config);
-  assert.equal(
-    orders.filterLayerRep,
-    7,
-    'gameexe:MWND.FILTER_LAYER_REP digit-prefix 7x -> 7',
-  );
+  assert.equal(orders.filterLayerRep, 7, 'gameexe:MWND.FILTER_LAYER_REP digit-prefix 7x -> 7');
   assert.equal(orders.wakuLayerRep, 12, 'WAKU_LAYER_REP parsed alongside');
   assert.equal(parseLayerOrders(new Map()).filterLayerRep, 0, 'FILTER_LAYER_REP preset 0');
   const dom = installFakeSiglusDisplayDom(t);
@@ -5391,11 +5278,7 @@ test('w2-lane2-s8 MWND layer/ruby Gameexe keys: gameexe:MWND.FILTER_LAYER_REP ga
     7,
     'SiglusDisplay orders consume MWND.FILTER_LAYER_REP',
   );
-  assert.equal(
-    makeDisplay(new Map()).orders.filterLayerRep,
-    0,
-    'absent FILTER_LAYER_REP preset 0',
-  );
+  assert.equal(makeDisplay(new Map()).orders.filterLayerRep, 0, 'absent FILTER_LAYER_REP preset 0');
 
   const layout = parseMwndLayout(config, 0);
   assert.equal(layout.rubySize, 9, 'gameexe:MWND.NNN.RUBY_SIZE parses the ruby font size');

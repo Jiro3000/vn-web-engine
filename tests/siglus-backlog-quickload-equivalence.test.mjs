@@ -395,6 +395,27 @@ test('backlog: msgbk script ops 1..6 decode KOE positional forms and scene gates
   assert.equal(seq.msgbackCurrentPoint, undefined);
   clearSiglusHistory(seq);
   assert.equal(seq.backlog.length, 0);
+
+  // Image rows (pct_flag != 0, 0x680d62 / 0x5e408e) advance go_next_msg / insert_msg and never merge.
+  const imgState = backlogState();
+  appendSiglusHistory(
+    imgState,
+    {name: '', text: [{text: '', image: 'ch01', imageX: 0}], voices: []},
+    256,
+  );
+  executeSiglusMsgbkCommand(imgState, 2, [], [], scenes, 256);
+  assert.equal(imgState.historyNext, true, 'go_next_msg advances past image-only row (0x680d62)');
+  imgState.historyNext = false;
+  addSiglusHistory(imgState, {name: '', text: [{text: 'first line'}], voices: []}, false, 256);
+  assert.equal(imgState.backlog.length, 2, 'text row never merges into an image row');
+  const imgInsert = backlogState();
+  appendSiglusHistory(
+    imgInsert,
+    {name: '', text: [{text: '', image: 'ch02', imageX: 12}], voices: []},
+    256,
+  );
+  executeSiglusMsgbkCommand(imgInsert, 1, ['after image'], [], scenes, 256);
+  assert.equal(imgInsert.backlog.length, 2, 'insert_msg opens a fresh row after an image row');
 });
 
 test('backlog: ring truncation, HISTORY_CNT validator and zero-capacity reservation (0x5e3ca0/0x69f2e7)', () => {

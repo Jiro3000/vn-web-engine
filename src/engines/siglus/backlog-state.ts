@@ -86,17 +86,20 @@ export function addSiglusHistory<TPoint>(
 ): void {
   if (!entry.text.length) return;
   const last = state.backlog.at(-1);
-  if (!state.historyNext && !insertNl && last && last.name === entry.name) {
-    // Slots and selection checkpoints share immutable rows with the live ring.
-    const merged = {
-      ...last,
-      text: [...last.text, ...entry.text],
-      voices: [...last.voices, ...entry.voices],
-    };
-    const point = state.historyPoints?.get(last);
-    if (point !== undefined) state.historyPoints.set(merged, point);
-    state.backlog[state.backlog.length - 1] = merged;
-    return;
+  // Native 0x680f25/0x680f73: image rows are standalone and never merge with text rows.
+  if (!last?.text.some((fragment) => Boolean(fragment.image))) {
+    if (!state.historyNext && !insertNl && last && last.name === entry.name) {
+      // Slots and selection checkpoints share immutable rows with the live ring.
+      const merged = {
+        ...last,
+        text: [...last.text, ...entry.text],
+        voices: [...last.voices, ...entry.voices],
+      };
+      const point = state.historyPoints?.get(last);
+      if (point !== undefined) state.historyPoints.set(merged, point);
+      state.backlog[state.backlog.length - 1] = merged;
+      return;
+    }
   }
   appendSiglusHistory(state, entry, capacity);
 }
@@ -153,16 +156,21 @@ export function executeSiglusMsgbkCommand<TPoint>(
     // insert_msg (0x555bb6 -> go-next 0x680d40 -> add_msg 0x65a830)
     if (hasValidScene() && s(0)) {
       const last = state.backlog.at(-1);
-      if (last && !state.historyNext && last.text.some((f) => f.text.length > 0))
+      if (
+        last &&
+        !state.historyNext &&
+        last.text.some((f) => f.text.length > 0 || Boolean(f.image))
+      )
         state.historyNext = true;
       ensureLast().text.push({text: s(0)});
     }
     return 0;
   }
   if (member === 2) {
-    // go_next_msg (0x680d40): advance only when text is present (0x680d62/0x680d68).
+    // go_next_msg (0x680d40 / 0x5e4070): advance when image flag (+0x00) or text (+0x14) is set.
     const last = state.backlog.at(-1);
     if (last && last.text.some((fragment) => fragment.text.length > 0)) state.historyNext = true;
+    if (last && last.text.some((fragment) => Boolean(fragment.image))) state.historyNext = true;
     return 0;
   }
   if (member === 3) {

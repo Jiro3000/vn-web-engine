@@ -373,6 +373,13 @@ test('audio-dispatch koe: messageVoice records read flags/latest koe even when m
   assert.deepEqual(state.pageVoices, [{id: 5005, character: undefined}]);
   assert.deepEqual(state.pageReadFlags, [{scene: 'main', flag: 8}]);
   assert.equal(state.readSkipEnabled, false, 'unread cue disables read-skip (0x65995e)');
+
+  // Native 0x659a3e: scriptHistoryRecordingDisabled (64.34) skips recording into pageVoices.
+  state.pageVoices = [];
+  state.scriptHistoryRecordingDisabled = true;
+  await executeSiglusMessageVoice(state, cmd([5006, 2], [], {readFlag: 9}), 9, 3);
+  assert.deepEqual(state.pageVoices, [], 'history-recording-off skips pageVoices capture');
+  assert.equal(state.lastKoeNo, 5006, 'latest voice id still updates for replay');
 });
 
 test('audio-dispatch koe: named(1) bypasses skip suppression, named(0) arms auto bypass (0x659976/0x6599f8)', async () => {

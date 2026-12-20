@@ -66,6 +66,7 @@ export interface SiglusAudioDispatchState {
   scriptAutoMode: boolean;
   lastKoeNo: number;
   lastKoeChar: number;
+  scriptHistoryRecordingDisabled?: boolean;
 }
 
 function hasOwnStub<K extends 'waitAudio' | 'recordBgmListened' | 'playVoiceSafe'>(
@@ -224,7 +225,11 @@ export async function executeSiglusMessageVoice(
       state.readSkipEnabled = false;
     state.pageReadFlags.push({scene, flag: readFlag});
   }
-  state.pageVoices = [...state.pageVoices, {id, character}];
+  // Native 0x659a3e (cmp byte ptr [global+0x380], 0): skip backlog voice
+  // recording while script history recording is disabled (msg_back_off).
+  if (!state.scriptHistoryRecordingDisabled) {
+    state.pageVoices = [...state.pageVoices, {id, character}];
+  }
   // 1.1.141.3 0x659930: always record latest koe (+0x338/+0x33c) even when skipped or muted.
   state.lastKoeNo = id | 0;
   state.lastKoeChar = character !== undefined ? character | 0 : -1;

@@ -784,6 +784,19 @@ export function siglusHistoryLayout(
   const mwndMojiColor = num('MWND.MOJI_COLOR', 1);
   const mwndFuchiColor = num('MWND.FUCHI_COLOR', 0);
   const mwndShadowColor = num('MWND.SHADOW_COLOR', 0);
+  const msgbkMojiIdx = num('MSGBK.MOJI_COLOR', mwndMojiColor);
+  const msgbkFuchiIdx = num('MSGBK.MOJI_FUCHI_COLOR', mwndFuchiColor);
+  const msgbkShadowIdx = num('MSGBK.MOJI_SHADOW_COLOR', mwndShadowColor);
+  // Native SiglusEngine <= 1.1.137.0 (e.g., 0x5cead6..0x5ceafa) ignored
+  // MSGBK.MOJI_*_COLOR and rendered backlog text using MWND.{MOJI,SHADOW,FUCHI}_COLOR,
+  // whereas 1.1.141.3 (0x5dddd3) wired MSGBK.MOJI_*_COLOR. When a Gameexe leaves
+  // all three MSGBK color indices identical (e.g., 1/1/1 black-on-black) while
+  // MWND defines distinct fill/outline colors, fall back to MWND's palette.
+  const degenerateMsgbkTriple =
+    config.has('MSGBK.MOJI_COLOR') &&
+    msgbkMojiIdx === msgbkFuchiIdx &&
+    msgbkMojiIdx === msgbkShadowIdx &&
+    mwndMojiColor !== mwndFuchiColor;
   const textColor = resolveColor(num('MSGBK.MOJI_COLOR', mwndMojiColor)) ?? 'white';
   const activeTextColor = resolveColor(num('MSGBK.ACTIVE_MOJI_COLOR', 7)) ?? textColor;
   const fuchiColor = resolveColor(num('MSGBK.MOJI_FUCHI_COLOR', mwndFuchiColor)) ?? 'black';
@@ -798,7 +811,18 @@ export function siglusHistoryLayout(
     activeShadowRaw !== undefined
       ? (resolveColor(num('MSGBK.ACTIVE_MOJI_SHADOW_COLOR', 0)) ?? shadowColor)
       : shadowColor;
-  const normalShadow = siglusHistoryTextShadow(fuchiColor, shadowColor);
+  const effectiveTextColor = degenerateMsgbkTriple
+    ? (resolveColor(mwndMojiColor) ?? textColor)
+    : textColor;
+  const effectiveFuchiColor = degenerateMsgbkTriple
+    ? (resolveColor(mwndFuchiColor) ?? fuchiColor)
+    : fuchiColor;
+  const effectiveShadowColor = degenerateMsgbkTriple
+    ? (resolveColor(mwndShadowColor) ?? shadowColor)
+    : shadowColor;
+  const effectiveActiveTextColor =
+    resolveColor(num('MSGBK.ACTIVE_MOJI_COLOR', 7)) ?? effectiveTextColor;
+  const normalShadow = siglusHistoryTextShadow(effectiveFuchiColor, effectiveShadowColor);
   const activeShadow = siglusHistoryTextShadow(activeFuchiColor, activeShadowColor);
   // 1.1.141.3 0x69d250: MSGBK.MSG_CLICK_ACTION (0=none, 1=replay voice, 2=load checkpoint).
   const msgClickAction = num('MSGBK.MSG_CLICK_ACTION', 0);
@@ -806,9 +830,9 @@ export function siglusHistoryLayout(
   // column (above the dialogue when MWND.nnn.MSG_BACK_INSERT_NL != 0, default 1).
   const msgBackInsertNl = num(defaultMwndPrefix + 'MSG_BACK_INSERT_NL', 1) !== 0;
   const [ww = 780, wh = 580] = windowSize;
-  // Native MSGBK.DISP_MARGIN order is left, right, top, bottom (e.g.
-  // "000, 40, 160, 40" => 40px right inset, 160px top inset, 40px bottom inset).
-  const [left = 20, right = 20, top = 20, bottom = 20] = dispMargin;
+  // Native MSGBK.DISP_MARGIN is C_rect(left, top, right, bottom) (0x6940ca ->
+  // 0x531c80 -> [ebx+0xe4..0xf0] used as left/top/right/bottom at 0x5d01ab..0x5d020d).
+  const [left = 20, top = 20, right = 20, bottom = 20] = dispMargin;
   const scrollHeight = Math.max(100, wh - top - bottom);
   const scrollWidth = Math.min(
     Math.max(100, ww - left - right),
@@ -830,10 +854,11 @@ export function siglusHistoryLayout(
     textLeft,
     scrollWidth,
     scrollHeight,
-    textColor,
-    activeTextColor,
-    fuchiColor,
-    shadowColor,
+    textColor: effectiveTextColor,
+    activeTextColor:
+      effectiveActiveTextColor === activeTextColor ? activeTextColor : effectiveActiveTextColor,
+    fuchiColor: effectiveFuchiColor,
+    shadowColor: effectiveShadowColor,
     activeFuchiColor,
     activeShadowColor,
     normalShadow,
@@ -908,7 +933,8 @@ export async function siglusShowHistory(
   backCanvas.style.top = `${backOff.top}px`;
   backCanvas.style.pointerEvents = 'none';
   overlay.append(backCanvas);
-  const [left, , top] = layout.dispMargin;
+  const [left, top, , bottom] = layout.dispMargin;
+  const [, wh = 580] = layout.windowSize;
   const {letterSpace, lineSpace, fontSize, textLeft} = layout;
   const textColor = layout.textColor;
   const activeTextColor = layout.activeTextColor;
@@ -1098,24 +1124,40 @@ export async function siglusShowHistory(
       }
       body.append(lineNode);
     }
+    // Native C_elm_msg_back::calc_msg_pos (0x5e4df7): KOE_BTN and LOAD_BTN are
+    // anchored to the top of the entry (the speaker line when MSG_BACK_INSERT_NL
+    // puts the name on its own line), offset horizontally from MSGBK.MESSAGE_POS.
+    let buttonAnchor: HTMLElement | undefined;
+    if (
+      name &&
+      msgBackInsertNl &&
+      ((replaySpec && entry.voices.length) || (jumpSpec && canJump(entry)))
+    ) {
+      buttonAnchor = document.createElement('div');
+      buttonAnchor.dataset.siglusHistoryButtons = '';
+      buttonAnchor.style.cssText = `position:relative;margin-left:${textLeft}px;height:0`;
+    }
+    const buttonHost = buttonAnchor ?? body;
     if (replaySpec && entry.voices.length) {
       const button = buildHistoryButton(replaySpec, 'Replay history voice', () => {});
       button.onclick = (event) => {
         event.stopPropagation();
         play(entry, replaySpec.se);
       };
-      body.append(button);
+      buttonHost.append(button);
     }
     if (jumpSpec && canJump(entry)) {
       const button = buildHistoryButton(jumpSpec, 'Resume from this message', () =>
         closeHistory(entry),
       );
       if (entry === focus) button.dataset.historySelected = '';
-      body.append(button);
+      buttonHost.append(button);
     }
     if (entry === focus) focusedRow = row;
-    if (name && msgBackInsertNl) row.append(name, body);
-    else row.append(body);
+    if (name && msgBackInsertNl) {
+      if (buttonAnchor) row.append(buttonAnchor, name, body);
+      else row.append(name, body);
+    } else row.append(body);
     const rowSep = entryIndex < entries.length - 1 ? separator : (separatorBottom ?? separator);
     if (rowSep) {
       const line = nodeOf(state, rowSep);
@@ -1255,8 +1297,22 @@ export async function siglusShowHistory(
     };
     setSystemInputOf(state, true);
     state.systemLayer.append(overlay);
+    // Native C_elm_msg_back horizontal scroll bounds (0x5d5256..0x5d52bd):
+    // top of scroll centers the first entry at windowHeight/2; bottom of scroll
+    // centers the newest entry at windowHeight/2.
+    const firstRow = scroll.firstElementChild as HTMLElement | null;
+    const lastRow = scroll.lastElementChild as HTMLElement | null;
+    if (firstRow && lastRow) {
+      const halfWinH = Math.floor(wh / 2);
+      const firstH = firstRow.offsetHeight || fontSize + lineSpace!;
+      const lastH = lastRow.offsetHeight || fontSize + lineSpace!;
+      const padTop = Math.max(0, halfWinH - top! - Math.floor(firstH / 2));
+      const padBottom = Math.max(0, wh - bottom! - (halfWinH + Math.floor(lastH / 2)));
+      scroll.style.paddingTop = `${padTop}px`;
+      scroll.style.paddingBottom = `${padBottom}px`;
+    }
     overlay.focus({preventScroll: true});
-    if (focusedRow) focusedRow.scrollIntoView({block: 'nearest'});
+    if (focusedRow) focusedRow.scrollIntoView({block: 'center'});
     else scroll.scrollTop = scroll.scrollHeight;
     syncSlider?.();
   }).finally(() => setSystemInputOf(state, false));

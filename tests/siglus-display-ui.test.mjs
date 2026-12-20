@@ -267,7 +267,7 @@ test('display-ui: history layout presets (0x6979b1) and MSGBK color presets (0x6
   assert.match(rikka.normalShadow, /2px 2px 0 black/);
 });
 
-test('display-ui: MSGBK DISP_MARGIN is left,right,top,bottom and backlog lines hang under open quotes', () => {
+test('display-ui: MSGBK DISP_MARGIN is C_rect(left,top,right,bottom) (0x531c80) and backlog lines hang under open quotes', () => {
   const layout = siglusHistoryLayout(
     new Map([
       ['MSGBK.WINDOW_POS', '000, 000'],
@@ -280,8 +280,39 @@ test('display-ui: MSGBK DISP_MARGIN is left,right,top,bottom and backlog lines h
     ]),
     () => undefined,
   );
-  assert.equal(layout.scrollHeight, 520, '720 - top 160 - bottom 40');
+  assert.equal(layout.scrollHeight, 640, '720 - top 40 - bottom 40');
   assert.equal(layout.scrollWidth, 994, '240 + 29 * 26 column width');
+
+  // Pre-1.1.141 degenerate identical MSGBK color triple (1/1/1) falls back to MWND palette.
+  const palette = new Map([
+    [0, 'rgb(255, 255, 255)'],
+    [1, 'rgb(0, 0, 0)'],
+    [22, 'rgb(30, 40, 50)'],
+  ]);
+  const hoshiori = siglusHistoryLayout(
+    new Map([
+      ['MWND.MOJI_COLOR', '0'],
+      ['MWND.FUCHI_COLOR', '1'],
+      ['MWND.SHADOW_COLOR', '1'],
+      ['MSGBK.MOJI_COLOR', '1'],
+      ['MSGBK.MOJI_FUCHI_COLOR', '1'],
+      ['MSGBK.MOJI_SHADOW_COLOR', '1'],
+    ]),
+    (i) => palette.get(i),
+  );
+  assert.equal(hoshiori.textColor, 'rgb(255, 255, 255)', 'falls back to MWND.MOJI_COLOR');
+  assert.equal(hoshiori.fuchiColor, 'rgb(0, 0, 0)');
+  const anemoi = siglusHistoryLayout(
+    new Map([
+      ['MWND.MOJI_COLOR', '0'],
+      ['MWND.FUCHI_COLOR', '1'],
+      ['MSGBK.MOJI_COLOR', '0'],
+      ['MSGBK.MOJI_FUCHI_COLOR', '22'],
+      ['MSGBK.MOJI_SHADOW_COLOR', '22'],
+    ]),
+    (i) => palette.get(i),
+  );
+  assert.equal(anemoi.fuchiColor, 'rgb(30, 40, 50)', 'distinct MSGBK palette is preserved');
 
   const lines = layoutSiglusHistoryLines(
     [
@@ -344,8 +375,13 @@ test('display-ui: showHistory applies asymmetric DISP_MARGIN and per-line hangin
       ['MSGBK.MOJI_SIZE', '26'],
       ['MSGBK.MOJI_SPACE', '0, 10'],
       ['MSGBK.MESSAGE_POS', '240'],
+      ['MSGBK_ITEM.LOAD_BTN.FILE', '"btn_load"'],
+      ['MSGBK_ITEM.LOAD_BTN.POS', '-170, 0'],
     ]),
-    files: new Map([['g00/bg_hist.g00', {}]]),
+    files: new Map([
+      ['g00/bg_hist.g00', {}],
+      ['g00/btn_load.g00', {}],
+    ]),
     width: 1280,
     height: 720,
     signal: new AbortController().signal,
@@ -385,18 +421,24 @@ test('display-ui: showHistory applies asymmetric DISP_MARGIN and per-line hangin
       },
     ],
     () => {},
-    () => false,
+    () => true,
   );
   await new Promise((resolve) => setTimeout(resolve, 0));
   const overlay = appended[0];
   const clip = created.find((el) => el.dataset.siglusHistoryClip !== undefined);
   assert.match(
     clip.style.cssText,
-    /left:0px;top:160px;width:994px;height:520px/,
-    'clip = WINDOW_POS(0,0)+DISP_MARGIN left/right/top/bottom (0,40,160,40)',
+    /left:0px;top:40px;width:994px;height:640px/,
+    'clip = WINDOW_POS(0,0)+DISP_MARGIN left/top/right/bottom (0,40,160,40)',
   );
   const entryNodes = created.filter((el) => el.dataset.siglusHistoryEntry !== undefined);
   assert.equal(entryNodes.length, 2);
+  // Speaker-named row anchors LOAD_BTN before the speaker div so it aligns with line 1 (0x5e4df7).
+  assert.equal(entryNodes[0].children[0].dataset.siglusHistoryButtons, '');
+  assert.equal(entryNodes[0].children[1].dataset.siglusHistorySpeaker, '');
+  assert.equal(entryNodes[0].children[2].dataset.siglusHistoryText, '');
+  assert.equal(entryNodes[0].children[0].children[0].tagName, 'BUTTON');
+  assert.match(entryNodes[0].children[0].children[0].style.cssText, /left:-170px;top:0px/);
   assert.match(
     entryNodes[0].style.cssText,
     /padding-top:5px;margin-bottom:16px/,

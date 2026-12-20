@@ -511,6 +511,55 @@ test('command-router: cgtable name lookup and set_all persist (0x55f780)', async
   ]);
 });
 
+test('command-router: insert_msgbk_img (114) sets historyNext and msgbk (145) clears pageVoices & honors interval/noSave', async () => {
+  const snaps = [];
+  const state = makeState({
+    backlog: [],
+    historyNext: false,
+    historyPoints: new WeakMap(),
+    pageVoices: [{id: 99, character: 1}],
+    root: {dataset: {}},
+    vm: {checkpoint: () => ({frames: []})},
+    game: {
+      config: new Map([['MESSAGE_BACK_SAVE.INTERVAL', '3']]),
+      pack: {sceneNames: ['a'], scene: () => ({commandNames: []})},
+      saveKey: 'router-test',
+      title: 'Router Test',
+    },
+    historyCapacity: () => 256,
+    syscomMenuFlags: () => [true, true],
+    appendHistory(entry) {
+      this.backlog.push(entry);
+      this.historyNext = false;
+    },
+    captureSave: () => {
+      const snap = {id: snaps.length};
+      snaps.push(snap);
+      return snap;
+    },
+  });
+  // cmd:114 (0x680ee0 -> 0x680f73): image entry leaves historyNext=true.
+  assert.equal(await siglusDispatchCommand(state, cmd([114], ['banner', 10])), 0);
+  assert.equal(state.backlog.length, 1);
+  assert.equal(state.historyNext, true);
+  // Explicit msgbk sequence after banner opens a fresh row, clears leaked pageVoices,
+  // and increments messageBackSaveCounter (0 -> 1, captures on 0 % 3 === 0).
+  await siglusDispatchCommand(state, cmd([145, 2]));
+  assert.deepEqual(state.pageVoices, []);
+  await siglusDispatchCommand(state, cmd([145, 4], [53100020, 20]));
+  await siglusDispatchCommand(state, cmd([145, 5], ['Announcer']));
+  await siglusDispatchCommand(state, cmd([145, 3], ['Line 1']));
+  assert.equal(state.backlog.length, 2, 'banner and spoken line remain separate rows');
+  assert.equal(state.messageBackSaveCounter, 1);
+  assert.equal(state.historyPoints.has(state.backlog[1]), true);
+  // Second msgbk entry with no_save_flag=1 (named 2) skips counter increment (0x65a912).
+  await siglusDispatchCommand(state, cmd([145, 2]));
+  await siglusDispatchCommand(state, cmd([145, 3], ['NoSave', 1], [2]));
+  assert.equal(state.backlog.length, 3);
+  assert.equal(state.messageBackSaveCounter, 1, 'no_save_flag=1 skips interval counter (0x65a912)');
+  assert.equal(state.historyPoints.has(state.backlog[2]), false);
+});
+
 test('command-router: unhandled paths fall through to recordUnhandled', async () => {
   const state = makeState();
   assert.equal(await siglusDispatchCommand(state, cmd([999, 1])), undefined);

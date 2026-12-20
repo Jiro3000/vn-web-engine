@@ -400,7 +400,11 @@ test('gameexe MSGBK.DISP_MARGIN/FILTER_FILE/MOJI_CNT/MOJI_SPACE layout defaults'
   assert.deepEqual([custom.columns, custom.rows], [10, 5]);
   assert.deepEqual([custom.letterSpace, custom.lineSpace], [0, 7]);
   assert.equal(custom.filterFile, 'filt');
-  assert.equal(custom.scrollHeight, 573, 'window height 580 - top 3 - bottom 4 (left,right,top,bottom)');
+  assert.equal(
+    custom.scrollHeight,
+    574,
+    'window height 580 - top 2 - bottom 4 (left,top,right,bottom)',
+  );
   assert.equal(custom.scrollWidth, 270, 'textLeft 30 + 10 * (24 + 0) capped by margin width');
 
   assert.deepEqual(
