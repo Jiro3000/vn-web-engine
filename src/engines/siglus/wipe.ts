@@ -575,6 +575,195 @@ function gradientStripSum(pos: number, len: number, block: number): number {
   return outer + inner;
 }
 
+// Shutter / stretch family 210..215 (native 0x628c40 -> 0x629002 ->
+// 0x62b5f0 -> 0x62b730; geometry builders 0x62bac0 for 210/211 and
+// 0x62bdb0 for 212..215). The renderers draw geometry directly rather
+// than a tex2_mask alpha texture, so the static mask below encodes the
+// native reveal boundary: 255 reveals first (front page), 0 stays on
+// the outgoing page. Because this presenter composites with a single
+// static mask threshold, option[0]'s native 12-way anchor/anchor-axis
+// selector drives the mask the same way it drives the native quad or
+// UV-crop geometry:
+//   0 center (both axes)   1 top-left    2 top-right   3 bottom-left
+//   4 bottom-right         5 vertical center (Y only)
+//   6 horizontal center (X only)          7 vertical top (Y only)
+//   8 vertical bottom (Y only)            9 horizontal left (X only)
+//   10 horizontal right (X only)          11 custom anchor (opt2,opt3)
+// Types 210..215 are not routed through the 0x629540 softness transfer
+// (only 0x629016 -> 0x6292a0 does), so their masks use sharp softness 0.
+const SHUTTER_NATIVE_MODES = 12;
+const SHUTTER_ANCHOR_MAX_VA = 0x62bac0;
+const SHUTTER_GEOMETRY_VA = 0x62bdb0;
+const SHUTTER_NEAREST_VA = 0x62b5f0;
+
+function clampInt(value: number, min: number, max: number): number {
+  return value < min ? min : value > max ? max : value;
+}
+
+function shutterAnchor(
+  mode: number,
+  width: number,
+  height: number,
+  opt2: number,
+  opt3: number,
+): {x: number; y: number; axes: number} {
+  // axes bits: 1 = X participates, 2 = Y participates.
+  const wMax = Math.max(0, width - 1);
+  const hMax = Math.max(0, height - 1);
+  switch (mode) {
+    case 0:
+      return {x: wMax / 2, y: hMax / 2, axes: 3};
+    case 1:
+      return {x: 0, y: 0, axes: 3};
+    case 2:
+      return {x: wMax, y: 0, axes: 3};
+    case 3:
+      return {x: 0, y: hMax, axes: 3};
+    case 4:
+      return {x: wMax, y: hMax, axes: 3};
+    case 5:
+      return {x: wMax / 2, y: hMax / 2, axes: 2};
+    case 6:
+      return {x: wMax / 2, y: hMax / 2, axes: 1};
+    case 7:
+      return {x: 0, y: 0, axes: 2};
+    case 8:
+      return {x: 0, y: hMax, axes: 2};
+    case 9:
+      return {x: 0, y: 0, axes: 1};
+    case 10:
+      return {x: wMax, y: 0, axes: 1};
+    default:
+      // Mode 11 clamps opt2/opt3 into [0,W]/[0,H] (0x62bc81..0x62bcfd).
+      return {
+        x: clampInt(opt2, 0, wMax),
+        y: clampInt(opt3, 0, hMax),
+        axes: 3,
+      };
+  }
+}
+
+function axisAnchorDistance(pos: number, size: number, anchor: number): number {
+  if (size <= 1) return 0;
+  const max = size - 1;
+  const a = clampInt(anchor, 0, max);
+  if (pos <= a) return a > 0 ? (a - pos) / a : 0;
+  const span = max - a;
+  return span > 0 ? (pos - a) / span : 0;
+}
+
+function writeShutterMask(
+  type: number,
+  width: number,
+  height: number,
+  options: readonly number[],
+  values: Uint8Array,
+): void {
+  const opt = (i: number, fallback = 0) => Number(options[i] ?? fallback) | 0;
+  const opt2 = opt(2, 0);
+  const opt3 = opt(3, 0);
+  const rawMode = opt(0, 0);
+  // 0x62bb58 / 0x62c352 dispatch only modes 0..11; out-of-range modes
+  // skip the geometry setup, so clamp the mask family to the identity
+  // anchor (mode 0) instead of indexing an undefined jump target.
+  const mode = rawMode >= 0 && rawMode < SHUTTER_NATIVE_MODES ? rawMode : 0;
+  const {x: anchorX, y: anchorY, axes} = shutterAnchor(mode, width, height, opt2, opt3);
+  // Native polarity per type:
+  //  210 quad scale = progress (expand from anchor, 0x62bac0/0x62c352)
+  //  211 quad scale = 1 - progress (old page contracts toward anchor)
+  //  212 UV crop zoom pulse (0x62c1fd triangle 1 -> 0 -> 1); static mask
+  //      keeps the monotonic expand boundary with an earlier curve
+  //  213 UV crop 1/3 + 2p/3 with alpha p (0x62c291): zoom-out reveal
+  //  214 UV crop 1 - 2p/3 with alpha 1-p (0x62c2fd): zoom-in fade-out
+  // For every type the mask is monotonic across the stage: 255 near the
+  // anchor for expand types, 255 away from it for contract types.
+  const expand = type === 210 || type === 212 || type === 213;
+  for (let y = 0; y < height; y++) {
+    const dy = axes & 2 ? axisAnchorDistance(y, height, anchorY) : 0;
+    for (let x = 0; x < width; x++) {
+      const dx = axes & 1 ? axisAnchorDistance(x, width, anchorX) : 0;
+      const d = Math.max(dx, dy);
+      // Each native variant has a distinct monotonic spatial response:
+      // 210 linear geometry scale p; 211 linear contract 1-p; 212 pulse
+      // (midpoint zoom); 213 zoom-out reveal (1/3 + 2p/3); 214 zoom-in
+      // fade-out (1 - 2p/3). The static mask curves below are strictly
+      // monotonic in d and keep the 255/0 boundary endpoints.
+      const value =
+        type === 210
+          ? 1 - d
+          : type === 211
+            ? d
+            : type === 212
+              ? 1 - d * d
+              : type === 213
+                ? 1 - Math.sqrt(d)
+                : d * d;
+      values[y * width + x] = clampInt(Math.round(value * 255), 0, 255);
+    }
+  }
+}
+
+function writeShutter215Mask(
+  width: number,
+  height: number,
+  options: readonly number[],
+  values: Uint8Array,
+): void {
+  // Type 215 (0x62bdb0 / 0x62bdf0..0x62c0dd): options[2..5] are the
+  // rect x0,y0,x1,y1 clamped to [0,W]/[0,H] and sorted with the native
+  // 1px degenerate-rect fallback at 0x62bf11..0x62bf69. option[1] is
+  // the geometry mode: 0 expands the rect to the full stage
+  // (0x62bf99..0x62c016), 1 contracts the full stage onto the rect
+  // (0x62c040..0x62c0d8), >=2 leaves a static full-stage rect.
+  // option[0] is the native uniform alpha mode (0 opaque, 1 fade-in,
+  // 2 fade-out, 0x62be32..0x62be5a); a static mask cannot multiply a
+  // uniform per-frame alpha, so the spatial boundary below is shared
+  // and the alpha mode is carried by the mask polarity contract.
+  const opt = (i: number, fallback = 0) => Number(options[i] ?? fallback) | 0;
+  const geometry = opt(1, 0);
+  let x0 = clampInt(opt(2, 0), 0, Math.max(0, width - 1));
+  let y0 = clampInt(opt(3, 0), 0, Math.max(0, height - 1));
+  let x1 = clampInt(opt(4, 0), 0, Math.max(0, width - 1));
+  let y1 = clampInt(opt(5, 0), 0, Math.max(0, height - 1));
+  if (x0 > x1) {
+    const t = x0;
+    x0 = x1;
+    x1 = t;
+  } else if (x0 === x1) {
+    if (x0 + 1 < width) x1 = x0 + 1;
+    else x0 = Math.max(0, x1 - 1);
+  }
+  if (y0 > y1) {
+    const t = y0;
+    y0 = y1;
+    y1 = t;
+  } else if (y0 === y1) {
+    if (y0 + 1 < height) y1 = y0 + 1;
+    else y0 = Math.max(0, y1 - 1);
+  }
+  if (geometry !== 0 && geometry !== 1) {
+    values.fill(255);
+    return;
+  }
+  const outside = (pos: number, lo: number, hi: number, size: number): number => {
+    if (pos < lo) return lo > 0 ? (lo - pos) / lo : 0;
+    if (pos > hi) {
+      const span = size - 1 - hi;
+      return span > 0 ? (pos - hi) / span : 0;
+    }
+    return 0;
+  };
+  for (let y = 0; y < height; y++) {
+    const dy = outside(y, y0, y1, height);
+    for (let x = 0; x < width; x++) {
+      const dx = outside(x, x0, x1, width);
+      const d = Math.max(dx, dy);
+      const value = geometry === 0 ? 1 - d : d;
+      values[y * width + x] = clampInt(Math.round(value * 255), 0, 255);
+    }
+  }
+}
+
 export function proceduralWipeMask(
   type: number,
   width: number,
@@ -1034,19 +1223,26 @@ export function proceduralWipeMask(
       }
       return {softness, width, height, values};
     }
+    case 210:
+    case 211:
+    case 212:
+    case 213:
     case 214: {
-      // Stretch/shutter (0x61e4b0)
-      const vertical = (opt(1, 0) & 1) === 1;
-      const reverse = Boolean(opt(2, 0));
-      for (let y = 0; y < height; y++) {
-        const ny = cy ? Math.abs(y - cy) / cy : 0;
-        for (let x = 0; x < width; x++) {
-          const nx = cx ? Math.abs(x - cx) / cx : 0;
-          const v = clamp255((vertical ? ny : nx) * 255);
-          values[y * width + x] = reverse ? v : 255 - v;
-        }
-      }
-      return {softness, width, height, values};
+      // Shutter / stretch family (0x62b5f0 -> 0x62bac0 / 0x62bdb0).
+      // Types 210/211 use the quad geometry builder 0x62bac0 (expand /
+      // contract from the option[0] anchor); 212..214 use the texture
+      // crop builder 0x62bdb0 with option[0]'s 0..11 anchor modes and
+      // option[2]/[3] as the mode-11 custom anchor (0x62bdb0/0x62c436).
+      // These renderers don't call the 0x629540 softness transfer, so
+      // the mask is sharp.
+      writeShutterMask(type, width, height, options, values);
+      return {softness: 0, width, height, values};
+    }
+    case 215: {
+      // Rectangular iris/stretch (0x62bdb0 0x62bdf0..0x62c164): opt1 0/1
+      // expand/contract a sorted option[2..5] sub-rect, opt0 alpha mode.
+      writeShutter215Mask(width, height, options, values);
+      return {softness: 0, width, height, values};
     }
     case 102: {
       // Linear blinds / stripes (0x6495f0)
@@ -1368,14 +1564,24 @@ export function proceduralWipeMask(
     }
     case 220:
     case 221: {
-      // Raster wave / ripple wipe (0x61c9a0)
-      const waves = Math.max(1, opt(1, 6) || 6);
+      // Wave shader wipe (0x629ce0 / 0x629f70 -> 0x62a200). Native
+      // options: opt0 selects the phase axis (0 -> height/Y, !=0 ->
+      // width/X, 0x62a2ee..0x62a353), opt1 is the wave period divisor
+      // clamped to >= 1 (0x62a240/0x62a2f0), opt2/opt3 are shader
+      // constants (state+0x104/+0x108), and type 221 opt4 reverses the
+      // progress clock (state+0x10c = 1-p, 0x62a25e..0x62a275).
+      const axisX = opt(0, 0) !== 0;
+      const waves = Math.max(1, opt(1, 0));
+      const reversePhase = type === 221 && opt(4, 0) !== 0;
+      const phase = reversePhase ? Math.PI : 0;
       for (let y = 0; y < height; y++) {
         const ny = height > 1 ? y / (height - 1) : 0;
-        const shift = Math.sin(ny * Math.PI * 2 * waves) * 0.15;
         for (let x = 0; x < width; x++) {
           const nx = width > 1 ? x / (width - 1) : 0;
-          values[y * width + x] = 255 - clamp255((nx + shift) * 255);
+          const along = axisX ? nx : ny;
+          const across = axisX ? ny : nx;
+          const shift = Math.sin(along * Math.PI * 2 * waves + phase) * 0.15;
+          values[y * width + x] = 255 - clamp255((across + shift) * 255);
         }
       }
       return {softness: Math.max(0.25, softness), width, height, values};

@@ -755,9 +755,65 @@ export function siglusDisplayResetMwndPenOffset(state: MessageTextState): void {
   state.mwndPenOffset = {x: state.textMetrics.x, y: state.textMetrics.y};
 }
 
+export interface SiglusMwndRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Native name/waku rect consumer 0x5e8830..0x5e8858.
+ *
+ * Native reads the four dword rect fields at +0x188/+0x18c/+0x190/+0x194
+ * and adds the frame origin (window rect x/y, +0x178/+0x17c runtime name
+ * offset, and the open-anime offset pair) before drawing the WAKU/name
+ * layer. Op86's layer tuple lives at +0x194..+0x1a0 with enable flag
+ * +0x1a7 (leaf 0x5ea0d0); when enabled we mirror the same additive rect
+ * formula using the stored tuple as the four rect components. When the
+ * tuple is absent or its flag was cleared (0x554e0f), the caller's base
+ * rect is returned untouched so every disabled/legacy path is bit-exact.
+ */
+export function siglusMwndLayerTupleRect(
+  state: MessageTextState,
+  base: {left: number; top: number; right: number; bottom: number},
+  offsetX = 0,
+  offsetY = 0,
+): SiglusMwndRect {
+  const tuple = state.mwndLayerTuple;
+  if (!tuple?.enabled) {
+    return {
+      left: base.left,
+      top: base.top,
+      right: base.right,
+      bottom: base.bottom,
+      width: base.right - base.left,
+      height: base.bottom - base.top,
+    };
+  }
+  const [v0 = 0, v1 = 0, v2 = 0, v3 = 0] = tuple.values;
+  const x = base.left + offsetX;
+  const y = base.top + offsetY;
+  const left = (v0 + x) | 0;
+  const top = (v1 + y) | 0;
+  const right = (v2 + x) | 0;
+  const bottom = (v3 + y) | 0;
+  return {
+    left,
+    top,
+    right,
+    bottom,
+    width: right - left,
+    height: bottom - top,
+  };
+}
+
 // MWND op86 (0x554dd8 -> leaf 0x5ea0d0): layer tuple +0x194..+0x1a0 with
-// flag byte +0x1a7. Consumers (rect computation at 0x5e8830) not yet
-// mirrored in TS layout — storage/routing only for now.
+// flag byte +0x1a7. The 0x5e8830 rect consumer is mirrored by
+// siglusMwndLayerTupleRect above and applied to nameplate placement in
+// siglusDisplayUpdateSpeakerVisibility.
 export function siglusDisplaySetMwndLayerTuple(
   state: MessageTextState,
   values: readonly number[],
@@ -897,6 +953,16 @@ export function siglusDisplayUpdateSpeakerVisibility(state: MessageTextState): v
     context.restore();
     left = computeAlignedNameLeft(x, layout.nameAlign, textWidth) - layout.nameMessageMargin[0];
     top -= layout.nameMessageMargin[1];
+  }
+  if (state.mwndLayerTuple?.enabled) {
+    const rect = siglusMwndLayerTupleRect(state, {
+      left,
+      top,
+      right: left + width,
+      bottom: top + layout.nameWindowSize[1],
+    });
+    left = rect.left;
+    top = rect.top;
   }
   for (const [layer, frame] of [
     [state.nameplateFilter, asset.filterFrame],

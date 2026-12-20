@@ -486,7 +486,8 @@ export function siglusSyncSolidMessageFilter(
   }
   let layer = existing;
   if (!layer) {
-    const doc = state.message.ownerDocument ?? (typeof document !== 'undefined' ? document : undefined);
+    const doc =
+      state.message.ownerDocument ?? (typeof document !== 'undefined' ? document : undefined);
     if (!doc?.createElement || typeof state.message.prepend !== 'function') return;
     layer = doc.createElement('div');
     layer.style.position = 'absolute';
@@ -766,6 +767,7 @@ export function siglusSyncDomHangingIndent(state: SiglusDisplayMwndState): void 
   let depth = 0;
   let active = false;
   let sawFirst = false;
+  let bracketSize = state.messageTextSize;
   for (const frag of state.currentText) {
     if (frag.emoji) {
       if (!sawFirst) break;
@@ -780,16 +782,19 @@ export function siglusSyncDomHangingIndent(state: SiglusDisplayMwndState): void 
           closeCode = 0x300d;
           depth = 1;
           active = true;
+          bracketSize = frag.size ?? state.messageTextSize;
         } else if (code === 0x300e) {
           openCode = 0x300e;
           closeCode = 0x300f;
           depth = 1;
           active = true;
+          bracketSize = frag.size ?? state.messageTextSize;
         } else if (code === 0xff08) {
           openCode = 0xff08;
           closeCode = 0xff09;
           depth = 1;
           active = true;
+          bracketSize = frag.size ?? state.messageTextSize;
         } else {
           active = false;
           break;
@@ -806,7 +811,10 @@ export function siglusSyncDomHangingIndent(state: SiglusDisplayMwndState): void 
     if (!sawFirst || !active) break;
   }
   if (active) {
-    const adv = Math.max(0, state.messageTextSize + state.textMetrics.spacing);
+    // Native hanging-indent state (0x5ee9aa..0x5eeadf) stores the pen after
+    // the opening bracket using the glyph size active at append time
+    // (fragment.size), not the latest MOJI_SIZE op.
+    const adv = Math.max(0, bracketSize + state.textMetrics.spacing);
     state.text.style.boxSizing = 'border-box';
     state.text.style.paddingInlineStart = `${adv}px`;
     state.text.style.textIndent = `${-adv}px`;
@@ -1066,19 +1074,27 @@ export function siglusDrawNativeMessage(
       if (cell.ruby) {
         context.font = `${weight} ${rubySize}px ${family}`;
         // Native placer 0x5ef2b0 distributes ruby glyphs across the base
-        // advance: spacing = trunc((base - rubyTotal) / (n+1)) signed idiv
-        // (0x5ef418 / 0x5ef6d8). When spacing < 0 (0x5ef446 / 0x5ef703),
-        // native clamps spacing to 0 and centers ruby over the base so
-        // wider furigana never overlaps itself (Pillar2 #170). The
-        // centered start then clamps to the base start when the
-        // ABSOLUTE start would cross < 0 (cmovs at 0x5ef47c vertical /
-        // 0x5ef73c horizontal), and right/bottom-aligns to the base end
-        // when the ruby end reaches bound+size ([layer+0x130]+[+0x18] at
-        // 0x5ef483..0x5ef49c vertical, [+0x12c]+[+0x18] at
-        // 0x5ef73f..0x5ef756 horizontal; TS bound = textMetrics.width).
+        // advance: spacing = trunc((base - n*rubySize) / (n+1)) signed idiv
+        // (horizontal 0x5ef6d8; vertical 0x5ef418). Every ruby cell advances
+        // by the constant rubySize (0x5ef873/0x5ef8e3 horizontal,
+        // 0x5ef5b9/0x5ef629 vertical), not by a halfwidth advance or
+        // MOJI_SPACE.x. A halfwidth ruby glyph is nudged by trunc(rubySize/4)
+        // (0x5ef7c8..0x5ef7d7 horizontal, 0x5ef50e..0x5ef51d vertical) so it
+        // centers inside its full ruby cell. When spacing < 0 (0x5ef446 /
+        // 0x5ef703), native clamps spacing to 0 and centers ruby over the
+        // base; the centered start clamps to the base start when the ABSOLUTE
+        // start would cross < 0 (cmovs at 0x5ef47c vertical / 0x5ef73c
+        // horizontal), and right/bottom-aligns to the base end when the ruby
+        // end reaches bound+size ([layer+0x130]+[+0x18] at 0x5ef483..0x5ef49c
+        // vertical, [+0x12c]+[+0x18] at 0x5ef73f..0x5ef756 horizontal; TS
+        // bound = textMetrics.width).
         const characters = Array.from(cell.ruby);
+        const rubyTotal = characters.length * rubySize;
+        const rubyHalfwidthNudge = (character: string) => {
+          const unit = character.codePointAt(0)!;
+          return unit <= 0x7f || (unit >= 0xff61 && unit <= 0xff9f) ? Math.trunc(rubySize / 4) : 0;
+        };
         if (vertical) {
-          const rubyTotal = characters.length * rubySize;
           let spacing = Math.trunc((cell.width - rubyTotal) / (characters.length + 1));
           let offset = spacing;
           if (spacing < 0) {
@@ -1090,28 +1106,32 @@ export function siglusDrawNativeMessage(
           }
           let top = y + inline + (cell.penShiftY ?? 0) + offset;
           for (const character of characters) {
-            draw(character, columnX + (cell.penShiftX ?? 0) + (cell.size ?? size) + rubySpace, top);
+            draw(
+              character,
+              columnX + (cell.penShiftX ?? 0) + (cell.size ?? size) + rubySpace,
+              top + rubyHalfwidthNudge(character),
+            );
             top += spacing + rubySize;
           }
         } else {
-          const rubyAdvance = characters.reduce(
-            (total, character) => total + advance(character, rubySize),
-            0,
-          );
-          let spacing = Math.trunc((cell.width - rubyAdvance) / (characters.length + 1));
+          let spacing = Math.trunc((cell.width - rubyTotal) / (characters.length + 1));
           let offset = spacing;
           if (spacing < 0) {
             spacing = 0;
-            const centered = Math.trunc(cell.width / 2) - Math.trunc(rubyAdvance / 2);
+            const centered = Math.trunc(cell.width / 2) - Math.trunc(rubyTotal / 2);
             const baseX = x + inline + (cell.penShiftX ?? 0);
             offset = baseX + centered < 0 ? 0 : centered;
-            if (baseX + offset + rubyAdvance >= x + width + size) offset = cell.width - rubyAdvance;
+            if (baseX + offset + rubyTotal >= x + width + size) offset = cell.width - rubyTotal;
           }
           let rubyX = x + inline + (cell.penShiftX ?? 0) + offset;
           context.textAlign = 'start';
           for (const character of characters) {
-            draw(character, rubyX, rowY + (cell.penShiftY ?? 0) - rubySize - rubySpace);
-            rubyX += spacing + advance(character, rubySize);
+            draw(
+              character,
+              rubyX + rubyHalfwidthNudge(character),
+              rowY + (cell.penShiftY ?? 0) - rubySize - rubySpace,
+            );
+            rubyX += spacing + rubySize;
           }
         }
       }

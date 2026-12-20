@@ -1,10 +1,22 @@
 import {IndexedDbStore} from '../../platform/store.js';
 import type {SiglusAudio, SiglusBgmCheckpoint, SiglusPcmCheckpoint} from './audio.js';
 import {
+  startSiglusPcmEventRandom as startSiglusPcmEventRandomLeaf,
+  startSiglusPcmEventSequence as startSiglusPcmEventSequenceLeaf,
+  type SiglusAudioDispatchState,
+  type SiglusPcmEventOptions,
+  type SiglusPcmEventRecord,
+} from './audio-dispatch.js';
+import {
   siglusPersistGalleryFlags as siglusPersistGalleryFlagsLeaf,
   siglusInvalidateMainObjects,
   type SiglusObjectPropertiesState,
 } from './object-properties.js';
+import {
+  siglusCloseObjectMovies as siglusCloseObjectMoviesLeaf,
+  siglusReleaseUnusedObjectMovies as siglusReleaseUnusedObjectMoviesLeaf,
+  type SiglusObjectMediaCommandsState,
+} from './object-media-commands.js';
 import type {SiglusDisplay} from './display.js';
 import type {SiglusQuakeCheckpoint} from './display-quake.js';
 import {parseLoadWipeConfig} from './mwnd.js';
@@ -49,7 +61,6 @@ import {
 import type {SiglusHistoryEntry} from './text-layout.js';
 import type {SiglusPendingGroup} from './button-groups.js';
 import type {SiglusJoypad} from './joypad.js';
-import type {SiglusPcmEventOptions, SiglusPcmEventRecord} from './audio-dispatch.js';
 import type {SiglusFontSettings, SiglusMoviePlayer, SiglusScreenSettings} from './configuration.js';
 import type {PlaybackSettings, SystemOption} from './syscom-state.js';
 import type {RealCounter, SiglusWorld, SiglusWorldSave} from './world-state.js';
@@ -190,6 +201,7 @@ export interface PlayerSave {
   historyNext?: boolean;
   historyPoints?: [number, HistoryPoint][];
   historyCurrentIndex?: number;
+  messageBackSaveCounter?: number;
   worlds?: [number, SiglusWorldSave[]][];
   btnSelItems?: [number, {name: string; objects?: [number, SerializedDrawObject][]}[]][];
   messageFaces?: [number, [number, SerializedDrawObject][]][];
@@ -217,6 +229,7 @@ export interface PlayerSave {
     scriptMsgBackDisabled?: boolean;
     scriptHistoryRecordingDisabled?: boolean;
     scriptAutoSavePointDisabled?: boolean;
+    messageBackSaveCounter?: number;
     shortcutDisabled?: boolean;
     syscomMenus?: SyscomMenus;
     hideMwndEnabled?: boolean;
@@ -379,6 +392,8 @@ export interface SiglusSaveRestoreState {
   historyNext: boolean;
   historyPoints: WeakMap<SiglusHistoryEntry, HistoryPoint>;
   msgbackCurrentPoint?: HistoryPoint;
+  messageBackSaveCounter?: number;
+  objectMovies?: Set<{close(): void}>;
   activeGroups: Set<number>;
   cancelGroups: Set<number>;
   groupCancelSe?: Map<number, number>;
@@ -532,6 +547,8 @@ export interface SiglusSaveRestoreState {
   startPlayTime?: () => number;
   totalPlayTime?: () => bigint;
   releaseUnusedObjectMovies?: () => void;
+  stopMovie?: () => void;
+  movies?: {playing?: boolean; close(): void};
   runOriginalCommand?: (command: string, parameters?: Argument[]) => Promise<void>;
 }
 
@@ -604,13 +621,81 @@ function applyScreenEffectsOf(state: SiglusSaveRestoreState): void {
   else siglusApplyScreenEffects(state as unknown as SiglusScreenEffectState);
 }
 
+function releaseUnusedObjectMoviesOf(state: SiglusSaveRestoreState): void {
+  if (hasFunction(state, 'releaseUnusedObjectMovies')) state.releaseUnusedObjectMovies!();
+  else siglusReleaseUnusedObjectMoviesLeaf(state as unknown as SiglusObjectMediaCommandsState);
+}
+
+function closeStaleObjectMoviesOf(state: SiglusSaveRestoreState): void {
+  if (state.objectMovies?.size)
+    siglusCloseObjectMoviesLeaf(state as unknown as SiglusObjectMediaCommandsState);
+}
+
+function stopFullscreenMovieOf(state: SiglusSaveRestoreState): void {
+  if (hasFunction(state, 'stopMovie')) {
+    try {
+      state.stopMovie!();
+    } catch {
+      // A failed fullscreen movie teardown must not abort the save load.
+    }
+    return;
+  }
+  if (state.movies && typeof state.movies.close === 'function') {
+    try {
+      state.movies.close();
+    } catch {
+      // Best-effort teardown; the load still proceeds.
+    }
+    delete (state.root.dataset as Record<string, string | undefined>).movie;
+  }
+}
+
+function startPcmEventSequenceOf(
+  state: SiglusSaveRestoreState,
+  slot: number,
+  pcmchNo: number,
+  entries: readonly {file: string; minTime: number; maxTime: number; probability: number}[],
+  options: SiglusPcmEventOptions,
+  loop: boolean,
+): void {
+  if (hasFunction(state, 'startPcmEventSequence'))
+    state.startPcmEventSequence!(slot, pcmchNo, entries, options, loop);
+  else
+    startSiglusPcmEventSequenceLeaf(
+      state as unknown as SiglusAudioDispatchState,
+      slot,
+      pcmchNo,
+      entries,
+      options,
+      loop,
+    );
+}
+
+function startPcmEventRandomOf(
+  state: SiglusSaveRestoreState,
+  slot: number,
+  pcmchNo: number,
+  entries: readonly {file: string; minTime: number; maxTime: number; probability: number}[],
+  options: SiglusPcmEventOptions,
+): void {
+  if (hasFunction(state, 'startPcmEventRandom'))
+    state.startPcmEventRandom!(slot, pcmchNo, entries, options);
+  else
+    startSiglusPcmEventRandomLeaf(
+      state as unknown as SiglusAudioDispatchState,
+      slot,
+      pcmchNo,
+      entries,
+      options,
+    );
+}
+
 async function restoreCastCostumesOf(
   state: SiglusSaveRestoreState,
   save: PlayerSave,
 ): Promise<void> {
   if (hasFunction(state, 'restoreCastCostumes')) await state.restoreCastCostumes!(save);
-  else
-    await siglusRestoreCastCostumesLeaf(state as unknown as SiglusSceneRunnerState, save);
+  else await siglusRestoreCastCostumesLeaf(state as unknown as SiglusSceneRunnerState, save);
 }
 
 export function siglusStartPlayTime(state: SiglusSaveRestoreState): number {
@@ -713,9 +798,7 @@ export function siglusCaptureSave(
   const savedBtnSelEntries = state.btnSelItemsByPage?.size
     ? [...state.btnSelItemsByPage].filter(([page]) => page !== 651 && page !== 652)
     : [];
-  const savedStageEffectEntries = [...state.stageEffects].filter(
-    ([key]) => !key.startsWith('65.'),
-  );
+  const savedStageEffectEntries = [...state.stageEffects].filter(([key]) => !key.startsWith('65.'));
   return {
     version: 1,
     vm: state.vm.checkpoint(commandResult),
@@ -820,6 +903,10 @@ export function siglusCaptureSave(
     historyNext: state.historyNext || undefined,
     historyPoints: history ? historyPoints : undefined,
     historyCurrentIndex: savedHistory?.historyCurrentIndex,
+    // Native recorder counter [mgr+0x36c] at 0x65a95f/0x65a96d gates
+    // MESSAGE_BACK_SAVE.INTERVAL; persist it so a JSON slot reload keeps
+    // the same capture phase (also mirrored in controls for legacy readers).
+    messageBackSaveCounter: state.messageBackSaveCounter,
     controls: {
       systemMenu: state.systemMenuEnabled,
       messageButtons: state.messageButtonsEnabled,
@@ -846,6 +933,7 @@ export function siglusCaptureSave(
       scriptMsgBackDisabled: state.scriptMsgBackDisabled || undefined,
       scriptHistoryRecordingDisabled: state.scriptHistoryRecordingDisabled || undefined,
       scriptAutoSavePointDisabled: state.scriptAutoSavePointDisabled || undefined,
+      messageBackSaveCounter: state.messageBackSaveCounter,
       shortcutDisabled: state.shortcutDisabled || undefined,
       syscomMenus: state.syscomMenus && {...state.syscomMenus},
       scriptHideMwndDisabled: state.scriptHideMwndDisabled || undefined,
@@ -1092,12 +1180,17 @@ export async function siglusRestoreSave(
   save: PlayerSave,
 ): Promise<void> {
   state.display.clearPreloadedMovie?.();
+  // Native 0x565100 case 1 -> 0x5daf30 stops the active fullscreen movie;
+  // a load replaces playback (0x6321f0 reinit), so the old media graph must
+  // not outlive the restored page.
+  stopFullscreenMovieOf(state);
   state.skip = false;
   state.readSkipEnabled = false;
   state.autoSkipEnabled = false;
   state.autoEnabled = false;
   // Native 0x6321f0 -> 0x5bb740: game load/reset reinitializes G_excall and modal state.
   await state.releaseSystemObjects?.();
+  closeStaleObjectMoviesOf(state);
   state.display.clearEdits?.();
   if (state.selectionSaves) state.selectionSaves.length = 0;
   state.stagedSelectionSave = undefined;
@@ -1160,8 +1253,7 @@ export async function siglusRestoreSave(
   // Gap byte +0x495 (+0x48f in 1.1.137.0): never copied by the flag-block
   // serializer, so a load leaves the live value untouched unless a legacy
   // web blob carries the field.
-  if (save.controls?.scriptFlag96 !== undefined)
-    state.scriptFlag96 = save.controls.scriptFlag96;
+  if (save.controls?.scriptFlag96 !== undefined) state.scriptFlag96 = save.controls.scriptFlag96;
   state.scriptFlag10 = save.controls?.scriptFlag10 ?? false;
   state.mouseMoveByKeyDisabled = save.controls?.mouseMoveByKeyDisabled ?? false;
   state.mouseCursorNo = save.controls?.mouseCursorNo ?? 0;
@@ -1176,6 +1268,10 @@ export async function siglusRestoreSave(
   state.scriptMsgBackDisabled = save.controls?.scriptMsgBackDisabled ?? false;
   state.scriptHistoryRecordingDisabled = save.controls?.scriptHistoryRecordingDisabled ?? false;
   state.scriptAutoSavePointDisabled = save.controls?.scriptAutoSavePointDisabled ?? false;
+  {
+    const counter = save.messageBackSaveCounter ?? save.controls?.messageBackSaveCounter;
+    if (counter !== undefined) state.messageBackSaveCounter = counter | 0;
+  }
   state.shortcutDisabled = save.controls?.shortcutDisabled ?? false;
   state.syscomMenus = save.controls?.syscomMenus && {...save.controls.syscomMenus};
   for (const [menu, legacy] of [
@@ -1207,18 +1303,14 @@ export async function siglusRestoreSave(
   state.scriptKoeDontStopOn = save.controls?.scriptKoeDontStopOn ?? false;
   state.scriptKoeDontStopOff = save.controls?.scriptKoeDontStopOff ?? false;
   state.scriptBgmFade = save.controls?.scriptBgmFade ?? false;
-  state.audio.setScriptBgmFade?.(state.scriptBgmFade);
   state.scriptMsgBackDispOff = save.controls?.scriptMsgBackDispOff ?? false;
   state.scriptFlag30 = save.controls?.scriptFlag30 ?? false;
   // Gap bytes +0x49d..+0x49f and +0x364/+0x368: outside the serializer
   // copy sequence in every revision, so legacy values restore only when
   // present; otherwise the live bytes survive the load untouched.
-  if (save.controls?.scriptFlag68 !== undefined)
-    state.scriptFlag68 = save.controls.scriptFlag68;
-  if (save.controls?.scriptFlag69 !== undefined)
-    state.scriptFlag69 = save.controls.scriptFlag69;
-  if (save.controls?.scriptFlag70 !== undefined)
-    state.scriptFlag70 = save.controls.scriptFlag70;
+  if (save.controls?.scriptFlag68 !== undefined) state.scriptFlag68 = save.controls.scriptFlag68;
+  if (save.controls?.scriptFlag69 !== undefined) state.scriptFlag69 = save.controls.scriptFlag69;
+  if (save.controls?.scriptFlag70 !== undefined) state.scriptFlag70 = save.controls.scriptFlag70;
   if (save.controls?.scriptMouseCursorHideOnoff !== undefined)
     state.scriptMouseCursorHideOnoff = save.controls.scriptMouseCursorHideOnoff;
   if (save.controls?.scriptMouseCursorHideTime !== undefined)
@@ -1371,7 +1463,9 @@ export async function siglusRestoreSave(
     );
   }
   await state.display.restoreObjectMasks(save.objectMasks);
-  for (const active of state.pcmEvents.values()) active.cancel();
+  // Native event reset leaf 0x607130 drops the old tickers without fading an
+  // unrelated SE; 0x6f28b0 releases the old sound player branch right after.
+  for (const active of state.pcmEvents.values()) active.cancel(false);
   state.pcmEvents.clear();
   state.frameActions.clear();
   state.frameActionCounters.clear();
@@ -1480,6 +1574,11 @@ export async function siglusRestoreSave(
     state.pendingLoadSound = false;
     void state.playSystemSound?.(5);
   }
+  // resetPlayback clears C_sound_player::release branch state (0x6f28b0),
+  // including the script-fade byte; re-apply the restored flag before BGM
+  // reopens so script.start_bgm_fade continuity survives save/load and
+  // SCENE BACK jumps.
+  state.audio.setScriptBgmFade?.(state.scriptBgmFade);
   // A load replaces the running frames: cancel every pre-load quake
   // animation now (the saved quakes are rebuilt after the restored
   // page mounts) so no stale waveform shakes the incoming page or
@@ -1532,9 +1631,9 @@ export async function siglusRestoreSave(
   await state.audio.restorePcm(save.pcmPlayback ?? []);
   for (const [slot, ev] of save.pcmEvents ?? []) {
     if (ev.mode === 'oneshot' || ev.mode === 'loop') {
-      state.startPcmEventSequence?.(slot, ev.pcmchNo, ev.entries, ev.options, ev.mode === 'loop');
+      startPcmEventSequenceOf(state, slot, ev.pcmchNo, ev.entries, ev.options, ev.mode === 'loop');
     } else {
-      state.startPcmEventRandom?.(slot, ev.pcmchNo, ev.entries, ev.options);
+      startPcmEventRandomOf(state, slot, ev.pcmchNo, ev.entries, ev.options);
     }
   }
   state.speed = save.controls?.messageSpeedOverride ?? (save.speed || -1);
@@ -1547,7 +1646,7 @@ export async function siglusRestoreSave(
     state.messageFaces.set(window, faces);
   }
   // The old message pages can keep decoders alive until both maps are replaced.
-  state.releaseUnusedObjectMovies?.();
+  releaseUnusedObjectMoviesOf(state);
   const waitsForInput = save.waitsForInput ?? true;
   if (waitsForInput) {
     const message = save.message;
@@ -1569,6 +1668,32 @@ export async function siglusRestoreSave(
     state.display.restoreMessageTextColors(save.message.textColors);
     state.display.repPosition(...(save.message.position ?? [0, 0]));
     state.display.setMessageSlide(save.message.slideTime);
+    // The non-waiting close path skips loadMessage; still restore the MWND
+    // pen/layer context (op84 pen offset 0x554c3c, op86 layer tuple 0x554dd8
+    // stored at +0xe8/+0xec and +0x194..+0x1a0) so a subsequent page resumes
+    // the saved layout.
+    if (save.message.penOffset) {
+      if (typeof state.display.setMwndPenOffset === 'function')
+        state.display.setMwndPenOffset(save.message.penOffset.x, save.message.penOffset.y);
+      else
+        (state.display as unknown as {mwndPenOffset?: {x: number; y: number}}).mwndPenOffset = {
+          ...save.message.penOffset,
+        };
+    }
+    if (save.message.layerTuple) {
+      if (typeof state.display.setMwndLayerTuple === 'function') {
+        state.display.setMwndLayerTuple(save.message.layerTuple.values);
+        if (!save.message.layerTuple.enabled) state.display.clearMwndLayerTupleFlag?.();
+      } else
+        (
+          state.display as unknown as {
+            mwndLayerTuple?: {values: number[]; enabled: boolean};
+          }
+        ).mwndLayerTuple = {
+          values: [...save.message.layerTuple.values],
+          enabled: Boolean(save.message.layerTuple.enabled),
+        };
+    }
   }
   state.pendingText = waitsForInput;
   state.messageObjectsDirty = true;
@@ -1592,4 +1717,3 @@ export async function siglusRestoreSave(
   }
   state.pendingText = Boolean(save.messagePause);
 }
-

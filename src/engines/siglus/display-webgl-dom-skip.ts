@@ -353,14 +353,7 @@ export type SiglusContinuousFrameReason =
   | 'quakes'
   | 'wipe';
 
-type FrameReasonKind =
-  | 'alpha'
-  | 'geometry'
-  | 'pattern'
-  | 'weather'
-  | 'gan'
-  | 'color'
-  | 'other';
+type FrameReasonKind = 'alpha' | 'geometry' | 'pattern' | 'weather' | 'gan' | 'color' | 'other';
 
 interface RawFrameReason {
   readonly reason: SiglusContinuousFrameReason;
@@ -387,8 +380,8 @@ export function siglusIntEventNeedsContinuousFrames(event: ObjectIntEvent, now: 
   if (!event || typeof event !== 'object') return false;
   const elapsed = liveElapsed(event.started, event.savedElapsed, now);
   if (elapsed === undefined) return false;
-  const duration = Number.isFinite(event.duration) ? (event.duration | 0) : 0;
-  const delay = Number.isFinite(event.delay) ? (event.delay | 0) : 0;
+  const duration = Number.isFinite(event.duration) ? event.duration | 0 : 0;
+  const delay = Number.isFinite(event.delay) ? event.delay | 0 : 0;
   const t = Math.trunc(elapsed) - delay;
   if (event.mode === 0) {
     // Finished one-shots evaluate to undefined (base current): settled.
@@ -483,9 +476,7 @@ function objectTransparencyByte(object: DrawObject, now: number): number {
     object.opacity &&
     (object.opacityStarted !== undefined || object.opacityElapsed !== undefined)
   ) {
-    const elapsed =
-      object.opacityElapsed ??
-      Math.max(0, now - (object.opacityStarted as number));
+    const elapsed = object.opacityElapsed ?? Math.max(0, now - (object.opacityStarted as number));
     const [target, duration, delay, easing, start] = object.opacity;
     running = tupleCurrent(start, target, duration, delay, easing, elapsed);
   } else {
@@ -659,9 +650,7 @@ function orderedChildEntries(object: DrawObject): [number, DrawObject][] {
   if (!object.children?.size) return [];
   return [...object.children].sort(
     ([a, first], [b, second]) =>
-      (first.order ?? 0) - (second.order ?? 0) ||
-      (first.layer ?? 0) - (second.layer ?? 0) ||
-      a - b,
+      (first.order ?? 0) - (second.order ?? 0) || (first.layer ?? 0) - (second.layer ?? 0) || a - b,
   );
 }
 
@@ -772,12 +761,7 @@ function rawQuadRenderGate(
     object.rect.right > object.rect.left &&
     object.rect.bottom > object.rect.top &&
     (object.rect.a ?? 255) > 0;
-  const domVisual = !!(
-    object.text ||
-    object.movie ||
-    object.button !== undefined ||
-    object.number
-  );
+  const domVisual = !!(object.text || object.movie || object.button !== undefined || object.number);
   const hasGeometry =
     !!quad &&
     typeof quad.width === 'number' &&
@@ -812,11 +796,7 @@ function rawReasonsNeedFrames(
 ): RawFrameReason[] {
   if (!gate.visible) return [];
   if (!entries.length) return [];
-  const renderable =
-    !gate.alphaZero &&
-    !gate.offstage &&
-    !gate.sourceClipEmpty &&
-    !gate.unrendered;
+  const renderable = !gate.alphaZero && !gate.offstage && !gate.sourceClipEmpty && !gate.unrendered;
   if (renderable) return entries;
   if (gate.alphaZero) {
     // A fully transparent record can only become visible through an
@@ -826,17 +806,20 @@ function rawReasonsNeedFrames(
   }
   if (gate.sourceClipEmpty) {
     return entries.filter(
-      (entry) =>
-        entry.kind === 'geometry' || entry.kind === 'pattern' || entry.reason === 'gan',
+      (entry) => entry.kind === 'geometry' || entry.kind === 'pattern' || entry.reason === 'gan',
     );
   }
   if (gate.offstage) {
     // Only channels that can move/scale/rotate/clip the record into
-    // the stage (or full-stage weather particles, or GAN x/y frame
-    // offsets) can make it visible again.
+    // the stage (or full-stage weather particles, GAN x/y frame
+    // offsets, or pattern cuts whose own geometry can move the quad
+    // on-stage) can make it visible again.
     return entries.filter(
       (entry) =>
-        entry.kind === 'geometry' || entry.kind === 'weather' || entry.reason === 'gan',
+        entry.kind === 'geometry' ||
+        entry.kind === 'pattern' ||
+        entry.kind === 'weather' ||
+        entry.reason === 'gan',
     );
   }
   // Unrendered own record (empty frames / missing current pattern):
@@ -1001,8 +984,7 @@ function snapshotQuadRenderGate(
     (box.maxX <= 0 || box.minX >= dims.width || box.maxY <= 0 || box.minY >= dims.height);
   const unrendered =
     !ownVisual ||
-    (!!quad.rect &&
-      !(quad.rect.right > quad.rect.left && quad.rect.bottom > quad.rect.top)) ||
+    (!!quad.rect && !(quad.rect.right > quad.rect.left && quad.rect.bottom > quad.rect.top)) ||
     (!hasWeatherParticles &&
       !!explicitGeometry &&
       typeof quad.width === 'number' &&
@@ -1051,22 +1033,13 @@ function collectSnapshotReasons(
       (quad.weather.particles === undefined || quad.weather.particles.length > 0);
     if (weatherActive && !gate.alphaZero && !gate.unrendered) out.add('weather');
     const patternActive =
-      !!quad.patternCycle &&
-      quad.patternCycle.count > 1 &&
-      quad.patternCycle.duration > 0;
-    if (
-      patternActive &&
-      !gate.alphaZero &&
-      (!gate.offstage || gate.unrendered)
-    ) {
+      !!quad.patternCycle && quad.patternCycle.count > 1 && quad.patternCycle.duration > 0;
+    if (patternActive && !gate.alphaZero) {
       out.add('patternCycle');
     }
     const gan = quad.gan;
     const ganActive = !!gan && gan.duration > 0 && (gan.loop || gan.elapsed < gan.duration);
-    if (
-      ganActive &&
-      !(gate.offstage && !gate.unrendered)
-    ) {
+    if (ganActive && !(gate.offstage && !gate.unrendered)) {
       out.add('gan');
     }
     if (quad.quake?.active && !gate.alphaZero) out.add('quakes');
@@ -1232,9 +1205,7 @@ function collectRenderedOrderLayers(
   return layers.length > 0 ? layers : undefined;
 }
 
-function sceneIsSnapshot(
-  scene: SiglusContinuousFrameScene,
-): scene is SiglusRenderScene {
+function sceneIsSnapshot(scene: SiglusContinuousFrameScene): scene is SiglusRenderScene {
   return !!scene && typeof scene === 'object' && Array.isArray((scene as SiglusRenderScene).quads);
 }
 
@@ -1271,11 +1242,7 @@ export function siglusSceneContinuousFrameReasons(
       ? (scene as SiglusContinuousFrameContext)
       : undefined;
   if (effectiveContext) {
-    collectContextReasons(
-      effectiveContext,
-      at,
-      reasons,
-    );
+    collectContextReasons(effectiveContext, at, reasons);
   }
   if (sceneContext) {
     const merged: SiglusContinuousFrameContext = {
@@ -1293,9 +1260,7 @@ export function siglusSceneContinuousFrameReasons(
     if (!treeHasRawReasons(object, at, effectiveContext?.ganSequences)) continue;
     try {
       const quad = evaluateSiglusObjectFrame(object, at, {
-        ...(effectiveContext?.ganSequences
-          ? {ganSequences: effectiveContext.ganSequences}
-          : {}),
+        ...(effectiveContext?.ganSequences ? {ganSequences: effectiveContext.ganSequences} : {}),
         ...(typeof width === 'number' && width > 0 ? {width} : {}),
         ...(typeof height === 'number' && height > 0 ? {height} : {}),
       });

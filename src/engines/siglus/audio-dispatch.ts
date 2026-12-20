@@ -598,12 +598,23 @@ export function startSiglusPcmEventRandom(
   // 1.1.141.3 0x5652f0 line 472 -> 0x607130: resets prior event state without fading unrelated SE.
   stopSiglusPcmEvent(state, slot, false);
   if (!entries.length) return;
+  if (state.controller.signal.aborted) return;
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let previousIndex = -1;
+  const abortSignal = state.controller.signal;
+  const onAbort = (): void => {
+    cancelled = true;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+  abortSignal.addEventListener('abort', onAbort, {once: true});
   const cancel = (stopSound = true): void => {
     cancelled = true;
     if (timer !== undefined) clearTimeout(timer);
+    abortSignal.removeEventListener('abort', onAbort);
     if (stopSound) {
       state.audio.stop(pcmchNo >= 0 ? `pcm${pcmchNo}` : 'se', 100);
     }
@@ -624,7 +635,11 @@ export function startSiglusPcmEventRandom(
       entries.map((e) => e.probability),
       previousIndex,
     );
-    if (idx < 0) return;
+    if (idx < 0) {
+      abortSignal.removeEventListener('abort', onAbort);
+      if (state.pcmEvents.get(slot)?.cancel === cancel) state.pcmEvents.delete(slot);
+      return;
+    }
     previousIndex = idx;
     const chosen = entries[idx]!;
     try {
@@ -659,7 +674,13 @@ export function startSiglusPcmEventRandom(
     const clipMs =
       options.addClipDuration && pcmchNo >= 0 ? await state.audio.effectDurationMs(chosen.file) : 0;
     if (cancelled || state.controller.signal.aborted) return;
-    timer = setTimeout(() => void step(), Math.max(16, clipMs + gap));
+    timer = setTimeout(
+      () => {
+        timer = undefined;
+        void step();
+      },
+      Math.max(16, clipMs + gap),
+    );
   };
   void step();
 }
@@ -675,8 +696,17 @@ export function startSiglusPcmEventSequence(
   // Native 0x5652f0 modes 0 (start_oneshot) and 1 (start_loop); line 472 resets prior state without fading SE.
   stopSiglusPcmEvent(state, slot, false);
   if (!entries.length) return;
+  if (state.controller.signal.aborted) return;
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const abortSignal = state.controller.signal;
+  const onAbort = (): void => {
+    cancelled = true;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
   let index = 0;
   const cancel = (stopSound = true): void => {
     cancelled = true;
@@ -684,7 +714,9 @@ export function startSiglusPcmEventSequence(
     if (stopSound) {
       state.audio.stop(pcmchNo >= 0 ? `pcm${pcmchNo}` : 'se', 100);
     }
+    abortSignal.removeEventListener('abort', onAbort);
   };
+  abortSignal.addEventListener('abort', onAbort, {once: true});
   const entry = {
     cancel,
     config: {
@@ -701,6 +733,7 @@ export function startSiglusPcmEventSequence(
     if (index >= entries.length) {
       if (!loop) {
         if (state.pcmEvents.get(slot) === entry) state.pcmEvents.delete(slot);
+        abortSignal.removeEventListener('abort', onAbort);
         return;
       }
       index = 0;
@@ -739,13 +772,21 @@ export function startSiglusPcmEventSequence(
     if (!loop && index >= entries.length) {
       timer = setTimeout(
         () => {
+          timer = undefined;
           if (state.pcmEvents.get(slot) === entry) state.pcmEvents.delete(slot);
+          abortSignal.removeEventListener('abort', onAbort);
         },
         Math.max(16, clipMs + gap),
       );
       return;
     }
-    timer = setTimeout(() => void step(), Math.max(16, clipMs + gap));
+    timer = setTimeout(
+      () => {
+        timer = undefined;
+        void step();
+      },
+      Math.max(16, clipMs + gap),
+    );
   };
   void step();
 }

@@ -123,7 +123,6 @@ export {
 export type {SiglusWebGlLiveStageEffects} from './display-webgl-effects.js';
 export {
   siglusMarkWebGlMasksDirty,
-  siglusWebGlLiveAssetsFor,
   siglusWebGlLiveMaskSources,
   siglusWebGlMaskGraphicFor,
 } from './display-webgl-masks-gan.js';
@@ -134,6 +133,9 @@ export type {
 export {
   SIGLUS_WEBGL_BACKGROUND_NAME,
   siglusIsWebGlOwnedSprite,
+  siglusWebGlLiveSpriteAssets as siglusWebGlLiveAssetsFor,
+  siglusWebGlLiveSpriteAssets,
+  siglusPatternFramesAvailableFor,
   siglusObjectIsTransformedParent,
   siglusStageObjectHasVisualContent,
   siglusIsGlOwnedForHybridBarrier,
@@ -143,6 +145,7 @@ export {
 export type {
   SiglusHybridZOrderEntry,
   SiglusHybridZOrderPartition,
+  SiglusWebGlPatternSpriteAssets,
   SiglusWebGlSceneRenderResult,
 } from './display-webgl-zorder.js';
 export {

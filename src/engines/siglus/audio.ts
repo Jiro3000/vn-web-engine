@@ -189,6 +189,7 @@ export class SiglusAudio {
   private readonly characterSwitches = new Map<number, boolean>();
   private readonly fading = new Map<string, Set<Playing>>();
   private voiceDuckingActive = false;
+  private voiceDuck2Active = false;
   private scriptBgmFade = false;
   private pendingBgmPaused = false;
 
@@ -250,8 +251,15 @@ export class SiglusAudio {
     const saved = root.ownerDocument.defaultView?.localStorage.getItem(settingsKey);
     if (!saved) return;
     try {
-      const {levels, disabled, characters, characterSwitches, mutedCharacters, soundLevels, soundDisabled} =
-        JSON.parse(saved);
+      const {
+        levels,
+        disabled,
+        characters,
+        characterSwitches,
+        mutedCharacters,
+        soundLevels,
+        soundDisabled,
+      } = JSON.parse(saved);
       if (Array.isArray(disabled)) this.disabled.clear();
       for (const kind of mixKinds) {
         const level = levels?.[kind];
@@ -540,8 +548,7 @@ export class SiglusAudio {
         this.syncBgmName();
         return;
       }
-      this.stopActiveChannel('bgm', crossfade);
-      this.playBgmTrack(track, fade, delay);
+      this.playBgmTrack(track, fade, delay, crossfade);
     })();
     this.pendingPromises.set('bgm', job);
     try {
@@ -556,11 +563,11 @@ export class SiglusAudio {
     }
   }
 
-  private playBgmTrack(track: BgmTrack, fade: number, delay: number): void {
+  private playBgmTrack(track: BgmTrack, fade: number, delay: number, crossfade = 0): void {
     this.retainedBgm = undefined;
     this.pendingBgmResume = undefined;
     if ('stream' in track) {
-      this.playBgmStream(track, fade, delay);
+      this.playBgmStream(track, fade, delay, crossfade);
       return;
     }
     const {name, buffer, loop, loopStart, loopEnd, start, sourceRate} = track;
@@ -571,6 +578,7 @@ export class SiglusAudio {
       start,
       fade,
       delay,
+      stopFade: crossfade,
       sourceRate,
       resource: name,
       bgm: track,
@@ -578,13 +586,18 @@ export class SiglusAudio {
     if (!this.closed) this.root.dataset.bgm = name;
   }
 
+  // Native play leaf 0x60dba0 arg4 -> branch-stop 0x612760 (0x60dc3f):
+  // the outgoing BGM keeps its fade-out over `crossfade` while the new
+  // branch opens; `stopFade` must not be cancelled by start()'s hard stop.
   private playBgmStream(
     track: BgmRange & {stream: PcmRangeSource},
     fade: number,
     delay: number,
+    crossfade = 0,
   ): void {
     if (this.closed) return;
-    this.stop('bgm');
+    this.stop('bgm', crossfade);
+    this.retainedBgm = undefined;
     const gain = this.context.createGain();
     const volume = this.playbackVolume('bgm', 'BGM');
     const now = this.context.currentTime;
@@ -867,10 +880,7 @@ export class SiglusAudio {
     const pendingResume = playing.startsAt > this.context.currentTime;
     const {name, loop} = playing.bgm;
     if (loop || pendingResume) {
-      const folded = this.foldBgmStart(
-        playing.bgm,
-        this.context.currentTime - playing.startsAt,
-      );
+      const folded = this.foldBgmStart(playing.bgm, this.context.currentTime - playing.startsAt);
       return {
         name,
         loop,
@@ -1299,8 +1309,7 @@ export class SiglusAudio {
           pendingResume: pendingResume || undefined,
           ...(folded !== prevStart ? {startSec: folded} : {}),
         });
-      }
-      else if (level !== 255) checkpoint.push({channel: Number(key.slice(3)), level});
+      } else if (level !== 255) checkpoint.push({channel: Number(key.slice(3)), level});
     }
     return checkpoint;
   }
@@ -1339,6 +1348,7 @@ export class SiglusAudio {
       start = 0,
       fade = 0,
       delay = 0,
+      stopFade = 0,
       character,
       volumeType,
       applyAllVolume,
@@ -1356,6 +1366,7 @@ export class SiglusAudio {
       start?: number;
       fade?: number;
       delay?: number;
+      stopFade?: number;
       character?: number | readonly number[];
       volumeType?: number;
       applyAllVolume?: boolean;
@@ -1370,7 +1381,10 @@ export class SiglusAudio {
   ): void {
     if (this.closed) return;
     const isDuckSource = channel === 'voice' || Boolean(bgmFadeSource);
-    this.stop(channel, 0, isDuckSource, channel === 'voice');
+    // 0x60dba0/0x60dc3f passes the old-track fade to 0x612760; a zero
+    // stopFade preserves the historical hard-stop path for all other calls.
+    this.stop(channel, channel === 'bgm' ? stopFade : 0, isDuckSource, channel === 'voice');
+    if (channel === 'bgm') this.retainedBgm = undefined;
     const source = this.context.createBufferSource();
     const rate =
       Number.isFinite(playbackRate) && playbackRate > 0
@@ -1798,8 +1812,13 @@ export class SiglusAudio {
 
   private updateVoiceDuckGains(duckingStarted: boolean): void {
     const active = this.isVoiceDucking();
-    if (active === this.voiceDuckingActive) return;
+    // Native gates duck1 (+0x140, script.start_bgm_fade included at
+    // 0x682367..0x6823cc) and duck2 (+0x150, BGMFADE2 voice-only) separately;
+    // ending a voice while scriptBgmFade stays set must still release duck2.
+    const duck2 = this.isVoiceDucking(false);
+    if (active === this.voiceDuckingActive && duck2 === this.voiceDuck2Active) return;
     this.voiceDuckingActive = active;
+    this.voiceDuck2Active = duck2;
     if (this.voiceDuck >= 1) return;
     const fade =
       duckingStarted && active
@@ -1817,7 +1836,9 @@ export class SiglusAudio {
       {gain, kind: playingKind, character, volumeType, applyAllVolume, bgmFadeTarget},
     ] of this.playing) {
       if (kind !== 'ALL' && playingKind !== kind) continue;
-      if (duckFade && playingKind !== 'BGM' && !bgmFadeTarget) continue;
+      // Branch byte +0xed (applyAllVolume, read 0x681e31) and +0xee
+      // (bgmFadeTarget, 0x681e5b) both traverse the duck envelope.
+      if (duckFade && playingKind !== 'BGM' && !bgmFadeTarget && !applyAllVolume) continue;
       const target = this.playbackVolume(
         channel,
         playingKind,
@@ -2020,9 +2041,17 @@ export class SiglusAudio {
     this.fadeEnds.clear();
     this.volumeFadeEnds.clear();
     this.voiceDuckingActive = false;
+    this.voiceDuck2Active = false;
     this.channelLevels.delete('se');
     this.channelLevels.delete('pcm');
-    for (const {source} of this.active) source.stop();
+    for (const {source} of this.active) {
+      try {
+        source.stop();
+      } catch {
+        // Source already ended on a previous teardown pass.
+      }
+    }
+    this.active.clear();
     delete this.root.dataset.bgm;
     delete this.root.dataset.voice;
     delete this.root.dataset.voiceDuration;
@@ -2034,6 +2063,21 @@ export class SiglusAudio {
     this.pendingPlayback.clear();
     this.pendingPromises.clear();
     this.pendingBgm = undefined;
+    this.pendingBgmPaused = false;
+    this.preparedBgm = undefined;
+    this.retainedBgm = undefined;
+    this.pendingBgmResume = undefined;
+    this.pausedChannels.clear();
+    this.pausedBgmTrack = undefined;
+    this.preparedPcm.clear();
+    this.voiceLipCurve = [];
+    this.scriptBgmFade = Boolean(0);
+    this.voiceDuckingActive = false;
+    this.voiceDuck2Active = false;
+    this.playing.clear();
+    this.fading.clear();
+    this.fadeEnds.clear();
+    this.volumeFadeEnds?.clear();
     this.bgmCache.clear();
     this.bgmCacheBytes = 0;
     this.nwaStreams.clear();
@@ -2043,7 +2087,14 @@ export class SiglusAudio {
     this.voiceCache.clear();
     this.effects.clear();
     this.host.dispose();
-    for (const {source} of this.active) source.stop();
+    for (const {source} of this.active) {
+      try {
+        source.stop();
+      } catch {
+        // Source already ended before dispose.
+      }
+    }
+    this.active.clear();
     await this.context.close();
   }
 }

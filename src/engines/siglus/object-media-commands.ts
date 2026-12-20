@@ -87,6 +87,7 @@ export interface SiglusObjectMediaCommandsState {
   decisions?: ReadonlyMap<number, number>;
   mwndBtnTouchEnabled?: boolean;
   buttonActionCountCache?: number;
+  controller?: {signal?: {aborted?: boolean}};
   renderObjects: () => Promise<void>;
   delay: (time?: number, skippable?: boolean, skipImmediately?: boolean) => Promise<number>;
   // Optional SiglusPlayer helper overrides, honored only as OWN properties
@@ -138,9 +139,35 @@ export async function siglusWaitObjectMovie(
   skippable: boolean,
 ): Promise<number> {
   await state.renderObjects();
-  while (movie.playing) {
-    if (await state.delay(16, skippable)) {
-      movie.pause();
+  const signal = state.controller?.signal;
+  for (;;) {
+    if (signal?.aborted) return 0;
+    let playing: boolean;
+    try {
+      playing = movie.playing;
+    } catch {
+      // A corrupt/undecodable OMV reports its failure from the playback
+      // clock (OMV resolver 0x61db90); the wait leaf 0x6036e0 must finish
+      // instead of rejecting and wedging the VM.
+      return 0;
+    }
+    if (!playing) break;
+    let skipped: number;
+    try {
+      skipped = await state.delay(16, skippable);
+    } catch (error) {
+      // Disposal/load abort rejects delay with the abort reason; treat the
+      // interrupted wait as ended instead of surfacing a decoder rejection.
+      if (signal?.aborted || (error as {name?: string} | undefined)?.name === 'AbortError')
+        return 0;
+      throw error;
+    }
+    if (skipped) {
+      try {
+        movie.pause();
+      } catch {
+        // Playback already failed or closed.
+      }
       return 1;
     }
   }
@@ -193,7 +220,29 @@ export function siglusReleaseUnusedObjectMovies(state: SiglusObjectMediaCommands
   visitSiglusMovieObjects(state, (object) => used.add(object.movie!));
   for (const movie of state.objectMovies) {
     if (used.has(movie)) continue;
-    movie.close();
+    try {
+      movie.close();
+    } catch {
+      // A decoder that already failed during teardown must not block the rest
+      // of the sweep (loadSave/init/free release every stale handle).
+    }
+    state.objectMovies.delete(movie);
+  }
+}
+
+/**
+ * Release every tracked object-movie decoder (loadSave replaces all pages;
+ * native free leaf 0x5f5460 releases the +0x15f0 movie handle with the
+ * object resource).
+ */
+export function siglusCloseObjectMovies(state: SiglusObjectMediaCommandsState): void {
+  if (!state.objectMovies?.size) return;
+  for (const movie of [...state.objectMovies]) {
+    try {
+      movie.close();
+    } catch {
+      // Best-effort teardown; the live set is cleared regardless.
+    }
     state.objectMovies.delete(movie);
   }
 }
@@ -657,24 +706,42 @@ export function siglusSetObjectWeatherParams(
 
 /** object.set_movie_pause (125, 0x55c260 sets pause flag +0x26b). */
 export function siglusPauseObjectMovie(object: DrawObject): void {
-  object.movie?.pause();
+  try {
+    object.movie?.pause();
+  } catch {
+    // Failed/closed decoder: pause is a safe no-op.
+  }
 }
 
 /** object.set_movie_resume (126, 0x55c26c clears pause flag +0x26b). */
 export function siglusResumeObjectMovie(object: DrawObject): void {
-  object.movie?.play();
+  try {
+    object.movie?.play();
+  } catch {
+    // Failed/closed decoder: resume is a safe no-op.
+  }
 }
 
 /** object.check_movie (127, 0x55c2e7 -> 0x6036b0). */
 export function siglusObjectMovieActive(object: DrawObject | undefined): number {
-  return Number(object?.movie?.active ?? false);
+  try {
+    return Number(object?.movie?.active ?? false);
+  } catch {
+    // Native check_movie 0x6036b0 / OMV decoder errors make the movie
+    // inactive (0) rather than faulting the VM.
+    return 0;
+  }
 }
 
 /** object.set_movie_seek (137, 0x55c278: dword arg stored at +0x15f8
  * 0x55c284; the ended flag is derived from seek >= duration at
  * 0x55c29a `setge`). */
 export function siglusSeekObjectMovie(object: DrawObject, args: readonly Argument[]): void {
-  object.movie?.seek(argNumber(args, 0) | 0);
+  try {
+    object.movie?.seek(argNumber(args, 0) | 0);
+  } catch {
+    // Failed/closed decoder: seek is a safe no-op.
+  }
 }
 
 /** object.get_movie_time (138, 0x55c2ae: signed `idiv` remainder of the
@@ -682,16 +749,24 @@ export function siglusSeekObjectMovie(object: DrawObject, args: readonly Argumen
 export function siglusObjectMovieTime(object: DrawObject | undefined): number {
   const movie = object?.movie;
   if (!movie) return 0;
-  const duration = movie.duration | 0;
-  if (duration <= 0) return 0;
-  return (movie.rawTime | 0) % duration;
+  try {
+    const duration = movie.duration | 0;
+    if (duration <= 0) return 0;
+    return (movie.rawTime | 0) % duration;
+  } catch {
+    return 0;
+  }
 }
 
 /** object.set_movie_end_loop (171, 0x55c31b clears loop byte +0x110 at
  * 0x55c32b). */
 export function siglusEndObjectMovieLoop(object: DrawObject): void {
   if (!object.movie) return;
-  object.movie.endLoop();
+  try {
+    object.movie.endLoop();
+  } catch {
+    // Failed/closed decoder: keep the metadata toggle below.
+  }
   if (object.movieMeta) object.movieMeta.loop = false;
 }
 

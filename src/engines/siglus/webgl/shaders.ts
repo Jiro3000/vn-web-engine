@@ -98,6 +98,12 @@
  *   (display-object-render.ts filter assembly); the oracle/GLSL order
  *   below (vertex -> stage A -> stage B -> tonecurve -> mask alpha)
  *   mirrors that established order.
+ * - Wave 3 audit re-verified the full chain against the HLSL strings
+ *   (0xa83fa0 / 0xa840c0 / 0xa84148): unclamped float stages with alpha
+ *   reset at both stages, mono mix before the tonecurve LUT, then mask
+ *   luminance*alpha, unpremultiply/coverage-multiply and alpha test.
+ *   Straight-alpha uploads and the FBO unpremultiply resolve keep scaled
+ *   transparent edges and additive glow overlays free of dark halos.
  */
 import type {SiglusToneCurve} from '../../../formats/siglus/tonecurve.js';
 import {

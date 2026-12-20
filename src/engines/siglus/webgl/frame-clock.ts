@@ -84,7 +84,17 @@
  * with the native quadratic easings and truncated to integers (the DOM
  * path interpolates CSS floats and can differ by <1 game pixel);
  * pattern channel 90 uses the native interpolated intEvent current
- * instead of the DOM discrete step sequence; and the transparency
+ * computed by the intEvent evaluator leaf 0x5d3d40 (mode-0 finish gate
+ * `mov dword ptr [ecx+0x20], -1` at 0x5d3d70, loop `idiv` at 0x5d3d8c,
+ * turn period doubling/reflection at 0x5d3d97..0x5d3da7, easing field
+ * +0x24 read at 0x5d3da9 and `cvttsd2si` truncations at 0x5d3de4/
+ * 0x5d3e29/0x5d3e6b; patno base/current field +0x374 is written by
+ * the patno setter 0x5ff2c0) instead of the DOM discrete step sequence;
+ * pattern-cycle and ch:90 cuts both resolve the selected `Graphic`
+ * from `object.frames` on the unified timestamp, so the quad bounds,
+ * pivot and source-clip UVs come from that cut's
+ * `x/y/width/height/centerX/centerY` and a negative/out-of-range or
+ * missing cut contributes no geometry (hidden); and the transparency
  * chain truncates by 255 at every rep level like 0x5feb3f instead of
  * multiplying float opacity factors.
  */
@@ -94,6 +104,7 @@ import {
   evalObjectIntEvent,
   objectGanElapsed,
   type DrawObject,
+  type Graphic,
   type ObjectIntEvent,
 } from '../object-events.js';
 import {siglusTruncateInt32} from '../math.js';
@@ -239,6 +250,64 @@ function eventElapsed(event: {started: number; savedElapsed?: number}, now: numb
 function evalIntEvent(event: ObjectIntEvent, now: number): number | undefined {
   if (event.savedElapsed === undefined) return evalObjectIntEvent(event, now);
   return evalObjectIntEvent({...event, started: now - event.savedElapsed}, now);
+}
+
+/**
+ * Active cut index of a `patternCycle` at `now`: elapsed is the
+ * anchored clock (`started` or frozen `savedElapsed` from staged
+ * restores), each cut occupies `duration / count` ms, and the index is
+ * clamped to `[0, count - 1]`. A nonpositive count or duration falls
+ * back to the object's base `pattern` (the idle/settled form).
+ */
+export function siglusPatternCycleIndex(
+  cycle: NonNullable<DrawObject['patternCycle']>,
+  basePattern: number,
+  now: number,
+): {index: number; elapsed: number} {
+  const elapsed = eventElapsed(cycle, now);
+  const index =
+    cycle.count > 0 && cycle.duration > 0
+      ? Math.min(
+          cycle.count - 1,
+          Math.floor(((elapsed % cycle.duration) / cycle.duration) * cycle.count),
+        )
+      : basePattern;
+  return {index, elapsed};
+}
+
+/**
+ * Resolved pattern state at `now`: `patternCycle` wins over a `ch:90`
+ * intEvent, whose native evaluator current (0x5d3d40) is read through
+ * the unified timestamp including delay, mode 0/1/2, easing and the
+ * patno base fallback. Negative cuts and out-of-range cuts resolve to
+ * `undefined` through `siglusPatternCutGraphic`, so the quad hides
+ * exactly like a missing pattern.
+ */
+export function siglusEvaluatePatternState(
+  object: DrawObject,
+  now: number,
+): {pattern: number; patternCycle?: SiglusRenderQuad['patternCycle']} {
+  let pattern = object.pattern;
+  let patternCycle: SiglusRenderQuad['patternCycle'];
+  if (object.patternCycle) {
+    const cycle = object.patternCycle;
+    const evaluated = siglusPatternCycleIndex(cycle, pattern, now);
+    pattern = evaluated.index;
+    patternCycle = {
+      count: cycle.count,
+      duration: cycle.duration,
+      elapsed: evaluated.elapsed,
+      index: evaluated.index,
+    };
+  } else if (object.intEvents?.has('ch:90')) {
+    pattern = channelValue(object, 'ch:90', pattern, now);
+  }
+  return {pattern, ...(patternCycle ? {patternCycle} : {})};
+}
+
+/** Selected `Graphic` cut for a resolved pattern, or undefined when hidden/missing. */
+export function siglusPatternCutGraphic(object: DrawObject, pattern: number): Graphic | undefined {
+  return pattern >= 0 && pattern < object.frames.length ? object.frames[pattern] : undefined;
 }
 
 function channelValue(object: DrawObject, key: string, base: number, now: number): number {
@@ -1033,23 +1102,9 @@ function evalObjectLocal(
     now,
   );
 
-  let pattern = object.pattern;
-  let patternCycle: SiglusRenderQuad['patternCycle'];
-  if (object.patternCycle) {
-    const cycle = object.patternCycle;
-    const elapsed = eventElapsed(cycle, now);
-    const index =
-      cycle.count > 0 && cycle.duration > 0
-        ? Math.min(
-            cycle.count - 1,
-            Math.floor(((elapsed % cycle.duration) / cycle.duration) * cycle.count),
-          )
-        : pattern;
-    pattern = index;
-    patternCycle = {count: cycle.count, duration: cycle.duration, elapsed, index};
-  } else if (object.intEvents?.has('ch:90')) {
-    pattern = channelValue(object, 'ch:90', pattern, now);
-  }
+  const patternState = siglusEvaluatePatternState(object, now);
+  let pattern = patternState.pattern;
+  const patternCycle = patternState.patternCycle;
 
   let gan: SiglusRenderGan | undefined;
   let ganFrame: GanFrame | undefined;
@@ -1078,7 +1133,7 @@ function evalObjectLocal(
   const {quake, zoomCenterOffset} = evaluateQuakes(context.quakes ?? [], now);
   const effect = evalQuadEffect(object, now, context);
 
-  const frame = pattern >= 0 && pattern < object.frames.length ? object.frames[pattern] : undefined;
+  const frame = siglusPatternCutGraphic(object, pattern);
   const geometry = frame
     ? quadGeometry({
         object,

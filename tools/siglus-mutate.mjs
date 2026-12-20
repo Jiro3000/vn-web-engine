@@ -12006,7 +12006,7 @@ export const MUTATION_CATALOG = [
     description:
       'Reset gap byte scriptFlag96 (+0x495/+0x48f) on load instead of leaving the live byte untouched',
     target:
-      'if (save.controls?.scriptFlag96 !== undefined)\n    state.scriptFlag96 = save.controls.scriptFlag96;',
+      'if (save.controls?.scriptFlag96 !== undefined) state.scriptFlag96 = save.controls.scriptFlag96;',
     replacement: 'state.scriptFlag96 = save.controls?.scriptFlag96 ?? false;',
   },
   {
@@ -12016,7 +12016,7 @@ export const MUTATION_CATALOG = [
     description:
       'Reset gap byte scriptFlag68 (+0x49d) on load instead of leaving the live byte untouched',
     target:
-      'if (save.controls?.scriptFlag68 !== undefined)\n    state.scriptFlag68 = save.controls.scriptFlag68;',
+      'if (save.controls?.scriptFlag68 !== undefined) state.scriptFlag68 = save.controls.scriptFlag68;',
     replacement: 'state.scriptFlag68 = save.controls?.scriptFlag68 ?? false;',
   },
   {
@@ -12026,7 +12026,7 @@ export const MUTATION_CATALOG = [
     description:
       'Reset gap byte scriptFlag69 (+0x49e) on load instead of leaving the live byte untouched',
     target:
-      'if (save.controls?.scriptFlag69 !== undefined)\n    state.scriptFlag69 = save.controls.scriptFlag69;',
+      'if (save.controls?.scriptFlag69 !== undefined) state.scriptFlag69 = save.controls.scriptFlag69;',
     replacement: 'state.scriptFlag69 = save.controls?.scriptFlag69 ?? false;',
   },
   {
@@ -12036,7 +12036,7 @@ export const MUTATION_CATALOG = [
     description:
       'Reset gap byte scriptFlag70 (+0x49f) on load instead of leaving the live byte untouched',
     target:
-      'if (save.controls?.scriptFlag70 !== undefined)\n    state.scriptFlag70 = save.controls.scriptFlag70;',
+      'if (save.controls?.scriptFlag70 !== undefined) state.scriptFlag70 = save.controls.scriptFlag70;',
     replacement: 'state.scriptFlag70 = save.controls?.scriptFlag70 ?? false;',
   },
   {
@@ -12710,8 +12710,8 @@ export const MUTATION_CATALOG = [
     area: 'player/excall-isolation',
     description:
       'Serialize 65.* stage effects into the story checkpoint taken inside the system menu (outside the story slot, disc-124)',
-    target: "    ([key]) => !key.startsWith('65.'),",
-    replacement: '    () => true,',
+    target: "[...state.stageEffects].filter(([key]) => !key.startsWith('65.'));",
+    replacement: '[...state.stageEffects].filter(() => true);',
   },
   {
     id: 'excalliso.capture-keeps-effect-events',

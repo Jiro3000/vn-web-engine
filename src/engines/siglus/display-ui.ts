@@ -887,6 +887,13 @@ export function siglusHistorySliderTop(
   return scrollLimit > 0 ? (scrollTop / scrollLimit) * travel : travel;
 }
 
+/** Native history scroll offset clamp: scrollTop stays inside [0, limit]. */
+export function siglusClampHistoryScroll(scrollTop: number, scrollLimit: number): number {
+  const limit = Number.isFinite(scrollLimit) ? Math.max(0, scrollLimit) : 0;
+  const value = Number.isFinite(scrollTop) ? scrollTop : 0;
+  return Math.max(0, Math.min(limit, value));
+}
+
 export async function siglusShowHistory(
   state: SiglusDisplayUiState,
   entries: readonly SiglusHistoryEntry[],
@@ -1085,15 +1092,22 @@ export async function siglusShowHistory(
       name.style.cssText = msgBackInsertNl ? `margin-left:${textLeft}px` : '';
       name.textContent = entry.name;
     }
+    const contentWidth = Math.max(0, scrollWidth - textLeft);
+    const rawLines = layoutSiglusHistoryLines(entry.text, contentWidth, fontSize, letterSpace);
+    const lines = rawLines.map((line) =>
+      line.pieces.length && line.pieces.every((piece) => piece.image) ? {...line, indent: 0} : line,
+    );
+    const entryPieces = lines.flatMap((line) => line.pieces);
+    const imageOnlyEntry = entryPieces.length > 0 && entryPieces.every((piece) => piece.image);
     const body = document.createElement('div');
     body.dataset.siglusHistoryText = '';
-    body.style.cssText = `position:relative;margin-left:${textLeft}px;min-height:${fontSize + lineSpace!}px`;
+    body.style.cssText = `position:relative;margin-left:${textLeft}px;min-height:${imageOnlyEntry ? 0 : fontSize + lineSpace!}px`;
     if (name && !msgBackInsertNl) body.append(name);
-    const contentWidth = Math.max(0, scrollWidth - textLeft);
-    for (const line of layoutSiglusHistoryLines(entry.text, contentWidth, fontSize, letterSpace)) {
+    for (const line of lines) {
+      const imageOnlyLine = line.pieces.length > 0 && line.pieces.every((piece) => piece.image);
       const lineNode = document.createElement('div');
       lineNode.dataset.siglusHistoryLine = '';
-      lineNode.style.cssText = `position:relative;white-space:pre-wrap;overflow-wrap:anywhere${line.indent > 0 ? `;margin-left:${line.indent}px` : ''}`;
+      lineNode.style.cssText = `position:relative;white-space:pre-wrap;overflow-wrap:anywhere${line.indent > 0 ? `;margin-left:${line.indent}px` : ''}${imageOnlyLine ? ';line-height:0' : ''}`;
       for (const {text, ruby, image, imageX} of line.pieces) {
         if (image) {
           // Native backlog image entry (0x680ee0): drawn graphic, not text.
@@ -1108,10 +1122,15 @@ export async function siglusShowHistory(
             imageNode.style.position = 'relative';
             imageNode.style.left = '0px';
             imageNode.style.top = '0px';
+            // Keep image rows from growing a text descender gap or an
+            // empty-line box: the graphic itself supplies the row height.
+            imageNode.style.display = 'inline-block';
+            imageNode.style.verticalAlign = 'top';
             if (imageX) imageNode.style.marginLeft = `${imageX}px`;
             lineNode.append(imageNode);
             continue;
           }
+          if (!text) continue;
         }
         if (!ruby) lineNode.append(text);
         else {
@@ -1166,8 +1185,25 @@ export async function siglusShowHistory(
     }
     scroll.append(row);
   }
-  const step = (direction: number) => scroll.scrollBy(0, direction * (fontSize + lineSpace!));
   let syncSlider: (() => void) | undefined;
+  const scrollLimit = () => scroll.scrollHeight - scroll.clientHeight;
+  const clampScrollTop = (value: number) => siglusClampHistoryScroll(value, scrollLimit());
+  const setScrollTop = (value: number) => {
+    scroll.scrollTop = clampScrollTop(value);
+    syncSlider?.();
+  };
+  // Keep the native ScrollBy call path for keyboard/wheel step navigation
+  // while explicitly clamping the resulting offset (the browser clamps
+  // scrollTop already, but plain-object test doubles and mixed-size
+  // histories still need the deterministic bound).
+  const applyScrollDelta = (delta: number) => {
+    const before = scroll.scrollTop;
+    const target = clampScrollTop(before + delta);
+    if (typeof scroll.scrollBy === 'function') scroll.scrollBy(0, delta);
+    if (scroll.scrollTop !== target) scroll.scrollTop = target;
+    syncSlider?.();
+  };
+  const step = (direction: number) => applyScrollDelta(direction * (fontSize + lineSpace!));
   const sliderFile = quoted('MSGBK_ITEM.SLIDER.FILE');
   if (sliderFile && files.has(`g00/${sliderFile.toLowerCase()}.g00`)) {
     const [sx, from, to] = numbers('MSGBK_ITEM.SLIDER.POS', [0, 0, 0]);
@@ -1220,16 +1256,19 @@ export async function siglusShowHistory(
       const limit = scroll.scrollHeight - scroll.clientHeight;
       // Native MSGBK slider bounds thumb inside [from, to] (bottom edge at `to`,
       // never overlapping MSG_DOWN_BTN) and rests at bottom for newest entries.
-      icon.style.top = `${siglusHistorySliderTop(scroll.scrollTop, limit, travel)}px`;
+      const top = clampScrollTop(scroll.scrollTop);
+      icon.style.top = `${siglusHistorySliderTop(top, limit, travel)}px`;
     };
     syncSlider = update;
     const move = (event: PointerEvent) => {
       if (!track.hasPointerCapture(event.pointerId)) return;
       const bounds = track.getBoundingClientRect();
-      const position = (event.clientY - bounds.top) / bounds.height;
-      scroll.scrollTop =
-        ((position * trackHeight - thumb.height / 2) / Math.max(1, travel)) *
-        (scroll.scrollHeight - scroll.clientHeight);
+      const raw = bounds.height > 0 ? (event.clientY - bounds.top) / bounds.height : 0;
+      const position = Math.max(0, Math.min(1, raw));
+      const limit = scroll.scrollHeight - scroll.clientHeight;
+      const next = ((position * trackHeight - thumb.height / 2) / Math.max(1, travel)) * limit;
+      scroll.scrollTop = clampScrollTop(next);
+      update();
     };
     track.onpointerdown = (event) => {
       event.stopPropagation();
@@ -1269,26 +1308,45 @@ export async function siglusShowHistory(
         event.stopPropagation();
         finish();
       } else if (event.key === 'PageUp') {
-        event.preventDefault();
-        event.stopPropagation();
-        scroll.scrollBy(0, -scroll.clientHeight);
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        applyScrollDelta(-(scroll.clientHeight || scroll.scrollHeight || fontSize + lineSpace!));
       } else if (event.key === 'PageDown') {
-        event.preventDefault();
-        event.stopPropagation();
-        scroll.scrollBy(0, scroll.clientHeight);
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        applyScrollDelta(scroll.clientHeight || scroll.scrollHeight || fontSize + lineSpace!);
       } else if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        event.stopPropagation();
+        event.preventDefault?.();
+        event.stopPropagation?.();
         step(-1);
       } else if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        event.stopPropagation();
+        event.preventDefault?.();
+        event.stopPropagation?.();
         step(1);
+      } else if (event.key === 'Home') {
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        setScrollTop(0);
+      } else if (event.key === 'End') {
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        setScrollTop(scrollLimit());
       }
     };
     overlay.onpointerdown = (event) => event.stopPropagation();
     overlay.onclick = (event) => event.stopPropagation();
-    overlay.onwheel = (event) => event.stopPropagation();
+    overlay.onwheel = (event) => {
+      event.stopPropagation?.();
+      event.preventDefault?.();
+      const line = fontSize + lineSpace!;
+      const unit =
+        event.deltaMode === 1
+          ? line
+          : event.deltaMode === 2
+            ? scroll.clientHeight || scroll.scrollHeight || line
+            : 1;
+      setScrollTop(scroll.scrollTop + (event.deltaY ?? 0) * unit);
+    };
     overlay.oncontextmenu = (event) => {
       if (!state.stage?.ownerDocument?.getSelection?.()?.isCollapsed) return;
       event.preventDefault();
@@ -1313,7 +1371,7 @@ export async function siglusShowHistory(
     }
     overlay.focus({preventScroll: true});
     if (focusedRow) focusedRow.scrollIntoView({block: 'center'});
-    else scroll.scrollTop = scroll.scrollHeight;
+    else setScrollTop(scroll.scrollHeight);
     syncSlider?.();
   }).finally(() => setSystemInputOf(state, false));
 }

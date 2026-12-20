@@ -27,6 +27,8 @@ import {evaluateSiglusQuakeFrame} from './webgl/frame-clock.js';
 import type {SiglusFrameQuakeSpec} from './webgl/types.js';
 import {
   SIGLUS_WIPE_IDENTITY_QUAKE,
+  evaluateSiglusNativeQuakeFrame,
+  siglusQuakeSpecExpiredAt,
   siglusWipeQuakeUvUniforms,
   type SiglusWipeQuakeUniforms,
 } from './webgl/wipes.js';
@@ -289,21 +291,28 @@ export function siglusResolveWebGlLiveQuakes(
       unsupported = true;
     }
   }
+  // Native calc 0x60a3a0 gates at 0x60a3f4/0x60a3f6 and 0x60a9b3 reset
+  // expired finite/ending specs through init leaf 0x60a1e0: drop them so
+  // they contribute identity (0, 0, 1000) to the quake uniforms and the
+  // frame-clock scene instead of holding a stale waveform sample.
+  const liveSpecs = Number.isFinite(now)
+    ? specs.filter((spec) => !siglusQuakeSpecExpiredAt(spec, now))
+    : specs;
   let quake = SIGLUS_WEBGL_IDENTITY_LIVE_QUAKE;
-  if (specs.length && Number.isFinite(now)) {
+  if (liveSpecs.length && Number.isFinite(now)) {
     try {
-      quake = evaluateSiglusQuakeFrame(specs, now);
+      quake = evaluateSiglusNativeQuakeFrame(liveSpecs, now);
     } catch {
       unsupported = true;
       quake = SIGLUS_WEBGL_IDENTITY_LIVE_QUAKE;
     }
   }
   return Object.freeze({
-    specs: Object.freeze(specs),
+    specs: Object.freeze(liveSpecs),
     hasUnsupportedQuake: unsupported,
     hasQuake,
     quake,
-    zoomCenterOffset: Object.freeze(liveQuakeZoomCenterOffset(specs, now)),
+    zoomCenterOffset: Object.freeze(liveQuakeZoomCenterOffset(liveSpecs, now)),
   });
 }
 

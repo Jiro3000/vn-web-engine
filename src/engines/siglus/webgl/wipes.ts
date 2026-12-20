@@ -105,7 +105,11 @@ import {
   type CustomMaskWipe,
   type FanWipe,
 } from '../wipe.js';
-import {evaluateSiglusQuakeFrame} from './frame-clock.js';
+import {
+  siglusQuakeDecayFactor,
+  siglusVecQuakeDisplacement,
+  siglusZoomQuakePermille,
+} from '../display-quake.js';
 import {siglusFloatToByte, type SiglusByte4} from './shaders.js';
 import type {SiglusFrameQuakeSpec, SiglusRenderQuake} from './types.js';
 import type {SiglusContextEventTarget} from './texture-cache.js';
@@ -158,8 +162,20 @@ export const SIGLUS_WIPE_VA = Object.freeze({
   type200Scroll: 0x62a360,
   type200ScrollCore: 0x62a550,
   type210Shutter: 0x62b5f0,
+  /** Shutter family handler 0x62b5f0: geometry 0x62b730, 210/211 anchor
+   * helper 0x62bac0 (12-way anchor jump 0x62bd78, alpha lerp 0x62dab0),
+   * 212..215 vertex/UV builder 0x62bdb0 (UV mode jump 0x62c510; type 215
+   * sub-rect projection 0x62bf11..0x62c0dd and option alpha 0x62be32). */
+  shutterGeometry: 0x62b730,
+  shutterAnchor: 0x62bac0,
+  shutterAnchorJump: 0x62bd78,
+  shutterAlphaLerp: 0x62dab0,
+  shutterVertexBuilder: 0x62bdb0,
+  shutterUvModeJump: 0x62c510,
   type220Wave: 0x629ce0,
   type221Wave: 0x629f70,
+  /** Wave parameter helper 0x62a200 (opt0 axis, opt1 >= 1, opt4 reverse). */
+  waveParams: 0x62a200,
   type230Blind: 0x62d140,
   type230BlindCore: 0x62d420,
   type240Split: 0x62c540,
@@ -203,10 +219,10 @@ export const SIGLUS_WIPE_CONSTANTS = Object.freeze({
  * additional native generator the CPU path supports.
  */
 export const SIGLUS_WIPE_PROCEDURAL_TYPES = Object.freeze([
-  5, 10, 11, 20, 21, 22, 30, 31, 32, 40, 41, 42, 43, 44, 50, 60, 61, 62, 63, 64, 65, 66, 67, 68,
-  69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 90, 91, 92, 93, 100, 101, 102, 110,
-  111, 120, 121, 122, 130, 131, 132, 140, 141, 142, 150, 151, 152, 200, 214, 220, 221, 230, 231,
-  240, 241, 242, 243, 300, 301,
+  5, 10, 11, 20, 21, 22, 30, 31, 32, 40, 41, 42, 43, 44, 50, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69,
+  70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 90, 91, 92, 93, 100, 101, 102, 110, 111,
+  120, 121, 122, 130, 131, 132, 140, 141, 142, 150, 151, 152, 200, 210, 211, 212, 213, 214, 215,
+  220, 221, 230, 231, 240, 241, 242, 243, 300, 301,
 ] as const);
 
 /**
@@ -218,12 +234,16 @@ export const SIGLUS_WIPE_NATIVE_MODES = Object.freeze({
   crossfade: Object.freeze([0]),
   instant: Object.freeze([1, 2]),
   direction: Object.freeze([100, 110]),
-  origin: Object.freeze([60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79]),
+  origin: Object.freeze([
+    60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
+  ]),
   split: Object.freeze([121, 122, 141, 142, 230, 231, 240, 241, 242, 243]),
   mosaic: Object.freeze([10, 11]),
   shutter: Object.freeze([210, 211, 212, 213, 214, 215]),
   blind: Object.freeze([102, 150, 151, 152]),
-  fan: Object.freeze([60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79]),
+  fan: Object.freeze([
+    60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
+  ]),
   mask: Object.freeze([900, 901]),
   zoom: Object.freeze([50]),
   scroll: Object.freeze([200, 300, 301]),
@@ -727,6 +747,133 @@ export function siglusQuakeSampleUv(
     cu! + (uv[0]! - cu! - ou!) / uniforms.zoom,
     cv! + (uv[1]! - cv! - ov!) / uniforms.zoom,
   ] as const);
+}
+
+/**
+ * Native calc 0x60a3a0 expiration guard for one frame-clock quake
+ * spec. The calc leaf's finite-total gate (`sub eax, ecx` / `jns` at
+ * 0x60a3f4/0x60a3f6) and the end-leaf gate (`end_elapsed -
+ * end_duration` / `jns` at 0x60a9b3..0x60a9b7) both jump to the init
+ * leaf 0x60a1e0, which resets outputs to (0, 0, 1000) and type -1, so
+ * an expired spec contributes nothing instead of holding its last
+ * waveform sample. A nonpositive period takes the reset gate at
+ * 0x60a3bf (`test edi, edi` / `jle` at 0x60a3bf..0x60a3c1).
+ */
+export function siglusQuakeSpecExpiredAt(spec: SiglusFrameQuakeSpec, now: number): boolean {
+  if (!spec || typeof spec !== 'object') return true;
+  if (!Number.isFinite(now)) return false;
+  const baseElapsed = spec.savedElapsed ?? Math.max(0, Math.trunc(now - spec.started));
+  const endDuration = spec.endDuration ?? 0;
+  const hasEnding = endDuration > 0 && spec.endStarted !== undefined;
+  let rawElapsed = baseElapsed;
+  if (hasEnding) {
+    const endElapsed = Math.max(0, Math.trunc(now - (spec.endStarted as number)));
+    if (endElapsed >= endDuration) return true;
+    rawElapsed = (spec.endBaseElapsed ?? 0) + endElapsed;
+  }
+  if (spec.type === 'steps') {
+    const total = (spec.steps ?? []).reduce((sum, [, , ms]) => sum + Math.max(0, ms), 0);
+    return !(total > 0) || rawElapsed >= total;
+  }
+  const period = spec.period | 0;
+  if (!(period > 0)) return true;
+  const cycles = spec.cycles | 0;
+  const decayCycles = spec.decayCycles | 0;
+  const infinite = cycles === 0 && decayCycles === 0;
+  if (infinite) return false;
+  const total = Math.imul((cycles + decayCycles) | 0, period);
+  return rawElapsed >= total;
+}
+
+/**
+ * Native-accurate quake frame evaluation for the presenter/resolver
+ * (0x60a3a0). Mirrors `evaluateSiglusQuakeFrame`, with the calc leaf's
+ * exact rounding and end-time gates:
+ * - expired finite totals / finished endings skip the spec (the init
+ *   leaf 0x60a1e0 resets outputs to 0,0,1000);
+ * - zoom decay at 0x60a961..0x60a988 multiplies `(permille - 1000)` by
+ *   the decay factor in double, adds 1000.0, then truncates once via
+ *   `cvttsd2si`;
+ * - the ending stage at 0x60ab2a..0x60ab49 likewise adds 1000.0
+ *   before `cvttsd2si` (not truncating the delta before the add).
+ */
+export function evaluateSiglusNativeQuakeFrame(
+  specs: readonly SiglusFrameQuakeSpec[],
+  now: number,
+): SiglusRenderQuake {
+  if (!Number.isFinite(now)) {
+    throw new TypeError('Siglus frame clock timestamp must be a finite number');
+  }
+  let dx = 0;
+  let dy = 0;
+  let zoomPermille = 1000;
+  let zoomSeen = false;
+  let active = false;
+  for (const spec of specs) {
+    const baseElapsed = spec.savedElapsed ?? Math.max(0, Math.trunc(now - spec.started));
+    const endDuration = spec.endDuration ?? 0;
+    const hasEnding = endDuration > 0 && spec.endStarted !== undefined;
+    let rawElapsed = baseElapsed;
+    let factor = 1;
+    if (hasEnding) {
+      const endElapsed = Math.max(0, Math.trunc(now - (spec.endStarted as number)));
+      if (endElapsed >= endDuration) continue;
+      factor = 1 - Math.min(1, endElapsed / endDuration);
+      rawElapsed = (spec.endBaseElapsed ?? 0) + endElapsed;
+    }
+    if (spec.type === 'steps') {
+      const steps = spec.steps ?? [];
+      const total = steps.reduce((sum, [, , ms]) => sum + Math.max(0, ms), 0);
+      if (!(total > 0) || rawElapsed >= total) continue;
+      let cursor = 0;
+      for (const [stepX, stepY, ms] of steps) {
+        if (ms <= 0) continue;
+        if (rawElapsed < cursor + ms) {
+          dx += Math.trunc(stepX * factor) || 0;
+          dy += Math.trunc(stepY * factor) || 0;
+          active = true;
+          break;
+        }
+        cursor += ms;
+      }
+      continue;
+    }
+    const period = spec.period | 0;
+    if (!(period > 0)) continue;
+    const cycles = spec.cycles | 0;
+    const decayCycles = spec.decayCycles | 0;
+    const infinite = cycles === 0 && decayCycles === 0;
+    const total = Math.imul((cycles + decayCycles) | 0, period);
+    // 0x60a3f1 imul total + 0x60a3f4/f6 jns init: past a finite total the
+    // native struct is reset, never left on its last waveform value.
+    if (!infinite && rawElapsed >= total) continue;
+    if (hasEnding) active = true;
+    if (spec.type === 2) {
+      const raw = siglusZoomQuakePermille(period, 0, 0, spec.power | 0)(rawElapsed);
+      const decayFactor = siglusQuakeDecayFactor(rawElapsed, cycles, decayCycles, period, infinite);
+      const decayed = decayFactor === 1 ? raw : Math.trunc((raw - 1000) * decayFactor + 1000);
+      const adjusted = hasEnding ? Math.trunc((decayed - 1000) * factor + 1000) : decayed;
+      if (!zoomSeen) {
+        zoomSeen = true;
+        zoomPermille = adjusted;
+      }
+      active = true;
+      continue;
+    }
+    const centered = spec.type === 1 || Boolean(spec.centered);
+    const displacement = siglusVecQuakeDisplacement(
+      period,
+      cycles,
+      decayCycles,
+      spec.power | 0,
+      spec.direction ?? [1, 0],
+      centered,
+    )(rawElapsed);
+    dx += hasEnding ? Math.trunc(displacement[0]! * factor) || 0 : displacement[0]!;
+    dy += hasEnding ? Math.trunc(displacement[1]! * factor) || 0 : displacement[1]!;
+    active = true;
+  }
+  return {dx, dy, zoomPermille, active};
 }
 
 /** One uploaded texture the presenter can sample. */
@@ -1285,7 +1432,7 @@ export class SiglusWebGl2WipePresenter {
       throw new TypeError('Siglus wipe frame input must be an object');
     }
     const state = siglusWipeStateAt(input.clock, input.now);
-    const quake = evaluateSiglusQuakeFrame(input.quakes ?? [], input.now);
+    const quake = evaluateSiglusNativeQuakeFrame(input.quakes ?? [], input.now);
     const quakeUniforms = siglusWipeQuakeUvUniforms(
       quake,
       {width: input.width, height: input.height},
@@ -1481,13 +1628,7 @@ export class SiglusWebGl2WipePresenter {
           gl.UNSIGNED_BYTE,
           null,
         );
-        gl.framebufferTexture2D(
-          gl.FRAMEBUFFER,
-          gl.COLOR_ATTACHMENT0,
-          gl.TEXTURE_2D,
-          texture,
-          0,
-        );
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
         const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         if (status !== gl.FRAMEBUFFER_COMPLETE) {

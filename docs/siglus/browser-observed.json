@@ -1,6 +1,6 @@
 {
   "schema": "siglus-browser-observed/v1",
-  "generatedAt": "2026-11-27T19:45:34.907Z",
+  "generatedAt": "2026-12-20T06:16:29.849Z",
   "runs": {
     "anemoi:systems": {
       "game": "anemoi",
@@ -201,6 +201,96 @@
       "commandsCount": 170,
       "propertiesCount": 95,
       "gameexeCount": 91
+    },
+    "anemoi:wave3-playthrough": {
+      "game": "anemoi",
+      "mode": "wave3-playthrough",
+      "recordedAt": "2026-12-20T06:06:45.988Z",
+      "commandsCount": 326,
+      "propertiesCount": 132,
+      "gameexeCount": 212,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "warnings": 0,
+      "unhandledCommands": 0,
+      "unhandledProperties": 0,
+      "webgl2": true,
+      "canvasNonEmpty": true,
+      "storyLines": 20,
+      "choicesTaken": 0,
+      "scenesVisited": 47
+    },
+    "hoshiori-pe:wave3-playthrough": {
+      "game": "hoshiori-pe",
+      "mode": "wave3-playthrough",
+      "recordedAt": "2026-12-20T06:14:04.846Z",
+      "commandsCount": 159,
+      "propertiesCount": 48,
+      "gameexeCount": 207,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "warnings": 0,
+      "unhandledCommands": 0,
+      "unhandledProperties": 0,
+      "webgl2": true,
+      "canvasNonEmpty": true,
+      "storyLines": 20,
+      "choicesTaken": 0,
+      "scenesVisited": 23
+    },
+    "hoshiori-rikka:wave3-playthrough": {
+      "game": "hoshiori-rikka",
+      "mode": "wave3-playthrough",
+      "recordedAt": "2026-12-20T06:14:59.452Z",
+      "commandsCount": 176,
+      "propertiesCount": 57,
+      "gameexeCount": 220,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "warnings": 0,
+      "unhandledCommands": 0,
+      "unhandledProperties": 0,
+      "webgl2": true,
+      "canvasNonEmpty": true,
+      "storyLines": 20,
+      "choicesTaken": 0,
+      "scenesVisited": 24
+    },
+    "ginharu:wave3-playthrough": {
+      "game": "ginharu",
+      "mode": "wave3-playthrough",
+      "recordedAt": "2026-12-20T06:15:42.314Z",
+      "commandsCount": 179,
+      "propertiesCount": 54,
+      "gameexeCount": 227,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "warnings": 0,
+      "unhandledCommands": 0,
+      "unhandledProperties": 0,
+      "webgl2": true,
+      "canvasNonEmpty": true,
+      "storyLines": 20,
+      "choicesTaken": 0,
+      "scenesVisited": 29
+    },
+    "tsukikana:wave3-playthrough": {
+      "game": "tsukikana",
+      "mode": "wave3-playthrough",
+      "recordedAt": "2026-12-20T06:16:29.849Z",
+      "commandsCount": 183,
+      "propertiesCount": 55,
+      "gameexeCount": 206,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "warnings": 0,
+      "unhandledCommands": 0,
+      "unhandledProperties": 0,
+      "webgl2": true,
+      "canvasNonEmpty": true,
+      "storyLines": 20,
+      "choicesTaken": 0,
+      "scenesVisited": 28
     }
   },
   "commands": {
@@ -1073,6 +1163,8 @@
     "39.5": [
       "anemoi",
       "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
       "ssr",
       "tsukikana"
     ],
@@ -1233,7 +1325,8 @@
     ],
     "63.124": [
       "anemoi",
-      "angel-beats"
+      "angel-beats",
+      "tsukikana"
     ],
     "63.127": [
       "anemoi",
@@ -1255,7 +1348,8 @@
     ],
     "63.145": [
       "anemoi",
-      "angel-beats"
+      "angel-beats",
+      "tsukikana"
     ],
     "63.168": [
       "anemoi"
@@ -1276,7 +1370,8 @@
     ],
     "63.188": [
       "anemoi",
-      "angel-beats"
+      "angel-beats",
+      "tsukikana"
     ],
     "63.2": [
       "anemoi"
@@ -1365,12 +1460,14 @@
     "63.265": [
       "anemoi",
       "angel-beats",
-      "fortune-world"
+      "fortune-world",
+      "tsukikana"
     ],
     "63.268": [
       "anemoi",
       "angel-beats",
-      "fortune-world"
+      "fortune-world",
+      "tsukikana"
     ],
     "63.271": [
       "anemoi"
@@ -1378,7 +1475,8 @@
     "63.28": [
       "anemoi",
       "angel-beats",
-      "fortune-world"
+      "fortune-world",
+      "tsukikana"
     ],
     "63.284": [
       "anemoi",
@@ -1395,7 +1493,8 @@
     "63.31": [
       "anemoi",
       "angel-beats",
-      "fortune-world"
+      "fortune-world",
+      "tsukikana"
     ],
     "63.310": [
       "anemoi",
@@ -1407,57 +1506,67 @@
     "63.34": [
       "anemoi",
       "angel-beats",
-      "fortune-world"
+      "fortune-world",
+      "tsukikana"
     ],
     "63.41": [
       "anemoi",
       "angel-beats",
-      "fortune-world"
+      "fortune-world",
+      "tsukikana"
     ],
     "63.42": [
       "anemoi",
       "angel-beats",
-      "fortune-world"
+      "fortune-world",
+      "tsukikana"
     ],
     "63.43": [
       "anemoi",
       "angel-beats",
       "fortune-world",
-      "hoshiori-pe"
+      "hoshiori-pe",
+      "tsukikana"
     ],
     "63.44": [
       "anemoi",
       "angel-beats",
-      "fortune-world"
+      "fortune-world",
+      "tsukikana"
     ],
     "63.45": [
       "anemoi",
       "angel-beats",
-      "fortune-world"
+      "fortune-world",
+      "tsukikana"
     ],
     "63.48": [
       "anemoi",
       "angel-beats",
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "63.50": [
       "anemoi",
       "angel-beats",
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "63.53": [
       "anemoi",
       "angel-beats",
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "63.56": [
       "anemoi",
       "angel-beats",
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "63.6": [
       "anemoi",
@@ -1472,7 +1581,8 @@
     "63.61": [
       "anemoi",
       "angel-beats",
-      "fortune-world"
+      "fortune-world",
+      "tsukikana"
     ],
     "63.68": [
       "anemoi"
@@ -1581,17 +1691,20 @@
       "anemoi",
       "angel-beats",
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "63.96": [
       "anemoi",
       "angel-beats",
-      "fortune-world"
+      "fortune-world",
+      "tsukikana"
     ],
     "63.98": [
       "anemoi",
       "angel-beats",
-      "fortune-world"
+      "fortune-world",
+      "tsukikana"
     ],
     "64.11": [
       "anemoi",
@@ -2629,7 +2742,8 @@
       "angel-beats",
       "ginharu",
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "63.252": [
       "angel-beats",
@@ -3434,11 +3548,13 @@
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.35": [
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.48": [
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.54.2": [
       "hoshiori-pe",
@@ -3470,7 +3586,8 @@
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.63.2": [
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.93.-1.*.104": [
       "hoshiori-pe",
@@ -4930,6 +5047,39 @@
     ],
     "38.2.-1.*.188": [
       "anemoi"
+    ],
+    "37.2.-1.*.93.-1.*.52.0.1": [
+      "anemoi"
+    ],
+    "63.138": [
+      "hoshiori-pe",
+      "hoshiori-rikka"
+    ],
+    "79.0.1": [
+      "hoshiori-pe",
+      "hoshiori-rikka"
+    ],
+    "79.3": [
+      "hoshiori-pe",
+      "hoshiori-rikka"
+    ],
+    "65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.161": [
+      "tsukikana"
+    ],
+    "65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.52.3": [
+      "tsukikana"
+    ],
+    "65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.95": [
+      "tsukikana"
+    ],
+    "65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.98": [
+      "tsukikana"
+    ],
+    "65.1.2.-1.*.93.-1.*.93.-1.*.52.0.1": [
+      "tsukikana"
+    ],
+    "65.1.2.-1.*.93.-1.*.93.-1.*.99": [
+      "tsukikana"
     ]
   },
   "properties": {
@@ -5968,7 +6118,8 @@
     "65.0.-1.*.2.-1.*.93.-1.*.0": [
       "ginharu",
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.1": [
       "ginharu",
@@ -5999,23 +6150,28 @@
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.18": [
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.19": [
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.20": [
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.21": [
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.22": [
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.54.-1.*": [
       "hoshiori-pe",
@@ -6023,7 +6179,8 @@
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.27": [
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "65.1.2.-1.*.93.-1.*.63.-1.*": [
       "hoshiori-pe",
@@ -6185,6 +6342,7 @@
       "tsukikana"
     ],
     "37.2.-1.*.93.-1.*.93.-1.*.27": [
+      "anemoi",
       "hoshiori-pe"
     ],
     "38.2.-1.*.93.-1.*.54.-1.*": [
@@ -6661,6 +6819,32 @@
     ],
     "38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.93.-1.*.1": [
       "anemoi"
+    ],
+    "106.0": [
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka"
+    ],
+    "106.1": [
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka"
+    ],
+    "107.0": [
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka"
+    ],
+    "107.1": [
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka"
+    ],
+    "65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.1": [
+      "tsukikana"
+    ],
+    "65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.54.-1.*": [
+      "tsukikana"
     ]
   },
   "gameexe": {
@@ -7100,7 +7284,8 @@
       "anemoi",
       "ginharu",
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "MENU_SCENE": [
       "anemoi",
@@ -7825,7 +8010,8 @@
       "anemoi",
       "ginharu",
       "hoshiori-pe",
-      "hoshiori-rikka"
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "SAVE_THUMB.SIZE": [
       "anemoi",
@@ -8108,6 +8294,7 @@
       "hoshiori-pe"
     ],
     "JOYPAD.SHORTCUT.CNT": [
+      "anemoi",
       "angel-beats",
       "fortune-world",
       "ginharu",
@@ -8117,6 +8304,7 @@
       "tsukikana"
     ],
     "MWND.FUCHI_COLOR": [
+      "anemoi",
       "angel-beats",
       "fortune-world",
       "ginharu",
@@ -8126,6 +8314,7 @@
       "tsukikana"
     ],
     "MWND.MOJI_COLOR": [
+      "anemoi",
       "angel-beats",
       "fortune-world",
       "ginharu",
@@ -8135,6 +8324,7 @@
       "tsukikana"
     ],
     "MWND.SHADOW_COLOR": [
+      "anemoi",
       "angel-beats",
       "fortune-world",
       "ginharu",
@@ -8144,7 +8334,10 @@
       "tsukikana"
     ],
     "MSGBK.FILTER_COLOR": [
+      "anemoi",
       "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
       "ssr",
       "tsukikana"
     ],
@@ -8290,6 +8483,475 @@
     ],
     "FLICK_SCENE.NNN.SCENE": [
       "anemoi"
+    ],
+    "BGMFADE2.VOLUME": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "CALL_FLAG.CNT": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "CHRKOE.CNT": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "CONFIG.KOE_MODE": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "CONFIG.MOUSE_CURSOR_HIDE_ONOFF": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "CONFIG.VOLUME.ALL_ONOFF": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "CONFIG.VOLUME.BGM_ONOFF": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "CONFIG.VOLUME.KOE_ONOFF": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "CONFIG.VOLUME.MOV_ONOFF": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "CONFIG.VOLUME.PCM_ONOFF": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "CONFIG.VOLUME.SE_ONOFF": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "COUNTER.CNT": [
+      "anemoi"
+    ],
+    "EMOJI.CNT": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "EXCALL.ORDER": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "FLAG.CNT": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "FONT_FILE.CNT": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "GAMEID": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "GAMENAME": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "GLOBAL_FLAG.CNT": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "JOYPAD.SHORTCUT.NNN.COND": [
+      "anemoi"
+    ],
+    "JOYPAD.SHORTCUT.NNN.KEY": [
+      "anemoi"
+    ],
+    "JOYPAD.SHORTCUT.NNN.SCENE": [
+      "anemoi"
+    ],
+    "MESSAGE_BACK_SAVE.INTERVAL": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MOUSE_CURSOR.CNT": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MOUSE_CURSOR.DEFAULT": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MSGBK.ACTIVE_MOJI_FUCHI_COLOR": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MSGBK.ACTIVE_MOJI_SHADOW_COLOR": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MSGBK.FILTER_MARGIN": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MSGBK.MOJI_SHADOW_COLOR": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MSGBK.MSG_CLICK_ACTION": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MSGBK.ORDER": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MSGBK.SEPARATOR_BOTTOM_FILE": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MSGBK.SEPARATOR_TOP_FILE": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MSGBK_ITEM.SLIDER.ACTION": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MSGBK_ITEM.SLIDER.SE": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.DEFAULT_MWND_NO": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.FACE_LAYER_REP": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.FILTER_LAYER_REP": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.FUCHI_LAYER_REP": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.MOJI_LAYER_REP": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.NNN.FACE_HIDE_NAME": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.NNN.MSG_BACK_INSERT_NL": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.NNN.NAME_FUCHI_COLOR": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.NNN.NAME_MOJI_COLOR": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.NNN.NAME_SHADOW_COLOR": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.NNN.NAME_WINDOW_SIZE": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.NNN.NOVEL_MODE": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.NNN.OVERFLOW_CHECK_SIZE": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.NNN.TALK_MARGIN": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.ORDER": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.SHADOW_LAYER_REP": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "MWND.WAKU_LAYER_REP": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "SHORTCUT.CNT": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "SYSCOMMENU.AUTO_MODE": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "SYSCOMMENU.CONFIG": [
+      "anemoi"
+    ],
+    "SYSCOMMENU.HIDE_MWND": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "SYSCOMMENU.LOAD": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "SYSCOMMENU.MSG_BACK": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "SYSCOMMENU.READ_SKIP": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "SYSCOMMENU.RETURN_SEL": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "SYSCOMMENU.SAVE": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "WAKU.NNN.EXTEND_TYPE": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "WAKU.NNN.FILTER_COLOR": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "WAKU.NNN.FILTER_MARGIN": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "WAKU.NNN.ICON_POS_TYPE": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "WAKU.NNN.PAGE_ICON_NO": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "DATABASE.CNT": [
+      "ginharu",
+      "hoshiori-pe"
+    ],
+    "SELBTN.NNN.LINE_WIDTH": [
+      "ginharu",
+      "hoshiori-rikka"
+    ],
+    "SELBTN.NNN.MOJI_FUCHI_COLOR": [
+      "ginharu",
+      "hoshiori-rikka"
+    ],
+    "SELBTN.NNN.MOJI_HIT_FUCHI_COLOR": [
+      "ginharu",
+      "hoshiori-rikka"
+    ],
+    "SELBTN.NNN.MOJI_HIT_SHADOW_COLOR": [
+      "ginharu",
+      "hoshiori-rikka"
+    ],
+    "SELBTN.NNN.MOJI_SHADOW_COLOR": [
+      "ginharu",
+      "hoshiori-rikka"
+    ],
+    "EDITBOX.CNT": [
+      "ginharu"
     ]
   }
 }

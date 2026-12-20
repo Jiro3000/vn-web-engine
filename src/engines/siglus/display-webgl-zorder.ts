@@ -5,7 +5,7 @@
  * display-webgl.js / display.js imports are unchanged).
  *
  * The GL canvas is inserted below every DOM layer, so a DOM-owned
- * stage object (movie, DOM text, DOM button, pattern cycle,
+ * stage object (movie, DOM text, DOM button, pattern cycle without decoded cuts,
  * unresolved GAN/mask, ...) would otherwise paint over every GL
  * sprite regardless of native draw order. `partitionSiglusHybridZOrder`
  * walks the stage in native draw order (order, layer, slot —
@@ -37,7 +37,7 @@ import type {DrawObject, Graphic} from './object-events.js';
 import type {SiglusDisplayWebGlState} from './display-webgl-dom-skip.js';
 import type {SiglusWebGlPresenter} from './display-webgl.js';
 import {
-  siglusWebGlLiveAssetsFor,
+  siglusWebGlLiveAssetsFor as siglusResolveWebGlLiveAssets,
   siglusWebGlLiveMaskSources,
   siglusWebGlMaskGraphicFor,
   type SiglusWebGlLiveAssetState,
@@ -74,14 +74,19 @@ export const SIGLUS_WEBGL_BACKGROUND_NAME = '__siglus_webgl_background__';
  * sprite quad) consult, so the two sides can never disagree about who
  * owns a sprite. It is deliberately conservative: anything the GL
  * pass cannot draw exactly like the DOM path (buttons, movies, text,
- * pattern cycles and `ch:90` step sequences that stay on DOM WAAPI,
  * tone curves with no uploaded LUT, missing/zero-size frames)
- * returns false and stays DOM-owned. Masked sprites and GAN objects
- * are eligible only when the matching live asset is reported
- * available (`assets`): a decoded mask graphic for the object's mask
- * slot, or a loaded GAN frame table for its sequence — otherwise
+ * returns false and stays DOM-owned. Masked sprites, GAN objects and
+ * pattern-animated sprites (`patternCycle` / `ch:90` intEvents) are
+ * eligible only when the matching live asset is reported available
+ * (`assets`): a decoded mask graphic for the object's mask slot, a
+ * loaded GAN frame table for its sequence, or decoded per-cut
+ * `Graphic`s for every pattern the animation can select — otherwise
  * they stay DOM-owned and the graceful DOM fallback paints them
- * (CSS mask viewport / WAAPI GAN layer). Sprites below a
+ * (CSS mask viewport / WAAPI GAN layer / DOM pattern-cycle WAAPI).
+ * When those cut frames ARE available the frame clock selects the cut
+ * on the unified GPU timestamp and the presenter uploads that cut's
+ * texture, so a pattern-animated sprite no longer forms a hybrid
+ * z-order DOM barrier. Sprites below a
  * scaled/rotated parent ARE eligible: the frame clock folds the
  * full ancestor chain (compose-B leaf 0x638350 called from draw
  * preparation at 0x5fc875) into every child quad's corners, so GL
@@ -94,12 +99,20 @@ export const SIGLUS_WEBGL_BACKGROUND_NAME = '__siglus_webgl_background__';
  * `toneCurveAvailable` reports whether `object.tonecurveNo` resolves
  * to an uploaded curve in the live state; a tone-curved sprite with
  * unknown/missing availability stays DOM-owned (its SVG filter path
- * draws it identically). `assets` reports the live mask/GAN asset
- * availability for this object (see `siglusWebGlLiveAssetsFor`); the
+ * draws it identically). `assets` reports the live mask/GAN/pattern
+ * asset availability for this object (see `siglusWebGlLiveAssetsFor`);
+ * `patternFramesAvailable` unlocks `patternCycle` / `ch:90` ownership
+ * only when the presenter has every decoded cut graphic (valid image
+ * plus positive dimensions, each cut a distinct Graphic instance so a
+ * missing/aliased cut keeps the DOM WAAPI fallback). The
  * presenter passes the evaluated quad's GAN frame resolution, so a
  * GAN whose frame table was not supplied to the frame clock
  * (frameIndex -1) stays DOM-owned even when a stale table exists.
  */
+export interface SiglusWebGlPatternSpriteAssets extends SiglusWebGlSpriteAssets {
+  readonly patternFramesAvailable?: boolean;
+}
+
 export function siglusIsWebGlOwnedSprite(
   object: DrawObject | null | undefined,
   frame: Graphic | null | undefined,
@@ -108,7 +121,7 @@ export function siglusIsWebGlOwnedSprite(
   // parent no longer makes a sprite DOM-owned.
   _underTransformedParent = false,
   toneCurveAvailable?: boolean,
-  assets?: SiglusWebGlSpriteAssets,
+  assets?: SiglusWebGlPatternSpriteAssets,
 ): boolean {
   if (!object || !frame) return false;
   if (object.visible === false) return false;
@@ -116,8 +129,17 @@ export function siglusIsWebGlOwnedSprite(
   if (object.text) return false;
   if (object.movie) return false;
   if (object.button !== undefined) return false;
-  if (object.patternCycle) return false;
-  if (object.intEvents?.has('ch:90')) return false;
+  const patternFramesAvailable = assets?.patternFramesAvailable === true;
+  if (object.patternCycle || object.intEvents?.has('ch:90')) {
+    // The DOM compositor's marker-only fast path only covers childless
+    // leaves; a pattern-animated parent still builds a full DOM canvas
+    // subtree, so keep it DOM-owned rather than creating a mixed path.
+    if (object.children?.size) return false;
+    if (!patternFramesAvailable) {
+      if (object.patternCycle) return false;
+      if (object.intEvents?.has('ch:90')) return false;
+    }
+  }
   if ((object.gan?.file || object.gan?.sequence !== undefined) && assets?.ganAvailable !== true)
     return false;
   if (object.mask !== undefined && assets?.maskAvailable !== true) return false;
@@ -126,6 +148,70 @@ export function siglusIsWebGlOwnedSprite(
   if (!('image' in frame) || !frame.image) return false;
   if (!(frame.width > 0) || !(frame.height > 0)) return false;
   return true;
+}
+
+/**
+ * Conservative availability check for a pattern-animated sprite's
+ * decoded cut graphics. Every cut the animation can select must be a
+ * decoded `Graphic` with a live image and positive dimensions, and
+ * each cut must be its own Graphic instance: a missing, zero-size or
+ * aliased cut stays on the DOM WAAPI path so the DOM builder can load
+ * the missing cut and never collapses two cut placements into one.
+ */
+export function siglusPatternFramesAvailableFor(object: DrawObject): boolean {
+  if (!object || typeof object !== 'object') return false;
+  const cutValid = (frame: Graphic | undefined, seen: Set<Graphic>): frame is Graphic =>
+    !!frame &&
+    'image' in frame &&
+    !!frame.image &&
+    frame.width > 0 &&
+    frame.height > 0 &&
+    !seen.has(frame);
+  if (object.patternCycle) {
+    const count = Math.trunc(Number(object.patternCycle.count));
+    if (!Number.isFinite(count) || count <= 0 || count > 4096) return false;
+    const seen = new Set<Graphic>();
+    for (let index = 0; index < count; index++) {
+      const frame = object.frames?.[index];
+      if (!cutValid(frame, seen)) return false;
+      seen.add(frame);
+    }
+    return true;
+  }
+  if (!object.intEvents?.has('ch:90')) return false;
+  const event = object.intEvents.get('ch:90');
+  if (!event) return false;
+  const from = Math.trunc(Number(event.from));
+  const target = Math.trunc(Number(event.target));
+  if (!Number.isFinite(from) || !Number.isFinite(target)) return false;
+  // Native 0x5d3d40 evaluates the integer pattern current; negative
+  // cuts hide the quad and every non-negative cut between from/target
+  // can be selected (loop idiv 0x5d3d8c, turn reflection 0x5d3d9b..).
+  const lo = Math.max(0, Math.min(from, target));
+  const hi = Math.max(from, target);
+  if (!(hi >= lo) || hi - lo + 1 > 4096) return false;
+  const seen = new Set<Graphic>();
+  for (let pattern = lo; pattern <= hi; pattern++) {
+    const frame = object.frames?.[pattern];
+    if (!cutValid(frame, seen)) return false;
+    seen.add(frame);
+  }
+  return true;
+}
+
+/**
+ * Live-asset availability for one object, extending the base
+ * mask/GAN resolution with `patternFramesAvailable` for
+ * `patternCycle` / `ch:90` sprites. Objects without pattern animation
+ * keep the exact base shape (maskAvailable/ganAvailable).
+ */
+export function siglusWebGlLiveSpriteAssets(
+  state: SiglusWebGlLiveAssetState | null | undefined,
+  object: DrawObject,
+): SiglusWebGlPatternSpriteAssets {
+  const base = siglusResolveWebGlLiveAssets(state, object);
+  if (!object.patternCycle && !object.intEvents?.has('ch:90')) return base;
+  return {...base, patternFramesAvailable: siglusPatternFramesAvailableFor(object)};
 }
 
 /**
@@ -213,13 +299,33 @@ export function siglusIsGlOwnedForHybridBarrier(
     object.tonecurveNo === undefined || object.tonecurveNo < 0
       ? true
       : state?.toneCurves?.has(object.tonecurveNo) === true;
+  let ownershipFrame = frame;
+  if (
+    (object.patternCycle || object.intEvents?.has('ch:90')) &&
+    !(
+      ownershipFrame &&
+      'image' in ownershipFrame &&
+      ownershipFrame.image &&
+      ownershipFrame.width > 0 &&
+      ownershipFrame.height > 0
+    )
+  ) {
+    ownershipFrame = object.frames?.find(
+      (graphic): graphic is Graphic =>
+        !!graphic &&
+        'image' in graphic &&
+        !!graphic.image &&
+        graphic.width > 0 &&
+        graphic.height > 0,
+    );
+  }
   if (
     siglusIsWebGlOwnedSprite(
       object,
-      frame,
+      ownershipFrame,
       false,
       toneAvailable,
-      siglusWebGlLiveAssetsFor(state, object),
+      siglusWebGlLiveSpriteAssets(state, object),
     )
   )
     return true;
@@ -428,6 +534,8 @@ export interface GraphicIndex {
     string,
     {object: DrawObject; graphic: Graphic; underTransformedParent: boolean}
   >;
+  /** First object contributing each sprite name (hidden-cut ownership check). */
+  readonly objectsByName: ReadonlyMap<string, DrawObject>;
 }
 
 function graphicEntryKey(name: string, pattern: number): string {
@@ -440,9 +548,11 @@ function buildGraphicIndex(objects: readonly DrawObject[]): GraphicIndex {
     string,
     {object: DrawObject; graphic: Graphic; underTransformedParent: boolean}
   >();
+  const objectsByName = new Map<string, DrawObject>();
   const visit = (object: DrawObject, underTransformedParent: boolean): void => {
     const transformed = underTransformedParent || siglusObjectIsTransformedParent(object);
     if (object.name && !object.text && !object.movie) {
+      if (!objectsByName.has(object.name)) objectsByName.set(object.name, object);
       let cuts = byName.get(object.name);
       if (!cuts) byName.set(object.name, (cuts = new Map()));
       object.frames?.forEach((graphic, pattern) => {
@@ -456,7 +566,7 @@ function buildGraphicIndex(objects: readonly DrawObject[]): GraphicIndex {
     for (const child of object.children?.values() ?? []) visit(child, transformed);
   };
   for (const object of objects) visit(object, false);
-  return {byName, entries};
+  return {byName, entries, objectsByName};
 }
 
 export function textureKey(name: string, pattern: number, graphic: Graphic): string {
@@ -776,8 +886,8 @@ export function renderWebGlSceneInternal(
   const ownedAssets = (
     quad: SiglusRenderQuad,
     entryObject: DrawObject,
-  ): SiglusWebGlSpriteAssets => {
-    const liveAssets = siglusWebGlLiveAssetsFor(state, entryObject);
+  ): SiglusWebGlPatternSpriteAssets => {
+    const liveAssets = siglusWebGlLiveSpriteAssets(state, entryObject);
     return quad.gan ? {...liveAssets, ganAvailable: quad.gan.frameIndex >= 0} : liveAssets;
   };
   const textureForQuad = (quad: SiglusRenderQuad) => {
@@ -790,7 +900,26 @@ export function renderWebGlSceneInternal(
       return handle;
     }
     const entry = index.entries.get(graphicEntryKey(quad.name, quad.pattern));
-    if (!entry) return undefined;
+    if (!entry) {
+      // A pattern-animated sprite whose resolved cut is negative,
+      // out of range or undecoded has no quad geometry this frame (the
+      // frame clock hid it). It is still GL-owned for visibility
+      // purposes: record the name as drawn so the visibility sync
+      // hides its DOM placeholder instead of restoring a stale base
+      // frame over the hidden GPU cut.
+      const hiddenObject = index.objectsByName.get(quad.name);
+      if (
+        hiddenObject &&
+        (hiddenObject.patternCycle || hiddenObject.intEvents?.has('ch:90')) &&
+        siglusPatternFramesAvailableFor(hiddenObject) &&
+        hybridPartition.glOwned.includes(hiddenObject) &&
+        !hybridFallbackObjects.has(hiddenObject) &&
+        !aboveHybridBarrier(quad)
+      ) {
+        drawn.add(quad.name);
+      }
+      return undefined;
+    }
     // The shared predicate decides GL ownership here exactly as the
     // DOM compositor does when it skips the canvas paint, so a
     // sprite is never skipped on both sides or drawn on both.
@@ -845,6 +974,7 @@ export function renderWebGlSceneInternal(
         entry.object.tonecurveNo === undefined || entry.object.tonecurveNo < 0
           ? true
           : state.toneCurves?.has(entry.object.tonecurveNo) === true,
+        ownedAssets(quad, entry.object),
       )
     )
       return undefined;
