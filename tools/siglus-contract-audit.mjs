@@ -308,10 +308,10 @@ const NAMED_ARG_CONTRACTS = {
   'object:51.0': {
     name: 'object.x_eve.set',
     handledIds: new Set([0]),
-    // Extracted to object-event-commands.ts (via object-commands.ts): the 51/64 op=0|7 set path guards the
-    // optional named-0 from-override before reading args[4].
+    // Extracted to object-event-commands.ts (via object-commands.ts): the 51/64 op=0|7 set path parses
+    // optional named-0 start-override across 2..5 arg overloads (0x55db90).
     verify: ({objectCommands, objectCommandsAll}) =>
-      /command === 51 \|\| command === 64[\s\S]{0,500}named\.length === 0 \|\| named\[0\] === 0/.test(
+      /command === 51 \|\| command === 64[\s\S]{0,1600}(?:named\.length === 0 \|\| named\[0\] === 0|parseIntEventSetArgs)/.test(
         objectCommandsAll ?? objectCommands ?? '',
       ),
   },
@@ -319,7 +319,7 @@ const NAMED_ARG_CONTRACTS = {
     name: 'object.y_eve.set',
     handledIds: new Set([0]),
     verify: ({objectCommands, objectCommandsAll}) =>
-      /command === 51 \|\| command === 64[\s\S]{0,500}named\.length === 0 \|\| named\[0\] === 0/.test(
+      /command === 51 \|\| command === 64[\s\S]{0,1600}(?:named\.length === 0 \|\| named\[0\] === 0|parseIntEventSetArgs)/.test(
         objectCommandsAll ?? objectCommands ?? '',
       ),
   },
@@ -327,7 +327,7 @@ const NAMED_ARG_CONTRACTS = {
     name: 'object.tr_eve.set',
     handledIds: new Set([0]),
     verify: ({objectCommands, objectCommandsAll}) =>
-      /command === 72 && path\.length === index \+ 4[\s\S]{0,500}named\.length === 0 \|\| named\[0\] === 0/.test(
+      /command === 72 && path\.length === index \+ 4[\s\S]{0,600}(?:named\.length === 0 \|\| named\[0\] === 0|parseIntEventSetArgs)/.test(
         objectCommandsAll ?? objectCommands ?? '',
       ),
   },
@@ -335,9 +335,9 @@ const NAMED_ARG_CONTRACTS = {
     name: 'object.x_rep_eve[].set',
     handledIds: new Set([0]),
     // Extracted to object-event-commands.ts (via object-commands.ts): the 112/113 op=0|7 set path reads the
-    // optional fifth (named-0) from-override via args.length >= 5 ? n(4).
+    // optional named-0 start-override via parseIntEventSetArgs (0x55db90).
     verify: ({objectCommands, objectCommandsAll}) =>
-      /command === 112 \|\| command === 113[\s\S]{0,9000}args\.length >= 5 \? n\(4\)/.test(
+      /command === 112 \|\| command === 113[\s\S]{0,9000}(?:args\.length >= 5 \? n\(4\)|parseIntEventSetArgs)/.test(
         objectCommandsAll ?? objectCommands ?? '',
       ),
   },

@@ -78,6 +78,7 @@ export interface SiglusObjectCreateCommandsDisplay {
   numberedLooseGraphic(stem: string): Promise<{filename: string; graphic: Graphic} | undefined>;
   savedThumbnail(url: string): Promise<Graphic>;
   openMovie(name: string, loop: boolean): Promise<SiglusOmvPlayback>;
+  presenterNow?(): number;
 }
 
 export interface SiglusObjectCreateCommandsState extends SiglusEventAnchorSets {
@@ -430,7 +431,9 @@ export async function siglusObjectCreateCommand(
     // empty object onto itself; the TS slot is dropped like the empty result.
     if (object && object !== page.get(id!)) {
       const copy = copyObjectOf(state, object);
-      pruneExpiredObjectEventsOf(state, copy, performance.now());
+      const now =
+        path[0] === 65 ? performance.now() : (state.display?.presenterNow?.() ?? performance.now());
+      pruneExpiredObjectEventsOf(state, copy, now);
       page.set(id!, copy);
     } else page.delete(id!);
     return 0;
@@ -653,7 +656,14 @@ export async function siglusObjectCreateCommand(
       y: n(3) | 0,
       visible: args.length >= 2 ? Boolean(n(1)) : false,
       pattern: 0,
-      weather: {mode: 0, params: {}, started: performance.now()},
+      weather: {
+        mode: 0,
+        params: {},
+        started:
+          path[0] === 65
+            ? performance.now()
+            : (state.display?.presenterNow?.() ?? performance.now()),
+      },
     });
     return 0;
   }

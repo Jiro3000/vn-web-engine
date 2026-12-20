@@ -442,7 +442,11 @@ export function siglusLoadObjectGan(object: DrawObject, args: readonly Argument[
  * overload >=2 (the no-arg form) skips both reads with eax=0/loop byte
  * preset to 1 at 0x55c996. The TS VM discards the overload word, so the
  * no-arg shape is recovered from args.length below. */
-export function siglusStartObjectGan(object: DrawObject, args: readonly Argument[]): void {
+export function siglusStartObjectGan(
+  object: DrawObject,
+  args: readonly Argument[],
+  now = performance.now(),
+): void {
   object.gan = {
     file: object.gan?.file || object.name,
     sequence: argNumber(args, 0) | 0,
@@ -450,7 +454,7 @@ export function siglusStartObjectGan(object: DrawObject, args: readonly Argument
     // The 3-arg overload (form 1) reads slot2 as the real-time byte
     // (+0x33 in leaf 0x6923b0); the shorter forms leave it 0.
     real: args.length >= 3 ? (argNumber(args, 2) | 0) !== 0 : false,
-    started: performance.now(),
+    started: now,
   };
   if (args.length === 0) object.gan.loop = true;
 }
@@ -685,10 +689,10 @@ export function siglusSetObjectWeatherParams(
   command: number,
   args: readonly Argument[],
   named: readonly number[],
+  now = performance.now(),
 ): void {
   if (object.type !== 4) return;
-  const weather =
-    object.weather ?? (object.weather = {mode: 0, params: {}, started: performance.now()});
+  const weather = object.weather ?? (object.weather = {mode: 0, params: {}, started: now});
   // Both handlers initialize a fresh parameter block before reading named arguments.
   weather.params = {};
   weather.mode = command === 130 ? 1 : 2;
@@ -699,7 +703,7 @@ export function siglusSetObjectWeatherParams(
     if (id < 0 || id > maxNamedId || (command === 131 && id === 6)) continue;
     weather.params[id] = argNumber(args, positional + i) | 0;
   }
-  weather.started = performance.now();
+  weather.started = now;
 }
 
 // --- Movie ----------------------------------------------------------------

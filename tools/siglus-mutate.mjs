@@ -1708,10 +1708,8 @@ export const MUTATION_CATALOG = [
     area: 'player/intevent',
     description:
       'intEvent.loop/turn (op 1/2) must not overwrite base_value with target (disc-058, 0x5d2100/0x5d2140)',
-    target:
-      '    // intevent.loop / loop_real (0x5d2100, mode=1) & turn / turn_real (0x5d2140, mode=2):\n    // (start, end, time, delay, type); preserves base_value (+0x04) rather than overwriting with target.\n    const from = n(0) | 0;\n    const target = n(1) | 0;\n    const duration = n(2) | 0;\n    const waitDelay = n(3) | 0;\n    const easing = n(4) | 0;\n    const now = performance.now();\n    events.set(key, {',
-    replacement:
-      '    const from = n(0) | 0;\n    const target = n(1) | 0;\n    const duration = n(2) | 0;\n    const waitDelay = n(3) | 0;\n    const easing = n(4) | 0;\n    const now = performance.now();\n    setVal(target);\n    events.set(key, {',
+    target: "    const easing = n(4) | 0;\n    const now = objectEventNowOf(state, excall);\n    events.set(key, {",
+    replacement: "    const easing = n(4) | 0;\n    const now = objectEventNowOf(state, excall);\n    setVal(target);\n    events.set(key, {",
   },
   {
     id: 'player.intevent-end-preserves-base',
@@ -1730,10 +1728,8 @@ export const MUTATION_CATALOG = [
     area: 'player/intevent',
     description:
       'intEvent.wait (op 4) must only delete mode===0 events, preserving active loop/turn (disc-058)',
-    target:
-      '    if (ev && ev.mode === 0) {\n      // Unanchored back-stage events run on the frozen stage clock (the\n      // same conversion check op 5 below applies): remaining is the full\n      // duration+delay, not wall-clock time since the set. Native wait\n      // leaf 0x67dd50 evaluates against that stage clock.\n      const rem =\n        !ev.anchored && backStage\n          ? ev.duration + ev.delay\n          : Math.ceil(ev.endAt - performance.now());\n      let skipped = 0;\n      if (rem > 0) {\n        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);\n      }\n      events.delete(key);\n      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;\n    }\n    return 0;',
-    replacement:
-      '    if (ev && ev.mode === 0 && !state.skipping) {\n      const rem =\n        !ev.anchored && backStage\n          ? ev.duration + ev.delay\n          : Math.ceil(ev.endAt - performance.now());\n      let skipped = 0;\n      if (rem > 0) {\n        skipped = await state.delay(rem, op === 10);\n      }\n      events.delete(key);\n      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;\n    }\n    events.delete(key);\n    clearDomAnim();\n    return 0;',
+    target: "    if (ev && ev.mode === 0) {\n      // Unanchored back-stage events run on the frozen stage clock (the\n      // same conversion check op 5 below applies): remaining is the full\n      // duration+delay, not wall-clock time since the set. Native wait\n      // leaf 0x67dd50 evaluates against that stage clock.\n      const rem =\n        !ev.anchored && backStage\n          ? ev.duration + ev.delay\n          : Math.ceil(ev.endAt - objectEventNowOf(state, excall));\n      let skipped = 0;\n      if (rem > 0) {\n        skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);\n      }\n      events.delete(key);\n      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;\n    }\n    return 0;",
+    replacement: "    if (ev && ev.mode === 0 && !state.skipping) {\n      const rem =\n        !ev.anchored && backStage\n          ? ev.duration + ev.delay\n          : Math.ceil(ev.endAt - objectEventNowOf(state, excall));\n      let skipped = 0;\n      if (rem > 0) {\n        skipped = await state.delay(rem, op === 10);\n      }\n      events.delete(key);\n      clearDomAnim();\n      return op === 10 ? Number(Boolean(skipped)) : 0;\n    }\n    events.delete(key);\n    clearDomAnim();\n    return 0;",
   },
   {
     id: 'player.object-init-param-clears-flags-gan',
@@ -3227,8 +3223,8 @@ export const MUTATION_CATALOG = [
     area: 'object/core',
     description:
       'intEvent set with arg5 stores it as the from-value (0x55db90 arg vector), not the base',
-    target: 'const from = args.length >= 5 ? n(4) | 0 : getVal();',
-    replacement: 'const from = getVal();',
+    target: "    const {\n      target,\n      duration,\n      delay: waitDelay,\n      easing,\n      from,\n    } = parseIntEventSetArgs(args, named, getVal);",
+    replacement: "    const {\n      target,\n      duration,\n      delay: waitDelay,\n      easing,\n    } = parseIntEventSetArgs(args, named, getVal);\n    const from = getVal();",
   },
   {
     id: 'objcore.all-eve-end-clears-events',
@@ -3507,8 +3503,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/object-media-commands.ts',
     area: 'object/media',
     description: 'Weather handlers restart the spawn clock via 0x6055c0 (0x55bfd0)',
-    target: '  weather.started = performance.now();\n}',
-    replacement: '  weather.started = weather.started;\n}',
+    target: "  weather.started = now;\n}",
+    replacement: "  weather.started = weather.started;\n}",
   },
   {
     id: 'objmedia.weather-wrap-negative',
@@ -5649,8 +5645,8 @@ export const MUTATION_CATALOG = [
     area: 'high-call-batch1',
     description:
       'cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.16777217 start_gan must stamp the start clock',
-    target: 'started: performance.now(),',
-    replacement: 'started: 0,',
+    target: "    real: args.length >= 3 ? (argNumber(args, 2) | 0) !== 0 : false,\n    started: now,",
+    replacement: "    real: args.length >= 3 ? (argNumber(args, 2) | 0) !== 0 : false,\n    started: 0,",
   },
   {
     id: 'hc1.gan-loop-explicit',
@@ -6221,18 +6217,16 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/object-event-commands.ts',
     area: 'high-call-batch3',
     description: 'cmd:...72.0 tr_eve target must store raw, never clamped to 255',
-    target:
-      '// lea ecx,[esi+0x7a8] -> leaf 0x55db90 stores int32 args unclamped.\n      const target = n(0) | 0;',
-    replacement:
-      '// lea ecx,[esi+0x7a8] -> leaf 0x55db90 stores int32 args unclamped.\n      const target = Math.min(255, n(0) | 0);',
+    target: "      const opacityTuple: NonNullable<DrawObject['opacity']> = [\n        target,\n        duration,",
+    replacement: "      const opacityTuple: NonNullable<DrawObject['opacity']> = [\n        Math.min(255, target),\n        duration,",
   },
   {
     id: 'hc3.tr72-from',
     file: 'src/engines/siglus/object-event-commands.ts',
     area: 'high-call-batch3',
     description: 'cmd:...72.0 base must default to current transparency (255 when unset)',
-    target: 'const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);',
-    replacement: 'const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 0);',
+    target: "      } = parseIntEventSetArgs(args, named, () => object.transparency ?? 255);",
+    replacement: "      } = parseIntEventSetArgs(args, named, () => object.transparency ?? 0);",
   },
   {
     id: 'hc3.tr72-store',
@@ -10438,8 +10432,8 @@ export const MUTATION_CATALOG = [
     area: 'stage-object-cmds-b1',
     description:
       'cmd:38.2.-1.*.113.-1.*.0 y_rep_eve slot set defaults from to the current offset (0x55a350 -> 0x55dea0), not 999',
-    target: '      from: args.length >= 5 ? n(4) | 0 : (offsets[indexInList] ?? 0),',
-    replacement: '      from: args.length >= 5 ? n(4) | 0 : 999,',
+    target: "    const parsed112 = parseIntEventSetArgs(args, named, () => offsets[indexInList] ?? 0);",
+    replacement: "    const parsed112 = parseIntEventSetArgs(args, named, () => offsets[indexInList] ?? 999);",
   },
   {
     id: 'sob1.framech-resize-bound',
@@ -10538,10 +10532,8 @@ export const MUTATION_CATALOG = [
     area: 'stage-object-cmds-b2',
     description:
       'cmd:49.-1.*.2.-1.*.93.-1.*.67.4 scale_x_eve.wait on an unanchored back-stage event waits the full duration+delay on the frozen stage clock (wait leaf 0x67dd50), not wall-clock remaining',
-    target:
-      '      const rem =\n        !ev.anchored && backStage\n          ? ev.duration + ev.delay\n          : Math.ceil(ev.endAt - performance.now());',
-    replacement:
-      '      const rem =\n        false && backStage\n          ? ev.duration + ev.delay\n          : Math.ceil(ev.endAt - performance.now());',
+    target: "      const rem =\n        !ev.anchored && backStage\n          ? ev.duration + ev.delay\n          : Math.ceil(ev.endAt - objectEventNowOf(state, excall));",
+    replacement: "      const rem =\n        false && backStage\n          ? ev.duration + ev.delay\n          : Math.ceil(ev.endAt - objectEventNowOf(state, excall));",
   },
   {
     id: 'sob2.backwait-repeve-frozen',
@@ -10863,8 +10855,8 @@ export const MUTATION_CATALOG = [
     area: 'stage-object-cmds-b3',
     description:
       'cmd:38.2.-1.*.112.-1.*.7 x_rep_eve[slot].set_real defaults from to the current slot offset (JT[112] 0x55a32b -> 0x55dea0 -> leaf 0x55db90), not 0',
-    target: 'from: args.length >= 5 ? n(4) | 0 : (offsets[indexInList] ?? 0),',
-    replacement: 'from: 0,',
+    target: "      from: parsed112.from,",
+    replacement: "      from: 0,",
   },
   {
     id: 'sob3.trrep140-setval-255',
@@ -11198,8 +11190,8 @@ export const MUTATION_CATALOG = [
     area: 'excall-object-cmds-b1',
     description:
       'cmd:65.-1.*.1.2.-1.*.72.0 tr_eve.set defaults from to the current transparency (leaf 0x55db90 base value); defaulting to 255 fades from the wrong start',
-    target: 'const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);',
-    replacement: 'const from = args.length === 5 ? n(4) | 0 : 255;',
+    target: "      } = parseIntEventSetArgs(args, named, () => object.transparency ?? 255);",
+    replacement: "      } = parseIntEventSetArgs(args, named, () => 255);",
   },
   {
     id: 'exb1.xeve51-excall-branch-drop',
@@ -11207,8 +11199,8 @@ export const MUTATION_CATALOG = [
     area: 'excall-object-cmds-b1',
     description:
       'cmd:65.1.2.-1.*.93.-1.*.51.0 x_eve.set on EXCALL pages ([65,...]) writes horizontalMotion with stage-clock anchoring; routing it to the main-stage branch loses the excall mirror',
-    target: 'if (path[0] === 65 && command === 51 && args.length >= 4) {',
-    replacement: 'if (path[0] === 38 && command === 51 && args.length >= 4) {',
+    target: "if (path[0] === 65 && command === 51 && args.length >= 2) {",
+    replacement: "if (path[0] === 38 && command === 51 && args.length >= 2) {",
   },
   {
     id: 'exb1.yrep63-resize-axis-swap',
@@ -14323,8 +14315,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/display-webgl-dom-skip.ts',
     area: 'webgl/idle-frame-precision',
     description: 'When no frame exists in the whole table, pattern/geometry channels cannot draw pixels and must settle',
-    target: '  if (!hasAnyFrame) return [];',
-    replacement: '  if (!hasAnyFrame) return entries;',
+    target: "  if (!hasAnyFrame && !hasRectOrDom) return [];",
+    replacement: "  if (!hasAnyFrame && !hasRectOrDom) return entries;",
   },
   {
     id: 'p10idle.clip-empty-subtree',
@@ -14339,8 +14331,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/display-webgl-dom-skip.ts',
     area: 'webgl/idle-frame-precision',
     description: 'Off-stage geometry (projection helper 0x703e30 corners outside the stage) only ticks for channels that can bring it on-stage',
-    target: '(box.maxX <= 0 || box.minX >= dims.width || box.maxY <= 0 || box.minY >= dims.height);\n  const unrendered = !ownVisual || (!!box',
-    replacement: 'false;\n  const unrendered = !ownVisual || (!!box',
+    target: "(box.maxX <= 0 || box.minX >= dims.width || box.maxY <= 0 || box.minY >= dims.height);\n  const zeroAreaScale =",
+    replacement: "false;\n  const zeroAreaScale =",
   },
   {
     id: 'p10idle.pattern-single-frame',

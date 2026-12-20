@@ -352,14 +352,21 @@ export function siglusApplyObjectOpacity(
   const trLoopEv = object.intEvents?.get('ch:72');
   const hasTrLoop = Boolean(trLoopEv && trLoopEv.mode !== 0 && trLoopEv.duration > 0);
   const hasTrLoopNeg = Boolean(trLoopEv && trLoopEv.mode !== 0 && trLoopEv.duration < 0);
+  const effectiveOpacity: DrawObject['opacity'] =
+    object.opacity ??
+    (trLoopEv && trLoopEv.mode === 0
+      ? [trLoopEv.target, trLoopEv.duration, trLoopEv.delay, trLoopEv.easing, trLoopEv.from]
+      : undefined);
+  const effectiveOpacityStarted =
+    object.opacity !== undefined ? object.opacityStarted : trLoopEv?.started;
   const fadeElapsed =
-    object.opacityStarted === undefined ? 0 : Math.max(0, now - object.opacityStarted);
+    effectiveOpacityStarted === undefined ? 0 : Math.max(0, now - effectiveOpacityStarted);
   const hasFade = Boolean(
     !hasTrLoop &&
     !hasTrLoopNeg &&
-    object.opacity &&
-    (animate || object.opacityStarted !== undefined) &&
-    object.opacity[1] + object.opacity[2] > fadeElapsed,
+    effectiveOpacity &&
+    (animate || effectiveOpacityStarted !== undefined) &&
+    effectiveOpacity[1] + effectiveOpacity[2] > fadeElapsed,
   );
   if (animatedFactors.length) {
     if (hasTrLoop && trLoopEv) {
@@ -394,8 +401,8 @@ export function siglusApplyObjectOpacity(
       );
       animatedFactors.push(`var(${fadeProp})`);
       if (staticRepScale !== 1) animatedFactors.push(String(staticRepScale));
-    } else if (hasFade && object.opacity) {
-      const [target, duration, delay, mode, start] = object.opacity;
+    } else if (hasFade && effectiveOpacity) {
+      const [target, duration, delay, mode, start] = effectiveOpacity;
       const fadeProp = '--siglus-fade-opacity';
       siglusRegisterAnimatedNumber(fadeProp);
       element.style.setProperty(fadeProp, String(target / 255));
@@ -448,8 +455,8 @@ export function siglusApplyObjectOpacity(
     animation.currentTime = Math.max(0, now - trLoopEv.started);
     return;
   }
-  if (!hasFade || !object.opacity) return;
-  const [target, duration, delay, mode, start] = object.opacity;
+  if (!hasFade || !effectiveOpacity) return;
+  const [target, duration, delay, mode, start] = effectiveOpacity;
   if (duration >= 0) {
     const animation = element.animate(
       {

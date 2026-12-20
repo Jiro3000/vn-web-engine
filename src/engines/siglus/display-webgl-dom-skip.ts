@@ -479,6 +479,8 @@ function objectTransparencyByte(object: DrawObject, now: number): number {
     const elapsed = object.opacityElapsed ?? Math.max(0, now - (object.opacityStarted as number));
     const [target, duration, delay, easing, start] = object.opacity;
     running = tupleCurrent(start, target, duration, delay, easing, elapsed);
+  } else if (trLoop) {
+    running = evaluatedIntEventCurrent(trLoop, now) ?? base;
   } else {
     running = base;
   }
@@ -771,14 +773,19 @@ function rawQuadRenderGate(
     Array.isArray(quad.corners) &&
     quad.corners.length > 0;
   const ownVisual = weatherLive || hasRect || domVisual || hasGeometry;
+  const hasVisibleChildren =
+    !!object.children?.size &&
+    [...object.children.values()].some((child) => child && child.visible !== false);
   const box = quad ? cornersBoundingBox(quad.corners) : undefined;
   const offstage =
     ownVisual &&
     !weatherLive &&
+    !hasVisibleChildren &&
     !!dims &&
     !!box &&
     (box.maxX <= 0 || box.minX >= dims.width || box.maxY <= 0 || box.minY >= dims.height);
-  const unrendered = !ownVisual || (!!box && box.maxX === box.minX && box.maxY === box.minY);
+  const zeroAreaScale = ownVisual && !!box && box.maxX === box.minX && box.maxY === box.minY;
+  const unrendered = (!ownVisual && !hasVisibleChildren) || zeroAreaScale;
   return {
     visible: true,
     clipEmpty,
@@ -822,9 +829,10 @@ function rawReasonsNeedFrames(
         entry.reason === 'gan',
     );
   }
-  // Unrendered own record (empty frames / missing current pattern):
-  // pattern-selecting channels or a GAN can select a drawable frame;
-  // other channels cannot draw pixels while no frame exists.
+  // Unrendered own record (empty frames / missing current pattern / zero scale):
+  // pattern-selecting channels or a GAN can select a drawable frame, and
+  // geometry channels (scale_x_eve / scale_y_eve) can grow a zero-scaled frame
+  // back to visible area.
   const hasAnyFrame =
     Array.isArray(object.frames) &&
     object.frames.some(
@@ -834,8 +842,16 @@ function rawReasonsNeedFrames(
           frame.height === undefined ||
           (frame.width > 0 && frame.height > 0)),
     );
-  if (!hasAnyFrame) return [];
-  return entries.filter((entry) => entry.kind === 'pattern' || entry.reason === 'gan');
+  const hasRectOrDom =
+    (!!object.rect &&
+      object.rect.right > object.rect.left &&
+      object.rect.bottom > object.rect.top &&
+      (object.rect.a ?? 255) > 0) ||
+    Boolean(object.text || object.movie || object.button !== undefined || object.number);
+  if (!hasAnyFrame && !hasRectOrDom) return [];
+  return entries.filter(
+    (entry) => entry.kind === 'geometry' || entry.kind === 'pattern' || entry.reason === 'gan',
+  );
 }
 
 /** Collect raw object/subtree continuous-frame reasons (gated by evaluated visibility). */

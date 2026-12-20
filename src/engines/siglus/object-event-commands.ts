@@ -46,6 +46,7 @@ import type {RealCounter} from './world-state.js';
 export interface SiglusObjectEventCommandsState extends SiglusEventAnchorSets {
   frameActions: Map<string, ActiveFrameAction>;
   frameActionCounters: Map<string, RealCounter>;
+  display?: {presenterNow?: () => number};
   skipping?: boolean;
   vm?: SiglusFrameActionState['vm'];
   controller?: SiglusFrameActionState['controller'];
@@ -112,6 +113,45 @@ function isBackStagePathOf(
   return hasOwnFunction(state, 'isBackStagePath')
     ? state.isBackStagePath!(path)
     : siglusIsBackStagePath(path);
+}
+
+/**
+ * Clock domain for object events: EXCALL system-stage objects (root 65)
+ * animate while the main stage is paused inside Config/Save/Load modals, so
+ * they run on raw `performance.now()`. Main-stage objects (roots 37/38) run
+ * on `display.presenterNow()` so `started`/`endAt` stay synchronized with the
+ * WebGL2 frame clock (`siglusWebGlAdjustedNow`) after any modal pause.
+ */
+function objectEventNowOf(state: SiglusObjectEventCommandsState, excall = false): number {
+  if (excall) return performance.now();
+  return state.display?.presenterNow?.() ?? performance.now();
+}
+
+/**
+ * Parse native 1.1.141.3 `0x55db90` (`intevent.set`/`set_real`, ops 0/7)
+ * arguments: positional `(target, duration[, delay[, easing[, start]]])` plus
+ * optional named arg id `0` overriding the start value (`0x55dbf0..0x55dbf8`).
+ */
+function parseIntEventSetArgs(
+  args: readonly Argument[],
+  named: readonly number[],
+  getCurrent: () => number,
+): {target: number; duration: number; delay: number; easing: number; from: number} {
+  const positionalCount = Math.max(0, args.length - named.length);
+  const pos = (i: number): number => (i < positionalCount ? Number(args[i] ?? 0) | 0 : 0);
+  let from = positionalCount >= 5 ? pos(4) : getCurrent();
+  for (let i = 0; i < named.length; i++) {
+    if (named[i] === 0) {
+      from = Number(args[positionalCount + i] ?? 0) | 0;
+    }
+  }
+  return {
+    target: pos(0),
+    duration: pos(1),
+    delay: pos(2),
+    easing: pos(3),
+    from,
+  };
 }
 
 function frameActionKeyOf(state: SiglusObjectEventCommandsState, path: readonly number[]): string {
@@ -194,7 +234,7 @@ export async function siglusObjectAllEveCommand(
     }
     if (op === 1 || op === 2) {
       if (op === 1) await state.renderObjects();
-      const now = performance.now();
+      const now = objectEventNowOf(state, path[0] === 65);
       const backStage = isBackStagePathOf(state, path);
       let maxRem = 0;
       const consider = (rem: number) => {
@@ -388,21 +428,29 @@ export async function siglusObjectIntEventCommand(
   ) {
     const op = path[index + 3]!;
     // Preserve specialized animated DOM events for 51/64/67/68 op=0 (set) and op=7 (set_real)
+    // across all native positional/named-start arities (2..5 args, 0x55db90).
     if (
       (command === 51 || command === 64 || command === 67 || command === 68) &&
       (op === 0 || op === 7) &&
-      (args.length === 4 || (args.length === 5 && (named.length === 0 || named[0] === 0)))
+      args.length >= 2 &&
+      named.every((id) => id === 0)
     ) {
-      const started = performance.now();
+      const started = objectEventNowOf(state, path[0] === 65);
       const anchored = !isBackStagePathOf(state, path);
-      const target = n(0) | 0;
-      const duration = n(1) | 0;
+      const axis = command === 51 || command === 67 ? 'x' : 'y';
+      const scale = command === 67 || command === 68;
+      const axisIdx = axis === 'x' ? 0 : 1;
+      const previousScale = object.scale ?? ([1000, 1000] as const);
+      const {
+        target,
+        duration,
+        delay: waitDelay,
+        easing,
+        from,
+      } = parseIntEventSetArgs(args, named, () => (scale ? previousScale[axisIdx] : object[axis]));
       // 1.1.141.3 0x55db90 line 716 & 0x5d3d40 line 98: signed delay_time allows negative pre-advance.
-      const waitDelay = n(2) | 0;
-      const easing = n(3) | 0;
       const endAt = started + Math.max(0, duration + waitDelay);
-      if (path[0] === 65 && command === 51 && args.length >= 4) {
-        const from = args.length === 5 ? n(4) | 0 : object.x;
+      if (path[0] === 65 && command === 51 && args.length >= 2) {
         object.horizontalMotion = {
           from,
           duration,
@@ -425,12 +473,8 @@ export async function siglusObjectIntEventCommand(
         });
         return 0;
       }
-      const axis = command === 51 || command === 67 ? 'x' : 'y';
-      const scale = command === 67 || command === 68;
-      const axisIdx = axis === 'x' ? 0 : 1;
-      const previousScale = object.scale ?? ([1000, 1000] as const);
       const event = {
-        from: args.length === 5 ? n(4) | 0 : scale ? previousScale[axisIdx] : object[axis],
+        from,
         started,
         time: {
           duration,
@@ -537,6 +581,8 @@ export async function siglusObjectIntEventCommand(
       getVal,
       setVal,
       isBackStagePathOf(state, path),
+      path[0] === 65,
+      named,
     );
   }
   if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {
@@ -610,10 +656,9 @@ export async function siglusObjectIntEventCommand(
     if (indexInList < 0 || indexInList >= (object.offsetEventCounts?.[axis] ?? Infinity)) return 0;
     const operation = path[index + 5];
     const event = object.offsetEvents?.[axis]?.get(indexInList);
+    const now112 = objectEventNowOf(state, path[0] === 65);
     const remaining = event
-      ? Number(event.time.duration ?? 0) +
-        Number(event.time.delay ?? 0) -
-        (performance.now() - event.started)
+      ? Number(event.time.duration ?? 0) + Number(event.time.delay ?? 0) - (now112 - event.started)
       : 0;
     if (operation === 3) {
       object.offsetEvents?.[axis]?.delete(indexInList);
@@ -668,7 +713,7 @@ export async function siglusObjectIntEventCommand(
       events.set(indexInList, {
         from: start,
         to: target,
-        started: performance.now(),
+        started: now112,
         time: {duration, delay: waitDelay, easing, fill: 'both', iterations: Infinity, direction},
         ...(anchored ? {anchored: true} : {}),
       });
@@ -680,13 +725,14 @@ export async function siglusObjectIntEventCommand(
     if (operation !== 0 && operation !== 7) return 0;
     const offsets = ((object.positionOffsets ??= {})[axis] ??= []);
     const events = ((object.offsetEvents ??= {})[axis] ??= new Map());
-    const target = n(0) | 0;
-    const duration = n(1) | 0;
-    const waitDelay = n(2) | 0;
-    const easing = eventEasing(n(3) | 0);
+    const parsed112 = parseIntEventSetArgs(args, named, () => offsets[indexInList] ?? 0);
+    const target = parsed112.target;
+    const duration = parsed112.duration;
+    const waitDelay = parsed112.delay;
+    const easing = eventEasing(parsed112.easing);
     events.set(indexInList, {
-      from: args.length >= 5 ? n(4) | 0 : (offsets[indexInList] ?? 0),
-      started: performance.now(),
+      from: parsed112.from,
+      started: now112,
       time: {duration, delay: waitDelay, easing, fill: 'backwards'},
       ...(anchored ? {anchored: true} : {}),
     });
@@ -699,15 +745,17 @@ export async function siglusObjectIntEventCommand(
       (event === 0 || event === 7) &&
       (args.length === 4 || (args.length === 5 && (named.length === 0 || named[0] === 0)))
     ) {
-      const started = performance.now();
+      const started = objectEventNowOf(state, path[0] === 65);
       const anchored = !isBackStagePathOf(state, path);
       // Raw signed duration/delay: handler 0x55a67e (table 0x55ca08[72])
       // lea ecx,[esi+0x7a8] -> leaf 0x55db90 stores int32 args unclamped.
-      const target = n(0) | 0;
-      const duration = n(1) | 0;
-      const waitDelay = n(2) | 0;
-      const easing = n(3) | 0;
-      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);
+      const {
+        target,
+        duration,
+        delay: waitDelay,
+        easing,
+        from,
+      } = parseIntEventSetArgs(args, named, () => object.transparency ?? 255);
       const opacityTuple: NonNullable<DrawObject['opacity']> = [
         target,
         duration,
@@ -750,7 +798,7 @@ export async function siglusObjectIntEventCommand(
         const rem =
           animation[1] +
           animation[2] -
-          (unanchoredBack ? 0 : performance.now() - object.opacityStarted);
+          (unanchoredBack ? 0 : objectEventNowOf(state, path[0] === 65) - object.opacityStarted);
         let skipped = 0;
         if (rem > 0) {
           skipped = state.skipping ? (event === 10 ? 1 : 0) : await state.delay(rem, event === 10);
@@ -775,6 +823,8 @@ export async function siglusObjectIntEventCommand(
           object.transparency = v;
         },
         isBackStagePathOf(state, path),
+        path[0] === 65,
+        named,
       );
     }
     return siglusRunObjectIntEvent(
@@ -788,6 +838,8 @@ export async function siglusObjectIntEventCommand(
         object.transparency = v;
       },
       isBackStagePathOf(state, path),
+      path[0] === 65,
+      named,
     );
   }
   return SIGLUS_OBJECT_EVENT_UNHANDLED;
@@ -860,7 +912,7 @@ export async function siglusObjectFrameActionCommand(
       object.patternCycle = {
         count: 11,
         duration: 1000,
-        started: performance.now(),
+        started: objectEventNowOf(state, path[0] === 65),
         ...(!isBackStagePathOf(state, path) ? {anchored: true} : {}),
       };
       markObjectsDirtyOf(state, path);
@@ -897,6 +949,8 @@ export async function siglusRunObjectIntEvent(
   getVal: () => number,
   setVal: (value: number) => void,
   backStage = false,
+  excall = false,
+  named: readonly number[] = [],
 ): Promise<number | undefined> {
   const n = (i: number) => Number(args[i] ?? 0);
   const events = (object.intEvents ??= new Map());
@@ -915,12 +969,14 @@ export async function siglusRunObjectIntEvent(
   };
   if (op === 0 || op === 7) {
     // intevent.set / set_real (0x55db90): (target, time, delay, type[, start]); delay is signed (0x5d3d40).
-    const target = n(0) | 0;
-    const duration = n(1) | 0;
-    const waitDelay = n(2) | 0;
-    const easing = n(3) | 0;
-    const from = args.length >= 5 ? n(4) | 0 : getVal();
-    const now = performance.now();
+    const {
+      target,
+      duration,
+      delay: waitDelay,
+      easing,
+      from,
+    } = parseIntEventSetArgs(args, named, getVal);
+    const now = objectEventNowOf(state, excall);
     setVal(target);
     events.set(key, {
       mode: 0,
@@ -943,7 +999,7 @@ export async function siglusRunObjectIntEvent(
     const duration = n(2) | 0;
     const waitDelay = n(3) | 0;
     const easing = n(4) | 0;
-    const now = performance.now();
+    const now = objectEventNowOf(state, excall);
     events.set(key, {
       mode: op === 1 || op === 8 ? 1 : 2,
       from,
@@ -976,7 +1032,7 @@ export async function siglusRunObjectIntEvent(
       const rem =
         !ev.anchored && backStage
           ? ev.duration + ev.delay
-          : Math.ceil(ev.endAt - performance.now());
+          : Math.ceil(ev.endAt - objectEventNowOf(state, excall));
       let skipped = 0;
       if (rem > 0) {
         skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);
@@ -992,7 +1048,7 @@ export async function siglusRunObjectIntEvent(
     const ev = events.get(key);
     if (!ev) return 0;
     if (!ev.anchored && backStage) return Number(ev.mode !== 0 || ev.duration + ev.delay > 0);
-    if (ev.mode === 0 && performance.now() >= ev.endAt) {
+    if (ev.mode === 0 && objectEventNowOf(state, excall) >= ev.endAt) {
       events.delete(key);
       clearDomAnim();
       return 0;

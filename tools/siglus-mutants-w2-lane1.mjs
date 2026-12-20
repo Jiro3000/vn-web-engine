@@ -208,8 +208,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'weather create cmd:38.2.-1.*.129 cmd:37.2.-1.*.129 must start in mode 0 until parameters arrive',
-    target: '      weather: {mode: 0, params: {}, started: performance.now()},',
-    replacement: '      weather: {mode: 1, params: {}, started: performance.now()},',
+    target: "      weather: {\n        mode: 0,\n        params: {},\n        started:",
+    replacement: "      weather: {\n        mode: 1,\n        params: {},\n        started:",
   },
   {
     id: 'w2l1s1.weather-typeb-id6',
@@ -473,10 +473,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'x_eve check cmd:38.2.-1.*.51.5 must return 1 while a one-shot event is still active',
-    target:
-      '    if (ev.mode === 0 && performance.now() >= ev.endAt) {\n      events.delete(key);\n      clearDomAnim();\n      return 0;\n    }\n    return 1;',
-    replacement:
-      '    if (ev.mode === 0 && performance.now() >= ev.endAt) {\n      events.delete(key);\n      clearDomAnim();\n      return 0;\n    }\n    return 0;',
+    target: "    if (ev.mode === 0 && objectEventNowOf(state, excall) >= ev.endAt) {\n      events.delete(key);\n      clearDomAnim();\n      return 0;\n    }\n    return 1;",
+    replacement: "    if (ev.mode === 0 && objectEventNowOf(state, excall) >= ev.endAt) {\n      events.delete(key);\n      clearDomAnim();\n      return 0;\n    }\n    return 0;",
   },
   {
     id: 'w2l1s2.x-eve-51-set-real-cond',
@@ -619,8 +617,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'scale_x_eve.check cmd:38.2.-1.*.67.5 must return 1 while the one-shot is active and 0 once expired',
-    target: '    if (ev.mode === 0 && performance.now() >= ev.endAt) {',
-    replacement: '    if (ev.mode === 0 && performance.now() < ev.endAt) {',
+    target: "    if (ev.mode === 0 && objectEventNowOf(state, excall) >= ev.endAt) {",
+    replacement: "    if (ev.mode === 0 && objectEventNowOf(state, excall) < ev.endAt) {",
   },
   {
     id: 'w2l1s3.scaley-68-0-scale-gate',
@@ -657,8 +655,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'tr_eve.set cmd:38.2.-1.*.72.0 cmd:37.2.-1.*.72.0 cmd:65.0.-1.*.2.-1.*.72.0 cmd:49.-1.*.2.-1.*.72.0 must default the start transparency to the native 255',
-    target: '      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);',
-    replacement: '      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 0);',
+    target: "      } = parseIntEventSetArgs(args, named, () => object.transparency ?? 255);",
+    replacement: "      } = parseIntEventSetArgs(args, named, () => object.transparency ?? 0);",
   },
   {
     id: 'w2l1s3.treve-72-10-wait-key-skip',
@@ -698,8 +696,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'tr_eve.set_real cmd:38.2.-1.*.72.7 cmd:37.2.-1.*.72.7 must use the canonical opacity-tuple path',
-    target: '    if (\n      (event === 0 || event === 7) &&',
-    replacement: '    if (\n      (event === 0 || event === 8) &&',
+    target: "    if (\n      (event === 0 || event === 7) &&",
+    replacement: "    if (\n      (event === 0 || event === 8) &&",
   },
   {
     id: 'w2l1s3.bright-75-0-setter',
@@ -920,8 +918,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'child weather create cmd:38.2.-1.*.93.-1.*.129 cmd:37.2.-1.*.93.-1.*.129 must start in mode 0',
-    target: '      weather: {mode: 0, params: {}, started: performance.now()},',
-    replacement: '      weather: {mode: 1, params: {}, started: performance.now()},',
+    target: "      weather: {\n        mode: 0,\n        params: {},\n        started:",
+    replacement: "      weather: {\n        mode: 1,\n        params: {},\n        started:",
   },
   {
     id: 'w2l1s4.weather-child-mode-130',
@@ -1162,8 +1160,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'x eve set cmd:38.2.-1.*.93.-1.*.51.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.51.0 cmd:65.1.2.-1.*.93.-1.*.51.0 cmd:37.2.-1.*.93.-1.*.51.0 must read the explicit from value from argument 4',
-    target: '        const from = args.length === 5 ? n(4) | 0 : object.x;',
-    replacement: '        const from = args.length === 5 ? 0 : object.x;',
+    target: "      if (path[0] === 65 && command === 51 && args.length >= 2) {\n        object.horizontalMotion = {\n          from,",
+    replacement: "      if (path[0] === 65 && command === 51 && args.length >= 2) {\n        object.horizontalMotion = {\n          from: 0,",
   },
   {
     id: 'w2l1s5.x-eve-wait-51-4',
@@ -1262,10 +1260,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'y eve set cmd:37.2.-1.*.93.-1.*.64.0 must default the event start value from the y axis',
-    target:
-      '        from: args.length === 5 ? n(4) | 0 : scale ? previousScale[axisIdx] : object[axis],',
-    replacement:
-      '        from: args.length === 5 ? n(4) | 0 : scale ? previousScale[axisIdx] : object.x,',
+    target: "      } = parseIntEventSetArgs(args, named, () => (scale ? previousScale[axisIdx] : object[axis]));",
+    replacement: "      } = parseIntEventSetArgs(args, named, () => (scale ? previousScale[axisIdx] : object.x));",
   },
   {
     id: 'w2l1s5.yeve-end-mirror-64-3',
@@ -1295,8 +1291,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'y eve check cmd:38.2.-1.*.93.-1.*.64.5 must report 1 while the one-shot event has not expired',
-    target: '    if (ev.mode === 0 && performance.now() >= ev.endAt) {',
-    replacement: '    if (ev.mode === 0 && performance.now() <= ev.endAt) {',
+    target: "    if (ev.mode === 0 && objectEventNowOf(state, excall) >= ev.endAt) {",
+    replacement: "    if (ev.mode === 0 && objectEventNowOf(state, excall) <= ev.endAt) {",
   },
   {
     id: 'w2l1s5.scalex-axis-index-67-0',
@@ -1353,10 +1349,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'tr_eve.set cmd:65.0.-1.*.2.-1.*.93.-1.*.72.0 cmd:65.-1.*.1.2.-1.*.93.-1.*.72.0 cmd:49.-1.*.2.-1.*.93.-1.*.72.0 cmd:37.2.-1.*.93.-1.*.72.0 must default the start transparency to native 255',
-    target:
-      '      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);',
-    replacement:
-      '      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 0);',
+    target: "      } = parseIntEventSetArgs(args, named, () => object.transparency ?? 255);",
+    replacement: "      } = parseIntEventSetArgs(args, named, () => object.transparency ?? 0);",
   },
   {
     id: 'w2l1s6.treve-72-10-wait-key-93',
@@ -1396,8 +1390,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'tr_eve.set_real cmd:37.2.-1.*.93.-1.*.72.7 must use the canonical opacity-tuple path',
-    target: '    if (\n      (event === 0 || event === 7) &&',
-    replacement: '    if (\n      (event === 0 || event === 8) &&',
+    target: "    if (\n      (event === 0 || event === 7) &&",
+    replacement: "    if (\n      (event === 0 || event === 8) &&",
   },
   {
     id: 'w2l1s6.bright-75-0-setter-93',
@@ -1696,8 +1690,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'nested x_eve set cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.51.0 must take the EXCALL horizontalMotion branch',
-    target: '      if (path[0] === 65 && command === 51 && args.length >= 4) {',
-    replacement: '      if (path[0] === 65 && command === 52 && args.length >= 4) {',
+    target: "      if (path[0] === 65 && command === 51 && args.length >= 2) {",
+    replacement: "      if (path[0] === 65 && command === 52 && args.length >= 2) {",
   },
   {
     id: 'w2l1s7.x-eve-wait-51-4-93',
@@ -1717,37 +1711,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'nested frame_action end cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.52.2 must end the registered frame action and fire the VM callback',
-    target: `    const faPath = path.slice(0, index + 3);
-    const op = path[index + 3];
-    if (op === 1 && args[1] === '$sys_change_mark') {
-      object.patternCycle = {
-        count: 11,
-        duration: 1000,
-        started: performance.now(),
-        ...(!isBackStagePathOf(state, path) ? {anchored: true} : {}),
-      };
-      markObjectsDirtyOf(state, path);
-      return 0;
-    }
-    if (op === 2) {
-      await endFrameActionOf(state, faPath);
-      return 0;
-    }`,
-    replacement: `    const faPath = path.slice(0, index + 3);
-    const op = path[index + 3];
-    if (op === 1 && args[1] === '$sys_change_mark') {
-      object.patternCycle = {
-        count: 11,
-        duration: 1000,
-        started: performance.now(),
-        ...(!isBackStagePathOf(state, path) ? {anchored: true} : {}),
-      };
-      markObjectsDirtyOf(state, path);
-      return 0;
-    }
-    if (op === 2) {
-      return 0;
-    }`,
+    target: "    const faPath = path.slice(0, index + 3);\n    const op = path[index + 3];\n    if (op === 1 && args[1] === '$sys_change_mark') {\n      object.patternCycle = {\n        count: 11,\n        duration: 1000,\n        started: objectEventNowOf(state, path[0] === 65),\n        ...(!isBackStagePathOf(state, path) ? {anchored: true} : {}),\n      };\n      markObjectsDirtyOf(state, path);\n      return 0;\n    }\n    if (op === 2) {\n      await endFrameActionOf(state, faPath);\n      return 0;\n    }",
+    replacement: "    const faPath = path.slice(0, index + 3);\n    const op = path[index + 3];\n    if (op === 1 && args[1] === '$sys_change_mark') {\n      object.patternCycle = {\n        count: 11,\n        duration: 1000,\n        started: objectEventNowOf(state, path[0] === 65),\n        ...(!isBackStagePathOf(state, path) ? {anchored: true} : {}),\n      };\n      markObjectsDirtyOf(state, path);\n      return 0;\n    }\n    if (op === 2) {\n      return 0;\n    }",
   },
   {
     id: 'w2l1s7.frame-action-start-real-52-3-93',
@@ -1755,66 +1720,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'nested frame_action start_real cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.52.3 must start the frame action with realTime=true',
-    target: `  if (command === 52 && path.length === index + 4) {
-    const faPath = path.slice(0, index + 3);
-    const op = path[index + 3];
-    if (op === 1 && args[1] === '$sys_change_mark') {
-      object.patternCycle = {
-        count: 11,
-        duration: 1000,
-        started: performance.now(),
-        ...(!isBackStagePathOf(state, path) ? {anchored: true} : {}),
-      };
-      markObjectsDirtyOf(state, path);
-      return 0;
-    }
-    if (op === 2) {
-      await endFrameActionOf(state, faPath);
-      return 0;
-    }
-    if (op === 4) return isFrameActionEndingOf(state, faPath);
-    if (op === 1 || op === 3) {
-      await startFrameActionOf(
-        state,
-        faPath,
-        scene,
-        n(0),
-        String(args[1] ?? ''),
-        args.slice(2),
-        op === 3,
-      );
-      return 0;
-    }`,
-    replacement: `  if (command === 52 && path.length === index + 4) {
-    const faPath = path.slice(0, index + 3);
-    const op = path[index + 3];
-    if (op === 1 && args[1] === '$sys_change_mark') {
-      object.patternCycle = {
-        count: 11,
-        duration: 1000,
-        started: performance.now(),
-        ...(!isBackStagePathOf(state, path) ? {anchored: true} : {}),
-      };
-      markObjectsDirtyOf(state, path);
-      return 0;
-    }
-    if (op === 2) {
-      await endFrameActionOf(state, faPath);
-      return 0;
-    }
-    if (op === 4) return isFrameActionEndingOf(state, faPath);
-    if (op === 1 || op === 3) {
-      await startFrameActionOf(
-        state,
-        faPath,
-        scene,
-        n(0),
-        String(args[1] ?? ''),
-        args.slice(2),
-        op === 1,
-      );
-      return 0;
-    }`,
+    target: "  if (command === 52 && path.length === index + 4) {\n    const faPath = path.slice(0, index + 3);\n    const op = path[index + 3];\n    if (op === 1 && args[1] === '$sys_change_mark') {\n      object.patternCycle = {\n        count: 11,\n        duration: 1000,\n        started: objectEventNowOf(state, path[0] === 65),\n        ...(!isBackStagePathOf(state, path) ? {anchored: true} : {}),\n      };\n      markObjectsDirtyOf(state, path);\n      return 0;\n    }\n    if (op === 2) {\n      await endFrameActionOf(state, faPath);\n      return 0;\n    }\n    if (op === 4) return isFrameActionEndingOf(state, faPath);\n    if (op === 1 || op === 3) {\n      await startFrameActionOf(\n        state,\n        faPath,\n        scene,\n        n(0),\n        String(args[1] ?? ''),\n        args.slice(2),\n        op === 3,\n      );\n      return 0;\n    }",
+    replacement: "  if (command === 52 && path.length === index + 4) {\n    const faPath = path.slice(0, index + 3);\n    const op = path[index + 3];\n    if (op === 1 && args[1] === '$sys_change_mark') {\n      object.patternCycle = {\n        count: 11,\n        duration: 1000,\n        started: objectEventNowOf(state, path[0] === 65),\n        ...(!isBackStagePathOf(state, path) ? {anchored: true} : {}),\n      };\n      markObjectsDirtyOf(state, path);\n      return 0;\n    }\n    if (op === 2) {\n      await endFrameActionOf(state, faPath);\n      return 0;\n    }\n    if (op === 4) return isFrameActionEndingOf(state, faPath);\n    if (op === 1 || op === 3) {\n      await startFrameActionOf(\n        state,\n        faPath,\n        scene,\n        n(0),\n        String(args[1] ?? ''),\n        args.slice(2),\n        op === 1,\n      );\n      return 0;\n    }",
   },
   {
     id: 'w2l1s7.x-rep-resize-54-2-93',
@@ -1900,10 +1807,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'nested tr_eve set cmd:65.1.2.-1.*.93.-1.*.93.-1.*.72.0 cmd:38.2.-1.*.93.-1.*.93.-1.*.72.0 must default from to the current transparency (255)',
-    target:
-      '      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);',
-    replacement:
-      '      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 0);',
+    target: "      } = parseIntEventSetArgs(args, named, () => object.transparency ?? 255);",
+    replacement: "      } = parseIntEventSetArgs(args, named, () => object.transparency ?? 0);",
   },
   {
     id: 'w2l1s7.bright-turn-75-2-93',

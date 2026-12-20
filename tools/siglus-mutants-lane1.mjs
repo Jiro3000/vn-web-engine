@@ -321,9 +321,8 @@ export const LANE1_MUTANTS = [
     area: 'lane1-objects',
     description:
       'Story alias flat opacity wait 65.-1.*.1.2.-1.*.72.4 computes zero remaining time and skips the delay',
-    target:
-      '        const rem =\n          animation[1] +\n          animation[2] -\n          (unanchoredBack ? 0 : performance.now() - object.opacityStarted);',
-    replacement: '        const rem = 0;',
+    target: "        const rem =\n          animation[1] +\n          animation[2] -\n          (unanchoredBack ? 0 : objectEventNowOf(state, path[0] === 65) - object.opacityStarted);",
+    replacement: "        const rem = 0;",
   },
   {
     id: 'l1s2.child-scale-z-zero',
@@ -518,8 +517,8 @@ export const LANE1_MUTANTS = [
     area: 'lane1-objects',
     description:
       'EXCALL front child opacity event 65.1.2.-1.*.93.-1.*.72.0 ignores the from argument and defaults to 255',
-    target: '      const from = args.length === 5 ? n(4) | 0 : (object.transparency ?? 255);',
-    replacement: '      const from = 255;',
+    target: "        waitDelay,\n        easing,\n        from,\n      ];\n      if (anchored) (state.anchoredOpacities",
+    replacement: "        waitDelay,\n        easing,\n        255,\n      ];\n      if (anchored) (state.anchoredOpacities",
   },
   {
     id: 'l1s3.child-resize-boundary',
@@ -748,8 +747,8 @@ export const LANE1_MUTANTS = [
     area: 'lane1-objects',
     description:
       'EXCALL alias x position event 65.0.-1.*.2.-1.*.51.0 requires 5 args and drops horizontalMotion for the 4-arg form',
-    target: 'if (path[0] === 65 && command === 51 && args.length >= 4) {',
-    replacement: 'if (path[0] === 65 && command === 51 && args.length >= 5) {',
+    target: "if (path[0] === 65 && command === 51 && args.length >= 2) {",
+    replacement: "if (path[0] === 65 && command === 51 && args.length >= 5) {",
   },
   {
     id: 'l1s4.alias-back-layer-route',

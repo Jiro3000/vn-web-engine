@@ -554,6 +554,8 @@ function evalTransparency(object: DrawObject, now: number): number {
     const elapsed = object.opacityElapsed ?? Math.max(0, now - (object.opacityStarted as number));
     const [target, duration, delay, easing, start] = object.opacity;
     running = tupleInterp(start, target, duration, delay, easing, elapsed);
+  } else if (trLoop) {
+    running = evalIntEvent(trLoop, now) ?? base;
   } else {
     running = base;
   }

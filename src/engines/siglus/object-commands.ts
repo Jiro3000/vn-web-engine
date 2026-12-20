@@ -154,6 +154,7 @@ export interface SiglusObjectCommandsDisplay {
   savedThumbnail(url: string): Promise<Graphic>;
   openMovie(name: string, loop: boolean): Promise<SiglusOmvPlayback>;
   buttonState(group: number, pressed: boolean): number;
+  presenterNow?(): number;
 }
 
 export interface SiglusObjectCommandsState {
@@ -577,7 +578,13 @@ export async function siglusObjectCommand(
   }
   if (command === 130 || command === 131) {
     // object.set_weather_param_type_a (130, 0x55bdc8) / type_b (131, 0x55bfda)
-    siglusSetObjectWeatherParams(object, command, args, named);
+    siglusSetObjectWeatherParams(
+      object,
+      command,
+      args,
+      named,
+      path[0] === 65 ? performance.now() : (state.display.presenterNow?.() ?? performance.now()),
+    );
     return 0;
   }
   if (command === 0x1000000) {
@@ -587,7 +594,11 @@ export async function siglusObjectCommand(
   }
   if (command === 0x1000001) {
     // object.start_gan (0x55c994 -> 0x6923b0): (sequence, loop)
-    siglusStartObjectGan(object, args);
+    siglusStartObjectGan(
+      object,
+      args,
+      path[0] === 65 ? performance.now() : (state.display.presenterNow?.() ?? performance.now()),
+    );
     return 0;
   }
   if (command === 133 || command === 134) {
@@ -844,15 +855,17 @@ export async function siglusObjectCommand(
   } else if (path.at(-1) === 0 && args.length === 5) {
     const animation: NonNullable<DrawObject['opacity']> = [n(0), n(1), n(2), n(3), n(4)];
     const anchored = !isBackStagePathOf(state, path);
+    const now =
+      path[0] === 65 ? performance.now() : (state.display.presenterNow?.() ?? performance.now());
     if (command === 72) {
       if (anchored) (state.anchoredOpacities ??= new WeakSet()).add(animation);
       object.opacity = animation;
-      object.opacityStarted = performance.now();
+      object.opacityStarted = now;
       object.opacityElapsed = undefined;
     } else {
       if (anchored) (state.anchoredMovements ??= new WeakSet()).add(animation);
       object.movement = animation;
-      object.movementStarted = performance.now();
+      object.movementStarted = now;
       object.movementElapsed = undefined;
     }
   } else return undefined;

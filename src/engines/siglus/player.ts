@@ -1846,8 +1846,12 @@ export class SiglusPlayer {
   }
 
   private print(value: string): void | Promise<void> {
-    // Emoji tokens (0x65b390) reveal as single glyph steps, not per code point.
-    const characters = splitSiglusEmojiTokens(value).map((segment) => segment.text);
+    // Emoji tokens (0x65b390) reveal as single glyph steps, not per code point;
+    // plain-text segments split per Unicode code point so CONFIG.MESSAGE_SPEED
+    // drives character-by-character reveal and pageCharacters counts real glyphs.
+    const characters = splitSiglusEmojiTokens(value).flatMap((segment) =>
+      segment.emoji ? [segment.text] : Array.from(segment.text),
+    );
     this.pageCharacters += characters.length;
     const speed = siglusMessageRevealSpeed(this as unknown as SiglusMwndFlowState);
     if (

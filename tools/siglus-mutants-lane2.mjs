@@ -74,10 +74,8 @@ export const LANE2_MUTANTS = [
     area: 'lane2-mwnd',
     description:
       'cmd:38.3.-1.*.30.-1.*.52.1 message-object $sys_change_mark patternCycle keeps duration 1000ms, not 900ms',
-    target:
-      '      object.patternCycle = {\n        count: 11,\n        duration: 1000,\n        started: performance.now(),',
-    replacement:
-      '      object.patternCycle = {\n        count: 11,\n        duration: 900,\n        started: performance.now(),',
+    target: "      object.patternCycle = {\n        count: 11,\n        duration: 1000,\n        started: objectEventNowOf(state, path[0] === 65),",
+    replacement: "      object.patternCycle = {\n        count: 11,\n        duration: 900,\n        started: objectEventNowOf(state, path[0] === 65),",
   },
   {
     id: 'l2s2.mwnd-init-filter-keeps-override',
