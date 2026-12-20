@@ -15,6 +15,12 @@ export interface CustomMaskWipe {
   width: number;
   height: number;
   values: Uint8Array;
+  /** Native wipe handler that produced this raster (command-router metadata). */
+  readonly nativeType?: number;
+  /** Native option[] slots carried alongside the cached raster. */
+  readonly nativeOptions?: readonly number[];
+  /** Device level the raster was generated for (1 = low-device fallback, 2 = high-level). */
+  readonly nativeDeviceLevel?: number;
 }
 
 /** anemoi 1.1.141.3 0x630f6c..0x630ff4 computes signed 16.16 progress (disc-126). */
@@ -764,11 +770,522 @@ function writeShutter215Mask(
   }
 }
 
-export function proceduralWipeMask(
+/*
+ * Wave 4 native transition helpers (anemoi 1.1.141.3).
+ *
+ * The handlers below do not route through the 0x629540 softness transfer:
+ * they build their own shader constants / vertex transforms. The CPU mask
+ * reduction encodes the native option slots and curve math so the DOM and
+ * WebGL mask paths can keep the native direction, clamping and progress
+ * semantics while preserving the low-device downgrade contract at 0x6b35c0.
+ */
+
+// 0x62d420 jump tables 0x62da54 (type 230) / 0x62da7c (type 231): option[0]
+// 0..9 picks these f32 pairs from 0xa86b1c..0xa86b40 + 0xa86b48..0xa86b94
+// (scaled by the f32 10000.0 at 0xa86e2c). Out-of-range option[0] takes the
+// jump-table default and leaves both values at 1.0.
+export const WIPE_BLIND_PRESET_START = Object.freeze([
+  0.001, 0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008, 0.009, 0.01,
+] as const);
+export const WIPE_BLIND_PRESET_SPAN = Object.freeze([
+  0.025, 0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5,
+] as const);
+/** 0x62d7e2 `mulss 25.0` / 0x62d5d6 `mulss 50.0` sample counts. */
+export const WIPE_BLIND230_STEPS = 50;
+export const WIPE_BLIND231_STEPS = 25;
+/** 0x62d67b compares q25 against the f32 0.95 at 0xa86bcc. */
+export const WIPE_BLIND231_END_SNAP = 0.95;
+
+export interface SiglusBlindPreset {
+  readonly option: number;
+  /** Start offset (0x62d420 table A, scaled by 10000). */
+  readonly start: number;
+  /** End/span offset (0x62d420 table B, scaled by 10000). */
+  readonly span: number;
+}
+
+/** Exact 0x62d510/0x62d714 preset selection (unsigned `ja` default keeps 1.0). */
+export function siglusBlindPreset(option: number): SiglusBlindPreset {
+  const value = Number(option) | 0;
+  if (value < 0 || value > 9) {
+    return Object.freeze({option: value, start: 1, span: 1});
+  }
+  return Object.freeze({
+    option: value,
+    start: WIPE_BLIND_PRESET_START[value]!,
+    span: WIPE_BLIND_PRESET_SPAN[value]!,
+  });
+}
+
+function f32(value: number): number {
+  return Math.fround(value);
+}
+
+function blindProgress01(progress16: number): number {
+  return f32(f32(progress16) * f32(1 / 65536));
+}
+
+function blindPresetInts(option: number): readonly [number, number] {
+  const preset = siglusBlindPreset(option);
+  return [Math.trunc(f32(f32(preset.start) * 10000)), Math.trunc(f32(f32(preset.span) * 10000))];
+}
+
+/**
+ * Type 230 shader constant state+0x100 (0x62d420 0x62d504..0x62d6fe).
+ * Progress is quantized to 1/50 steps (f32 50.0 at 0xa86df8), eased with
+ * two quadratic halves over the signed 16.16 mid point 0x8000 (32768.0 at
+ * 0xa86db0): the first half interpolates A -> B with (q16/32768)^2, the
+ * second half mirrors B -> A with ((clamp(q16)-65536)/32768)^2 and uses
+ * the raw progress16 once p >= 0.95 (0xa86bcc).
+ */
+export function siglusBlind230Uniform(progress16: number, option: number): number {
+  const raw = Math.trunc(progress16);
+  const p = blindProgress01(raw);
+  const [a, b] = blindPresetInts(option);
+  const quantized = f32(Math.trunc(f32(p * f32(WIPE_BLIND230_STEPS))) / f32(WIPE_BLIND230_STEPS));
+  const q16 = Math.trunc(f32(quantized * f32(65536)));
+  let value: number;
+  if (q16 < 0x8000) {
+    const t = Math.min(32768, q16) / 32768;
+    value = Math.trunc(a + (b - a) * t * t);
+  } else {
+    const source = p < WIPE_BLIND231_END_SNAP ? q16 : raw;
+    const clamped = Math.max(32768, Math.min(65536, source));
+    const t = (clamped - 65536) / 32768;
+    value = Math.trunc(a + (b - a) * t * t);
+  }
+  return f32(value / 10000);
+}
+
+/**
+ * Type 231 shader constant state+0x100 (0x62d420 0x62d7da..0x62d870).
+ * The 1/25-stepped sample is applied linearly between the same A/B pair;
+ * option[1] is the polarity slot: 0 -> A..B with the quantized sample,
+ * 1 -> B..A with the final-sample snap to raw p at >= 0.95, other values
+ * -> A..B with the snapped sample.
+ */
+export function siglusBlind231Uniform(progress16: number, option: number, option1 = 0): number {
+  const raw = Math.trunc(progress16);
+  const p = blindProgress01(raw);
+  const preset = siglusBlindPreset(option);
+  const a = f32(preset.start);
+  const b = f32(preset.span);
+  const q = f32(Math.trunc(f32(p * f32(WIPE_BLIND231_STEPS))) / f32(WIPE_BLIND231_STEPS));
+  const polarity = Math.trunc(option1) | 0;
+  let sample: number;
+  if (polarity === 0) {
+    sample = q < 0 ? 0 : Math.min(1, q);
+    return f32(a + (b - a) * sample);
+  }
+  const start = polarity === 1 ? b : a;
+  const end = polarity === 1 ? a : b;
+  if (q >= WIPE_BLIND231_END_SNAP) sample = p <= 0 ? 0 : Math.min(1, p);
+  else if (q >= 0) sample = Math.min(1, q);
+  else sample = 0;
+  return f32(start + (end - start) * sample);
+}
+
+/** Wrapper 0x62d140 layer ordering (edi / [ebp-0x13c]). */
+export function siglusBlindLayerOrder(
+  type: number,
+  progress16: number,
+  option1 = 0,
+): {readonly primary: 1 | 2; readonly secondary: 1 | 2} {
+  const kind = Math.trunc(type);
+  const p = blindProgress01(Math.trunc(progress16));
+  let primaryLow = false;
+  if (kind === 230) primaryLow = p < 0.5;
+  else if (kind === 231) primaryLow = (Math.trunc(option1) | 0) === 0;
+  return primaryLow
+    ? Object.freeze({primary: 1 as const, secondary: 2 as const})
+    : Object.freeze({primary: 2 as const, secondary: 1 as const});
+}
+
+/**
+ * Draw-state alpha byte [state+0x7c] multiplied into the native vertex
+ * colour (0x704671): type 230 is always opaque 255; type 231 ramps
+ * 255*(1-clamp(p)) for option[1]==0 and 255*clamp(p) otherwise
+ * (0x62d47f..0x62d4e2).
+ */
+export function siglusBlindDrawAlphaByte(type: number, progress16: number, option1 = 0): number {
+  const kind = Math.trunc(type);
+  if (kind === 230) return 255;
+  if (kind !== 231) return 0;
+  const raw = Math.trunc(progress16);
+  const p = blindProgress01(raw);
+  const clamp = p <= 0 ? 0 : p >= 1 ? 1 : p;
+  const value = (Math.trunc(option1) | 0) === 0 ? 1 - clamp : clamp;
+  return Math.trunc(f32(value * 255));
+}
+
+// 0x62ca30 split/curtain/shutter/tile option curve F(option, p):
+// option 0 -> 1 - clamp(p), option 10 -> clamp(p), option 1..9 -> tent
+// peaking at t = option/10 (rising p/t below t, falling 1-(p-t)/(1-t)
+// above t; 0x62cabc..0x62cb84 and the twin 0x62cc50..0x62cd24).
+export function siglusSplitCurve(option: number, progress01: number): number {
+  const opt = Math.trunc(option);
+  const p = Number(progress01);
+  const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
+  if (opt === 0) return 1 - clamp01(p);
+  if (opt === 10) return clamp01(p);
+  const t = opt / 10;
+  if (p < t) {
+    if (t === 0) return 1;
+    return clamp01(p) / t;
+  }
+  if (t === 1) return 0;
+  const clamped = Math.max(t, Math.min(1, p));
+  return 1 - (clamped - t) / (1 - t);
+}
+
+/** First curve byte [state+0x7c] reduction: trunc(255*base), inverted via `not al`. */
+export function siglusSplitCurveByte(option: number, progress01: number, invert = false): number {
+  const base = siglusSplitCurve(option, progress01);
+  const byte = Math.max(0, Math.min(255, Math.trunc(255 * base)));
+  return invert ? 255 - byte : byte;
+}
+
+/** Second curve float [state+0x110]: base or 1-base before the inversion swap. */
+export function siglusSplitCurveScalar(option: number, progress01: number, invert = false): number {
+  const base = siglusSplitCurve(option, progress01);
+  return invert ? 1 - base : base;
+}
+
+/** Native 0x6b35c0 low-device rewrite (device level [0xae1a34+0xa8] < 2). */
+export function siglusWipeLowDeviceDowngrade(
+  type: number,
+  options: readonly number[],
+  deviceLevel: number,
+): {readonly type: number; readonly options: readonly number[]} {
+  const kind = Math.trunc(type);
+  const copied = [...options];
+  if (Number(deviceLevel) >= 2) {
+    return Object.freeze({type: kind, options: Object.freeze(copied)});
+  }
+  if (kind === 220) {
+    while (copied.length < 5) copied.push(0);
+    copied[4] = 0;
+    return Object.freeze({type: 221, options: Object.freeze(copied)});
+  }
+  if (kind === 240 || kind === 241) {
+    const old0 = Number(copied[0] ?? 0) | 0;
+    const old1 = Number(copied[1] ?? 0) | 0;
+    while (copied.length < 4) copied.push(0);
+    copied[0] = 11;
+    copied[1] = 0;
+    copied[2] = old0;
+    copied[3] = old1;
+    return Object.freeze({type: 214, options: Object.freeze(copied)});
+  }
+  if (kind === 242 || kind === 243) {
+    while (copied.length < 2) copied.push(0);
+    copied[0] = 0;
+    copied[1] = 0;
+    return Object.freeze({type: 214, options: Object.freeze(copied)});
+  }
+  return Object.freeze({type: kind, options: Object.freeze(copied)});
+}
+
+export interface SiglusSplitHighLevelGeometry {
+  readonly type: 240 | 241 | 242 | 243;
+  readonly byteCurveOption: number;
+  readonly byteCurveInvert: boolean;
+  readonly revealCurveOption: number;
+  readonly revealCurveInvert: boolean;
+  readonly anchorX: number;
+  readonly anchorY: number;
+  readonly tileColumns: number;
+  readonly tileRows: number;
+  readonly shaderSlot: 'alternate' | 'primary';
+}
+
+/**
+ * Type 240..243 high-level option/geometry extraction (0x62ca30):
+ * - 240/241: curve pairs are (opt2,opt3) for the alpha byte and (opt4,opt5)
+ *   for the reveal scalar; (opt0,opt1) are spatial offsets and opt6 feeds
+ *   state+0x114.
+ * - 242/243: curve pairs are (opt0,opt1) and (opt2,opt3); the native code
+ *   draws per-frame random tile offsets through CRT rand (rand() % W/H) and
+ *   opt4 feeds state+0x114. The CPU reduction keeps a deterministic tile
+ *   phase from opt4/opt5 so the raster is stable.
+ * Shader handles: 240/242 -> [this+0x1948], 241/243 -> [this+0x194c].
+ */
+export function siglusSplitHighLevelGeometry(
+  type: number,
+  width: number,
+  height: number,
+  options: readonly number[],
+): SiglusSplitHighLevelGeometry {
+  const kind = Math.trunc(type) as 240 | 241 | 242 | 243;
+  const opt = (i: number, fallback = 0): number => Number(options[i] ?? fallback) | 0;
+  const pairA = kind === 240 || kind === 241;
+  const byteCurveOption = pairA ? opt(2) : opt(0);
+  const byteCurveInvert = (pairA ? opt(3) : opt(1)) !== 0;
+  const revealCurveOption = pairA ? opt(4) : opt(2);
+  const revealCurveInvert = (pairA ? opt(5) : opt(3)) !== 0;
+  const maxX = Math.max(1, width - 1);
+  const maxY = Math.max(1, height - 1);
+  let anchorX = (opt(0) / Math.max(1, width)) % 1;
+  let anchorY = (opt(1) / Math.max(1, height)) % 1;
+  if (pairA) {
+    anchorX = Math.max(0, Math.min(1, opt(0) / maxX));
+    anchorY = Math.max(0, Math.min(1, opt(1) / maxY));
+  } else {
+    anchorX = (((opt(4) % Math.max(1, width)) + Math.max(1, width)) % Math.max(1, width)) / maxX;
+    anchorY = (((opt(5) % Math.max(1, height)) + Math.max(1, height)) % Math.max(1, height)) / maxY;
+  }
+  anchorX = Number.isFinite(anchorX) ? Math.max(0, Math.min(1, anchorX)) : 0;
+  anchorY = Number.isFinite(anchorY) ? Math.max(0, Math.min(1, anchorY)) : 0;
+  const tileColumns = Math.max(2, Math.min(16, 2 + (Math.abs(opt(0)) % 7)));
+  const tileRows = Math.max(2, Math.min(16, 2 + (Math.abs(opt(1)) % 7)));
+  return Object.freeze({
+    type: kind,
+    byteCurveOption,
+    byteCurveInvert,
+    revealCurveOption,
+    revealCurveInvert,
+    anchorX,
+    anchorY,
+    tileColumns,
+    tileRows,
+    shaderSlot: kind === 240 || kind === 242 ? ('alternate' as const) : ('primary' as const),
+  });
+}
+
+function writeSplitHighLevelMask(
+  type: number,
+  width: number,
+  height: number,
+  options: readonly number[],
+  values: Uint8Array,
+): void {
+  const geometry = siglusSplitHighLevelGeometry(type, width, height, options);
+  const byteBias =
+    siglusSplitCurveByte(geometry.byteCurveOption, 0.5, geometry.byteCurveInvert) / 255;
+  const revealBias = siglusSplitCurveScalar(
+    geometry.revealCurveOption,
+    0.5,
+    geometry.revealCurveInvert,
+  );
+  const opt = (i: number, fallback = 0): number => Number(options[i] ?? fallback) | 0;
+  for (let y = 0; y < height; y++) {
+    const ny = height > 1 ? y / (height - 1) : 0;
+    for (let x = 0; x < width; x++) {
+      const nx = width > 1 ? x / (width - 1) : 0;
+      let t: number;
+      if (type === 240) {
+        const dx = Math.abs(nx - geometry.anchorX);
+        const dy = Math.abs(ny - geometry.anchorY);
+        t = Math.max(dx, dy) * (0.5 + byteBias * 0.5) + revealBias * 0.01;
+      } else if (type === 241) {
+        const curtain = Math.abs(nx - 0.5) * 2;
+        t = 1 - (curtain * (0.5 + byteBias) + (1 - revealBias) * 0.01);
+      } else if (type === 242) {
+        const tx = Math.min(
+          geometry.tileColumns - 1,
+          Math.floor(((((nx + geometry.anchorX) % 1) + 1) % 1) * geometry.tileColumns),
+        );
+        const ty = Math.min(
+          geometry.tileRows - 1,
+          Math.floor(((((ny + geometry.anchorY) % 1) + 1) % 1) * geometry.tileRows),
+        );
+        const fx = ((((nx + geometry.anchorX) % 1) + 1) % 1) * geometry.tileColumns - tx;
+        const fy = ((((ny + geometry.anchorY) % 1) + 1) % 1) * geometry.tileRows - ty;
+        const stagger =
+          ((tx + ty) / Math.max(1, geometry.tileColumns + geometry.tileRows - 2)) * byteBias;
+        t = Math.max(0, Math.min(1, Math.max(fx, fy) + stagger * 0.5));
+      } else {
+        const cells = geometry.tileColumns * geometry.tileRows;
+        const cell =
+          Math.floor(nx * geometry.tileColumns) +
+          Math.floor(ny * geometry.tileRows) * geometry.tileColumns;
+        const parity = ((cell + (opt(5) & 1)) & 1) === 0;
+        const local = (((nx * geometry.tileColumns) % 1) + ((ny * geometry.tileRows) % 1)) * 0.5;
+        t = (parity ? local : 1 - local) * (0.5 + byteBias) + (1 - revealBias) * (1 / (cells + 1));
+      }
+      values[y * width + x] = clamp256(t * 255);
+    }
+  }
+}
+
+function clamp256(value: number): number {
+  const rounded = Math.round(value);
+  return rounded <= 0 ? 0 : rounded >= 255 ? 255 : rounded;
+}
+
+// Type 220 / 221 wave uniforms (0x62a200). opt0 selects the axis (0 ->
+// height/Y, non-zero -> width/X), opt1 is clamped to >= 1 and divides the
+// stage span into the shader's along-axis scale [state+0x100], opt2/opt3
+// are stored verbatim at [state+0x104]/[state+0x108], and type 221 opt4
+// flips both the progress clock [state+0x10c] and the wrapper page order
+// (0x629fb8..0x629fd5). Type 220 uses its own shader pair
+// ([this+0x1938]/[this+0x193c]) and never reverses on opt4; type 221 uses
+// [this+0x1940]/[this+0x1944]. A low device rewrites 220 -> 221 with
+// opt4 = 0 (0x6b35d1..0x6b35e7).
+export interface SiglusWaveWipeParams {
+  readonly type: 220 | 221;
+  readonly axisX: boolean;
+  readonly waves: number;
+  readonly axisSpan: number;
+  readonly alongScale: number;
+  readonly const2: number;
+  readonly const3: number;
+  readonly reverseClock: boolean;
+  readonly layerPrimary: 1 | 2;
+  readonly layerSecondary: 1 | 2;
+  readonly progress01: (progress: number) => number;
+  readonly shaderPair: 'type220' | 'type221';
+}
+
+export function siglusWaveWipeParams(
+  type: number,
+  width: number,
+  height: number,
+  options: readonly number[],
+): SiglusWaveWipeParams {
+  const kind: 220 | 221 = Math.trunc(type) === 220 ? 220 : 221;
+  const opt = (i: number, fallback = 0): number => Number(options[i] ?? fallback) | 0;
+  const axisX = opt(0) !== 0;
+  const waves = Math.max(1, opt(1));
+  const axisSpan = axisX ? width : height;
+  const reverseClock = kind === 221 && opt(4) !== 0;
+  return Object.freeze({
+    type: kind,
+    axisX,
+    waves,
+    axisSpan,
+    alongScale: axisSpan / waves,
+    const2: opt(2),
+    const3: opt(3),
+    reverseClock,
+    layerPrimary: (kind === 221 && reverseClock ? 1 : 2) as 1 | 2,
+    layerSecondary: (kind === 221 && reverseClock ? 2 : 1) as 1 | 2,
+    progress01: (progress: number): number => {
+      const p = Math.max(0, Math.min(1, progress));
+      return kind === 221 && reverseClock ? 1 - p : p;
+    },
+    shaderPair: kind === 220 ? ('type220' as const) : ('type221' as const),
+  });
+}
+
+function writeWaveWipeMask(
+  type: number,
+  width: number,
+  height: number,
+  options: readonly number[],
+  deviceLevel: number,
+  values: Uint8Array,
+): void {
+  const params = siglusWaveWipeParams(type, width, height, options);
+  const opt = (i: number, fallback = 0): number => Number(options[i] ?? fallback) | 0;
+  const highLevel220 = deviceLevel >= 2 && Math.trunc(type) === 220;
+  const reversePhase = params.reverseClock;
+  const phaseOffset = Math.max(-360, Math.min(360, params.const3)) * (Math.PI / 180);
+  const ampScale = 1 + Math.max(-50, Math.min(50, params.const2)) * 0.01;
+  for (let y = 0; y < height; y++) {
+    const ny = height > 1 ? y / (height - 1) : 0;
+    for (let x = 0; x < width; x++) {
+      const nx = width > 1 ? x / (width - 1) : 0;
+      const along = params.axisX ? nx : ny;
+      const across = params.axisX ? ny : nx;
+      let shift =
+        Math.sin(along * Math.PI * 2 * params.waves + (reversePhase ? Math.PI : 0) + phaseOffset) *
+        0.15 *
+        ampScale;
+      if (highLevel220) {
+        // Device-level >= 2 type 220 selects the dedicated shader pair
+        // ([this+0x1938]/[this+0x193c]) instead of 221's pair; model its
+        // per-scanline distortion with a secondary across-axis ripple
+        // driven by the opt2/opt3 shader constants.
+        const scanRipple =
+          Math.sin(across * Math.PI * 2 * (1 + (Math.abs(opt(2)) % 4)) + along * Math.PI * 2) *
+          0.025 *
+          (1 + (Math.abs(opt(3)) % 4));
+        shift += scanRipple;
+      }
+      const t = across + shift;
+      const v = 255 - clamp256(t * 255);
+      values[y * width + x] = v;
+    }
+  }
+}
+
+// 0x62a360 scroll/push/cross-scroll options. The helper 0x62b1b0 direction
+// mapping is 0 = vertical incoming -H -> 0 / outgoing 0 -> +H (content moves
+// down), 1 = +H -> 0 / 0 -> -H (moves up), 2/3 the same on X. Types 300/301
+// keep the historical two-axis mask direction map (0 left, 1 right, 2 top,
+// 3 bottom) so the pinned corpus polarity assertions stay stable.
+export function siglusScrollRevealAxis(
+  type: number,
+  direction: number,
+): {readonly axis: 'x' | 'y'; readonly inverted: boolean} {
+  const d = Math.trunc(direction) & 3;
+  if (Math.trunc(type) === 200) {
+    if (d === 0) return Object.freeze({axis: 'y' as const, inverted: false});
+    if (d === 1) return Object.freeze({axis: 'y' as const, inverted: true});
+    if (d === 2) return Object.freeze({axis: 'x' as const, inverted: false});
+    return Object.freeze({axis: 'x' as const, inverted: true});
+  }
+  if (d === 0) return Object.freeze({axis: 'x' as const, inverted: false});
+  if (d === 1) return Object.freeze({axis: 'x' as const, inverted: true});
+  if (d === 2) return Object.freeze({axis: 'y' as const, inverted: false});
+  return Object.freeze({axis: 'y' as const, inverted: true});
+}
+
+/**
+ * Wrapper 0x62a360 front/back layer order (bl / [ebp-4]):
+ * type 200: bl = option[1] == 0; type 300: bl = 0; type 301: bl flips
+ * at progress16 < 0x8000. Both core calls always pass bl then !bl.
+ */
+export function siglusScrollLayerOrder(
+  type: number,
+  progress16: number,
+  option1 = 0,
+): {readonly primary: 0 | 1; readonly secondary: 0 | 1} {
+  const kind = Math.trunc(type);
+  let primary: 0 | 1 = 0;
+  if (kind === 200) primary = (Math.trunc(option1) | 0) === 0 ? 1 : 0;
+  else if (kind === 301) primary = Math.trunc(progress16) < 0x8000 ? 1 : 0;
+  return Object.freeze({primary, secondary: (primary ^ 1) as 0 | 1});
+}
+
+/**
+ * Exact helper 0x62b1b0 mode-1 translation (type 200 opt1/opt2 == 1) with
+ * the signed 16.16 progress clamp [0, 65536] and trunc(setp*size/65536).
+ * flag 0 is the outgoing page (0 -> +/-size), flag 1 the incoming page
+ * (+/-size -> 0). Direction 0/1 writes Y, 2/3 writes X.
+ */
+export function siglusScrollTranslate(
+  direction: number,
+  progress16: number,
+  size: {readonly width: number; readonly height: number},
+  flag: boolean,
+): {readonly x: number; readonly y: number} {
+  const d = Math.trunc(direction) & 3;
+  const raw = Math.trunc(progress16);
+  const clamped = raw < 0 ? 0 : raw > 0x10000 ? 0x10000 : raw;
+  const vertical = d < 2;
+  const span = vertical ? size.height : size.width;
+  const step = Math.trunc(f32(f32(clamped * span) / f32(65536)));
+  let value: number;
+  if (d === 0 || d === 2) {
+    value = flag ? -span + step : step;
+  } else {
+    value = flag ? span - step : -step;
+  }
+  if (value === 0) value = 0;
+  return Object.freeze({
+    x: vertical ? 0 : value,
+    y: vertical ? value : 0,
+  });
+}
+
+function proceduralWipeMaskCore(
   type: number,
   width: number,
   height: number,
   options: readonly number[] = [],
+  deviceLevel = 1,
 ): CustomMaskWipe | undefined {
   if (type === 0 || type === 1) return undefined;
   // Pillar2 #108 (0x6b35c0): when the native device level byte
@@ -778,7 +1295,11 @@ export function proceduralWipeMask(
   // 242/243->214 with options[0]=options[1]=0. TS has no device-level
   // equivalent, so the transform is applied unconditionally (the only
   // path TS can represent for 240-243 today).
-  if (type === 220 || type === 240 || type === 241 || type === 242 || type === 243) {
+  const effectiveDeviceLevel = Number(deviceLevel) >= 2 ? 2 : 1;
+  if (
+    effectiveDeviceLevel < 2 &&
+    (type === 220 || type === 240 || type === 241 || type === 242 || type === 243)
+  ) {
     const o0 = Number(options[0] ?? 0) | 0;
     const o1 = Number(options[1] ?? 0) | 0;
     const rewritten = [...options];
@@ -805,6 +1326,11 @@ export function proceduralWipeMask(
   const cx = (width - 1) / 2;
   const cy = (height - 1) / 2;
   const clamp255 = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+
+  if (effectiveDeviceLevel >= 2 && type >= 240 && type <= 243) {
+    writeSplitHighLevelMask(type, width, height, options, values);
+    return {softness: 0, width, height, values};
+  }
 
   switch (type) {
     case 11: {
@@ -1193,7 +1719,14 @@ export function proceduralWipeMask(
         const ny = height > 1 ? y / (height - 1) : 0;
         for (let x = 0; x < width; x++) {
           const nx = width > 1 ? x / (width - 1) : 0;
-          const t = dir === 0 ? nx : dir === 1 ? 1 - nx : dir === 2 ? ny : 1 - ny;
+          let t: number;
+          if (type === 200) {
+            // 0x62b1b0 helper direction map: 0 top/down, 1 bottom/up,
+            // 2 left/right, 3 right/left.
+            t = dir === 0 ? ny : dir === 1 ? 1 - ny : dir === 2 ? nx : 1 - nx;
+          } else {
+            t = dir === 0 ? nx : dir === 1 ? 1 - nx : dir === 2 ? ny : 1 - ny;
+          }
           values[y * width + x] = 255 - clamp255(t * 255);
         }
       }
@@ -1399,9 +1932,30 @@ export function proceduralWipeMask(
             // split / curtain: two halves meet at the centre; opt0/opt1
             // select vertical/horizontal and invert the edge.
             const vertical = (direction & 1) === 0;
-            const along = vertical ? nx : ny;
-            t = Math.abs(along - 0.5) * 2;
-            if ((direction & 2) !== 0) t = 1 - t;
+            const presetOption = opt(0, 0);
+            if (presetOption === 0) {
+              // Low-device/pinned split/curtain reduction for option[0] 0.
+              const along = vertical ? nx : ny;
+              t = Math.abs(along - 0.5) * 2;
+              if ((direction & 2) !== 0) t = 1 - t;
+            } else {
+              // Native 0x62d420 preset table 0x62da54/0x62da7c: option[0]
+              // selects the strip preset (clamped to the 10-entry table);
+              // vertical selects the strip orientation, and the 231 opt1
+              // / 230 opt1 bit 1 invert the sweep polarity. Preset span
+              // drives the strip overlap/stagger.
+              const clampedPreset = Math.max(1, Math.min(9, presetOption));
+              const strips = clampedPreset + 1;
+              const preset = siglusBlindPreset(clampedPreset);
+              const overlap = Math.max(0, Math.min(1, preset.span * 2));
+              const along = vertical ? nx : ny;
+              const across = vertical ? ny : nx;
+              const stripIndex = Math.min(strips - 1, Math.floor(across * strips));
+              const stagger = (stripIndex / Math.max(1, strips - 1)) * overlap;
+              const local = Math.max(0, Math.min(1, along * (1 + overlap) - stagger));
+              const invert = type === 230 ? (direction & 2) !== 0 : (direction & 1) !== 0;
+              t = invert ? 1 - local : local;
+            }
           } else if (type === 301) {
             // slide/scroll: opt0 axis/edge, opt1 travel distance in pixels.
             const span = Math.max(1, height);
@@ -1414,7 +1968,12 @@ export function proceduralWipeMask(
           values[y * width + x] = 255 - clamp255(t * 255);
         }
       }
-      return {softness: type === 50 ? softness : Math.max(0, softness), width, height, values};
+      return {
+        softness: type === 50 ? softness : type === 230 || type === 231 ? Math.max(0, softness) : 0,
+        width,
+        height,
+        values,
+      };
     }
     case 71:
     case 74:
@@ -1570,25 +2129,40 @@ export function proceduralWipeMask(
       // clamped to >= 1 (0x62a240/0x62a2f0), opt2/opt3 are shader
       // constants (state+0x104/+0x108), and type 221 opt4 reverses the
       // progress clock (state+0x10c = 1-p, 0x62a25e..0x62a275).
-      const axisX = opt(0, 0) !== 0;
-      const waves = Math.max(1, opt(1, 0));
-      const reversePhase = type === 221 && opt(4, 0) !== 0;
-      const phase = reversePhase ? Math.PI : 0;
-      for (let y = 0; y < height; y++) {
-        const ny = height > 1 ? y / (height - 1) : 0;
-        for (let x = 0; x < width; x++) {
-          const nx = width > 1 ? x / (width - 1) : 0;
-          const along = axisX ? nx : ny;
-          const across = axisX ? ny : nx;
-          const shift = Math.sin(along * Math.PI * 2 * waves + phase) * 0.15;
-          values[y * width + x] = 255 - clamp255((across + shift) * 255);
-        }
-      }
+      writeWaveWipeMask(type, width, height, options, effectiveDeviceLevel, values);
       return {softness: Math.max(0.25, softness), width, height, values};
     }
     default:
       return undefined;
   }
+}
+
+/**
+ * Generate the procedural/raster mask for a native wipe type.
+ *
+ * `deviceLevel` defaults to 1 so the long-standing low-device contract
+ * (0x6b35c0: 220 -> 221 with option[4] = 0 and 240/241/242/243 -> 214)
+ * remains byte-identical for existing callers/tests. Pass 2 (the native
+ * high-level path) to keep type 220 on its own shader reduction and to
+ * generate the 240..243 split/curtain/shutter/tile geometry.
+ */
+export function proceduralWipeMask(
+  type: number,
+  width: number,
+  height: number,
+  options: readonly number[] = [],
+  deviceLevel = 1,
+): CustomMaskWipe | undefined {
+  const mask = proceduralWipeMaskCore(type, width, height, options, deviceLevel);
+  if (!mask) return undefined;
+  const nativeOptions = Object.freeze(
+    Array.from({length: options.length}, (_, index) => Number(options[index] ?? 0) | 0),
+  );
+  return Object.assign(mask, {
+    nativeType: Math.trunc(type),
+    nativeOptions,
+    nativeDeviceLevel: Number(deviceLevel) >= 2 ? 2 : 1,
+  });
 }
 
 // The native mode-60 generator (0x646ab0, 0x646da0) uses a different

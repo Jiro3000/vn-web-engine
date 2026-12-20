@@ -73,6 +73,7 @@ import {
 } from './display-input.js';
 import {
   siglusClearStageEffects,
+  siglusDisposeObjectLayers,
   siglusFinishCastTransition,
   siglusObjectGanLayer,
   siglusPlaceStageRectangles,
@@ -712,55 +713,75 @@ export async function siglusShowSystemObjects(
     front ? 'systemFront' : 'system',
     redraw,
   );
-  signalOf(state).throwIfAborted();
-  if (systemLayerDrawsOf(state).get(container) !== draw) return;
-  if (duration > 0 && startTime < duration && typeof next.animate === 'function') {
-    const easing = eventEasing(speedMode);
-    const previous = [...container.children] as HTMLElement[];
-    preserveFocusOf(state, () => {
-      for (const child of previous) child.inert = true;
-      if (next.childElementCount > 0) container.append(next);
-    });
-    const animations: Animation[] = [];
-    if (next.childElementCount > 0) {
-      animations.push(next.animate({opacity: [0, 1]}, {duration, easing, fill: 'backwards'}));
-    }
-    if (previous.length > 0) {
-      for (const child of previous) {
-        animations.push(child.animate({opacity: [1, 0]}, {duration, easing, fill: 'forwards'}));
+  let committed = false;
+  try {
+    signalOf(state).throwIfAborted();
+    if (systemLayerDrawsOf(state).get(container) !== draw) return;
+    if (duration > 0 && startTime < duration && typeof next.animate === 'function') {
+      const easing = eventEasing(speedMode);
+      const previous = [...container.children] as HTMLElement[];
+      preserveFocusOf(state, () => {
+        for (const child of previous) child.inert = true;
+        if (next.childElementCount > 0) container.append(next);
+      });
+      const animations: Animation[] = [];
+      if (next.childElementCount > 0) {
+        animations.push(next.animate({opacity: [0, 1]}, {duration, easing, fill: 'backwards'}));
       }
-    }
-    if (animations.length > 0) {
-      for (const animation of animations) animation.currentTime = startTime;
-      const primary = animations[0]!;
-      state.wipe = primary;
-      state.wipeAnimations = animations;
-      const stop = () => {
-        for (const animation of animations) animation.cancel();
-      };
-      signalOf(state).addEventListener('abort', stop, {once: true});
-      try {
-        await Promise.all(animations.map((a) => a.finished));
-      } finally {
-        signalOf(state).removeEventListener('abort', stop);
-        if (state.wipe === primary) {
-          state.wipe = undefined;
-          state.wipeAnimations = [];
+      if (previous.length > 0) {
+        for (const child of previous) {
+          animations.push(child.animate({opacity: [1, 0]}, {duration, easing, fill: 'forwards'}));
         }
       }
+      if (animations.length > 0) {
+        for (const animation of animations) animation.currentTime = startTime;
+        const primary = animations[0]!;
+        state.wipe = primary;
+        state.wipeAnimations = animations;
+        const stop = () => {
+          for (const animation of animations) animation.cancel();
+        };
+        signalOf(state).addEventListener('abort', stop, {once: true});
+        try {
+          await Promise.all(animations.map((a) => a.finished));
+        } catch (error) {
+          for (const animation of animations) animation.cancel();
+          if (next.parentElement === container) next.remove();
+          preserveFocusOf(state, () => {
+            for (const child of previous) child.inert = false;
+          });
+          throw error;
+        } finally {
+          signalOf(state).removeEventListener('abort', stop);
+          if (state.wipe === primary) {
+            state.wipe = undefined;
+            state.wipeAnimations = [];
+          }
+        }
+      }
+      preserveFocusOf(state, () => {
+        for (const child of previous) {
+          siglusDisposeObjectLayers(child);
+          child.remove();
+        }
+      });
+      committed = true;
+      syncHoverOf(state);
+      return;
     }
     preserveFocusOf(state, () => {
-      for (const child of previous) child.remove();
+      for (const child of container.children) {
+        (child as HTMLElement).inert = true;
+        siglusDisposeObjectLayers(child);
+      }
+      redraw?.commit();
+      container.replaceChildren(next);
     });
+    committed = true;
     syncHoverOf(state);
-    return;
+  } finally {
+    if (!committed) siglusDisposeObjectLayers(next);
   }
-  preserveFocusOf(state, () => {
-    for (const child of container.children) (child as HTMLElement).inert = true;
-    redraw?.commit();
-    container.replaceChildren(next);
-  });
-  syncHoverOf(state);
 }
 
 export async function siglusShow(
@@ -792,28 +813,38 @@ export async function siglusShow(
     await finishCastTransitionOf(state);
     if (generation !== state.stageGeneration) return;
     const next = await drawObjectsOf(state, objects, button);
-    if (generation !== state.stageGeneration) return;
+    if (generation !== state.stageGeneration) {
+      siglusDisposeObjectLayers(next);
+      return;
+    }
     const title = next.querySelector('[aria-label="New Game"]');
     if (title) clearStageEffectsOf(state);
-    if (state.pendingEffects?.size) {
-      releaseMount?.();
-      await presentStageOf(state, next, [], duration, fan, speedMode, startTime);
-    } else {
-      placeStageRectanglesOf(state, next);
-      if (fan && duration > 0) state.layers.append(state.cast);
-      try {
-        await replaceLayerOf(state, next, duration, fan, speedMode, startTime, releaseMount);
-      } finally {
-        if (
-          fan &&
-          duration > 0 &&
-          state.cast.parentElement !== state.stageContent &&
-          (generation === state.stageGeneration || state.cast.parentElement !== state.layers)
-        ) {
-          state.cast.inert = false;
-          state.layers.after(state.cast);
+    let published = false;
+    try {
+      if (state.pendingEffects?.size) {
+        releaseMount?.();
+        await presentStageOf(state, next, [], duration, fan, speedMode, startTime);
+      } else {
+        placeStageRectanglesOf(state, next);
+        if (fan && duration > 0) state.layers.append(state.cast);
+        try {
+          await replaceLayerOf(state, next, duration, fan, speedMode, startTime, releaseMount);
+        } finally {
+          if (
+            fan &&
+            duration > 0 &&
+            state.cast.parentElement !== state.stageContent &&
+            (generation === state.stageGeneration || state.cast.parentElement !== state.layers)
+          ) {
+            state.cast.inert = false;
+            state.layers.after(state.cast);
+          }
         }
       }
+      published = true;
+    } catch (error) {
+      if (!published) siglusDisposeObjectLayers(next);
+      throw error;
     }
     if (generation !== state.stageGeneration) return;
     state.objectLayer = next;
@@ -849,6 +880,7 @@ export async function siglusPreloadObjectGraphics(
       if (!object.visible) continue;
       if (
         !object.text &&
+        !object.number &&
         !(object.weather && object.weather.mode > 0) &&
         object.gan?.sequence === undefined &&
         !object.movie &&
@@ -1066,6 +1098,11 @@ export async function siglusAppendObjects(
       applyObjectScaleOf(state, text, object, [textPlacement.pivotX, textPlacement.pivotY]);
       applyObjectPositionOf(state, text, object, textPlacement.originX, textPlacement.originY);
       applyLeafOpacityOf(state, text, object, animate, parentOpacity);
+      const textBlendTarget = clip && !object.children ? clip.viewport : text;
+      if (object.blend === 1) textBlendTarget.style.mixBlendMode = 'plus-lighter';
+      if (object.blend === 2) textBlendTarget.style.mixBlendMode = 'multiply';
+      if (object.blend === 3) textBlendTarget.style.mixBlendMode = 'multiply';
+      if (object.blend === 4) textBlendTarget.style.mixBlendMode = 'screen';
       if (object.sourceClipEnabled && object.sourceClipBounds)
         applyObjectClipOf(
           state,
@@ -1102,6 +1139,16 @@ export async function siglusAppendObjects(
       }
       if (layer) {
         applyLeafOpacityOf(state, layer, object, animate, parentOpacity);
+        const weatherBlendTarget = clip && !object.children ? clip.viewport : layer;
+        if (object.blend === 1) weatherBlendTarget.style.mixBlendMode = 'plus-lighter';
+        if (object.blend === 2) {
+          weatherBlendTarget.style.mixBlendMode = 'multiply';
+          layer.style.filter = siglusReverseSubtractFilterUrl(
+            state as unknown as SiglusDisplayMaskState,
+          );
+        }
+        if (object.blend === 3) weatherBlendTarget.style.mixBlendMode = 'multiply';
+        if (object.blend === 4) weatherBlendTarget.style.mixBlendMode = 'screen';
         tagStageSlot(clip?.viewport ?? layer, object);
         targetParent.append(layer);
       }
@@ -1149,6 +1196,36 @@ export async function siglusAppendObjects(
         if (object.blend === 4) ganBlendTarget.style.mixBlendMode = 'screen';
         applyObjectPositionOf(state, ganLayer, object);
         applyLeafOpacityOf(state, ganLayer, object, animate, parentOpacity);
+        if (object.sourceClipEnabled && object.sourceClipBounds) {
+          // Native source clip is texture-space on each drawn GAN frame
+          // graphic; apply it to the frame canvases (and to a childless
+          // stub layer fallback) rather than the zero-size wrapper div.
+          const frame = object.frames?.[object.pattern];
+          let clippedNode = false;
+          for (const child of Array.from(ganLayer.children ?? [])) {
+            const canvas = child as HTMLCanvasElement;
+            applyObjectClipOf(
+              state,
+              child as HTMLElement,
+              object,
+              'sourceClip',
+              object.sourceClipBounds,
+              canvas.width || frame?.width || state.width,
+              canvas.height || frame?.height || state.height,
+            );
+            clippedNode = true;
+          }
+          if (!clippedNode)
+            applyObjectClipOf(
+              state,
+              ganLayer,
+              object,
+              'sourceClip',
+              object.sourceClipBounds,
+              frame?.width ?? state.width,
+              frame?.height ?? state.height,
+            );
+        }
         tagStageSlot(clip?.viewport ?? ganLayer, object);
         targetParent.append(ganLayer);
         if (object.children)
@@ -1163,11 +1240,12 @@ export async function siglusAppendObjects(
             layerScope,
             redraw,
             underTransformedParent,
+            hybridFallbackSet,
           );
         continue;
       }
     }
-    if (!object.movie && !object.name && !object.frames.length) {
+    if (!object.movie && !object.name && !object.frames.length && !object.rect) {
       ensureClip();
       if (object.children) {
         const wrapper = await appendChildrenOf(
@@ -1211,7 +1289,7 @@ export async function siglusAppendObjects(
       }
       continue;
     }
-    const frame = object.movie
+    let frame = object.movie
       ? {
           width: object.movie.width,
           height: object.movie.height,
@@ -1221,13 +1299,29 @@ export async function siglusAppendObjects(
           centerY: 0,
           contentBounds: undefined,
         }
-      : object.type === 11 || object.pattern in object.frames
+      : object.rect || object.number || object.type === 11 || object.pattern in object.frames
         ? object.frames[object.pattern]
         : (object.frames[object.pattern] = await objectGraphicOf(
             state,
             object.name,
             object.pattern,
           ));
+    if (!frame && object.rect) {
+      // Rect-only records (for example a cleared graphic vector that kept
+      // the +0xa4 rect block) still draw their solid fill and bounds.
+      const {left, top, right, bottom, r, g, b, a} = object.rect;
+      const width = Math.max(0, right - left);
+      const height = Math.max(0, bottom - top);
+      const image = document.createElement('canvas');
+      image.width = width;
+      image.height = height;
+      const context = image.getContext?.('2d');
+      if (context && width > 0 && height > 0) {
+        context.fillStyle = `rgba(${r}, ${g}, ${b}, ${(a ?? 255) / 255})`;
+        context.fillRect(0, 0, width, height);
+      }
+      frame = {image, width, height, x: left, y: top, centerX: 0, centerY: 0};
+    }
     if (!frame) {
       ensureClip();
       if (object.children) {
@@ -1416,8 +1510,7 @@ export async function siglusAppendObjects(
     if (webglOwned) {
       placeholder = document.createElement('div');
       placeholder.dataset.siglusWebglSprite = object.name;
-      placeholder.style.cssText =
-        `position:absolute;left:0;top:0;width:${frame.width}px;height:${frame.height}px;pointer-events:none`;
+      placeholder.style.cssText = `position:absolute;left:0;top:0;width:${frame.width}px;height:${frame.height}px;pointer-events:none`;
       siglusRegisterWebGlSkippedGraphic(placeholder, frame as Graphic);
       state.webglDomSkipped = true;
       state.webglDomSkippedCount = (state.webglDomSkippedCount ?? 0) + 1;
@@ -1565,8 +1658,7 @@ export async function siglusAppendObjects(
       const target = object.buttonCall
         ? {...object.button!, buttonCall: object.buttonCall}
         : object.button!;
-      if ('image' in frame)
-        content.style.clipPath = buttonHitPathOf(state, frame, canvas!, object);
+      if ('image' in frame) content.style.clipPath = buttonHitPathOf(state, frame, canvas!, object);
       const role = object.name.split('_').at(-1);
       const supported =
         !object.name.startsWith('__sys_title_btn_') ||
@@ -1766,6 +1858,13 @@ export async function siglusAppendChildren(
   // Applying the group alpha to its leaves keeps blending in the stage's backdrop.
   const children = document.createElement('div');
   children.style.cssText = 'position:absolute;pointer-events:none';
+  if (
+    object.slotId !== undefined &&
+    state.spaceHideIds?.has(object.slotId) &&
+    !state.messageDisplayed
+  ) {
+    children.style.visibility = 'hidden';
+  }
   applyObjectPositionOf(state, children, object);
   const childPivot: [number, number] = [object.centerRep?.[0] ?? 0, object.centerRep?.[1] ?? 0];
   applyObjectScaleOf(state, children, object, childPivot);

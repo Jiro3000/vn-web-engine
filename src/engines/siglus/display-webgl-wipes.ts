@@ -79,6 +79,7 @@ export function siglusWipeNeedsContinuousFrames(wipe: unknown, now: number): boo
     // Native progress leaf finish gate (0x630ff1 `sub` / `js`): the
     // transition is settled once elapsed reaches duration or duration is
     // nonpositive, regardless of a stale finished flag.
+    // prettier-ignore
     return (
       !candidate.finished &&
       candidate.duration > 0 &&
@@ -175,6 +176,26 @@ export function siglusWebGlWipeSourceForStageSpec(
 ): SiglusWipeSource | undefined {
   if (fan === undefined || fan === null) return siglusWipeSourceForNativeType(0);
   try {
+    if ('values' in fan) {
+      const mask = fan as CustomMaskWipe;
+      // Native procedural masks carry the originating wipe type/options
+      // metadata from `proceduralWipeMask` (the command-router caches the
+      // mask object). Rebuild a procedural source so the live GPU path
+      // keeps the exact option slots/device level instead of flattening
+      // them into a bare custom mask; hand-built / G00 masks remain custom.
+      if (
+        mask.nativeType !== undefined &&
+        Number.isFinite(mask.nativeType) &&
+        (mask.nativeOptions === undefined || Array.isArray(mask.nativeOptions))
+      ) {
+        return siglusWipeSourceForNativeType(
+          mask.nativeType,
+          mask.nativeOptions ?? [],
+          undefined,
+          mask.nativeDeviceLevel ?? 1,
+        );
+      }
+    }
     if ('values' in fan) return siglusMaskWipeSource(fan);
     const spec = fan as FanWipe;
     if (!Number.isFinite(spec.softness) || !Number.isFinite(spec.quadrant)) return undefined;

@@ -136,6 +136,10 @@ export {
   siglusWebGlLiveSpriteAssets as siglusWebGlLiveAssetsFor,
   siglusWebGlLiveSpriteAssets,
   siglusPatternFramesAvailableFor,
+  siglusNumberGlyphLayout,
+  siglusNumberGlyphsAvailableFor,
+  siglusWebGlNumberGlyphLayout,
+  siglusWebGlRectMarkerToken,
   siglusObjectIsTransformedParent,
   siglusStageObjectHasVisualContent,
   siglusIsGlOwnedForHybridBarrier,
@@ -147,7 +151,11 @@ export type {
   SiglusHybridZOrderPartition,
   SiglusWebGlPatternSpriteAssets,
   SiglusWebGlSceneRenderResult,
+  SiglusNumberGlyphLayout,
+  SiglusNumberGlyphPlacement,
 } from './display-webgl-zorder.js';
+export {siglusComposerRectGeometry} from './webgl/composer.js';
+export type {SiglusComposerRectGeometry} from './webgl/composer.js';
 export {
   siglusWebGlDomSkipLive,
   siglusIntEventNeedsContinuousFrames,

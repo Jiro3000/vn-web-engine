@@ -1,6 +1,6 @@
 {
   "schema": "siglus-browser-observed/v1",
-  "generatedAt": "2026-12-20T06:16:29.849Z",
+  "generatedAt": "2026-12-20T12:36:54.342Z",
   "runs": {
     "anemoi:systems": {
       "game": "anemoi",
@@ -291,6 +291,246 @@
       "storyLines": 20,
       "choicesTaken": 0,
       "scenesVisited": 28
+    },
+    "hoshiori-pe:wave4-deep": {
+      "game": "hoshiori-pe",
+      "mode": "wave4-deep",
+      "recordedAt": "2026-12-20T12:30:15.596Z",
+      "commandsCount": 224,
+      "propertiesCount": 77,
+      "gameexeCount": 208,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "warnings": 0,
+      "unhandledCommands": 0,
+      "unhandledProperties": 0,
+      "webgl2": true,
+      "canvasNonEmpty": true,
+      "storyLines": 75,
+      "choicesTaken": 0,
+      "scenesVisited": 30,
+      "extrasConfigured": true,
+      "extrasVerified": true,
+      "extrasLandingScene": "_03_cgm",
+      "extrasTabsVisited": 3,
+      "extrasBgmPlayed": false,
+      "extrasDragTested": true,
+      "extrasClosed": true,
+      "configSliderConfigured": false,
+      "configSliderVerified": null,
+      "configSliderChannel": null,
+      "configSliderInitial": null,
+      "configSliderMeasured": null,
+      "autoToggleVerified": true,
+      "skipToggleVerified": true,
+      "fastForwardVerified": true,
+      "saveWroteSlot": true,
+      "saveSlot": 1,
+      "saveSlotButtonId": "1",
+      "saveLoadRoundTrip": true,
+      "loadRestored": true,
+      "restoredScene": "a共通_0531",
+      "restoredLine": 326,
+      "linesAdvancedAfterSave": 3,
+      "backlogOpened": true,
+      "backlogWheelScrolled": true,
+      "backlogWheelScrollBefore": 7606,
+      "backlogWheelScrollAfter": 7366,
+      "backlogVoiceReplayed": true,
+      "backlogJumped": true,
+      "backlogClosed": true
+    },
+    "hoshiori-rikka:wave4-deep": {
+      "game": "hoshiori-rikka",
+      "mode": "wave4-deep",
+      "recordedAt": "2026-12-20T12:30:53.330Z",
+      "commandsCount": 189,
+      "propertiesCount": 60,
+      "gameexeCount": 220,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "warnings": 0,
+      "unhandledCommands": 0,
+      "unhandledProperties": 0,
+      "webgl2": true,
+      "canvasNonEmpty": true,
+      "storyLines": 34,
+      "choicesTaken": 0,
+      "scenesVisited": 25,
+      "extrasConfigured": false,
+      "extrasVerified": false,
+      "extrasLandingScene": null,
+      "extrasTabsVisited": 0,
+      "extrasBgmPlayed": false,
+      "extrasDragTested": false,
+      "extrasClosed": false,
+      "configSliderConfigured": false,
+      "configSliderVerified": null,
+      "configSliderChannel": null,
+      "configSliderInitial": null,
+      "configSliderMeasured": null,
+      "autoToggleVerified": true,
+      "skipToggleVerified": true,
+      "fastForwardVerified": true,
+      "saveWroteSlot": true,
+      "saveSlot": 1,
+      "saveSlotButtonId": "1",
+      "saveLoadRoundTrip": true,
+      "loadRestored": true,
+      "restoredScene": "k律佳_聖誕祭",
+      "restoredLine": 88,
+      "linesAdvancedAfterSave": 3,
+      "backlogOpened": true,
+      "backlogWheelScrolled": true,
+      "backlogWheelScrollBefore": 391,
+      "backlogWheelScrollAfter": 151,
+      "backlogVoiceReplayed": false,
+      "backlogJumped": false,
+      "backlogClosed": true
+    },
+    "ginharu:wave4-deep": {
+      "game": "ginharu",
+      "mode": "wave4-deep",
+      "recordedAt": "2026-12-20T12:31:35.016Z",
+      "commandsCount": 222,
+      "propertiesCount": 66,
+      "gameexeCount": 229,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "warnings": 0,
+      "unhandledCommands": 0,
+      "unhandledProperties": 0,
+      "webgl2": true,
+      "canvasNonEmpty": true,
+      "storyLines": 39,
+      "choicesTaken": 0,
+      "scenesVisited": 32,
+      "extrasConfigured": true,
+      "extrasVerified": true,
+      "extrasLandingScene": "_03_cgm",
+      "extrasTabsVisited": 2,
+      "extrasBgmPlayed": false,
+      "extrasDragTested": false,
+      "extrasClosed": true,
+      "configSliderConfigured": false,
+      "configSliderVerified": null,
+      "configSliderChannel": null,
+      "configSliderInitial": null,
+      "configSliderMeasured": null,
+      "autoToggleVerified": true,
+      "skipToggleVerified": true,
+      "fastForwardVerified": true,
+      "saveWroteSlot": true,
+      "saveSlot": 1,
+      "saveSlotButtonId": "1",
+      "saveLoadRoundTrip": true,
+      "loadRestored": true,
+      "restoredScene": "a共通0411_01（始業式）",
+      "restoredLine": 136,
+      "linesAdvancedAfterSave": 3,
+      "backlogOpened": true,
+      "backlogWheelScrolled": true,
+      "backlogWheelScrollBefore": 2253,
+      "backlogWheelScrollAfter": 2013,
+      "backlogVoiceReplayed": true,
+      "backlogJumped": false,
+      "backlogClosed": true
+    },
+    "tsukikana:wave4-deep": {
+      "game": "tsukikana",
+      "mode": "wave4-deep",
+      "recordedAt": "2026-12-20T12:32:33.640Z",
+      "commandsCount": 227,
+      "propertiesCount": 72,
+      "gameexeCount": 209,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "warnings": 0,
+      "unhandledCommands": 0,
+      "unhandledProperties": 0,
+      "webgl2": true,
+      "canvasNonEmpty": true,
+      "storyLines": 35,
+      "choicesTaken": 0,
+      "scenesVisited": 32,
+      "extrasConfigured": true,
+      "extrasVerified": true,
+      "extrasLandingScene": "_03_cgm",
+      "extrasTabsVisited": 2,
+      "extrasBgmPlayed": false,
+      "extrasDragTested": false,
+      "extrasClosed": true,
+      "configSliderConfigured": false,
+      "configSliderVerified": null,
+      "configSliderChannel": null,
+      "configSliderInitial": null,
+      "configSliderMeasured": null,
+      "autoToggleVerified": true,
+      "skipToggleVerified": true,
+      "fastForwardVerified": true,
+      "saveWroteSlot": true,
+      "saveSlot": 1,
+      "saveSlotButtonId": "1",
+      "saveLoadRoundTrip": true,
+      "loadRestored": true,
+      "restoredScene": "a共通&灯華01(スクール)_01_監修済み",
+      "restoredLine": 108,
+      "linesAdvancedAfterSave": 3,
+      "backlogOpened": true,
+      "backlogWheelScrolled": true,
+      "backlogWheelScrollBefore": 2233,
+      "backlogWheelScrollAfter": 1993,
+      "backlogVoiceReplayed": true,
+      "backlogJumped": false,
+      "backlogClosed": true
+    },
+    "anemoi:wave4-deep": {
+      "game": "anemoi",
+      "mode": "wave4-deep",
+      "recordedAt": "2026-12-20T12:36:54.342Z",
+      "commandsCount": 390,
+      "propertiesCount": 155,
+      "gameexeCount": 215,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "warnings": 0,
+      "unhandledCommands": 0,
+      "unhandledProperties": 0,
+      "webgl2": true,
+      "canvasNonEmpty": true,
+      "storyLines": 27,
+      "choicesTaken": 0,
+      "scenesVisited": 56,
+      "extrasConfigured": true,
+      "extrasVerified": true,
+      "extrasLandingScene": "__sys_extra_cg",
+      "extrasTabsVisited": 1,
+      "extrasBgmPlayed": true,
+      "extrasDragTested": false,
+      "extrasClosed": true,
+      "configSliderConfigured": true,
+      "configSliderVerified": true,
+      "configSliderChannel": "ALL",
+      "configSliderInitial": 210,
+      "configSliderMeasured": 156,
+      "autoToggleVerified": true,
+      "skipToggleVerified": true,
+      "fastForwardVerified": true,
+      "saveWroteSlot": true,
+      "saveSlot": 1,
+      "saveSlotButtonId": "39",
+      "saveLoadRoundTrip": true,
+      "loadRestored": true,
+      "restoredScene": "010_プロローグ0701",
+      "restoredLine": 189,
+      "linesAdvancedAfterSave": 3,
+      "backlogOpened": true,
+      "backlogWheelScrolled": true,
+      "backlogWheelScrollBefore": 4089,
+      "backlogWheelScrollAfter": 3849,
+      "backlogVoiceReplayed": true,
+      "backlogJumped": true,
+      "backlogClosed": true
     }
   },
   "commands": {
@@ -2494,7 +2734,8 @@
       "tsukikana"
     ],
     "38.2.-1.*.115.-1.*.0.1": [
-      "angel-beats"
+      "angel-beats",
+      "tsukikana"
     ],
     "38.2.-1.*.115.-1.*.1": [
       "angel-beats"
@@ -2883,6 +3124,7 @@
       "angel-beats"
     ],
     "65.1.2.-1.*.93.-1.*.24": [
+      "anemoi",
       "angel-beats",
       "fortune-world"
     ],
@@ -3149,6 +3391,7 @@
       "tsukikana"
     ],
     "39.10": [
+      "anemoi",
       "ginharu",
       "hoshiori-pe",
       "hoshiori-rikka",
@@ -3250,6 +3493,7 @@
       "tsukikana"
     ],
     "63.39": [
+      "anemoi",
       "angel-beats",
       "ginharu",
       "hoshiori-pe",
@@ -5985,6 +6229,7 @@
       "angel-beats"
     ],
     "65.1.2.-1.*.93.-1.*.3": [
+      "anemoi",
       "angel-beats",
       "fortune-world"
     ],
@@ -6737,7 +6982,8 @@
       "anemoi"
     ],
     "38.2.-1.*.63.-1.*": [
-      "anemoi"
+      "anemoi",
+      "tsukikana"
     ],
     "38.2.-1.*.93.-1.*.93.-1.*.63.-1.*": [
       "anemoi"
@@ -6845,6 +7091,15 @@
     ],
     "65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.54.-1.*": [
       "tsukikana"
+    ],
+    "65.1.2.-1.*.3": [
+      "anemoi"
+    ],
+    "65.1.2.-1.*.93.-1.*.152": [
+      "anemoi"
+    ],
+    "65.1.2.-1.*.93.-1.*.54.-1.*": [
+      "anemoi"
     ]
   },
   "gameexe": {
@@ -7359,7 +7614,10 @@
     ],
     "MSGBK.LOAD_CALL": [
       "anemoi",
-      "hoshiori-pe"
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
     ],
     "MSGBK.MESSAGE_POS": [
       "anemoi",
@@ -8562,7 +8820,8 @@
       "tsukikana"
     ],
     "COUNTER.CNT": [
-      "anemoi"
+      "anemoi",
+      "tsukikana"
     ],
     "EMOJI.CNT": [
       "anemoi",
@@ -8952,6 +9211,16 @@
     ],
     "EDITBOX.CNT": [
       "ginharu"
+    ],
+    "LOAD.WIPE": [
+      "anemoi",
+      "ginharu",
+      "hoshiori-pe",
+      "hoshiori-rikka",
+      "tsukikana"
+    ],
+    "G00BUF.CNT": [
+      "tsukikana"
     ]
   }
 }

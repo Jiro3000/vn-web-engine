@@ -175,6 +175,9 @@ export interface SiglusSyscomCommandsState {
   objectDispFlags?: Map<number, number>;
   mouseCursorHideEnabled?: boolean;
   mouseCursorHideTime?: number;
+  mouseCursorLastMoveAt?: number;
+  closeHistory?: () => void;
+  groupProps?: Map<string, number>;
   globalExtraSwitches: Map<number, boolean>;
   voiceMode: number;
   voiceSpeedRate: number;
@@ -807,6 +810,12 @@ export async function siglusSyscomCommand(
   }
   // 1.1.141.3 0x56a6eb reads byte [0xae1a90]+0x168 with cmp/setne (1 for any nonzero).
   if (member === 329) return Number(Boolean(state.historyOpen));
+  // 1.1.141.3 0x56da2d: clears the input-manager idle counter at
+  // [0xae1a34]+0x110, which the cursor auto-hide compares at 0x68cf18.
+  if (member === 332) {
+    state.mouseCursorLastMoveAt = performance.now();
+    return 0;
+  }
   // Native 0x62f510 tests the input mode in the current context.
   if (member === 333) return Number(joypadModeActiveOf(state));
   if (member === 334) {
@@ -1493,7 +1502,19 @@ export async function siglusSyscomCommand(
     return 0;
   }
   if (member === 192) {
+    // 1.1.141.3 0x56a669 -> 0x66b820 (open_msg_back): an empty backlog or the
+    // script veto (+0x34e) returns before clearing the read-skip byte at
+    // [0xae19e0]+0; a valid open clears read-skip/auto before showing the log.
+    if (!state.backlog?.length || state.scriptMsgBackDisabled) return 0;
+    state.readSkipEnabled = false;
+    state.autoEnabled = false;
     await openHistoryOf(state);
+    return 0;
+  }
+  if (member === 193) {
+    // 1.1.141.3 0x56a673 -> 0x66b870 (close_msg_back): only an open history
+    // view is closed; a stray close is a handled no-op.
+    if (state.historyOpen) state.closeHistory?.();
     return 0;
   }
   if (member === 201) return Number(state.readSkipEnabled);
@@ -1819,12 +1840,21 @@ export async function siglusSyscomCommand(
     state.frameActionCounters.clear();
     state.pendingButtonCalls.length = 0;
     state.lastSelectionMessage = '';
+    // Nested modal/load targets must not survive into the title menu.
+    state.selectedSave = undefined;
+    state.historyTarget = undefined;
+    state.historyTargetPoint = undefined;
+    state.msgbackCurrentPoint = undefined;
+    state.pendingLoadSound = false;
     // Native 0x6321f0 -> 0x5bb740: reinit G_excall and modal state on return_to_menu.
     await releaseSystemObjectsOf(state);
     state.activeGroups.clear();
     state.cancelGroups.clear();
     state.groupCancelSe.clear();
     state.backButtonGroups.clear();
+    // Native 0x6321f0 -> 0x5bb740 zeroes per-group order/layer/cancel_priority
+    // (+0x124/+0x128/+0x12c); a load clears the same live map.
+    state.groupProps?.clear();
     state.decisions.clear();
     state.lastGroupResults.clear();
     state.groupHitNos.clear();

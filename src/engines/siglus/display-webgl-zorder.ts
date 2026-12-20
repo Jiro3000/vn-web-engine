@@ -45,7 +45,7 @@ import {
 } from './display-webgl-masks-gan.js';
 import {evaluateSiglusSceneFrame} from './webgl/frame-clock.js';
 import {siglusQuakeProjectStagePoint} from './webgl/wipes.js';
-import type {SiglusComposerMaskRef} from './webgl/composer.js';
+import {siglusComposerRectGeometry, type SiglusComposerMaskRef} from './webgl/composer.js';
 import type {SiglusTextureHandle} from './webgl/texture-cache.js';
 import type {
   SiglusFrameQuakeSpec,
@@ -111,6 +111,8 @@ export const SIGLUS_WEBGL_BACKGROUND_NAME = '__siglus_webgl_background__';
  */
 export interface SiglusWebGlPatternSpriteAssets extends SiglusWebGlSpriteAssets {
   readonly patternFramesAvailable?: boolean;
+  /** All required decoded G00 digit cuts are present for a number object. */
+  readonly numberGlyphsAvailable?: boolean;
 }
 
 export function siglusIsWebGlOwnedSprite(
@@ -123,21 +125,50 @@ export function siglusIsWebGlOwnedSprite(
   toneCurveAvailable?: boolean,
   assets?: SiglusWebGlPatternSpriteAssets,
 ): boolean {
-  if (!object || !frame) return false;
+  if (!object) return false;
   if (object.visible === false) return false;
-  if (!object.name) return false;
   if (object.text) return false;
   if (object.movie) return false;
   if (object.button !== undefined) return false;
-  const patternFramesAvailable = assets?.patternFramesAvailable === true;
-  if (object.patternCycle || object.intEvents?.has('ch:90')) {
-    // The DOM compositor's marker-only fast path only covers childless
-    // leaves; a pattern-animated parent still builds a full DOM canvas
-    // subtree, so keep it DOM-owned rather than creating a mixed path.
+  const rectPrimitive = !!object.rect && !object.number;
+  const numberPrimitive = !!object.number;
+  if (numberPrimitive && frame === undefined) frame = object.frames?.[object.pattern];
+  if (rectPrimitive) {
     if (object.children?.size) return false;
-    if (!patternFramesAvailable) {
-      if (object.patternCycle) return false;
-      if (object.intEvents?.has('ch:90')) return false;
+    if (object.pattern < 0) return false;
+    if (object.patternCycle || object.intEvents?.has('ch:90')) return false;
+    if ((object.weather?.mode ?? 0) > 0) return false;
+    if (object.gan?.file || object.gan?.sequence !== undefined) return false;
+    const geometry = siglusComposerRectGeometry(object.rect);
+    if (
+      !geometry ||
+      !(geometry.right > geometry.left) ||
+      !(geometry.bottom > geometry.top) ||
+      geometry.a <= 0
+    )
+      return false;
+  } else if (numberPrimitive) {
+    if (!object.name || !frame) return false;
+    if (object.children?.size) return false;
+    if (object.patternCycle || object.intEvents?.has('ch:90')) return false;
+    if (!assets?.numberGlyphsAvailable) return false;
+    if (!('image' in frame) || !frame.image) return false;
+    if (!(frame.width > 0) || !(frame.height > 0)) return false;
+  } else {
+    if (!object.name) return false;
+    if (!frame) return false;
+  }
+  if (!rectPrimitive && !numberPrimitive) {
+    const patternFramesAvailable = assets?.patternFramesAvailable === true;
+    if (object.patternCycle || object.intEvents?.has('ch:90')) {
+      // The DOM compositor's marker-only fast path only covers childless
+      // leaves; a pattern-animated parent still builds a full DOM canvas
+      // subtree, so keep it DOM-owned rather than creating a mixed path.
+      if (object.children?.size) return false;
+      if (!patternFramesAvailable) {
+        if (object.patternCycle) return false;
+        if (object.intEvents?.has('ch:90')) return false;
+      }
     }
   }
   if ((object.gan?.file || object.gan?.sequence !== undefined) && assets?.ganAvailable !== true)
@@ -145,6 +176,8 @@ export function siglusIsWebGlOwnedSprite(
   if (object.mask !== undefined && assets?.maskAvailable !== true) return false;
   if (object.tonecurveNo !== undefined && object.tonecurveNo >= 0 && toneCurveAvailable !== true)
     return false;
+  if (rectPrimitive) return true;
+  if (!frame) return false;
   if (!('image' in frame) || !frame.image) return false;
   if (!(frame.width > 0) || !(frame.height > 0)) return false;
   return true;
@@ -200,18 +233,271 @@ export function siglusPatternFramesAvailableFor(object: DrawObject): boolean {
 }
 
 /**
+ * One visible glyph placement in the GPU-native number layout. The
+ * placements mirror `siglusNumberGraphic` byte-for-byte (display-
+ * graphics.ts), whose native formatting is verified at 0x603c81..
+ * 0x604197: sign cuts 12/11/10 at 0x603e5b..0x603e82, tumeruSign
+ * suppressed when dispZero != 0 (0x603cbf..0x603cd9), and horizontal
+ * advance by space verbatim under spaceMod (0x603fdd..0x60417e) or
+ * by glyph width + space (fallback cell width at 0x604148).
+ */
+export interface SiglusNumberGlyphPlacement {
+  readonly slotIndex: number;
+  readonly cut: number;
+  /** Composite-local draw origin (matches Canvas2D drawImage x/y). */
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly graphic: Graphic;
+}
+
+export interface SiglusNumberGlyphLayout {
+  readonly intValue: number;
+  readonly digits: string;
+  readonly signIndex: number;
+  readonly packSign: boolean;
+  readonly keta: number;
+  readonly padCount: number;
+  /** Slot cut indices in draw order; `-1` is a blank (space) slot. */
+  readonly slots: readonly number[];
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  readonly width: number;
+  readonly height: number;
+  readonly glyphs: readonly SiglusNumberGlyphPlacement[];
+}
+
+function isRenderableNumberCutGraphic(graphic: Graphic | null | undefined): graphic is Graphic {
+  return (
+    !!graphic &&
+    typeof graphic === 'object' &&
+    'image' in graphic &&
+    !!graphic.image &&
+    typeof graphic.width === 'number' &&
+    typeof graphic.height === 'number' &&
+    graphic.width > 0 &&
+    graphic.height > 0
+  );
+}
+
+/**
+ * Exact digit/sign/space/zero-padding/keta layout shared by the
+ * graphics.ts composite builder and the GPU-glyph emitter. Returns
+ * undefined when any required cut (including base cell cut 0) is not
+ * a decoded, positive-sized Graphic, so callers keep the DOM fallback
+ * until every required G00 digit cut exists.
+ */
+export function siglusNumberGlyphLayout(
+  spec: NonNullable<DrawObject['number']> | null | undefined,
+  graphicForCut: (cut: number) => Graphic | undefined,
+): SiglusNumberGlyphLayout | undefined {
+  if (!spec || typeof spec !== 'object' || typeof graphicForCut !== 'function') return undefined;
+  const intValue = Math.trunc(spec.value) | 0;
+  // Native abs (0x603c87..0x603c90 cdq/xor/sub) wraps INT32_MIN to
+  // itself; its unsigned digit-count loop exits at 0x603cfb with zero
+  // digits, leaving only the sign/pad slots (matching display-graphics).
+  const digits = intValue === -2147483648 ? '' : String(Math.abs(intValue));
+  const signIndex = intValue < 0 ? 10 : spec.dispSign ? (intValue > 0 ? 11 : 12) : -1;
+  const packSign = Boolean(spec.tumeruSign) && !spec.dispZero;
+  const keta = Math.max(spec.ketaMax || 0, digits.length);
+  const padCount = Math.max(0, keta - digits.length);
+  if (!Number.isFinite(keta) || !Number.isFinite(padCount)) return undefined;
+  if (padCount + digits.length + 2 > 4096) return undefined;
+  const slots: number[] = [];
+  if (signIndex >= 0 && !packSign) slots.push(signIndex);
+  for (let i = 0; i < padCount; i++) slots.push(spec.dispZero ? 0 : -1);
+  if (signIndex >= 0 && packSign) slots.push(signIndex);
+  for (const ch of digits) slots.push(ch.charCodeAt(0) - 48);
+  const baseDigit = graphicForCut(0);
+  if (!isRenderableNumberCutGraphic(baseDigit)) return undefined;
+  const glyphGraphics: (Graphic | undefined)[] = [];
+  for (const cut of slots) {
+    if (cut < 0) {
+      glyphGraphics.push(undefined);
+      continue;
+    }
+    const graphic = cut === 0 ? baseDigit : graphicForCut(cut);
+    if (!isRenderableNumberCutGraphic(graphic)) return undefined;
+    glyphGraphics.push(graphic);
+  }
+  const cellW = baseDigit.width;
+  const cellH = Math.max(baseDigit.height, ...glyphGraphics.map((g) => g?.height ?? 0));
+  const xs: number[] = [];
+  let cursorX = 0;
+  let maxRight = cellW;
+  for (let i = 0; i < glyphGraphics.length; i++) {
+    xs.push(cursorX);
+    const glyph = glyphGraphics[i];
+    const width = glyph ? glyph.width : cellW;
+    if (cursorX + width > maxRight) maxRight = cursorX + width;
+    cursorX += spec.spaceMod ? spec.space | 0 : width + (spec.space | 0);
+  }
+  const width = Math.max(1, maxRight);
+  const height = Math.max(1, cellH);
+  const glyphs: SiglusNumberGlyphPlacement[] = [];
+  for (let i = 0; i < slots.length; i++) {
+    const cut = slots[i]!;
+    const graphic = glyphGraphics[i];
+    if (cut < 0 || !graphic) continue;
+    glyphs.push({
+      slotIndex: i,
+      cut,
+      x: xs[i]!,
+      y: 0,
+      width: graphic.width,
+      height: graphic.height,
+      graphic,
+    });
+  }
+  return {
+    intValue,
+    digits,
+    signIndex,
+    packSign,
+    keta,
+    padCount,
+    slots: Object.freeze(slots),
+    cellWidth: cellW,
+    cellHeight: cellH,
+    width,
+    height,
+    glyphs: Object.freeze(glyphs),
+  };
+}
+
+interface SiglusNumberCutAssetState {
+  readonly graphicCache?: ReadonlyMap<string, {readonly graphic?: Graphic} | Graphic>;
+  readonly numberCutGraphics?:
+    | ReadonlyMap<string, Graphic>
+    | readonly (Graphic | undefined)[]
+    | ((name: string, cut: number) => Graphic | undefined);
+}
+
+function numberCutGraphicFromState(state: unknown, name: string, cut: number): Graphic | undefined {
+  if (!name) return undefined;
+  const lower = name.toLowerCase();
+  const fromMap = (map: ReadonlyMap<string, unknown>): Graphic | undefined => {
+    if (!map || typeof map.get !== 'function') return undefined;
+    for (const key of [`${lower}#${cut}`, `${name}#${cut}`]) {
+      const value = map.get(key);
+      const graphic =
+        value && typeof value === 'object' && 'graphic' in value
+          ? (value as {readonly graphic?: Graphic}).graphic
+          : (value as Graphic | undefined);
+      if (isRenderableNumberCutGraphic(graphic)) return graphic;
+    }
+    return undefined;
+  };
+  const extended = state as SiglusNumberCutAssetState | null | undefined;
+  if (extended?.graphicCache) {
+    const hit = fromMap(extended.graphicCache as ReadonlyMap<string, unknown>);
+    if (hit) return hit;
+  }
+  const cuts = extended?.numberCutGraphics;
+  if (cuts) {
+    if (typeof cuts === 'function') {
+      const graphic = cuts(name, cut);
+      if (isRenderableNumberCutGraphic(graphic)) return graphic;
+    } else if (Array.isArray(cuts)) {
+      const graphic = cuts[cut];
+      if (isRenderableNumberCutGraphic(graphic)) return graphic;
+    } else {
+      const map = cuts as ReadonlyMap<string, unknown>;
+      for (const key of [`${lower}#${cut}`, `${name}#${cut}`, String(cut)]) {
+        const value = map.get(key);
+        const graphic =
+          value && typeof value === 'object' && 'graphic' in value
+            ? (value as {readonly graphic?: Graphic}).graphic
+            : (value as Graphic | undefined);
+        if (isRenderableNumberCutGraphic(graphic)) return graphic;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Resolve the decoded digit-cut layout for one live number object.
+ * The real `SiglusDisplay.graphicCache` (the lowercase `name#cut`
+ * keys populated by siglusObjectGraphic/graphic) is consulted first;
+ * a host/test `numberCutGraphics` seam and a multi-cut `object.frames`
+ * table are honoured as fallbacks. A single `frames[0]` is the
+ * composite DOM canvas, NOT digit cut 0, so it is never mistaken for
+ * an available cut table — missing cuts stay conservatively
+ * DOM-owned.
+ */
+export function siglusWebGlNumberGlyphLayout(
+  state: unknown,
+  object: DrawObject | null | undefined,
+): SiglusNumberGlyphLayout | undefined {
+  if (!object || !object.number || !object.name) return undefined;
+  const frames = object.frames;
+  const framesAreCutTable = Array.isArray(frames) && frames.length > 1;
+  return siglusNumberGlyphLayout(object.number, (cut) => {
+    const loaded = numberCutGraphicFromState(state, object.name, cut);
+    if (loaded) return loaded;
+    if (!framesAreCutTable) return undefined;
+    const frame = frames[cut];
+    return isRenderableNumberCutGraphic(frame) ? frame : undefined;
+  });
+}
+
+/** Conservative availability check for GPU-native number glyphs. */
+export function siglusNumberGlyphsAvailableFor(
+  state: unknown,
+  object: DrawObject | null | undefined,
+): boolean {
+  return !!siglusWebGlNumberGlyphLayout(state, object);
+}
+
+const siglusRectGraphicTokens = new WeakMap<Graphic, string>();
+let nextSiglusRectGraphicToken = 1;
+
+/**
+ * Stable marker token for an unnamed `object.rect` DOM placeholder:
+ * create_rect objects carry an empty `name`, so the DOM marker's
+ * `data-siglus-webgl-sprite` value is empty. Keying the token by the
+ * rect frame Graphic (plus the root stage-slot dataset tag when the
+ * placeholder carries one) lets the DOM visibility sync hide/restore
+ * the exact GPU-drawn rect without changing the DOM compositor.
+ */
+export function siglusWebGlRectMarkerToken(
+  graphic: Graphic | null | undefined,
+  order?: number,
+  layer?: number,
+  slotId?: number,
+): string | undefined {
+  if (!graphic || typeof graphic !== 'object') return undefined;
+  let base = siglusRectGraphicTokens.get(graphic);
+  if (!base) {
+    base = `__siglus_gl_rect_${nextSiglusRectGraphicToken++}__`;
+    siglusRectGraphicTokens.set(graphic, base);
+  }
+  if (order === undefined && layer === undefined && slotId === undefined) return base;
+  return `${base}:${order ?? 0}:${layer ?? 0}:${slotId === undefined ? '' : slotId}`;
+}
+
+/**
  * Live-asset availability for one object, extending the base
  * mask/GAN resolution with `patternFramesAvailable` for
- * `patternCycle` / `ch:90` sprites. Objects without pattern animation
- * keep the exact base shape (maskAvailable/ganAvailable).
+ * `patternCycle` / `ch:90` sprites and `numberGlyphsAvailable` for
+ * `object.number` digit objects. Objects without pattern animation or
+ * number glyphs keep the exact base shape (maskAvailable/ganAvailable).
  */
 export function siglusWebGlLiveSpriteAssets(
   state: SiglusWebGlLiveAssetState | null | undefined,
   object: DrawObject,
 ): SiglusWebGlPatternSpriteAssets {
   const base = siglusResolveWebGlLiveAssets(state, object);
-  if (!object.patternCycle && !object.intEvents?.has('ch:90')) return base;
-  return {...base, patternFramesAvailable: siglusPatternFramesAvailableFor(object)};
+  const hasPatternSlices = !!(object.patternCycle || object.intEvents?.has('ch:90'));
+  const hasNumber = object.number !== undefined;
+  if (!hasPatternSlices && !hasNumber) return base;
+  return {
+    ...base,
+    ...(hasPatternSlices ? {patternFramesAvailable: siglusPatternFramesAvailableFor(object)} : {}),
+    ...(hasNumber ? {numberGlyphsAvailable: siglusNumberGlyphsAvailableFor(state, object)} : {}),
+  };
 }
 
 /**
@@ -247,7 +533,17 @@ export function siglusStageObjectHasVisualContent(object: DrawObject | null | un
   if (object.patternCycle || object.intEvents?.has('ch:90')) return true;
   if ((object.weather?.mode ?? 0) > 0) return true;
   if (object.gan?.file || object.gan?.sequence !== undefined) return true;
-  if (object.number || object.rect) return true;
+  if (object.number) return true;
+  if (object.rect) {
+    if (object.pattern < 0) return false;
+    const geometry = siglusComposerRectGeometry(object.rect);
+    return (
+      !!geometry &&
+      geometry.right > geometry.left &&
+      geometry.bottom > geometry.top &&
+      geometry.a > 0
+    );
+  }
   if (object.name && (object.frames?.length ?? 0) > 0) return true;
   return false;
 }
@@ -776,6 +1072,195 @@ export interface SiglusWebGlSceneRenderResult {
   readonly gpuQuakeSpecs: readonly SiglusFrameQuakeSpec[];
 }
 
+interface SiglusNumberQuadInfo {
+  readonly object: DrawObject;
+  readonly graphic: Graphic;
+  readonly glyph: SiglusNumberGlyphPlacement;
+}
+
+/**
+ * Rect primitive evaluation frame: create_rect (0x556c90 / 0x55acd6)
+ * builds the DOM frame with width=max(0,right-left),
+ * height=max(0,bottom-top) at (left,top) and zero center. Cloning the
+ * rect leaf with this canonical frame lets the frame clock evaluate
+ * the exact same transform/parent-fold/quake/clip chain as a regular
+ * sprite, including synthetic rect objects whose live `frames` array
+ * was not pre-populated.
+ */
+function rectEvaluationClone(object: DrawObject): DrawObject | undefined {
+  if (!object.rect || object.number || object.children?.size) return undefined;
+  const pattern = object.pattern;
+  if (!Number.isFinite(pattern) || pattern < 0) return undefined;
+  const geometry = siglusComposerRectGeometry(object.rect);
+  if (!geometry || !(geometry.right > geometry.left) || !(geometry.bottom > geometry.top))
+    return undefined;
+  const width = geometry.right - geometry.left;
+  const height = geometry.bottom - geometry.top;
+  const base = object.frames?.[pattern];
+  const image =
+    base && 'image' in base && base.image
+      ? base.image
+      : ({width, height} as unknown as CanvasImageSource);
+  const frame: Graphic = {
+    image,
+    width,
+    height,
+    x: geometry.left,
+    y: geometry.top,
+    centerX: 0,
+    centerY: 0,
+  };
+  const frames = Array.isArray(object.frames) ? [...object.frames] : [];
+  frames[pattern] = frame;
+  return {...object, frames};
+}
+
+function evaluationObjectFor(object: DrawObject, cache: Map<DrawObject, DrawObject>): DrawObject {
+  const cached = cache.get(object);
+  if (cached) return cached;
+  let result = rectEvaluationClone(object) ?? object;
+  if (object.children?.size) {
+    const children = new Map<number, DrawObject>();
+    let changed = false;
+    for (const [slot, child] of object.children) {
+      const evaluated = evaluationObjectFor(child, cache);
+      children.set(slot, evaluated);
+      if (evaluated !== child) changed = true;
+    }
+    if (changed) result = {...result, children};
+  }
+  cache.set(object, result);
+  return result;
+}
+
+function sortedSiglusSceneObjectEntries(
+  objects: ReadonlyMap<number, DrawObject>,
+  visibleOnly: boolean,
+): [number, DrawObject][] {
+  const entries: [number, DrawObject][] = [];
+  objects.forEach((object, slot) => {
+    if (!visibleOnly || object.visible) entries.push([slot, object]);
+  });
+  entries.sort(
+    ([a, first], [b, second]) =>
+      (first.order ?? 0) - (second.order ?? 0) || (first.layer ?? 0) - (second.layer ?? 0) || a - b,
+  );
+  return entries;
+}
+
+function sortedSiglusChildObjectEntries(object: DrawObject): [number, DrawObject][] {
+  const entries: [number, DrawObject][] = [];
+  object.children?.forEach((child, slot) => entries.push([slot, child]));
+  entries.sort(
+    ([a, first], [b, second]) =>
+      (first.order ?? 0) - (second.order ?? 0) || (first.layer ?? 0) - (second.layer ?? 0) || a - b,
+  );
+  return entries;
+}
+
+/**
+ * Emit one GL quad per visible glyph of a number object from the
+ * layout computed by {@link siglusNumberGlyphLayout}. Each glyph is
+ * cropped to both the composite canvas bounds (Canvas2D clips
+ * negative-space runs at the left/top edge) and the object's source
+ * clip, then mapped through the composite quad's affine stage corners
+ * (frame-clock quad geometry already carries the object transform,
+ * ancestor transform fold and quake). The glyph UVs select the
+ * cropped texel window of that cut's G00 graphic; non-glyph object
+ * fields (color effects, alpha, blend, dst clip, mask, tone, effect)
+ * ride the cloned quad unchanged.
+ */
+function createNumberGlyphQuads(
+  quad: SiglusRenderQuad,
+  layout: SiglusNumberGlyphLayout,
+): readonly {readonly quad: SiglusRenderQuad; readonly glyph: SiglusNumberGlyphPlacement}[] {
+  const corners = quad.corners;
+  if (!corners || corners.length !== 4) return [];
+  const baseWidth = quad.width ?? layout.width;
+  const baseHeight = quad.height ?? layout.height;
+  if (!(baseWidth > 0) || !(baseHeight > 0)) return [];
+  const [tl, tr, br, bl] = corners;
+  if (!tl || !tr || !br || !bl) return [];
+  const at = (x: number, y: number): readonly [number, number] => {
+    const u = x / baseWidth;
+    const v = y / baseHeight;
+    const a = (1 - u) * (1 - v);
+    const b = u * (1 - v);
+    const c = u * v;
+    const d = (1 - u) * v;
+    return [
+      a * tl[0] + b * tr[0] + c * br[0] + d * bl[0],
+      a * tl[1] + b * tr[1] + c * br[1] + d * bl[1],
+    ];
+  };
+  const sourceClip = quad.sourceClip;
+  const clipEnabled = sourceClip?.enabled === true;
+  if (
+    clipEnabled &&
+    (!(sourceClip.right > sourceClip.left) || !(sourceClip.bottom > sourceClip.top))
+  )
+    return [];
+  const maxX = Math.min(layout.width, baseWidth);
+  const maxY = Math.min(layout.height, baseHeight);
+  const out: {readonly quad: SiglusRenderQuad; readonly glyph: SiglusNumberGlyphPlacement}[] = [];
+  for (const glyph of layout.glyphs) {
+    const graphic = glyph.graphic;
+    if (!isRenderableNumberCutGraphic(graphic)) continue;
+    const rawX = glyph.x;
+    const rawY = glyph.y;
+    let x0 = Math.max(0, rawX);
+    let x1 = Math.min(maxX, rawX + glyph.width);
+    let y0 = Math.max(0, rawY);
+    let y1 = Math.min(maxY, rawY + glyph.height);
+    if (clipEnabled && sourceClip) {
+      x0 = Math.max(x0, sourceClip.left);
+      x1 = Math.min(x1, sourceClip.right);
+      y0 = Math.max(y0, sourceClip.top);
+      y1 = Math.min(y1, sourceClip.bottom);
+    }
+    if (!(x1 > x0) || !(y1 > y0)) continue;
+    const u0 = (x0 - rawX) / glyph.width;
+    const u1 = (x1 - rawX) / glyph.width;
+    const v0 = (y0 - rawY) / glyph.height;
+    const v1 = (y1 - rawY) / glyph.height;
+    const glyphQuad: SiglusRenderQuad = {
+      ...quad,
+      pattern: glyph.cut,
+      width: x1 - x0,
+      height: y1 - y0,
+      placedX: (quad.placedX ?? 0) + x0,
+      placedY: (quad.placedY ?? 0) + y0,
+      corners: [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)],
+      uvs: [
+        [u0, v0],
+        [u1, v0],
+        [u1, v1],
+        [u0, v1],
+      ],
+      children: [],
+    };
+    out.push({quad: glyphQuad, glyph});
+  }
+  return out;
+}
+
+function uploadNumberCutGraphic(
+  presenter: SiglusWebGlPresenter,
+  name: string,
+  cut: number,
+  graphic: Graphic,
+): SiglusTextureHandle | undefined {
+  if (!name || !graphic.width || !graphic.height) return undefined;
+  const key = `number:${name.length}:${name}:${cut}:${graphic.width}x${graphic.height}`;
+  const cached = presenter.textureCache.get(key);
+  if (cached) return cached;
+  try {
+    return presenter.textureCache.upload(key, 'graphic', graphicUploadSource(graphic));
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Evaluate `list` at `now` and draw it (plus `background`) into the
  * compositor target (`framebuffer` null = the canvas, otherwise a
@@ -801,6 +1286,11 @@ export function renderWebGlSceneInternal(
   const objectMap = new Map<number, DrawObject>();
   list.forEach((object, position) => {
     objectMap.set(object.slotId ?? position, object);
+  });
+  const evaluationCache = new Map<DrawObject, DrawObject>();
+  const evaluationObjectMap = new Map<number, DrawObject>();
+  objectMap.forEach((object, slot) => {
+    evaluationObjectMap.set(slot, evaluationObjectFor(object, evaluationCache));
   });
   // Hybrid z-order barrier: the GL canvas sits behind every DOM
   // layer, so GL-eligible sprites at or above the lowest visible
@@ -841,7 +1331,7 @@ export function renderWebGlSceneInternal(
   // quake instead of half-shaking the stage.
   const liveQuakes = siglusResolveWebGlLiveQuakes(state, now);
   const gpuQuakeSpecs = liveQuakes.hasUnsupportedQuake ? [] : liveQuakes.specs;
-  const scene = evaluateSiglusSceneFrame(objectMap, now, {
+  const scene = evaluateSiglusSceneFrame(evaluationObjectMap, now, {
     width: state.width,
     height: state.height,
     ...(liveEffects.slots ? {stageEffects: liveEffects.slots} : {}),
@@ -852,6 +1342,7 @@ export function renderWebGlSceneInternal(
     ...(gpuQuakeSpecs.length ? {quakes: gpuQuakeSpecs} : {}),
   });
   const drawn = new Set<string>();
+  const numberQuadGraphics = new Map<SiglusRenderQuad, SiglusNumberQuadInfo>();
   // Pin every cache texture referenced by this frame until the
   // compositor has flushed it. With a tight texture budget, uploading
   // a later mask/weather/tone/dynamic texture mid-frame would
@@ -891,6 +1382,19 @@ export function renderWebGlSceneInternal(
     return quad.gan ? {...liveAssets, ganAvailable: quad.gan.frameIndex >= 0} : liveAssets;
   };
   const textureForQuad = (quad: SiglusRenderQuad) => {
+    const glyphEntry = numberQuadGraphics.get(quad);
+    if (glyphEntry) {
+      const handle = pinHandle(
+        uploadNumberCutGraphic(
+          presenter,
+          glyphEntry.object.name,
+          glyphEntry.glyph.cut,
+          glyphEntry.graphic,
+        ),
+      );
+      if (handle) drawn.add(glyphEntry.object.name);
+      return handle;
+    }
     if (quad.name === SIGLUS_WEBGL_BACKGROUND_NAME) {
       if (!background) return undefined;
       const handle = pinHandle(
@@ -996,6 +1500,110 @@ export function renderWebGlSceneInternal(
       centerY: graphic.centerY,
     };
   };
+  const toneAvailableFor = (object: DrawObject): boolean =>
+    object.tonecurveNo === undefined || object.tonecurveNo < 0
+      ? true
+      : state.toneCurves?.has(object.tonecurveNo) === true;
+  const liveAssetsFor = (object: DrawObject) => siglusWebGlLiveSpriteAssets(state, object);
+  const objectDepth = new Map<DrawObject, number>();
+  for (const entry of hybridPartition.entries) objectDepth.set(entry.object, entry.depth);
+  // Mark GPU-drawn rect/number DOM placeholders before the compositor
+  // runs: the compositor's rect branch uses the 1x1 white texture
+  // directly (no textureForQuad resolver call), and glyph quads are
+  // derived from the number object, so both sides must agree on the
+  // placeholder token. GL-owned objects at/above the barrier are
+  // excluded (their DOM canvases stay the visible surface).
+  for (const object of hybridPartition.glBelowBarrier) {
+    if (hybridFallbackObjects.has(object)) continue;
+    const frame = object.frames?.[object.pattern];
+    if (
+      !siglusIsWebGlOwnedSprite(
+        object,
+        frame,
+        false,
+        toneAvailableFor(object),
+        liveAssetsFor(object),
+      )
+    )
+      continue;
+    if (object.number) {
+      if (object.name) drawn.add(object.name);
+      continue;
+    }
+    if (!object.rect) continue;
+    if (object.name) {
+      drawn.add(object.name);
+      continue;
+    }
+    const depth = objectDepth.get(object) ?? 0;
+    const token =
+      depth === 0
+        ? siglusWebGlRectMarkerToken(frame, object.order ?? 0, object.layer ?? 0, object.slotId)
+        : siglusWebGlRectMarkerToken(frame);
+    if (token) drawn.add(token);
+  }
+  const expandNumberQuad = (
+    quad: SiglusRenderQuad,
+    object: DrawObject,
+  ): SiglusRenderQuad[] | undefined => {
+    if (!object.number) return undefined;
+    if (hybridFallbackObjects.has(object) || aboveHybridBarrier(quad)) return undefined;
+    if (
+      !siglusIsWebGlOwnedSprite(
+        object,
+        object.frames?.[object.pattern],
+        false,
+        toneAvailableFor(object),
+        ownedAssets(quad, object),
+      )
+    )
+      return undefined;
+    const layout = siglusWebGlNumberGlyphLayout(state, object);
+    if (!layout) return undefined;
+    const glyphQuads = createNumberGlyphQuads(quad, layout);
+    for (const glyph of glyphQuads) {
+      numberQuadGraphics.set(glyph.quad, {
+        object,
+        graphic: glyph.glyph.graphic,
+        glyph: glyph.glyph,
+      });
+    }
+    return glyphQuads.map((glyph) => glyph.quad);
+  };
+  const expandQuadList = (
+    quads: readonly SiglusRenderQuad[],
+    objects: readonly (DrawObject | undefined)[],
+  ): SiglusRenderQuad[] => {
+    const expanded: SiglusRenderQuad[] = [];
+    for (let index = 0; index < quads.length; index++) {
+      const quad = quads[index]!;
+      const object = objects[index];
+      if (object) {
+        const glyphQuads = expandNumberQuad(quad, object);
+        if (glyphQuads) {
+          expanded.push(...glyphQuads);
+          continue;
+        }
+      }
+      let nextQuad = quad;
+      if (quad.children.length) {
+        const childObjects = object
+          ? sortedSiglusChildObjectEntries(object).map(([, child]) => child)
+          : [];
+        const nextChildren = expandQuadList(quad.children, childObjects);
+        if (
+          nextChildren.length !== quad.children.length ||
+          nextChildren.some((child, childIndex) => child !== quad.children[childIndex])
+        ) {
+          nextQuad = {...quad, children: nextChildren};
+        }
+      }
+      expanded.push(nextQuad);
+    }
+    return expanded;
+  };
+  const rootObjects = sortedSiglusSceneObjectEntries(objectMap, true).map(([, object]) => object);
+  const expandedQuads = expandQuadList(scene.quads, rootObjects);
   const fullScene: SiglusRenderScene = background
     ? {
         ...scene,
@@ -1006,10 +1614,10 @@ export function renderWebGlSceneInternal(
             gpuQuakeSpecs.length ? liveQuakes.quake : SIGLUS_WEBGL_IDENTITY_LIVE_QUAKE,
             liveQuakes.zoomCenterOffset,
           ),
-          ...scene.quads,
+          ...expandedQuads,
         ],
       }
-    : scene;
+    : {...scene, quads: expandedQuads};
   try {
     presenter.compositor.renderScene(
       fullScene,

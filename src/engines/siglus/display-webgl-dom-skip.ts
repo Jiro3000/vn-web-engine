@@ -67,7 +67,7 @@ import {
   type SiglusLiveWebGlWipe,
   type SiglusWebGlWipeRequest,
 } from './display-webgl-wipes.js';
-import {SIGLUS_WEBGL_BACKGROUND_NAME} from './display-webgl-zorder.js';
+import {SIGLUS_WEBGL_BACKGROUND_NAME, siglusWebGlRectMarkerToken} from './display-webgl-zorder.js';
 import {siglusPresentWebGlScene} from './display-webgl.js';
 import type {
   SiglusCompositorMode,
@@ -1445,12 +1445,43 @@ export function siglusHasWebGlSkippedGraphic(element: HTMLElement): boolean {
   return !!element && skippedDomGraphics.has(element);
 }
 
+/**
+ * Marker token for an unnamed rect placeholder. The DOM compositor
+ * writes the empty object name into `data-siglus-webgl-sprite`, so
+ * the rect frame Graphic plus the root stage-slot dataset tags
+ * (order/layer/objectId, applied by tagStageSlot) identify the exact
+ * GPU-drawn rect. Persisting the token on the element keeps later
+ * present/fallback cycles hide/restore-capable after the skipped
+ * graphic has been painted back once.
+ */
+function rectMarkerTokenForElement(
+  element: HTMLElement,
+  graphic: Graphic | undefined,
+): string | undefined {
+  const dataset = element.dataset;
+  if (!dataset) return undefined;
+  if (dataset.siglusWebglRectToken) return dataset.siglusWebglRectToken;
+  if (!graphic) return undefined;
+  const drawOrder = dataset.siglusDrawOrder;
+  const drawLayer = dataset.siglusDrawLayer;
+  const objectId = dataset.siglusObjectId;
+  const token = siglusWebGlRectMarkerToken(
+    graphic,
+    drawOrder !== undefined ? Number(drawOrder) : undefined,
+    drawLayer !== undefined ? Number(drawLayer) : undefined,
+    objectId !== undefined ? Number(objectId) : undefined,
+  );
+  if (token) dataset.siglusWebglRectToken = token;
+  return token;
+}
+
 function paintSkippedGraphic(element: HTMLElement, graphic: Graphic): boolean {
   if (!skippedDomGraphics.has(element)) return false;
   // A placeholder in a detached (still-building or discarded) page
   // keeps its registration until it is actually presented.
   if ((element as {isConnected?: unknown}).isConnected === false) return false;
   try {
+    if (!element.dataset?.siglusWebglSprite) rectMarkerTokenForElement(element, graphic);
     const prepare = skippedDomPrepares.get(element);
     if (prepare) prepare();
     const canvas = document.createElement('canvas');
@@ -1543,10 +1574,15 @@ export function syncWebGlDomVisibility(
     state.webglCanvas.style.display = hide ? '' : 'none';
   }
   for (const element of markedElements(state, '[data-siglus-webgl-sprite]')) {
-    const name = element.dataset?.siglusWebglSprite;
-    const glOwns = hide && !!name && drawnNames.has(name);
+    const name = element.dataset?.siglusWebglSprite ?? '';
+    const graphic = skippedDomGraphics.get(element);
+    const token =
+      name ||
+      (graphic
+        ? rectMarkerTokenForElement(element, graphic)
+        : (element.dataset?.siglusWebglRectToken ?? ''));
+    const glOwns = hide && !!token && drawnNames.has(token);
     if (!glOwns) {
-      const graphic = skippedDomGraphics.get(element);
       if (graphic && paintSkippedGraphic(element, graphic)) {
         state.webglDomRestoredCount = (state.webglDomRestoredCount ?? 0) + 1;
       }

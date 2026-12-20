@@ -39,6 +39,8 @@ export interface SiglusCursorShortcutState {
     consumeHold(index: number): number;
   };
   shortcutDisabled?: boolean;
+  userMessageHidden?: boolean;
+  systemMenuEnabled?: boolean;
   joypadModeOverride?: number;
   excallJoypadModeOverride?: number;
   systemCallActive?: boolean;
@@ -152,7 +154,15 @@ export function joypadDirectionConsume(
  * neither EXCALL nor history is open) is active.
  */
 export function keyboardShortcut(state: SiglusCursorShortcutState): string | undefined {
-  if (state.shortcutDisabled) return undefined;
+  // 1.1.141.3 0x632ab0/0x632d21: the page-hotkey wrapper skips while the
+  // message window is hidden, history is open, or the syscom menu is disabled.
+  if (
+    state.shortcutDisabled ||
+    state.userMessageHidden ||
+    state.historyOpen ||
+    state.systemMenuEnabled === false
+  )
+    return undefined;
   const config = state.game?.config;
   if (!config) return undefined;
   // Loader 0x69a560 stores SHORTCUT.* via the %d leaf (0x6be460): digit
@@ -195,7 +205,14 @@ export function keyboardShortcut(state: SiglusCursorShortcutState): string | und
  * at [cfg+0xd8]/[cfg+0xf0] is called at 0x634037 when [cfg+0xe8] != 0.
  */
 export function joypadShortcut(state: SiglusCursorShortcutState): string | undefined {
-  if (state.shortcutDisabled) return undefined;
+  // Same shared page-hotkey wrapper gates as keyboardShortcut (0x632ab0..0x632d2b).
+  if (
+    state.shortcutDisabled ||
+    state.userMessageHidden ||
+    state.historyOpen ||
+    state.systemMenuEnabled === false
+  )
+    return undefined;
   const config = state.game?.config;
   if (!config) return undefined;
   // Loader 0x69a916 validates JOYPAD.SHORTCUT.CNT to [0, 0x100] (0x6a2d80
@@ -303,6 +320,10 @@ export function updateMouseCursor(state: SiglusCursorShortcutState, now = perfor
     }
   }
   state.mouseCursorLastMoveAt ??= now;
+  // 1.1.141.3 0x68cec6 (EXCALL) / 0x68ceda (history) skip hiding while the
+  // overlay owns input; keep the idle clock fresh so closing the modal restores
+  // the cursor for the full CONFIG.MOUSE_CURSOR_HIDE_TIME window (0x68cf18).
+  if (state.systemCallActive || state.historyOpen) state.mouseCursorLastMoveAt = now;
   if (mouseCursorHidden(state, now)) {
     stage.style.cursor = 'none';
     return;

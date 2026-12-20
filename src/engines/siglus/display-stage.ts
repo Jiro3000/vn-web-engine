@@ -48,7 +48,7 @@ import type {ByteSource} from '../../core/source.js';
 import {readGan, type GanFrame} from '../../formats/siglus/gan.js';
 import {siglusGanSequenceKey} from './webgl/frame-clock.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
-import {renderWeather} from './weather.js';
+import {renderWeather, siglusDisposeWeatherLayer} from './weather.js';
 import {eventEasing} from './timing.js';
 import {fanWipeMask, wipeProgress16, type CustomMaskWipe, type FanWipe} from './wipe.js';
 import {
@@ -150,6 +150,10 @@ export interface SiglusDisplayStageState {
    */
   webglWipeRequest?: SiglusWebGlWipeRequest;
   webglWipe?: SiglusLiveWebGlWipe;
+  /** Display clock seams used by DOM weather layers for game/real-time flags. */
+  webglNow?: () => number;
+  webglPausedAt?: number;
+  webglPauseOffset?: number;
   /**
    * Loaded GAN frame tables keyed by `siglusGanSequenceKey(file,
    * sequence)`; `siglusObjectGanLayer` caches each sequence it reads
@@ -199,6 +203,35 @@ export interface SiglusDisplayStageState {
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
 let nextWipeMaskId = 0;
+const ganLayerCleanups = new WeakMap<HTMLElement, () => void>();
+const weatherGameClocks = new WeakMap<object, {started: number; gameStart: number}>();
+
+/** Cancel a mounted object-GAN layer's WAAPI animations (loop fills leak otherwise). */
+export function siglusDisposeGanLayer(layer: HTMLElement | null | undefined): void {
+  if (!layer) return;
+  const cleanup = ganLayerCleanups.get(layer);
+  if (!cleanup) return;
+  ganLayerCleanups.delete(layer);
+  cleanup();
+}
+
+/**
+ * Walk a removed/discarded stage subtree and release layer-owned timers:
+ * weather RAF loops/canvases and object-GAN WAAPI animations. Native object
+ * free/wipe tears the object's draw records down; DOM pages replace whole
+ * subtrees, so the browser equivalent must stop their external clocks too.
+ */
+export function siglusDisposeObjectLayers(root: Element | null | undefined): void {
+  if (!root) return;
+  const visit = (node: Element): void => {
+    siglusDisposeWeatherLayer(node as HTMLElement);
+    siglusDisposeGanLayer(node as HTMLElement);
+    const children = (node as unknown as {children?: ArrayLike<Element>}).children;
+    if (!children) return;
+    for (let index = 0; index < children.length; index++) visit(children[index]!);
+  };
+  visit(root);
+}
 
 type StateMethod = (...args: any[]) => any;
 
@@ -491,93 +524,111 @@ export async function siglusReplaceLayer(
   state.signal?.throwIfAborted();
   finishWipeOf(state);
   const previous = [...state.layers.children];
+  const priorBackground = state.background;
   preserveFocusOf(state, () => {
     for (const child of previous) (child as HTMLElement).inert = true;
     state.layers.append(next);
   });
   state.background = next;
-  if (duration > 0 && startTime < duration) refreshRangedOf(state);
-  // Live GPU wipe: when the display stashed its incoming GL objects
-  // (SiglusDisplay.show/setBackground), the transition composites on
-  // the WebGL2 canvas instead of a DOM/WAAPI wipe — outgoing and
-  // incoming pages were captured into the wipe presenter's FBO pair
-  // (native front/back swap 0x616060) and the rAF loop drives
-  // progress (leaf 0x630f6c..0x630ff4) while this promise waits.
-  // The outgoing DOM page leaves immediately (its pixels live on in
-  // the back FBO); the incoming DOM page mounts underneath the GL
-  // canvas. Any unsupported request falls through to the DOM wipe.
-  const wipeRequest = state.webglWipeRequest;
-  const wipeSource = wipeRequest ? siglusWebGlWipeSourceForStageSpec(fan) : undefined;
-  const gpuWipe =
-    duration > 0 && startTime < duration && wipeRequest && wipeSource
-      ? siglusStartWebGlWipe(state as unknown as SiglusDisplayWebGlState, {
-          objects: wipeRequest.objects,
-          ...(wipeRequest.background ? {background: wipeRequest.background} : {}),
-          duration,
-          source: wipeSource,
-          speedMode,
-          startTime,
-          ...(state.signal ? {signal: state.signal} : {}),
-        })
-      : undefined;
-  if (
-    wipeRequest &&
-    duration > 0 &&
-    startTime < duration &&
-    state.webglWipeRequest === wipeRequest
-  ) {
-    // Consumed by this transition (started above or DOM fallback):
-    // a later replaceLayer in the same command must not re-read it.
-    state.webglWipeRequest = undefined;
-  }
-  if (gpuWipe) {
-    state.activeWipeLayer = next;
-    try {
-      preserveFocusOf(state, () => {
-        for (const child of previous) child.remove();
-      });
-      onWipeMounted?.();
-      await gpuWipe;
-    } finally {
-      if (state.activeWipeLayer === next) state.activeWipeLayer = undefined;
+  try {
+    if (duration > 0 && startTime < duration) refreshRangedOf(state);
+    // Live GPU wipe: when the display stashed its incoming GL objects
+    // (SiglusDisplay.show/setBackground), the transition composites on
+    // the WebGL2 canvas instead of a DOM/WAAPI wipe — outgoing and
+    // incoming pages were captured into the wipe presenter's FBO pair
+    // (native front/back swap 0x616060) and the rAF loop drives
+    // progress (leaf 0x630f6c..0x630ff4) while this promise waits.
+    // The outgoing DOM page leaves immediately (its pixels live on in
+    // the back FBO); the incoming DOM page mounts underneath the GL
+    // canvas. Any unsupported request falls through to the DOM wipe.
+    const wipeRequest = state.webglWipeRequest;
+    const wipeSource = wipeRequest ? siglusWebGlWipeSourceForStageSpec(fan) : undefined;
+    const gpuWipe =
+      duration > 0 && startTime < duration && wipeRequest && wipeSource
+        ? siglusStartWebGlWipe(state as unknown as SiglusDisplayWebGlState, {
+            objects: wipeRequest.objects,
+            ...(wipeRequest.background ? {background: wipeRequest.background} : {}),
+            duration,
+            source: wipeSource,
+            speedMode,
+            startTime,
+            ...(state.signal ? {signal: state.signal} : {}),
+          })
+        : undefined;
+    if (
+      wipeRequest &&
+      duration > 0 &&
+      startTime < duration &&
+      state.webglWipeRequest === wipeRequest
+    ) {
+      // Consumed by this transition (started above or DOM fallback):
+      // a later replaceLayer in the same command must not re-read it.
+      state.webglWipeRequest = undefined;
     }
-  } else if (duration > 0 && startTime < duration) {
-    state.activeWipeLayer = next;
-    try {
-      if (fan) {
+    if (gpuWipe) {
+      state.activeWipeLayer = next;
+      try {
+        preserveFocusOf(state, () => {
+          for (const child of previous) {
+            siglusDisposeObjectLayers(child);
+            child.remove();
+          }
+        });
         onWipeMounted?.();
-        await animateFanWipeOf(state, next, duration, fan, speedMode, startTime);
-      } else {
-        // Composite an opaque backdrop behind the incoming stage during crossfade so
-        // fading to black or removing sprites smoothly blends instead of popping at t=duration.
-        const hadBg = next.style.backgroundColor;
-        next.style.backgroundColor = hadBg || 'black';
-        next.style.isolation = 'isolate';
-        const animation = next.animate(
-          {opacity: [0, 1]},
-          {duration, easing: eventEasing(speedMode), fill: 'backwards'},
-        );
-        animation.currentTime = startTime;
-        state.wipe = animation;
-        onWipeMounted?.();
-        const stop = () => animation.cancel();
-        state.signal?.addEventListener('abort', stop, {once: true});
-        try {
-          await animation.finished;
-        } finally {
-          state.signal?.removeEventListener('abort', stop);
-          if (state.wipe === animation) state.wipe = undefined;
-          if (!hadBg) next.style.removeProperty('background-color');
-        }
+        await gpuWipe;
+      } finally {
+        if (state.activeWipeLayer === next) state.activeWipeLayer = undefined;
       }
-    } finally {
-      if (state.activeWipeLayer === next) state.activeWipeLayer = undefined;
+    } else if (duration > 0 && startTime < duration) {
+      state.activeWipeLayer = next;
+      try {
+        if (fan) {
+          onWipeMounted?.();
+          await animateFanWipeOf(state, next, duration, fan, speedMode, startTime);
+        } else {
+          // Composite an opaque backdrop behind the incoming stage during crossfade so
+          // fading to black or removing sprites smoothly blends instead of popping at t=duration.
+          const hadBg = next.style.backgroundColor;
+          next.style.backgroundColor = hadBg || 'black';
+          next.style.isolation = 'isolate';
+          const animation = next.animate(
+            {opacity: [0, 1]},
+            {duration, easing: eventEasing(speedMode), fill: 'backwards'},
+          );
+          animation.currentTime = startTime;
+          state.wipe = animation;
+          onWipeMounted?.();
+          const stop = () => animation.cancel();
+          state.signal?.addEventListener('abort', stop, {once: true});
+          try {
+            await animation.finished;
+          } finally {
+            state.signal?.removeEventListener('abort', stop);
+            if (state.wipe === animation) state.wipe = undefined;
+            if (!hadBg) next.style.removeProperty('background-color');
+          }
+        }
+      } finally {
+        if (state.activeWipeLayer === next) state.activeWipeLayer = undefined;
+      }
+    } else {
+      onWipeMounted?.();
     }
-  } else {
-    onWipeMounted?.();
+  } catch (error) {
+    // Aborted/superseded transition: roll back the uncommitted incoming
+    // page and release its weather/GAN clocks instead of leaking both
+    // pages under the inert outgoing layer.
+    for (const child of previous) (child as HTMLElement).inert = false;
+    if (state.background === next) state.background = priorBackground;
+    siglusDisposeObjectLayers(next);
+    next.remove?.();
+    throw error;
   }
   preserveFocusOf(state, () => {
-    for (const child of previous) child.remove();
+    for (const child of previous) {
+      siglusDisposeObjectLayers(child);
+      child.remove();
+    }
   });
   refreshRangedOf(state);
   syncHoverOf(state);
@@ -728,8 +779,7 @@ export async function siglusBackgroundLayer(
   if (skipForWebGl) {
     const placeholder = document.createElement('div');
     placeholder.dataset.siglusWebglBackground = '';
-    placeholder.style.cssText =
-      `position:absolute;left:0;top:0;width:${state.width}px;height:${state.height}px;pointer-events:none`;
+    placeholder.style.cssText = `position:absolute;left:0;top:0;width:${state.width}px;height:${state.height}px;pointer-events:none`;
     siglusRegisterWebGlSkippedGraphic(placeholder, graphic);
     state.webglDomSkipped = true;
     state.webglDomSkippedCount = (state.webglDomSkippedCount ?? 0) + 1;
@@ -852,12 +902,42 @@ export async function siglusWeatherLayer(
 ): Promise<HTMLElement | undefined> {
   const weather = object.weather;
   if (!weather || weather.mode === 0) return undefined;
+  if (weather.mode !== 1 && weather.mode !== 2) return undefined;
+  const rawNow = (): number =>
+    state.webglNow
+      ? state.webglNow()
+      : typeof performance !== 'undefined'
+        ? performance.now()
+        : Date.now();
+  const gameStartOf = (): number => {
+    const cached = weatherGameClocks.get(weather);
+    if (cached && cached.started === weather.started) return cached.gameStart;
+    const offset = state.webglPauseOffset ?? 0;
+    const pausedAt = state.webglPausedAt;
+    const creationOffset = weather.started === 0 ? 0 : offset;
+    // A weather command executed inside an active scene pause records its
+    // raw start timestamp mid-pause; anchor it at the frozen game instant.
+    const gameStart =
+      pausedAt !== undefined && weather.started >= pausedAt
+        ? pausedAt - offset
+        : weather.started - creationOffset;
+    weatherGameClocks.set(weather, {started: weather.started, gameStart});
+    return gameStart;
+  };
+  const now = (realTime: boolean): number => {
+    const raw = rawNow();
+    if (realTime) return raw;
+    const offset = state.webglPauseOffset ?? 0;
+    const gameNow = state.webglPausedAt === undefined ? raw - offset : state.webglPausedAt - offset;
+    return gameNow + (weather.started - gameStartOf());
+  };
   return renderWeather(
     {
       width: state.width,
       height: state.height,
       objectGraphic: (name, cut) => objectGraphicOf(state, name, cut),
       graphicCutCount: (name) => graphicCutCountOf(state, name),
+      now,
     },
     object.name,
     weather,
@@ -874,7 +954,9 @@ export async function siglusObjectGanLayer(
   const ganKey = `gan/${gan.file.toLowerCase()}.gan`;
   const source = state.files.get(ganKey);
   if (!source) return undefined;
-  const sequences = readGan(await source.read(0, source.size, state.signal));
+  const bytes = await source.read(0, source.size, state.signal);
+  state.signal?.throwIfAborted();
+  const sequences = readGan(bytes);
   const frames = sequences[gan.sequence];
   // Cache the table for the WebGL2 presenter (frame-clock GAN input,
   // keyed exactly as the evaluator resolves it); the DOM layer below
@@ -891,6 +973,7 @@ export async function siglusObjectGanLayer(
     const frame = frames[0]!;
     if (frame.pattern < 0) return undefined;
     const graphic = await objectGraphicOf(state, graphicName, frame.pattern);
+    state.signal?.throwIfAborted();
     if (!graphic) return undefined;
     const staticLayer = document.createElement('div');
     staticLayer.dataset.siglusGan = gan.file;
@@ -918,9 +1001,17 @@ export async function siglusObjectGanLayer(
     elapsed += frame.duration;
     const end = Math.min(duration, elapsed + 1);
     if (frame.pattern < 0 || (end <= start && (loop || index + 1 < frames.length))) continue;
-    if (!patterns.has(frame.pattern))
-      patterns.set(frame.pattern, await objectGraphicOf(state, graphicName, frame.pattern));
-    const graphic = patterns.get(frame.pattern);
+    let graphic: Graphic | undefined;
+    try {
+      if (!patterns.has(frame.pattern))
+        patterns.set(frame.pattern, await objectGraphicOf(state, graphicName, frame.pattern));
+      state.signal?.throwIfAborted();
+      graphic = patterns.get(frame.pattern);
+    } catch (error) {
+      for (const animation of animations) animation.cancel();
+      layer.remove?.();
+      throw error;
+    }
     if (!graphic) continue;
     const objCenterX = object.center?.[0] ?? 0;
     const objCenterY = object.center?.[1] ?? 0;
@@ -950,6 +1041,9 @@ export async function siglusObjectGanLayer(
     );
     layer.append(node);
   }
+  ganLayerCleanups.set(layer, () => {
+    for (const animation of animations) animation.cancel();
+  });
   const now = performance.now();
   gan.started ??= now;
   const position = objectGanElapsed(gan, now);
@@ -963,9 +1057,12 @@ export async function siglusGanAnimation(
   checkpoint: SiglusGanCheckpoint,
 ): Promise<SiglusGanLayer> {
   const {name, sequence, loop, x, y} = checkpoint;
+  state.signal?.throwIfAborted();
   const source = state.files.get(`gan/${name.toLowerCase()}.gan`);
   if (!source) throw new Error(`Missing Siglus GAN ${name}`);
-  const frames = readGan(await source.read(0, source.size, state.signal))[sequence];
+  const bytes = await source.read(0, source.size, state.signal);
+  state.signal?.throwIfAborted();
+  const frames = readGan(bytes)[sequence];
   if (!frames?.length) throw new Error(`Invalid Siglus GAN sequence ${sequence}`);
   const duration = frames.reduce((time, frame) => time + frame.duration, 0) | 0;
   if (duration <= 0) {
@@ -976,6 +1073,7 @@ export async function siglusGanAnimation(
     staticLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
     if (frame.pattern >= 0) {
       const graphic = await objectGraphicOf(state, name, frame.pattern);
+      state.signal?.throwIfAborted();
       if (graphic) {
         const staticNode = nodeOf(state, {
           ...graphic,
@@ -1002,9 +1100,17 @@ export async function siglusGanAnimation(
     elapsed += frame.duration;
     const end = Math.min(duration, elapsed + 1);
     if (frame.pattern < 0 || (end <= start && (loop || index + 1 < frames.length))) continue;
-    if (!patterns.has(frame.pattern))
-      patterns.set(frame.pattern, await objectGraphicOf(state, name, frame.pattern));
-    const graphic = patterns.get(frame.pattern);
+    let graphic: Graphic | undefined;
+    try {
+      if (!patterns.has(frame.pattern))
+        patterns.set(frame.pattern, await objectGraphicOf(state, name, frame.pattern));
+      state.signal?.throwIfAborted();
+      graphic = patterns.get(frame.pattern);
+    } catch (error) {
+      for (const animation of animations) animation.cancel();
+      layer.remove?.();
+      throw error;
+    }
     if (!graphic) continue;
     const node = nodeOf(state, {
       ...graphic,
@@ -1038,13 +1144,23 @@ export async function siglusStageGan(
   state: SiglusDisplayStageState,
   checkpoint: SiglusGanCheckpoint,
 ): Promise<void> {
-  const slot = checkpoint.slot ?? 200;
-  const gan = await ganAnimationOf(state, checkpoint);
   state.signal?.throwIfAborted();
+  const slot = checkpoint.slot ?? 200;
+  let gan: SiglusGanLayer | undefined;
+  try {
+    gan = await ganAnimationOf(state, checkpoint);
+    state.signal?.throwIfAborted();
+  } catch (error) {
+    if (gan) {
+      for (const animation of gan.animations) animation.cancel();
+      gan.layer?.remove?.();
+    }
+    throw error;
+  }
   const previous = pendingOf(state).get(slot);
   if (previous) removeEffectOf(state, previous);
   pendingOf(state).set(slot, gan);
-  const now = document.timeline.currentTime as number;
+  const now = (document.timeline?.currentTime ?? 0) as number;
   for (const animation of gan.animations) {
     animation.startTime = now;
     animation.currentTime = checkpoint.elapsed;
@@ -1113,21 +1229,25 @@ export async function siglusStageMovieEffect(
   state: SiglusDisplayStageState,
   checkpoint: SiglusMovieEffectCheckpoint,
 ): Promise<void> {
+  state.signal?.throwIfAborted();
   const movie = await openMovieOf(state, checkpoint.name, checkpoint.loop);
-  const layer = document.createElement('div');
-  layer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-  // All stage effects are above the cast, and offset layer numbers preserve their order.
-  layer.style.zIndex = String(Math.max(0, checkpoint.layer));
-  const canvas = document.createElement('canvas');
-  canvas.dataset.siglusMovieEffect = checkpoint.name;
-  canvas.dataset.siglusMovieEffectSlot = String(checkpoint.slot);
-  canvas.width = movie.width;
-  canvas.height = movie.height;
-  canvas.style.cssText =
-    `width:${(movie.width * checkpoint.scale[0]) / 1000}px;` +
-    `height:${(movie.height * checkpoint.scale[1]) / 1000}px;display:block`;
-  layer.append(canvas);
+  let layer: HTMLElement;
+  let canvas: HTMLCanvasElement;
   try {
+    state.signal?.throwIfAborted();
+    layer = document.createElement('div');
+    layer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+    // All stage effects are above the cast, and offset layer numbers preserve their order.
+    layer.style.zIndex = String(Math.max(0, checkpoint.layer));
+    canvas = document.createElement('canvas');
+    canvas.dataset.siglusMovieEffect = checkpoint.name;
+    canvas.dataset.siglusMovieEffectSlot = String(checkpoint.slot);
+    canvas.width = movie.width;
+    canvas.height = movie.height;
+    canvas.style.cssText =
+      `width:${(movie.width * checkpoint.scale[0]) / 1000}px;` +
+      `height:${(movie.height * checkpoint.scale[1]) / 1000}px;display:block`;
+    layer.append(canvas);
     await movie.restoreFrame(checkpoint.elapsed);
     state.signal?.throwIfAborted();
     movie.connect(canvas);
@@ -1267,6 +1387,18 @@ export function siglusClearStageEffects(state: SiglusDisplayStageState): void {
   activeOf(state).clear();
   pendingOf(state).clear();
   for (const group of state.layers.querySelectorAll('[data-siglus-stage-rects]')) group.remove();
+  const roots = new Set<Element | null | undefined>([
+    state.layers,
+    state.stage,
+    state.effect,
+    state.sceneLayers,
+    (state as unknown as {stageContent?: Element}).stageContent,
+    (state as unknown as {cast?: Element}).cast,
+    (state as unknown as {message?: Element}).message,
+    (state as unknown as {systemLayer?: Element}).systemLayer,
+    (state as unknown as {systemFrontLayer?: Element}).systemFrontLayer,
+  ]);
+  for (const root of roots) siglusDisposeObjectLayers(root);
 }
 
 export function siglusPlaceStageRectangles(

@@ -161,6 +161,11 @@ export const SIGLUS_WIPE_VA = Object.freeze({
   type50Render: 0x6299d0,
   type200Scroll: 0x62a360,
   type200ScrollCore: 0x62a550,
+  /** Type 200 mode-1 translation helper (0x62b1b0) and mode-2 helper (0x62b350). */
+  type200ScrollTranslate: 0x62b1b0,
+  type200ScrollSecondary: 0x62b350,
+  /** Type 301 cross-scroll loop 0x62abcd (two angle tracks). */
+  type301CrossScroll: 0x62abcd,
   type210Shutter: 0x62b5f0,
   /** Shutter family handler 0x62b5f0: geometry 0x62b730, 210/211 anchor
    * helper 0x62bac0 (12-way anchor jump 0x62bd78, alpha lerp 0x62dab0),
@@ -179,6 +184,10 @@ export const SIGLUS_WIPE_VA = Object.freeze({
   type230Blind: 0x62d140,
   type230BlindCore: 0x62d420,
   type240Split: 0x62c540,
+  /** Type 240..243 high-level geometry / option-curve core 0x62ca30. */
+  type240SplitCore: 0x62ca30,
+  /** Low-device rewrite 0x6b35c0 (device level [0xae1a34+0xa8] < 2). */
+  wipeDeviceLevelDowngrade: 0x6b35c0,
   type900Mask: 0x6572f0,
   /** Procedural mask dispatcher 0x6277c0 (type switch at 0x627840). */
   proceduralDispatch: 0x6277c0,
@@ -209,6 +218,51 @@ export const SIGLUS_WIPE_CONSTANTS = Object.freeze({
   defaultDurationMs: 500,
   /** Zoom permille identity (init leaf stores 1000 at [this+0xe0]). */
   quakeIdentityZoomPermille: 1000,
+});
+
+/**
+ * Native option/curve constants for the 220/221 wave, 230/231 blind and
+ * 240..243 split families, verified against anemoi 1.1.141.3:
+ * - 0x62d420 blind preset jump tables 0x62da54 / 0x62da7c: f32 A from
+ *   0xa86b1c..0xa86b40 (0.001..0.01), f32 B from 0xa86b48..0xa86b94
+ *   (0.025..0.5), both multiplied by 10000.0 at 0xa86e2c; progress is
+ *   quantized to 50 steps (`mulss 50.0` 0xa86df8), type 231 to 25 steps
+ *   (0xa86de4), with the final-snap comparison against 0.95 (0xa86bcc),
+ *   quadratic halves at 32768/65536 (0xa86db0/0xa86dc8), and 1/65536
+ *   progress scaling (0xa86b0c).
+ * - 0x62a200 wave helper: opt0 axis (0 = height, !=0 = width), opt1
+ *   clamped to >= 1, opt2/opt3 constants at [state+0x104]/[+0x108],
+ *   type 221 opt4 reverses progress + page order (0x629fb8..0x629fd5).
+ * - 0x6b35c0 downgrade: 220 -> 221 with opt4 = 0; 240/241 -> 214 with
+ *   options [11,0,old0,old1,...]; 242/243 -> 214 with opt0 = opt1 = 0.
+ */
+export const SIGLUS_WIPE_NATIVE_CONSTANTS = Object.freeze({
+  blindPresetMax: 9,
+  blindPresetStart: Object.freeze([
+    0.001, 0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008, 0.009, 0.01,
+  ] as const),
+  blindPresetSpan: Object.freeze([0.025, 0.04, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5] as const),
+  blindSteps230: 50,
+  blindSteps231: 25,
+  blind231EndSnap: 0.95,
+  blindProgressScale: 65536,
+  blindQuadHalf: 32768,
+  blindFixedScale: 10000,
+  blindAlphaMax: 255,
+  waveDefaultAxis: 'height',
+  waveMinWaves: 1,
+  waveReverseType: 221,
+  waveHighLevelType: 220,
+  waveHighLevelShaderPair: Object.freeze([0x1938, 0x193c] as const),
+  waveType221ShaderPair: Object.freeze([0x1940, 0x1944] as const),
+  splitCurveMaxOption: 10,
+  splitShaderPair240: 0x1948,
+  splitShaderPair241: 0x194c,
+  splitPair240Options: Object.freeze([2, 3, 4, 5, 6] as const),
+  splitPair242Options: Object.freeze([0, 1, 2, 3, 4] as const),
+  scrollDirectionMapType200: Object.freeze(['y', 'y', 'x', 'x'] as const),
+  scrollDirectionInvertType200: Object.freeze([0, 1, 0, 1] as const),
+  scrollHelperProgressMidpoint: 0x8000,
 });
 
 /**
@@ -315,10 +369,11 @@ void main() {
 
 /**
  * GLSL ES 3.00 wipe composite: sample front/back (and the mask) at
- * the quake-inverse uv, derive the effective front alpha (progress
- * for crossfade, slope/intercept transfer for mask wipes), then one
- * straight-alpha `over` step. Blending is off during the present;
- * the result replaces the target texel.
+ * the quake-inverse uv clamped to [0, 1] (no wrap/edge bleed), derive
+ * the effective front alpha (progress for crossfade, slope/intercept
+ * transfer for mask wipes), then one straight-alpha `over` step.
+ * Blending is off during the present; the result replaces the target
+ * texel.
  */
 export const SIGLUS_WIPE_FRAGMENT_SHADER_SOURCE = `#version 300 es
 precision highp float;
@@ -338,6 +393,7 @@ in vec2 vUv;
 out vec4 outColor;
 void main() {
   vec2 suv = uQuakeCenterUv + (vUv - uQuakeCenterUv - uQuakeOffsetUv) / uQuakeZoom;
+  suv = clamp(suv, 0.0, 1.0);
   vec4 front = texture(uFront, suv);
   vec4 back = texture(uBack, suv);
   float a = uProgress;
@@ -365,7 +421,13 @@ export type SiglusWipeSource =
   | {readonly kind: 'instant'}
   | {readonly kind: 'mask'; readonly mask: CustomMaskWipe}
   | {readonly kind: 'fan'; readonly fan: FanWipe}
-  | {readonly kind: 'procedural'; readonly wipeType: number; readonly options: readonly number[]};
+  | {
+      readonly kind: 'procedural';
+      readonly wipeType: number;
+      readonly options: readonly number[];
+      /** Native device level; absent/1 keeps the 0x6b35c0 downgrade contract. */
+      readonly deviceLevel?: number;
+    };
 
 /**
  * Build the wipe source for a native wipe type, mirroring the
@@ -379,6 +441,7 @@ export function siglusWipeSourceForNativeType(
   wipeType: number,
   options: readonly number[] = [],
   customMask?: CustomMaskWipe,
+  deviceLevel?: number,
 ): SiglusWipeSource {
   if (!Number.isFinite(wipeType)) throw new TypeError('Siglus wipe type must be finite');
   const type = Math.trunc(wipeType);
@@ -400,6 +463,7 @@ export function siglusWipeSourceForNativeType(
     kind: 'procedural' as const,
     wipeType: type,
     options: Object.freeze([...options]),
+    ...(deviceLevel !== undefined && Number(deviceLevel) >= 2 ? {deviceLevel: 2} : {}),
   });
 }
 
@@ -577,7 +641,13 @@ export function siglusWipeResolveMask(
       });
     }
     case 'procedural': {
-      const mask = proceduralWipeMask(source.wipeType, width, height, source.options);
+      const mask = proceduralWipeMask(
+        source.wipeType,
+        width,
+        height,
+        source.options,
+        source.deviceLevel ?? 1,
+      );
       if (!mask) return undefined;
       return Object.freeze({
         width: mask.width,
@@ -1321,7 +1391,10 @@ export class SiglusWebGl2WipePresenter {
     } else if (source.kind === 'fan') {
       key = `fan:${source.fan.quadrant}:${source.fan.reverse ? 1 : 0}:${width}x${height}`;
     } else if (source.kind === 'procedural') {
-      key = `proc:${source.wipeType}:${source.options.map((v) => Math.trunc(v)).join(',')}:${width}x${height}`;
+      const device = source.deviceLevel === 2 ? 2 : 1;
+      key = `proc:${source.wipeType}:${source.options
+        .map((v) => Number(v ?? 0) | 0)
+        .join(',')}:d${device}:${width}x${height}`;
     }
     if (key !== undefined) cached = this.maskCache.get(key);
     if (cached) {

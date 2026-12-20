@@ -1111,9 +1111,11 @@ export async function siglusPrepareFrameActions(
       refresh: () => {
         const btnState = messageButtonStatesOf(state).get(`${state.windowIndex}.${id}`);
         const patno = btnState?.patno ?? 0;
-        element.hidden =
+        const hidden =
           btnState?.visible === false ||
           (!decorative && state.frameActionStateResolver?.(action) === 'hidden');
+        if (hidden && !element.hidden) entry.pointerState = 'normal';
+        element.hidden = hidden;
         if (element.hidden) return;
         const spec = decorative
           ? actionStates.normal
@@ -1164,18 +1166,24 @@ export async function siglusPrepareFrameActions(
         }
       });
       button.addEventListener('pointerdown', (event) => {
+        // Native frame-action button states (0x602670) arm push only for the
+        // confirm/left press; right button is the cancel source (0x552c40).
+        if (event && event.button !== undefined && event.button !== 0) return;
+        if (button.disabled) return;
         entry.pointerState = 'push';
         entry.refresh();
-        if (event.button === 0 && !button.disabled && action.sound >= 0) {
+        if (action.sound >= 0) {
           state.onButtonSound?.(action.sound, 'push');
         }
       });
-      button.addEventListener('pointerup', () => {
+      button.addEventListener('pointerup', (event) => {
+        if (event && event.button !== undefined && event.button !== 0) return;
         entry.pointerState = 'hit';
         entry.refresh();
       });
       button.addEventListener('click', (event) => {
         event.stopPropagation();
+        if (button.disabled || event.defaultPrevented || button.closest?.('[inert]')) return;
         state.stage?.focus?.({preventScroll: true});
         state.activateFrameAction?.(action);
       });

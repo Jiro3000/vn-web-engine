@@ -8,6 +8,16 @@ type Host = {
   height: number;
   objectGraphic(name: string, cut: number): Promise<Graphic | undefined>;
   graphicCutCount(name: string): Promise<number>;
+  /**
+   * Clock source in the same timestamp domain as `weather.started`.
+   * `realTime` selects the second native tick clock delta: Type A id 11
+   * (+0x260 byte, setne at 0x55bfc5 from local -0x2b4 at 0x55bf2a) and
+   * Type B id 17 (+0x260 byte, setne at 0x55bfc5 from local -0x26c at
+   * 0x55c1ae). Non-real emitters advance on the game clock, which the
+   * display freezes while a scene is paused (tick leaf 0x605e10 picks
+   * `[ebp+8]` vs `[ebp+0xc]` at 0x605e7d..0x605e84).
+   */
+  now?(realTime: boolean): number;
 };
 
 // The CRT stream also supplies non-weather draws. Use an independent repeatable
@@ -26,11 +36,37 @@ function sway(t: number, period: number, amplitude: number) {
 }
 
 function drift(t: number, divisor: number) {
-  return divisor ? Math.trunc(Math.fround(Math.fround(1000 / divisor) * Math.fround(t))) : 0;
+  // Native mode-1 draw 0x606186..0x6061bb / 0x6061bd..0x6061f5:
+  // f32(1000.0f / f32(divisor)) * f32(clock), truncated by cvttss2si.
+  return divisor
+    ? Math.trunc(Math.fround(Math.fround(1000 / Math.fround(divisor)) * Math.fround(t)))
+    : 0;
 }
 
 function wrap(value: number, size: number) {
   return value > 0 ? value % size : size - (-value % size);
+}
+
+const weatherDisposers = new WeakMap<HTMLElement, () => void>();
+
+/** Cancel one weather layer's RAF loop and release its particle canvases. */
+export function siglusDisposeWeatherLayer(layer: HTMLElement | null | undefined): void {
+  if (!layer) return;
+  weatherDisposers.get(layer)?.();
+}
+
+/**
+ * Native weather layout picker (0x605f80 cut selector):
+ * mode 0 returns pat_no lo (0x605ff4..0x60600c), mode 1 cycles the
+ * inclusive range over pat_time using unsigned division (0x606023..0x60604f;
+ * zero/negative period falls back to cut 0), and mode 2 samples the range
+ * randomly per draw (0x606059..0x60608f). Type A real-time flag is id 11
+ * (obj +0x260 selected at 0x55bf2a); Type B uses id 17 (0x55c1ae).
+ */
+export function weatherRealTime(weather: Pick<Weather, 'mode' | 'params'>): boolean {
+  const params = weather.params ?? {};
+  const flag = weather.mode === 1 ? params[11] : weather.mode === 2 ? params[17] : 0;
+  return (flag ?? 0) !== 0;
 }
 
 // 1.1.141.3 0x605930 initializes each 0x58-byte particle. 0x605e10
@@ -50,7 +86,7 @@ export function weatherParticle(weather: Weather, width: number, height: number,
     Math.trunc(Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy))),
   );
   const speed = Math.abs(p[5] ?? 1000);
-  const travel = Math.trunc((speed * distance) / 1000);
+  const travel = Math.trunc(Math.imul(speed, distance) / 1000);
   let start = 0;
   function spawn(first: boolean) {
     const x = radial ? 0 : random() % width,
@@ -97,6 +133,7 @@ export function weatherParticle(weather: Weather, width: number, height: number,
       t <= 1000
         ? Math.trunc((t * 255) / 1000)
         : 255 - Math.trunc((Math.max(0, t - a.hold - 1000) * 255) / 1000);
+    const alpha = Math.max(0, Math.min(255, opacity));
     const clock = a.phase + (start === initialDelay ? elapsed : t);
     const sx = sway(clock, a.periodX, a.amplitudeX),
       sy = sway(clock, a.periodY, a.amplitudeY);
@@ -110,19 +147,30 @@ export function weatherParticle(weather: Weather, width: number, height: number,
       scaleY = (p[13] ?? 1000) / 1000;
     } else {
       const f = Math.fround;
-      const acceleration = a.dx ? f(f(f(f(1000 / a.dx) / a.dx) * t) * t) : 0;
+      // Native mode-2 draw 0x606c29..0x606c84: a nonpositive speed divisor
+      // reverses the radio clock used for growth progress (the zero-speed
+      // path at 0x606c31..0x606c3f also skips the quadratic acceleration).
+      const motionClock = a.dx <= 0 ? duration - t : t;
+      const acceleration = a.dx ? f(f(f(f(1000 / a.dx) / a.dx) * motionClock) * motionClock) : 0;
       const radius = a.radius + acceleration + sy;
-      const theta = (a.angle / 10 + ((a.twist / 10) * radius) / 1000) * f(Math.PI / 180);
+      const theta =
+        (a.angle / 10) * f(Math.PI / 180) + (((a.twist / 10) * radius) / 1000) * f(Math.PI / 180);
       const sin = Math.sin(theta),
         cos = Math.cos(theta);
-      x = cx + Math.trunc(sin * radius - cos * sx);
-      y = cy + Math.trunc(sin * sx + cos * radius);
+      // Native radial draw 0x606d56..0x606df9 calls cos (0x9cc150) at
+      // 0x606d9e and sin (0x9cd3d0) at 0x606dad: x = cos*r - sin*sx,
+      // y = sin*r + cos*sx, then adds the center origin screen offsets
+      // p[11]/p[12] ([esi+0x23c]/[esi+0x240] at 0x606de6/0x606df3).
+      x = cx + Math.trunc(cos * radius - sin * sx);
+      y = cy + Math.trunc(cos * sx + sin * radius);
       const from = p[14] ?? 1000,
         to = p[15] ?? 1000;
       scaleX = scaleY =
-        (from + Math.trunc(((to - from) * Math.trunc((t * 1000) / duration)) / 1000)) / 1000;
+        (from +
+          Math.trunc(Math.imul(to - from, Math.trunc((motionClock * 1000) / duration)) / 1000)) /
+        1000;
     }
-    return {x, y, scaleX, scaleY, opacity: opacity / 255, cut: weatherCut(p, t, seed)};
+    return {x, y, scaleX, scaleY, opacity: alpha / 255, cut: weatherCut(p, t, seed)};
   };
 }
 
@@ -153,8 +201,17 @@ export async function renderWeather(
 ) {
   const {width, height} = host,
     p = weather.params;
-  const count = p[0] ?? 0;
-  if (!name || count <= 0 || width <= 0 || height <= 0) return;
+  const rawCount = p[0] ?? 0;
+  const count = Number.isFinite(rawCount) ? Math.max(0, Math.trunc(rawCount)) : 0;
+  if (
+    !name ||
+    (weather.mode !== 1 && weather.mode !== 2) ||
+    count <= 0 ||
+    width <= 0 ||
+    height <= 0 ||
+    signal?.aborted
+  )
+    return;
   const cuts = new Map<number, Graphic>();
   let first = weatherCut(p, 0, 0),
     last = first;
@@ -163,10 +220,11 @@ export async function renderWeather(
     last = Math.min((await host.graphicCutCount(name)) - 1, Math.max(p[2] ?? 0, p[3] ?? 0));
   }
   for (let cut = Math.max(first, 0); cut <= last; cut++) {
+    if (signal?.aborted) return;
     const frame = await host.objectGraphic(name, cut);
     if (frame) cuts.set(cut, frame);
   }
-  if (!cuts.size) return;
+  if (!cuts.size || signal?.aborted) return;
   const layer = document.createElement('div');
   layer.dataset.siglusWeather = name;
   layer.style.cssText = `position:absolute;left:0;top:0;width:${width}px;height:${height}px;pointer-events:none;overflow:hidden`;
@@ -222,13 +280,66 @@ export async function renderWeather(
   });
   let attached = false;
   let pending = 0;
+  let raf: number | undefined;
+  let stopped = false;
+  const clearParticleNodes = () => {
+    if (typeof layer.replaceChildren === 'function') {
+      layer.replaceChildren();
+      return;
+    }
+    const children = (layer as unknown as {children?: unknown[]}).children;
+    if (!Array.isArray(children)) return;
+    for (const child of children) {
+      const removable = child as {remove?: () => void; parent?: unknown};
+      if (typeof removable?.remove === 'function') removable.remove();
+      else if (removable && 'parent' in removable) removable.parent = null;
+    }
+    children.length = 0;
+  };
+  const cleanup = () => {
+    if (stopped) return;
+    stopped = true;
+    if (raf !== undefined) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+      raf = undefined;
+    }
+    signal?.removeEventListener?.('abort', onAbort);
+    weatherDisposers.delete(layer);
+    clearParticleNodes();
+  };
+  const onAbort = () => cleanup();
+  weatherDisposers.set(layer, cleanup);
+  signal?.addEventListener?.('abort', onAbort, {once: true});
+  const nativeRemove = layer.remove;
+  if (typeof nativeRemove === 'function') {
+    layer.remove = () => {
+      // Fake DOM helper append() calls remove() on unparented nodes; only a
+      // real detach of a mounted layer should tear the emitter down early.
+      if (layer.parentElement || layer.isConnected) cleanup();
+      nativeRemove.call(layer);
+    };
+  }
+  const realTime = weatherRealTime(weather);
+  const nowOf = host.now ?? ((_realTime: boolean) => performance.now());
   const tick = () => {
-    if (signal?.aborted) return;
+    raf = undefined;
+    if (stopped) return;
+    if (signal?.aborted) {
+      cleanup();
+      return;
+    }
+    if (layer.hidden) {
+      cleanup();
+      return;
+    }
     if (layer.isConnected) attached = true;
-    else if (attached || ++pending > 8) return;
-    const elapsed = Math.max(0, Math.trunc(performance.now() - weather.started));
+    else if (attached || ++pending > 8) {
+      cleanup();
+      return;
+    }
+    const elapsed = Math.max(0, Math.trunc(nowOf(realTime) - weather.started));
     for (const draw of particles) draw(elapsed);
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(tick);
+    if (!stopped && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(tick);
   };
   tick();
   return layer;

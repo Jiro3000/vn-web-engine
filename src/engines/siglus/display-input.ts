@@ -151,6 +151,7 @@ export function siglusHandleStageFocusOut(
     const method = methodOf(state, 'clearInput');
     if (method) method.call(state, true);
     else siglusClearInput(state, true);
+    trackHovered(state, null);
   });
 }
 
@@ -350,6 +351,9 @@ function dispatchWebglSyntheticPointerDown(
 
 export function siglusTrackPointer(state: SiglusDisplayInputState, event: PointerEvent): void {
   const bounds = state.stage.getBoundingClientRect();
+  // A hidden/collapsed stage has a zero-width/height client rect: a division
+  // would poison state.pointer with NaN/Infinity and every later hover test.
+  if (!(bounds.width > 0) || !(bounds.height > 0)) return;
   state.pointer = [
     Math.trunc(((event.clientX - bounds.left) * state.width) / bounds.width),
     Math.trunc(((event.clientY - bounds.top) * state.height) / bounds.height),
@@ -382,6 +386,28 @@ export function siglusTrackPointer(state: SiglusDisplayInputState, event: Pointe
   trackHovered(state, target);
 }
 
+function hoverableControl(
+  state: SiglusDisplayInputState,
+  control: HTMLButtonElement | null | undefined,
+  objectButton: boolean,
+): HTMLButtonElement | undefined {
+  if (!control) return undefined;
+  if (
+    control.disabled ||
+    control.hidden ||
+    control.closest?.('[inert]') ||
+    control.closest?.('[hidden]')
+  )
+    return undefined;
+  if (
+    objectButton &&
+    state.objectButtonGroups !== undefined &&
+    !state.objectButtonGroups.has(Number(control.dataset.siglusGroup))
+  )
+    return undefined;
+  return control;
+}
+
 export function siglusMovePointer(state: SiglusDisplayInputState, x: number, y: number): void {
   const bounds = state.stage.getBoundingClientRect();
   state.pointer = [x | 0, y | 0];
@@ -410,8 +436,7 @@ export function siglusTrackHoveredButton(
   target: Element | null,
 ): void {
   const button = target?.closest<HTMLButtonElement>('[data-siglus-button]');
-  const activeButton =
-    button && !button.disabled && !button.closest('[inert]') ? button : undefined;
+  const activeButton = hoverableControl(state, button, true);
   state.hovered = activeButton
     ? {
         id: Number(activeButton.dataset.siglusButton),
@@ -421,8 +446,7 @@ export function siglusTrackHoveredButton(
   const wakuButton = activeButton
     ? undefined
     : target?.closest<HTMLButtonElement>('[data-siglus-waku-button]');
-  const activeWaku =
-    wakuButton && !wakuButton.disabled && !wakuButton.closest('[inert]') ? wakuButton : undefined;
+  const activeWaku = hoverableControl(state, wakuButton, false);
   const controlKey = activeButton?.dataset.siglusHoverKey ?? activeWaku?.dataset.siglusHoverKey;
   if (
     !controlKey ||
@@ -680,7 +704,9 @@ export function siglusWireDisplayInput(
 } {
   const {signal, advance, skip, cancel, toggleHideMessage, canAdvanceDialogueOnPress} = wiring;
   const click = (event: MouseEvent): void => {
-    if (hasSelectionOf(state)) return;
+    // A trailing click from a press that opened a modal (or a click an overlay
+    // already consumed) must not advance the suspended dialogue underneath.
+    if (state.systemInput || event.defaultPrevented || hasSelectionOf(state)) return;
     advance();
   };
   const pushKey = (index: number, down: boolean): void => {
@@ -741,7 +767,13 @@ export function siglusWireDisplayInput(
   const key = (event: KeyboardEvent): void => {
     const record = methodOf(state, 'recordKeyInput');
     const vk = record ? record.call(state, event) : siglusRecordKeyInput(state, event);
-    if (vk < 0) return;
+    if (vk < 0) {
+      // Text-input/edit targets bypass the native key banks (keydown handler
+      // 0x6c0cd0) and must never leave an armed Ctrl skip behind when focus
+      // moves from the stage into an edit box mid-skip.
+      skip(false);
+      return;
+    }
     if (state.disabledShortcutKeys.has(vk)) {
       event.preventDefault();
       return;
@@ -773,7 +805,10 @@ export function siglusWireDisplayInput(
       event.preventDefault();
       return;
     }
-    if (event.key === 'Control') skip(event.type === 'keydown' && !hasSelectionOf(state));
+    if (event.key === 'Control')
+      // 0x6c0cd0 key banks feed the physical skip byte [mgr+0xcd] consumed by
+      // 0x62f0a0; a modal/system layer (EXCALL) must not arm story skipping.
+      skip(event.type === 'keydown' && !state.systemInput && !hasSelectionOf(state));
     if (
       event.type === 'keydown' &&
       (event.key === 'Enter' || event.key === ' ') &&
@@ -926,6 +961,10 @@ export function siglusWireDisplayInput(
   view?.addEventListener('pointercancel', onWindowPointerEnd, {signal});
   const deactivate = () => {
     skip(false);
+    // Browser deactivation loses pointer position: forget the last stage point
+    // and hover target so a refocus cannot resurrect a stale hover/pressed frame.
+    state.pointer = [-1, -1];
+    trackHovered(state, null);
     const clearInput = methodOf(state, 'clearInput');
     if (clearInput) clearInput.call(state, true);
     else siglusClearInput(state, true);

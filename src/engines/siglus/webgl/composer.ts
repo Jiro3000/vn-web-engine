@@ -415,6 +415,89 @@ export function siglusComposerCornersFromEdges(
   );
 }
 
+/**
+ * Normalized solid-rectangle geometry for an `object.rect` primitive.
+ * Native `object.create_rect` (0x556c90 / JT[40] 0x55acd6) stores the
+ * four bounds plus byte-wrapped r/g/b/a (byte reads at 0x55ace8,
+ * 0x55acee, 0x55acf4, 0x55ad27) and builds its sprite frame with
+ * width=max(0,right-left), height=max(0,bottom-top) at (left,top).
+ * The DOM compositor paints that frame canvas; the WebGL2 compositor
+ * instead fills the same quad through its cached 1x1 opaque white
+ * texture (`siglusComposerCornersFromRect` / fill byte colour). Both
+ * `{left,top,right,bottom}` and the equivalent
+ * `{x,y,width,height}` shape are accepted here so a synthetic rect
+ * quad with either bound form normalizes identically. Missing color
+ * channels default to opaque white/black-free values; explicitly
+ * non-finite bounds or channels reject the rect (nothing draws).
+ */
+export interface SiglusComposerRectGeometry {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly r: number;
+  readonly g: number;
+  readonly b: number;
+  readonly a: number;
+}
+
+export function siglusComposerRectGeometry(rect: unknown): SiglusComposerRectGeometry | undefined {
+  if (!rect || typeof rect !== 'object') return undefined;
+  const source = rect as Record<string, unknown>;
+  const finite = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value);
+  let left: number;
+  let top: number;
+  let right: number;
+  let bottom: number;
+  if (finite(source.left) && finite(source.top) && finite(source.right) && finite(source.bottom)) {
+    left = source.left;
+    top = source.top;
+    right = source.right;
+    bottom = source.bottom;
+  } else if (
+    finite(source.x) &&
+    finite(source.y) &&
+    finite(source.width) &&
+    finite(source.height)
+  ) {
+    left = source.x;
+    top = source.y;
+    right = source.x + source.width;
+    bottom = source.y + source.height;
+  } else {
+    return undefined;
+  }
+  const channel = (key: 'r' | 'g' | 'b' | 'a', fallback: number): number | undefined => {
+    const value = source[key];
+    if (value === undefined) return fallback;
+    return finite(value) ? value : undefined;
+  };
+  const r = channel('r', 0);
+  const g = channel('g', 0);
+  const b = channel('b', 0);
+  const a = channel('a', 255);
+  if (r === undefined || g === undefined || b === undefined || a === undefined) return undefined;
+  return {left, top, right, bottom, r, g, b, a};
+}
+
+/** Bilinear sub-rectangle crop for affine stage corners (TL, TR, BR, BL). */
+function cropSiglusComposerCorners(
+  corners: readonly SiglusComposerPoint[],
+  u0: number,
+  v0: number,
+  u1: number,
+  v1: number,
+): readonly SiglusComposerPoint[] {
+  const [tl, tr, br, bl] = corners;
+  if (!tl || !tr || !br || !bl) return corners;
+  const at = (u: number, v: number): SiglusComposerPoint => [
+    (1 - u) * (1 - v) * tl[0] + u * (1 - v) * tr[0] + u * v * br[0] + (1 - u) * v * bl[0],
+    (1 - u) * (1 - v) * tl[1] + u * (1 - v) * tr[1] + u * v * br[1] + (1 - u) * v * bl[1],
+  ];
+  return [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)];
+}
+
 export interface SiglusComposerResolvedColor {
   readonly bytes: SiglusShaderColorBytes;
   readonly alphaByte: number;
@@ -1418,23 +1501,51 @@ export class SiglusWebGl2Compositor {
       return;
     }
     if (quad.rect) {
-      const corners =
+      const geometry = siglusComposerRectGeometry(quad.rect);
+      // Empty or fully transparent rects draw nothing (zero/negative
+      // extents, degenerate x/y/width/height, or alpha byte 0).
+      if (
+        !geometry ||
+        !(geometry.right > geometry.left) ||
+        !(geometry.bottom > geometry.top) ||
+        geometry.a <= 0
+      )
+        return;
+      let corners =
         quad.corners ??
         siglusComposerCornersFromRect(
-          quad.rect.left,
-          quad.rect.top,
-          quad.rect.right - quad.rect.left,
-          quad.rect.bottom - quad.rect.top,
+          geometry.left,
+          geometry.top,
+          geometry.right - geometry.left,
+          geometry.bottom - geometry.top,
         );
+      const sourceClip = quad.sourceClip;
+      if (sourceClip?.enabled) {
+        if (!(sourceClip.right > sourceClip.left) || !(sourceClip.bottom > sourceClip.top)) return;
+        const frameWidth = quad.width ?? geometry.right - geometry.left;
+        const frameHeight = quad.height ?? geometry.bottom - geometry.top;
+        if (frameWidth > 0 && frameHeight > 0) {
+          const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+          const u0 = clamp01(sourceClip.left / frameWidth);
+          const v0 = clamp01(sourceClip.top / frameHeight);
+          const u1 = clamp01(sourceClip.right / frameWidth);
+          const v1 = clamp01(sourceClip.bottom / frameHeight);
+          if (!(u1 > u0) || !(v1 > v0)) return;
+          if (u0 > 0 || v0 > 0 || u1 < 1 || v1 < 1)
+            corners = cropSiglusComposerCorners(corners, u0, v0, u1, v1);
+        }
+      }
       this.drawQuad({
         ...shared,
-        fill: [quad.rect.r, quad.rect.g, quad.rect.b, quad.rect.a],
+        fill: [geometry.r, geometry.g, geometry.b, geometry.a],
         corners,
         ...(base.color ? {color: base.color} : {}),
         alphaByte: base.alphaByte,
         ...(rangedEffects.length
           ? {rangedEffects: rangedEffects as SiglusComposerRangedEffect[]}
           : {}),
+        ...(mask ? {mask: this.sceneMask(quad, mask)} : {}),
+        ...(tone ? {tone} : {}),
       });
       return;
     }
