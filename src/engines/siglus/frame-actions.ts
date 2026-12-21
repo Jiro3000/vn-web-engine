@@ -1,5 +1,11 @@
 import type {SiglusFrameAction} from './object-events.js';
 import {
+  siglusClockNow,
+  siglusGameNow,
+  siglusRealNow,
+  type SiglusClockState,
+} from './clock.js';
+import {
   configIntPrefix,
   isSyscomHideMwndAvailable,
   isSyscomLoadAvailable,
@@ -106,6 +112,13 @@ export interface SiglusFrameActionState {
   ) => void;
 }
 
+const realTimeCounters = new WeakSet<RealCounter>();
+
+function tagCounterClock(counter: RealCounter, realTime: boolean): RealCounter {
+  if (realTime) realTimeCounters.add(counter);
+  return counter;
+}
+
 /**
  * Native 1.1.141.3 counter dispatcher 0x560090 (leaves 0x5c91e0 get / 0x5c9290 set):
  * 0=set, 1=get, 2=reset, 3=start, 4=stop, 5=resume, 7=check_value,
@@ -118,9 +131,19 @@ export function executeSiglusCounterCommand<K>(
   id: K,
   member: number,
   args: readonly Argument[],
+  clockHost?: SiglusClockState,
+  defaultRealTime = false,
 ): Value | undefined {
   const counter = counters.get(id);
-  const now = performance.now();
+  const isReal =
+    member === 9 || member === 11 || member === 13
+      ? true
+      : member === 3 || member === 10 || member === 12
+        ? false
+        : counter
+          ? realTimeCounters.has(counter) || defaultRealTime
+          : defaultRealTime;
+  const now = siglusClockNow(clockHost, isReal);
   const elapsed = counter ? (counter.pausedAt ?? now) - counter.start : 0;
   switch (member) {
     case 0: {
@@ -137,16 +160,28 @@ export function executeSiglusCounterCommand<K>(
           nextElapsed = Math.max(0, Math.min(maxElapsed, raw));
         }
         const refTime = counter.pausedAt ?? now;
-        counters.set(id, {
-          ...counter,
-          start: refTime - nextElapsed,
-        });
+        counters.set(
+          id,
+          tagCounterClock(
+            {
+              ...counter,
+              start: refTime - nextElapsed,
+            },
+            isReal,
+          ),
+        );
       } else {
-        counters.set(id, {
-          start: now,
-          from: val,
-          ...(!counter || counter.pausedAt !== undefined ? {pausedAt: now} : {}),
-        });
+        counters.set(
+          id,
+          tagCounterClock(
+            {
+              start: now,
+              from: val,
+              ...(!counter || counter.pausedAt !== undefined ? {pausedAt: now} : {}),
+            },
+            isReal,
+          ),
+        );
       }
       return 0;
     }
@@ -165,13 +200,16 @@ export function executeSiglusCounterCommand<K>(
     case 3: // start
     case 9: // start_real
       counters.set(id, {start: now, from: 0});
+      if (isReal) realTimeCounters.add(counters.get(id)!);
       return 0;
     case 4: // 1.1.102.1 0x533b7b pauses the counter without resetting its value.
       if (counter) counter.pausedAt ??= now;
       return 0;
     case 5: // 1.1.102.1 0x533b8c resumes the counter at its retained value.
-      if (!counter) counters.set(id, {start: now, from: 0});
-      else if (counter.pausedAt !== undefined) {
+      if (!counter) {
+        counters.set(id, {start: now, from: 0});
+        if (isReal) realTimeCounters.add(counters.get(id)!);
+      } else if (counter.pausedAt !== undefined) {
         counter.start += now - counter.pausedAt;
         delete counter.pausedAt;
       }
@@ -183,6 +221,7 @@ export function executeSiglusCounterCommand<K>(
         from: Number(args[0] ?? 0) | 0,
         range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0},
       });
+      if (isReal) realTimeCounters.add(counters.get(id)!);
       return 0;
     case 12: // start_frame_loop (1.1.141.3 0x560090 case 12)
     case 13: // start_frame_loop_real
@@ -193,6 +232,7 @@ export function executeSiglusCounterCommand<K>(
         // returns `to` for duration <= 0 before any loop handling.
         range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0, loop: true},
       });
+      if (isReal) realTimeCounters.add(counters.get(id)!);
       return 0;
     case 14: // check_active: 0x5603b6 tests only the started byte +0xa0
       return Number(Boolean(counter && counter.pausedAt === undefined));
@@ -416,7 +456,8 @@ export async function startSiglusFrameAction(
   // 1.1.141.3 0x5d0454 -> 0x5cfff0(1) -> 0x5d0090: overwriting an active frame_action runs end_action first.
   const previous = state.frameActions.get(key);
   if (previous) await runSiglusFrameActionEnd(state, key, previous);
-  const now = performance.now();
+  const isReal = faPath[0] === 65 || realTime;
+  const now = siglusClockNow(state as unknown as SiglusClockState, isReal);
   state.frameActions.set(key, {
     path: [...faPath],
     scene: callbackScene ?? scene,
@@ -428,6 +469,7 @@ export async function startSiglusFrameAction(
     modalFront: key.startsWith('modal:'),
   });
   state.frameActionCounters.set(key, {start: now, from: 0});
+  if (isReal) realTimeCounters.add(state.frameActionCounters.get(key)!);
 }
 
 /**
@@ -535,7 +577,10 @@ export async function runSiglusFrameActionEnd(
     state.frameActionCounters.delete(key);
     return;
   }
-  const now = performance.now();
+  const now = siglusClockNow(
+    state as unknown as SiglusClockState,
+    action.path[0] === 65 || action.realTime,
+  );
   const endCounter = action.endTime === -1 ? 0 : action.endTime;
   pinSiglusFrameActionCounter(state, key, endCounter, now);
   const ending = state.endingFrameActions;
@@ -570,7 +615,15 @@ export function siglusFrameActionCounter(
   args: readonly Argument[] = [],
 ): Value | undefined {
   const key = siglusFrameActionKey(state, faPath);
-  const value = executeSiglusCounterCommand(state.frameActionCounters, key, member, args);
+  const isReal = faPath[0] === 65 || Boolean(state.frameActions.get(key)?.realTime);
+  const value = executeSiglusCounterCommand(
+    state.frameActionCounters,
+    key,
+    member,
+    args,
+    state as unknown as SiglusClockState,
+    isReal,
+  );
   // Native 0x5603bb (counter case 14): returns the started byte (+0xa0) alone,
   // with no accompanying frame_action-active test.
   if (member === 14) return Number(Boolean(value));
@@ -582,7 +635,9 @@ export async function tickSiglusFrameActions(state: SiglusFrameActionState): Pro
   state.tickingFrameActions = true;
   const previousDepth = state.mainFrameActionDepth;
   try {
-    const now = performance.now();
+    const clockHost = state as unknown as SiglusClockState;
+    const gameNow = siglusGameNow(clockHost);
+    const realNow = siglusRealNow(clockHost);
     // Native tick (anemoi 0x630870 accumulation, then the 0x6311cc/0x631210
     // expiry pass calling 0x5cfff0(1)) expires actions before the normal
     // callback pass runs, so every end_action lands before any tick callback.
@@ -598,6 +653,10 @@ export async function tickSiglusFrameActions(state: SiglusFrameActionState): Pro
       // against endTime (signed jl skip), not wall-clock since start — pause,
       // set-value, and frame-mode interpolation all move the expiry point.
       const counter = state.frameActionCounters.get(key);
+      const now =
+        isExcallAction || action.realTime || (counter && realTimeCounters.has(counter))
+          ? realNow
+          : gameNow;
       const counterElapsed = counter ? (counter.pausedAt ?? now) - counter.start : 0;
       if (
         action.endTime >= 0 &&

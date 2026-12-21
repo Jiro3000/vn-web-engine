@@ -1,4 +1,5 @@
 import {scheduleFrameDeadline} from '../../core/frame-deadline.js';
+import {siglusGameNow, siglusRealNow, type SiglusClockState} from './clock.js';
 import type {SiglusAudio} from './audio.js';
 import {
   siglusAttachHistoryToSave,
@@ -529,7 +530,7 @@ function recordSaveHistoryOf(state: SiglusSceneRunnerState, save: HistoryPoint):
     return;
   }
   const capacity = saveCountOf(state, 'SAVE_HISTORY.CNT', 100, 10000);
-  const now = performance.now();
+  const now = siglusRealNow(state as unknown as SiglusClockState);
   if (capacity < 1 || now - state.lastSaveHistoryTime < 3000) return;
   state.lastSaveHistoryTime = now;
   state.saveHistory.push(save);
@@ -947,7 +948,9 @@ export async function siglusWaitAtPage(state: SiglusSceneRunnerState): Promise<v
         autoActive &&
         state.voiceAutoWaitBypassWindow !== state.display.messageWindow &&
         state.audio?.channelState?.('voice') === 1;
-      let deadline = !autoActive || waitingForVoice ? undefined : performance.now() + autoWaitMs;
+      const clockHost = state as unknown as SiglusClockState;
+      let deadline =
+        !autoActive || waitingForVoice ? undefined : siglusGameNow(clockHost) + autoWaitMs;
       do {
         state.waitingForPage = false;
         if (needsFrameTickOf(state) && !skippingOf(state)) {
@@ -972,7 +975,8 @@ export async function siglusWaitAtPage(state: SiglusSceneRunnerState): Promise<v
           // 1.1.141.3 0x67daec: the voice-end timer uses the raw configured
           // minimum (+0x148), not the script-aware 0x62f160 getter.
           deadline =
-            performance.now() + siglusAutoModeVoiceWaitMs(state as unknown as SiglusMwndFlowState);
+            siglusGameNow(clockHost) +
+            siglusAutoModeVoiceWaitMs(state as unknown as SiglusMwndFlowState);
         }
         if (readSkipping && showControls) {
           result = await delayOf(state, 16, true, false);
@@ -982,12 +986,12 @@ export async function siglusWaitAtPage(state: SiglusSceneRunnerState): Promise<v
             ? 100
             : deadline === undefined
               ? undefined
-              : deadline - performance.now();
+              : deadline - siglusGameNow(clockHost);
           result = await delayOf(state, ticking ? Math.min(16, remaining ?? 16) : remaining, true);
           if (
             result === 0 &&
             (waitingForVoice ||
-              (ticking && (deadline === undefined || performance.now() < deadline)))
+              (ticking && (deadline === undefined || siglusGameNow(clockHost) < deadline)))
           )
             result = 6;
         }

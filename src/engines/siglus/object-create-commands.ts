@@ -1,4 +1,5 @@
 import type {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
+import {siglusClockNow, type SiglusClockState} from './clock.js';
 import type {SiglusFontSettings} from './configuration.js';
 import {clearSiglusObjectFrameActions, type SiglusFrameActionState} from './frame-actions.js';
 import {parseMwndColors, type MwndColors} from './mwnd.js';
@@ -431,8 +432,7 @@ export async function siglusObjectCreateCommand(
     // empty object onto itself; the TS slot is dropped like the empty result.
     if (object && object !== page.get(id!)) {
       const copy = copyObjectOf(state, object);
-      const now =
-        path[0] === 65 ? performance.now() : (state.display?.presenterNow?.() ?? performance.now());
+      const now = siglusClockNow(state as unknown as SiglusClockState, path[0] === 65);
       pruneExpiredObjectEventsOf(state, copy, now);
       page.set(id!, copy);
     } else page.delete(id!);
@@ -659,10 +659,7 @@ export async function siglusObjectCreateCommand(
       weather: {
         mode: 0,
         params: {},
-        started:
-          path[0] === 65
-            ? performance.now()
-            : (state.display?.presenterNow?.() ?? performance.now()),
+        started: siglusClockNow(state as unknown as SiglusClockState, path[0] === 65),
       },
     });
     return 0;

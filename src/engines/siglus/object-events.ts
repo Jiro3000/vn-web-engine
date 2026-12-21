@@ -1,4 +1,5 @@
 import type {G00Frame} from '../../formats/siglus/g00.js';
+import {siglusRawNow} from './clock.js';
 import type {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
 import {siglusTruncateInt32} from './math.js';
 
@@ -500,7 +501,7 @@ export function objectGanElapsed(gan: NonNullable<DrawObject['gan']>, now: numbe
 
 export function serializeDrawObject(
   object: DrawObject,
-  now = performance.now(),
+  now = siglusRawNow(),
 ): SerializedDrawObject {
   const opacityElapsed =
     object.opacityStarted === undefined

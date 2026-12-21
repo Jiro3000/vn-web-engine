@@ -60,6 +60,7 @@ import {
   type DrawObject,
   type ObjectIntEvent,
 } from './object-events.js';
+import {siglusClockNow, siglusSubscribeFrame, type SiglusClockState} from './clock.js';
 import {eventEasing} from './timing.js';
 import {
   siglusAppendColorMatrix,
@@ -104,14 +105,7 @@ export interface SiglusDisplayObjectRenderState {
  * back to `performance.now()`.
  */
 function objectRenderNow(state: SiglusDisplayObjectRenderState, systemLayer = false): number {
-  if (systemLayer) return performance.now();
-  if (typeof state.presenterNow === 'function') return state.presenterNow();
-  if (state.webglNow || state.webglPausedAt !== undefined || (state.webglPauseOffset ?? 0) !== 0) {
-    const raw = typeof state.webglNow === 'function' ? state.webglNow() : performance.now();
-    const offset = state.webglPauseOffset ?? 0;
-    return state.webglPausedAt === undefined ? raw - offset : state.webglPausedAt - offset;
-  }
-  return performance.now();
+  return siglusClockNow(state as unknown as SiglusClockState, systemLayer);
 }
 
 const registeredNumberProperties = new Set<string>();
@@ -748,26 +742,30 @@ export function siglusApplyObjectScale(
       let mounted = false;
       let unmountedTicks = 0;
       const cleanup = () => filterEl.remove();
-      const tick = () => {
-        if (state.signal?.aborted) {
-          cleanup();
-          return;
-        }
-        if (element.isConnected) mounted = true;
-        else if (mounted || ++unmountedTicks > 8) {
-          cleanup();
-          return;
-        }
-        if (!sample(objectRenderNow(state, systemLayer))) {
-          cleanup();
-          element.style.filter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
-            .filter(Boolean)
-            .join(' ');
-          return;
-        }
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
+      siglusSubscribeFrame(
+        state as unknown as SiglusClockState,
+        (tick) => {
+          if (state.signal?.aborted) {
+            cleanup();
+            return false;
+          }
+          if (element.isConnected) mounted = true;
+          else if (mounted || ++unmountedTicks > 8) {
+            cleanup();
+            return false;
+          }
+          const frameNow = systemLayer ? tick.realNow : tick.gameNow;
+          if (!sample(frameNow)) {
+            cleanup();
+            element.style.filter = [staticColorFilter(object.colorProps), toneFilter, subFilter]
+              .filter(Boolean)
+              .join(' ');
+            return false;
+          }
+          return true;
+        },
+        {pauseWithGame: !systemLayer},
+      );
     }
   } else {
     const staticFilter = [staticColorFilter(object.colorProps), toneFilter, subFilter]

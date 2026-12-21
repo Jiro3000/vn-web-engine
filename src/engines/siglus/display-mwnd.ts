@@ -42,6 +42,7 @@
  *   computeWakuButtonOrigin).
  */
 import {siglusNode} from './display-graphics.js';
+import {siglusGameNow, type SiglusClockState} from './clock.js';
 import {
   computeAlignedNameLeft,
   computeWakuButtonOrigin,
@@ -323,7 +324,7 @@ function tableColorOf(state: SiglusDisplayMwndState, index: number): string | un
 function updateSlideOf(state: SiglusDisplayMwndState, overflow: number): number {
   if (typeof state.updateSlide === 'function') return state.updateSlide(overflow);
   if (state.slideTime === undefined) return 0;
-  const now = performance.now();
+  const now = siglusGameNow(state as unknown as SiglusClockState);
   const target = Math.max(0, overflow);
   if (target !== state.slideTarget) {
     state.slideOrigin = state.slideOffset ?? 0;
@@ -1208,7 +1209,10 @@ export function siglusOffsetMessageButton(
   if (kind === 'pos') {
     const ends = (btnState.positionEventEnds ??= {});
     if (timing)
-      ends[axis] = performance.now() + Number(timing.duration ?? 0) + Number(timing.delay ?? 0);
+      ends[axis] =
+        siglusGameNow(state as unknown as SiglusClockState) +
+        Number(timing.duration ?? 0) +
+        Number(timing.delay ?? 0);
     else delete ends[axis];
   }
   const field = kind === 'rep' ? (axis === 'x' ? 'repX' : 'repY') : axis === 'x' ? 'posX' : 'posY';
@@ -1234,7 +1238,7 @@ export function siglusMessageButtonPositionEventActive(
 ): boolean {
   return (
     (messageButtonStatesOf(state).get(`${window}.${id}`)?.positionEventEnds?.[axis] ?? 0) >
-    performance.now()
+    siglusGameNow(state as unknown as SiglusClockState)
   );
 }
 

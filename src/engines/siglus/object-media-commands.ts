@@ -1,4 +1,5 @@
 import type {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
+import {siglusRawNow} from './clock.js';
 import {parseMwndColors} from './mwnd.js';
 import {layoutObjectText} from './object-text.js';
 import type {DrawObject, Graphic} from './object-events.js';
@@ -445,7 +446,7 @@ export function siglusLoadObjectGan(object: DrawObject, args: readonly Argument[
 export function siglusStartObjectGan(
   object: DrawObject,
   args: readonly Argument[],
-  now = performance.now(),
+  now = siglusRawNow(),
 ): void {
   object.gan = {
     file: object.gan?.file || object.name,
@@ -689,7 +690,7 @@ export function siglusSetObjectWeatherParams(
   command: number,
   args: readonly Argument[],
   named: readonly number[],
-  now = performance.now(),
+  now = siglusRawNow(),
 ): void {
   if (object.type !== 4) return;
   const weather = object.weather ?? (object.weather = {mode: 0, params: {}, started: now});

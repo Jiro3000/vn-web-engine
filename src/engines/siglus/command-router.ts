@@ -1,4 +1,5 @@
 import type {SiglusDbs} from '../../formats/siglus/dbs.js';
+import {siglusGameNow, type SiglusClockState} from './clock.js';
 import type {WindowsMessageBoxHost} from '../../platform/windows-message-box.js';
 import type {SiglusAudio} from './audio.js';
 import {
@@ -1811,7 +1812,7 @@ export async function siglusDispatchCommand(
       const easing = n(3) | 0;
       const from =
         args.length >= 5 ? n(4) | 0 : (state.display.getObjectMaskOffset?.(slot, axis) ?? 0);
-      const now = state.display.presenterNow?.() ?? performance.now();
+      const now = siglusGameNow(state as unknown as SiglusClockState);
       state.display.setObjectMaskOffset(slot, axis, target);
       if (duration + waitDelay > 0 && !state.skipping) {
         const ev: ObjectIntEvent = {
@@ -1841,7 +1842,7 @@ export async function siglusDispatchCommand(
       const duration = n(2) | 0;
       const waitDelay = n(3) | 0;
       const easing = n(4) | 0;
-      const now = state.display.presenterNow?.() ?? performance.now();
+      const now = siglusGameNow(state as unknown as SiglusClockState);
       if (duration !== 0) {
         const ev: ObjectIntEvent = {
           mode: op === 1 || op === 8 ? 1 : 2,
@@ -1875,7 +1876,7 @@ export async function siglusDispatchCommand(
       if (state.objectsDirty) await state.renderObjects();
       const ev = state.maskEvents.get(evKey);
       if (ev && ev.mode === 0) {
-        const rem = Math.ceil(ev.endAt - (state.display.presenterNow?.() ?? performance.now()));
+        const rem = Math.ceil(ev.endAt - siglusGameNow(state as unknown as SiglusClockState));
         let skipped = 0;
         if (rem > 0) {
           skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);
@@ -1891,7 +1892,7 @@ export async function siglusDispatchCommand(
     if (op === 5) {
       const ev = state.maskEvents.get(evKey);
       if (!ev) return 0;
-      if (ev.mode === 0 && (state.display.presenterNow?.() ?? performance.now()) >= ev.endAt) {
+      if (ev.mode === 0 && siglusGameNow(state as unknown as SiglusClockState) >= ev.endAt) {
         state.maskEvents.delete(evKey);
         state.display.setObjectMaskEvent?.(slot, axis, undefined);
         return 0;

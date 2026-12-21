@@ -50,6 +50,7 @@
  */
 import type {ByteSource} from '../../core/source.js';
 import {siglusNode} from './display-graphics.js';
+import {siglusGameNow, type SiglusClockState} from './clock.js';
 import {
   siglusUpdateWaitIcon,
   type SiglusDisplayMwndState,
@@ -326,7 +327,7 @@ export function siglusClearEdits(state: SiglusDisplayUiState): void {
 }
 
 export function siglusSelectionInputReady(state: SiglusDisplayUiState): boolean {
-  return performance.now() >= (state.selectionOpenUntil ?? 0);
+  return siglusGameNow(state as unknown as SiglusClockState) >= (state.selectionOpenUntil ?? 0);
 }
 
 export function siglusClearSelectionButtons(state: SiglusDisplayUiState): void {
@@ -632,7 +633,7 @@ export async function siglusShowSelectionButtons(
     button.append(label);
     if (!isDisabled) {
       button.addEventListener('pointerenter', () => {
-        if (performance.now() < (state.selectionOpenUntil ?? 0)) return;
+        if (siglusGameNow(state as unknown as SiglusClockState) < (state.selectionOpenUntil ?? 0)) return;
         state.selectionHoveredIndex = item.index;
         onHover?.();
         paintState(hover, actionStates.hit);
@@ -646,19 +647,19 @@ export async function siglusShowSelectionButtons(
         label.style.textShadow = normalShadow;
       });
       button.addEventListener('pointerdown', () => {
-        if (performance.now() < (state.selectionOpenUntil ?? 0)) return;
+        if (siglusGameNow(state as unknown as SiglusClockState) < (state.selectionOpenUntil ?? 0)) return;
         paintState(pressed, actionStates.push);
         label.style.color = hitColor;
         if (hitShadow) label.style.textShadow = hitShadow;
       });
       button.addEventListener('pointerup', () => {
-        if (performance.now() < (state.selectionOpenUntil ?? 0)) return;
+        if (siglusGameNow(state as unknown as SiglusClockState) < (state.selectionOpenUntil ?? 0)) return;
         paintState(hover, actionStates.hit);
         label.style.color = hitColor;
         if (hitShadow) label.style.textShadow = hitShadow;
       });
       button.addEventListener('click', (event) => {
-        if (performance.now() < (state.selectionOpenUntil ?? 0)) return;
+        if (siglusGameNow(state as unknown as SiglusClockState) < (state.selectionOpenUntil ?? 0)) return;
         event.stopPropagation();
         onChoose(item.index);
       });
@@ -672,7 +673,7 @@ export async function siglusShowSelectionButtons(
   // all input (hover/push/cancel) is ignored until the open anime ends.
   state.selectionOpenUntil =
     animate && template.openAnime[0] > 0 && template.openAnime[1] > 0
-      ? performance.now() + template.openAnime[1]
+      ? siglusGameNow(state as unknown as SiglusClockState) + template.openAnime[1]
       : 0;
   if (
     animate &&

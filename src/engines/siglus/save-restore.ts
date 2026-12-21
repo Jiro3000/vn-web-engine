@@ -1,4 +1,5 @@
 import {IndexedDbStore} from '../../platform/store.js';
+import {siglusGameNow, siglusRealNow, type SiglusClockState} from './clock.js';
 import type {SiglusAudio, SiglusBgmCheckpoint, SiglusPcmCheckpoint} from './audio.js';
 import {
   startSiglusPcmEventRandom as startSiglusPcmEventRandomLeaf,
@@ -703,14 +704,18 @@ export function siglusStartPlayTime(state: SiglusSaveRestoreState): number {
     const stored = globalThis.localStorage?.getItem(state.game.saveKey + ':play-time');
     state.playTimeBase =
       stored && /^-?\d{1,19}$/.test(stored) ? BigInt.asIntN(64, BigInt(stored)) : 0n;
-    state.playTimeStartedAt = Math.trunc(performance.now());
+    state.playTimeStartedAt = Math.trunc(siglusRealNow(state as unknown as SiglusClockState));
   }
   return state.playTimeStartedAt;
 }
 
 export function siglusTotalPlayTime(state: SiglusSaveRestoreState): bigint {
   const startedAt = startPlayTimeOf(state);
-  return BigInt.asIntN(64, state.playTimeBase + BigInt(Math.trunc(performance.now()) - startedAt));
+  return BigInt.asIntN(
+    64,
+    state.playTimeBase +
+      BigInt(Math.trunc(siglusRealNow(state as unknown as SiglusClockState)) - startedAt),
+  );
 }
 
 export function siglusPersistPlayTime(state: SiglusSaveRestoreState): void {
@@ -778,7 +783,7 @@ export function siglusCaptureSave(
   // Capture in the presenter-clock domain (pause-frozen): elapsed
   // values computed from event anchors must not include any span the
   // scene spent paused, matching the frozen WAAPI clocks.
-  const now = state.display.presenterNow?.() ?? performance.now();
+  const now = siglusGameNow(state as unknown as SiglusClockState);
   const {background} = state.root.dataset;
   const bgmPlayback = state.audio.bgmCheckpoint();
   const savedHistory = includeHistory
@@ -1365,7 +1370,7 @@ export async function siglusRestoreSave(
   for (const [slot, val] of save.excallFlags ?? []) state.excallFlags.set(slot, val);
   // One restore instant for every rebased event clock below, read in
   // the presenter-clock domain so paused spans stay excluded.
-  const restoreNow = state.display.presenterNow?.() ?? performance.now();
+  const restoreNow = siglusGameNow(state as unknown as SiglusClockState);
   (state.worldsByPage ??= new Map()).clear();
   for (const [page, worlds] of save.worlds ?? []) {
     // EXCALL world pages (651/652) are outside the story slot: a legacy

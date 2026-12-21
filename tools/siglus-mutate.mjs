@@ -2675,8 +2675,9 @@ export const MUTATION_CATALOG = [
     description:
       'Drop the int64 wrap on total play time so overflow past INT64_MAX stops wrapping to negative',
     target:
-      'return BigInt.asIntN(64, state.playTimeBase + BigInt(Math.trunc(performance.now()) - startedAt));',
-    replacement: 'return state.playTimeBase + BigInt(Math.trunc(performance.now()) - startedAt);',
+      '  return BigInt.asIntN(\n    64,\n    state.playTimeBase +\n      BigInt(Math.trunc(siglusRealNow(state as unknown as SiglusClockState)) - startedAt),\n  );',
+    replacement:
+      '  return (\n    state.playTimeBase +\n      BigInt(Math.trunc(siglusRealNow(state as unknown as SiglusClockState)) - startedAt)\n  );',
   },
   {
     id: 'scene-runner.call-system-scene-missing-throw',
@@ -9338,9 +9339,9 @@ export const MUTATION_CATALOG = [
     description:
       'start_frame_real op 11 stores arg0 as from +0xa4 (0x5601f5, cmd:65.6.-1.*.11)',
     target:
-      'from: Number(args[0] ?? 0) | 0,\n        range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0},\n      });\n      return 0;\n    case 12:',
+      'from: Number(args[0] ?? 0) | 0,\n        range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0},\n      });\n      if (isReal) realTimeCounters.add(counters.get(id)!);\n      return 0;\n    case 12:',
     replacement:
-      'from: 0,\n        range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0},\n      });\n      return 0;\n    case 12:',
+      'from: 0,\n        range: {to: Number(args[1] ?? 0) | 0, duration: Number(args[2] ?? 0) | 0},\n      });\n      if (isReal) realTimeCounters.add(counters.get(id)!);\n      return 0;\n    case 12:',
   },
   {
     id: 'btngroupcov.select-poll-decided',
@@ -9540,8 +9541,8 @@ export const MUTATION_CATALOG = [
     area: 'effects-mask-fa',
     description:
       'Counter resume with no counter starts from 0 (0x56022c started byte, cmd:53.-1.*.0.5)',
-    target: 'if (!counter) counters.set(id, {start: now, from: 0});',
-    replacement: 'if (!counter) counters.set(id, {start: now, from: 555});',
+    target: 'if (!counter) {\n        counters.set(id, {start: now, from: 0});',
+    replacement: 'if (!counter) {\n        counters.set(id, {start: now, from: 555});',
   },
   {
     id: 'fxfa.modal-key-prefix',
@@ -12332,29 +12333,29 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'midtrans.pause-repeat-resets-instant',
-    file: 'src/engines/siglus/display-webgl-dom-skip.ts',
+    file: 'src/engines/siglus/clock.ts',
     area: 'player/mid-transition-equivalence',
     description:
       'Reset the pause instant on a repeated pause instead of keeping the original freeze point 0x630f6c clock',
-    target: 'state.webglPausedAt ??= rawNowOf(state);',
-    replacement: 'state.webglPausedAt = rawNowOf(state);',
+    target: 'target.webglPausedAt ??= readRawFromHost(target);',
+    replacement: 'target.webglPausedAt = readRawFromHost(target);',
   },
   {
     id: 'midtrans.pause-span-dropped',
-    file: 'src/engines/siglus/display-webgl-dom-skip.ts',
+    file: 'src/engines/siglus/clock.ts',
     area: 'player/mid-transition-equivalence',
     description: 'Drop the paused span on resume so GPU clocks jump by the whole pause duration',
-    target: 'state.webglPauseOffset = (state.webglPauseOffset ?? 0) + span;',
-    replacement: 'state.webglPauseOffset = (state.webglPauseOffset ?? 0);',
+    target: 'target.webglPauseOffset = (target.webglPauseOffset ?? 0) + span;',
+    replacement: 'target.webglPauseOffset = (target.webglPauseOffset ?? 0);',
   },
   {
     id: 'midtrans.adjusted-now-unpins',
-    file: 'src/engines/siglus/display-webgl-dom-skip.ts',
+    file: 'src/engines/siglus/clock.ts',
     area: 'player/mid-transition-equivalence',
     description: 'Stop pinning the presenter clock at the pause instant while paused',
     target:
-      'return state.webglPausedAt === undefined ? value - offset : state.webglPausedAt - offset;',
-    replacement: 'return state.webglPausedAt === undefined ? value - offset : value - offset;',
+      'return pausedAt === undefined ? value - offset : pausedAt - offset;',
+    replacement: 'return pausedAt === undefined ? value - offset : value - offset;',
   },
   {
     id: 'midtrans.quake-adjusted-raw',
@@ -12501,8 +12502,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/save-restore.ts',
     area: 'player/mid-transition-equivalence',
     description: 'Capture elapsed values in the raw clock so saves taken after a pause jump by the paused span',
-    target: 'const now = state.display.presenterNow?.() ?? performance.now();',
-    replacement: 'const now = performance.now();',
+    target: 'const now = siglusGameNow(state as unknown as SiglusClockState);',
+    replacement: 'const now = siglusRealNow(state as unknown as SiglusClockState);',
   },
   {
     id: 'midtrans.capture-drops-quakes',
@@ -12517,8 +12518,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/save-restore.ts',
     area: 'player/mid-transition-equivalence',
     description: 'Rebase restored event clocks in the raw clock instead of the pause-frozen presenter domain',
-    target: 'const restoreNow = state.display.presenterNow?.() ?? performance.now();',
-    replacement: 'const restoreNow = performance.now();',
+    target: 'const restoreNow = siglusGameNow(state as unknown as SiglusClockState);',
+    replacement: 'const restoreNow = siglusRealNow(state as unknown as SiglusClockState);',
   },
   {
     id: 'midtrans.load-keeps-quakes',
@@ -12541,8 +12542,10 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/display.ts',
     area: 'player/mid-transition-equivalence',
     description: 'Report the raw clock from presenterNow so save capture loses the pause freeze',
-    target: 'return siglusWebGlAdjustedNow(this as unknown as SiglusDisplayWebGlState);',
-    replacement: 'return performance.now();',
+    target:
+      '  presenterNow(): number {\n    return (this.clock ?? siglusClockOf(this as unknown as SiglusClockState)).gameNow();',
+    replacement:
+      '  presenterNow(): number {\n    return (this.clock ?? siglusClockOf(this as unknown as SiglusClockState)).realNow();',
   },
   {
     id: 'midtrans.setpaused-no-freeze',

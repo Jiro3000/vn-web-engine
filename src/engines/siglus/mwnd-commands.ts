@@ -1,4 +1,5 @@
 import {executeSiglusMessageVoice, type SiglusAudioDispatchState} from './audio-dispatch.js';
+import {siglusGameNow, type SiglusClockState} from './clock.js';
 import {siglusTruncateInt32} from './math.js';
 import {parseMwndAnimation, parseMwndLayout, parseWakuConfig} from './mwnd.js';
 import {
@@ -712,7 +713,7 @@ export function siglusWorldCommand(
   const evalWorldValue = (world: SiglusWorld, chan: number): number =>
     typeof state.evalWorldValue === 'function'
       ? state.evalWorldValue(world, chan)
-      : evalSiglusWorldValue(world, chan, performance.now());
+      : evalSiglusWorldValue(world, chan, siglusGameNow(state as unknown as SiglusClockState));
   const byPage = (state.worldsByPage ??= new Map());
   let worlds = byPage.get(page);
   if (!worlds) byPage.set(page, (worlds = []));

@@ -1,4 +1,5 @@
 import type {ByteSource} from '../../core/source.js';
+import {siglusGameNow, type SiglusClockState} from './clock.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
 import {parseObjectFlags} from './mwnd.js';
 import type {DrawObject, Graphic, ObjectIntEvent, SerializedDrawObject} from './object-events.js';
@@ -345,7 +346,7 @@ export async function siglusDeserializeDrawObject<TSave, TPoint>(
   saved: SerializedDrawObject,
   anchored = false,
 ): Promise<DrawObject> {
-  const now = performance.now();
+  const now = siglusGameNow(state as unknown as SiglusClockState);
   // Front-stage clocks run from now - elapsed. Only staged events retain
   // a fixed elapsed value while waiting for the next wipe to start them.
   const sourceClipBounds = saved.sourceClip ?? saved.sourceClipBounds;

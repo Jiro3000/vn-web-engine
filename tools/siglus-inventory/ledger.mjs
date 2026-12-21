@@ -413,10 +413,12 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   const displayMessageTextSrc = loadExtracted('display-message-text.ts');
   const displayDisposeSrc = loadExtracted('display-dispose.ts');
   const displayConstructSrc = loadExtracted('display-construct.ts');
+  const clockSrc = loadExtracted('clock.ts');
   void displayMediaSrc;
   void displayMessageTextSrc;
   void displayDisposeSrc;
   void displayConstructSrc;
+  void clockSrc;
   // WebGL2 presenter subtree (Phase 5 slice 12): display-webgl.ts reaches
   // the stage through webgl/composer.ts (batched GL compositor) fed by
   // webgl/frame-clock.ts snapshots, with shaders/texture-cache/transforms

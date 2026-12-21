@@ -1,4 +1,5 @@
 import type {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
+import {siglusClockNow, type SiglusClockState} from './clock.js';
 import type {SiglusFontSettings} from './configuration.js';
 import {
   clearSiglusObjectFrameActions,
@@ -583,7 +584,7 @@ export async function siglusObjectCommand(
       command,
       args,
       named,
-      path[0] === 65 ? performance.now() : (state.display.presenterNow?.() ?? performance.now()),
+      siglusClockNow(state as unknown as SiglusClockState, path[0] === 65),
     );
     return 0;
   }
@@ -597,7 +598,7 @@ export async function siglusObjectCommand(
     siglusStartObjectGan(
       object,
       args,
-      path[0] === 65 ? performance.now() : (state.display.presenterNow?.() ?? performance.now()),
+      siglusClockNow(state as unknown as SiglusClockState, path[0] === 65),
     );
     return 0;
   }
@@ -855,8 +856,7 @@ export async function siglusObjectCommand(
   } else if (path.at(-1) === 0 && args.length === 5) {
     const animation: NonNullable<DrawObject['opacity']> = [n(0), n(1), n(2), n(3), n(4)];
     const anchored = !isBackStagePathOf(state, path);
-    const now =
-      path[0] === 65 ? performance.now() : (state.display.presenterNow?.() ?? performance.now());
+    const now = siglusClockNow(state as unknown as SiglusClockState, path[0] === 65);
     if (command === 72) {
       if (anchored) (state.anchoredOpacities ??= new WeakSet()).add(animation);
       object.opacity = animation;

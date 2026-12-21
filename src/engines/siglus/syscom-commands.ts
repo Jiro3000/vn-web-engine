@@ -1,4 +1,5 @@
 import type {SiglusAudio} from './audio.js';
+import {siglusRealNow, type SiglusClockState} from './clock.js';
 import {executeSiglusChrkoeCommand, type SiglusAudioDispatchState} from './audio-dispatch.js';
 import type {
   SiglusConfiguration,
@@ -573,7 +574,7 @@ function startPlayTimeOf(state: SiglusSyscomCommandsState): number {
     const stored = globalThis.localStorage?.getItem(state.game.saveKey + ':play-time');
     state.playTimeBase =
       stored && /^-?\d{1,19}$/.test(stored) ? BigInt.asIntN(64, BigInt(stored)) : 0n;
-    state.playTimeStartedAt = Math.trunc(performance.now());
+    state.playTimeStartedAt = Math.trunc(siglusRealNow(state as unknown as SiglusClockState));
   }
   return state.playTimeStartedAt;
 }
@@ -583,7 +584,8 @@ function totalPlayTimeOf(state: SiglusSyscomCommandsState): bigint {
   const startedAt = startPlayTimeOf(state);
   return BigInt.asIntN(
     64,
-    (state.playTimeBase ?? 0n) + BigInt(Math.trunc(performance.now()) - startedAt),
+    (state.playTimeBase ?? 0n) +
+      BigInt(Math.trunc(siglusRealNow(state as unknown as SiglusClockState)) - startedAt),
   );
 }
 
@@ -813,7 +815,7 @@ export async function siglusSyscomCommand(
   // 1.1.141.3 0x56da2d: clears the input-manager idle counter at
   // [0xae1a34]+0x110, which the cursor auto-hide compares at 0x68cf18.
   if (member === 332) {
-    state.mouseCursorLastMoveAt = performance.now();
+    state.mouseCursorLastMoveAt = siglusRealNow(state as unknown as SiglusClockState);
     return 0;
   }
   // Native 0x62f510 tests the input mode in the current context.
@@ -1543,7 +1545,7 @@ export async function siglusSyscomCommand(
       BigInt(n(2) | 0) * 60_000n +
       BigInt(n(3) | 0) * 1000n +
       BigInt(n(4) | 0);
-    state.playTimeStartedAt = Math.trunc(performance.now());
+    state.playTimeStartedAt = Math.trunc(siglusRealNow(state as unknown as SiglusClockState));
     persistPlayTimeOf(state);
     return 0;
   }

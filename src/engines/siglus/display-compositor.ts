@@ -43,6 +43,7 @@ import type {GanFrame} from '../../formats/siglus/gan.js';
 import {computeObjectPlacement, parseButtonActionStates, type ButtonActionState} from './mwnd.js';
 import {canPatchSprite, orderedObjects, type DrawObject, type Graphic} from './object-events.js';
 import {layoutObjectText} from './object-text.js';
+import {siglusClockNow, type SiglusClockState} from './clock.js';
 import {eventEasing} from './timing.js';
 import {
   siglusReverseSubtractFilterUrl,
@@ -355,20 +356,7 @@ function compositorClockNow(
   state: SiglusDisplayCompositorState,
   systemLayer = false,
 ): number {
-  if (systemLayer) return performance.now();
-  const s = state as unknown as {
-    presenterNow?: () => number;
-    webglNow?: () => number;
-    webglPausedAt?: number;
-    webglPauseOffset?: number;
-  };
-  if (typeof s.presenterNow === 'function') return s.presenterNow();
-  if (s.webglNow || s.webglPausedAt !== undefined || (s.webglPauseOffset ?? 0) !== 0) {
-    const raw = typeof s.webglNow === 'function' ? s.webglNow() : performance.now();
-    const offset = s.webglPauseOffset ?? 0;
-    return s.webglPausedAt === undefined ? raw - offset : s.webglPausedAt - offset;
-  }
-  return performance.now();
+  return siglusClockNow(state as unknown as SiglusClockState, systemLayer);
 }
 
 function applyObjectClipOf(

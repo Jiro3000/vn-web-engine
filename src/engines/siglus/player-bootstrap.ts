@@ -1,5 +1,11 @@
 import {BlobSource, type ByteSource} from '../../core/source.js';
 import {scheduleFrameDeadline} from '../../core/frame-deadline.js';
+import {
+  siglusGameNow,
+  siglusRealNow,
+  siglusScheduleClockDeadline,
+  type SiglusClockState,
+} from './clock.js';
 import {SiglusScenePack} from '../../formats/siglus/scene-pack.js';
 import type {IndexedDbStore} from '../../platform/store.js';
 import {playSiglusVoiceSafe, type SiglusAudioDispatchState} from './audio-dispatch.js';
@@ -382,7 +388,7 @@ export function siglusInstallFlickInput(state: SiglusPlayerBootstrapState): void
   };
   const sample = () => {
     if (!position) return;
-    sampler?.sample(position.x, position.y, performance.now());
+    sampler?.sample(position.x, position.y, siglusRealNow(state as unknown as SiglusClockState));
   };
   stage.addEventListener(
     'pointerdown',
@@ -454,7 +460,8 @@ export async function siglusRevealRun(
 ): Promise<void> {
   const first = characters.length > 0 && !state.display.hasPendingRuby ? characters[0]! : '';
   const run = state.display.appendRun(first);
-  const started = performance.now();
+  const clockHost = state as unknown as SiglusClockState;
+  const started = siglusGameNow(clockHost);
   let visible = first && !run.ruby ? 1 : 0;
   const trackMessageFrame = !asyncMode && state.messageButtonsEnabled;
   state.printing = true;
@@ -478,7 +485,7 @@ export async function siglusRevealRun(
       const remaining = siglusRevealRemainingMs(
         run.ruby ? 1 : visible,
         speed,
-        performance.now() - started,
+        siglusGameNow(clockHost) - started,
       );
       if (asyncMode) {
         const skipped = await new Promise<boolean>((resolve, reject) => {
@@ -502,7 +509,7 @@ export async function siglusRevealRun(
           };
           signal.addEventListener('abort', onAbort, {once: true});
           state.finishAsyncReveal = wake;
-          cancelTimer = scheduleFrameDeadline(remaining, () => done(false));
+          cancelTimer = siglusScheduleClockDeadline(clockHost, remaining, () => done(false), false);
         });
         if (skipped) {
           state.revealWholePage = true;
@@ -518,7 +525,7 @@ export async function siglusRevealRun(
         characters.length,
         Math.max(
           next,
-          siglusRevealVisibleCount(performance.now() - started, speed, characters.length),
+          siglusRevealVisibleCount(siglusGameNow(clockHost) - started, speed, characters.length),
         ),
       );
       run.reveal(visible === characters.length ? value : characters.slice(0, visible).join(''));

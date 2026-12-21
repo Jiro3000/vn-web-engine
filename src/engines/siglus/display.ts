@@ -1,4 +1,5 @@
 import type {RangedEffect, SiglusStageEffectSlot} from './screen-effects.js';
+import {SiglusClock, SiglusFrameLoop, siglusClockOf, type SiglusClockState} from './clock.js';
 import {type ByteSource} from '../../core/source.js';
 import {BrowserWindowDisplayHost} from '../../platform/browser-window-display.js';
 import {WorkerPool} from '../../platform/worker-pool.js';
@@ -1071,6 +1072,9 @@ export class SiglusDisplay {
   private webglPauseOffset?: number;
   private webglRequestAnimationFrame?: (callback: (time: number) => void) => number;
   private webglCancelAnimationFrame?: (handle: number) => void;
+  /** Unified dual-clock (`gameNow` / `realNow`) and master rAF loop. */
+  readonly clock: SiglusClock = new SiglusClock(this as unknown as SiglusClockState);
+  readonly frameLoop: SiglusFrameLoop = new SiglusFrameLoop(this as unknown as SiglusClockState);
   /**
    * Live WebGL2 stage-effect inputs (display-webgl.ts state shape):
    * the player's slot map is synced by reference from
@@ -1331,7 +1335,12 @@ export class SiglusDisplay {
    * elapsed values instead of jumping by the paused wall span.
    */
   presenterNow(): number {
-    return siglusWebGlAdjustedNow(this as unknown as SiglusDisplayWebGlState);
+    return (this.clock ?? siglusClockOf(this as unknown as SiglusClockState)).gameNow();
+  }
+
+  /** Unpaused monotonic wall clock for EXCALL / system layers and input. */
+  realNow(): number {
+    return (this.clock ?? siglusClockOf(this as unknown as SiglusClockState)).realNow();
   }
 
   setScenePaused(paused: boolean): void {

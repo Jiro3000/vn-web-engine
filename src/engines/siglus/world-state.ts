@@ -1,4 +1,5 @@
 import {siglusTruncateInt32} from './math.js';
+import {siglusRawNow} from './clock.js';
 import {evalObjectIntEvent, type ObjectIntEvent} from './object-events.js';
 import type {WipeRange} from './syscom-state.js';
 
@@ -98,7 +99,7 @@ export function resetSiglusWorld(world: SiglusWorld): void {
 export function evalSiglusWorldValue(
   world: SiglusWorld,
   chan: number,
-  now = performance.now(),
+  now = siglusRawNow(),
 ): number {
   const key = `w:${chan}`;
   const ev = world.intEvents.get(key);

@@ -1,4 +1,11 @@
 import {parseLayerOrders} from './mwnd.js';
+import {
+  siglusClockNow,
+  siglusGameNow,
+  siglusRawNow,
+  siglusRealNow,
+  type SiglusClockState,
+} from './clock.js';
 import {isInSiglusWipeRange} from './world-state.js';
 import type {WipeRange} from './syscom-state.js';
 import type {ObjectIntEvent, ScreenEffectState} from './object-events.js';
@@ -137,7 +144,7 @@ export function siglusEffectProperty(
  */
 export function siglusPromoteStageEffectsOnWipe(
   state: SiglusScreenEffectState,
-  now = performance.now(),
+  now = siglusRawNow(),
   backPrefix = '37.',
   frontPrefix = '38.',
 ): void {
@@ -192,8 +199,7 @@ export function siglusPromoteStageEffectsOnWipe(
  * property setters above).
  */
 function screenEffectNowOf(state: SiglusScreenEffectState, key: string): number {
-  if (key.startsWith('65.')) return performance.now();
-  return state.display?.presenterNow?.() ?? performance.now();
+  return siglusClockNow(state as unknown as SiglusClockState, key.startsWith('65.'));
 }
 
 export async function siglusEffectCommand(
@@ -419,8 +425,8 @@ export function siglusComposeEffectTintChannel(
 export function siglusApplyScreenEffects(state: SiglusScreenEffectState): void {
   const display = state.display;
   if (!display) return;
-  const stageNow = display.presenterNow?.() ?? performance.now();
-  const rawNow = performance.now();
+  const stageNow = siglusGameNow(state as unknown as SiglusClockState);
+  const rawNow = siglusRealNow(state as unknown as SiglusClockState);
   const mwndOrder = parseLayerOrders(state.game?.config ?? new Map()).mwndOrder;
   const message = (index: number): [number, number] => {
     const override = state.mwndWindowOverrides?.get(index);

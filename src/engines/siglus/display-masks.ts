@@ -38,6 +38,12 @@ import {
 } from './display-webgl.js';
 import {evalObjectIntEvent, type Graphic, type ObjectIntEvent} from './object-events.js';
 import {siglusTruncateInt32} from './math.js';
+import {
+  siglusClockNow,
+  siglusHasAnimationFrame,
+  siglusSubscribeFrame,
+  type SiglusClockState,
+} from './clock.js';
 import {eventEasing} from './timing.js';
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
@@ -253,31 +259,14 @@ export function siglusSetObjectMaskEvent(
 }
 
 function maskClockNow(
-  state: {
-    presenterNow?: () => number;
-    webglNow?: () => number;
-    webglPausedAt?: number;
-    webglPauseOffset?: number;
-  },
+  state: SiglusClockState,
   systemLayer = false,
 ): number {
-  if (systemLayer) return performance.now();
-  if (typeof state.presenterNow === 'function') return state.presenterNow();
-  if (state.webglNow || state.webglPausedAt !== undefined || (state.webglPauseOffset ?? 0) !== 0) {
-    const raw = typeof state.webglNow === 'function' ? state.webglNow() : performance.now();
-    const offset = state.webglPauseOffset ?? 0;
-    return state.webglPausedAt === undefined ? raw - offset : state.webglPausedAt - offset;
-  }
-  return performance.now();
+  return siglusClockNow(state, systemLayer);
 }
 
 export function siglusApplyObjectMask(
-  state: Pick<SiglusDisplayMaskState, 'signal'> & {
-    presenterNow?: () => number;
-    webglNow?: () => number;
-    webglPausedAt?: number;
-    webglPauseOffset?: number;
-  },
+  state: Pick<SiglusDisplayMaskState, 'signal'> & SiglusClockState,
   element: HTMLElement,
   mask: {url?: string; x: number; y: number; xEvent?: ObjectIntEvent; yEvent?: ObjectIntEvent},
   baseOffsetX: number,
@@ -306,7 +295,7 @@ export function siglusApplyObjectMask(
   // return to the channel base after an unknown easing's delay (0x5d3e34).
   if (
     ev &&
-    (ev.duration === 0 || typeof requestAnimationFrame !== 'function') &&
+    (ev.duration === 0 || !siglusHasAnimationFrame(state)) &&
     ev.duration >= 0 &&
     (ev.mode !== 2 || ev.duration <= 0x3fffffff) &&
     (ev.easing === 0 || ev.easing === 1 || ev.easing === 2) &&
@@ -339,23 +328,27 @@ export function siglusApplyObjectMask(
     element.style.maskPosition = `${cx}px ${cy}px`;
     return vx !== undefined || vy !== undefined;
   };
-  if (!sample(now) || typeof requestAnimationFrame !== 'function') {
+  if (!sample(now) || !siglusHasAnimationFrame(state)) {
     element.style.maskPosition = staticPos;
     return;
   }
   let mounted = false;
   let unmountedTicks = 0;
-  const tick = () => {
-    if (state.signal?.aborted) return;
-    if (element.isConnected) mounted = true;
-    else if (mounted || ++unmountedTicks > 8) return;
-    if (!sample(maskClockNow(state, systemLayer))) {
-      element.style.maskPosition = staticPos;
-      return;
-    }
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+  siglusSubscribeFrame(
+    state,
+    (tick) => {
+      if (state.signal?.aborted) return false;
+      if (element.isConnected) mounted = true;
+      else if (mounted || ++unmountedTicks > 8) return false;
+      const frameNow = systemLayer ? tick.realNow : tick.gameNow;
+      if (!sample(frameNow)) {
+        element.style.maskPosition = staticPos;
+        return false;
+      }
+      return true;
+    },
+    {pauseWithGame: !systemLayer},
+  );
 }
 
 export function siglusGetObjectMaskOffset(

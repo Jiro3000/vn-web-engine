@@ -33,6 +33,7 @@
  *   exactly as the DOM clip-path does.
  */
 import type {DrawObject, Graphic} from './object-events.js';
+import {siglusGameNow, type SiglusClockState} from './clock.js';
 import type {SiglusDisplayWebGlState} from './display-webgl-dom-skip.js';
 import {
   siglusHitButtonInfoForObject,
@@ -88,7 +89,7 @@ export function siglusDisplayWebglHitAt(
   }
   const objects = state.webglObjects;
   if (!objects?.length) return null;
-  const at = now ?? state.webglNow?.() ?? performance.now();
+  const at = now ?? siglusGameNow(state as unknown as SiglusClockState);
   let buttonsByKey: Map<string, HTMLButtonElement> | undefined;
   const buttonFor = (id: number, group: number): HTMLButtonElement | undefined => {
     buttonsByKey ??= new Map();

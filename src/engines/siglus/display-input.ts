@@ -45,6 +45,7 @@
  * a later synthetic click, and ownership is kept per pointerId through
  * that click even across a scene change.
  */
+import {siglusRealNow, type SiglusClockState} from './clock.js';
 import {
   clearSiglusKeyBank,
   clearSiglusMouseKeys,
@@ -635,7 +636,7 @@ export function siglusRecordKeyInput(state: SiglusDisplayInputState, event: Keyb
 
 // Native 1.1.141.3 0x6c0b60 (mouse.next): advances mouse button edges and wheel delta.
 export function siglusSampleMouseInput(state: SiglusDisplayInputState): void {
-  sampleSiglusMouseKeys(state.keys, performance.now());
+  sampleSiglusMouseKeys(state.keys, siglusRealNow(state as unknown as SiglusClockState));
   state.sampledWheel = state.wheelDelta;
   state.wheelDelta = 0;
 }
@@ -643,7 +644,7 @@ export function siglusSampleMouseInput(state: SiglusDisplayInputState): void {
 // Native 1.1.141.3 0x6c0c00 + 0x6c0f70 (keylist.next): clears previous frame's sampled edges
 // and promotes pending press/release edges into the current frame.
 export function siglusSampleKeyInput(state: SiglusDisplayInputState): void {
-  sampleSiglusKeyBank(state, performance.now());
+  sampleSiglusKeyBank(state, siglusRealNow(state as unknown as SiglusClockState));
 }
 
 // Native 1.1.141.3 0x6c0f70 (input.next): advances mouse + keyboard frame state together.

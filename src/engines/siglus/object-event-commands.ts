@@ -1,3 +1,4 @@
+import {siglusClockNow, type SiglusClockState} from './clock.js';
 import {
   endSiglusFrameAction,
   siglusFrameActionKey,
@@ -123,8 +124,7 @@ function isBackStagePathOf(
  * WebGL2 frame clock (`siglusWebGlAdjustedNow`) after any modal pause.
  */
 function objectEventNowOf(state: SiglusObjectEventCommandsState, excall = false): number {
-  if (excall) return performance.now();
-  return state.display?.presenterNow?.() ?? performance.now();
+  return siglusClockNow(state as unknown as SiglusClockState, excall);
 }
 
 /**

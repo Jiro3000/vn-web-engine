@@ -49,6 +49,7 @@ import {
 
 export interface SiglusDisplayDisposeState {
   stage?: HTMLElement;
+  frameLoop?: {dispose(): void};
   systemLayer?: HTMLElement;
   systemFrontLayer?: HTMLElement;
   editLayer?: HTMLElement;
@@ -146,6 +147,7 @@ function cancelMessageVisibilityAnimationOf(state: SiglusDisplayDisposeState): v
 /** Tear the display down (see header for the preserved order). */
 export function siglusDisplayDispose(state: SiglusDisplayDisposeState): void {
   siglusDisposeWebGlCompositor(state as unknown as SiglusDisplayWebGlState);
+  state.frameLoop?.dispose();
   state.stopScreenEffect?.();
   state.stopScreenEffect = undefined;
   state.rangedEffects = undefined;

@@ -35,6 +35,14 @@
  * with the paused WAAPI animations.
  */
 
+import {
+  siglusFrameLoopOf,
+  siglusGameNow,
+  siglusHasAnimationFrame,
+  siglusSetClockPaused,
+  type SiglusClockState,
+  type SiglusFrameLoop,
+} from './clock.js';
 import type {GanFrame} from '../../formats/siglus/gan.js';
 import type {SiglusToneCurve} from '../../formats/siglus/tonecurve.js';
 import {evalObjectIntEvent} from './object-events.js';
@@ -172,6 +180,7 @@ export interface SiglusDisplayWebGlState {
   webglPauseOffset?: number;
   webglRequestAnimationFrame?: (callback: (time: number) => void) => number;
   webglCancelAnimationFrame?: (handle: number) => void;
+  frameLoop?: SiglusFrameLoop;
   quakes?: {size: number} | ReadonlyMap<string, unknown> | readonly SiglusFrameQuakeSpec[];
   wipe?: unknown;
   /**
@@ -1333,12 +1342,6 @@ export function siglusSceneNeedsContinuousFrames(
   return siglusSceneContinuousFrameReasons(objects, scene, now, context).length > 0;
 }
 
-function rawNowOf(state: SiglusDisplayWebGlState): number {
-  if (state.webglNow) return state.webglNow();
-  const scope = globalThis as {performance?: {now(): number}};
-  return scope.performance?.now?.() ?? Date.now();
-}
-
 /**
  * Presenter clock with the scene-pause freeze applied: raw readings
  * minus the accumulated paused span, pinned at the pause instant
@@ -1346,9 +1349,7 @@ function rawNowOf(state: SiglusDisplayWebGlState): number {
  * clock, so unpaused behaviour is unchanged.
  */
 export function siglusWebGlAdjustedNow(state: SiglusDisplayWebGlState, raw?: number): number {
-  const value = raw ?? rawNowOf(state);
-  const offset = state.webglPauseOffset ?? 0;
-  return state.webglPausedAt === undefined ? value - offset : state.webglPausedAt - offset;
+  return siglusGameNow(state as unknown as SiglusClockState, raw);
 }
 
 /**
@@ -1359,51 +1360,19 @@ export function siglusWebGlAdjustedNow(state: SiglusDisplayWebGlState, raw?: num
  * idempotent and never throw.
  */
 export function siglusSetWebGlScenePaused(state: SiglusDisplayWebGlState, paused: boolean): void {
-  if (!state || typeof state !== 'object') return;
-  try {
-    if (paused) {
-      state.webglPausedAt ??= rawNowOf(state);
-    } else if (state.webglPausedAt !== undefined) {
-      const span = rawNowOf(state) - state.webglPausedAt;
-      if (Number.isFinite(span) && span > 0) {
-        state.webglPauseOffset = (state.webglPauseOffset ?? 0) + span;
-      }
-      state.webglPausedAt = undefined;
-    }
-  } catch {
-    // A failing clock source must not break the scene pause itself.
-  }
+  siglusSetClockPaused(state as unknown as SiglusClockState, paused);
 }
 
 export function nowOf(state: SiglusDisplayWebGlState): number {
   return siglusWebGlAdjustedNow(state);
 }
 
-function requestFrameOf(
-  state: SiglusDisplayWebGlState,
-): ((callback: (time: number) => void) => number) | undefined {
-  if (state.webglRequestAnimationFrame) return state.webglRequestAnimationFrame;
-  const scope = globalThis as {requestAnimationFrame?: unknown};
-  return typeof scope.requestAnimationFrame === 'function'
-    ? (scope.requestAnimationFrame as (callback: (time: number) => void) => number)
-    : undefined;
-}
-
-function cancelFrameOf(state: SiglusDisplayWebGlState): ((handle: number) => void) | undefined {
-  if (state.webglCancelAnimationFrame) return state.webglCancelAnimationFrame;
-  const scope = globalThis as {cancelAnimationFrame?: unknown};
-  return typeof scope.cancelAnimationFrame === 'function'
-    ? (scope.cancelAnimationFrame as (handle: number) => void)
-    : undefined;
-}
-
 /** Stop the per-frame re-present loop (if any) owned by `state`. */
 export function siglusStopWebGlFrameLoop(state: SiglusDisplayWebGlState): void {
-  if (state.webglFrameHandle === undefined) return;
-  const handle = state.webglFrameHandle;
+  if (state.webglFrameHandle === undefined && !state.frameLoop?.has('webgl-present')) return;
   state.webglFrameHandle = undefined;
   try {
-    cancelFrameOf(state)?.(handle);
+    state.frameLoop?.unsubscribeKey('webgl-present');
   } catch {
     // A host cancel that throws must not break disposal.
   }
@@ -1632,18 +1601,20 @@ export function syncWebGlDomVisibility(
 export function startWebGlFrameLoop(state: SiglusDisplayWebGlState): void {
   if (state.webglFrameHandle !== undefined || state.webglDisposed) return;
   if (!state.webglPresenter || !state.webglObjects) return;
-  const requestFrame = requestFrameOf(state);
-  if (!requestFrame) return;
-  const tick = (): void => {
-    state.webglFrameHandle = undefined;
-    if (state.webglDisposed || !state.webglPresenter || !state.webglObjects) return;
-    siglusPresentWebGlScene(state, state.webglObjects);
-  };
-  try {
-    state.webglFrameHandle = requestFrame(tick);
-  } catch {
-    state.webglFrameHandle = undefined;
-  }
+  const clockHost = state as unknown as SiglusClockState;
+  if (!siglusHasAnimationFrame(clockHost)) return;
+  const loop = siglusFrameLoopOf(clockHost);
+  state.webglFrameHandle = 1;
+  loop.subscribe(
+    () => {
+      state.webglFrameHandle = undefined;
+      if (state.webglDisposed || !state.webglPresenter || !state.webglObjects) return false;
+      siglusPresentWebGlScene(state, state.webglObjects);
+      return false;
+    },
+    {key: 'webgl-present', pauseWithGame: false},
+  );
+  if (!loop.running) state.webglFrameHandle = undefined;
 }
 
 /** Frozen counters snapshot for telemetry/benchmarks. */

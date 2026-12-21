@@ -1,4 +1,5 @@
 import type {ByteSource} from '../../core/source.js';
+import {siglusScheduleNextFrame} from './clock.js';
 import type {SiglusJoypadSettings} from './joypad.js';
 import {
   parseDialogTemplate,
@@ -750,9 +751,9 @@ export class SiglusConfiguration {
     save.addEventListener('click', () => {
       exported = true;
       if (!sharing)
-        document.defaultView?.requestAnimationFrame(() => {
+        siglusScheduleNextFrame(() => {
           if (dialog.open) dialog.close();
-        });
+        }, document.defaultView);
     });
     const close = document.createElement('button');
     close.textContent = '閉じる';

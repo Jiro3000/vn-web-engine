@@ -1,4 +1,5 @@
 import type {IndexedDbStore} from '../../platform/store.js';
+import {siglusGameNow, type SiglusClockState} from './clock.js';
 import type {WindowsMessageBoxHost} from '../../platform/windows-message-box.js';
 import type {BrowserFullscreenMoviePlayer} from '../../video/fullscreen-movie.js';
 import {playSiglusBgm} from './audio-dispatch.js';
@@ -850,11 +851,12 @@ export async function siglusTimewaitCommand(
   // Run callbacks serially on the suspended VM, including the first frame
   // before a newly created sprite is displayed. Nested waits must not reenter.
   if (ms > 0 && state.needsFrameTick && !state.skipping && state.tickFrameActions && state.delay) {
-    const deadline = performance.now() + ms;
+    const clockHost = state as unknown as SiglusClockState;
+    const deadline = siglusGameNow(clockHost) + ms;
     do {
       await state.tickFrameActions();
       await state.renderObjects?.();
-      const remaining = deadline - performance.now();
+      const remaining = deadline - siglusGameNow(clockHost);
       if (remaining <= 0 || state.skipping) {
         if (state.skipping) await flushSkippedFrameTicks();
         return Number(skippable && state.skipping);
@@ -867,7 +869,7 @@ export async function siglusTimewaitCommand(
         await flushSkippedFrameTicks();
         return result;
       }
-    } while (performance.now() < deadline);
+    } while (siglusGameNow(clockHost) < deadline);
     return 0;
   }
   if (state.objectsDirty && typeof state.renderObjects === 'function') await state.renderObjects();

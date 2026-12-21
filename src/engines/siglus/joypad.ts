@@ -1,3 +1,5 @@
+import {siglusRawNow} from './clock.js';
+
 // Siglus 1.1.141.3 builds this button order from XInput at 0x6c16f3–0x6c1841.
 const standardButtons = [12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 9, 8];
 
@@ -126,7 +128,7 @@ export class SiglusJoypad {
     this.pressed = new Set([...held].filter((index) => !this.held.has(index)));
     this.released = new Set([...this.held].filter((index) => !held.has(index)));
     this.held = held;
-    const now = performance.now();
+    const now = siglusRawNow();
     // Native input sampling sweeps its fixed entry table every frame
     // (0x6c0c00-style leaf family), so rotate timestamps are current
     // before a button is first held; sweep the joypad code range instead

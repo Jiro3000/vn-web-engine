@@ -1,4 +1,5 @@
 import type {measureSiglusFlick} from './flick.js';
+import {siglusRawNow} from './clock.js';
 import {
   consumeSiglusHold,
   newSiglusHoldEntry,
@@ -128,7 +129,7 @@ export function recordSiglusKeyEvent(bank: SiglusKeyBankState, event: KeyboardEv
  */
 export function sampleSiglusMouseKeys(
   keys: readonly SiglusMouseKeyState[],
-  now = performance.now(),
+  now = siglusRawNow(),
 ): void {
   for (const key of keys) {
     // 0x6c0c38: completed on_down_up (phase=2) clears on the next frame; phase=1 persists while held.
@@ -161,7 +162,7 @@ export function sampleSiglusMouseKeys(
  * Native 1.1.141.3 0x6c0c00 + 0x6c0f70 (keylist.next): clears previous frame's sampled edges,
  * promotes pending press/release/down_up edges into the current frame, and sweeps all 256 hold entries.
  */
-export function sampleSiglusKeyBank(bank: SiglusKeyBankState, now = performance.now()): void {
+export function sampleSiglusKeyBank(bank: SiglusKeyBankState, now = siglusRawNow()): void {
   bank.vkSampledPressed.clear();
   for (const vk of bank.vkPressed) bank.vkSampledPressed.add(vk);
   bank.vkPressed.clear();

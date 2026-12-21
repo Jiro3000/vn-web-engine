@@ -1856,6 +1856,7 @@ const sources = {
   // Modules extracted in slices 01-20 that predate the sources map above;
   // loaded so no extracted handler is a contract-audit blind spot.
   capture: fs.readFileSync(path.join(SIGLUS_DIR, 'capture.ts'), 'utf8'),
+  clock: fs.readFileSync(path.join(SIGLUS_DIR, 'clock.ts'), 'utf8'),
   configuration: fs.readFileSync(path.join(SIGLUS_DIR, 'configuration.ts'), 'utf8'),
   cursorShortcuts: fs.readFileSync(path.join(SIGLUS_DIR, 'cursor-shortcuts.ts'), 'utf8'),
   frameActions: fs.readFileSync(path.join(SIGLUS_DIR, 'frame-actions.ts'), 'utf8'),
@@ -1974,6 +1975,34 @@ if (!SKIP_CORPUS) {
 }
 
 const stateFindings = auditStateContracts(sources);
+function auditClockAndFrameLoopContracts() {
+  const violations = [];
+  const stripComments = (src) =>
+    src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/\/\/[^\n]*/g, '');
+  const scanDir = (dir, prefix) => {
+    for (const f of fs
+      .readdirSync(dir)
+      .filter((n) => n.endsWith('.ts'))
+      .sort()) {
+      const rel = prefix ? `${prefix}/${f}` : f;
+      if (rel === 'clock.ts') continue;
+      const lines = stripComments(fs.readFileSync(path.join(dir, f), 'utf8')).split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (/\bperformance\.now\s*\(/.test(line)) {
+          violations.push({file: rel, line: i + 1, kind: 'performance.now()'});
+        }
+        if (/(?:^|[^\w$])requestAnimationFrame\s*\(/.test(line)) {
+          violations.push({file: rel, line: i + 1, kind: 'requestAnimationFrame()'});
+        }
+      }
+    }
+  };
+  scanDir(SIGLUS_DIR, '');
+  scanDir(path.join(SIGLUS_DIR, 'webgl'), 'webgl');
+  return violations;
+}
+const clockLoopViolations = auditClockAndFrameLoopContracts();
 const unexercisedQueue = readUnexercisedQueue();
 const elapsedMs = Date.now() - t0;
 
@@ -1987,7 +2016,8 @@ const totalIssues =
   stateFindings.unrestoredSaveKeys.length +
   stateFindings.writeOnlyPrivateFields.length +
   stateFindings.missingDirtyInvalidations.length +
-  stateFindings.excallCleanupGaps.length;
+  stateFindings.excallCleanupGaps.length +
+  clockLoopViolations.length;
 
 const report = {
   elapsedMs,
@@ -2001,6 +2031,7 @@ const report = {
   overloadFindings,
   unreadGameexeKeys,
   ...stateFindings,
+  clockLoopViolations,
   unexercisedQueue,
 };
 
@@ -2050,6 +2081,9 @@ if (JSON_OUT) {
   );
   console.log(
     `EXCALL releaseSystemObjects() gaps (${stateFindings.excallCleanupGaps.length}): ${stateFindings.excallCleanupGaps.join(', ') || 'none'}`,
+  );
+  console.log(
+    `Unified clock/rAF violations (${clockLoopViolations.length}): ${clockLoopViolations.map((v) => `${v.file}:${v.line}(${v.kind})`).join(', ') || 'none'}`,
   );
   console.log(`\nTop Unexercised High-Call Entries (0 tests, 0 browser):`);
   for (const q of unexercisedQueue.slice(0, 10)) {

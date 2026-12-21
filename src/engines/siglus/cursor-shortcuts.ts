@@ -1,4 +1,5 @@
 import {resolveSiglusJoypadControlMode} from './input-state.js';
+import {siglusRawNow} from './clock.js';
 import {configIntPrefix} from './syscom-state.js';
 
 /**
@@ -301,7 +302,7 @@ export function mouseCursorHidden(state: SiglusCursorShortcutState, now: number)
  * The browser equivalents are style.cursor 'none' (hide), a blob URL
  * with the .cur hotspot (entry), and '' (system arrow).
  */
-export function updateMouseCursor(state: SiglusCursorShortcutState, now = performance.now()): void {
+export function updateMouseCursor(state: SiglusCursorShortcutState, now = siglusRawNow()): void {
   const stage = state.display?.stage;
   if (!stage?.style) return;
   let px: number | undefined;

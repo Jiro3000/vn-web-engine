@@ -1,4 +1,10 @@
 import {IndexedDbStore} from '../../platform/store.js';
+import {
+  siglusGameNow,
+  siglusRealNow,
+  siglusSubscribeFrame,
+  type SiglusClockState,
+} from './clock.js';
 import type {WindowsMessageBoxHost} from '../../platform/windows-message-box.js';
 import {scheduleFrameDeadline} from '../../core/frame-deadline.js';
 import {SiglusDbs} from '../../formats/siglus/dbs.js';
@@ -1315,12 +1321,15 @@ export class SiglusPlayer {
       config.has('JOYPAD.SHORTCUT.CNT') ||
       config.has('SHORTCUT.CNT')
     ) {
-      const pollShortcuts = () => {
-        if (this.controller.signal.aborted) return;
-        this.pollPageShortcuts();
-        requestAnimationFrame(pollShortcuts);
-      };
-      requestAnimationFrame(pollShortcuts);
+      siglusSubscribeFrame(
+        this.display as unknown as SiglusClockState,
+        () => {
+          if (this.controller.signal.aborted) return false;
+          this.pollPageShortcuts();
+          return true;
+        },
+        {key: 'page-shortcuts', pauseWithGame: false},
+      );
     }
     this.installFlickInput();
     const document = root.ownerDocument;
@@ -1385,7 +1394,7 @@ export class SiglusPlayer {
   }
 
   private debugSnapshot(): Record<string, unknown> {
-    const now = performance.now();
+    const now = siglusRealNow(this as unknown as SiglusClockState);
     return {
       gameId: this.game.gameId,
       vm: this.vm.checkpoint(),
@@ -1637,7 +1646,13 @@ export class SiglusPlayer {
     member: number,
     args: SiglusCommand['args'],
   ): Value | undefined {
-    return executeSiglusCounterCommand(counters, id, member, args);
+    return executeSiglusCounterCommand(
+      counters,
+      id,
+      member,
+      args,
+      this as unknown as SiglusClockState,
+    );
   }
 
   private counterCount(): number {
@@ -2128,7 +2143,7 @@ export class SiglusPlayer {
   private recordSaveHistory(save: HistoryPoint): void {
     // 0x666309–0x6663ec records debug checkpoints at least three seconds apart.
     const capacity = this.saveCount('SAVE_HISTORY.CNT', 100, 10000);
-    const now = performance.now();
+    const now = siglusRealNow(this as unknown as SiglusClockState);
     if (capacity < 1 || now - this.lastSaveHistoryTime < 3000) return;
     this.lastSaveHistoryTime = now;
     this.saveHistory.push(save);
@@ -2662,7 +2677,7 @@ export class SiglusPlayer {
   }
 
   private evalWorldValue(world: SiglusWorld, chan: number): number {
-    return evalSiglusWorldValue(world, chan, performance.now());
+    return evalSiglusWorldValue(world, chan, siglusGameNow(this as unknown as SiglusClockState));
   }
 
   private btnSelCommand(
@@ -2769,7 +2784,7 @@ export class SiglusPlayer {
   }
 
   private promoteStageEffectsOnWipe(
-    now = performance.now(),
+    now = siglusGameNow(this as unknown as SiglusClockState),
     backPrefix = '37.',
     frontPrefix = '38.',
   ): void {

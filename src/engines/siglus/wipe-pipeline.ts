@@ -1,3 +1,4 @@
+import {siglusClockNow, type SiglusClockState} from './clock.js';
 import {
   copySiglusDrawObject,
   copySiglusDrawObjects,
@@ -505,9 +506,7 @@ export async function siglusWipe(
   startTime = 0,
 ): Promise<void> {
   const excallWipe = Boolean(state.excallAllocated && state.systemBackObjects);
-  const wipeNow = excallWipe
-    ? performance.now()
-    : (state.display.presenterNow?.() ?? performance.now());
+  const wipeNow = siglusClockNow(state as unknown as SiglusClockState, excallWipe);
   if (state.excallAllocated && state.systemBackObjects) {
     // Native 0x6b3757 -> 0x616060 on the EXCALL manager: the system stage
     // swaps its own back->front pages (same range/copy gates as the main

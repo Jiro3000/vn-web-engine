@@ -49,6 +49,13 @@ import {readGan, type GanFrame} from '../../formats/siglus/gan.js';
 import {siglusGanSequenceKey} from './webgl/frame-clock.js';
 import {SiglusOmvPlayback} from '../../video/siglus-omv-playback.js';
 import {renderWeather, siglusDisposeWeatherLayer} from './weather.js';
+import {
+  siglusGameNow,
+  siglusHasAnimationFrame,
+  siglusRealNow,
+  siglusSubscribeFrame,
+  type SiglusClockState,
+} from './clock.js';
 import {eventEasing} from './timing.js';
 import {fanWipeMask, wipeProgress16, type CustomMaskWipe, type FanWipe} from './wipe.js';
 import {
@@ -99,11 +106,7 @@ import {
 } from './display-webgl.js';
 
 function stageClockNow(state: SiglusDisplayStageState): number {
-  const webgl = state as unknown as SiglusDisplayWebGlState;
-  if (webgl.webglNow || webgl.webglPausedAt !== undefined || (webgl.webglPauseOffset ?? 0) !== 0) {
-    return siglusWebGlAdjustedNow(webgl);
-  }
-  return performance.now();
+  return siglusGameNow(state as unknown as SiglusClockState);
 }
 
 export type SiglusStageWipeSpec = FanWipe | CustomMaskWipe;
@@ -727,18 +730,24 @@ export async function siglusAnimateFanWipe(
   }
   const stop = () => animation.cancel();
   state.signal?.addEventListener('abort', stop, {once: true});
-  let frame = 0;
   const render = () => {
     const time = Number(animation.currentTime ?? 0);
     const progress = wipeProgress16(time, duration, speedMode) / 65536;
     alpha.setAttribute('intercept', String((slope + 1) * progress - slope));
-    frame = requestAnimationFrame(render);
   };
   render();
+  const stopLoop = siglusSubscribeFrame(
+    state as unknown as SiglusClockState,
+    () => {
+      render();
+      return true;
+    },
+    {key: 'fan-wipe', pauseWithGame: true},
+  );
   try {
     await animation.finished;
   } finally {
-    cancelAnimationFrame(frame);
+    stopLoop();
     state.signal?.removeEventListener('abort', stop);
     layer.style.removeProperty('mask-image');
     if (!hadBg) layer.style.removeProperty('background-color');
@@ -924,12 +933,7 @@ export async function siglusWeatherLayer(
   const weather = object.weather;
   if (!weather || weather.mode === 0) return undefined;
   if (weather.mode !== 1 && weather.mode !== 2) return undefined;
-  const rawNow = (): number =>
-    state.webglNow
-      ? state.webglNow()
-      : typeof performance !== 'undefined'
-        ? performance.now()
-        : Date.now();
+  const rawNow = (): number => siglusRealNow(state as unknown as SiglusClockState);
   const gameStartOf = (): number => {
     const cached = weatherGameClocks.get(weather);
     if (cached && cached.started === weather.started) return cached.gameStart;
@@ -959,6 +963,7 @@ export async function siglusWeatherLayer(
       objectGraphic: (name, cut) => objectGraphicOf(state, name, cut),
       graphicCutCount: (name) => graphicCutCountOf(state, name),
       now,
+      clockHost: state as unknown as SiglusClockState,
     },
     object.name,
     weather,
@@ -1588,10 +1593,11 @@ export function siglusRenderScreenEffect(
   effectState: ScreenEffectState,
   apply: (filter: string, translate: string) => void,
 ): () => void {
-  let raf: number | undefined;
+  let stopLoop: (() => void) | undefined;
   let dynamic: SVGFilterElement | undefined;
   const stop = () => {
-    if (raf !== undefined) cancelAnimationFrame(raf);
+    stopLoop?.();
+    stopLoop = undefined;
     dynamic?.remove();
   };
   const staticFilter = () => {
@@ -1685,20 +1691,23 @@ export function siglusRenderScreenEffect(
     applyStatic();
     return stop;
   }
-  if (typeof requestAnimationFrame !== 'function') return stop;
-  const tick = () => {
-    if (state.signal?.aborted) {
-      stop();
-      return;
-    }
-    if (!sample(stageClockNow(state))) {
-      stop();
-      applyStatic();
-      return;
-    }
-    raf = requestAnimationFrame(tick);
-  };
-  raf = requestAnimationFrame(tick);
+  if (!siglusHasAnimationFrame(state as unknown as SiglusClockState)) return stop;
+  stopLoop = siglusSubscribeFrame(
+    state as unknown as SiglusClockState,
+    (tick) => {
+      if (state.signal?.aborted) {
+        stop();
+        return false;
+      }
+      if (!sample(tick.gameNow)) {
+        stop();
+        applyStatic();
+        return false;
+      }
+      return true;
+    },
+    {pauseWithGame: true},
+  );
   return stop;
 }
 

@@ -43,6 +43,12 @@ import {readSiglusToneCurves, type SiglusToneCurve} from '../../formats/siglus/t
 import type {G00Image} from '../../formats/siglus/g00.js';
 import {siglusFontShadow} from './configuration.js';
 import {
+  siglusCancelRawFrame,
+  siglusGameNow,
+  siglusSubscribeFrame,
+  type SiglusClockState,
+} from './clock.js';
+import {
   computeAlignedNameLeft,
   computeSpriteOffset,
   listConfiguredWakuIndices,
@@ -689,7 +695,7 @@ export function siglusDisplayPaintMessageText(state: MessageTextState): void {
 
 export function siglusDisplayUpdateSlide(state: MessageTextState, overflow: number): number {
   if (state.slideTime === undefined) return 0;
-  const now = performance.now();
+  const now = siglusGameNow(state as unknown as SiglusClockState);
   const target = Math.max(0, overflow);
   if (target !== state.slideTarget) {
     state.slideOrigin = state.slideOffset ?? 0;
@@ -699,16 +705,25 @@ export function siglusDisplayUpdateSlide(state: MessageTextState, overflow: numb
   const progress =
     state.slideTime > 0 ? Math.min(1, (now - (state.slideStarted ?? now)) / state.slideTime) : 1;
   state.slideOffset = (state.slideOrigin ?? 0) + (target - (state.slideOrigin ?? 0)) * progress;
-  if (progress < 1 && state.slideOffset !== target && !state.slideFrame)
-    state.slideFrame = requestAnimationFrame(() => {
-      state.slideFrame = 0;
-      paintMessageTextOf(state);
-    });
+  if (progress < 1 && state.slideOffset !== target && !state.slideFrame) {
+    state.slideFrame = -1;
+    siglusSubscribeFrame(
+      state as unknown as SiglusClockState,
+      () => {
+        state.slideFrame = 0;
+        paintMessageTextOf(state);
+        return false;
+      },
+      {key: 'message-slide', pauseWithGame: true},
+    );
+  }
   return state.slideOffset;
 }
 
 export function siglusDisplayResetSlide(state: MessageTextState): void {
-  cancelAnimationFrame(state.slideFrame ?? 0);
+  const host = state as unknown as SiglusClockState;
+  host.frameLoop?.unsubscribeKey('message-slide');
+  if (state.slideFrame && state.slideFrame > 0) siglusCancelRawFrame(state.slideFrame, host);
   state.slideFrame = state.slideOffset = state.slideTarget = state.slideOrigin = 0;
   state.text.style.translate = '';
   state.text.style.clipPath = '';

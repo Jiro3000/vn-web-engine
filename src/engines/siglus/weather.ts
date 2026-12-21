@@ -1,5 +1,11 @@
 import type {DrawObject, Graphic} from './object-events.js';
 import {siglusNode} from './display-graphics.js';
+import {
+  siglusClockNow,
+  siglusHasAnimationFrame,
+  siglusSubscribeFrame,
+  type SiglusClockState,
+} from './clock.js';
 
 type Weather = NonNullable<DrawObject['weather']>;
 type Params = Weather['params'];
@@ -18,6 +24,7 @@ type Host = {
    * `[ebp+8]` vs `[ebp+0xc]` at 0x605e7d..0x605e84).
    */
   now?(realTime: boolean): number;
+  clockHost?: SiglusClockState;
 };
 
 // The CRT stream also supplies non-weather draws. Use an independent repeatable
@@ -280,7 +287,7 @@ export async function renderWeather(
   });
   let attached = false;
   let pending = 0;
-  let raf: number | undefined;
+  let stopLoop: (() => void) | undefined;
   let stopped = false;
   const clearParticleNodes = () => {
     if (typeof layer.replaceChildren === 'function') {
@@ -299,10 +306,8 @@ export async function renderWeather(
   const cleanup = () => {
     if (stopped) return;
     stopped = true;
-    if (raf !== undefined) {
-      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
-      raf = undefined;
-    }
+    stopLoop?.();
+    stopLoop = undefined;
     signal?.removeEventListener?.('abort', onAbort);
     weatherDisposers.delete(layer);
     clearParticleNodes();
@@ -320,27 +325,28 @@ export async function renderWeather(
     };
   }
   const realTime = weatherRealTime(weather);
-  const nowOf = host.now ?? ((_realTime: boolean) => performance.now());
-  const tick = () => {
-    raf = undefined;
-    if (stopped) return;
+  const nowOf = host.now ?? ((rt: boolean) => siglusClockNow(host.clockHost, rt));
+  const step = (): boolean => {
+    if (stopped) return false;
     if (signal?.aborted) {
       cleanup();
-      return;
+      return false;
     }
     if (layer.hidden) {
       cleanup();
-      return;
+      return false;
     }
     if (layer.isConnected) attached = true;
     else if (attached || ++pending > 8) {
       cleanup();
-      return;
+      return false;
     }
     const elapsed = Math.max(0, Math.trunc(nowOf(realTime) - weather.started));
     for (const draw of particles) draw(elapsed);
-    if (!stopped && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(tick);
+    return !stopped;
   };
-  tick();
+  if (step() && siglusHasAnimationFrame(host.clockHost)) {
+    stopLoop = siglusSubscribeFrame(host.clockHost, () => step(), {pauseWithGame: !realTime});
+  }
   return layer;
 }

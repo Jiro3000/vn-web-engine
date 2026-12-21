@@ -952,10 +952,11 @@ test('DOM weather freezes on game-time pause, advances real-time emitters, and t
     'real-time weather uses raw wall clock',
   );
 
-  // Aborting cancels the pending RAF immediately, drops canvases and listener.
+  // Aborting cancels the shared master RAF immediately, drops canvases and listener.
   const beforeCancel = fakes.cancelled.length;
   signal.abort();
-  assert.ok(fakes.cancelled.length >= beforeCancel + 2, 'pending weather RAFs cancelled on abort');
+  assert.ok(fakes.cancelled.length >= beforeCancel + 1, 'pending weather RAF cancelled on abort');
+  assert.equal(state.frameLoop?.activeCount ?? 0, 0, 'all weather subscribers unsubscribed on abort');
   assert.equal(fakes.rafQueue.size, 0, 'no RAF left queued after abort');
   assert.equal(gameLayer.children.length, 0, 'particle canvases released on abort');
   assert.equal(realLayer.children.length, 0, 'particle canvases released on abort');
