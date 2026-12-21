@@ -46,6 +46,7 @@
  * that click even across a scene change.
  */
 import {siglusRealNow, type SiglusClockState} from './clock.js';
+import {siglusPresentWebGlScene, type SiglusDisplayWebGlState} from './display-webgl.js';
 import {
   clearSiglusKeyBank,
   clearSiglusMouseKeys,
@@ -469,6 +470,10 @@ export function siglusTrackHoveredButton(
       const pressed =
         state.pressed?.group === state.hovered.group && state.pressed?.id === state.hovered.id;
       void view?.paint?.(pressed ? 'push' : 'hit');
+    }
+    const glState = state as unknown as SiglusDisplayWebGlState;
+    if (glState.webglPresenter && glState.webglObjects) {
+      siglusPresentWebGlScene(glState, glState.webglObjects);
     }
   }
   if (controlKey && view) {

@@ -816,8 +816,9 @@ test('button DOM stays interactive and visible in webgl2 mode', async (t) => {
   const buttons = display.stage.querySelectorAll('[data-siglus-button]');
   assert.equal(buttons.length, 1);
   assert.equal(buttons[0].tagName, 'BUTTON');
-  // Button canvases are never marked/hidden.
-  assert.equal(markedSprites(display).length, 0);
+  // Stage button stays interactive in DOM while its visual placeholder is GL-owned.
+  assert.equal(markedSprites(display).length, 1);
+  assert.equal(markedSprites(display)[0].style.display, 'none');
   assert.notEqual(buttons[0].style.display, 'none');
 });
 

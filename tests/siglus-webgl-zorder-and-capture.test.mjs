@@ -907,7 +907,7 @@ test('webgl2 show(): pure GL scene reports no barrier and hides the placeholder'
   assert.ok(harness.glInstances[0].draws.length >= 1);
 });
 
-test('webgl2 show(): DOM button above GL sprites keeps both surfaces correct', async (t) => {
+test('webgl2 show(): GPU button above GL sprites renders both on GPU with zero barrier', async (t) => {
   const harness = installFakeDom({glAvailable: true});
   t.after(() => harness.restore());
   const display = makeWebGlDisplay(t, harness, 2000);
@@ -918,20 +918,16 @@ test('webgl2 show(): DOM button above GL sprites keeps both surfaces correct', a
   });
   await display.show([button, hero], 0, () => {});
   const stats = display.compositorStats();
-  assert.deepEqual([...stats.hybridBarrier], [10, 0]);
-  assert.equal(stats.hybridDomFallbackSprites, 0, 'button is above: no fallback needed');
+  assert.equal(stats.hybridBarrier, undefined, 'GPU-owned button forms no hybrid barrier');
+  assert.equal(stats.hybridDomFallbackSprites, 0, 'no fallback needed');
   const sprites = markedSprites(display);
-  assert.equal(sprites.length, 1);
-  assert.equal(sprites[0].dataset.siglusWebglSprite, 'hero');
-  assert.equal(sprites[0].style.display, 'none', 'hero stays GL-owned below the button');
-  assert.equal(
-    findCanvases(display.objectLayer).length,
-    1,
-    'only the button canvas is DOM-painted',
-  );
+  assert.equal(sprites.length, 2);
+  assert.equal(sprites[0].style.display, 'none', 'hero GL-drawn and hidden');
+  assert.equal(sprites[1].style.display, 'none', 'button visual placeholder GL-drawn and hidden');
+  assert.equal(findCanvases(display.objectLayer).length, 0, 'no redundant DOM canvases painted');
   const buttons = display.stage.querySelectorAll('[data-siglus-button]');
   assert.equal(buttons.length, 1);
-  assert.notEqual(buttons[0].style.display, 'none', 'button remains visible above GL');
+  assert.notEqual(buttons[0].style.display, 'none', 'interactive button element stays visible');
 });
 
 test('webgl2 show(): background movie forces the foreground character to DOM', async (t) => {
@@ -973,7 +969,7 @@ test('webgl2 show(): background movie forces the foreground character to DOM', a
   assert.ok(heroCanvas, 'hero painted in the DOM layer above the movie');
 });
 
-test('webgl2 show(): low DOM text forces GL foreground sprites to DOM', async (t) => {
+test('webgl2 show(): stage text rasterizes onto GPU with zero barrier', async (t) => {
   const harness = installFakeDom({glAvailable: true});
   t.after(() => harness.restore());
   const display = makeWebGlDisplay(t, harness, 4000);
@@ -984,17 +980,13 @@ test('webgl2 show(): low DOM text forces GL foreground sprites to DOM', async (t
   const hero = makeSprite('hero', makeGraphic(), {order: 5});
   await display.show([hero, label], 0, () => {});
   const stats = display.compositorStats();
-  assert.deepEqual([...stats.hybridBarrier], [0, 0]);
-  assert.equal(stats.hybridDomFallbackSprites, 1);
-  assert.equal(harness.glInstances[0].draws.length, 0, 'hero is withheld from GL');
+  assert.equal(stats.hybridBarrier, undefined, 'rasterized stage text forms no barrier');
+  assert.equal(stats.hybridDomFallbackSprites, 0);
+  assert.ok(harness.glInstances[0].draws.length >= 1, 'text + hero both draw in WebGL2');
   const texts = display.stage.querySelectorAll('[data-siglus-object-text]');
   assert.equal(texts.length, 1);
-  assert.equal(markedSprites(display).length, 0, 'hero DOM canvas carries no GL marker');
-  assert.equal(
-    findCanvases(display.objectLayer).length,
-    1,
-    'hero canvas painted in DOM above the text layer',
-  );
+  assert.equal(markedSprites(display).length, 2, 'text + hero both carry GL placeholders');
+  assert.equal(findCanvases(display.objectLayer).length, 0, 'zero DOM fallback canvases painted');
 });
 
 // --- Composite capture --------------------------------------------------------------
@@ -1014,18 +1006,25 @@ test('capture: pure GL scene returns the GL snapshot canvas directly', async (t)
   assert.deepEqual(capture._drawImageSources ?? [], [], 'no DOM compositing happened');
 });
 
-test('capture: GL sprite under a DOM button composites GL beneath the button', async (t) => {
+test('capture: GL sprite under a DOM overlay composites GL beneath the overlay', async (t) => {
   const harness = installFakeDom({glAvailable: true});
   t.after(() => harness.restore());
   const display = makeWebGlDisplay(t, harness, 6000);
   const hero = makeSprite('hero', makeGraphic(), {order: 0});
-  const button = makeSprite('menu_btn', makeGraphic(), {
+  let movieCanvas;
+  const domMovie = makeSprite('dom_film', makeGraphic(), {
     order: 10,
-    button: {id: 3, group: 0},
+    frames: [],
+    movie: {
+      width: 4,
+      height: 4,
+      connect(canvas) {
+        movieCanvas = canvas;
+      },
+    },
   });
-  await display.show([hero, button], 0, () => {});
-  const buttonCanvas = findCanvases(display.stage.querySelectorAll('[data-siglus-button]')[0])[0];
-  assert.ok(buttonCanvas);
+  await display.show([hero, domMovie], 0, () => {});
+  assert.ok(movieCanvas);
   const gl = harness.glInstances[0];
   const before = gl.readPixelsCalls;
   const capture = captureStageOf(display);
@@ -1033,9 +1032,9 @@ test('capture: GL sprite under a DOM button composites GL beneath the button', a
   assert.ok(gl.readPixelsCalls > before, 'composite read the GL snapshot as its base');
   const sources = capture._drawImageSources ?? [];
   const snapshotIndex = sources.findIndex((source) => (source._putCalls ?? 0) >= 1);
-  const buttonIndex = sources.indexOf(buttonCanvas);
+  const overlayIndex = sources.indexOf(movieCanvas);
   assert.ok(snapshotIndex >= 0, 'GL snapshot drawn into the capture');
-  assert.ok(buttonIndex > snapshotIndex, 'DOM button drawn above the GL base');
+  assert.ok(overlayIndex > snapshotIndex, 'DOM overlay drawn above the GL base');
 });
 
 test('capture: limit filters both the GL base and the DOM overlays', async (t) => {
@@ -1043,30 +1042,37 @@ test('capture: limit filters both the GL base and the DOM overlays', async (t) =
   t.after(() => harness.restore());
   const display = makeWebGlDisplay(t, harness, 7000);
   const low = makeSprite('low', makeGraphic(), {order: 0});
-  const button = makeSprite('menu_btn', makeGraphic(), {
+  let barrierCanvas;
+  const domBarrier = makeSprite('dom_barrier', makeGraphic(), {
     order: 5,
-    button: {id: 3, group: 0},
+    frames: [],
+    movie: {
+      width: 4,
+      height: 4,
+      connect(canvas) {
+        barrierCanvas = canvas;
+      },
+    },
   });
   const high = makeSprite('high', makeGraphic(), {order: 10});
-  await display.show([low, button, high], 0, () => {});
+  await display.show([low, domBarrier, high], 0, () => {});
   const stats = display.compositorStats();
   assert.deepEqual([...stats.hybridBarrier], [5, 0]);
-  assert.equal(stats.hybridDomFallbackSprites, 1, 'high fell back to DOM (barrier is the button)');
-  const buttonCanvas = findCanvases(display.stage.querySelectorAll('[data-siglus-button]')[0])[0];
+  assert.equal(stats.hybridDomFallbackSprites, 1, 'high fell back to DOM (barrier is the DOM overlay)');
   const highCanvas = findCanvases(display.objectLayer).find(
-    (canvas) => canvas !== buttonCanvas && canvas._harness === harness,
+    (canvas) => canvas !== barrierCanvas && canvas._harness === harness,
   );
-  // The DOM-fallback hero canvas is the only non-button canvas in the layer.
+  // The DOM-fallback hero canvas is the only non-overlay canvas in the layer.
   const domCanvases = findCanvases(display.objectLayer);
-  assert.equal(domCanvases.length, 2, 'button canvas + fallback high canvas');
-  const fallbackCanvas = domCanvases.find((canvas) => canvas !== buttonCanvas);
+  assert.equal(domCanvases.length, 2, 'DOM overlay canvas + fallback high canvas');
+  const fallbackCanvas = domCanvases.find((canvas) => canvas !== barrierCanvas);
   assert.ok(fallbackCanvas);
   assert.ok(highCanvas === undefined || highCanvas === fallbackCanvas);
 
   const quadsDrawn = () => display.webGlCompositor.stats.quadsDrawn;
 
   // Limit [5, 0]: GL base renders `low` only (filtered render 1 quad +
-  // live-frame restore 1 quad), DOM draws the button, excludes `high`.
+  // live-frame restore 1 quad), DOM draws the overlay, excludes `high`.
   const beforeA = quadsDrawn();
   const captureA = captureStageOf(display, 0, 0, [5, 0]);
   assert.equal(quadsDrawn() - beforeA, 2, 'filtered GL render + restore render');
@@ -1075,7 +1081,7 @@ test('capture: limit filters both the GL base and the DOM overlays', async (t) =
     sourcesA.some((source) => (source._putCalls ?? 0) >= 1),
     'GL base present',
   );
-  assert.ok(sourcesA.includes(buttonCanvas), 'button at the limit is included');
+  assert.ok(sourcesA.includes(barrierCanvas), 'overlay at the limit is included');
   assert.ok(!sourcesA.includes(fallbackCanvas), 'sprite above the limit is excluded');
 
   // Limit below every object: GL base renders nothing for the capture
@@ -1084,7 +1090,7 @@ test('capture: limit filters both the GL base and the DOM overlays', async (t) =
   const captureB = captureStageOf(display, 0, 0, [0, -1]);
   assert.equal(quadsDrawn() - beforeB, 1, 'empty filtered render + restore render');
   const sourcesB = captureB._drawImageSources ?? [];
-  assert.ok(!sourcesB.includes(buttonCanvas), 'button above the limit is excluded');
+  assert.ok(!sourcesB.includes(barrierCanvas), 'overlay above the limit is excluded');
   assert.ok(!sourcesB.includes(fallbackCanvas), 'fallback sprite above the limit is excluded');
 });
 

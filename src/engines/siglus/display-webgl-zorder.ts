@@ -62,6 +62,18 @@ import {
   siglusResolveWebGlLiveStageEffects,
   type SiglusWebGlLiveStageEffects,
 } from './display-webgl-effects.js';
+import {
+  siglusApplyButtonVisualStateToObject,
+  siglusButtonSpriteAvailableFor,
+  siglusMovieFrameAvailableFor,
+  siglusTextGraphicAvailableFor,
+  siglusUploadWebGlMovieFrame,
+  siglusWebGlMovieMarkerToken,
+  siglusWebGlTextGraphic,
+  siglusWebGlTextMarkerToken,
+  type SiglusGpuMovieLike,
+  type SiglusWebGlStageAssetState,
+} from './display-webgl-stage-assets.js';
 
 /** Quad name reserved for the synthetic background quad in GL presents. */
 export const SIGLUS_WEBGL_BACKGROUND_NAME = '__siglus_webgl_background__';
@@ -113,6 +125,12 @@ export interface SiglusWebGlPatternSpriteAssets extends SiglusWebGlSpriteAssets 
   readonly patternFramesAvailable?: boolean;
   /** All required decoded G00 digit cuts are present for a number object. */
   readonly numberGlyphsAvailable?: boolean;
+  /** Live OMV movie exposes decoded GPU frames via `sampleFrame()`. */
+  readonly movieFrameAvailable?: boolean;
+  /** Stage text (`object.text`) rasterized to a cached Canvas2D `Graphic`. */
+  readonly textGraphicAvailable?: boolean;
+  /** Stage button sprite rendered in WebGL2 with `webgl/hit-test.ts` picking. */
+  readonly buttonSpriteAvailable?: boolean;
 }
 
 export function siglusIsWebGlOwnedSprite(
@@ -127,13 +145,24 @@ export function siglusIsWebGlOwnedSprite(
 ): boolean {
   if (!object) return false;
   if (object.visible === false) return false;
-  if (object.text) return false;
-  if (object.movie) return false;
-  if (object.button !== undefined) return false;
-  const rectPrimitive = !!object.rect && !object.number;
-  const numberPrimitive = !!object.number;
+  const textPrimitive = !!object.text;
+  const moviePrimitive = !!object.movie;
+  if (textPrimitive) {
+    if (assets?.textGraphicAvailable !== true) return false;
+    if (!frame || !('image' in frame) || !frame.image) return false;
+    if (!(frame.width > 0) || !(frame.height > 0)) return false;
+  } else if (moviePrimitive) {
+    if (assets?.movieFrameAvailable !== true) return false;
+    if (!(object.movie!.width > 0) || !(object.movie!.height > 0)) return false;
+  } else if (object.button !== undefined && assets?.buttonSpriteAvailable !== true) {
+    return false;
+  }
+  const rectPrimitive = !!object.rect && !object.number && !textPrimitive && !moviePrimitive;
+  const numberPrimitive = !!object.number && !textPrimitive && !moviePrimitive;
   if (numberPrimitive && frame === undefined) frame = object.frames?.[object.pattern];
-  if (rectPrimitive) {
+  if (textPrimitive || moviePrimitive) {
+    // Validated above; fall through to shared mask and tone-curve gates.
+  } else if (rectPrimitive) {
     if (object.children?.size) return false;
     if (object.pattern < 0) return false;
     if (object.patternCycle || object.intEvents?.has('ch:90')) return false;
@@ -158,7 +187,7 @@ export function siglusIsWebGlOwnedSprite(
     if (!object.name) return false;
     if (!frame) return false;
   }
-  if (!rectPrimitive && !numberPrimitive) {
+  if (!rectPrimitive && !numberPrimitive && !textPrimitive && !moviePrimitive) {
     const patternFramesAvailable = assets?.patternFramesAvailable === true;
     if (object.patternCycle || object.intEvents?.has('ch:90')) {
       // The DOM compositor's marker-only fast path only covers childless
@@ -176,7 +205,7 @@ export function siglusIsWebGlOwnedSprite(
   if (object.mask !== undefined && assets?.maskAvailable !== true) return false;
   if (object.tonecurveNo !== undefined && object.tonecurveNo >= 0 && toneCurveAvailable !== true)
     return false;
-  if (rectPrimitive) return true;
+  if (rectPrimitive || textPrimitive || moviePrimitive) return true;
   if (!frame) return false;
   if (!('image' in frame) || !frame.image) return false;
   if (!(frame.width > 0) || !(frame.height > 0)) return false;
@@ -490,13 +519,28 @@ export function siglusWebGlLiveSpriteAssets(
   object: DrawObject,
 ): SiglusWebGlPatternSpriteAssets {
   const base = siglusResolveWebGlLiveAssets(state, object);
+  const stageAssetState = state as unknown as SiglusWebGlStageAssetState | null | undefined;
   const hasPatternSlices = !!(object.patternCycle || object.intEvents?.has('ch:90'));
   const hasNumber = object.number !== undefined;
-  if (!hasPatternSlices && !hasNumber) return base;
+  const hasMovie = object.movie !== undefined;
+  const hasText = object.text !== undefined;
+  const hasButton = object.button !== undefined;
+  if (!hasPatternSlices && !hasNumber && !hasMovie && !hasText && !hasButton) return base;
   return {
     ...base,
     ...(hasPatternSlices ? {patternFramesAvailable: siglusPatternFramesAvailableFor(object)} : {}),
     ...(hasNumber ? {numberGlyphsAvailable: siglusNumberGlyphsAvailableFor(state, object)} : {}),
+    ...(hasMovie ? {movieFrameAvailable: siglusMovieFrameAvailableFor(object)} : {}),
+    ...(hasText ? {textGraphicAvailable: siglusTextGraphicAvailableFor(stageAssetState, object)} : {}),
+    ...(hasButton
+      ? {
+          buttonSpriteAvailable: siglusButtonSpriteAvailableFor(
+            stageAssetState,
+            object,
+            object.frames?.[object.pattern],
+          ),
+        }
+      : {}),
   };
 }
 
@@ -529,7 +573,21 @@ export function siglusObjectIsTransformedParent(object: DrawObject): boolean {
  */
 export function siglusStageObjectHasVisualContent(object: DrawObject | null | undefined): boolean {
   if (!object || object.visible === false) return false;
-  if (object.movie || object.text || object.button !== undefined) return true;
+  if (object.movie) return true;
+  if (object.text) return Boolean(object.text.value);
+  if (object.button !== undefined) {
+    if (object.pattern < 0) return false;
+    if (object.rect) {
+      const geometry = siglusComposerRectGeometry(object.rect);
+      return (
+        !!geometry &&
+        geometry.right > geometry.left &&
+        geometry.bottom > geometry.top &&
+        geometry.a > 0
+      );
+    }
+    return Boolean(object.name || (object.frames?.length ?? 0) > 0);
+  }
   if (object.patternCycle || object.intEvents?.has('ch:90')) return true;
   if ((object.weather?.mode ?? 0) > 0) return true;
   if (object.gan?.file || object.gan?.sequence !== undefined) return true;
@@ -596,6 +654,12 @@ export function siglusIsGlOwnedForHybridBarrier(
       ? true
       : state?.toneCurves?.has(object.tonecurveNo) === true;
   let ownershipFrame = frame;
+  if (object.text) {
+    ownershipFrame = siglusWebGlTextGraphic(
+      state as unknown as SiglusWebGlStageAssetState | null | undefined,
+      object,
+    );
+  }
   if (
     (object.patternCycle || object.intEvents?.has('ch:90')) &&
     !(
@@ -1141,15 +1205,60 @@ function rectEvaluationClone(object: DrawObject): DrawObject | undefined {
   return {...object, frames};
 }
 
-function evaluationObjectFor(object: DrawObject, cache: Map<DrawObject, DrawObject>): DrawObject {
+function movieEvaluationClone(object: DrawObject): DrawObject | undefined {
+  if (!object.movie || !siglusMovieFrameAvailableFor(object)) return undefined;
+  const width = object.movie.width;
+  const height = object.movie.height;
+  const frame: Graphic = {
+    image: {width, height} as unknown as CanvasImageSource,
+    width,
+    height,
+    x: 0,
+    y: 0,
+    centerX: 0,
+    centerY: 0,
+  };
+  const frames = Array.isArray(object.frames) ? [...object.frames] : [];
+  frames[object.pattern >= 0 ? object.pattern : 0] = frame;
+  return {...object, pattern: object.pattern >= 0 ? object.pattern : 0, frames};
+}
+
+function textEvaluationClone(
+  state: SiglusWebGlStageAssetState,
+  object: DrawObject,
+  textGraphics: Map<DrawObject, Graphic>,
+): DrawObject | undefined {
+  if (!object.text) return undefined;
+  const graphic = siglusWebGlTextGraphic(state, object);
+  if (!graphic) return undefined;
+  textGraphics.set(object, graphic);
+  const pattern = object.pattern >= 0 ? object.pattern : 0;
+  const frames = Array.isArray(object.frames) ? [...object.frames] : [];
+  frames[pattern] = graphic;
+  return {...object, pattern, frames};
+}
+
+function evaluationObjectFor(
+  state: SiglusWebGlStageAssetState,
+  object: DrawObject,
+  cache: Map<DrawObject, DrawObject>,
+  textGraphics: Map<DrawObject, Graphic>,
+  onButtonCutLoaded?: () => void,
+): DrawObject {
   const cached = cache.get(object);
   if (cached) return cached;
-  let result = rectEvaluationClone(object) ?? object;
+  let result =
+    rectEvaluationClone(object) ??
+    movieEvaluationClone(object) ??
+    textEvaluationClone(state, object, textGraphics) ??
+    (object.button !== undefined
+      ? siglusApplyButtonVisualStateToObject(state, object, onButtonCutLoaded)
+      : object);
   if (object.children?.size) {
     const children = new Map<number, DrawObject>();
     let changed = false;
     for (const [slot, child] of object.children) {
-      const evaluated = evaluationObjectFor(child, cache);
+      const evaluated = evaluationObjectFor(state, child, cache, textGraphics, onButtonCutLoaded);
       children.set(slot, evaluated);
       if (evaluated !== child) changed = true;
     }
@@ -1313,10 +1422,26 @@ export function renderWebGlSceneInternal(
   list.forEach((object, position) => {
     objectMap.set(object.slotId ?? position, object);
   });
+  const stageAssetState = state as unknown as SiglusWebGlStageAssetState;
+  const textGraphics = new Map<DrawObject, Graphic>();
   const evaluationCache = new Map<DrawObject, DrawObject>();
   const evaluationObjectMap = new Map<number, DrawObject>();
+  const onButtonCutLoaded = (): void => {
+    const host = state as unknown as {
+      webglDirtyEpoch?: number;
+      webglFrameHandle?: number;
+      frameLoop?: {subscribe?: unknown};
+    };
+    host.webglDirtyEpoch = (host.webglDirtyEpoch ?? 0) + 1;
+    // Let the presenter's next tick pick up the newly decoded button cut.
+    const presentFn = (state as unknown as {presentWebGlNow?: () => void}).presentWebGlNow;
+    presentFn?.();
+  };
   objectMap.forEach((object, slot) => {
-    evaluationObjectMap.set(slot, evaluationObjectFor(object, evaluationCache));
+    evaluationObjectMap.set(
+      slot,
+      evaluationObjectFor(stageAssetState, object, evaluationCache, textGraphics, onButtonCutLoaded),
+    );
   });
   // Hybrid z-order barrier: the GL canvas sits behind every DOM
   // layer, so GL-eligible sprites at or above the lowest visible
@@ -1369,6 +1494,7 @@ export function renderWebGlSceneInternal(
   });
   const drawn = new Set<string>();
   const numberQuadGraphics = new Map<SiglusRenderQuad, SiglusNumberQuadInfo>();
+  const directQuadTextures = new Map<SiglusRenderQuad, () => SiglusTextureHandle | undefined>();
   // Pin every cache texture referenced by this frame until the
   // compositor has flushed it. With a tight texture budget, uploading
   // a later mask/weather/tone/dynamic texture mid-frame would
@@ -1421,6 +1547,8 @@ export function renderWebGlSceneInternal(
       if (handle) drawn.add(glyphEntry.object.name);
       return handle;
     }
+    const directTexture = directQuadTextures.get(quad);
+    if (directTexture) return directTexture();
     if (quad.name === SIGLUS_WEBGL_BACKGROUND_NAME) {
       if (!background) return undefined;
       const handle = pinHandle(
@@ -1609,6 +1737,76 @@ export function renderWebGlSceneInternal(
         if (glyphQuads) {
           expanded.push(...glyphQuads);
           continue;
+        }
+        if (
+          !hybridFallbackObjects.has(object) &&
+          !aboveHybridBarrier(quad)
+        ) {
+          if (
+            object.movie &&
+            siglusIsWebGlOwnedSprite(
+              object,
+              undefined,
+              false,
+              toneAvailableFor(object),
+              ownedAssets(quad, object),
+            )
+          ) {
+            const movie = object.movie as unknown as SiglusGpuMovieLike;
+            const markerToken = siglusWebGlMovieMarkerToken(movie);
+            directQuadTextures.set(quad, () => {
+              const handle = pinHandle(siglusUploadWebGlMovieFrame(presenter, movie));
+              if (handle) {
+                drawn.add(markerToken);
+                if (object.name) drawn.add(object.name);
+              }
+              return handle;
+            });
+          } else if (object.text) {
+            const textGraphic = textGraphics.get(object);
+            if (
+              textGraphic &&
+              siglusIsWebGlOwnedSprite(
+                object,
+                textGraphic,
+                false,
+                toneAvailableFor(object),
+                ownedAssets(quad, object),
+              )
+            ) {
+              const markerToken = siglusWebGlTextMarkerToken(object);
+              const textTexKey = `text:${markerToken}`;
+              directQuadTextures.set(quad, () => {
+                const handle = pinHandle(
+                  uploadGraphic(state, presenter, textTexKey, 0, textGraphic),
+                );
+                if (handle) drawn.add(markerToken);
+                return handle;
+              });
+            }
+          } else if (object.button !== undefined) {
+            const evaluated = evaluationCache.get(object) ?? object;
+            const cut = evaluated.pattern;
+            const btnGraphic = object.frames?.[cut] ?? object.frames?.[object.pattern];
+            if (
+              btnGraphic &&
+              siglusIsWebGlOwnedSprite(
+                object,
+                btnGraphic,
+                false,
+                toneAvailableFor(object),
+                ownedAssets(quad, object),
+              )
+            ) {
+              directQuadTextures.set(quad, () => {
+                const handle = pinHandle(
+                  uploadGraphic(state, presenter, object.name, cut, btnGraphic),
+                );
+                if (handle && object.name) drawn.add(object.name);
+                return handle;
+              });
+            }
+          }
         }
       }
       let nextQuad = quad;

@@ -233,14 +233,23 @@ test('siglusStartWebGlWipe declines GPU wipe when DOM-surface visuals change, bu
   assert.equal(movieRes, undefined);
   assert.equal(acquireCalls, 0, 'changed DOM overlay must decline before acquiring GPU wipe pair');
 
-  // Case 2: Title button entering on incoming page -> declines GPU wipe!
+  // Case 2: GPU-owned button entering on incoming page -> no DOM-surface delta -> GPU wipe proceeds!
   acquireCalls = 0;
-  const titleRes = siglusStartWebGlWipe(makeState([bgA]), {
+  siglusStartWebGlWipe(makeState([bgA]), {
     objects: [bgB, sidebar],
     duration: 1000,
     source: {kind: 'crossfade'},
   });
-  assert.equal(titleRes, undefined);
+  assert.equal(acquireCalls, 1, 'GPU-owned button does not block GPU wipe');
+
+  // Case 2b: DOM-only movie leaving on incoming page -> DOM-surface signature changed -> declines GPU wipe!
+  acquireCalls = 0;
+  const movieLeaveRes = siglusStartWebGlWipe(makeState([bgA, movie]), {
+    objects: [bgB],
+    duration: 1000,
+    source: {kind: 'crossfade'},
+  });
+  assert.equal(movieLeaveRes, undefined);
   assert.equal(acquireCalls, 0);
 
   // Case 3: Persistent identical sidebar on both outgoing and incoming -> GPU wipe proceeds to acquireStagePair!

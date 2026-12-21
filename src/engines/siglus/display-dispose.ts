@@ -72,6 +72,7 @@ export interface SiglusDisplayDisposeState {
   edits?: Map<number, unknown>;
   colorFilterSvg?: {remove(): void};
   colorFilterCache?: Map<string, string>;
+  webglTextCache?: Map<string, Graphic>;
   graphicCache?: Map<string, {graphic: Graphic; bytes: number; cuts: number}>;
   graphicCacheBytes?: number;
   inFlightGraphics?: Map<string, Promise<Graphic>>;
@@ -186,6 +187,7 @@ export function siglusDisplayDispose(state: SiglusDisplayDisposeState): void {
   state.colorFilterSvg?.remove();
   state.colorFilterSvg = undefined;
   state.colorFilterCache?.clear();
+  state.webglTextCache?.clear();
   for (const entry of [
     ...(state.graphicCache?.values() ?? []),
     ...(state.compositeCache?.values() ?? []),

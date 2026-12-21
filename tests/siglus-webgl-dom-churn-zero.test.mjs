@@ -1009,12 +1009,13 @@ test('slice06 non-pure paths stay DOM-owned: system layer, failed presenter, but
     }),
   ];
   const mixed = await buildPage(harness, objects, true);
-  assert.equal(mixed.page.querySelectorAll('[data-siglus-webgl-sprite]').length, 1);
+  assert.equal(mixed.page.querySelectorAll('[data-siglus-webgl-sprite]').length, 3);
   assert.equal(mixed.page.querySelectorAll('[data-siglus-webgl-sprite="hero"]').length, 1);
+  assert.equal(mixed.page.querySelectorAll('[data-siglus-webgl-sprite="menu_btn"]').length, 1);
   assert.equal(
     mixed.page.querySelectorAll('canvas').length,
-    2,
-    'button + movie canvases stay painted',
+    1,
+    'only the non-GPU mock movie paints a DOM canvas',
   );
   assert.equal(mixed.page.querySelectorAll('button').length, 1);
   assert.equal(mixed.page.querySelectorAll('[data-siglus-object-text]').length, 1);

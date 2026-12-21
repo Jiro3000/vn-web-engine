@@ -131,6 +131,23 @@ export type {
   SiglusWebGlSpriteAssets,
 } from './display-webgl-masks-gan.js';
 export {
+  siglusMovieFrameAvailableFor,
+  siglusUploadWebGlMovieFrame,
+  siglusWebGlMovieMarkerToken,
+  siglusWebGlTextGraphic,
+  siglusWebGlTextMarkerToken,
+  siglusTextGraphicAvailableFor,
+  siglusButtonSpriteAvailableFor,
+  siglusResolveButtonVisualState,
+  siglusApplyButtonVisualStateToObject,
+} from './display-webgl-stage-assets.js';
+export type {
+  SiglusGpuMovieFrame,
+  SiglusGpuMovieLike,
+  SiglusWebGlStageAssetState,
+  SiglusResolvedButtonVisual,
+} from './display-webgl-stage-assets.js';
+export {
   SIGLUS_WEBGL_BACKGROUND_NAME,
   siglusIsWebGlOwnedSprite,
   siglusWebGlLiveSpriteAssets as siglusWebGlLiveAssetsFor,

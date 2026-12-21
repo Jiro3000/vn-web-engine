@@ -89,9 +89,15 @@ import {
   siglusIsGlOwnedForHybridBarrier,
   siglusIsWebGlOwnedSprite,
   siglusObjectIsTransformedParent,
+  siglusPresentWebGlScene,
   siglusRegisterWebGlSkippedGraphic,
   siglusWebGlDomSkipLive,
   siglusWebGlLiveAssetsFor,
+  siglusWebGlMovieMarkerToken,
+  siglusWebGlTextGraphic,
+  siglusWebGlTextMarkerToken,
+  type SiglusDisplayWebGlState,
+  type SiglusWebGlStageAssetState,
 } from './display-webgl.js';
 
 export interface SiglusObjectButtonView {
@@ -1062,6 +1068,67 @@ export async function siglusAppendObjects(
       return clip;
     };
     if (object.text) {
+      const textGraphic =
+        layerScope === 'stage' && siglusWebGlDomSkipLive(state) && !hybridFallbackSet?.has(object)
+          ? siglusWebGlTextGraphic(state as unknown as SiglusWebGlStageAssetState, object)
+          : undefined;
+      const textWebglOwned = Boolean(
+        textGraphic &&
+          siglusIsWebGlOwnedSprite(
+            object,
+            textGraphic,
+            underTransformedParent,
+            object.tonecurveNo === undefined || object.tonecurveNo < 0
+              ? true
+              : state.toneCurves?.has(object.tonecurveNo) === true,
+            siglusWebGlLiveAssetsFor(state, object),
+          ),
+      );
+      if (textWebglOwned && textGraphic) {
+        ensureClip();
+        const textPlacement = computeObjectPlacement(object, textGraphic);
+        const placeholder = document.createElement('div');
+        placeholder.dataset.siglusWebglSprite = '';
+        placeholder.dataset.siglusWebglRectToken = siglusWebGlTextMarkerToken(object);
+        placeholder.dataset.siglusObjectText = '';
+        placeholder.style.cssText = `position:absolute;left:${textPlacement.placedX}px;top:${textPlacement.placedY}px;width:${textGraphic.width}px;height:${textGraphic.height}px;pointer-events:none`;
+        applyObjectScaleOf(
+          state,
+          placeholder,
+          object,
+          [textPlacement.pivotX, textPlacement.pivotY],
+          systemLayer,
+        );
+        applyObjectPositionOf(
+          state,
+          placeholder,
+          object,
+          textPlacement.originX,
+          textPlacement.originY,
+          systemLayer,
+        );
+        applyLeafOpacityOf(state, placeholder, object, animate, parentOpacity, systemLayer);
+        tagStageSlot(clip?.viewport ?? placeholder, object);
+        siglusRegisterWebGlSkippedGraphic(placeholder, textGraphic);
+        state.webglDomSkipped = true;
+        state.webglDomSkippedCount = (state.webglDomSkippedCount ?? 0) + 1;
+        targetParent.append(placeholder);
+        if (object.children)
+          await appendChildrenOf(
+            state,
+            targetParent,
+            object,
+            button,
+            animate,
+            parentOpacity,
+            parentOrigin,
+            layerScope,
+            redraw,
+            underTransformedParent,
+            hybridFallbackSet,
+          );
+        continue;
+      }
       ensureClip();
       const text = document.createElement('div');
       const {
@@ -1426,7 +1493,7 @@ export async function siglusAppendObjects(
         // reach this path only when their DOM layer was not built.
         siglusWebGlLiveAssetsFor(state, object),
       );
-    if (webglOwned && !object.children) {
+    if (webglOwned && !object.children && object.button === undefined && !object.movie) {
       // Pure GL-owned leaf sprite: while the GPU draws it, the DOM only
       // needs a lightweight marker (dataset + position-patch entry) so
       // the visibility sync can hide it and the context-loss/failure
@@ -1556,8 +1623,27 @@ export async function siglusAppendObjects(
     if (webglOwned) {
       placeholder = document.createElement('div');
       placeholder.dataset.siglusWebglSprite = object.name;
+      if (object.movie) {
+        placeholder.dataset.siglusWebglRectToken = siglusWebGlMovieMarkerToken(object.movie);
+      }
       placeholder.style.cssText = `position:absolute;left:0;top:0;width:${frame.width}px;height:${frame.height}px;pointer-events:none`;
-      siglusRegisterWebGlSkippedGraphic(placeholder, frame as Graphic);
+      if (object.movie) {
+        const movieRef = object.movie;
+        siglusRegisterWebGlSkippedGraphic(placeholder, frame as Graphic, () => {
+          const fallbackCanvas = document.createElement('canvas');
+          fallbackCanvas.width = frame.width;
+          fallbackCanvas.height = frame.height;
+          fallbackCanvas.style.position = 'absolute';
+          fallbackCanvas.style.left = '0';
+          fallbackCanvas.style.top = '0';
+          fallbackCanvas.style.pointerEvents = 'none';
+          movieRef.connect(fallbackCanvas);
+          placeholder!.dataset.siglusWebglCustomRestore = '1';
+          placeholder!.append(fallbackCanvas);
+        });
+      } else {
+        siglusRegisterWebGlSkippedGraphic(placeholder, frame as Graphic);
+      }
       state.webglDomSkipped = true;
       state.webglDomSkippedCount = (state.webglDomSkippedCount ?? 0) + 1;
     } else if ('image' in frame) {
@@ -1789,14 +1875,22 @@ export async function siglusAppendObjects(
             }
             if (gen !== paintGen) return;
             graphic ??= frame;
-            const ctx = canvas!.getContext('2d');
-            ctx?.clearRect(0, 0, canvas!.width, canvas!.height);
-            if (graphic.width > 0 && graphic.height > 0) ctx?.drawImage(graphic.image, 0, 0);
-            canvas!.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
-            canvas!.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
-            const br = 1 + spec.bright / 255 - spec.dark / 255;
-            canvas!.style.filter =
-              Math.abs(br - 1) > 0.005 ? `brightness(${Math.max(0, br).toFixed(3)})` : '';
+            if (canvas) {
+              const ctx = canvas.getContext('2d');
+              ctx?.clearRect(0, 0, canvas.width, canvas.height);
+              if (graphic.width > 0 && graphic.height > 0) ctx?.drawImage(graphic.image, 0, 0);
+              canvas.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
+              canvas.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
+              const br = 1 + spec.bright / 255 - spec.dark / 255;
+              canvas.style.filter =
+                Math.abs(br - 1) > 0.005 ? `brightness(${Math.max(0, br).toFixed(3)})` : '';
+            }
+            if (webglOwned) {
+              const glState = state as unknown as SiglusDisplayWebGlState;
+              if (glState.webglPresenter && glState.webglObjects) {
+                siglusPresentWebGlScene(glState, glState.webglObjects);
+              }
+            }
           };
           const restingState = () =>
             content.disabled
@@ -1817,8 +1911,15 @@ export async function siglusAppendObjects(
         }
       }
       content.addEventListener('pointerup', () => {
-        if (!content.disabled)
+        if (!content.disabled) {
           void view.paint?.(state.hoveredObjectButton === content ? 'hit' : 'rest');
+          if (webglOwned) {
+            const glState = state as unknown as SiglusDisplayWebGlState;
+            if (glState.webglPresenter && glState.webglObjects) {
+              siglusPresentWebGlScene(glState, glState.webglObjects);
+            }
+          }
+        }
       });
       content.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -1831,6 +1932,12 @@ export async function siglusAppendObjects(
           state.onButtonSound?.(target.seNo, 'push');
         state.pressed = target;
         void view.paint?.('push');
+        if (webglOwned) {
+          const glState = state as unknown as SiglusDisplayWebGlState;
+          if (glState.webglPresenter && glState.webglObjects) {
+            siglusPresentWebGlScene(glState, glState.webglObjects);
+          }
+        }
         state.heldButton = {
           pointerId: event.pointerId,
           pushKeep: object.pushKeep ?? 0,

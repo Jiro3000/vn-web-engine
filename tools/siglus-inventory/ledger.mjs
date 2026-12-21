@@ -395,6 +395,8 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   // blind spots).
   const displayWebglZorderSrc = loadExtracted('display-webgl-zorder.ts');
   const displayWebglDomSkipSrc = loadExtracted('display-webgl-dom-skip.ts');
+  const displayWebglStageAssetsSrc = loadExtracted('display-webgl-stage-assets.ts');
+  void displayWebglStageAssetsSrc;
   // Phase 10 slice 04: WebGL hit-test element binding, hybrid stage
   // capture composition, stage-present orchestration, and
   // ranged/screen effect wiring extracted from display.ts into

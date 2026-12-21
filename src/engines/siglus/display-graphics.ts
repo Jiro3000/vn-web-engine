@@ -890,7 +890,10 @@ export function siglusButtonHitPath(
   const bottom = Math.min(height, cutBottom);
   if (right <= left || bottom <= top) return 'inset(100%)';
   if (!object.alphaTest) return `inset(${top}px ${width - right}px ${height - bottom}px ${left}px)`;
-  const data = frame.pixels ?? canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+  const data =
+    frame.pixels ??
+    (canvas ? canvas.getContext('2d')?.getImageData(0, 0, width, height).data : undefined);
+  if (!data) return `inset(${top}px ${width - right}px ${height - bottom}px ${left}px)`;
   const runs: string[] = [];
   for (let row = top; row < bottom; row++) {
     let column = left;

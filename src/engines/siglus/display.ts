@@ -1092,6 +1092,12 @@ export class SiglusDisplay {
   /** WebGL2 exact-picking seam consumed by display-input.ts. */
   webglHitTest = (x: number, y: number): Element | null | undefined =>
     this.siglusWebGlHitElementAt(x, y);
+  /** Re-present the current WebGL2 stage scene (e.g. after async button cut load). */
+  presentWebGlNow = (): void => {
+    if (this.webglPresenter && this.webglObjects) {
+      siglusPresentWebGlScene(this as unknown as SiglusDisplayWebGlState, this.webglObjects);
+    }
+  };
   onMouseReset?: () => void;
   private systemInput = false;
   // Native 0x552e20 mouse buttons: left/right only. Keyboard state lives in the vk* sets (0x6c0c00)

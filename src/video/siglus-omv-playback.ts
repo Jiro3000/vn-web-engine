@@ -226,6 +226,28 @@ export class SiglusOmvPlayback {
     this.seek(elapsed);
   }
 
+  /**
+   * Poll/advance the OMV decoder for the WebGL2 presenter without a
+   * 2D DOM canvas: kicks off an async worker decode whenever the
+   * current frame index advances and returns the latest decoded
+   * `ImageBitmap` or `ImageData` together with its frame index.
+   */
+  sampleFrame(): {readonly index: number; readonly source: ImageBitmap | ImageData} | undefined {
+    if (this.disposed) return undefined;
+    const target = this.frameIndex();
+    if (!this.error && !this.pending && !this.queue.length && target !== this.presented?.index) {
+      void this.decode(target).catch((error) => {
+        if (!this.disposed) this.fail(error);
+      });
+    }
+    if (!this.presented) return undefined;
+    this.paintedFrame = this.presented.index;
+    return {
+      index: this.presented.index,
+      source: 'bitmap' in this.presented ? this.presented.bitmap : this.presented.image,
+    };
+  }
+
   connect(canvas: HTMLCanvasElement): void {
     if (this.disposed) return;
     const context = canvas.getContext('2d')!;

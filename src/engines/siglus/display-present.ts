@@ -95,6 +95,7 @@ export interface SiglusDisplayPresentState {
   webglWipeRequest?: SiglusWebGlWipeRequest;
   webglWipeCount?: number;
   activeEffects?: Map<number, {movie?: {pause(): void; play(): void}}>;
+  pausedStageMovies?: WeakSet<object>;
   systemInput?: boolean;
   activeFrameActions?: {
     pointerState: string;
@@ -449,6 +450,27 @@ export function siglusDisplaySetScenePaused(
     if (paused) effect.movie?.pause();
     else effect.movie?.play();
   }
+  const visitStageMovies = (objects?: Iterable<DrawObject>): void => {
+    if (!objects) return;
+    for (const object of objects) {
+      const movie = object?.movie as
+        | {playing?: boolean; pause?(): void; play?(): void}
+        | undefined;
+      if (movie && typeof movie.pause === 'function' && typeof movie.play === 'function') {
+        if (paused) {
+          if (movie.playing) {
+            (state.pausedStageMovies ??= new WeakSet()).add(movie);
+            movie.pause();
+          }
+        } else if (state.pausedStageMovies?.has(movie)) {
+          state.pausedStageMovies.delete(movie);
+          movie.play();
+        }
+      }
+      if (object?.children?.size) visitStageMovies(object.children.values());
+    }
+  };
+  visitStageMovies(state.webglObjects);
   for (const animation of new Set(animations)) {
     if (paused && animation.playState === 'running') animation.pause();
     else if (!paused && animation.playState === 'paused') animation.play();

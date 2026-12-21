@@ -814,7 +814,7 @@ test('dom mode: plain sprite still paints its DOM canvas', async (t) => {
   assert.equal(markedSprites(display).length, 0);
 });
 
-test('webgl2 show(): button sprite keeps its painted DOM canvas', async (t) => {
+test('webgl2 show(): button sprite renders via WebGL2 while keeping interactive DOM button', async (t) => {
   const harness = installFakeDom({glAvailable: true});
   t.after(() => harness.restore());
   const display = makeWebGlDisplay(t, harness, 2000);
@@ -826,13 +826,14 @@ test('webgl2 show(): button sprite keeps its painted DOM canvas', async (t) => {
   const buttons = display.stage.querySelectorAll('[data-siglus-button]');
   assert.equal(buttons.length, 1);
   assert.equal(buttons[0].tagName, 'BUTTON');
-  assert.equal(findCanvases(buttons[0]).length, 1, 'button canvas is painted');
-  assert.ok(harness.drawImageCalls > drawsBefore, 'button paint draws in 2D');
-  assert.equal(markedSprites(display).length, 0, 'button canvas is never GL-marked');
-  assert.notEqual(buttons[0].style.display, 'none');
+  assert.equal(findCanvases(buttons[0]).length, 0, 'button skips redundant 2D canvas paint');
+  assert.equal(harness.drawImageCalls, drawsBefore, 'no 2D button canvas paint while GL owns it');
+  assert.equal(markedSprites(display).length, 1, 'button inner placeholder is GL-marked');
+  assert.equal(markedSprites(display)[0].style.display, 'none', 'placeholder hidden while GL draws');
+  assert.notEqual(buttons[0].style.display, 'none', 'interactive button element stays visible');
 });
 
-test('webgl2 show(): text object still builds its DOM text layer', async (t) => {
+test('webgl2 show(): text object rasterizes onto GPU texture with lightweight DOM placeholder', async (t) => {
   const harness = installFakeDom({glAvailable: true});
   t.after(() => harness.restore());
   const display = makeWebGlDisplay(t, harness, 3000);
@@ -844,9 +845,8 @@ test('webgl2 show(): text object still builds its DOM text layer', async (t) => 
 
   const texts = display.stage.querySelectorAll('[data-siglus-object-text]');
   assert.equal(texts.length, 1);
-  assert.ok(texts[0].children.length >= 1, 'text runs are laid out');
-  assert.equal(texts[0].children[0].textContent, 'Hello');
-  assert.equal(markedSprites(display).length, 0, 'text is never GL-marked');
+  assert.equal(markedSprites(display).length, 1, 'text placeholder is GL-marked');
+  assert.equal(markedSprites(display)[0].style.display, 'none', 'text placeholder hidden while GL draws');
 });
 
 test('webgl2 show(): movie object still connects a DOM canvas', async (t) => {

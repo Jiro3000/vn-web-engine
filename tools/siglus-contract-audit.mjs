@@ -1821,6 +1821,10 @@ const sources = {
     path.join(SIGLUS_DIR, 'display-webgl-dom-skip.ts'),
     'utf8',
   ),
+  displayWebglStageAssets: fs.readFileSync(
+    path.join(SIGLUS_DIR, 'display-webgl-stage-assets.ts'),
+    'utf8',
+  ),
   // WebGL2 presenter modules (Phase 5 slice 12): loaded so their shader,
   // blend, transform and wipe contracts are audited alongside the DOM
   // display leaves instead of escaping as a blind spot.

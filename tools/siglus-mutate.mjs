@@ -14448,8 +14448,9 @@ export const MUTATION_CATALOG = [
     area: 'webgl/dom-churn-zero',
     description:
       'Only childless plain GL-owned sprites take the marker-only fast path; routing parent sprites there loses their DOM group fallback',
-    target: 'if (webglOwned && !object.children) {',
-    replacement: 'if (webglOwned && Boolean(object.children)) {',
+    target: 'if (webglOwned && !object.children && object.button === undefined && !object.movie) {',
+    replacement:
+      'if (webglOwned && Boolean(object.children) && object.button === undefined && !object.movie) {',
   },
   {
     id: 'p10churn.marker-sprite-name',

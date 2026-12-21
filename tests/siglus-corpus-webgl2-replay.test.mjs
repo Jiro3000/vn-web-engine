@@ -1073,20 +1073,17 @@ test('replay nested transforms: 3-deep scaled/rotated hierarchy presents, hits a
   assertFiniteSince(gl, glMark(gl), 'nested show (cumulative scan from now)');
   const stats = display.compositorStats();
   assert.equal(stats.presented, true);
-  // The DOM button is the barrier, at the top: every GL sprite below
-  // it (root/mid/sibling) still draws in the GL canvas.
-  assert.deepEqual([...stats.hybridBarrier], [5, 0], 'button barrier at the top of the hierarchy');
-  // Depth-first flattening places the order-4 sibling after the
-  // button subtree, so the sequence arm (not just the tuple arm)
-  // conservatively falls it back to DOM; root+mid stay on GPU.
-  assert.equal(stats.hybridDomFallbackSprites, 1, 'sibling falls back by sequence position');
-  assert.ok(stats.compositor.quadsDrawn >= 2, 'root+mid textures drawn (button stays DOM)');
+  // Stage buttons now render natively in WebGL2: root, mid, leaf_btn, and
+  // sibling all draw on GPU with zero hybrid DOM barrier.
+  assert.equal(stats.hybridBarrier, undefined, 'GPU button forms no hybrid barrier');
+  assert.equal(stats.hybridDomFallbackSprites, 0, 'no DOM fallback needed');
+  assert.ok(stats.compositor.quadsDrawn >= 4, 'root+mid+leaf_btn+sibling all drawn on GPU');
   const byName = new Map(markedSprites(display).map((el) => [el.dataset.siglusWebglSprite, el]));
   assert.equal(byName.get('root')?.style.display, 'none', 'root GL-drawn and hidden');
   assert.equal(byName.get('mid')?.style.display, 'none', 'mid GL-drawn and hidden');
-  if (byName.has('sibling') || byName.has('sib')) {
-    const sib = byName.get('sibling') ?? byName.get('sib');
-    assert.notEqual(sib.style.display, 'none', 'fallback sibling stays DOM-visible');
+  assert.equal(byName.get('leaf_btn')?.style.display, 'none', 'leaf_btn GL-drawn and hidden');
+  if (byName.has('sib')) {
+    assert.equal(byName.get('sib')?.style.display, 'none', 'sibling GL-drawn and hidden');
   }
   const buttons = display.stage.querySelectorAll('[data-siglus-button]');
   assert.equal(buttons.length, 1);
@@ -1625,8 +1622,8 @@ test('replay hybrid barrier: low movie + text force GL foreground to DOM; captur
   assert.deepEqual([...stats.hybridBarrier], [0, 1], 'movie at (0,1) is the barrier');
   assert.equal(
     stats.hybridDomFallbackSprites,
-    1,
-    'only the GL hero falls back (label/button are DOM-owned)',
+    3,
+    'all three GL-eligible foreground objects (label/hero/button) fall back above the DOM movie barrier',
   );
   assert.ok(connectedCanvas, 'movie canvas connected');
   const lowMarked = markedSprites(display).find((el) => el.dataset.siglusWebglSprite === 'low');
@@ -1798,10 +1795,11 @@ test('barrier tuple arm withholds a same-tuple duplicate-name sprite from GL', (
   const shared = makeGraphic(16, 16);
   // First contributor for (dup, 0): below the barrier, GL-owned.
   const below = makeSprite('dup', shared, {order: 0, layer: 0, x: 0, y: 0});
-  const barrierText = makeSprite('label', makeGraphic(16, 16), {
+  const barrierMovie = makeSprite('film_barrier', makeGraphic(16, 16), {
     order: 5,
     layer: 1,
-    text: {value: 'x', size: 12, bold: false, shadow: 0},
+    frames: [],
+    movie: {width: 16, height: 16, connect() {}},
     x: 50,
     y: 50,
   });
@@ -1811,7 +1809,7 @@ test('barrier tuple arm withholds a same-tuple duplicate-name sprite from GL', (
   const atBarrier = makeSprite('dup', shared, {order: 5, layer: 1, x: 100, y: 100});
   // List order makes `below` the first (dup, 0) contributor, exactly
   // like slot-ordered player stage maps reaching the presenter.
-  const objects = [below, atBarrier, barrierText];
+  const objects = [below, atBarrier, barrierMovie];
   const quadsBefore = display.compositorStats().compositor.quadsDrawn;
   replayPresent(rig, gl, objects, {label: 'dup tuple present'});
   assert.equal(

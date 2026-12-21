@@ -356,6 +356,7 @@ export type SiglusContinuousFrameReason =
   | 'patternCycle'
   | 'weather'
   | 'gan'
+  | 'movie'
   | 'stageEffects'
   | 'effectEvents'
   | 'masks'
@@ -653,6 +654,24 @@ function rawObjectReasons(
         out.push({reason: 'gan', kind: 'gan'});
       }
     }
+  }
+  const movie = object.movie as
+    | {
+        width?: number;
+        height?: number;
+        playing?: boolean;
+        needsEndCheck?: boolean;
+        sampleFrame?: unknown;
+      }
+    | undefined;
+  if (
+    movie &&
+    typeof movie.sampleFrame === 'function' &&
+    (movie.width ?? 0) > 0 &&
+    (movie.height ?? 0) > 0 &&
+    (movie.playing || movie.needsEndCheck)
+  ) {
+    out.push({reason: 'movie', kind: 'other'});
   }
   return out;
 }
@@ -1469,26 +1488,28 @@ function paintSkippedGraphic(element: HTMLElement, graphic: Graphic): boolean {
     if (!element.dataset?.siglusWebglSprite) rectMarkerTokenForElement(element, graphic);
     const prepare = skippedDomPrepares.get(element);
     if (prepare) prepare();
-    const canvas = document.createElement('canvas');
-    canvas.width = graphic.width;
-    canvas.height = graphic.height;
-    canvas.style.position = 'absolute';
-    canvas.style.left = '0';
-    canvas.style.top = '0';
-    canvas.style.pointerEvents = 'none';
-    if (graphic.width > 0 && graphic.height > 0) {
-      const context = canvas.getContext('2d');
-      if (context) {
-        if (graphic.image) {
-          context.drawImage(graphic.image as CanvasImageSource, 0, 0);
-        } else if (graphic.pixels) {
-          const imageData = context.createImageData(graphic.width, graphic.height);
-          imageData.data.set(graphic.pixels);
-          context.putImageData(imageData, 0, 0);
+    if (!element.dataset?.siglusWebglCustomRestore) {
+      const canvas = document.createElement('canvas');
+      canvas.width = graphic.width;
+      canvas.height = graphic.height;
+      canvas.style.position = 'absolute';
+      canvas.style.left = '0';
+      canvas.style.top = '0';
+      canvas.style.pointerEvents = 'none';
+      if (graphic.width > 0 && graphic.height > 0) {
+        const context = canvas.getContext('2d');
+        if (context) {
+          if (graphic.image) {
+            context.drawImage(graphic.image as CanvasImageSource, 0, 0);
+          } else if (graphic.pixels) {
+            const imageData = context.createImageData(graphic.width, graphic.height);
+            imageData.data.set(graphic.pixels);
+            context.putImageData(imageData, 0, 0);
+          }
         }
       }
+      element.append(canvas);
     }
-    element.append(canvas);
   } catch {
     return false;
   }
@@ -1561,12 +1582,14 @@ export function syncWebGlDomVisibility(
   for (const element of markedElements(state, '[data-siglus-webgl-sprite]')) {
     const name = element.dataset?.siglusWebglSprite ?? '';
     const graphic = skippedDomGraphics.get(element);
+    const explicitToken = element.dataset?.siglusWebglRectToken;
     const token =
+      explicitToken ||
       name ||
-      (graphic
-        ? rectMarkerTokenForElement(element, graphic)
-        : (element.dataset?.siglusWebglRectToken ?? ''));
-    const glOwns = hide && !!token && drawnNames.has(token);
+      (graphic ? rectMarkerTokenForElement(element, graphic) : '');
+    const glOwns =
+      hide &&
+      ((!!token && drawnNames.has(token)) || (!!name && drawnNames.has(name)));
     if (!glOwns) {
       if (graphic && paintSkippedGraphic(element, graphic)) {
         state.webglDomRestoredCount = (state.webglDomRestoredCount ?? 0) + 1;
