@@ -34,7 +34,8 @@
  */
 
 import type {DrawObject, Graphic} from './object-events.js';
-import type {SiglusDisplayWebGlState} from './display-webgl-dom-skip.js';
+import {siglusWeatherRequiredCuts} from './weather.js';
+import {siglusWebGlDomSkipLive, type SiglusDisplayWebGlState} from './display-webgl-dom-skip.js';
 import type {SiglusWebGlPresenter} from './display-webgl.js';
 import {
   siglusWebGlLiveAssetsFor as siglusResolveWebGlLiveAssets,
@@ -131,6 +132,8 @@ export interface SiglusWebGlPatternSpriteAssets extends SiglusWebGlSpriteAssets 
   readonly textGraphicAvailable?: boolean;
   /** Stage button sprite rendered in WebGL2 with `webgl/hit-test.ts` picking. */
   readonly buttonSpriteAvailable?: boolean;
+  /** All required decoded G00 particle cuts are present for a weather object. */
+  readonly weatherCutsAvailable?: boolean;
 }
 
 export function siglusIsWebGlOwnedSprite(
@@ -147,6 +150,8 @@ export function siglusIsWebGlOwnedSprite(
   if (object.visible === false) return false;
   const textPrimitive = !!object.text;
   const moviePrimitive = !!object.movie;
+  const weatherPrimitive =
+    (object.weather?.mode === 1 || object.weather?.mode === 2) && !textPrimitive && !moviePrimitive;
   if (textPrimitive) {
     if (assets?.textGraphicAvailable !== true) return false;
     if (!frame || !('image' in frame) || !frame.image) return false;
@@ -154,13 +159,17 @@ export function siglusIsWebGlOwnedSprite(
   } else if (moviePrimitive) {
     if (assets?.movieFrameAvailable !== true) return false;
     if (!(object.movie!.width > 0) || !(object.movie!.height > 0)) return false;
+  } else if (weatherPrimitive) {
+    if (!object.name) return false;
+    if (assets?.weatherCutsAvailable !== true) return false;
   } else if (object.button !== undefined && assets?.buttonSpriteAvailable !== true) {
     return false;
   }
-  const rectPrimitive = !!object.rect && !object.number && !textPrimitive && !moviePrimitive;
-  const numberPrimitive = !!object.number && !textPrimitive && !moviePrimitive;
+  const rectPrimitive =
+    !!object.rect && !object.number && !textPrimitive && !moviePrimitive && !weatherPrimitive;
+  const numberPrimitive = !!object.number && !textPrimitive && !moviePrimitive && !weatherPrimitive;
   if (numberPrimitive && frame === undefined) frame = object.frames?.[object.pattern];
-  if (textPrimitive || moviePrimitive) {
+  if (textPrimitive || moviePrimitive || weatherPrimitive) {
     // Validated above; fall through to shared mask and tone-curve gates.
   } else if (rectPrimitive) {
     if (object.children?.size) return false;
@@ -187,7 +196,13 @@ export function siglusIsWebGlOwnedSprite(
     if (!object.name) return false;
     if (!frame) return false;
   }
-  if (!rectPrimitive && !numberPrimitive && !textPrimitive && !moviePrimitive) {
+  if (
+    !rectPrimitive &&
+    !numberPrimitive &&
+    !textPrimitive &&
+    !moviePrimitive &&
+    !weatherPrimitive
+  ) {
     const patternFramesAvailable = assets?.patternFramesAvailable === true;
     if (object.patternCycle || object.intEvents?.has('ch:90')) {
       // The DOM compositor's marker-only fast path only covers childless
@@ -205,7 +220,7 @@ export function siglusIsWebGlOwnedSprite(
   if (object.mask !== undefined && assets?.maskAvailable !== true) return false;
   if (object.tonecurveNo !== undefined && object.tonecurveNo >= 0 && toneCurveAvailable !== true)
     return false;
-  if (rectPrimitive || textPrimitive || moviePrimitive) return true;
+  if (rectPrimitive || textPrimitive || moviePrimitive || weatherPrimitive) return true;
   if (!frame) return false;
   if (!('image' in frame) || !frame.image) return false;
   if (!(frame.width > 0) || !(frame.height > 0)) return false;
@@ -397,6 +412,9 @@ export function siglusNumberGlyphLayout(
 
 interface SiglusNumberCutAssetState {
   readonly graphicCache?: ReadonlyMap<string, {readonly graphic?: Graphic} | Graphic>;
+  readonly numberCutCache?: ReadonlyMap<string, Graphic>;
+  readonly weatherCutCache?: ReadonlyMap<string, Graphic>;
+  readonly weatherCutCounts?: ReadonlyMap<string, number>;
   readonly numberCutGraphics?:
     | ReadonlyMap<string, Graphic>
     | readonly (Graphic | undefined)[]
@@ -421,6 +439,10 @@ function numberCutGraphicFromState(state: unknown, name: string, cut: number): G
   const extended = state as SiglusNumberCutAssetState | null | undefined;
   if (extended?.graphicCache) {
     const hit = fromMap(extended.graphicCache as ReadonlyMap<string, unknown>);
+    if (hit) return hit;
+  }
+  if (extended?.numberCutCache) {
+    const hit = fromMap(extended.numberCutCache as ReadonlyMap<string, unknown>);
     if (hit) return hit;
   }
   const cuts = extended?.numberCutGraphics;
@@ -480,6 +502,55 @@ export function siglusNumberGlyphsAvailableFor(
   return !!siglusWebGlNumberGlyphLayout(state, object);
 }
 
+/** Resolve one decoded weather particle cut from graphicCache or weatherCutCache. */
+export function siglusWebGlWeatherCutGraphic(
+  state: unknown,
+  name: string,
+  cut: number,
+): Graphic | undefined {
+  if (!name || cut < 0) return undefined;
+  const lower = name.toLowerCase();
+  const extended = state as SiglusNumberCutAssetState | null | undefined;
+  const lookup = (map: ReadonlyMap<string, unknown> | undefined): Graphic | undefined => {
+    if (!map || typeof map.get !== 'function') return undefined;
+    for (const key of [`${lower}#${cut}`, `${name}#${cut}`]) {
+      const value = map.get(key);
+      const graphic =
+        value && typeof value === 'object' && 'graphic' in value
+          ? (value as {readonly graphic?: Graphic}).graphic
+          : (value as Graphic | undefined);
+      if (isRenderableNumberCutGraphic(graphic)) return graphic;
+    }
+    return undefined;
+  };
+  return lookup(extended?.graphicCache) ?? lookup(extended?.weatherCutCache);
+}
+
+/**
+ * Conservative availability check for GPU-native weather particles:
+ * requires a live WebGL2 presenter and every cut the weather emitter
+ * can sample to be decoded and available, so synthetic unit tests
+ * without a presenter keep their existing DOM-fallback behavior.
+ */
+export function siglusWeatherCutsAvailableFor(
+  state: unknown,
+  object: DrawObject | null | undefined,
+): boolean {
+  if (!object?.weather || !object.name) return false;
+  if (object.weather.mode !== 1 && object.weather.mode !== 2) return false;
+  if (!siglusWebGlDomSkipLive(state as SiglusDisplayWebGlState | null | undefined)) return false;
+  const extended = state as SiglusNumberCutAssetState | null | undefined;
+  const cutCount = extended?.weatherCutCounts?.get(object.name.toLowerCase());
+  const cuts = siglusWeatherRequiredCuts(object.weather, cutCount);
+  if (!cuts.length) return true;
+  for (const cut of cuts) {
+    const frame = object.frames?.[cut];
+    if (isRenderableNumberCutGraphic(frame)) continue;
+    if (!siglusWebGlWeatherCutGraphic(state, object.name, cut)) return false;
+  }
+  return true;
+}
+
 const siglusRectGraphicTokens = new WeakMap<Graphic, string>();
 let nextSiglusRectGraphicToken = 1;
 
@@ -525,13 +596,17 @@ export function siglusWebGlLiveSpriteAssets(
   const hasMovie = object.movie !== undefined;
   const hasText = object.text !== undefined;
   const hasButton = object.button !== undefined;
-  if (!hasPatternSlices && !hasNumber && !hasMovie && !hasText && !hasButton) return base;
+  const hasWeather = object.weather?.mode === 1 || object.weather?.mode === 2;
+  if (!hasPatternSlices && !hasNumber && !hasMovie && !hasText && !hasButton && !hasWeather)
+    return base;
   return {
     ...base,
     ...(hasPatternSlices ? {patternFramesAvailable: siglusPatternFramesAvailableFor(object)} : {}),
     ...(hasNumber ? {numberGlyphsAvailable: siglusNumberGlyphsAvailableFor(state, object)} : {}),
     ...(hasMovie ? {movieFrameAvailable: siglusMovieFrameAvailableFor(object)} : {}),
-    ...(hasText ? {textGraphicAvailable: siglusTextGraphicAvailableFor(stageAssetState, object)} : {}),
+    ...(hasText
+      ? {textGraphicAvailable: siglusTextGraphicAvailableFor(stageAssetState, object)}
+      : {}),
     ...(hasButton
       ? {
           buttonSpriteAvailable: siglusButtonSpriteAvailableFor(
@@ -541,6 +616,7 @@ export function siglusWebGlLiveSpriteAssets(
           ),
         }
       : {}),
+    ...(hasWeather ? {weatherCutsAvailable: siglusWeatherCutsAvailableFor(state, object)} : {}),
   };
 }
 
@@ -821,8 +897,7 @@ export function partitionSiglusHybridZOrder(
       // the global hybrid barrier below its parent's stage slot.
       const rawOrder = object.order ?? 0;
       const rawLayer = object.layer ?? 0;
-      const effOrder =
-        parentOrder === undefined || rawOrder > parentOrder ? rawOrder : parentOrder;
+      const effOrder = parentOrder === undefined || rawOrder > parentOrder ? rawOrder : parentOrder;
       const effLayer =
         parentOrder === undefined || rawOrder > parentOrder
           ? rawLayer
@@ -1440,7 +1515,13 @@ export function renderWebGlSceneInternal(
   objectMap.forEach((object, slot) => {
     evaluationObjectMap.set(
       slot,
-      evaluationObjectFor(stageAssetState, object, evaluationCache, textGraphics, onButtonCutLoaded),
+      evaluationObjectFor(
+        stageAssetState,
+        object,
+        evaluationCache,
+        textGraphics,
+        onButtonCutLoaded,
+      ),
     );
   });
   // Hybrid z-order barrier: the GL canvas sits behind every DOM
@@ -1621,7 +1702,10 @@ export function renderWebGlSceneInternal(
   };
   const weatherTextureForCut = (quad: SiglusRenderQuad, cut: number) => {
     const entry = index.entries.get(graphicEntryKey(quad.name, cut));
-    const graphic = entry?.graphic ?? index.byName.get(quad.name)?.get(cut);
+    const graphic =
+      entry?.graphic ??
+      index.byName.get(quad.name)?.get(cut) ??
+      siglusWebGlWeatherCutGraphic(state, quad.name, cut);
     if (!graphic) return undefined;
     if (
       entry &&
@@ -1684,6 +1768,10 @@ export function renderWebGlSceneInternal(
       if (object.name) drawn.add(object.name);
       continue;
     }
+    if (object.weather && (object.weather.mode === 1 || object.weather.mode === 2)) {
+      if (object.name) drawn.add(object.name);
+      continue;
+    }
     if (!object.rect) continue;
     if (object.name) {
       drawn.add(object.name);
@@ -1738,10 +1826,7 @@ export function renderWebGlSceneInternal(
           expanded.push(...glyphQuads);
           continue;
         }
-        if (
-          !hybridFallbackObjects.has(object) &&
-          !aboveHybridBarrier(quad)
-        ) {
+        if (!hybridFallbackObjects.has(object) && !aboveHybridBarrier(quad)) {
           if (
             object.movie &&
             siglusIsWebGlOwnedSprite(

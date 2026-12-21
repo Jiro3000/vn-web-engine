@@ -78,6 +78,12 @@ export interface SiglusDisplayGraphicsState {
   compositeCacheBytes?: number;
   inFlightComposites?: Map<string, Promise<Graphic | undefined>>;
   numberGraphicCache?: Map<string, Graphic>;
+  /** Small non-BG-evicted digit cuts (`name#cut`) for GPU-native number objects. */
+  numberCutCache?: Map<string, Graphic>;
+  /** Small non-BG-evicted weather particle cuts (`name#cut`) for GPU-native weather. */
+  weatherCutCache?: Map<string, Graphic>;
+  /** Resolved G00 cut counts (`name`) for weather range-mode clamping. */
+  weatherCutCounts?: Map<string, number>;
   hitPaths?: WeakMap<Graphic, string>;
   castActorDirections?: Map<string, {prefix: string; direction: number}>;
   castAtlasWarm?: {bytes: Map<ByteSource, Promise<Uint8Array>>};
@@ -592,6 +598,55 @@ export async function siglusPrepareG00Bitmap(
   return prepared;
 }
 
+const SIGLUS_SMALL_CUT_CACHE_MAX = 512;
+
+export function siglusCacheNumberCut(
+  state: SiglusDisplayGraphicsState,
+  name: string,
+  cut: number,
+  graphic: Graphic,
+): void {
+  if (!name || cut < 0) return;
+  const cache = (state.numberCutCache ??= new Map());
+  const key = `${name.toLowerCase()}#${cut}`;
+  cache.delete(key);
+  cache.set(key, graphic);
+  while (cache.size > SIGLUS_SMALL_CUT_CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+}
+
+export function siglusCacheWeatherCut(
+  state: SiglusDisplayGraphicsState,
+  name: string,
+  cut: number,
+  graphic: Graphic,
+): void {
+  if (!name || cut < 0) return;
+  const cache = (state.weatherCutCache ??= new Map());
+  const key = `${name.toLowerCase()}#${cut}`;
+  cache.delete(key);
+  cache.set(key, graphic);
+  while (cache.size > SIGLUS_SMALL_CUT_CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+}
+
+/** Unique non-negative G00 digit/sign cuts required to render `spec` on GPU. */
+export function siglusNumberRequiredCuts(spec: NonNullable<DrawObject['number']>): number[] {
+  const intVal = Math.trunc(spec.value) | 0;
+  const digits = intVal === -2147483648 ? '' : String(Math.abs(intVal));
+  const signIndex = intVal < 0 ? 10 : spec.dispSign ? (intVal > 0 ? 11 : 12) : -1;
+  const cuts = new Set<number>([0]);
+  if (signIndex >= 0) cuts.add(signIndex);
+  for (const ch of digits) cuts.add(ch.charCodeAt(0) - 48);
+  return [...cuts];
+}
+
 export async function siglusNumberGraphic(
   state: SiglusDisplayGraphicsState,
   name: string,
@@ -607,6 +662,7 @@ export async function siglusNumberGraphic(
   }
   const baseDigit = await objectGraphicOf(state, name, 0);
   if (!baseDigit) return undefined;
+  siglusCacheNumberCut(state, name, 0, baseDigit);
   // Native 1.1.141.3 0x603c81..0x604197:
   // - sign cut: <0 -> 10 (always), >0 -> 11 (when dispSign), ===0 -> 12 (when dispSign)
   // - tumeruSign is suppressed when dispZero != 0 (0x603cbf..0x603cd9)
@@ -629,6 +685,11 @@ export async function siglusNumberGraphic(
   const glyphs = await Promise.all(
     slots.map((idx) => (idx >= 0 ? objectGraphicOf(state, name, idx) : Promise.resolve(undefined))),
   );
+  for (let i = 0; i < slots.length; i++) {
+    const idx = slots[i]!;
+    const g = glyphs[i];
+    if (idx >= 0 && g) siglusCacheNumberCut(state, name, idx, g);
+  }
   const cellW = baseDigit.width;
   const cellH = Math.max(baseDigit.height, ...glyphs.map((g) => g?.height ?? 0));
   const xs: number[] = [];

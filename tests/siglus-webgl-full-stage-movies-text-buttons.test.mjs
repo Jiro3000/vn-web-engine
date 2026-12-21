@@ -13,7 +13,16 @@ import {
   siglusSceneContinuousFrameReasons,
   partitionSiglusHybridZOrder,
   siglusIsGlOwnedForHybridBarrier,
+  siglusNumberGlyphsAvailableFor,
+  siglusWeatherCutsAvailableFor,
+  siglusWebGlWeatherCutGraphic,
 } from '../dist/engines/siglus/display-webgl.js';
+import {
+  siglusCacheNumberCut,
+  siglusCacheWeatherCut,
+  siglusNumberRequiredCuts,
+} from '../dist/engines/siglus/display-graphics.js';
+import {siglusWeatherRequiredCuts} from '../dist/engines/siglus/weather.js';
 import {siglusDisplaySetScenePaused} from '../dist/engines/siglus/display-present.js';
 
 function makeGraphic(width = 64, height = 32) {
@@ -124,7 +133,14 @@ test('GPU-native OMV movie: sampleFrame() unlocks WebGL2 ownership, dynamic texS
       get: (key) => cacheMap.get(key),
       upload: (key, kind, source) => {
         uploads.push({key, kind, width: source.width, height: source.height});
-        const handle = {key, kind, texture: {}, width: source.width, height: source.height, bytes: 0};
+        const handle = {
+          key,
+          kind,
+          texture: {},
+          width: source.width,
+          height: source.height,
+          bytes: 0,
+        };
         cacheMap.set(key, handle);
         return handle;
       },
@@ -150,7 +166,10 @@ test('GPU-native OMV movie: sampleFrame() unlocks WebGL2 ownership, dynamic texS
   siglusDisplaySetScenePaused(presentState, true);
   assert.equal(playing, false);
   assert.equal(pauseCalls, 1);
-  assert.equal(siglusSceneContinuousFrameReasons([movieObj], undefined, 1000).includes('movie'), false);
+  assert.equal(
+    siglusSceneContinuousFrameReasons([movieObj], undefined, 1000).includes('movie'),
+    false,
+  );
 
   siglusDisplaySetScenePaused(presentState, false);
   assert.equal(playing, true);
@@ -310,7 +329,10 @@ test('full WebGL2 stage (bg + sprite + GPU movie + GPU button): zero hybrid barr
       width: 1280,
       height: 720,
       playing: true,
-      sampleFrame: () => ({index: 0, source: {width: 4, height: 4, data: new Uint8ClampedArray(64)}}),
+      sampleFrame: () => ({
+        index: 0,
+        source: {width: 4, height: 4, data: new Uint8ClampedArray(64)},
+      }),
     },
   });
   const sidebarBtn = makeSprite({
@@ -348,4 +370,115 @@ test('full WebGL2 stage (bg + sprite + GPU movie + GPU button): zero hybrid barr
     source: {kind: 'crossfade'},
   });
   assert.equal(acquireCalls, 1, 'GPU movie + GPU button entering never fall back to DOM wipe');
+});
+
+test('GPU-native number objects: numberCutCache retains digit cuts after graphicCache eviction with zero barrier', () => {
+  const state = {
+    webglPresenter: {},
+    graphicCache: new Map(), // simulates evicted 1920x1080 BG graphicCache
+  };
+  const digit0 = makeGraphic(20, 34);
+  const digit1 = makeGraphic(20, 34);
+  const digit5 = makeGraphic(20, 34);
+  siglusCacheNumberCut(state, '_sidebar_page_number', 0, digit0);
+  siglusCacheNumberCut(state, '_sidebar_page_number', 1, digit1);
+  siglusCacheNumberCut(state, '_sidebar_page_number', 5, digit5);
+
+  const numObj = makeSprite({
+    name: '_sidebar_page_number',
+    order: 3,
+    layer: 0,
+    number: {
+      value: 15,
+      ketaMax: 3,
+      dispZero: 1,
+      dispSign: 0,
+      tumeruSign: 0,
+      spaceMod: 0,
+      space: 4,
+    },
+  });
+  const bg = makeSprite({name: 'bg01', order: 0, layer: 0});
+  const btn = makeSprite({
+    name: '_sidebar_save_mode_btn',
+    order: 3,
+    layer: 0,
+    button: {id: 2, group: 3},
+  });
+
+  assert.deepEqual(
+    siglusNumberRequiredCuts(numObj.number).sort((a, b) => a - b),
+    [0, 1, 5],
+  );
+  assert.equal(siglusNumberGlyphsAvailableFor(state, numObj), true);
+  assert.equal(siglusIsGlOwnedForHybridBarrier(state, numObj, numObj.frames[0]), true);
+
+  const partition = partitionSiglusHybridZOrder([bg, numObj, btn], (obj) =>
+    siglusIsGlOwnedForHybridBarrier(state, obj, obj.frames?.[obj.pattern]),
+  );
+  assert.equal(
+    partition.hasBarrier,
+    false,
+    'number object with retained digit cuts never creates a barrier',
+  );
+  assert.equal(partition.glAtOrAboveBarrier.length, 0);
+});
+
+test('GPU-native weather objects: weatherCutCache resolves cuts for mode 1/2 emitters with empty frames and zero barrier', () => {
+  const cut15 = makeGraphic(32, 32);
+  const cut16 = makeGraphic(32, 32);
+  const state = {
+    webglPresenter: {},
+    graphicCache: new Map(),
+    weatherCutCounts: new Map([['ef_snow01', 21]]),
+  };
+  siglusCacheWeatherCut(state, 'ef_snow01', 15, cut15);
+  siglusCacheWeatherCut(state, 'ef_snow01', 16, cut16);
+
+  const fixedWeather = makeSprite({
+    name: 'ef_snow01',
+    order: 0,
+    layer: 10,
+    frames: [],
+    weather: {mode: 1, params: {0: 5, 1: 0, 2: 15, 6: 11000}, started: 100},
+  });
+  const rangeWeather = makeSprite({
+    name: 'ef_snow01',
+    order: 0,
+    layer: 230,
+    frames: [],
+    weather: {mode: 2, params: {0: 8, 1: 2, 2: 15, 3: 16}, started: 100},
+  });
+  const missingCutWeather = makeSprite({
+    name: 'ef_snow01',
+    order: 0,
+    layer: 230,
+    frames: [],
+    weather: {mode: 1, params: {0: 5, 1: 0, 2: 19}, started: 100},
+  });
+  const bg = makeSprite({name: 'bg01', order: 0, layer: 0});
+  const fg = makeSprite({name: 'chr01', order: 0, layer: 300});
+
+  assert.deepEqual(siglusWeatherRequiredCuts(fixedWeather.weather, 21), [15]);
+  assert.deepEqual(siglusWeatherRequiredCuts(rangeWeather.weather, 21), [15, 16]);
+  assert.equal(siglusWebGlWeatherCutGraphic(state, 'ef_snow01', 15), cut15);
+  assert.equal(siglusWeatherCutsAvailableFor(state, fixedWeather), true);
+  assert.equal(siglusWeatherCutsAvailableFor(state, rangeWeather), true);
+  assert.equal(siglusWeatherCutsAvailableFor(state, missingCutWeather), false);
+  // Without a live WebGL presenter, weather stays conservatively DOM-owned.
+  assert.equal(
+    siglusWeatherCutsAvailableFor({weatherCutCache: state.weatherCutCache}, fixedWeather),
+    false,
+  );
+
+  const partition = partitionSiglusHybridZOrder([bg, fixedWeather, rangeWeather, fg], (obj) =>
+    siglusIsGlOwnedForHybridBarrier(state, obj, obj.frames?.[obj.pattern]),
+  );
+  assert.equal(
+    partition.hasBarrier,
+    false,
+    'GPU-owned weather emitters never create a hybrid barrier',
+  );
+  assert.equal(partition.barrier, undefined);
+  assert.equal(partition.glAtOrAboveBarrier.length, 0);
 });

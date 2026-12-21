@@ -80,6 +80,9 @@ export interface SiglusDisplayDisposeState {
   compositeCacheBytes?: number;
   inFlightComposites?: Map<string, Promise<Graphic | undefined>>;
   numberGraphicCache?: Map<string, Graphic>;
+  numberCutCache?: Map<string, Graphic>;
+  weatherCutCache?: Map<string, Graphic>;
+  weatherCutCounts?: Map<string, number>;
   maskUrlCache?: Map<string, string>;
   maskWipeCache?: Map<string, unknown>;
   fanMaskUrls?: Map<number, string>;
@@ -203,6 +206,9 @@ export function siglusDisplayDispose(state: SiglusDisplayDisposeState): void {
   state.compositeCacheBytes = 0;
   state.inFlightComposites?.clear();
   state.numberGraphicCache?.clear();
+  state.numberCutCache?.clear();
+  state.weatherCutCache?.clear();
+  state.weatherCutCounts?.clear();
   state.maskUrlCache?.clear();
   state.maskWipeCache?.clear();
   state.fanMaskUrls?.clear();

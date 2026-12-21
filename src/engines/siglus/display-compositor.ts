@@ -51,10 +51,15 @@ import {
   type SiglusObjectMaskEntry,
 } from './display-masks.js';
 import {
+  siglusCacheNumberCut,
+  siglusCacheWeatherCut,
+  siglusGraphicCutCount,
   siglusNode,
+  siglusNumberRequiredCuts,
   siglusObjectGraphic,
   type SiglusDisplayGraphicsState,
 } from './display-graphics.js';
+import {siglusDisposeWeatherLayer, siglusWeatherRequiredCuts} from './weather.js';
 import {
   siglusApplyLeafOpacity,
   siglusApplyObjectClip,
@@ -169,6 +174,14 @@ export interface SiglusDisplayCompositorState {
   // keep working.
   tableColor?(index: number): string | undefined;
   fontFamily?(name?: string): string;
+  /** Resolved G00 cut counts (`name`) for weather range-mode clamping. */
+  weatherCutCounts?: Map<string, number>;
+  /** Small non-BG-evicted digit cuts (`name#cut`) for GPU-native number objects. */
+  numberCutCache?: Map<string, Graphic>;
+  /** Small non-BG-evicted weather particle cuts (`name#cut`) for GPU-native weather. */
+  weatherCutCache?: Map<string, Graphic>;
+  graphicCache?: Map<string, {graphic: Graphic; bytes: number; cuts: number}>;
+  graphicCutCount?(name: string): Promise<number>;
   objectGraphic?(
     name: string,
     pattern: number,
@@ -358,10 +371,7 @@ function objectGanLayerOf(
     : siglusObjectGanLayer(state as unknown as SiglusDisplayStageState, object);
 }
 
-function compositorClockNow(
-  state: SiglusDisplayCompositorState,
-  systemLayer = false,
-): number {
+function compositorClockNow(state: SiglusDisplayCompositorState, systemLayer = false): number {
   return siglusClockNow(state as unknown as SiglusClockState, systemLayer);
 }
 
@@ -934,6 +944,85 @@ export async function siglusPreloadObjectGraphics(
             if (p !== object.pattern) queueFrame(object, p);
           }
         }
+      } else if (object.number && object.name && siglusWebGlDomSkipLive(state)) {
+        const lower = object.name.toLowerCase();
+        const cuts = siglusNumberRequiredCuts(object.number);
+        for (const cut of cuts) {
+          const key = `${lower}#${cut}`;
+          const existing = state.graphicCache?.get(key)?.graphic ?? state.numberCutCache?.get(key);
+          if (existing) {
+            siglusCacheNumberCut(
+              state as unknown as SiglusDisplayGraphicsState,
+              object.name,
+              cut,
+              existing,
+            );
+            continue;
+          }
+          jobs.push(
+            objectGraphicOf(state, object.name, cut)
+              .then((graphic) => {
+                if (graphic) {
+                  siglusCacheNumberCut(
+                    state as unknown as SiglusDisplayGraphicsState,
+                    object.name,
+                    cut,
+                    graphic,
+                  );
+                }
+              })
+              .catch(() => {}),
+          );
+        }
+      } else if (
+        object.weather &&
+        (object.weather.mode === 1 || object.weather.mode === 2) &&
+        object.name &&
+        (object.weather.params?.[0] ?? 0) > 0 &&
+        siglusWebGlDomSkipLive(state)
+      ) {
+        const weather = object.weather;
+        const name = object.name;
+        const lower = name.toLowerCase();
+        const needsCount =
+          (weather.params[1] === 1 && (weather.params[4] ?? 0) > 0) || weather.params[1] === 2;
+        const loadWeatherCuts = async () => {
+          let cutCount = state.weatherCutCounts?.get(lower);
+          if (needsCount && cutCount === undefined) {
+            const cutCountFn = methodOf(state, 'graphicCutCount');
+            cutCount = cutCountFn
+              ? await cutCountFn.call(state, name)
+              : await siglusGraphicCutCount(state as unknown as SiglusDisplayGraphicsState, name);
+            (state.weatherCutCounts ??= new Map()).set(lower, cutCount);
+          }
+          const cuts = siglusWeatherRequiredCuts(weather, cutCount);
+          await Promise.all(
+            cuts.map(async (cut) => {
+              const key = `${lower}#${cut}`;
+              const existing =
+                state.graphicCache?.get(key)?.graphic ?? state.weatherCutCache?.get(key);
+              if (existing) {
+                siglusCacheWeatherCut(
+                  state as unknown as SiglusDisplayGraphicsState,
+                  name,
+                  cut,
+                  existing,
+                );
+                return;
+              }
+              const graphic = await objectGraphicOf(state, name, cut);
+              if (graphic) {
+                siglusCacheWeatherCut(
+                  state as unknown as SiglusDisplayGraphicsState,
+                  name,
+                  cut,
+                  graphic,
+                );
+              }
+            }),
+          );
+        };
+        jobs.push(loadWeatherCuts().catch(() => {}));
       }
       if (object.children) visit(object.children.values());
     }
@@ -1074,15 +1163,15 @@ export async function siglusAppendObjects(
           : undefined;
       const textWebglOwned = Boolean(
         textGraphic &&
-          siglusIsWebGlOwnedSprite(
-            object,
-            textGraphic,
-            underTransformedParent,
-            object.tonecurveNo === undefined || object.tonecurveNo < 0
-              ? true
-              : state.toneCurves?.has(object.tonecurveNo) === true,
-            siglusWebGlLiveAssetsFor(state, object),
-          ),
+        siglusIsWebGlOwnedSprite(
+          object,
+          textGraphic,
+          underTransformedParent,
+          object.tonecurveNo === undefined || object.tonecurveNo < 0
+            ? true
+            : state.toneCurves?.has(object.tonecurveNo) === true,
+          siglusWebGlLiveAssetsFor(state, object),
+        ),
       );
       if (textWebglOwned && textGraphic) {
         ensureClip();
@@ -1241,24 +1330,70 @@ export async function siglusAppendObjects(
     }
     if (object.weather && object.weather.mode > 0) {
       ensureClip();
-      const layer = await weatherLayerOf(state, object);
-      if (layer && state.webglPresenter && object.name) {
-        layer.dataset.siglusWebglSprite = object.name;
-      }
-      if (layer) {
-        applyLeafOpacityOf(state, layer, object, animate, parentOpacity, systemLayer);
-        const weatherBlendTarget = clip && !object.children ? clip.viewport : layer;
-        if (object.blend === 1) weatherBlendTarget.style.mixBlendMode = 'plus-lighter';
-        if (object.blend === 2) {
-          weatherBlendTarget.style.mixBlendMode = 'multiply';
-          layer.style.filter = siglusReverseSubtractFilterUrl(
-            state as unknown as SiglusDisplayMaskState,
-          );
+      const weatherWebglOwned = Boolean(
+        layerScope === 'stage' &&
+        siglusWebGlDomSkipLive(state) &&
+        !hybridFallbackSet?.has(object) &&
+        siglusIsWebGlOwnedSprite(
+          object,
+          undefined,
+          underTransformedParent,
+          object.tonecurveNo === undefined || object.tonecurveNo < 0
+            ? true
+            : state.toneCurves?.has(object.tonecurveNo) === true,
+          siglusWebGlLiveAssetsFor(state, object),
+        ),
+      );
+      if (weatherWebglOwned && object.name) {
+        const placeholder = document.createElement('div');
+        placeholder.dataset.siglusWebglSprite = object.name;
+        placeholder.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+        const weatherObj = object;
+        siglusRegisterWebGlSkippedGraphic(
+          placeholder,
+          {
+            image: placeholder as unknown as HTMLCanvasElement,
+            width: 1,
+            height: 1,
+            x: 0,
+            y: 0,
+            centerX: 0,
+            centerY: 0,
+          },
+          () => {
+            placeholder.dataset.siglusWebglCustomRestore = '1';
+            void weatherLayerOf(state, weatherObj).then((restored) => {
+              if (!restored) return;
+              if (placeholder.isConnected) placeholder.append(restored);
+              else siglusDisposeWeatherLayer(restored);
+            });
+          },
+        );
+        applyLeafOpacityOf(state, placeholder, object, animate, parentOpacity, systemLayer);
+        tagStageSlot(clip?.viewport ?? placeholder, object);
+        state.webglDomSkipped = true;
+        state.webglDomSkippedCount = (state.webglDomSkippedCount ?? 0) + 1;
+        targetParent.append(placeholder);
+      } else {
+        const layer = await weatherLayerOf(state, object);
+        if (layer && state.webglPresenter && object.name) {
+          layer.dataset.siglusWebglSprite = object.name;
         }
-        if (object.blend === 3) weatherBlendTarget.style.mixBlendMode = 'multiply';
-        if (object.blend === 4) weatherBlendTarget.style.mixBlendMode = 'screen';
-        tagStageSlot(clip?.viewport ?? layer, object);
-        targetParent.append(layer);
+        if (layer) {
+          applyLeafOpacityOf(state, layer, object, animate, parentOpacity, systemLayer);
+          const weatherBlendTarget = clip && !object.children ? clip.viewport : layer;
+          if (object.blend === 1) weatherBlendTarget.style.mixBlendMode = 'plus-lighter';
+          if (object.blend === 2) {
+            weatherBlendTarget.style.mixBlendMode = 'multiply';
+            layer.style.filter = siglusReverseSubtractFilterUrl(
+              state as unknown as SiglusDisplayMaskState,
+            );
+          }
+          if (object.blend === 3) weatherBlendTarget.style.mixBlendMode = 'multiply';
+          if (object.blend === 4) weatherBlendTarget.style.mixBlendMode = 'screen';
+          tagStageSlot(clip?.viewport ?? layer, object);
+          targetParent.append(layer);
+        }
       }
       if (object.children)
         await appendChildrenOf(
@@ -1674,13 +1809,7 @@ export async function siglusAppendObjects(
     }
     const placement = computeObjectPlacement(object, frame);
     element.style.cssText = `position:absolute;left:${placement.placedX}px;top:${placement.placedY}px;width:${frame.width}px;height:${frame.height}px;border:0;padding:0;background:none;pointer-events:none`;
-    applyObjectScaleOf(
-      state,
-      element,
-      object,
-      [placement.pivotX, placement.pivotY],
-      systemLayer,
-    );
+    applyObjectScaleOf(state, element, object, [placement.pivotX, placement.pivotY], systemLayer);
     if (object.name) content.dataset.siglusObject = object.name;
     tagStageSlot(clip?.viewport ?? element, object);
     const blendTarget = clip && !object.children ? clip.viewport : element;

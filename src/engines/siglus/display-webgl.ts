@@ -156,6 +156,8 @@ export {
   siglusNumberGlyphLayout,
   siglusNumberGlyphsAvailableFor,
   siglusWebGlNumberGlyphLayout,
+  siglusWeatherCutsAvailableFor,
+  siglusWebGlWeatherCutGraphic,
   siglusWebGlRectMarkerToken,
   siglusObjectIsTransformedParent,
   siglusStageObjectHasVisualContent,

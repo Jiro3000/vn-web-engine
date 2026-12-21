@@ -200,6 +200,37 @@ function weatherCut(p: Params, t: number, seed: number) {
   }
 }
 
+/**
+ * Returns the exact G00 cut indices a weather emitter can sample
+ * (mirroring `renderWeather` / native 0x605f80). When `cutCount` is
+ * supplied for range modes (`p[1] === 1` with positive period or
+ * `p[1] === 2`), the upper bound is clamped to `cutCount - 1`.
+ */
+export function siglusWeatherRequiredCuts(
+  weather: Pick<Weather, 'mode' | 'params'>,
+  cutCount?: number,
+): number[] {
+  if (weather.mode !== 1 && weather.mode !== 2) return [];
+  const p = weather.params ?? {};
+  const count = p[0] ?? 0;
+  if (!Number.isFinite(count) || Math.trunc(count) <= 0) return [];
+  let first = weatherCut(p, 0, 0);
+  let last = first;
+  if ((p[1] === 1 && (p[4] ?? 0) > 0) || p[1] === 2) {
+    first = Math.max(0, Math.min(p[2] ?? 0, p[3] ?? 0));
+    const rawLast = Math.max(p[2] ?? 0, p[3] ?? 0);
+    last =
+      cutCount !== undefined && Number.isFinite(cutCount)
+        ? Math.min(Math.trunc(cutCount) - 1, rawLast)
+        : Math.min(first + 64, rawLast);
+  }
+  const cuts: number[] = [];
+  for (let cut = Math.max(first, 0); cut <= last; cut++) {
+    cuts.push(cut);
+  }
+  return cuts;
+}
+
 export async function renderWeather(
   host: Host,
   name: string,
