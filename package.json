@@ -33,6 +33,7 @@
     "build:lua51": "node tools/build-lua51.mjs",
     "verify:artemis": "npm run build:runtime && node tools/verify-artemis.mjs",
     "probe:artemis": "npm run build:runtime && node tools/probe-artemis.mjs",
+    "verify:siglus-saves": "npm run build:runtime && node tools/siglus-save-equivalence-fuzzer.mjs --strict --save-at 37 --advance 13",
     "verify:siglus-motion": "npm run build && node tools/siglus-motion-oracle.mjs"
   },
   "devDependencies": {

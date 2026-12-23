@@ -2,6 +2,7 @@ import {IndexedDbStore} from '../../platform/store.js';
 import {
   siglusGameNow,
   siglusRealNow,
+  siglusScheduleClockDeadline,
   siglusSubscribeFrame,
   type SiglusClockState,
 } from './clock.js';
@@ -495,6 +496,7 @@ export {
 import {
   siglusCaptureSave,
   siglusFlushReadFlags,
+  siglusReadLocalFlags,
   siglusLoadSave,
   siglusOpenSaveStore,
   siglusPersistGalleryFlags,
@@ -1341,18 +1343,7 @@ export class SiglusPlayer {
         this.movieError = new Error('Siglus movie ' + name + ': ' + reason);
       },
     });
-    const read = localStorage.getItem(game.saveKey + ':read');
-    if (read)
-      for (const [scene, flags] of JSON.parse(read) as [string, number[]][])
-        this.readFlags.set(scene, new Set(flags));
-    const system = localStorage.getItem(game.saveKey + ':system');
-    if (system)
-      for (const [index, value] of JSON.parse(system) as [number, number][])
-        this.system.set(index, value);
-    const gallery = localStorage.getItem(game.saveKey + ':gallery');
-    if (gallery)
-      for (const [index, value] of JSON.parse(gallery) as [number, number][])
-        this.galleryFlags.set(index, value);
+    siglusReadLocalFlags(game.saveKey, this.readFlags, this.system, this.galleryFlags);
     const bgmtable = localStorage.getItem(game.saveKey + ':bgmtable');
     if (bgmtable) {
       try {
@@ -1775,7 +1766,12 @@ export class SiglusPlayer {
     siglusFlushReadFlags(this as unknown as SiglusSaveRestoreState);
   }
 
-  private delay(time?: number, skippable = false, skipImmediately = true): Promise<number> {
+  private delay(
+    time?: number,
+    skippable = false,
+    skipImmediately = true,
+    gameTime = false,
+  ): Promise<number> {
     const signal = this.controller.signal;
     signal.throwIfAborted();
     if (skipImmediately && skippable && this.skipping) return Promise.resolve(1);
@@ -1794,7 +1790,11 @@ export class SiglusPlayer {
       };
       signal.addEventListener('abort', cancel, {once: true});
       if (skippable) this.wait = finish;
-      if (time !== undefined) cancelTimer = scheduleFrameDeadline(time, () => finish(0));
+      if (time !== undefined) {
+        cancelTimer = gameTime
+          ? siglusScheduleClockDeadline(this as unknown as SiglusClockState, time, () => finish(0))
+          : scheduleFrameDeadline(time, () => finish(0));
+      }
     });
   }
 

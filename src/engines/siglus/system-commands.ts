@@ -1,5 +1,5 @@
 import type {IndexedDbStore} from '../../platform/store.js';
-import {siglusGameNow, type SiglusClockState} from './clock.js';
+import {siglusGameNow, siglusRealNow, type SiglusClockState} from './clock.js';
 import type {WindowsMessageBoxHost} from '../../platform/windows-message-box.js';
 import type {BrowserFullscreenMoviePlayer} from '../../video/fullscreen-movie.js';
 import {playSiglusBgm} from './audio-dispatch.js';
@@ -852,11 +852,22 @@ export async function siglusTimewaitCommand(
   // before a newly created sprite is displayed. Nested waits must not reenter.
   if (ms > 0 && state.needsFrameTick && !state.skipping && state.tickFrameActions && state.delay) {
     const clockHost = state as unknown as SiglusClockState;
-    const deadline = siglusGameNow(clockHost) + ms;
+    // A script-owned stop (64.66) freezes stage actions but the VM must
+    // still reach its own resume command. External modal pauses freeze waits.
+    let remaining = ms;
+    let lastReal = siglusRealNow(clockHost);
+    let lastGame = siglusGameNow(clockHost);
+    const accountTime = (): void => {
+      const real = siglusRealNow(clockHost);
+      const game = siglusGameNow(clockHost);
+      remaining -= Math.max(0, state.timeStopped ? real - lastReal : game - lastGame);
+      lastGame = game;
+      lastReal = real;
+    };
     do {
       await state.tickFrameActions();
       await state.renderObjects?.();
-      const remaining = deadline - siglusGameNow(clockHost);
+      accountTime();
       if (remaining <= 0 || state.skipping) {
         if (state.skipping) await flushSkippedFrameTicks();
         return Number(skippable && state.skipping);
@@ -869,7 +880,8 @@ export async function siglusTimewaitCommand(
         await flushSkippedFrameTicks();
         return result;
       }
-    } while (siglusGameNow(clockHost) < deadline);
+      accountTime();
+    } while (remaining > 0);
     return 0;
   }
   if (state.objectsDirty && typeof state.renderObjects === 'function') await state.renderObjects();

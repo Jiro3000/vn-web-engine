@@ -368,6 +368,7 @@ export interface SiglusSaveRestoreState {
   quickSaves: Map<number, PlayerSave>;
   endSaves: Map<number, PlayerSave>;
   saveStore?: IndexedDbStore;
+  unreadableSlots?: Set<string>;
   savePoint?: PlayerSave;
   saveTitle: string;
   stageProperties: Map<string, Value>;
@@ -740,6 +741,35 @@ export function siglusPersistOptions(state: SiglusSaveRestoreState): void {
   );
 }
 
+/** A corrupt auxiliary record must not prevent opening the slot database. */
+export function siglusReadLocalFlags(
+  saveKey: string,
+  read: Map<string, Set<number>>,
+  system: Map<number, number>,
+  gallery: Map<number, number>,
+): void {
+  for (const suffix of ['read', 'system', 'gallery']) {
+    try {
+      const raw = localStorage.getItem(saveKey + ':' + suffix);
+      if (raw === null) continue;
+      const rows: unknown = JSON.parse(raw);
+      if (!Array.isArray(rows)) throw new Error('Invalid flag table');
+      for (const pair of rows) {
+        if (!Array.isArray(pair)) continue;
+        const [key, value] = pair;
+        if (suffix === 'read') {
+          if (typeof key === 'string' && Array.isArray(value) && value.every(Number.isInteger))
+            read.set(key, new Set(value));
+        } else if (Number.isInteger(key) && Number.isFinite(value)) {
+          (suffix === 'system' ? system : gallery).set(key, value);
+        }
+      }
+    } catch {
+      console.warn('Could not read Siglus flags', suffix);
+    }
+  }
+}
+
 export function siglusScheduleReadFlagsFlush(state: SiglusSaveRestoreState): void {
   state.readFlagsDirty = true;
   if (state.readFlagsTimer !== undefined) return;
@@ -755,11 +785,16 @@ export function siglusFlushReadFlags(state: SiglusSaveRestoreState): void {
     state.readFlagsTimer = undefined;
   }
   if (!state.readFlagsDirty) return;
-  state.readFlagsDirty = false;
-  localStorage.setItem(
-    state.game.saveKey + ':read',
-    JSON.stringify(Array.from(state.readFlags, ([scene, flags]) => [scene, [...flags]])),
-  );
+  try {
+    localStorage.setItem(
+      state.game.saveKey + ':read',
+      JSON.stringify(Array.from(state.readFlags, ([scene, flags]) => [scene, [...flags]])),
+    );
+    state.readFlagsDirty = false;
+  } catch (error) {
+    // Retain the dirty bit for the next page or disposal. Never spin on a full store.
+    console.warn('Could not save Siglus read flags', error);
+  }
 }
 
 export function siglusCaptureSave(
@@ -1083,6 +1118,24 @@ export function siglusCaptureSave(
   };
 }
 
+// Validate the envelope before exposing a slot to menu code. Unknown versions
+// must survive older players opening the same IndexedDB database.
+function isSiglusSlot(value: unknown): value is PlayerSave {
+  if (!value || typeof value !== 'object') return false;
+  const slot = value as Partial<PlayerSave>;
+  return (
+    slot.version === 1 &&
+    !!slot.vm &&
+    typeof slot.vm === 'object' &&
+    !Array.isArray(slot.vm) &&
+    !!slot.message &&
+    typeof slot.message === 'object' &&
+    !Array.isArray(slot.message) &&
+    Array.isArray(slot.stage) &&
+    Array.isArray(slot.cast)
+  );
+}
+
 export async function siglusOpenSaveStore(state: SiglusSaveRestoreState): Promise<void> {
   const store = await IndexedDbStore.open([state.game.saveKey, 'slots']);
   if (state.controller.signal.aborted) {
@@ -1091,30 +1144,67 @@ export async function siglusOpenSaveStore(state: SiglusSaveRestoreState): Promis
   }
   state.saveStore = store;
   const {saveKey} = state.game;
-  const regular = localStorage.getItem(saveKey + ':saves');
-  const quick = localStorage.getItem(saveKey + ':quick-saves');
-  const legacy = localStorage.getItem(saveKey + ':slot');
   const encoder = new TextEncoder();
-  if (regular !== null || quick !== null || legacy !== null) {
-    await store.update((records) => {
-      if (records.has('migrated')) return;
-      for (const [prefix, stored] of [
-        ['saves', regular],
-        ['quick-saves', quick],
-      ] as const) {
-        const slots: [number, PlayerSave][] = stored
-          ? JSON.parse(stored)
-          : prefix === 'saves' && regular === null && legacy
-            ? [[0, JSON.parse(legacy)]]
-            : [];
-        for (const [index, save] of slots)
-          if (save.version === 1)
-            records.set(prefix + ':' + index, encoder.encode(JSON.stringify(save)));
+  const legacySlots = new Map<string, Uint8Array>();
+  const migratedKeys: string[] = [];
+  for (const suffix of ['saves', 'quick-saves', 'slot']) {
+    const key = saveKey + ':' + suffix;
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null) continue;
+      const parsed: unknown = JSON.parse(raw);
+      const entries = suffix === 'slot' ? [[0, parsed]] : parsed;
+      if (!Array.isArray(entries)) throw new Error('Invalid legacy slot list');
+      let complete = true;
+      for (const pair of entries) {
+        if (
+          !Array.isArray(pair) ||
+          !Number.isSafeInteger(pair[0]) ||
+          pair[0] < 0 ||
+          !isSiglusSlot(pair[1])
+        ) {
+          complete = false;
+          continue;
+        }
+        const record = (suffix === 'quick-saves' ? 'quick-saves:' : 'saves:') + pair[0];
+        if (!legacySlots.has(record))
+          legacySlots.set(record, encoder.encode(JSON.stringify(pair[1])));
+        else complete = false;
       }
-      records.set('migrated', new Uint8Array());
-    });
-    for (const suffix of [':saves', ':quick-saves', ':slot'])
-      localStorage.removeItem(saveKey + suffix);
+      if (complete) migratedKeys.push(key);
+      else console.warn('Retained incomplete Siglus save data', suffix);
+    } catch (error) {
+      console.warn('Could not read legacy Siglus save data', suffix, error);
+    }
+  }
+  if (legacySlots.size || migratedKeys.length) {
+    // Never replace a newer slot with a legacy copy. Retain the original
+    // whenever any record could not be migrated or the transaction failed.
+    let complete = true;
+    try {
+      await store.update((records) => {
+        if (records.has('migrated')) {
+          complete = false;
+          return;
+        }
+        for (const [key, bytes] of legacySlots) {
+          if (records.has(key)) complete = false;
+          else records.set(key, bytes);
+        }
+        records.set('migrated', new Uint8Array());
+      });
+    } catch (error) {
+      complete = false;
+      console.warn('Could not migrate Siglus slots, keeping legacy data for retry', error);
+    }
+    if (complete)
+      for (const key of migratedKeys) {
+        try {
+          localStorage.removeItem(key);
+        } catch (error) {
+          console.warn('Could not remove migrated Siglus save data', error);
+        }
+      }
   }
   siglusReadSaveSlots(state, await store.snapshot());
 }
@@ -1124,12 +1214,13 @@ export function siglusReadSaveSlots(
   state: SiglusSaveRestoreState,
   records: ReadonlyMap<string, Uint8Array>,
 ): void {
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder('utf-8', {fatal: true});
   for (const [key, value] of records) {
     const match = /^(saves|quick-saves|end-saves):(\d+)$/.exec(key);
     if (!match) continue;
-    const save: PlayerSave = JSON.parse(decoder.decode(value));
-    if (save.version === 1) {
+    try {
+      const save: unknown = JSON.parse(decoder.decode(value));
+      if (!isSiglusSlot(save)) throw new Error('Invalid or unsupported Siglus save');
       const target =
         match[1] === 'saves'
           ? state.saves
@@ -1137,6 +1228,10 @@ export function siglusReadSaveSlots(
             ? state.quickSaves
             : state.endSaves;
       target.set(Number(match[2]), save);
+      state.unreadableSlots?.delete(key);
+    } catch {
+      (state.unreadableSlots ??= new Set()).add(key);
+      console.warn('Skipping unreadable Siglus slot', key);
     }
   }
 }
@@ -1167,10 +1262,18 @@ export async function siglusUpdateSlots(
   });
   await state.saveStore!.update((records) => {
     for (const [key, value] of stored) {
+      // An unreadable slot looks empty to the script. Preserve its original
+      // bytes atomically even when an automatic quicksave reuses the index.
+      if (state.unreadableSlots?.has(key) && records.has(key)) {
+        let index = 0;
+        while (records.has(`recovery:${key}:${index}`)) index++;
+        records.set(`recovery:${key}:${index}`, records.get(key)!);
+      }
       if (value) records.set(key, value);
       else records.delete(key);
     }
   });
+  for (const [key] of stored) state.unreadableSlots?.delete(key);
   for (const [slots, slot, save] of changes) {
     if (save) slots.set(slot, save);
     else slots.delete(slot);

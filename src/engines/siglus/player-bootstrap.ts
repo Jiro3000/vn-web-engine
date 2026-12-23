@@ -1,5 +1,4 @@
 import {BlobSource, type ByteSource} from '../../core/source.js';
-import {scheduleFrameDeadline} from '../../core/frame-deadline.js';
 import {
   siglusGameNow,
   siglusRealNow,
@@ -191,7 +190,12 @@ export interface SiglusPlayerBootstrapState {
     action: SiglusFrameAction,
     readSkipping: boolean,
   ) => 'hidden' | 'disabled' | 'enabled';
-  delay?: (time?: number, skippable?: boolean, skipImmediately?: boolean) => Promise<number>;
+  delay?: (
+    time?: number,
+    skippable?: boolean,
+    skipImmediately?: boolean,
+    gameTime?: boolean,
+  ) => Promise<number>;
 }
 
 function hasFunction(state: SiglusPlayerBootstrapState, key: string): boolean {
@@ -227,16 +231,15 @@ function sampleJoypadOf(state: SiglusPlayerBootstrapState): void {
   state.joypad?.sample(gamepad);
 }
 
-function delayOf(
+function revealDelay(
   state: SiglusPlayerBootstrapState,
-  time?: number,
-  skippable = false,
-  skipImmediately = true,
+  time: number,
+  realTime: boolean,
 ): Promise<number> {
-  if (hasFunction(state, 'delay')) return state.delay!(time, skippable, skipImmediately);
+  if (hasFunction(state, 'delay')) return state.delay!(time, true, true, !realTime);
   const signal = state.controller.signal;
   signal.throwIfAborted();
-  if (skipImmediately && skippable && skippingOf(state)) return Promise.resolve(1);
+  if (skippingOf(state)) return Promise.resolve(1);
   return new Promise((resolve, reject) => {
     let cancelTimer: (() => void) | undefined;
     const finish = (value: number): void => {
@@ -251,8 +254,13 @@ function delayOf(
       reject(signal.reason);
     };
     signal.addEventListener('abort', cancel, {once: true});
-    if (skippable) state.wait = finish;
-    if (time !== undefined) cancelTimer = scheduleFrameDeadline(time, () => finish(0));
+    state.wait = finish;
+    cancelTimer = siglusScheduleClockDeadline(
+      state as unknown as SiglusClockState,
+      time,
+      () => finish(0),
+      realTime,
+    );
   });
 }
 
@@ -461,7 +469,11 @@ export async function siglusRevealRun(
   const first = characters.length > 0 && !state.display.hasPendingRuby ? characters[0]! : '';
   const run = state.display.appendRun(first);
   const clockHost = state as unknown as SiglusClockState;
-  const started = siglusGameNow(clockHost);
+  // A script can stop the scene and still print menu text. Only that
+  // script-owned stop uses real time. A history overlay freezes a live line.
+  const realTime = Boolean(state.timeStopped);
+  const now = () => (realTime ? siglusRealNow(clockHost) : siglusGameNow(clockHost));
+  const started = now();
   let visible = first && !run.ruby ? 1 : 0;
   const trackMessageFrame = !asyncMode && state.messageButtonsEnabled;
   state.printing = true;
@@ -482,11 +494,7 @@ export async function siglusRevealRun(
         return;
       }
       const next = run.ruby ? characters.length : visible + 1;
-      const remaining = siglusRevealRemainingMs(
-        run.ruby ? 1 : visible,
-        speed,
-        siglusGameNow(clockHost) - started,
-      );
+      const remaining = siglusRevealRemainingMs(run.ruby ? 1 : visible, speed, now() - started);
       if (asyncMode) {
         const skipped = await new Promise<boolean>((resolve, reject) => {
           const signal = state.controller.signal;
@@ -509,24 +517,26 @@ export async function siglusRevealRun(
           };
           signal.addEventListener('abort', onAbort, {once: true});
           state.finishAsyncReveal = wake;
-          cancelTimer = siglusScheduleClockDeadline(clockHost, remaining, () => done(false), false);
+          cancelTimer = siglusScheduleClockDeadline(
+            clockHost,
+            remaining,
+            () => done(false),
+            realTime,
+          );
         });
         if (skipped) {
           state.revealWholePage = true;
           run.reveal(value);
           return;
         }
-      } else if (await delayOf(state, remaining, true)) {
+      } else if (await revealDelay(state, remaining, realTime)) {
         state.revealWholePage = true;
         run.reveal(value);
         return;
       }
       visible = Math.min(
         characters.length,
-        Math.max(
-          next,
-          siglusRevealVisibleCount(siglusGameNow(clockHost) - started, speed, characters.length),
-        ),
+        Math.max(next, siglusRevealVisibleCount(now() - started, speed, characters.length)),
       );
       run.reveal(visible === characters.length ? value : characters.slice(0, visible).join(''));
     }

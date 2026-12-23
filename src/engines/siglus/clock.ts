@@ -577,11 +577,13 @@ export function siglusScheduleClockDeadline(
       timer = undefined;
       if (done) return;
       const remaining = deadline - readNow();
-      if (remaining <= 0) {
+      if (!realTime && siglusIsClockPaused(host)) {
+        // A zero or already-due timer must not reveal text behind a modal.
+        armTimer(Math.min(50, Math.max(16, remaining)));
+      } else if (remaining <= 0) {
         finish();
       } else {
-        // Stage clock was paused (or timer fired early): poll gently until unpaused.
-        armTimer(siglusIsClockPaused(host) && !realTime ? Math.min(50, Math.max(16, remaining)) : remaining);
+        armTimer(remaining);
       }
     }, waitMs);
   };

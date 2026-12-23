@@ -371,3 +371,48 @@ describe('siglus-motion-oracle', () => {
     assert.throws(() => parseMotionOracleArgs(['--unknown']));
   });
 });
+
+describe('Siglus motion measurement completeness', () => {
+  it('distinguishes an active stall from a pause, delay or too short an observation', () => {
+    const check = (samples, extra = {}) =>
+      evaluateMotionTrajectory(
+        makeCleanReport({
+          animTracks: [{duration: 500, fresh: true, samples, ...extra}],
+        }),
+      );
+    const still = [0, 100, 200, 300, 400, 500].map((t) => ({t, elapsed: 0}));
+    const frozen = check(still);
+    assert.equal(frozen.ok, false);
+    assert.equal(frozen.summary.checkedAnims, 1);
+    assert.ok(frozen.violations.some((v) => v.rule === 'anim-trajectory'));
+    assert.equal(check(still.map((s) => ({...s, paused: true}))).ok, true);
+    assert.equal(check(still.map((s) => ({...s, elapsed: -10}))).ok, true);
+    assert.equal(check(still.slice(0, 1)).summary.insufficientAnims, 1);
+    assert.equal(check(still.slice(0, 1), {longestStallMs: 200}).ok, false);
+    assert.equal(check(still.map((s) => ({...s, elapsed: s.t}))).ok, true);
+  });
+
+  it('requires valid measurements for all requested speed profiles', () => {
+    for (const name of ['slow', 'fast', 'instant']) {
+      for (const invalid of [null, {skipped: true}, {ruby: true}, {charCount: 20, revealMs: NaN}]) {
+        const report = makeCleanReport();
+        report.textSpeedTest[name] = invalid;
+        const result = evaluateMotionTrajectory(report);
+        assert.equal(result.ok, false);
+        assert.equal(result.summary.textSpeedChecked, false);
+        assert.ok(
+          result.violations.some(
+            (v) => v.rule === 'text-speed-monotonic' && v.message.includes(name),
+          ),
+        );
+      }
+    }
+    const report = makeCleanReport();
+    const fast = report.textSpeedTest.fast;
+    report.textSpeedTest = {fast, requireMeasurements: true};
+    assert.equal(evaluateMotionTrajectory(report).ok, false);
+    report.textSpeedTest.requireMeasurements = false;
+    assert.equal(evaluateMotionTrajectory(report).ok, true);
+    assert.equal(evaluateMotionTrajectory(report).summary.textSpeedChecked, false);
+  });
+});

@@ -38,6 +38,7 @@ export const DEFAULT_MOTION_THRESHOLDS = Object.freeze({
   minWipeFramesBase: 3,
   wipeFramesDivisorMs: 60,
   minAnimDurationMs: 200,
+  maxAnimStallMs: 150,
   maxAnimInitialProgressRatio: 0.85,
   minPostPauseOffsetRatio: 0.8,
   minSlowTextDurationMs: 150,
@@ -179,6 +180,7 @@ export function evaluateMotionTrajectory(report, rawThresholds = {}) {
   // 5. Multi-frame animation trajectory monotonicity & non-snap
   const animTracks = Array.isArray(report?.animTracks) ? report.animTracks : [];
   let checkedAnims = 0;
+  let insufficientAnims = 0;
   let postPauseCheckedAnims = 0;
 
   for (const a of animTracks) {
@@ -187,9 +189,6 @@ export function evaluateMotionTrajectory(report, rawThresholds = {}) {
     if (duration < t.minAnimDurationMs) continue;
     // Only judge tracks freshly started during the observed phase unless marked fresh
     if (a.fresh === false) continue;
-
-    checkedAnims++;
-    if (a.afterPause) postPauseCheckedAnims++;
 
     const samples = Array.isArray(a.samples) ? a.samples : [];
     const initialElapsed =
@@ -225,6 +224,41 @@ export function evaluateMotionTrajectory(report, rawThresholds = {}) {
         },
       );
     }
+
+    // Compare against the independent observation clock. A delayed start,
+    // a completed track or a modal freeze is not an animation stall.
+    let anchor;
+    let stallMs = numOr(a.longestStallMs);
+    let progress = false;
+    for (const sample of samples) {
+      if (
+        sample.paused ||
+        !Number.isFinite(sample.t) ||
+        !Number.isFinite(sample.elapsed) ||
+        sample.elapsed < 0 ||
+        sample.elapsed >= duration
+      ) {
+        anchor = undefined;
+        continue;
+      }
+      if (!anchor || sample.elapsed !== anchor.elapsed) {
+        if (anchor && sample.elapsed > anchor.elapsed && sample.t > anchor.t) progress = true;
+        anchor = sample;
+      } else {
+        stallMs = Math.max(stallMs, sample.t - anchor.t);
+      }
+    }
+    if (stallMs >= t.maxAnimStallMs) {
+      addViolation(
+        'anim-trajectory',
+        `Animation '${a.name ?? '?'}.${a.channel ?? '?'}' stalled for ${stallMs}ms`,
+        {duration, stallMs},
+      );
+    }
+    if (progress || stallMs >= t.maxAnimStallMs || snappedAtStart) {
+      checkedAnims++;
+      if (a.afterPause) postPauseCheckedAnims++;
+    } else insufficientAnims++;
 
     if (samples.length >= 2) {
       let backwards = false;
@@ -275,24 +309,21 @@ export function evaluateMotionTrajectory(report, rawThresholds = {}) {
   let textSpeedChecked = false;
   if (textTest && !textTest.skipped) {
     const {slow, fast, instant} = textTest;
-    const validSlow =
-      slow &&
-      !slow.skipped &&
-      !slow.scriptOverride &&
-      numOr(slow.charCount, 0) >= t.minTextRunChars;
-    const validFast =
-      fast &&
-      !fast.skipped &&
-      !fast.scriptOverride &&
-      numOr(fast.charCount, 0) >= t.minTextRunChars;
-    const validInstant =
-      instant &&
-      !instant.skipped &&
-      !instant.scriptOverride &&
-      numOr(instant.charCount, 0) >= t.minTextRunChars;
+    const valid = (run) =>
+      run &&
+      !run.skipped &&
+      !run.scriptOverride &&
+      !run.ruby &&
+      Number.isFinite(run.revealMs) &&
+      run.revealMs >= 0 &&
+      numOr(run.charCount, 0) >= t.minTextRunChars;
+    const validSlow = valid(slow);
+    const validFast = valid(fast);
+    const validInstant = valid(instant);
+    const missing = ['slow', 'fast', 'instant'].filter((name) => !valid(textTest[name]));
+    textSpeedChecked = missing.length === 0;
 
     if (validSlow) {
-      textSpeedChecked = true;
       const slowMs = numOr(slow.revealMs, 0);
       const slowSamples = numOr(slow.partialSnapshots, 0);
       if (slowMs < t.minSlowTextDurationMs) {
@@ -327,7 +358,6 @@ export function evaluateMotionTrajectory(report, rawThresholds = {}) {
     }
 
     if (validInstant) {
-      textSpeedChecked = true;
       const instantMs = numOr(instant.revealMs, 0);
       if (instantMs >= t.maxInstantTextDurationMs) {
         addViolation(
@@ -338,11 +368,11 @@ export function evaluateMotionTrajectory(report, rawThresholds = {}) {
       }
     }
 
-    if (textTest.requireMeasurements !== false && !validSlow && !validFast && !validInstant) {
+    if (textTest.requireMeasurements !== false && missing.length) {
       addViolation(
         'text-speed-monotonic',
-        'Text speed test captured no valid dialogue measurements',
-        {textTest},
+        `Missing valid dialogue measurements for ${missing.join(', ')}`,
+        {missing},
       );
     }
   }
@@ -359,6 +389,7 @@ export function evaluateMotionTrajectory(report, rawThresholds = {}) {
       gpuWipes,
       postPauseAuthoredWipes,
       checkedAnims,
+      insufficientAnims,
       postPauseCheckedAnims,
       pauseDeltaMs: pauseTest
         ? typeof pauseTest.pauseDelta === 'number'
@@ -575,22 +606,25 @@ const IN_PAGE_HOOK_SCRIPT = `
       o.animTracks.set(key, track);
     }
     if (skipped) track.skipped = true;
-    if (track.samples.length < 16) {
-      const last = track.samples[track.samples.length - 1];
-      const roundedElapsed = Math.round(elapsed);
-      if (!last || Math.abs(last.elapsed - roundedElapsed) >= 1) {
-        track.samples.push({
-          t: Math.round(performance.now()),
-          elapsed: roundedElapsed,
-          ...(typeof rem === 'number' ? {rem: Math.round(rem)} : {}),
-        });
-      }
+    // Track stalls even after the bounded sample buffer fills. Subtract
+    // completed pauses and skip observations during the current pause.
+    const t = Math.round(performance.now() - pauseOffset);
+    const roundedElapsed = Math.round(elapsed);
+    if (track.lastElapsed !== roundedElapsed) {
+      track.changedAt = t;
+      track.lastElapsed = roundedElapsed;
+    } else if (elapsed >= 0 && elapsed < duration) {
+      track.longestStallMs = Math.max(track.longestStallMs ?? 0, t - track.changedAt);
     }
+    const sample = {t, elapsed: roundedElapsed,
+      ...(typeof rem === 'number' ? {rem: Math.round(rem)} : {})};
+    if (track.samples.length < 16) track.samples.push(sample);
+    else track.samples[15] = sample;
   };
 
   const sampleObjects = (p, d) => {
     const o = window.__oracle;
-    if (!o.recording) return;
+    if (!o.recording || d.webglPausedAt !== undefined) return;
     const list = p?.objects?.[0]?.values?.();
     if (!list) return;
     const now = d.presenterNow?.() ?? performance.now();
@@ -1368,7 +1402,7 @@ function formatGameSummary(result) {
     `[${status}] ${report.gameId} (${report.title})`,
     `  compositor: ${s.resolvedMode} presents=${s.presentCount} failures=${s.presentFailures} pageErrors=${s.pageErrors}`,
     `  wipes:      authored=${s.authoredWipes} gpu=${s.gpuWipes} postPause=${s.postPauseAuthoredWipes}`,
-    `  anims:      checked=${s.checkedAnims} postPause=${s.postPauseCheckedAnims} pauseDelta=${s.pauseDeltaMs}ms/${report.pauseTest?.pauseMs ?? 0}ms`,
+    `  anims:      checked=${s.checkedAnims} insufficient=${s.insufficientAnims} postPause=${s.postPauseCheckedAnims} pauseDelta=${s.pauseDeltaMs}ms/${report.pauseTest?.pauseMs ?? 0}ms`,
     `  textSpeed:  slow=${fmtRun(tt.slow)} fast=${fmtRun(tt.fast)} instant=${fmtRun(tt.instant)}`,
   ];
   for (const v of evaluation.violations) {

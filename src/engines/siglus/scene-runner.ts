@@ -68,7 +68,12 @@ import {
   type SyscomMenus,
 } from './syscom-state.js';
 import type {SiglusHistoryEntry} from './text-layout.js';
-import type {HistoryPoint, PlayerSave} from './save-restore.js';
+import {
+  siglusScheduleReadFlagsFlush,
+  type SiglusSaveRestoreState,
+  type HistoryPoint,
+  type PlayerSave,
+} from './save-restore.js';
 import type {Argument, SiglusLineAsset, SiglusVm, Value} from './vm.js';
 import {siglusWipeDuration, type SiglusWipePipelineState} from './wipe-pipeline.js';
 import type {RealCounter, SiglusWorld} from './world-state.js';
@@ -556,17 +561,7 @@ function scheduleReadFlagsFlushOf(state: SiglusSceneRunnerState): void {
     state.scheduleReadFlagsFlush!();
     return;
   }
-  state.readFlagsDirty = true;
-  if (state.readFlagsTimer !== undefined) return;
-  state.readFlagsTimer = setTimeout(() => {
-    state.readFlagsTimer = undefined;
-    if (!state.readFlagsDirty) return;
-    state.readFlagsDirty = false;
-    globalThis.localStorage?.setItem(
-      state.game.saveKey + ':read',
-      JSON.stringify(Array.from(state.readFlags, ([scene, flags]) => [scene, [...flags]])),
-    );
-  }, 1500);
+  siglusScheduleReadFlagsFlush(state as unknown as SiglusSaveRestoreState);
 }
 
 function saveAvailableOf(state: SiglusSceneRunnerState): boolean {
