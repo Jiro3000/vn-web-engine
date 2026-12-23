@@ -43,7 +43,7 @@ Zero setup. Visit the page and select your local game files, optionally install 
 | Giniro, Haruka                                         | SiglusEngine  | Title verified                              |
 | Hoshi Ori Yume Mirai - Perfect Edition                 | SiglusEngine  | Title verified                              |
 | Hoshi Ori Yume Mirai - Rikka to Anata                  | SiglusEngine  | Title verified                              |
-| [Summer Pockets Sunnyside Stories](docs/siglus/sunnyside.md) | SiglusEngine | Title, all 16 stories, epilogue and save/load verified headlessly |
+| [Summer Pockets Sunnyside Stories](docs/siglus/sunnyside.md) | SiglusEngine | All 16 stories, epilogue, save/load and persistent extras verified in Brave |
 | Tsuki no Kanata de Aimashou                            | SiglusEngine  | Title verified                              |
 | 月の彼方で逢いましょう SweetSummerRainbow              | SiglusEngine  | Title and openings of all four stories      |
 

@@ -7,7 +7,7 @@
  * hit-test, unhandled-opcode telemetry, and audio/video verification.
  *
  * Usage:
- *   node tools/siglus-audit.mjs <profile.json> [systems|movies|extras|crawl] [choicePick] [maxSeconds] [chaosEvery] [replay]
+ *   node tools/siglus-audit.mjs <profile.json> [systems|movies|extras|crawl|story] [choicePick] [maxSeconds] [chaosEvery] [replay]
  *
  * Environment:
  *   BROWSER_BIN   Path to Brave/Chrome binary (defaults to Brave on macOS, falls back to Chrome)
@@ -22,6 +22,7 @@
  *   SIGLUS_FRAME_BUDGET_MS  Require a renderer main-thread p95 below this budget in crawl mode
  */
 import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import fs from 'node:fs';
 import {mkdtemp, readdir, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -39,11 +40,15 @@ const MODE = process.argv[3] ?? 'systems';
 const TEXT_MODE = process.env.TEXT_MODE ?? 'dom';
 
 if (!PROFILE_PATH) {
-  console.error('Usage: node tools/siglus-audit.mjs <profile.json> [systems|movies|extras|crawl]');
+  console.error('Usage: node tools/siglus-audit.mjs <profile.json> [systems|movies|extras|crawl|story]');
   process.exit(1);
 }
 
 const profileCfg = JSON.parse(fs.readFileSync(resolve(PROFILE_PATH), 'utf8'));
+if (MODE === 'story' && (
+  !profileCfg.story?.extras || profileCfg.title?.systemFlags ||
+  profileCfg.title?.galleryFlags || profileCfg.title?.skipPrologue
+)) throw new Error('Story verification requires a story specification and an unseeded profile');
 const replayName = MODE === 'crawl' ? process.argv[7] : undefined;
 const replay = replayName === undefined ? undefined : profileCfg.crawlReplays?.[replayName];
 if (replayName && !replay) throw new Error(`Unknown crawl replay ${replayName}`);
@@ -133,12 +138,33 @@ try {
   });
   const origin = `http://127.0.0.1:${server.address().port}`;
 
+  const result = await runSession(origin);
+  if (MODE === 'story') {
+    // Keep the origin and disposable user directory, but discard all process
+    // state. Wait for the profile lock to be released before launching again.
+    if (!result?.stored) throw new Error('No completed story snapshot');
+    const [[code, signal]] = await Promise.all([
+      once(child, 'exit', {signal: AbortSignal.timeout(30000)}),
+      cdp.command('Browser.close'),
+    ]);
+    if (code !== 0) throw new Error('Browser shutdown failed: ' + (signal ?? code));
+    child = undefined;
+    cdp = undefined;
+    await runSession(origin, result);
+  }
+} catch (error) {
+  errors.push(error instanceof Error ? error.message : String(error));
+} finally {
+  await cleanup();
+}
+
+async function runSession(origin, previous) {
   child = spawn(
     resolve(BROWSER_BIN),
     [
       '--headless=new',
       '--window-size=1280,800',
-      '--incognito',
+      ...(MODE === 'story' ? [] : ['--incognito']),
       '--mute-audio',
       '--disable-background-timer-throttling',
       '--disable-backgrounding-occluded-windows',
@@ -328,11 +354,24 @@ try {
   if (!runtimePath) throw new Error('Could not find siglus runtime chunk exporting currentPlayer');
   await evaluate(`import(${JSON.stringify(origin + runtimePath)}).then(m => { window.__runtime = m; })`);
 
+  if (MODE === 'story') {
+    // Compare before Play can initialize flags or add the title music.
+    const stored = await evaluate(`Object.fromEntries(Object.keys(localStorage)
+      .filter(key => key.startsWith(${JSON.stringify(SAVE_KEY)} + ':'))
+      .map(key => [key.slice(${SAVE_KEY.length + 1}), localStorage.getItem(key)]))`);
+    if (!previous && Object.keys(stored).length) throw new Error('Expected an empty profile');
+    if (previous) {
+      const changed = Object.keys(previous.stored).filter(key => stored[key] !== previous.stored[key]);
+      console.log('Cold restart before Play, changed keys:', changed);
+      if (changed.length) errors.push('Changed storage keys: ' + changed.join(', '));
+    }
+  }
+
   // This temporary browser profile can unlock bundled gallery and replay entry points.
   const unlock = MODE === 'extras' ? profileCfg.extras : replay;
   const systemFlags = unlock?.systemFlags ?? profileCfg.title?.systemFlags;
   const galleryFlags = new Map([...(profileCfg.title?.galleryFlags ?? []), ...(unlock?.galleryFlags ?? [])]);
-  if (unlock || systemFlags || galleryFlags.size) {
+  if (MODE !== 'story' && (unlock || systemFlags || galleryFlags.size)) {
     await evaluate(`(() => {
       const k = ${JSON.stringify(SAVE_KEY)};
       const ex = ${JSON.stringify(unlock ?? {})};
@@ -1458,6 +1497,7 @@ try {
   };
 
   const waitUntilTitle = async () => {
+    const initialErrors = MODE === 'story' ? errors.length : 0;
     const dlgCfg = profileCfg.title?.dismissDialog;
     let dismissed = false;
     let ctrlHeld = false;
@@ -1470,7 +1510,7 @@ try {
     for (let i = 0; i < maxPolls; i++) {
       await delay(180);
       const s = await inspectState();
-      if (errors.length || s.errBanner) break;
+      if (errors.length > initialErrors || s.errBanner) break;
       if (s.movieActive) {
         await setCtrl(false);
         if (i % 4 === 0) await pressKey('Enter', 'Enter', 13);
@@ -1601,6 +1641,14 @@ try {
   };
 
   console.log(`=== SIGLUS AUDIT [${profileCfg.name}] mode=${MODE} text=${TEXT_MODE} (${SCREEN_W}x${SCREEN_H}) ===`);
+
+  if (MODE === 'story') {
+    const {runStory} = await import('./siglus-story-audit.mjs');
+    return runStory({
+      profileCfg, previous, evaluate, send, waitUntilTitle, startNewGameFromTitle,
+      clickAt, pressKey, inspectState, checkUnhandled, errors, matchControl, waitFor, rightClickStage,
+    });
+  }
 
   // Play each full WMV on the real audio clock. The systems smoke check
   // closes after three frames, before the initial decode queue runs out.
@@ -2831,9 +2879,9 @@ try {
       console.warn('[observe] Failed to record telemetry:', obsErr instanceof Error ? obsErr.message : String(obsErr));
     }
   }
-} catch (error) {
-  errors.push(error instanceof Error ? error.message : String(error));
-} finally {
+}
+
+async function cleanup() {
   console.log(`\n=== RESULT [${profileCfg.name}:${MODE}] errors=${errors.length} warnings=${warnings.length} ===`);
   if (errors.length) console.log('Errors:', errors);
   if (warnings.length) console.log('Warnings:', warnings);

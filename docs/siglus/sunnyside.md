@@ -106,6 +106,7 @@ decoder and disk bandwidth to itself. Each run uses a disposable profile.
 node tools/siglus-audit.mjs tools/siglus-profiles/sunnyside.json systems
 TEXT_MODE=native node tools/siglus-audit.mjs tools/siglus-profiles/sunnyside.json systems
 node tools/siglus-audit.mjs tools/siglus-profiles/sunnyside.json movies
+node tools/siglus-audit.mjs tools/siglus-profiles/sunnyside.json story
 ```
 
 The systems check follows Start into story 01, checks the bundled fonts
@@ -131,9 +132,40 @@ Voice timing measures the playback event relative to the first glyph
 submitted to the renderer. Neither check measures physical speaker or
 display timing.
 
-## Remaining verification
+### Full story and persistent extras
 
-The full story sweep uses simulated media. Browser coverage beyond the
-early dialogue, including persistence of unlocked extras across sessions,
-requires a separate check. Check missing media reports against the installed
-filenames before changing asset lookup.
+The `story` check launches a new browser profile with empty game storage.
+It requires Chapter and Extras to be unavailable on the initial title.
+The script draws disabled buttons, so only controls that respond to a
+pointer hit count. The audit holds Control to skip dialogue, sends Enter
+during movies and staff rolls, and clicks the available map buttons in
+the order recorded in the profile. It checks the chapter sequence and
+counts both page entries and input waits through the return to the title.
+
+After completion the audit checks the story flags, visits every gallery
+page, opens a thumbnail, returns to the gallery and plays a music track.
+It exits the browser process, keeps the temporary profile and the same
+local server address, and launches a new browser. Before Play, the stored
+unlock records must match byte for byte. After Play, the player must load
+the flags and expose the same gallery entries and music controls.
+The test repeats the menu interactions and checks for nonzero decoded
+audio. It never writes completion flags or loads a prepared save.
+
+The headless Brave run in DOM text mode covers all 7,124 waits, including
+the map unlock at 6,721, followed by the final staff roll and epilogue.
+The opening drew all 3,124 decoded frames without audio or video stalls.
+Across the browser restart the 36 system entries, 27 gallery entries and
+46 listened-track identifiers matched exactly. Chapter and Extras remained
+clickable. A separate restart with no story progression left both locked.
+
+Both sessions exposed the same 51 clickable thumbnails across nine pages
+and 48 music buttons. The check enters the viewer from the last page
+and verifies playback of `bgm01`. The separate `cgtable` remained empty
+in this release, so the gallery check uses the game's interactive controls.
+The 48 music buttons and the 46 identifiers in the listening history are
+independent counts.
+
+The full run measures script progression and browser state without
+capturing images. It samples layout during play and checks one viewer
+entry and one song in each session. Individual artwork variants and the
+other tracks still need separate playback checks.

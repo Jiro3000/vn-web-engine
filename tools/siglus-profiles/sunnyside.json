@@ -16,6 +16,31 @@
     "extraButton": {"objectName": "_menu_extra_btn"},
     "playedBgm": "ssm09"
   },
+  "story": {
+    "pages": 7124,
+    "mapScene": "_scenario_selection",
+    "chapters": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 14, 17],
+    "mapButtons": [2, 3, 4, 8, 9, 6, 7, 10, 14, 13, 5, 20, 19, 18, 17],
+    "buttonPrefix": "__sys_map_cbtn",
+    "staffRoll": "_staffroll",
+    "extras": {
+      "chapterButton": "_menu_chapter_btn",
+      "completedFlags": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 22, 24],
+      "galleryScene": "__sys_extra_cg",
+      "viewerScene": "__sys_extra_cg_diff",
+      "musicScene": "__sys_extra_sound",
+      "pageButton": "_extra_cg_page_btn",
+      "thumbnail": "_extra_cg_thumb_btn",
+      "pages": 9,
+      "thumbnails": 51,
+      "listButton": "_extra_sound_player_list_btn",
+      "trackButton": "_extra_sound_bgm_btn",
+      "tracks": 48,
+      "playButton": "_extra_sound_bgm_btn01",
+      "resource": "bgm01",
+      "exitButton": "_extra_header_title_btn"
+    }
+  },
   "gameplay": {
     "minPages": 12,
     "minVisuals": 1,
