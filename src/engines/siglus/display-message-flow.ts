@@ -398,7 +398,15 @@ export async function siglusPrepareFonts(state: SiglusDisplayMessageFlowState): 
       for (const entry of names)
         if ((entry.id === 1 || entry.id === 16) && entry.unicode)
           fontNamesOf(state).set(entry.unicode.toLowerCase(), family);
+      // Native Japanese Windows GDI EnumFontFamiliesExW (0x6beb80) enumerates
+      // the Windows Japanese (platform 3, LCID 1041) name ID 1 family string
+      // when present (e.g. モトヤLマルベリ3等幅 for MotoyaLMaru), falling back
+      // to typographic / default family name when unlocalized.
       const familyName =
+        names.find(
+          ({platform, language, id, unicode}) =>
+            platform === 3 && language === 1041 && id === 1 && unicode,
+        ) ??
         names.find(({id, unicode}) => id === 16 && unicode) ??
         names.find(({id, unicode}) => id === 1 && unicode);
       if (familyName?.unicode) {

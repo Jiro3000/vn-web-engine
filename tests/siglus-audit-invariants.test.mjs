@@ -2497,10 +2497,7 @@ test('Audit C: player.ts/save-restore.ts persists bgmtable, pcmEvents, namaeValu
     'messageButtonOffsets:',
     'objectMasks:',
   ]) {
-    assert.ok(
-      saveRestoreSrc.includes(saveKey),
-      `captureSave/PlayerSave must include ${saveKey}`,
-    );
+    assert.ok(saveRestoreSrc.includes(saveKey), `captureSave/PlayerSave must include ${saveKey}`);
   }
 });
 
@@ -2932,10 +2929,7 @@ test('Native 0x650980/0x650bd0 pageInput waits without pendingText (smartphone L
   // 2. Restore playback before playing the pending load confirmation.
   // (restoreSave body lives in save-restore.ts since slice 17)
   const saveRestoreSrc = fs.readFileSync(path.join(SIGLUS_DIR, 'save-restore.ts'), 'utf8');
-  assert.match(
-    saveRestoreSrc,
-    /state\.audio\.resetPlayback\(\);\s*if \(state\.pendingLoadSound\)/,
-  );
+  assert.match(saveRestoreSrc, /state\.audio\.resetPlayback\(\);\s*if \(state\.pendingLoadSound\)/);
 });
 
 test('Native 0x52ff18 object int-event dispatch separates dstClip 105..108 from color/center/pattern events', async () => {

@@ -1448,7 +1448,8 @@ export async function bootHeadlessGame(
     // Keep browser storage and user input outside the headless session.
     player.usesLegacyIncludes =
       game.pack.commandNames.includes('$bs_disp_in') &&
-      game.pack.commandNames.includes('$check_file_exist');
+      game.pack.commandNames.includes('$check_file_exist') &&
+      game.pack.commandNames.includes('$$auto_centering');
     player.waitAtPage = async () => beforeAdvance?.(player, pages + 1);
     player.scheduleReadFlagsFlush = () => {};
     player.scriptFlag30 = false;

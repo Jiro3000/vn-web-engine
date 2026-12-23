@@ -79,6 +79,13 @@ export const MOUNTED_GAMES = [
     gameDir: '/Volumes/Transcend/Torrents/1GAMES/Tsuki no Kanata de Aimashou',
     profile: join(REPO_ROOT, 'tools/siglus-profiles/tsukikana.json'),
   },
+  {
+    key: 'sunnyside',
+    title: 'Summer Pockets Sunnyside Stories',
+    gameDir:
+      '/Volumes/Transcend/Torrents/[261218] [Key] Summer Pockets Sunnyside Stories/(一般ゲーム) [261218] [Key] Summer Pockets Sunnyside Stories/StartData/GameData',
+    profile: join(REPO_ROOT, 'tools/siglus-profiles/sunnyside.json'),
+  },
 ];
 
 const USAGE = `Usage: node tools/siglus-browser-wave3.mjs [options]
@@ -1772,8 +1779,14 @@ async function runGameSession({
             : (qm.loadButton ?? qm.loadButtonId);
         if (specOrId !== undefined) {
           await openQuickMenu(`${action}-quick`);
-          const state = await inspectState();
-          const control = quickControl(state, specOrId);
+          const controlDeadline = Date.now() + 8000;
+          let state = await inspectState();
+          let control = quickControl(state, specOrId);
+          while (!control && Date.now() < controlDeadline) {
+            await delay(120);
+            state = await inspectState();
+            control = quickControl(state, specOrId);
+          }
           if (!control) {
             const available = state.buttons
               .filter((button) => button.hitOk)

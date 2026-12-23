@@ -1,5 +1,17 @@
 # SiglusEngine
 
+## Summer Pockets REFLECTION BLUE
+
+Build with `npm run build`, run `npm start`, and open the
+[SiglusEngine player](http://127.0.0.1:8000/siglus.html). Select the game
+folder containing `Gameexe.dat`, `Scene.pck`, and `SiglusEngine.exe`, then
+click **Play**. The 1.1.134.0 release runs its native VisualArts/Key script
+macros directly on the WebGL2 compositor (pointer-polled title/quick/config/save
+menus, island map, Table Tennis and Shimamon Fight minigames, and `objbtngroup`
+Extras). See the
+[release notes and verification guide](../../../docs/siglus/summer-pockets-rb.md)
+for release hashes, runtime notes, and verification commands.
+
 ## Summer Pockets Sunnyside Stories
 
 Build with `npm run build`, run `npm start`, and open the
@@ -509,10 +521,10 @@ are addressed.
 | Chapter 06 mode-60 wipe                                                    | Confirmed          | The checkpoint probe verifies the authored parameters, four interior mask bytes, half-time alpha and the following page in both text modes.                  |
 | Chapter 01 line-effect GAN frame sequence and save phase                   | Confirmed          | The checkpoint compares pattern order, clock boundaries, loop, alpha, G00 bounds and saved phase.                                                            |
 | Chapter 01 line effect during stage transitions                            | Confirmed          | The checkpoint checks effect membership on both pages, wipe durations and the resulting layer opacity at half time.                                          |
-| Story screen quake preset 0                                               | Confirmed          | The Chapter 01 probe checks the original command chain, 200 ms duration and integer translations of the background and cast.                                 |
-| Recollection OMV effects                                                   | Confirmed          | The Chapter 01 probe checks both original clips, alpha, scripted scale, slot, wipe membership and the frame restored after title Load.                         |
-| Cinemascope bars during scene wipes                                        | Confirmed          | The probe verifies the authored horizontal rectangles on their wipe pages, after title Load, and below an opaque fade object.                                 |
-| Dizziness effect                                                           | Difference         | Chapter 01 at `0x523f4` animates five scaled background copies on a 7,500 ms timetable. The browser currently animates a blur filter.                                     |
+| Story screen quake preset 0                                                | Confirmed          | The Chapter 01 probe checks the original command chain, 200 ms duration and integer translations of the background and cast.                                 |
+| Recollection OMV effects                                                   | Confirmed          | The Chapter 01 probe checks both original clips, alpha, scripted scale, slot, wipe membership and the frame restored after title Load.                       |
+| Cinemascope bars during scene wipes                                        | Confirmed          | The probe verifies the authored horizontal rectangles on their wipe pages, after title Load, and below an opaque fade object.                                |
+| Dizziness effect                                                           | Difference         | Chapter 01 at `0x523f4` animates five scaled background copies on a 7,500 ms timetable. The browser currently animates a blur filter.                        |
 | Other transition masks, effects and in-flight audio and animation behavior | Difference         | The browser's documented approximations remain in the rendering and save paths.                                                                              |
 | DOM Text selection, click and focus                                        | Confirmed          | The opening probe checks drag and click. The history, menu and typing probes exercise input during continuation.                                             |
 | DOM Text hiding and restoration                                            | Confirmed          | The right-click probe checks pointer hits before hiding and after revealing the same page, and checks that the hidden text stops receiving hits.             |

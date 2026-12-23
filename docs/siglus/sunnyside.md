@@ -50,10 +50,10 @@ The story clock remains paused until the menu closes.
 | MWND members 30, 32, 53, 80, 83                  | `object-properties.ts` and `mwnd-commands.ts` resolve sprites, buttons, faces and frame files. Back-page queries stay independent of live overrides. `wipe-pipeline.ts` promotes staged sprites within the wipe's order and layer range.   |
 | Object table `0x55da08`, entry 137 at `0x55d278` | `object-commands.ts` accepts movie seeks on unused child slots. Story 11 uses this in `_ef_app_macro`.                                                                                                                                     |
 
-The PE contract tests read the binary directly. The historical Ghidra
-coverage report covers eight older revisions. Its source hashes track the
-shared handlers. The PE checks for this release are separate from that
-report's native verification counts.
+The PE contract tests read the binary directly. `docs/siglus/COVERAGE.md`
+includes this release's bytecode, Gameexe, and browser-observed coverage
+while keeping Ghidra `statically_verified` counts pinned to the eight
+exported revisions.
 
 ## Nonvisual checks
 
@@ -105,19 +105,34 @@ decoder and disk bandwidth to itself. Each run uses a disposable profile.
 ```sh
 node tools/siglus-audit.mjs tools/siglus-profiles/sunnyside.json systems
 TEXT_MODE=native node tools/siglus-audit.mjs tools/siglus-profiles/sunnyside.json systems
+node tools/siglus-audit.mjs tools/siglus-profiles/sunnyside.json extras
+node tools/siglus-audit.mjs tools/siglus-profiles/sunnyside.json crawl 0 45
+node tools/siglus-audit.mjs tools/siglus-profiles/sunnyside.json crawl 0 45 300 config-volume-slider
 node tools/siglus-audit.mjs tools/siglus-profiles/sunnyside.json movies
 node tools/siglus-audit.mjs tools/siglus-profiles/sunnyside.json story
+node tools/siglus-motion-oracle.mjs --game sunnyside
+node tools/siglus-browser-wave3.mjs --game=sunnyside
+node tools/siglus-browser-wave4.mjs --game=sunnyside
 ```
 
-The systems check follows Start into story 01, checks the bundled fonts
-and speaker alignment, and measures voice 100048 against the first text
-glyph. It checks WebGL-owned sprites as well as visible DOM layers.
+The systems check follows Start into story 01, checks the bundled fonts,
+auto-hide message bar, backlog jump confirmation, and speaker alignment,
+and measures voice 100048 against the first text glyph. It checks
+WebGL-owned sprites as well as visible DOM layers.
 After the first manual save, a second IndexedDB connection reads back
 the checkpoint. Slot 1000 can already contain an automatic save.
 The check advances the story, reloads through the menu, compares the
 script position, speaker, portrait, text and layers, and checks the music
 clock. The sidebar in stage slot 506 gains a date and a new-save marker.
 These indicators reflect the current save list.
+
+The `extras`, `crawl`, `config-volume-slider`, `wave3`, and `wave4`
+checks exercise gallery tabs, sound-room BGM playback, volume slider
+dragging (`ALL` 210 to 150), auto/skip/fast-forward toggles, backlog
+scrolling/voice replay/jump, and record observed commands, properties,
+and Gameexe keys in `docs/siglus/browser-observed.json`. The motion
+oracle verifies WebGL2 presentation, GPU wipe frames, monotonic
+animations across modal pauses, and slow/fast/instant text reveal speed.
 
 The movie check plays the complete 104.6-second opening through the
 fullscreen player. It checks for stalls, measures frame selection lateness

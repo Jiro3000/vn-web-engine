@@ -622,6 +622,7 @@ export async function siglusDispatchCommand(
         state.queueMessageAction(() => state.display.annotate(ruby));
         break;
       }
+      case 19:
       case 76:
       case 77:
         return state.runSelbtn(command, root === 77);
@@ -717,7 +718,7 @@ export async function siglusDispatchCommand(
         state.saveTitle = s(0);
         break;
       case 75:
-        return state.saveTitle;
+        return state.saveTitle ?? '';
       case 103: {
         // 1.1.141.3 0x54fc20 case 0x67 -> 0x6b3800: named(0) = key_wait_mode (default -1).
         const positional = args.length - command.named.length;
@@ -770,6 +771,9 @@ export async function siglusDispatchCommand(
       case 153:
       case 154:
       case 155:
+      case 159:
+      case 160:
+      case 161:
         return executeSiglusKoeCommand(
           state as unknown as SiglusAudioDispatchState,
           root,

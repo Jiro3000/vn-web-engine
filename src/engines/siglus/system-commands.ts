@@ -1,6 +1,7 @@
 import type {IndexedDbStore} from '../../platform/store.js';
 import {siglusGameNow, siglusRealNow, type SiglusClockState} from './clock.js';
 import type {WindowsMessageBoxHost} from '../../platform/windows-message-box.js';
+import type {WindowsShellExecuteHost} from '../../platform/windows-process.js';
 import type {BrowserFullscreenMoviePlayer} from '../../video/fullscreen-movie.js';
 import {playSiglusBgm} from './audio-dispatch.js';
 import type {SiglusAudio} from './audio.js';
@@ -115,6 +116,7 @@ export interface SiglusSystemCommandsState {
   root?: HTMLElement;
   vm?: SiglusVm;
   messageBox?: WindowsMessageBoxHost;
+  shellExecuteHost?: WindowsShellExecuteHost;
   saveStore?: IndexedDbStore;
   captureFileKey?: (name: string) => string | undefined;
   property?: (path: number[], value?: Value) => Value | undefined;
@@ -590,6 +592,11 @@ export async function siglusSystemCommand(
     // 0x56966c: active/focus byte at [0xae1a34]+0xc8.
     const doc = state.root?.ownerDocument;
     return doc ? Number(!doc.hidden && doc.hasFocus()) : 0;
+  }
+  if (member === 5) {
+    // 1.1.141.3 0x569738 -> 0x6c4900: ShellExecuteExW(NULL, L"open", url, NULL, NULL, SW_SHOWNORMAL).
+    await state.shellExecuteHost?.shellExecuteW(null, 'open', s(0), null, null, 1);
+    return 0;
   }
   if (member === 6) {
     // 0x569763: existence check under the game-folder prefix ([0xae1aa8]+0x18).

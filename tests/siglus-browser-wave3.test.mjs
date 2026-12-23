@@ -16,7 +16,14 @@ import {
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const OBSERVED_PATH = path.join(REPO_ROOT, 'docs/siglus/browser-observed.json');
 const WAVE3_TOOL = path.join(REPO_ROOT, 'tools/siglus-browser-wave3.mjs');
-const MOUNTED_KEYS = ['anemoi', 'hoshiori-pe', 'hoshiori-rikka', 'ginharu', 'tsukikana'];
+const MOUNTED_KEYS = [
+  'anemoi',
+  'hoshiori-pe',
+  'hoshiori-rikka',
+  'ginharu',
+  'tsukikana',
+  'sunnyside',
+];
 
 // Runs that existed before Wave 3 and must survive every telemetry merge.
 const PRIOR_RUNS = [

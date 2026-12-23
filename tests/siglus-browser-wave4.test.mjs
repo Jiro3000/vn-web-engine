@@ -19,7 +19,14 @@ import {
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const OBSERVED_PATH = path.join(REPO_ROOT, 'docs/siglus/browser-observed.json');
 const WAVE4_TOOL = path.join(REPO_ROOT, 'tools/siglus-browser-wave4.mjs');
-const MOUNTED_KEYS = ['anemoi', 'hoshiori-pe', 'hoshiori-rikka', 'ginharu', 'tsukikana'];
+const MOUNTED_KEYS = [
+  'anemoi',
+  'hoshiori-pe',
+  'hoshiori-rikka',
+  'ginharu',
+  'tsukikana',
+  'sunnyside',
+];
 
 // Runs that existed before Wave 3 (25) plus the five Wave 3 playthroughs.
 const PRIOR_RUNS = [
@@ -58,14 +65,17 @@ const WAVE3_RUNS = MOUNTED_KEYS.map((game) => `${game}:wave3-playthrough`);
 // Monotonic baseline recorded immediately before Wave 4.
 const WAVE3_BASELINE = {runs: 30, commands: 1028, properties: 382, gameexe: 253};
 
-const EXTRAS_GAMES = ['anemoi', 'hoshiori-pe', 'ginharu', 'tsukikana'];
+const EXTRAS_GAMES = ['anemoi', 'hoshiori-pe', 'ginharu', 'tsukikana', 'sunnyside'];
 const EXTRAS_TAB_COUNTS = {
   anemoi: 1,
   'hoshiori-pe': 3,
   ginharu: 2,
   tsukikana: 2,
+  sunnyside: 1,
 };
-const BACKLOG_JUMP_GAMES = ['anemoi', 'hoshiori-pe'];
+const BACKLOG_JUMP_GAMES = ['anemoi', 'hoshiori-pe', 'sunnyside'];
+const EXTRAS_BGM_GAMES = ['anemoi', 'sunnyside'];
+const SLIDER_GAMES = ['anemoi', 'sunnyside'];
 
 function readObserved() {
   return JSON.parse(fs.readFileSync(OBSERVED_PATH, 'utf8'));
@@ -158,10 +168,14 @@ test('browser-observed.json grows monotonically and has all five wave4 deep runs
         EXTRAS_TAB_COUNTS[game],
         `${runKey} visited every configured extras tab`,
       );
-      assert.equal(run.extrasBgmPlayed, game === 'anemoi', `${runKey} playback config`);
+      assert.equal(
+        run.extrasBgmPlayed,
+        EXTRAS_BGM_GAMES.includes(game),
+        `${runKey} playback config`,
+      );
     }
     if (game === 'hoshiori-pe') assert.equal(run.extrasDragTested, true, `${runKey} list drag`);
-    if (game === 'anemoi') {
+    if (SLIDER_GAMES.includes(game)) {
       assert.equal(run.configSliderConfigured, true, `${runKey} volume slider configured`);
       assert.equal(run.configSliderVerified, true, `${runKey} volume slider drag verified`);
       assert.equal(run.configSliderChannel, 'ALL');

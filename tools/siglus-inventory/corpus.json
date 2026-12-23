@@ -83,6 +83,19 @@
       }
     },
     {
+      "id": "sprb",
+      "title": "Summer Pockets REFLECTION BLUE",
+      "fileVersion": "1.1.134.0",
+      "exePath": "/Volumes/Transcend/Torrents/1GAMES/Summer Pockets REFLECTION BLUE/SiglusEngine.exe",
+      "gameDir": "/Volumes/Transcend/Torrents/1GAMES/Summer Pockets REFLECTION BLUE",
+      "profile": "tools/siglus-profiles/sprb.json",
+      "size": 9607680,
+      "sha256": "a4ba33502ca36ad489e8881364006cf4613730bdba787593c9cb7ac8446bf636",
+      "containerKind": "direct-pe",
+      "analyzedSha256": "a4ba33502ca36ad489e8881364006cf4613730bdba787593c9cb7ac8446bf636",
+      "notes": "SiglusEngine 1.1.134.0 direct PE with byte-identical .text and .rdata to ssr (5b1eb99e8bc9c2f1)."
+    },
+    {
       "id": "hoshiori-pe",
       "title": "Hoshi Ori Yume Mirai - Perfect Edition",
       "fileVersion": "1.1.137.0",

@@ -211,9 +211,7 @@ const NAMED_ARG_CONTRACTS = {
     // via lastNamedIndex, id 10 via namedValue) instead of an includes()
     // guard, so verify the actual reads against the handler branch.
     verify: ({audioDispatch}) =>
-      /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(
-        audioDispatch,
-      ) &&
+      /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(audioDispatch) &&
       /0x5645b9 play \/ 0x5648d9 ready/.test(audioDispatch) &&
       /namedNumber\(0\)/.test(audioDispatch) &&
       /namedNumber\(6\)/.test(audioDispatch) &&
@@ -230,9 +228,7 @@ const NAMED_ARG_CONTRACTS = {
     // jump table 0x564dc4 (ids 0..11); same shared play/ready branch and
     // named reads in executeSiglusPcmchCommand as pcmch.play above.
     verify: ({audioDispatch}) =>
-      /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(
-        audioDispatch,
-      ) &&
+      /opcode === 0 \|\| opcode === 2 \|\| opcode === 11 \|\| opcode === 16/.test(audioDispatch) &&
       /0x5645b9 play \/ 0x5648d9 ready/.test(audioDispatch) &&
       /namedNumber\(0\)/.test(audioDispatch) &&
       /namedNumber\(6\)/.test(audioDispatch) &&
@@ -485,14 +481,17 @@ const STRING_RETURN_CONTRACTS = {
       /member === 10[\s\S]{0,120}cgNameByFlag/.test(commandRouter) ||
       /cgNameByFlag/.test(namaeCgtable ?? ''),
   },
+  75: {
+    name: 'global.get_title',
+    verify: ({commandRouter}) => /case 75:[\s\S]{0,80}saveTitle/.test(commandRouter),
+  },
   131: {
     name: 'global.get_scene_name',
     verify: ({commandRouter}) => /case 131:[\s\S]{0,120}command\.scene/.test(commandRouter),
   },
   162: {
     name: 'global.get_last_sel_msg',
-    verify: ({commandRouter}) =>
-      /case 162:[\s\S]{0,80}lastSelectionMessage/.test(commandRouter),
+    verify: ({commandRouter}) => /case 162:[\s\S]{0,80}lastSelectionMessage/.test(commandRouter),
   },
   'object:62': {
     name: 'object.get_file_name',
@@ -538,6 +537,11 @@ const OVERLOAD_CONTRACTS = {
   23: {
     name: 'global.wipe_all',
     verify: ({commandRouter}) => /case 7:\s*case 23:/.test(commandRouter),
+  },
+  31.8: {
+    name: 'Z.clear',
+    verify: ({vm}) =>
+      /member === 8 &&[\s\S]{0,120}\(args\.length === 2 \|\| args\.length === 3\)/.test(vm),
   },
   39.1: {
     name: 'math.tostr',
@@ -1223,6 +1227,8 @@ function scanAllCorpus() {
             pop();
           } else if (op === 50) {
             pop();
+          } else if (op === 51 || op === 52) {
+            // 0-operand selection block marker no-ops (native 0x67f175).
           } else break;
         }
       }
@@ -1854,10 +1860,7 @@ const sources = {
   // display-webgl.ts); loaded so their state-field reads/writes stay
   // counted instead of escaping as blind spots.
   displayWebglZorder: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl-zorder.ts'), 'utf8'),
-  displayWebglDomSkip: fs.readFileSync(
-    path.join(SIGLUS_DIR, 'display-webgl-dom-skip.ts'),
-    'utf8',
-  ),
+  displayWebglDomSkip: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl-dom-skip.ts'), 'utf8'),
   displayWebglStageAssets: fs.readFileSync(
     path.join(SIGLUS_DIR, 'display-webgl-stage-assets.ts'),
     'utf8',
@@ -1883,15 +1886,9 @@ const sources = {
   displayWebglHit: fs.readFileSync(path.join(SIGLUS_DIR, 'display-webgl-hit.ts'), 'utf8'),
   displayCapture: fs.readFileSync(path.join(SIGLUS_DIR, 'display-capture.ts'), 'utf8'),
   displayPresent: fs.readFileSync(path.join(SIGLUS_DIR, 'display-present.ts'), 'utf8'),
-  displayRangedEffects: fs.readFileSync(
-    path.join(SIGLUS_DIR, 'display-ranged-effects.ts'),
-    'utf8',
-  ),
+  displayRangedEffects: fs.readFileSync(path.join(SIGLUS_DIR, 'display-ranged-effects.ts'), 'utf8'),
   displayMedia: fs.readFileSync(path.join(SIGLUS_DIR, 'display-media.ts'), 'utf8'),
-  displayMessageText: fs.readFileSync(
-    path.join(SIGLUS_DIR, 'display-message-text.ts'),
-    'utf8',
-  ),
+  displayMessageText: fs.readFileSync(path.join(SIGLUS_DIR, 'display-message-text.ts'), 'utf8'),
   displayDispose: fs.readFileSync(path.join(SIGLUS_DIR, 'display-dispose.ts'), 'utf8'),
   displayConstruct: fs.readFileSync(path.join(SIGLUS_DIR, 'display-construct.ts'), 'utf8'),
   // Modules extracted in slices 01-20 that predate the sources map above;

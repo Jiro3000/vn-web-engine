@@ -19,6 +19,7 @@
  *                            playback.messageSpeed (slow > fast per-char, slow has multiple
  *                            partial snapshots, instant finishes < 120 ms).
  */
+import {createHash} from 'node:crypto';
 import {access, mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {tmpdir} from 'node:os';
@@ -1009,6 +1010,23 @@ export async function runMotionOracleForGame(target, options = {}) {
 
     await evalJs(IN_PAGE_HOOK_SCRIPT);
 
+    const profileTitleSeed = target.profile?.title ?? null;
+    if (profileTitleSeed?.systemFlags?.length || profileTitleSeed?.galleryFlags?.length) {
+      const entries = await readdir(target.gameDir);
+      const sceneFile = entries.find((name) => name.toLowerCase() === 'scene.pck');
+      if (sceneFile) {
+        const sceneBytes = await readFile(join(target.gameDir, sceneFile));
+        const saveKey = 'siglus:' + createHash('sha256').update(sceneBytes).digest('hex');
+        await evalJs(`(() => {
+          const k = ${JSON.stringify(saveKey)};
+          const sys = ${JSON.stringify(profileTitleSeed.systemFlags ?? null)};
+          const gal = ${JSON.stringify(profileTitleSeed.galleryFlags ?? null)};
+          if (sys?.length) localStorage.setItem(k + ':system', JSON.stringify(sys));
+          if (gal?.length) localStorage.setItem(k + ':gallery', JSON.stringify(gal));
+        })()`);
+      }
+    }
+
     const playPt = await evalJs(`(() => {
       const btn = document.getElementById('play');
       btn.scrollIntoView({block: 'center'});
@@ -1055,6 +1073,35 @@ export async function runMotionOracleForGame(target, options = {}) {
             };
           })
           .filter(c => c.w >= 4 && c.h >= 4);
+        const sprites = [];
+        if (stageRect && stageRect.width > 0 && stageRect.height > 0 && d?.width > 0 && d?.height > 0) {
+          const walk = (map, ox, oy) => {
+            if (!map || typeof map.values !== 'function') return;
+            for (const obj of map.values()) {
+              if (!obj || !obj.visible) continue;
+              const x = ox + (obj.x ?? 0);
+              const y = oy + (obj.y ?? 0);
+              const f = obj.frames?.[obj.pattern >= 0 ? obj.pattern : 0];
+              if (obj.name && f && f.width > 0 && f.height > 0 && (obj.transparency ?? 255) > 0) {
+                const lx = x + (f.x ?? 0);
+                const ly = y + (f.y ?? 0);
+                sprites.push({
+                  id: obj.button?.id ?? 9999,
+                  group: obj.button?.group ?? 0,
+                  objectName: obj.name,
+                  x: stageRect.left + ((lx + f.width / 2) / d.width) * stageRect.width,
+                  y: stageRect.top + ((ly + f.height / 2) / d.height) * stageRect.height,
+                  w: (f.width / d.width) * stageRect.width,
+                  h: (f.height / d.height) * stageRect.height,
+                });
+              }
+              if (obj.children) walk(obj.children, x, y);
+            }
+          };
+          walk(p?.systemFrontObjects, 0, 0);
+          walk(p?.systemObjects, 0, 0);
+          walk(p?.objects?.[0], 0, 0);
+        }
         const vmFrame = p?.vm?.frames?.at?.(-1);
         const vmTop = vmFrame ? (p.vm.sceneJumps?.get?.(vmFrame) ?? vmFrame) : null;
         return {
@@ -1069,6 +1116,7 @@ export async function runMotionOracleForGame(target, options = {}) {
           textLen,
           domTextLen: domText.length,
           buttons,
+          sprites,
           choices,
           stageCenter: stageRect
             ? {x: stageRect.left + stageRect.width / 2, y: stageRect.top + stageRect.height / 2}
@@ -1077,9 +1125,14 @@ export async function runMotionOracleForGame(target, options = {}) {
       })()`);
 
     const matchButtonSpec = (st, spec) => {
-      if (!spec || !st?.buttons?.length) return null;
+      if (!spec) return null;
+      const pool = st?.buttons?.length
+        ? st.buttons
+        : spec.objectName && st?.sprites?.length
+          ? st.sprites
+          : [];
       return (
-        st.buttons.find((b) => {
+        pool.find((b) => {
           if (spec.objectName && b.objectName !== spec.objectName) return false;
           if (spec.group !== undefined && String(b.group) !== String(spec.group)) return false;
           if (spec.id !== undefined && String(b.id) !== String(spec.id)) return false;
@@ -1186,7 +1239,9 @@ export async function runMotionOracleForGame(target, options = {}) {
         stableTicks = 0;
       }
 
-      const startBtn = startButtonSpec ? matchButtonSpec(st, startButtonSpec) : null;
+      const readyLine = profileTitle?.readyLine;
+      const titleReady = readyLine === undefined || st.line === readyLine;
+      const startBtn = startButtonSpec && titleReady ? matchButtonSpec(st, startButtonSpec) : null;
       if (startBtn && stableTicks >= 2 && titleClicks < 4) {
         await setCtrl(false);
         await delay(200);

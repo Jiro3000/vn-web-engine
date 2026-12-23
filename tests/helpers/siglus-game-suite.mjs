@@ -141,7 +141,7 @@ export function auditScenePackBytecode(
     while (pc < code.length) {
       totalInstructions++;
       const op = code[pc++];
-      if (op === 0 || op === 9 || op === 22 || op === 50) continue;
+      if (op === 0 || op === 9 || op === 22 || op === 50 || op === 51 || op === 52) continue;
       if (op === 1 || op === 49) {
         readWord();
       } else if (op === 2) {
@@ -250,7 +250,11 @@ export function auditScenePackStack(pack) {
     const scene = pack.scene(name);
     const code = new DataView(scene.code.buffer, scene.code.byteOffset, scene.code.byteLength);
     const seen = new Map();
-    const entries = new Set([...scene.entries, ...scene.commands, ...(exports.get(sceneIndex) ?? [])]);
+    const entries = new Set([
+      ...scene.entries,
+      ...scene.commands,
+      ...(exports.get(sceneIndex) ?? []),
+    ]);
     const work = [...entries].map((pc) => ({pc, stack: [], points: [], declarations: new Map()}));
     while (work.length) {
       let {pc, stack, points, declarations} = work.pop();
@@ -407,6 +411,9 @@ export function auditScenePackStack(pack) {
           case 50:
             pop();
             continue;
+          case 51:
+          case 52:
+            continue;
           default:
             assert.fail(`Unknown Siglus opcode ${op} at ${location()}`);
         }
@@ -435,7 +442,10 @@ export function auditGameexeCoverage(
   const [screenW, screenH] = screenRaw.split(',').map((n) => Number(n.trim()));
 
   if (expectedSpaceHide !== undefined) {
-    assert.deepEqual([...parseSpaceHideObjectIds(cfg)].sort((a, b) => a - b), expectedSpaceHide);
+    assert.deepEqual(
+      [...parseSpaceHideObjectIds(cfg)].sort((a, b) => a - b),
+      expectedSpaceHide,
+    );
   }
 
   const mwndCnt = Number(cfg.get('MWND.CNT') ?? 0);
@@ -658,7 +668,9 @@ export async function auditSiglusAssets(
     const bgms = listNonDotFiles(path.join(gameDir, 'bgm'), '.owp');
     assert.equal(bgms.length, bgmCount);
     for (const f of bgms) {
-      const dec = decodeOwp(new Uint8Array(fs.readFileSync(path.join(gameDir, 'bgm', f))).subarray(0, 16));
+      const dec = decodeOwp(
+        new Uint8Array(fs.readFileSync(path.join(gameDir, 'bgm', f))).subarray(0, 16),
+      );
       assert.equal(Buffer.from(dec.subarray(0, 4)).toString('ascii'), 'OggS', `BGM ${f} not OggS`);
     }
   }
@@ -706,7 +718,11 @@ export async function auditSiglusAssets(
       if (full) {
         cutCount += full.count;
         if (full.type === 3) {
-          assert.deepEqual([...full.jpeg().subarray(0, 2)], [255, 216], `${f}: invalid JPEG marker`);
+          assert.deepEqual(
+            [...full.jpeg().subarray(0, 2)],
+            [255, 216],
+            `${f}: invalid JPEG marker`,
+          );
         } else {
           for (let index = 0; index < full.count; index++) {
             const frame = full.frame(index);
@@ -729,10 +745,21 @@ export async function auditSiglusAssets(
       if (nzCut >= 0) {
         const img = full ?? new G00Image(buf);
         const fr = img.frame(nzCut);
-        assert.equal(fr.x, 0, `${f} cut ${nzCut}: G00 Type 2 outer atlas X leaked into frame.x=${fr.x}`);
-        assert.equal(fr.y, 0, `${f} cut ${nzCut}: G00 Type 2 outer atlas Y leaked into frame.y=${fr.y}`);
+        assert.equal(
+          fr.x,
+          0,
+          `${f} cut ${nzCut}: G00 Type 2 outer atlas X leaked into frame.x=${fr.x}`,
+        );
+        assert.equal(
+          fr.y,
+          0,
+          `${f} cut ${nzCut}: G00 Type 2 outer atlas Y leaked into frame.y=${fr.y}`,
+        );
         assert.ok(fr.width > 0 && fr.height > 0, `${f} cut ${nzCut}: invalid dimensions`);
-        assert.ok(Number.isFinite(fr.centerX) && Number.isFinite(fr.centerY), `${f} cut ${nzCut}: non-finite center`);
+        assert.ok(
+          Number.isFinite(fr.centerX) && Number.isFinite(fr.centerY),
+          `${f} cut ${nzCut}: non-finite center`,
+        );
         checkedNonZeroOuter++;
       }
     }

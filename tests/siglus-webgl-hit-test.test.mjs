@@ -83,11 +83,14 @@ test('PE pin: button hit/alpha/group leaves match anemoi 1.1.141.3', {skip: exeO
   assert.deepEqual(at(0x55c4d1, 6), [0x89, 0x86, 0x68, 0x03, 0x00, 0x00]);
   // click_disable read at +0x1b8 (0x5594f9).
   assert.deepEqual(at(0x5594f9, 6), [0x8b, 0x8e, 0xb8, 0x01, 0x00, 0x00]);
+  // Composed transparency == 0 skip in C_elm_object::disp_proc (0x5fc8d5: cmp [esi+0x1358], 0).
+  assert.deepEqual(at(0x5fc8d5, 7), [0x83, 0xbe, 0x58, 0x13, 0x00, 0x00, 0x00]);
   // Module VA table agrees with the verified leaves.
   assert.equal(SIGLUS_HIT_TEST_VA.buttonHitState, 0x689020);
   assert.equal(SIGLUS_HIT_TEST_VA.alphaTestCopy, 0x5fe427);
   assert.equal(SIGLUS_HIT_TEST_VA.groupHitNoStore, 0x602976);
   assert.equal(SIGLUS_HIT_TEST_VA.groupPushedNoStore, 0x602a00);
+  assert.equal(SIGLUS_HIT_TEST_VA.transparencyZeroSkip, 0x5fc8d5);
 });
 
 // --- Pure geometry -----------------------------------------------------------
@@ -368,14 +371,20 @@ test('clickDisable/disabled/select: native draw-state bypass still picks like DO
   assert.equal(siglusButtonDrawState({live: 0}), 0);
 });
 
-test('objbtngroup activity gates picking; transparency does not', () => {
+test('objbtngroup activity and composed transparency == 0 gate picking (native 0x5fc8d5)', () => {
   const quad = makeQuad();
   assert.ok(siglusHitTestQuad(50, 25, quad, info({activeGroups: new Set([0])})));
   assert.equal(siglusHitTestQuad(50, 25, quad, info({activeGroups: new Set([9])})), null);
   assert.equal(siglusHitTestQuad(50, 25, quad, info({activeGroups: new Set()})), null);
   assert.ok(siglusHitTestQuad(50, 25, quad, info()), 'no group set recorded: all groups live');
   const ghost = makeQuad({transparency: 0, alphaByte: 0, alpha: 0});
-  assert.ok(siglusHitTestQuad(50, 25, ghost, info()), 'DOM opacity parity: still hittable');
+  assert.equal(
+    siglusHitTestQuad(50, 25, ghost, info()),
+    null,
+    'native 0x5fc8d5 skips button hit registration when composed transparency is 0',
+  );
+  const faint = makeQuad({transparency: 1, alphaByte: 1, alpha: 1 / 255});
+  assert.ok(siglusHitTestQuad(50, 25, faint, info()), 'non-zero composed transparency still hits');
 });
 
 test('destination clip excludes own and inherited (ancestor) points', () => {
@@ -1425,10 +1434,18 @@ test('display-webgl-hit leaf: display.ts re-exports, prototype delegates, gates,
 
   const bare = {width: 1280, height: 720, webglPresented: false, webglDisposed: false};
   assert.equal(siglusDisplayWebglHitAt(bare, 10, 10), null, 'no presenter: no GL pick');
-  assert.equal(siglusDisplayWebglHitElementAt(bare, 10, 10), undefined, 'no presenter: DOM owns hit');
+  assert.equal(
+    siglusDisplayWebglHitElementAt(bare, 10, 10),
+    undefined,
+    'no presenter: DOM owns hit',
+  );
 
   const presented = {...bare, webglPresenter: {}, webglPresented: true};
-  assert.equal(siglusDisplayWebglHitElementAt(presented, 10, 10), null, 'presented, no objects: GL miss');
+  assert.equal(
+    siglusDisplayWebglHitElementAt(presented, 10, 10),
+    null,
+    'presented, no objects: GL miss',
+  );
   assert.equal(
     siglusDisplayWebglHitElementAt({...presented, wipe: {playState: 'running'}}, 10, 10),
     undefined,

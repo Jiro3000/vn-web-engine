@@ -186,6 +186,9 @@ export interface SiglusSyscomCommandsState {
   voiceSpeedSwitches: [boolean, boolean, boolean];
   lastKoeNo: number;
   lastKoeChar: number;
+  activeKoeNo?: number;
+  activeKoeCharaNo?: number;
+  activeKoeJitanFlag?: number;
   captureBuffer?: Uint8Array;
   captureSize?: readonly [number, number];
   shareCapture?: Uint8Array;
@@ -1568,6 +1571,9 @@ export async function siglusSyscomCommand(
     // 1.1.141.3 0x56a946 -> 0x66cb40: replay latest koe with replay jitan switch (+0x156 = voiceSpeedSwitches[2]).
     if (state.lastKoeNo >= 0) {
       const rate = state.voiceSpeedSwitches[2] ? state.voiceSpeedRate / 100 : 1;
+      state.activeKoeNo = state.lastKoeNo | 0;
+      state.activeKoeCharaNo = state.lastKoeChar | 0;
+      state.activeKoeJitanFlag = state.voiceSpeedSwitches[2] ? 1 : 0;
       state.audio.voiceStart(
         state.lastKoeNo,
         'voice',
@@ -1585,6 +1591,9 @@ export async function siglusSyscomCommand(
   if (member === 293) {
     state.lastKoeNo = -1;
     state.lastKoeChar = -1;
+    state.activeKoeNo = -1;
+    state.activeKoeCharaNo = -1;
+    state.activeKoeJitanFlag = 0;
     return 0;
   }
   // 1.1.141.3 0x56a9b4 / 0x56a9c7: current save-point title ([0xae1aa4]+0x40) and message ([0xae1aa4]+0x58).

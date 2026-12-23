@@ -269,6 +269,8 @@ export function scanScenePackPaths(pack) {
           pop();
         } else if (op === 50) {
           pop();
+        } else if (op === 51 || op === 52) {
+          // 0-operand selection block marker no-ops.
         } else {
           break;
         }
@@ -940,7 +942,11 @@ export function resolveDispatchImplemented(kind, pathStr, sourceText) {
   // slice 11) are credited via tsLinks instead of handlerLink.
   const routerHasRoot = new RegExp(
     `\\b(?:root === ${rootNum}|\\(root === ${rootNum}|case ${rootNum}:)`,
-  ).test(commandRouterSrc.slice(commandRouterSrc.indexOf('export async function siglusDispatchCommand(')));
+  ).test(
+    commandRouterSrc.slice(
+      commandRouterSrc.indexOf('export async function siglusDispatchCommand('),
+    ),
+  );
   return {
     implemented: hasRoot,
     handler: extracted
@@ -1749,7 +1755,9 @@ function collectLiteralBindings(text) {
     });
   };
 
-  for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(-?\d+)(?![\d.])/g)) {
+  for (const m of text.matchAll(
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(-?\d+)(?![\d.])/g,
+  )) {
     scalars.push({name: m[1], pos: m.index, values: [m[2]]});
   }
   for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\[/g)) {
@@ -1769,7 +1777,10 @@ function collectLiteralBindings(text) {
     const classified = classifyArrayLiteral(text.slice(open + 1, close));
     if (classified?.values) {
       pushRows(
-        m[1].split(',').map((s) => s.trim()).filter(Boolean),
+        m[1]
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
         m.index,
         [classified.values],
       );
@@ -1796,7 +1807,11 @@ function collectLiteralBindings(text) {
     if (!classified) continue;
     const target = m[1].trim();
     if (target.startsWith('[')) {
-      const names = target.slice(1, -1).split(',').map((s) => s.trim()).filter(Boolean);
+      const names = target
+        .slice(1, -1)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       if (classified.rows) pushRows(names, m.index, classified.rows);
       else if (classified.values.length === 1 && names.length === 1)
         scalars.push({name: names[0], pos: m.index, values: classified.values});
@@ -1871,7 +1886,8 @@ function parseFlatArrayArg(raw, pos, bindings) {
   const inner = t.slice(1, -1).trim();
   if (!inner) return [[]];
   const tokens = splitTopLevelCommas(inner);
-  if (tokens.some((tok) => tok.includes('[') || tok.includes('{') || tok.includes('('))) return null;
+  if (tokens.some((tok) => tok.includes('[') || tok.includes('{') || tok.includes('(')))
+    return null;
   return expandTokenAlternatives(tokens.map((tok) => directTokenAlternatives(tok, pos, bindings)));
 }
 
@@ -1947,7 +1963,12 @@ function collectHelperTemplates(text) {
     const slice = text.slice(bodyStart, bodyStart + 1200);
     if (!slice.includes('path') && !Object.keys(HANDLER_MEMBER_PATH).includes(name)) {
       // Still allow siglusProperty/siglusObjectCommand style bodies.
-      if (!/siglusProperty\(|siglusObjectCommand\(|siglusStageMwndCommand\(|Command\(\s*state/.test(slice)) return;
+      if (
+        !/siglusProperty\(|siglusObjectCommand\(|siglusStageMwndCommand\(|Command\(\s*state/.test(
+          slice,
+        )
+      )
+        return;
     }
     const params = parseHelperParams(paramsRaw);
     const paramNames = new Set(params.map((p) => p.name));
@@ -1982,7 +2003,9 @@ function collectHelperTemplates(text) {
     }
     if (tokens && tokens.length) templates.push({name, params, pos, tokens, barePathParam: null});
   };
-  for (const m of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(([^()]*)\)\s*=>/g)) {
+  for (const m of text.matchAll(
+    /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(([^()]*)\)\s*=>/g,
+  )) {
     consider(m[1], m[2], m.index, m.index + m[0].length);
   }
   for (const m of text.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)\s*\(([^()]*)\)\s*\{/g)) {
@@ -1996,7 +2019,8 @@ function helperCallPaths(template, args, pos, bindings) {
   template.params.forEach((param, i) => {
     let resolved = null;
     if (i < args.length) resolved = resolveCallArgAlternatives(args[i], pos, bindings);
-    if (!resolved && param.fallback) resolved = resolveCallArgAlternatives(param.fallback, pos, bindings);
+    if (!resolved && param.fallback)
+      resolved = resolveCallArgAlternatives(param.fallback, pos, bindings);
     byParam.set(param.name, resolved);
   });
   if (template.barePathParam) {
@@ -2053,7 +2077,13 @@ export function extractTestEvidencePaths(text) {
   for (const m of text.matchAll(/\bpath\s*:\s*\[([^\[\]]{1,200})\]/g)) {
     const tokens = splitTopLevelCommas(m[1]);
     if (!tokens.length || tokens.length > 20) continue;
-    if (tokens.some((t) => !INT_TOKEN_RE.test(t) && !IDENT_TOKEN_RE.test(t) && !/^\.\.\.[A-Za-z_$][\w$]*$/.test(t))) continue;
+    if (
+      tokens.some(
+        (t) =>
+          !INT_TOKEN_RE.test(t) && !IDENT_TOKEN_RE.test(t) && !/^\.\.\.[A-Za-z_$][\w$]*$/.test(t),
+      )
+    )
+      continue;
     for (const combo of expandTokenAlternatives(
       tokens.map((t) => directTokenAlternatives(t, m.index, bindings)),
     )) {
@@ -2067,7 +2097,13 @@ export function extractTestEvidencePaths(text) {
   for (const m of text.matchAll(/\[([^\[\]]{1,200})\]/g)) {
     const tokens = splitTopLevelCommas(m[1]);
     if (tokens.length < 2 || tokens.length > 20) continue;
-    if (tokens.some((t) => !INT_TOKEN_RE.test(t) && !IDENT_TOKEN_RE.test(t) && !/^\.\.\.[A-Za-z_$][\w$]*$/.test(t))) continue;
+    if (
+      tokens.some(
+        (t) =>
+          !INT_TOKEN_RE.test(t) && !IDENT_TOKEN_RE.test(t) && !/^\.\.\.[A-Za-z_$][\w$]*$/.test(t),
+      )
+    )
+      continue;
     for (const combo of expandTokenAlternatives(
       tokens.map((t) => directTokenAlternatives(t, m.index, bindings)),
     )) {
@@ -2176,7 +2212,9 @@ export function extractKilledMutantPaths(
     for (const m of desc.matchAll(/\bgameexe:([A-Z][A-Z0-9_.-]*)\b/g)) {
       add(`gameexe:${m[1]}`, r.id);
     }
-    for (const m of desc.matchAll(/(?<![A-Za-z0-9_.-])([A-Z][A-Z0-9_-]*(?:\.[A-Z0-9_-]+)+|[A-Z][A-Z0-9]*_[A-Z0-9_]+)(?![A-Za-z0-9_.-])/g)) {
+    for (const m of desc.matchAll(
+      /(?<![A-Za-z0-9_.-])([A-Z][A-Z0-9_-]*(?:\.[A-Z0-9_-]+)+|[A-Z][A-Z0-9]*_[A-Z0-9_]+)(?![A-Za-z0-9_.-])/g,
+    )) {
       add(`gameexe:${m[1]}`, r.id);
     }
   }
@@ -2186,7 +2224,9 @@ export function extractKilledMutantPaths(
     if (!src || !mut.target) continue;
     const idx = src.indexOf(mut.target);
     if (idx < 0) continue;
-    const fns = [...src.slice(0, idx).matchAll(/export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/g)];
+    const fns = [
+      ...src.slice(0, idx).matchAll(/export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/g),
+    ];
     const spec = MUTANT_HANDLER_PATH[fns.at(-1)?.[1]];
     if (!spec) continue;
     for (const m of mut.target.matchAll(spec.re)) add(spec.path(m[1]), mut.id);
@@ -2370,9 +2410,7 @@ export function buildLedger({
       sha256: b.sha256,
       analyzedSha256: b.analyzedSha256,
       discoveredFunctionCount:
-        rev?.discoveredFunctionCount ??
-        priorLedger?.binaries?.[b.id]?.discoveredFunctionCount ??
-        0,
+        rev?.discoveredFunctionCount ?? priorLedger?.binaries?.[b.id]?.discoveredFunctionCount ?? 0,
     };
   }
 
@@ -3273,7 +3311,7 @@ export function renderCoverageMarkdown(ledger) {
     'Run `node tools/siglus-inventory/ledger.mjs check --strict-stale` to check the committed ledger against the source tree and evidence records. Add `--native` with the game executables and Ghidra inventories mounted to verify binary identities and function bytes. These checks never rewrite the evidence.',
   );
   lines.push('');
-  lines.push('## Binary Corpus (8 Revisions)');
+  lines.push(`## Binary Corpus (${Object.keys(ledger.binaries).length} Revisions)`);
   lines.push('');
   lines.push(
     '| ID | Title | FileVersion | Container | Discovered Functions | Analyzed SHA-256 (prefix) |',

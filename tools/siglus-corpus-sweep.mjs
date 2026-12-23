@@ -262,15 +262,19 @@ function configSceneName(config, key, sceneNames) {
   const raw = config?.get?.(key);
   if (!raw) return null;
   const name = raw.split('"')[1];
-  return name && sceneNames.includes(name) ? name : null;
+  if (!name) return null;
+  const lower = name.toLowerCase();
+  return sceneNames.find((s) => s.toLowerCase() === lower) ?? null;
 }
 
 /** Every pack scene quoted in any Gameexe.dat value, in pack order. */
 export function gameexeSceneRefs(game) {
+  const byLower = new Map(game.pack.sceneNames.map((name) => [name.toLowerCase(), name]));
   const refs = new Set();
   for (const value of game.config.values()) {
     const m = /"([^"]+)"/.exec(String(value ?? ''));
-    if (m && game.pack.sceneNames.includes(m[1])) refs.add(m[1]);
+    const hit = m ? byLower.get(m[1].toLowerCase()) : undefined;
+    if (hit) refs.add(hit);
   }
   return game.pack.sceneNames.filter((name) => refs.has(name));
 }
@@ -663,8 +667,7 @@ export async function validateAssetSource(key, src, {decodeG00Full = false} = {}
       // cell must read back finite through getNum.
       for (const col of dbs.columns) {
         const expect = col.typeCode === 0x56 ? 1 : col.typeCode === 0x53 ? 2 : 0;
-        if (dbs.checkColumn(col.id) !== expect)
-          throw new Error(`checkColumn(${col.id}) mismatch`);
+        if (dbs.checkColumn(col.id) !== expect) throw new Error(`checkColumn(${col.id}) mismatch`);
       }
       for (let r = 0; r < dbs.rowCount; r++) {
         if (!dbs.hasRow(dbs.rowIds[r])) throw new Error(`hasRow(${dbs.rowIds[r]}) false`);
@@ -1306,8 +1309,7 @@ export async function runCorpusSceneUnit(
   // push the entry frame just for the snapshot) instead of entering
   // the dialog bare and reporting its overlay objects as an EXCALL leak.
   const backlogJumpDialog =
-    typeof entry === 'string' &&
-    (game.config.get('MSGBK.LOAD_CALL') ?? '').includes(`"${scene}"`);
+    typeof entry === 'string' && (game.config.get('MSGBK.LOAD_CALL') ?? '').includes(`"${scene}"`);
   if (backlogJumpDialog) {
     const frame = player.vm.entry(scene, 0);
     player.vm.frames.push(frame);

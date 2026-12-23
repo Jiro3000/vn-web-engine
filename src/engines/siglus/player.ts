@@ -7,6 +7,7 @@ import {
   type SiglusClockState,
 } from './clock.js';
 import type {WindowsMessageBoxHost} from '../../platform/windows-message-box.js';
+import type {WindowsShellExecuteHost} from '../../platform/windows-process.js';
 import {scheduleFrameDeadline} from '../../core/frame-deadline.js';
 import {SiglusDbs} from '../../formats/siglus/dbs.js';
 import {BrowserFullscreenMoviePlayer} from '../../video/fullscreen-movie.js';
@@ -307,11 +308,7 @@ export {
   type SiglusPcmEventRecord,
 };
 import {splitSiglusEmojiTokens, type SiglusHistoryEntry} from './text-layout.js';
-import {
-  SiglusDisplay,
-  type SiglusDisplayCompositorOptions,
-  type WipeSpec,
-} from './display.js';
+import {SiglusDisplay, type SiglusDisplayCompositorOptions, type WipeSpec} from './display.js';
 import {wipeSoftness} from './wipe.js';
 import {
   runSiglusWipeCommand,
@@ -687,6 +684,9 @@ export class SiglusPlayer {
   private stagedSelectionSave?: PlayerSave;
   private lastKoeNo = -1;
   private lastKoeChar = -1;
+  private activeKoeNo = -1;
+  private activeKoeCharaNo = -1;
+  private activeKoeJitanFlag = 0;
   private scriptMsgBackDisabled = false;
   private scriptHistoryRecordingDisabled = false;
   private scriptAutoSavePointDisabled = false;
@@ -909,6 +909,8 @@ export class SiglusPlayer {
    * BrowserWindowsMessageBoxHost (Pillar2 #246).
    */
   messageBox?: WindowsMessageBoxHost;
+  /** Host ShellExecute hook for system.shell_open_web (92.5, native 0x569738 -> 0x6c4900). */
+  shellExecuteHost?: WindowsShellExecuteHost;
   private readonly system = new Map<number, number>();
   private readonly galleryFlags = new Map<number, number>();
   private readonly unhandledCommands = new Map<
@@ -1027,7 +1029,8 @@ export class SiglusPlayer {
     this.startScene = config.get('START_SCENE')?.split('"')[1] ?? '_start';
     this.usesLegacyIncludes =
       game.pack.commandNames.includes('$bs_disp_in') &&
-      game.pack.commandNames.includes('$check_file_exist');
+      game.pack.commandNames.includes('$check_file_exist') &&
+      game.pack.commandNames.includes('$$auto_centering');
     this.noSaveObjectIds = parseNoSaveObjectIds(config);
     for (const value of config.nameEntries ?? []) {
       const match = /^"([^"]*)"\s*,\s*"([^"]*)"/.exec(value);
@@ -1552,7 +1555,12 @@ export class SiglusPlayer {
     entry: number | string,
     parameters: Argument[] = [],
   ): Promise<void> {
-    return siglusRunSystemScene(this as unknown as SiglusSceneRunnerState, scene, entry, parameters);
+    return siglusRunSystemScene(
+      this as unknown as SiglusSceneRunnerState,
+      scene,
+      entry,
+      parameters,
+    );
   }
 
   private systemOption(option: SystemOption): boolean {

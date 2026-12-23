@@ -66,6 +66,9 @@ export interface SiglusAudioDispatchState {
   scriptAutoMode: boolean;
   lastKoeNo: number;
   lastKoeChar: number;
+  activeKoeNo?: number;
+  activeKoeCharaNo?: number;
+  activeKoeJitanFlag?: number;
   scriptHistoryRecordingDisabled?: boolean;
 }
 
@@ -239,6 +242,14 @@ export async function executeSiglusMessageVoice(
   if (state.voiceMode === 1 || (state.skipping && !(op === 9 && namedFlag(1)))) return 0;
   state.voiceAutoWaitBypassWindow = op === 9 && namedFlag(0) ? window : undefined;
   const rate = siglusVoicePlaybackRate(state);
+  // 1.1.141.3 C_elm_koe::play (0x60e7c7..0x60e7d6): records active koe_no (+0xac),
+  // chara_no (+0xb0), and play_speed/jitan flag (+0xb8) read by global 159/160/161.
+  const jitanFlag = state.voiceSpeedSwitches[state.autoEnabled || state.scriptAutoMode ? 1 : 0]
+    ? 1
+    : 0;
+  state.activeKoeNo = id | 0;
+  state.activeKoeCharaNo = character !== undefined ? character | 0 : -1;
+  state.activeKoeJitanFlag = jitanFlag;
   if (op === 9) {
     state.audio.voiceStart(id, 'voice', character, undefined, rate);
     return 0;
@@ -289,6 +300,10 @@ export async function executeSiglusKoeCommand(
     const playbackRate = Boolean(namedNumber(4)) ? state.voiceSpeedRate / 100 : 1;
     if (state.skipping) return 0;
     state.voiceAutoWaitBypassWindow = undefined;
+    // 1.1.141.3 C_elm_koe::play (0x60e7c7..0x60e7d6): +0xac/+0xb0/+0xb8.
+    state.activeKoeNo = koeNo | 0;
+    state.activeKoeCharaNo = charaRaw !== undefined ? charaRaw | 0 : -1;
+    state.activeKoeJitanFlag = Boolean(namedNumber(4)) ? 1 : 0;
     if (!waitFlag) {
       state.audio.voiceStart(koeNo, 'voice', charaNo, undefined, playbackRate);
       return 0;
@@ -305,6 +320,11 @@ export async function executeSiglusKoeCommand(
     return 0;
   }
   if (root === 155) return state.audio.channelLevel('voice');
+  // 1.1.141.3 0x551688/0x55169e/0x5516b4: read [[0xae1a70]+0x184/+0x188/+0x190]
+  // (C_elm_koe +0xac koe_no, +0xb0 chara_no, +0xb8 jitan_flag; init -1/-1/0 at 0x60e5dd).
+  if (root === 159) return state.activeKoeNo ?? -1;
+  if (root === 160) return state.activeKoeCharaNo ?? -1;
+  if (root === 161) return state.activeKoeJitanFlag ?? 0;
   return undefined;
 }
 

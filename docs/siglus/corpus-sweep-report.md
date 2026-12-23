@@ -1,4 +1,4 @@
-# Siglus Corpus Sweep Report — 8 Games, 2,270 Scenes
+# Siglus Corpus Sweep Report — 9 Games, 2,386 Scenes
 
 Unified headless sweep of the complete corpus in
 `tools/siglus-inventory/corpus.json`:
@@ -19,22 +19,22 @@ display name.
 
 | Metric                                     |                                         Count |
 | ------------------------------------------ | --------------------------------------------: |
-| Games mounted                              |                                         8 / 8 |
-| Pack scenes                                |                                         2,270 |
-| Story runs (incl. alt-branch picks)        |                      3,401 (1,601 alt-branch) |
-| Story commands executed                    |                                    35,647,875 |
-| EXCALL commands executed                   |                             298,612 (95 runs) |
-| Scenes visited                             |                                 2,056 / 2,270 |
+| Games mounted                              |                                         9 / 9 |
+| Pack scenes                                |                                         2,386 |
+| Story runs (incl. alt-branch picks)        |                      3,443 (1,606 alt-branch) |
+| Story commands executed                    |                                    36,302,780 |
+| EXCALL commands executed                   |                            428,498 (121 runs) |
+| Scenes visited                             |                                 2,154 / 2,386 |
 | Runtime errors (post-fix)                  |                                             0 |
 | NaN / Infinity geometry values             |                                             0 |
 | Unhandled commands / properties (post-fix) |                                         0 / 0 |
 | Unknown display proxy calls                |                                             0 |
 | EXCALL post-free leaks                     |                                             0 |
-| WebGL2 snapshots (story + EXCALL)          |                               313,985 + 2,031 |
-| WebGL2 quads / hit probes                  |                           548,010 / 1,005,962 |
+| WebGL2 snapshots (story + EXCALL)          |                               315,947 + 2,099 |
+| WebGL2 quads / hit probes                  |                           552,630 / 1,013,529 |
 | WebGL2 violations / errors                 |                                         0 / 0 |
 | Asset files validated                      | every DBS/CGM/TCT/GAN/OVK/OWP/OMV/WMV shipped |
-| G00 files fully decoded                    |                               22,858 / 22,858 |
+| G00 files fully decoded                    |                               25,039 / 25,039 |
 | Asset decoder failures                     |                                             0 |
 
 The pre-fix run reported exactly two hard failures — the same anemoi
@@ -59,6 +59,7 @@ first run and is not repeated in the re-run.
 | hoshiori-pe (1.1.137.0)   |    510 |        959 (+512) | 10,006,296 |            0 |    0 | 0/0                |    68,201 + 138 | 3,895/3,895 |              0 | 55/56             | 0 / 0                       |          0 |
 | fortune-world (1.1.137.0) |     49 |           21 (+6) |    198,160 |            0 |    0 | 0/0                |       9,055 + 3 | 1,064/1,064 |              0 | 22/32             | 0 / 0                       |          0 |
 | anemoi (1.1.141.3)        |    538 |         457 (+45) |  6,478,534 |          0\* |    0 | 0/0\*              |    28,318 + 121 | 3,489/3,489 |              0 | 71/71             | 9 / 0                       |          1 |
+| sunnyside (1.1.142.1)     |    116 |           42 (+5) |    654,905 |            0 |    0 | 0/0                |      1,962 + 68 | 2,181/2,181 |              0 | 51/68             | 23 / 0                      |          0 |
 
 \* Pre-fix anemoi reported 1 runtime error in each phase, both
 `__sys_extra_character -> __ui_thumbnail_list:320:
@@ -120,6 +121,7 @@ native blanks through the album loader `0x636220` (lookup call
 | hoshiori-pe    |             0 | Bounded story/EXCALL runs reference only shipped graphics.                                                                                                                                                                                                                                                                                                             |
 | fortune-world  |             0 | Bounded runs reference only shipped graphics. (Bare-entry deep runs from slice 09 additionally surface 21 unshipped extra/map/roll gallery graphics in `_extra`, `_map`, `_stuffroll`; those scenes are not reached by bounded story runs.)                                                                                                                            |
 | anemoi         |             9 | Direct/bare-entry composites: `bs2_1_*` / `bs0_1_*` portrait specs built from uninitialized caller variables (including `102_小詠play05ミニゲーム`), sample-scene `bs1_rk1_*` layers in `999_サンプルスクリプト`, and `_extra_cg_thumb_` in `__sys_extra_mode_select`. Absent layers fail the composite as a whole, exactly as native.                                 |
+| sunnyside      |            23 | Direct EXCALL entry into `__sys_record` (17 absent trophy/record graphics; `WAKU.000.BTN.012` has type `none` and no file) and `__sys_extra_mode_select` (6 placeholder slots `01`..`05` + `_extra_cg_thumb_` without caller setup). All normal story and menu references resolve cleanly.                                                                             |
 
 No missing reference resolves under any alternate rule (see the static
 audit below), so none of these is a filename-resolution bug.
@@ -139,11 +141,12 @@ with no branch installed, and the port mirrors that silence):
 | ssr                          | 12 (bgm101, 103–106, 108, 111, 113–115, 118, 134)                                              | bgm134 only in dev scene `_000_test_kdm`; live scenes play shipped BGM134_SR.                                 |
 | hoshiori-pe                  | 1 (bgm23)                                                                                      | No story references.                                                                                          |
 | fortune-world                | 10 (bgm20, 22, 24, 26–32)                                                                      | Gallery-only (`_extra`, `_extra_music`, `_stuffroll`).                                                        |
+| sunnyside                    | 17 (bgm01b, 18, 21, 28b, 29, and unused template aliases)                                      | No live-story references; all tracks requested by the 16 stories and epilogue ship.                           |
 | angel-beats, ginharu, anemoi | 0                                                                                              | —                                                                                                             |
 
 ### Skipped / unusual scenes
 
-- Visited counts below pack totals (2,056/2,270 overall) reflect the
+- Visited counts below pack totals (2,154/2,386 overall) reflect the
   bounded harness design: story scenes run directly and from the
   Gameexe start scene, system scenes run through the EXCALL phase, and
   the remaining underscore scenes are entered only when referenced.

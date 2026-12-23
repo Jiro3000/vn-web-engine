@@ -726,6 +726,11 @@ export class SiglusVm {
           case 50:
             stack.pop();
             break;
+          case 51:
+          case 52:
+            // Native 1.1.141.3 0x67f175 (`cmp eax, 0x32; ja next`): 0x33
+            // (CD_SEL_BLOCK_START) and 0x34 (CD_SEL_BLOCK_END) are 0-operand no-ops.
+            break;
           default:
             step = maxInstructions;
             break;
@@ -1917,6 +1922,11 @@ export class SiglusVm {
             if (writing) await writing;
             break;
           }
+          case 51:
+          case 52:
+            // Native 1.1.141.3 0x67f175 (`cmp eax, 0x32; ja 0x67f5b1`):
+            // CD_SEL_BLOCK_START (0x33) and CD_SEL_BLOCK_END (0x34) are 0-operand marker no-ops.
+            break;
           default:
             throw new Error(`Unsupported Siglus opcode ${frame.code.getUint8(offset)}`);
         }

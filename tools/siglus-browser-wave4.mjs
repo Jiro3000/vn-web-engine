@@ -2547,9 +2547,22 @@ async function runGameSession({game, profile, origin, runtimeAsset, browserPath}
       // Advance 3+ real dialogue lines.
       const advanceDeadline = Date.now() + 45000;
       let advances = 0;
+      let lastCountedPages = beforeSave.pages ?? 0;
       while (advances < 3 && Date.now() < advanceDeadline) {
         let state = await inspectState();
         if (state.errBanner) throw new Error(state.errBanner);
+        if (
+          state.waitingForPage &&
+          !state.systemCallActive &&
+          !state.backlogOpen &&
+          (state.pages ?? 0) > lastCountedPages
+        ) {
+          const delta = state.pages - lastCountedPages;
+          advances += delta;
+          storyLines += delta;
+          lastCountedPages = state.pages;
+          if (advances >= 3) break;
+        }
         if (state.autoDialogOpen) {
           await evaluate(
             'document.querySelector(\'[data-siglus-configuration="auto-mode"]\')?.close()',
@@ -2618,9 +2631,11 @@ async function runGameSession({game, profile, origin, runtimeAsset, browserPath}
             changed = true;
             state = await inspectState();
             if (state.waitingForPage && !state.systemCallActive && !state.backlogOpen) {
-              const pageDelta = Math.max(1, after.pages - beforeKey.pages);
+              const currentPages = state.pages ?? after.pages ?? lastCountedPages;
+              const pageDelta = Math.max(1, currentPages - lastCountedPages);
               advances += pageDelta;
               storyLines += pageDelta;
+              lastCountedPages = Math.max(lastCountedPages, currentPages);
             }
             break;
           }

@@ -331,6 +331,26 @@ export function siglusApplyObjectOpacity(
   systemLayer = false,
 ): void {
   const now = objectRenderNow(state, systemLayer);
+  if (element.dataset && 'siglusZeroOpacity' in element.dataset) {
+    delete element.dataset.siglusZeroOpacity;
+  }
+  const disableZeroAlphaButtons = (el: HTMLElement): void => {
+    // Native 0x5fc8d5: composed tr == 0 exits C_elm_object::disp_proc before
+    // button hit registration, so a faded-out overlay button must not swallow
+    // pointer hits on buttons behind it.
+    if (el.dataset) el.dataset.siglusZeroOpacity = '1';
+    if (
+      typeof HTMLButtonElement !== 'undefined' &&
+      el instanceof HTMLButtonElement &&
+      el.dataset?.siglusButton !== undefined
+    ) {
+      el.style.pointerEvents = 'none';
+    } else if (typeof el.querySelectorAll === 'function') {
+      for (const btn of el.querySelectorAll<HTMLButtonElement>('button[data-siglus-button]')) {
+        btn.style.pointerEvents = 'none';
+      }
+    }
+  };
   if (object.opacityElapsed !== undefined) {
     object.opacityStarted = now - object.opacityElapsed;
     object.opacityElapsed = undefined;
@@ -443,11 +463,24 @@ export function siglusApplyObjectOpacity(
           {duration, delay, easing: eventEasing(mode), fill: 'both'},
         );
         animation.currentTime = Math.max(0, fadeElapsed);
+        if (target === 0) {
+          if (start === 0) disableZeroAlphaButtons(element);
+          else
+            animation.finished?.then(
+              () => {
+                if (element.isConnected) disableZeroAlphaButtons(element);
+              },
+              () => {},
+            );
+        }
+      } else if (target === 0) {
+        disableZeroAlphaButtons(element);
       }
       animatedFactors.push(`var(${fadeProp})`);
       if (staticRepScale !== 1) animatedFactors.push(String(staticRepScale));
     } else if (baseOpacity !== 1) {
       animatedFactors.push(String(baseOpacity));
+      if (staticTr === 0) disableZeroAlphaButtons(element);
     }
     element.style.setProperty(
       property,
@@ -459,9 +492,11 @@ export function siglusApplyObjectOpacity(
     element.style.setProperty(property, String(baseOpacity));
   if (hasTrLoopNeg && trLoopEv) {
     const v = evalObjectIntEvent(trLoopEv, now);
-    const value = String((Math.max(0, Math.min(255, v ?? trLoopEv.from)) / 255) * staticRepScale);
+    const resolved = Math.max(0, Math.min(255, v ?? trLoopEv.from)) * staticRepScale;
+    const value = String(resolved / 255);
     if (property.startsWith('--')) element.style.setProperty(property, value);
     else (element.style as unknown as Record<string, string>)[property] = value;
+    if (resolved <= 0) disableZeroAlphaButtons(element);
     return;
   }
   if (hasTrLoop && trLoopEv) {
@@ -484,7 +519,10 @@ export function siglusApplyObjectOpacity(
     animation.currentTime = Math.max(0, now - trLoopEv.started);
     return;
   }
-  if (!hasFade || !effectiveOpacity) return;
+  if (!hasFade || !effectiveOpacity) {
+    if (staticTr === 0) disableZeroAlphaButtons(element);
+    return;
+  }
   const [target, duration, delay, mode, start] = effectiveOpacity;
   if (duration >= 0) {
     const animation = element.animate(
@@ -497,6 +535,18 @@ export function siglusApplyObjectOpacity(
       {duration, delay, easing: eventEasing(mode), fill: 'both'},
     );
     animation.currentTime = Math.max(0, fadeElapsed);
+    if (target * staticRepScale <= 0) {
+      if (start * staticRepScale <= 0) disableZeroAlphaButtons(element);
+      else
+        animation.finished?.then(
+          () => {
+            if (element.isConnected) disableZeroAlphaButtons(element);
+          },
+          () => {},
+        );
+    }
+  } else if (target * staticRepScale <= 0) {
+    disableZeroAlphaButtons(element);
   }
 }
 

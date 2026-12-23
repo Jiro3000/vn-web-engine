@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-22T02:28:34.490Z`
+Generated: `2026-12-23T21:45:10.490Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -8,7 +8,7 @@ In [verified-evidence.json](verified-evidence.json), `verifiedAt` dates the orig
 
 Run `node tools/siglus-inventory/ledger.mjs check --strict-stale` to check the committed ledger against the source tree and evidence records. Add `--native` with the game executables and Ghidra inventories mounted to verify binary identities and function bytes. These checks never rewrite the evidence.
 
-## Binary Corpus (8 Revisions)
+## Binary Corpus (10 Revisions)
 
 | ID | Title | FileVersion | Container | Discovered Functions | Analyzed SHA-256 (prefix) |
 | --- | --- | --- | --- | ---: | --- |
@@ -17,20 +17,22 @@ Run `node tools/siglus-inventory/ledger.mjs check --strict-stale` to check the c
 | `ginharu` | GinHaru | `1.1.102.1` | `direct-pe` | 26,011 | `da87e1ac7e7138de` |
 | `tsukikana` | Tsuki no Kanata de Aimashou | `1.1.134.0` | `direct-pe` | 31,265 | `2fd87b8186d76849` |
 | `ssr` | Tsuki no Kanata de Aimashou SweetSummerRainbow | `1.1.134.0` | `direct-pe` | 31,268 | `5b1eb99e8bc9c2f1` |
+| `sprb` | Summer Pockets REFLECTION BLUE | `1.1.134.0` | `direct-pe` | 0 | `a4ba33502ca36ad4` |
 | `hoshiori-pe` | Hoshi Ori Yume Mirai - Perfect Edition | `1.1.137.0` | `direct-pe` | 31,231 | `e34f5b020a85e210` |
 | `fortune-world` | FORTUNE×WORLD | `1.1.137.0` | `sdwrap-embedded-pe` | 31,231 | `3b04dfc1d4b1e0ab` |
 | `anemoi` | anemoi | `1.1.141.3` | `direct-pe` | 21,067 | `778e27f4e629ce8b` |
+| `sunnyside` | Summer Pockets Sunnyside Stories | `1.1.142.1` | `sdwrap-embedded-pe` | 0 | `5047a601cbb896fc` |
 
 ## Multi-Layer Coverage Summary
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,096 | 2,096 | 2,096 | 2,096 | 2,091 | 2,096 | 2,096 | 2,004 | 2,006 | 1,352 | 1,990 | 0 | 106 | 0 |
+| **Overall** | 2,314 | 2,314 | 2,314 | 2,096 | 2,309 | 2,096 | 2,174 | 2,046 | 2,006 | 1,457 | 1,990 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 0 | 0 | 0 |
 | `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 48 | 47 | 47 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,266 | 1,266 | 1,266 | 1,266 | 1,262 | 1,266 | 1,266 | 1,257 | 1,264 | 794 | 1,254 | 0 | 12 | 0 |
-| `property` | 395 | 395 | 395 | 395 | 395 | 395 | 395 | 395 | 395 | 284 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 380 | 380 | 380 | 380 | 380 | 380 | 380 | 298 | 293 | 237 | 287 | 0 | 93 | 0 |
+| `command` | 1,439 | 1,439 | 1,439 | 1,266 | 1,435 | 1,266 | 1,333 | 1,293 | 1,264 | 869 | 1,254 | 0 | 12 | 0 |
+| `property` | 439 | 439 | 439 | 395 | 439 | 395 | 406 | 401 | 395 | 313 | 395 | 0 | 0 | 0 |
+| `gameexe_key` | 381 | 381 | 381 | 380 | 381 | 380 | 380 | 298 | 293 | 238 | 287 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
@@ -42,6 +44,31 @@ Run `node tools/siglus-inventory/ledger.mjs check --strict-stale` to check the c
 
 | Priority | Entry ID | Kind | Surface | Calls (8 games) | Games | Modified in 1.1.141.3 | Stale |
 | ---: | --- | --- | --- | ---: | ---: | --- | --- |
+| 418 | `cmd:38.2.-1.*.93.-1.*.72.7` | `command` | `stage.object` | 29 | 2 | yes | no |
+| 384 | `cmd:21` | `command` | `root_21` | 37 | 1 | yes | no |
+| 380 | `cmd:38.2.-1.*.93.-1.*.68.7` | `command` | `stage.object` | 15 | 2 | yes | no |
+| 368 | `cmd:38.2.-1.*.64.7` | `command` | `stage.object` | 12 | 2 | yes | no |
+| 368 | `prop:38.2.-1.*.93.-1.*.93.-1.*.111.-1.*` | `property` | `stage.object` | 29 | 1 | yes | no |
+| 364 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.53` | `command` | `stage.object` | 27 | 1 | yes | no |
+| 354 | `cmd:38.3.-1.*.49` | `command` | `stage.mwnd` | 23 | 1 | yes | no |
+| 351 | `cmd:64.22` | `command` | `script` | 22 | 1 | yes | no |
+| 351 | `cmd:38.3.-1.*.14` | `command` | `stage.mwnd` | 22 | 1 | yes | no |
+| 351 | `cmd:38.3.-1.*.64` | `command` | `stage.mwnd` | 22 | 1 | yes | no |
+| 348 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.63.2` | `command` | `stage.object` | 21 | 1 | yes | no |
+| 346 | `cmd:38.2.-1.*.25` | `command` | `stage.object` | 7 | 2 | yes | no |
+| 335 | `cmd:38.2.-1.*.93.-1.*.112.-1.*.7` | `command` | `stage.object` | 5 | 2 | yes | no |
+| 333 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.51.0` | `command` | `stage.object` | 16 | 1 | yes | no |
+| 330 | `cmd:38.2.-1.*.93.-1.*.75.7` | `command` | `stage.object` | 15 | 1 | yes | no |
+| 329 | `cmd:64.18` | `command` | `script` | 4 | 2 | yes | no |
+| 329 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.72.2` | `command` | `stage.object` | 4 | 2 | yes | no |
+| 326 | `cmd:65.1.2.-1.*.93.-1.*.120` | `command` | `excall.stage.object` | 14 | 1 | yes | no |
+| 323 | `cmd:38.2.-1.*.68.7` | `command` | `stage.object` | 3 | 2 | yes | no |
+| 322 | `cmd:38.2.-1.*.93.-1.*.140.-1.*.7` | `command` | `stage.object` | 13 | 1 | yes | no |
+| 322 | `prop:38.2.-1.*.93.-1.*.93.-1.*.30` | `property` | `stage.object` | 13 | 1 | yes | no |
+| 318 | `cmd:38.2.-1.*.93.-1.*.141.2` | `command` | `stage.object` | 12 | 1 | yes | no |
+| 318 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.127` | `command` | `stage.object` | 12 | 1 | yes | no |
+| 318 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.120` | `command` | `stage.object` | 12 | 1 | yes | no |
+| 318 | `prop:65.2.2.-1.*.111.-1.*` | `property` | `excall.stage.object` | 12 | 1 | yes | no |
 
 ## Tier C Cross-Version Semantic Verification Summary (8 Revisions)
 

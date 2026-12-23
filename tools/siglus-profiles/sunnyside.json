@@ -47,12 +47,21 @@
     "requireSpeaker": true,
     "centeredNameplate": true,
     "requireBgm": true,
+    "mwndAutoHideBar": true,
     "voice": {"id": 100048, "maxLatencyMs": 250, "maxGlyphOffsetMs": 250},
     "waitTimeoutMs": 180000,
     "bundledFonts": [
       {"file": "Kosugi-Regular.ttf", "name": "Kosugi"},
       {"file": "KosugiMaru-Regular.ttf", "name": "Kosugi Maru"}
-    ]
+    ],
+    "backlogJump": {
+      "sound": false,
+      "confirmDialog": {
+        "scene": "__sys_dialog",
+        "yesButton": {"objectName": "_dialog_yes_btn"},
+        "noButton": {"objectName": "_dialog_no_btn"}
+      }
+    }
   },
   "quickMenu": {
     "scene": "__sys_quick_menu",
@@ -64,7 +73,10 @@
     "configButton": {"objectName": "_qmenu_config_btn"},
     "slotButton": {"objectName": "_save_thumbnail_btn01"},
     "loadSlotButton": {"objectName": "_load_thumbnail_btn01"},
-    "savedSlotIndicators": {"slot": 506, "objects": ["_sidebar_data_date_number", "_sidebar_data_new"]},
+    "savedSlotIndicators": {
+      "slot": 506,
+      "objects": ["_sidebar_data_date_number", "_sidebar_data_new"]
+    },
     "confirmDialog": {
       "objectName": "_dialog_yes_btn",
       "yesButton": {"objectName": "_dialog_yes_btn"},
@@ -74,5 +86,54 @@
   "movies": {
     "wmv": ["op"],
     "omv": ["ef_butterfly02", "ef_film_noise", "ed"]
+  },
+  "extras": {
+    "systemFlags": [
+      [1, 1],
+      [2, 1],
+      [20, 1],
+      [22, 1],
+      [24, 1]
+    ],
+    "galleryFlags": [
+      [0, 1],
+      [4, 1],
+      [6, 1],
+      [9, 1]
+    ],
+    "bgmListened": ["bgm01", "bgm09", "ssm09"],
+    "entryScene": "__sys_extra_mode_select",
+    "expectedScene": "__sys_extra_cg",
+    "tabs": [
+      {
+        "objectName": "_extra_sound_player_list_btn",
+        "expectedScene": "__sys_extra_sound",
+        "playback": {"button": {"objectName": "_extra_sound_bgm_btn01"}, "resource": "bgm01"},
+        "returnButton": {"objectName": "_extra_sound_player_list_btn"},
+        "returnToScene": "__sys_extra_cg"
+      }
+    ],
+    "exitButton": {"objectName": "_extra_header_title_btn"}
+  },
+  "crawlReplays": {
+    "config-volume-slider": {
+      "startButton": {"objectName": "_menu_config_btn"},
+      "interactions": [
+        {
+          "scene": "__sys_config_system",
+          "button": {"objectName": "_config_header_sound_btn"}
+        },
+        {
+          "scene": "__sys_config_sound",
+          "button": {"group": "100001", "id": "315"},
+          "volumeSlider": {"channel": "ALL", "deltaX": -160}
+        },
+        {
+          "scene": "__sys_config_sound",
+          "button": {"objectName": "_footer_config_back_btn"},
+          "nextScene": "__sys_menu"
+        }
+      ]
+    }
   }
 }

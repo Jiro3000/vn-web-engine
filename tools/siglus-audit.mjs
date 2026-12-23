@@ -40,15 +40,21 @@ const MODE = process.argv[3] ?? 'systems';
 const TEXT_MODE = process.env.TEXT_MODE ?? 'dom';
 
 if (!PROFILE_PATH) {
-  console.error('Usage: node tools/siglus-audit.mjs <profile.json> [systems|movies|extras|crawl|story]');
+  console.error(
+    'Usage: node tools/siglus-audit.mjs <profile.json> [systems|movies|extras|crawl|story]',
+  );
   process.exit(1);
 }
 
 const profileCfg = JSON.parse(fs.readFileSync(resolve(PROFILE_PATH), 'utf8'));
-if (MODE === 'story' && (
-  !profileCfg.story?.extras || profileCfg.title?.systemFlags ||
-  profileCfg.title?.galleryFlags || profileCfg.title?.skipPrologue
-)) throw new Error('Story verification requires a story specification and an unseeded profile');
+if (
+  MODE === 'story' &&
+  (!profileCfg.story?.extras ||
+    profileCfg.title?.systemFlags ||
+    profileCfg.title?.galleryFlags ||
+    profileCfg.title?.skipPrologue)
+)
+  throw new Error('Story verification requires a story specification and an unseeded profile');
 const replayName = MODE === 'crawl' ? process.argv[7] : undefined;
 const replay = replayName === undefined ? undefined : profileCfg.crawlReplays?.[replayName];
 if (replayName && !replay) throw new Error(`Unknown crawl replay ${replayName}`);
@@ -68,12 +74,16 @@ function resolveBrowserBin() {
 
 function findCaseInsensitiveFile(dir, targetLower) {
   if (!fs.existsSync(dir)) return undefined;
-  const hit = fs.readdirSync(dir).find((name) => !name.startsWith('._') && name.toLowerCase() === targetLower);
+  const hit = fs
+    .readdirSync(dir)
+    .find((name) => !name.startsWith('._') && name.toLowerCase() === targetLower);
   return hit ? join(dir, hit) : undefined;
 }
 
 function hasSiglusDataFiles(dir) {
-  return Boolean(findCaseInsensitiveFile(dir, 'scene.pck') && findCaseInsensitiveFile(dir, 'gameexe.dat'));
+  return Boolean(
+    findCaseInsensitiveFile(dir, 'scene.pck') && findCaseInsensitiveFile(dir, 'gameexe.dat'),
+  );
 }
 
 function resolveDataDir(dir) {
@@ -82,7 +92,10 @@ function resolveDataDir(dir) {
   if (hasSiglusDataFiles(nested)) return nested;
   const selectIni = findCaseInsensitiveFile(dir, 'select.ini');
   if (selectIni) {
-    const first = fs.readFileSync(selectIni, 'utf8').split(/\r?\n/).find((line) => line.trim());
+    const first = fs
+      .readFileSync(selectIni, 'utf8')
+      .split(/\r?\n/)
+      .find((line) => line.trim());
     const sub = first?.split('\t')[0]?.trim();
     if (sub && hasSiglusDataFiles(join(dir, sub))) return join(dir, sub);
   }
@@ -97,8 +110,12 @@ function resolveDataDir(dir) {
 }
 
 const DATA_DIR = resolveDataDir(GAME_DIR);
-const pack = new SiglusScenePack(new Uint8Array(fs.readFileSync(findCaseInsensitiveFile(DATA_DIR, 'scene.pck'))));
-const gameexe = pack.configuration(new Uint8Array(fs.readFileSync(findCaseInsensitiveFile(DATA_DIR, 'gameexe.dat'))));
+const pack = new SiglusScenePack(
+  new Uint8Array(fs.readFileSync(findCaseInsensitiveFile(DATA_DIR, 'scene.pck'))),
+);
+const gameexe = pack.configuration(
+  new Uint8Array(fs.readFileSync(findCaseInsensitiveFile(DATA_DIR, 'gameexe.dat'))),
+);
 
 const parseSceneName = (key, fallback) => gameexe.get(key)?.split('"')[1] ?? fallback;
 const [SCREEN_W, SCREEN_H] = (gameexe.get('SCREEN_SIZE') ?? '1280, 720')
@@ -107,11 +124,17 @@ const [SCREEN_W, SCREEN_H] = (gameexe.get('SCREEN_SIZE') ?? '1280, 720')
 const MENU_SCENE = profileCfg.title?.scene ?? parseSceneName('MENU_SCENE', '_titlemenu');
 const CANCEL_SCENE = profileCfg.quickMenu?.scene ?? parseSceneName('CANCEL_SCENE', null);
 const SAVE_SCENE =
-  profileCfg.quickMenu?.saveScene ?? profileCfg.messageMenu?.saveScene ?? parseSceneName('SAVE_SCENE', null);
+  profileCfg.quickMenu?.saveScene ??
+  profileCfg.messageMenu?.saveScene ??
+  parseSceneName('SAVE_SCENE', null);
 const LOAD_SCENE =
-  profileCfg.quickMenu?.loadScene ?? profileCfg.messageMenu?.loadScene ?? parseSceneName('LOAD_SCENE', null);
+  profileCfg.quickMenu?.loadScene ??
+  profileCfg.messageMenu?.loadScene ??
+  parseSceneName('LOAD_SCENE', null);
 const CONFIG_SCENE =
-  profileCfg.title?.configScene ?? profileCfg.quickMenu?.configScene ?? parseSceneName('CONFIG_SCENE', null);
+  profileCfg.title?.configScene ??
+  profileCfg.quickMenu?.configScene ??
+  parseSceneName('CONFIG_SCENE', null);
 const USES_POINTER_MENUS = Boolean(profileCfg.pointerPolledMenus);
 const mwndBottom = Math.max(
   SCREEN_H,
@@ -197,7 +220,9 @@ async function runSession(origin, previous) {
   });
 
   cdp = await DevToolsConnection.connect(endpoint);
-  const {targetId} = await cdp.command('Target.createTarget', {url: `${origin}/siglus.html?siglus-trace`});
+  const {targetId} = await cdp.command('Target.createTarget', {
+    url: `${origin}/siglus.html?siglus-trace`,
+  });
   const {sessionId} = await cdp.command('Target.attachToTarget', {targetId, flatten: true});
   const send = (method, params) => cdp.command(method, params, sessionId);
   await send('Page.bringToFront');
@@ -251,23 +276,41 @@ async function runSession(origin, previous) {
     const hold = USES_POINTER_MENUS ? 45 : 25;
     await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x, y});
     await delay(hold);
-    await send('Input.dispatchMouseEvent', {type: 'mousePressed', x, y, button: 'left', clickCount: 1});
+    await send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1,
+    });
     await delay(hold);
-    await send('Input.dispatchMouseEvent', {type: 'mouseReleased', x, y, button: 'left', clickCount: 1});
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1,
+    });
   };
 
   const dragFrom = async ({cx: x, cy: y}, dx, dy) => {
     await moveMouse(x, y);
     await delay(50);
-    await send('Input.dispatchMouseEvent', {type: 'mousePressed', x, y, button: 'left', clickCount: 1});
+    await send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1,
+    });
     try {
       await delay(100);
       for (let step = 1; step <= 8; step++) {
         await delay(35);
         await send('Input.dispatchMouseEvent', {
           type: 'mouseMoved',
-          x: Math.round(x + dx * step / 8),
-          y: Math.round(y + dy * step / 8),
+          x: Math.round(x + (dx * step) / 8),
+          y: Math.round(y + (dy * step) / 8),
           buttons: 1,
         });
       }
@@ -292,9 +335,21 @@ async function runSession(origin, previous) {
       })()`);
       await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: pt.x, y: pt.y});
       await delay(30);
-      await send('Input.dispatchMouseEvent', {type: 'mousePressed', x: pt.x, y: pt.y, button: 'right', clickCount: 1});
+      await send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        x: pt.x,
+        y: pt.y,
+        button: 'right',
+        clickCount: 1,
+      });
       await delay(45);
-      await send('Input.dispatchMouseEvent', {type: 'mouseReleased', x: pt.x, y: pt.y, button: 'right', clickCount: 1});
+      await send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x: pt.x,
+        y: pt.y,
+        button: 'right',
+        clickCount: 1,
+      });
       return;
     }
     await evaluate(`(() => {
@@ -316,7 +371,13 @@ async function runSession(origin, previous) {
       const r = document.getElementById('siglus-surface').firstElementChild.getBoundingClientRect();
       return {x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2)};
     })()`);
-    await send('Input.dispatchMouseEvent', {type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY});
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseWheel',
+      x: pt.x,
+      y: pt.y,
+      deltaX: 0,
+      deltaY,
+    });
   };
 
   const pressKey = async (key, code, vk, holdMs = 30) => {
@@ -332,7 +393,10 @@ async function runSession(origin, previous) {
   const {nodeId} = await send('DOM.querySelector', {nodeId: doc.nodeId, selector: '#files'});
   await send('DOM.setFileInputFiles', {nodeId, files: [GAME_DIR]});
   if (!(await waitFor("document.querySelector('#play')?.disabled === false", 180000))) {
-    throw new Error('Play button never enabled: ' + (await evaluate("document.querySelector('#status')?.textContent")));
+    throw new Error(
+      'Play button never enabled: ' +
+        (await evaluate("document.querySelector('#status')?.textContent")),
+    );
   }
 
   await evaluate(`(() => {
@@ -345,14 +409,18 @@ async function runSession(origin, previous) {
     if (
       name.startsWith('siglus-') &&
       name.endsWith('.js') &&
-      /export\s*\{[^}]*\bcurrentPlayer\b/.test(await readFile(join(SITE_DIR, 'assets', name), 'utf8'))
+      /export\s*\{[^}]*\bcurrentPlayer\b/.test(
+        await readFile(join(SITE_DIR, 'assets', name), 'utf8'),
+      )
     ) {
       runtimePath = '/assets/' + name;
       break;
     }
   }
   if (!runtimePath) throw new Error('Could not find siglus runtime chunk exporting currentPlayer');
-  await evaluate(`import(${JSON.stringify(origin + runtimePath)}).then(m => { window.__runtime = m; })`);
+  await evaluate(
+    `import(${JSON.stringify(origin + runtimePath)}).then(m => { window.__runtime = m; })`,
+  );
 
   if (MODE === 'story') {
     // Compare before Play can initialize flags or add the title music.
@@ -361,7 +429,9 @@ async function runSession(origin, previous) {
       .map(key => [key.slice(${SAVE_KEY.length + 1}), localStorage.getItem(key)]))`);
     if (!previous && Object.keys(stored).length) throw new Error('Expected an empty profile');
     if (previous) {
-      const changed = Object.keys(previous.stored).filter(key => stored[key] !== previous.stored[key]);
+      const changed = Object.keys(previous.stored).filter(
+        (key) => stored[key] !== previous.stored[key],
+      );
       console.log('Cold restart before Play, changed keys:', changed);
       if (changed.length) errors.push('Changed storage keys: ' + changed.join(', '));
     }
@@ -370,7 +440,10 @@ async function runSession(origin, previous) {
   // This temporary browser profile can unlock bundled gallery and replay entry points.
   const unlock = MODE === 'extras' ? profileCfg.extras : replay;
   const systemFlags = unlock?.systemFlags ?? profileCfg.title?.systemFlags;
-  const galleryFlags = new Map([...(profileCfg.title?.galleryFlags ?? []), ...(unlock?.galleryFlags ?? [])]);
+  const galleryFlags = new Map([
+    ...(profileCfg.title?.galleryFlags ?? []),
+    ...(unlock?.galleryFlags ?? []),
+  ]);
   if (MODE !== 'story' && (unlock || systemFlags || galleryFlags.size)) {
     await evaluate(`(() => {
       const k = ${JSON.stringify(SAVE_KEY)};
@@ -390,7 +463,9 @@ async function runSession(origin, previous) {
   }
 
   if (process.env.SIGLUS_OBSERVE_OUT) {
-    await evaluate(`window.__siglusObserve = {commands: new Set(), properties: new Set(), gameexe: new Set()};`);
+    await evaluate(
+      `window.__siglusObserve = {commands: new Set(), properties: new Set(), gameexe: new Set()};`,
+    );
   }
 
   const playPt = await evaluate(`(() => {
@@ -401,7 +476,9 @@ async function runSession(origin, previous) {
 
   if (!(await waitFor('Boolean(window.__runtime?.currentPlayer?.vm)', 90000))) {
     const status = await evaluate("document.querySelector('#status')?.textContent");
-    throw new Error(`currentPlayer.vm did not initialize (${status}); errors=${JSON.stringify(errors)}`);
+    throw new Error(
+      `currentPlayer.vm did not initialize (${status}); errors=${JSON.stringify(errors)}`,
+    );
   }
 
   await evaluate(`(() => {
@@ -494,7 +571,9 @@ async function runSession(origin, previous) {
     window.__audit.portraitChecks = {};
     const promptScenes = new Set(${JSON.stringify(
       replay?.prompts
-        ?.filter((p) => !p.advancePage || p.button || p.choice !== undefined || p.editValues !== undefined)
+        ?.filter(
+          (p) => !p.advancePage || p.button || p.choice !== undefined || p.editValues !== undefined,
+        )
         ?.map(({scene}) => scene) ?? [],
     )});
     window.__audit.stageTiming = [];
@@ -910,6 +989,80 @@ async function runSession(origin, previous) {
             });
           }
         }
+        if (disp?.webglPresented && p) {
+          const seenDom = new Set(sprites.map((sp) => sp.objectName.toLowerCase()));
+          const walkWebgl = (map, parentX, parentY, parentAlpha) => {
+            if (!map) return;
+            for (const obj of map.values()) {
+              if (!obj || !obj.visible) continue;
+              const objTr = obj.transparency ?? 255;
+              const trRep = Array.isArray(obj.trOffsets)
+                ? obj.trOffsets.reduce((a, b) => a * ((b ?? 255) / 255), 1)
+                : 1;
+              const alpha = parentAlpha * (objTr / 255) * trRep;
+              if (alpha <= 0.05) continue;
+              const repX = Array.isArray(obj.positionOffsets?.[0])
+                ? obj.positionOffsets[0].reduce((a, b) => a + (b || 0), 0)
+                : 0;
+              const repY = Array.isArray(obj.positionOffsets?.[1])
+                ? obj.positionOffsets[1].reduce((a, b) => a + (b || 0), 0)
+                : 0;
+              const ox = parentX + (obj.x ?? 0) + repX;
+              const oy = parentY + (obj.y ?? 0) + repY;
+              const pat = Math.max(0, obj.pattern ?? 0);
+              const frame = obj.frames?.[pat] ?? obj.frames?.[0];
+              if (obj.name && frame && frame.width > 0 && frame.height > 0 && !seenDom.has(obj.name.toLowerCase())) {
+                const left = ox + (frame.x ?? 0);
+                const top = oy + (frame.y ?? 0);
+                const right = left + frame.width;
+                const bottom = top + frame.height;
+                let pickX = Math.floor(frame.width / 2);
+                let pickY = Math.floor(frame.height / 2);
+                if (typeof disp.graphicPixelChannel === 'function' && disp.graphicPixelChannel(frame, pickX, pickY, 3) < 128) {
+                  let bestX = pickX, bestY = pickY, bestA = disp.graphicPixelChannel(frame, pickX, pickY, 3);
+                  outer: for (let gy = 4; gy < frame.height; gy += Math.max(4, Math.floor(frame.height / 24))) {
+                    for (let gx = 4; gx < frame.width; gx += Math.max(4, Math.floor(frame.width / 24))) {
+                      const a = disp.graphicPixelChannel(frame, gx, gy, 3);
+                      if (a > bestA) { bestA = a; bestX = gx; bestY = gy; }
+                      if (a >= 128) {
+                        pickX = gx;
+                        pickY = gy;
+                        break outer;
+                      }
+                    }
+                  }
+                  if (bestA > 0 && disp.graphicPixelChannel(frame, pickX, pickY, 3) < 128) {
+                    pickX = bestX;
+                    pickY = bestY;
+                  }
+                }
+                const cx = Math.round(sr.left + (left + pickX) / sx);
+                const cy = Math.round(sr.top + (top + pickY) / sy);
+                const insideStage = cx >= sr.left && cx <= sr.right && cy >= sr.top && cy <= sr.bottom;
+                const hit = insideStage ? document.elementFromPoint(cx, cy) : null;
+                const hitOk = Boolean(insideStage && stage.contains(hit));
+                sprites.push({
+                  objectName: obj.name,
+                  rect: {
+                    left: Math.round(left),
+                    top: Math.round(top),
+                    right: Math.round(right),
+                    bottom: Math.round(bottom),
+                    w: Math.round(frame.width),
+                    h: Math.round(frame.height),
+                    cx,
+                    cy,
+                  },
+                  hitOk,
+                });
+              }
+              if (obj.children?.size) walkWebgl(obj.children, ox, oy, alpha);
+            }
+          };
+          walkWebgl(p.systemFrontObjects, 0, 0, 1);
+          walkWebgl(p.systemObjects, 0, 0, 1);
+          walkWebgl(p.objects?.[0], 0, 0, 1);
+        }
       }
 
       const activeGroups = p?.activeGroups ? [...p.activeGroups] : [];
@@ -1126,7 +1279,8 @@ async function runSession(origin, previous) {
     return buttons.find((b) => {
       if (spec.group !== undefined && b.dataset.siglusGroup !== String(spec.group)) return false;
       if (spec.id !== undefined && b.dataset.siglusButton !== String(spec.id)) return false;
-      if (spec.frameId !== undefined && b.dataset.siglusBtnId !== String(spec.frameId)) return false;
+      if (spec.frameId !== undefined && b.dataset.siglusBtnId !== String(spec.frameId))
+        return false;
       if (spec.action !== undefined && b.dataset.siglusAction !== spec.action) return false;
       if (spec.aria !== undefined && b.aria !== spec.aria) return false;
       return true;
@@ -1137,8 +1291,12 @@ async function runSession(origin, previous) {
     if (!spec) return undefined;
     if (spec.objectName !== undefined) {
       const target = spec.objectName.toLowerCase();
-      const buttons = state.buttons.filter((button) => button.dataset.siglusObject?.toLowerCase() === target);
-      const candidates = buttons.length ? buttons : (state.sprites ?? []).filter((sp) => sp.objectName.toLowerCase() === target);
+      const buttons = state.buttons.filter(
+        (button) => button.dataset.siglusObject?.toLowerCase() === target,
+      );
+      const candidates = buttons.length
+        ? buttons
+        : (state.sprites ?? []).filter((sp) => sp.objectName.toLowerCase() === target);
       const matches = candidates.filter((sp) => {
         if (onlyClickable && !sp.hitOk) return false;
         if (spec.minX !== undefined && sp.rect.left < spec.minX) return false;
@@ -1170,21 +1328,24 @@ async function runSession(origin, previous) {
     const player = window.__runtime?.currentPlayer;
     return player?.lastInputSampleScene === ${scene} && performance.now() - player.lastInputSampleAt < 2000;
   })()`;
-  const ptrReady = (expr, sceneExpr = currentScene) => `(${expr}?.inputSampled === true || (${expr}?.lastInputSampleAt >= 0 && ${expr}?.lastInputSampleScene === ${sceneExpr} && performance.now() - ${expr}.lastInputSampleAt < 2000))`;
+  const ptrReady = (expr, sceneExpr = currentScene) =>
+    `(${expr}?.inputSampled === true || (${expr}?.lastInputSampleAt >= 0 && ${expr}?.lastInputSampleScene === ${sceneExpr} && performance.now() - ${expr}.lastInputSampleAt < 2000))`;
   const waitForActiveScene = (name, timeout, group) => {
     const groups = 'window.__runtime?.currentPlayer?.activeGroups';
     const scene = JSON.stringify(name);
-    const active = MODE === 'extras'
-      ? `([...(${groups} ?? [])].some((id) => window.__audit.galleryGroups.get(id) === ${scene}) ||
+    const active =
+      MODE === 'extras'
+        ? `([...(${groups} ?? [])].some((id) => window.__audit.galleryGroups.get(id) === ${scene}) ||
           (${USES_POINTER_MENUS} && ${ptrReady('window.__runtime?.currentPlayer', scene)}))`
-      : group === undefined
-        ? USES_POINTER_MENUS
-          ? `(${groups}?.size > 0 || ${ptrReady('window.__runtime?.currentPlayer', scene)})`
-          : `${groups}?.size > 0`
-        : `${groups}?.has(${Number(group)})`;
-    const sceneMatches = group === undefined || MODE === 'extras'
-      ? `(${currentScene} === ${scene} || (${USES_POINTER_MENUS} && ${sampledScene(scene)}))`
-      : inVmScene(name);
+        : group === undefined
+          ? USES_POINTER_MENUS
+            ? `(${groups}?.size > 0 || ${ptrReady('window.__runtime?.currentPlayer', scene)})`
+            : `${groups}?.size > 0`
+          : `${groups}?.has(${Number(group)})`;
+    const sceneMatches =
+      group === undefined || MODE === 'extras'
+        ? `(${currentScene} === ${scene} || (${USES_POINTER_MENUS} && ${sampledScene(scene)}))`
+        : inVmScene(name);
     return waitFor(`${sceneMatches} && ${active}`, timeout);
   };
 
@@ -1195,30 +1356,53 @@ async function runSession(origin, previous) {
       throw new Error(`[quick-menu] ${CANCEL_SCENE} did not activate`);
   };
 
-  const assertLayoutAndHitTests = async (label, {checkHitTest = true, checkText = false, allowAutoHiddenBottomBar = false, buttonGroup} = {}) => {
+  const assertLayoutAndHitTests = async (
+    label,
+    {checkHitTest = true, checkText = false, allowAutoHiddenBottomBar = false, buttonGroup} = {},
+  ) => {
     const s = await inspectState();
     const failures = [];
-    if (s.nanCount > 0) failures.push(`nanCount=${s.nanCount} els=${JSON.stringify(s.nanElements)}`);
+    if (s.nanCount > 0)
+      failures.push(`nanCount=${s.nanCount} els=${JSON.stringify(s.nanElements)}`);
     if (s.errBanner) failures.push(`errBanner=${s.errBanner}`);
     if (s.visualIntegrityErrors?.length > 0) {
       failures.push(`visualIntegrity=${JSON.stringify(s.visualIntegrityErrors)}`);
     }
-    const buttons = buttonGroup === undefined
-      ? s.buttons
-      : s.buttons.filter((button) => button.dataset.siglusGroup === String(buttonGroup));
+    const buttons =
+      buttonGroup === undefined
+        ? s.buttons
+        : s.buttons.filter((button) => button.dataset.siglusGroup === String(buttonGroup));
     if (buttonGroup !== undefined && buttons.length === 0)
       failures.push(`No visible buttons in active group ${buttonGroup}`);
     for (const b of buttons) {
-      const fullyOffStage = b.rect.top >= SCREEN_H || b.rect.bottom <= 0 || b.rect.left >= SCREEN_W || b.rect.right <= 0;
+      const fullyOffStage =
+        b.rect.top >= SCREEN_H ||
+        b.rect.bottom <= 0 ||
+        b.rect.left >= SCREEN_W ||
+        b.rect.right <= 0;
       if (fullyOffStage) continue;
       const clipRect = b.opaqueRect ?? b.rect;
-      if (allowAutoHiddenBottomBar && b.dataset.siglusAction !== undefined && clipRect.top >= SCREEN_H - 2) continue;
+      if (
+        allowAutoHiddenBottomBar &&
+        b.dataset.siglusAction !== undefined &&
+        clipRect.top >= SCREEN_H - 2
+      )
+        continue;
       const expectedBottom = b.dataset.siglusAction === undefined ? SCREEN_H : mwndBottom;
-      if (clipRect.left < -6 || clipRect.right > SCREEN_W + 6 || clipRect.top < -6 || clipRect.bottom > expectedBottom + 6) {
-        failures.push(`Button clipped at ${SCREEN_W}x${SCREEN_H}: ${JSON.stringify({aria: b.aria, ds: b.dataset, rect: b.rect, ...(b.opaqueRect ? {opaqueRect: b.opaqueRect} : {})})}`);
+      if (
+        clipRect.left < -6 ||
+        clipRect.right > SCREEN_W + 6 ||
+        clipRect.top < -6 ||
+        clipRect.bottom > expectedBottom + 6
+      ) {
+        failures.push(
+          `Button clipped at ${SCREEN_W}x${SCREEN_H}: ${JSON.stringify({aria: b.aria, ds: b.dataset, rect: b.rect, ...(b.opaqueRect ? {opaqueRect: b.opaqueRect} : {})})}`,
+        );
       }
       if (checkHitTest && !(b.hitOk || (b.shellObscured && b.stageHitOk))) {
-        failures.push(`Button failed hit-test: ${JSON.stringify({aria: b.aria, ds: b.dataset, rect: b.rect, hitTag: b.hitTag, hitGroup: b.hitGroup, hitClip: b.hitClip})}`);
+        failures.push(
+          `Button failed hit-test: ${JSON.stringify({aria: b.aria, ds: b.dataset, rect: b.rect, hitTag: b.hitTag, hitGroup: b.hitGroup, hitClip: b.hitClip})}`,
+        );
       }
     }
     if (checkText) {
@@ -1261,9 +1445,12 @@ async function runSession(origin, previous) {
     return {state: s, failures};
   };
 
-  const layerKeys = (s, restored) => new Set(s.visibleLayerVisuals
-    .filter((v) => !restored || !v.transient)
-    .map((v) => `${v.tag}:${v.key}`));
+  const layerKeys = (s, restored) =>
+    new Set(
+      s.visibleLayerVisuals
+        .filter((v) => !restored || !v.transient)
+        .map((v) => `${v.tag}:${v.key}`),
+    );
   const animatedLayerKeys = (s) =>
     new Set(s.visibleLayerVisuals.filter((v) => v.animated).map((v) => `${v.tag}:${v.key}`));
 
@@ -1274,34 +1461,56 @@ async function runSession(origin, previous) {
     // The sidebar is rebuilt from current save metadata on load. Check the
     // new slot indicators separately from the restored scene.
     const sidebar = profileCfg.quickMenu?.savedSlotIndicators;
-    if (label === 'save-load' && restored && sidebar && after.visibleLayerVisuals.some((v) => v.tag === 'WEBGL')) {
+    if (
+      label === 'save-load' &&
+      restored &&
+      sidebar &&
+      after.visibleLayerVisuals.some((v) => v.tag === 'WEBGL')
+    ) {
       for (const name of sidebar.objects) {
-        const indicator = after.visibleLayerVisuals.find((v) => v.key === name && v.slot === String(sidebar.slot));
+        const indicator = after.visibleLayerVisuals.find(
+          (v) => v.key === name && v.slot === String(sidebar.slot),
+        );
         if (indicator) previousLayers.add(`${indicator.tag}:${indicator.key}`);
         else diffs.push(`missing save indicator ${name} in slot ${sidebar.slot}`);
       }
     }
     const beforeAnimated = animatedLayerKeys(before);
     const afterAnimated = animatedLayerKeys(after);
-    const missing = [...previousLayers].filter((key) => !currentLayers.has(key) && !beforeAnimated.has(key));
-    const added = [...currentLayers].filter((key) => !previousLayers.has(key) && !afterAnimated.has(key));
+    const missing = [...previousLayers].filter(
+      (key) => !currentLayers.has(key) && !beforeAnimated.has(key),
+    );
+    const added = [...currentLayers].filter(
+      (key) => !previousLayers.has(key) && !afterAnimated.has(key),
+    );
     if (missing.length || added.length)
-      diffs.push(`visible layer objects changed (missing ${missing.join(', ')}, added ${added.join(', ')})`);
+      diffs.push(
+        `visible layer objects changed (missing ${missing.join(', ')}, added ${added.join(', ')})`,
+      );
     if (before.scene !== after.scene || before.line !== after.line || before.pc !== after.pc)
-      diffs.push(`script position: ${before.scene}:${before.line}@${before.pc} vs ${after.scene}:${after.line}@${after.pc}`);
-    if (!restored && before.pages !== after.pages) diffs.push(`advance count: ${before.pages} vs ${after.pages}`);
+      diffs.push(
+        `script position: ${before.scene}:${before.line}@${before.pc} vs ${after.scene}:${after.line}@${after.pc}`,
+      );
+    if (!restored && before.pages !== after.pages)
+      diffs.push(`advance count: ${before.pages} vs ${after.pages}`);
     if (before.dialogue !== after.dialogue) diffs.push(`dialogue mismatch`);
-    if (before.messageVisible !== after.messageVisible) diffs.push(`messageVisible: ${before.messageVisible} vs ${after.messageVisible}`);
-    if (before.speaker !== after.speaker) diffs.push(`speaker: "${before.speaker}" vs "${after.speaker}"`);
-    if (JSON.stringify(before.nameplate) !== JSON.stringify(after.nameplate)) diffs.push('speaker frame changed');
-    if (JSON.stringify(before.portraits) !== JSON.stringify(after.portraits)) diffs.push('message portrait changed');
-    if (after.hasMessageFaces && !after.portraits.length) diffs.push('visible message face has no rendered image');
+    if (before.messageVisible !== after.messageVisible)
+      diffs.push(`messageVisible: ${before.messageVisible} vs ${after.messageVisible}`);
+    if (before.speaker !== after.speaker)
+      diffs.push(`speaker: "${before.speaker}" vs "${after.speaker}"`);
+    if (JSON.stringify(before.nameplate) !== JSON.stringify(after.nameplate))
+      diffs.push('speaker frame changed');
+    if (JSON.stringify(before.portraits) !== JSON.stringify(after.portraits))
+      diffs.push('message portrait changed');
+    if (after.hasMessageFaces && !after.portraits.length)
+      diffs.push('visible message face has no rendered image');
     if (before.bgm !== after.bgm) diffs.push(`bgm: "${before.bgm}" vs "${after.bgm}"`);
     if (!after.stageFocused) diffs.push('stage lost keyboard focus');
     if (!after.waitingForPage) diffs.push('waitingForPage false');
     if (after.excallAllocated) diffs.push('excallAllocated true');
     if (after.systemCallActive) diffs.push('systemCallActive true');
-    if (after.systemLayerChildren !== 0) diffs.push(`systemLayer not empty (${after.systemLayerChildren})`);
+    if (after.systemLayerChildren !== 0)
+      diffs.push(`systemLayer not empty (${after.systemLayerChildren})`);
     if (after.layersInert || after.messageInert || after.controlsInert) diffs.push('stuck inert');
     if (after.deadGroups.length > 0) diffs.push(`deadGroups=${JSON.stringify(after.deadGroups)}`);
     if (after.skipping || after.autoMode) diffs.push('skip/auto not cancelled');
@@ -1333,27 +1542,36 @@ async function runSession(origin, previous) {
   const waitForModalCancel = async (label) => {
     if (!(await waitFor(readyForModalCancel, 10000))) {
       const {scene, line, activeGroups, cancelGroups} = await inspectState();
-      throw new Error(`[${label}] No ready cancel group at ${scene}:${line} (active=${activeGroups}, cancel=${cancelGroups})`);
+      throw new Error(
+        `[${label}] No ready cancel group at ${scene}:${line} (active=${activeGroups}, cancel=${cancelGroups})`,
+      );
     }
   };
 
   const waitForDialogue = async (label) => {
     if (!(await waitFor(readyForDialogue, 10000))) {
-      const {scene, line, waitingForPage, systemCallActive, activeGroups, cancelGroups} = await inspectState();
-      throw new Error(`[${label}] No dialogue checkpoint at ${scene}:${line} (wait=${waitingForPage}, modal=${systemCallActive}, active=${activeGroups}, cancel=${cancelGroups})`);
+      const {scene, line, waitingForPage, systemCallActive, activeGroups, cancelGroups} =
+        await inspectState();
+      throw new Error(
+        `[${label}] No dialogue checkpoint at ${scene}:${line} (wait=${waitingForPage}, modal=${systemCallActive}, active=${activeGroups}, cancel=${cancelGroups})`,
+      );
     }
     return inspectState();
   };
 
   const closeSystemMenu = async (label, useCloseButton = true) => {
     for (let remaining = 6; remaining > 0; remaining--) {
-      if (!(await waitFor(`${readyForDialogue} || ${readyForModalCancel} || ${canCloseModal}`, 8000))) break;
+      if (
+        !(await waitFor(`${readyForDialogue} || ${readyForModalCancel} || ${canCloseModal}`, 8000))
+      )
+        break;
       const before = await inspectState();
       if (!before.systemCallActive) return before;
       const closeId = profileCfg.quickMenu?.closeButton ?? profileCfg.quickMenu?.closeButtonId;
-      const close = useCloseButton && before.scene === CANCEL_SCENE && closeId !== undefined
-        ? quickButton(before, closeId)
-        : undefined;
+      const close =
+        useCloseButton && before.scene === CANCEL_SCENE && closeId !== undefined
+          ? quickButton(before, closeId)
+          : undefined;
       if (close) await clickAt(close.rect.cx, close.rect.cy);
       else await rightClickStage();
       if (process.env.TRACE_MODAL) {
@@ -1364,10 +1582,25 @@ async function runSession(origin, previous) {
             input: window.__audit.pointer.slice(-8), group: window.__audit.galleryDecisions.slice(-5),
           };
         })()`);
-        console.log('Modal close:', JSON.stringify({label, scene: before.scene, line: before.line, active: before.activeGroups, controls: before.buttons.length, click: Boolean(close), ...input}));
+        console.log(
+          'Modal close:',
+          JSON.stringify({
+            label,
+            scene: before.scene,
+            line: before.line,
+            active: before.activeGroups,
+            controls: before.buttons.length,
+            click: Boolean(close),
+            ...input,
+          }),
+        );
       }
-      await waitFor(`${readyForDialogue} || ${currentScene} !== ${JSON.stringify(before.scene)}`, 5000);
-      if (await evaluate('Boolean(window.__runtime?.currentPlayer?.systemCallActive)')) await delay(250);
+      await waitFor(
+        `${readyForDialogue} || ${currentScene} !== ${JSON.stringify(before.scene)}`,
+        5000,
+      );
+      if (await evaluate('Boolean(window.__runtime?.currentPlayer?.systemCallActive)'))
+        await delay(250);
     }
     return waitForDialogue(label);
   };
@@ -1382,10 +1615,19 @@ async function runSession(origin, previous) {
     }
     const control = matchControl(state, spec, true);
     if (!control) {
-      const available = spec.objectName !== undefined
-        ? [...new Set((state.sprites ?? []).map((sp) => `${sp.objectName}@${sp.rect.left},${sp.rect.top}(${sp.hitOk})`))]
-        : state.buttons.map(({aria, dataset, hitOk}) => ({aria, ...dataset, hitOk}));
-      throw new Error(`[${label}] No clickable control in ${state.scene} matching ${JSON.stringify(spec)}; available=${JSON.stringify(available)}`);
+      const available =
+        spec.objectName !== undefined
+          ? [
+              ...new Set(
+                (state.sprites ?? []).map(
+                  (sp) => `${sp.objectName}@${sp.rect.left},${sp.rect.top}(${sp.hitOk})`,
+                ),
+              ),
+            ]
+          : state.buttons.map(({aria, dataset, hitOk}) => ({aria, ...dataset, hitOk}));
+      throw new Error(
+        `[${label}] No clickable control in ${state.scene} matching ${JSON.stringify(spec)}; available=${JSON.stringify(available)}`,
+      );
     }
     await clickAt(control.rect.cx, control.rect.cy);
   };
@@ -1421,14 +1663,21 @@ async function runSession(origin, previous) {
     if (dialog.objectName) {
       if (!(await waitFor(dialogOpenExpr(dialog), 8000))) {
         const state = await inspectState();
-        throw new Error(`[${label}] Expected confirmation object ${dialog.objectName} (scene=${state.scene}, groups=${state.activeGroups.join(',')})`);
+        throw new Error(
+          `[${label}] Expected confirmation object ${dialog.objectName} (scene=${state.scene}, groups=${state.activeGroups.join(',')})`,
+        );
       }
     } else if (!(await waitForActiveScene(dialog.scene, 8000, dialog.group))) {
       const state = await inspectState();
-      throw new Error(`[${label}] Expected confirmation scene ${dialog.scene} (scene=${state.scene}, groups=${state.activeGroups.join(',')})`);
+      throw new Error(
+        `[${label}] Expected confirmation scene ${dialog.scene} (scene=${state.scene}, groups=${state.activeGroups.join(',')})`,
+      );
     }
     await delay(300);
-    await assertLayoutAndHitTests(`${label}-confirmation`, dialog.group ? {buttonGroup: dialog.group} : {});
+    await assertLayoutAndHitTests(
+      `${label}-confirmation`,
+      dialog.group ? {buttonGroup: dialog.group} : {},
+    );
     const targetSpec = accept ? dialog.yesButton : dialog.noButton;
     if (targetSpec) {
       await clickControl(label, targetSpec);
@@ -1441,22 +1690,40 @@ async function runSession(origin, previous) {
   const effectOffset = () => evaluate('window.__audit.effects.length');
   const assertSystemSound = async (label, offset, id) => {
     const name = gameexe.get(`SE.${String(id).padStart(3, '0')}`)?.split('"')[1];
-    if (!name || !(await waitFor(`window.__audit.effects.slice(${offset}).includes(${JSON.stringify(name)})`, 3500)))
-      errors.push(`[${label}] Expected decoded playback of SE.${String(id).padStart(3, '0')} (${name ?? 'unconfigured'})`);
+    if (
+      !name ||
+      !(await waitFor(
+        `window.__audit.effects.slice(${offset}).includes(${JSON.stringify(name)})`,
+        3500,
+      ))
+    )
+      errors.push(
+        `[${label}] Expected decoded playback of SE.${String(id).padStart(3, '0')} (${name ?? 'unconfigured'})`,
+      );
   };
 
   const advanceDialogue = async (label, before) => {
     const {left, top, width, height} = before.stageRect;
     await clickAt(Math.round(left + width * 0.5), Math.round(top + height * 0.35));
-    if (!(await waitFor(`${readyForDialogue} && window.__audit.pageWaits > ${before.pageWaits}`, 8000)))
+    if (
+      !(await waitFor(
+        `${readyForDialogue} && window.__audit.pageWaits > ${before.pageWaits}`,
+        8000,
+      ))
+    )
       throw new Error(`[${label}] Single click did not produce a new dialogue checkpoint`);
-    await waitFor(`(() => {
+    await waitFor(
+      `(() => {
       const m = window.__runtime?.currentPlayer?.display?.message;
       return !m || m.hidden || Number(getComputedStyle(m).opacity) > 0.05;
-    })()`, 1000);
+    })()`,
+      1000,
+    );
     const after = await inspectState();
     if (after.pageWaits !== before.pageWaits + 1)
-      errors.push(`[${label}] Single click passed ${after.pageWaits - before.pageWaits} input waits`);
+      errors.push(
+        `[${label}] Single click passed ${after.pageWaits - before.pageWaits} input waits`,
+      );
     return after;
   };
 
@@ -1465,8 +1732,11 @@ async function runSession(origin, previous) {
       const scene = JSON.stringify(menu.confirmDialog.scene);
       const idleOrConfirm = `${readyForDialogue} || ${currentScene} === ${scene}`;
       if (!(await waitFor(idleOrConfirm, 10000))) {
-        const {scene, line, pc, waitingForPage, systemCallActive, activeGroups} = await inspectState();
-        throw new Error(`[${action}] Quick action did not settle at ${scene}:${line}@${pc} (wait=${waitingForPage}, modal=${systemCallActive}, groups=${activeGroups})`);
+        const {scene, line, pc, waitingForPage, systemCallActive, activeGroups} =
+          await inspectState();
+        throw new Error(
+          `[${action}] Quick action did not settle at ${scene}:${line}@${pc} (wait=${waitingForPage}, modal=${systemCallActive}, groups=${activeGroups})`,
+        );
       }
       if ((await inspectState()).scene === menu.confirmDialog.scene)
         await confirm(menu.confirmDialog, action, true);
@@ -1481,7 +1751,10 @@ async function runSession(origin, previous) {
     const loadSound = await effectOffset();
     await clickControl(`${label}-load`, menu.quickLoad);
     const after = await complete(`${label}-load`);
-    console.log(`${label} parity diffs:`, assertRoundTripClean(label, before, after, {restored: true}));
+    console.log(
+      `${label} parity diffs:`,
+      assertRoundTripClean(label, before, after, {restored: true}),
+    );
     await assertSystemSound(`${label}-load`, loadSound, 5);
   };
 
@@ -1489,10 +1762,12 @@ async function runSession(origin, previous) {
     const allowedCmds = new Set(profileCfg.allowedUnhandledCommands ?? []);
     const allowedProps = new Set(profileCfg.allowedUnhandledProperties ?? []);
     for (const [k, info] of state.unhandledCommands) {
-      if (!allowedCmds.has(k)) errors.push(`[unhandled-cmd:${label}] ${k} (${info.count}x @ ${info.scene}:${info.line})`);
+      if (!allowedCmds.has(k))
+        errors.push(`[unhandled-cmd:${label}] ${k} (${info.count}x @ ${info.scene}:${info.line})`);
     }
     for (const [k, info] of state.unhandledProperties) {
-      if (!allowedProps.has(k)) errors.push(`[unhandled-prop:${label}] ${k} (${info.count}x @ ${info.scene}:${info.line})`);
+      if (!allowedProps.has(k))
+        errors.push(`[unhandled-prop:${label}] ${k} (${info.count}x @ ${info.scene}:${info.line})`);
     }
   };
 
@@ -1504,7 +1779,12 @@ async function runSession(origin, previous) {
     const setCtrl = async (down) => {
       if (down === ctrlHeld) return;
       ctrlHeld = down;
-      await send('Input.dispatchKeyEvent', {type: down ? 'keyDown' : 'keyUp', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17});
+      await send('Input.dispatchKeyEvent', {
+        type: down ? 'keyDown' : 'keyUp',
+        key: 'Control',
+        code: 'ControlLeft',
+        windowsVirtualKeyCode: 17,
+      });
     };
     const maxPolls = Math.ceil((profileCfg.title?.startupTimeoutMs ?? 81_000) / 180);
     for (let i = 0; i < maxPolls; i++) {
@@ -1518,7 +1798,9 @@ async function runSession(origin, previous) {
       }
       if (dlgCfg && s.scene === dlgCfg.scene && !dismissed) {
         await setCtrl(false);
-        const okBtn = s.buttons.find((b) => b.dataset.siglusButton === String(dlgCfg.confirmButtonId));
+        const okBtn = s.buttons.find(
+          (b) => b.dataset.siglusButton === String(dlgCfg.confirmButtonId),
+        );
         if (okBtn) {
           await clickAt(okBtn.rect.cx, okBtn.rect.cy);
           dismissed = true;
@@ -1528,19 +1810,23 @@ async function runSession(origin, previous) {
       if (s.scene === MENU_SCENE) {
         const startBtn = matchControl(s, profileCfg.title?.startButton);
         const readyLine = profileCfg.title?.readyLine;
-        const ready = (readyLine === undefined || s.line === readyLine) &&
-          (!USES_POINTER_MENUS || s.inputSampled) && (!profileCfg.title?.startButton?.group || s.activeGroups.length > 0);
+        const ready =
+          (readyLine === undefined || s.line === readyLine) &&
+          (!USES_POINTER_MENUS || s.inputSampled) &&
+          (!profileCfg.title?.startButton?.group || s.activeGroups.length > 0);
         if (startBtn && startBtn.hitOk && ready) {
           await setCtrl(false);
           // The verified title frame can yield to a particle helper on the next sample.
           return s;
         }
       }
-      const choice = profileCfg.title?.prologueChoices?.find((entry) =>
-        entry.scene === s.scene && entry.line === s.line);
+      const choice = profileCfg.title?.prologueChoices?.find(
+        (entry) => entry.scene === s.scene && entry.line === s.line,
+      );
       if (choice && s.selectionReady) {
-        const button = s.buttons.find((item) =>
-          item.hitOk && item.dataset.siglusChoice === String(choice.index));
+        const button = s.buttons.find(
+          (item) => item.hitOk && item.dataset.siglusChoice === String(choice.index),
+        );
         if (button) {
           await setCtrl(false);
           await clickAt(button.rect.cx, button.rect.cy);
@@ -1568,7 +1854,9 @@ async function runSession(origin, previous) {
     }
     const startBtn = matchControl(titleState, profileCfg.title?.startButton);
     if (!startBtn) {
-      errors.push(`[title] Could not find startButton ${JSON.stringify(profileCfg.title?.startButton)}`);
+      errors.push(
+        `[title] Could not find startButton ${JSON.stringify(profileCfg.title?.startButton)}`,
+      );
       return false;
     }
     await clickAt(startBtn.rect.cx, startBtn.rect.cy);
@@ -1619,7 +1907,12 @@ async function runSession(origin, previous) {
       } else if (button?.hitOk) {
         if (prompt.editValues) {
           const selector = '#siglus-surface input[type="text"]';
-          if (!(await waitFor(`document.querySelectorAll(${JSON.stringify(selector)}).length === ${prompt.editValues.length}`, 8000)))
+          if (
+            !(await waitFor(
+              `document.querySelectorAll(${JSON.stringify(selector)}).length === ${prompt.editValues.length}`,
+              8000,
+            ))
+          )
             throw new Error(`[new-game] Name inputs did not appear in ${prompt.scene}`);
           for (const [index, value] of prompt.editValues.entries()) {
             await evaluate(`(() => {
@@ -1633,20 +1926,36 @@ async function runSession(origin, previous) {
         await clickAt(button.rect.cx, button.rect.cy);
         await delay(180);
       } else {
-        errors.push(`[new-game] Prompt control failed to appear: ${JSON.stringify(prompt)} at ${state?.scene}:${state?.line} (controls: ${JSON.stringify(state?.buttons.map(({aria, dataset, hitOk}) => ({aria, dataset, hitOk})))})`);
+        errors.push(
+          `[new-game] Prompt control failed to appear: ${JSON.stringify(prompt)} at ${state?.scene}:${state?.line} (controls: ${JSON.stringify(state?.buttons.map(({aria, dataset, hitOk}) => ({aria, dataset, hitOk})))})`,
+        );
         return false;
       }
     }
     return true;
   };
 
-  console.log(`=== SIGLUS AUDIT [${profileCfg.name}] mode=${MODE} text=${TEXT_MODE} (${SCREEN_W}x${SCREEN_H}) ===`);
+  console.log(
+    `=== SIGLUS AUDIT [${profileCfg.name}] mode=${MODE} text=${TEXT_MODE} (${SCREEN_W}x${SCREEN_H}) ===`,
+  );
 
   if (MODE === 'story') {
     const {runStory} = await import('./siglus-story-audit.mjs');
     return runStory({
-      profileCfg, previous, evaluate, send, waitUntilTitle, startNewGameFromTitle,
-      clickAt, pressKey, inspectState, checkUnhandled, errors, matchControl, waitFor, rightClickStage,
+      profileCfg,
+      previous,
+      evaluate,
+      send,
+      waitUntilTitle,
+      startNewGameFromTitle,
+      clickAt,
+      pressKey,
+      inspectState,
+      checkUnhandled,
+      errors,
+      matchControl,
+      waitFor,
+      rightClickStage,
     });
   }
 
@@ -1655,7 +1964,8 @@ async function runSession(origin, previous) {
   if (MODE === 'movies') {
     const names = profileCfg.movies?.wmv;
     if (!names?.length) throw new Error('No WMV movies configured');
-    if ((await waitUntilTitle()).scene !== MENU_SCENE) throw new Error('Missing title before movie test');
+    if ((await waitUntilTitle()).scene !== MENU_SCENE)
+      throw new Error('Missing title before movie test');
     for (const name of names) {
       await evaluate(`(() => {
         const p = window.__runtime.currentPlayer;
@@ -1668,12 +1978,18 @@ async function runSession(origin, previous) {
         }, {once: true});
         p.movie(${JSON.stringify(name)}, false).catch(error => {audit.movieFailure = String(error)});
       })()`);
-      const started = await waitFor('window.__runtime.currentPlayer.movies.stream || window.__audit.movieFailure', 30000);
+      const started = await waitFor(
+        'window.__runtime.currentPlayer.movies.stream || window.__audit.movieFailure',
+        30000,
+      );
       const info = await evaluate('window.__runtime.currentPlayer.movies.stream?.player.info');
       if (!started || !info?.sampleRate || !info.channels || !info.frameRate)
-        throw new Error(`[movie:${name}] Missing audio/video streams: ${await evaluate('window.__audit.movieFailure')}`);
+        throw new Error(
+          `[movie:${name}] Missing audio/video streams: ${await evaluate('window.__audit.movieFailure')}`,
+        );
       console.log('Movie streams:', name, info);
-      const completed = await waitFor(`(() => {
+      const completed = await waitFor(
+        `(() => {
         const audit = window.__audit;
         const player = window.__runtime.currentPlayer.movies.stream?.player;
         if (player) {
@@ -1683,23 +1999,34 @@ async function runSession(origin, previous) {
             audit.stalls.push({at: player.previous?.timestamp, audioStalls, videoStalls});
         }
         return audit.completedMovie || audit.movieFailure;
-      })()`, info.duration * 1500 + 15000);
-      if (!completed)
-        throw new Error(`[movie:${name}] Playback timed out`);
+      })()`,
+        info.duration * 1500 + 15000,
+      );
+      if (!completed) throw new Error(`[movie:${name}] Playback timed out`);
       const movie = await evaluate('window.__audit.completedMovie');
       if (movie?.name !== name || !movie.frames || !movie.decoding?.shown)
-        throw new Error(`[movie:${name}] No presentation: ${await evaluate('window.__audit.movieFailure')}`);
+        throw new Error(
+          `[movie:${name}] No presentation: ${await evaluate('window.__audit.movieFailure')}`,
+        );
       const {audioStalls, videoStalls, lateMsSum, shown} = movie.decoding;
       const meanLateMs = lateMsSum / shown;
       // Decoder polls can select pictures between actual canvas draws.
       const presented = movie.frames / (shown + movie.decoding.skipped);
       if (!(presented >= 0.95))
-        errors.push(`[movie:${name}] Only ${(100 * presented).toFixed(1)}% of decoded pictures reached the canvas`);
+        errors.push(
+          `[movie:${name}] Only ${(100 * presented).toFixed(1)}% of decoded pictures reached the canvas`,
+        );
       const stalls = await evaluate('window.__audit.stalls');
       console.log('Movie completion:', JSON.stringify({...movie, meanLateMs, stalls}));
-      if (movie.position < info.duration - 0.5 || audioStalls || videoStalls ||
-          !(meanLateMs <= 1000 / info.frameRate))
-        errors.push(`[movie:${name}] Early end, stalled clock or mean frame lateness over one frame`);
+      if (
+        movie.position < info.duration - 0.5 ||
+        audioStalls ||
+        videoStalls ||
+        !(meanLateMs <= 1000 / info.frameRate)
+      )
+        errors.push(
+          `[movie:${name}] Early end, stalled clock or mean frame lateness over one frame`,
+        );
     }
   }
 
@@ -1708,9 +2035,16 @@ async function runSession(origin, previous) {
   // =========================================================================
   if (MODE === 'systems') {
     const titleState = await waitUntilTitle();
-    console.log('TITLE:', {scene: titleState.scene, bgm: titleState.bgm, movies: titleState.moviesSeen.map((m) => m.name), btnCount: titleState.buttons.length});
+    console.log('TITLE:', {
+      scene: titleState.scene,
+      bgm: titleState.bgm,
+      movies: titleState.moviesSeen.map((m) => m.name),
+      btnCount: titleState.buttons.length,
+    });
     if (titleState.scene !== MENU_SCENE) {
-      errors.push(`Never reached ${MENU_SCENE} (in ${titleState.scene}:${titleState.line}@${titleState.pc}, ${titleState.pages} pages)`);
+      errors.push(
+        `Never reached ${MENU_SCENE} (in ${titleState.scene}:${titleState.line}@${titleState.pc}, ${titleState.pages} pages)`,
+      );
     } else {
       await assertLayoutAndHitTests('title-menu');
       const hoverBtn = matchControl(titleState, profileCfg.title?.startButton, true);
@@ -1722,7 +2056,9 @@ async function runSession(origin, previous) {
         await delay(1000);
         const afterHover = await evaluate(`(window.__audit.sfx ?? []).slice(${beforeHover})`);
         if (afterHover.length > 1) {
-          errors.push(`[title-hover] Stationary hover over startButton fired ${afterHover.length} SFX sounds (${afterHover.map((e) => `${e.channel}:${e.resource}`).join(', ')})`);
+          errors.push(
+            `[title-hover] Stationary hover over startButton fired ${afterHover.length} SFX sounds (${afterHover.map((e) => `${e.channel}:${e.resource}`).join(', ')})`,
+          );
         }
         await moveMouse(1, 1);
         await delay(150);
@@ -1731,9 +2067,15 @@ async function runSession(origin, previous) {
         await delay(300);
         const afterRehover = await evaluate(`(window.__audit.sfx ?? []).slice(${beforeRehover})`);
         if (afterHover.length === 1 && afterRehover.length !== 1) {
-          errors.push(`[title-hover] Re-hover over startButton fired ${afterRehover.length} SFX sounds (expected 1)`);
+          errors.push(
+            `[title-hover] Re-hover over startButton fired ${afterRehover.length} SFX sounds (expected 1)`,
+          );
         }
-        console.log('Title hover SE check:', {stationary1s: afterHover.length, rehover: afterRehover.length, sounds: afterHover});
+        console.log('Title hover SE check:', {
+          stationary1s: afterHover.length,
+          rehover: afterRehover.length,
+          sounds: afterHover,
+        });
         await moveMouse(1, 1);
         await delay(100);
       }
@@ -1747,7 +2089,8 @@ async function runSession(origin, previous) {
           return playback?.resource === ${name} && (!${requireStream} || playback.streaming) && playback.frames > 0 &&
             audio.context.state === 'running' && audio.bgmPlayPosition() > playback.startSample;
         })()`;
-        if (!(await waitFor(streaming, 8000))) errors.push(`[title] BGM ${name} did not ${requireStream ? 'stream PCM' : 'play'}`);
+        if (!(await waitFor(streaming, 8000)))
+          errors.push(`[title] BGM ${name} did not ${requireStream ? 'stream PCM' : 'play'}`);
         else if (requireStream) {
           const telemetry = await evaluate(`(() => {
             const source = window.__runtime.currentPlayer.audio.playing.get('bgm')?.source;
@@ -1775,16 +2118,31 @@ async function runSession(origin, previous) {
             const {scene, line} = await inspectState();
             throw new Error(`[title-config] Expected ${CONFIG_SCENE}, reached ${scene}:${line}`);
           }
-          if (profileCfg.title.configEntryScene && !(await evaluate(inVmScene(profileCfg.title.configEntryScene))))
-            throw new Error(`[title-config] Expected configuration to enter via ${profileCfg.title.configEntryScene}`);
+          if (
+            profileCfg.title.configEntryScene &&
+            !(await evaluate(inVmScene(profileCfg.title.configEntryScene)))
+          )
+            throw new Error(
+              `[title-config] Expected configuration to enter via ${profileCfg.title.configEntryScene}`,
+            );
           await delay(500);
           const {state: configState} = await assertLayoutAndHitTests('title-config');
-          if (process.env.TRACE_MODAL) console.log('Title config:', JSON.stringify({
-            scene: configState.scene, line: configState.line,
-            groups: configState.activeGroups, cancel: configState.cancelGroups,
-            buttons: configState.buttons.filter((button) => button.hitOk).map(({dataset, aria}) => ({dataset, aria})),
-            controls: configState.sprites.filter((item) => item.hitOk).map(({objectName}) => objectName),
-          }));
+          if (process.env.TRACE_MODAL)
+            console.log(
+              'Title config:',
+              JSON.stringify({
+                scene: configState.scene,
+                line: configState.line,
+                groups: configState.activeGroups,
+                cancel: configState.cancelGroups,
+                buttons: configState.buttons
+                  .filter((button) => button.hitOk)
+                  .map(({dataset, aria}) => ({dataset, aria})),
+                controls: configState.sprites
+                  .filter((item) => item.hitOk)
+                  .map(({objectName}) => objectName),
+              }),
+            );
           for (const tab of profileCfg.title.configTabs ?? []) {
             await clickControl(`title-config-${tab.scene}`, tab.button);
             if (!(await waitForActiveScene(tab.scene, timeout))) {
@@ -1797,8 +2155,11 @@ async function runSession(origin, previous) {
           }
           const timing = profileCfg.title.messageWindowTiming;
           if (timing) {
-            const defaults = Array.from({length: Number(gameexe.get('MWND.CNT') ?? 0)}, (_, index) =>
-              ['open', 'close'].map((kind) => parseMwndAnimation(gameexe, index, kind).time));
+            const defaults = Array.from(
+              {length: Number(gameexe.get('MWND.CNT') ?? 0)},
+              (_, index) =>
+                ['open', 'close'].map((kind) => parseMwndAnimation(gameexe, index, kind).time),
+            );
             const timingsMatch = (shortened) => `(() => {
               const player = window.__runtime.currentPlayer;
               return ${JSON.stringify(defaults)}.every(([open, close], index) => {
@@ -1811,20 +2172,30 @@ async function runSession(origin, previous) {
             })()`;
             await clickControl('title-config-half-timing', timing.halfButton);
             if (!(await waitFor(timingsMatch(true), 8000)))
-              throw new Error('[title-config] Half-duration control did not apply the configured timings');
+              throw new Error(
+                '[title-config] Half-duration control did not apply the configured timings',
+              );
             await clickControl('title-config-default-timing', timing.defaultButton);
             if (!(await waitFor(timingsMatch(false), 8000)))
-              throw new Error('[title-config] Default-duration control did not restore the configured timings');
-            console.log('Title config window animations: half durations applied and restored for all windows');
+              throw new Error(
+                '[title-config] Default-duration control did not restore the configured timings',
+              );
+            console.log(
+              'Title config window animations: half durations applied and restored for all windows',
+            );
           }
           await rightClickStage();
           if (!(await waitForActiveScene(MENU_SCENE, Math.max(10000, timeout)))) {
             const {scene, line} = await inspectState();
-            throw new Error(`[title-config] Right-click did not return to title (at ${scene}:${line})`);
+            throw new Error(
+              `[title-config] Right-click did not return to title (at ${scene}:${line})`,
+            );
           }
           await delay(400);
         } else {
-          errors.push(`[title-config] Missing clickable Configuration control ${JSON.stringify(profileCfg.title.configButton)}`);
+          errors.push(
+            `[title-config] Missing clickable Configuration control ${JSON.stringify(profileCfg.title.configButton)}`,
+          );
         }
       }
       await startNewGameFromTitle(await inspectState());
@@ -1835,7 +2206,8 @@ async function runSession(origin, previous) {
     const minPages = gp.minPages ?? 5;
     const minVisuals = gp.minVisuals ?? 1;
     let liveState = null;
-    const gameplayDeadline = gp.waitTimeoutMs === undefined ? Infinity : Date.now() + gp.waitTimeoutMs;
+    const gameplayDeadline =
+      gp.waitTimeoutMs === undefined ? Infinity : Date.now() + gp.waitTimeoutMs;
     const gameplayPolls = gp.waitTimeoutMs === undefined ? 400 : Infinity;
     let lastState = null;
     for (let i = 0; i < gameplayPolls && Date.now() < gameplayDeadline; i++) {
@@ -1843,7 +2215,11 @@ async function runSession(origin, previous) {
       const s = await inspectState();
       lastState = s;
       if (errors.length || s.errBanner) break;
-      const inStory = s.scene && s.scene !== MENU_SCENE && !s.scene.startsWith('_00') && !s.scene.startsWith('__');
+      const inStory =
+        s.scene &&
+        s.scene !== MENU_SCENE &&
+        !s.scene.startsWith('_00') &&
+        !s.scene.startsWith('__');
       if (
         inStory &&
         s.waitingForPage &&
@@ -1863,10 +2239,23 @@ async function runSession(origin, previous) {
     }
 
     if (!liveState) {
-      errors.push(`Did not reach live gameplay dialogue (in ${lastState?.scene}:${lastState?.line}@${lastState?.pc}, ${lastState?.pages} pages)`);
+      errors.push(
+        `Did not reach live gameplay dialogue (in ${lastState?.scene}:${lastState?.line}@${lastState?.pc}, ${lastState?.pages} pages)`,
+      );
     } else {
-      console.log('LIVE GAMEPLAY:', {scene: liveState.scene, line: liveState.line, pages: liveState.pages, speaker: liveState.speaker, bgm: liveState.bgm, visuals: liveState.visibleLayerVisuals.length});
-      await assertLayoutAndHitTests('live-mwnd', {checkHitTest: true, checkText: true, allowAutoHiddenBottomBar: Boolean(gp.mwndAutoHideBar)});
+      console.log('LIVE GAMEPLAY:', {
+        scene: liveState.scene,
+        line: liveState.line,
+        pages: liveState.pages,
+        speaker: liveState.speaker,
+        bgm: liveState.bgm,
+        visuals: liveState.visibleLayerVisuals.length,
+      });
+      await assertLayoutAndHitTests('live-mwnd', {
+        checkHitTest: true,
+        checkText: true,
+        allowAutoHiddenBottomBar: Boolean(gp.mwndAutoHideBar),
+      });
       if (gp.centeredNameplate) {
         const plate = liveState.nameplate;
         console.log('Speaker frame:', plate);
@@ -1878,7 +2267,9 @@ async function runSession(origin, previous) {
         const {object, bounds, speakerAboveWindow} = gp.framing;
         const measured = (await inspectState(object)).framing;
         if (!measured || measured.visibleBounds.some((edge, i) => Math.abs(edge - bounds[i]) > 1))
-          errors.push(`[framing] ${object} expected bounds ${bounds}, measured ${JSON.stringify(measured?.visibleBounds)}`);
+          errors.push(
+            `[framing] ${object} expected bounds ${bounds}, measured ${JSON.stringify(measured?.visibleBounds)}`,
+          );
         if (speakerAboveWindow && !measured?.speakerAboveWindow)
           errors.push('[framing] Speaker name did not draw above the message window');
         console.log('Scene framing:', JSON.stringify(measured));
@@ -1894,9 +2285,16 @@ async function runSession(origin, previous) {
           }));
         })()`);
         for (const [index, {file, name}] of gp.bundledFonts.entries()) {
-          const configured = gameexe.get(`FONT_FILE.${String(index).padStart(3, '0')}.NAME`)?.split('"')[1];
+          const configured = gameexe
+            .get(`FONT_FILE.${String(index).padStart(3, '0')}.NAME`)
+            ?.split('"')[1];
           const face = fonts[index];
-          if (configured !== file || face?.family !== `SiglusGame${index}` || !face.loaded || !face.aliases.includes(name.toLowerCase()))
+          if (
+            configured !== file ||
+            face?.family !== `SiglusGame${index}` ||
+            !face.loaded ||
+            !face.aliases.includes(name.toLowerCase())
+          )
             errors.push(`[font] ${file} (${name}) did not load as SiglusGame${index}`);
         }
         console.log('Bundled fonts:', JSON.stringify(fonts));
@@ -1910,17 +2308,34 @@ async function runSession(origin, previous) {
           const glyphOffsetMs = firstGlyphAt === undefined ? undefined : voiceRequestedAt + voicePlayback?.latencyMs - firstGlyphAt;
           return {bank: audio.indexes.has(${JSON.stringify(bank)}), ...voicePlayback, glyphOffsetMs};
         })()`);
-        if (!(sample.bank && sample.frames > 0 && sample.rate > 0 && sample.gain > 0 && sample.rms > 0 &&
-              sample.peak > 0 && sample.peak < 1 && sample.latencyMs >= 0 && sample.latencyMs <= gp.voice.maxLatencyMs))
+        if (!(
+          sample.bank &&
+          sample.frames > 0 &&
+          sample.rate > 0 &&
+          sample.gain > 0 &&
+          sample.rms > 0 &&
+          sample.peak > 0 &&
+          sample.peak < 1 &&
+          sample.latencyMs >= 0 &&
+          sample.latencyMs <= gp.voice.maxLatencyMs
+        ))
           errors.push(`[voice] Invalid or late OVK playback ${JSON.stringify(sample)}`);
         console.log(`Story voice ${bank}:`, JSON.stringify(sample));
-        if (gp.voice.maxGlyphOffsetMs && !(Math.abs(sample.glyphOffsetMs) <= gp.voice.maxGlyphOffsetMs))
-          errors.push(`[voice] Playback offset from first dialogue glyph: ${sample.glyphOffsetMs} ms`);
+        if (
+          gp.voice.maxGlyphOffsetMs &&
+          !(Math.abs(sample.glyphOffsetMs) <= gp.voice.maxGlyphOffsetMs)
+        )
+          errors.push(
+            `[voice] Playback offset from first dialogue glyph: ${sample.glyphOffsetMs} ms`,
+          );
       }
 
       const sr = liveState.stageRect;
       if (gp.mwndAutoHideBar) {
-        await moveMouse(Math.round(sr.left + sr.width * 0.5), Math.round(sr.top + sr.height * 0.97));
+        await moveMouse(
+          Math.round(sr.left + sr.width * 0.5),
+          Math.round(sr.top + sr.height * 0.97),
+        );
         await delay(450);
         await assertLayoutAndHitTests('live-mwnd-revealed', {checkHitTest: true, checkText: true});
         await moveMouse(Math.round(sr.left + sr.width * 0.5), Math.round(sr.top + sr.height * 0.4));
@@ -1932,12 +2347,18 @@ async function runSession(origin, previous) {
       await pressKey(' ', 'Space', 32);
       await delay(250);
       const whileHidden = await inspectState();
-      if (whileHidden.messageVisible || !whileHidden.userMessageHidden) errors.push('[space-hide] Message not hidden after Space');
-      if (whileHidden.visibleLayerVisuals.length === 0) errors.push('[space-hide] Layers wiped to black');
-      if (whileHidden.spaceHideTotal > 0 && whileHidden.spaceHideVisibleCount !== 0) errors.push('[space-hide] SPACE_HIDE objects still visible');
+      if (whileHidden.messageVisible || !whileHidden.userMessageHidden)
+        errors.push('[space-hide] Message not hidden after Space');
+      if (whileHidden.visibleLayerVisuals.length === 0)
+        errors.push('[space-hide] Layers wiped to black');
+      if (whileHidden.spaceHideTotal > 0 && whileHidden.spaceHideVisibleCount !== 0)
+        errors.push('[space-hide] SPACE_HIDE objects still visible');
       await pressKey(' ', 'Space', 32);
       await delay(250);
-      console.log('Space hide->unhide diffs:', assertRoundTripClean('space-hide', beforeSpace, await inspectState()));
+      console.log(
+        'Space hide->unhide diffs:',
+        assertRoundTripClean('space-hide', beforeSpace, await inspectState()),
+      );
 
       // 2. Quick Menu (CANCEL_SCENE) interactive matrix
       const qm = profileCfg.quickMenu;
@@ -1948,9 +2369,13 @@ async function runSession(origin, previous) {
         await rightClickStage();
         await waitForModalCancel('rc-open');
         await delay(400);
-        if ((await inspectState()).visibleLayerVisuals.length === 0) errors.push('[rc-open] Main layers black');
+        if ((await inspectState()).visibleLayerVisuals.length === 0)
+          errors.push('[rc-open] Main layers black');
         await assertLayoutAndHitTests('quick-menu-open');
-        console.log('RC->RC diffs:', assertRoundTripClean('rc->rc', b1, await closeSystemMenu('rc-close', false)));
+        console.log(
+          'RC->RC diffs:',
+          assertRoundTripClean('rc->rc', b1, await closeSystemMenu('rc-close', false)),
+        );
 
         // RC -> Esc
         const b2 = await inspectState();
@@ -1958,7 +2383,7 @@ async function runSession(origin, previous) {
         await waitForModalCancel('rc-escape-open');
         await delay(400);
         await pressKey('Escape', 'Escape', 27);
-        await waitFor("window.__runtime?.currentPlayer?.systemCallActive === false", 6000);
+        await waitFor('window.__runtime?.currentPlayer?.systemCallActive === false', 6000);
         await delay(350);
         console.log('RC->Esc diffs:', assertRoundTripClean('rc->esc', b2, await inspectState()));
 
@@ -1971,13 +2396,25 @@ async function runSession(origin, previous) {
           const closeBtn = quickButton(await inspectState(), qmCloseSpec);
           if (closeBtn) await clickAt(closeBtn.rect.cx, closeBtn.rect.cy);
           else await rightClickStage();
-          const closed = await waitFor("window.__runtime?.currentPlayer?.systemCallActive === false", 6000);
-          if (!closed && process.env.TRACE_MODAL) console.log('Quick menu close input:', JSON.stringify({
-            control: closeBtn,
-            ...(await evaluate('({input: window.__audit.pointer.slice(-12), group: window.__audit.galleryDecisions.slice(-9)})')),
-          }));
+          const closed = await waitFor(
+            'window.__runtime?.currentPlayer?.systemCallActive === false',
+            6000,
+          );
+          if (!closed && process.env.TRACE_MODAL)
+            console.log(
+              'Quick menu close input:',
+              JSON.stringify({
+                control: closeBtn,
+                ...(await evaluate(
+                  '({input: window.__audit.pointer.slice(-12), group: window.__audit.galleryDecisions.slice(-9)})',
+                )),
+              }),
+            );
           await delay(350);
-          console.log('RC->CloseBtn diffs:', assertRoundTripClean('rc->closebtn', b3, await inspectState()));
+          console.log(
+            'RC->CloseBtn diffs:',
+            assertRoundTripClean('rc->closebtn', b3, await inspectState()),
+          );
         }
 
         // Nested QM -> Save -> Cancel
@@ -1990,7 +2427,9 @@ async function runSession(origin, previous) {
           if (sb) {
             await clickAt(sb.rect.cx, sb.rect.cy);
             if (!(await waitForActiveScene(SAVE_SCENE, 8000, qm.slotGroup)))
-              throw new Error(`[nested-save] Expected ${SAVE_SCENE}, reached ${(await inspectState()).scene}`);
+              throw new Error(
+                `[nested-save] Expected ${SAVE_SCENE}, reached ${(await inspectState()).scene}`,
+              );
             if (qm.slotButton) {
               const deadline = Date.now() + 15000;
               while (Date.now() < deadline) {
@@ -1999,16 +2438,26 @@ async function runSession(origin, previous) {
                   st.scene === SAVE_SCENE &&
                   Boolean(matchControl(st, qm.slotButton, true)) &&
                   (!USES_POINTER_MENUS ||
-                    (await evaluate(ptrReady('window.__runtime?.currentPlayer', JSON.stringify(SAVE_SCENE)))));
+                    (await evaluate(
+                      ptrReady('window.__runtime?.currentPlayer', JSON.stringify(SAVE_SCENE)),
+                    )));
                 if (ready) break;
                 await delay(200);
               }
             }
             await delay(500);
-            if ((await inspectState()).visibleLayerVisuals.length === 0) errors.push('[nested-save] Main layers black');
+            if ((await inspectState()).visibleLayerVisuals.length === 0)
+              errors.push('[nested-save] Main layers black');
             await assertLayoutAndHitTests('nested-save-open');
           } else errors.push('[nested-save] Missing clickable Save control');
-          console.log('Nested QM->Save->Cancel diffs:', assertRoundTripClean('nested-save-cancel', b4, await closeSystemMenu('nested-save-cancel')));
+          console.log(
+            'Nested QM->Save->Cancel diffs:',
+            assertRoundTripClean(
+              'nested-save-cancel',
+              b4,
+              await closeSystemMenu('nested-save-cancel'),
+            ),
+          );
         }
 
         // Nested QM -> Config -> Cancel
@@ -2021,12 +2470,22 @@ async function runSession(origin, previous) {
           if (cb) {
             await clickAt(cb.rect.cx, cb.rect.cy);
             if (!(await waitForActiveScene(CONFIG_SCENE, 8000)))
-              throw new Error(`[nested-config] Expected ${CONFIG_SCENE}, reached ${(await inspectState()).scene}`);
+              throw new Error(
+                `[nested-config] Expected ${CONFIG_SCENE}, reached ${(await inspectState()).scene}`,
+              );
             await delay(500);
-            if ((await inspectState()).visibleLayerVisuals.length === 0) errors.push('[nested-cfg] Main layers black');
+            if ((await inspectState()).visibleLayerVisuals.length === 0)
+              errors.push('[nested-cfg] Main layers black');
             await assertLayoutAndHitTests('nested-config-open');
           } else errors.push('[nested-config] Missing clickable Configuration control');
-          console.log('Nested QM->Config->Cancel diffs:', assertRoundTripClean('nested-config-cancel', b5, await closeSystemMenu('nested-config-cancel')));
+          console.log(
+            'Nested QM->Config->Cancel diffs:',
+            assertRoundTripClean(
+              'nested-config-cancel',
+              b5,
+              await closeSystemMenu('nested-config-cancel'),
+            ),
+          );
         }
       }
 
@@ -2042,7 +2501,10 @@ async function runSession(origin, previous) {
         await pressKey('Escape', 'Escape', 27);
         await waitFor("!document.querySelector('[data-siglus-history]')", 5000);
         await delay(300);
-        console.log('Wheel->Backlog->Close diffs:', assertRoundTripClean('wheel-backlog-close', beforeBl, await inspectState()));
+        console.log(
+          'Wheel->Backlog->Close diffs:',
+          assertRoundTripClean('wheel-backlog-close', beforeBl, await inspectState()),
+        );
       } else errors.push('[backlog] Mouse wheel did not open the backlog');
 
       // 4. Verify 1 single left-click advances cleanly
@@ -2075,8 +2537,11 @@ async function runSession(origin, previous) {
             scrollX: p.display.stage.scrollLeft, scrollY: p.display.stage.scrollTop};
         })()`);
         if (target?.scrollX || target?.scrollY)
-          errors.push(`[backlog-jump] History scroll moved the game viewport by ${target.scrollX},${target.scrollY}`);
-        if (!target?.hit) throw new Error('[backlog-jump] Earlier checkpoint button could not receive input');
+          errors.push(
+            `[backlog-jump] History scroll moved the game viewport by ${target.scrollX},${target.scrollY}`,
+          );
+        if (!target?.hit)
+          throw new Error('[backlog-jump] Earlier checkpoint button could not receive input');
         const loadSound = await effectOffset();
         await clickAt(target.x, target.y);
         const called = `window.__audit.historyCalls?.some(([scene, entry]) => scene === ${JSON.stringify(callback[0])} && entry === ${JSON.stringify(callback[1])})`;
@@ -2085,10 +2550,20 @@ async function runSession(origin, previous) {
             await confirm(gp.backlogJump.confirmDialog, 'backlog-jump', true);
           }
         }
-        if (!(await waitFor(`${called} && ${readyForDialogue} && window.__audit.pageWaits > ${after1.pageWaits}`, 10000)))
-          throw new Error('[backlog-jump] Configured callback did not restore a dialogue checkpoint');
+        if (
+          !(await waitFor(
+            `${called} && ${readyForDialogue} && window.__audit.pageWaits > ${after1.pageWaits}`,
+            10000,
+          ))
+        )
+          throw new Error(
+            '[backlog-jump] Configured callback did not restore a dialogue checkpoint',
+          );
         const restored = await inspectState();
-        console.log('Backlog jump parity diffs:', assertRoundTripClean('backlog-jump', before1, restored, {restored: true}));
+        console.log(
+          'Backlog jump parity diffs:',
+          assertRoundTripClean('backlog-jump', before1, restored, {restored: true}),
+        );
         if (gp.backlogJump.sound) await assertSystemSound('backlog-jump', loadSound, 5);
         const advanced = await advanceDialogue('after-backlog-jump', restored);
         assertRoundTripClean('after-backlog-jump', after1, advanced, {restored: true});
@@ -2106,7 +2581,9 @@ async function runSession(origin, previous) {
         const open = async (action, scene) => {
           await clickControl(action, messageMenu[action]);
           if (!(await waitForActiveScene(scene, 8000)))
-            throw new Error(`[${action}] Expected active scene ${scene}, reached ${(await inspectState()).scene}`);
+            throw new Error(
+              `[${action}] Expected active scene ${scene}, reached ${(await inspectState()).scene}`,
+            );
           await delay(450);
           await assertLayoutAndHitTests(action);
           if ((await inspectState()).visibleLayerVisuals.length === 0)
@@ -2114,8 +2591,10 @@ async function runSession(origin, previous) {
         };
         const before = await waitForDialogue('save-load');
         await open('config', CONFIG_SCENE);
-        console.log('Message controls -> Config -> Cancel diffs:',
-          assertRoundTripClean('mwnd-config-cancel', before, await closeSystemMenu('config')));
+        console.log(
+          'Message controls -> Config -> Cancel diffs:',
+          assertRoundTripClean('mwnd-config-cancel', before, await closeSystemMenu('config')),
+        );
 
         await open('save', SAVE_SCENE);
         const slot = (await inspectState()).buttons.find((button) => {
@@ -2133,18 +2612,34 @@ async function runSession(origin, previous) {
         await open('save', SAVE_SCENE);
         await clickControl('save-overwrite', slotSpec);
         await confirm(messageMenu.confirmDialog, 'save-overwrite', false);
-        console.log('Message controls -> Save -> Confirm -> Cancel diffs:',
-          assertRoundTripClean('save-confirm-cancel', beforeOverwrite, await closeSystemMenu('save-cancel')));
+        console.log(
+          'Message controls -> Save -> Confirm -> Cancel diffs:',
+          assertRoundTripClean(
+            'save-confirm-cancel',
+            beforeOverwrite,
+            await closeSystemMenu('save-cancel'),
+          ),
+        );
 
         await advanceDialogue('save-load', before);
         await open('load', LOAD_SCENE);
         const loadSound = await effectOffset();
         await clickControl('load-slot', slotSpec);
         await confirm(messageMenu.confirmDialog, 'load-slot', true);
-        console.log('Save/Load UI parity diffs:', assertRoundTripClean('save-load', before, await waitForDialogue('load'), {restored: true}));
+        console.log(
+          'Save/Load UI parity diffs:',
+          assertRoundTripClean('save-load', before, await waitForDialogue('load'), {
+            restored: true,
+          }),
+        );
         await assertSystemSound('load', loadSound, 5);
         await testQuickSaveLoad(messageMenu, 'quick-save-load');
-      } else if ((qm?.saveButton ?? qm?.saveButtonId) !== undefined && (qm?.loadButton ?? qm?.loadButtonId) !== undefined && SAVE_SCENE && LOAD_SCENE) {
+      } else if (
+        (qm?.saveButton ?? qm?.saveButtonId) !== undefined &&
+        (qm?.loadButton ?? qm?.loadButtonId) !== undefined &&
+        SAVE_SCENE &&
+        LOAD_SCENE
+      ) {
         const preSave = await waitForDialogue('save-load');
         const saveDialog = qm.saveConfirmDialog ?? qm.confirmDialog;
         const loadDialog = qm.loadConfirmDialog ?? qm.confirmDialog;
@@ -2163,13 +2658,20 @@ async function runSession(origin, previous) {
               ? matchControl(st, spec, true)
               : st.buttons.find((b) => {
                   const id = Number(b.dataset.siglusButton);
-                  return b.hitOk && Number.isInteger(id) && id >= (qm.slotButtonMin ?? 0) && id <= (qm.slotButtonMax ?? 15);
+                  return (
+                    b.hitOk &&
+                    Number.isInteger(id) &&
+                    id >= (qm.slotButtonMin ?? 0) &&
+                    id <= (qm.slotButtonMax ?? 15)
+                  );
                 });
             const ready =
               Boolean(found) &&
               (!USES_POINTER_MENUS ||
                 (st.scene === sceneName &&
-                  (await evaluate(ptrReady('window.__runtime?.currentPlayer', JSON.stringify(sceneName))))));
+                  (await evaluate(
+                    ptrReady('window.__runtime?.currentPlayer', JSON.stringify(sceneName)),
+                  ))));
             if (ready) return {state: st, control: found};
             await delay(200);
           }
@@ -2177,14 +2679,19 @@ async function runSession(origin, previous) {
         };
         await clickAt(sb.rect.cx, sb.rect.cy);
         if (!(await waitForActiveScene(SAVE_SCENE, 8000, qm.slotGroup)))
-          throw new Error(`[save-load] Expected ${SAVE_SCENE}, reached ${(await inspectState()).scene}`);
+          throw new Error(
+            `[save-load] Expected ${SAVE_SCENE}, reached ${(await inspectState()).scene}`,
+          );
         await delay(500);
         const {control: sv0} = await waitForSlotControl(SAVE_SCENE, qm.slotButton);
         if (sv0) {
           // Story scripts may already have written autosaves. A new manual
           // slot or a committed overwrite must replace the previous record.
-          await evaluate('void (window.__audit.beforeSave = new Map(window.__runtime.currentPlayer.saves))');
-          const stored = '[...window.__runtime.currentPlayer.saves].some(([id, save]) => window.__audit.beforeSave.get(id) !== save)';
+          await evaluate(
+            'void (window.__audit.beforeSave = new Map(window.__runtime.currentPlayer.saves))',
+          );
+          const stored =
+            '[...window.__runtime.currentPlayer.saves].some(([id, save]) => window.__audit.beforeSave.get(id) !== save)';
           await clickAt(sv0.rect.cx, sv0.rect.cy);
           if (!(await waitFor(`${stored} || ${saveDialogOpen}`, 10000))) {
             const st = await inspectState();
@@ -2193,10 +2700,16 @@ async function runSession(origin, previous) {
               const b = el?.closest('button');
               return {tag: el?.tagName, obj: el?.dataset?.siglusObject, btn: b?.dataset?.siglusButton, grp: b?.dataset?.siglusGroup, dis: b?.disabled, inert: b?.inert};
             })()`);
-            throw new Error(`[save-load] Save slot did not write a checkpoint (sv0=${JSON.stringify(sv0)}, hit=${JSON.stringify(hit)}, at=${st.scene}:${st.line}, groups=${st.activeGroups}, btns=${st.buttons.slice(0, 8).map(b => b.dataset.siglusObject + ':' + b.dataset.siglusButton).join(',')})`);
+            throw new Error(
+              `[save-load] Save slot did not write a checkpoint (sv0=${JSON.stringify(sv0)}, hit=${JSON.stringify(hit)}, at=${st.scene}:${st.line}, groups=${st.activeGroups}, btns=${st.buttons
+                .slice(0, 8)
+                .map((b) => b.dataset.siglusObject + ':' + b.dataset.siglusButton)
+                .join(',')})`,
+            );
           }
           if (await evaluate(saveDialogOpen)) await confirm(saveDialog, 'save-slot', true);
-          if (!(await waitFor(stored, 10000))) throw new Error('[save-load] Save confirmation did not write a checkpoint');
+          if (!(await waitFor(stored, 10000)))
+            throw new Error('[save-load] Save confirmation did not write a checkpoint');
           const saved = await evaluate(`(async () => {
             const p = window.__runtime.currentPlayer;
             const changed = [...p.saves].filter(([id, save]) => window.__audit.beforeSave.get(id) !== save);
@@ -2214,7 +2727,8 @@ async function runSession(origin, previous) {
             }
           })()`);
           console.log('Committed save slots:', saved);
-          if (!saved.length || saved.some(slot => !slot.matches)) throw new Error('[save-load] IndexedDB checkpoint mismatch');
+          if (!saved.length || saved.some((slot) => !slot.matches))
+            throw new Error('[save-load] IndexedDB checkpoint mismatch');
           await closeSystemMenu('save-return');
           await advanceDialogue('save-load', preSave);
           await openQuickMenu();
@@ -2223,24 +2737,42 @@ async function runSession(origin, previous) {
           if (!lb) throw new Error('[save-load] Missing clickable Load control');
           await clickAt(lb.rect.cx, lb.rect.cy);
           if (!(await waitForActiveScene(LOAD_SCENE, 8000, qm.slotGroup)))
-            throw new Error(`[save-load] Expected ${LOAD_SCENE}, reached ${(await inspectState()).scene}`);
+            throw new Error(
+              `[save-load] Expected ${LOAD_SCENE}, reached ${(await inspectState()).scene}`,
+            );
           await delay(500);
           const loadSlotSpec = qm.loadSlotButton ?? qm.slotButton;
-          const {state: loadState, control: matchedLd0} = await waitForSlotControl(LOAD_SCENE, loadSlotSpec);
+          const {state: loadState, control: matchedLd0} = await waitForSlotControl(
+            LOAD_SCENE,
+            loadSlotSpec,
+          );
           const ld0 = loadSlotSpec
             ? matchedLd0
-            : loadState.buttons.find((b) => b.hitOk && b.dataset.siglusButton === sv0.dataset.siglusButton);
+            : loadState.buttons.find(
+                (b) => b.hitOk && b.dataset.siglusButton === sv0.dataset.siglusButton,
+              );
           if (!ld0) throw new Error('[save-load] Saved slot cannot be loaded');
           const loaded = `window.__runtime.currentPlayer.root.dataset.loaded === 'true' && ${readyForDialogue}`;
           await clickAt(ld0.rect.cx, ld0.rect.cy);
           if (!(await waitFor(`(${loaded}) || ${loadDialogOpen}`, 10000)))
             throw new Error('[save-load] Load slot did not start restoring the checkpoint');
           if (await evaluate(loadDialogOpen)) await confirm(loadDialog, 'load-slot', true);
-          if (!(await waitFor(loaded, 10000))) throw new Error('[save-load] No restored checkpoint after Load');
-          console.log('Save/Load UI parity diffs:', assertRoundTripClean('save-load', preSave, await inspectState(), {restored: true}));
+          if (!(await waitFor(loaded, 10000)))
+            throw new Error('[save-load] No restored checkpoint after Load');
+          console.log(
+            'Save/Load UI parity diffs:',
+            assertRoundTripClean('save-load', preSave, await inspectState(), {restored: true}),
+          );
           if (gp.requireBgm && preSave.bgm) {
-            const position = await evaluate('window.__runtime.currentPlayer.audio.bgmPlayPosition()');
-            if (!(await waitFor(`window.__runtime.currentPlayer.audio.bgmPlayPosition() > ${position}`, 3000)))
+            const position = await evaluate(
+              'window.__runtime.currentPlayer.audio.bgmPlayPosition()',
+            );
+            if (
+              !(await waitFor(
+                `window.__runtime.currentPlayer.audio.bgmPlayPosition() > ${position}`,
+                3000,
+              ))
+            )
               errors.push('[save-load] Restored BGM clock did not advance');
           }
         } else errors.push('[save-load] No clickable save slots');
@@ -2249,7 +2781,7 @@ async function runSession(origin, previous) {
         // Advance once to ensure we're on a clean page boundary with a fresh savePoint
         await pressKey('Enter', 'Enter', 13);
         await delay(400);
-        await waitFor("window.__runtime?.currentPlayer?.waitingForPage === true", 8000);
+        await waitFor('window.__runtime?.currentPlayer?.waitingForPage === true', 8000);
         const preQ = await snapFull();
         const didQSave = await evaluate(`(() => {
           const btn = document.querySelector('#siglus-surface button[data-siglus-action="qsave"]');
@@ -2263,7 +2795,9 @@ async function runSession(origin, previous) {
             await pressKey('Enter', 'Enter', 13);
             await delay(250);
           }
-          await evaluate(`document.querySelector('#siglus-surface button[data-siglus-action="qload"]')?.click()`);
+          await evaluate(
+            `document.querySelector('#siglus-surface button[data-siglus-action="qload"]')?.click()`,
+          );
           await waitFor(
             `(document.querySelector('[data-siglus-dialogue]')?.textContent?.trim() ?? '') === ${JSON.stringify(preQ.dialogue)} && window.__runtime?.currentPlayer?.waitingForPage === true`,
             10000,
@@ -2370,7 +2904,11 @@ async function runSession(origin, previous) {
           }
         })()`);
         console.log('Native Auto Mode dialog:', dialog);
-        assertRoundTripClean('auto-mode-dialog', beforeAutoMode, await waitForDialogue('auto-mode'));
+        assertRoundTripClean(
+          'auto-mode-dialog',
+          beforeAutoMode,
+          await waitForDialogue('auto-mode'),
+        );
       }
       checkUnhandled(await inspectState(), 'systems-end');
     }
@@ -2392,12 +2930,16 @@ async function runSession(origin, previous) {
     await assertLayoutAndHitTests('extras-title');
     if (!extraBtn) {
       const controls = titleState.sprites.map(({objectName, hitOk}) => [objectName, hitOk]);
-      errors.push(`[extras] Extra button is unreachable at ${titleState.scene}:${titleState.line}; controls=${JSON.stringify(controls)}`);
+      errors.push(
+        `[extras] Extra button is unreachable at ${titleState.scene}:${titleState.line}; controls=${JSON.stringify(controls)}`,
+      );
     } else {
       await clickAt(extraBtn.rect.cx, extraBtn.rect.cy);
       if (ex?.expectedScene) {
         if (!(await waitForActiveScene(ex.expectedScene, 12000)))
-          throw new Error(`[extras] Expected ${ex.expectedScene}, reached ${(await inspectState()).scene}`);
+          throw new Error(
+            `[extras] Expected ${ex.expectedScene}, reached ${(await inspectState()).scene}`,
+          );
       }
       if (ex?.entryScene && !(await evaluate(inVmScene(ex.entryScene))))
         throw new Error(`[extras] Expected gallery to enter via ${ex.entryScene}`);
@@ -2452,12 +2994,18 @@ async function runSession(origin, previous) {
           );
           if (!ok) {
             const {scene, line, sprites} = await inspectState();
-            throw new Error(`[extras] Expected object ${tab.expectedObject} in ${scene}:${line}; sprites=${JSON.stringify([...new Set(sprites.map((s) => s.objectName))])}`);
+            throw new Error(
+              `[extras] Expected object ${tab.expectedObject} in ${scene}:${line}; sprites=${JSON.stringify([...new Set(sprites.map((s) => s.objectName))])}`,
+            );
           }
         } else if (!(await waitForActiveScene(tab.expectedScene, 10000))) {
           const {scene, line, activeGroups} = await inspectState();
-          const input = await evaluate('({pointer: window.__audit.pointer, decisions: window.__audit.galleryDecisions})');
-          throw new Error(`[extras] Expected ${tab.expectedScene}, reached ${scene}:${line} with groups ${activeGroups}; input=${JSON.stringify(input)}`);
+          const input = await evaluate(
+            '({pointer: window.__audit.pointer, decisions: window.__audit.galleryDecisions})',
+          );
+          throw new Error(
+            `[extras] Expected ${tab.expectedScene}, reached ${scene}:${line} with groups ${activeGroups}; input=${JSON.stringify(input)}`,
+          );
         }
         await delay(800);
         await assertLayoutAndHitTests(`extras-${tabLabel}`);
@@ -2469,22 +3017,32 @@ async function runSession(origin, previous) {
             window.__audit.bgmPlayback.frames > 0 && window.__audit.bgmPlayback.rms > 0`;
           if (!(await waitFor(played, 10000)))
             throw new Error(`[extras] BGM ${resource} did not play from ${tabLabel}`);
-          console.log('Extras BGM playback:', JSON.stringify(await evaluate('window.__audit.bgmPlayback')));
+          console.log(
+            'Extras BGM playback:',
+            JSON.stringify(await evaluate('window.__audit.bgmPlayback')),
+          );
         }
         if (tab.drag) {
           const before = await inspectState();
           const thumb = matchControl(before, tab.drag.thumb, true);
           const start = matchControl(before, tab.drag.start, true);
-          const visibleRows = (state) => state.buttons.flatMap((button) => {
-            const id = Number(button.dataset.siglusButton);
-            return button.hitOk && button.dataset.siglusGroup === tab.drag.rows.group &&
-              id >= tab.drag.rows.min && id <= tab.drag.rows.max ? [id] : [];
-          });
+          const visibleRows = (state) =>
+            state.buttons.flatMap((button) => {
+              const id = Number(button.dataset.siglusButton);
+              return button.hitOk &&
+                button.dataset.siglusGroup === tab.drag.rows.group &&
+                id >= tab.drag.rows.min &&
+                id <= tab.drag.rows.max
+                ? [id]
+                : [];
+            });
           const rowsBefore = visibleRows(before);
-          if (!thumb || !start || !rowsBefore.length) throw new Error(`[extras-${tabLabel}] Slider or list is unreachable`);
-          const dy = tab.drag.deltaY * before.stageRect.height / SCREEN_H;
+          if (!thumb || !start || !rowsBefore.length)
+            throw new Error(`[extras-${tabLabel}] Slider or list is unreachable`);
+          const dy = (tab.drag.deltaY * before.stageRect.height) / SCREEN_H;
           const benchmark = process.env.SIGLUS_BENCH_DISPLAY === '1';
-          if (benchmark) await evaluate(`(() => {
+          if (benchmark)
+            await evaluate(`(() => {
             const p = window.__runtime.currentPlayer;
             const render = p.renderObjects;
             const samples = [];
@@ -2508,20 +3066,33 @@ async function runSession(origin, previous) {
           if (benchmark) {
             const samples = await evaluate('window.__audit.finishDragBenchmark()');
             const totalMs = samples.reduce((sum, value) => sum + value, 0);
-            console.log('Drag animation work:', JSON.stringify({
-              scene: tabLabel,
-              updates: samples.length,
-              totalMs,
-              meanMs: samples.length ? totalMs / samples.length : null,
-              samples,
-            }));
+            console.log(
+              'Drag animation work:',
+              JSON.stringify({
+                scene: tabLabel,
+                updates: samples.length,
+                totalMs,
+                meanMs: samples.length ? totalMs / samples.length : null,
+                samples,
+              }),
+            );
           }
           const after = await inspectState();
           const rowsAfter = visibleRows(after);
           const moved = matchControl(after, tab.drag.thumb, true);
-          if (!moved || moved.rect.top <= thumb.rect.top || !rowsAfter.some((id) => !rowsBefore.includes(id)))
-            errors.push(`[extras-${tabLabel}] Drag did not move the slider and reveal later rows (${rowsBefore} -> ${rowsAfter})`);
-          else console.log('Slider drag revealed later list buttons:', JSON.stringify({before: rowsBefore, after: rowsAfter}));
+          if (
+            !moved ||
+            moved.rect.top <= thumb.rect.top ||
+            !rowsAfter.some((id) => !rowsBefore.includes(id))
+          )
+            errors.push(
+              `[extras-${tabLabel}] Drag did not move the slider and reveal later rows (${rowsBefore} -> ${rowsAfter})`,
+            );
+          else
+            console.log(
+              'Slider drag revealed later list buttons:',
+              JSON.stringify({before: rowsBefore, after: rowsAfter}),
+            );
           await assertLayoutAndHitTests(`extras-${tabLabel}-scrolled`);
         }
         if (tab.returnToScene) {
@@ -2535,7 +3106,9 @@ async function runSession(origin, previous) {
       else await rightClickStage();
       if (!(await waitForActiveScene(MENU_SCENE, 20000))) {
         const end = await inspectState();
-        errors.push(`[extras] Gallery did not return to ${MENU_SCENE} (at ${end.scene}:${end.line})`);
+        errors.push(
+          `[extras] Gallery did not return to ${MENU_SCENE} (at ${end.scene}:${end.line})`,
+        );
       }
       checkUnhandled(await inspectState(), 'extras-end');
     }
@@ -2560,13 +3133,16 @@ async function runSession(origin, previous) {
             player.property([31, -1, slot], value);
         })()`);
       }
-      const finishFrameBudget = process.env.SIGLUS_FRAME_BUDGET_MS === undefined
-        ? undefined
-        : await startBrowserFrameBudget(
-            cdp, evaluate, Number(process.env.SIGLUS_FRAME_BUDGET_MS),
-            Number(process.env.SIGLUS_FRAME_BUDGET_PERCENTILE ?? 95),
-            process.env.SIGLUS_FRAME_BUDGET_BREAKDOWN === '1',
-          );
+      const finishFrameBudget =
+        process.env.SIGLUS_FRAME_BUDGET_MS === undefined
+          ? undefined
+          : await startBrowserFrameBudget(
+              cdp,
+              evaluate,
+              Number(process.env.SIGLUS_FRAME_BUDGET_MS),
+              Number(process.env.SIGLUS_FRAME_BUDGET_PERCENTILE ?? 95),
+              process.env.SIGLUS_FRAME_BUDGET_BREAKDOWN === '1',
+            );
       const t0 = Date.now();
       let ctrlHeld = false;
       let lastPages = -1;
@@ -2585,7 +3161,12 @@ async function runSession(origin, previous) {
       const setCtrl = async (down) => {
         if (down === ctrlHeld) return;
         ctrlHeld = down;
-        await send('Input.dispatchKeyEvent', {type: down ? 'keyDown' : 'keyUp', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17});
+        await send('Input.dispatchKeyEvent', {
+          type: down ? 'keyDown' : 'keyUp',
+          key: 'Control',
+          code: 'ControlLeft',
+          windowsVirtualKeyCode: 17,
+        });
       };
 
       while (Date.now() - t0 < maxSeconds * 1000 && errors.length === 0) {
@@ -2594,10 +3175,19 @@ async function runSession(origin, previous) {
         if (process.env.TRACE_CRAWL) {
           const now = Date.now();
           if (s.scene !== lastPosition?.scene || now - lastPositionChange >= 15000) {
-            console.log('Crawl position:', JSON.stringify({
-              elapsedSec: Math.round((now - t0) / 1000), scene: s.scene, line: s.line, pc: s.pc,
-              pages: s.pages, waitingForPage: s.waitingForPage, ctrlHeld, delay: s.delay,
-            }));
+            console.log(
+              'Crawl position:',
+              JSON.stringify({
+                elapsedSec: Math.round((now - t0) / 1000),
+                scene: s.scene,
+                line: s.line,
+                pc: s.pc,
+                pages: s.pages,
+                waitingForPage: s.waitingForPage,
+                ctrlHeld,
+                delay: s.delay,
+              }),
+            );
             lastPositionChange = now;
           } else if (s.pc !== lastPosition?.pc || s.pages !== lastPosition?.pages) {
             lastPositionChange = now;
@@ -2607,16 +3197,23 @@ async function runSession(origin, previous) {
         watchdogChecks++;
         compositesAudited += s.compositesCount ?? 0;
         clippedContainersAudited += s.clippedContainersCount ?? 0;
-        if (s.errBanner) { errors.push(`[crawl:banner] ${s.errBanner}`); break; }
+        if (s.errBanner) {
+          errors.push(`[crawl:banner] ${s.errBanner}`);
+          break;
+        }
         if (s.nanCount > 0) errors.push(`[watchdog@${s.scene}:${s.line}] nanCount=${s.nanCount}`);
         if (s.visualIntegrityErrors?.length > 0) {
-          errors.push(`[watchdog-visual@${s.scene}:${s.line}] ${JSON.stringify(s.visualIntegrityErrors)}`);
+          errors.push(
+            `[watchdog-visual@${s.scene}:${s.line}] ${JSON.stringify(s.visualIntegrityErrors)}`,
+          );
         }
         checkUnhandled(s, `watchdog@${s.scene}:${s.line}`);
         if (s.waitingForPage && !s.systemCallActive && !s.backlogOpen) {
-          if (s.layersInert || s.messageInert || s.controlsInert) errors.push(`[watchdog@${s.scene}] stuck inert`);
+          if (s.layersInert || s.messageInert || s.controlsInert)
+            errors.push(`[watchdog@${s.scene}] stuck inert`);
           if (s.systemLayerChildren > 0) errors.push(`[watchdog@${s.scene}] non-empty systemLayer`);
-          if (s.deadGroups.length > 0) errors.push(`[watchdog@${s.scene}] deadGroups=${JSON.stringify(s.deadGroups)}`);
+          if (s.deadGroups.length > 0)
+            errors.push(`[watchdog@${s.scene}] deadGroups=${JSON.stringify(s.deadGroups)}`);
           if (!s.stageFocused) errors.push(`[watchdog@${s.scene}] lost stage focus`);
         }
 
@@ -2625,32 +3222,52 @@ async function runSession(origin, previous) {
           break;
         }
         if (s.expectedSpeakerSeen) break;
-        if (replay?.portraitChecks && Object.keys(s.portraitChecks).length === replay.portraitChecks.length) break;
+        if (
+          replay?.portraitChecks &&
+          Object.keys(s.portraitChecks).length === replay.portraitChecks.length
+        )
+          break;
         if (s.scene === replay?.dialogueScene && s.waitingForPage && s.dialogue) {
           dialogueSceneReached = true;
           break;
         }
-        if (replay?.requireStagePage && stageObjectPauses > 0 &&
-            (!replay.scenePrefix || s.scenesSeen.some((name) => name.startsWith(replay.scenePrefix)))) break;
+        if (
+          replay?.requireStagePage &&
+          stageObjectPauses > 0 &&
+          (!replay.scenePrefix || s.scenesSeen.some((name) => name.startsWith(replay.scenePrefix)))
+        )
+          break;
 
         const interaction = replay?.interactions?.[interactionsDone];
-        if (interaction?.scene === s.scene &&
-            (interaction.activeGroup === undefined || s.activeGroups.includes(interaction.activeGroup))) {
+        if (
+          interaction?.scene === s.scene &&
+          (interaction.activeGroup === undefined ||
+            s.activeGroups.includes(interaction.activeGroup))
+        ) {
           const control = interaction.button && matchControl(s, interaction.button, true);
-          const object = interaction.objectName && s.sprites.find((item) =>
-            item.objectName.toLowerCase() === interaction.objectName.toLowerCase());
-          if (control || object || (interaction.rightClick && !interaction.objectName && !interaction.button)) {
+          const object =
+            interaction.objectName &&
+            s.sprites.find(
+              (item) => item.objectName.toLowerCase() === interaction.objectName.toLowerCase(),
+            );
+          if (
+            control ||
+            object ||
+            (interaction.rightClick && !interaction.objectName && !interaction.button)
+          ) {
             await setCtrl(false);
             if (control && interaction.volumeSlider) {
               const {channel, deltaX} = interaction.volumeSlider;
               const level = `window.__runtime.currentPlayer.audio.level(${JSON.stringify(channel)})`;
               const initial = await evaluate(level);
-              await dragFrom(control.rect, deltaX * s.stageRect.width / SCREEN_W, 0);
+              await dragFrom(control.rect, (deltaX * s.stageRect.width) / SCREEN_W, 0);
               if (!(await waitFor(`${level} !== ${JSON.stringify(initial)}`, 3000)))
                 throw new Error(`[crawl] ${channel} volume stayed at ${initial} after slider drag`);
               const measured = await evaluate(level);
               if (!(deltaX < 0 ? measured < initial : measured > initial))
-                throw new Error(`[crawl] ${channel} volume moved in the wrong direction (${initial} -> ${measured})`);
+                throw new Error(
+                  `[crawl] ${channel} volume moved in the wrong direction (${initial} -> ${measured})`,
+                );
               await assertLayoutAndHitTests('crawl-volume-slider');
               console.log(`Crawl slider volume: ${channel} ${initial} -> ${measured}`);
             } else if (control) await clickAt(control.rect.cx, control.rect.cy);
@@ -2662,7 +3279,9 @@ async function runSession(origin, previous) {
                 ? `${currentScene} === ${JSON.stringify(interaction.nextScene)}`
                 : `${currentScene} !== ${JSON.stringify(interaction.scene)}`;
               if (!(await waitFor(destination, 6000)))
-                errors.push(`[crawl] Interaction in ${interaction.scene} did not reach ${interaction.nextScene ?? 'the next scene'}`);
+                errors.push(
+                  `[crawl] Interaction in ${interaction.scene} did not reach ${interaction.nextScene ?? 'the next scene'}`,
+                );
               break;
             }
             continue;
@@ -2672,7 +3291,10 @@ async function runSession(origin, previous) {
             if (!s.pointer || Math.abs(s.pointer[0] - x) > 2 || Math.abs(s.pointer[1] - y) > 2) {
               await setCtrl(false);
               const {left, top, width, height} = s.stageRect;
-              await moveMouse(Math.round(left + x * width / SCREEN_W), Math.round(top + y * height / SCREEN_H));
+              await moveMouse(
+                Math.round(left + (x * width) / SCREEN_W),
+                Math.round(top + (y * height) / SCREEN_H),
+              );
               continue;
             }
           }
@@ -2687,7 +3309,13 @@ async function runSession(origin, previous) {
           await setCtrl(false);
           if (!s.waitingForPage) await delay(300);
           const s0 = await inspectState();
-          if (s0.waitingForPage && !s0.systemCallActive && s0.messageVisible && s0.dialogue && s0.visibleLayerVisuals.length > 0) {
+          if (
+            s0.waitingForPage &&
+            !s0.systemCallActive &&
+            s0.messageVisible &&
+            s0.dialogue &&
+            s0.visibleLayerVisuals.length > 0
+          ) {
             const sequence = profileCfg.messageMenu ? [0, 3, 1, 2] : [0, 1, 2];
             const kind = sequence[chaosCount % sequence.length];
             chaosCount++;
@@ -2695,7 +3323,8 @@ async function runSession(origin, previous) {
               await rightClickStage();
               const label = `chaos-${chaosCount}-rc`;
               await waitForModalCancel(label);
-              if ((await inspectState()).visibleLayerVisuals.length === 0) errors.push('[chaos:rc] black layers');
+              if ((await inspectState()).visibleLayerVisuals.length === 0)
+                errors.push('[chaos:rc] black layers');
               await rightClickStage();
               assertRoundTripClean(label, s0, await waitForDialogue(label));
             } else if (kind === 1) {
@@ -2715,18 +3344,28 @@ async function runSession(origin, previous) {
                 assertRoundTripClean(`chaos-${chaosCount}-backlog`, s0, await inspectState());
               }
             } else if (kind === 3 && profileCfg.messageMenu) {
-              await testQuickSaveLoad(profileCfg.messageMenu, `chaos-${chaosCount}-quick-save-load`);
+              await testQuickSaveLoad(
+                profileCfg.messageMenu,
+                `chaos-${chaosCount}-quick-save-load`,
+              );
             }
             nextChaos = (await inspectState()).pages + chaosEvery;
             continue;
           }
         }
 
-        const choiceBtns = s.scene === MENU_SCENE
-          ? []
-          : s.buttons
-              .filter((b) => b.dataset.siglusChoice !== undefined || (b.dataset.siglusButton !== undefined && b.dataset.siglusGroup !== undefined && !s.scene?.startsWith('_03_')))
-              .filter((b) => b.rect.top < SCREEN_H && b.rect.bottom > 0 && b.hitOk);
+        const choiceBtns =
+          s.scene === MENU_SCENE
+            ? []
+            : s.buttons
+                .filter(
+                  (b) =>
+                    b.dataset.siglusChoice !== undefined ||
+                    (b.dataset.siglusButton !== undefined &&
+                      b.dataset.siglusGroup !== undefined &&
+                      !s.scene?.startsWith('_03_')),
+                )
+                .filter((b) => b.rect.top < SCREEN_H && b.rect.bottom > 0 && b.hitOk);
         if (choiceBtns.length > 0 && !s.waitingForPage) {
           await setCtrl(false);
           const pick = choiceBtns[choicePick % choiceBtns.length];
@@ -2745,28 +3384,55 @@ async function runSession(origin, previous) {
           if (s.waitingForPage) await pressKey('Enter', 'Enter', 13);
           continue;
         }
-        if (s.waitingForPage && !s.systemCallActive && (s.stagePause || (!s.pendingText && s.stageTextCount > 0))) {
+        if (
+          s.waitingForPage &&
+          !s.systemCallActive &&
+          (s.stagePause || (!s.pendingText && s.stageTextCount > 0))
+        ) {
           await setCtrl(false);
           await delay(200);
           const settled = await inspectState();
-          if (settled.pageWaits === s.pageWaits && settled.waitingForPage && (!settled.pendingText || !settled.messageVisible)) {
+          if (
+            settled.pageWaits === s.pageWaits &&
+            settled.waitingForPage &&
+            (!settled.pendingText || !settled.messageVisible)
+          ) {
             stageObjectPauses++;
             await assertLayoutAndHitTests(`stage-object:${s.scene}:${s.line}`);
-            if (!settled.visibleLayerVisuals.length) errors.push(`[stage-object-pacing] Empty stage at ${s.scene}:${s.line}`);
+            if (!settled.visibleLayerVisuals.length)
+              errors.push(`[stage-object-pacing] Empty stage at ${s.scene}:${s.line}`);
             const {left, top, width, height} = settled.stageRect;
             await clickAt(Math.round(left + width * 0.75), Math.round(top + height * 0.3));
-            await waitFor(`window.__audit.pageWaits > ${settled.pageWaits} || !window.__runtime.currentPlayer.waitingForPage`, 3500);
+            await waitFor(
+              `window.__audit.pageWaits > ${settled.pageWaits} || !window.__runtime.currentPlayer.waitingForPage`,
+              3500,
+            );
             const next = await inspectState();
-            if (next.pageWaits > settled.pageWaits + 1 || (next.waitingForPage && next.pageWaits === settled.pageWaits))
-              errors.push(`[stage-object-pacing] One click did not advance a single wait at ${s.scene}:${s.line}`);
-            console.log('Stage-object wait:', JSON.stringify({
-              scene: settled.scene, line: settled.line, pageWait: settled.pageWaits,
-              followingWait: next.pageWaits, composites: settled.compositesCount,
-              clippedContainers: settled.clippedContainersCount, textObjects: settled.stageTextCount,
-            }));
+            if (
+              next.pageWaits > settled.pageWaits + 1 ||
+              (next.waitingForPage && next.pageWaits === settled.pageWaits)
+            )
+              errors.push(
+                `[stage-object-pacing] One click did not advance a single wait at ${s.scene}:${s.line}`,
+              );
+            console.log(
+              'Stage-object wait:',
+              JSON.stringify({
+                scene: settled.scene,
+                line: settled.line,
+                pageWait: settled.pageWaits,
+                followingWait: next.pageWaits,
+                composites: settled.compositesCount,
+                clippedContainers: settled.clippedContainersCount,
+                textObjects: settled.stageTextCount,
+              }),
+            );
             continue;
           }
-          if (s.stagePause) errors.push(`[stage-object-pacing] Wait advanced without input at ${s.scene}:${s.line}`);
+          if (s.stagePause)
+            errors.push(
+              `[stage-object-pacing] Wait advanced without input at ${s.scene}:${s.line}`,
+            );
         }
         if ((profileCfg.gameplay?.stagePageScenes ?? []).includes(s.scene)) {
           await setCtrl(false);
@@ -2787,50 +3453,74 @@ async function runSession(origin, previous) {
         const frames = await finishFrameBudget();
         console.log('Crawl frame budget:', JSON.stringify(frames));
         if (!frames.passed)
-          errors.push(`[crawl] Renderer frame work p${frames.budgetPercentile} ${frames[`rendererWorkP${frames.budgetPercentile}Ms`]} ms must be below ${frames.budgetMs} ms`);
+          errors.push(
+            `[crawl] Renderer frame work p${frames.budgetPercentile} ${frames[`rendererWorkP${frames.budgetPercentile}Ms`]} ms must be below ${frames.budgetMs} ms`,
+          );
       }
       const fin = await inspectState();
-      if (replay?.scenePrefix && !fin.scenesSeen.some((name) => name.startsWith(replay.scenePrefix)))
+      if (
+        replay?.scenePrefix &&
+        !fin.scenesSeen.some((name) => name.startsWith(replay.scenePrefix))
+      )
         errors.push(`[crawl] Never reached replay ${replayName} (${replay.scenePrefix})`);
       if (replay?.interactions && interactionsDone !== replay.interactions.length)
-        errors.push(`[crawl] Completed ${interactionsDone}/${replay.interactions.length} interactions in ${replayName}`);
+        errors.push(
+          `[crawl] Completed ${interactionsDone}/${replay.interactions.length} interactions in ${replayName}`,
+        );
       if (replay?.dialogueScene && !dialogueSceneReached)
-        errors.push(`[crawl] Replay ${replayName} did not reach dialogue in ${replay.dialogueScene}`);
+        errors.push(
+          `[crawl] Replay ${replayName} did not reach dialogue in ${replay.dialogueScene}`,
+        );
       for (const [index, check] of (replay?.portraitChecks ?? []).entries()) {
         const sample = fin.portraitChecks[index];
-        if (!sample || sample.speaker !== check.speaker || JSON.stringify(sample.faces) !== JSON.stringify(check.faces))
-          errors.push(`[portrait] ${check.scene}:${check.line} expected ${JSON.stringify(check.faces)}, measured ${JSON.stringify(sample)}`);
+        if (
+          !sample ||
+          sample.speaker !== check.speaker ||
+          JSON.stringify(sample.faces) !== JSON.stringify(check.faces)
+        )
+          errors.push(
+            `[portrait] ${check.scene}:${check.line} expected ${JSON.stringify(check.faces)}, measured ${JSON.stringify(sample)}`,
+          );
         else console.log(`Portrait ${check.scene}:${check.line}:`, JSON.stringify(sample));
       }
       if (replay?.ending && !fin.playingOmvs.includes(replay.ending.movie))
-        errors.push(`[crawl] Replay ${replayName} did not present ending OMV ${replay.ending.movie}`);
+        errors.push(
+          `[crawl] Replay ${replayName} did not present ending OMV ${replay.ending.movie}`,
+        );
       if (replay?.ending && fin.scene !== MENU_SCENE)
         errors.push(`[crawl] Replay ${replayName} did not return to ${MENU_SCENE}`);
       if (replay?.expectedSpeaker && !fin.expectedSpeakerSeen)
-        errors.push(`[crawl] Replay ${replayName} never displayed speaker ${replay.expectedSpeaker}`);
+        errors.push(
+          `[crawl] Replay ${replayName} never displayed speaker ${replay.expectedSpeaker}`,
+        );
       if (replay?.requireStagePage && stageObjectPauses === 0) {
         const timing = await evaluate('window.__audit.stageTiming');
-        errors.push(`[crawl] Replay ${replayName} did not verify a stage-object input wait; timing=${JSON.stringify(timing)}`);
+        errors.push(
+          `[crawl] Replay ${replayName} did not verify a stage-object input wait; timing=${JSON.stringify(timing)}`,
+        );
       }
-      console.log('CRAWL SUMMARY:', JSON.stringify({
-        replay: replayName,
-        elapsedSec: Math.round((Date.now() - t0) / 1000),
-        finalScene: fin.scene,
-        finalLine: fin.line,
-        finalPc: fin.pc,
-        pages: fin.pages,
-        scenesCount: fin.scenesSeen.length,
-        choicesTaken,
-        chaosCount,
-        watchdogChecks,
-        compositesAudited,
-        clippedContainersAudited,
-        stageObjectPauses,
-        expectedSpeakerSeen: fin.expectedSpeakerSeen || undefined,
-        playingOmvs: fin.playingOmvs,
-        unhandledCommands: fin.unhandledCommands.length,
-        unhandledProperties: fin.unhandledProperties.length,
-      }));
+      console.log(
+        'CRAWL SUMMARY:',
+        JSON.stringify({
+          replay: replayName,
+          elapsedSec: Math.round((Date.now() - t0) / 1000),
+          finalScene: fin.scene,
+          finalLine: fin.line,
+          finalPc: fin.pc,
+          pages: fin.pages,
+          scenesCount: fin.scenesSeen.length,
+          choicesTaken,
+          chaosCount,
+          watchdogChecks,
+          compositesAudited,
+          clippedContainersAudited,
+          stageObjectPauses,
+          expectedSpeakerSeen: fin.expectedSpeakerSeen || undefined,
+          playingOmvs: fin.playingOmvs,
+          unhandledCommands: fin.unhandledCommands.length,
+          unhandledProperties: fin.unhandledProperties.length,
+        }),
+      );
     }
   }
 
@@ -2850,7 +3540,14 @@ async function runSession(origin, previous) {
         const gameKey = PROFILE_PATH.replace(/^.*[\\/]/, '').replace(/\.json$/i, '');
         const doc = fs.existsSync(outPath)
           ? JSON.parse(fs.readFileSync(outPath, 'utf8'))
-          : {schema: 'siglus-browser-observed/v1', generatedAt: null, runs: {}, commands: {}, properties: {}, gameexe: {}};
+          : {
+              schema: 'siglus-browser-observed/v1',
+              generatedAt: null,
+              runs: {},
+              commands: {},
+              properties: {},
+              gameexe: {},
+            };
         doc.generatedAt = new Date().toISOString();
         const runKey = `${gameKey}:${MODE}`;
         doc.runs[runKey] = {
@@ -2873,16 +3570,23 @@ async function runSession(origin, previous) {
         merge(doc.gameexe, obs.gameexe);
         fs.mkdirSync(resolve(outPath, '..'), {recursive: true});
         fs.writeFileSync(outPath, JSON.stringify(doc, null, 2) + '\n');
-        console.log(`[observe] Recorded ${obs.commands.length} cmds, ${obs.properties.length} props, ${obs.gameexe.length} gameexe keys -> ${process.env.SIGLUS_OBSERVE_OUT} (${runKey})`);
+        console.log(
+          `[observe] Recorded ${obs.commands.length} cmds, ${obs.properties.length} props, ${obs.gameexe.length} gameexe keys -> ${process.env.SIGLUS_OBSERVE_OUT} (${runKey})`,
+        );
       }
     } catch (obsErr) {
-      console.warn('[observe] Failed to record telemetry:', obsErr instanceof Error ? obsErr.message : String(obsErr));
+      console.warn(
+        '[observe] Failed to record telemetry:',
+        obsErr instanceof Error ? obsErr.message : String(obsErr),
+      );
     }
   }
 }
 
 async function cleanup() {
-  console.log(`\n=== RESULT [${profileCfg.name}:${MODE}] errors=${errors.length} warnings=${warnings.length} ===`);
+  console.log(
+    `\n=== RESULT [${profileCfg.name}:${MODE}] errors=${errors.length} warnings=${warnings.length} ===`,
+  );
   if (errors.length) console.log('Errors:', errors);
   if (warnings.length) console.log('Warnings:', warnings);
   if (errors.length > 0 || warnings.length > 0) process.exitCode = 1;

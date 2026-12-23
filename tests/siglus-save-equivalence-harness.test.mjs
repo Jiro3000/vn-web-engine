@@ -1054,8 +1054,8 @@ function makeStressPlayer() {
   return {player, calls};
 }
 
-test('saveeq-harness: corpus PE identities match pinned digests (all 9 binaries)', () => {
-  assert.equal(corpus.binaries.length, 9);
+test('saveeq-harness: corpus PE identities match pinned digests (all 10 binaries)', () => {
+  assert.equal(corpus.binaries.length, 10);
   for (const binary of corpus.binaries) {
     if (!fs.existsSync(binary.exePath)) continue;
     const bytes = fs.readFileSync(binary.exePath);

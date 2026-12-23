@@ -565,7 +565,7 @@ export function siglusApplyMessageFrame(state: SiglusDisplayMwndState, index: nu
     paintMessageFilterOf(state, asset.config, asset.filterLayer, asset.filterFrame, filterColor);
     siglusSyncSolidMessageFilter(state, asset.config, filterColor, false);
   } else {
-    siglusSyncSolidMessageFilter(state, cfg, filterColor, true);
+    siglusSyncSolidMessageFilter(state, cfg, filterColor, index >= 0);
   }
   const frameOverride = messageFrameOverridesOf(state).get(state.windowIndex);
   if (frameOverride?.layer) frameOverride.layer.hidden = false;

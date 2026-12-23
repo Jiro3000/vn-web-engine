@@ -188,9 +188,9 @@ export const LANE4_MUTANTS = [
     description:
       'Scene counter ids must reject id >= COUNTER.CNT before starting real/frame counters; admitting id == limit breaks cmd:40.-1.*.9',
     target:
-      '    const id = path[2]! | 0;\n    const operation = path[3]!;\n    const limit = typeof state.counterCount === \'function\' ? state.counterCount() : 16;\n    if (id < 0 || id >= limit) return 0;',
+      "    const id = path[2]! | 0;\n    const operation = path[3]!;\n    const limit = typeof state.counterCount === 'function' ? state.counterCount() : 16;\n    if (id < 0 || id >= limit) return 0;",
     replacement:
-      '    const id = path[2]! | 0;\n    const operation = path[3]!;\n    const limit = typeof state.counterCount === \'function\' ? state.counterCount() : 16;\n    if (id < 0 || id > limit) return 0;',
+      "    const id = path[2]! | 0;\n    const operation = path[3]!;\n    const limit = typeof state.counterCount === 'function' ? state.counterCount() : 16;\n    if (id < 0 || id > limit) return 0;",
   },
   {
     id: 'l4s2.router-joypad-state-args-swapped',
@@ -238,10 +238,8 @@ export const LANE4_MUTANTS = [
     area: 'lane4-vm-router',
     description:
       'Group init (command 4) clears retained results/actions/sticky fields and order/layer/cancel-priority props; treating it as end retains them for cmd:65.-1.*.1.6.-1.*.4',
-    target:
-      '      if (command === 4) {\n        state.lastGroupResults?.delete(group);',
-    replacement:
-      '      if (command === 5) {\n        state.lastGroupResults?.delete(group);',
+    target: '      if (command === 4) {\n        state.lastGroupResults?.delete(group);',
+    replacement: '      if (command === 5) {\n        state.lastGroupResults?.delete(group);',
   },
 
   // --- Slice 1: vm-router high-priority interaction + mutation coverage ------
@@ -251,8 +249,7 @@ export const LANE4_MUTANTS = [
     area: 'lane4-vm-router',
     description:
       'Global message-block boundary 84 must fall through to the success return 0; returning 1 breaks cmd:84',
-    target:
-      '      case 84:\n        break; // Message-block boundaries delimit CD_NAME / CD_TEXT.',
+    target: '      case 84:\n        break; // Message-block boundaries delimit CD_NAME / CD_TEXT.',
     replacement:
       '      case 84:\n        return 1; // Message-block boundaries delimit CD_NAME / CD_TEXT.',
   },
@@ -264,8 +261,7 @@ export const LANE4_MUTANTS = [
       'Global 13 and 115 share the continuing pageInput(true) branch; dropping case 13 breaks cmd:13',
     target:
       '      case 13:\n      case 115: // global.pp / mwnd 0x36 (0x54b340 -> 0x54f140 -> 0x650bd0)',
-    replacement:
-      '      case 115: // global.pp / mwnd 0x36 (0x54b340 -> 0x54f140 -> 0x650bd0)',
+    replacement: '      case 115: // global.pp / mwnd 0x36 (0x54b340 -> 0x54f140 -> 0x650bd0)',
   },
   {
     id: 'l4s1.vm-bank27-init-no-clear',
@@ -289,10 +285,8 @@ export const LANE4_MUTANTS = [
     id: 'l4s1.router-line158-offset',
     file: 'src/engines/siglus/command-router.ts',
     area: 'lane4-vm-router',
-    description:
-      'Global 158 returns the command line number; returning line+1 breaks cmd:158',
-    target:
-      '      case 158: // global.get_line_no (0x54cd14)\n        return command.line;',
+    description: 'Global 158 returns the command line number; returning line+1 breaks cmd:158',
+    target: '      case 158: // global.get_line_no (0x54cd14)\n        return command.line;',
     replacement:
       '      case 158: // global.get_line_no (0x54cd14)\n        return command.line + 1;',
   },
@@ -369,8 +363,7 @@ export const LANE4_MUTANTS = [
     id: 'l4s1.router-selection162-empty',
     file: 'src/engines/siglus/command-router.ts',
     area: 'lane4-vm-router',
-    description:
-      'Global 162 returns the last selection message; returning empty breaks cmd:162',
+    description: 'Global 162 returns the last selection message; returning empty breaks cmd:162',
     target: '      case 162:\n        return state.lastSelectionMessage;',
     replacement: "      case 162:\n        return '';",
   },
@@ -444,8 +437,7 @@ export const LANE4_MUTANTS = [
     area: 'lane4-vm-router',
     description:
       'Global 1 selpoint captures a savepoint into selection history when SAVE is enabled; dropping rememberSelection breaks cmd:1',
-    target:
-      "if (state.syscomMenuFlags('SAVE')[1]) state.rememberSelection(state.captureSave());",
+    target: "if (state.syscomMenuFlags('SAVE')[1]) state.rememberSelection(state.captureSave());",
     replacement: "if (state.syscomMenuFlags('SAVE')[1]) state.captureSave();",
   },
   {
@@ -467,8 +459,7 @@ export const LANE4_MUTANTS = [
       'keylist.next promotes pending vkPressed into vkSampledPressed; dropping the promotion breaks cmd:86.3',
     target:
       '  bank.vkSampledPressed.clear();\n  for (const vk of bank.vkPressed) bank.vkSampledPressed.add(vk);\n  bank.vkPressed.clear();',
-    replacement:
-      '  bank.vkSampledPressed.clear();\n  bank.vkPressed.clear();',
+    replacement: '  bank.vkSampledPressed.clear();\n  bank.vkPressed.clear();',
   },
   {
     id: 'l4s1.vm-curcall-list-decl-index',
@@ -477,8 +468,7 @@ export const LANE4_MUTANTS = [
     description:
       'Declared cur_call intlist element bounds resolve size by their declaration slot; off-by-one breaks prop:83.2097152004.-1.*',
     target: 'const declKey = [...frame.declarations.keys()][elementIndex(receiver[1]!)];',
-    replacement:
-      'const declKey = [...frame.declarations.keys()][elementIndex(receiver[1]!) + 1];',
+    replacement: 'const declKey = [...frame.declarations.keys()][elementIndex(receiver[1]!) + 1];',
   },
   {
     id: 'l4s1.vm-curcall-scalar16-form-index',
@@ -517,8 +507,7 @@ export const LANE4_MUTANTS = [
     area: 'lane4-vm-router',
     description:
       'cur_call declared slot 3 string left (member 2) clamps the count to receiver.length; admitting one extra unit breaks cmd:83.2097152003.2',
-    target:
-      '        return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0)));',
+    target: '        return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0)));',
     replacement:
       '        return receiver.slice(0, Math.max(0, Math.min(receiver.length, arg0 + 1)));',
   },
@@ -636,7 +625,7 @@ export const LANE4_MUTANTS = [
     target:
       '    const stored = store.get(key);\n    if (stored !== undefined) return stored;\n    const stringRoot = root === 34 || root === 35 || root === 106 || root === 107;',
     replacement:
-      '    const stored = store.get(key);\n    if (stored !== undefined)\n      return typeof stored === \'number\' ? (stored | 0) + 1 : stored;\n    const stringRoot = root === 34 || root === 35 || root === 106 || root === 107;',
+      "    const stored = store.get(key);\n    if (stored !== undefined)\n      return typeof stored === 'number' ? (stored | 0) + 1 : stored;\n    const stringRoot = root === 34 || root === 35 || root === 106 || root === 107;",
   },
   {
     id: 'l4s3.btngroup-excall-init-keeps-active',
@@ -655,8 +644,7 @@ export const LANE4_MUTANTS = [
     area: 'lane4-vm-router',
     description:
       'EXCALL group init must delete the order property member 8; dropping member 8 from initGroupProperties leaves prop:65.-1.*.1.6.-1.*.8 stale',
-    target:
-      '  for (const member of [8, 13, 14]) state.groupProps?.delete(`${prefix}.${member}`);',
+    target: '  for (const member of [8, 13, 14]) state.groupProps?.delete(`${prefix}.${member}`);',
     replacement:
       '  for (const member of [13, 14]) state.groupProps?.delete(`${prefix}.${member}`);',
   },
@@ -666,8 +654,7 @@ export const LANE4_MUTANTS = [
     area: 'lane4-vm-router',
     description:
       'EXCALL system counter (root 65 member 6) routes operation 2 reset through the counter dispatcher; hardcoding get breaks cmd:65.6.-1.*.2',
-    target:
-      '      return state.counter(state.systemCounters, id, operation, args);',
+    target: '      return state.counter(state.systemCounters, id, operation, args);',
     replacement: '      return state.counter(state.systemCounters, id, 1, args);',
   },
   {
@@ -687,8 +674,7 @@ export const LANE4_MUTANTS = [
     area: 'lane4-vm-router',
     description:
       'SE stop 45.7 defaults the fade to 100ms and clamps an explicit fade to >=0; dropping the clamp breaks cmd:45.7',
-    target:
-      "      state.audio.stop('se', sePositional >= 1 ? Math.max(0, n(0)) : 100);",
+    target: "      state.audio.stop('se', sePositional >= 1 ? Math.max(0, n(0)) : 100);",
     replacement: "      state.audio.stop('se', sePositional >= 1 ? n(0) : 100);",
   },
   {
@@ -715,10 +701,8 @@ export const LANE4_MUTANTS = [
     area: 'lane4-vm-router',
     description:
       'Global 112 returns 1 iff a save point exists; inverting the presence check breaks cmd:112',
-    target:
-      '      case 112:\n        return Number(Boolean(state.savePoint));',
-    replacement:
-      '      case 112:\n        return Number(!state.savePoint);',
+    target: '      case 112:\n        return Number(Boolean(state.savePoint));',
+    replacement: '      case 112:\n        return Number(!state.savePoint);',
   },
   {
     id: 'l4s3.router-message-slide-option-guard',
@@ -737,8 +721,7 @@ export const LANE4_MUTANTS = [
     area: 'lane4-vm-router',
     description:
       'Global 164 mode-5 capture passes the configured TWITTER.OVERLAP_IMAGE overlay to capturePng; dropping the overlay breaks cmd:164',
-    target:
-      "          overlay: state.game.config.get('TWITTER.OVERLAP_IMAGE')?.split('\"')[1],",
+    target: "          overlay: state.game.config.get('TWITTER.OVERLAP_IMAGE')?.split('\"')[1],",
     replacement: '          overlay: undefined,',
   },
 
@@ -760,10 +743,8 @@ export const LANE4_MUTANTS = [
     area: 'lane4-vm-router',
     description:
       'Global 22 selects the message frame index from argument 0; hardcoding frame 0 breaks cmd:22',
-    target:
-      '      case 22:\n        state.display.setMessageFrame(n(0));\n        break;',
-    replacement:
-      '      case 22:\n        state.display.setMessageFrame(0);\n        break;',
+    target: '      case 22:\n        state.display.setMessageFrame(n(0));\n        break;',
+    replacement: '      case 22:\n        state.display.setMessageFrame(0);\n        break;',
   },
   {
     id: 'l4s4.router-111-staged-save-retained',
@@ -849,9 +830,9 @@ export const LANE4_MUTANTS = [
     description:
       'String len member 5 returns display-column width (halfwidth 1/fullwidth 2); returning UTF-16 code-unit length breaks cmd:83.2097152000.5 cmd:83.2097152001.5',
     target:
-      '      case 5: {\n        // 1.1.80.8 0x645ac3: str.len returns halfwidth(1)/fullwidth(2) display-column width.\n        // Native iterates UTF-16 code units (0x55e284 `add esi,2` loop), so a\n        // surrogate pair contributes 2+2 rather than one code point\'s width.\n        let width = 0;\n        for (let index = 0; index < receiver.length; index++) width += charWidth(receiver[index]!);\n        return width;\n      }',
+      "      case 5: {\n        // 1.1.80.8 0x645ac3: str.len returns halfwidth(1)/fullwidth(2) display-column width.\n        // Native iterates UTF-16 code units (0x55e284 `add esi,2` loop), so a\n        // surrogate pair contributes 2+2 rather than one code point's width.\n        let width = 0;\n        for (let index = 0; index < receiver.length; index++) width += charWidth(receiver[index]!);\n        return width;\n      }",
     replacement:
-      '      case 5: {\n        // 1.1.80.8 0x645ac3: str.len returns halfwidth(1)/fullwidth(2) display-column width.\n        // Native iterates UTF-16 code units (0x55e284 `add esi,2` loop), so a\n        // surrogate pair contributes 2+2 rather than one code point\'s width.\n        return receiver.length;\n      }',
+      "      case 5: {\n        // 1.1.80.8 0x645ac3: str.len returns halfwidth(1)/fullwidth(2) display-column width.\n        // Native iterates UTF-16 code units (0x55e284 `add esi,2` loop), so a\n        // surrogate pair contributes 2+2 rather than one code point's width.\n        return receiver.length;\n      }",
   },
   {
     id: 'l4s4.string-charwidth-halfwidth-kana-two',
@@ -946,8 +927,8 @@ export const LANE4_MUTANTS = [
     description:
       'Story flag bank 29 clear ([29,10]) removes all root-29 globals while keeping siblings; excluding root 29 from clear breaks cmd:29.10',
     target:
-      '              if (path[1] === 10 && path[0]! <= 30) {\n                for (const key of this.globals.keys()) {\n                  if (key.startsWith(path[0] + \'.\')) this.globals.delete(key);\n                }\n                pushResult(0);\n                break;\n              }',
+      "              if (path[1] === 10 && path[0]! <= 30) {\n                for (const key of this.globals.keys()) {\n                  if (key.startsWith(path[0] + '.')) this.globals.delete(key);\n                }\n                pushResult(0);\n                break;\n              }",
     replacement:
-      '              if (path[1] === 10 && path[0]! <= 28) {\n                for (const key of this.globals.keys()) {\n                  if (key.startsWith(path[0] + \'.\')) this.globals.delete(key);\n                }\n                pushResult(0);\n                break;\n              }',
+      "              if (path[1] === 10 && path[0]! <= 28) {\n                for (const key of this.globals.keys()) {\n                  if (key.startsWith(path[0] + '.')) this.globals.delete(key);\n                }\n                pushResult(0);\n                break;\n              }",
   },
 ];

@@ -1948,8 +1948,12 @@ export async function siglusAppendObjects(
         role === 'music' ||
         role === 'config';
       const clickDisabled = Boolean(object.clickDisable);
+      const ancestorZeroOpacity = Boolean(
+        typeof parent.closest === 'function' && parent.closest('[data-siglus-zero-opacity]'),
+      );
       content.disabled = !supported || Boolean(object.disabled) || clickDisabled;
-      content.style.pointerEvents = supported && !clickDisabled ? 'auto' : 'none';
+      content.style.pointerEvents =
+        supported && !clickDisabled && !ancestorZeroOpacity ? 'auto' : 'none';
       content.style.cursor = 'pointer';
       content.setAttribute(
         'aria-label',

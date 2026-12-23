@@ -941,6 +941,12 @@ test('applyMessageFrame renders native WAKU.nnn.FILTER_COLOR solid rectangle whe
   // Transparent WAKU.nnn.FILTER_COLOR (alpha=0) hides the solid layer cleanly.
   siglusApplyMessageFrame(state, 1);
   assert.equal(solid.hidden, true);
+
+  // Disabling the frame layer with index = -1 hides any WAKU.000 solid filter.
+  siglusApplyMessageFrame(state, 0);
+  assert.equal(solid.hidden, false);
+  siglusApplyMessageFrame(state, -1);
+  assert.equal(solid.hidden, true);
 });
 
 test('scripted WAKU swaps change active controls and nameplate without restarting the text layout', () => {

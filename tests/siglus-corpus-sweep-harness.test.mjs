@@ -26,7 +26,7 @@ import {
 
 /**
  * Fast deterministic harness tests for tools/siglus-corpus-sweep.mjs (the
- * zero-browser 9-game scene/asset/WebGL2-snapshot explorer). Synthetic
+ * zero-browser 10-game scene/asset/WebGL2-snapshot explorer). Synthetic
  * fakes cover CLI parsing, Scene.pck/Gameexe-derived scene discovery,
  * multi-branch choice planning, WebGL2 snapshot NaN/exception detection,
  * EXCALL leak detection and corrupt-asset detection; they always run.
@@ -159,9 +159,9 @@ test('corpus-sweep corpus: schema validation, selection and invalid-id error', (
   assert.throws(() => parseCorpusJson(JSON.stringify(dup)), /Duplicate/);
 });
 
-test('corpus-sweep corpus: the shipped corpus lists 9 games', () => {
+test('corpus-sweep corpus: the shipped corpus lists 10 games', () => {
   const corpus = loadCorpus();
-  assert.equal(corpus.binaries.length, 9);
+  assert.equal(corpus.binaries.length, 10);
   for (const binary of corpus.binaries) {
     assert.ok(binary.id && binary.gameDir && binary.exePath, binary.id);
   }
@@ -570,7 +570,7 @@ for (const binary of loadCorpus().binaries) {
   );
 }
 
-test('corpus-sweep real corpus: mounted packs total 2,386 scenes when fully mounted', () => {
+test('corpus-sweep real corpus: mounted packs total 2,903 scenes when fully mounted', () => {
   const corpus = loadCorpus();
   const loaded = corpus.binaries.map((b) => loadPack(b.gameDir));
   if (loaded.some((entry) => entry === null)) {
@@ -581,7 +581,7 @@ test('corpus-sweep real corpus: mounted packs total 2,386 scenes when fully moun
   }
   assert.equal(
     loaded.reduce((a, e) => a + e.pack.sceneNames.length, 0),
-    2386,
+    2903,
   );
 });
 

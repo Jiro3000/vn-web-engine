@@ -9,6 +9,7 @@ import {mountInstallationControls} from '../player/installation-controls.js';
 import {mountFullscreenControls} from '../player/fullscreen.js';
 import {mountGameViewer} from '../player/game-viewer.js';
 import {BrowserWindowsMessageBoxHost} from '../../src/platform/windows-message-box.js';
+import {BrowserWindowsProcessHost} from '../../src/platform/browser-windows-process.js';
 import {rememberLastPlayed} from '../player/last-played.js';
 import {setRuntimeState} from '../player/runtime-state.js';
 
@@ -246,6 +247,8 @@ export function bootSiglusRuntime(): void {
       active.messageBox = new BrowserWindowsMessageBoxHost(el('display'), () =>
         el('siglus-surface').focus(),
       );
+      // Native system.shell_open_web (92.5, ShellExecuteExW leaf 0x6c4900).
+      active.shellExecuteHost = new BrowserWindowsProcessHost();
       active.setTextMode(textMode.value === 'dom' ? 'dom' : 'native');
       fullscreenControls = mountFullscreenControls(active.windowDisplay);
       fullscreen.disabled = false;

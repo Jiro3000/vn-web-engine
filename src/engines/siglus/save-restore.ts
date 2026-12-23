@@ -416,6 +416,9 @@ export interface SiglusSaveRestoreState {
   backButtonGroups: Map<number, SiglusPendingGroup>;
   lastKoeNo: number;
   lastKoeChar: number;
+  activeKoeNo?: number;
+  activeKoeCharaNo?: number;
+  activeKoeJitanFlag?: number;
   quakeStopped: boolean;
   systemSkipDisabled: boolean;
   cgTableDisabled: boolean;
@@ -893,22 +896,34 @@ export function siglusCaptureSave(
         )
       : undefined,
     messageFaces: state.messageFaces?.size
-      ? [...state.messageFaces].map(([window, faces]) => [
-          window,
-          [...faces].map(([id, face]) => [id, serializeDrawObject(face, now)]),
-        ])
+      ? [...state.messageFaces]
+          .sort(([a], [b]) => a - b)
+          .map(([window, faces]) => [
+            window,
+            [...faces]
+              .sort(([a], [b]) => a - b)
+              .map(([id, face]) => [id, serializeDrawObject(face, now)]),
+          ])
       : undefined,
     messageObjects: state.messageObjects?.size
-      ? [...state.messageObjects].map(([window, objects]) => [
-          window,
-          [...objects].map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
-        ])
+      ? [...state.messageObjects]
+          .sort(([a], [b]) => a - b)
+          .map(([window, objects]) => [
+            window,
+            [...objects]
+              .sort(([a], [b]) => a - b)
+              .map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
+          ])
       : undefined,
     backMessageObjects: state.backMessageObjects?.size
-      ? [...state.backMessageObjects].map(([window, objects]) => [
-          window,
-          [...objects].map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
-        ])
+      ? [...state.backMessageObjects]
+          .sort(([a], [b]) => a - b)
+          .map(([window, objects]) => [
+            window,
+            [...objects]
+              .sort(([a], [b]) => a - b)
+              .map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
+          ])
       : undefined,
     messageOpenAnimations: state.messageOpenAnimations?.size
       ? [...state.messageOpenAnimations].map(([k, v]) => [k, {...v}])
@@ -1034,9 +1049,11 @@ export function siglusCaptureSave(
         ? [
             [...state.objects[0]!]
               .filter(([id]) => !state.noSaveObjectIds.has(id) && objectPersistedOf(state, id))
+              .sort(([a], [b]) => a - b)
               .map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
             [...state.objects[1]!]
               .filter(([id]) => !state.noSaveObjectIds.has(id) && objectPersistedOf(state, id))
+              .sort(([a], [b]) => a - b)
               .map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
           ]
         : undefined,
@@ -1407,6 +1424,9 @@ export async function siglusRestoreSave(
   }
   state.lastKoeNo = save.controls?.lastKoeNo ?? -1;
   state.lastKoeChar = save.controls?.lastKoeChar ?? -1;
+  state.activeKoeNo = -1;
+  state.activeKoeCharaNo = -1;
+  state.activeKoeJitanFlag = 0;
   state.scriptHideMwndDisabled = save.controls?.scriptHideMwndDisabled ?? false;
   state.mwndBtnTouchEnabled = save.controls?.mwndBtnTouchEnabled ?? true;
   state.endMsgByKeyDisabled = save.controls?.endMsgByKeyDisabled ?? false;

@@ -72,11 +72,15 @@
  *   module never sees them; the flag rule is re-exported here only
  *   so callers can reason about one hit policy.
  *
- * Deliberate parity choices (matching the DOM path, not the raw
- * native draw): object transparency does not remove a hit area
- * (CSS opacity does not affect the DOM clip-path either), and a
- * source-clipped quad is picked through its drawn UV mapping — the
- * same mapping the compositor used to draw it.
+ * - Native transparency-zero skip: in `C_elm_object::disp_proc`
+ *   (0x5fba90), after composing parent and child transparency via
+ *   0x638575 (`trunc(parent * child / 255)`), `cmp dword ptr [esi+0x1358],0`
+ *   at 0x5fc8d5 jumps straight to the exit at 0x5fe55b before both
+ *   draw and button hit registration (0x5fe3e0..0x5fe4ec). Thus a
+ *   button whose composed transparency is 0 (such as an overlay fade
+ *   curtain after `tr_eve` reaches 0) never occludes buttons beneath it.
+ * - Source-clipped quads are picked through their drawn UV mapping —
+ *   the same mapping the compositor used to draw them.
  */
 import {evaluateSiglusObjectFrame} from './frame-clock.js';
 import {
@@ -113,6 +117,8 @@ export const SIGLUS_HIT_TEST_VA = {
   spriteCopy: 0x638800,
   /** Snapshot compose tick 0x5fe5b0. */
   composeTick: 0x5fe5b0,
+  /** Composed transparency == 0 early exit before button registration (0x5fc8d5). */
+  transparencyZeroSkip: 0x5fc8d5,
 } as const;
 
 /**
@@ -452,6 +458,9 @@ export function siglusHitTestQuad(
 ): SiglusQuadHit | null {
   assertPoint(x, y);
   if (!quad.visible || !info) return null;
+  // Native 0x5fc8d5: C_elm_object::disp_proc exits before button hit
+  // registration whenever composed transparency ([esi+0x1358]) is 0.
+  if (quad.transparency === 0) return null;
   if (info.passThrough || quad.weather) return null;
   if (quad.gan) return null;
   if (info.clickDisable || info.disabled || info.buttonState === 'disable') return null;

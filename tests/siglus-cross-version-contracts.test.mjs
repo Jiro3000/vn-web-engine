@@ -37,6 +37,7 @@ const EXPECTED = [
   {id: 'ginharu', fileVersion: '1.1.102.1', containerKind: 'direct-pe'},
   {id: 'tsukikana', fileVersion: '1.1.134.0', containerKind: 'direct-pe'},
   {id: 'ssr', fileVersion: '1.1.134.0', containerKind: 'direct-pe'},
+  {id: 'sprb', fileVersion: '1.1.134.0', containerKind: 'direct-pe'},
   {id: 'hoshiori-pe', fileVersion: '1.1.137.0', containerKind: 'direct-pe'},
   {id: 'fortune-world', fileVersion: '1.1.137.0', containerKind: 'sdwrap-embedded-pe'},
   {id: 'anemoi', fileVersion: '1.1.141.3', containerKind: 'direct-pe'},
@@ -897,6 +898,8 @@ const SWITCHES = {
     },
   },
 };
+// sprb (1.1.134.0) shares byte-identical .text and .rdata with ssr (1.1.134.0).
+SWITCHES.sprb = SWITCHES.ssr;
 // Syscom (root 63) handler VAs, clamp immediates, manager/cfg field
 // displacements and reset redirects, read through the syscom jump table.
 const SYSCOM = {
@@ -1493,6 +1496,7 @@ const SYSCOM = {
     331: '0x56ea36',
   },
 };
+SYSCOM.sprb = SYSCOM.ssr;
 
 function binaryFor(id) {
   return corpus.binaries.find((b) => b.id === id);
@@ -1560,7 +1564,7 @@ function openBinary(id) {
 
 const hex = (value) => Number(value);
 
-test('cross-version: corpus roster is the 8 unpacked revisions in version order', () => {
+test('cross-version: corpus roster is the 9 unpacked revisions in version order', () => {
   for (const expected of EXPECTED) {
     const binary = binaryFor(expected.id);
     assert.ok(binary, `${expected.id} present in corpus`);
