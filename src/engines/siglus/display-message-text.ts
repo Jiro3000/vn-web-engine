@@ -90,6 +90,7 @@ import {siglusDisplayFace, siglusDisplaySpriteFace} from './display-media.js';
 import {
   siglusDrawObjects,
   type SiglusDisplayCompositorState,
+  type SiglusObjectLayerScope,
   type SiglusLayerRedraw,
 } from './display-compositor.js';
 import {siglusPageControls, type SiglusDisplayUiState} from './display-ui.js';
@@ -237,7 +238,7 @@ export interface SiglusDisplayMessageTextState {
     objects: Iterable<DrawObject>,
     button: (target: NonNullable<DrawObject['button']>) => void,
     animate?: boolean,
-    layerScope?: 'stage' | 'system' | 'systemFront',
+    layerScope?: SiglusObjectLayerScope,
     redraw?: SiglusLayerRedraw,
   ): Promise<HTMLElement>;
   setMessageFont?(name?: string, bold?: boolean, shadow?: number): void;
@@ -401,8 +402,14 @@ function drawObjectsOf(
   objects: Iterable<DrawObject>,
 ): Promise<HTMLElement> {
   return typeof state.drawObjects === 'function'
-    ? state.drawObjects(objects, () => {}, false)
-    : siglusDrawObjects(state as unknown as SiglusDisplayCompositorState, objects, () => {}, false);
+    ? state.drawObjects(objects, () => {}, false, 'message')
+    : siglusDrawObjects(
+        state as unknown as SiglusDisplayCompositorState,
+        objects,
+        () => {},
+        false,
+        'message',
+      );
 }
 
 // --- Preparation -----------------------------------------------------------
@@ -957,7 +964,20 @@ export function siglusDisplayUpdateSpeakerVisibility(state: MessageTextState): v
   // disc-118: anemoi 1.1.141.3 0x5ea7c0 and 0x5e8733..0x5e8858
   // align the WAKU rectangle at NAME_WINDOW_POS, before applying text offsets.
   const [x, y] = layout.nameWindowPos;
-  const [width] = layout.nameWindowSize;
+  // Scripts can switch between fixed-width name frames while keeping one
+  // NAME_WINDOW_SIZE. Align the whole untrimmed frame and its filter as a
+  // unit. Cropped sprites still need the logical rectangle and G00 pivot.
+  const frame = asset.wakuFrame ?? asset.filterFrame;
+  const width =
+    layout.nameExtendType === 0 &&
+    asset.config.extendType === 0 &&
+    frame &&
+    frame.width > 0 &&
+    frame.height === layout.nameWindowSize[1] &&
+    frame.x === 0 &&
+    frame.centerX === 0
+      ? frame.width
+      : layout.nameWindowSize[0];
   let left = computeAlignedNameLeft(x, layout.nameAlign, width);
   let top = y;
   if (layout.nameExtendType === 1) {

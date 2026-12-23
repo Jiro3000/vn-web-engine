@@ -19,6 +19,7 @@ import {
   type SiglusObjectMediaCommandsState,
 } from './object-media-commands.js';
 import type {SiglusDisplay} from './display.js';
+import type {SiglusMwndWindowOverride} from './mwnd-commands.js';
 import type {SiglusQuakeCheckpoint} from './display-quake.js';
 import {parseLoadWipeConfig} from './mwnd.js';
 import {
@@ -67,6 +68,7 @@ import type {PlaybackSettings, SystemOption} from './syscom-state.js';
 import type {RealCounter, SiglusWorld, SiglusWorldSave} from './world-state.js';
 import type {Argument, SiglusVm, SiglusCheckpoint, Value} from './vm.js';
 import {
+  siglusFinishPageWait,
   siglusRestoreCastCostumes as siglusRestoreCastCostumesLeaf,
   type SiglusSceneRunnerState,
 } from './scene-runner.js';
@@ -163,6 +165,8 @@ export interface PlayerSave {
   version: 1;
   vm: SiglusCheckpoint;
   stage: [string, Value][];
+  /** Empty costume maps are intentional in current saves, including pre-cast pages. */
+  stageCostumesStored?: true;
   message: ReturnType<SiglusDisplay['saveMessage']>;
   background?: string;
   bgm?: string;
@@ -207,6 +211,7 @@ export interface PlayerSave {
   btnSelItems?: [number, {name: string; objects?: [number, SerializedDrawObject][]}[]][];
   messageFaces?: [number, [number, SerializedDrawObject][]][];
   messageObjects?: [number, [number, SerializedDrawObject][]][];
+  backMessageObjects?: [number, [number, SerializedDrawObject][]][];
   messageOpenAnimations?: [number, {type?: number; time?: number}][];
   messageCloseAnimations?: [number, {type?: number; time?: number}][];
   controls?: {
@@ -269,16 +274,7 @@ export interface PlayerSave {
     lastKoeNo?: number;
     lastKoeChar?: number;
   };
-  mwndWindowOverrides?: [
-    number,
-    {
-      pos?: [number, number];
-      size?: [number, number];
-      mojiCnt?: [number, number];
-      layer?: number;
-      order?: number;
-    },
-  ][];
+  mwndWindowOverrides?: [number, SiglusMwndWindowOverride][];
   stageObjects?: [[number, SerializedDrawObject][], [number, SerializedDrawObject][]];
   frameActions?: SavedFrameAction[];
   stageEffects?: [string, [number, number][]][];
@@ -351,20 +347,12 @@ export interface SiglusSaveRestoreState {
   vm: SiglusVm;
   objects: [Map<number, DrawObject>, Map<number, DrawObject>];
   messageObjects: Map<number, Map<number, DrawObject>>;
+  backMessageObjects?: Map<number, Map<number, DrawObject>>;
   messageFaces: Map<number, Map<number, DrawObject>>;
   messageButtonOffsets: Map<string, number[]>;
   messageOpenAnimations: Map<number, {type?: number; time?: number}>;
   messageCloseAnimations: Map<number, {type?: number; time?: number}>;
-  mwndWindowOverrides: Map<
-    number,
-    {
-      pos?: [number, number];
-      size?: [number, number];
-      mojiCnt?: [number, number];
-      layer?: number;
-      order?: number;
-    }
-  >;
+  mwndWindowOverrides: Map<number, SiglusMwndWindowOverride>;
   stageEffects: Map<string, SiglusStageEffectSlot>;
   maskEvents: Map<string, ObjectIntEvent>;
   selectionSaves: PlayerSave[];
@@ -808,6 +796,7 @@ export function siglusCaptureSave(
     version: 1,
     vm: state.vm.checkpoint(commandResult),
     stage: [...state.stageProperties],
+    stageCostumesStored: true,
     message: state.display.saveMessage(),
     worlds: savedWorldEntries.length
       ? savedWorldEntries.map(
@@ -876,6 +865,12 @@ export function siglusCaptureSave(
       : undefined,
     messageObjects: state.messageObjects?.size
       ? [...state.messageObjects].map(([window, objects]) => [
+          window,
+          [...objects].map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
+        ])
+      : undefined,
+    backMessageObjects: state.backMessageObjects?.size
+      ? [...state.backMessageObjects].map(([window, objects]) => [
           window,
           [...objects].map(([id, obj]) => [id, serializeDrawObject(obj, now)]),
         ])
@@ -993,6 +988,7 @@ export function siglusCaptureSave(
             ...(v.pos ? {pos: [v.pos[0], v.pos[1]] as [number, number]} : {}),
             ...(v.size ? {size: [v.size[0], v.size[1]] as [number, number]} : {}),
             ...(v.mojiCnt ? {mojiCnt: [v.mojiCnt[0], v.mojiCnt[1]] as [number, number]} : {}),
+            ...(v.waku ? {waku: [...v.waku] as [number, number]} : {}),
             ...(v.layer !== undefined ? {layer: v.layer} : {}),
             ...(v.order !== undefined ? {order: v.order} : {}),
           },
@@ -1120,8 +1116,16 @@ export async function siglusOpenSaveStore(state: SiglusSaveRestoreState): Promis
     for (const suffix of [':saves', ':quick-saves', ':slot'])
       localStorage.removeItem(saveKey + suffix);
   }
+  siglusReadSaveSlots(state, await store.snapshot());
+}
+
+/** Decode a snapshot independently of the storage backend. */
+export function siglusReadSaveSlots(
+  state: SiglusSaveRestoreState,
+  records: ReadonlyMap<string, Uint8Array>,
+): void {
   const decoder = new TextDecoder();
-  for (const [key, value] of await store.snapshot()) {
+  for (const [key, value] of records) {
     const match = /^(saves|quick-saves|end-saves):(\d+)$/.exec(key);
     if (!match) continue;
     const save: PlayerSave = JSON.parse(decoder.decode(value));
@@ -1321,12 +1325,14 @@ export async function siglusRestoreSave(
   if (save.controls?.scriptMouseCursorHideTime !== undefined)
     state.scriptMouseCursorHideTime = save.controls.scriptMouseCursorHideTime;
   state.scriptMouseCursorForceHidden = save.controls?.scriptMouseCursorForceHidden ?? false;
+  const previousWaku = state.mwndWindowOverrides?.get(state.display.messageWindow)?.waku;
   state.mwndWindowOverrides?.clear();
   for (const [win, ov] of save.mwndWindowOverrides ?? []) {
     state.mwndWindowOverrides?.set(win, {
       ...(ov.pos ? {pos: [ov.pos[0], ov.pos[1]] as [number, number]} : {}),
       ...(ov.size ? {size: [ov.size[0], ov.size[1]] as [number, number]} : {}),
       ...(ov.mojiCnt ? {mojiCnt: [ov.mojiCnt[0], ov.mojiCnt[1]] as [number, number]} : {}),
+      ...(ov.waku ? {waku: [...ov.waku] as [number, number]} : {}),
       ...(ov.layer !== undefined ? {layer: ov.layer} : {}),
       ...(ov.order !== undefined ? {order: ov.order} : {}),
     });
@@ -1566,6 +1572,13 @@ export async function siglusRestoreSave(
       objs.set(id, await deserializeDrawObjectOf(state, obj, true));
     state.messageObjects?.set(window, objs);
   }
+  state.backMessageObjects?.clear();
+  for (const [window, savedObjects] of save.backMessageObjects ?? []) {
+    const objects = new Map<number, DrawObject>();
+    for (const [id, obj] of savedObjects)
+      objects.set(id, await deserializeDrawObjectOf(state, obj, false));
+    (state.backMessageObjects ??= new Map()).set(window, objects);
+  }
   state.messageOpenAnimations?.clear();
   for (const [window, cfg] of save.messageOpenAnimations ?? []) {
     state.messageOpenAnimations?.set(window, {...cfg});
@@ -1670,6 +1683,8 @@ export async function siglusRestoreSave(
       state.pageReadFlags.every(({scene, flag}) => state.readFlags.get(scene)?.has(flag));
   } else {
     state.display.closeMessage();
+    if (previousWaku || state.mwndWindowOverrides?.get(save.message.index)?.waku)
+      state.display.selectMessageWindow(save.message.index);
     state.display.restoreMessageTextColors(save.message.textColors);
     state.display.repPosition(...(save.message.position ?? [0, 0]));
     state.display.setMessageSlide(save.message.slideTime);
@@ -1700,6 +1715,8 @@ export async function siglusRestoreSave(
         };
     }
   }
+  const waku = state.mwndWindowOverrides?.get(state.display.messageWindow)?.waku;
+  if (waku) state.display.setMessageWakus(state.display.messageWindow, ...waku);
   state.pendingText = waitsForInput;
   state.messageObjectsDirty = true;
   const loadAfter = state.game.config.get('LOAD_AFTER_CALL');
@@ -1718,7 +1735,9 @@ export async function siglusRestoreSave(
     state.root.dataset.page = String(++state.pages);
     state.tracePage?.();
     await state.waitAtPage?.();
-    if (!save.messagePause) state.messageFaces.delete(save.message.index);
+    if (!save.messagePause) {
+      siglusFinishPageWait(state as unknown as SiglusSceneRunnerState, save.message.index);
+    }
   }
   state.pendingText = Boolean(save.messagePause);
 }

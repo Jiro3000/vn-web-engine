@@ -14,7 +14,11 @@
  *
  * and diffs the two final states with a deep-state normalizer. It also
  * checks blob idempotency at page N (capture -> JSON -> restore -> capture)
- * in the continuous player. No browser is launched; all rendering/audio I/O
+ * in a separate player. A fourth run executes the configured load callback
+ * and history limit without deserializing a save. The fresh load must match
+ * this control in full and the continuous run on every story step. Raw
+ * differences from continuous play are reported independently.
+ * No browser is launched; all rendering/audio I/O
  * is the headless stub stack from tests/helpers/siglus-headless-boot.mjs.
  *
  * Deep state captured (everything observable without pixels):
@@ -64,14 +68,18 @@
  *
  * Usage:
  *   node tools/siglus-save-equivalence-fuzzer.mjs [--game id,id]
- *     [--save-at N] [--advance K] [--choice-pick n] [--json]
+ *     [--save-at N] [--advance K] [--choice-pick n] [--strict] [--json]
  *
  * Exit code is non-zero when any game reports an unexplained diff or a
- * runtime error. Unmounted corpus entries are reported as skipped.
+ * runtime error. Strict mode also requires a script-created checkpoint for
+ * every selected game, including games that would otherwise be skipped.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import {MemoryStore} from '../dist/platform/store.js';
+import {siglusReadSaveSlots, siglusWriteSlot} from '../dist/engines/siglus/save-restore.js';
+import {siglusSaveCount} from '../dist/engines/siglus/save-slots.js';
 import {serializeDrawObject} from '../dist/engines/siglus/object-events.js';
 import {
   bootHeadlessGame,
@@ -128,7 +136,7 @@ export function canonicalizeDeep(value, {scrubClocks = true} = {}) {
     items.sort((a, b) => (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0));
     return items;
   }
-  if (Array.isArray(value)) return value.map((v) => canonicalizeDeep(v, {scrubClocks}));
+  if (Array.isArray(value)) return Array.from(value, (v) => canonicalizeDeep(v, {scrubClocks}));
   if (t === 'object') {
     const out = {};
     for (const key of Object.keys(value).sort()) {
@@ -175,6 +183,7 @@ export function normalizeSaveBlob(save, opts = {}) {
   // absent/empty pair must compare equal.
   if (blob.title === '') delete blob.title;
   const sortPairs = (arr, cmp = byNumericKey) => (Array.isArray(arr) ? arr.sort(cmp) : arr);
+  if (Array.isArray(blob.vm?.globals)) blob.vm.globals = groupByRoot(blob.vm.globals);
   if (Array.isArray(blob.stage)) sortPairs(blob.stage, byStringKey);
   if (Array.isArray(blob.worlds)) {
     sortPairs(blob.worlds);
@@ -187,7 +196,7 @@ export function normalizeSaveBlob(save, opts = {}) {
     for (const [, items] of blob.btnSelItems)
       for (const item of items ?? []) if (Array.isArray(item.objects)) sortPairs(item.objects);
   }
-  for (const field of ['messageFaces', 'messageObjects']) {
+  for (const field of ['messageFaces', 'messageObjects', 'backMessageObjects']) {
     if (!Array.isArray(blob[field])) continue;
     sortPairs(blob[field]);
     for (const [, entries] of blob[field]) sortPairs(entries);
@@ -213,7 +222,12 @@ export function normalizeSaveBlob(save, opts = {}) {
     for (const [, evs] of blob.stageEffectEvents) sortPairs(evs);
   }
   if (Array.isArray(blob.maskEvents)) sortPairs(blob.maskEvents, byStringKey);
-  if (Array.isArray(blob.historyPoints)) sortPairs(blob.historyPoints);
+  if (Array.isArray(blob.historyPoints)) {
+    sortPairs(blob.historyPoints);
+    for (const [, point] of blob.historyPoints) {
+      if (Array.isArray(point?.vm?.globals)) point.vm.globals = groupByRoot(point.vm.globals);
+    }
+  }
   if (Array.isArray(blob.gans)) sortPairs(blob.gans, (x, y) => (x.slot ?? 0) - (y.slot ?? 0));
   if (Array.isArray(blob.movieEffects))
     sortPairs(blob.movieEffects, (x, y) => (x.slot ?? 0) - (y.slot ?? 0));
@@ -366,7 +380,15 @@ export function snapshotDeepState(player, {now = performance.now(), scrubClocks 
   const historyPointsLive = [];
   (player.backlog ?? []).forEach((entry, i) => {
     const point = player.historyPoints?.get?.(entry);
-    if (point !== undefined) historyPointsLive.push([i, point]);
+    if (point !== undefined) {
+      const globals = point?.vm?.globals;
+      historyPointsLive.push([
+        i,
+        Array.isArray(globals)
+          ? {...point, vm: {...point.vm, globals: groupByRoot(globals)}}
+          : point,
+      ]);
+    }
   });
 
   const deep = {
@@ -487,6 +509,7 @@ export function snapshotDeepState(player, {now = performance.now(), scrubClocks 
     message: player.display?.saveMessage?.(),
     messageFaces: serializeNestedObjectMap(player.messageFaces, now),
     messageObjects: serializeNestedObjectMap(player.messageObjects, now),
+    backMessageObjects: serializeNestedObjectMap(player.backMessageObjects, now),
     objectMasks: (() => {
       try {
         return [...(player.display?.saveObjectMasks?.() ?? [])].sort(
@@ -743,6 +766,9 @@ export function collectWeatherParam14(node, out = []) {
   return out;
 }
 
+// Reuse the read-only file index across checkpoints in a single corpus run.
+// Each run still opens its own pack, VM, storage, graphics and audio state.
+const fileIndexes = new Map();
 const WEATHER14_RE = /\.weather\.params\.14$/;
 
 /**
@@ -753,6 +779,15 @@ export async function runCorpusEquivalence(binary, opts = {}) {
   const saveAtPage = opts.saveAtPage ?? 5;
   const advancePages = opts.advancePages ?? 3;
   const choicePick = opts.choicePick ?? 0;
+  if (
+    !Number.isSafeInteger(saveAtPage) ||
+    saveAtPage < 1 ||
+    !Number.isSafeInteger(advancePages) ||
+    advancePages < 1
+  )
+    throw new Error('Expected positive integer save and advance page counts');
+  if (!Number.isSafeInteger(choicePick) || choicePick < 0)
+    throw new Error('Expected a nonnegative integer choice index');
   const dataDir = resolveGameDataDir(binary.gameDir);
   const report = {
     id: binary.id,
@@ -765,7 +800,7 @@ export async function runCorpusEquivalence(binary, opts = {}) {
     report.skipped = 'game data not mounted';
     return report;
   }
-  const {game, files, getG00Meta} = await loadHeadlessGame(dataDir);
+  const {game, files, getG00Meta} = await loadHeadlessGame(dataDir, fileIndexes);
   report.saveCnt = game.config.get('MESSAGE_BACK_SAVE.CNT') ?? null;
   report.historyCapacityConfig = game.config.get('MSGBK.HISTORY_CNT') ?? null;
   report.loadAfterCall = game.config.get('LOAD_AFTER_CALL') ?? null;
@@ -779,6 +814,7 @@ export async function runCorpusEquivalence(binary, opts = {}) {
         maxPages: 10,
         maxCommands: 9000,
         timeoutMs: 2500,
+        realPageFlow: true,
         verifySaveAtPages: new Set(),
       });
       probeSummary.push(
@@ -798,24 +834,47 @@ export async function runCorpusEquivalence(binary, opts = {}) {
   report.entryScene = entryScene;
   const finalPage = saveAtPage + advancePages;
 
-  // --- Continuous baseline: N -> idempotency -> N+K ---
-  let atSave = null;
+  // The reference run must never restore. Even the first restore may execute
+  // LOAD_AFTER_CALL, reset the message window and mutate VM globals.
+  const slotStore = new MemoryStore();
+  let savedBlob = null;
   let contFinal = null;
-  let idemDiffs = null;
-  const cont = await bootHeadlessGame(game, files, getG00Meta, {
-    entryScene,
-    choicePick,
-    maxPages: finalPage,
-    maxCommands: 160000,
-    timeoutMs: 20000,
-    verifySaveAtPages: new Set(),
-    onPageWait: async (player, pages) => {
-      if (pages === saveAtPage && !atSave) {
-        atSave = captureFrozen(player);
-        idemDiffs = await checkBlobIdempotency(player, atSave.blob);
+  const trace = [];
+  const observePage = (player, page) => ({
+    page,
+    frames: player.vm.checkpoint().frames.map(({scene, pc, line}) => [scene, pc, line]),
+    message: jsonClone(player.display.saveMessage()),
+    voices: jsonClone(player.pageVoices),
+    readFlags: jsonClone(player.pageReadFlags),
+  });
+  const run = (maxPages, onPageWait, beforeAdvance) =>
+    bootHeadlessGame(game, files, getG00Meta, {
+      entryScene,
+      choicePick,
+      maxPages,
+      onPageWait,
+      beforeAdvance,
+      maxCommands: 160000,
+      timeoutMs: 20000,
+      realPageFlow: true,
+      verifySaveAtPages: new Set(),
+    });
+  const cont = await run(finalPage, async (player, pages, continuesMessage, pagePoint) => {
+    if (pages === saveAtPage && !savedBlob) {
+      // Use the actual page checkpoint when the script permits auto saves.
+      // Forced checkpoints are explicitly identified in the report.
+      report.checkpoint = pagePoint ? 'page' : 'forced';
+      const checkpoint = pagePoint ?? player.captureSave(true, true, 0);
+      if (!pagePoint && continuesMessage) {
+        checkpoint.messagePause = {readFlags: player.pageReadFlags, voices: player.pageVoices};
       }
-      if (pages === finalPage) contFinal = captureFrozen(player);
-    },
+      report.continuesMessage = continuesMessage;
+      savedBlob = jsonClone(checkpoint);
+      const saves = new Map();
+      await siglusWriteSlot({saveStore: slotStore, saves}, saves, 0, checkpoint);
+    }
+    if (pages > saveAtPage) trace.push(observePage(player, pages));
+    if (pages === finalPage) contFinal = captureFrozen(player);
   });
   report.continuous = {
     pages: cont.pages,
@@ -824,51 +883,68 @@ export async function runCorpusEquivalence(binary, opts = {}) {
     nanViolations: cont.nanViolations.length,
     saveDiffFailures: cont.saveDiffFailures.length,
   };
-  if (!atSave || !contFinal) {
+  if (!savedBlob || !contFinal) {
     report.error = `continuous run did not reach page ${finalPage} (pages=${cont.pages}, stopped=${cont.stoppedReason})`;
     return report;
   }
-  const idemClass = classifyDiffs(idemDiffs?.diffs ?? []);
+  // Keep the round trip isolated from both paths being compared.
+  let idemDiffs = null;
+  const roundTrip = await run(saveAtPage, async (player, pages) => {
+    if (pages === saveAtPage) idemDiffs = await checkBlobIdempotency(player, savedBlob);
+  });
+  if (!idemDiffs || roundTrip.runtimeError) {
+    report.error = `Isolated round trip failed at page ${saveAtPage}: ${roundTrip.runtimeError ?? roundTrip.stoppedReason}`;
+    return report;
+  }
+  const idemClass = classifyDiffs(idemDiffs.diffs);
   report.idempotency = {
     unexplained: idemClass.unexplained.map((d) => d.path),
     allowed: idemClass.allowed.map((d) => `${d.path} (${d.reason})`),
     firstRestoreEffects: (idemDiffs?.firstCycle ?? []).map((d) => d.path),
   };
 
+  let freshAsyncOnce = false;
+  const replay = [];
   // --- Reload into a brand-new player via the real loadSave throw path ---
   let injected = false;
   let reloadFinal = null;
   let reloadError = null;
-  const reload = await bootHeadlessGame(game, files, getG00Meta, {
-    entryScene,
-    choicePick,
-    maxPages: advancePages + 1,
-    maxCommands: 160000,
-    timeoutMs: 20000,
-    verifySaveAtPages: new Set(),
-    onPageWait: async (player, pages) => {
-      if (!injected && pages === 1) {
-        injected = true;
-        const origWait = player.waitAtPage;
-        const origRestore = player.restoreSave;
-        player.waitAtPage = async () => {};
-        player.restoreSave = async (save) => {
+  const reload = await run(advancePages + 1, async (player, pages) => {
+    if (!injected && pages === 1) {
+      injected = true;
+      freshAsyncOnce = Boolean(player.msgAsyncModeOnce);
+      const origWait = player.waitAtPage;
+      const origRestore = player.restoreSave;
+      player.waitAtPage = async () => {};
+      player.restoreSave = async (save) => {
+        try {
           await origRestore.call(player, save);
+          report.restored = true;
+          report.resumeDiffs = diffDeep(
+            savedBlob.vm.frames.map(({scene, pc, line}) => [scene, pc, line]),
+            observePage(player, saveAtPage).frames,
+          ).map((d) => d.path);
+        } finally {
           player.waitAtPage = origWait;
           player.restoreSave = origRestore;
-        };
-        const loadBlob = {...jsonClone(atSave.blob), waitsForInput: false};
-        try {
-          player.loadSave(loadBlob);
-        } catch (error) {
-          // The checkpoint object itself is the load signal (vm.run catches
-          // it); anything else is a real injection failure.
-          if (error !== loadBlob.vm) reloadError = String(error?.message ?? error);
-          throw error;
         }
+      };
+      const slotState = {saves: new Map(), quickSaves: new Map(), endSaves: new Map()};
+      siglusReadSaveSlots(slotState, await slotStore.snapshot());
+      const loadBlob = slotState.saves.get(0);
+      if (!loadBlob) throw new Error('Stored checkpoint missing or unreadable');
+      report.slotDiffs = diffDeep(savedBlob, loadBlob).map((d) => d.path);
+      try {
+        player.loadSave(loadBlob);
+      } catch (error) {
+        // The checkpoint object itself is the load signal (vm.run catches
+        // it); anything else is a real injection failure.
+        if (error !== loadBlob.vm) reloadError = String(error?.message ?? error);
+        throw error;
       }
-      if (injected && pages === advancePages + 1) reloadFinal = captureFrozen(player);
-    },
+    }
+    if (injected && pages > 1) replay.push(observePage(player, saveAtPage + pages - 1));
+    if (injected && pages === advancePages + 1) reloadFinal = captureFrozen(player);
   });
   report.reload = {
     pages: reload.pages,
@@ -881,15 +957,58 @@ export async function runCorpusEquivalence(binary, opts = {}) {
     return report;
   }
 
+  // Independently reproduce the game's load callback on the original VM,
+  // without deserializing any state. Only the configured history suffix is
+  // persisted. This control must agree with the fresh load, even for fields
+  // modified by LOAD_AFTER_CALL.
+  let controlFinal;
+  const hook = report.loadAfterCall?.split('"');
+  const control = await run(
+    finalPage,
+    async (player, pages) => {
+      if (pages === saveAtPage) {
+        const count = siglusSaveCount(player, 'MESSAGE_BACK_SAVE.CNT', 0, 10000);
+        report.historyOmitted = Math.max(0, player.backlog.length - count);
+        player.backlog.splice(0, report.historyOmitted);
+        if (hook?.[1])
+          await player.vm.callScene(hook[1], Number(hook[2]?.replace(/^\s*,\s*/, '') || 0));
+      }
+      if (pages === finalPage) controlFinal = captureFrozen(player);
+    },
+    (player, page) => {
+      // Native 0x5a9470 copies +0x375 and +0x377, but not the live +0x376
+      // one-shot latch. Model it BEFORE the normal page-clear logic. Never
+      // adjust msgAsyncMode itself or ignore its subsequent history entries.
+      if (page === saveAtPage && Boolean(player.msgAsyncModeOnce) !== freshAsyncOnce) {
+        report.oneShotAtResume = freshAsyncOnce;
+        player.msgAsyncModeOnce = freshAsyncOnce;
+      }
+    },
+  );
+  if (!controlFinal || control.runtimeError || control.nanViolations.length) {
+    report.error = `Load callback control failed: ${control.runtimeError ?? control.stoppedReason}`;
+    return report;
+  }
+  report.control = {pages: control.pages, callback: hook?.[1] ?? null};
   // --- Compare final states: deep snapshot and save blob ---
-  const deepDiffs = diffDeep(contFinal.deep, reloadFinal.deep);
+  report.comparedPages = replay.length;
+  report.progressDiffs = diffDeep(trace, replay).map((d) => d.path);
+  report.continuousDifferences = {
+    deep: diffDeep(contFinal.deep, reloadFinal.deep, Infinity).map((d) => d.path),
+    blob: diffDeep(
+      normalizeSaveBlob(contFinal.blob),
+      normalizeSaveBlob(reloadFinal.blob),
+      Infinity,
+    ).map((d) => d.path),
+  };
+  const deepDiffs = diffDeep(controlFinal.deep, reloadFinal.deep, Infinity);
   const blobDiffs = diffDeep(
-    normalizeSaveBlob(contFinal.blob),
+    normalizeSaveBlob(controlFinal.blob),
     normalizeSaveBlob(reloadFinal.blob),
+    Infinity,
   );
   const deepClass = classifyDiffs(deepDiffs);
   const blobClass = classifyDiffs(blobDiffs);
-  const prefixBlob = (d) => ({...d, path: `$.blob${d.path.slice(1)}`});
   // Weather hold-time re-seed control: if the ONLY unexplained diffs are
   // weather.params.14, replay the save through a same-boot loadSave. When
   // the same-boot reload reproduces the continuous values exactly, the
@@ -897,37 +1016,25 @@ export async function runCorpusEquivalence(binary, opts = {}) {
   // loss; otherwise the diffs stay unexplained and the game fails.
   const allUnexplained = [...deepClass.unexplained, ...blobClass.unexplained];
   if (allUnexplained.length > 0 && allUnexplained.every((d) => WEATHER14_RE.test(d.path))) {
-    let controlFinal = null;
+    let sameBootFinal;
     let controlDone = false;
-    await bootHeadlessGame(game, files, getG00Meta, {
-      entryScene,
-      choicePick,
-      maxPages: finalPage,
-      maxCommands: 160000,
-      timeoutMs: 20000,
-      verifySaveAtPages: new Set(),
-      onPageWait: async (player, pages) => {
-        if (pages === saveAtPage && !controlDone) {
-          controlDone = true;
-          const blob = captureFrozen(player).blob;
-          const origWait = player.waitAtPage;
-          const origRestore = player.restoreSave;
-          player.waitAtPage = async () => {};
-          player.restoreSave = async (save) => {
-            await origRestore.call(player, save);
-            player.waitAtPage = origWait;
-            player.restoreSave = origRestore;
-          };
-          player.loadSave({...jsonClone(blob), waitsForInput: false});
-        }
-        if (pages === finalPage) controlFinal = captureFrozen(player);
-      },
+    const weather = await run(finalPage, async (player, pages) => {
+      if (pages === saveAtPage && !controlDone) {
+        controlDone = true;
+        player.loadSave(jsonClone(savedBlob));
+      }
+      if (pages === finalPage) sameBootFinal = captureFrozen(player);
     });
     const cont14 = collectWeatherParam14(normalizeSaveBlob(contFinal.blob));
-    const ctrl14 = controlFinal
-      ? collectWeatherParam14(normalizeSaveBlob(controlFinal.blob))
+    const ctrl14 = sameBootFinal
+      ? collectWeatherParam14(normalizeSaveBlob(sameBootFinal.blob))
       : null;
-    const match = ctrl14 !== null && JSON.stringify(ctrl14) === JSON.stringify(cont14);
+    const match =
+      !weather.runtimeError &&
+      !weather.nanViolations.length &&
+      cont14.length > 0 &&
+      ctrl14 !== null &&
+      JSON.stringify(ctrl14) === JSON.stringify(cont14);
     report.weatherControl = {values: cont14.length, sameBootMatch: match};
     if (match) {
       const reason =
@@ -950,10 +1057,27 @@ export async function runCorpusEquivalence(binary, opts = {}) {
     report.idempotency.unexplained.length === 0 &&
     report.finalDeep.unexplained.length === 0 &&
     report.finalBlob.unexplained.length === 0 &&
+    report.restored === true &&
+    report.slotDiffs?.length === 0 &&
+    report.resumeDiffs?.length === 0 &&
+    report.progressDiffs.length === 0 &&
+    report.comparedPages === advancePages &&
+    !reloadError &&
+    !reload.nanViolations.length &&
+    !cont.nanViolations.length &&
+    !roundTrip.nanViolations.length &&
     !reload.runtimeError &&
     !cont.runtimeError;
-  void prefixBlob;
   return report;
+}
+
+export function corpusRunPassed(reports, {strict = false} = {}) {
+  return (
+    reports.some((r) => !r.skipped) &&
+    reports.every((r) =>
+      r.skipped ? !strict : !r.error && r.ok === true && (!strict || r.checkpoint === 'page'),
+    )
+  );
 }
 
 async function main(argv) {
@@ -962,6 +1086,7 @@ async function main(argv) {
   let advancePages = 3;
   let choicePick = 0;
   let asJson = false;
+  let strict = false;
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--game')
@@ -972,11 +1097,16 @@ async function main(argv) {
     else if (a === '--save-at') saveAtPage = Number(argv[++i]);
     else if (a === '--advance') advancePages = Number(argv[++i]);
     else if (a === '--choice-pick') choicePick = Number(argv[++i]);
+    else if (a === '--strict') strict = true;
     else if (a === '--json') asJson = true;
     else throw new Error(`Unknown argument ${a}`);
   }
   const corpus = JSON.parse(fs.readFileSync(CORPUS_PATH, 'utf8'));
   const binaries = corpus.binaries.filter((b) => !gameIds || gameIds.includes(b.id));
+  if (gameIds) {
+    const unknown = gameIds.filter((id) => !binaries.some((b) => b.id === id));
+    if (unknown.length) throw new Error('Unknown corpus game: ' + unknown.join(', '));
+  }
   const reports = [];
   for (const binary of binaries) {
     const report = await runCorpusEquivalence(binary, {saveAtPage, advancePages, choicePick});
@@ -989,11 +1119,12 @@ async function main(argv) {
       } else {
         console.log(
           `${binary.id}: entry=${report.entryScene} contPages=${report.continuous.pages} ` +
+            `checkpoint=${report.checkpoint} progressDiffs=${report.progressDiffs.length} resumeDiffs=${report.resumeDiffs?.length ?? 'missing'} ` +
             `idemUnexplained=${report.idempotency.unexplained.length} ` +
             `deepUnexplained=${report.finalDeep.unexplained.length} ` +
             `blobUnexplained=${report.finalBlob.unexplained.length} ` +
             `allowed=${report.finalDeep.allowed.length + report.finalBlob.allowed.length} ` +
-            `=> ${report.ok ? 'OK' : 'FAIL'}`,
+            `=> ${corpusRunPassed([report], {strict}) ? 'OK' : 'FAIL'}`,
         );
         for (const d of report.idempotency.unexplained.slice(0, 8)) console.log(`  idem ${d}`);
         for (const d of report.finalDeep.unexplained.slice(0, 8)) console.log(`  deep ${d}`);
@@ -1001,9 +1132,15 @@ async function main(argv) {
       }
     }
   }
-  if (asJson) console.log(JSON.stringify({reports}, null, 2));
-  const failed = reports.some((r) => !r.skipped && (r.error || !r.ok));
-  if (failed) process.exitCode = 1;
+  const ok = corpusRunPassed(reports, {strict});
+  if (asJson) console.log(JSON.stringify({reports, strict, ok}, null, 2));
+  else {
+    const pages = reports.filter((r) => r.ok && r.checkpoint === 'page').length;
+    console.log(`Page checkpoints verified: ${pages}/${reports.length} => ${ok ? 'OK' : 'FAIL'}`);
+    if (strict && pages < reports.length)
+      console.error('Strict mode requires every selected game to pass with a page checkpoint.');
+  }
+  if (!ok) process.exitCode = 1;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

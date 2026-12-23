@@ -260,6 +260,70 @@ test('stream voice counts a video stall once and resumes on the next batch', (t)
   voice.dispose();
 });
 
+test('fullscreen pictures and completion follow device output while PCM uses render time', (t) => {
+  installWorker(t);
+  const context = fakeAudioContext({outputLatency: 0.16});
+  const voice = new StreamMovieVoice(
+    context,
+    {kind: 'blob', blob: new Blob()},
+    {syncToOutput: true},
+  );
+  const worker = FakeWorker.instances.at(-1);
+  voice.pause(false);
+  worker.batch({
+    info: makeInfo(),
+    frames: timestampedFrames(0, 20),
+    audio: [{start: 0, channels: [new Float32Array(96000)]}],
+    done: true,
+  });
+  assert.equal(context.nodes[0].at, 0.02);
+  context.currentTime = 0.53;
+  assert.equal(voice.snapshot().frame.index, 3);
+  // Device timestamps take precedence over an imprecise latency estimate.
+  context.getOutputTimestamp = () => ({contextTime: 0.47, performanceTime: performance.now()});
+  assert.equal(voice.snapshot().frame.index, 4);
+  context.getOutputTimestamp = () => ({contextTime: 0.36, performanceTime: performance.now()});
+  assert.ok(voice.snapshot().positionMs >= 449, 'timestamp jitter cannot rewind the movie');
+  delete context.getOutputTimestamp;
+  context.currentTime = 2.03;
+  assert.equal(voice.snapshot().status, 5, 'last audio samples are still buffered');
+  context.currentTime = 2.19;
+  assert.equal(voice.snapshot().status, 6);
+  voice.dispose();
+});
+
+test('a longer video prefetch bridges a slow batch without delaying the audio clock', (t) => {
+  installWorker(t);
+  const context = fakeAudioContext();
+  const voice = new StreamMovieVoice(
+    context,
+    {kind: 'blob', blob: new Blob()},
+    {videoPrefetchSeconds: 1.5},
+  );
+  const worker = FakeWorker.instances.at(-1);
+  const info = makeInfo();
+  voice.pause(false);
+  worker.batch({
+    info,
+    frames: timestampedFrames(0, 14),
+    audio: [{start: 0, channels: [new Float32Array(14 * 4800)]}],
+  });
+  assert.equal(worker.pulls(), 1, 'request more while 1.4 seconds of pictures remain');
+  context.currentTime = 1.22;
+  assert.equal(voice.snapshot().positionMs, 1200);
+  worker.batch({
+    info,
+    frames: timestampedFrames(14, 6),
+    audio: [{start: 14 * 4800, channels: [new Float32Array(6 * 4800)]}],
+    done: true,
+  });
+  context.currentTime = 1.62;
+  assert.equal(voice.snapshot().positionMs, 1600);
+  assert.equal(voice.decoding.videoStalls, 0);
+  assert.equal(voice.decoding.audioStalls, 0);
+  voice.dispose();
+});
+
 test('stream voice pull is bounded by the frame prefetch limit', (t) => {
   installWorker(t);
   const context = fakeAudioContext();
@@ -342,6 +406,45 @@ test('stream voice disposal is idempotent and ignores late batches', (t) => {
 
 // ---------------------------------------------------------------------------
 // BrowserStreamMoviePlayer: start-once, failure surfacing, open cleanup
+test('a throttled animation callback cannot block or duplicate a movie delivery', async (t) => {
+  installWorker(t);
+  const pending = new Map();
+  let id = 0;
+  const document = fakeDocument({
+    defaultView: {
+      requestAnimationFrame(callback) {
+        pending.set(++id, callback);
+        return id;
+      },
+      cancelAnimationFrame(token) {
+        pending.delete(token);
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    },
+  });
+  const context = fakeAudioContext();
+  const {player} = await openPlayer(t, context, {
+    document,
+    info: makeInfo(),
+    frames: timestampedFrames(0, 20),
+  });
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const frames = [];
+  player.start((frame) => frames.push(frame.index));
+  await Promise.resolve();
+  const stale = pending.get(1);
+  context.currentTime = 0.14;
+  t.mock.timers.tick(100);
+  await Promise.resolve();
+  assert.deepEqual(frames, [0, 1]);
+  context.currentTime = 0.24;
+  stale();
+  assert.deepEqual(frames, [0, 1]);
+  assert.equal(pending.size, 1);
+  await player.closeAndJoin();
+  assert.equal(pending.size, 0);
+});
 
 test('browser player rejects a second start and any start after close', async (t) => {
   installWorker(t);

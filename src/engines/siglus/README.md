@@ -1,5 +1,15 @@
 # SiglusEngine
 
+## Summer Pockets Sunnyside Stories
+
+Build with `npm run build`, run `npm start`, and open the
+[SiglusEngine player](http://127.0.0.1:8000/siglus.html). Select
+`StartData/GameData` and click **Play**. The 1.1.142.1 release uses
+script-controlled speaker frames and separate front and back message
+sprites. The [release notes and verification guide](../../../docs/siglus/sunnyside.md)
+cover the installation, command handlers, story replay and remaining
+browser checks.
+
 ## 月の彼方で逢いましょう SweetSummerRainbow
 
 Build with `npm run build`, serve with `npm start`, and open the

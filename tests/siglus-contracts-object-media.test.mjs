@@ -839,3 +839,12 @@ test('weather particle wrap/cut leaves and text-layout emoji/hanging state', () 
   stepSiglusHangingIndent(indent, 0x300d, 160);
   assert.deepEqual([indent.indentCnt, indent.indentPos], [0, 0]);
 });
+
+test('movie controls on an unused back-page child behave like an empty native slot', async () => {
+  const state = makeState();
+  const parent = seed(state, BACK, 280, {children: new Map()});
+  for (const op of [125, 126, 127, 128, 137, 138, 142, 171]) {
+    assert.equal(await cmd(state, BACK, 280, [93, -1, 1, op], 100), 0);
+  }
+  assert.equal(parent.children.size, 0);
+});

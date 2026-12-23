@@ -1,0 +1,53 @@
+{
+  "name": "Summer Pockets Sunnyside Stories",
+  "gameDir": "/Volumes/Transcend/Torrents/[261218] [Key] Summer Pockets Sunnyside Stories/(一般ゲーム) [261218] [Key] Summer Pockets Sunnyside Stories/StartData/GameData",
+  "pointerPolledMenus": true,
+  "title": {
+    "scene": "__sys_menu",
+    "startButton": {"objectName": "_menu_start_btn", "group": "0", "id": "11"},
+    "configButton": {"objectName": "_menu_config_btn"},
+    "configEntryScene": "__sys_config_mode_select",
+    "configScene": "__sys_config_system",
+    "configTabs": [
+      {"scene": "__sys_config_text", "button": {"objectName": "_config_header_text_btn"}},
+      {"scene": "__sys_config_sound", "button": {"objectName": "_config_header_sound_btn"}},
+      {"scene": "__sys_config_system", "button": {"objectName": "_config_header_system_btn"}}
+    ],
+    "extraButton": {"objectName": "_menu_extra_btn"},
+    "playedBgm": "ssm09"
+  },
+  "gameplay": {
+    "minPages": 12,
+    "minVisuals": 1,
+    "requireSpeaker": true,
+    "centeredNameplate": true,
+    "requireBgm": true,
+    "voice": {"id": 100048, "maxLatencyMs": 250, "maxGlyphOffsetMs": 250},
+    "waitTimeoutMs": 180000,
+    "bundledFonts": [
+      {"file": "Kosugi-Regular.ttf", "name": "Kosugi"},
+      {"file": "KosugiMaru-Regular.ttf", "name": "Kosugi Maru"}
+    ]
+  },
+  "quickMenu": {
+    "scene": "__sys_quick_menu",
+    "saveScene": "__sys_saveload",
+    "loadScene": "__sys_saveload",
+    "configScene": "__sys_config_system",
+    "saveButton": {"objectName": "_qmenu_save_btn"},
+    "loadButton": {"objectName": "_qmenu_load_btn"},
+    "configButton": {"objectName": "_qmenu_config_btn"},
+    "slotButton": {"objectName": "_save_thumbnail_btn01"},
+    "loadSlotButton": {"objectName": "_load_thumbnail_btn01"},
+    "savedSlotIndicators": {"slot": 506, "objects": ["_sidebar_data_date_number", "_sidebar_data_new"]},
+    "confirmDialog": {
+      "objectName": "_dialog_yes_btn",
+      "yesButton": {"objectName": "_dialog_yes_btn"},
+      "noButton": {"objectName": "_dialog_no_btn"}
+    }
+  },
+  "movies": {
+    "wmv": ["op"],
+    "omv": ["ef_butterfly02", "ef_film_noise", "ed"]
+  }
+}

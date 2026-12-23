@@ -7,7 +7,7 @@
  * hit-test, unhandled-opcode telemetry, and audio/video verification.
  *
  * Usage:
- *   node tools/siglus-audit.mjs <profile.json> [systems|extras|crawl] [choicePick] [maxSeconds] [chaosEvery] [replay]
+ *   node tools/siglus-audit.mjs <profile.json> [systems|movies|extras|crawl] [choicePick] [maxSeconds] [chaosEvery] [replay]
  *
  * Environment:
  *   BROWSER_BIN   Path to Brave/Chrome binary (defaults to Brave on macOS, falls back to Chrome)
@@ -39,7 +39,7 @@ const MODE = process.argv[3] ?? 'systems';
 const TEXT_MODE = process.env.TEXT_MODE ?? 'dom';
 
 if (!PROFILE_PATH) {
-  console.error('Usage: node tools/siglus-audit.mjs <profile.json> [systems|extras|crawl]');
+  console.error('Usage: node tools/siglus-audit.mjs <profile.json> [systems|movies|extras|crawl]');
   process.exit(1);
 }
 
@@ -424,9 +424,22 @@ try {
     if (auditedVoice !== null) {
       const voice = p.audio.voice.bind(p.audio);
       p.audio.voice = function(id, channel = 'voice', ...args) {
-        if (id === auditedVoice && channel === 'voice') window.__audit.voiceRequestedAt = performance.now();
+        if (id === auditedVoice && channel === 'voice') {
+          window.__audit.voiceRequestedAt = performance.now();
+          window.__audit.firstGlyphAt = undefined;
+        }
         return voice(id, channel, ...args);
       };
+      if (${Boolean(profileCfg.gameplay?.voice?.maxGlyphOffsetMs)}) {
+        for (const method of ['append', 'appendRun']) {
+          const append = p.display[method].bind(p.display);
+          p.display[method] = function(text, ...args) {
+            if (text && p.lastKoeNo === auditedVoice && window.__audit.voiceRequestedAt !== undefined)
+              window.__audit.firstGlyphAt ??= performance.now();
+            return append(text, ...args);
+          };
+        }
+      }
     }
     if (${Boolean(profileCfg.gameplay?.backlogJump)}) {
       const callScene = p.vm.callScene.bind(p.vm);
@@ -660,6 +673,23 @@ try {
       }
 
       const visibleLayerVisuals = [];
+      // The WebGL canvas is a sibling of the DOM layers. The compositor
+      // hides each corresponding DOM sprite only after drawing it.
+      const gl = disp?.webglCanvas;
+      if (disp?.webglPresented && gl?.checkVisibility({opacityProperty: true, visibilityProperty: true}) &&
+          gl.clientWidth && gl.clientHeight) {
+        for (const el of layersEl.querySelectorAll('[data-siglus-webgl-sprite], [data-siglus-webgl-background]')) {
+          if (el.style.display !== 'none') continue;
+          const slot = el.closest('[data-siglus-object-id]')?.dataset.siglusObjectId;
+          // Rect tokens identify GPU allocations, which change on restore.
+          // Use the script's slot and rectangle instead.
+          const key = el.dataset.siglusWebglRectToken
+            ? 'rect:' + slot + ':' + JSON.stringify(p.objects[0].get(Number(slot))?.rect)
+            : el.dataset.siglusWebglSprite || disp.webglBackground?.name;
+          const transient = slot !== undefined && !p.objectPersisted(Number(slot));
+          if (key) visibleLayerVisuals.push({tag: 'WEBGL', key, slot, transient, animated: false});
+        }
+      }
       if (layersEl) {
         for (const el of layersEl.querySelectorAll('img, canvas, video')) {
           const r = el.getBoundingClientRect();
@@ -687,6 +717,19 @@ try {
       const dlgEl = stage?.querySelector('[data-siglus-dialogue]');
       const dlgText = dlgEl?.textContent?.trim() ?? '';
       const spText = spEl?.textContent?.trim() ?? '';
+      let nameplate;
+      if (${Boolean(profileCfg.gameplay?.centeredNameplate)} && spText && disp?.nameplateFrame) {
+        const plate = disp.nameplateFrame.getBoundingClientRect();
+        const speaker = spEl.getBoundingClientRect();
+        const center = disp.textMode === 'native'
+          ? messageEl.getBoundingClientRect().left + disp.speakerMetrics.x / sx
+          : speaker.left + speaker.width / 2;
+        nameplate = {
+          id: disp.messageWindowLayout.nameWakuNo,
+          width: Math.round(plate.width * sx),
+          offset: Math.round((plate.left + plate.width / 2 - center) * sx),
+        };
+      }
       let msgVisible = false;
       if (messageEl) {
         const mcs = getComputedStyle(messageEl);
@@ -983,6 +1026,11 @@ try {
         pages: p?.pages ?? 0,
         bgm: p?.audio?.bgmName?.() ?? surface?.dataset?.bgm ?? '',
         speaker: spText,
+        nameplate,
+        hasMessageFaces: Boolean(disp?.hasMessageFaces),
+        portraits: [...(disp?.portrait?.querySelectorAll('canvas, img') ?? [])]
+          .filter((el) => el.getBoundingClientRect().width > 0)
+          .map((el) => [el.dataset.siglusObject, el.width, el.height]),
         dialogue: dlgText,
         messageVisible: msgVisible,
         userMessageHidden: Boolean(p?.userMessageHidden),
@@ -1174,14 +1222,26 @@ try {
     return {state: s, failures};
   };
 
-  const layerKeys = (s) => new Set(s.visibleLayerVisuals.map((v) => `${v.tag}:${v.key}`));
+  const layerKeys = (s, restored) => new Set(s.visibleLayerVisuals
+    .filter((v) => !restored || !v.transient)
+    .map((v) => `${v.tag}:${v.key}`));
   const animatedLayerKeys = (s) =>
     new Set(s.visibleLayerVisuals.filter((v) => v.animated).map((v) => `${v.tag}:${v.key}`));
 
   const assertRoundTripClean = (label, before, after, {restored = false} = {}) => {
     const diffs = [];
-    const previousLayers = layerKeys(before);
-    const currentLayers = layerKeys(after);
+    const previousLayers = layerKeys(before, restored);
+    const currentLayers = layerKeys(after, restored);
+    // The sidebar is rebuilt from current save metadata on load. Check the
+    // new slot indicators separately from the restored scene.
+    const sidebar = profileCfg.quickMenu?.savedSlotIndicators;
+    if (label === 'save-load' && restored && sidebar && after.visibleLayerVisuals.some((v) => v.tag === 'WEBGL')) {
+      for (const name of sidebar.objects) {
+        const indicator = after.visibleLayerVisuals.find((v) => v.key === name && v.slot === String(sidebar.slot));
+        if (indicator) previousLayers.add(`${indicator.tag}:${indicator.key}`);
+        else diffs.push(`missing save indicator ${name} in slot ${sidebar.slot}`);
+      }
+    }
     const beforeAnimated = animatedLayerKeys(before);
     const afterAnimated = animatedLayerKeys(after);
     const missing = [...previousLayers].filter((key) => !currentLayers.has(key) && !beforeAnimated.has(key));
@@ -1194,6 +1254,9 @@ try {
     if (before.dialogue !== after.dialogue) diffs.push(`dialogue mismatch`);
     if (before.messageVisible !== after.messageVisible) diffs.push(`messageVisible: ${before.messageVisible} vs ${after.messageVisible}`);
     if (before.speaker !== after.speaker) diffs.push(`speaker: "${before.speaker}" vs "${after.speaker}"`);
+    if (JSON.stringify(before.nameplate) !== JSON.stringify(after.nameplate)) diffs.push('speaker frame changed');
+    if (JSON.stringify(before.portraits) !== JSON.stringify(after.portraits)) diffs.push('message portrait changed');
+    if (after.hasMessageFaces && !after.portraits.length) diffs.push('visible message face has no rendered image');
     if (before.bgm !== after.bgm) diffs.push(`bgm: "${before.bgm}" vs "${after.bgm}"`);
     if (!after.stageFocused) diffs.push('stage lost keyboard focus');
     if (!after.waitingForPage) diffs.push('waitingForPage false');
@@ -1539,6 +1602,59 @@ try {
 
   console.log(`=== SIGLUS AUDIT [${profileCfg.name}] mode=${MODE} text=${TEXT_MODE} (${SCREEN_W}x${SCREEN_H}) ===`);
 
+  // Play each full WMV on the real audio clock. The systems smoke check
+  // closes after three frames, before the initial decode queue runs out.
+  if (MODE === 'movies') {
+    const names = profileCfg.movies?.wmv;
+    if (!names?.length) throw new Error('No WMV movies configured');
+    if ((await waitUntilTitle()).scene !== MENU_SCENE) throw new Error('Missing title before movie test');
+    for (const name of names) {
+      await evaluate(`(() => {
+        const p = window.__runtime.currentPlayer;
+        const audit = window.__audit;
+        audit.completedMovie = null;
+        audit.movieFailure = null;
+        audit.stalls = [];
+        p.root.addEventListener('siglus-movie-ended', ({detail}) => {
+          audit.completedMovie = detail;
+        }, {once: true});
+        p.movie(${JSON.stringify(name)}, false).catch(error => {audit.movieFailure = String(error)});
+      })()`);
+      const started = await waitFor('window.__runtime.currentPlayer.movies.stream || window.__audit.movieFailure', 30000);
+      const info = await evaluate('window.__runtime.currentPlayer.movies.stream?.player.info');
+      if (!started || !info?.sampleRate || !info.channels || !info.frameRate)
+        throw new Error(`[movie:${name}] Missing audio/video streams: ${await evaluate('window.__audit.movieFailure')}`);
+      console.log('Movie streams:', name, info);
+      const completed = await waitFor(`(() => {
+        const audit = window.__audit;
+        const player = window.__runtime.currentPlayer.movies.stream?.player;
+        if (player) {
+          const {audioStalls, videoStalls} = player.decoding;
+          const last = audit.stalls.at(-1);
+          if (audioStalls > (last?.audioStalls ?? 0) || videoStalls > (last?.videoStalls ?? 0))
+            audit.stalls.push({at: player.previous?.timestamp, audioStalls, videoStalls});
+        }
+        return audit.completedMovie || audit.movieFailure;
+      })()`, info.duration * 1500 + 15000);
+      if (!completed)
+        throw new Error(`[movie:${name}] Playback timed out`);
+      const movie = await evaluate('window.__audit.completedMovie');
+      if (movie?.name !== name || !movie.frames || !movie.decoding?.shown)
+        throw new Error(`[movie:${name}] No presentation: ${await evaluate('window.__audit.movieFailure')}`);
+      const {audioStalls, videoStalls, lateMsSum, shown} = movie.decoding;
+      const meanLateMs = lateMsSum / shown;
+      // Decoder polls can select pictures between actual canvas draws.
+      const presented = movie.frames / (shown + movie.decoding.skipped);
+      if (!(presented >= 0.95))
+        errors.push(`[movie:${name}] Only ${(100 * presented).toFixed(1)}% of decoded pictures reached the canvas`);
+      const stalls = await evaluate('window.__audit.stalls');
+      console.log('Movie completion:', JSON.stringify({...movie, meanLateMs, stalls}));
+      if (movie.position < info.duration - 0.5 || audioStalls || videoStalls ||
+          !(meanLateMs <= 1000 / info.frameRate))
+        errors.push(`[movie:${name}] Early end, stalled clock or mean frame lateness over one frame`);
+    }
+  }
+
   // =========================================================================
   // MODE: systems (Phase 2)
   // =========================================================================
@@ -1703,6 +1819,12 @@ try {
     } else {
       console.log('LIVE GAMEPLAY:', {scene: liveState.scene, line: liveState.line, pages: liveState.pages, speaker: liveState.speaker, bgm: liveState.bgm, visuals: liveState.visibleLayerVisuals.length});
       await assertLayoutAndHitTests('live-mwnd', {checkHitTest: true, checkText: true, allowAutoHiddenBottomBar: Boolean(gp.mwndAutoHideBar)});
+      if (gp.centeredNameplate) {
+        const plate = liveState.nameplate;
+        console.log('Speaker frame:', plate);
+        if (!(plate?.width > 0 && Math.abs(plate.offset) <= 1))
+          errors.push('[framing] Missing or off-center speaker frame');
+      }
 
       if (gp.framing) {
         const {object, bounds, speakerAboveWindow} = gp.framing;
@@ -1736,12 +1858,16 @@ try {
         await waitFor('Boolean(window.__audit.voicePlayback)', 3500);
         const sample = await evaluate(`(() => {
           const audio = window.__runtime.currentPlayer.audio;
-          return {bank: audio.indexes.has(${JSON.stringify(bank)}), ...window.__audit.voicePlayback};
+          const {voiceRequestedAt, firstGlyphAt, voicePlayback} = window.__audit;
+          const glyphOffsetMs = firstGlyphAt === undefined ? undefined : voiceRequestedAt + voicePlayback?.latencyMs - firstGlyphAt;
+          return {bank: audio.indexes.has(${JSON.stringify(bank)}), ...voicePlayback, glyphOffsetMs};
         })()`);
         if (!(sample.bank && sample.frames > 0 && sample.rate > 0 && sample.gain > 0 && sample.rms > 0 &&
               sample.peak > 0 && sample.peak < 1 && sample.latencyMs >= 0 && sample.latencyMs <= gp.voice.maxLatencyMs))
           errors.push(`[voice] Invalid or late OVK playback ${JSON.stringify(sample)}`);
         console.log(`Story voice ${bank}:`, JSON.stringify(sample));
+        if (gp.voice.maxGlyphOffsetMs && !(Math.abs(sample.glyphOffsetMs) <= gp.voice.maxGlyphOffsetMs))
+          errors.push(`[voice] Playback offset from first dialogue glyph: ${sample.glyphOffsetMs} ms`);
       }
 
       const sr = liveState.stageRect;
@@ -2007,7 +2133,10 @@ try {
         await delay(500);
         const {control: sv0} = await waitForSlotControl(SAVE_SCENE, qm.slotButton);
         if (sv0) {
-          const stored = 'window.__runtime.currentPlayer.saves.size > 0';
+          // Story scripts may already have written autosaves. A new manual
+          // slot or a committed overwrite must replace the previous record.
+          await evaluate('void (window.__audit.beforeSave = new Map(window.__runtime.currentPlayer.saves))');
+          const stored = '[...window.__runtime.currentPlayer.saves].some(([id, save]) => window.__audit.beforeSave.get(id) !== save)';
           await clickAt(sv0.rect.cx, sv0.rect.cy);
           if (!(await waitFor(`${stored} || ${saveDialogOpen}`, 10000))) {
             const st = await inspectState();
@@ -2020,6 +2149,24 @@ try {
           }
           if (await evaluate(saveDialogOpen)) await confirm(saveDialog, 'save-slot', true);
           if (!(await waitFor(stored, 10000))) throw new Error('[save-load] Save confirmation did not write a checkpoint');
+          const saved = await evaluate(`(async () => {
+            const p = window.__runtime.currentPlayer;
+            const changed = [...p.saves].filter(([id, save]) => window.__audit.beforeSave.get(id) !== save);
+            delete window.__audit.beforeSave;
+            // A second connection cannot reuse the writer's cached snapshot.
+            const reader = await p.saveStore.constructor.open([p.game.saveKey, 'slots']);
+            try {
+              const records = await reader.snapshot();
+              return changed.map(([id, save]) => {
+                const bytes = records.get('saves:' + id);
+                return {id, bytes: bytes?.length, matches: !!bytes && new TextDecoder().decode(bytes) === JSON.stringify(save)};
+              });
+            } finally {
+              reader.close();
+            }
+          })()`);
+          console.log('Committed save slots:', saved);
+          if (!saved.length || saved.some(slot => !slot.matches)) throw new Error('[save-load] IndexedDB checkpoint mismatch');
           await closeSystemMenu('save-return');
           await advanceDialogue('save-load', preSave);
           await openQuickMenu();
@@ -2043,6 +2190,11 @@ try {
           if (await evaluate(loadDialogOpen)) await confirm(loadDialog, 'load-slot', true);
           if (!(await waitFor(loaded, 10000))) throw new Error('[save-load] No restored checkpoint after Load');
           console.log('Save/Load UI parity diffs:', assertRoundTripClean('save-load', preSave, await inspectState(), {restored: true}));
+          if (gp.requireBgm && preSave.bgm) {
+            const position = await evaluate('window.__runtime.currentPlayer.audio.bgmPlayPosition()');
+            if (!(await waitFor(`window.__runtime.currentPlayer.audio.bgmPlayPosition() > ${position}`, 3000)))
+              errors.push('[save-load] Restored BGM clock did not advance');
+          }
         } else errors.push('[save-load] No clickable save slots');
       } else {
         // Fallback for games using MWND qsave/qload buttons (e.g., FORTUNE×WORLD)
@@ -2695,5 +2847,6 @@ try {
     } catch {}
   }
   server.close();
+  server.closeAllConnections();
   await rm(tmpProfile, {recursive: true, force: true}).catch(() => {});
 }

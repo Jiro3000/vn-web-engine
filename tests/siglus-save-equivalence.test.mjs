@@ -1081,6 +1081,10 @@ test('save-equivalence: captureSave -> JSON -> restoreSave -> captureSave is exa
     [7, 0],
   ]);
 
+  let s2;
+  player.waitAtPage = async () => {
+    s2 = json(player.captureSave(true, true, 0));
+  };
   await player.restoreSave(s1);
 
   // Load-reset state: modal groups, pending wipe and selection saves are
@@ -1141,15 +1145,12 @@ test('save-equivalence: captureSave -> JSON -> restoreSave -> captureSave is exa
   assert.equal(frontItem.positionEvents.x.time.iterations, Infinity);
   assert.equal(frontItem.positionEvents.x.anchored, true);
 
-  const s2 = json(player.captureSave(true, true, 0));
-  // The one intentional difference: after the restored page wait completes,
-  // restoreSave drops the page faces (mirroring pageInput clearing faces
-  // for the next page) unless the snapshot carries a messagePause
-  // continuation record. Everything else must match exactly.
   assert.ok(s1.messageFaces, 'faces captured at the page wait');
-  assert.equal(s2.messageFaces, undefined, 'faces consumed by the restored wait');
-  delete s1.messageFaces;
-  assert.deepEqual(diffPaths(s1, s2), [], 'capture/restore/capture equivalence at frozen instant');
+  assert.deepEqual(diffPaths(s1, s2), [], 'capture/restore/capture equivalence during the wait');
+  const advanced = json(player.captureSave(true, true, 0));
+  assert.equal(advanced.messageFaces, undefined, 'faces consumed by the restored wait');
+  assert.equal(advanced.controls.lastKoeNo, undefined, 'voice number consumed on advance');
+  assert.equal(advanced.controls.lastKoeChar, undefined, 'voice character consumed on advance');
   clock.set(T0);
 });
 
@@ -1161,14 +1162,16 @@ test('save-equivalence: clocks advance after restore exactly as the live state w
   clock.set(T0 + 300);
   const liveAt300 = json(player.captureSave(true, true, 0));
   clock.set(T0);
+  let restoredAt300;
+  player.waitAtPage = async () => {
+    clock.set(T0 + 300);
+    restoredAt300 = json(player.captureSave(true, true, 0));
+  };
   await player.restoreSave(s1);
-  clock.set(T0 + 300);
-  const restoredAt300 = json(player.captureSave(true, true, 0));
-  delete liveAt300.messageFaces;
   assert.deepEqual(
     diffPaths(liveAt300, restoredAt300),
     [],
-    'restored state at +300ms must equal live state at +300ms (faces aside)',
+    'restored state at +300ms must equal live state at +300ms during the wait',
   );
   // Spot-check the frozen back page and surviving infinite loops.
   const backObj = restoredAt300.stageObjects[1][0][1];

@@ -1150,7 +1150,10 @@ export function siglusDrawNativeMessage(
 }
 
 export function siglusMessageButtonCount(state: SiglusDisplayMwndState, window: number): number {
-  const {wakuNo} = parseMwndLayout(state.config, window);
+  const {wakuNo} =
+    state.windowIndex === window && state.mwndLayout
+      ? state.mwndLayout
+      : parseMwndLayout(state.config, window);
   if (wakuNo < 0) return 0;
   const loaded = frameActionsByWakuOf(state).get(wakuNo);
   if (loaded) return loaded.length;
@@ -1166,7 +1169,10 @@ export function siglusMessageButtonPointerState(
   window: number,
   buttonId: number,
 ): number {
-  const {wakuNo} = parseMwndLayout(state.config, window);
+  const {wakuNo} =
+    state.windowIndex === window && state.mwndLayout
+      ? state.mwndLayout
+      : parseMwndLayout(state.config, window);
   const entry = frameActionsByWakuOf(state)
     .get(wakuNo)
     ?.find((item) => item.action.id === buttonId);

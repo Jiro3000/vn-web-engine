@@ -31,6 +31,7 @@ export class StreamMovieVoice {
   private gainConnected = true;
   private epoch = 0;
   private offset = 0;
+  private lastPresentation = 0;
   private cycle = 0;
   private audioEnd = 0;
   private videoEnd = 0;
@@ -58,6 +59,7 @@ export class StreamMovieVoice {
   constructor(
     private readonly context: AudioContext,
     private readonly source: WorkerSource,
+    private readonly options: {videoPrefetchSeconds?: number; syncToOutput?: boolean} = {},
   ) {
     this.gain = context.createGain();
     this.gain.connect(context.destination);
@@ -245,10 +247,31 @@ export class StreamMovieVoice {
       throw error;
     }
   }
-  private position(): number {
+  private renderPosition(): number {
     return this.playing
       ? Math.max(this.offset, this.context.currentTime - this.epoch)
       : this.offset;
+  }
+  private position(): number {
+    const render = this.renderPosition();
+    if (!this.options.syncToOutput || !this.playing || !this.info?.channels) return render;
+    // currentTime is the next audio render quantum. A buffered device can
+    // be several pictures behind it. Follow the sample reaching the device
+    // and hold the last frame through output drain at the end of playback.
+    const stamp = this.context.getOutputTimestamp?.();
+    const output =
+      stamp?.contextTime !== undefined && stamp.performanceTime
+        ? stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000
+        : this.context.currentTime -
+          (this.context.baseLatency || 0) -
+          (this.context.outputLatency || 0);
+    // Driver timestamps can jitter or reset across device changes.
+    this.lastPresentation = Math.max(
+      this.lastPresentation,
+      this.offset,
+      Math.min(render, output - this.epoch),
+    );
+    return this.lastPresentation;
   }
   private freeze(): void {
     this.offset = this.position();
@@ -264,7 +287,7 @@ export class StreamMovieVoice {
     // Trim against the live audio-clock position, not the frozen start
     // offset: a chunk decoded late must drop its already-elapsed head
     // instead of playing stale audio behind the picture.
-    const position = this.position();
+    const position = this.renderPosition();
     for (const chunk of this.audio) {
       if (chunk.node) continue;
       const trim = Math.max(0, position - chunk.at);
@@ -353,7 +376,9 @@ export class StreamMovieVoice {
       (this.frames.length < PREFETCH_FRAMES ||
         (this.frames.length < PREFETCH_FRAME_LIMIT &&
           info &&
-          (this.videoEnd - position < VIDEO_PREFETCH_SECONDS || this.audioShort(info, position))))
+          (this.videoEnd - position <
+            (this.options.videoPrefetchSeconds ?? VIDEO_PREFETCH_SECONDS) ||
+            this.audioShort(info, this.renderPosition()))))
     ) {
       this.pulling = true;
       this.pulledAt = performance.now();

@@ -11,9 +11,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import {SiglusDisplay} from '../../dist/engines/siglus/display.js';
+import {
+  SiglusDisplay,
+  siglusMessageButtonCount,
+  siglusSetMessageButtonProperty,
+} from '../../dist/engines/siglus/display.js';
 import {SiglusAudio} from '../../dist/engines/siglus/audio.js';
-import {parseNoSaveObjectIds} from '../../dist/engines/siglus/mwnd.js';
+import {parseMwndLayout, parseNoSaveObjectIds} from '../../dist/engines/siglus/mwnd.js';
 import {SiglusPlayer} from '../../dist/engines/siglus/player.js';
 import {SiglusVm, parseSiglusFlagCounts} from '../../dist/engines/siglus/vm.js';
 import {SiglusJoypad} from '../../dist/engines/siglus/joypad.js';
@@ -357,7 +361,8 @@ function createHeadlessAudio(files, config, root, saveKey) {
 
 function createHeadlessDisplay(config, width, height, getG00Meta, files) {
   let windowIndex = 0;
-  let frameIndex = 0;
+  const controls = {config, windowIndex, mwndLayout: parseMwndLayout(config, windowIndex)};
+  let frameIndex = controls.mwndLayout.wakuNo;
   let messageHidden = false;
   let messageOpen = false;
   let currentName = '';
@@ -484,7 +489,20 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
       rangedMessage = message;
     },
     selectMessageWindow(idx) {
-      windowIndex = idx | 0;
+      controls.windowIndex = windowIndex = idx | 0;
+      controls.mwndLayout = parseMwndLayout(config, windowIndex);
+      frameIndex = controls.mwndLayout.wakuNo;
+    },
+    get messageWindowLayout() {
+      return controls.mwndLayout;
+    },
+    setMessageWakus(idx, frame, name) {
+      if (idx !== windowIndex) return;
+      frameIndex = frame;
+      controls.mwndLayout = {...controls.mwndLayout, wakuNo: frame, nameWakuNo: name};
+    },
+    finishMessageClose() {
+      // This display completes all visibility transitions synchronously.
     },
     setMessageFrame(idx) {
       frameIndex = idx | 0;
@@ -559,11 +577,11 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
     },
     autosaveNotice() {},
     pageControls() {},
-    messageButtonCount: () => 0,
+    messageButtonCount: (window) => siglusMessageButtonCount(controls, window),
     messageButtonPointerState: () => 0,
     messageButtonPositionEventActive: () => false,
     buttonState: () => 0,
-    setMessageButtonProperty: () => 0,
+    setMessageButtonProperty: (...args) => siglusSetMessageButtonProperty(controls, ...args),
     offsetMessageButton() {},
     async setMessageFilterFile(idx, file) {
       if (file) messageFilterFiles.set(idx, file);
@@ -787,7 +805,7 @@ function createHeadlessDisplay(config, width, height, getG00Meta, files) {
       };
     },
     async loadMessage(saved) {
-      windowIndex = saved.index ?? 0;
+      this.selectMessageWindow(saved.index ?? 0);
       frameIndex = saved.frame ?? 0;
       messageOpen = Boolean(saved.open);
       messageHidden = Boolean(saved.hidden);
@@ -870,6 +888,7 @@ export function createHeadlessPlayer(game, files, getG00Meta, shared = {}) {
     controller,
     objects: [new Map(), new Map()],
     messageObjects: new Map(),
+    backMessageObjects: new Map(),
     messageFaces: new Map(),
     messageButtonOffsets: new Map(),
     messageCloseAnimations: new Map(),
@@ -1125,6 +1144,8 @@ function checkForNaNs(obj, label, out) {
   }
   for (const [k, v] of Object.entries(obj)) {
     if (k === 'endAt' && v === Infinity) continue;
+    // Looping object events use Web Animations timing and serialize as loop: true.
+    if (k === 'iterations' && v === Infinity && label.endsWith('.time')) continue;
     if (k === 'image' || k === 'movie' || k === 'frames') continue;
     checkForNaNs(v, `${label}.${k}`, out);
   }
@@ -1222,8 +1243,9 @@ export function resolveGameDataDir(gameDir) {
   return null;
 }
 
-export async function loadHeadlessGame(dataDir) {
-  const {files} = collectGameFiles(dataDir);
+export async function loadHeadlessGame(dataDir, indexes) {
+  const files = indexes?.get(dataDir) ?? collectGameFiles(dataDir).files;
+  indexes?.set(dataDir, files);
   const {openSiglusGame} = await import('../../dist/engines/siglus/player.js');
   const game = await openSiglusGame(files);
   return {game, files, getG00Meta: makeG00MetaCache(files)};
@@ -1252,9 +1274,12 @@ export async function bootHeadlessGame(
     maxCommands = 60000,
     timeoutMs = 6000,
     choicePick = 0,
+    preferButton = null,
     verifySaveAtPages = new Set([10, 25, 50]),
     maxPollTicks = 600,
     onPageWait = null,
+    realPageFlow = false,
+    beforeAdvance = null,
     onCommand = null,
   } = {},
 ) {
@@ -1282,6 +1307,10 @@ export async function bootHeadlessGame(
   let stoppedReason = 'completed';
 
   const pickButton = (buttons) => {
+    // A script can add an unlocked story after persistent menu controls.
+    // Only choose among live, visible buttons in the active group.
+    const preferred = preferButton && buttons.find(preferButton);
+    if (preferred) return preferred;
     const startish = buttons.find((b) => /start/i.test(b.name ?? ''));
     if (startish) return startish;
     return buttons[choicePick % buttons.length];
@@ -1384,7 +1413,7 @@ export async function bootHeadlessGame(
     }
   };
 
-  const frameClock = createSweepFrameClock();
+  const frameClock = createSweepFrameClock(performance, realPageFlow ? {startMs: 1000} : {});
   player.delay = makeSweepDelay(frameClock, () => {
     advanceSyntheticInput();
     pollTickLimit();
@@ -1413,15 +1442,34 @@ export async function bootHeadlessGame(
     const buttons = findButtonsInStage(player, group);
     return buttons.length > 0 ? pickButton(buttons).id : 0;
   };
-  player.pageInput = async () => {
+  const processPage = player.pageInput.bind(player);
+  if (realPageFlow) {
+    // Drive the real page boundary, including continuation, read flags and backlog.
+    // Keep browser storage and user input outside the headless session.
+    player.usesLegacyIncludes =
+      game.pack.commandNames.includes('$bs_disp_in') &&
+      game.pack.commandNames.includes('$check_file_exist');
+    player.waitAtPage = async () => beforeAdvance?.(player, pages + 1);
+    player.scheduleReadFlagsFlush = () => {};
+    player.scriptFlag30 = false;
+    player.scriptMouseCursorForceHidden = false;
+    player.historyNext = false;
+    player.saveTitle = '';
+  }
+  player.pageInput = async (continuesMessage = false) => {
+    const previousPoint = player.savePoint;
+    if (realPageFlow) await processPage(continuesMessage);
+    const pagePoint =
+      realPageFlow && player.savePoint !== previousPoint ? player.savePoint : undefined;
     pages++;
     pollTicks = 0;
     checkForNaNs(player.objects[0], `objects[0]@page${pages}`, nanViolations);
     checkForNaNs(player.objects[1], `objects[1]@page${pages}`, nanViolations);
     checkForNaNs(player.stageEffects, `stageEffects@page${pages}`, nanViolations);
     checkForNaNs(player.messageObjects, `messageObjects@page${pages}`, nanViolations);
+    checkForNaNs(player.backMessageObjects, `backMessageObjects@page${pages}`, nanViolations);
     checkForNaNs(player.messageFaces, `messageFaces@page${pages}`, nanViolations);
-    if (onPageWait) await onPageWait(player, pages);
+    if (onPageWait) await onPageWait(player, pages, continuesMessage, pagePoint);
     if (verifySaveAtPages.has(pages)) {
       const origWait = player.waitAtPage;
       const origNow = performance.now;

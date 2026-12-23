@@ -135,14 +135,15 @@ export function executeSiglusCounterCommand<K>(
   defaultRealTime = false,
 ): Value | undefined {
   const counter = counters.get(id);
+  // EXCALL keeps running while the main stage is paused. All start variants
+  // inherit the owner's clock, including the ordinary start used by save UI.
+  const restart = member === 3 || member === 10 || member === 12;
   const isReal =
-    member === 9 || member === 11 || member === 13
-      ? true
-      : member === 3 || member === 10 || member === 12
-        ? false
-        : counter
-          ? realTimeCounters.has(counter) || defaultRealTime
-          : defaultRealTime;
+    defaultRealTime ||
+    member === 9 ||
+    member === 11 ||
+    member === 13 ||
+    (!restart && counter !== undefined && realTimeCounters.has(counter));
   const now = siglusClockNow(clockHost, isReal);
   const elapsed = counter ? (counter.pausedAt ?? now) - counter.start : 0;
   switch (member) {

@@ -10,6 +10,7 @@ import {
   canonicalizeDeep,
   classifyDiffs,
   collectWeatherParam14,
+  corpusRunPassed,
   diffDeep,
   normalizeSaveBlob,
   runCorpusEquivalence,
@@ -1053,8 +1054,8 @@ function makeStressPlayer() {
   return {player, calls};
 }
 
-test('saveeq-harness: corpus PE identities match pinned digests (all 8 binaries)', () => {
-  assert.equal(corpus.binaries.length, 8);
+test('saveeq-harness: corpus PE identities match pinned digests (all 9 binaries)', () => {
+  assert.equal(corpus.binaries.length, 9);
   for (const binary of corpus.binaries) {
     if (!fs.existsSync(binary.exePath)) continue;
     const bytes = fs.readFileSync(binary.exePath);
@@ -1442,6 +1443,34 @@ test('saveeq-harness: staged (back) stress object stays frozen while front advan
   clock.set(T0);
 });
 
+test('saveeq-harness: strict runs require every selected game and a real page checkpoint', () => {
+  const page = {ok: true, checkpoint: 'page'};
+  const skipped = {skipped: 'unmounted'};
+  const forced = {ok: true, checkpoint: 'forced'};
+  const strict = {strict: true};
+  assert.equal(corpusRunPassed([], strict), false);
+  assert.equal(corpusRunPassed([skipped]), false);
+  assert.equal(corpusRunPassed([page, skipped]), true);
+  assert.equal(corpusRunPassed([page, skipped], strict), false);
+  assert.equal(corpusRunPassed([page, forced], strict), false);
+  assert.equal(corpusRunPassed([page, {...page, ok: false}], strict), false);
+  assert.equal(corpusRunPassed([page, page], strict), true);
+});
+
+test('saveeq-harness: JSON holes and global order are immaterial, changed values are visible', () => {
+  const sparse = [];
+  sparse[2] = 0;
+  assert.deepEqual(canonicalizeDeep(sparse), [null, null, 0]);
+  const globals = [
+    ['7.1', 1],
+    ['4.8', 2],
+    ['7.2', 3],
+  ];
+  const normalized = (entries) => normalizeSaveBlob({vm: {globals: entries}});
+  assert.deepEqual(normalized(globals), normalized([...globals].reverse()));
+  assert.notDeepEqual(normalized(globals), normalized([...globals.slice(0, 2), ['7.2', 0]]));
+});
+
 for (const binary of corpus.binaries) {
   const dataDir = resolveGameDataDir(binary.gameDir);
   test(
@@ -1455,6 +1484,12 @@ for (const binary of corpus.binaries) {
       });
       assert.equal(report.error, undefined, `${binary.id}: ${report.error ?? ''}`);
       assert.ok(report.entryScene, `${binary.id} entry scene`);
+      assert.equal(report.restored, true, `${binary.id} loaded slot`);
+      assert.deepEqual(report.slotDiffs, [], `${binary.id} stored payload`);
+      assert.deepEqual(report.resumeDiffs, [], `${binary.id} resume stack`);
+      assert.equal(report.control.pages, 8);
+      assert.equal(report.comparedPages, 3);
+      assert.deepEqual(report.progressDiffs, [], `${binary.id} page sequence`);
       assert.deepEqual(report.idempotency.unexplained, [], `${binary.id} blob idempotency`);
       assert.deepEqual(report.finalDeep.unexplained, [], `${binary.id} deep equivalence`);
       assert.deepEqual(report.finalBlob.unexplained, [], `${binary.id} blob equivalence`);

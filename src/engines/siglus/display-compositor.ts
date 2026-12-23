@@ -112,6 +112,10 @@ export interface SiglusObjectButtonView {
 // Backwards-compatible short name for the pre-extraction private type.
 export type ObjectButtonView = SiglusObjectButtonView;
 
+// Message sprites share the story clock, but only stage sprites are
+// submitted to the WebGL compositor. The message window paints its own DOM.
+export type SiglusObjectLayerScope = 'stage' | 'message' | 'system' | 'systemFront';
+
 export interface SiglusDisplayCompositorState {
   width: number;
   height: number;
@@ -591,7 +595,7 @@ function drawObjectsOf(
   objects: Iterable<DrawObject>,
   button: (target: NonNullable<DrawObject['button']>) => void,
   animate?: boolean,
-  layerScope?: 'stage' | 'system' | 'systemFront',
+  layerScope?: SiglusObjectLayerScope,
   redraw?: SiglusLayerRedraw,
 ): Promise<HTMLElement> {
   const method = ownMethodOf(state, 'drawObjects');
@@ -617,7 +621,7 @@ function appendObjectsOf(
   parentOpacity?: readonly string[],
   isRootStage?: boolean,
   parentOrigin?: readonly [number, number],
-  layerScope?: 'stage' | 'system' | 'systemFront',
+  layerScope?: SiglusObjectLayerScope,
   redraw?: SiglusLayerRedraw,
   underTransformedParent?: boolean,
   hybridFallback?: ReadonlySet<DrawObject>,
@@ -662,7 +666,7 @@ function appendChildrenOf(
   animate: boolean,
   parentOpacity: readonly string[],
   parentOrigin?: readonly [number, number],
-  layerScope?: 'stage' | 'system' | 'systemFront',
+  layerScope?: SiglusObjectLayerScope,
   redraw?: SiglusLayerRedraw,
   underTransformedParent?: boolean,
   hybridFallback?: ReadonlySet<DrawObject>,
@@ -1036,7 +1040,7 @@ export async function siglusDrawObjects(
   objects: Iterable<DrawObject>,
   button: (target: NonNullable<DrawObject['button']>) => void,
   animate = true,
-  layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
+  layerScope: SiglusObjectLayerScope = 'stage',
   redraw?: SiglusLayerRedraw,
 ): Promise<HTMLElement> {
   const list = Array.isArray(objects) ? objects : [...objects];
@@ -1056,7 +1060,7 @@ export async function siglusAppendObjects(
   parentOpacity: readonly string[] = [],
   isRootStage = false,
   parentOrigin: readonly [number, number] = [0, 0],
-  layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
+  layerScope: SiglusObjectLayerScope = 'stage',
   redraw?: SiglusLayerRedraw,
   underTransformedParent = false,
   hybridFallback?: ReadonlySet<DrawObject>,
@@ -1141,7 +1145,7 @@ export async function siglusAppendObjects(
       }
       continue;
     }
-    const systemLayer = layerScope !== 'stage';
+    const systemLayer = layerScope === 'system' || layerScope === 'systemFront';
     let clip: {viewport: HTMLElement; content: HTMLElement} | undefined;
     let clipResolved = false;
     let targetParent = parent;
@@ -2140,7 +2144,7 @@ export async function siglusAppendChildren(
   animate: boolean,
   parentOpacity: readonly string[],
   parentOrigin: readonly [number, number] = [0, 0],
-  layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
+  layerScope: SiglusObjectLayerScope = 'stage',
   redraw?: SiglusLayerRedraw,
   underTransformedParent = false,
   hybridFallback?: ReadonlySet<DrawObject>,
@@ -2161,7 +2165,7 @@ export async function siglusAppendChildren(
   ) {
     children.style.visibility = 'hidden';
   }
-  const childSystemLayer = layerScope !== 'stage';
+  const childSystemLayer = layerScope === 'system' || layerScope === 'systemFront';
   applyObjectPositionOf(state, children, object, 0, 0, childSystemLayer);
   const childPivot: [number, number] = [object.centerRep?.[0] ?? 0, object.centerRep?.[1] ?? 0];
   applyObjectScaleOf(state, children, object, childPivot, childSystemLayer);

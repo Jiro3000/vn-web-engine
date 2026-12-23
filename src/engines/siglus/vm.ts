@@ -204,7 +204,11 @@ function literalLineAsset(
   if (root === 135 && path.length === 4 && path[1] === -1 && op === 0)
     return {kind: 'graphic', name, pattern: 0};
   let index = (root === 37 || root === 38) && path[1] === 2 ? 2 : -1;
-  if (root === 38 && path[1] === 3 && path[2] === -1 && (path[4] === 30 || path[4] === 53))
+  if (
+    path[1] === 3 &&
+    path[2] === -1 &&
+    ((path[4] === 30 && (root === 37 || root === 38)) || (path[4] === 53 && root === 38))
+  )
     index = 5;
   if (index < 0) return;
   while (path[index] === -1 && path[index + 2] === 93) index += 3;

@@ -2049,6 +2049,26 @@ test('message-window timing queries retain the configured defaults after runtime
   assert.equal(player.messageCloseAnimations.get(3).time, 90);
 });
 
+test('save overlay counters run for 750 ms while the story clock stays frozen', async () => {
+  let now = 5000;
+  const player = Object.assign(Object.create(SiglusPlayer.prototype), {
+    display: {webglNow: () => now, webglPausedAt: now, webglPauseOffset: 300},
+    excallAllocated: true,
+    sceneCounters: new Map(),
+    systemCounters: new Map(),
+  });
+  const call = (path, ...args) => player.command({path, args, named: []});
+  await call([40, -1, 0, 3]);
+  await call([65, 6, -1, 0, 3]);
+  await call([65, 6, -1, 1, 10], 0, 100, 1000);
+  await call([65, 6, -1, 2, 12], 0, 100, 500);
+  now += 750;
+  assert.equal(await call([65, 6, -1, 0, 1]), 750);
+  assert.equal(await call([65, 6, -1, 1, 1]), 75);
+  assert.equal(await call([65, 6, -1, 2, 1]), 50);
+  assert.equal(await call([40, -1, 0, 1]), 0);
+});
+
 test('camera input can stop and resume its EXCALL counter without resetting elapsed time', async () => {
   const player = Object.assign(Object.create(SiglusPlayer.prototype), {
     sceneCounters: new Map(),

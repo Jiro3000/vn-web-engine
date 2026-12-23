@@ -504,6 +504,7 @@ import {
   siglusShow,
   siglusShowSystemObjects,
   type SiglusDisplayCompositorState,
+  type SiglusObjectLayerScope,
   type SiglusObjectButtonView,
 } from './display-compositor.js';
 export {
@@ -523,6 +524,7 @@ export {
   siglusShowSystemObjects,
   type ObjectButtonView,
   type SiglusDisplayCompositorState,
+  type SiglusObjectLayerScope,
   type SiglusObjectButtonView,
 };
 
@@ -1637,6 +1639,24 @@ export class SiglusDisplay {
     return this.windowIndex;
   }
 
+  setMessageWakus(index: number, frame: number, name: number): void {
+    if (this.windowIndex !== index || !this.mwndLayout) return;
+    if (
+      this.frameIndex === frame &&
+      this.mwndLayout.wakuNo === frame &&
+      this.mwndLayout.nameWakuNo === name
+    )
+      return;
+    this.mwndLayout = {...this.mwndLayout, wakuNo: frame, nameWakuNo: name};
+    if (this.frameIndex !== frame) this.applyMessageFrame(frame);
+    this.mountNameplate(name);
+    this.updateSpeakerVisibility();
+  }
+
+  finishMessageClose(): void {
+    if (this.messageVisibilityAnimation && !this.messageOpening) this.closeMessage();
+  }
+
   setMessageFrame(index: number): void {
     this.applyMessageFrame(index);
   }
@@ -2052,7 +2072,7 @@ export class SiglusDisplay {
     objects: Iterable<DrawObject>,
     button: (target: NonNullable<DrawObject['button']>) => void,
     animate = true,
-    layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
+    layerScope: SiglusObjectLayerScope = 'stage',
     redraw?: SiglusLayerRedraw,
   ): Promise<HTMLElement> {
     return siglusDrawObjects(
@@ -2107,7 +2127,7 @@ export class SiglusDisplay {
     parentOpacity: readonly string[] = [],
     isRootStage = false,
     parentOrigin: readonly [number, number] = [0, 0],
-    layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
+    layerScope: SiglusObjectLayerScope = 'stage',
     redraw?: SiglusLayerRedraw,
   ): Promise<void> {
     return siglusAppendObjects(
@@ -2165,7 +2185,7 @@ export class SiglusDisplay {
     animate: boolean,
     parentOpacity: readonly string[],
     parentOrigin: readonly [number, number] = [0, 0],
-    layerScope: 'stage' | 'system' | 'systemFront' = 'stage',
+    layerScope: SiglusObjectLayerScope = 'stage',
     redraw?: SiglusLayerRedraw,
   ): Promise<HTMLElement> {
     return siglusAppendChildren(

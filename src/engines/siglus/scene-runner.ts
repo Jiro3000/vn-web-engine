@@ -1,6 +1,7 @@
 import {scheduleFrameDeadline} from '../../core/frame-deadline.js';
 import {siglusGameNow, siglusRealNow, type SiglusClockState} from './clock.js';
 import type {SiglusAudio} from './audio.js';
+import type {SiglusMwndWindowOverride} from './mwnd-commands.js';
 import {
   siglusAttachHistoryToSave,
   siglusNewestSlot,
@@ -152,6 +153,7 @@ export interface SiglusSceneRunnerState {
   objectsDirty: boolean;
   objectMoves?: Set<DrawObject>;
   messageObjects: Map<number, Map<number, DrawObject>>;
+  backMessageObjects?: Map<number, Map<number, DrawObject>>;
   messageFaces: Map<number, Map<number, DrawObject>>;
   messageObjectsDirty: boolean;
   stageEffects: Map<string, SiglusStageEffectSlot>;
@@ -161,7 +163,7 @@ export interface SiglusSceneRunnerState {
   voiceAutoWaitBypassWindow?: number;
   messageOpenAnimations: Map<number, {type?: number; time?: number}>;
   messageCloseAnimations: Map<number, {type?: number; time?: number}>;
-  mwndWindowOverrides: Map<number, unknown>;
+  mwndWindowOverrides: Map<number, SiglusMwndWindowOverride>;
   selectionSaves: PlayerSave[];
   stagedSelectionSave?: PlayerSave;
   dayStage: boolean;
@@ -909,13 +911,20 @@ export async function siglusPageInput(
   if (!state.keyWaitDisabled) {
     await waitAtPageOf(state);
   }
+  siglusFinishPageWait(state, messageWindow);
+}
+
+/** Leaving a restored page consumes the same replay/one-shot state as a live click. */
+export function siglusFinishPageWait(state: SiglusSceneRunnerState, messageWindow: number): void {
   clearSiglusMessageWaitState(state as unknown as SiglusMwndFlowState, messageWindow);
   // 1.1.141.3 0x55424e lines 304-309: stop voice (100ms fade, 0x612760) unless script_koe_dont_stop_on (+0x379),
   // or when script_koe_dont_stop_off (+0x37a) overrides config KOE_DONT_STOP_ONOFF (+0x199).
-  if (shouldStopSiglusVoiceOnClear(state as unknown as SiglusMwndFlowState)) {
-    state.replayGeneration++;
-    state.audio.stop('voice', 100);
-    state.audio.stop('history-voice');
+  if (typeof state.audio?.stop === 'function') {
+    if (shouldStopSiglusVoiceOnClear(state as unknown as SiglusMwndFlowState)) {
+      state.replayGeneration = (state.replayGeneration ?? 0) + 1;
+      state.audio.stop('voice', 100);
+      state.audio.stop('history-voice');
+    }
   }
   // The next page can set its face before its first name or text command.
   state.messageFaces.delete(messageWindow);
@@ -1208,10 +1217,13 @@ export function siglusResetStageForMenu(state: SiglusSceneRunnerState): void {
   void state.display.restoreObjectMasks?.([]);
   state.display.endEffect?.();
   state.messageObjects?.clear();
+  state.backMessageObjects?.clear();
   state.messageFaces?.clear();
   state.voiceAutoWaitBypassWindow = undefined;
   state.messageOpenAnimations?.clear();
   state.messageCloseAnimations?.clear();
+  if (state.mwndWindowOverrides?.get(state.display.messageWindow)?.waku)
+    state.display.selectMessageWindow(state.display.messageWindow);
   state.mwndWindowOverrides?.clear();
   if (state.selectionSaves) state.selectionSaves.length = 0;
   state.stagedSelectionSave = undefined;
@@ -1331,6 +1343,7 @@ export async function siglusRestoreCastCostumes(
   state: SiglusSceneRunnerState,
   save: PlayerSave,
 ): Promise<void> {
+  if (save.stageCostumesStored) return;
   const dressId = state.game.pack.propertyNames.indexOf('$cha_dress');
   if (dressId < 0 || save.stage.some(([key]) => key.startsWith('$cha_dress.'))) return;
   // Older saves kept costume globals in the VM and did not run the costume initializer.

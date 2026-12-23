@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Fast, zero-browser multi-game scene, asset & WebGL2-snapshot explorer for
- * the whole Siglus corpus in `tools/siglus-inventory/corpus.json` (8 games,
- * 2,270 scenes at the time of writing), including games whose data lives in
+ * the whole Siglus corpus in `tools/siglus-inventory/corpus.json` (9 games,
+ * 2,386 scenes at the time of writing), including games whose data lives in
  * a nested directory (`angel-beats` under `1st_beat/`, `fortune-world` under
  * `StartData/GameData/`).
  *
@@ -455,6 +455,8 @@ export function findNonFiniteValues(value, label, out = [], {max = 25, seen = ne
   for (const [k, v] of Object.entries(value)) {
     if (NONFINITE_SKIP_KEYS.has(k)) continue;
     if (k === 'endAt' && v === Infinity) continue;
+    // Looping object events use Web Animations timing and serialize as loop: true.
+    if (k === 'iterations' && v === Infinity && label.endsWith('.time')) continue;
     findNonFiniteValues(v, `${label}.${k}`, out, {max, seen});
   }
   return out;
@@ -517,6 +519,7 @@ const SNAPSHOT_MAPS = [
   ['objects[0]', (p) => p.objects?.[0]],
   ['objects[1]', (p) => p.objects?.[1]],
   ['messageObjects', (p) => p.messageObjects],
+  ['backMessageObjects', (p) => p.backMessageObjects],
   ['messageFaces', (p) => p.messageFaces],
   ['systemObjects', (p) => p.systemObjects],
   ['systemBackObjects', (p) => p.systemBackObjects],
@@ -1229,6 +1232,11 @@ export async function runCorpusSceneUnit(
     findNonFiniteValues(player.objects?.[0], `${scene}:objects[0]@page${pages}`, nanViolations);
     findNonFiniteValues(player.objects?.[1], `${scene}:objects[1]@page${pages}`, nanViolations);
     findNonFiniteValues(player.stageEffects, `${scene}:stageEffects@page${pages}`, nanViolations);
+    findNonFiniteValues(
+      player.backMessageObjects,
+      `${scene}:backMessageObjects@page${pages}`,
+      nanViolations,
+    );
     findNonFiniteValues(
       player.messageObjects,
       `${scene}:messageObjects@page${pages}`,

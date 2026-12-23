@@ -82,6 +82,7 @@ export interface SiglusObjectMediaCommandsState {
   systemFrontObjects?: Map<number, DrawObject>;
   objectMovies?: Set<SiglusOmvPlayback>;
   messageObjects?: ReadonlyMap<number, Map<number, DrawObject>>;
+  backMessageObjects?: ReadonlyMap<number, Map<number, DrawObject>>;
   messageFaces?: ReadonlyMap<number, Map<number, DrawObject>>;
   btnSelItemsByPage?: ReadonlyMap<number, readonly {objects?: Map<number, DrawObject>}[]>;
   activeGroups?: ReadonlySet<number>;
@@ -202,6 +203,7 @@ export function visitSiglusMovieObjects(
   }
   walk(state.objects?.[0], 'main');
   walk(state.objects?.[1], 'back');
+  for (const page of state.backMessageObjects?.values() ?? []) walk(page, 'back');
   walk(state.systemObjects, 'system');
   walk(state.systemBackObjects, 'back');
   walk(state.systemFrontObjects, 'modal');

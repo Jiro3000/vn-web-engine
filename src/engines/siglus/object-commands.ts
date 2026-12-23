@@ -537,8 +537,14 @@ export async function siglusObjectCommand(
       command === 124 ||
       command === 125 ||
       command === 126 ||
+      // Native slots are preallocated. An untouched child has the same
+      // null movie as an empty object, including seek, wait and loop end.
       command === 127 ||
+      command === 128 ||
+      command === 137 ||
       command === 138 ||
+      command === 142 ||
+      command === 171 ||
       command === 140 ||
       (command !== undefined && command >= 154 && command <= 157) ||
       command === 160 ||

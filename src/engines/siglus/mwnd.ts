@@ -227,6 +227,15 @@ function wrapConfigIndex(digits: string): number {
   return value;
 }
 
+// Frame and filter queries run in per-frame script callbacks. Avoid
+// parsing text layout, face offsets and the icon table on those paths.
+export function parseMwndWakus(config: ReadonlyMap<string, string>, index: number) {
+  const prefix = `MWND.${String(index).padStart(3, '0')}.`;
+  const wakuNo = parseNativeInt(config.get(prefix + 'WAKU_NO'), -1);
+  const nameWakuNo = parseNativeInt(config.get(prefix + 'NAME_WAKU_NO'), -1);
+  return {wakuNo, nameWakuNo};
+}
+
 export function parseMwndLayout(config: ReadonlyMap<string, string>, index: number): MwndLayout {
   const prefix = `MWND.${String(index).padStart(3, '0')}.`;
   // 1.1.141.3 0x6a1f20 lines 2174-2287: NOVEL_MODE, NAME_WINDOW_SIZE, TALK_MARGIN,
@@ -269,8 +278,7 @@ export function parseMwndLayout(config: ReadonlyMap<string, string>, index: numb
   const textWidth = vertical ? blockSize : inlineSize;
   const textHeight = vertical ? inlineSize : blockSize;
 
-  const wakuNo = parseNativeInt(config.get(prefix + 'WAKU_NO'), -1);
-  const nameWakuNo = parseNativeInt(config.get(prefix + 'NAME_WAKU_NO'), -1);
+  const {wakuNo, nameWakuNo} = parseMwndWakus(config, index);
   const nameDispMode = parseNativeInt(config.get(prefix + 'NAME_DISP_MODE'), 0) | 0;
   const nameNewline = parseNativeInt(config.get(prefix + 'NAME_NEWLINE'), 0) !== 0;
   const nameBracket = parseNativeInt(config.get(prefix + 'NAME_BRACKET'), 0) !== 0;
@@ -522,6 +530,14 @@ export function computeColorMatrix(cp?: ObjectColorProps): string | undefined {
   ].join(' ');
 }
 
+export function parseWakuFiles(config: ReadonlyMap<string, string>, index: number) {
+  const prefix = `WAKU.${String(index).padStart(3, '0')}.`;
+  return {
+    filterFile: parseQuoted(config, prefix + 'FILTER_FILE'),
+    wakuFile: parseQuoted(config, prefix + 'WAKU_FILE'),
+  };
+}
+
 /**
  * Parses `WAKU.nnn.*` configuration (filter file, waku file, filter config flags, face pos, wait icon).
  */
@@ -545,8 +561,7 @@ export function parseWakuConfig(config: ReadonlyMap<string, string>, index: numb
   const iconPos = parseNumbers(config, prefix + 'ICON_POS', [0, 0, 0]) as [number, number, number];
   return {
     index,
-    filterFile: parseQuoted(config, prefix + 'FILTER_FILE'),
-    wakuFile: parseQuoted(config, prefix + 'WAKU_FILE'),
+    ...parseWakuFiles(config, index),
     filterConfigColor: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_COLOR'), 1) !== 0,
     filterConfigTr: parseNativeInt(config.get(prefix + 'FILTER_CONFIG_TR'), 1) !== 0,
     extendType: parseNativeInt(config.get(prefix + 'EXTEND_TYPE'), 0) | 0,

@@ -1184,3 +1184,46 @@ test('save-restore: player re-exports and prototype .call() compatibility', asyn
     'prototype restoreSave delegates with the bare receiver as state',
   );
 });
+
+test('the restored voice can be replayed until advance and only survives a continuation', async () => {
+  for (const continuation of [false, true]) {
+    const {state} = makeRestoreState();
+    const {save} = restoreSaveFixture({
+      waitsForInput: true,
+      messagePause: continuation ? {readFlags: [], voices: []} : undefined,
+    });
+    const observed = [];
+    state.waitAtPage = async () => observed.push([state.lastKoeNo, state.lastKoeChar]);
+    state.historyCapacity = () => 10;
+    await siglusRestoreSave(state, save);
+    assert.deepEqual(observed, [[12, 3]]);
+    assert.deepEqual([state.lastKoeNo, state.lastKoeChar], continuation ? [12, 3] : [-1, -1]);
+    assert.equal(state.pendingText, continuation);
+  }
+});
+
+test('scripted frame selection and staged MWND sprites survive a JSON save and clear on legacy load', async () => {
+  const capture = makeCaptureState();
+  const waku = [0, 11];
+  capture.mwndWindowOverrides.set(0, {waku});
+  capture.backMessageObjects = new Map([[0, new Map([[3, liveObject({name: 'incoming'})]])]]);
+  const snapshot = siglusCaptureSave(capture, false, false);
+  waku[1] = 1;
+  const {backMessageObjects, mwndWindowOverrides} = JSON.parse(JSON.stringify(snapshot));
+  const {state} = makeRestoreState();
+  const selected = [];
+  state.display.messageWindow = 1;
+  state.display.selectMessageWindow = (index) => {
+    state.display.messageWindow = index;
+    selected.push(index);
+  };
+  state.display.setMessageWakus = (...args) => selected.push(args);
+  const {save} = restoreSaveFixture({backMessageObjects, mwndWindowOverrides});
+  await siglusRestoreSave(state, save);
+  assert.deepEqual(selected, [0, [0, 0, 11]]);
+  assert.equal(state.backMessageObjects.get(0).get(3).restored, 'incoming');
+  assert.equal(state.messageObjects.size, 0);
+  await siglusRestoreSave(state, restoreSaveFixture().save);
+  assert.deepEqual(selected, [0, [0, 0, 11], 0]);
+  assert.equal(state.backMessageObjects.size, 0);
+});

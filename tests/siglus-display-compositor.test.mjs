@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import {
+  siglusDisplayShowMessageFaces,
+  siglusDisplayShowMessageObjects,
+} from '../dist/engines/siglus/display-message-text.js';
 import test from 'node:test';
 import * as compositor from '../dist/engines/siglus/display-compositor.js';
 import {
@@ -371,6 +375,23 @@ test('display.ts re-exports the compositor leaves and aliases identically', () =
   assert.equal(LayerRedraw, SiglusLayerRedraw);
   for (const name of ['show', 'showSystemObjects', 'drawObjects', 'appendObjects']) {
     assert.equal(typeof SiglusDisplay.prototype[name], 'function', `${name} delegate`);
+  }
+});
+
+test('WebGL owns stage sprites while faces and message sprites still paint into the window', async (t) => {
+  const doc = installDom(t);
+  const state = makeState(doc, {
+    webglPresenter: {},
+    portrait: doc.createElement('div'),
+    messageObjects: doc.createElement('div'),
+  });
+  const stage = await siglusDrawObjects(state, [makeSprite()], () => {});
+  assert.equal(stage.children[0].dataset.siglusWebglSprite, 'sprite');
+  assert.equal(stage.querySelectorAll('canvas').length, 0);
+  await siglusDisplayShowMessageFaces(state, [makeSprite()]);
+  await siglusDisplayShowMessageObjects(state, [makeSprite()]);
+  for (const layer of [state.portrait, state.messageObjects]) {
+    assert.equal(layer.querySelectorAll('canvas').length, 1);
   }
 });
 

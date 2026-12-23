@@ -110,6 +110,9 @@ export interface SiglusWipePipelineState {
   currentCast: string[];
   currentCastCostumes: (string | null)[];
   messageFaces?: Map<number, Map<number, DrawObject>>;
+  messageObjects?: Map<number, Map<number, DrawObject>>;
+  backMessageObjects?: Map<number, Map<number, DrawObject>>;
+  messageObjectsDirty?: boolean;
   pendingText?: boolean;
   pageVoices?: unknown[];
   mwndWindowOverrides?: Map<number, {layer?: number; order?: number}>;
@@ -580,11 +583,25 @@ export async function siglusWipe(
   // inside (startOrder, startLayer)..(endOrder, endLayer).
   const mwndWindow = state.display.messageWindow;
   const mwndOverride = state.mwndWindowOverrides?.get(mwndWindow);
-  const mwndOrder =
-    mwndOverride?.order ??
-    (state.game?.config ? parseLayerOrders(state.game.config).mwndOrder : 200);
+  const defaultOrder = state.game?.config ? parseLayerOrders(state.game.config).mwndOrder : 200;
+  const mwndOrder = mwndOverride?.order ?? defaultOrder;
   const mwndLayer = mwndOverride?.layer ?? 0;
   const mwndInRange = isInSiglusWipeRange(mwndOrder, mwndLayer, range);
+  // Promote staged MWND sprites with their owning window. A partial
+  // wipe outside its order/layer leaves both pages untouched.
+  for (const [index, objects] of state.backMessageObjects ?? []) {
+    const override = state.mwndWindowOverrides?.get(index);
+    const order = override?.order ?? defaultOrder;
+    if (!isInSiglusWipeRange(order, override?.layer ?? 0, range)) continue;
+    const promoted = copyWipeObjects(state, objects);
+    for (const object of promoted.values()) {
+      reanchorWipeObjectEvents(state, object, wipeNow);
+      pruneWipeObjectEvents(state, object, wipeNow);
+    }
+    state.messageObjects?.set(index, promoted);
+    state.backMessageObjects?.delete(index);
+    if (index === mwndWindow) state.messageObjectsDirty = true;
+  }
   if (mwndInRange) {
     state.display.closeMessage();
     state.messageFaces?.delete(mwndWindow);

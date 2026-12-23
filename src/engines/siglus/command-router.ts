@@ -137,6 +137,7 @@ export interface SiglusCommandRouterState {
   joypad: SiglusJoypad;
   messageBox?: WindowsMessageBoxHost;
   messageFaces: Map<number, Map<number, DrawObject>>;
+  mwndWindowOverrides?: SiglusMwndCommandsState['mwndWindowOverrides'];
   pendingText: boolean;
   msgAsyncMode377?: boolean;
   pageVoices: SiglusHistoryEntry['voices'];
@@ -455,11 +456,27 @@ export async function siglusDispatchCommand(
         );
         break;
       }
-      case 8:
-        state.display.selectMessageWindow(n(0));
+      case 8: {
+        const window = n(0);
+        state.display.selectMessageWindow(window);
+        const waku = state.mwndWindowOverrides?.get(window)?.waku;
+        if (waku) state.display.setMessageWakus(window, ...waku);
         state.messageObjectsDirty = true;
         await state.renderMessageObjects();
         break;
+      }
+      case 9:
+      case 21:
+      case 156: {
+        // 1.1.142.1 JT 0x552e5c: global open, wait for text and name
+        // dispatch to the current window via the shared tail at 0x5523a6.
+        return siglusStageMwndCommand(
+          state as unknown as SiglusMwndCommandsState,
+          command,
+          [38, 3, -1, state.display.messageWindow, root === 9 ? 1 : root === 21 ? 18 : 85],
+          args,
+        );
+      }
       case 10: {
         const anime = siglusMessageAnimation(state as unknown as SiglusMwndFlowState, 'close');
         if (anime.type > 0 && anime.time > 0) {
@@ -639,7 +656,9 @@ export async function siglusDispatchCommand(
         // Native draw adds the per-slot FACE.nnn.POS offset to the window
         // position per face (0x5f36c0 float adds); bake it into the object.
         if (state.game?.config) {
-          const wakuNo = parseMwndLayout(state.game.config, window).wakuNo;
+          const wakuNo =
+            state.mwndWindowOverrides?.get(window)?.waku?.[0] ??
+            parseMwndLayout(state.game.config, window).wakuNo;
           const facePos =
             wakuNo >= 0 ? parseWakuConfig(state.game.config, wakuNo).facePosList[slot] : undefined;
           if (facePos) {
@@ -858,7 +877,7 @@ export async function siglusDispatchCommand(
   if ((root === 37 || root === 38) && member === 5)
     return state.btnSelCommand(root, path, args, command);
   if ((root === 37 || root === 38) && member === 2) return state.objectCommand({...command, path});
-  if (root === 38 && member === 3) {
+  if ((root === 37 || root === 38) && member === 3) {
     // Native 1.1.141.3 0x553e80 (jump table 0x555520): stage.mwnd[idx].*
     // (extracted to mwnd-commands.ts; undefined = fall through).
     const mwndResult = await siglusStageMwndCommand(

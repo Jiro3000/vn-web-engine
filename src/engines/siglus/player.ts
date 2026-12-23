@@ -660,22 +660,14 @@ export class SiglusPlayer {
   private readonly audio: SiglusAudio;
   private readonly objects = [new Map<number, DrawObject>(), new Map<number, DrawObject>()];
   private readonly messageObjects = new Map<number, Map<number, DrawObject>>();
+  private readonly backMessageObjects = new Map<number, Map<number, DrawObject>>();
   private readonly messageFaces = new Map<number, Map<number, DrawObject>>();
   private readonly messageButtonOffsets = new Map<string, number[]>();
   private readonly messageCloseAnimations = new Map<number, {type?: number; time?: number}>();
   private readonly messageOpenAnimations = new Map<number, {type?: number; time?: number}>();
   private readonly messageFilterFiles = new Map<number, string>();
   private readonly messageFrameFiles = new Map<number, string>();
-  private readonly mwndWindowOverrides = new Map<
-    number,
-    {
-      pos?: [number, number];
-      size?: [number, number];
-      mojiCnt?: [number, number];
-      layer?: number;
-      order?: number;
-    }
-  >();
+  private readonly mwndWindowOverrides = new Map<number, SiglusMwndWindowOverride>();
   private readonly stageEffects = new Map<string, SiglusStageEffectSlot>();
   private readonly maskEvents = new Map<string, ObjectIntEvent>();
   private anchoredOpacities?: WeakSet<NonNullable<DrawObject['opacity']>>;
@@ -1652,6 +1644,7 @@ export class SiglusPlayer {
       member,
       args,
       this as unknown as SiglusClockState,
+      counters === this.systemCounters,
     );
   }
 
@@ -1896,6 +1889,7 @@ export class SiglusPlayer {
 
   private async printMessage(value: string): Promise<void> {
     if (this.objectsDirty) await this.renderObjects();
+    if (this.messageObjectsDirty) await this.renderMessageObjects();
     const faces = this.messageFaces.get(this.display.messageWindow);
     if (faces?.size) await this.display.showMessageFaces(orderedObjects(faces));
     const printing = this.print(this.expandNamae(value));

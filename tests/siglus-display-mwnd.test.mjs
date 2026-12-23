@@ -715,7 +715,11 @@ test('positionMessageButtons refreshes the active G00 cut before anchor math', (
   });
   siglusPositionMessageButtons(state);
   assert.deepEqual(order, ['refresh']);
-  assert.equal(element.style.left, '282px', 'uses the refreshed cut pivot, not the stale primary pivot');
+  assert.equal(
+    element.style.left,
+    '282px',
+    'uses the refreshed cut pivot, not the stale primary pivot',
+  );
   assert.equal(element.style.top, '687px');
 });
 
@@ -937,4 +941,40 @@ test('applyMessageFrame renders native WAKU.nnn.FILTER_COLOR solid rectangle whe
   // Transparent WAKU.nnn.FILTER_COLOR (alpha=0) hides the solid layer cleanly.
   siglusApplyMessageFrame(state, 1);
   assert.equal(solid.hidden, true);
+});
+
+test('scripted WAKU swaps change active controls and nameplate without restarting the text layout', () => {
+  const calls = [];
+  const state = bareState({
+    windowIndex: 0,
+    frameIndex: 0,
+    mwndLayout: {wakuNo: 0, nameWakuNo: 1},
+    frameActionsByWaku: new Map([[2, [{action: {id: 1}, pointerState: 'hit'}]]]),
+    applyMessageFrame(index) {
+      this.frameIndex = index;
+      calls.push(['base', index]);
+    },
+    mountNameplate: (index) => calls.push(['name', index]),
+    updateSpeakerVisibility: () => calls.push('update'),
+  });
+  const select = SiglusDisplay.prototype.setMessageWakus.bind(state);
+  select(1, 3, 13);
+  select(0, 0, 11);
+  select(0, 0, 11);
+  select(0, 2, 13);
+  assert.deepEqual(calls, [['name', 11], 'update', ['base', 2], ['name', 13], 'update']);
+  assert.equal(siglusMessageButtonCount(state, 0), 1);
+  assert.equal(siglusMessageButtonPointerState(state, 0, 1), 1);
+});
+
+test('finishing a close cannot cancel a later opening animation', () => {
+  let closed = 0;
+  const state = {closeMessage: () => closed++, messageVisibilityAnimation: {}};
+  const finish = SiglusDisplay.prototype.finishMessageClose.bind(state);
+  state.messageOpening = Promise.resolve();
+  finish();
+  assert.equal(closed, 0);
+  state.messageOpening = undefined;
+  finish();
+  assert.equal(closed, 1);
 });

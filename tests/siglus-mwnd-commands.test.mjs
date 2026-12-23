@@ -735,7 +735,14 @@ test('runSelbtn native confirm keys choose the pointer-hovered item and respect 
   await Promise.resolve();
   // Enter at the stationary pointer selects item 1 (0x5b4e60 hover+decide).
   let prevented = false;
-  keyHandler({key: 'Enter', keyCode: 13, repeat: false, preventDefault() { prevented = true; }});
+  keyHandler({
+    key: 'Enter',
+    keyCode: 13,
+    repeat: false,
+    preventDefault() {
+      prevented = true;
+    },
+  });
   assert.equal(await pending, 1);
   assert.equal(prevented, true);
 
@@ -859,4 +866,85 @@ test('fresh world state round-trips through siglusWorldCommand pages', () => {
     [0, 0, -1000, 0, 0, 0, 0, 1, 0],
     'leaf defaults match the world alloc used above',
   );
+});
+
+test('MWND rebuild selects independent base and name frames and keeps back queries isolated', async () => {
+  const {state, calls, config} = makeState();
+  config.set('MWND.000.NAME_WAKU_NO', '1');
+  config.set('WAKU.002.FILTER_FILE', '"alternate"');
+  state.display.setMessageWakus = (...args) => calls.push(['select', ...args]);
+  state.messageObjects = new Map([
+    [0, new Map()],
+    [1, new Map()],
+  ]);
+  state.messageFaces.set(0, new Map());
+  state.messageFilterFiles.set(0, 'custom');
+  const back = [37, 3, -1, 0, 83];
+  assert.equal(await mwnd(state, 83), 'custom');
+  assert.equal(await siglusStageMwndCommand(state, {path: back}, back, []), 'filter_default');
+  await mwnd(state, 0, 0, 2, 11);
+  assert.equal(await mwnd(state, 83), 'alternate');
+  assert.deepEqual(state.mwndWindowOverrides.get(0).waku, [2, 11]);
+  assert.deepEqual([...state.messageObjects.keys()], [1]);
+  assert.equal(state.messageFaces.size, 0);
+  assert.equal(state.messageObjectsDirty, true);
+  await mwnd(state, 0, 0, -1, -2);
+  assert.equal(await mwnd(state, 83), '');
+  await mwnd(state, 0, 0, -2, -1);
+  assert.deepEqual(
+    calls.filter(([op]) => op === 'select'),
+    [
+      ['select', 0, 2, 11],
+      ['select', 0, -1, 1],
+      ['select', 0, 0, -1],
+    ],
+  );
+});
+
+test('MWND begin, name, glyph wait and close completion preserve an active page', async () => {
+  const {state, calls} = makeState({
+    pendingText: false,
+    namaeAliases: new Map([['alias', 'Speaker']]),
+  });
+  state.beginMessage = () => {
+    calls.push('begin');
+    state.pendingText = true;
+  };
+  state.display.name = (value) => calls.push(value);
+  state.display.finishMessageClose = () => calls.push('finish');
+  await mwnd(state, 49);
+  await mwnd(state, 85, 0, 'ALIAS');
+  let release;
+  state.asyncReveal = new Promise((resolve) => {
+    release = resolve;
+  });
+  const wait = mwnd(state, 18).then(() => calls.push('waited'));
+  await Promise.resolve();
+  assert.deepEqual(calls, ['begin', 'Speaker']);
+  release();
+  await wait;
+  await mwnd(state, 64, 1);
+  await mwnd(state, 64);
+  assert.deepEqual(calls, ['begin', 'Speaker', 'waited', 'finish']);
+  assert.equal(state.pendingText, true);
+  assert.deepEqual(state.pageVoices, [{id: 1}]);
+});
+
+test('message buttons round-trip through a temporary child during a speaker frame change', async () => {
+  const {state} = makeState({objects: [new Map(), new Map()]});
+  const props = [1, 5, 0, -17, 23];
+  state.display.setMessageButtonProperty = (window, id, prop, value) => {
+    assert.equal(window, 0);
+    assert.equal(id, 4);
+    if (value !== undefined) props[prop] = value;
+    return props[prop];
+  };
+  const button = [38, 3, -1, 0, 32, -1, 4];
+  const source = [38, 2, -1, 512, 93, -1, 3];
+  const child = SiglusPlayer.prototype.object.call(state, button);
+  state.objects[0].set(512, {children: new Map([[3, child]])});
+  props.fill(0);
+  const path = [...button, 41];
+  await siglusStageMwndCommand(state, {path, args: [source]}, path, [source]);
+  assert.deepEqual(props, [1, 5, 0, -17, 23]);
 });

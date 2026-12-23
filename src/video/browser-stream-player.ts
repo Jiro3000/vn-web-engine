@@ -23,7 +23,13 @@ export class BrowserStreamMoviePlayer {
     source: WorkerSource,
     private readonly document: Document,
   ) {
-    this.voice = new StreamMovieVoice(context, source);
+    // A 1080p VC-1 batch can take over a second even when the worker
+    // decodes the movie faster than real time. Keep the same frame cap
+    // and startup threshold while buffering through those bursts.
+    this.voice = new StreamMovieVoice(context, source, {
+      videoPrefetchSeconds: 1.5,
+      syncToOutput: true,
+    });
     try {
       this.activation = new BrowserAudioContextHost(context, document);
     } catch (error) {
@@ -133,8 +139,20 @@ export class BrowserStreamMoviePlayer {
   private schedule(poll: () => void): void {
     const view = this.document.defaultView;
     if (view?.requestAnimationFrame && this.document.visibilityState !== 'hidden') {
-      const frame = view.requestAnimationFrame(poll);
-      this.cancel = () => view.cancelAnimationFrame(frame);
+      // A visible tab can still have throttled animation frames. Keep a
+      // deadline so the audio clock cannot run several pictures ahead.
+      const run = (): void => {
+        if (this.cancel !== cancel) return;
+        cancel();
+        poll();
+      };
+      const cancel = (): void => {
+        view.cancelAnimationFrame(frame);
+        clearTimeout(timer);
+      };
+      const frame = view.requestAnimationFrame(run);
+      const timer = setTimeout(run, Math.max(16, 750 / this.info.frameRate));
+      this.cancel = cancel;
     } else {
       const timer = setTimeout(poll, 16);
       this.cancel = () => clearTimeout(timer);

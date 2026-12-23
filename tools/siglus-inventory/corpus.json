@@ -129,6 +129,19 @@
         "name": "Anemoi",
         "program": "SiglusEngine.exe"
       }
+    },
+    {
+      "id": "sunnyside",
+      "title": "Summer Pockets Sunnyside Stories",
+      "fileVersion": "1.1.142.1",
+      "exePath": "/Volumes/Transcend/Torrents/[261218] [Key] Summer Pockets Sunnyside Stories/(一般ゲーム) [261218] [Key] Summer Pockets Sunnyside Stories/StartData/GameData/SiglusEngine.exe",
+      "gameDir": "/Volumes/Transcend/Torrents/[261218] [Key] Summer Pockets Sunnyside Stories/(一般ゲーム) [261218] [Key] Summer Pockets Sunnyside Stories/StartData/GameData",
+      "profile": "tools/siglus-profiles/sunnyside.json",
+      "size": 8858112,
+      "sha256": "e76378e9ed08b309a2b412f01a18ffb59831f5e775908dd4f4dca8f742fbed2b",
+      "containerKind": "sdwrap-embedded-pe",
+      "embeddedPeOffset": "0x1c000",
+      "analyzedSha256": "5047a601cbb896fc9d3068e97f76b8426912bdb3a82ea3a2f8ac7827e09a6fbf"
     }
   ]
 }

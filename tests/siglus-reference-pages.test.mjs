@@ -90,6 +90,19 @@ test('sweep frame clock advances only by finite positive slices and restores', (
   assert.equal(SWEEP_FRAME_SLICE_MS, 16);
 });
 
+test('fixed replay clock ignores host load between frame advances', () => {
+  let wall = 80;
+  const perf = {now: () => wall};
+  const clock = createSweepFrameClock(perf, {startMs: 1000}).install();
+  wall += 500;
+  assert.equal(perf.now(), 1000);
+  clock.advance(16);
+  wall += 500;
+  assert.equal(perf.now(), 1016);
+  clock.restore();
+  assert.equal(perf.now(), wall);
+});
+
 const timewaitCmd = (ms) => ({path: [55], args: [ms], named: [], scene: '__lib_bs', line: 1429});
 const tickingState = (delay, tickFrameActions) => ({
   needsFrameTick: true,

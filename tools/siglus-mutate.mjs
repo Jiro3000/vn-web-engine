@@ -5872,7 +5872,7 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/command-router.ts',
     area: 'high-call-batch3',
     description: 'cmd:8 must select the window from arg0 (native form-1 slot0 dword)',
-    target: 'state.display.selectMessageWindow(n(0));',
+    target: 'state.display.selectMessageWindow(window);',
     replacement: 'state.display.selectMessageWindow(0);',
   },
   {
@@ -8660,8 +8660,8 @@ export const MUTATION_CATALOG = [
     file: "src/engines/siglus/mwnd-commands.ts",
     area: 'mwnd-cov',
     description: "stage.mwnd child-object delegation must keep both op30 message objects and op53 faces (0x55516a/0x555146, cmd:38.3.-1.*.30.-1.*.48 / cmd:38.3.-1.*.53.-1.*.49)",
-    target: "if (path[4] === 30 || path[4] === 53) return objectCommandOf(state, command);",
-    replacement: "if (path[4] === 30) return objectCommandOf(state, command);",
+    target: "if (path[4] === 30 || path[4] === 53) return objectCommandOf(state, {...command, path});",
+    replacement: "if (path[4] === 30) return objectCommandOf(state, {...command, path});",
   },
   {
     id: "mwndcov.button-pointer-state-path",
@@ -8812,8 +8812,8 @@ export const MUTATION_CATALOG = [
     file: "src/engines/siglus/command-router.ts",
     area: 'mwnd-cov',
     description: "global root 38 member 3 routes stage.mwnd commands into the mwnd receiver (0x54ff27 -> 0x553e80, cmd:38.3.-1.*.30.-1.*.38)",
-    target: "if (root === 38 && member === 3) {",
-    replacement: "if (root === 38 && member === 4) {",
+    target: "if ((root === 37 || root === 38) && member === 3) {",
+    replacement: "if (root === 37 && member === 3) {",
   },
   {
     id: "routercov.counter-ops-delegate",
@@ -8940,8 +8940,8 @@ export const MUTATION_CATALOG = [
     file: "src/engines/siglus/object-properties.ts",
     area: 'mwnd-cov',
     description: "MWND op30 child objects map to messageObjects and op53 faces to messageFaces (0x55516a/0x555146)",
-    target: "const windows = path[4] === 30 ? state.messageObjects : state.messageFaces;",
-    replacement: "const windows = path[4] === 30 ? state.messageFaces : state.messageObjects;",
+    target: "const front = path[4] === 30 ? state.messageObjects : state.messageFaces;",
+    replacement: "const front = path[4] === 30 ? state.messageFaces : state.messageObjects;",
   },
   {
     id: "mwndpropcov.button-rep-axis-validate",

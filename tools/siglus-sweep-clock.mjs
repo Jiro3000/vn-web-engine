@@ -29,10 +29,11 @@
 export const SWEEP_FRAME_SLICE_MS = 16;
 
 /** A `performance.now()` that can be fast-forwarded slice by slice. */
-export function createSweepFrameClock(perf = globalThis.performance) {
+export function createSweepFrameClock(perf = globalThis.performance, {startMs} = {}) {
   const realNow = perf.now.bind(perf);
   let offset = 0;
-  const now = () => realNow() + offset;
+  // A fixed origin keeps CPU load and file I/O out of deterministic replays.
+  const now = () => (startMs ?? realNow()) + offset;
   const clock = {
     now,
     get offset() {

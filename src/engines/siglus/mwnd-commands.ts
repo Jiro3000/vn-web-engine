@@ -1,7 +1,7 @@
 import {executeSiglusMessageVoice, type SiglusAudioDispatchState} from './audio-dispatch.js';
 import {siglusGameNow, type SiglusClockState} from './clock.js';
 import {siglusTruncateInt32} from './math.js';
-import {parseMwndAnimation, parseMwndLayout, parseWakuConfig} from './mwnd.js';
+import {parseMwndAnimation, parseMwndLayout, parseMwndWakus, parseWakuFiles} from './mwnd.js';
 import {
   clearSiglusMessageWaitState,
   shouldStopSiglusVoiceOnClear,
@@ -22,6 +22,8 @@ import {
 } from './object-media-commands.js';
 import {
   siglusMessageButtonList,
+  siglusObject,
+  siglusStagePath,
   siglusUpdateMessageButton,
   type SiglusObjectPropertiesState,
 } from './object-properties.js';
@@ -109,6 +111,9 @@ import {
 export interface SiglusMwndCommandsDisplay {
   refreshRangedEffects?(): void;
   messageWindow: number;
+  setMessageWakus(index: number, frame: number, name: number): void;
+  finishMessageClose(): void;
+  name(value: string): void;
   stage?: {
     addEventListener(
       type: string,
@@ -134,6 +139,7 @@ export interface SiglusMwndCommandsDisplay {
   setMwndLayerTuple(values: readonly number[]): void;
   setMessageFrameFile(windowIndex: number, file: string): Promise<void>;
   setMessageFilterFile(windowIndex: number, file: string): Promise<void>;
+  setMessageButtonProperty(window: number, id: number, prop: 0 | 1 | 3 | 4, value?: number): number;
   messageButtonCount(window: number): number;
   messageButtonPointerState(window: number, buttonId: number): number;
   messageButtonPositionEventActive(window: number, id: number, axis: 'x' | 'y'): boolean;
@@ -161,6 +167,7 @@ export interface SiglusMwndWindowOverride {
   pos?: [number, number];
   size?: [number, number];
   mojiCnt?: [number, number];
+  waku?: [number, number];
   layer?: number;
   order?: number;
 }
@@ -169,6 +176,11 @@ export interface SiglusMwndCommandsState {
   game?: {config: ReadonlyMap<string, string>; saveKey?: string};
   display?: SiglusMwndCommandsDisplay;
   messageFaces?: Map<number, Map<number, DrawObject>>;
+  messageObjects?: Map<number, Map<number, DrawObject>>;
+  messageObjectsDirty?: boolean;
+  beginMessage?: () => void;
+  namaeAliases?: ReadonlyMap<string, string>;
+  asyncReveal?: Promise<void>;
   pageVoices?: unknown[];
   pendingText?: boolean;
   mwndWindowOverrides?: Map<number, SiglusMwndWindowOverride>;
@@ -319,7 +331,7 @@ function stopVoiceOnClearOf(state: SiglusMwndCommandsState): void {
 }
 
 /**
- * `stage.mwnd[idx].*` (root 38, member 3) and, routed by the player with a
+ * Front and back `stage.mwnd[idx].*` (roots 38 and 37) and, routed with a
  * transformed [38, 3, ...] path, `excall.stage.mwnd[idx].*` (native EXCALL
  * stage structs at 0x54d1ec/0x54d19e into the same receiver 0x566580 ->
  * 0x553d50). Returns `undefined` for paths this receiver does not handle
@@ -334,9 +346,58 @@ export async function siglusStageMwndCommand(
   const n = (i: number) => Number(args[i] ?? 0);
   const s = (i: number) => String(args[i] ?? '');
   const display = state.display;
+  // The back page owns a separate MWND object list. Its file queries
+  // read the configured frame, never a live front-window override.
+  const back = path[0] === 37;
+  // Member 31 writes the shared script async flag regardless of page.
+  if (back && path[4] !== 30 && path[4] !== 31 && path[4] !== 80 && path[4] !== 83)
+    return undefined;
   if (path[2] === -1 && path.length === 5) {
     const idx = path[3]!;
     const op = path[4]!;
+    if (op === 0) {
+      // 1.1.142.1 0x554f4c -> 0x5e91a0 selects two independent WAKU
+      // indices. -2 reads Gameexe, -1 explicitly disables that layer.
+      const layout = parseMwndWakus(configOf(state), idx);
+      const frame = args.length > 0 && n(0) !== -2 ? n(0) | 0 : layout.wakuNo;
+      const name = args.length > 1 && n(1) !== -2 ? n(1) | 0 : layout.nameWakuNo;
+      const overrides = (state.mwndWindowOverrides ??= new Map());
+      const current = overrides.get(idx) ?? {};
+      current.waku = [frame, name];
+      overrides.set(idx, current);
+      state.messageObjects?.delete(idx);
+      state.messageFaces?.delete(idx);
+      if (idx === display?.messageWindow) state.messageObjectsDirty = true;
+      if (state.messageFrameFiles?.delete(idx)) await display?.setMessageFrameFile(idx, '');
+      if (state.messageFilterFiles?.delete(idx)) await display?.setMessageFilterFile(idx, '');
+      display?.setMessageWakus(idx, frame, name);
+      releaseUnusedObjectMoviesOf(state);
+      return 0;
+    }
+    if (op === 18) {
+      // Wait descriptor 0x19 (0x664d38 -> 0x63ac47 -> 0x685b80)
+      // drains pending glyphs without advancing the page or the backlog.
+      if (state.asyncReveal) await state.asyncReveal;
+      return 0;
+    }
+    if (op === 49 || op === 85) {
+      // 0x55510e guards block begin. 0x555e74 sends the name through
+      // the same alias and user-name expansion as a CD_NAME tag.
+      if (idx === display?.messageWindow) {
+        if (!state.pendingText) state.beginMessage?.();
+        if (op === 85) {
+          const name = state.namaeAliases?.get(s(0).toLowerCase()) ?? s(0);
+          display.name(expandNamaeOf(state, name));
+        }
+      }
+      return 0;
+    }
+    if (op === 64) {
+      // 0x5550ff ends only the close animation (+0x20c), even if
+      // another window has already started opening.
+      if (idx === display?.messageWindow) display.finishMessageClose();
+      return 0;
+    }
     if (op === 1 || op === 15 || op === 16) {
       // 1 and 15 queue the animation wait. 16 starts the same animation without waiting.
       if (idx === display?.messageWindow) {
@@ -550,9 +611,11 @@ export async function siglusStageMwndCommand(
       // 80=get_waku_file (0x553fb6), 83=get_filter_file (0x554013)
       const override =
         op === 80 ? state.messageFrameFiles?.get(idx) : state.messageFilterFiles?.get(idx);
-      if (override !== undefined) return override;
-      const wakuNo = parseMwndLayout(configOf(state), idx).wakuNo;
-      const waku = wakuNo >= 0 ? parseWakuConfig(configOf(state), wakuNo) : undefined;
+      if (!back && override !== undefined) return override;
+      const wakuNo =
+        (back ? undefined : state.mwndWindowOverrides?.get(idx)?.waku?.[0]) ??
+        parseMwndWakus(configOf(state), idx).wakuNo;
+      const waku = wakuNo >= 0 ? parseWakuFiles(configOf(state), wakuNo) : undefined;
       return (op === 80 ? waku?.wakuFile : waku?.filterFile) ?? '';
     }
     if (op === 81 || op === 82) {
@@ -567,10 +630,25 @@ export async function siglusStageMwndCommand(
       return 0;
     }
   }
-  if (path[4] === 30 || path[4] === 53) return objectCommandOf(state, command);
+  if (path[4] === 30 || path[4] === 53) return objectCommandOf(state, {...command, path});
   if (path.length === 6 && path[2] === -1 && path[4] === 32 && path[5] === 3) {
     // 1.1.141.3 0x555122 -> 0x559200 @ 0x559315 returns the configured button count for this MWND.
     return display?.messageButtonCount(path[3]!);
+  }
+  if (path.length === 8 && path[2] === -1 && path[4] === 32 && path[5] === -1 && path[7] === 41) {
+    // A WAKU rebuild can stage its buttons in ordinary child objects.
+    // Restore the script-controlled properties onto the new live controls.
+    const source = args[0];
+    const object = Array.isArray(source)
+      ? siglusObject(state as unknown as SiglusObjectPropertiesState, siglusStagePath([...source]))
+      : undefined;
+    const window = path[3]!,
+      button = path[6]!;
+    display?.setMessageButtonProperty(window, button, 0, Number(Boolean(object?.visible)));
+    display?.setMessageButtonProperty(window, button, 1, object?.pattern ?? 0);
+    display?.setMessageButtonProperty(window, button, 3, object?.x ?? 0);
+    display?.setMessageButtonProperty(window, button, 4, object?.y ?? 0);
+    return 0;
   }
   if (path.length === 8 && path[2] === -1 && path[4] === 32 && path[5] === -1 && path[7] === 124) {
     return display?.messageButtonPointerState(path[3]!, path[6]!);

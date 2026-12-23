@@ -1,4 +1,5 @@
 import type {SiglusAudio} from './audio.js';
+import type {SiglusMwndWindowOverride} from './mwnd-commands.js';
 import {siglusRealNow, type SiglusClockState} from './clock.js';
 import {executeSiglusChrkoeCommand, type SiglusAudioDispatchState} from './audio-dispatch.js';
 import type {
@@ -247,7 +248,7 @@ export interface SiglusSyscomCommandsState {
   lastGroupActions: Map<number, number>;
   messageFilterFiles: Map<number, string>;
   messageFrameFiles: Map<number, string>;
-  mwndWindowOverrides: Map<number, unknown>;
+  mwndWindowOverrides: Map<number, SiglusMwndWindowOverride>;
   stageEffects?: Map<string, unknown>;
   maskEvents?: Map<string, unknown>;
   worldsByPage?: Map<number, unknown>;
@@ -1876,6 +1877,8 @@ export async function siglusSyscomCommand(
     state.display.clearMessageFilterFiles();
     state.messageFrameFiles.clear();
     state.display.clearMessageFrameFiles();
+    if (state.mwndWindowOverrides.get(state.display.messageWindow)?.waku)
+      state.display.selectMessageWindow(state.display.messageWindow);
     state.mwndWindowOverrides.clear();
     state.display.closeMessage();
     state.pendingText = false;

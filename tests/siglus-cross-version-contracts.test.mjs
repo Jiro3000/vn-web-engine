@@ -7,9 +7,9 @@ import {siglusSyscomCommand} from '../dist/engines/siglus/syscom-commands.js';
 import {playbackLimits, resolveSiglusKoeModeDefault} from '../dist/engines/siglus/syscom-state.js';
 import {SiglusPlayer} from '../dist/engines/siglus/player.js';
 
-// Cross-version PE binary contracts for the 7 unpacked SiglusEngine
+// Cross-version PE binary contracts for the 8 unpacked SiglusEngine
 // revisions in tools/siglus-inventory/corpus.json
-// (1.1.80.8..1.1.141.3; the packed 1.1.80.7 angel-beats binary is excluded
+// (1.1.80.8..1.1.142.1; the packed 1.1.80.7 angel-beats binary is excluded
 // because its native code is not statically exposed). Method mirrors
 // tests/siglus-native-contracts.test.mjs: every PE is identified by the
 // corpus SHA-256 before PeImage reads it, and the binary is never executed.
@@ -40,6 +40,7 @@ const EXPECTED = [
   {id: 'hoshiori-pe', fileVersion: '1.1.137.0', containerKind: 'direct-pe'},
   {id: 'fortune-world', fileVersion: '1.1.137.0', containerKind: 'sdwrap-embedded-pe'},
   {id: 'anemoi', fileVersion: '1.1.141.3', containerKind: 'direct-pe'},
+  {id: 'sunnyside', fileVersion: '1.1.142.1', containerKind: 'sdwrap-embedded-pe'},
 ];
 
 const DISPATCHERS = ['global', 'syscom', 'object', 'script', 'math', 'effect', 'screen', 'mwnd'];
@@ -789,6 +790,112 @@ const SWITCHES = {
       jmpBytes: 'ff248520555500',
     },
   },
+  sunnyside: {
+    global: {
+      cmp: '0x550ceb',
+      prefix: '3d',
+      immAt: '0x550cec',
+      immSize: 4,
+      bound: 189,
+      jmp: '0x550cf6',
+      tableAt: '0x550cf9',
+      table: '0x552e5c',
+      unique: 155,
+      valid: true,
+      jmpBytes: 'ff24855c2e5500',
+    },
+    syscom: {
+      cmp: '0x56affc',
+      prefix: '3d',
+      immAt: '0x56affd',
+      immSize: 4,
+      bound: 340,
+      jmp: '0x56b007',
+      tableAt: '0x56b00a',
+      table: '0x56eb9c',
+      unique: 341,
+      valid: true,
+      jmpBytes: 'ff24859ceb5600',
+    },
+    object: {
+      cmp: '0x55a468',
+      prefix: '8139',
+      immAt: '0x55a46a',
+      immSize: 4,
+      bound: 193,
+      jmp: '0x55a476',
+      tableAt: '0x55a479',
+      table: '0x55da08',
+      unique: 188,
+      valid: true,
+      jmpBytes: 'ff249508da5500',
+    },
+    script: {
+      cmp: '0x5641fd',
+      prefix: '83f9',
+      immAt: '0x5641ff',
+      immSize: 1,
+      bound: 100,
+      jmp: '0x564206',
+      tableAt: '0x564209',
+      table: '0x564ad0',
+      unique: 100,
+      valid: true,
+      jmpBytes: 'ff248dd04a5600',
+    },
+    math: {
+      cmp: '0x55ff15',
+      prefix: '83fa',
+      immAt: '0x55ff17',
+      immSize: 1,
+      bound: 23,
+      jmp: '0x55ff1e',
+      tableAt: '0x55ff21',
+      table: '0x560714',
+      unique: 24,
+      valid: true,
+      jmpBytes: 'ff249514075600',
+    },
+    effect: {
+      cmp: '0x54f284',
+      prefix: '833e',
+      immAt: '0x54f286',
+      immSize: 1,
+      bound: 34,
+      jmp: '0x54f28f',
+      tableAt: '0x54f292',
+      table: '0x54f84c',
+      unique: 35,
+      valid: true,
+      jmpBytes: 'ff24854cf85400',
+    },
+    screen: {
+      cmp: '0x54e9c0',
+      prefix: '833e',
+      immAt: '0x54e9c2',
+      immSize: 1,
+      bound: 31,
+      jmp: '0x54e9cb',
+      tableAt: '0x54e9ce',
+      table: '0x54f0c0',
+      unique: 32,
+      valid: true,
+      jmpBytes: 'ff248dc0f05400',
+    },
+    mwnd: {
+      cmp: '0x554eff',
+      prefix: '83f8',
+      immAt: '0x554f01',
+      immSize: 1,
+      bound: 91,
+      jmp: '0x554f08',
+      tableAt: '0x554f0b',
+      table: '0x556520',
+      unique: 81,
+      valid: true,
+      jmpBytes: 'ff248520655500',
+    },
+  },
 };
 // Syscom (root 63) handler VAs, clamp immediates, manager/cfg field
 // displacements and reset redirects, read through the syscom jump table.
@@ -1306,6 +1413,85 @@ const SYSCOM = {
     330: '0x56d9a5',
     331: '0x56d9d6',
   },
+  sunnyside: {
+    46: '0x56dbb2',
+    47: '0x56dbd5',
+    48: '0x56dbf0',
+    51: '0x56dc55',
+    52: '0x56dc7b',
+    53: '0x56dc89',
+    54: '0x56dc9f',
+    55: '0x56dcc5',
+    56: '0x56dcd3',
+    148: '0x56d85d',
+    149: '0x56d883',
+    150: '0x56d89e',
+    152: '0x56db58',
+    clamps: {
+      46: {
+        immAt: '0x56dbb8',
+        size: 1,
+        max: 100,
+        storeDispAt: '0x56dbcc',
+        storeDisp: 316,
+        callTarget: '0x54ff90',
+        callAt: '0x56dbbc',
+      },
+      51: {
+        immAt: '0x56dc5c',
+        size: 4,
+        max: 500,
+        storeDispAt: '0x56dc72',
+        storeDisp: 324,
+        callTarget: '0x54ff90',
+        callAt: '0x56dc62',
+      },
+      54: {
+        immAt: '0x56dca6',
+        size: 4,
+        max: 5000,
+        storeDispAt: '0x56dcbc',
+        storeDisp: 328,
+        callTarget: '0x54ff90',
+        callAt: '0x56dcac',
+      },
+    },
+    koeStoreDispAt: '0x56d87a',
+    koeStoreDisp: 348,
+    initKoeCfgDispAt: '0x56d88a',
+    initKoeCfgDisp: 63576,
+    initKoeStoreDisp: 348,
+    initMsgCfgDispAt: '0x56dbdc',
+    initMsgCfgDisp: 63544,
+    initMsgStoreDisp: 316,
+    get48DispAt: '0x56dbf8',
+    get48Disp: 316,
+    get53DispAt: '0x56dc91',
+    get53Disp: 324,
+    get56DispAt: '0x56dcdb',
+    get56Disp: 328,
+    get150DispAt: '0x56d8a6',
+    get150Disp: 348,
+    reset52: {
+      kind: 'jmp',
+      target: '0x56dc5b',
+      setClampAt: '0x56dc5b',
+      rel: 6,
+    },
+    reset55: {
+      kind: 'jmp',
+      target: '0x56dca5',
+      setClampAt: '0x56dca6',
+      rel: 6,
+    },
+    vs100At: '0x56db5c',
+    vs300At: '0x56db61',
+    vsStoreDispAt: '0x56db78',
+    vsStoreDisp: 344,
+    initKoeStoreDispAt: '0x56d895',
+    330: '0x56ea05',
+    331: '0x56ea36',
+  },
 };
 
 function binaryFor(id) {
@@ -1374,7 +1560,7 @@ function openBinary(id) {
 
 const hex = (value) => Number(value);
 
-test('cross-version: corpus roster is the 7 unpacked revisions in version order', () => {
+test('cross-version: corpus roster is the 8 unpacked revisions in version order', () => {
   for (const expected of EXPECTED) {
     const binary = binaryFor(expected.id);
     assert.ok(binary, `${expected.id} present in corpus`);
@@ -1457,7 +1643,7 @@ for (const {id, fileVersion} of EXPECTED) {
         assert.equal(pe.u32(table + member * 4), va, `${id} syscom ${member} handler VA`);
         return va;
       };
-      const inline = id !== 'anemoi';
+      const inline = !pins.clamps[46].callTarget;
       for (const member of [46, 51, 54]) {
         const pin = pins.clamps[String(member)];
         const va = handler(member);
@@ -1797,3 +1983,34 @@ test('cross-version runtime: plain-object .call() drives syscom clamps; member p
   assert.equal(await cmd(plain, 341), undefined, 'member > 340 (1.1.141.3 bound) is unhandled');
   assert.equal(await cmd(plain, 999), undefined);
 });
+
+test(
+  'sunnyside 1.1.142.1 global message aliases, MWND and movie seek dispatch',
+  {skip: !isMounted('sunnyside')},
+  () => {
+    const {u32, hexBytes} = openBinary('sunnyside');
+    for (const [global, op] of [
+      [9, 1],
+      [21, 18],
+      [84, 49],
+      [156, 85],
+    ]) {
+      const handler = u32(0x552e5c + 4 * global);
+      assert.equal(hexBytes(handler, 6), 'c78594fdffff');
+      assert.equal(u32(handler + 6), op);
+    }
+    for (const [op, handler] of [
+      [0, 0x554f4c],
+      [18, 0x5556e6],
+      [30, 0x55616a],
+      [32, 0x556122],
+      [49, 0x55510e],
+      [64, 0x5550ff],
+      [80, 0x554fb6],
+      [83, 0x555013],
+      [85, 0x555e74],
+    ])
+      assert.equal(u32(0x556520 + 4 * (op + 5)), handler);
+    assert.equal(u32(0x55da08 + 4 * 137), 0x55d278);
+  },
+);

@@ -414,9 +414,9 @@ export const LANE4_MUTANTS = [
     description:
       'Global 8 select_message_window marks message objects dirty before rendering; clearing the flag breaks cmd:8',
     target:
-      '      case 8:\n        state.display.selectMessageWindow(n(0));\n        state.messageObjectsDirty = true;\n        await state.renderMessageObjects();\n        break;',
+      '        if (waku) state.display.setMessageWakus(window, ...waku);\n        state.messageObjectsDirty = true;\n        await state.renderMessageObjects();\n        break;',
     replacement:
-      '      case 8:\n        state.display.selectMessageWindow(n(0));\n        state.messageObjectsDirty = false;\n        await state.renderMessageObjects();\n        break;',
+      '        if (waku) state.display.setMessageWakus(window, ...waku);\n        state.messageObjectsDirty = false;\n        await state.renderMessageObjects();\n        break;',
   },
   {
     id: 'l4s1.router-nextmsg93-returns-error',

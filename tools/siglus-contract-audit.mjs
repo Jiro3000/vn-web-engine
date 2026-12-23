@@ -323,14 +323,32 @@ const NAMED_ARG_CONTRACTS = {
         objectCommandsAll ?? objectCommands ?? '',
       ),
   },
-  'object:72.0': {
-    name: 'object.tr_eve.set',
-    handledIds: new Set([0]),
-    verify: ({objectCommands, objectCommandsAll}) =>
-      /command === 72 && path\.length === index \+ 4[\s\S]{0,600}(?:named\.length === 0 \|\| named\[0\] === 0|parseIntEventSetArgs)/.test(
-        objectCommandsAll ?? objectCommands ?? '',
-      ),
-  },
+  ...Object.fromEntries(
+    [67, 68].map((id) => [
+      'object:' + id + '.0',
+      {
+        name: id === 67 ? 'object.scale_x_eve.set' : 'object.scale_y_eve.set',
+        handledIds: new Set([0]),
+        verify: ({objectEventCommands}) =>
+          /command === 67 \|\| command === 68\) &&\s*\(op === 0 \|\| op === 7\)[\s\S]{0,800}parseIntEventSetArgs\(args, named, \(\) => \(scale \? previousScale/.test(
+            objectEventCommands,
+          ),
+      },
+    ]),
+  ),
+  ...Object.fromEntries(
+    [0, 7].map((op) => [
+      'object:72.' + op,
+      {
+        name: 'object.tr_eve.set',
+        handledIds: new Set([0]),
+        verify: ({objectEventCommands}) =>
+          /command === 72 && path\.length === index \+ 4[\s\S]{0,120}event === 0 \|\| event === 7[\s\S]{0,650}parseIntEventSetArgs\(args, named, \(\) => object.transparency/.test(
+            objectEventCommands,
+          ),
+      },
+    ]),
+  ),
   'object:113.-1.*.0': {
     name: 'object.x_rep_eve[].set',
     handledIds: new Set([0]),
@@ -349,6 +367,18 @@ const NAMED_ARG_CONTRACTS = {
  * scene-exported str commands) are verified against vm.ts; engine commands against player.ts.
  */
 const STRING_RETURN_CONTRACTS = {
+  ...Object.fromEntries(
+    ['37.3.-1.*.83', '38.3.-1.*.80', '38.3.-1.*.83'].map((key) => [
+      key,
+      {
+        name: key.endsWith('.80') ? 'mwnd.get_waku_file' : 'mwnd.get_filter_file',
+        verify: ({mwndCommands}) =>
+          /op === 80 \|\| op === 83[\s\S]{0,700}return \(op === 80 \? waku\?\.wakuFile : waku\?\.filterFile\) \?\? ''/.test(
+            mwndCommands,
+          ),
+      },
+    ]),
+  ),
   39.1: {
     name: 'math.tostr',
     verify: ({player, systemCommands}) => /siglusTostrPad/.test(systemCommands ?? player),
@@ -1358,7 +1388,14 @@ function auditStateContracts(sources) {
     : capSrc.indexOf('private async restoreSave(');
   let restEnd = capSrc.indexOf('\n}\n', restStart);
   if (restEnd < 0) restEnd = capSrc.indexOf('\n  }\n', restStart);
-  const restBody = capSrc.slice(restStart, restEnd);
+  let restBody = capSrc.slice(restStart, restEnd);
+  // The legacy costume migration consumes save fields in the delegated restore leaf.
+  if (restBody.includes('restoreCastCostumesOf(state, save)')) {
+    const costumes = sources.sceneRunner?.match(
+      /export async function siglusRestoreCastCostumes\([\s\S]*?\n\}/,
+    );
+    if (costumes) restBody += '\n' + costumes[0];
+  }
   const SAVE_META_KEYS = new Set([
     'version',
     'vm',

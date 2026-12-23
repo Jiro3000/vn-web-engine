@@ -414,3 +414,20 @@ test('wipe-pipeline: siglusIsBackStagePath roots', () => {
   assert.equal(siglusIsBackStagePath([65, 1, 4, -1, 0]), false);
   assert.equal(siglusIsBackStagePath([]), false);
 });
+
+test('ranged wipes promote only the staged sprites of included message windows', async () => {
+  const staged = drawObject({name: 'incoming'});
+  const state = makeState({
+    messageObjects: new Map([[0, new Map([[3, drawObject({name: 'old'})]])]]),
+    backMessageObjects: new Map([[0, new Map([[3, staged]])]]),
+    messageObjectsDirty: false,
+  });
+  await siglusWipe(state, 0, undefined, 0, ORDER0_RANGE);
+  assert.equal(state.messageObjects.get(0).get(3).name, 'old');
+  assert.equal(state.backMessageObjects.get(0).get(3), staged);
+  await siglusWipe(state, 0, undefined, 0, FULL_RANGE);
+  assert.equal(state.messageObjects.get(0).get(3).name, 'incoming');
+  assert.notEqual(state.messageObjects.get(0).get(3), staged);
+  assert.equal(state.backMessageObjects.size, 0);
+  assert.equal(state.messageObjectsDirty, true);
+});

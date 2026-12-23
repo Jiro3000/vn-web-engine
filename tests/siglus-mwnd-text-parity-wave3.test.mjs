@@ -197,6 +197,36 @@ test('0x5e8830 layer-tuple rect: enabled additive fields, disabled preserves bas
   assert.equal(plateState.nameplateFrame.style.top, '25px');
 });
 
+test('centered fixed nameplates follow the selected frame width and preserve cropped origins', () => {
+  const state = textState({
+    currentName: '話者',
+    speakerMetrics: {size: 36},
+    nameplateFilter: fakeCanvas(),
+    nameplateFrame: fakeCanvas(),
+    mwndLayout: {
+      nameAlign: 1,
+      nameExtendType: 0,
+      nameWakuNo: 1,
+      nameWindowPos: [618, 39],
+      nameWindowSize: [556, 54],
+    },
+    wakuAssets: new Map(),
+  });
+  for (const [id, width, x, left] of [
+    [1, 276, 0, 480],
+    [11, 314, 0, 461],
+    [18, 580, 0, 328],
+    [2, 276, 8, 348],
+  ]) {
+    const frame = {width, height: 54, x, y: 0, centerX: 0, centerY: 0};
+    state.wakuAssets.set(id, {config: {extendType: 0}, filterFrame: frame, wakuFrame: frame});
+    state.mwndLayout.nameWakuNo = id;
+    siglusDisplayUpdateSpeakerVisibility(state);
+    assert.equal(state.nameplateFrame.style.left, left + 'px');
+    assert.equal(state.nameplateFilter.style.left, left + 'px');
+  }
+});
+
 test('ruby placer 0x5ef2b0 uses n*rubySize and constant rubySize advance (halfwidth nudge)', () => {
   const drawn = [];
   const canvas = fakeCanvas(drawn);

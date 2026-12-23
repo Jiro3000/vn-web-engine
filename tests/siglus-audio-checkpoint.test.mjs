@@ -937,7 +937,16 @@ test('Siglus next-line scan stops at text and never reads through a choice', () 
     points: [],
     stack: [],
     scene: {
-      strings: ['bg01', 'clip', 'next line', 'ab22_09', 'cd13_01', 'ab22_09_act_', 'ef11_02'],
+      strings: [
+        'bg01',
+        'clip',
+        'next line',
+        'ab22_09',
+        'cd13_01',
+        'ab22_09_act_',
+        'ef11_02',
+        'filter',
+      ],
     },
   };
   const vm = Object.assign(Object.create(SiglusVm.prototype), {
@@ -963,6 +972,7 @@ test('Siglus next-line scan stops at text and never reads through a choice', () 
   command([0x7e000001], 20, 5);
   command([0x7e000004], 20, 6);
   command([37, 2, -1, 8, 121], 20, 1);
+  command([37, 3, -1, 0, 30, -1, 2, 38], 20, 7);
   command([18], 10, 100042, 0);
   push(20, 2);
   wordOp(49, 0);
@@ -976,6 +986,7 @@ test('Siglus next-line scan stops at text and never reads through a choice', () 
     {kind: 'cast', name: 'cd13_01'},
     {kind: 'cast', name: 'ef11_02'},
     {kind: 'movie', name: 'clip', loop: true},
+    {kind: 'graphic', name: 'filter', pattern: 0},
     {kind: 'voice', id: 100042},
   ]);
   frame.pc = pastText;

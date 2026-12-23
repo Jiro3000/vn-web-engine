@@ -102,6 +102,7 @@ export interface SiglusObjectPropertiesState {
   };
   objects: [Map<number, DrawObject>, Map<number, DrawObject>];
   messageObjects: Map<number, Map<number, DrawObject>>;
+  backMessageObjects?: Map<number, Map<number, DrawObject>>;
   messageFaces: Map<number, Map<number, DrawObject>>;
   messageButtonOffsets: Map<string, number[]>;
   systemObjects?: Map<number, DrawObject>;
@@ -384,13 +385,14 @@ export function siglusObjectAddress(
     page = path[0] === 37 ? state.objects[1]! : (modalFrontObjectsOf(state) ?? state.objects[0]!);
     index = 2;
   } else if (
-    path[0] === 38 &&
+    (path[0] === 38 || (path[0] === 37 && path[4] === 30)) &&
     path[1] === 3 &&
     path[2] === -1 &&
     (path[4] === 30 || path[4] === 53)
   ) {
     const window = path[3]!;
-    const windows = path[4] === 30 ? state.messageObjects : state.messageFaces;
+    const front = path[4] === 30 ? state.messageObjects : state.messageFaces;
+    const windows = path[0] === 37 ? (state.backMessageObjects ??= new Map()) : front;
     page = windows.get(window) ?? new Map();
     windows.set(window, page);
     index = 5;
@@ -476,6 +478,24 @@ export function siglusObject(
   state: SiglusObjectPropertiesState,
   path: readonly number[],
 ): DrawObject | undefined {
+  if (
+    path.length === 7 &&
+    path[0] === 38 &&
+    path[1] === 3 &&
+    path[2] === -1 &&
+    path[4] === 32 &&
+    path[5] === -1
+  ) {
+    const read = (prop: 0 | 1 | 3 | 4) =>
+      state.display.setMessageButtonProperty(path[3]!, path[6]!, prop);
+    return {
+      ...emptyDrawObject(),
+      visible: Boolean(read(0)),
+      pattern: read(1),
+      x: read(3),
+      y: read(4),
+    };
+  }
   const address = objectAddressOf(state, path);
   if (!address || address.missingParent) return undefined;
   return address.page.get(path[address.index + 1]!);
