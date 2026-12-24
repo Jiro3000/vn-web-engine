@@ -134,6 +134,11 @@ export interface SiglusObjectPropertiesState {
   usesLegacyIncludes?: boolean;
   auditObserve?: {properties: Set<string>};
   vm?: {currentPosition?: () => {scene: string; line: number} | undefined};
+  joypad?: {
+    state(index: number, command: number): number | undefined;
+    axisValue(selector: number, operation: number): number | undefined;
+    triggerValue(selector: number, operation: number): number | undefined;
+  };
   // Optional SiglusPlayer helper overrides, honored only as OWN properties
   // (plain-object `.call()` receivers and test mocks); prototype wrappers
   // delegate to the same leaves used here, so real players never own them.
@@ -520,6 +525,25 @@ export function siglusProperty(
     (root >= 0x10000 && !state.usesLegacyIncludes)
   )
     return undefined;
+  // Native VM property reads/writes call the global dispatcher 0x54fc20
+  // directly (0x67ec38 `call 0x54fc20`), so joypad paths route through the
+  // same root-188 handler (0x550875 -> 0x5534c0 axis / 0x553580 trigger /
+  // 0x552ff0 indexed input receiver) as commands.
+  if (root === 188 && state.joypad) {
+    if (path.length === 3) {
+      const member = path[1]!;
+      if (member >= 1 && member <= 4) {
+        const result =
+          member <= 2
+            ? state.joypad.axisValue(member - 1, path[2]!)
+            : state.joypad.triggerValue(member - 3, path[2]!);
+        return result ?? 0;
+      }
+    }
+    if (path.length === 5 && path[1] === 0 && path[2] === -1) {
+      return state.joypad.state(path[3]!, path[4]!) ?? 0;
+    }
+  }
   path = stagePathOf(state, path);
   const page = path[0];
   const list = path[1];

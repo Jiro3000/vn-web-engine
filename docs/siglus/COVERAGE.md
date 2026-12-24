@@ -1,6 +1,6 @@
 # SiglusEngine Multi-Layer Verification Coverage
 
-Generated: `2026-12-24T22:53:45.796Z`
+Generated: `2026-12-24T23:53:26.562Z`
 
 > Coverage layers are strictly separate. Matching hashes, CFG shape, or passing browser smoke tests never count as `statically_verified` without pinned Ghidra evidence.
 
@@ -27,12 +27,12 @@ Run `node tools/siglus-inventory/ledger.mjs check --strict-stale` to check the c
 
 | Layer / Kind | total | discovered | cross_version_matched | understood | implemented | statically_verified | unit_tested | interaction_tested | mutation_tested | browser_verified | leaf_verified | wrapper_dispatch | platform_boundary | stale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Overall** | 2,314 | 2,314 | 2,314 | 2,096 | 2,309 | 2,096 | 2,182 | 2,046 | 2,006 | 1,457 | 1,990 | 0 | 106 | 0 |
+| **Overall** | 2,314 | 2,314 | 2,314 | 2,194 | 2,309 | 2,194 | 2,225 | 2,111 | 2,104 | 1,457 | 2,088 | 0 | 106 | 0 |
 | `asset_decoder` | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 0 | 0 | 0 |
 | `native_function` | 48 | 48 | 48 | 48 | 47 | 48 | 48 | 47 | 47 | 30 | 47 | 0 | 1 | 0 |
-| `command` | 1,439 | 1,439 | 1,439 | 1,266 | 1,435 | 1,266 | 1,341 | 1,293 | 1,264 | 869 | 1,254 | 0 | 12 | 0 |
-| `property` | 439 | 439 | 439 | 395 | 439 | 395 | 406 | 401 | 395 | 313 | 395 | 0 | 0 | 0 |
-| `gameexe_key` | 381 | 381 | 381 | 380 | 381 | 380 | 380 | 298 | 293 | 238 | 287 | 0 | 93 | 0 |
+| `command` | 1,439 | 1,439 | 1,439 | 1,347 | 1,435 | 1,347 | 1,374 | 1,346 | 1,345 | 869 | 1,335 | 0 | 12 | 0 |
+| `property` | 439 | 439 | 439 | 411 | 439 | 411 | 415 | 412 | 411 | 313 | 411 | 0 | 0 | 0 |
+| `gameexe_key` | 381 | 381 | 381 | 381 | 381 | 381 | 381 | 299 | 294 | 238 | 288 | 0 | 93 | 0 |
 
 ## Targeted Mutation Testing Summary
 
@@ -45,30 +45,30 @@ Run `node tools/siglus-inventory/ledger.mjs check --strict-stale` to check the c
 | Priority | Entry ID | Kind | Surface | Calls (8 games) | Games | Modified in 1.1.141.3 | Stale |
 | ---: | --- | --- | --- | ---: | ---: | --- | --- |
 | 418 | `cmd:38.2.-1.*.93.-1.*.72.7` | `command` | `stage.object` | 29 | 2 | yes | no |
-| 384 | `cmd:21` | `command` | `root_21` | 37 | 1 | yes | no |
 | 380 | `cmd:38.2.-1.*.93.-1.*.68.7` | `command` | `stage.object` | 15 | 2 | yes | no |
-| 368 | `cmd:38.2.-1.*.64.7` | `command` | `stage.object` | 12 | 2 | yes | no |
 | 368 | `prop:38.2.-1.*.93.-1.*.93.-1.*.111.-1.*` | `property` | `stage.object` | 29 | 1 | yes | no |
 | 364 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.53` | `command` | `stage.object` | 27 | 1 | yes | no |
-| 354 | `cmd:38.3.-1.*.49` | `command` | `stage.mwnd` | 23 | 1 | yes | no |
-| 351 | `cmd:64.22` | `command` | `script` | 22 | 1 | yes | no |
-| 351 | `cmd:38.3.-1.*.14` | `command` | `stage.mwnd` | 22 | 1 | yes | no |
-| 351 | `cmd:38.3.-1.*.64` | `command` | `stage.mwnd` | 22 | 1 | yes | no |
 | 348 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.63.2` | `command` | `stage.object` | 21 | 1 | yes | no |
-| 346 | `cmd:38.2.-1.*.25` | `command` | `stage.object` | 7 | 2 | yes | no |
 | 335 | `cmd:38.2.-1.*.93.-1.*.112.-1.*.7` | `command` | `stage.object` | 5 | 2 | yes | no |
 | 333 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.51.0` | `command` | `stage.object` | 16 | 1 | yes | no |
 | 330 | `cmd:38.2.-1.*.93.-1.*.75.7` | `command` | `stage.object` | 15 | 1 | yes | no |
-| 329 | `cmd:64.18` | `command` | `script` | 4 | 2 | yes | no |
 | 329 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.72.2` | `command` | `stage.object` | 4 | 2 | yes | no |
 | 326 | `cmd:65.1.2.-1.*.93.-1.*.120` | `command` | `excall.stage.object` | 14 | 1 | yes | no |
-| 323 | `cmd:38.2.-1.*.68.7` | `command` | `stage.object` | 3 | 2 | yes | no |
 | 322 | `cmd:38.2.-1.*.93.-1.*.140.-1.*.7` | `command` | `stage.object` | 13 | 1 | yes | no |
 | 322 | `prop:38.2.-1.*.93.-1.*.93.-1.*.30` | `property` | `stage.object` | 13 | 1 | yes | no |
 | 318 | `cmd:38.2.-1.*.93.-1.*.141.2` | `command` | `stage.object` | 12 | 1 | yes | no |
 | 318 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.127` | `command` | `stage.object` | 12 | 1 | yes | no |
 | 318 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.120` | `command` | `stage.object` | 12 | 1 | yes | no |
-| 318 | `prop:65.2.2.-1.*.111.-1.*` | `property` | `excall.stage.object` | 12 | 1 | yes | no |
+| 316 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.64.2` | `command` | `stage.object` | 2 | 2 | yes | no |
+| 316 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.51.2` | `command` | `stage.object` | 2 | 2 | yes | no |
+| 316 | `prop:37.2.-1.*.93.-1.*.10` | `property` | `stage.object` | 2 | 2 | yes | no |
+| 314 | `cmd:38.2.-1.*.93.-1.*.116` | `command` | `stage.object` | 11 | 1 | yes | no |
+| 310 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.99` | `command` | `stage.object` | 10 | 1 | yes | no |
+| 310 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.112.-1.*.0` | `command` | `stage.object` | 10 | 1 | yes | no |
+| 310 | `prop:37.2.-1.*.93.-1.*.93.-1.*.46` | `property` | `stage.object` | 10 | 1 | yes | no |
+| 306 | `cmd:38.2.-1.*.93.-1.*.67.7` | `command` | `stage.object` | 9 | 1 | yes | no |
+| 301 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.51.5` | `command` | `stage.object` | 8 | 1 | yes | no |
+| 301 | `cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.104` | `command` | `stage.object` | 8 | 1 | yes | no |
 
 ## Tier C Cross-Version Semantic Verification Summary (8 Revisions)
 

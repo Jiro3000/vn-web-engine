@@ -553,4 +553,611 @@ export const P11_MUTANTS = [
     replacement:
       "    return String.fromCharCode(col.typeCode & 0xffff) === 'V' ? 1 : String.fromCharCode(col.typeCode & 0xffff) === 'S' ? 2 : 0;",
   },
+  {
+    id: 'p11d.roots-9-21-156-mapping',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'global/root-mapping',
+    description:
+      'Global 9/21/156 dispatch to mwnd open/wait/name members (cmd:9 cmd:21 cmd:156; native tail 0x5523a6 -> 0x553e80)',
+    target:
+      '          [38, 3, -1, state.display.messageWindow, root === 9 ? 1 : root === 21 ? 18 : 85],',
+    replacement: '          [38, 3, -1, state.display.messageWindow, 1],',
+  },
+  {
+    id: 'p11d.root-19-mwnd-selection',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'global/root-19',
+    description:
+      'global.sel (cmd:19) delegates to the active mwnd selection receiver (0x55173c -> 0x554ae1)',
+    target:
+      '        if (typeof state.mwndCommand === \'function\') return state.mwndCommand(command);',
+    replacement:
+      '        if (false && typeof state.mwndCommand === \'function\') return state.mwndCommand(command);',
+  },
+  {
+    id: 'p11d.root-33-wipe-end',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'global/root-33',
+    description:
+      'global.wipe_end (cmd:33) finishes the active wipe before awaiting the pending run (0x55123b -> 0x6b37b0)',
+    target: '      case 33: // global.wipe_end (0x6a7ff0)\n        state.display.finishWipe();',
+    replacement: '      case 33: // global.wipe_end (0x6a7ff0)',
+  },
+  {
+    id: 'p11d.root-75-title',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'global/root-75',
+    description: 'global.get_title (cmd:75) returns the stored save title (0x550de0)',
+    target: "      case 75:\n        return state.saveTitle ?? '';",
+    replacement: "      case 75:\n        return '';",
+  },
+  {
+    id: 'p11d.root-159-active-koe',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'koe/root-159',
+    description:
+      'global 159 reads the active koe_no slot with -1 default (cmd:159, 0x551688)',
+    target: '  if (root === 159) return state.activeKoeNo ?? -1;',
+    replacement: '  if (root === 159) return -1;',
+  },
+  {
+    id: 'p11d.system-92-5-shell',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'system/shell-open',
+    description:
+      'system.shell_open_web (cmd:92.5) forwards ShellExecuteW(open, url) through the host (0x569738)',
+    target:
+      "    await state.shellExecuteHost?.shellExecuteW(null, 'open', s(0), null, null, 1);",
+    replacement: '    void state.shellExecuteHost;',
+  },
+  {
+    id: 'p11d.mov-20-1-stop',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'mov/stop',
+    description:
+      'mov.stop (cmd:20.1) closes the fullscreen movie and clears the dataset marker (0x565100 case 1)',
+    target: '  if (member === 1) {\n    siglusStopMovie(state);\n    return 0;\n  }',
+    replacement: '  if (member === 1) return 0;',
+  },
+  {
+    id: 'p11d.keylist-24-5-query',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'keylist/query',
+    description:
+      'keylist 24.-1.*.5 returns the sampled virtual key state within 0..255 (cmd:24.-1.*.5, 0x552ff0)',
+    target: '      return state.display.virtualKeyState(key, operation);',
+    replacement: '      return 0;',
+  },
+  {
+    id: 'p11d.excall-counter-65-4',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'excall/counter',
+    description:
+      'excall counter member 4 pauses the allocated system counter (cmd:65.6.-1.*.4, 0x560090 case 4)',
+    target: '      return state.counter(state.systemCounters, id, operation, args);',
+    replacement: '      return 0;',
+  },
+  {
+    id: 'p11d.input-86-1-6-cancel',
+    file: 'src/engines/siglus/input-state.ts',
+    area: 'input/cancel-keys',
+    description:
+      'Cancel input (cmd:86.1.6) uses the VK_RBUTTON/VK_ESCAPE/Z cancel bank (0x645a20)',
+    target:
+      '  const rawKeys = member === 0 ? SIGLUS_CONFIRM_KEYS : SIGLUS_CANCEL_KEYS;',
+    replacement:
+      '  const rawKeys = member === 0 ? SIGLUS_CONFIRM_KEYS : SIGLUS_CONFIRM_KEYS;',
+  },
+  {
+    id: 'p11d.pcmevent-52-1-loop',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'pcmevent/loop',
+    description:
+      'pcmevent.start_loop (cmd:52.-1.*.1) starts a looping PCM event sequence (0x5652f0)',
+    target:
+      '      startSiglusPcmEventSequence(state, slot, pcmchNo, entries, opts, op === 1);',
+    replacement:
+      '      startSiglusPcmEventSequence(state, slot, pcmchNo, entries, opts, false);',
+  },
+  {
+    id: 'p11d.joypad-188-property',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'joypad/property-root-188',
+    description:
+      'VM property paths on root 188 route to joypad axis/trigger leaves (prop:188.3.0 prop:188.4.0, 0x54fc20 case 188)',
+    target: '  if (root === 188 && state.joypad) {',
+    replacement: '  if (false && root === 188 && state.joypad) {',
+  },
+  {
+    id: 'p11d.gameexe-object-use',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'gameexe/object-use',
+    description:
+      'OBJECT.NNN.USE=0 hides the object slot through the active-if-zero predicate (gameexe:OBJECT.NNN.USE, 0x69e49b)',
+    target:
+      "    const active = field === 'SPACE_HIDE' ? value !== 0 : value === 0;",
+    replacement:
+      "    const active = field === 'SPACE_HIDE' ? value !== 0 : value !== 0;",
+  },
+  {
+    id: 'p11d.mwnd-op0-default-frame',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/waku',
+    description:
+      'mwnd op0 treats -2 as the Gameexe WAKU default (cmd:38.3.-1.*.0, 0x553f4c -> 0x5e7e80)',
+    target:
+      '        (argCount === 1 || argCount === 2) && n(0) !== -2 ? n(0) | 0 : layout.wakuNo;',
+    replacement:
+      '        (argCount === 1 || argCount === 2) ? n(0) | 0 : layout.wakuNo;',
+  },
+  {
+    id: 'p11d.mwnd-op14-end-close-gate',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/close',
+    description:
+      'mwnd op14 end_close exits before clearing when the open byte is clear (cmd:38.3.-1.*.14, 0x5540df)',
+    target: '      if (op === 14 && !display?.isMessageOpen()) return 0;',
+    replacement: '      if (false && !display?.isMessageOpen()) return 0;',
+  },
+  {
+    id: 'p11d.mwnd-op49-begin',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/block-begin',
+    description:
+      'mwnd op49 begins a message block through beginMessage when no text is pending (cmd:38.3.-1.*.49, 0x55410e)',
+    target: '        if (!state.pendingText) state.beginMessage?.();',
+    replacement: '        if (false) state.beginMessage?.();',
+  },
+  {
+    id: 'p11d.mwnd-close-anime-getter',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/anime',
+    description:
+      'mwnd active close animation getters 38/46 return the override or Gameexe defaults (cmd:38.3.-1.*.38 cmd:38.3.-1.*.46, 0x555407/0x555417)',
+    target: '    if (op === 38 || op === 46 || op === 47 || op === 48) {',
+    replacement: '    if (op === 47 || op === 48) {',
+  },
+  {
+    id: 'p11d.mwnd-close-anime-setter',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/anime',
+    description:
+      'mwnd op45 stores the active close animation type (cmd:38.3.-1.*.45, 0x5553c5)',
+    target: '      if (op === 45) settings.type = n(0) | 0;',
+    replacement: '      if (op === 45) settings.type = 0;',
+  },
+  {
+    id: 'p11d.mwnd-op64-finish-close',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/close',
+    description:
+      'mwnd op64 ends the active close animation via finishMessageClose (cmd:38.3.-1.*.64, 0x5540ff)',
+    target: '      if (idx === display?.messageWindow) display.finishMessageClose();',
+    replacement: '      if (false) display.finishMessageClose();',
+  },
+  {
+    id: 'p11d.mwnd-op65-check-open',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/check-open',
+    description:
+      'mwnd op65 check_open reads the active window open byte (cmd:38.3.-1.*.65, 0x5540bc)',
+    target:
+      '      return idx === display?.messageWindow ? Number(display?.isMessageOpen()) : 0;',
+    replacement: '      return 0;',
+  },
+  {
+    id: 'p11d.mwnd-op80-83-override-map',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/waku-files',
+    description:
+      'mwnd ops 80/83 read the waku/filter override maps in order (cmd:38.3.-1.*.80 cmd:38.3.-1.*.83, 0x553fb6/0x554013)',
+    target:
+      '        op === 80 ? state.messageFrameFiles?.get(idx) : state.messageFilterFiles?.get(idx);',
+    replacement:
+      '        op === 80 ? state.messageFilterFiles?.get(idx) : state.messageFrameFiles?.get(idx);',
+  },
+  {
+    id: 'p11d.mwnd-back-83-isolation',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/back-isolation',
+    description:
+      'Back stage.mwnd 37.3.-1.*.83 reads the Gameexe filter file and never a front override (cmd:37.3.-1.*.83, 0x554013)',
+    target: '      if (!back && override !== undefined) return override;',
+    replacement: '      if (override !== undefined) return override;',
+  },
+  {
+    id: 'p11d.mwnd-op30-53-delegate',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/object-delegation',
+    description:
+      'mwnd ops 30/53 delegate to the child object receiver (cmd:38.3.-1.*.30.3 cmd:38.3.-1.*.53.3 cmd:38.3.-1.*.30.-1.*.41 cmd:38.3.-1.*.53.-1.*.41, 0x55516a/0x555146)',
+    target:
+      '  if (path[4] === 30 || path[4] === 53) return objectCommandOf(state, {...command, path});',
+    replacement: '  if (false) return objectCommandOf(state, {...command, path});',
+  },
+  {
+    id: 'p11d.mwnd-op32-button-restore',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/button-child',
+    description:
+      'mwnd op32 child rebuild restores the saved button pattern property (cmd:38.3.-1.*.32.-1.*.41, 0x555122 -> 0x559200)',
+    target:
+      '    display?.setMessageButtonProperty(window, button, 1, object?.pattern ?? 0);',
+    replacement:
+      '    display?.setMessageButtonProperty(window, button, 1, 0);',
+  },
+  {
+    id: 'p11d.script-op4-16-force',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'script/open-anime',
+    description:
+      'Script 4/16 set/get the force MWND open animation flag (cmd:64.4 cmd:64.16, 0x563692/0x5636ac)',
+    target: '  if (member === 4 || member === 16) {',
+    replacement: '  if (member === 4) {',
+  },
+  {
+    id: 'p11d.script-18-skip-query',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'script/skip-query',
+    description:
+      'Script 18 reads the effective skip state leaf (cmd:64.18, 0x5632db -> 0x62f000)',
+    target:
+      '    return Number(siglusScriptIsSkipping(state as unknown as SiglusMwndFlowState));',
+    replacement: '    return 0;',
+  },
+  {
+    id: 'p11d.script-22-async-end',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'script/async-mode',
+    description:
+      'Script 22 ends persistent async message mode (cmd:64.22, 0x563537)',
+    target: '    state.msgAsyncMode = member === 21;',
+    replacement: '    state.msgAsyncMode = member === 22;',
+  },
+  {
+    id: 'p11d.script-46-47-hide-mwnd',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'script/hide-mwnd',
+    description:
+      'Script 46/47 toggle hide-mwnd disable flag (cmd:64.46 cmd:64.47, 0x56354a/0x56355b)',
+    target: '    state.scriptHideMwndDisabled = member === 46;',
+    replacement: '    state.scriptHideMwndDisabled = member === 47;',
+  },
+  {
+    id: 'p11d.script-68-70-flags',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'script/flags',
+    description:
+      'Script flags 68/69/70 and getters 73/72/71 round-trip byte state (cmd:64.68 cmd:64.69 cmd:64.70, 0x5638d5..0x563967)',
+    target: '  if (member !== undefined && member >= 68 && member <= 73) {',
+    replacement: '  if (member !== undefined && member >= 68 && member <= 70) {',
+  },
+  {
+    id: 'p11d.script-64-95-shadow',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'script/font-shadow',
+    description:
+      'Script 95 returns the script font shadow with -1 default (cmd:64.95, 0x563a24)',
+    target: '      case 95:\n        return font.shadow ?? -1;',
+    replacement: '      case 95:\n        return 0;',
+  },
+  {
+    id: 'p11d.excall-script-95-shadow',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'excall/script-font',
+    description:
+      'EXCALL 65.13.95 returns the EXCALL font shadow with -1 default (cmd:65.13.95, 0x54d24e case 0x5f)',
+    target: '        case 95:\n          return font.shadow ?? -1;',
+    replacement: '        case 95:\n          return 0;',
+  },
+  {
+    id: 'p11d.syscom-279-sound-level',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'syscom/audio',
+    description:
+      'Syscom 279 returns the configured sound level (cmd:63.279, 0x56c664)',
+    target: '  if (member === 279) return state.audio.soundLevel(n(0));',
+    replacement: '  if (member === 279) return 0;',
+  },
+  {
+    id: 'p11d.syscom-280-282-sound-onoff',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'syscom/audio',
+    description:
+      'Syscom 280 stores the per-sound enable flag read back by 282 (cmd:63.280 cmd:63.282, 0x56c454/0x56c72d)',
+    target:
+      '    state.audio.setSoundEnabled(n(0), member === 280 ? Boolean(n(1)) : true);',
+    replacement: '    state.audio.setSoundEnabled(n(0), true);',
+  },
+  {
+    id: 'p11d.syscom-297-308-shadow',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'syscom/font',
+    description:
+      'Syscom 297 stores font shadow read back by 308 (cmd:63.297 cmd:63.308, 0x56d43a/0x56d46b)',
+    target: '    state.messageFont.shadow = n(0) | 0;',
+    replacement: '    state.messageFont.shadow = 0;',
+  },
+  {
+    id: 'p11d.syscom-307-bold',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'syscom/font',
+    description: 'Syscom 307 returns the current font bold flag (cmd:63.307, 0x56d420)',
+    target: '  if (member === 307) return Number(state.messageFont.bold);',
+    replacement: '  if (member === 307) return 0;',
+  },
+  {
+    id: 'p11d.syscom-324-message-slot',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'syscom/saves',
+    description:
+      'Syscom 324 reads the message of the absolute unified save slot (cmd:63.324, 0x56b477)',
+    target:
+      '    const message = (member === 129 || member === 324 ? slot : quick)?.message;',
+    replacement:
+      '    const message = (member === 129 ? slot : quick)?.message;',
+  },
+  {
+    id: 'p11d.cur-2005-10-clear',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/clear',
+    description:
+      'Declared intlist clear-all member 10 clears elements and restores initial size (cmd:83.2097152005.10, 0x55d3d0 case 10)',
+    target:
+      '              ((member === 10 && form === 11) || (member === 3 && form === 21))',
+    replacement: '              (member === 3 && form === 21)',
+  },
+  {
+    id: 'p11d.cur-2009-9-get-size',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/get-size',
+    description:
+      'Declared intlist member 9 returns the declared size (cmd:83.2097152009.9, 0x680060)',
+    target:
+      '              ((form === 11 && member === 9) || (form === 21 && member === 4))',
+    replacement: '              (form === 21 && member === 4)',
+  },
+  {
+    id: 'p11d.cur-2016-2017-set-list',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/set-list',
+    description:
+      'Declared intlist member 1 writes consecutive elements (cmd:83.2097152016.1 cmd:83.2097152017.1, 0x55d3d0 case 1)',
+    target: '                this.setList(frame, receiverPath, args, form);',
+    replacement: '                void args;',
+  },
+  {
+    id: 'p11d.cur-2009-2010-mid',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string-mid',
+    description:
+      'String mid uses the raw signed start for clamping and end bound (cmd:83.2097152009.3 cmd:83.2097152010.3, 0x55e150 case 3)',
+    target:
+      '      case 3: {\n        // 1.1.141.3 0x55e150: end = clamp(rawStart + len, clampedStart, receiver.length)\n        const rawStart = arg0;',
+    replacement:
+      '      case 3: {\n        // 1.1.141.3 0x55e150: end = clamp(rawStart + len, clampedStart, receiver.length)\n        const rawStart = 0;',
+  },
+  {
+    id: 'p11d.cur-2010-6-cnt-and-35',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string-cnt',
+    description:
+      'String cnt returns UTF-16 code-unit length for cur_call and global string_list M (cmd:83.2097152010.6 cmd:35.-1.*.6, 0x55e150 case 6)',
+    target:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length;',
+    replacement:
+      '      case 6:\n        // 1.1.80.8 0x645ab1: str.cnt returns code-unit count.\n        return receiver.length + 1;',
+  },
+  {
+    id: 'p11d.cur-toint-12',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/string-toint',
+    description:
+      'String toInt parses optional sign and ASCII digits (cmd:83.2097152007.12 cmd:83.2097152010.12 cmd:83.2097152011.12, 0x55e150 case 12)',
+    target:
+      '      case 12: {\n        // 1.1.141.3 0x55e81e -> 0x6bb960 -> 0x6bd940: optional +/- followed directly by ASCII digits (no leading space skip), 32-bit signed wrap.\n        let i = 0;',
+    replacement:
+      '      case 12: {\n        // 1.1.141.3 0x55e81e -> 0x6bb960 -> 0x6bd940: optional +/- followed directly by ASCII digits (no leading space skip), 32-bit signed wrap.\n        let i = 0;\n        return 0;',
+  },
+  {
+    id: 'p11d.cur-2016-2018-element-bounds',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'cur_call/element-bounds',
+    description:
+      'Declared list element properties reject negative and >= size indices (prop:83.2097152016.-1.0 prop:83.2097152017.-1.1 prop:83.2097152018.-1.0, 0x560da0 bound leaf)',
+    target: '      if (size !== undefined && (idx < 0 || idx >= size)) {',
+    replacement: '      if (false) {',
+  },
+  {
+    id: 'p11d.obj-25-height',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage.object/size',
+    description:
+      'Object command 25 returns the frame height (cmd:38.2.-1.*.25, 0x55a9d3 -> 0x5ff5c0)',
+    target:
+      '    return (command === 24 ? frame?.width : frame?.height) ?? 0;',
+    replacement: '    return frame?.width ?? 0;',
+  },
+  {
+    id: 'p11d.obj-36-free',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage.object/free',
+    description:
+      'Object command 36 frees the resource block (type reset to 0) keeping the slot (cmd:38.2.-1.*.36, 0x55abd1 -> 0x5f5100)',
+    target:
+      '      siglusFreeObjectResource(existing, parseMwndColors(state.game?.config ?? new Map(), -1));',
+    replacement: '      void existing;',
+  },
+  {
+    id: 'p11d.obj-52-check-active',
+    file: 'src/engines/siglus/frame-actions.ts',
+    area: 'frame-action/check-active',
+    description:
+      'Frame action counter check_active reports 0 while paused (cmd:38.2.-1.*.52.0.14, 0x5603b6)',
+    target:
+      '      return Number(Boolean(counter && counter.pausedAt === undefined));',
+    replacement: '      return Number(Boolean(counter));',
+  },
+  {
+    id: 'p11d.obj-event-fast-set-real',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'Position/scale intEvent set_real (op7) keeps DOM event mirrors (cmd:38.2.-1.*.64.7 cmd:38.2.-1.*.67.7 cmd:38.2.-1.*.68.7, 0x55db90)',
+    target:
+      '      (command === 51 || command === 64 || command === 67 || command === 68) &&\n      (op === 0 || op === 7) &&',
+    replacement:
+      '      (command === 51 || command === 64 || command === 67 || command === 68) &&\n      op === 0 &&',
+  },
+  {
+    id: 'p11d.obj-event-set-target',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'Shared intEvent set/set_real writes the target into the object channel (cmd:38.2.-1.*.69.0 cmd:38.2.-1.*.73.0 cmd:38.2.-1.*.75.7 cmd:38.2.-1.*.76.7 cmd:38.2.-1.*.140.-1.*.7, 0x55db90)',
+    target: '    setVal(target);\n    events.set(key, {',
+    replacement: '    void target;\n    events.set(key, {',
+  },
+  {
+    id: 'p11d.obj-event-turn-mode',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'IntEvent turn_real stores mode 2 for loop/turn events (cmd:38.2.-1.*.75.9, 0x5d2140)',
+    target: '      mode: op === 1 || op === 8 ? 1 : 2,',
+    replacement: '      mode: 1,',
+  },
+  {
+    id: 'p11d.obj-event-113-turn-direction',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/rep-event',
+    description:
+      'y_rep_eve member 2 turn uses alternate direction (cmd:38.2.-1.*.113.-1.*.2, 0x55db90)',
+    target: "      const direction = operation === 2 || operation === 9 ? 'alternate' : 'normal';",
+    replacement: "      const direction = 'normal';",
+  },
+  {
+    id: 'p11d.obj-event-115-real',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/frame-action',
+    description:
+      'frame_action_ch member 3 start_real forwards realTime true (cmd:38.2.-1.*.115.-1.*.3, 0x560590)',
+    target:
+      '        await startFrameActionOf(\n          state,\n          faPath,\n          scene,\n          n(0),\n          String(args[1] ?? \'\'),\n          args.slice(2),\n          op === 3,\n        );',
+    replacement:
+      '        await startFrameActionOf(\n          state,\n          faPath,\n          scene,\n          n(0),\n          String(args[1] ?? \'\'),\n          args.slice(2),\n          false,\n        );',
+  },
+  {
+    id: 'p11d.excall-object-route',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'excall/object-route',
+    description:
+      'EXCALL stage.object member 1/2 routes to the object dispatcher (cmd:65.1.2.-1.*.64.0 cmd:65.1.2.-1.*.72.7 cmd:65.1.2.-1.*.160, 0x54cf80)',
+    target:
+      '    if ((member === 1 || member === 2) && path[2] === 2)\n      return state.objectCommand({...command, path});',
+    replacement:
+      '    if (false && (member === 1 || member === 2) && path[2] === 2)\n      return state.objectCommand({...command, path});',
+  },
+  {
+    id: 'p11d.obj-124-button-select',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage.object/button',
+    description:
+      'Object button result 124 reports script select state as 3 (cmd:38.2.-1.*.124, 0x602670)',
+    target: "  if (object.buttonState === 'select') return 3;",
+    replacement: "  if (false && object.buttonState === 'select') return 3;",
+  },
+  {
+    id: 'p11d.obj-125-pause-movie',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage.object/movie',
+    description:
+      'Object command 125 pauses the attached movie (cmd:38.2.-1.*.125, 0x55c260)',
+    target: '    if (command === 125) siglusPauseObjectMovie(object);',
+    replacement: '    if (false && command === 125) siglusPauseObjectMovie(object);',
+  },
+  {
+    id: 'p11d.obj-138-movie-time',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage.object/movie',
+    description:
+      'Object command 138 returns signed rawTime modulo duration (cmd:38.2.-1.*.138, 0x55c2ae)',
+    target: '    return (movie.rawTime | 0) % duration;',
+    replacement: '    return 0;',
+  },
+  {
+    id: 'p11d.obj-142-wait-key',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage.object/movie',
+    description:
+      'Object command 142 awaits the object movie with skippable true (cmd:38.2.-1.*.142, 0x55c30b)',
+    target: '        command === 142,',
+    replacement: '        false,',
+  },
+  {
+    id: 'p11d.obj-169-cut-count',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage.object/cut-count',
+    description:
+      'Object command 169 returns graphic cut counts for type 2/5 objects (cmd:38.2.-1.*.169, 0x55a94f)',
+    target:
+      '    return object?.type === 2 || object?.type === 5\n      ? state.display.graphicCutCount(object.name)\n      : 0;',
+    replacement: '    return 0;',
+  },
+  {
+    id: 'p11d.obj-188-button-no',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage.object/button',
+    description:
+      'Object command 188 returns the stored base button number (cmd:38.2.-1.*.188, 0x55c45b)',
+    target: '    return siglusGetObjectButtonNo(page.get(id!));',
+    replacement: '    return 0;',
+  },
+  {
+    id: 'p11d.objprop-color-clamp',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/color-clamp',
+    description:
+      'Object color add/RGB properties clamp to [0,255] (prop:38.2.-1.*.57 prop:38.2.-1.*.58 prop:38.2.-1.*.59 prop:65.1.2.-1.*.32 prop:65.1.2.-1.*.33 prop:65.1.2.-1.*.34, 0x558b00..0x558ce0)',
+    target: '        const next = Math.min(255, Math.max(0, Number(value) | 0));\n        if ((cp[k] ?? 0) !== next) {',
+    replacement: '        const next = Number(value) | 0;\n        if ((cp[k] ?? 0) !== next) {',
+  },
+  {
+    id: 'p11d.objprop-order',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/order',
+    description:
+      'Back object order property 55 stores raw int32 (prop:37.2.-1.*.55, 0x5595ca)',
+    target: '      object.order = Number(value) | 0;',
+    replacement: '      object.order = 0;',
+  },
+  {
+    id: 'p11d.objprop-wipe-erase',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/wipe-erase',
+    description:
+      'Front/back wipe_erase property 92 stores Boolean state (prop:37.2.-1.*.92 prop:38.2.-1.*.92, 0x5594b6)',
+    target: '    if (value !== undefined) object.wipeErase = Boolean(value);',
+    replacement: '    if (value !== undefined) object.wipeErase = false;',
+  },
+  {
+    id: 'p11d.objprop-rotate-x',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/rotate',
+    description:
+      'Object rotate_x property 15 stores rotateX (prop:38.2.-1.*.15, 0x559a87)',
+    target:
+      "    const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateY' : 'rotateZ';",
+    replacement:
+      "    const rk = property === 15 ? 'rotateY' : property === 16 ? 'rotateY' : 'rotateZ';",
+  },
+  {
+    id: 'p11d.objprop-f-list',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/f-list',
+    description:
+      'EXCALL object.f[] element property 111 writes raw int32 within bounds (prop:65.2.2.-1.5.111.-1.1, 0x55d3d0)',
+    target: '    if (value !== undefined) flags[idx] = Number(value) | 0;',
+    replacement: '    if (value !== undefined) void flags[idx];',
+  },
 ];
