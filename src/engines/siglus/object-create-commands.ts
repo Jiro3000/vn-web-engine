@@ -377,7 +377,7 @@ export function siglusFreeObjectResource(object: DrawObject, defaults: MwndColor
   }
 }
 
-export async function siglusObjectCreateCommand(
+async function siglusObjectCreateCommandBody(
   state: SiglusObjectCreateCommandsState,
   ctx: SiglusObjectCreateContext,
 ): Promise<Value | undefined | typeof SIGLUS_OBJECT_CREATE_UNHANDLED> {
@@ -727,6 +727,24 @@ export async function siglusObjectCreateCommand(
     return 0;
   }
   return SIGLUS_OBJECT_CREATE_UNHANDLED;
+}
+
+/**
+ * Every create/init/copy branch replaces or drops the old slot subtree
+ * after its own init(1) reset (0x5f5010 recursion releases child movie
+ * handles through 0x5f5460); run the shared unused-playback sweep once
+ * on exit so replaced/deleted descendant movies close instead of
+ * continuing to decode after their owner is gone.
+ */
+export async function siglusObjectCreateCommand(
+  state: SiglusObjectCreateCommandsState,
+  ctx: SiglusObjectCreateContext,
+): Promise<Value | undefined | typeof SIGLUS_OBJECT_CREATE_UNHANDLED> {
+  try {
+    return await siglusObjectCreateCommandBody(state, ctx);
+  } finally {
+    releaseUnusedObjectMoviesOf(state);
+  }
 }
 
 export function siglusObjectCenterCommand(

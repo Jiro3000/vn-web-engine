@@ -2027,9 +2027,9 @@ export const W2_LANE1_MUTANTS = [
     description:
       'deep grandchild resize cmd:49.-1.*.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:65.-1.*.2.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:65.-1.*.1.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:38.2.-1.*.93.-1.*.93.-1.*.93.4 cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.93.4 must prune children at keys >= length',
     target:
-      '    for (const key of page.keys())\n      if (key >= length) {\n        clearObjectFrameActionsOf(state, [...path.slice(0, index), -1, key]);\n        page.delete(key);\n      }',
+      '    let removed = false;\n    for (const key of page.keys())\n      if (key >= length) {\n        clearObjectFrameActionsOf(state, [...path.slice(0, index), -1, key]);\n        page.delete(key);\n        removed = true;\n      }',
     replacement:
-      '    for (const key of page.keys())\n      if (key > length) {\n        clearObjectFrameActionsOf(state, [...path.slice(0, index), -1, key]);\n        page.delete(key);\n      }',
+      '    let removed = false;\n    for (const key of page.keys())\n      if (key > length) {\n        clearObjectFrameActionsOf(state, [...path.slice(0, index), -1, key]);\n        page.delete(key);\n        removed = true;\n      }',
   },
   {
     id: 'w2l1s8.child-resize-count-93-4b',

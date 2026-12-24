@@ -123,6 +123,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-fortune-angelbeats-save-equivalence.test.mjs',
   'tests/siglus-mid-transition-equivalence.test.mjs',
   'tests/siglus-summer-pockets-save-equivalence.test.mjs',
+  'tests/siglus-nested-child-objects-parity.test.mjs',
   'tests/siglus-excall-isolation-equivalence.test.mjs',
   'tests/siglus-backlog-quickload-equivalence.test.mjs',
   'tests/siglus-skip-auto-determinism.test.mjs',
@@ -5512,8 +5513,8 @@ export const MUTATION_CATALOG = [
     description:
       'siglusObjectCreateCommand must return the UNHANDLED sentinel on fallthrough so non-create commands reach materialization/media branches',
     target:
-      '  return SIGLUS_OBJECT_CREATE_UNHANDLED;\n}\n\nexport function siglusObjectCenterCommand(',
-    replacement: '  return 0;\n}\n\nexport function siglusObjectCenterCommand(',
+      '  return SIGLUS_OBJECT_CREATE_UNHANDLED;\n}\n\n/**\n * Every create/init/copy branch',
+    replacement: '  return 0;\n}\n\n/**\n * Every create/init/copy branch',
   },
   {
     id: 'objsplit.transform-unhandled-sentinel',

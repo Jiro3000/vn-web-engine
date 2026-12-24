@@ -571,9 +571,15 @@ export function siglusApplyObjectPosition(
   for (const axis of ['x', 'y'] as const) {
     const property = axis === 'x' ? 'left' : 'top';
     const offsets = object.positionOffsets?.[axis];
-    const baseOrigin = axis === 'x' ? originX : originY;
-    const origin = baseOrigin + (offsets?.reduce((sum, value) => sum + value, 0) ?? 0);
-    const position = object[axis];
+    const baseOriginRaw = axis === 'x' ? originX : originY;
+    const baseOrigin = Number.isFinite(baseOriginRaw) ? baseOriginRaw : 0;
+    const offsetSum = (offsets ?? []).reduce(
+      (sum, value) => sum + (value === undefined || value === null ? 0 : value),
+      0,
+    );
+    const origin = baseOrigin + offsetSum;
+    const rawPosition = object[axis];
+    const position = rawPosition === undefined || rawPosition === null ? 0 : rawPosition;
     element.style[property] = `${position + origin}px`;
     const loopEv = object.intEvents?.get(axis === 'x' ? 'ch:51' : 'ch:64');
     if (loopEv && loopEv.mode !== 0 && loopEv.duration > 0) {
@@ -635,7 +641,9 @@ export function siglusApplyObjectPosition(
 }
 
 function spriteScale([x, y]: readonly [number, number]): string {
-  return `${x / 1000} ${y / 1000}`;
+  const sx = x === undefined || x === null ? 1000 : x;
+  const sy = y === undefined || y === null ? 1000 : y;
+  return `${sx / 1000} ${sy / 1000}`;
 }
 
 export function siglusApplyObjectScale(

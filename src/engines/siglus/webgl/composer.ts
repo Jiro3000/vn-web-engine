@@ -1404,6 +1404,11 @@ export class SiglusWebGl2Compositor {
     sceneRangedEffects?: readonly SiglusComposerRangedEffect[],
   ): void {
     if (!quad.visible) return;
+    // Native C_elm_object::disp_proc (0x5fc8d5) exits before drawing and
+    // before processing the subtree whenever the composed transparency
+    // dword is zero; descendants are composed to zero by the same fold
+    // (0x638575), so skipping the subtree matches native order.
+    if (quad.transparency === 0) return;
     const clip: SiglusComposerClip | null = quad.clip?.enabled
       ? {
           left: quad.clip.left,

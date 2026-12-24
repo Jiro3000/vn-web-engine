@@ -678,9 +678,13 @@ function rawObjectReasons(
 
 function orderedChildEntries(object: DrawObject): [number, DrawObject][] {
   if (!object.children?.size) return [];
+  const childSortType = object.childSortType ?? 0;
   return [...object.children].sort(
     ([a, first], [b, second]) =>
-      (first.order ?? 0) - (second.order ?? 0) || (first.layer ?? 0) - (second.layer ?? 0) || a - b,
+      (childSortType === 1 ? (second.z ?? 0) - (first.z ?? 0) : 0) ||
+      (first.order ?? 0) - (second.order ?? 0) ||
+      (first.layer ?? 0) - (second.layer ?? 0) ||
+      a - b,
   );
 }
 

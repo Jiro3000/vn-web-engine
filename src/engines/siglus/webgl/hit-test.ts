@@ -548,6 +548,10 @@ export function siglusHitTestQuads(
     underTransformed: boolean,
   ): SiglusQuadHit | null => {
     if (!quad.visible) return null;
+    // Native C_elm_object::disp_proc (0x5fc8d5) runs the transparency
+    // zero skip before button hit registration; the composed fold makes
+    // every descendant zero too, so the subtree cannot yield a hit.
+    if (quad.transparency === 0) return null;
     const ownClip = intersectClip(clip, quad.clip);
     const childTransformed = underTransformed || quadTransformed(quad);
     // Children draw after the parent, so they win ties.
@@ -579,10 +583,14 @@ export function siglusHitTestScene(
 }
 
 function sortedChildEntries(object: DrawObject): [number, DrawObject][] {
-  // Mirrors frame-clock `sortedEntries(..., false)` for children.
+  // Mirrors frame-clock `sortedEntries(..., false, childSortType)` for children.
+  const childSortType = object.childSortType ?? 0;
   return [...(object.children?.entries() ?? [])].sort(
     ([a, first], [b, second]) =>
-      (first.order ?? 0) - (second.order ?? 0) || (first.layer ?? 0) - (second.layer ?? 0) || a - b,
+      (childSortType === 1 ? (second.z ?? 0) - (first.z ?? 0) : 0) ||
+      (first.order ?? 0) - (second.order ?? 0) ||
+      (first.layer ?? 0) - (second.layer ?? 0) ||
+      a - b,
   );
 }
 
@@ -627,6 +635,9 @@ export function siglusHitTestDrawObjects(
     underTransformed: boolean,
   ): void => {
     if (!quad.visible) return;
+    // Composed transparency zero exits disp_proc (0x5fc8d5) before the
+    // subtree registers buttons; skip the whole evaluated subtree.
+    if (quad.transparency === 0) return;
     const ownClip = intersectClip(clip, quad.clip);
     evaluated.push({quad, object, clip, underTransformed});
     const childTransformed = underTransformed || quadTransformed(quad);

@@ -193,6 +193,8 @@ interface SiglusFoldedAncestor {
   readonly centreRep: readonly [number, number, number];
   readonly scalePermille: readonly [number, number, number];
   readonly rotateTenths: readonly [number, number, number];
+  /** Composed visibility bit (compose B record +0: own && parent). */
+  readonly visible: boolean;
   readonly transparency: number;
   readonly clip?: SiglusRenderClip;
 }
@@ -446,7 +448,8 @@ function evalPositionAxis(
   axis: 'x' | 'y',
   now: number,
 ): {value: number; horizontalOffset: number} {
-  const base = object[axis];
+  const raw = object[axis];
+  const base = raw === undefined || raw === null ? 0 : raw;
   const event = object.intEvents?.get(axis === 'x' ? 'ch:51' : 'ch:64');
   if (event && event.mode !== 0) {
     return {value: evalIntEvent(event, now) ?? base, horizontalOffset: 0};
@@ -509,7 +512,8 @@ function evalOffsetAxis(
   const effective: number[] = [];
   let sum = 0;
   for (const slot of slots) {
-    const base = bases[slot] ?? 0;
+    const rawBase = bases[slot];
+    const base = rawBase === undefined || rawBase === null ? 0 : rawBase;
     const event = events?.get(slot);
     let value = base;
     if (event && !(event.time.iterations === Infinity && !(Number(event.time.duration ?? 0) > 0))) {
@@ -531,7 +535,9 @@ function evalZRepSum(object: DrawObject, now: number): number {
   }
   let sum = 0;
   for (const slot of slots) {
-    sum += channelValue(object, `z_rep:${slot}`, bases[slot] ?? 0, now);
+    const rawBase = bases[slot];
+    const base = rawBase === undefined || rawBase === null ? 0 : rawBase;
+    sum += channelValue(object, `z_rep:${slot}`, base, now);
   }
   return sum;
 }
@@ -983,10 +989,13 @@ function evalObjectLocal(
     channelValue(object, 'ch:65', object.z ?? 0, now) + evalZRepSum(object, now),
   ];
 
-  const scaleBase = object.scale ?? ([1000, 1000] as const);
+  const scaleBase: [number, number] = [
+    object.scale?.[0] === undefined || object.scale?.[0] === null ? 1000 : object.scale![0]!,
+    object.scale?.[1] === undefined || object.scale?.[1] === null ? 1000 : object.scale![1]!,
+  ];
   const ownScale: [number, number] = [
-    evalScaleAxis(object, 'x', [scaleBase[0], scaleBase[1]], now),
-    evalScaleAxis(object, 'y', [scaleBase[0], scaleBase[1]], now),
+    evalScaleAxis(object, 'x', scaleBase, now),
+    evalScaleAxis(object, 'y', scaleBase, now),
   ];
   const ownScaleZ = channelValue(object, 'ch:66', object.scaleZ ?? 1000, now);
   const ownRotateX = channelValue(object, 'ch:69', object.rotateX ?? 0, now);
@@ -1084,6 +1093,7 @@ function evalObjectLocal(
     ];
   }
   const [x, y, z] = foldedPos;
+  const recordVisible = (ancestor ? ancestor.visible : true) && object.visible !== false;
   const scale: [number, number] = [foldedScalePermille[0]!, foldedScalePermille[1]!];
   const scaleZ = foldedScalePermille[2]!;
   const [rotateX, rotateY, rotateZ] = foldedRotateTenths;
@@ -1093,6 +1103,7 @@ function evalObjectLocal(
     centreRep: [centerRep[0]!, centerRep[1]!, centerRepZ],
     scalePermille: foldedScalePermille,
     rotateTenths: foldedRotateTenths,
+    visible: recordVisible,
     transparency,
     ...(clip.enabled ? {clip} : {}),
   };
@@ -1164,7 +1175,7 @@ function evalObjectLocal(
       ...(context.slotId !== undefined ? {slotId: context.slotId} : {}),
       ...(object.order !== undefined ? {order: object.order} : {}),
       ...(object.layer !== undefined ? {layer: object.layer} : {}),
-      visible: object.visible,
+      visible: ancestor && !ancestor.visible ? false : object.visible,
       pattern,
       x,
       y,
@@ -1344,6 +1355,7 @@ function quadGeometry(input: {
 function sortedEntries(
   objects: ReadonlyMap<number, DrawObject>,
   visibleOnly: boolean,
+  childSortType = 0,
 ): [number, DrawObject][] {
   const entries: [number, DrawObject][] = [];
   for (const entry of objects) {
@@ -1351,7 +1363,10 @@ function sortedEntries(
   }
   return entries.sort(
     ([a, first], [b, second]) =>
-      (first.order ?? 0) - (second.order ?? 0) || (first.layer ?? 0) - (second.layer ?? 0) || a - b,
+      (childSortType === 1 ? (second.z ?? 0) - (first.z ?? 0) : 0) ||
+      (first.order ?? 0) - (second.order ?? 0) ||
+      (first.layer ?? 0) - (second.layer ?? 0) ||
+      a - b,
   );
 }
 
@@ -1386,7 +1401,7 @@ function evaluateObjectSubtree(
 ): SiglusRenderQuad {
   const {quad: local, fold} = evalObjectLocal(object, now, context, ancestor);
   const children = object.children?.size
-    ? sortedEntries(object.children, false).map(([slotId, child]) =>
+    ? sortedEntries(object.children, false, object.childSortType ?? 0).map(([slotId, child]) =>
         evaluateObjectSubtree(child, now, {...context, slotId, parentOrigin: undefined}, fold),
       )
     : [];
@@ -1407,7 +1422,7 @@ export function evaluateSiglusSceneFrame(
   if (!objects || typeof objects !== 'object') {
     throw new TypeError('Siglus frame clock requires an object map');
   }
-  const quads = sortedEntries(objects, true).map(([slotId, object]) =>
+  const quads = sortedEntries(objects, true, 0).map(([slotId, object]) =>
     evaluateSiglusObjectFrame(object, now, {...context, slotId}),
   );
   const screenEntries = [...(context.stageEffects ?? [])].filter(([key]) => key.startsWith('70.'));

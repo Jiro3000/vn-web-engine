@@ -283,6 +283,318 @@ function configOf(state: SiglusDisplayCompositorState): ReadonlyMap<string, stri
   return state.config ?? new Map();
 }
 
+/**
+ * True when a DOM node (or any ancestor) is marked transparent by the
+ * leaf/group opacity applier (composed transparency 0, 0x5fc8d5).
+ * Walks parentElement as well as closest so minimal test hosts without
+ * selector support behave like the browser.
+ */
+function hasSiglusZeroOpacityMarker(node: unknown): boolean {
+  let current = node as
+    | {
+        dataset?: Record<string, string>;
+        parentElement?: unknown;
+        closest?: (selector: string) => unknown;
+      }
+    | null
+    | undefined;
+  if (!current) return false;
+  if (typeof current.closest === 'function') {
+    try {
+      if (current.closest('[data-siglus-zero-opacity]')) return true;
+    } catch {
+      // Fall through to the parent walk.
+    }
+  }
+  for (let depth = 0; current && depth < 4096; depth++) {
+    if (current.dataset && 'siglusZeroOpacity' in current.dataset) return true;
+    current = current.parentElement as typeof current;
+  }
+  return false;
+}
+
+interface CompositorAffine2D {
+  readonly a: number;
+  readonly b: number;
+  readonly c: number;
+  readonly d: number;
+  readonly e: number;
+  readonly f: number;
+}
+
+const IDENTITY_AFFINE_2D: CompositorAffine2D = {a: 1, b: 0, c: 0, d: 1, e: 0, f: 0};
+
+interface CompositorContainerContext {
+  readonly affine: CompositorAffine2D;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly rotateZ: number;
+}
+
+const IDENTITY_CONTAINER_CONTEXT: CompositorContainerContext = {
+  affine: IDENTITY_AFFINE_2D,
+  scaleX: 1,
+  scaleY: 1,
+  rotateZ: 0,
+};
+const containerContexts = new WeakMap<object, CompositorContainerContext>();
+
+function contextOfContainer(node: unknown): CompositorContainerContext {
+  return node && typeof node === 'object'
+    ? (containerContexts.get(node as object) ?? IDENTITY_CONTAINER_CONTEXT)
+    : IDENTITY_CONTAINER_CONTEXT;
+}
+
+function setContainerContext(node: unknown, context: CompositorContainerContext): void {
+  if (node && typeof node === 'object') containerContexts.set(node as object, context);
+}
+
+function affineOfContainer(node: unknown): CompositorAffine2D {
+  return contextOfContainer(node).affine;
+}
+
+function composeAffine2D(
+  outer: CompositorAffine2D,
+  inner: CompositorAffine2D,
+): CompositorAffine2D {
+  return {
+    a: outer.a * inner.a + outer.c * inner.b,
+    b: outer.b * inner.a + outer.d * inner.b,
+    c: outer.a * inner.c + outer.c * inner.d,
+    d: outer.b * inner.c + outer.d * inner.d,
+    e: outer.a * inner.e + outer.c * inner.f + outer.e,
+    f: outer.b * inner.e + outer.d * inner.f + outer.f,
+  };
+}
+
+function invertAffine2D(m: CompositorAffine2D): CompositorAffine2D | undefined {
+  const det = m.a * m.d - m.b * m.c;
+  if (!Number.isFinite(det) || Math.abs(det) <= 1e-12) return undefined;
+  const a = m.d / det;
+  const b = -m.b / det;
+  const c = -m.c / det;
+  const d = m.a / det;
+  const e = -(a * m.e + c * m.f);
+  const f = -(b * m.e + d * m.f);
+  const out = {a, b, c, d, e, f};
+  return Object.values(out).every((v) => Number.isFinite(v)) ? out : undefined;
+}
+
+function linearIsIdentity(m: CompositorAffine2D): boolean {
+  return (
+    Math.abs(m.a - 1) <= 1e-9 &&
+    Math.abs(m.b) <= 1e-9 &&
+    Math.abs(m.c) <= 1e-9 &&
+    Math.abs(m.d - 1) <= 1e-9
+  );
+}
+
+function affineIsTranslation(m: CompositorAffine2D): boolean {
+  return linearIsIdentity(m);
+}
+
+function contextNeedsCompositionCorrection(context: CompositorContainerContext): boolean {
+  return (
+    !linearIsIdentity(context.affine) ||
+    Math.abs(context.scaleX - 1) > 1e-9 ||
+    Math.abs(context.scaleY - 1) > 1e-9 ||
+    Math.abs(context.rotateZ) > 1e-9
+  );
+}
+
+function applyLinear2D(m: CompositorAffine2D, x: number, y: number): readonly [number, number] {
+  return [m.a * x + m.c * y, m.b * x + m.d * y];
+}
+
+function applyAffine2D(m: CompositorAffine2D, x: number, y: number): readonly [number, number] {
+  return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+}
+
+/**
+ * Native draw record totals: scales multiply component-wise and
+ * rotations add (compose leaves 0x637ef0/0x638350 at 0x6384bd/0x6384ea),
+ * and the final sprite transform applies its own scale before its total
+ * Z rotation (M = Rz(total) * S(total), matching CSS `rotate` then
+ * `scale` individual properties for a single node). Nested CSS wrapper
+ * transforms multiply as (Rz_p Sp)(Rz_c Sc), which differs from the
+ * native (Rz_p Rz_c)(Sp Sc); the helpers below emit the corrected
+ * per-node matrix and placement whenever an ancestor contributes a
+ * transform total or container affine.
+ */
+function composeRotateScale2D(
+  scaleX: number,
+  scaleY: number,
+  rotateTenths: number,
+): CompositorAffine2D {
+  const radians = (rotateTenths / 10) * (Math.PI / 180);
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return {
+    a: cos * scaleX,
+    b: sin * scaleX,
+    c: -sin * scaleY,
+    d: cos * scaleY,
+    e: 0,
+    f: 0,
+  };
+}
+
+interface CompositorOwnTransform {
+  readonly rawX: number;
+  readonly rawY: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly rotateZ: number;
+}
+
+function ownTransformOf(object: DrawObject): CompositorOwnTransform {
+  const repX = (object.positionOffsets?.x ?? []).reduce(
+    (sum, value) => sum + (Number.isFinite(value) ? value : 0),
+    0,
+  );
+  const repY = (object.positionOffsets?.y ?? []).reduce(
+    (sum, value) => sum + (Number.isFinite(value) ? value : 0),
+    0,
+  );
+  return {
+    rawX: (Number.isFinite(object.x) ? object.x : 0) + repX,
+    rawY: (Number.isFinite(object.y) ? object.y : 0) + repY,
+    scaleX: Number.isFinite(object.scale?.[0]) ? object.scale![0]! / 1000 : 1,
+    scaleY: Number.isFinite(object.scale?.[1]) ? object.scale![1]! / 1000 : 1,
+    rotateZ: Number.isFinite(object.rotateZ) ? object.rotateZ! : 0,
+  };
+}
+
+function clearScaleAndRotate(style: CSSStyleDeclaration): void {
+  if (typeof style.removeProperty === 'function') {
+    style.removeProperty('scale');
+    style.removeProperty('rotate');
+  } else {
+    (style as unknown as Record<string, string>).scale = '';
+    (style as unknown as Record<string, string>).rotate = '';
+  }
+}
+
+function applyComposedElementTransform(
+  state: SiglusDisplayCompositorState,
+  element: HTMLElement,
+  object: DrawObject,
+  context: CompositorContainerContext,
+  placement: {
+    readonly placedX: number;
+    readonly placedY: number;
+    readonly originX: number;
+    readonly originY: number;
+    readonly pivotX: number;
+    readonly pivotY: number;
+  },
+): void {
+  if (!contextNeedsCompositionCorrection(context)) return;
+  const own = ownTransformOf(object);
+  const totalScaleX = context.scaleX * own.scaleX;
+  const totalScaleY = context.scaleY * own.scaleY;
+  const totalRotateZ = context.rotateZ + own.rotateZ;
+  const total = composeRotateScale2D(totalScaleX, totalScaleY, totalRotateZ);
+  const inverse = invertAffine2D({...context.affine, e: 0, f: 0});
+  if (!inverse) return;
+  const local = composeAffine2D(inverse, total);
+  const pivotX = placement.pivotX;
+  const pivotY = placement.pivotY;
+  const originX = placement.originX;
+  const originY = placement.originY;
+  const rawX = placement.placedX - originX;
+  const rawY = placement.placedY - originY;
+  const [ix, iy] = applyLinear2D(inverse, originX + pivotX, originY + pivotY);
+  const left = rawX - pivotX + ix;
+  const top = rawY - pivotY + iy;
+  element.style.left = `${left}px`;
+  element.style.top = `${top}px`;
+  element.style.transformOrigin = `${pivotX}px ${pivotY}px`;
+  clearScaleAndRotate(element.style);
+  element.style.transform = `matrix(${local.a},${local.b},${local.c},${local.d},0,0)`;
+  if (element.dataset) delete element.dataset.siglusPositioned;
+  state.positionTargets?.delete(element);
+}
+
+function applyComposedChildrenTransform(
+  state: SiglusDisplayCompositorState,
+  children: HTMLElement,
+  object: DrawObject,
+  context: CompositorContainerContext,
+): CompositorContainerContext {
+  const own = ownTransformOf(object);
+  const totalScaleX = context.scaleX * own.scaleX;
+  const totalScaleY = context.scaleY * own.scaleY;
+  const totalRotateZ = context.rotateZ + own.rotateZ;
+  const total = composeRotateScale2D(totalScaleX, totalScaleY, totalRotateZ);
+  const pivotX = object.centerRep?.[0] ?? 0;
+  const pivotY = object.centerRep?.[1] ?? 0;
+  const [foldedX, foldedY] = applyAffine2D(context.affine, own.rawX, own.rawY);
+  const affine: CompositorAffine2D = {
+    a: total.a,
+    b: total.b,
+    c: total.c,
+    d: total.d,
+    e: foldedX + pivotX - (total.a * pivotX + total.c * pivotY),
+    f: foldedY + pivotY - (total.b * pivotX + total.d * pivotY),
+  };
+  if (contextNeedsCompositionCorrection(context)) {
+    const inverse = invertAffine2D({...context.affine, e: 0, f: 0});
+    if (inverse) {
+      const local = composeAffine2D(inverse, total);
+      const [ix, iy] = applyLinear2D(inverse, pivotX, pivotY);
+      const left = own.rawX - pivotX + ix;
+      const top = own.rawY - pivotY + iy;
+      children.style.left = `${left}px`;
+      children.style.top = `${top}px`;
+      children.style.transformOrigin = `${pivotX}px ${pivotY}px`;
+      clearScaleAndRotate(children.style);
+      children.style.transform = `matrix(${local.a},${local.b},${local.c},${local.d},0,0)`;
+      if (children.dataset) delete children.dataset.siglusPositioned;
+      state.positionTargets?.delete(children);
+    }
+  }
+  return {affine, scaleX: totalScaleX, scaleY: totalScaleY, rotateZ: totalRotateZ};
+}
+
+/**
+ * Keep a destination-clip viewport in stage coordinates even when an
+ * ancestor object wrapper is scaled/rotated/translated (native clips
+ * are folded in stage space by 0x638350 and never inherit the object
+ * transform). For pure-translation containers the existing
+ * left=-origin / content left=+origin layout is already exact and is
+ * left untouched (shared DOM tests); otherwise the viewport gets the
+ * inverse ancestor affine and its content the ancestor affine so the
+ * clip rectangle stays stage-axis-aligned while descendants render at
+ * their folded positions.
+ */
+function applyContainerAffineToClipLayer(
+  state: SiglusDisplayCompositorState,
+  layer: {viewport: HTMLElement; content: HTMLElement},
+  containerAffine: CompositorAffine2D,
+): void {
+  if (affineIsTranslation(containerAffine)) return;
+  const inverse = invertAffine2D(containerAffine);
+  if (!inverse) return;
+  if (layer.content === layer.viewport) {
+    const content = document.createElement('div');
+    content.style.cssText = 'position:absolute;left:0px;top:0px;pointer-events:none';
+    layer.viewport.append(content);
+    layer.content = content;
+  }
+  const {viewport, content} = layer;
+  viewport.style.left = '0px';
+  viewport.style.top = '0px';
+  viewport.style.width = `${state.width}px`;
+  viewport.style.height = `${state.height}px`;
+  viewport.style.transformOrigin = '0px 0px';
+  viewport.style.transform = `matrix(${inverse.a},${inverse.b},${inverse.c},${inverse.d},${inverse.e},${inverse.f})`;
+  content.style.left = '0px';
+  content.style.top = '0px';
+  content.style.transformOrigin = '0px 0px';
+  content.style.transform = `matrix(${containerAffine.a},${containerAffine.b},${containerAffine.c},${containerAffine.d},${containerAffine.e},${containerAffine.f})`;
+}
+
 function signalOf(state: SiglusDisplayCompositorState): AbortSignal {
   return state.signal ?? new AbortController().signal;
 }
@@ -1149,13 +1461,17 @@ export async function siglusAppendObjects(
     let clip: {viewport: HTMLElement; content: HTMLElement} | undefined;
     let clipResolved = false;
     let targetParent = parent;
+    const containerContext = contextOfContainer(parent);
+    const containerAffine = containerContext.affine;
     const ensureClip = (): {viewport: HTMLElement; content: HTMLElement} | undefined => {
       if (!clipResolved) {
         clipResolved = true;
         clip = destinationClipLayerOf(state, object, parentOrigin, systemLayer);
         if (clip) {
+          applyContainerAffineToClipLayer(state, clip, containerAffine);
           parent.append(clip.viewport);
           targetParent = clip.content;
+          setContainerContext(clip.content, containerContext);
         }
       }
       return clip;
@@ -1199,6 +1515,13 @@ export async function siglusAppendObjects(
           textPlacement.originX,
           textPlacement.originY,
           systemLayer,
+        );
+        applyComposedElementTransform(
+          state,
+          placeholder,
+          object,
+          contextOfContainer(parent),
+          textPlacement,
         );
         applyLeafOpacityOf(state, placeholder, object, animate, parentOpacity, systemLayer);
         tagStageSlot(clip?.viewport ?? placeholder, object);
@@ -1296,6 +1619,13 @@ export async function siglusAppendObjects(
         textPlacement.originX,
         textPlacement.originY,
         systemLayer,
+      );
+      applyComposedElementTransform(
+        state,
+        text,
+        object,
+        contextOfContainer(parent),
+        textPlacement,
       );
       applyLeafOpacityOf(state, text, object, animate, parentOpacity, systemLayer);
       const textBlendTarget = clip && !object.children ? clip.viewport : text;
@@ -1829,6 +2159,13 @@ export async function siglusAppendObjects(
       placement.originY,
       systemLayer,
     );
+    applyComposedElementTransform(
+      state,
+      element,
+      object,
+      contextOfContainer(parent),
+      placement,
+    );
     if (placeholder) content.append(placeholder);
     else if (canvas && !reused) content.append(canvas);
     // Pattern-cycle / ch:90 / button canvases below are only built on
@@ -1948,9 +2285,8 @@ export async function siglusAppendObjects(
         role === 'music' ||
         role === 'config';
       const clickDisabled = Boolean(object.clickDisable);
-      const ancestorZeroOpacity = Boolean(
-        typeof parent.closest === 'function' && parent.closest('[data-siglus-zero-opacity]'),
-      );
+      const ancestorZeroOpacity =
+        hasSiglusZeroOpacityMarker(content) || hasSiglusZeroOpacityMarker(parent);
       content.disabled = !supported || Boolean(object.disabled) || clickDisabled;
       content.style.pointerEvents =
         supported && !clickDisabled && !ancestorZeroOpacity ? 'auto' : 'none';
@@ -2184,6 +2520,10 @@ export async function siglusAppendChildren(
     applyObjectOpacityOf(state, children, object, animate, property, childSystemLayer);
     parentOpacity = [...parentOpacity, property];
   }
+  setContainerContext(
+    children,
+    applyComposedChildrenTransform(state, children, object, contextOfContainer(parent)),
+  );
   parent.append(children);
   const childOffsetX = object.positionOffsets?.x?.reduce((sum, value) => sum + value, 0) ?? 0;
   const childOffsetY = object.positionOffsets?.y?.reduce((sum, value) => sum + value, 0) ?? 0;

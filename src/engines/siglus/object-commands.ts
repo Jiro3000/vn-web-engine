@@ -285,6 +285,12 @@ function isBackStagePathOf(state: SiglusObjectCommandsState, path: readonly numb
     : siglusIsBackStagePath(path);
 }
 
+function releaseUnusedMoviesOf(state: SiglusObjectCommandsState): void {
+  if (!state.objectMovies?.size) return;
+  if (hasOwnFunction(state, 'releaseUnusedObjectMovies')) state.releaseUnusedObjectMovies!();
+  else siglusReleaseUnusedObjectMovies(state as unknown as SiglusObjectMediaCommandsState);
+}
+
 export async function siglusObjectCommand(
   state: SiglusObjectCommandsState,
   {path, args, named, scene}: SiglusCommand,
@@ -313,11 +319,14 @@ export async function siglusObjectCommand(
     if (parent) parent.childCount = length;
     // Native shrink destroys removed elements (dtor 0x556bb0 incl. the
     // +0xea4/+0x1170 frame-action storage); purge their frame actions.
+    let removed = false;
     for (const key of page.keys())
       if (key >= length) {
         clearObjectFrameActionsOf(state, [...path.slice(0, index), -1, key]);
         page.delete(key);
+        removed = true;
       }
+    if (removed) releaseUnusedMoviesOf(state);
     markObjectsDirtyOf(state, path);
     return 0;
   }
@@ -345,7 +354,10 @@ export async function siglusObjectCommand(
     }
     if (command === 177) {
       clearObjectFrameActionsOf(state, path.slice(0, index + 2));
-      if (!siglusCreateEmoteObject(object, args, named)) page.delete(id!);
+      if (!siglusCreateEmoteObject(object, args, named)) {
+        page.delete(id!);
+        releaseUnusedMoviesOf(state);
+      }
       return 0;
     }
     if (command === 178) siglusSetEmoteSlot(object, args, named);
