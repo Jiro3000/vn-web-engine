@@ -273,6 +273,9 @@ export interface PlayerSave {
     scriptMouseCursorForceHidden?: boolean;
     lastKoeNo?: number;
     lastKoeChar?: number;
+    activeKoeNo?: number;
+    activeKoeCharaNo?: number;
+    activeKoeJitanFlag?: number;
   };
   mwndWindowOverrides?: [number, SiglusMwndWindowOverride][];
   stageObjects?: [[number, SerializedDrawObject][], [number, SerializedDrawObject][]];
@@ -1030,6 +1033,16 @@ export function siglusCaptureSave(
       scriptMouseCursorForceHidden: state.scriptMouseCursorForceHidden || undefined,
       lastKoeNo: state.lastKoeNo >= 0 ? state.lastKoeNo : undefined,
       lastKoeChar: state.lastKoeNo >= 0 ? state.lastKoeChar : undefined,
+      ...(state.activeKoeNo !== undefined &&
+      (state.activeKoeNo !== -1 ||
+        (state.activeKoeCharaNo ?? -1) !== -1 ||
+        (state.activeKoeJitanFlag ?? 0) !== 0)
+        ? {
+            activeKoeNo: state.activeKoeNo | 0,
+            activeKoeCharaNo: (state.activeKoeCharaNo ?? -1) | 0,
+            activeKoeJitanFlag: (state.activeKoeJitanFlag ?? 0) | 0,
+          }
+        : {}),
     },
     mwndWindowOverrides: state.mwndWindowOverrides?.size
       ? [...state.mwndWindowOverrides].map(([k, v]) => [
@@ -1424,9 +1437,9 @@ export async function siglusRestoreSave(
   }
   state.lastKoeNo = save.controls?.lastKoeNo ?? -1;
   state.lastKoeChar = save.controls?.lastKoeChar ?? -1;
-  state.activeKoeNo = -1;
-  state.activeKoeCharaNo = -1;
-  state.activeKoeJitanFlag = 0;
+  state.activeKoeNo = save.controls?.activeKoeNo ?? -1;
+  state.activeKoeCharaNo = save.controls?.activeKoeCharaNo ?? -1;
+  state.activeKoeJitanFlag = save.controls?.activeKoeJitanFlag ?? 0;
   state.scriptHideMwndDisabled = save.controls?.scriptHideMwndDisabled ?? false;
   state.mwndBtnTouchEnabled = save.controls?.mwndBtnTouchEnabled ?? true;
   state.endMsgByKeyDisabled = save.controls?.endMsgByKeyDisabled ?? false;
@@ -1448,7 +1461,6 @@ export async function siglusRestoreSave(
   if (save.controls?.scriptMouseCursorHideTime !== undefined)
     state.scriptMouseCursorHideTime = save.controls.scriptMouseCursorHideTime;
   state.scriptMouseCursorForceHidden = save.controls?.scriptMouseCursorForceHidden ?? false;
-  const previousWaku = state.mwndWindowOverrides?.get(state.display.messageWindow)?.waku;
   state.mwndWindowOverrides?.clear();
   for (const [win, ov] of save.mwndWindowOverrides ?? []) {
     state.mwndWindowOverrides?.set(win, {
@@ -1563,10 +1575,8 @@ export async function siglusRestoreSave(
   }
   state.namaeValues.clear();
   for (const [slot, val] of save.namaeValues ?? []) state.namaeValues.set(slot, val);
-  if (save.namaeIds) {
-    state.namaeIds.clear();
-    for (const [key, id] of save.namaeIds) state.namaeIds.set(key, id);
-  }
+  state.namaeIds.clear();
+  for (const [key, id] of save.namaeIds ?? []) state.namaeIds.set(key, id);
   state.messageFilterFiles.clear();
   state.display.clearMessageFilterFiles();
   for (const [mwIdx, file] of save.messageFilterFiles ?? []) {
@@ -1798,16 +1808,20 @@ export async function siglusRestoreSave(
     const faces = state.messageFaces.get(message.index);
     if (faces?.size) await state.display.showMessageFaces(orderedObjects(faces));
     state.pageCharacters = save.message.text.reduce(
-      (count, {text}) => count + Array.from(text.replaceAll('\n', '')).length,
+      (count, {text, emoji}) =>
+        count + (emoji ? 1 : Array.from(text.replaceAll('\n', '')).length),
       0,
     );
     state.pageAlreadyRead =
       !save.messagePause ||
-      state.pageReadFlags.every(({scene, flag}) => state.readFlags.get(scene)?.has(flag));
+      (state.pageReadFlags.length > 0 &&
+        state.pageReadFlags.every(({scene, flag}) => state.readFlags.get(scene)?.has(flag)));
   } else {
     state.display.closeMessage();
-    if (previousWaku || state.mwndWindowOverrides?.get(save.message.index)?.waku)
-      state.display.selectMessageWindow(save.message.index);
+    // Re-select the saved window even for legacy blobs without a WAKU
+    // override: the live receiver may point at a different window, and the
+    // saved message text/colors/pen context belongs to message.index.
+    state.display.selectMessageWindow?.(save.message.index);
     state.display.restoreMessageTextColors(save.message.textColors);
     state.display.repPosition(...(save.message.position ?? [0, 0]));
     state.display.setMessageSlide(save.message.slideTime);

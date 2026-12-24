@@ -358,9 +358,13 @@ export async function siglusStageMwndCommand(
     if (op === 0) {
       // 1.1.142.1 0x554f4c -> 0x5e91a0 selects two independent WAKU
       // indices. -2 reads Gameexe, -1 explicitly disables that layer.
+      // The handler only reads arg0 for argc 1/2 and arg1 for argc 2
+      // (0x554f53..0x554f6c); other arg counts leave both at -2 defaults.
       const layout = parseMwndWakus(configOf(state), idx);
-      const frame = args.length > 0 && n(0) !== -2 ? n(0) | 0 : layout.wakuNo;
-      const name = args.length > 1 && n(1) !== -2 ? n(1) | 0 : layout.nameWakuNo;
+      const argCount = args.length;
+      const frame =
+        (argCount === 1 || argCount === 2) && n(0) !== -2 ? n(0) | 0 : layout.wakuNo;
+      const name = argCount === 2 && n(1) !== -2 ? n(1) | 0 : layout.nameWakuNo;
       const overrides = (state.mwndWindowOverrides ??= new Map());
       const current = overrides.get(idx) ?? {};
       current.waku = [frame, name];

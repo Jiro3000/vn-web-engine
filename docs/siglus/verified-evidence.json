@@ -410,7 +410,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79"
         },
@@ -423,7 +423,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50"
         },
         "binaryHashes": {
@@ -449,7 +449,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79"
         },
@@ -462,7 +462,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50"
         },
         "binaryHashes": {
@@ -804,7 +804,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
@@ -813,7 +813,7 @@
         "dependencyHashes": {
           "src/engines/siglus/object-properties.ts": "b053240d106dacb612c818c8296a1e2f52e86f8159b7c5be4b8c29ff844eb8e5",
           "src/engines/siglus/object-commands.ts": "f78445908dd71d89781c2b886e02eaef72c646b2b2f5be40b4f22fe1183462e4",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/world-state.ts": "7007d51509b5418bdb753d4573dff1b6d251d02919cb967d1ddeb8d03ed42ad8",
           "src/engines/siglus/button-groups.ts": "cf9e24dd927dab5a5a21ef2db202d8f39bfdf0ac95a2268c831774d4051c5343",
           "src/engines/siglus/system-commands.ts": "56d032881794032345cbb17524889553137a2754f4e4ad358a305d9d225112b4"
@@ -851,17 +851,17 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/vm.ts": "0ffbd61d5a6afe7cff02fa99af8f42fea30876dafebe9e9a1d9af2f42e20d477",
           "src/engines/siglus/scene-runner.ts": "20c62ab8f7771e21d509e4949089014db309c607941056034f8d23e78d0101aa",
-          "src/engines/siglus/save-restore.ts": "44ede984268178f9a78eab8b10c51fad5617032aa09395d751dfda17c734c092",
+          "src/engines/siglus/save-restore.ts": "80d47020ac76ff85d5404dd1c524f26b8c309f1657feffaae271dca6b0f054c7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80"
         },
         "dependencyHashes": {
           "src/engines/siglus/system-commands.ts": "56d032881794032345cbb17524889553137a2754f4e4ad358a305d9d225112b4",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/audio-dispatch.ts": "f411a716939d33448147ca9556e00ae8cc0d0d1f9e954c354ee089bfa8864a0f",
           "src/engines/siglus/wipe-pipeline.ts": "9551203bfb864848a0c3aa524d09d1c6c54f4a095e9cd8658867d4a4fcfe374d"
         },
@@ -1429,7 +1429,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
@@ -1437,7 +1437,7 @@
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80"
         },
         "dependencyHashes": {
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7",
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f"
@@ -2063,7 +2063,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
@@ -2079,7 +2079,7 @@
         "dependencyHashes": {
           "src/engines/siglus/object-properties.ts": "b053240d106dacb612c818c8296a1e2f52e86f8159b7c5be4b8c29ff844eb8e5",
           "src/engines/siglus/object-commands.ts": "f78445908dd71d89781c2b886e02eaef72c646b2b2f5be40b4f22fe1183462e4",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/world-state.ts": "7007d51509b5418bdb753d4573dff1b6d251d02919cb967d1ddeb8d03ed42ad8",
           "src/engines/siglus/button-groups.ts": "cf9e24dd927dab5a5a21ef2db202d8f39bfdf0ac95a2268c831774d4051c5343",
           "src/engines/siglus/system-commands.ts": "56d032881794032345cbb17524889553137a2754f4e4ad358a305d9d225112b4"
@@ -2289,7 +2289,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -2299,7 +2299,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/world-state.ts": "7007d51509b5418bdb753d4573dff1b6d251d02919cb967d1ddeb8d03ed42ad8",
           "src/engines/siglus/object-properties.ts": "b053240d106dacb612c818c8296a1e2f52e86f8159b7c5be4b8c29ff844eb8e5"
         },
@@ -2332,7 +2332,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -2342,7 +2342,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/world-state.ts": "7007d51509b5418bdb753d4573dff1b6d251d02919cb967d1ddeb8d03ed42ad8",
           "src/engines/siglus/object-properties.ts": "b053240d106dacb612c818c8296a1e2f52e86f8159b7c5be4b8c29ff844eb8e5"
         },
@@ -2601,7 +2601,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/command-router.ts",
@@ -2617,7 +2617,7 @@
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
         },
         "sourceHashes": {
-          "src/engines/siglus/save-restore.ts": "44ede984268178f9a78eab8b10c51fad5617032aa09395d751dfda17c734c092",
+          "src/engines/siglus/save-restore.ts": "80d47020ac76ff85d5404dd1c524f26b8c309f1657feffaae271dca6b0f054c7",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80"
         }
@@ -4506,7 +4506,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/command-router.ts",
@@ -4525,7 +4525,7 @@
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/vm.ts": "0ffbd61d5a6afe7cff02fa99af8f42fea30876dafebe9e9a1d9af2f42e20d477",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -4815,7 +4815,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/command-router.ts",
@@ -4831,7 +4831,7 @@
           }
         ],
         "dependencyHashes": {
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/vm.ts": "0ffbd61d5a6afe7cff02fa99af8f42fea30876dafebe9e9a1d9af2f42e20d477",
@@ -6743,10 +6743,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -6816,7 +6816,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/command-router.ts",
@@ -6839,7 +6839,7 @@
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
         },
         "sourceHashes": {
-          "src/engines/siglus/save-restore.ts": "44ede984268178f9a78eab8b10c51fad5617032aa09395d751dfda17c734c092",
+          "src/engines/siglus/save-restore.ts": "80d47020ac76ff85d5404dd1c524f26b8c309f1657feffaae271dca6b0f054c7",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80"
         }
@@ -14087,10 +14087,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -15636,10 +15636,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -15731,10 +15731,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -19539,10 +19539,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -23318,10 +23318,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -24151,10 +24151,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -25354,10 +25354,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -28612,10 +28612,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -32140,10 +32140,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -34800,10 +34800,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -34868,10 +34868,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -36879,10 +36879,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -38379,10 +38379,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -38533,10 +38533,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -45557,10 +45557,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -47324,10 +47324,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -48443,10 +48443,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -49612,10 +49612,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -50106,10 +50106,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -53218,10 +53218,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -53313,10 +53313,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -53452,10 +53452,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -57421,10 +57421,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -57569,10 +57569,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -59043,10 +59043,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -59129,10 +59129,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -64467,10 +64467,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -72413,10 +72413,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -72508,10 +72508,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -72603,10 +72603,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -72698,10 +72698,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -81686,10 +81686,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -88497,10 +88497,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -88695,10 +88695,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -89924,10 +89924,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -92218,10 +92218,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -92957,10 +92957,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -94125,10 +94125,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -95787,10 +95787,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -96067,10 +96067,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -96156,10 +96156,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -97875,10 +97875,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -97955,10 +97955,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -98622,10 +98622,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -98702,10 +98702,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -99229,10 +99229,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -99309,10 +99309,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -99389,10 +99389,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -101492,10 +101492,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -103352,10 +103352,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -103432,10 +103432,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -103512,10 +103512,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -103592,10 +103592,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -103672,10 +103672,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -105446,10 +105446,10 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
@@ -106960,7 +106960,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -106980,7 +106980,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -107007,7 +107007,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -107027,7 +107027,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -107060,7 +107060,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -107080,7 +107080,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -107112,7 +107112,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -107132,7 +107132,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -107165,7 +107165,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -107185,7 +107185,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -107217,7 +107217,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -107237,7 +107237,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -107269,7 +107269,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -107289,7 +107289,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -107320,7 +107320,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -107340,7 +107340,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -107367,7 +107367,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -107387,7 +107387,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -107414,7 +107414,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -107434,7 +107434,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -107805,7 +107805,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -107825,7 +107825,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -107852,7 +107852,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -107872,7 +107872,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7",
           "src/engines/siglus/display-compositor.ts": "07b417b060de6edfef313366d2b9dc5084911ae0ed29796a1b3379f514ff32cc",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e",
@@ -111626,7 +111626,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -111646,7 +111646,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -111673,7 +111673,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -111693,7 +111693,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -112017,7 +112017,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -112037,7 +112037,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
         },
@@ -112071,7 +112071,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -112091,7 +112091,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
         },
@@ -112401,7 +112401,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -112421,7 +112421,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -112448,7 +112448,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -112468,7 +112468,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -112495,7 +112495,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -112515,7 +112515,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -112542,7 +112542,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -112562,7 +112562,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116375,7 +116375,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116395,7 +116395,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116426,7 +116426,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116446,7 +116446,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116478,7 +116478,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116498,7 +116498,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116525,7 +116525,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116545,7 +116545,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116572,7 +116572,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116592,7 +116592,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116619,7 +116619,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116639,7 +116639,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116666,7 +116666,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116686,7 +116686,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116717,7 +116717,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116737,7 +116737,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116764,7 +116764,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116784,7 +116784,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116815,7 +116815,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116835,7 +116835,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116862,7 +116862,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116882,7 +116882,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116909,7 +116909,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116929,7 +116929,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -116956,7 +116956,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -116976,7 +116976,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117008,7 +117008,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117028,7 +117028,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117055,7 +117055,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117075,7 +117075,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117102,7 +117102,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117122,7 +117122,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117155,7 +117155,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117175,7 +117175,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117207,7 +117207,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117227,7 +117227,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117259,7 +117259,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117279,7 +117279,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117306,7 +117306,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117326,7 +117326,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117359,7 +117359,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117379,7 +117379,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117412,7 +117412,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117444,7 +117444,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117471,7 +117471,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117491,7 +117491,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117518,7 +117518,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117538,7 +117538,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117565,7 +117565,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117585,7 +117585,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117636,7 +117636,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/mwnd.ts",
@@ -117661,7 +117661,7 @@
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117701,7 +117701,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117721,7 +117721,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117752,7 +117752,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117772,7 +117772,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117806,7 +117806,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117826,7 +117826,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117857,7 +117857,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -117877,7 +117877,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117922,7 +117922,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/mwnd.ts",
@@ -117947,7 +117947,7 @@
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -117987,7 +117987,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118007,7 +118007,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118038,7 +118038,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118058,7 +118058,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118089,7 +118089,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118109,7 +118109,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118154,7 +118154,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/mwnd.ts",
@@ -118179,7 +118179,7 @@
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118246,7 +118246,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/display-message-text.ts",
@@ -118272,7 +118272,7 @@
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118337,7 +118337,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/display-message-text.ts",
@@ -118363,7 +118363,7 @@
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118429,7 +118429,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/display-message-text.ts",
@@ -118455,7 +118455,7 @@
           "src/engines/siglus/player.ts": "527d41cf4e5dc2e0bbd2d466723bf1373800864e7fb907083c797860057d75f7",
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118494,7 +118494,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118514,7 +118514,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118541,7 +118541,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118561,7 +118561,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118588,7 +118588,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118608,7 +118608,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118635,7 +118635,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118655,7 +118655,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118682,7 +118682,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118702,7 +118702,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118729,7 +118729,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118749,7 +118749,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118776,7 +118776,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118796,7 +118796,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118823,7 +118823,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118843,7 +118843,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118870,7 +118870,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118890,7 +118890,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118917,7 +118917,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118937,7 +118937,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -118971,7 +118971,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -118991,7 +118991,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -119026,7 +119026,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -119046,7 +119046,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -119080,7 +119080,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -119100,7 +119100,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7",
           "src/engines/siglus/command-router.ts": "105f63d806b00beea9a7bac314fc78789adc9a6bce47a5d6a4ac69c5a2a4db80"
         },
@@ -119128,7 +119128,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -119148,7 +119148,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -119179,7 +119179,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -119199,7 +119199,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -119226,7 +119226,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -119246,7 +119246,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -121967,7 +121967,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -121986,7 +121986,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122012,7 +122012,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122031,7 +122031,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122062,7 +122062,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122081,7 +122081,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122107,7 +122107,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122126,7 +122126,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122157,7 +122157,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122176,7 +122176,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122207,7 +122207,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122226,7 +122226,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122252,7 +122252,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122271,7 +122271,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122297,7 +122297,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122316,7 +122316,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122342,7 +122342,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122361,7 +122361,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122387,7 +122387,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122406,7 +122406,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122432,7 +122432,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122451,7 +122451,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122481,7 +122481,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122500,7 +122500,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122526,7 +122526,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122545,7 +122545,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122571,7 +122571,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122590,7 +122590,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122616,7 +122616,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122635,7 +122635,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122661,7 +122661,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122680,7 +122680,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122706,7 +122706,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122725,7 +122725,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122755,7 +122755,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122774,7 +122774,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122800,7 +122800,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122819,7 +122819,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122849,7 +122849,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122868,7 +122868,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -122894,7 +122894,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -122913,7 +122913,7 @@
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/selbtn.ts": "8a4b69ddb31ea3548363887a9b637ab9ce45c9be4d2043f68a458e9fa9209c79",
           "src/engines/siglus/display-ui.ts": "7b3591a5c9e15d58f3df14e0648ecccb7650833177a4839a36adeca2a3811b50",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"
@@ -124050,7 +124050,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124070,7 +124070,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -124401,7 +124401,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124421,7 +124421,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -124448,7 +124448,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124468,7 +124468,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -124495,7 +124495,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124515,7 +124515,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -124542,7 +124542,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124562,7 +124562,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
         },
@@ -124590,7 +124590,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124610,7 +124610,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
         },
@@ -124638,7 +124638,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124658,7 +124658,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
         },
@@ -124686,7 +124686,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124706,7 +124706,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
         },
@@ -124734,7 +124734,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124754,7 +124754,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
         },
@@ -124782,7 +124782,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124802,7 +124802,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
         },
@@ -124830,7 +124830,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124850,7 +124850,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7",
           "src/engines/siglus/display-message-flow.ts": "a5b31c88b463e61b09887d4f8a2c7ab99c6c060b685c9736b8a99c0d6de7bb7e"
         },
@@ -124884,7 +124884,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124904,7 +124904,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -124931,7 +124931,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124951,7 +124951,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -124978,7 +124978,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -124998,7 +124998,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -125025,7 +125025,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -125045,7 +125045,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -125076,7 +125076,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -125096,7 +125096,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -125127,7 +125127,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -125147,7 +125147,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -125178,7 +125178,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -125198,7 +125198,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -125225,7 +125225,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -125245,7 +125245,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -125272,7 +125272,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -125292,7 +125292,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -125319,7 +125319,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -125339,7 +125339,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -125366,7 +125366,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -125386,7 +125386,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -125413,7 +125413,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -125433,7 +125433,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -125464,7 +125464,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-23",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -125484,7 +125484,7 @@
           "src/engines/siglus/display-mwnd.ts": "7a71e60ad0a7cd5d8776f57c8844e8e2a0ac0edb1198c2f53734c23f0239669d",
           "src/engines/siglus/display.ts": "4a26a2c0c109f76f841708b8f4df0f00ba60fd9ae6cabfe4d0b93f55eeb3cf38",
           "src/engines/siglus/text-layout.ts": "f5d60a323134dd27ce675055c7aed55d8287cd77e07598610debb61b9a40a26f",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d",
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49",
           "src/engines/siglus/mwnd-flow.ts": "a37b480bd16ec6154168b77650135235872f24736602a4e101521be8eeed13e7"
         },
         "binaryHashes": {
@@ -125691,7 +125691,7 @@
       ],
       "verifiedSnapshot": {
         "verifiedAt": "2026-12-02",
-        "sourceReviewedAt": "2026-12-22",
+        "sourceReviewedAt": "2026-12-24",
         "sourceRegions": [
           {
             "file": "src/engines/siglus/player.ts",
@@ -125709,7 +125709,7 @@
         "dependencyHashes": {
           "src/engines/siglus/mwnd.ts": "6ae88a1f782909914c1adf07bf9058665e6f7727e51e8ee650336315d6468d25",
           "src/engines/siglus/world-state.ts": "7007d51509b5418bdb753d4573dff1b6d251d02919cb967d1ddeb8d03ed42ad8",
-          "src/engines/siglus/mwnd-commands.ts": "7ec1ab54fc39c26512f066bf005720851f7e347fa1561a6365d525bb6b97e46d"
+          "src/engines/siglus/mwnd-commands.ts": "ba4c2fc7d9bf73ea78d9c55f58cf9c9b3d415cd0e99e56b09f8ac418934acb49"
         },
         "binaryHashes": {
           "anemoi": "778e27f4e629ce8b35498d4788aaa825b0635c344d4ed49af13e851509406d28"

@@ -272,9 +272,10 @@ function relativeCounter(counter, now) {
   };
 }
 
-function serializeObjectMap(map, now) {
+function serializeObjectMap(map, now, excludedIds = null) {
   if (!map) return null;
   return [...map.entries()]
+    .filter(([id]) => !excludedIds?.has(id))
     .sort(byNumericKey)
     .map(([id, obj]) => [id, serializeDrawObject(obj, now)]);
 }
@@ -391,6 +392,13 @@ export function snapshotDeepState(player, {now = performance.now(), scrubClocks 
     }
   });
 
+  // OBJECT.nnn.SAVE=0 slots are intentionally not persisted (Sunnyside uses
+  // slot 512 as scratch staging in app_name_window); a fresh load cannot
+  // contain them while continuous play can, so exclude them from the saved
+  // object pages just as captureSave does.
+  const noSaveObjectIds =
+    player.noSaveObjectIds instanceof Set ? player.noSaveObjectIds : undefined;
+
   const deep = {
     audio: {
       bgm: audio.bgmCheckpoint?.(),
@@ -424,6 +432,9 @@ export function snapshotDeepState(player, {now = performance.now(), scrubClocks 
     cast: [...(player.currentCast ?? [])],
     castCostumes: [...(player.currentCastCostumes ?? [])],
     controls: {
+      activeKoeCharaNo: player.activeKoeCharaNo ?? -1,
+      activeKoeJitanFlag: player.activeKoeJitanFlag ?? 0,
+      activeKoeNo: player.activeKoeNo ?? -1,
       autoEnabled: player.autoEnabled,
       backButtonGroups: player.backButtonGroups
         ? [...player.backButtonGroups.entries()].sort(byNumericKey)
@@ -507,7 +518,29 @@ export function snapshotDeepState(player, {now = performance.now(), scrubClocks 
           .filter(([, serialized]) => serialized !== null)
       : null,
     message: player.display?.saveMessage?.(),
+    messageButtonOffsets: player.messageButtonOffsets
+      ? [...player.messageButtonOffsets.entries()]
+          .sort(byStringKey)
+          .map(([key, values]) => [key, [...values]])
+      : null,
+    messageCloseAnimations: player.messageCloseAnimations
+      ? [...player.messageCloseAnimations.entries()].sort(byNumericKey)
+      : null,
     messageFaces: serializeNestedObjectMap(player.messageFaces, now),
+    messageFilterFiles: player.messageFilterFiles
+      ? [...player.messageFilterFiles.entries()].sort(byNumericKey)
+      : null,
+    messageFlow: {
+      pageAlreadyRead: Boolean(player.pageAlreadyRead),
+      pageCharacters: player.pageCharacters ?? 0,
+      pendingText: Boolean(player.pendingText),
+    },
+    messageFrameFiles: player.messageFrameFiles
+      ? [...player.messageFrameFiles.entries()].sort(byNumericKey)
+      : null,
+    messageOpenAnimations: player.messageOpenAnimations
+      ? [...player.messageOpenAnimations.entries()].sort(byNumericKey)
+      : null,
     messageObjects: serializeNestedObjectMap(player.messageObjects, now),
     backMessageObjects: serializeNestedObjectMap(player.backMessageObjects, now),
     objectMasks: (() => {
@@ -520,10 +553,14 @@ export function snapshotDeepState(player, {now = performance.now(), scrubClocks 
       }
     })(),
     objects: {
-      back: serializeObjectMap(player.objects?.[1], now),
+      back: serializeObjectMap(player.objects?.[1], now, noSaveObjectIds),
       excall: serializeObjectMap(player.systemObjects, now),
-      front: serializeObjectMap(player.objects?.[0], now),
+      front: serializeObjectMap(player.objects?.[0], now, noSaveObjectIds),
     },
+    excallFlags: player.excallFlags ? [...player.excallFlags.entries()].sort(byNumericKey) : null,
+    messageBackSaveCounter: player.messageBackSaveCounter,
+    namaeIds: player.namaeIds ? [...player.namaeIds.entries()].sort(byStringKey) : null,
+    namaeValues: player.namaeValues ? [...player.namaeValues.entries()].sort(byNumericKey) : null,
     pageReadFlags: JSON.parse(JSON.stringify(player.pageReadFlags ?? [])),
     pageVoices: JSON.parse(JSON.stringify(player.pageVoices ?? [])),
     quakes,
@@ -779,6 +816,9 @@ export async function runCorpusEquivalence(binary, opts = {}) {
   const saveAtPage = opts.saveAtPage ?? 5;
   const advancePages = opts.advancePages ?? 3;
   const choicePick = opts.choicePick ?? 0;
+  const maxCommands = opts.maxCommands ?? 160000;
+  const maxPollTicks = opts.maxPollTicks ?? 600;
+  const timeoutMs = opts.timeoutMs ?? 20000;
   if (
     !Number.isSafeInteger(saveAtPage) ||
     saveAtPage < 1 ||
@@ -854,8 +894,9 @@ export async function runCorpusEquivalence(binary, opts = {}) {
       maxPages,
       onPageWait,
       beforeAdvance,
-      maxCommands: 160000,
-      timeoutMs: 20000,
+      maxCommands,
+      maxPollTicks,
+      timeoutMs,
       realPageFlow: true,
       verifySaveAtPages: new Set(),
     });
@@ -1087,6 +1128,10 @@ async function main(argv) {
   let choicePick = 0;
   let asJson = false;
   let strict = false;
+  let entryScene = null;
+  let maxCommands = 160000;
+  let maxPollTicks = 600;
+  let timeoutMs = 20000;
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--game')
@@ -1099,6 +1144,10 @@ async function main(argv) {
     else if (a === '--choice-pick') choicePick = Number(argv[++i]);
     else if (a === '--strict') strict = true;
     else if (a === '--json') asJson = true;
+    else if (a === '--entry') entryScene = argv[++i];
+    else if (a === '--max-commands') maxCommands = Number(argv[++i]);
+    else if (a === '--max-poll-ticks') maxPollTicks = Number(argv[++i]);
+    else if (a === '--timeout-ms') timeoutMs = Number(argv[++i]);
     else throw new Error(`Unknown argument ${a}`);
   }
   const corpus = JSON.parse(fs.readFileSync(CORPUS_PATH, 'utf8'));
@@ -1109,7 +1158,15 @@ async function main(argv) {
   }
   const reports = [];
   for (const binary of binaries) {
-    const report = await runCorpusEquivalence(binary, {saveAtPage, advancePages, choicePick});
+    const report = await runCorpusEquivalence(binary, {
+      saveAtPage,
+      advancePages,
+      choicePick,
+      entryScene,
+      maxCommands,
+      maxPollTicks,
+      timeoutMs,
+    });
     reports.push(report);
     if (!asJson) {
       if (report.skipped) {
