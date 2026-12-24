@@ -82,6 +82,60 @@ banks, 68 `.owp` BGM files, 11 `.dbs` databases (table tennis, CG diff/info,
 music info, and 7 Shimamon Fight tables), `mode.cgm` (304 entries),
 `tcdata.tcr` (7 curves), and 6 `.gan` animations.
 
+## Nonvisual scene sweep
+
+```sh
+node tools/siglus-corpus-sweep.mjs --game=sprb --scenes --choices \
+  --excall --webgl-snapshots
+```
+
+No browser is launched and no screenshot or rendered frame is captured. The
+sweep runs all 419 story scenes (including `00_シナリオフロー`, `10_プロローグ*`,
+`10_日常*`, `11_バッドエンド`, `20_しろは*`, `30_蒼*`, `40_鴎*`, `50_紬*`,
+`60_うみ*`, `70_終章*`, `80_幻想パート`, `80_神社*`, `80_秘密基地*`,
+`80_駄菓子屋*`, `99_マップ選択`, `rb10_美希*`, `rb20_静久*`, `rb30_識*`,
+`rb40_うみ*`, `rb70_エピローグ`, `rb80_突然のコイ`, `rb80_食堂*`,
+`rb99_羽依里音声`, `smp_capture`), all 23 EXCALL candidates, and the
+remaining 74 helper/start/menu underscore scenes (98 underscore/system scenes
+total). All 517 scenes are present: 419 story, 97 system, and `_start`.
+
+| Sweep result | Count |
+| --- | --- |
+| Story runs (incl. alt-branch picks) | 573 (140 alt-branch) |
+| Story commands / pages | 5,601,151 / 66,700 |
+| EXCALL commands | 32,730 |
+| WebGL2 snapshots (story + EXCALL) | 209,954 + 8 |
+| WebGL2 quads / hit probes | 245,847 / 629,862 |
+| NaN/Infinity geometry, WebGL2 violations/errors | 0 |
+| Unhandled commands/properties, unknown display calls | 0 / 0 / 0 |
+| EXCALL post-free leaks | 0 |
+
+Targeted runs also cover every non-zero scene entry index (1,470 runs across
+all 517 scenes with route/scene flags seeded: 6,539,235 commands, 72,911
+pages, 210,900 WebGL2 snapshots), every `99_マップ選択` entry index (36
+indices across three flag seed sets and two choice picks), and the 11 entry
+points of `00_シナリオフロー` used by `_start` (`1` plus route entries `20`,
+`40`, `60`, `80`, `110`, `150`, `170`, `188`, `210`, `230`) under three flag
+seed sets and two choice picks. All targeted runs report zero runtime errors,
+NaN geometry, unhandled operations, or WebGL2 snapshot violations.
+
+The only runtime error is the unreachable developer scene `smp_capture` at
+choice pick 3: `smp_capture:119 @ f18: Missing Siglus scene smp_top`. No
+`Gameexe.dat` value or `Scene.pck` string references `smp_capture`; its
+`BG001` / `cgm_ak10` images and `smp_top` scene are not shipped. Native
+1.1.134.0 scene-name lookup at `0x6a3f00` scans the scene table (`cmp dword
+ptr [ebx+ecx],6` at `0x6a3f72`) and compares names through `0x537540` at
+`0x6a3f96` (`test eax,eax` / `jne` at `0x6a3f9b..0x6a3f9d`). No engine source
+change is required; `tests/siglus-sprb-all-scenes.test.mjs` preserves the
+entry dispatch and missing-scene diagnosis and runs mounted route-family
+checks.
+
+The sweep also records 24 bare-entry missing-graphic warnings
+(`80_神社0006`, `90_卓球シナリオ`, `rb30_識_0808_u7/u9`, `smp_capture`,
+`__sys_day_change`); they are layered composites whose base names are absent
+from the shipped G00 set or blank base strings, tolerated by the native
+empty-album load path. Missing-audio references are zero.
+
 ## Browser verification
 
 Build the site first and run browser checks sequentially with a disposable

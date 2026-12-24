@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-23T21:45:10.490Z",
+  "generatedAt": "2026-12-24T18:51:39.933Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -2814,6 +2814,7 @@
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-session-regressions.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
+        "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
@@ -4092,6 +4093,7 @@
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-save-slots.test.mjs",
+        "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
         "tests/siglus-stage-object-props-untested.test.mjs",
@@ -5420,6 +5422,7 @@
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-session-regressions.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
+        "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
@@ -9338,6 +9341,7 @@
         "tests/siglus-scene-runner.test.mjs",
         "tests/siglus-session-regressions.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
+        "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
         "tests/siglus-ssr-phase3.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b2.test.mjs",
@@ -9618,6 +9622,7 @@
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-session-regressions.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
+        "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
@@ -10242,6 +10247,7 @@
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-session-regressions.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
+        "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
@@ -10718,6 +10724,7 @@
         "tests/siglus-scene-runner.test.mjs",
         "tests/siglus-session-regressions.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
+        "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
@@ -11447,6 +11454,7 @@
         "tests/siglus-interactions-mwnd.test.mjs",
         "tests/siglus-interactions-w2-lane4.test.mjs",
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
+        "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
         "tests/siglus-wipes-230-243-wave4.test.mjs"
       ],
@@ -11638,7 +11646,8 @@
         "tests/siglus-audio-lifecycle-equivalence.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
         "tests/siglus-interactions-w2-lane2.test.mjs",
-        "tests/siglus-mwnd-text-parity-wave3.test.mjs"
+        "tests/siglus-mwnd-text-parity-wave3.test.mjs",
+        "tests/siglus-sprb-all-scenes.test.mjs"
       ],
       "commentHints": [
         {
@@ -17533,7 +17542,8 @@
       "testLinks": [
         "tests/siglus-high-call-batch2.test.mjs",
         "tests/siglus-interactions-vm-router.test.mjs",
-        "tests/siglus-mwnd-and-core-untested-coverage.test.mjs"
+        "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
+        "tests/siglus-sprb-all-scenes.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -179503,6 +179513,7 @@
       "testLinks": [
         "tests/siglus-audio-checkpoint.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
+        "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-system-commands.test.mjs"
       ],
@@ -187954,6 +187965,7 @@
         "tests/siglus-interactions-vm-router.test.mjs",
         "tests/siglus-interactions-w2-lane4.test.mjs",
         "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
+        "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
